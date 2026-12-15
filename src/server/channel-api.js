@@ -129,7 +129,11 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (landed) { for (const id of ids) landingView.delete(id); return; }
     const W = SW();
     if (stopping() || typeof W.durable !== 'function') return;
-    Promise.resolve(W.durable(stateFile)).then((ok) => {
+    // r12488: guarded as land()'s own ask is — a durable() that threw reads «not on disk» (never a press rejected after its landing,
+    // never a throw out of the one-second timer)
+    let asked = false;
+    try { asked = W.durable(stateFile); } catch { asked = false; }
+    Promise.resolve(asked).then((ok) => {
       if (ok === true) { for (const id of ids) landingView.delete(id); try { notifyOwner(ids); } catch { } return; }
       if (!stopping()) { const t = setTimeout(() => releaseViews(ids, false), 1000); if (t.unref) t.unref(); }
     }, () => { });
@@ -700,7 +704,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
-  const notifyOwner = (changed) => { try { broadcast({ type: 'channel-api-updated', changed, pending: pending().length }); } catch {} };
+  // r12488: the badge's count is read through the shown view (shownOf), as the cards are — a Reject still landing counts pending in both
+  const notifyOwner = (changed) => { try { broadcast({ type: 'channel-api-updated', changed, pending: Object.values(state.proposals).filter((p) => shownOf(p).status === 'pending').length }); } catch {} };
 
   // ── THE AGENT'S VERBS (each asks the tier first; `call` again after every await) ──
   /** The credentials this conversation may use (tier ≠ none). */
@@ -1073,7 +1078,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // the follow, G1's second half (主开发 r11562; the lane's find (2)): a press that ran nothing lands its record AND its refused line
     // in its one flush; whatever was left is SAID — the record not on disk (notOnDisk), the line not on disk (its own owed words)
     const pre = beforeOf(p);   // r12388 (1): the card as it stood before this press (every reader's until a refusal has landed)
-    const refusedSaid = async (code, error) => { holdViews([[p.id, pre]]); const { landed, left } = await land({ deadline, lines: [p.cred] }); releaseViews([p.id], landed); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
+    const refusedSaid = async (code, error, before = pre) => { holdViews([[p.id, before]]); const { landed, left } = await land({ deadline, lines: [p.cred] }); releaseViews([p.id], landed); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
     if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
@@ -1108,9 +1113,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (state.proposals[p.id] !== p) { dropShape(); save(); notifyOwner([]); return { ok: false, code: 'not-found', error: 'no such API proposal' }; }   // pruned meanwhile (an agent's new card drops the oldest decided ones)
     { const pz = pausedOf(p.cred); if (pz) { back(); return { ok: false, code: 'store-blocked', error: pz.error }; } }   // B-f276: the card stays pending
     ctx = judgedCtx(p.principal); c = credentialOf(p.cred);
-    if (!c) { dropShape(); p.status = 'failed'; p.reason = 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
+    // r12488: the two refusals after the running mark landed take the card's earlier state AT the refusal (running, as the disk says:
+    // nothing moves the card between this line and theirs) — never the copy from before the mark (a reader stepping back to pending
+    // while the disk says running)
+    const atRefusal = beforeOf(p);
+    if (!c) { dropShape(); p.status = 'failed'; p.reason = 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason, atRefusal); }
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) { back(); return unknownRefusal(p.principal); }   // the card stays pending
-    if (tierNow(ctx, p.cred).tier === 'none') { dropShape(); p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason); }
+    if (tierNow(ctx, p.cred).tier === 'none') { dropShape(); p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason, atRefusal); }
     const kept = {};
     const r = await run(ctx, p.cred, c, req, kept);
     p.status = r.ok ? 'ran' : 'failed';

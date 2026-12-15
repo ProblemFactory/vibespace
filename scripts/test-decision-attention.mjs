@@ -546,7 +546,10 @@ console.log('⑩ B-574d the labels through the store writer');
 // A start that read data/decision-examples.json «not there» (a storage that answered late) lands its FIRST write as an exclusive create: a file
 // that appeared meanwhile — every label the person taught — is never written over by a list of one (the REAL store writer on its thread).
 // RED: the release's save (no first-landing mark) writes the list of one over them. And a label the store refuses to write without being
-// held (its first write's second name) answers not-durable — RED: the synchronous door's «true» for a save not handed.
+// held (its first write's second name) answers not-durable — RED: the synchronous door's «true» for a save not handed. r12488 (THE MUST of
+// the short round): the label whose first landing met the appeared file is answered by the hold's own refusal (labels_unread: nothing
+// written over the labels, this label not kept, press again once they are read) — RED: the answer blind to the hold says «kept and
+// written again» while the lift drops the label from memory.
 console.log('⑪ r12388 (2) / r12387 — the labels\' first landing never writes over an appeared file; a label not written is not landed');
 {
   const SWm = require(path.join(REPO, 'src/store-writer.js'));
@@ -565,8 +568,13 @@ console.log('⑪ r12388 (2) / r12387 — the labels\' first landing never writes
     } finally { try { W.stop(); } catch { } }
   };
   const fl = await firstLanding(AT, 'law');
-  ok(!!fl.keys && fl.keys.includes('im/taught1') && fl.keys.includes('im/taught2') && !fl.keys.includes('im/w9') && fl.r.ok === false && fl.r.code === 'not-durable',
-    '⑪ a start that read the labels «not there», then the file APPEARED: the first label\'s exclusive landing meets it — the taught labels stand (never a list of one over them), the label said not-durable', { keys: fl.keys, r: fl.r && fl.r.code });
+  ok(!!fl.keys && fl.keys.includes('im/taught1') && fl.keys.includes('im/taught2') && !fl.keys.includes('im/w9') && fl.r.ok === false,
+    '⑪ a start that read the labels «not there», then the file APPEARED: the first label\'s exclusive landing meets it — the taught labels stand (never a list of one over them), the label not ok', { keys: fl.keys, r: fl.r && fl.r.code });
+  // r12488: the answer is the hold's own refusal by name, never «kept» (the lift adopts the file: this label leaves memory, nobody writes it)
+  const heldSaid = (r) => !!r && r.ok === false && r.code === 'labels_unread' && r.status === 503 && /nothing was written over it/.test(r.error || '') && /this label was not kept: press it again once the labels are read/.test(r.error || '') && !/kept and written again/.test(r.error || '');
+  ok(heldSaid(fl.r), '⑪ r12488: that label\'s answer is the hold\'s refusal BY NAME — labels_unread, 503, nothing written over the labels, this label not kept, press again once they are read (never «kept and written again»)', fl.r);
+  const blind = await firstLanding(MUT11.load('src/server/channels-attention.js', editAnchor(attSrc, "      if (!landed && hold.held()) say(", "      if (false && !landed && hold.held()) say(", 'src/server/channels-attention.js'), 'hold-blind'), 'blind');
+  ok(!heldSaid(blind.r) && !!blind.r && blind.r.code === 'not-durable' && /kept and written again/.test(blind.r.error || ''), 'RED (the answer blind to the hold, in a copy — the 59b3a299e line): the label that met the appeared file is told «kept and written again» while the lift drops it', blind.r);
   const relFirst = MUT11.load('src/server/channels-attention.js', editAnchor(attSrc, "mode: 0o600, ...hold.firstLanding(), produce:", "mode: 0o600, produce:", 'src/server/channels-attention.js'), 'no-first-landing');
   const flr = await firstLanding(relFirst, 'red');
   ok(!!flr.keys && JSON.stringify(flr.keys) === JSON.stringify(['im/w9']), 'RED (the release\'s save, no first-landing mark, in a copy): the first label writes a list of ONE over every label the person taught', { keys: flr.keys });

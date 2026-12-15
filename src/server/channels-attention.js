@@ -285,8 +285,13 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     // answers by its own version (an older write landing never stands for it)
     landLabel((landed) => {
       try { notify([key]); } catch (e) { try { log.warn(`[attention] the labeled row was not re-drawn (${(e && e.message) || e})`); } catch { } }
+      // r12488 (主开发's short round on the follow — THE MUST): A LABEL WHOSE LANDING MET A HELD STORE IS NOT KEPT. Where the landing missed
+      // AND the store is held at the answer (the first landing met a file that APPEARED: the writer tells the store first, store-writer.js
+      // appearedHere), the lift adopts the file (onLift) and this label leaves memory — nobody writes it: the answer is the hold's own
+      // refusal by name (nothing was written over the labels; press again once they are read), never «kept and written again»
+      if (!landed && hold.held()) say({ ok: false, code: 'labels_unread', status: 503, label: verdict, error: `${hold.words()} — this label was not kept: press it again once the labels are read` });
       // B-574d: a label not on disk is said BY NAME (not-durable — the page words it): kept in memory, the writer writes it again
-      if (!landed) say({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, label: verdict, examples: n, error: 'the label was made, but data/decision-examples.json is not on disk yet (the storage did not write it) — it is kept and written again' });
+      else if (!landed) say({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, label: verdict, examples: n, error: 'the label was made, but data/decision-examples.json is not on disk yet (the storage did not write it) — it is kept and written again' });
       else say({ ok: true, label: verdict, examples: n });
     });
     return p;
