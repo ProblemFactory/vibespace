@@ -1,7 +1,13 @@
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 import { createRequire } from 'node:module';
-import { freePort, scratch, vncEnv } from './scratch.mjs';
+import { freePort, scratch, vncEnv, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice K2): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { verdictOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -50,7 +56,7 @@ process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_i
 process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
 const srv = spawn(process.execPath,['server.js'],{cwd:wt,env:{...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV,PORT:String(PORT),HOME:fakeHome,VIBESPACE_SKIP_AGENT_HOOKS:'1',CLAUDE_CMD:STUB},stdio:'ignore'});
-process.on('exit',()=>{ try{srv.kill('SIGKILL');}catch{}; try{execSync(`git worktree remove --force ${wt}`,{stdio:'ignore'});}catch{}; try{fs.rmSync(fakeHome,{recursive:true,force:true});}catch{}; try{fs.rmSync(CWD,{recursive:true,force:true});}catch{} });
+process.on('exit',()=>{ endsOf([wt, fakeHome]); try{srv.kill('SIGKILL');}catch{}; try{execSync(`git worktree remove --force ${wt}`,{stdio:'ignore'});}catch{}; try{fs.rmSync(fakeHome,{recursive:true,force:true});}catch{}; try{fs.rmSync(CWD,{recursive:true,force:true});}catch{} });
 for (let i=0;i<40;i++){ try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250);} }
 // arm the breaker directly (same map the onExit path writes)
 const { noConvoRef } = require(path.join(wt,'src','ws-handler.js'));
@@ -82,4 +88,8 @@ if (r4.type==='error' && r4.code==='no-convo-breaker') {
 // bypass flag must be honored
 const r5 = await send({type:'create',backend:'claude',mode:'chat',resume:true,resumeId:BOGUS,cwd:CWD,ignoreNoConvo:true,reqId:'b3',cols:80,rows:24});
 check('ignoreNoConvo bypasses the breaker', r5.type==='created', JSON.stringify(r5).slice(0,140));
+{ // B-1279 / B-442c (主开发 r12768, slice K2): what the hub started, ended by identity while the hub lives, judged
+  const hubPid = srv ? srv.pid : null, first = endsOf([wt, fakeHome]), again = endsOf([wt, fakeHome]);
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
+}
 console.log(failed===0?'ALL PASS':`${failed} FAILED`); process.exit(failed?1:0);
