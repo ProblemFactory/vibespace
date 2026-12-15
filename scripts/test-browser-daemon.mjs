@@ -161,7 +161,7 @@ async function hungPageLeg(Kmod, tag) {
   const a = await hungPageLeg(K, 'a-fixed');
   ok(!a.threw && gateOf(a.ready) && a.renderers >= 1 && gateOf(a.version.ok) && gateOf(a.during.list) && a.during.pages >= 1 && a.during.answered === 0, `Ⓐ the incident's shape on the real browser: ${a.renderers} renderer(s) SIGSTOPped ⇒ /json/version answers (${a.version.ms} ms) and the page list too, ${a.during.answered} of ${a.during.pages} page(s) answer Runtime.evaluate (${a.during.reached} reached by Page.getNavigationHistory)`, a);
   ok(!a.threw && a.judged === false, 'Ⓐ the keeper\'s own tick never judges it (its endpoint answers) — no browser_unresponsive verdict to admit a restart', a.judged);
-  ok(!a.threw && gateOf(a.restarted) && gateOf(a.chrome1) && a.chrome1 !== a.chrome0 && gateOf(a.after) && gateOf(a.after.list) && a.after.answered >= 1 && verdictOf(a.lines.some((l) => /restarted by the conversation "Research" — none of its \d+ page\(s\) answered within 5 s/.test(l))),
+  ok(!a.threw && gateOf(a.restarted) && gateOf(a.chrome1) && a.chrome1 !== a.chrome0 && gateOf(a.after) && gateOf(a.after.list) && a.after.answered >= 1 && verdictOf(a.lines.some((l) => new RegExp(`restarted by the conversation ${KA} — none of its \\d+ page\\(s\\) answered within 5 s`).test(l) && !/"Research"/.test(l))),
     `Ⓐ the agent's restart is ADMITTED on the pages' answers (${a.restartMs} ms with the 5 s ask): a new Chrome (${a.chrome0} → ${a.chrome1}) whose page answers; the journal says why`, a);
   const Kpre = keeperCopy('endpoint-only', [['        pages = BS.pageAnswerVerdict(await askPages(rec));\n', '']]);
   const ctl = Kpre ? await hungPageLeg(Kpre, 'a-pre') : null;

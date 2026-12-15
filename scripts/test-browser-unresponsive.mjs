@@ -370,7 +370,7 @@ console.log('— ⑦ a restart judges the page\'s answers (a stub browser: its e
   }
   const [A1, B2] = PAGES.map((x) => x.id);
   const silent = await pagesLeg(K, 'silent');
-  ok(!silent.threw && !silent.judged && gateOf(silent.restarted) && silent.state1 === 'ready' && silent.pid1 !== silent.pid0 && verdictOf(silent.lines.some((l) => /restarted by the conversation "Research" — none of its 2 page\(s\) answered within 0\.4 s/.test(l))),
+  ok(!silent.threw && !silent.judged && gateOf(silent.restarted) && silent.state1 === 'ready' && silent.pid1 !== silent.pid0 && verdictOf(silent.lines.some((l) => new RegExp(`restarted by the conversation ${KEY_A} — none of its 2 page\\(s\\) answered within 0\\.4 s`).test(l)) && !silent.lines.some((l) => /restarted by[^;]*"Research"/.test(l))),
     `⑦ the endpoint answers, NO page does: the tick never judged it (its /json/version answers) — the agent's restart is ADMITTED on the pages' answers, the browser started again (daemon ${silent.pid0} → ${silent.pid1}, ${silent.ms} ms), the journal says why`, silent);
   const one = await pagesLeg(K, 'one', { answer: [A1] });
   ok(!one.threw && gateOf(one.refused) && one.refused.code === 'browser_answering' && gateOf(/1 of 2 pages answered within 0\.4 s \(A1A1A1A1 "https:\/\/mail\.example\/inbox"\); 1 did not \(B2B2B2B2 "https:\/\/docs\.example\/d\/1"\)/.test(one.refused.message)) && one.pid1 === one.pid0 && verdictOf(one.lines.some((l) => /restart refused browser_answering \(its pages: pages, 1 answered, 1 did not\)/.test(l))),
