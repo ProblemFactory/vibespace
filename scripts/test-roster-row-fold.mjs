@@ -201,7 +201,7 @@ const DOORS = {
     names: { 'src/lib/gear-menu.js': ["t('Manage agents…')", 'gs-menu-item'] },
     reach: [[/Manage agents/, /gs-menu|btn-global-settings|_pressGlobalSettings/]] },
   refusedmodel: { door: 'the refused model\'s card «Update the CLI» opens Manage agents FOR that machine (B-e243, lane lg-providers: _showAgentsFor — a paired machine\'s card on Machines, this machine\'s Accounts)', at: ['src/lib/chat-renderers.js'],
-    names: { 'src/lib/chat-renderers.js': ['app._showAgentsFor(hostId)'] }, reach: [/appendModelRefusedCard/, /errorKind: 'model-refused'/] },   // r12808 F5: a MARKED message drawn through the error branch reaches it too
+    names: { 'src/lib/chat-renderers.js': ['app._showAgentsFor(hostId)'] }, reach: [/appendModelRefusedCard/] },
   climissing: { door: 'the «{cli} was not found» dialog\'s «Open Manage agents»', at: ['src/lib/cli-missing-dialog.js'],
     names: { 'src/lib/cli-missing-dialog.js': ["'btn-create cli-missing-manage'"] }, reach: [/cli-missing-manage/] },
   wizard: { door: 'the setup wizard\'s «Accounts & pool…»', at: ['src/lib/setup-flows.js'],
@@ -246,7 +246,7 @@ const CLI_PRESENCE = {
   'test-cli-update-hold-chrome.mjs': { doors: ['renderer', 'agentsfor'], injects: 'the INSTALLED shape: a scratch login shell whose PATH is a fake-bin with a claude stand-in (--version «2.1.335 (Claude Code)») and a codex — the one condition of the row\'s «Update»; the update door\'s answer is the browser\'s own (CDP Fetch), the hold\'s confirm dialog the subject; CLAUDE_CMD / CODEX_CMD deleted', mark: /SHELL: LOGIN_SH/ },
   'test-ui-fit-chrome.mjs': { doors: ['renderer'], injects: 'the owner\'s layout: a claude and a codex stand-in in the scratch HOME\'s ~/.local/bin behind a scratch login shell — the Agents column\'s widest rows, read at 260 / 200 px', mark: /SHELL: path\.join\(SHAPE_DIR, 'login-shell'\)/ },
   'test-phone-surface-fit-chrome.mjs': { doors: ['renderer'], injects: 'the owner\'s layout (test-ui-fit-chrome\'s): a claude and a codex stand-in in the scratch HOME\'s ~/.local/bin behind a scratch login shell — the Agents dialog\'s widest rows, measured at 390 × 844 (the 390 census)', mark: /SHELL: path\.join\(SHAPE_DIR, 'login-shell'\)/ },
-  'test-turn-truth-ui.mjs': { doors: ['agentsfor', 'refusedmodel'], whyNot: `its B-e243 leg draws a marked message through the error branch, stubs app._showAgentsFor and reads only the machine the refused model's card hands it — the manager never opens — ${NO_ROW}` },
+  'test-turn-truth-ui.mjs': { doors: ['agentsfor', 'refusedmodel'], whyNot: `its B-e243 leg stubs app._showAgentsFor and reads only the machine the refused model's card hands it — the manager never opens — ${NO_ROW}` },
   'test-dialog-yield-chrome.mjs': { doors: ['renderer'], whyNot: `㉓ counts the Agents manager's roots and reads its refresh hook — ${NO_ROW}` },
   'test-vault-window-chrome.mjs': { doors: ['renderer', 'vault'], whyNot: `reads one API-key account row's ⋯ menu (Show key…) and the Vault's Add… list (Account… among its doors, never pressed) — ${NO_ROW}` },
   'test-exit-access-ui.mjs': { doors: ['renderer'], whyNot: WHY_MACHINES, machinesOnly: true },

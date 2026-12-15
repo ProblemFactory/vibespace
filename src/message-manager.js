@@ -493,6 +493,7 @@ class MessageManager extends MessageWindow {
     // 主开发 r10571 (d) / (f): a live result whose call has no card here is said to the page (farResult) — but by a device agent's own
     // live tail (`farResults: false`, src/agentd/agentd.js): the device's road unchanged
     this._farResults = !(opts && opts.farResults === false);
+    this._refusalOf = opts && typeof opts.refusalOf === 'function' ? opts.refusalOf : null; // B-e243: its descriptor's reader, handed in (src/normalizers.js)
     this.pendingToolCalls = new Map();   // toolUseId → { msgId, block }
     // Task lifecycle needs its OWN index (2.368.15, owner: "基本每个对话都有
     // 已结束的后台任务显示为正在进行"): pendingToolCalls is the permission/

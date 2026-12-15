@@ -1375,17 +1375,7 @@
 }
 .chat-ctx-compact-btn:hover { filter: brightness(1.1); }
 .chat-ctx-compact-btn:disabled { opacity: .5; cursor: default; }
-/* r12881: a Codex resume still loading — its one status line and its Cancel (the conversation's own Stop) */
-.chat-resume-loading .chat-system { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.chat-resume-cancel {
-  padding: 2px 10px; font-size: 11px; cursor: pointer;
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--bg-hover); color: var(--text); transition: all var(--transition);
-}
-.chat-resume-cancel:hover { border-color: var(--accent); }
-.chat-resume-cancel:disabled { opacity: .5; cursor: default; }
-/* B-e243: the card of a model the vendor refused — its own classes (r12808 F2: the compaction's resolved style is the context-full
-   card's alone), the same layout; its two doors (the raw words under «Details»: the tree's one fold, plain-words) */
+/* B-e243: the card of a model the vendor refused — its two doors (the raw words under «Details»: the tree's one fold, plain-words) */
 .chat-refused-btn {
   padding: 3px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--accent); border-radius: var(--radius-sm);

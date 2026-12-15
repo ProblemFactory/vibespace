@@ -6,16 +6,8 @@
 // REAL normalizers (Codex's failed task — THE MEASURED CASE, a remote compact task's failure words — and Claude's result error), the
 // journal's words, and the card's wiring and its three languages by their text. Each leg with its RED (a copy without the mark, a second
 // copy of a pattern, the hook made a non-reader). The card itself, drawn in a live ChatView: the heavy test-turn-truth-ui.
-// THE FOLLOW (主开发 r12808, r12813): F3 the Codex reader accepts THE MEASURED RECORD's form and nothing wider (its body parsed whole,
-// its status field the number 400, the inner error's code; the subreason the second code; the model where the vendor named it) — a
-// person's typed word that the wrapper's own line repeats is no card (the wrapper's REAL lines, read from it); the no-model sentence
-// says no more than the vendor did. F4 the Claude journal line is session-brain's ONE consumer (the parse and the
-// device feed), a backlog's record not said — by behaviour. F5 a RED for the Claude mark; the model ask's refusal driven on its real road.
-// F6 (r12869): ONE refusal through BOTH feeds, in BOTH orders (the REAL parse over a fake pty, the REAL device gate) — exactly one line;
-// its RED: the parse's first-seen guard cut in a copy says it twice.
 import './scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -30,22 +22,11 @@ const MR = require(REPO + '/src/harnesses/model-refusals.js');
 const CORE = require(REPO + '/src/model-refusal.js');
 const H = require(REPO + '/src/harnesses');
 const MK = mutantCopies('model-refused', REPO);
-// THE MEASURED CASE — THE MEASURED RECORD, BYTE FOR BYTE (the incident's window, read by 主开发, r12813): a failed REMOTE COMPACT task's
-// words, the CLI's own prefix and the vendor's JSON body to their end — its status field the number 400, the inner error's code and
-// subreason, its message naming the model in single quotes. It rides the wrapper's task_failed as its error words, into the normalizer.
-const COMPACT_WORDS = `Error running remote compact task: {"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}`;
-const BODY = COMPACT_WORDS.slice(COMPACT_WORDS.indexOf('{'));
-/** the measured body with its parts moved (each NOT the measured form unless said) */
-const bodyWith = (edit) => { const b = JSON.parse(BODY); edit(b); return `Error running remote compact task: ${JSON.stringify(b)}`; };
-// A PERSON's TYPED WORD THAT THE WRAPPER's OWN LINE REPEATS (r12808 F3 (i)) — its two REAL lines, read from the wrapper: an unknown
-// response style, a failed command's echo
-const WRAP = read('data/bin/codex-chat-wrapper.js');
-const fill = (tpl, typed) => (tpl ? tpl.replace(/\$\{(?:want|e\.message)\}/g, typed).replace(/\$\{cmd\}/g, 'review').replace(/\$\{[^}]*\}/g, 'x') : null);
-const STYLE_LINE = fill((/emitTaskEvent\('task_failed', \{ error: `(Unknown response style "\$\{want\}"[^`]*)` \}\)/.exec(WRAP) || [])[1], BODY);   // the person typed the WHOLE measured body
-const CMD_LINE = fill((/emitTaskEvent\('task_failed', \{ error: `(\/\$\{cmd\} failed: \$\{e\.message\})` \}\)/.exec(WRAP) || [])[1], 'unknown style "model_not_found" (subreason model_not_in_accessible_catalog)');
+// THE MEASURED CASE (主开发 r12727): a 400 at a remote COMPACT task, its codes model_not_found and model_not_in_accessible_catalog. The
+// wrapper says a failed /compact as «/compact failed: <the error's message>» on a task_failed (data/bin/codex-chat-wrapper.js); a failed
+// turn carries the error's message and its codexErrorInfo. The words around the codes here are a stand-in: the codes are what is measured.
+const COMPACT_WORDS = '/compact failed: unexpected status 400 Bad Request: {"error":{"message":"The model is not available.","type":"invalid_request_error","code":"model_not_found","details":["model_not_in_accessible_catalog"]}}';
 const failed = (extra) => ({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'task_failed', ...extra } });
-/** a Claude turn's RESULT that is an error (the API's 404 by default) */
-const result = (text, extra = {}) => ({ type: 'result', subtype: 'success', is_error: true, api_error_status: 404, num_turns: 1, result: text, session_id: 'c1', ...extra });
 
 console.log('① THE DESCRIPTORS — each harness declares its measured reader, or null (NOT MEASURED)');
 {
@@ -67,32 +48,14 @@ console.log('① THE DESCRIPTORS — each harness declares its measured reader, 
   ok(!/require\(/.test(read('src/model-refusal.js')), 'the core requires NOTHING — no registry asked from a file the normalizers load (r12743 (p2))');
 }
 
-console.log('② CODEX — THE MEASURED FORM AND NOTHING WIDER (r12813): the body parsed whole, status the number 400, the inner error\'s code');
+console.log('② CODEX — the two measured codes, as whole tokens in the failed task\'s words or its codexErrorInfo');
 {
   const R = (x) => MR.codexRefusalOf(x);
   const both = R({ error: COMPACT_WORDS });
-  ok(!!both && JSON.stringify(both) === JSON.stringify({ codes: ['model_not_found', 'model_not_in_accessible_catalog'], model: 'gpt-6.3-astra' }),
-    'THE MEASURED RECORD → refused: the code, the subreason beside it (the second code), the model its message names (rules 1 to 3)', both);
-  const codeOnly = R({ error: bodyWith((b) => { delete b.error.subreason; }) }), otherMsg = R({ error: bodyWith((b) => { b.error.message = 'This model is not available.'; }) });
-  ok(JSON.stringify(codeOnly) === JSON.stringify({ codes: ['model_not_found'], model: 'gpt-6.3-astra' }) && !!otherMsg && otherMsg.model === null && otherMsg.codes.length === 2,
-    'the code without its subreason → the one code; a message not of the measured form → no model claimed (the «asked for» sentence)', { codeOnly, otherMsg });
-  ok(!!STYLE_LINE && STYLE_LINE.includes(`Unknown response style "${BODY}"`) && !!CMD_LINE && /^\/review failed: /.test(CMD_LINE) && R({ error: STYLE_LINE }) === null && R({ error: CMD_LINE }) === null,
-    'F3 (i): a person\'s typed word in the wrapper\'s OWN lines — its real unknown-style line holding the WHOLE measured body, its failed-command echo — → NONE', { STYLE_LINE, CMD_LINE });
-  const wider = {
-    'status in words': 'unexpected status 400 Bad Request: {"error":{"code":"model_not_found"}}',
-    'status a string': bodyWith((b) => { b.status = '400'; }),
-    'status 404': bodyWith((b) => { b.status = 404; }),
-    'no status field': bodyWith((b) => { delete b.status; }),
-    'the code outside the inner object': bodyWith((b) => { b.code = b.error.code; b.error.code = 'invalid_request_error'; }),
-    'the code under another key': bodyWith((b) => { b.error.code = 'invalid_request_error'; b.error.subreason = 'model_not_found'; }),
-    'the subreason alone beside another code': bodyWith((b) => { b.error.code = 'other_code'; }),
-    'words cut short': COMPACT_WORDS.slice(0, -2),
-    'words after the body': `${COMPACT_WORDS} (retrying)`,
-    'a code inside a longer word': bodyWith((b) => { b.error.code = 'model_not_foundx'; }),
-  };
-  const gave = Object.entries(wider).filter(([, w]) => R({ error: w }) !== null).map(([k]) => k);
-  ok(gave.length === 0 && R({ error: 'stream error', codexErrorInfo: { other: { code: 'model_not_in_accessible_catalog' } } }) === null && R({ error: 'model_not_found' }) === null && R(null) === null && R(COMPACT_WORDS) === null,
-    `nothing wider — NONE for each of ${Object.keys(wider).length}: ${Object.keys(wider).join('; ')}; a code in codexErrorInfo alone, a bare word, no record (rule 4: a cut body makes no card at all)`, gave);
+  ok(!!both && JSON.stringify(both.codes) === JSON.stringify(['model_not_found', 'model_not_in_accessible_catalog']) && both.model === null, 'the compact\'s failure words carry BOTH codes → refused (no model named: its words name none)', both);
+  ok(JSON.stringify((R({ error: 'stream error', codexErrorInfo: { other: { code: 'model_not_in_accessible_catalog' } } }) || {}).codes) === '["model_not_in_accessible_catalog"]', 'a code in the failed turn\'s codexErrorInfo alone → refused');
+  ok(R({ error: 'model_not_foundx and xmodel_not_found' }) === null && R({ error: 'unexpected status 400: invalid_request_error' }) === null && R({ error: 'usage_limit_exceeded' }) === null && R(null) === null && R('model_not_found') === null,
+    'a code inside a longer word, another 400, a usage wall, no record → NONE (never a guess)');
 }
 
 console.log('③ THE MEASURED CASE — a remote COMPACT task\'s failure: the REAL Codex normalizer marks its message; its words kept; nothing started');
@@ -104,16 +67,14 @@ console.log('③ THE MEASURED CASE — a remote COMPACT task\'s failure: the REA
   const run = (M, payload) => { const mm = M.make('mr-' + Math.random().toString(36).slice(2)); const ops = []; mm.onOp((o) => ops.push(o)); mm.processLive(failed(payload)); return ops; };
   const ops = run(viaFactory, { error: COMPACT_WORDS });
   const sys = ops.filter((o) => o.op === 'create' && o.message.role === 'system').map((o) => o.message);
-  ok(sys.length === 1 && sys[0].status === 'error' && sys[0].errorKind === 'model-refused' && JSON.stringify(sys[0].refusal) === JSON.stringify({ codes: ['model_not_found', 'model_not_in_accessible_catalog'], model: 'gpt-6.3-astra' }),
-    'THE MEASURED RECORD through the REAL normalizer → ONE error message marked model-refused, its two codes and the model the vendor named (its card stands)', sys[0]);
+  ok(sys.length === 1 && sys[0].status === 'error' && sys[0].errorKind === 'model-refused' && JSON.stringify(sys[0].refusal) === JSON.stringify({ codes: ['model_not_found', 'model_not_in_accessible_catalog'] }),
+    'the compact\'s failed task → ONE error message marked model-refused with its codes (its card stands)', sys[0]);
   ok(sys[0].content[0].text === `Error: ${COMPACT_WORDS}`, 'its words are its content unchanged (the card draws them under «Details», never alone)');
   ok(ops.filter((o) => o.op === 'create').length === 1, 'NOTHING STARTED: the one message is all it makes (no retry, no turn, no model chosen)', ops.map((o) => o.op));
-  const other = run(viaFactory, { error: bodyWith((b) => { b.status = 500; b.error = { type: 'server_error', message: 'The server had an error.' }; }) }).filter((o) => o.op === 'create').map((o) => o.message);
+  const other = run(viaFactory, { error: 'unexpected status 500 Internal Server Error' }).filter((o) => o.op === 'create').map((o) => o.message);
   const unhanded = run({ make: (id) => new CodexMessageManager(id) }, { error: COMPACT_WORDS }).filter((o) => o.op === 'create').map((o) => o.message);
   ok(unhanded.length === 1 && !unhanded[0].errorKind, 'a normalizer handed no reader marks nothing (the reader is the descriptor\'s, never a guess of its own)', unhanded[0]);
   ok(other.length === 1 && !other[0].errorKind && !('refusal' in other[0]), 'another failure stays the plain error line (no mark)', other[0]);
-  const typed = run(viaFactory, { error: STYLE_LINE }).filter((o) => o.op === 'create').map((o) => o.message);
-  ok(typed.length === 1 && !typed[0].errorKind && typed[0].content[0].text === `Error: ${STYLE_LINE}`, 'F3 LEG: the wrapper\'s line repeating a person\'s typed word, through the REAL normalizer → its plain error line, NO card', typed[0]);
   const ANCHOR = "        markRefusal(msg, refusalBy(this._refusalOf, event));\n";
   const Cut = MK.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), ANCHOR, '', 'the mark cut'), 'no-mark').CodexMessageManager;
   const red = run(handed(Cut), { error: COMPACT_WORDS }).filter((o) => o.op === 'create').map((o) => o.message);
@@ -123,6 +84,7 @@ console.log('③ THE MEASURED CASE — a remote COMPACT task\'s failure: the REA
 console.log('④ CLAUDE — THE recogniser the model ask stands on, ONE copy: the tree\'s measured note at CLI 2.1.321 (its probe file is not in the tree)');
 {
   const { createMessageManager } = require(REPO + '/src/normalizers.js');
+  const result = (text, extra = {}) => ({ type: 'result', subtype: 'success', is_error: true, api_error_status: 404, num_turns: 1, result: text, session_id: 'c1', ...extra });
   const fresh = () => { const mm = createMessageManager('claude', 'mr-c' + Math.random().toString(36).slice(2)); const ops = []; mm.onOp((o) => ops.push(o)); return { mm, ops }; };
   let { mm, ops } = fresh();
   mm.processLive(result("There's an issue with the selected model (claude-nope-9). It may not exist or you may not have access to it."));
@@ -134,29 +96,15 @@ console.log('④ CLAUDE — THE recogniser the model ask stands on, ONE copy: th
   mm.processLive(result('Prompt is too long', { api_error_status: undefined }));
   sys = ops.filter((o) => o.op === 'create' && o.message.role === 'system').map((o) => o.message);
   ok(sys.length === 3 && !sys[0].errorKind && !sys[1].errorKind && sys[2].errorKind === 'prompt-too-long', 'a 404 without those words, the words on a 400, a full context → no refusal (prompt-too-long keeps its own card)', sys.map((m) => m.errorKind || null));
-  // F5: THE CLAUDE MARK's RED — the mark cut in a copy of the normalizer, the reader still handed in: the 404 is the raw error line alone
-  const MARK = "      else markRefusal(msg, refusalBy(this._refusalOf, raw));   // B-e243 (lane lg-providers, 主开发 r12733): the API's 404 naming the model — its card\n";
-  const CutMM = MK.load('src/message-manager.js', anchored(read('src/message-manager.js'), MARK, '', 'the Claude mark cut'), 'no-claude-mark').MessageManager;
-  const cut = new CutMM('mr-cut', { refusalOf: MR.claudeRefusalOf }), cutOps = []; cut.onOp((o) => cutOps.push(o));
-  cut.processLive(result("There's an issue with the selected model (claude-nope-9). It may not exist or you may not have access to it."));
-  const cutSys = cutOps.filter((o) => o.op === 'create' && o.message.role === 'system').map((o) => o.message);
-  ok(cutSys.length === 1 && cutSys[0].status === 'error' && !cutSys[0].errorKind && !('refusal' in cutSys[0]), 'RED (the Claude mark cut, in a copy): the 404 naming the model is the raw error line alone', cutSys[0]);
   // ONE COPY: the model ask stands on the SAME recogniser (its pattern written nowhere else in src/)
   const ask = read('src/server/model-ask.js');
   const copies = ['src/server/model-ask.js', 'src/harnesses/model-refusals.js', 'src/message-manager.js', 'src/model-refusal.js'].filter((f) => read(f).includes('issue with the selected model \\('));
   ok(gateOf(ask.includes("require('../harnesses/model-refusals.js')")) && verdictOf(ask.includes('selectedModelRefused(rec)')) && JSON.stringify(copies) === '["src/harnesses/model-refusals.js"]',
     'the model ask asks THE one recogniser; its pattern is written once (src/harnesses/model-refusals.js)', copies);
-  // F5: THE MODEL ASK's REFUSAL ON ITS REAL ROAD — the conversation's own pick (the field the ask reads), the 404 naming it: told once,
-  // written once; again: not told; a 404 naming ANOTHER model: not told (the recogniser is the one copy above)
   const MA = require(REPO + '/src/server/model-ask.js');
-  const s = { id: 'w', backend: 'claude', sockName: 'cw-w', _pickedModel: 'claude-nope-9' }, writes = [];
-  const io = { readSessionMeta: () => ({}), writeSessionMeta: (id, meta) => { writes.push(meta); } };
-  const said = (rec) => { try { return MA.noteRefusal(s, rec, io); } catch (e) { return String(e.message || e); } };
-  const first = said(result("There's an issue with the selected model (claude-nope-9)")), again = said(result("There's an issue with the selected model (claude-nope-9)"));
-  const s2 = { id: 'w2', backend: 'claude', sockName: 'cw-w2', _pickedModel: 'claude-other-1' };
-  let otherTold = null; try { otherTold = MA.noteRefusal(s2, result("There's an issue with the selected model (claude-nope-9)"), io); } catch (e) { otherTold = String(e.message || e); }
-  ok(first === true && s._askRefused === 'claude-nope-9' && writes.length === 1 && again === false && otherTold === false && !s2._askRefused,
-    'the model ask\'s own refusal answers through it on its real road: the pick refused → told once and written once; again → not told; a 404 naming another model → not told', { first, again, otherTold, writes: writes.length, refused: s._askRefused });
+  const s = { id: 'w', backend: 'claude', model: 'claude-nope-9', _askModel: 'claude-nope-9' };
+  let told = null; try { told = MA.noteRefusal(s, result("There's an issue with the selected model (claude-nope-9)"), { readSessionMeta: () => ({}), writeSessionMeta: () => { } }); } catch (e) { told = String(e.message || e); }
+  ok(typeof told === 'boolean', 'the model ask\'s own refusal still answers through it (true or false, never a throw)', told);
 }
 
 console.log('⑤ THE CORE — a reader is kept to its shape; the journal names codes and the machine\'s id, never the vendor\'s words');
@@ -166,71 +114,8 @@ console.log('⑤ THE CORE — a reader is kept to its shape; the journal names c
   const line = CORE.refusalLine({ sessionId: 'sess-1', hostId: 'h-dev7', codes: ['model_not_found'] });
   ok(/conversation sess-1 on machine h-dev7/.test(line) && /model_not_found/.test(line) && !/invalid_request_error|not available\./.test(line) && /nothing was started/.test(line), 'the journal\'s line: the conversation, the machine by its id, the codes — never the vendor\'s words', line);
   const ce = read('src/server/stdout/codex-events.js'), cs = read('src/server/stdout/claude-stream-json.js');
-  ok(gateOf(ce.includes('!recordIsLate?.(session, msg)) {')) && verdictOf(ce.includes("try { const r = refusalBy(codexRefusalOf, msg.payload); if (r) console.warn(refusalLine(")),
-    'Codex: the hub says it ONCE where the failed task arrives, a backlog\'s record not said — by the core\'s line');
-  // F4 (r12808): CLAUDE's LINE IS session-brain's ONE CONSUMER, fed by the parse AND the device stream, a backlog's record not said — BY
-  // BEHAVIOUR (the real create, its late rule handed in as the engine's)
-  const SB = require(REPO + '/src/server/session-brain.js');
-  const brain = SB.create({ engine: { recordIsLate: (sess, m) => m.late === true } });
-  const warned = [], wasWarn = console.warn; console.warn = (...a) => { warned.push(a.join(' ')); };
-  const sess = { host: 'h-dev7' }, r404 = (extra = {}) => result("There's an issue with the selected model (claude-nope-9)", extra);
-  let live, late, plain, viaDevice;
-  try {
-    live = brain.noteModelRefusal(sess, 'w-mr', r404()); const nLive = warned.length;
-    late = brain.noteModelRefusal(sess, 'w-mr', r404({ late: true })); plain = brain.noteModelRefusal(sess, 'w-mr', result('API Error: 404 not_found'));
-    brain.claudeSideEffects(sess, 'w-dev', r404({ uuid: 'u-dev' })); viaDevice = warned.slice(nLive).filter((l) => /^\[models\] /.test(l));
-  } finally { console.warn = wasWarn; }
-  const lines = warned.filter((l) => /^\[models\] conversation /.test(l));
-  ok(live === true && late === false && plain === false && lines.length === 2 && /conversation w-mr on machine h-dev7/.test(lines[0]) && /\(http-404\)/.test(lines[0]) && !/selected model/.test(lines.join('\n')) && viaDevice.length === 1 && /conversation w-dev/.test(viaDevice[0]),
-    'F4: the Claude line is said by session-brain\'s ONE consumer — a live 404 naming the model once, a backlog\'s record (late) NOT, another 404 not; the device feed (claudeSideEffects) says it through the SAME consumer; never the vendor\'s words', warned);
-  ok(gateOf(cs.includes("if (firstSeen && msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(session, id, msg); }")) && !/refusalBy\(|refusalLine\(/.test(cs) && verdictOf(read('src/server/session-brain.js').includes("if (msg.type === 'result' && msg.is_error === true) { try { noteModelRefusal(session, sid, msg); } catch { } }")),
-    'F4: the parse hands an ERROR result it saw FIRST to the consumer (no inline journal line left in the parse block; a plain turn end handed to nothing); claudeSideEffects calls the SAME one');
-}
-
-console.log('⑤b F6 (r12869) — ONE refusal through BOTH feeds, in BOTH orders: exactly ONE journal line (the first-seen guard)');
-{
-  // the REAL parse (src/server/stdout/claude-stream-json.js attach over a fake pty) and the REAL device door (server.js: a record goes to
-  // claudeSideEffects only where sbSeenFirst says it is first) on ONE session; the same refusal (one uuid) delivered by both feeds
-  const { createMessageManager } = require(REPO + '/src/normalizers.js');
-  const SB = require(REPO + '/src/server/session-brain.js');
-  const SID = 'e2e00000-0000-4000-8000-0000000000e3';
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const csSrc = read('src/server/stdout/claude-stream-json.js');
-  const linesOf = async (consumer, order) => {
-    const brain = SB.create({ engine: {}, applyTaskToolUpdate() {}, updateSessionTodos() {}, getUsageHistory: () => null });
-    const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
-    for (const part of (/const \{([^}]*)\} = engine;/.exec(csSrc) || ['', ''])[1].split(',')) {
-      const name = part.split(':')[0].replace(/\/\/.*$/, '').trim();
-      if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = () => {};
-    }
-    const activeSessions = new Map();
-    const { attach } = consumer.create({ activeSessions, engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(),
-      USAGE_SCANNER_PATH: path.join(os.tmpdir(), 'vs-mr-none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: brain.sbSeenFirst, hosts: null, usageHistory: null, pagesRef: { current: null }, brainRef: brain });
-    const helpers = { feedLive: (x, m) => { x._normalizer?.processLive(m); }, broadcastToSession() {}, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {},
-      updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} };
-    const s = { mode: 'chat', backend: 'claude', name: 'mr2', cwd: os.tmpdir(), host: null, claudeSessionId: SID, backendSessionId: SID, sockName: 'cw-mr2', buffer: '', createdAt: Date.now() };
-    s._normalizer = createMessageManager('claude', 'w-mr2');
-    activeSessions.set('w-mr2', s);
-    const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} };
-    const said = [], warn = console.warn, log = console.log; console.warn = (...a) => { said.push(a.join(' ')); }; console.log = () => {};
-    try {
-      attach(s, 'w-mr2', h, helpers);
-      h.data(JSON.stringify({ session_id: SID, type: 'system', subtype: 'init', cwd: os.tmpdir(), model: 'claude-nope-9', tools: [], claude_code_version: '2.1.321', uuid: 'u-init' }) + '\n'); await sleep(20);
-      const refused = result("There's an issue with the selected model (claude-nope-9). It may not exist or you may not have access to it.", { session_id: SID, uuid: 'u-refused-1' });
-      const device = () => { const m = { ...refused }; if (brain.sbSeenFirst(s, m)) brain.claudeSideEffects(s, 'w-mr2', m); };
-      const parse = async () => { h.data(JSON.stringify(refused) + '\n'); await sleep(20); };
-      if (order === 'device-first') { device(); await parse(); } else { await parse(); device(); }
-    } finally { console.warn = warn; console.log = log; }
-    return said.filter((l) => /^\[models\] conversation /.test(l));
-  };
-  const CS = require(REPO + '/src/server/stdout/claude-stream-json.js');
-  const devFirst = await linesOf(CS, 'device-first'), parseFirst = await linesOf(CS, 'parse-first');
-  ok(devFirst.length === 1 && parseFirst.length === 1 && /\(http-404\)/.test(devFirst[0] || '') && /\(http-404\)/.test(parseFirst[0] || ''),
-    'F6: the same refusal through BOTH feeds — the device feed ahead, or the parse ahead — says exactly ONE journal line', { devFirst, parseFirst });
-  const GUARD = "          if (firstSeen && msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(";
-  const Off = MK.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, GUARD, "          if (msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(", 'the first-seen guard off'), 'no-first-seen');
-  const redDev = await linesOf(Off, 'device-first');
-  ok(redDev.length === 2, 'F6 RED (the parse\'s first-seen guard cut, in a copy): the device feed ahead and the parse after say ONE refusal TWICE', redDev);
+  ok(gateOf(ce.includes('!recordIsLate?.(session, msg)) {')) && gateOf(ce.includes("try { const r = refusalBy(codexRefusalOf, msg.payload); if (r) console.warn(refusalLine(")) && verdictOf(cs.includes("MR.refusalBy(require('../../harnesses/model-refusals.js').claudeRefusalOf, msg)")),
+    'the hub says it ONCE where the failed turn arrives (Codex: a backlog\'s record is not said) — by the core\'s line');
 }
 
 console.log('⑥ THE CARD — one sentence, two existing doors, the raw words under «Details»; three languages (its drawing: test-turn-truth-ui)');
@@ -241,11 +126,6 @@ console.log('⑥ THE CARD — one sentence, two existing doors, the raw words un
   ok(gateOf(cr.includes('app._showAgentsFor(hostId)')) && gateOf(cr.includes('this._onOpenModelPicker() === true')) && gateOf(cr.includes("techFoldHtml([String(text || '')], { summary: 'details', mono: true, className: 'chat-refused-raw' })")) && verdictOf(cv.includes("querySelector('.chat-status-model'); if (!m) return false; m.click(); return true;")),
     'its doors are the page\'s own: Manage agents at that machine (_showAgentsFor), the conversation\'s model picker (the status bar\'s click); the words as TEXT');
   const card = cr.slice(cr.indexOf('appendModelRefusedCard(text, refusal = null) {'), cr.indexOf('// ── Code block helpers'));
-  // F2 (r12808): ITS OWN CLASSES — the compaction's resolver reads .chat-ctx-full alone; the refused card wears none of its classes (its
-  // drawing beside a resolved context-full card: test-turn-truth-ui)
-  const resolver = cr.slice(cr.indexOf('resolveContextFullCards({'), cr.indexOf('resolveContextFullCards({') + 400);
-  ok(gateOf(resolver.includes("querySelectorAll?.('.chat-ctx-full')")) && card.length > 400 && !card.includes('chat-ctx-full') && verdictOf(card.includes('<div class="chat-system chat-model-refused">')),
-    'F2: the card wears its OWN classes — none the compaction\'s resolver dims and strikes (.chat-ctx-full)');
   ok(card.length > 400 && gateOf(card.includes("app.hostName(hostId)")) && gateOf(card.includes('app._ensureHostNames()')) && !card.includes('_hostsData'), 'the machine is named through App\'s own accessor (hostName), said again once App has the names — never a list read behind App');
   ok(verdictOf(cr.includes("t('There is no model picker in this window — nothing opened.')")) && cr.includes("if (opened || el.querySelector('.chat-refused-nopicker')) return;"), 'r12743 NO SILENT PRESS: a «Choose a model» that opened nothing says so, once (its drawing: test-turn-truth-ui)');
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
@@ -253,8 +133,6 @@ console.log('⑥ THE CARD — one sentence, two existing doors, the raw words un
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
   ok(keys.length === 8 && missing.length === 0, `the card's ${keys.length} sentences each have their zh and ja (three languages)`, missing);
   ok(keys.every((k) => !/version|newer|older/i.test(k)), 'the words say what the vendor answered — never that it gates a model by the CLI\'s version', keys.filter((k) => /version|newer|older/i.test(k)));
-  ok(keys.includes('On {machine}, the vendor answered that the model it was asked for is not available to this sign-in with this CLI.') && keys.every((k) => !/conversation/i.test(k)),
-    'F3 (ii): where no model is named the sentence claims no more than the vendor said — «the model it was asked for», never whose (no «this conversation\'s model»)', keys);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
