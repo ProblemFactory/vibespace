@@ -133,7 +133,27 @@ try {
       'r12480 M3: «network» refuses plain http to a public name BY NAME (http-public), nothing sent — one public answer refuses the lot; http to a private address and https to a public one pass; the webhook\'s «true» keeps its meaning', { hPub, hMix, hLan, sPub, wPub, fPub });
     const src4 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
     const mut4 = MC2.load('src/egress-fence.js', anchored(src4, "  if (allowPrivate === 'network' && plain) for (const a of all) {", '  if (false) for (const a of all) {', 'http-anywhere'), 'http-anywhere');
-    ok((await mut4.resolveOnce('pub.example.test', { allowPrivate: 'network', plain: true, lookup: lk(PUB) })).ok === true, 'RED (r12480 M3): a copy without the check takes plain http to a public address (the leg above can fail)'); }
+    ok((await mut4.resolveOnce('pub.example.test', { allowPrivate: 'network', plain: true, lookup: lk(PUB) })).ok === true, 'RED (r12480 M3): a copy without the check takes plain http to a public address (the leg above can fail)');
+    // 主开发 r12579 F1 (M3 to its end): for plain http «private» is a CLOSED list of what cannot leave a site — never «whatever is not
+    // public». Under plain, every form named in the round: the forms that can carry to a public host refused by name, the site's own taken
+    const plainAt = async (addr) => (await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', plain: true, lookup: lk(addr) })).code || 'ok';
+    const CARRY = { '2001:0:a00:1:8000:63bf:f7f7:f7f7': 'Teredo, a private server and a public client',
+      '2002:808:808::1': '6to4 over a public IPv4', '2002:c0a8:105::1': '6to4 over a private IPv4 (relayed all the same)', '192.88.99.1': 'the 6to4 relay anycast', '192.0.0.9': '192.0.0.9', '192.0.0.10': '192.0.0.10',
+      '64:ff9b::808:808': 'the well-known NAT64 prefix holding a public IPv4', '::ffff:808:808': 'a mapped public IPv4', '198.51.100.7': 'a documentation address', '8.8.8.8': 'a public IPv4' };
+    const SITE = { '10.1.2.3': '10/8', '172.16.0.9': '172.16/12', '172.31.255.1': '172.31 (the /12 to its end)', '192.168.1.5': '192.168/16', '100.64.1.1': '100.64/10 (a tailnet\'s)', 'fd12::3': 'fc00::/7',
+      '::ffff:a00:1': 'a mapped 10/8', '::ffff:0:c0a8:105': 'a translated 192.168/16', '64:ff9b::c0a8:105': 'the well-known NAT64 prefix holding 192.168/16' };
+    const carried = {}, sited = {};
+    for (const a of Object.keys(CARRY)) carried[a] = await plainAt(a);
+    for (const a of Object.keys(SITE)) sited[a] = await plainAt(a);
+    const lit = await EF.fenceFetch('http://8.8.8.8:9/api/peer-link/pair', { allowPrivate: 'network', body: '{}' });   // an address literal: resolved by nobody
+    // the local-use translator prefix (the round's first form): refused WHOLE in «network» before plain is judged (r7306 (1)) — public or private inside
+    const localUse = [await plainAt('64:ff9b:1::808:808'), await plainAt('64:ff9b:1::a01:203')];
+    const near = ['172.32.0.1', '100.128.0.1', '192.169.0.1', '11.0.0.1'].map((a) => EF.siteVerdict(a));   // the edges just past each range
+    ok(Object.values(carried).every((c) => c === 'http-public') && Object.values(sited).every((c) => c === 'ok') && !lit.ok && lit.code === 'http-public' && lit.sent === false && near.every((x) => typeof x === 'string') && localUse.every((c) => c === 'private-address'),
+      'r12579 F1: under plain, «network» takes ONLY a site\'s own network — RFC 1918, 100.64/10, fc00::/7 and their mapped or translated forms by the IPv4 they hold; Teredo (a private server, a public client), 6to4 over a public or a private IPv4 and its relay anycast, 192.0.0.9 / .10, the well-known prefix over a public IPv4, a mapped public IPv4, a documentation address and a public IPv4 literal refused by name, nothing sent; each range ends where it ends; the local-use translator prefix refused whole before (r7306 (1))', { carried, sited, lit: lit.code, near, localUse });
+    const src5 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
+    const mut5 = MC2.load('src/egress-fence.js', anchored(src5, "if (allowPrivate === 'network' && plain) for (const a of all) { const why = siteVerdict(a.address);", "if (allowPrivate === 'network' && plain) for (const a of all) { const why = addressVerdict(a.address) ? null : 'public';", 'plain-not-public'), 'plain-not-public');
+    ok((await mut5.resolveOnce('svc.example.test', { allowPrivate: 'network', plain: true, lookup: lk('2001:0:a00:1:8000:63bf:f7f7:f7f7') })).ok === true, 'RED (r12579 F1): the follow\'s form («whatever is not public») takes Teredo with a private server field and a public client (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { for (const s of [okSrv, second, redir, silent, huge, notFound, bin]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);

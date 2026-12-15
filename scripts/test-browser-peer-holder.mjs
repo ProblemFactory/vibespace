@@ -113,6 +113,11 @@ function keeperOf(Kmod, tag, { witness = null, settings = null } = {}) {
 }
 const tryAttach = async (k, o) => { try { const r = await k.attach(o); return { ok: true, r }; } catch (e) { return { ok: false, code: e && e.code, error: String(e && e.message) }; } };
 
+// 主开发 r12579 F9: THE SUITE HOLDS ITS LOOP for its legs' length — the keeper's attach road waits on races against unref'd timers
+// (src/server/browser-keeper.js, src/browser-facts.js: a hub's own waits never hold its loop) and the fake's daemon is a detached,
+// unref'd `sleep`; once the fake CLI's child has exited nothing holds the loop, and node ends a pending top-level await with code 13
+// (the follow's gate, at load, at ②'s attach). Cleared before the report
+const KEEP = setInterval(() => { }, 1 << 30);
 console.log('① «All agents» admits no linked holder; ② its own link admits it; ③ a holder key is never a conversation here');
 {
   const { k, all, own, other } = keeperOf(K, 'cure');
@@ -735,4 +740,5 @@ console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 
   const p = standInTwins(REPO, TW);
   ok(p.length === 0, `THE STAND-INS' TWINS, BOTH WAYS: ${TW.length} answers typed by hand (${TW.map((x) => x.what).join(' · ')}); 4 more no leg reaches answer nothing (a call throws by name)`, p);
 }
+clearInterval(KEEP);   // r12579 F9: the legs are done — the loop is the suite's to end
 report();

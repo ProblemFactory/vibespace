@@ -1279,7 +1279,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       };
       const HEAD = tr(LANG, 'Linked VibeSpaces'), ADD = tr(LANG, 'Add a linked VibeSpace…');
       try {
-        if (!ok(linkedVerdict(await bootA()), `⑪ S7 the asking hub booted through the suite's one server start — no sign-in, the loopback named (${A.origin})`, A.hub && A.hub.journalOf().slice(-800))) return;
+        if (!ok(linkedVerdict(await bootA()), `⑪ S7 the asking hub booted through the suite's one server start — no sign-in, the loopback named (${A.origin})`, A.hub && masked(A.hub.journalOf().slice(-800)))) return;
         let madeA = null;
         await until(async () => { madeA = await A.hub.api('POST', '/api/browser/profiles', { label: 'work' }); return !!(madeA && madeA.json && madeA.json.profile && madeA.json.profile.id); }, 20000, 250);
         if (!ok(linkedVerdict(!!(madeA && madeA.json && madeA.json.profile)), '⑪ S7 a profile "work" made on the asking hub through its own door (the panel draws its rows above «Linked VibeSpaces»)', madeA)) return;
@@ -1398,7 +1398,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         let rebuilt = false;
         try { await require('esbuild').build({ entryPoints: [path.join(CA.T, 'src/client.js')], bundle: true, outfile: path.join(CA.T, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, minify: true, logLevel: 'silent' }); rebuilt = true; } catch { rebuilt = false; }
         if (!ok(linkedVerdict(downA && rebuilt), `⑪ S7 RED: planted — the asking hub stopped by its handle, today's panel written into its copy, its bundle built again (${rebuilt ? 'built' : 'NOT built'})`)) return;
-        if (!ok(linkedVerdict(await bootA()), `⑪ S7 RED: the asking hub started again over today's panel (${A.origin})`, A.hub && A.hub.journalOf().slice(-800))) return;
+        if (!ok(linkedVerdict(await bootA()), `⑪ S7 RED: the asking hub started again over today's panel (${A.origin})`, A.hub && masked(A.hub.journalOf().slice(-800)))) return;
         await p5.load(LANG, 1280, 800);
         await openPanelFresh();
         await until(() => p5.ev(`!!document.querySelector('.bprof-section-title')`), 10000, 80);

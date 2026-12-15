@@ -8,8 +8,9 @@
  *     from here): null = a public address; else the reason. Every private / loopback / link-local / shared /
  *     documentation / multicast / reserved range of IPv4 and IPv6, an IPv4-mapped or NAT64 address judged as its IPv4.
  *   · `urlVerdict(url, {allowPrivate})` — https only (http only beside `allowPrivate`), no credentials in the URL. With
- *     `allowPrivate: 'network'` (row B-98ea, a linked VibeSpace) plain http goes only to a private address: the resolved answers
- *     are judged for it (`resolveOnce`'s `plain`) — a public address is asked over https in every mode (主开发 r12480 M3).
+ *     `allowPrivate: 'network'` (row B-98ea, a linked VibeSpace) plain http goes only to an address of a site's own network: the
+ *     resolved answers are judged for it by a CLOSED list (`siteVerdict`, `resolveOnce`'s `plain`) — any other is asked over https in
+ *     every mode (主开发 r12480 M3, r12579 F1).
  *   · `fenceFetch(url, opts)` — the name is resolved ONCE, EVERY answer judged, and the socket connects to exactly the
  *     address judged (a rebinding name cannot move it); a 3xx is an answer, never followed; one deadline (10 s); the
  *     response body is read to `maxBytes` (64 KiB) and no further — or, BY NAME, the `command` set (75 s, 512 KiB: one command a
@@ -50,6 +51,30 @@ function machineVerdict(ip) {
   return null;
 }
 
+/** 主开发 r12579 F1 (M3 to its end): PLAIN HTTP's «PRIVATE» IS A CLOSED LIST — what cannot leave a site, never «whatever is not
+ *  public» (a form the address verdict calls non-public can still carry to a public host: Teredo with a private server field, 6to4
+ *  and its relay anycast, 192.0.0.9 / .10). The list: the RFC 1918 ranges (10/8, 172.16/12, 192.168/16); 100.64/10 (a tailnet's
+ *  addresses — its traffic sealed on every hop; a carrier NAT's reaches no further than that carrier's own subscribers); the
+ *  unique-local range fc00::/7; and the mapped or translated forms of EXACTLY those, judged by the IPv4 they hold (::ffff:a.b.c.d,
+ *  ::ffff:0:a.b.c.d, 64:ff9b::/96). The local-use translator prefix 64:ff9b:1::/48 never reaches this list: the loopback-or-link
+ *  verdict above refuses it whole in the «network» mode (r7306 (1)). Every other form is asked over https only.
+ *  PURE: null (an address of a site's own network) | the reason */
+const SITE_V4 = Object.freeze([[10, 0, 8], [172, 16, 12], [192, 168, 16], [100, 64, 10]]);
+function siteVerdict(ip) {
+  const s = String(ip || '');
+  const n = v4n(s);
+  if (n != null) return SITE_V4.some(([a, b, bits]) => (n >>> (32 - bits)) === ((((a << 24) | (b << 16)) >>> 0) >>> (32 - bits))) ? null : `${s} is not an address of a site's own network`;
+  const g = v6groups(s);
+  if (!g) return `${s.slice(0, 60)} is not an address`;
+  const v4 = (hi, lo) => `${hi >>> 8}.${hi & 255}.${lo >>> 8}.${lo & 255}`;
+  const held = (hi, lo) => (siteVerdict(v4(hi, lo)) ? `${s} carries ${v4(hi, lo)}, which is not an address of a site's own network` : null);
+  if ((g[0] & 0xfe00) === 0xfc00) return null;                                                                    // fc00::/7
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return held(g[6], g[7]);                             // ::ffff:a.b.c.d
+  if (g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0) return held(g[6], g[7]);               // ::ffff:0:a.b.c.d
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return held(g[6], g[7]);            // 64:ff9b::/96
+  return `${s} is not an address of a site's own network`;
+}
+
 const FENCE_TIMEOUT_MS = 10 * 1000;
 const FENCE_MAX_BYTES = 64 * 1024;
 const FENCE_BODY_MAX = 256 * 1024;
@@ -79,8 +104,9 @@ const bareHost = (h) => String(h || '').replace(/^\[|\]$/g, '');
 const isLiteral = (h) => v4n(h) != null || v6groups(h) != null;
 
 /** Resolve ONCE → `{ok:true, address, family}` (every answer judged) | `{ok:false, code, error}`. */
-// `plain` (主开发 r12480 M3): the request is plain http — in the «network» mode it goes only to a private address, so every answer must
-// be one (the socket connects to the first; a name whose answers are public is refused by name, nothing sent)
+// `plain` (主开发 r12480 M3, r12579 F1): the request is plain http — in the «network» mode it goes only to an address of a site's own
+// network (siteVerdict's closed list), so every answer must be one (the socket connects to the first; any other refuses the lot by
+// name, nothing sent)
 async function resolveOnce(host, { allowPrivate = false, lookup = null, plain = false } = {}) {
   const h = bareHost(host);
   let all;
@@ -91,7 +117,7 @@ async function resolveOnce(host, { allowPrivate = false, lookup = null, plain = 
   }
   if (!all.length) return { ok: false, code: 'resolve-failed', error: `${h.slice(0, 120)} does not resolve` };
   if (allowPrivate === 'network') for (const a of all) { const why = machineVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at the loopback or the link (${why}) — refused, private network or not` }; }
-  if (allowPrivate === 'network' && plain) for (const a of all) { if (!addressVerdict(a.address)) return { ok: false, code: 'http-public', error: `${h.slice(0, 120)} is a public address: plain http goes only to a private address — a public one is asked over https` }; }
+  if (allowPrivate === 'network' && plain) for (const a of all) { const why = siteVerdict(a.address); if (why) return { ok: false, code: 'http-public', error: `${h.slice(0, 120)}: ${why} — plain http goes only to an address of a site's own network; any other is asked over https` }; }
   if (!allowPrivate) for (const a of all) { const why = addressVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at a private address (${why}) — refused` }; }
   const a = all[0];
   return { ok: true, address: a.address, family: Number(a.family) === 6 || (a.address.includes(':') && Number(a.family) !== 4) ? 6 : 4 };
@@ -142,4 +168,4 @@ async function fenceFetch(raw, opts = {}) {
   });
 }
 
-module.exports = { addressVerdict, machineVerdict, urlVerdict, resolveOnce, fenceFetch, boundsOf, FENCE_BOUNDS, FENCE_TIMEOUT_MS, FENCE_MAX_BYTES, FENCE_BODY_MAX };
+module.exports = { addressVerdict, machineVerdict, siteVerdict, urlVerdict, resolveOnce, fenceFetch, boundsOf, FENCE_BOUNDS, FENCE_TIMEOUT_MS, FENCE_MAX_BYTES, FENCE_BODY_MAX };

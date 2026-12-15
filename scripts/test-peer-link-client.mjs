@@ -374,7 +374,7 @@ console.log('⑦d 主开发 r12480: THE SETTING TURNED OFF UNDER A STANDING LINK
   ok(on.ok === true && off.ok === false && off.code === 'private_off' && /Let a linked VibeSpace be reached on a private address/.test(off.error) && /nothing ran there/.test(off.error) && offRow === 'private_off'
     && !!offAsk && offAsk.h === 'main.example.test' && offAsk.o.allowPrivate === 'network' && offAsk.o.plain === false && loop.code === 'private-address' && loopRow === 'private-address' && O.sent.every((x, i) => i === 0 || x.allowPrivate === false),
   'r12480: the setting turned OFF under a standing link — the next dial is handed «not private» and refused; turning it on would let it through, so the row says private_off and the agent reads the setting\'s name (nothing ran there); where it would not (the loopback), the fence\'s own code stays', { on: on.ok, off, offRow, offAsk, loop: loop.code, loopRow });
-  const OM = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'const off = !(a && a.ok) && !isObj(j) && await settingCures(a, r.address);', 'const off = false;', 'off-unsaid'), 'off-unsaid') });
+  const OM = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'const fw = !(a && a.ok) && !isObj(j) ? await fenceWords(a, r.address) : null;', 'const fw = null;', 'off-unsaid'), 'off-unsaid') });
   OM.answer = O.answer; OM.resolveAs = async () => ({ ok: true, address: '10.1.2.3', family: 4 });
   const offM = await run(OM, ['read']);
   ok(offM.code === 'private-address' && OM.client.get(LINK).last.outcome === 'private-address', 'RED (r12480): a copy that never names the setting leaves the bare fence code on the row (the leg above can fail)', offM);
@@ -383,6 +383,29 @@ console.log('⑦d 主开发 r12480: THE SETTING TURNED OFF UNDER A STANDING LINK
   AO.resolveAs = async () => ({ ok: true, address: '192.168.1.5', family: 4 });
   const ao = await AO.client.pair(codeOf(++dirs), NAMED);
   ok(ao.ok === false && ao.code === 'private_off' && ao.name === 'Main office' && /nothing was linked/.test(ao.error) && AO.entries.size === 0 && !fs.existsSync(AO.file), 'r12480: an Add with the setting off where it would let the dial through — private_off with the code\'s name; the sealed entry dropped, no row', ao);
+  // 主开发 r12579 F3: a Remove that lands DURING the added resolution never puts the removed row back — the row's last is written only
+  // while the row stands (the page would draw a row that no longer exists)
+  const G = await linked(); G.answer = () => ({ ok: false, code: 'private-address', error: 'refused', sent: false });
+  const gd = { go: null }; G.resolveAs = () => new Promise((res) => { gd.go = res; });
+  const ga = run(G, ['read']); await new Promise((r) => setTimeout(r, 5));
+  const gr = await G.client.remove(LINK); if (gd.go) gd.go({ ok: true, address: '10.1.2.3', family: 4 }); const gAsk = await ga;
+  ok(gr.ok === true && gAsk.code === 'private_off' && G.client.get(LINK) === null && G.client.sync.data[LINK] === undefined && G.client.list().links.length === 0,
+    'r12579 F3: a Remove that lands while the refused dial is judged again — the ask still says private_off, and the removed row is NOT put back (no row, nothing in the store pages read)', { gr, gAsk: gAsk.code, row: G.client.get(LINK), synced: G.client.sync.data[LINK] });
+  const GM = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, "    if (rows.get(r.id) === r) { r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable", "    if (true) { r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable", 'last-unguarded'), 'last-unguarded') });
+  GM.answer = G.answer; const gmd = { go: null }; GM.resolveAs = () => new Promise((res) => { gmd.go = res; });
+  const gma = run(GM, ['read']); await new Promise((r) => setTimeout(r, 5)); await GM.client.remove(LINK); if (gmd.go) gmd.go({ ok: true, address: '10.1.2.3', family: 4 }); await gma;
+  ok(GM.client.sync.data[LINK] !== undefined, 'RED (r12579 F3): a copy whose row\'s last is written unguarded puts the removed row back into the store pages read (the leg above can fail)');
+  // 主开发 r12579 F6: plain http to an address no setting opens — the Add says what is TRUE (https only), never «http needs the switch»:
+  // with the setting off (the judgement again says http-public) and with it on (the fence's own refusal)
+  const httpCode = PL.mintCode({ u: 'http://desk.example.test:3456', m: 'Desk', now: T, nonce: String(++dirs).padStart(32, '0'), hash: H }).code;
+  const HP = rig({ answer: () => ({ ok: false, code: 'bad-url', error: 'only an https address (http needs the private-address switch)', sent: false }) });
+  HP.resolveAs = async () => ({ ok: false, code: 'http-public', error: 'not an address of a site\'s own network' });
+  const hp = await HP.client.pair(httpCode, NAMED);
+  const HQ = rig({ answer: () => ({ ok: false, code: 'http-public', error: 'not an address of a site\'s own network', sent: false }) }); HQ.private = true;
+  const hq = await HQ.client.pair(httpCode, NAMED);
+  ok(hp.ok === false && hp.code === 'http-public' && /https only/.test(hp.error) && !/switch/.test(hp.error) && hp.name === 'Desk' && !!HP.resolved[0] && HP.resolved[0].o.plain === true
+    && hq.ok === false && hq.code === 'http-public' && /https only/.test(hq.error) && HQ.resolved.length === 0,
+    'r12579 F6: an Add of a plain-http code to an address no setting opens says it is reached over https only — with the setting off (judged again under plain) and on (the fence\'s own refusal, nothing judged again); never «http needs the switch»', { hp, hq });
   // markup, or another name than the code showed: the row keeps the name the other side states in its PAIRING ANSWER (the same side that
   // made the code; the code's name only when that answer names none) — stored and served as text, never cut to markup or to the code's
   const MK = '<img src=x onerror=alert(1)>Main desk';
@@ -744,9 +767,37 @@ console.log('⑪ 主开发 r12229 F1 / F2: THE PAGE\'s LIST — a read that did 
       { const host = new N('div'); answers.length = 0; answers.push({ links: [] }); const di = deferred(); let ons = 0; PG.ss = { init: () => di.p, on() { ons++; }, off() { } };
         const h = M.mountLinkedVibeSpaces(host); await tick(); h.destroy(); di.resolve(); await tick(); out.listeners = ons; PG.ss = { init: async () => { }, on() { }, off() { } }; }
       // the setting turned off under a standing link: the row says it, «Turn on…» beside the words opens the setting
-      { const host = new N('div'), app = { opened: [] }; answers.length = 0; answers.push({ links: [{ ...LINK, last: { at: 1, outcome: 'private_off' } }] }); const h = M.mountLinkedVibeSpaces(host, { app }); await tick();
+      // r12579 F2: the page's own settings (get / on / off, src/lib/settings.js) — the line and its door only while the setting IS off; the
+      // person turns it on and the row says it no more, at once (no read)
+      { const host = new N('div'), S = { v: { 'peerLinks.privateAddresses': false }, l: [] };
+        const app = { opened: [], settings: { get: (k) => S.v[k], on: (k, f) => { S.l.push([k, f]); }, off: (k, f) => { S.l = S.l.filter((x) => x[1] !== f); } } };
+        answers.length = 0; answers.push({ links: [{ ...LINK, last: { at: 1, outcome: 'private_off' } }] }); const h = M.mountLinkedVibeSpaces(host, { app }); await tick();
         const st = host.querySelector('.peer-link-state'), door = st && st.querySelector('.need-door'); if (door) door.onclick();
-        out.offWords = st ? st._t || (st.kids[0] && st.kids[0]._t) || st.textContent : null; out.offDoor = door ? door.textContent : null; out.opened = app.opened.slice(); h.destroy(); }
+        out.offWords = st ? st._t || (st.kids[0] && st.kids[0]._t) || st.textContent : null; out.offDoor = door ? door.textContent : null; out.opened = app.opened.slice();
+        S.v['peerLinks.privateAddresses'] = true; for (const [k, f] of S.l.slice()) if (k === 'peerLinks.privateAddresses') f(true);
+        const st2 = host.querySelector('.peer-link-state'); out.onWords = st2 ? st2.textContent : null; out.onDoor = !!(st2 && st2.querySelector('.need-door'));
+        h.destroy(); out.listenersLeft = S.l.length; }
+      // r12591: NOT KNOWN IS NOT ON — a page that holds no settings says what the last ask met (the off line), never «Linked.»
+      { const host = new N('div'); answers.length = 0; answers.push({ links: [{ ...LINK, last: { at: 1, outcome: 'private_off' } }] }); const h = M.mountLinkedVibeSpaces(host, { app: { opened: [] } }); await tick();
+        const st = host.querySelector('.peer-link-state'); out.unknownWords = st ? st._t || st.textContent : null; h.destroy(); }
+      // r12579 F4: a Remove whose own read answers nothing — the removed row leaves at once (never a dead, silent button)
+      { const host = new N('div'); answers.length = 0; answers.push({ links: [LINK] }); const h = M.mountLinkedVibeSpaces(host); await tick();
+        PG.dels.length = 0; PG.dels.push({ ok: true, removed: LINK.id, written: true }); answers.push(null);
+        await host.querySelector('.peer-link-remove').onclick(); await tick();
+        out.goneRows = host.querySelectorAll('.peer-link-row').length; h.destroy(); }
+      // r12579 F4: a read already in flight when a Remove starts, answering while the DELETE is on its way — it never redraws the row as it
+      // was (a fresh button would send a second DELETE)
+      { const host = new N('div'); answers.length = 0; PG.calls.length = 0; answers.push({ links: [LINK] }); const h = M.mountLinkedVibeSpaces(host); await tick();
+        const d1 = deferred(); answers.push(d1.p); const pr = h.refresh();
+        const dd = deferred(); PG.dels.length = 0; PG.dels.push(dd.p, { ok: false, code: 'no_such_link', error: 'no linked VibeSpace by that id' });
+        const p1 = host.querySelector('.peer-link-remove').onclick();
+        d1.resolve({ links: [LINK] }); await pr; await tick();
+        const again = host.querySelector('.peer-link-remove'); const p2 = again ? again.onclick() : null;
+        answers.push({ links: [] }, { links: [] }); dd.resolve({ ok: true, removed: LINK.id, written: true }); await p1; if (p2) await p2; await tick();
+        out.inflightDeletes = PG.calls.filter((c) => c.method === 'DELETE').length; h.destroy(); }
+      // r12579 F6: plain http to an address no setting opens — the row says it is reached over https only, no door
+      { const host = new N('div'), app = { opened: [], settings: { get: () => false, on() { }, off() { } } }; answers.length = 0; answers.push({ links: [{ ...LINK, last: { at: 1, outcome: 'http-public' } }] }); const h = M.mountLinkedVibeSpaces(host, { app }); await tick();
+        const st = host.querySelector('.peer-link-state'); out.httpsWords = st ? st.textContent : null; out.httpsDoor = !!(st && st.querySelector('.need-door')); h.destroy(); }
       // the other side's name holding markup: drawn as TEXT — the element holds the string, no element made of it
       { const host = new N('div'); answers.length = 0; answers.push({ links: [{ ...LINK, name: MK }] }); const h = M.mountLinkedVibeSpaces(host); await tick();
         const nm = host.querySelector('.peer-link-name'); out.markup = nm ? { kids: nm.kids.length, text: nm.textContent } : null; h.destroy(); }
@@ -759,11 +810,21 @@ console.log('⑪ 主开发 r12229 F1 / F2: THE PAGE\'s LIST — a read that did 
     ok(g.listeners === 0, '⑪ r12480: a panel closed before the store\'s sync is ready leaves no listener standing', g);
     ok(String(g.offWords).startsWith(OFF) && g.offDoor === 'Turn on…' && g.opened.join() === 'peerLinks.privateAddresses', `⑪ r12480: the setting turned off under a standing link — the row says «${OFF}» and «Turn on…» beside the words opens that setting`, g);
     ok(!!g.markup && g.markup.kids === 0 && g.markup.text.includes(MK), '⑪ r12480: the other side\'s name holding markup is drawn as text', g);
+    ok(g.onWords === 'Linked.' && g.onDoor === false && g.listenersLeft === 0, '⑪ r12579 F2: the person turns the setting on — the row says it is off NO MORE, at once, and its door goes; the panel\'s close takes its setting listener away', g);
+    ok(String(g.unknownWords).startsWith(OFF), '⑪ r12591: not known is not on — a page that holds no settings says what the last ask met, never «Linked.»', g);
+    ok(g.goneRows === 0, '⑪ r12579 F4: a Remove whose own read answers nothing — the removed row leaves at once (no dead, silent button)', g);
+    ok(g.inflightDeletes === 1, '⑪ r12579 F4: a read in flight when the Remove starts, answering while its DELETE is on the way, never redraws the row — a second press sends nothing', g);
+    ok(g.httpsWords === 'Study VibeSpace is not on a private address, so it is reached over https only.' && g.httpsDoor === false, '⑪ r12579 F6: plain http to an address no setting opens — the row says it is reached over https only, with no door', g);
     const redOf = async (from, to, name) => legs(await loadPage(anchored(MOD_SRC, from, to, name)));
     const R1 = await redOf("    if (said) { unreadLine.textContent = said(); unreadLine.style.display = ''; return; }\n", '', '⑪ RED r12480: no refusal words');
     const R2 = await redOf('    if (!live || seq !== reads) return;', '    if (!live) return;', '⑪ RED r12480: no sequence guard');
     const R3 = await redOf('        if (removing) return;\n', '', '⑪ RED r12480: no in-flight guard');
     const R4 = await redOf("{ if (live) ss?.on?.('peer-link-copies', '*', onAny); }", "{ ss?.on?.('peer-link-copies', '*', onAny); }", '⑪ RED r12480: the listener added after a close');
+    const R5 = await legs(await loadPage(anchored(anchored(MOD_SRC, "  if (o === 'private_off') return privateIsOff(app) === false ? t('Linked.') : OFF_SENTENCE(r.name);", "  if (o === 'private_off') return OFF_SENTENCE(r.name);", '⑪ RED r12579 F2: the words'),
+      "if (r.last && r.last.outcome === 'private_off' && privateIsOff(app) !== false) {", "if (r.last && r.last.outcome === 'private_off') {", '⑪ RED r12579 F2: the door')));
+    const R6 = await redOf('        if (a && a.ok) row.remove();', '', '⑪ RED r12579 F4: the row kept');
+    const R7 = await redOf('        reads++;', '', '⑪ RED r12579 F4: the sequence not moved');
+    ok(R5.onWords !== 'Linked.' && R5.onDoor === true && R6.goneRows === 1 && R7.inflightDeletes === 2, '⑪ RED r12579: a row that reads the last ask alone goes on saying the setting is off after it is on; a Remove that waits for a redraw leaves the row; a Remove that does not move the sequence lets a read in flight redraw the row and a second DELETE leave — each leg above can fail', { R5: [R5.onWords, R5.onDoor], R6: R6.goneRows, R7: R7.inflightDeletes });
     ok(R1.refused === NOT_READ && R2.seqRows === 1 && R3.deletes === 2 && R4.listeners === 1, '⑪ RED r12480: without the refusal words the refused read says «could not be read just now»; without the sequence guard the older answer draws over the newer; without the in-flight guard two DELETEs leave; a listener added after the close stands — each leg above can fail', { R1: R1.refused, R2: R2.seqRows, R3: R3.deletes, R4: R4.listeners });
   } finally { delete globalThis.__vsPeerLinksStand; }
 }

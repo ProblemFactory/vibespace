@@ -17,12 +17,21 @@ const del = (url) => fetchJson(url, { method: 'DELETE' });
 
 // 主开发 r12480: the setting turned off under a standing link (and an Add with it off): the state, and the setting's door beside it
 const OFF_SENTENCE = (name) => t('{name} is on a private address, and reaching one is off on this VibeSpace.', { name });
+// 主开发 r12579 F6: plain http to an address no setting opens — what is true: it is reached over https only
+const HTTPS_SENTENCE = (name) => t('{name} is not on a private address, so it is reached over https only.', { name });
+// 主开发 r12579 F2: WHAT A PERSON IS TOLD IS TRUE — the setting as this page holds it now (src/lib/settings.js get: the value the person
+// set, the server's broadcast after it): true while it IS off, false while on, null where the page holds no settings. r12591: NOT
+// KNOWN IS NOT ON — the off line and its door go ONLY where the setting is KNOWN on (false here); off or not known, the row says
+// what the last ask met
+const PRIVATE_KEY = 'peerLinks.privateAddresses';
+const privateIsOff = (app) => { const S = app && app.settings; if (!S || typeof S.get !== 'function') return null; try { return S.get(PRIVATE_KEY) !== true; } catch { return null; } };
 /** a row's state, in this side's own words: the last ask's outcome is a code of the closed table or this side's own fence code —
  *  never a word the other side chose */
-function stateWords(r) {
+function stateWords(r, app = null) {
   const o = r && r.last && r.last.outcome;
   if (!o || o === 'answered') return t('Linked.');
-  if (o === 'private_off') return OFF_SENTENCE(r.name);
+  if (o === 'private_off') return privateIsOff(app) === false ? t('Linked.') : OFF_SENTENCE(r.name);   // r12579 F2 / r12591: gone only where it is KNOWN on
+  if (o === 'http-public') return HTTPS_SENTENCE(r.name);
   if (o === 'proxy_credential_unreadable') return t('The browser profile on {name} cannot start until its owner unlocks the vault there.', { name: r.name });   // 主开发 r6996
   if (o === 'link_ended') return t('{name} ended the link.', { name: r.name });
   if (o === 'lost') return t('The last ask got no answer: whether it ran there is unknown.');
@@ -37,6 +46,7 @@ const PAIR_WORDS = Object.freeze({
   'outcome_unknown:unread': () => t('The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
   peer_links_unread: () => t('The linked VibeSpaces could not be read just now'),
   private_off: (r) => OFF_SENTENCE(r.name),
+  'http-public': (r) => HTTPS_SENTENCE(r.name),   // r12579 F6
 });
 const pairWords = (r) => { const w = r && (PAIR_WORDS[r.code + ':' + r.reason] || PAIR_WORDS[r.code]); return w ? w(r) : null; };
 /** 主开发 r12480 M1: a refusal of the list's read, said as THAT refusal by its code — never as «could not be read just now» */
@@ -46,7 +56,7 @@ const LIST_WORDS = Object.freeze({
 
 function openAddDialog(onAdded, app = null) {
   // one subject: the one paste of a new link — whichever code is pasted, it is the same act
-  const shell = createModalShell({ id: 'peer-link-add', opener: 'person', title: t('Add a linked VibeSpace'), dialogClass: 'bwho-dialog peer-link-add', kind: 'form' });
+  const shell = createModalShell({ id: 'peer-link-add', opener: 'person', title: t('Add a linked VibeSpace'), dialogClass: 'bwho-dialog peer-link-add', kind: 'form', onClose: () => { try { app?.settings?.off?.(PRIVATE_KEY, onPrivateAdd); } catch { } } });
   if (shell.raised) return shell;
   const body = shell.body;
   const hint = el('div', 'bnew-hint', t('Paste the code its owner gave you. Nothing is asked until you press Add.'));
@@ -79,10 +89,14 @@ function openAddDialog(onAdded, app = null) {
   input.addEventListener('input', () => { check(); });
   // the refusal said and, where a setting cures it, that setting's door beside the words — in ONE synchronous step: the words written
   // first take any earlier door away (test-control-says-why ④: no render that empties, awaits, then appends)
+  let saidOff = false;   // r12579 F2: the line says the setting is off — taken away once the person turns it on
   const sayRefusal = (r) => {
     said.textContent = pairWords(r) || (r && r.error ? t(r.error) : t('That VibeSpace could not be linked.'));
-    if (r && r.code === 'private_off') { const d = settingsDoor(app, 'peerLinks.privateAddresses', { label: t('Turn on…'), kind: 'secondary' }); if (d) said.append(' ', needDoorButton(d)); }
+    saidOff = !!(r && r.code === 'private_off');
+    if (saidOff) { const d = settingsDoor(app, 'peerLinks.privateAddresses', { label: t('Turn on…'), kind: 'secondary' }); if (d) said.append(' ', needDoorButton(d)); }
   };
+  function onPrivateAdd() { if (saidOff && privateIsOff(app) === false) { said.textContent = ''; saidOff = false; } }
+  try { app?.settings?.on?.(PRIVATE_KEY, onPrivateAdd); } catch { /* a page without settings keeps what it said */ }
   async function doAdd() {
     adding = true; said.textContent = ''; says.refresh();
     const r = await post('/api/browser/peer-links', { code, name: nameInput.value.trim() });
@@ -108,20 +122,24 @@ export function mountLinkedVibeSpaces(host, { app = null } = {}) {
   host.appendChild(root);
   const ss = getStateSync();
   let live = true;
+  let lastLinks = null;   // r12579 F2: the rows last drawn — drawn again when the setting moves (no read needed)
   const draw = (links) => {
+    lastLinks = links;
     list.replaceChildren();
     for (const r of links) {
       const row = el('div', 'peer-link-row', '');
       const name = el('div', 'peer-link-name', ''); name.textContent = t('{name} · its own name', { name: r.name });
       const where = el('div', 'bnew-hint', ''); where.textContent = t('{host} · added {when}', { host: r.host || r.address, when: stampAt(Number(r.addedAt) || 0, { words: true }) });
-      const state = el('div', 'bnew-hint peer-link-state', ''); state.textContent = stateWords(r);
-      if (r.last && r.last.outcome === 'private_off') { const d = settingsDoor(app, 'peerLinks.privateAddresses', { label: t('Turn on…'), kind: 'secondary' }); if (d) state.append(' ', needDoorButton(d)); }
+      const state = el('div', 'bnew-hint peer-link-state', ''); state.textContent = stateWords(r, app);
+      if (r.last && r.last.outcome === 'private_off' && privateIsOff(app) !== false) { const d = settingsDoor(app, 'peerLinks.privateAddresses', { label: t('Turn on…'), kind: 'secondary' }); if (d) state.append(' ', needDoorButton(d)); }
       const pic = el('div', 'bnew-hint', ''); pic.textContent = t('Its picture is shown only on {name}.', { name: r.name });
       let removing = false;   // 主开发 r12480: a second press while one is on its way sends nothing (no second DELETE, no hub English)
       const rm = btn(t('Remove'), async () => {
         if (removing) return;
         removing = true;
-        let a = null; try { a = await del(`/api/browser/peer-links/${encodeURIComponent(r.id)}`); } finally { removing = !!(a && a.ok); }   // a removed row stays pressed until its redraw takes it away
+        reads++;   // r12579 F4: the Remove's start moves the read sequence — a read already in flight never redraws this row as it was
+        let a = null; try { a = await del(`/api/browser/peer-links/${encodeURIComponent(r.id)}`); } finally { removing = false; }   // r12579 F4: the guard let go when the answer is in — never a dead, silent button
+        if (a && a.ok) row.remove();   // r12579 F4: the removed row leaves at once, whether or not a read redraws the list
         showToast(a && a.ok ? (a.written === false ? t('Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.', { name: r.name }) : t('Removed here. {name} keeps its row until its owner ends it.', { name: r.name })) : (a && a.code === 'peer_links_unread' ? t('The linked VibeSpaces could not be read just now') : a && a.error ? t(a.error) : t('It could not be removed now.')), a && a.ok ? {} : { type: 'error' });
         refresh();
       }, 'peer-link-remove');
@@ -149,5 +167,8 @@ export function mountLinkedVibeSpaces(host, { app = null } = {}) {
   // 主开发 r12480: a panel closed before the store's sync is ready leaves no listener standing (destroy ran first)
   try { ss?.init?.('peer-link-copies').then(() => { if (live) ss?.on?.('peer-link-copies', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself */ }
   refresh();
-  return { refresh, destroy: () => { live = false; try { ss?.off?.('peer-link-copies', '*', onAny); } catch { } root.remove(); } };
+  // r12579 F2: the person turns the setting on (or off) — the rows say it at once, the line and its door only while it IS off
+  const onPrivate = () => { if (live && lastLinks) draw(lastLinks); };
+  try { app?.settings?.on?.(PRIVATE_KEY, onPrivate); } catch { /* a page without settings draws what it read */ }
+  return { refresh, destroy: () => { live = false; try { ss?.off?.('peer-link-copies', '*', onAny); } catch { } try { app?.settings?.off?.(PRIVATE_KEY, onPrivate); } catch { } root.remove(); } };
 }
