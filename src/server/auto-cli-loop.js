@@ -165,7 +165,7 @@ function saveState(dataDir, st, warn, W = null, boundMs = STAMP_LANDING_MS) {
     const w = W || require('../store-writer.js').storeWriter();
     // 主开发 r4786: a failed write is said ONCE until a write lands (a dead mount fails every save of every tick); st.writeFailSaid lives in
     // memory only (the doc above names every field written)
-    w.dirty(fp, { name: 'auto-cli-state.write', makeDir: true, produce: () => body, onWritten: (ok, e) => { if (ok) { st.writeFailSaid = false; return; } if (!st.writeFailSaid) { st.writeFailSaid = true; warn(`[auto-cli] pacing state write failed: ${(e && (e.code || e.message)) || e} — said once until a write lands`); } } });
+    w.dirty(fp, { name: 'auto-cli-state.write', makeDir: true, produce: () => body, onWritten: (ok, e) => { if (ok) { st.writeFailSaid = false; return; } if (e && e.code === 'EDROPPED') return; if (!st.writeFailSaid) { st.writeFailSaid = true; warn(`[auto-cli] pacing state write failed: ${(e && (e.code || e.message)) || e} — said once until a write lands`); } } });
     // the landing of THESE bytes: the writer's durable() waits for the version this dirty() made (its waiter is keyed by s.version
     // at the call; an earlier write of the same file landing settles only its own, lower version — src/store-writer.js durable /
     // settled), bounded twice: the writer's own timeout and a timer here (a lost thread, a hung mount: false past the bound) — the

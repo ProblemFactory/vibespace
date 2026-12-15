@@ -159,6 +159,7 @@ function keepCopy(file, kept, failed) {
   W.dirty(file, { name: 'kept-copy.write', debounceMs: 0, rank: 0, produce: () => JSON.stringify(kept),
     onWritten: (ok, err) => {
       if (ok) { try { if (W.owed(file) === null) W.forget(file); } catch { } return; }   // landed: the writer keeps no entry for it
+      if (err && err.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — it never spends the failure's one saying
       if (!said) { said = true; try { failed((err && (err.code || err.message)) || 'a failed write'); } catch { } }
     } });
   return W;

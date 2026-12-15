@@ -514,6 +514,7 @@ class JobManager {
   }
   /** a store write's outcome (the writer's onWritten): a failure said once until one lands; the exit's lock released once landed */
   _storeWritten(ok, e) {
+    if (!ok && e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
     if (!ok) { if (!this._storeOwedSaid) { this._storeOwedSaid = true; this.d.log(`[jobs] save failed: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } return; }
     this._intentHeld = null;   // the U4/U5 cure: a start refused for a held store may wait for its write again
     if (this._storeOwedSaid) { this._storeOwedSaid = false; this.d.log('[jobs] the store is on disk again'); }
@@ -1222,6 +1223,7 @@ class JobManager {
    *  said ONCE until one lands (the writer writes it again: nothing left the store) */
   _archiveWritten(ok, err) {
     if (ok) { this._archiveOwedSaid = false; if (this._archiveProduced) this._archiveLanded(this._archiveProduced.arr, this._archiveProduced.seq); return; }
+    if (err && err.code === 'EDROPPED') return;   // r12667 R2 (b): a DROP is owed again (the writer says it) — never counted an error, never «FAILED»
     if (this._archiveOwedSaid) return; this._archiveOwedSaid = true;
     {
       const e = { message: String((err && (err.code || err.message)) || 'an error') };
@@ -1735,6 +1737,8 @@ class JobManager {
       if (f && ok) {
         if (f.whole) { if (s.whole === f.whole) s.whole = null; s.size = null; if (f.whole.rewrite && this._spillTrimSaid) this._spillTrimSaid.delete(file); if (f.n) s.q.splice(0, f.n); f.whole.done(true); }
         else if (f.n) { s.q.splice(0, f.n); if (s.size !== null) s.size += f.bytes; }
+      } else if (f && err && err.code === 'EDROPPED') {
+        // r12667 R2: a DROP is owed again — s.whole (a trim, a clear) and the queued blocks STAY and are made again: never let go, no line, no mark
       } else if (f && f.whole && f.whole.rewrite && err && err.code === 'EREWRITEMAIN') {
         // 主开发 r9788 (3) (the browser keeper's ledger's pattern): the writer has no thread — a rewrite is never made on the main thread:
         // NO TRIM THIS PROCESS, said once; no later read of the file for a trim (the file grows past its bound until a restart)

@@ -172,7 +172,7 @@ function saveLedger() {
     // in memory stays the truth, the latest state is written (a burst of saves is one write); a failed write is said once, as before
     const f = path.join(st.dataDir, LEDGER), led = st.ledger;
     writer().dirty(f, { name: 'cli-model-catalog.write', makeDir: true, produce: () => JSON.stringify(led), keyOf: () => contentOf(led),   // r5919 (e) / r6005: unchanged ⇒ nothing written (the writer's fact)
-      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (!st.saveSaid) { st.saveSaid = true; toLogOrEvent('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); } } });
+      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (e && e.code === 'EDROPPED') return; if (!st.saveSaid) { st.saveSaid = true; toLogOrEvent('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); } } });
   } catch (e) {
     if (!st.saveSaid) { st.saveSaid = true; toLogOrEvent('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); }
   }

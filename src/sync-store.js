@@ -235,6 +235,7 @@ class SyncStore {
   _written(ok, e) {
     const base = path.basename(this.filePath);
     if (!ok) {
+      if (e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
       if (!this._failSaid) { this._failSaid = true; console.warn(`[sync] ${base} could not be written (${(e && (e.code || e.message)) || 'failed'}): what was typed is kept in memory, and the store writer tries the write again`); }
       return;
     }

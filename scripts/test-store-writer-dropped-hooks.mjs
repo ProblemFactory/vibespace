@@ -139,11 +139,11 @@ const sceneJournal = async (Dmod, tag) => { const ctx = writerOf(SWm, tag); cons
   const second = e.ledger.journal({ use: 'learn', outcome: 'refused', why: 'line-B' });   // its landing, answered by the writer (not at the drop)
   await waitFor(() => W.pending(j), 3000, 'the journal owed');
   L.drop(j);
-  const at = { dropped: droppedSaid(ctx, 'decision-journal.write'), warns: warns.filter((w) => /journal was not written/.test(w)), lines: (onDisk(j) || '').split('\n').filter(Boolean).length };
+  const at = { dropped: droppedSaid(ctx, 'decision-journal.write'), warns: warns.filter((w) => /journal was not written|journal's write is not known written/.test(w)), lines: (onDisk(j) || '').split('\n').filter(Boolean).length };
   await L.release();
   const secondEnd = await second;
   const text = onDisk(j) || '';
-  return { first, at, after: { secondEnd, blank: text.includes('\n\n') || text.startsWith('\n'), whys: text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l).why; } catch { return '?'; } }), warns: warns.filter((w) => /journal was not written/.test(w)) } };
+  return { first, at, after: { secondEnd, blank: text.includes('\n\n') || text.startsWith('\n'), whys: text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l).why; } catch { return '?'; } }), warns: warns.filter((w) => /journal was not written|journal's write is not known written/.test(w)) } };
 };
 { const r = await sceneJournal(DEm, 'b5');
   ok(r.first === true && r.at.dropped === true && r.at.warns.length === 0 && r.at.lines === 1 && r.after.secondEnd === true && r.after.blank === false && JSON.stringify(r.after.whys) === '["line-A","line-B"]',

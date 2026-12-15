@@ -708,6 +708,7 @@ function keepTomb(tombPath, text, id) {
   W.dirty(tombPath, { name: 'exit-tomb.write', debounceMs: 0, produce: () => text,
     onWritten: (ok, err) => {
       if (ok) { try { if (W.owed(tombPath) === null) W.forget(tombPath); } catch { } return; }   // landed, nothing newer owed: the writer keeps no entry for it
+      if (err && err.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
       if (!said) { said = true; console.warn(`[session] exit tomb meta for ${id} not written yet (${(err && (err.code || err.message)) || 'a failed write'}) — kept in memory, the store writer retries it`); }
     } });
 }

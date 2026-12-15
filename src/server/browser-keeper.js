@@ -238,6 +238,7 @@ function ledgerWrittenOf(f, ok, e) {
   }
   if (!ok) {
     L.unsure = w; L.recheck = true;   // offered again at the next write unless the file holds it (reofferLedger)
+    if (e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
     if (!L.failSaid) { L.failSaid = true; ledgerSay(L, `[browser] the lineage ledger could not be written (${(e && (e.code || e.message)) || 'an error'}) — its lines stay owed (the writer writes them again; past ${LEDGER_OWED_MAX} the oldest go); the file stays whole`); }
     return;
   }

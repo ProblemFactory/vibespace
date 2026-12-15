@@ -933,6 +933,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const countRowsTo = (o, cap) => { let n = 0; if (o && typeof o === 'object') for (const k in o) { if (++n > cap) break; } return n; };   // a bounded count
   let interval = null;
   let closed = false;
+  let flushDeferred = false;   // 主开发 r12670: the last synchronous flush of the index was DEFERRED by the hub's exit (owed, never failed — and never «on disk»)
   const dedup = new Map(); // `${adapterId}/${convId}` -> Set<vendorId>; its ORDER is the use order (row B-5ab4, r7288: the bound lets the first go)
   // row B-5ab4 (主开发 r7287 (2), r7288): a FIRST build in flight OFF THE LOOP, one a conversation (single flight): key → {written, p};
   // `written` counts the writes of that log that landed under its read — the build reads again, never caches a set short of them
@@ -1327,6 +1328,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  settles first (never two writes of one file at once), then the index's bytes are written on this thread. During the
    *  hub's exit the writer only keeps it dirty: its exit flush writes every store once, bounded. */
   function flush({ full = false, stop = false } = {}) {
+    flushDeferred = false;
     if (ixLoad.blocked) { if (dirty) warn('[channels] index.json not written: ' + ixLoad.blocked); return false; }   // B-f276 1c: a held index is never written — refused before its producer is asked (it answers a held «appeared» by name)
     // B-360d unit 1: a change the JOURNAL alone holds is not in index.json yet — the synchronous write (a suite, a change after
     // close) writes the index, so index.json alone holds every change; the STOP (close) no longer: its law 7 is index + journal
@@ -1338,6 +1340,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (full) fullOwed = true;
     W().dirty(indexFile, { name: 'channels-index.write', produce: produceIndex, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, ...firstWrite(indexFile, indexWritten) });
     const r = W().flushSync([indexFile]);
+    if (r && r.deferred) { flushDeferred = true; return false; }   // 主开发 r12667 M1 / r12670: DEFERRED BY THE EXIT — owed (its flush writes it next), never a throw, never «on disk»
     // a failed write THROWS, as the inline write did (the writer keeps it owed and retries): a caller ordering a cursor
     // after the rows never advances it past rows that are not on disk
     const miss = r.left.find((x) => x.file === indexFile);
@@ -1351,7 +1354,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function durableIndex() {
     // its round wy3zr6ym5 (主开发 r2285 (1)): ON A CLOSED STORE the flush RETURNS false for a write the writer refused «appeared» (it held
     // the index by name): the HOLD after it answers — never «done» over an index not written (a throw: a write that failed, false too)
-    if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked && !oneStringRefused()); }   // r7087 (1): never «done» over an index the one-string refusal did not write
+    if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!flushDeferred && !ixLoad.blocked && !oneStringRefused()); }   // r7087 (1): never «done» over an index the one-string refusal did not write
     if (ixLoad.blocked) {   // r1542's law: held — the train's road for a whole write (its produce refuses by name)
       // B-f276 1c moved (its read r1 M3, the meeting): a paced change rides the journal now, so a held index need not be dirty — an index held
       // «appeared» answers FALSE by its hold (what this life changed since is never written), never «done» because nothing is pending;
@@ -1794,6 +1797,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // unknown (the thread truncates back, but a truncate can fail too: ENOSPC after 4 KB + ftruncate EIO left a fragment the
     // retried act was glued to), so the next write is a COMPACTION through the whole-file road: every act not yet held by
     // the index, whole lines, temp + rename — the act promised «written when the storage answers» is on disk then
+    if (!ok && err && err.code === 'EDROPPED' && !err.posted) return;   // r12667 R3: an append NEVER POSTED left the tail as it was — the append owed again (appendedSeq not moved), never a whole compaction
     if (!ok) { if (w && !w.compact) compactOwed = true; return; }
     sayLanded('index-acts.ndjson');
     if (!w) return;
@@ -5429,7 +5433,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       journalStats: () => ({ journalBytes, owedBytes, lines: actLines.length, actSeq, appendedSeq, compactOwed, wholeOwed, indexOwed: dirty }), journalDurable: () => { if (closed) return Promise.resolve(true); if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); askActs(); return W().durable(actsFile); },   // r1542's law: held — refused by name
       // B-360d unit 1: `fold()` — the index written WHOLE now (the journal folded into it), as the bound asks it — its promise
       // resolves when that write landed (a suite's whole write; the bound's own road)
-      fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked && !oneStringRefused()); } if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); markDirty(true); return W().durable(indexFile); }, isDirty: () => dirty, blocked: () => ixLoad.blocked || null, held: () => !!ixLoad.held,   // fold: r1542's law — held, refused by name
+      fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!flushDeferred && !ixLoad.blocked && !oneStringRefused()); } if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); markDirty(true); return W().durable(indexFile); }, isDirty: () => dirty, blocked: () => ixLoad.blocked || null, held: () => !!ixLoad.held,   // fold: r1542's law — held, refused by name
       // B-dfa4 U2: `keysOf(adapterId)` = that account's row keys, kept (a walk of one account reads its own rows); `keysStats()` for the gates
       keysOf: notReadingOr('an account\'s conversations', keysOf), rowsOf: notReadingOr('an account\'s conversations', rowsOf), keysReady, keysKept: notReadingOr('an account\'s conversations', keysKept), keysStats: () => ({ ...acctStats, kept: !!byAcct, warming: !!acctWarm, odd: oddKeys.size }),   // B-dfa4 cut 1: `rowsOf(adapterId)` = those rows, read-only
       // B-f32b: `onTouch(fn)` = fn(key) after an update touched that row, fn(null) after it reached the whole map (the

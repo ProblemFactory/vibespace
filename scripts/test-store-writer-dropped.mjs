@@ -11,9 +11,10 @@
 //     A7 THE ONE PLACE STAYS THE ONE: every statement of the writer where a made job leaves its lane is a row here with the end it
 //     meets — a fifth road is red BY NAME. Each road's RED: the writer with that road's call taken away (no hearing; the next ask of a
 //     producer that cleared its own mark answers null; the waiter hears TRUE over a file that holds nothing — the hunt's bug).
-//   C THE CENSUS (r12608 (1)): every producer handed to the store writer in src/ and server.js, read by an acorn walk — one that sets or
-//     clears a mark its next answer reads is KIND ONE and its hook must read EDROPPED or owe that mark again on a false answer; RED: a
-//     planted hook with no road. The hooks' legs: test-store-writer-dropped-hooks and -doors (the shared world: scripts/lib/store-dropped-world.mjs).
+//   (r12667) M1 the channel store's clean stop across the exit's answer; A4 the sidelined thread lost; A8 a second change before a re-make;
+//     A9 a drop after a drop (one line an episode); A10 a waiter across a drop then a failure; A11 a person's act not slowed (R4).
+//   THE CENSUSES: test-store-writer-dropped-census (every producer, every hook at a drop, every reader of the flush's answer). The hooks'
+//     legs: test-store-writer-dropped-hooks and -doors (the shared world: scripts/lib/store-dropped-world.mjs).
 // Run: node scripts/test-store-writer-dropped.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,181 +130,176 @@ console.log('A5 a store that keeps no copy (noCopy)');
   ok(r.after.onDisk === null && r.after.makes === 1 && !!r.after.later && r.after.later.why === 'not-kept' && r.after.said.length === 1 && /not kept: this store keeps no copy of what it hands/.test(r.after.said[0]),
     'A5 …the lane freed, NOTHING is made again (one making), nothing on disk, still «not kept»; its journal line says so', r.after); }
 
-// ── A6 · 8 (a): a flush asked during the exit NAMES what it leaves ──────────────────────────────────────────────────────────────────
-console.log('A6 a flush asked during the exit names what it leaves');
+// ── A6 · 8 (a) + 主开发 r12667 M1: a flush asked during the exit — OWED, never failed: `left` the base's (EMPTY), the owed NAMED in `owed` ─
+console.log('A6 a flush asked during the exit: left empty (nothing failed), the owed named in owed');
 const sceneExit = (SWmod, tag) => { const { W, dir } = writerOf(SWmod, tag); const Y = path.join(dir, 'y.json'), Z = path.join(dir, 'z.json');
-  W.dirty(Y, { name: 'y.write', makeDir: true, produce: () => '{"y":1}\n' }); W.beginExit(); const r = W.flushSync([Y, Z]); return { deferred: !!r.deferred, left: (r.left || []).map((x) => ({ file: path.basename(x.file), deferred: !!x.deferred, why: x.why })) }; };
+  W.dirty(Y, { name: 'y.write', makeDir: true, produce: () => '{"y":1}\n' }); W.beginExit(); const r = W.flushSync([Y, Z]);
+  const of = (xs) => (xs || []).map((x) => ({ file: path.basename(x.file), deferred: !!x.deferred, why: x.why }));
+  return { deferred: !!r.deferred, left: of(r.left), owed: of(r.owed) }; };
 { const r = sceneExit(SWm, 'a6');
-  ok(r.deferred === true && r.left.length === 1 && r.left[0].file === 'y.json' && r.left[0].deferred === true && /the hub is stopping/.test(r.left[0].why), 'A6 the owed file is NAMED in left (deferred, its words), a clean one is not — a caller reading left only never reads «written» over nothing', r); }
-{ const RED = redCopy('a6-red', "    if (exiting && !exited && names) { for (const f of names) if (pending(f)) {", "    if (exiting && !exited && names) return { written, left, ms: 0, budgetMs, deferred: true };\n    if (false) { for (const f of names) if (pending(f)) {");
+  ok(r.deferred === true && r.left.length === 0 && r.owed.length === 1 && r.owed[0].file === 'y.json' && r.owed[0].deferred === true && /the hub is stopping/.test(r.owed[0].why),
+    'A6 the exit\'s answer: `left` EMPTY (no reader reads a failure in it — r12667 M1), the owed file NAMED in `owed` (deferred, its words), a clean one is not', r); }
+{ const RED = redCopy('a6-red', "if (exiting && !exited && names) { const owed = []; for (const f of names) if (pending(f)) {", "if (exiting && !exited && names) { const owed = left; for (const f of names) if (pending(f)) {");
   const r = sceneExit(RED, 'a6r');
-  ok(r.deferred === true && r.left.length === 0, 'A6 RED — the base: an EMPTY left (the For-you flush read it as written, the ledger notice\'s flushed() said «on disk»)', r); }
+  ok(r.deferred === true && r.left.length === 1, 'A6 RED — F1\'s first form (the owed named IN left): a reader that takes any entry of left for «not written» reads a failure', r); }
+
+// ── M1 · THE CHANNEL STORE's CLEAN STOP (主开发 r12667): closed between the exit's start and its flush — a journal line owed, a ledger touch
+//    owed: no throw, no failure line, the close runs to its end and the exit's flush writes the ledger's touch. RED: TODAY's READ (F1's named
+//    left, the store's flush reading any entry of it for «not written») — the close throws at the index and the touch is lost ─────────────
+console.log('M1 the channel store\'s clean stop: owed at the exit, never failed');
+const CSm = require(path.join(REPO, 'src/channel-store.js'));
+const sceneClose = async (SWmod, CSmod, tag) => { const ctx = writerOf(SWmod, tag); const { W, dir } = ctx;
+  const warns = []; let t0 = 2e12;
+  const st = CSmod.createChannelStore({ dir: path.join(dir, 'ch'), now: () => (t0 += 1000), log: { log() { }, info() { }, error() { }, warn: (...x) => warns.push(x.map(String).join(' ')) }, writer: W });
+  await st.attachmentPut('acc', 'conv-m1', 'att-1', { data: Buffer.alloc(64, 97), mime: 'image/png', msg: 'm1' }, { budgetBytes: 1e9 });
+  const lru = path.join(dir, 'ch', 'attachments', 'acc', 'lru.json');
+  const usedOf = () => { try { const l = JSON.parse(fs.readFileSync(lru, 'utf8')); return Object.values(l.items || {}).map((x) => x.usedAt)[0] || null; } catch { return null; } };
+  const before = usedOf();   // the ledger's own coalesced save has not come: nothing of it on disk before the close
+  await st.index.update(() => { st.index.entry('acc', 'c-m1', { create: true }); });   // a journal line owed (its debounce not past)
+  st.attachmentGet('acc', 'conv-m1', 'att-1', 'm1');   // a ledger touch owed (coalesced: it reaches the writer only at the close)
+  W.beginExit();
+  let threw = null; try { st.close(); } catch (e) { threw = (e && e.message) || String(e); }
+  W.exitFlush();
+  return { threw, failed: warns.filter((w) => /not written/.test(w)), before, after: usedOf() };
+};
+{ const r = await sceneClose(SWm, CSm, 'm1');
+  ok(r.threw === null && r.failed.length === 0 && r.before === null && r.after !== null,
+    'M1 a channel store closed between the exit\'s start and its flush (a journal line and a ledger touch owed): NO throw, NO «not written» line, the close ran to its end — the exit\'s flush WROTE the attachment ledger', r);
+  const OLD_W = redCopy('m1-red-w', "if (exiting && !exited && names) { const owed = []; for (const f of names) if (pending(f)) {", "if (exiting && !exited && names) { const owed = left; for (const f of names) if (pending(f)) {");
+  const CS_SRC = srcOf('src/channel-store.js');
+  const OLD_CS = MUT.load('src/channel-store.js', anchored(CS_SRC, "    if (r && r.deferred) { flushDeferred = true; return false; }", '', 'm1-red-cs'), 'm1-red-cs');
+  const q = await sceneClose(OLD_W, OLD_CS, 'm1r');
+  ok(q.threw !== null && q.after === null, 'M1 RED — TODAY\'s READ (F1\'s named left, the store\'s flush taking an entry of it for «not written»): the close THROWS at the index and the ledger\'s touch never reaches the writer (lost at a clean stop)', q); }
 
 // ── A7 · THE ONE PLACE STAYS THE ONE (r12585 (3)): every exit of a made job from a lane, by name ────────────────────────────────────
 console.log('A7 every statement where a made job leaves a lane meets the landing, fail, dropped — or is named here');
 // [a unique piece of its line, the end it meets]
 const EXITS = [
-  ["l.worker = null; l.S = null; l.inflight = null; l.posted = 0; l.heldBy = null;", 'sideline(): the job moves WHOLE to its sidelined thread — that thread\'s answer or end meets finish / fail / dropped'],
-  ["if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side);", 'a sidelined unlink answered: no made bytes'],
-  ["if (m.ev !== 'written') return;\n    const f = side.inflight; side.inflight = null;", 'a sidelined thread\'s answer: finish / fail'],
-  ["catch { side.inflight = null; say(`[store-write] ${storeWordOf(s)}: its sidelined thread could not take the unlink", 'an unlink a gone sidelined thread could not take: no made bytes (said)'],
-  ["    side.inflight = null;\n    const s = stores.get(f.name), failed = Atomics.load(S, 2) === 2", 'a sidelined job settled through its cells at the exit: finish / fail'],
-  ["catch { side.inflight = null; say(`[store-write] ${storeWordOf(s)}: at the exit its sidelined thread", 'an unlink at the exit a gone sidelined thread could not take: no made bytes (said)'],
-  ["  function sideEnded(l, side) {\n    const f = side.inflight; side.inflight = null;", 'a sidelined thread that ended: fail (an append) / DROPPED «its sidelined thread was lost» (posted)'],
-  ["  function requeueInflight(l) {\n    const f = l.inflight; l.inflight = null; l.feed = null;", 'a lane\'s thread lost: fail (an append) / DROPPED «its thread was lost» (posted) / a removal handed again'],
-  ["catch (e) { l.inflight = null; l.posted--; settleRemoval(r,", 'a removal its thread could not take: the removal\'s own answer'],
-  ["    l.inflight = null;\n    settleRemoval(r, Atomics.load(l.S, 2) === 2", 'a removal settled through its cells: the removal\'s own answer'],
-  ["while (l.parked.length && folderHeld(l.parked[0].s)) { const j = l.parked.shift(); folderRefused(", 'a parked job of a refused folder: folderRefused (onWritten(false, EFOLDER))'],
-  ["{ l.parked.shift(); post(l, j.s, j.p, j.since, j.cls); return; }", 'a parked job handed to its lane: post'],
-  ["catch (e) { l.inflight = null; l.posted--; fail(s, since, e); }", 'a job its thread could not take: fail'],
-  ["if (l.inflight && l.inflight.id === f.msg.id) { l.inflight = null; l.posted--; } fail(f.s, f.since, e);", 'a piece its thread could not take: fail'],
-  ["if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; if (f.removal)", 'an unlink answered: no made bytes (a removal: its own answer)'],
-  ["if (m.ev !== 'written') return;\n    const f = l.inflight; l.inflight = null;", 'a thread\'s answer: finish / fail'],
-  ["catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }", 'an unlink its thread could not take: no made bytes'],
-  ["waitSaidOf(f0, now() - w0, waitedBy, true, asked);\n    const f = l.inflight; l.inflight = null;", 'a job settled through its cells (a synchronous flush): finish / fail'],
-  ["return 'unposted';", 'a synchronous flush\'s made job, its lane held at the bound: DROPPED «its lane was held» (not posted)'],
-  ["      l.parked.splice(l.parked.indexOf(j), 1);", 'a parked job in a synchronous flush: land() (post / DROPPED «its lane was held») / DROPPED «the bound was spent while it waited» (not posted)'],
+  ["l.worker = null; l.S = null; l.inflight = null; l.posted = 0; l.heldBy = null;", 'sideline(): the job moves WHOLE to its sidelined thread — that thread\'s answer or end meets finish / fail / dropped', [/sideAnswer\(l, side, m\)/, /sideEnded\(l, side\)/]],
+  ["if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side);", 'a sidelined unlink answered: no made bytes', [/sideOver\(l, side\)/]],
+  ["if (m.ev !== 'written') return;\n    const f = side.inflight; side.inflight = null;", 'a sidelined thread\'s answer: finish / fail', [/\bfinish\(|\bfail\(/]],
+  ["catch { side.inflight = null; say(`[store-write] ${storeWordOf(s)}: its sidelined thread could not take the unlink", 'an unlink a gone sidelined thread could not take: no made bytes (said)', [/say\(/]],
+  ["    side.inflight = null;\n    const s = stores.get(f.name), failed = Atomics.load(S, 2) === 2", 'a sidelined job settled through its cells at the exit: finish / fail', [/\bfinish\(|\bfail\(/]],
+  ["catch { side.inflight = null; say(`[store-write] ${storeWordOf(s)}: at the exit its sidelined thread", 'an unlink at the exit a gone sidelined thread could not take: no made bytes (said)', [/say\(/]],
+  ["  function sideEnded(l, side) {\n    const f = side.inflight; side.inflight = null;", 'a sidelined thread that ended: fail (an append) / DROPPED «its sidelined thread was lost» (posted)', [/fail\(s0, f\.since/, /dropped\(s0, f\.since, 'its sidelined thread was lost', \{ posted: true \}\)/]],
+  ["  function requeueInflight(l) {\n    const f = l.inflight; l.inflight = null; l.feed = null;", 'a lane\'s thread lost: fail (an append) / DROPPED «its thread was lost» (posted) / a removal handed again', [/fail\(s, f\.since/, /dropped\(s, f\.since, 'its thread was lost', \{ posted: true \}\)/]],
+  ["catch (e) { l.inflight = null; l.posted--; settleRemoval(r,", 'a removal its thread could not take: the removal\'s own answer', [/settleRemoval\(r,/]],
+  ["    l.inflight = null;\n    settleRemoval(r, Atomics.load(l.S, 2) === 2", 'a removal settled through its cells: the removal\'s own answer', [/settleRemoval\(r,/]],
+  ["while (l.parked.length && folderHeld(l.parked[0].s)) { const j = l.parked.shift(); folderRefused(", 'a parked job of a refused folder: folderRefused (onWritten(false, EFOLDER))', [/folderRefused\(j\.s/]],
+  ["{ l.parked.shift(); post(l, j.s, j.p, j.since, j.cls); return; }", 'a parked job handed to its lane: post', [/post\(l, j\.s, j\.p/]],
+  ["catch (e) { l.inflight = null; l.posted--; fail(s, since, e); }", 'a job its thread could not take: fail', [/fail\(s, since, e\)/]],
+  ["if (l.inflight && l.inflight.id === f.msg.id) { l.inflight = null; l.posted--; } fail(f.s, f.since, e);", 'a piece its thread could not take: fail', [/fail\(f\.s, f\.since, e\)/]],
+  ["if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; if (f.removal)", 'an unlink answered: no made bytes (a removal: its own answer)', [/settleRemoval\(f\.removal/]],
+  ["if (m.ev !== 'written') return;\n    const f = l.inflight; l.inflight = null;", 'a thread\'s answer: finish / fail', [/\bfinish\(|\bfail\(/]],
+  ["catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }", 'an unlink its thread could not take: no made bytes', [/stores\.delete\(s\.file\)/]],
+  ["waitSaidOf(f0, now() - w0, waitedBy, true, asked);\n    const f = l.inflight; l.inflight = null;", 'a job settled through its cells (a synchronous flush): finish / fail', [/\bfinish\(|\bfail\(/]],
+  ["return 'unposted';", 'a synchronous flush\'s made job, its lane held at the bound: DROPPED «its lane was held» (not posted)', [{ file: /else if \(r === 'unposted'\) \{[^\n]*dropped\(s, since, 'its lane was held'\)/ }]],
+  ["      l.parked.splice(l.parked.indexOf(j), 1);", 'a parked job in a synchronous flush: land() (post / DROPPED «its lane was held») / DROPPED «the bound was spent while it waited» (not posted)', [/dropped\(j\.s, j\.since, 'the bound was spent while it waited'\)/, /land\(j\.s, j\.p, j\.since\)/]],
+  // r12667 (smalls): THE WRITER's OWN END — a suite's stop or the process's end lets go of what is in flight; nobody is told by name (EXEMPT)
+  ["function stop() { stopped = true;", 'EXEMPT: the writer\'s own end (stop): a suite\'s or the process\'s; its lanes\' jobs are let go, nobody told — never a road of a live writer', [/w && w\.terminate\(\)/]],
 ];
-const exitLines = (src) => src.split('\n').map((l, i) => ({ l, i })).filter(({ l }) => /\binflight = null\b|\.parked\.(?:splice|shift)\(|return 'unposted'/.test(l));
+const exitLines = (src) => src.split('\n').map((l, i) => ({ l, i })).filter(({ l }) => /\binflight = null\b|\.parked\.(?:splice|shift)\(|return 'unposted'|function stop\(\) \{/.test(l));
 const exitFindings = (src) => {
   const found = exitLines(src), bad = [];
   const owners = found.map(({ l, i }) => EXITS.filter(([piece]) => { const at = src.indexOf(piece); if (at < 0) return false; const line0 = src.slice(0, at).split('\n').length - 1; const span = piece.split('\n').length; return i >= line0 && i < line0 + span; }));
   found.forEach(({ l, i }, k) => { if (owners[k].length !== 1) bad.push(`line ${i + 1} «${l.trim().slice(0, 90)}» — ${owners[k].length ? 'named twice' : 'A MADE JOB LEAVES ITS LANE HERE, NAMED BY NO ROW (the landing, fail, dropped?)'}`); });
   for (const [piece] of EXITS) { const n = src.split(piece).length - 1; if (n !== 1) bad.push(`row «${piece.trim().slice(0, 60)}» found ${n} times`); }
+  // r12667 R6: A ROW PINS THE END ITS PLACE MEETS — each end read near its piece (or, an end in another function, in the file): a removed call red
+  for (const [piece, , ends = []] of EXITS) { const at = src.indexOf(piece); if (at < 0) continue; const near = src.slice(Math.max(0, at - 600), at + piece.length + 1500);
+    for (const e of ends) { const re = e instanceof RegExp ? e : e.file; const hay = e instanceof RegExp ? near : src; if (!re.test(hay)) bad.push(`row «${piece.trim().slice(0, 60)}» — ITS END IS GONE (${re.source.slice(0, 60)})`); } }
   return { n: found.length, bad };
 };
 { const f = exitFindings(SW_SRC);
   ok(f.bad.length === 0 && f.n === EXITS.length, `A7 every one of the writer's ${f.n} exits of a job from a lane is a row with the end it meets (${EXITS.length} rows)`, f.bad.join(' · '));
   const planted = anchored(SW_SRC, '  function goMain(l, why) {', "  function goMain(l, why) {\n    if (l.inflight && l.inflight.name === '-never-') l.inflight = null;   // a fifth road, planted", 'a7-planted');
   const g = exitFindings(planted);
-  ok(g.bad.some((b) => /NAMED BY NO ROW/.test(b)), 'A7 RED — a planted fifth exit (a job taken off its lane by a line no row names) is red BY NAME', g.bad.join(' · ')); }
+  ok(g.bad.some((b) => /NAMED BY NO ROW/.test(b)), 'A7 RED — a planted fifth exit (a job taken off its lane by a line no row names) is red BY NAME', g.bad.join(' · '));
+  const cut = anchored(SW_SRC, "dropped(s, f.since, 'its thread was lost', { posted: true });", "{ if (!s.dirty) { s.dirty = true; s.dirtySince = f.since; } }", 'a7-end-cut');
+  const h = exitFindings(cut);
+  ok(h.bad.some((b) => /ITS END IS GONE/.test(b) && /requeueInflight/.test(b)), 'A7 RED (r12667 R6) — the lost thread\'s DROP CALL taken away at its place: the row stands but ITS END IS GONE, red by name', h.bad.join(' · ')); }
 
+
+// ── A4 · (r12667 R6) THE SIDELINED THREAD LOST: a store on the answer lane held past the sideline's second, sidelined by another answer
+//    store's flush, then its thread ends after its rename (maybe landed): the store HEARS it (posted), the twin made again lands ────────
+console.log('A4 the sidelined thread lost (posted)');
+const sceneSide = async (SWmod, tag) => { const { W, S, dir } = writerOf(SWmod, tag);
+  const H = path.join(dir, 'hung.json'), D = path.join(dir, 'door.json');
+  const h = kindOne(W, H, 'hung.write'); W.dirty(H, { answers: true, urgent: true });   // the answer lane from its first write
+  S.holdUntil('hung.json'); S.dieAfter('hung.json'); h.change('{"h":1}\n');
+  await waitFor(() => inflight(W, H) && S.applied('hung.json').includes('hold'), 5000, 'the answer lane\'s write held');
+  await sleep(1150);   // past SIDELINE_AFTER_MS (1 s): the next answer store's flush sidelines the held thread
+  W.dirty(D, { name: 'door.write', makeDir: true, answers: true, urgent: true, produce: () => '{"d":1}\n' });
+  W.flushSync([D], { budgetMs: 500 });
+  S.unhold('hung.json');   // the sidelined thread writes, then ENDS before its answer (maybe landed)
+  await waitFor(() => h.heard.length >= 1, 5000, 'the sidelined thread\'s end heard');
+  const later = await W.durable(H, { timeoutMs: 3000 });
+  return { heard: h.heard.slice(0, 1), later, onDisk: onDisk(H), door: onDisk(D), makes: h.makes };
+};
+{ const r = await sceneSide(SWm, 'a4');
+  ok(r.door === '{"d":1}\n' && r.heard.length === 1 && r.heard[0].code === 'EDROPPED' && r.heard[0].road === 'its sidelined thread was lost' && r.heard[0].posted === true && r.later === true && r.onDisk === '{"h":1}\n' && r.makes === 2,
+    'A4 a store sidelined on the answer lane whose thread ENDED after its rename: heard EDROPPED «its sidelined thread was lost», POSTED; the twin made again landed — ONE result on disk', r); }
+
+// ── A8 · (r12667 R6) A THREAD LOST AFTER ITS RENAME, A SECOND CHANGE BEFORE THE RE-MAKE: older bytes never over newer ────────────────────
+console.log('A8 lost after the rename, a second change before the re-make');
+{ const { W, S, dir } = writerOf(SWm, 'a8'); const Y = path.join(dir, 'y.json');
+  S.dieAfter('y.json');
+  const y = kindOne(W, Y, 'y.write');
+  const hear0 = y.hand; let changed = false;
+  y.change('{"y":1}\n');
+  await waitFor(() => y.heard.length >= 1, 5000, 'the loss heard');
+  if (!changed) { changed = true; y.change('{"y":2}\n'); }   // the second change, in the turn the loss is heard — before the re-make
+  const later = await W.durable(Y, { timeoutMs: 3000 });
+  await sleep(30);
+  ok(y.heard[0].posted === true && later === true && onDisk(Y) === '{"y":2}\n', 'A8 the thread lost AFTER its rename (y:1 maybe on disk), a second change before the re-make: the FILE holds y:2 — older bytes never over newer', { heard: y.heard, disk: onDisk(Y), makes: y.makes }); void hear0; }
+
+// ── A9 · (r12667 R6, R5) A DROP AFTER A DROP UNDER A LONG HOLD — one line, the producer not in a tight loop; a landing, then a new episode ─
+console.log('A9 a drop after a drop: one line an episode, no tight loop');
+{ const ctx = writerOf(SWm, 'a9'); const { W, dir, said } = ctx; const Y = path.join(dir, 'y.json');
+  let L = await heldLane(ctx);
+  const y = kindOne(W, Y, 'y.write'); y.change('{"y":1}\n');
+  L.drop(Y); await sleep(150); L.drop(Y); await sleep(150);
+  const ep1 = { lines: said.filter((l) => /y\.write: a write it made was not posted/.test(l)).length, makes: y.makes };
+  await L.release(); await W.durable(Y, { timeoutMs: 3000 });
+  L = await heldLane(ctx); y.change('{"y":2}\n'); L.drop(Y);
+  const ep2 = { lines: said.filter((l) => /y\.write: a write it made was not posted/.test(l)).length };
+  await L.release(); await W.durable(Y, { timeoutMs: 3000 });
+  ok(ep1.lines === 1 && ep1.makes === 2 && ep2.lines === 2 && onDisk(Y) === '{"y":2}\n',
+    'A9 two drops under one long hold: ONE line (an episode), the producer made only by each flush (2 — never a tight loop); after a landing a new episode is said again (R5); the file holds the last', { ep1, ep2 }); }
+
+// ── A10 · (r12667 R6) A WAITER ACROSS A DROP, THEN A REAL FAILURE: false, failed ─────────────────────────────────────────────────────────
+console.log('A10 a waiter across a drop, then a real failure');
+{ const ctx = writerOf(SWm, 'a10'); const { W, S, dir } = ctx; const Y = path.join(dir, 'y.json');
+  const L = await heldLane(ctx);
+  const y = kindOne(W, Y, 'y.write'); y.change('{"y":1}\n');
+  let ans = 'unanswered'; const p = W.durable(Y, { timeoutMs: 5000, answer: (v) => { ans = v; } });
+  L.drop(Y);
+  const atDrop = ans;
+  S.failOn('y.json', true);
+  await L.release();
+  const end = await p; const why = W.whyNotDurable(Y);
+  S.failOn('y.json', false);
+  ok(atDrop === 'unanswered' && end === false && !!why && why.why === 'failed', 'A10 a waiter not answered at the drop hears FALSE at the re-made write\'s real failure (failed, not queued)', { atDrop, end, why }); }
+
+// ── A11 · (r12667 R4) A PERSON's ACT ACROSS A DROP IS NOT SLOWED: a paced store (a long debounce), a waiter standing — the re-made write is
+//    the next one once the lane frees. RED: dropped() without the urgency line — the re-made write waits its pace, the waiter's bound passes ─
+console.log('A11 a person\'s act across a drop is not slowed');
+const sceneUrgent = async (SWmod, tag) => { const ctx = writerOf(SWmod, tag); const { W, dir } = ctx; const Y = path.join(dir, 'y.json');
+  const L = await heldLane(ctx);
+  let owed = null; W.dirty(Y, { name: 'y.write', makeDir: true, debounceMs: 60000, produce: () => owed });
+  owed = '{"y":1}\n';
+  const p = W.durable(Y, { timeoutMs: 1500 });   // a person's act: its waiter (urgent)
+  L.drop(Y);
+  await L.release();
+  return { landed: await p, disk: onDisk(Y) };
+};
+{ const r = await sceneUrgent(SWm, 'a11');
+  ok(r.landed === true && r.disk === '{"y":1}\n', 'A11 a paced store (60 s debounce) whose waiter stands across a drop: the re-made write is the NEXT one — landed within the waiter\'s short bound', r);
+  const RED = redCopy('a11-red', "    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }", '    void 0;');
+  const q = await sceneUrgent(RED, 'a11r');
+  ok(q.landed === false, 'A11 RED — dropped() without the urgency line: the re-made write waits its pace and the waiter\'s bound passes («queued»)', q); }
 
 partSaid('part A (the writer\'s roads)');
-// ── C · THE CENSUS (主开发 r12585 (2), r12608 (1)): every call that hands a store writer a PRODUCER (a `produce` in its options) in src/
-// and server.js, found by its own read (an acorn walk), never by a list of names. A producer that SETS OR CLEARS A MARK ITS NEXT ANSWER
-// READS (a member or an outer name it both writes and reads — `this._dirty`, `q.ids`, `stampsDirty`) is KIND ONE: since r12608 a
-// waiter's TRUE after a drop is honest only because such a store owes its bytes again, so its HOOK must have a road for the drop — it
-// reads EDROPPED, or it writes that mark again on a road a false answer takes. Kind one with no such road: RED BY NAME. Every site is
-// PRINTED with what the read found (its marks, its hook's road); a ROW below only adds a reason where the read cannot see (each row's
-// claim carries a PIECE of the code that says it, checked once in its file); a row whose site is gone is red by name.
-console.log('C the census: every producer handed to the store writer — kind one by its own read, its hook\'s road for the drop');
-const acorn = require('acorn');
-const parseJs = (src) => { for (const sourceType of ['script', 'module']) { try { return acorn.parse(src, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }); } catch { } } return null; };
-const walkJs = (n, fn, anc = []) => { if (!n || typeof n.type !== 'string') return; fn(n, anc); anc.push(n); for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const v = n[k]; if (Array.isArray(v)) { for (const c of v) walkJs(c, fn, anc); } else if (v && typeof v.type === 'string') walkJs(v, fn, anc); } anc.pop(); };
-const FN = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
-const MUTATORS = new Set(['clear', 'delete', 'add', 'set', 'push', 'pop', 'shift', 'unshift', 'splice']);
-const OKNAMES = ['ok', 'landed', 'written', 'success', 'good', 'fine'];
-/** the census of ONE file's text → [{ rel, line, name, kind1, marks, road, why }] */
-function censusOf(rel, src) {
-  const ast = parseJs(src); if (!ast) return [{ rel, line: 0, name: '(the file does not parse)', kind1: false, marks: [], road: 'unread', why: 'unparsed' }];
-  const text = (n) => src.slice(n.start, n.end);
-  const chain = (n) => (n && (n.type === 'Identifier' || n.type === 'ThisExpression' || (n.type === 'MemberExpression' && !n.computed && chain(n.object))) ? true : false);
-  const fnsByName = new Map();   // a name → the function nodes it names in this file (declarations, const x = () =>, methods, object properties)
-  const addFn = (k, f) => { if (!k || !f || !FN.has(f.type)) return; if (!fnsByName.has(k)) fnsByName.set(k, []); fnsByName.get(k).push(f); };
-  walkJs(ast, (n) => {
-    if (n.type === 'FunctionDeclaration' && n.id) addFn(n.id.name, n);
-    else if (n.type === 'VariableDeclarator' && n.id && n.id.type === 'Identifier') addFn(n.id.name, n.init);
-    else if (n.type === 'MethodDefinition' && n.key && !n.computed) addFn(n.key.name || n.key.value, n.value);
-    else if (n.type === 'Property' && n.key && !n.computed && n.value && FN.has(n.value.type)) addFn(n.key.name || n.key.value, n.value);
-  });
-  const resolve = (v) => { if (!v) return null; if (FN.has(v.type)) return v; if (v.type === 'Identifier') return (fnsByName.get(v.name) || [])[0] || null; if (v.type === 'MemberExpression' && !v.computed && v.property) return (fnsByName.get(v.property.name) || [])[0] || null; return null; };
-  const calledIn = (f) => { const out = []; walkJs(f.body, (n) => { if (n.type === 'CallExpression') { const g = n.callee.type === 'Identifier' ? resolve(n.callee) : n.callee.type === 'MemberExpression' && !n.callee.computed && n.callee.object.type === 'ThisExpression' ? resolve(n.callee) : null; if (g && g !== f) out.push(g); } }); return out; };
-  // a WRAPPER (its whole body one call: `() => this._archiveProduce(file)`) is read through to that call's function
-  const through = (f) => { if (!f) return f; const b = f.body, one = b.type === 'BlockStatement' ? (b.body.length === 1 ? (b.body[0].type === 'ReturnStatement' ? b.body[0].argument : b.body[0].type === 'ExpressionStatement' ? b.body[0].expression : null) : null) : b; if (one && one.type === 'CallExpression') { const g = one.callee.type === 'Identifier' || (one.callee.type === 'MemberExpression' && !one.callee.computed) ? resolve(one.callee) : null; if (g && g !== f) return g; } return f; };
-  const localsOf = (f) => { const s = new Set(); const pat = (p) => { if (!p) return; if (p.type === 'Identifier') s.add(p.name); else if (p.type === 'ObjectPattern') p.properties.forEach((x) => pat(x.value || x.argument)); else if (p.type === 'ArrayPattern') p.elements.forEach(pat); else if (p.type === 'AssignmentPattern') pat(p.left); else if (p.type === 'RestElement') pat(p.argument); };
-    walkJs(f, (n) => { if (FN.has(n.type)) n.params.forEach(pat); if (n.type === 'VariableDeclarator') pat(n.id); }); return s; };
-  /** the writes of a function: [{ key, node, target }] (a local name never; a member or an outer name) */
-  const writesOf = (f, locals) => { const out = []; walkJs(f.body, (n, anc) => {
-    const keyOf = (x) => { if (!x) return null; if (x.type === 'Identifier') return locals.has(x.name) ? null : x.name; if (x.type === 'MemberExpression') { const o = x.computed ? x.object : x; return chain(o) ? text(o) : null; } return null; };
-    if (n.type === 'AssignmentExpression') { const k = keyOf(n.left); if (k) out.push({ key: k, node: n, target: n.left, anc: anc.slice() }); }
-    else if (n.type === 'UpdateExpression') { const k = keyOf(n.argument); if (k) out.push({ key: k, node: n, target: n.argument, anc: anc.slice() }); }
-    else if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed && MUTATORS.has(n.callee.property.name)) { const o = n.callee.object; const k = o.type === 'Identifier' ? (locals.has(o.name) ? null : o.name) : chain(o) ? text(o) : null; if (k) out.push({ key: k, node: n, target: o, anc: anc.slice() }); }
-  }); return out; };
-  const readsOf = (f, targets) => { const out = new Set(); walkJs(f.body, (n, anc) => { const up = anc[anc.length - 1];
-    if (n.type === 'Identifier' && up && ((up.type === 'MemberExpression' && !up.computed && up.property === n) || (up.type === 'Property' && up.key === n && !up.computed))) return;   // a property's name is no read of an outer name
-    if ((n.type === 'Identifier' || (n.type === 'MemberExpression' && !n.computed)) && chain(n) && !targets.has(n)) out.add(text(n)); }); return out; };
-  /** a hook's ROAD for the drop → 'EDROPPED' | 'owes <key>' | null */
-  const roadOf = (hook, marks) => {
-    if (!hook) return null;
-    const fns = [hook, ...calledIn(hook)];
-    let edropped = false; for (const f of fns) walkJs(f.body, (n) => { if (n.type === 'Literal' && n.value === 'EDROPPED') edropped = true; });
-    if (edropped) return 'EDROPPED';
-    for (const f of fns) {
-      const okName = (f.params.find((p) => p.type === 'Identifier' && OKNAMES.includes(p.name)) || f.params[0] || {}).name || null;
-      const isOk = (x) => !!x && x.type === 'Identifier' && x.name === okName, isNotOk = (x) => !!x && x.type === 'UnaryExpression' && x.operator === '!' && isOk(x.argument);
-      const endsInReturn = (s) => !!s && (s.type === 'ReturnStatement' || (s.type === 'BlockStatement' && s.body.length && s.body[s.body.length - 1].type === 'ReturnStatement'));
-      for (const w of writesOf(f, new Set()).filter((x) => marks.includes(x.key))) {
-        const chainUp = [...w.anc, w.node];
-        let okOnly = false;
-        for (let i = 0; i < chainUp.length - 1; i++) { const a = chainUp[i], c = chainUp[i + 1]; if (a.type === 'IfStatement' && ((isOk(a.test) && c === a.consequent) || (isNotOk(a.test) && c === a.alternate))) okOnly = true; }
-        const body = f.body.type === 'BlockStatement' ? f.body.body : [], top = chainUp.find((x) => body.includes(x)), at = top ? body.indexOf(top) : -1;
-        for (let j = 0; j < at; j++) { const s = body[j]; if (s.type === 'IfStatement' && isNotOk(s.test) && endsInReturn(s.consequent)) okOnly = true; }
-        if (!okOnly) return 'owes ' + w.key;
-      }
-    }
-    return null;
-  };
-  /** a producer FACTORY (`produce: jsonOf(() => ad)`, `memoBytes(file)`): the function it RETURNS is the producer */
-  const madeBy = (v) => { if (!v || v.type !== 'CallExpression') return null; const F = resolve(v.callee); if (!F) return null; if (FN.has(F.body.type)) return F.body;
-    let got = null; walkJs(F.body, (n) => { if (!got && n.type === 'ReturnStatement' && n.argument && FN.has(n.argument.type)) got = n.argument; }); return got; };
-  /** a hook handed through a SPREAD of a call (`...firstWrite(file, indexWritten)`): that call's function argument */
-  const spreadHook = (a) => { for (const x of a.properties) if (x.type === 'SpreadElement' && x.argument.type === 'CallExpression') for (const g of x.argument.arguments) { const f = resolve(g); if (f) return f; } return null; };
-  const sites = [];
-  walkJs(ast, (n) => {
-    if (n.type !== 'CallExpression') return;
-    for (const a of n.arguments) {
-      if (!a || a.type !== 'ObjectExpression') continue;
-      const prop = (k) => a.properties.find((x) => x.type === 'Property' && !x.computed && x.key && (x.key.name === k || x.key.value === k));
-      const pr = prop('produce'); if (!pr) continue;
-      const nm = prop('name'); const name = nm ? (nm.value.type === 'Literal' ? String(nm.value.value) : text(nm.value)) : '(no name)';
-      const line = src.slice(0, n.start).split('\n').length;
-      const pf0 = pr.shorthand ? resolve(pr.key) : (resolve(pr.value) || madeBy(pr.value)), pf = through(pf0);
-      const ow = prop('onWritten'), hook = ow ? (ow.shorthand ? resolve(ow.key) : resolve(ow.value)) : spreadHook(a);
-      const noCopy = !!prop('noCopy');
-      if (!pf) { sites.push({ rel, line, name, kind1: null, marks: [], road: hook ? (roadOf(hook, []) || 'none') : 'no hook', why: 'its producer is not read here (' + text(pr.value).slice(0, 60) + ')', noCopy }); continue; }
-      const locals = localsOf(pf), ws = writesOf(pf, locals), reads = readsOf(pf, new Set(ws.map((w) => w.target)));
-      const marks = [...new Set(ws.map((w) => w.key))].filter((k) => [...reads].some((r) => r === k || r.startsWith(k + '.')));
-      const kind1 = marks.length > 0;
-      sites.push({ rel, line, name, kind1, marks, road: kind1 ? roadOf(hook, marks) : null, why: null, noCopy, hook: !!hook });
-    }
-  });
-  return sites;
-}
-const listJs = (dir, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const f = path.join(dir, e.name); if (e.isDirectory()) listJs(f, out); else if (/\.(c?js)$/.test(e.name)) out.push(f); } return out; };
-const CENSUS_FILES = [...listJs(path.join(REPO, 'src')), path.join(REPO, 'server.js')].filter((f) => fs.existsSync(f));
-const SITES = CENSUS_FILES.flatMap((f) => { const src = fs.readFileSync(f, 'utf8'); return src.includes('produce') ? censusOf(path.relative(REPO, f), src) : []; });
-// THE ROWS: a reason where the read cannot see — keyed «file · store name»; `piece` = the code that says it (found ONCE in that file)
-const ROWS = {
-  'src/server/sent-record.js · STORE_NAME': { why: 'its two «marks» are a MEMO of an encoding (filled at the making, emptied at a change): the bytes are the whole record from memory at every ask — a drop makes them again whole', piece: '(fromEnc === null ? (fromEnc = JSON.stringify(Object.fromEntries(fromIds))) : fromEnc)' },
-  'src/turn-carry.js · turn-carry-outstanding.write': { why: 'its «mark» is a suite\'s PLANTED fault, cleared only by a making that THROWS (a failure, never a made job): a made job\'s bytes are the whole table from memory', piece: "produce: () => { if (planted) { planted = false; throw new Error('planted at the file write'); } return JSON.stringify(rows); }" },
-  'src/usage-history.js · usage-cursors.write': { why: 'what it owes (_cursorsOwed) is cleared only at a LANDING; _cursorsWriting / _cursorsWritingGen are noted again at each making — a drop\'s next ask answers the owed cursors again (store-hold\'s form)', piece: 'produce: () => { const t = this._cursorsOwed; this._cursorsWriting = t; this._cursorsWritingGen = this._markCommittedGen;' },
-  'src/hosts.js · remote-jsonl-meta.write': { why: 'its producer is the cell `() => held` of _landCacheBytes: it answers the fetched bytes while durable() waits, emptied only once that wait answered — a drop leaves the waiter waiting (r12608), so the re-make answers the same bytes', piece: 'hand(W, () => held);' },
-  'src/store-hold.js · name': { why: '主开发 r12596 (1): AT THE NEXT ASK AFTER A DROP its producer answers the bytes of the store\'s value NOW (the dropped one, or a newer change); producedValue / producedSeq are noted again at that making, so the value told at the landing is the one whose bytes landed — leg B3', piece: 'produce: () => { const v = value; const bytes = bytesOf(v); producedValue = v; producedSeq++; return bytes; }' },
-};
-const keyOfSite = (s) => `${s.rel} · ${s.name}`;
-const bad = [];
-for (const s of SITES) {
-  const row = ROWS[keyOfSite(s)];
-  const word = s.kind1 === null ? `NOT READ (${s.why})` : s.kind1 ? `KIND ONE — marks ${s.marks.join(', ')} — its hook's road: ${s.road || 'NONE'}` : 'whole (no mark its next answer reads)';
-  console.log(`    ${s.rel}:${s.line} ${s.name}${s.noCopy ? ' (noCopy)' : ''} — ${word}${row ? ` · row: ${row.why}` : ''}`);
-  if (s.kind1 && !s.road && !row) bad.push(`${s.rel}:${s.line} ${s.name}: KIND ONE (its producer sets and reads ${s.marks.join(', ')}) and its hook has NO ROAD for the drop (no EDROPPED, no owe-again of its mark on a false answer)`);
-  if (s.kind1 === null && !row) bad.push(`${s.rel}:${s.line} ${s.name}: its producer is NOT READ by the census (${s.why}) — a row names where it lives`);
-}
-for (const k of Object.keys(ROWS)) { const s = SITES.find((x) => keyOfSite(x) === k); if (!s) { bad.push(`row «${k}»: its site is gone`); continue; }
-  const r = ROWS[k]; const src = fs.readFileSync(path.join(REPO, s.rel), 'utf8'); if (!r.piece || src.split(r.piece).length !== 2) bad.push(`row «${k}»: its piece «${String(r.piece).slice(0, 60)}» is not in ${s.rel} once — the row's reason is no longer the code's`); }
-const k1 = SITES.filter((s) => s.kind1);
-ok(SITES.length >= 80 && bad.length === 0, `C every one of the ${SITES.length} producers handed to the store writer read: ${k1.length} KIND ONE, each with its hook's road for the drop (${k1.filter((s) => s.road === 'EDROPPED').length} read EDROPPED, ${k1.filter((s) => s.road && s.road !== 'EDROPPED').length} owe their mark again); none unread without a row`, bad);
-{ // RED: the status map with its hook's two owe-again lines taken away — a KIND ONE store whose hook has no road: red BY NAME
-  const SS = srcOf('src/session-status.js');
-  const planted = anchored(SS, "        this._dirty = true;\n        if (e && e.code === 'EDROPPED') return;", "        void 0;", 'c-planted');
-  const got = censusOf('src/session-status.js', planted).filter((s) => s.name === 'session-status.write');
-  ok(got.length === 1 && got[0].kind1 === true && got[0].road === null, 'C RED — the status map\'s hook with no road for the drop (its owe-again and its EDROPPED line taken away): KIND ONE with NO ROAD, red by name', got);
-  const real = censusOf('src/session-status.js', SS).filter((s) => s.name === 'session-status.write');
-  ok(real.length === 1 && real[0].kind1 === true && real[0].marks.includes('this._dirty') && real[0].road === 'EDROPPED', 'C …and the real one read: KIND ONE (this._dirty), its road EDROPPED', real);
-}
 
-partSaid('part C (the census)');
 
 close(ok, { minCopies: 4 });
 report();

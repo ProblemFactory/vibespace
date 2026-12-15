@@ -512,7 +512,7 @@ try {
     ok(g.mine >= 2 && g.names === 'cli-model-catalog.write' && gateOf(g.latest) && g.a1 === false && g.a2 === false && g.said === 1 && verdictOf(g.whole),
       `the ledger's saves go to the writer by name (${g.names}, ${g.mine} hand-overs), each hands the LATEST state (the bytes equal the ledger in memory; that a burst becomes ONE write is the real writer's own property, src/store-writer.js, not shown at this seam), a failed landing answers false and is SAID ONCE (${g.said}), the old file stands whole`, JSON.stringify(g));
     const RED = mutantCopies('cunn-writer', ROOT).load('src/server/cli-model-catalog.js', anchored(fs.readFileSync(CAT_FILE, 'utf8'),
-      "      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (!st.saveSaid) {", "      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (false) {", 'catalog-fail-cut'), 'catalog-fail-cut');
+      "      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (e && e.code === 'EDROPPED') return; if (!st.saveSaid) {", "      onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (e && e.code === 'EDROPPED') return; if (false) {", 'catalog-fail-cut'), 'catalog-fail-cut');
     const r = await writerLeg(RED, 'red');
     ok(r.said === 0 && r.a1 === false, 'RED CONTROL: the failure branch taken out — the failed landing is said by nobody', JSON.stringify(r));
     // 主开发 r4992: the save's ANSWER is the writer's landing passed through — a second red cuts that pass-through to a constant true

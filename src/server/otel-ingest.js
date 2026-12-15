@@ -264,6 +264,13 @@ function create({ dataDir, PORT, getUsageHistory, identityGroups, listAccounts, 
     return { rewrite: { ranges: trim.ranges, size: trim.size }, then: text, as: 'otel-truth.write' };
   };
   const stashWritten = (ok, err) => {
+    // r12667 R3: a job the writer NEVER POSTED (EDROPPED, not posted) put nothing in the file — its lines owed again first and its trim
+    // owed again, NO torn lead (no blank line for an append that never left). R2 (c): one POSTED and lost with its thread (a trim's rename
+    // may have landed) keeps the base's road — the next making says «not confirmed» and offers the lines again on a new line; never «FAILED»
+    if (!ok && err && err.code === 'EDROPPED') {
+      if (!err.posted) { const w0 = stashWriting, t0 = trimWriting; stashWriting = null; trimWriting = null; if (w0) stashOwed = w0.concat(stashOwed); if (t0 && !trimOwed) trimOwed = t0; }
+      return;
+    }
     const w = stashWriting; let t = trimWriting; stashWriting = null; trimWriting = null;
     // THE REWRITE LANDED, ITS DIRECTORY'S FSYNC DID NOT (主开发 r915 2): the trimmed file is in place and holds this job's lines — told
     // apart from a failed trim (never «stays whole»), its lines never owed again

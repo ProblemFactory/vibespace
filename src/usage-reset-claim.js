@@ -165,6 +165,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
       onWritten: (ok, e) => {
         if (ok) { failSaid = false; return; }
         dirty = true;   // kept in memory and owed again — the writer retries it
+        if (e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
         if (!failSaid) { failSaid = true; log(`[reset-claim] ${file}: its write failed (${(e && (e.code || e.message)) || e}) — the claims are kept in memory and written again`); }
       } });
   }

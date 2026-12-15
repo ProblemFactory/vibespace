@@ -732,6 +732,7 @@ class TaskGroupManager {
   _storeWritten(ok, e) {
     if (!ok && e && e.code === 'EEXIST') { this._appeared(); return; }
     if (!ok && e && e.code === 'EFOLDER') { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn('[tasks] task-groups.json not written: its folder is not the folder this start read (another drive or share is mounted there?) — kept in memory, written once that folder is back'); } return; }   // B-574d: the writer holds the folder; every act is answered «not kept» by its landing
+    if (!ok && e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
     if (!ok) { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn(`[tasks] task-groups.json not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } return; }
     if (this._storeOwedSaid) { this._storeOwedSaid = false; console.warn('[tasks] task-groups.json is on disk again'); }
   }

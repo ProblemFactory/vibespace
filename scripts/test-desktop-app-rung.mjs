@@ -1087,7 +1087,7 @@ console.log('B-574d browser-stores 5/8: the window stores on the store writer');
     const Swx = await red(OWED, '    const reachOwed = handedCount(reachFile) !== nR && JSON.stringify(modesOf()) !== JSON.stringify(((HANDED.get(reachFile) || {}).landedMeta) || null);   // MUTANT: the whole file compared', 'bsf1-whole', ['other']);
     if (!(Swx.other && Swx.other.planted)) skip5('follow 1 RED (another window\'s write)', 'the copy\'s write of window-reach.json never failed');
     else ok(Swx.other.da1 === 'share-mode-not-on-disk', 'RED (anchored copy: the whole file\'s modes compared): a grant on this window is told its mode may be lost for another window\'s write — follow 1 goes red', Swx.other);
-    const LANDED = '    onWritten: (ok) => { const x = HANDED.get(file); if (!x) return; if (ok === true) x.landedMeta = x.flightMeta; x.inFlight = false; } });';
+    const LANDED = "    onWritten: (ok, err) => { const x = HANDED.get(file); if (!x) return; if (ok === true) x.landedMeta = x.flightMeta; else if (err && err.code === 'EDROPPED' && err.posted) x.landedMeta = eitherOf(x.landedMeta, x.flightMeta); x.inFlight = false; } });";   // r12667 R1: a posted drop's either-of moved in
     const HANDEDM = '    onWritten: (ok) => { const x = HANDED.get(file); if (!x) return; x.landedMeta = x.flightMeta; x.inFlight = false; } });   // MUTANT: the bytes HANDED read as landed';
     const S7x = await red(LANDED, HANDEDM, 'bsf1-handed', ['base']), S7y = await red(LANDED, HANDEDM, 'bsf1-handed2', ['getcarry']);
     if (!S7x.basePlanted || !S7y.planted) skip5('follow 1 RED (the failed write read as landed)', 'the copy\'s write of window-reach.json never failed');

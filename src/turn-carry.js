@@ -148,7 +148,7 @@ function createOutstanding(dir = null, { log = (...a) => console.log(...a), now 
       rows = bound(rows);
       W().dirty(file, { name: 'turn-carry-outstanding.write', ...(act ? { rank: 0 } : {}),
         produce: () => { if (planted) { planted = false; throw new Error('planted at the file write'); } return JSON.stringify(rows); },
-        onWritten: (ok, e) => { if (!ok) unsaved(e); } });
+        onWritten: (ok, e) => { if (!ok && !(e && e.code === 'EDROPPED')) unsaved(e); } });   // r12667 R2 (a): a DROP (owed again, the writer says it) never spends the failure's one saying
       if (act) W().durable(file).catch(() => { });   // urgent (after the write in flight and at most one paced write); a failure is said by onWritten
       return true;
     } catch (e) { unsaved(e); return false; }

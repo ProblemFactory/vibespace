@@ -198,7 +198,9 @@ function writeWindowStore(file, obj, meta = null) {   // (its read: named off th
   // peek these two files through the writer's owed() — it calls produce() too, and would mark windows unknown or wrong
   // (test-desktop-app-rung pins it: no owed() names them)
   W.dirty(file, { name: 'window-targets.write', rank: 0, mode: 0o600, makeDir: true, produce: () => { const x = HANDED.get(file); if (x.inFlight) x.landedMeta = eitherOf(x.landedMeta, x.flightMeta); x.inFlight = true; x.flightMeta = x.meta; return x.text; },
-    onWritten: (ok) => { const x = HANDED.get(file); if (!x) return; if (ok === true) x.landedMeta = x.flightMeta; x.inFlight = false; } });
+    // r12667 R1: a POSTED drop (its thread lost — its rename may have landed) leaves the landed fact the EITHER-OF both, as the base's
+    // in-flight mark did at the next making; an unposted drop or a failure: nothing landed, the landed fact as it was
+    onWritten: (ok, err) => { const x = HANDED.get(file); if (!x) return; if (ok === true) x.landedMeta = x.flightMeta; else if (err && err.code === 'EDROPPED' && err.posted) x.landedMeta = eitherOf(x.landedMeta, x.flightMeta); x.inFlight = false; } });
   h.landing = W.durable(file).then((ok) => ok === true, () => false);
   return h.landing;
 }

@@ -741,6 +741,7 @@ function create({ dataDir, env, broadcast, serverSetting = () => undefined, getT
         onWritten: (ok, e) => {
           if (ok) { if (remoteWriteFailed) { remoteWriteFailed = false; log.log?.(`[desktop] ${REMOTE_FILE} is written again`); } return; }
           remoteDirty = true;
+          if (e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
           if (!remoteWriteFailed) { remoteWriteFailed = true; log.warn?.(`[desktop] could not write ${REMOTE_FILE}: ${(e && e.message) || e} — kept in memory, written again at the next save`); }
         } });
     } catch (e) { remoteDirty = true; log.warn?.(`[desktop] could not write ${REMOTE_FILE}: ${e.message}`); }

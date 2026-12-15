@@ -147,7 +147,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
   let jKnown = false;     // the index matches the file (false after a write the writer never confirmed, or a failed append: no trim until the next start)
   let jOwed = [];         // lines not handed to a write yet (each ends with its newline)
   let jWriting = null;    // {lines, lead, trim} the write in flight
-  let jTrimDue = false, jFailSaid = false, jSeq = 0;
+  let jTrimDue = false, jFailSaid = false, jDropSaid = false, jSeq = 0;
   let jKeptFloor = 0;     // what the last trim kept: the next trim is due past 1.2 × the larger of it and JOURNAL_MAX (a day the belt keeps whole never rewrites at every write)
   const CALL_TAG = crypto.randomBytes(6).toString('hex');   // this engine's calls: «<tag>.<seq>» on the reservation and its result
   const callOf = (id) => `${CALL_TAG}.${id}`;
@@ -359,6 +359,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     try {
       W().dirty(F.usage, { name: 'decision-usage.write', rank: 0, mode: 0o600, produce: () => JSON.stringify(usage),
         onWritten: (ok, e) => {
+          if (!ok && e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
           if (!ok && !usageOwedSaid) { usageOwedSaid = true; log.warn?.(`[decision] the day's counter is not on disk (its write failed: ${(e && (e.code || e.message)) || 'an error'}) — kept in memory, the store writer retries`); }
           else if (ok && usageOwedSaid) { usageOwedSaid = false; log.warn?.('[decision] the day\'s counter is on disk again'); }
         } });
@@ -418,9 +419,11 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
       // never locks the journal (every reservation refused for hours); a failed APPEND is truncated back at best — the offsets untrusted
       jKnown = false; jTrimDue = false;
       if (!w.trim) jTorn = true;       // a failed TRIM leaves the file whole as it was (the job copies, then renames): no torn tail
+      if (err && err.code === 'EDROPPED') { if (!jDropSaid) { jDropSaid = true; log.warn?.(`[decision] the journal's write is not known written (${err.road || 'its thread was lost'}) — its lines are kept in memory and the store writer writes them again`); } return; }   // r12667 (smalls): a POSTED drop's words, its own once-said mark
       if (!jFailSaid) { jFailSaid = true; log.warn?.(`[decision] the journal was not written (${(err && (err.code || err.message)) || 'an error'}) — its lines are kept in memory and the store writer retries`); }
       return;
     }
+    jDropSaid = false;
     if (jFailSaid) { jFailSaid = false; log.warn?.('[decision] the journal is written again'); }
     if (w.trim) {
       let off = 0; const kept = [];

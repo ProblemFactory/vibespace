@@ -1757,6 +1757,7 @@ class UsageHoldRoad {
         const r = owed.get(hostId);
         if (ok) { if (this._hostCursorFailSaid) this._hostCursorFailSaid.delete(hostId); if (r && r.produced === r.text) owed.delete(hostId); else if (r) r.produced = null; return; }
         if (r) r.produced = null;
+        if (e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
         // a failure is said ONCE a stretch of failure (the writer retries at its backoff; its own line says the store), again after a landing
         if (!this._hostCursorFailSaid) this._hostCursorFailSaid = new Set();
         if (!this._hostCursorFailSaid.has(hostId)) { this._hostCursorFailSaid.add(hostId); try { console.warn(`[usage] ${path.basename(file)}: the host cursor could not be written (${(e && (e.code || e.message)) || e}) — kept in memory, written again by the writer`); } catch { } }

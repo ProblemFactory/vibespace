@@ -761,7 +761,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** the versions up to `v` are on disk: their waiters (durable()) resolve */
   function settled(s, v) {
     if (v > s.writtenVersion) s.writtenVersion = v;
-    s.notDurable = null; s.droppedRoad = null;   // landed: nothing owed to a waiter's caller (nor a drop's road)
+    s.notDurable = null; s.droppedRoad = null; s.droppedSaid = null;   // landed: nothing owed to a waiter's caller (nor a drop's road; its line said again in a new episode)
     if (s.waiters.length) {
       const keep = [];
       for (const w of s.waiters) { if (w.version <= s.writtenVersion) { try { w.resolve(true); } catch { } } else keep.push(w); }
@@ -891,7 +891,6 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  that lands holds them), a failure (false), their own bound (false: `queued`, with the road) or the exit; a store that keeps NO copy
    *  hears false at the drop (nothing writes it again). Nothing FAILED: no failure count, no backoff; one journal line a store a road
    *  (its code name, the road by a word). One of the three ends of a made job: a job leaving its lane by a road no row names is red in test-store-writer-dropped (A7) */
-  const droppedSaid = new Set();
   function dropped(s, since, road, { posted = false } = {}) {
     if (!s || s.forgotten) return;
     // r12590 (1): the words TRUE A ROAD — a flush's road never posted the job («not posted»); a lost thread's road had posted it (its
@@ -903,8 +902,11 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     s.droppedRoad = road;   // r12608 (3): a waiter's own bound passing says «queued» WITH the road (durable's timer reads it) until a landing
     s.notDurable = s.noCopy ? { why: 'not-kept', dropped: road } : { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, dropped: road };   // the house's words: kept, written again by itself
     if (s.noCopy && s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }   // r12608: nothing writes it again — false now
-    const k = s.name + '|' + road;
-    if (!droppedSaid.has(k)) { droppedSaid.add(k); say(`[store-write] ${storeWordOf(s)}: ${what} — ${after}`); }
+    // r12667 R5: said ONCE AN EPISODE — a store, a road, until a landing of that store (a second episode days later is said again)
+    if (!s.droppedSaid) s.droppedSaid = new Set();
+    if (!s.droppedSaid.has(road)) { s.droppedSaid.add(road); say(`[store-write] ${storeWordOf(s)}: ${what} — ${after}`); }
+    // r12667 R4: A PERSON's ACT ACROSS A DROP IS NOT SLOWED — where waiters stand, the re-made write is the next one (its urgency back)
+    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }
     if (s.onWritten) { try { s.onWritten(false, Object.assign(new Error(`${what} — ${after}`), { code: 'EDROPPED', road, posted: !!posted, noCopy: !!s.noCopy })); } catch { } }
   }
   function fail(s, since, err) {
@@ -1030,7 +1032,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function flushSync(names = null, { budgetMs = syncBound, deadline: dl = null, only = null, waitedBy = 'a synchronous flush' } = {}) {
     const t0 = now(), deadline = dl != null ? dl : t0 + budgetMs, written = [], left = [];
     // r12547 F1 8 (a): a flush asked during the exit NAMES what it leaves (an empty «left» read as written by a caller that reads `left` only)
-    if (exiting && !exited && names) { for (const f of names) if (pending(f)) { const s0 = stores.get(f); left.push({ name: s0 ? s0.name : path.basename(f), file: f, why: 'the hub is stopping — the exit\'s flush writes it next', deferred: true }); } return { written, left, ms: 0, budgetMs, deferred: true }; }
+    // 主开发 r12667 M1: A FLUSH DEFERRED BY THE EXIT IS OWED, NEVER FAILED — `left` stays the base's (empty: a reader that throws or says a
+    // failure for any entry of it — the channel store's close, the For-you flush — reads nothing failed) and the owed files are NAMED in
+    // `owed` (r12547 F1 8 (a): a reader that must not read «on disk» reads `deferred` or `owed`); every reader is a row of the census
+    if (exiting && !exited && names) { const owed = []; for (const f of names) if (pending(f)) { const s0 = stores.get(f); owed.push({ name: s0 ? s0.name : path.basename(f), file: f, why: 'the hub is stopping — the exit\'s flush writes it next', deferred: true }); } return { written, left, owed, ms: 0, budgetMs, deferred: true }; }
     // r5999 M1: A REFUSED FOLDER IS REFUSED ON THIS ROAD TOO — its stores are left out (nothing of them written, nor a temp made
     // there) and named NOT WRITTEN with the why; their jobs parked before the refusal too (the thread's own check is the second belt)
     const asked = (s) => s.dirty && s.produce && s.file && (!names || names.includes(s.file)) && (!only || only(s));
@@ -1045,7 +1050,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (r === 'ok') written.push(s.name);
       else if (r === 'failed') left.push({ name: s.name, file: s.file, why: `the write failed (${(s.notDurable && s.notDurable.code) || 'an error'}; ${s.failures} attempt${s.failures === 1 ? '' : 's'})` });   // round 6's amend: its own code
       else if (r === 'unposted') { held.add(l); l.heldBy = l.inflight; dropped(s, since, 'its lane was held');   // r12547 F1: the job made here is told (EDROPPED); laneHeld() reads the lane
-        left.push({ name: s.name, file: s.file, why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
+        left.push({ name: s.name, file: s.file, why: s.noCopy ? 'not kept: its write was not posted (its lane was held) and this store keeps no copy of what it hands' : `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
       else { held.add(l); l.heldBy = l.inflight; s.dirty = true; s.dirtySince = since;   // F1 (row B-9a24 R9's follow, r4551): laneHeld() reads it
         left.push({ name: s.name, file: s.file, why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
     };
@@ -1117,7 +1122,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       for (const s of [...stores.values()].filter((x) => want(x) && !failedNow.has(x.file))) left.push({ name: s.name, file: s.file, why: `it changed again during the exit's last pass ${EXIT_ROUNDS + 1} times — its last change is not written` });
     }
     if (!exiting) schedule();
-    return { written, left, ms: now() - t0, budgetMs: deadline - t0 };
+    // r12667 (smalls): a file is named ONCE (a hook that dirtied its store again after a drop must not name it twice)
+    const seen = new Set(), leftOnce = left.filter((x) => { const k = x && x.file; if (k == null) return true; if (seen.has(k)) return false; seen.add(k); return true; });
+    return { written, left: leftOnce, ms: now() - t0, budgetMs: deadline - t0 };
   }
   // ── THE EXIT (round 6, E1 — 主开发's law: NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING). After a stop the ONLY
   // bound is the service manager's: every store owed at the signal — moved or not — is written if its grace allows it,

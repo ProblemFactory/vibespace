@@ -883,11 +883,13 @@ class UserTodoManager {
   _flush() {
     if (this._dirty) this._handToWriter({ act: true });
     const r = this._W().flushSync([this._file]);
+    if (r && r.deferred) return false;   // 主开发 r12667 M1 / r12670: DEFERRED BY THE EXIT — owed (its flush writes it next), never a throw; NOT on disk (a caller that acts on «on disk» reads false)
     const left = r && Array.isArray(r.left) ? r.left.find((x) => x && (x.file === this._file || x.name === 'user-todos.write')) : null;
     if (left) throw Object.assign(new Error(`user-todos.json could not be written: ${left.why}`), { code: 'todos-not-written' });
+    return true;
   }
   /** Synchronous flush (the process's exit, a stop, a migration's «flushed») */
-  flush() { this._refuseUnread('writing the list'); this._flush(); }   // B-44f3: held ⇒ refused by name (a migration's «flushed» never reads true over nothing)
+  flush() { this._refuseUnread('writing the list'); return this._flush(); }   // → true: on disk; false: owed (deferred by the exit)   // B-44f3: held ⇒ refused by name (a migration's «flushed» never reads true over nothing)
   /** B-0248: a write is OWED (memory ahead of the disk, or the writer still to land it) — the release's `_writeTimer !== null` */
   writeOwed() { return !!this._dirty || !!this._W().pending(this._file); }
   /** lane job-logs-sweep r3 §6: a promise resolved once what is in memory NOW is on disk (a caller that records «I told the owner»
