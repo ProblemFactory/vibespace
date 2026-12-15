@@ -3375,6 +3375,7 @@ export default {
   "the push of {folder} to {machine}, still running when its press was answered, has failed — nothing was added: {detail}": "推送 {folder} 到 {machine} 的操作（按下时已回复它仍在进行）已失败——没有添加任何东西：{detail}",
   "the push of {folder} to {machine}, still running when its press was answered, has failed: {detail}": "推送 {folder} 到 {machine} 的操作（按下时已回复它仍在进行）已失败：{detail}",
   "adding the mount of {folder} from {machine}, still running when its press was answered, has failed — nothing was added: {detail}": "从 {machine} 添加 {folder} 挂载的操作（按下时已回复它仍在进行）已失败——没有添加任何东西：{detail}",
+  "saved — this mail storage’s old sync point is not removed yet (its folder is slow to answer), so it stays disconnected; press Connect once that folder answers": "已保存——这个邮件存储旧的同步点还没有删除（它的文件夹响应缓慢），所以它保持断开；等那个文件夹有响应后再按「连接」",
   "this storage was removed (from another page) while the change was being saved — nothing more was done to it": "保存更改期间，这个存储已（在另一个页面）被移除——没有再对它做任何操作",
   "device unreachable — its daemon is not dialed in": "设备无法访问——它的守护进程没有连入",
   "push mount not started: this hub could not open the mount’s own door — restart the hub, then try again": "推送挂载未启动：此 hub 无法打开该挂载专用的入口——请重启 hub 后重试",

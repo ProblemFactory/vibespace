@@ -1331,6 +1331,7 @@ class MountManager {
     this._state.mounts = this._state.mounts.filter(x => x.id !== id);
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved), 1500);
     this._errors.delete(id); this._errorCodes?.delete(id);   // B-af94: the code goes with its record
+    this._cursorOwed?.delete(id);   // item six: a removal owed for its old cursor goes with the record (its folder goes; a removal on the thread answers absent)
     this._reconnects?.delete(id);
     // a CHILD removes the cache (up to vfsCacheMaxSizeGB, 164 788 files over NFS on the owner's box): fs.rm on the
     // libuv threadpool is the FUSE-threadpool outage class this module exists to prevent (lane vfs-cache-local)
@@ -1346,9 +1347,51 @@ class MountManager {
    * Renaming is refused while a bridge share references the mount's path
    * (the share's chroot would silently break — user-flagged risk).
    */
+  /** ITEM SIX (主开发 r12289 / r12293 / r12393, lane nl-mounts): THE RESEED's CURSOR REMOVAL, OFF THE HUB's LOOP. A Gmail storage whose scope
+   *  changed drops its sync worker's cursor (the state file in the storage's OWN folder — the mount base or a custom path, which may stand
+   *  on a network file system): forgotten in the store writer FIRST, at the reseed (its owed write dropped; one already in flight lands and
+   *  is unlinked after it — forget's own law), and the storage marked OWED its removal. The removal itself runs on the WRITER's THREAD
+   *  (removeAfter), never fs.rmSync on the loop, handed by the first wait (_cursorWait): the edit's, AFTER its own record landed (an unlink
+   *  holds the writer's whole-writes lane while it runs — handed first, a hung folder would hold the edit's own save), or a connect's. The
+   *  storage stays owed until a removal answers removed (or absent: gone either way); one refused is handed again at the next connect. */
+  _cursorOwe(id, file) {
+    const W = this._writer();
+    try { W.forget(file); } catch { }
+    (this._cursorOwed || (this._cursorOwed = new Map())).set(id, { file, run: null, wait: null });
+  }
+  _cursorRun(id, e) {
+    const W = this._writer();
+    let p;
+    try { p = typeof W.removeAfter === 'function' ? Promise.resolve(W.removeAfter(e.file)) : Promise.resolve({ removed: false }); } catch { p = Promise.resolve({ removed: false }); }
+    const run = p.then((r) => r || { removed: false }, () => ({ removed: false }));
+    // r12934 (a): GONE IS TRUE AND NOTHING ELSE — the writer's removed read as exactly true, or its own word for a file not there
+    // ('absent'); (b) no why travels on: the edit and a connect read gone alone, so no error's message (it may hold a path) is kept
+    const goneOf = (r) => !!r && (r.removed === true || r.why === 'absent');
+    // ONE bounded wait a removal, from the removal's start: the edit and every connect of that storage JOIN it — ALWAYS bounded (_cursorBound)
+    const ms = this._cursorBound();
+    // its timer is NOT unref'd: the writer's thread never holds the process, so a process with nothing else alive (a suite) would exit with the
+    // removal unanswered; the timer goes the moment the removal answers, and holds the hub at most the bound
+    const bounded = Promise.race([run, new Promise((res) => { const t = setTimeout(() => res({ removed: false }), ms); run.then(() => clearTimeout(t)); })]);
+    e.run = run;
+    e.wait = bounded.then((r) => ({ gone: goneOf(r) }));
+    run.then((r) => { if (this._cursorOwed?.get(id) !== e) return; if (goneOf(r)) this._cursorOwed.delete(id); else e.run = null; });   // answered: gone ⇒ owed no more; refused ⇒ still owed, handed again at the next connect
+  }
+  /** r12934 (c): THE CURSOR WAIT IS ALWAYS BOUNDED — the store's own bound (_bound: the writer's sync bound) when its writer states one. The
+   *  real writer always does (flushDeadline), so it is nothing only for a writer without it (a suite's stand-in); then the writer's own
+   *  default sync bound: a third of the stop's grace (store-pace syncBoundMs of stopGraceOf — 30 s under systemd, 10 s in a pod) */
+  _cursorBound() { const b = this._bound(); if (Number.isFinite(b)) return b; const P = require('./store-pace.js'); return P.syncBoundMs(P.stopGraceOf(process.env).graceMs); }
+  /** → { gone }: the wait a reseeding edit and any connect of that storage share — nothing owed ⇒ gone at once; a removal answered
+   *  refused ⇒ handed again (a fresh bound); one still on the thread past its bound ⇒ { gone: false } at once */
+  _cursorWait(id) {
+    const e = this._cursorOwed?.get(id);
+    if (!e) return Promise.resolve({ gone: true });
+    if (!e.run) this._cursorRun(id, e);
+    return e.wait;
+  }
   async update(id, patch = {}) {
     const m = this._get(id);
     const wasMounted = this.isMounted(m) || m.desired === 'mounted';
+    let reseeded = false;   // item six: this edit changed a sync worker's scope — its cursor's removal is awaited before any reconnect
     if (patch.name && patch.name !== m.name) {
       if (this._state.mounts.some(x => x.id !== id && x.name === patch.name)) throw new Error('A mount with that name exists');
       const myPath = this.pathOf(m);
@@ -1405,13 +1448,16 @@ class MountManager {
       const row = parentType ? PROVIDERS.rowOf(parentType) : rowFor(this, m);
       const said = parentType ? row.updateChild?.(m, patch, setIf, this) : row.update?.(m, patch, setIf, this);
       // a sync worker's scope change answers 'reseed': its state file goes (the folder is the dedup index)
-      // B-574d (lane nl-journals): the Gmail cursor is the store writer's — forgotten there FIRST, so an owed write never brings the old cursor back
-      if (said === 'reseed' && row.syncStateFile) { const sf = path.join(this.pathOf(m), row.syncStateFile); try { require('./store-writer.js').storeWriter().forget(sf); } catch { } try { fs.rmSync(sf, { force: true }); } catch { } }
+      // B-574d (lane nl-journals): the Gmail cursor is the store writer's — forgotten there FIRST, so an owed write never brings the old cursor back;
+      // item six (主开发 r12289 / r12293 / r12393): then REMOVED ON THE WRITER's THREAD, never on the hub's loop (_cursorOwe, _cursorWait)
+      if (said === 'reseed' && row.syncStateFile) { reseeded = true; this._cursorOwe(m.id, path.join(this.pathOf(m), row.syncStateFile)); }
     }
     this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited');   // B-574d S-mounts: awaited — its remount and bounce come after it
+    const cursor = reseeded ? await this._cursorWait(id) : { gone: true };   // item six (r12393): the old cursor's removal, handed now (the record landed), answered BEFORE any reconnect under the writer's sync bound
     if (!this._state.mounts.some((x) => x.id === id)) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; nothing is reconnected
     this._notify();
     this.clientSwapCheck().catch(() => { });   // B-e40d: a renamed mount, or one moved to another preset key, is said as it is now
+    if (!cursor.gone) throw MW.refusal('sync_point_not_removed');   // item six, line (5): SAVED, its old sync point not removed yet — NOT reconnected (the worker would start from the old cursor), said once
     // Auto-remount after an edit — a FAILED remount must reach the row (the
     // swallowed catch here was why an unwritable path change looked like a
     // successful save; no-silent-failure rule).
@@ -1522,6 +1568,7 @@ class MountManager {
     // a mount hanging is not sent the checks again at each reconnect. (The boot's first sweep checks every storage as before: its clocks
     // start empty.)
     if (via === 'person') this._freshAfresh(id);
+    if (this._cursorOwed?.has(id)) { const cw = await this._cursorWait(id); if (!cw.gone) throw MW.refusal('sync_point_not_removed'); }   // item six (主开发 r12393 THE CHOICE): a connect while that storage's old cursor removal is pending WAITS for it (the same wait, the same bound), then connects; past the bound: line (5)'s words, once
     { const dj = this._pressJoins?.get(id); if (dj) await dj.catch(() => { }); }   // its follow (r1890 (1)): bounded by that road itself — the trio (10 s each), the daemon's wait (8 looks 0.5 s apart, each a bounded walk) and its end; a throw in it answers by what is known, so it always settles   // B-323e (r1501 (8)): a Disconnect in flight ends first — its daemon wait would kill a new one
     // B-5ce7: a connect ends a PARK — the automatic roads (restore, the sweep's reconnect) never call mount() for a parked
     // record, so a mount() here is the person's (the Reconnect door, Connect, an edit, a re-authorization)

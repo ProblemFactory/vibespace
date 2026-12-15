@@ -1359,6 +1359,134 @@ try {
     try { h3x = await m3(copyOf(MM, [["      if (made) { this._notify(); throw e; }\n", '']], 'm3-kills'), 'm3-x', { plant: true }); } catch (e) { z3x = e.message; }
     ok(!!h3x && h3x.at.recs === 1 && h3x.at.revoked === 1 && h3x.at.doors === 1,
       'M3 RED CONTROL (b5ecaeffb\'s catch: no word that the record was made): the same throw revokes the pass and closes the door of a record that lives and lands — a dead mount', h3x || z3x);
+
+    // ITEM SIX (主开发 r12289 / r12293 / r12393, lane nl-mounts) — THE RESEED's CURSOR REMOVAL OFF THE HUB's LOOP: a Gmail storage whose scope an
+    // edit changed drops its sync worker's cursor ON THE WRITER's THREAD (removeAfter, the unlink HELD here on the stand-in thread), awaited
+    // before any reconnect under the writer's sync bound; a Connect meanwhile JOINS that wait; past the bound: line (5)'s words, once
+    const CUR = '.vibespace-gmail-state.json', SIXW = "saved — this mail storage’s old sync point is not removed yet (its folder is slow to answer), so it stays disconnected; press Connect once that folder answers";
+    const sixWorld = async (M, W, tag, ev) => {
+      const { m, file } = await mountsAt(M, W, tag, ev);
+      const mail = path.join(path.dirname(file), 'mail'); fs.mkdirSync(mail, { recursive: true });
+      const SF = path.join(mail, CUR); fs.writeFileSync(SF, JSON.stringify({ historyId: '100' }));
+      m._state.mounts.push({ id: 'gm-made', type: 'gmail', name: 'made-up-mail', mode: 'ro', desired: 'mounted', customPath: mail, syncCount: 200, labelIds: '', query: '', groupBy: 'none' });
+      m.isMounted = () => false; m._connectHeld = () => false;
+      const connects = []; m._mountInner = async (id) => { connects.push({ id, cursorStood: fs.existsSync(SF) }); return true; };   // the worker's start: is the OLD cursor still there?
+      return { m, file, SF, connects };
+    };
+    // (a) released inside the bound: the loop turns, nothing answered or reconnected while held; then removed, answered once, reconnected once
+    const sixSoon = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, SF, connects } = await sixWorld(M, W, tag, ev);
+        m._bound = () => 5000;   // released INSIDE the bound: a bound far from the hold's length, so a loaded machine never reads it as past
+        STAND.clearApplied(CUR); STAND.holdUntil(CUR);
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        let done = false, err = null; const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => { done = true; }, (e) => { err = e; });
+        const atCall = fs.existsSync(SF);   // the edit's synchronous run: nothing removed on the loop
+        await until(() => STAND.applied(CUR).includes('hold') && fired, 'the cursor\'s unlink held (its hold applied) and the timer');
+        const whileHeld = { fired, done, connects: connects.length, cursorStands: fs.existsSync(SF) };
+        STAND.unhold(CUR); await p; await tick(20);
+        return { atCall, whileHeld, done, err: err && err.code, connects: connects.slice(), cursorGone: !fs.existsSync(SF) };
+      } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
+    };
+    const x6 = await sixSoon(MOm, 'six-soon');
+    ok(x6.atCall && x6.whileHeld.fired && !x6.whileHeld.done && x6.whileHeld.connects === 0 && x6.whileHeld.cursorStands && x6.done && x6.err === null && x6.connects.length === 1 && x6.connects[0].cursorStood === false && x6.cursorGone,
+      'ITEM SIX (a) a Gmail edit that changes its scope: the old cursor is removed on the WRITER\'s THREAD — held there, the loop turns, the edit neither answered nor reconnected; released, the cursor is gone, then ONE reconnect (its worker never sees the old cursor) and the answer', x6);
+    const RESEED_NOW = "if (said === 'reseed' && row.syncStateFile) { reseeded = true; this._cursorOwe(m.id, path.join(this.pathOf(m), row.syncStateFile)); }";
+    let x6r = null, y6r = null;
+    try { const MR = copyOf(MO, [[RESEED_NOW, "if (said === 'reseed' && row.syncStateFile) { const sf = path.join(this.pathOf(m), row.syncStateFile); try { require('./store-writer.js').storeWriter().forget(sf); } catch { } try { fs.rmSync(sf, { force: true }); } catch { } }"]], 'six-rmsync');   // stale-pins: kept — the release's line, compiled back in as the red
+      const W = heldW(), ev = []; try { const { m, SF } = await sixWorld(MR, W, 'six-rmsync', ev); const p = m.update('gm-made', { query: 'in:anywhere' }); x6r = { atCall: fs.existsSync(SF) }; await p; } finally { try { W.stop(); } catch { } } } catch (e) { y6r = e.message; }
+    ok(!!x6r && x6r.atCall === false,
+      'ITEM SIX RED CONTROL (the release\'s fs.rmSync planted back): the cursor is gone inside the edit\'s SYNCHRONOUS run — removed on the hub\'s loop (a slow mail folder would hold every page)', x6r || y6r);
+    // (b) PAST THE BOUND: line (5)'s words, never reconnected; a Connect then: the same words at once; the removal lands by itself; a Connect after it connects
+    const sixBound = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, SF, connects } = await sixWorld(M, W, tag, ev);
+        STAND.clearApplied(CUR); STAND.holdUntil(CUR);
+        let done = false, err = null; await m.update('gm-made', { query: 'in:anywhere' }).then(() => { done = true; }, (e) => { err = e; });
+        const atBound = { done, err: err && err.code, words: err && err.message, connects: connects.length, cursorStands: fs.existsSync(SF), held: STAND.applied(CUR).includes('hold') };
+        let late = null; await m.mount('gm-made').then(() => { late = 'connected'; }, (e) => { late = e.code; });
+        const connectsLate = connects.length;
+        STAND.unhold(CUR); await until(() => !(m._cursorOwed && m._cursorOwed.has('gm-made')), 'the removal landing by itself');
+        await m.mount('gm-made');
+        return { atBound, late, connectsLate, cursorGone: !fs.existsSync(SF), after: connects.slice() };
+      } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
+    };
+    const b6 = await sixBound(MOm, 'six-bound');
+    ok(b6.atBound.held && !b6.atBound.done && b6.atBound.err === 'sync_point_not_removed' && b6.atBound.words === SIXW && b6.atBound.connects === 0 && b6.atBound.cursorStands
+      && b6.late === 'sync_point_not_removed' && b6.connectsLate === 0 && b6.cursorGone && b6.after.length === 1 && b6.after[0].cursorStood === false,
+      'ITEM SIX (b) past the writer\'s bound: the edit is answered by NAME (sync_point_not_removed — saved, its old sync point not removed yet, it stays disconnected), never reconnected; a Connect then is told the same at once; the removal lands by itself; a Connect after it connects (no old cursor)', b6);
+    let b6x = null, y6b = null;
+    try { b6x = await sixBound(copyOf(MO, [["    const cursor = reseeded ? await this._cursorWait(id) : { gone: true };", "    const cursor = { gone: true }; if (reseeded) this._cursorWait(id);"]], 'six-nowait'), 'six-nowait'); } catch (e) { y6b = e.message; }
+    ok(!!b6x && b6x.atBound.done === true && b6x.atBound.err === null && b6x.atBound.connects === 0,
+      'ITEM SIX RED CONTROL (the edit not waiting for the removal): past the bound the edit is answered as done — the person never told it stays disconnected', b6x || y6b);
+    // (c) r12393 THE CHOICE: a Connect pressed WHILE the removal is pending (inside the bound) JOINS the same wait, then connects — once
+    const sixJoin = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, SF, connects } = await sixWorld(M, W, tag, ev);
+        m._bound = () => 5000;   // released INSIDE the bound: a bound far from the hold's length, so a loaded machine never reads it as past
+        STAND.clearApplied(CUR); STAND.holdUntil(CUR);
+        const p = m.update('gm-made', { query: 'in:anywhere' }).catch(() => { });
+        await until(() => STAND.applied(CUR).includes('hold'), 'the cursor\'s unlink held');
+        let joined = null; const c = m.mount('gm-made').then(() => { joined = 'connected'; }, (e) => { joined = e.code; });
+        await tick(10);
+        const whileHeld = { joined, connects: connects.length, cursorStands: fs.existsSync(SF) };
+        STAND.unhold(CUR); await c; await p; await tick(20);
+        return { whileHeld, joined, connects: connects.slice() };
+      } finally { STAND.unhold(CUR); try { W.stop(); } catch { } }
+    };
+    const j6 = await sixJoin(MOm, 'six-join');
+    ok(j6.whileHeld.joined === null && j6.whileHeld.connects === 0 && j6.whileHeld.cursorStands && j6.joined === 'connected' && j6.connects.length === 1 && j6.connects[0].cursorStood === false,
+      'ITEM SIX (c, r12393) a Connect pressed while the old cursor\'s removal is pending: it WAITS (the same wait), then connects — ONE start, after the cursor is gone', j6);
+    let j6x = null, y6j = null;
+    try { j6x = await sixJoin(copyOf(MO, [["    if (this._cursorOwed?.has(id)) { const cw = await this._cursorWait(id); if (!cw.gone) throw MW.refusal('sync_point_not_removed'); }", "    "]], 'six-nojoin'), 'six-nojoin'); } catch (e) { y6j = e.message; }
+    ok(!!j6x && j6x.whileHeld.connects >= 1 && j6x.connects[0].cursorStood === true,
+      'ITEM SIX RED CONTROL (a Connect that does not wait): the worker starts while the OLD cursor still stands — the new scope read from the old point', j6x || y6j);
+    // 主开发 r12934 (a): GONE IS TRUE AND NOTHING ELSE — a writer whose answer's removed is a WORD (not true) has not removed the cursor: the
+    // edit is told sync_point_not_removed, nothing reconnects, the storage stays owed. RED: the answer read by its truthiness (the word = gone)
+    const sixWord = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, SF, connects } = await sixWorld(M, W, tag, ev);
+        m._storeWriter = { ...W, removeAfter: async () => ({ removed: 'yes', why: null }) };   // the same writer, its removal answered by a word
+        const err = await m.update('gm-made', { query: 'in:anywhere' }).then(() => null, (e) => e.code || e.message);
+        await tick(5);
+        return { err, connects: connects.length, owed: !!(m._cursorOwed && m._cursorOwed.has('gm-made')), cursorStands: fs.existsSync(SF) };
+      } finally { try { W.stop(); } catch { } }
+    };
+    const w6 = await sixWord(MOm, 'six-word');
+    ok(w6.err === 'sync_point_not_removed' && w6.connects === 0 && w6.owed && w6.cursorStands,
+      'r12934 (a): a removal answered with removed as a WORD (not true) is not gone — the edit is told sync_point_not_removed, nothing reconnects, the storage stays owed', w6);
+    let w6x = null, y6w = null;
+    try { w6x = await sixWord(copyOf(MO, [["    const goneOf = (r) => !!r && (r.removed === true || r.why === 'absent');", "    const goneOf = (r) => !!(r && (r.removed || r.why === 'absent'));"]], 'six-truthy'), 'six-truthy'); } catch (e) { y6w = e.message; }
+    ok(!!w6x && w6x.err === null && w6x.connects === 1,
+      'r12934 (a) RED CONTROL (the answer read by its truthiness): the word counts as removed — the worker starts while the old cursor stands', w6x || y6w);
+    // 主开发 r12934 (c): THE WAIT IS ALWAYS BOUNDED — a writer that states no bound (no flushDeadline: the store's _bound answers nothing)
+    // still ends the cursor wait at the writer's own default sync bound (a third of the stop's grace; a 1 s grace here ⇒ 333 ms): the Save is
+    // answered sync_point_not_removed while the unlink stays held. RED: no bound when the store's answers nothing — the Save never answers
+    const sixNoBound = async (M, tag) => {
+      const W = heldW(), ev = [], was = process.env.VIBESPACE_STOP_GRACE_S, keep = setInterval(() => { }, 1000);   // the loop held: the red's unbounded wait has no timer of its own (the writer's thread holds nothing)
+      try {
+        const { m, connects } = await sixWorld(M, W, tag, ev);
+        process.env.VIBESPACE_STOP_GRACE_S = '1';
+        m._bound = () => undefined;   // the store's bound answers nothing (its own landing then waits the writer's durable default: it lands at once)
+        STAND.clearApplied(CUR); STAND.holdUntil(CUR);
+        const p = m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
+        await until(() => STAND.applied(CUR).includes('hold'), 'the cursor\'s unlink held');
+        const said = await Promise.race([p, tick(1500).then(() => 'still waiting')]);
+        STAND.unhold(CUR); await p;
+        return { said, connects: connects.length };
+      } finally { clearInterval(keep); if (was === undefined) delete process.env.VIBESPACE_STOP_GRACE_S; else process.env.VIBESPACE_STOP_GRACE_S = was; STAND.unhold(CUR); try { W.stop(); } catch { } }
+    };
+    const n6 = await sixNoBound(MOm, 'six-nobound');
+    ok(n6.said === 'sync_point_not_removed' && n6.connects === 0,
+      'r12934 (c): the cursor wait is ALWAYS bounded — a writer stating no bound ends it at the writer\'s own default sync bound; the Save is answered sync_point_not_removed, nothing reconnects', n6);
+    let n6x = null, y6n = null;
+    try { n6x = await sixNoBound(copyOf(MO, [["    const ms = this._cursorBound();\n", "    const ms = this._bound();\n"], ["    const bounded = Promise.race([run,", "    const bounded = ms == null ? run : Promise.race([run,"]], 'six-unbounded'), 'six-unbounded'); } catch (e) { y6n = e.message; }
+    ok(!!n6x && n6x.said === 'still waiting',
+      'r12934 (c) RED CONTROL (no bound when the store\'s answers nothing): the person\'s Save never answers while the folder hangs', n6x || y6n);
   }
 } finally { /* the real writer stops at the end */ }
 

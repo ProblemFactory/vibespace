@@ -3375,6 +3375,7 @@ export default {
   "the push of {folder} to {machine}, still running when its press was answered, has failed — nothing was added: {detail}": "{folder} を {machine} へプッシュする処理（押したときに「まだ実行中」と答えたもの）は失敗しました — 何も追加されていません：{detail}",
   "the push of {folder} to {machine}, still running when its press was answered, has failed: {detail}": "{folder} を {machine} へプッシュする処理（押したときに「まだ実行中」と答えたもの）は失敗しました：{detail}",
   "adding the mount of {folder} from {machine}, still running when its press was answered, has failed — nothing was added: {detail}": "{machine} から {folder} のマウントを追加する処理（押したときに「まだ実行中」と答えたもの）は失敗しました — 何も追加されていません：{detail}",
+  "saved — this mail storage’s old sync point is not removed yet (its folder is slow to answer), so it stays disconnected; press Connect once that folder answers": "保存しました — このメールストレージの古い同期ポイントはまだ削除されていません（フォルダーの応答が遅いため）。そのため切断されたままです。そのフォルダーが応答するようになったら「接続」を押してください",
   "this storage was removed (from another page) while the change was being saved — nothing more was done to it": "変更の保存中に、このストレージは（別のページで）削除されました — それ以上の操作は行われていません",
   "device unreachable — its daemon is not dialed in": "デバイスに到達できません — デーモンが接続していません",
   "push mount not started: this hub could not open the mount’s own door — restart the hub, then try again": "プッシュマウントを開始できません：この hub はマウント専用の入口を開けませんでした — hub を再起動してから再試行してください",
