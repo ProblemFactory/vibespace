@@ -6,9 +6,7 @@
   "bl-tests-a": {}
  },
  "rows": {
-  "bl-ci": {
-   "scripts/test-foryou-honest-chrome.mjs": {"hub": 0, "chrome": 1}
-  },
+  "bl-ci": {},
   "bl-tests-a": {},
   "lg-vault-file": {},
   "bl-jobs": {},

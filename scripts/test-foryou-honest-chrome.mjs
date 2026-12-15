@@ -31,7 +31,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice D1 (主开发 r12768): the start's own temp folder
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice D1 (主开发 r12768): THE ONE SCRUB of the suite's Chrome
 import { loadPage } from './cdp-page-load.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
@@ -51,6 +52,9 @@ const root = mintRoot('foryou-honest-wt'), wt = path.join(root, 't');
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });   // rule nine (hub-boot.mjs): the suite's own browser carries a HOME in the root, so the helper ends it before the root goes
 const fakeHome = path.join(root, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
 const chromeDir = scratch('foryou-honest-chrome');
+// B-1279 slice D1 (主开发 r12768, lane bl-ci's block): the suite's Chrome THROUGH THE ONE SCRUB (driverEnv: the session names, the vendor
+// keys and the runner's own names dropped) with a temp folder of its own (the second law), its HOME still the root's (rule nine)
+const SCRUB_TMP = scrubTmpOf('stmp-foryou-honest-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const stubDir = path.join(root, 'stub');
 const MUT = scratch('foryou-honest-mut');
 const MUT2 = scratch('foryou-honest-mut2');
@@ -141,7 +145,7 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: path.join(stubDir, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }, keepLog: path.join(SHOTS, 'server.log') });
 const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
-  '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+  '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
   for (const d of [chromeDir, MUT, MUT2]) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } }
