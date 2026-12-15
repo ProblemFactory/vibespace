@@ -226,7 +226,7 @@ function signalIdentity(identity, signal, opts = {}) {
   const kill = opts.kill || ((p, s) => process.kill(p, s));
   const pid = Number(identity.pid);
   const one = (target) => { try { kill(target, signal); return { ok: true, target }; } catch (e) { return { ok: false, why: e && e.code === 'EPERM' ? 'not-ours' : 'gone' }; } };
-  if (opts.group) { const g = one(-pid); if (g.ok) return g; }
+  if (opts.group) { const g = one(-pid); if (g.ok || opts.groupOnly) return g; }   // 主开发 r12417 R4: groupOnly — a word written for the group is never followed by its leader alone
   return one(pid);
 }
 

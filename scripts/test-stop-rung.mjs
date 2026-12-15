@@ -122,7 +122,7 @@ console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run t
     // the member is RE-PARENTED before the stop (its subshell exits) and stays in the job's group: in no tree the stop reads; it leaves
     // the group (`exec setsid`: the same process, a session of its own) and ends during the drain
     const mainTrap = form === 'old' ? "trap 'sleep 0.35; exit 0' TERM" : `trap 'n=0; while [ ! -e ${LEFT} ] && [ $n -lt 300 ]; do n=$((n+1)); sleep 0.02; done; exit 0' TERM`;
-    const r = await jobScene(wrapper, tag, { deps: { memorySample: { stopMs: form === 'old' ? 1000 : 3000 }, stopIntentMs: land === 'past' ? 300 : 30000 }, argv: ['sh', '-c', `${mainTrap}; (sh ${JSON.stringify(LS)} &); while :; do sleep 0.05; done`],
+    const r = await jobScene(wrapper, tag, { deps: { memorySample: { stopMs: form === 'old' ? 1000 : 3000 }, stopIntentMs: land === 'past' ? 300 : 30000, ...(land === 'past' ? { stopWordRoot: null } : {}) /* r12417: the form before the stop's word too — no memory place, so a missed bound takes the group road and the wrapper walks */ }, argv: ['sh', '-c', `${mainTrap}; (sh ${JSON.stringify(LS)} &); while :; do sleep 0.05; done`],
       ready: () => fs.existsSync(LP) && Number(fs.readFileSync(LP, 'utf8').trim()) > 1,
       before: ({ jm }) => { const id = PI.identityOf(Number(fs.readFileSync(LP, 'utf8').trim())); mine.push(id); const job = [...jm.jobs.values()][0];
         if (land) placeLanding(jm, job, land, () => { try { return fs.readFileSync(path.join(dd, 'job-logs', job.id, String(job.runs[job.runs.length - 1].startedAt), 'current.log'), 'utf8'); } catch { return ''; } });
@@ -516,6 +516,141 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
   ok(g.hubInGroup === true && g.sent.includes(2) && !g.sent.includes(1), 'r9097 (1) A HUB IN THE JOB\'s GROUP: the group\'s SIGKILL goes to the leader alone, so the marked walk ends G (the job\'s helper out of the tree, still in its group, carrying the run\'s mark) — J never', g);
   ok(!gx.sent.includes(2), 'RED (the old skip — as if the group\'s signal had reached it): G survives the force, unsaid (the law above bites)', gx);
 }
+console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\'s BOUND: one telling a process, by construction (the word in memory before the group\'s signal)');
+{
+  // THE HOSTED RED (the train tip 155c7c78c, test-jobs-memory-scopes ㊾ on a slow runner): the intent missed its bound, the engine's group
+  // SIGTERM went all the same, and the wrapper — finding no intent on disk — told every member again: the deaf helper heard it TWICE. The
+  // cure: at the bound, on the group branch, the engine WRITES THE STOP's WORD in a memory place and only then makes the group's signal.
+  // THE SCENES' ROADS ARE FORMED, never timed: a stand-in writer whose stop.json NEVER lands and whose durable answers «not landed» when the
+  // scene's own fact holds (the bound, by construction); the helper a node process (each SIGTERM it takes, one line). Where two tellings
+  // could reach the helper together (one pending bit: the kernel merges them), the scene HOLDS the wrapper (SIGSTOP, through its identity)
+  // until the helper has noted the kernel's telling, then continues it: a second telling is then a second line, by construction. The
+  // engine's own group signals are counted in this process, per job (the scenes run together). THE KILL LAW: every signal of these scenes
+  // is the engine's own (its group signal reaches only the scene's own job group: the job's wrapper leads it) or goes through
+  // PI.signalIdentity on an identity the scene read (the held wrapper's SIGSTOP / SIGCONT) — no bare number, no group of the suite's own
+  const SHM = '/dev/shm', memOK = (() => { try { return [0x01021994, 0x858458f6].includes(Number(fs.statfsSync(SHM).type) >>> 0); } catch { return false; } })();
+  const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
+  const placeOf = (dd) => path.join(SHM, `vibespace-${process.getuid()}-${require('node:crypto').createHash('sha256').update(path.resolve(dd)).digest('hex').slice(0, 12)}`);
+  // the bound by construction: stop.json is never written; its durable answers «not landed» once the scene's own fact holds (`when`)
+  const neverLands = (jm, when) => {
+    const W = jm._writer(), w = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
+    w.dirty = (file, o) => (isStop(file) ? undefined : W.dirty(file, o));
+    w.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); (async () => { await until(when, 15000); if (o.answer) o.answer(false); })(); };
+    jm._writer = () => w;
+  };
+  // the engine's own group signals, per wrapper pid (each one the kernel's telling of that job's whole group); a scene may ask its
+  // group-only signal to fail (the word's taking back), the word's presence read just after the act returns
+  const groupSends = [], allSends = [], failGroup = new Map(), takenBack = new Map(), realSig = PI.signalIdentity;
+  PI.signalIdentity = (id, sig, o = {}) => {
+    const pid = Number(id && id.pid);
+    if (sig === 'SIGTERM') allSends.push({ pid, group: !!(o && o.group) });   // every SIGTERM the engine makes at this wrapper (its group or it alone)
+    if (sig === 'SIGTERM' && o && o.group && o.groupOnly && failGroup.has(pid)) { groupSends.push({ pid, ok: false, only: true }); const wf = failGroup.get(pid); setImmediate(() => takenBack.set(pid, !fs.existsSync(wf))); return { ok: false, why: 'gone' }; }
+    const r = realSig(id, sig, o);
+    if (sig === 'SIGTERM' && o && o.group) groupSends.push({ pid, ok: !!(r && r.ok), only: !!o.groupOnly });
+    return r;
+  };
+  const HELPER = (f, pidf) => `const fs=require('fs');process.on('SIGTERM',()=>fs.appendFileSync(${JSON.stringify(f)},'T\\n'));fs.writeFileSync(${JSON.stringify(pidf)},String(process.pid));setInterval(()=>{},1e5);`;
+  const linesOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+  // ONE scene: a task whose main ignores SIGTERM and whose node helper (in its group) notes each SIGTERM; its stop at the bound
+  const boundScene = timed(async (tag, { jobsMod = null, wrapper = WRAP, hold = false, root = SHM, plantStopping = false, plantWord = null, alone = false, landed = false, second = null, fail = false, outside = false, go = false } = {}) => {
+    const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
+    const HT = path.join(dd, 'helper.terms'), HP = path.join(dd, 'helper.pid'), HJ = path.join(dd, 'helper.js');
+    const OT = path.join(dd, 'out.terms'), OP = path.join(dd, 'out.pid'), OJ = path.join(dd, 'out.js');
+    fs.writeFileSync(HJ, HELPER(HT, HP)); if (outside) fs.writeFileSync(OJ, HELPER(OT, OP));
+    const wrapperText = typeof wrapper === 'function' ? wrapper(dd) : wrapper;
+    let pressed = false, wpid = 0, heldHeard = false, exitPath = '', place = null;
+    const mineSends = () => groupSends.filter((g) => g.pid === wpid), mineAll = () => allSends.filter((g) => g.pid === wpid);
+    const r = await jobScene(wrapperText, tag, { jobsMod, signalAlone: alone, deps: { memorySample: { stopMs: 800 }, stopIntentMs: 30000, stopWordRoot: root },
+      argv: ['sh', '-c', `${process.execPath} ${JSON.stringify(HJ)} & ${outside ? `setsid ${process.execPath} ${JSON.stringify(OJ)} & ` : ''}trap '' TERM; while :; do sleep 0.05; done`],
+      ready: () => fs.existsSync(HP) && Number(fs.readFileSync(HP, 'utf8')) > 1 && (!outside || (fs.existsSync(OP) && Number(fs.readFileSync(OP, 'utf8')) > 1)),
+      before: ({ jm, stamp }) => {
+        const job = [...jm.jobs.values()][0], run = job.runs[job.runs.length - 1];
+        wpid = Number(stamp.pid); exitPath = path.join(dd, 'job-logs', job.id, String(run.startedAt), 'exit.json');
+        mine.push(PI.identityOf(Number(fs.readFileSync(HP, 'utf8'))));
+        if (outside) mine.push(PI.identityOf(Number(fs.readFileSync(OP, 'utf8'))));
+        const wp = jm._wordPlace(); place = wp.dir ? jm._wordPaths(wp.dir, job.id, run.startedAt) : null;
+        if (plantStopping && place) fs.writeFileSync(place.stopping, JSON.stringify({ at: Date.now(), by: 'drain', wrapper: [wpid, Number(stamp.starttime) || 0] }), { mode: 0o600 });   // the wrapper's own word that it is stopping, as its drain writes it
+        if (plantWord && place) fs.writeFileSync(place.word, JSON.stringify(plantWord(stamp, run)), { mode: 0o600 });   // a stray word in its place
+        if (fail && place) failGroup.set(wpid, place.word);
+        if (hold) PI.signalIdentity(stamp, 'SIGSTOP');   // the wrapper held across the group's signal (by its identity)
+        if (!landed && !alone) neverLands(jm, () => pressed && (!second || second.done));
+        if (second) second.arm(jm, job);
+        if (hold) (async () => { await until(() => mineSends().length > 0 && linesOf(HT) >= 1, 15000); heldHeard = linesOf(HT) >= 1; PI.signalIdentity(stamp, 'SIGCONT'); })();   // continued only once the helper noted the kernel's telling
+        if (go) (async () => { await until(() => fs.existsSync(path.join(dd, 'own-held')), 15000); fs.writeFileSync(path.join(dd, 'own-go'), '1'); })();   // the held write let go once it noted its instant
+        setImmediate(() => { pressed = true; });
+        return { after: async () => ({ limitN: jm._wordLimitN || 0 }) };
+      } });
+    r.helper = linesOf(HT); r.groups = mineSends(); r.sends = mineAll(); r.heldHeard = heldHeard; r.place = place; r.takenBack = takenBack.get(wpid);
+    if (outside) { r.outside = linesOf(OT); try { r.outAtHold = Number(fs.readFileSync(path.join(dd, 'own-held'), 'utf8')); } catch { r.outAtHold = null; } }
+    try { r.exit = JSON.parse(fs.readFileSync(exitPath, 'utf8')); } catch { r.exit = null; }
+    try { fs.rmSync(placeOf(dd), { recursive: true, force: true }); } catch { }   // the scene's own memory folder (keyed by its own data folder)
+    return r;
+  });
+  if (!memOK) console.log(`  - SKIP §15 (by name): ${SHM} is not a memory file system on this machine — the word's road is not this machine's (R6: the group as before)`);
+  else {
+    const NO_WORD = MJ.load('src/jobs.js', anchored(JSRC, "this._killGroup(job, 'SIGTERM', landed ? null : { run, intent })", "this._killGroup(job, 'SIGTERM')", 'r12417 red: the bound without its word (today)'), 'bound-no-word');
+    const NO_JOIN = MJ.load('src/jobs.js', anchored(JSRC, "    if (run && !run.endedAt && run._stopIntent && (run._termPending || job._termAt) && this._runLive(job, run)) {", "    if (false) {", 'r12417 red: a second cause makes a second stop'), 'bound-no-join');
+    const NO_TAKEBACK = MJ.load('src/jobs.js', anchored(JSRC, "if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(", "if (!r.ok) { log(", 'r12417 red: a word kept after its signal was not made'), 'bound-no-takeback');
+    const NO_STOPPING = MJ.load('src/jobs.js', anchored(JSRC, "    if (sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid)", "    if (false && sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid)", 'r12417 red: the wrapper\'s stopping not read at the act'), 'bound-no-stopping');
+    const OLD_STAMP = anchored(WRAP, "  hears: ['stop-word'],", '', 'r12417: an older wrapper (no capability in its stamp)');
+    const OWN_AT = "  try { fs.writeSync(fd, b); logSize += b.length; lastNl = true; } catch { }";
+    // at that instant it notes whether ITS OWN TABLE already holds the SIGTERM it sent the process outside the group (its record of
+    // the telling, never a race against that process's own note), then waits for the scene's go (a stalled disk, formed)
+    const heldAt = (text, dd) => anchored(text, OWN_AT, `  if (stopping && !globalThis.__ownHeldOnce) { globalThis.__ownHeldOnce = 1; let n = 0; try { const op = Number(fs.readFileSync(${JSON.stringify(path.join(dd, 'out.pid'))}, 'utf8')); n = [...termed.keys()].some((k) => k.startsWith(op + ':')) ? 1 : 0; } catch { n = -1; } fs.writeFileSync(${JSON.stringify(path.join(dd, 'own-held'))}, String(n)); const g = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 300 && !fs.existsSync(${JSON.stringify(path.join(dd, 'own-go'))}); i++) Atomics.wait(g, 0, 0, 50); }   /* r12436: the stop's first own-line write HELD */\n${OWN_AT}`, 'r12436: the own line held');
+    const NO_OWN_HOLD = anchored(WRAP, "  if (wordRoad) { ownHeld = true; stoppingInMemory(by); } else markStopping(by);", "  if (wordRoad) { stoppingInMemory(by); } else markStopping(by);", 'r12436 red: the own line before the tellings (the line as it stood)');
+    const ANY_WORD = anchored(WRAP, "    if (wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands) {", "    if (w) {", 'r12417 red: a listener that takes any word');
+    const timeLimit = () => { const st = { done: false, arm: (jm, job) => { (async () => { await until(() => job.runs[job.runs.length - 1]._termPending, 15000); job.timeoutMs = 1; await jm._sweep(); st.done = true; })(); } }; return st; };
+    const stray = (st, run) => ({ sig: 'SIGTERM', at: Date.now(), id: 'stray-1', run: String(Number(run.startedAt) + 1), wrapper: [Number(st.pid), Number(st.starttime) || 0], sender: [process.pid, 0] });
+    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr] = await Promise.all([
+      boundScene('w-bound'),                                                 // (i) the bound: its word, then the group's signal
+      boundScene('w-held', { hold: true }),                                  // (iii) the wrapper held across the signal: the word is there when it runs
+      boundScene('w-held-red', { hold: true, jobsMod: NO_WORD }),            //       RED: today's bound (no word) — the held wrapper walks
+      boundScene('w-landed', { landed: true }),                              // (ii) the landing: the intent on disk (the control)
+      boundScene('w-stray', { alone: true, plantWord: stray }),              // (iv) another run's word; the wrapper signalled alone
+      boundScene('w-stray-red', { alone: true, wrapper: ANY_WORD, plantWord: stray }),
+      boundScene('w-old', { wrapper: OLD_STAMP }),                           // (vi) an older stamp: the group as before, said and counted
+      boundScene('w-notmem', { root: D }),                                   // (vi) a place that is not memory: the group as before
+      boundScene('w-join', { second: timeLimit() }),                         // (vii) a time limit inside the window joins the stop
+      boundScene('w-join-red', { second: timeLimit(), jobsMod: NO_JOIN }),
+      boundScene('w-stopping', { plantStopping: true }),                     // (viii) the wrapper already stopping: its leader alone, no word
+      boundScene('w-stopping-red', { plantStopping: true, jobsMod: NO_STOPPING }),
+      boundScene('w-takeback', { fail: true }),                              // (v) the group's signal not made: the word taken back
+      boundScene('w-takeback-red', { fail: true, jobsMod: NO_TAKEBACK }),
+      boundScene('w-order', { outside: true, wrapper: (dd) => heldAt(WRAP, dd), go: true }),             // (x) r12436: the own line's write HELD — every telling before it
+      boundScene('w-order-red', { outside: true, wrapper: (dd) => heldAt(NO_OWN_HOLD, dd), go: true }),  //     RED: the line as it stood — the own line first
+    ]);
+    const stopLine = (x) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(([^)]*)/.exec(x.log || '') || [])[1] || '';
+    ok(A.helper === 1 && A.groups.length === 1 && A.groups[0].only && /at its intent's bound — its word in memory said so/.test(stopLine(A)) && !!A.exit && A.exit.stopWord === true,
+      `(i) THE BOUND: the engine wrote its word, then made the group's signal (group-only); the wrapper took it and walked none — the helper heard the stop ONCE (${A.helper})`, { helper: A.helper, groups: A.groups, line: stopLine(A).slice(0, 140), exit: A.exit && A.exit.stopBy });
+    ok(H.helper === 1 && H.heldHeard && /its word in memory said so/.test(stopLine(H)),
+      `(iii) THE WRAPPER HELD ACROSS THE SIGNAL (its TERM pending when it continued): it found the word — ONE telling (${H.helper})`, { helper: H.helper, heldHeard: H.heldHeard, line: stopLine(H).slice(0, 140) });
+    ok(Hr.helper === 2 && Hr.heldHeard && /a signal/.test(stopLine(Hr)),
+      `(iii) RED, today's bound (no word): the held wrapper found no intent and walked — the helper heard the stop TWICE (${Hr.helper}): the hosted red, formed`, { helper: Hr.helper, line: stopLine(Hr).slice(0, 140) });
+    ok(L.helper === 1 && L.groups.length === 1 && !L.groups[0].only && /the engine signalled its process group/.test(stopLine(L)) && !/its word/.test(stopLine(L)),
+      `(ii) THE LANDING (the control: the tellings are read at all): the intent on disk, the engine's road — ONE telling (${L.helper}), no word`, { helper: L.helper, groups: L.groups, line: stopLine(L).slice(0, 140) });
+    ok(S.helper === 1 && S.groups.length === 0 && /a signal/.test(stopLine(S)),
+      `(iv) A STRAY WORD (another run's) is never taken: the wrapper signalled alone walks — the helper told ONCE, by the walk (${S.helper})`, { helper: S.helper, line: stopLine(S).slice(0, 140) });
+    ok(Sr.helper === 0, `(iv) RED: a listener that takes any word marks its group told by a signal never made — the helper told NONE (${Sr.helper})`, { helper: Sr.helper, line: stopLine(Sr).slice(0, 140) });
+    ok(O.groups.length === 1 && !O.groups[0].only && O.after && O.after.limitN === 1 && /its wrapper cannot have the stop's word \(an older wrapper, which reads no word\): its job's processes may hear the stop twice \(1 such stop since this hub started\)/.test(O.log),
+      '(vi) AN OLDER WRAPPER (no capability in its stamp): the group as before — no word, said in the run\'s log and counted (1)', { groups: O.groups, after: O.after });
+    ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(no memory file system here\)/.test(N.log),
+      '(vi) A PLACE THAT IS NOT MEMORY (a disk folder): no place, no word — the group as before, said and counted (1)', { groups: N.groups, after: N.after });
+    ok(J.groups.length === 1 && J.sends.length === 1 && /its time limit joins the stop already in flight \(its intent not yet on disk\) — no second signal/.test(J.log),
+      `(vii) A TIME LIMIT INSIDE THE WINDOW JOINS the stop in flight: ONE signal (${J.sends.length}, the group's), said`, { sends: J.sends });
+    ok(Jr.sends.length === 2, `(vii) RED: a copy without the join — the time limit makes a second intent and a SECOND signal (${Jr.sends.length}: its group's again, or its wrapper alone where that wrapper already said it was stopping)`, { sends: Jr.sends });
+    ok(P.groups.length === 0 && /its wrapper is already stopping \(drain\) — the wrapper alone hears it and tells its processes once/.test(P.log) && P.helper === 1,
+      `(viii) THE WRAPPER ALREADY STOPPING (its own word in memory): the act signals its leader alone — no group signal (${P.groups.length}), no word; the helper told once (${P.helper})`, { groups: P.groups, helper: P.helper });
+    ok(Pr.groups.length === 1, `(viii) RED: an act that reads no stopping — the group signalled over a stopping wrapper (${Pr.groups.length})`, { groups: Pr.groups });
+    ok(T.groups.length === 1 && T.groups[0].ok === false && T.takenBack === true && /its group's signal was not made \(gone\) — its word taken back/.test(T.log),
+      '(v) A WORD WHOSE GROUP SIGNAL WAS NOT MADE is TAKEN BACK at once (never a leader after it): gone from the place, said', { groups: T.groups, takenBack: T.takenBack });
+    ok(Tr.takenBack === false, '(v) RED: a copy that keeps the word after its signal was not made — it stays in the place for a later TERM to read', { takenBack: Tr.takenBack });
+    ok(X.outAtHold === 1 && X.outside === 1 && X.helper === 1,
+      `(x) 主开发 r12436: WITH THE WORD IN HAND A STALLED DISK HOLDS NOTHING ONLY THE WRAPPER TELLS — its first own-line write HELD (a stalled disk, formed): its own table already held the SIGTERM it sent the process OUTSIDE the group (${X.outAtHold}); that process heard the stop once (${X.outside})`, { outAtHold: X.outAtHold, outside: X.outside, helper: X.helper });
+    ok(Xr.outAtHold === 0, `(x) RED, the line as it stood: the own stop line written FIRST — the process outside the group not yet told when the write was held (${Xr.outAtHold})`, { outAtHold: Xr.outAtHold, outside: Xr.outside });
+  }
+  PI.signalIdentity = realSig;
+}
+
 console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that writes a scope\'s kill file or signals a process group is a row; a job\'s scope or group asks for a hub first; a new site, or a job\'s without its test, is red');
 {
   const PK = 'process' + '.kill(';   // (never the literal: the kill law's census counts a suite's signal sites)
@@ -528,7 +663,11 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
     ['data/bin/job-wrapper.js', "path.join(scopeDir, 'cgroup.kill')", 'job', 1, [WRAP_HELD]],
     ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL' && job\._treeHubInGroup\) inGroup = true;/]],
     ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined, \{ ended = false \} = \{\}\) \{/, /if \(this\._shapeHeldIn\(listing\)\) \{ out\.shaped = true; return this\._killAroundHub\(scope, out, wrapper\); \}/]],
-    ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],   // SIGTERM, a stop's soft signal: this hub in the group ⇒ the leader alone; a hub by its shape there hears it as it hears every stop (r9010 (a)'s premise)
+    ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],
+    // 主开发 r12417 R4 / R6 (the stop at its intent's bound): the group's SIGTERM WITH its word, and the group as today where the word cannot
+    // be had — both only on _killGroup's group branch, after its own judgements (the main door, the act's identity, the act's inGroup read)
+    ['src/jobs.js', "group = () => PI.signalIdentity(stamp, 'SIGTERM', { group: true, what }).ok;", 'job', 1, [/if \(word && sig === 'SIGTERM' && !inGroup\) return this\._groupWithWord\(job, stamp, word\);/]],
+    ['src/jobs.js', "PI.signalIdentity(stamp, 'SIGTERM', { group: true, groupOnly: true, what });", 'job', 1, [/if \(word && sig === 'SIGTERM' && !inGroup\) return this\._groupWithWord\(job, stamp, word\);/, /if \(!r\.ok\) \{ try \{ fs\.unlinkSync\(p\.word\); \} catch \{ \} log\(`its group's signal was not made/]],   // SIGTERM, a stop's soft signal: this hub in the group ⇒ the leader alone; a hub by its shape there hears it as it hears every stop (r9010 (a)'s premise)
     ['src/claude-oat-probe.js', PK + "-c.pid, 'SIGKILL')", 'own', 1, 'the tracer groups it spawned itself (detached)'],
     ['src/claude-oat-probe.js', PK + "-child.pid, 'SIGKILL')", 'own', 3, 'the tracer group it spawned'],
     ['src/claude-oat-probe.js', PK + "-vc.pid, 'SIGKILL')", 'own', 2, 'its --version run\'s tracer group'],

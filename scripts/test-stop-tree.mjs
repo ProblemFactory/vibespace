@@ -632,7 +632,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
     const calls = [], stamp = { pid: 4321, starttime: 9 };
     const PIs = { pgidOf: () => (inGroup ? 4321 : 999), signalIdentity: (st, sig, o) => { calls.push(`${sig} group=${!!(o && o.group)}`); return { ok: true }; } };
     const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _killTree: (j, st, o) => calls.push(`tree group=${!!(o && o.group)}`), d: { log: () => calls.push('said') } };
-    const f = new Function('PI', `return function ${fnOf(src, '  _killGroup(job, sig) {').trim()};`)(PIs);   // eslint-disable-line no-new-func
+    const f = new Function('PI', `return function ${fnOf(src, '  _killGroup(job, sig, word = null) {').trim()};`)(PIs);   // eslint-disable-line no-new-func
     f.call(self, { id: 'jb-2c5c0001' }, 'SIGTERM'); f.call(self, { id: 'jb-2c5c0001' }, 'SIGKILL');
     return calls;
   };
@@ -797,7 +797,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   // (h) SMALLS — (1) a STALE <data>/server.pid: its pid started AFTER the file's own time names no hub (a recycled pid)
   const SPF = fnOf(W, 'function startedBy(pid, atMs) {');
   const startedOf = (src, st) => new Function('statOf', 'fs', `${src}\nreturn startedBy;`)(() => (st == null ? null : Array.from({ length: 22 }, (_, k) => (k === 19 ? String(st) : '0'))), { readFileSync: () => 'cpu 1 2 3\nbtime 1000\n' });   // eslint-disable-line no-new-func
-  const koOf = (src, mtimeMs, st, shaped = false) => new Function('fs', 'path', '__dirname', 'process', 'ctlDir', 'startedBy', 'hubShaped', `${fnOf(src, 'function keptOutHere() {')}\nreturn keptOutHere;`)(
+  const koOf = (src, mtimeMs, st, shaped = false) => new Function('fs', 'path', '__dirname', 'process', 'ctlDir', 'startedBy', 'hubShaped', `const stopWordInHand = null;   /* r12417: no stop word in hand (its road is test-stop-rung §15's) */\n${fnOf(src, 'function keptOutHere() {')}\nreturn keptOutHere;`)(
     { readFileSync: (f) => { if (String(f).endsWith('server.pid')) return '4700\n'; throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }, statSync: () => ({ mtimeMs }) }, path, path.join(D10, 'data', 'bin'), { pid: 4500 }, path.join(D10, 'ctl'), startedOf(SPF, st), () => shaped)();   // eslint-disable-line no-new-func
   // the boot at 1000 s; the process started 5 s after it (st 500 ticks): a file written at 1006 s keeps it, one written at 1002 s does not
   const fresh = koOf(W, 1006000, 500), stale = koOf(W, 1002000, 500), edge = koOf(W, 1004500, 500), unreadable = koOf(W, 1002000, null), staleShaped = koOf(W, 1002000, 500, true);
@@ -854,7 +854,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   // CONTROL (the refusal cut, in a copy): the stop goes on (marked — the stub stops the rest there)
   const onStopOf = (src, kept) => {
     const seen = [];
-    const env = { seen, mainKept: () => kept, sayMainKept: (sig) => seen.push('said ' + sig), mainWasHub: false, sayHubLeft: (sig) => seen.push('hub-left ' + sig), markStopping: () => { throw new Error('MARKED'); } };   // B-2c5c unit 1: the latch, off here (test-job-hub-main drives it)
+    const env = { seen, mainKept: () => kept, sayMainKept: (sig) => seen.push('said ' + sig), mainWasHub: false, sayHubLeft: (sig) => seen.push('hub-left ' + sig), markStopping: () => { throw new Error('MARKED'); }, stopWordInHand: null };   // r12417: no stop word in hand   // B-2c5c unit 1: the latch, off here (test-job-hub-main drives it)
     const f = new Function(...Object.keys(env), `let stopping = null, stopAt = 0, stopBy = '', refusedAt = 0; ${fnOf(src, 'function onStop(sig, at, by) {')}\nreturn (s, a, b) => { try { onStop(s, a, b); } catch (e) { seen.push(e.message); } return { seen: seen.join(), stopping, refusedAt }; };`)(...Object.values(env));   // eslint-disable-line no-new-func
     return f('SIGTERM', 1234, 'signal');
   };

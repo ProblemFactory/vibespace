@@ -190,6 +190,15 @@ if (!refusal && spec.vault !== undefined) {
   else if (!(VPLAN = VJ.planOfSpec(spec.vault))) { refusal = 'the spec names its vault values in a shape this wrapper does not read'; refusedAs = 'vault_shape'; }
 }
 const logCap = (spec && spec.logCapBytes) || 50 * 1024 * 1024;
+// 主开发 r12417 R2 / R5 / R8: THE STOP's WORD — the engine's MEMORY place for this run, handed in the spec (never guessed): `word` the engine
+// writes before it makes the group's signal at its intent's bound; `stopping` this wrapper's own word that it is stopping. Both memory:
+// the engine proved the place's kind (statfs) before handing it. None handed: the group road, as before
+const STOP_WORD = spec && spec.stopWord && typeof spec.stopWord.word === 'string' && typeof spec.stopWord.stopping === 'string' && path.isAbsolute(spec.stopWord.word) && path.isAbsolute(spec.stopWord.stopping) ? { word: spec.stopWord.word, stopping: spec.stopWord.stopping } : null;
+/** the word of the engine's stop, read from MEMORY (never the data disk), or null */
+function stopWordRead() { if (!STOP_WORD) return null; try { const s = JSON.parse(fs.readFileSync(STOP_WORD.word, 'utf8')); return s && typeof s === 'object' ? s : null; } catch { return null; } }
+/** R8: this wrapper says it is stopping in the same memory place (a few bytes) — the engine's act at a bound reads it there */
+function stoppingInMemory(by) { if (!STOP_WORD) return; const t = `${STOP_WORD.stopping}.tmp`; try { fs.writeFileSync(t, JSON.stringify({ at: Date.now(), by, wrapper: [process.pid, Number(stamp.starttime) || 0] }), { mode: 0o600 }); fs.renameSync(t, STOP_WORD.stopping); } catch { try { fs.unlinkSync(t); } catch { } } }
+let stopWordInHand = null;   // the engine's word taken at this stop: its tree rows and its keep-out stand in for stop.json's (no disk read)
 const logPath = path.join(ctlDir, 'current.log');
 
 function readStat(pid) {
@@ -207,6 +216,7 @@ const stamp = {
   bootId: bootId(),
   argvHash: crypto.createHash('sha256').update(JSON.stringify(spec ? spec.argv : null)).digest('hex').slice(0, 16),
   startedAt: Date.now(),
+  hears: ['stop-word'],   // 主开发 r12417 R6: this wrapper reads the engine's stop word (written by the wrapper itself, before the job's process exists)
 };
 fs.mkdirSync(ctlDir, { recursive: true });
 // B-bcb8 unit B: the wrapper's own records (pid / exit / bound) take their name only after ONE sync of the temp; a sync that FAILS is a failed
@@ -245,7 +255,7 @@ function logOpen() {
 // ends a line — or, after a quiet with nothing held, on a line of their own; at the masker's ONE end and at the exit, all of them.
 // r3942: the quiet counts from the job's last write that left its line open. A job that never goes quiet with nothing held keeps them
 // until its end (the stop itself never waits for them); a wrapper killed before its drain loses what is still queued
-let lastNl = true, ownQ = [], ownT = null;
+let lastNl = true, ownQ = [], ownT = null, ownHeld = false;   // ownHeld (主开发 r12436): on the stop word's road its own lines wait for the last telling
 function sayOwn(text) { ownQ.push(String(text).replace(/^\n+|\n+$/g, '')); drainOwn(); }
 recordSay = (l) => sayOwn(`[job-wrapper] ${l}`);   // B-bcb8 unit B: from here a record's sync not done goes on the own lines' road
 function maskHolds() { try { return !!(VAL && vmask && !vEnded && typeof vmask.holding === 'number' && vmask.holding > 0); } catch { return false; } }   // (before the masker's bindings exist: nothing is held)
@@ -253,6 +263,7 @@ function armOwn() { if (!ownT) { ownT = setTimeout(() => { ownT = null; drainOwn
 /** how: '' (a turn of the job's words: a line ended, nothing held), 'quiet' (no word of the job meanwhile: a line of its own), 'end' */
 function drainOwn(how = '') {
   if (!ownQ.length) return;
+  if (how !== 'end' && ownHeld) return;   // r12436: with the stop's word in hand a stalled data disk holds nothing only this wrapper tells — its lines go after the last telling
   if (how !== 'end' && maskHolds()) { armOwn(); return; }
   if (how === '' && !lastNl) { armOwn(); return; }
   if (ownT) { clearTimeout(ownT); ownT = null; }
@@ -992,7 +1003,7 @@ const scopeTerm = (sig) => { if (scopeSent) return Promise.resolve(false); const
 // said beside its stamp (stopping.json): the engine's stop then signals THIS process alone, the intent saying so (`alone`), and
 // the rest hears it through the one table — never the engine's group signal again on what already heard one (r9: Stop pressed
 // while a task's leftovers drained, or after an agent's SIGINT to us — a cleanup cut off by a second signal, code 143)
-const markStopping = (by) => { try { renameSynced(path.join(ctlDir, 'stopping.json.tmp'), path.join(ctlDir, 'stopping.json'), JSON.stringify({ at: Date.now(), by }), { where: "the job's stopping record", say: (l) => recordSay(l) }); } catch { } };   // 主开发 r9287 (B-574d unit 1 (3)): a synced rename — never torn (the hub reads a torn one as «not read»)
+const markStopping = (by) => { stoppingInMemory(by); try { renameSynced(path.join(ctlDir, 'stopping.json.tmp'), path.join(ctlDir, 'stopping.json'), JSON.stringify({ at: Date.now(), by }), { where: "the job's stopping record", say: (l) => recordSay(l) }); } catch { } };   // 主开发 r9287 (B-574d unit 1 (3)): a synced rename — never torn (the hub reads a torn one as «not read»)
 const killNow = (p) => { if (!same(p)) return false; try { process.kill(p[0], 'SIGKILL'); return true; } catch { return false; } }; // round 8: by force, its start re-read
 // round 8: WHO SIGNALLED WHOM — the engine writes its intent (stop.json), THEN signals our whole group (we are in it): a signal our
 // handler hears beside a FRESH intent is the engine's, and every member heard it with us; a signal with no fresh intent is ours
@@ -1019,7 +1030,11 @@ function onStop(sig, at, by) {
   // B-2c5c unit 1: the main WAS the hub and it has ended — what is left is the hub's (its conversations, its helpers): nothing stopped
   if (mainWasHub) { sayHubLeft(sig); refusedAt = Math.max(refusedAt, at); return; }
   stopping = sig; stopAt = at; stopBy = by;
-  markStopping(by);
+  // r12417 R5: on the WORD road the stopping is said in memory now and on the data disk only after the tellings (a stalled disk never
+  // holds what only this wrapper tells); elsewhere both now, as before
+  // r12436: and its OWN LINES wait too — every telling of this stop before the first byte this wrapper writes to the data disk
+  const wordRoad = !!stopWordInHand, diskStopping = () => { if (!wordRoad) return; ownHeld = false; drainOwn(); markStopping(by); };
+  if (wordRoad) { ownHeld = true; stoppingInMemory(by); } else markStopping(by);
   // round 9: A SIGNAL GOES TO A PROVEN IDENTITY, NEVER ASSUMED DELIVERED — the engine's group signal reached what is in OUR group
   // NOW (its pgid ours, read at the stop): marked, never signalled again. Everything else hears the stop from us, once: the job's
   // main its own signal (round 8 assumed the engine's reached it — a main that left our group (setsid) was sent none, killed at
@@ -1034,7 +1049,7 @@ function onStop(sig, at, by) {
   const listed = scoped() ? scopeRows() : null;
   const rows = scoped() ? listed || [] : groupLeft().map(([p, st]) => [p, st, process.pid]); // our group's: its pgid ours
   if (by === 'engine') for (const p of rows) if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): landed, as the main's
-  const who = by === 'engine' ? `the engine signalled its process group${mainBy === 'wrapper' ? '; its main process had left that group — the wrapper signals it' : ''}`
+  const who = by === 'engine' ? `the engine signalled its process group${wordRoad ? ' at its intent\'s bound — its word in memory said so' : ''}${mainBy === 'wrapper' ? '; its main process had left that group — the wrapper signals it' : ''}`
     : by === 'intent' ? "the engine's stop had not reached the wrapper when its job ended — the wrapper signals what is left"
       : by === 'alone-hub' ? 'the VibeSpace hub runs in its process group (started inside the job) — the engine signalled the wrapper alone; the wrapper signals the job\'s processes, once'
       : by === 'alone' ? "the engine's stop reached the wrapper alone, already stopping what its job left — the wrapper signals the rest, once"
@@ -1073,9 +1088,11 @@ function onStop(sig, at, by) {
     // (its mark) hear it NOW, with the main — round 6 signalled them only once the main ended, against what was left of the grace
     for (const p of escapedOf()) if (keeps || p[2]) { if (termOnce(p) && !keeps) stopEsc.set(termKey(p), p); }   // B-7ca1: a TASK's too — what carries THIS RUN's mark outside its group hears the stop with the main (its grace runs from the stop); remembered: one that ends on it before the drain is still the stop's
     const t = setTimeout(() => { graceUp = true; if (exited) return; if (!forced) forced = `it did not end${on} in ${stopMs / 1000} s — its process group was killed`; killMain(); }, left); t.unref?.();
+    diskStopping();
     return;
   }
   const t = setTimeout(() => { if (!exited) forceScope(`it did not end${on} in ${stopMs / 1000} s — its scope was killed`); }, left); t.unref?.();
+  diskStopping();
 }
 /** round 9: the scope's processes as rows ([pid, start, pgid]) — never the keeper; null when its list cannot be read */
 function scopeRows() {
@@ -1087,6 +1104,19 @@ function scopeRows() {
   return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
+  // 主开发 r12417 R1 / R3 / R5: THE ENGINE's WORD FIRST, read from MEMORY. A word of THIS stop — this run, this wrapper, its id untaken,
+  // its sender standing (as an intent is judged: no age) — was written BEFORE the engine made its group's signal at the intent's bound:
+  // whichever thread took the signal, the word was there. The group heard it with us: marked, never walked again; nothing is read from
+  // the data disk at this instant (its tree rows and keep-out are the word's). A word that does not stand is left: today's road below
+  if (!stopping && sig === 'SIGTERM') {
+    const w = stopWordRead(), wv = w ? intentVerdict(w, intentMe(), takenIntents) : null;
+    if (wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands) {
+      takenIntents.add(wv.id); stopWordInHand = w; stopWhy = '';
+      onStop(sig, Number(w.at) || Date.now(), 'engine');
+      if (heard) heard();
+      return;
+    }
+  }
   const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);   // 主开发 r11118 R1: by its identity, taken once — no clock
   let engine = v.engine, why = v.why;
   // r11256 S2: the identity says WHO; the intent stands for the telling in hand only where it names this wrapper and its sender stands
@@ -1103,6 +1133,13 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
  *  holders and the other jobs' wrappers); this wrapper is the root. [[pid, starttime]], starttime 0 = that pid whatever its start */
 function keptOutHere() {
   const out = [];
+  if (stopWordInHand) {   // r12417 R5: the engine's word in hand — its sender (the hub that stops us) and its keep-out, read from MEMORY: no data disk
+    const w = stopWordInHand, snd = Array.isArray(w.sender) ? w.sender : null;
+    if (snd && Number(snd[0]) > 1 && Number(snd[0]) !== process.pid) out.push([Number(snd[0]), Number(snd[1]) || 0]);
+    out.hub = out.length ? out[0][0] : 0;
+    if (Array.isArray(w.keepOut)) for (const x of w.keepOut.slice(0, 512)) if (Array.isArray(x) && Number(x[0]) > 1) out.push([Number(x[0]), Number(x[1]) || 0]);
+    return out;
+  }
   try { const f = path.join(__dirname, '..', 'server.pid'), p = Number(String(fs.readFileSync(f, 'utf8')).trim()); if (p > 1 && p !== process.pid && (startedBy(p, fs.statSync(f).mtimeMs) || hubShaped(p))) out.push([p, 0]); } catch { }   // small 1: a STALE file's pid is no hub (one with a hub's argv is: the clock may have stepped)
   out.hub = out.length ? out[0][0] : 0;   // r1263 (b): WHICH root is the hub of <data>/server.pid — the chain above IT is the hub's own (a conversation holder's is not)
   try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); if (Array.isArray(s.keepOut)) for (const x of s.keepOut.slice(0, 512)) if (Array.isArray(x) && Number(x[0]) > 1) out.push([Number(x[0]), Number(x[1]) || 0]); } catch { }
@@ -1230,7 +1267,8 @@ function sayKept(n, what, unread = false) {
 }
 /** B-c134: the tree the engine read before its signal, from its intent — rows [pid, start, pgid, comm] (each proven again at the act) */
 function intentTree() {
-  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); const rows = Array.isArray(s.tree) ? s.tree.filter((r) => Array.isArray(r) && Number(r[0]) > 1 && Number(r[1]) > 0).slice(0, 256).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), String(r[3] || '').slice(0, 32), Number(r[4]) || 0]) : []; return { rows, cut: s.treeCut === true }; } catch { return { rows: [], cut: false }; }
+  // r12417 R5: the word's rows (the press's own read, handed on) where it is in hand — no data disk read then
+  try { const s = stopWordInHand || JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); const rows = Array.isArray(s.tree) ? s.tree.filter((r) => Array.isArray(r) && Number(r[0]) > 1 && Number(r[1]) > 0).slice(0, 256).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), String(r[3] || '').slice(0, 32), Number(r[4]) || 0]) : []; return { rows, cut: s.treeCut === true }; } catch { return { rows: [], cut: false }; }
 }
 /** the engine's stop intent for THIS run (its ctl dir), or null */
 async function intentLate() {
@@ -1601,7 +1639,7 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  const rec = { code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft, doubtPids: RECORD.doubtPids } : {}) } } : {})};
+  const rec = { code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(stopWordInHand ? { stopWord: true } : {}), ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft, doubtPids: RECORD.doubtPids } : {}) } } : {})};
   // 主开发 r11118 R3 / r11140 S1, S3 / r11165: THE END RECORD IS WRITTEN FIRST, then named. A stop heard with no intent of the engine on
   // disk (stopBy `signal`) may be the engine's at its bound, its intent landing late: the wrapper looks for it at most INTENT_LATE_MS and,
   // found (this run's, untaken, by its identity), writes the record again with `intent-late`. The wait can never lose the record: the

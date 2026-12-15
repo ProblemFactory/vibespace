@@ -791,7 +791,7 @@ leg('§3 REAL ⑪ a stop\'s GRACE is the stop\'s own — a tick never cuts it sh
   stopEngine(E);
 });
 
-leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent placed LATE by a stand-in writer (inside the bound; past it; its bytes made long before its signal): the engine\'s stop is never «a signal»; at the bound its end names it (intent-late) and its main hears ONE SIGTERM', async (ok) => {
+leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent placed LATE by a stand-in writer (inside the bound; past it; its bytes made long before its signal): the engine\'s stop is never «a signal»; at the bound its WORD in memory names it (r12417) and its main hears ONE SIGTERM — on a hub with no memory place its late intent names it (intent-late), the main told twice (the control)', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the placed landings: no prlimit here (the rlimit-data rung)'); return; }
   // the main notes its SIGTERM and ends on the leg's word (f.release), never on a timer — its end comes after what the leg places
   const GRACE = (f) => `const fs=require('fs'),f=${JSON.stringify(f)};process.on('SIGTERM',()=>{fs.appendFileSync(f,'SIGTERM\\n');const go=()=>fs.existsSync(f+'.release')?process.exit(0):setTimeout(go,10);go()});console.log('ready');setInterval(()=>{},1e5)`;
@@ -800,10 +800,10 @@ leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent p
   //  past:   landed once the engine's own record says its bound answered «not landed» AND the wrapper's stop line is in the log (its
   //          read done) — then the main ends (its end record's wait meets the intent);
   //  stale:  its bytes made at the press, landed once they are 2.5 s old (a floor, never a margin: later only makes them staler)
-  const one = async (tag, { road, wrapperSrc = null }) => {
+  const one = async (tag, { road, wrapperSrc = null, noWord = false }) => {
     const dir = scratch(), f = path.join(dir, 'main.signals');
     if (wrapperSrc) { fs.mkdirSync(path.join(dir, 'bin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), wrapperSrc); }   // a control's wrapper
-    const early = road === 'stale', E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 3000 }, stopIntentMs: road === 'past' ? 300 : 30000 });
+    const early = road === 'stale', E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 3000 }, stopIntentMs: road === 'past' ? 300 : 30000, ...(noWord ? { stopWordRoot: null } : {}) });   // noWord: a hub with no memory place (r12417 R6: the group as before)
     let land = null, madeAt = 0; const landing = new Promise((r) => { land = r; });
     const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
     late.dirty = (file, o) => { if (!isStop(file)) return W.dirty(file, o); const bytes = early ? o.produce() : null; madeAt = Date.now(); landing.then(() => W.dirty(file, { ...o, produce: early ? () => bytes : o.produce })); };
@@ -825,9 +825,12 @@ leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent p
     stopEngine(E);   // r11118 R4: the leg signals nothing itself (its job ended by the stop under test; the hang guard above is no verdict)
     return { tag, landed: si.landed, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, code: ex.code, heard };
   };
-  const [inside, past, stale] = await Promise.all([one('inside', { road: 'inside' }), one('past', { road: 'past' }), one('stale', { road: 'stale' })]);
+  const [inside, past, pastNoWord, stale] = await Promise.all([one('inside', { road: 'inside' }), one('past', { road: 'past' }), one('past-noword', { road: 'past', noWord: true }), one('stale', { road: 'stale' })]);
   ok(inside.landed === true && inside.stopBy === 'engine' && inside.code === 0 && inside.heard === 1, 'INSIDE THE BOUND (placed: landed before the bound by order) — the signal leaves at its landing, the wrapper takes it (stopBy engine), the main hears ONE SIGTERM', inside);
-  ok(past.landed === false && past.stopBy === 'intent-late' && past.mainBy === 'wrapper' && past.code === 0 && past.heard === 2, 'PAST THE BOUND (placed: landed after the engine\'s bound answered «not landed» and after the wrapper\'s read) — the GROUP signalled at the bound (r11165: the base\'s delivery), no intent on disk at the read: the end record names it intent-late, and the main heard it TWICE — the named cell, as the base is today (unit B\'s, row B-0635)', past);
+  // 主开发 r12408 / r12417 (the stop at its bound): the named cell of row B-0635 — the main told TWICE past the bound — CURED: the group's
+  // signal at the bound carries the stop's WORD in memory, written before it; the wrapper takes it (stopBy engine), the main hears ONE
+  ok(past.landed === false && past.stopBy === 'engine' && past.mainBy === 'engine' && past.code === 0 && past.heard === 1, 'PAST THE BOUND (placed: landed after the engine\'s bound answered «not landed» and after the wrapper\'s read) — the GROUP signalled at the bound WITH THE STOP\'s WORD in memory (r12417): the wrapper took it as the engine\'s, the main heard ONE SIGTERM — the named cell of row B-0635, cured', past);
+  ok(pastNoWord.landed === false && pastNoWord.stopBy === 'intent-late' && pastNoWord.mainBy === 'wrapper' && pastNoWord.heard === 2, 'CONTROL (the same road on a hub with NO memory place — r12417 R6, the group as before): no intent on disk at the read, the end names it intent-late, and the main heard it TWICE — the cell as the base has it', pastNoWord);
   ok(stale.landed === true && stale.stopBy === 'engine' && stale.heard === 1, 'THE STALE ROAD (placed: its bytes 2.5 s old or more at their landing, inside the bound) — still the engine\'s: no clock decides', stale);
   // RED: the release's judgement (its handler's 2 s clock), in a copy of the wrapper — the stale road reads «a signal»
   const RELEASE = anchored(WRAPPER_SRC, "  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);", "  const s = stopIntent(), v = { id: 'release', engine: !!s && Date.now() - s.at <= 2000, old: true };   // the release's clock", 'the release\'s clock in the handler');
@@ -952,7 +955,9 @@ leg('§3 REAL 主开发 r11140 S1 / r11165 THE END RECORD IS NEVER LOST TO ITS O
   const one = async (tag, wrapperSrc = null) => {
     const dir = scratch();
     if (wrapperSrc) { fs.mkdirSync(path.join(dir, 'bin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), wrapperSrc); }
-    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 600 } });
+    // r12417: S1 is the SIGNAL road's (a stop heard with no intent): formed by construction on a hub with no memory place — with the stop's
+    // word the bound is the engine's road (test-stop-rung §15), and its end record waits for nothing
+    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 600 }, stopWordRoot: null });
     const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
     late.dirty = (file, o) => (isStop(file) ? undefined : W.dirty(file, o));   // stop.json never reaches the writer: it never lands
     late.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); const t = setTimeout(() => { if (o.answer) o.answer(false); }, o.timeoutMs); if (t.unref) t.unref(); };
@@ -1558,7 +1563,10 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
     const M = how === 'late-killed' ? js(dir, 'main.js', `const fs=require('fs');let once=false;process.on('SIGTERM',()=>{if(once)return;once=true;const g=setInterval(()=>{if(!fs.existsSync(${JSON.stringify(go)}))return;clearInterval(g);require('child_process').spawn(process.execPath,[${JSON.stringify(H)}],{stdio:'ignore'})},20)});console.log('ready');setInterval(()=>{},1e5);`) : '';
     const argv = how === 'late-killed' ? [NODE, M] : how === 'deaf' ? ['sh', '-c', `${NODE} ${H} & echo ready; exec sleep 60`]
       : ['sh', '-c', `trap 'while [ ! -e ${go} ]; do sleep 0.02; done; ${NODE} ${H} & while [ ! -s ${hPid} ]; do sleep 0.02; done; exit 0' TERM; echo ready; sleep 60 & wait $!`];
-    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } }); // ONE grace: the wrapper's and the engine's
+    // 主开发 r12408 / r12425 (ix): THE SCENE's ROAD IS FORMED — the engine's road (its intent ON DISK before its signal), never the disk's
+    // speed: the intent's bound 30 s (the hosted red's runner missed the 2 s bound and the helper heard the stop twice; the bound's own road,
+    // the stop's word, is test-stop-rung §15's)
+    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace }, stopIntentMs: 30000 }); // ONE grace: the wrapper's and the engine's
     const j = E.jobs.get(E.create({ kind, name: `heard-${how}`, cmd: { argv }, memoryMb: 1024, ...(kind === 'service' ? { restart: 'never' } : {}), owner }, caller).job.id);
     await fact(() => ready(j) && (how !== 'deaf' || pidIn(hPid) > 0), 'the job\'s «ready» before the leg acts (wait 7 of 10)');
     const st = E._readStamp(j), t0 = Date.now();

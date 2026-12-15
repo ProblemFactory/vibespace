@@ -243,6 +243,14 @@ const URL_GRACE_MS = 2 * 60 * 1000, URL_CHECK_TRIES = 3, URL_CHECK_EVERY_MS = 30
 const REAP_READ_MS = 2000;
 const UNREAD_KILL_MS = 60000;
 const STOP_INTENT_MS = 2000;   // 主开发 r9287 (B-574d unit 1 (d)): a stop's intent on disk before its SIGTERM — at most this long; then the signal goes all the same, said   // 主开发 r9134: an ENDED run's scope whose listing stays unread this long past its first unread pass is killed all the same
+// 主开发 r12408 / r12417 / r12425 (THE STOP AT ITS INTENT's BOUND, a required follow on the train): where the intent misses its bound the
+// group's signal goes all the same — and the wrapper, finding no intent on disk, told every member again (two tellings). At the bound,
+// on the group branch, the engine first WRITES THE STOP's WORD in a MEMORY file system, then makes the group's signal, in one
+// synchronous run: the wrapper's listener finds the word whatever thread takes the signal (no order between two signals is assumed).
+// The place: a folder of this hub's own under /dev/shm, its kind PROVEN memory (statfs) before any write — the coordinator's named
+// exception to «nothing synchronous on the loop» (a few bytes to memory, never a disk)
+const STOP_WORD_ROOT = '/dev/shm';
+const MEMORY_FS = new Set([0x01021994, 0x858458f6]);   // tmpfs, ramfs — the kernel's own magic numbers (statfs f_type)
 const SPILL_REREAD_MS = 30000;   // 主开发 r9667 (2): a clear's read of a history that did not answer is tried again this often, until it answers
 const SPILL_ANSWER_MS = 20000;   // 主开发 r9404 / r9488 (5): a clear's answer waits for its rewrite of the history at most this long, counted from the clear's own call (inside the CLI's 30 s) — the rewrite itself is never abandoned
 const REAP_TRIES = 12;
@@ -414,6 +422,7 @@ class JobManager {
       const t6 = setInterval(() => this._sampleUse().catch((e) => this.d.log('[jobs] memory sample failed:', e.message)), M.BUDGET.sampleMs);   // B-b14a: on an instance with a limit only
       for (const t of [t1, t2, t3, t4, t5, t6]) { t.unref?.(); this._timers.push(t); }
       this._cronTick().catch(() => { });
+      this._wordBoot();   // 主开发 r12425 (2): the stop's words an ended hub left in this hub's own memory folder — swept, if the folder exists
       this.ready = true;
       this.forwardsReconcile('the jobs start');   // r3287: this engine has read and adopted — whichever list settles last runs the ONE pass
     } catch (e) {
@@ -425,6 +434,7 @@ class JobManager {
   }
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
     this._waitingStartsEnd();   // 主开发 r9737 (B-574d unit 2, line 7): a start still WAITING FOR THE DISK is taken back BEFORE the exit's flush
+    this._wordEnd();   // r12425: the memory folder of the stop's words, if empty
     if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } this._lockLanding = null; if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
     if (this._keepOutOff) { this._keepOutOff(); this._keepOutOff = null; } this._unreadStopped = true; for (const w of ['store', 'archive']) { if (this._unreadT[w]) clearTimeout(this._unreadT[w]); this._unreadT[w] = null; } if (this._notifsT) { clearTimeout(this._notifsT); this._notifsT = null; } this._logsNoteAtExit(); try { if (this._dirty) this._save({ paced: true }); } catch { } this._unlockAfterStore(); this._logsStop(); }
   /** r10524: a store this engine handed the writer in this life (jobs.json, its notifications) — the lock's removal waits only for these */
@@ -2866,7 +2876,7 @@ class JobManager {
     if (!stamp || !stamp.pid) return false;
     return stamp.bootId === bootId() && PI.aliveIdentity(stamp) === true; // pid+starttime+bootId, and not a zombie
   }
-  _killGroup(job, sig) { // handle-kill with act-time re-verification (B-16d9 law)
+  _killGroup(job, sig, word = null) { // handle-kill with act-time re-verification (B-16d9 law); word: the stop's at its bound (r12417)
     const run0 = job.runs && job.runs[job.runs.length - 1];
     if (this._hubIsMain(job, run0)) { this._hubMainRefusal(job, run0, sig === 'SIGKILL' ? 'its kill' : 'the stop'); return false; }   // B-2c5c: THE MAIN DOOR
     const stamp = this._readStamp(job);
@@ -2878,6 +2888,7 @@ class JobManager {
     job._treeHubInGroup = false;
     if (sig === 'SIGKILL') this._killTree(job, stamp, { group: inGroup });   // B-c134: a SIGKILL ends the wrapper before it can end its tree — the engine does, first
     if (sig === 'SIGKILL' && job._treeHubInGroup) inGroup = true;   // r9010 (e): a hub of this checkout in the job's group (started inside it) — its members died one by one above, the hub's left: the leader alone
+    if (word && sig === 'SIGTERM' && !inGroup) return this._groupWithWord(job, stamp, word);   // r12417 R4: the group branch, at the act
     return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok; // the group, else its leader
   }
   /** B-c134 A STOP ENDS THE WHOLE TREE IT STARTED — where the wrapper cannot: a FORCE stop and the ladder's kill step SIGKILL it (its
@@ -3194,6 +3205,12 @@ class JobManager {
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main IS this hub — no intent, no signal: refused by name (a stop asked before
     // its stamp existed is no longer asked: the job is not said stopping)
     if (this._hubIsMain(job, run)) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop'); delete job._stopRequested; return false; }
+    // 主开发 r12417 R8: ONE STOP IN FLIGHT A RUN — a second cause inside its window (a time limit, an until-marker; a second press is the
+    // Stop's own «already stopping») JOINS the stop in flight: no second intent, no second signal; its kill step stands; said in its log
+    if (run && !run.endedAt && run._stopIntent && (run._termPending || job._termAt) && this._runLive(job, run)) {
+      this._runLogLine(this._runLogFile(job), `[jobs] stop: ${job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'a second stop'} joins the stop already in flight (${run._termPending ? 'its intent not yet on disk' : 'its signal already sent'}) — no second signal`);
+      return true;
+    }
     if (run && !run.endedAt) {
       // round 10: A STOP GOES ONCE — a wrapper already delivering a stop step itself (its stopping.json: its own stop, an agent's
       // signal to it; or the drain of what its ended job left) is signalled ALONE, the intent saying so — it delivers the rest
@@ -3222,7 +3239,9 @@ class JobManager {
       if (tree.pruned) this._runLogLine(this._runLogFile(job), `[jobs] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another conversation's or another job's)`);
       // 主开发 r11165 (unit A): THE DELIVERY IS THE BASE's — the group at the intent's landing AND at its bound (the wrapper alone only where
       // it already stops itself, or the hub stands in its group): the kernel tells the job at the engine's signal, whatever the wrapper does
-      const send = () => (alone ? this._signalWrapper(job, 'SIGTERM') : this._killGroup(job, 'SIGTERM'));
+      // 主开发 r12417 R1 / R4: at the BOUND (the intent not landed) the group branch carries the stop's WORD — written at the act, inside
+      // _killGroup, after its own judgements, immediately before the group's signal; never on the leader-alone road
+      const send = (landed = true) => (alone ? this._signalWrapper(job, 'SIGTERM') : this._killGroup(job, 'SIGTERM', landed ? null : { run, intent }));
       if (!live) { this._stopIntent(job, run, ctl, intent, null); return send(); }   // nothing standing to hear it: the intent handed, the signal as before
       this._stopIntent(job, run, ctl, intent, send);
       return true;   // the stop is in flight: its signal goes at the intent's landing (or its bound)
@@ -3253,7 +3272,7 @@ class JobManager {
       // r9404 (THE KILL LAW): the signal is BOUND TO ITS RUN — a run that ended while its intent waited (a restart's next run may be
       // stamped by now: the job's latest stamp is not this run's) gets nothing, said in its own log
       if (!this._runLive(job, run)) return this._stopNoRun(job, run, rec, runLog);
-      try { send(); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
+      try { send(!!ok); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
       if (job._termAt) job._termAt = now();   // the stop's clock runs from its signal
       const owed = run._stepOwed; delete run._stepOwed;   // its kill step from the signal too: a second after the wrapper's grace, never inside it
       if (owed && this._runLive(job, run)) this._armKillStep(job, run, owed.scope);
@@ -3269,6 +3288,94 @@ class JobManager {
   _senderIdentity() { if (this._sender) return this._sender; const st = Number(PI.starttimeOf(process.pid)) || 0, id = [process.pid, st]; if (st > 0) this._sender = id; return id; }   // r11345 (a): a FAILED read is never kept — read again at the next stop
   /** the SIGTERM (or `sig`) to a run's WRAPPER ALONE, its identity proven at the act (A5: never a kept record taken for proof) */
   _signalWrapper(job, sig) { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, sig, { what: `job ${job.id}'s wrapper` }).ok; }
+  /** 主开发 r12417 R2 / r12425 (1): THE STOP's WORD's PLACE — a folder of THIS hub's own under a MEMORY file system, judged ONCE a hub
+   *  life (its first spawn or its boot's sweep): the root's kind PROVEN memory by its own statfs before anything is made; the folder
+   *  (vibespace-<uid>-<12 hex of this hub's data folder>: two hubs, two users never meet) judged by lstat — never through a link: a
+   *  real folder, this user's, mode 0700 — made with 0700 when absent. Anything else (a link, another user's, wider, not memory, not
+   *  Linux, unreadable) is REFUSED, said once: every stop then takes the group road as before (R6). → { dir } | { why } */
+  _wordPlace() {
+    if (this._wordPlaceRes) return this._wordPlaceRes;
+    const root = this.d.stopWordRoot === undefined ? STOP_WORD_ROOT : this.d.stopWordRoot, uid = typeof process.getuid === 'function' ? process.getuid() : -1;
+    const no = (why) => { this._wordPlaceRes = { why }; if (root) this.d.log(`[jobs] the stop's word has no memory place here (${why}) — a stop whose intent misses its bound signals the group as before, said in its run's log`); return this._wordPlaceRes; };
+    if (!root) return no('none asked');
+    if (process.platform !== 'linux' || uid < 0) return no('not Linux');   // R9: the word is Linux's (the kernel's process table and its memory file system)
+    let kind = 0;
+    try { kind = Number(fs.statfsSync(root).type) >>> 0; } catch (e) { return no(`${root} could not be read (${(e && e.code) || e})`); }   // (one) the root's kind: memory, PROVEN before anything below
+    if (!MEMORY_FS.has(kind)) return no(`${root} is not a memory file system`);
+    const dir = path.join(root, `vibespace-${uid}-${crypto.createHash('sha256').update(path.resolve(this.d.dataDir)).digest('hex').slice(0, 12)}`);
+    const judged = () => { const st = fs.lstatSync(dir); return st.isSymbolicLink() ? 'a link' : !st.isDirectory() ? 'not a folder' : st.uid !== uid ? 'another user\'s' : (st.mode & 0o777) !== 0o700 ? `of mode ${(st.mode & 0o777).toString(8)}, not 700` : ''; };   // lstat: the name's OWN facts, never a link's target
+    let bad = '';
+    try { bad = judged(); } catch (e) {
+      if (!e || e.code !== 'ENOENT') return no(`its folder could not be read (${(e && e.code) || e})`);
+      try { fs.mkdirSync(dir, { mode: 0o700 }); bad = judged(); } catch (e2) { return no(`its folder could not be made (${(e2 && e2.code) || e2})`); }   // made ONCE a hub life; a name made meanwhile by another (EEXIST) is refused
+    }
+    if (bad) return no(`its folder ${dir} is ${bad}`);
+    this._wordPlaceRes = { dir };
+    this._wordSweep(dir);   // r12425 (2): what an ended hub left there — off the loop
+    return this._wordPlaceRes;
+  }
+  /** the run's two names in the place: its WORD (the engine's) and its STOPPING (the wrapper's own, r12417 R8) */
+  _wordPaths(dir, jobId, runId) { const b = path.join(dir, `${jobId}-${runId}`); return { word: `${b}.word`, stopping: `${b}.stopping` }; }
+  /** R6: the GROUP AS TODAY where the word cannot be used — said in plain words in the run's log, and COUNTED (a number a hub life) */
+  _wordLimit(job, run, why) {
+    this._wordLimitN = (this._wordLimitN || 0) + 1;
+    this._runLogLine(run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log'), `[jobs] stop: its stop's intent missed its bound and its wrapper cannot have the stop's word (${why}): its job's processes may hear the stop twice (${this._wordLimitN} such stop${this._wordLimitN === 1 ? '' : 's'} since this hub started)`);
+  }
+  /** 主开发 r12417 R1 / R3 / R4 / R8, r12425 (3): THE GROUP's SIGNAL AT THE BOUND, WITH ITS WORD — called from _killGroup on the group
+   *  branch only, after its own judgements. THE SYNCHRONOUS CALLS HERE, each to MEMORY, none to the data disk, the first proving it:
+   *  (1) the place's kind (statfs), (2) the ONE read of the wrapper's stopping, (3) the word's write, (4) its rename; (5) its taking
+   *  back, only where the group's signal was not made. The word = the intent (its run, its id, its wrapper, its sender, the press's
+   *  tree rows — never a new walk) with the signal's own time: the listener counts its grace from it */
+  _groupWithWord(job, stamp, { run, intent }) {
+    const what = `job ${job.id}`, group = () => PI.signalIdentity(stamp, 'SIGTERM', { group: true, what }).ok;   // R6: the group as today
+    const log = (l) => this._runLogLine(run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log'), `[jobs] stop: ${l}`);
+    const place = this._wordPlace(), hears = Array.isArray(stamp.hears) && stamp.hears.includes('stop-word');
+    if (!place.dir || !hears) { this._wordLimit(job, run, !hears ? 'an older wrapper, which reads no word' : 'no memory file system here'); return group(); }
+    const p = this._wordPaths(place.dir, job.id, run.startedAt);
+    let kind = 0; try { kind = Number(fs.statfsSync(place.dir).type) >>> 0; } catch { kind = 0; }   // (1) PROVEN memory before any call below
+    if (!MEMORY_FS.has(kind)) { this._wordLimit(job, run, 'its place is no longer a memory file system'); return group(); }
+    let sp = null;
+    try { sp = JSON.parse(fs.readFileSync(p.stopping, 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') { log(`its wrapper's own stopping could not be read in memory (${(e && e.code) || 'torn'}) — its group is signalled as before`); this._wordLimit(job, run, 'its wrapper\'s stopping unread'); return group(); } }   // (2)
+    if (sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid) && (!Number(sp.wrapper[1]) || !Number(stamp.starttime) || Number(sp.wrapper[1]) === Number(stamp.starttime))) {
+      log(`its wrapper is already stopping (${String(sp.by || 'its own stop').slice(0, 40)}) — the wrapper alone hears it and tells its processes once`);   // R8: its one table already tells them
+      return PI.signalIdentity(stamp, 'SIGTERM', { what: `${what}'s wrapper` }).ok;
+    }
+    try { fs.writeFileSync(`${p.word}.tmp`, JSON.stringify({ ...intent, at: now(), word: 1 }), { mode: 0o600 }); fs.renameSync(`${p.word}.tmp`, p.word); }   // (3), (4)
+    catch (e) { log(`its stop's word could not be written in memory (${(e && e.code) || e}) — its group is signalled as before`); this._wordLimit(job, run, 'its word unwritten'); return group(); }
+    const r = PI.signalIdentity(stamp, 'SIGTERM', { group: true, groupOnly: true, what });   // R4: the group only — never a leader after a word
+    if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(`its group's signal was not made (${r.why}) — its word taken back`); }   // (5) R3
+    return r.ok;
+  }
+  /** r12425 (2): at the boot, the place is judged (and its folder swept) ONLY where this hub's folder already exists — a hub that never
+   *  stopped a job at its bound makes nothing in the shared memory place at its start */
+  _wordBoot() {
+    const root = this.d.stopWordRoot === undefined ? STOP_WORD_ROOT : this.d.stopWordRoot, uid = typeof process.getuid === 'function' ? process.getuid() : -1;
+    if (!root || process.platform !== 'linux' || uid < 0) return;
+    const dir = path.join(root, `vibespace-${uid}-${crypto.createHash('sha256').update(path.resolve(this.d.dataDir)).digest('hex').slice(0, 12)}`);
+    try { fs.lstatSync(dir); } catch { return; }   // memory's own name: no folder, nothing to sweep (made at the first spawn that hands it)
+    this._wordPlace();
+  }
+  /** at the engine's end its memory folder goes when it is EMPTY (a live wrapper's stopping keeps it: an adopted run's next hub reads it) */
+  _wordEnd() { const place = this._wordPlaceRes; if (place && place.dir) { try { fs.rmdirSync(place.dir); } catch { } } }
+  /** the run's word and its wrapper's stopping go with the run (off the loop: memory, but never awaited) */
+  _wordGone(job, run) {
+    const place = this._wordPlaceRes;
+    if (!place || !place.dir || !run) return;
+    const p = this._wordPaths(place.dir, job.id, run.startedAt);
+    for (const f of [p.word, `${p.word}.tmp`, p.stopping, `${p.stopping}.tmp`]) fs.promises.unlink(f).catch(() => { });
+  }
+  /** 主开发 r12425 (2): A WORD LEFT BY A HUB THAT ENDED between its write and its run's end — removed by the next start's sweep of its
+   *  OWN folder, off the loop, never one of a run that still lives (this engine's record: the job's last run, not ended). Meanwhile a
+   *  stale word does nothing: it names its stop and its sender, a hub that ended — no listener takes it (intentStands) */
+  _wordSweep(dir) {
+    fs.promises.readdir(dir).then((names) => Promise.all(names.map((n) => {
+      const m = /^(.+)-(\d+)\.(word|stopping)(\.tmp)?$/.exec(n);
+      if (!m) return null;
+      const job = this.jobs.get(m[1]), last = job && job.runs && job.runs[job.runs.length - 1];
+      if (last && String(last.startedAt) === m[2] && !last.endedAt) return null;   // its run still lives: never removed
+      return fs.promises.unlink(path.join(dir, n)).catch(() => { });
+    }))).catch(() => { });
+  }
   /** 主开发 r9404 (THE KILL LAW): a stop whose run ended while its intent waited — nothing signalled (the job's latest stamp may be a
    *  restart's next run), said in THAT run's log; its owed kill step dropped, its replies answered */
   _stopNoRun(job, run, rec, runLog) {
@@ -4081,6 +4188,9 @@ class JobManager {
       // round 4: the ASKED bound rides too — the cgroup rung caps it by what contains ITS scope, read once the scope exists
       memory: { mb: hub.mb, askedMb: hub.askedMb !== undefined ? hub.askedMb : hub.mb, cap: hub.cap || null, capRule: { minMb: M.MEMORY.minMb, hubShareMinMb: M.MEMORY.hubShareMinMb, hubShareRatio: M.MEMORY.hubShareRatio }, unit: `${this.d.memoryUnitPrefix || 'vibespace-job'}-${job.id}-${runTs}`, rungs: this.d.memoryRungs || M.MEMORY_RUNGS, ...(this.d.memorySample ? this.d.memorySample : {}) },
       ...(vj ? { vault: VJ.specOf(vj.plan) } : {}), // lane vault-job-road: the NAMES and their fds — the values ride the wrapper's fd 3, never this file
+      // 主开发 r12417 R2 / R8: the run's two names in this hub's MEMORY place (judged once a hub life), handed — never guessed by the wrapper:
+      // the stop's WORD it reads at its listener, and its own STOPPING it says there. No place: none handed (the group road, as before)
+      ...((wp) => (wp.dir ? { stopWord: this._wordPaths(wp.dir, job.id, runTs) } : {}))(this._wordPlace()),
     };
     // A SECRET NEVER RIDES ARGV (lane job-spec-off-argv, 2026-10-20): the spec carries the job's secrets and its jbt_
     // token, and /proc/<pid>/cmdline is readable by every local user for the wrapper's whole life — so the spec rides a
@@ -5315,6 +5425,7 @@ class JobManager {
     run.endedAt = exit.endedAt || now();
     // lane jobs-browser (B-dbc1): the run is over — what it held as its conversation (its browser lease + window) is released
     try { this.d.onRunEnded?.(job, run); } catch { }
+    this._wordGone(job, run);   // 主开发 r12417 R2: its stop's word and its wrapper's stopping go with it (memory, off the loop)
     // B-cac2: a start asked while this run's stop ran (or a restart) is taken HERE — after the release above (a browser the run held is
     // let go first; test-jobs-browser pins that order), before every road out below
     const startAsked = !!job._startAfterStop; delete job._startAfterStop;
