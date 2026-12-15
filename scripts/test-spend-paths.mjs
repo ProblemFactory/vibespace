@@ -6531,9 +6531,12 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
   ok('§16 (a) …the one words door says it: the pool waits by its own setting and only a person\'s own message sends it on; its door is the pool\'s row, never Settings → Spending',
     !!wi && wi.text.key === A.REFUSAL_WORDS['pool-waits'][0] && wi.door === 'pool' && gateOf(/waits by its own setting/.test(String(wl))) && gateOf(/Members & placement/.test(A.DOOR_WORDS.pool)) && A.spendRowOf(vs[0]) === null, JSON.stringify({ key: wi && wi.text.key, door: wi && wi.door }));
   // (b) UNDER «ALLOW» NOTHING MOVES, COMPARED WITH THE RELEASE's OWN FILE (r5570; the release 2.369.419, eb7608d5, holds src/spend-authorizer.js
-  // byte for byte as the unit's base): with the fact absent, every verdict of this tree is the release's — every reason, five scenes of the
-  // gate's own refusals. A clone that does not hold the release (the hosted runner's depth-1 checkout) is a NAMED, COUNTED skip (r5535)
-  const scenes = [{}, { limits: { ...A.BUDGET_DEFAULTS, perIdentityHour: 0 } }, { overage: { inUse: 'yes', ageMs: 60000 } }, { credential: { serves: 'no', state: 'expired' } }, { ledger: { unreadable: true, error: 'EIO' } }];
+  // byte for byte as the unit's base): with the fact absent, every verdict of this tree is the release's — every reason, ten scenes of the
+  // gate's own refusals. A clone that does not hold the release (the hosted runner's depth-1 checkout) is a NAMED, COUNTED skip (r5535).
+  // B-ae8c follow (主开发 r12373 (1)): the five kinds the release knows that the base comparison lacked, each a template said twice since
+  // unit 2b — the spend control reached, a reading unread, the ledger held elsewhere WITH a host, a COUNTED hour cap and day cap
+  const scenes = [{}, { limits: { ...A.BUDGET_DEFAULTS, perIdentityHour: 0 } }, { overage: { inUse: 'yes', ageMs: 60000 } }, { credential: { serves: 'no', state: 'expired' } }, { ledger: { unreadable: true, error: 'EIO' } },
+    { spendControl: { reached: 'yes' } }, { overage: { unread: true } }, { ledger: { held: true, pid: 4242, host: 'made-up-host' } }, { limits: { ...A.BUDGET_DEFAULTS, perIdentityHour: 1 }, need: 2 }, { limits: { ...A.BUDGET_DEFAULTS, perIdentityDay: 1 }, need: 2 }];
   let REL = null, relWhy = '';
   try { REL = MUT.load('src/spend-authorizer.js', execFileSync('git', ['-C', REPO, 'show', 'eb7608d5:src/spend-authorizer.js'], { env: GIT_ENV, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString(), 'r5570-release'); } catch (e) { relWhy = String(e && e.message).slice(0, 80); }
   let shallow = false; try { shallow = execFileSync('git', ['-C', REPO, 'rev-parse', '--is-shallow-repository'], { env: GIT_ENV, encoding: 'utf8' }).trim() === 'true'; } catch { shallow = false; }
@@ -6548,6 +6551,63 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
     const SINCE = { 'pool-restart': 'codex-reset-credit', 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification' };
     if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const twin = REL.SPEND_REASONS && REL.SPEND_REASONS[reason] ? reason : SINCE[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
     ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
+  }
+  // (b) B-ae8c follow (r12373 (1)): the added scenes REACH the kinds they are for (a scene that passes would prove nothing)
+  const kindsB = scenes.slice(5).map((sc) => A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: ID, now, ...sc }).why);
+  ok(`§16 (b) B-ae8c follow (r12373): the five scenes added reach the kinds the comparison lacked (${kindsB.join(', ')})`, kindsB.join() === 'spend-control-reached,reading-unread,ledger-held-elsewhere,hour-cap,day-cap', kindsB);
+  // (b2) B-ae8c follow (主开发 r12373 (1)): A POOL THAT WAITS and A CONVERSATION WITH NO MEMBER came after eb7608d5, so they are judged against
+  // THE RELEASE 4f1724ccb's own file — the release the train left from: its authorizer differs from unit 2b's base only by row B-2565 U5's
+  // two reasons (judged by their precedents, as in (b)) and the overage notice's instant, which these two scenes never reach. With no
+  // journal word every verdict is that release's, byte for byte. A clone without it is a NAMED, COUNTED skip, as (b)'s
+  {
+    let REL2 = null, rel2Why = '';
+    try { REL2 = MUT.load('src/spend-authorizer.js', execFileSync('git', ['-C', REPO, 'show', '4f1724ccb:src/spend-authorizer.js'], { env: GIT_ENV, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString(), 'r12373-release'); } catch (e) { rel2Why = String(e && e.message).slice(0, 80); }
+    if (!REL2 && shallow) { skipped16 += 1; console.log('  · SKIP 1: §16 (b2) the verdict against the release 4f1724ccb\'s own file — not in this clone (a depth-1 checkout) — COUNTED, not passed'); }
+    else {
+      const SINCE2 = { 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification' };
+      const scenes2 = [{ poolWaits: true }, { noMember: { pool: 'Made Up Pool' } }];
+      let apart2 = 0; const ex2 = [];
+      if (REL2) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes2) { const twin = REL2.SPEND_REASONS && REL2.SPEND_REASONS[reason] ? reason : SINCE2[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL2.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart2++; if (ex2.length < 3) ex2.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
+      const kinds2 = scenes2.map((sc) => A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: ID, now, ...sc }).why);
+      ok(`§16 (b2) B-ae8c follow (r12373): a pool that waits and a conversation with no member, with no journal word, are the RELEASE 4f1724ccb's verdicts byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes2.length} scenes, ${apart2} apart; ${kinds2.join(', ')})`,
+        !!REL2 && apart2 === 0 && kinds2.join() === 'pool-waits,no-member', REL2 ? ex2.join(' | ') : `the release's file could not be read: ${rel2Why}`);
+    }
+  }
+  // (b3) B-ae8c follow (主开发 r12373 (1)): EACH TWIN HANDED AN ABSENT INPUT, the journal word given — a pool with no id, a holder with no
+  // kind, an identity with no key, a notice with no key, the guard's batch with no pool id: none throws, none prints a name a person gave
+  // (the fixed words stand in: «the pool», «another machine», «this account»). RED: noticeText's fall back to the name, as it was
+  {
+    const { journalWordOf: JW } = require(path.join(REPO, 'src/account-pool-auto.js'));
+    const NAMES = /Made Up|made-up-host|@example/;
+    const safe = (f) => { try { return { v: f() }; } catch (e) { return { threw: String((e && e.message) || e) } } };
+    const ask = (M, extra) => safe(() => M.authorizeUnattendedSpend({ reason: 'auto-resume', identity: { key: 'sub-made-0002', name: 'Made Up Owner' }, now, journalWord: JW, ...extra }));
+    const pool = ask(A, { noMember: { pool: 'Made Up Pool' } }), held = ask(A, { ledger: { held: true, pid: 7, host: 'made-up-host' } });
+    const noKey = safe(() => A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: { name: 'Made Up Owner' }, now, journalWord: JW }));
+    const warn = { identity: { name: 'Made Up Owner' }, used: 8, limit: 10, pct: 80, scope: 'day', producers: {} };
+    const nJ = safe(() => A.noticeText(warn, { journalWord: JW })), nP = safe(() => A.noticeText(warn));
+    const pure = { pool, held, noKey, nJ, nP };
+    ok('§16 (b3) B-ae8c follow (r12373): each twin handed an absent input does not throw and names nobody — no pool id ⇒ «the pool», no holder kind ⇒ «another machine», no key ⇒ identity-unknown with no twin, a notice with no key ⇒ «this account» (the person\'s notice keeps the name)',
+      !Object.values(pure).some((x) => x.threw) && pool.v.why === 'no-member' && /pool "the pool"/.test(pool.v.detailJournal || '') && !NAMES.test(pool.v.detailJournal) && /Made Up Pool/.test(pool.v.detail)
+      && held.v.why === 'ledger-held-elsewhere' && / on another machine\)/.test(held.v.detailJournal || '') && !NAMES.test(held.v.detailJournal) && /made-up-host/.test(held.v.detail)
+      && noKey.v.why === 'identity-unknown' && !('detailJournal' in noKey.v) && /^this account has used 8 of its 10/.test(nJ.v) && !NAMES.test(nJ.v) && /^Made Up Owner has used 8 of its 10/.test(nP.v), pure);
+    // the guard's batch: a conversation with no member whose pool has no id; one whose pool row prints through journalWordOf; an unnamed
+    // conversation with and without a name (r12373 (4): the twin only where it differs)
+    const logs = [];
+    const g = guardMod.create({ dataDir: tmpdir('vs-r12373-batch-'), serverSetting: () => undefined, identityOf: () => null, noMemberOf: (s) => (s && s.nm ? { pool: 'Made Up Pool' } : null), getUserTodos: () => ({ add: () => { } }), log: (l) => logs.push(String(l)) });
+    const one = (session, sessionName) => safe(() => g.authorizeBatch({ reason: 'auto-resume', items: [{ session, sessionId: 'cw-made-1', ...(sessionName ? { sessionName } : {}) }] }));
+    const bNo = one({ nm: true, name: 'Made Up Conversation' }, 'Made Up Conversation'), bRow = one({ nm: true, _accountId: 'pool-made0003' }, null), bMail = one({ nm: true, _accountId: 'someone@example.test' }, null);
+    const uNamed = one({ name: 'Made Up Conversation' }, 'Made Up Conversation'), uBare = one({}, null);
+    const batch = { bNo, bRow, bMail, uNamed, uBare };
+    ok('§16 (b3) …the guard\'s batch: no pool id ⇒ «the pool»; a pool row by journalWordOf (an address-shaped id by its kind, «email:…»); an unnamed conversation\'s twin only where it differs; nothing thrown, no name in the journal',
+      !Object.values(batch).some((x) => x.threw) && bNo.v.why === 'no-member' && /pool "the pool"/.test(bNo.v.detailJournal || '') && /Made Up Pool/.test(bNo.v.detail)
+      && /pool "pool-made0003"/.test(bRow.v.detailJournal || '') && /pool "email:…"/.test(bMail.v.detailJournal || '')
+      && uNamed.v.why === 'identity-unknown' && typeof uNamed.v.detailJournal === 'string' && !NAMES.test(uNamed.v.detailJournal) && uBare.v.why === 'identity-unknown' && !('detailJournal' in uBare.v)
+      && !logs.some((l) => NAMES.test(l)), { batch, logs });
+    const SRC = fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8');
+    const NOW_WHO = "  const who = twin ? (jk || 'this account') : (warn.identity && (warn.identity.name || warn.identity.key) ? (warn.identity.name || warn.identity.key) : 'this account');\n";
+    const WAS = MUT.load('src/spend-authorizer.js', anchored(SRC, NOW_WHO, "  const who = jk || (warn.identity && (warn.identity.name || warn.identity.key) ? (warn.identity.name || warn.identity.key) : 'this account');\n", 'r12373-notice-name'), 'r12373-notice-name');   // stale-pins: kept — the line as it was, planted back as the red control
+    const wJ = safe(() => WAS.noticeText(warn, { journalWord: JW }));
+    ok('§16 (b3) RED (r12373 (2)): noticeText as it was — the journal\'s twin with no key falls back to the account\'s NAME', !wJ.threw && /^Made Up Owner has used/.test(wJ.v), wJ);
   }
   // (c) THE REAL GUARD, handed the engine's fact: each producer of a turn nobody typed is refused while the fact holds, its journal line naming
   // the code; a person's press passes. NO GATE READS THE MARK (N2): a conversation whose card still shows a stop while the fact no longer holds

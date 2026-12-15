@@ -299,7 +299,8 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
   }
   /** A RESET SEEN IN A READING (usage-cache-write onVendorReset: a newer measurement of a lane dropped under an unchanged,
    *  still-ahead reset) — said ONCE per (account, lane, reset instant ± 60 s), across restarts: one journal line and one
-   *  outcome the account's row draws («X 的 Fable 上限已重置»); a claim on that lane ends. `name` words the account. */
+   *  outcome the account's row draws («X 的 Fable 上限已重置»); a claim on that lane ends. `name` (its caller's nameOf) is no longer
+   *  read here: the journal says the account by its journal word (B-ae8c unit 2b); each outcome keeps its reset's own `r.name`. */
   function noteResetSeen(key, resets, { name = null } = {}) {
     if (isHeld()) return 0;   // HELD: the said-once memory is unknown — nothing said now (the next reading after the lift says it once)
     const k = String(key || '');

@@ -1193,8 +1193,10 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
 /** PURE. The 80% line. */
 function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (主开发 r12056): `journalWord` — the JOURNAL's twin of the same sentence (the account by its row's word); none: the person's words, as ever
   if (!warn) return null;
-  const jk = typeof journalWord === 'function' && warn.identity && warn.identity.key ? journalWord(String(warn.identity.key)) : null;
-  const who = jk || (warn.identity && (warn.identity.name || warn.identity.key) ? (warn.identity.name || warn.identity.key) : 'this account');
+  const twin = typeof journalWord === 'function';
+  const jk = twin && warn.identity && warn.identity.key ? journalWord(String(warn.identity.key)) : null;
+  // B-ae8c follow (主开发 r12373 (2)): the JOURNAL's twin with no key says a FIXED word — never the account's name
+  const who = twin ? (jk || 'this account') : (warn.identity && (warn.identity.name || warn.identity.key) ? (warn.identity.name || warn.identity.key) : 'this account');
   const scope = warn.scope === 'instance' ? 'this instance' : who;
   const window = warn.scope === 'hour' ? 'this hour' : 'today';
   const spentBy = producersText(warn.producers);

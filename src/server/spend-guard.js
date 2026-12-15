@@ -673,8 +673,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     try {
       const nm = typeof noMemberOf === 'function' && s ? (noMemberOf(s) || null) : null;
       // B-ae8c unit 2b (主开发 r12056 (2)): the pool BY ITS ID in the journal — the pooled row the conversation is on (the engine's fact reads
-      // the same row, session._accountId); not enumerable: nothing the fact hands on, stores or returns moves
-      if (nm && nm.poolId == null && s && s._accountId) { try { Object.defineProperty(nm, 'poolId', { value: String(s._accountId) }); } catch { } }
+      // the same row, session._accountId); not enumerable: nothing the fact hands on, stores or returns moves. r12373 (3): said through
+      // journalWordOf — the journal's ONE spelling of an account row
+      if (nm && nm.poolId == null && s && s._accountId) { try { Object.defineProperty(nm, 'poolId', { value: journalWordOf(s._accountId) }); } catch { } }
       return nm;
     } catch { return null; }
   }
@@ -820,7 +821,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       // B-ae8c unit 2b (主开发 r12056): ONE template said twice — the person's words (the pool's name, the conversation's name) and the
       // journal's twin (the pool's id; the conversation is the line's own `who`, its id)
       const said = (pool, conv) => (nmU ? `this conversation has no account: place it — pick an account for it in pool "${pool}"` : `the credential slot ${conv} would bill could not be resolved`);
-      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : 'identity-unknown') : 'empty-batch', detail: list.length ? said(nmU ? String(nmU.pool || 'the pool').slice(0, 80) : null, (unnamed && unnamed.sessionName) || 'one conversation') : 'the batch names no turn to authorize', ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : {}), ...(list.length ? { detailJournal: said(nmU ? String(nmU.poolId || 'the pool') : null, 'one conversation') } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
+      // r12373 (4): the twin only where it differs — the authorizer's own rule
+      const dP = list.length ? said(nmU ? String(nmU.pool || 'the pool').slice(0, 80) : null, (unnamed && unnamed.sessionName) || 'one conversation') : 'the batch names no turn to authorize';
+      const dJ = list.length ? said(nmU ? String(nmU.poolId || 'the pool') : null, 'one conversation') : dP;
+      const v = { ok: false, why: list.length ? (nmU ? 'no-member' : 'identity-unknown') : 'empty-batch', detail: dP, ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : {}), ...(dJ !== dP ? { detailJournal: dJ } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
       heldWords(v);   // 主开发 r3197: an unnamed slot while the accounts list is unread says so, as the single turn's refusal does
       if (list.length) sayRefusal({ reason, sessionId: unnamed && unnamed.sessionId, sessionName: unnamed && unnamed.sessionName, identity: null, key: null, v, now, inbox: false });
       return v;
