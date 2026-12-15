@@ -76,14 +76,14 @@ console.log('⑤ A READING-LAG REASON — the journal\'s twin words its key as j
     ok(leaks(R2.lagReasonJournal(dm.reason, mailKey)), 'RED (the reason handed back as it came): the address is in the journal\'s words');
   }
 }
-console.log('⑥ ONE SPELLING — nameKindOf\'s kinds, and the engine defines none of the three (it requires them from the pure module)');
+console.log('⑥ ONE SPELLING — nameKindOf\'s kinds, and the engine defines none of the four (it requires them from the pure module)');
 {
   const kinds = [[`email:${ADDR}`, 'email'], [`claude:email:${ADDR}`, 'email'], ['org:0f1e2d3c', 'org'], ['codex:acct:sub-a', 'acct'], ['sub-a', null], ['', null], [null, null]];
   const got = kinds.map(([v]) => E.nameKindOf(v));
   ok(got.every((g, i) => g === kinds[i][1]), `email, org and acct kinds past a harness prefix; a row's id and nothing have none (${JSON.stringify(got)})`, got);
   const eng = fs.readFileSync(path.join(REPO, ENGINE), 'utf8');
-  const defs = ['nameKindOf', 'journalWordOf', 'lagReasonJournal'].filter((f) => new RegExp(`\\bfunction ${f}\\(|\\b(?:const|let|var) ${f}\\s*=`).test(eng));
-  ok(defs.length === 0 && eng.includes("const { nameKindOf, journalWordOf, journalTextOf, lagReasonJournal } = require('../account-pool-auto.js');"), `the engine defines none of the three and requires them from the pure module (defined there: ${defs.join(', ') || 'none'})`, defs);
+  const defs = ['nameKindOf', 'journalWordOf', 'journalTextOf', 'lagReasonJournal'].filter((f) => new RegExp(`\\bfunction ${f}\\(|\\b(?:const|let|var) ${f}\\s*=`).test(eng));
+  ok(defs.length === 0 && eng.includes("const { nameKindOf, journalWordOf, journalTextOf, lagReasonJournal } = require('../account-pool-auto.js');"), `the engine defines none of the four and requires them from the pure module (defined there: ${defs.join(', ') || 'none'})`, defs);
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

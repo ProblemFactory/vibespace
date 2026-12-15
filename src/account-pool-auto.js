@@ -98,6 +98,7 @@ const { bucketCounts, bucketStatesSpend, RESET_GRACE_SEC, nowSecOf, resetLanded,
 const { familyOfScopedBucket } = require('./model-family.js');
 const { observationText } = require('./cli-caps.js'); // PURE: lane cli-self-measure — what the hub's own check of a new CLI saw, in words
 const { capsOf } = require('./backend-caps.js'); // PURE: the harness row states its prompt-cache TTL (cacheTtlSecFor)
+const { redactSecrets } = require('./secret-shapes.js');   // PURE: the journal doors' own reader of credential shapes (B-ae8c step two's follow, 主开发 r12353)
 const { classifyAuthFailure } = require('./auth-failure-words.js'); // PURE (主开发 r10755): the CLI's auth-failure words, MOVED there as they stood so the device bundle carries them without this file; exported below as before — the SAME function
 
 const SWITCH_THRESHOLD_PCT = 5;
@@ -2429,12 +2430,22 @@ function journalWordOf(v) {
   if (k === 'email' || s.includes('@')) return `${k || 'email'}:…`;
   return s;
 }
-/** B-ae8c step two (主开发 r12234): THE JOURNAL'S WORDS FOR A FREE TEXT — an error's message, or a why that is a sentence and not a
- *  code, beside the journal's word for an account: each run of non-blank characters that holds an at-sign prints as that word for an
- *  address (journalWordOf: «email:…»), THEN the text is bounded (masked first: a cut never leaves part of an address); a whole path
- *  stays (the two doors that carry the journal off mask it). PURE. */
+/** B-ae8c step two (主开发 r12234, its follow r12353): THE JOURNAL'S WORDS FOR A FREE TEXT — an error's message, or a why that is a
+ *  sentence and not a code, beside the journal's word for an account. In order: the input BOUNDED first (its head, FREE_TEXT_HEAD past
+ *  the bound: a vendor's page of tens of kilobytes never reaches the pattern) and, where the head CUT the input, its LAST run dropped
+ *  (the run the cut may have split — by construction, never part of an address before its at-sign: r12355); its
+ *  credential shapes redacted by the doors' own reader (src/secret-shapes.js: a header's or a query's secret carries no at-sign);
+ *  every run of line breaks and control characters ONE blank (one notice, one journal line); each run of non-blank characters that
+ *  holds an at-sign its journal word for an address (journalWordOf: «email:…» — the runs split once, never a backtracking pattern);
+ *  THEN the final cut (masked before it: a cut never leaves part of an address). A whole path stays (the two doors mask it). PURE. */
+const FREE_TEXT_HEAD = 512;
+const JOURNAL_SEP = /[\s\u0000-\u001f\u007f-\u009f\u2028\u2029]/;   // what ends a run: a blank, a line break, a control character
 function journalTextOf(v, max = 160) {
-  const s = String(v == null ? '' : v).replace(/\S*@\S*/g, (w) => journalWordOf(w));
+  const all = String(v == null ? '' : v);
+  let s = all.slice(0, max + FREE_TEXT_HEAD);
+  if (all.length > s.length) { let e = s.length; while (e > 0 && !JOURNAL_SEP.test(s[e - 1])) e--; s = s.slice(0, e); }   // the cut's own run goes
+  try { s = redactSecrets(s).text; } catch { }
+  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').split(/(\s+)/).map((w) => (w.includes('@') ? journalWordOf(w) : w)).join('');
   return s.length > max ? `${s.slice(0, Math.max(1, max - 1))}…` : s;
 }
 /** B-ae8c (主开发 r11988 (1)): THE JOURNAL'S TWIN OF A READING-LAG REASON. src/reading-lag.js decideReadingTarget words the account by
@@ -2453,4 +2464,4 @@ module.exports = {
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
   classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf,
-  nameKindOf, journalWordOf, journalTextOf, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE
+  nameKindOf, journalWordOf, journalTextOf, FREE_TEXT_HEAD, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE

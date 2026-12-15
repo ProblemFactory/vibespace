@@ -1173,7 +1173,7 @@ function sayPoolNotice(key, s, { level = null, when = null, journal = null } = {
 }
 /** B-ae8c step two (U1b): the credits notice's journal twin — the figures its sentence holds (the spent and low buckets, the remaining
  *  share), read from the decision the sentence was said from (poolCreditsSaid reads the same fields) */
-const creditsTwin = (d) => [d && Array.isArray(d.deadBuckets) && d.deadBuckets.length ? `spent ${d.deadBuckets.join(' ')}` : '', d && Array.isArray(d.lowBuckets) && d.lowBuckets.length ? `low ${d.lowBuckets.join(' ')}` : '', d && d.toRemaining != null ? `${Math.round(d.toRemaining)}% left` : ''].filter(Boolean).join(', ') || null;
+const creditsTwin = (d) => [d && Array.isArray(d.deadBuckets) && d.deadBuckets.length ? `spent ${d.deadBuckets.join(' / ')}` : '', d && Array.isArray(d.lowBuckets) && d.lowBuckets.length ? `low ${d.lowBuckets.join(' / ')}` : '', d && d.toRemaining != null ? `${Math.round(d.toRemaining)}% left` : ''].filter(Boolean).join(', ') || null;
 function noteCreditsParking(poolId, memberId, s, now, d = null) {
   sayPoolNotice(`pool-credits-${poolId}-${memberId}-${Math.floor(now / (6 * 3600e3))}`, s, { level: 'warn', journal: creditsTwin(d) });
 }

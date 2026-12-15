@@ -100,7 +100,7 @@ function create({ dataDir, ensureAgentHooks, rootRecovery, ownerWriteRefusal, fa
       st.said = true;
       const d = new Date(rec.registeredAfterError.at); const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       const error = String(rec.registeredAfterError.error || '').slice(0, 200);
-      serverNotice('hook-root-registered', serverRoot.registeredAfterErrorLine({ time, error }), { level: 1, i18n: { key: REGISTERED_KEY, params: { time, error } }, journal: `registered ${new Date(rec.registeredAfterError.at).toISOString()} after ${journalTextOf(error || '?', 200)}` });   // B-ae8c step two (H2)
+      serverNotice('hook-root-registered', serverRoot.registeredAfterErrorLine({ time, error }), { level: 1, i18n: { key: REGISTERED_KEY, params: { time, error } }, journal: `registered ${Number.isFinite(d.getTime()) ? d.toISOString() : '?'} after ${journalTextOf(error || '?', 200)}` });   // B-ae8c step two (H2)
       return { said: true };
     }
     return { said: false };
