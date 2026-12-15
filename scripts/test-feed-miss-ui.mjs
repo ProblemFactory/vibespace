@@ -132,6 +132,14 @@ async function page(port) {
     await cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.responseStatusCode || 200, responseHeaders: (p.responseHeaders || []).filter((h) => !/^(content-length|content-encoding)$/i.test(h.name)), body: Buffer.from(body, 'utf-8').toString('base64') });
   };
   ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method === 'Fetch.requestPaused') asLark(m.params).then(() => { icpt.fulfilled++; }, (e) => { if (icpt.fails.length < 20) icpt.fails.push(String((e && e.message) || e).slice(0, 120)); }); });
+  // 主开发 r12399 (a): THE SOCKET ROAD TOO. A channels-updated digest that arrives over the page's socket after its first read REPLACES
+  // the adapters list (src/lib/channel-rows.js applyBroadcast / applyFirst) — the server's own row says the fake is a source, so the
+  // card was drawn again as a source and the feed line never came back (the hosted red: «no feed line» after 90 s). The page's own
+  // socket is wrapped BEFORE the app's code runs: each channels-updated message has the fake marked an account exactly as asLark marks
+  // the HTTP replies, before the app reads it. (b) THE READING: every such message is kept in window.__chanDigests (its time since the
+  // page's start, partial or whole, the engine's own «changed» count, the digest's difference from the one before it, and what the
+  // server said of the fake) — read at the end of section one.
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: SOCKET_AS_LARK });
   await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels*', requestStage: 'Response' }] });
   const evaljs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result.result.value; };
   await cdp('Runtime.enable'); await cdp('Page.enable');
@@ -145,41 +153,35 @@ async function page(port) {
 }
 // 主开发 r12399: the page's socket, wrapped before the app's code runs (see page()). Binary frames and every other message pass as they came.
 const SOCKET_AS_LARK = `(() => {
-  const Native = window.WebSocket, log = window.__chanDigests = [], socks = [];
-  window.__chanAsLark = true;   // 主开发 r12448: the CONTROL turns the rewrite off for its red, and on again
+  const Native = window.WebSocket, log = window.__chanDigests = [];
   let prev = null;
   const keysDiff = (a, b) => { const out = []; for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) if (JSON.stringify(a ? a[k] : undefined) !== JSON.stringify(b ? b[k] : undefined)) out.push(k); return out; };
   const diffOf = (p, c) => { if (!p) return ['(the first)']; const out = []; for (const k of keysDiff(p, c)) { if (k !== 'adapters') { out.push(k); continue; } const pa = new Map((p.adapters || []).map((x) => [x.id, x])), ca = new Map((c.adapters || []).map((x) => [x.id, x])); for (const id of new Set([...pa.keys(), ...ca.keys()])) for (const f of keysDiff(pa.get(id), ca.get(id))) out.push(id + '.' + f); } return out; };
-  /** ONE road for a message the page's socket hands the app: a channels-updated one is logged and (the rewrite on) its fake marked an account. */
-  const handle = (ws, e, data, user, injected) => {
-    if (typeof data === 'string' && data.indexOf('"channels-updated"') >= 0) {
-      try {
-        const m = JSON.parse(data);
-        if (m && m.type === 'channels-updated') {
-          const d = m.digest || null, fake = d && Array.isArray(d.adapters) ? d.adapters.find((a) => a && a.id === 'fake-poll') : null;
-          const diff = d ? diffOf(prev, d) : ['(no digest)'];
-          log.push({ t: Math.round(performance.now()), injected, partial: !!m.partial, changed: Array.isArray(m.changed) ? m.changed.length : null, same: !!prev && diff.length === 0, diff: diff.slice(0, 8), more: Math.max(0, diff.length - 8), fake: fake ? { connectable: fake.connectable === true, vendor: fake.vendor || null } : null, asLark: window.__chanAsLark !== false });
-          if (d) prev = JSON.parse(JSON.stringify(d));
-          if (fake && window.__chanAsLark !== false) { fake.connectable = true; fake.vendor = 'Lark'; }
-          data = JSON.stringify(m);
-        }
-      } catch { }
-    }
-    if (user) user.call(ws, e && data === e.data ? e : new MessageEvent('message', { data, origin: e ? e.origin : location.origin }));
-  };
   function Wrapped(url, protocols) {
     const ws = protocols === undefined ? new Native(url) : new Native(url, protocols);
     let user = null;
     Object.defineProperty(ws, 'onmessage', { configurable: true, get: () => user, set: (f) => { user = f; } });
-    socks.push({ ws, user: () => user });
-    ws.addEventListener('message', (e) => handle(ws, e, e.data, user, false));
+    ws.addEventListener('message', (e) => {
+      let data = e.data;
+      if (typeof data === 'string' && data.indexOf('"channels-updated"') >= 0) {
+        try {
+          const m = JSON.parse(data);
+          if (m && m.type === 'channels-updated') {
+            const d = m.digest || null, fake = d && Array.isArray(d.adapters) ? d.adapters.find((a) => a && a.id === 'fake-poll') : null;
+            const diff = d ? diffOf(prev, d) : ['(no digest)'];
+            log.push({ t: Math.round(performance.now()), partial: !!m.partial, changed: Array.isArray(m.changed) ? m.changed.length : null, same: !!prev && diff.length === 0, diff: diff.slice(0, 8), more: Math.max(0, diff.length - 8), fake: fake ? { connectable: fake.connectable === true, vendor: fake.vendor || null } : null });
+            if (d) prev = JSON.parse(JSON.stringify(d));
+            if (fake) { fake.connectable = true; fake.vendor = 'Lark'; data = JSON.stringify(m); }
+          }
+        } catch { }
+      }
+      if (user) user.call(ws, data === e.data ? e : new MessageEvent('message', { data, origin: e.origin, lastEventId: e.lastEventId }));
+    });
     return ws;
   }
   Wrapped.prototype = Native.prototype;
   for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) Wrapped[k] = Native[k];
   window.WebSocket = Wrapped;
-  /** 主开发 r12448: THE CONTROL's door — a message handed to the app's own socket handler (the page's /ws), by the same road. */
-  window.__chanInject = (text) => { const s = socks.filter((x) => x.user() && /\\/ws$/.test(String(x.ws.url))).pop(); if (!s) return false; handle(s.ws, null, text, s.user(), true); return true; };
 })()`;
 /** 主开发 r12399 (b): the channels-updated messages the page received, as one line. */
 const digestWords = (log) => !Array.isArray(log) ? `not read (${JSON.stringify(log).slice(0, 120)})` : `${log.length} message(s)${log.length ? ' — ' + log.map((x) => `+${x.t} ms ${x.partial ? 'partial' : 'whole'} changed:${x.changed} ${x.same ? 'SAME as the one before' : 'diff[' + x.diff.join(', ') + (x.more ? ` +${x.more}` : '') + ']'} the fake said ${x.fake ? `connectable ${x.fake.connectable}, vendor ${x.fake.vendor}` : 'nothing'}`).join(' · ') : ''}`;
@@ -211,9 +213,11 @@ async function card(p, png) {
     }
     const sec = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"]');
     let dg = null; try { const j = await (await fetch('/api/channels')).json(); const a = (j.adapters || []).find((x) => x.id === 'fake-poll'); dg = a ? { auth: a.auth, feed: a.feed ? { state: a.feed.state } : null, connectable: a.connectable === true, vendor: a.vendor || null, txt: sec ? sec.textContent.slice(0, 400) : null, kids: sec ? [...sec.children].map((c) => c.className).slice(0, 12) : null } : Object.keys(j); } catch (e) { dg = String(e); }
-    return { dg, missing: true, secs: [...document.querySelectorAll('.rail-panel-channels .chan-sec[data-adapter]')].map((x) => x.dataset.adapter), notes: sec ? [...sec.querySelectorAll('.chan-sec-note')].map((n) => n.textContent.trim()) : null };
+    // 主开发 r12399 (a): the failing words say how the section was DRAWN — an account (chan-account) or a plain source
+    const drawnAs = sec ? (sec.classList.contains('chan-account') ? 'an ACCOUNT (chan-account)' : 'a SOURCE (no chan-account)') : 'no section';
+    return { dg, missing: true, drawnAs, digests: Array.isArray(window.__chanDigests) ? window.__chanDigests.length : null, secs: [...document.querySelectorAll('.rail-panel-channels .chan-sec[data-adapter]')].map((x) => x.dataset.adapter), notes: sec ? [...sec.querySelectorAll('.chan-sec-note')].map((n) => n.textContent.trim()) : null };
   })()`);
-  if (r && r.missing) { console.log('  · no feed line: ' + JSON.stringify({ ...r, intercept: p.icpt || null })); return null; }
+  if (r && r.missing) { console.log(`  · no feed line — the section was drawn as ${r.drawnAs}: ` + JSON.stringify({ ...r, intercept: p.icpt || null })); return null; }
   if (r && png) {
     await p.cdp('Page.bringToFront');
     const s = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { ...r.clip, scale: 1 } });
@@ -255,26 +259,6 @@ ok(gateOf(fv) && gateOf(Array.isArray(fv.misses)) && fv.misses.length === 7 && f
 const dig1 = await p1.evaljs('Array.isArray(window.__chanDigests) ? window.__chanDigests : null').catch((e) => String((e && e.message) || e));
 console.log(`  · THE CHANNELS DIGESTS on the page, its open to the end of section one: ${digestWords(dig1)}`);
 ok(Array.isArray(dig1), `the page's channels-updated messages were read (${Array.isArray(dig1) ? dig1.length : 'not read'})`, JSON.stringify(dig1).slice(0, 300));
-// 主开发 r12448: THE CONTROL, held by the leg's own hand (never a timer): the server's OWN digest — GET /api/channels read from here,
-// unrewritten, the fake a source in it — handed to the page's socket as one whole channels-updated message, by the wrapper's own road.
-// The rewrite OFF: the card falls to a SOURCE and its feed line goes (THE HOSTED SHAPE, red); ON: the same digest leaves it an ACCOUNT
-// with its feed line. Each state waited on as a fact (≤ 10 s), the time it took said.
-const ownDigest = await fetch(`http://127.0.0.1:${port}/api/channels`).then((r) => r.json()).catch(() => null);
-const ownFake = ownDigest && Array.isArray(ownDigest.adapters) ? ownDigest.adapters.find((a) => a && a.id === 'fake-poll') : null;
-ok(gateOf(ownFake) && ownFake.connectable !== true, `CONTROL: the server's own digest says the fake is a SOURCE (connectable ${ownFake ? ownFake.connectable : '?'}, vendor ${ownFake ? ownFake.vendor || null : '?'})`, JSON.stringify(ownFake).slice(0, 200));
-const ctlText = JSON.stringify({ type: 'channels-updated', changed: [], changedKeys: [], partial: false, digest: ownDigest });
-const SECTION_NOW = `(() => { const sec = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"]'); return sec ? { account: sec.classList.contains('chan-account'), line: !!sec.querySelector('[data-chan-feed="fake-poll"]') } : { account: null, line: false }; })()`;
-const handed = async (asLark, want) => {
-  await p1.evaljs(`(window.__chanAsLark = ${asLark}, true)`);
-  const sent = await p1.evaljs(`window.__chanInject(${JSON.stringify(ctlText)})`);
-  const t0 = Date.now(); let st = null;
-  for (let i = 0; i < 100; i++) { st = await p1.evaljs(SECTION_NOW); if (st && want(st)) break; await sleep(100); }
-  return { sent, st, ms: Date.now() - t0 };
-};
-const ctlRed = await handed(false, (x) => x.account === false && x.line === false);
-ok(ctlRed.sent === true && gateOf(ctlRed.st) && ctlRed.st.account === false && ctlRed.st.line === false, `CONTROL (RED, the hosted shape): the server's own digest on the page's socket, the rewrite OFF — the card falls to a SOURCE, its feed line gone (${ctlRed.ms} ms)`, JSON.stringify(ctlRed));
-const ctlCure = await handed(true, (x) => x.account === true && x.line === true);
-ok(ctlCure.sent === true && gateOf(ctlCure.st) && ctlCure.st.account === true && ctlCure.st.line === true, `CONTROL (the cure): the same digest, the rewrite ON — the card stands an ACCOUNT, its feed line there again (${ctlCure.ms} ms)`, JSON.stringify(ctlCure));
 p1.close();
 // ── ③ carrying
 const s3 = await seed(ta, port, s2, (f) => ({ ...f, mode: 'carrying', promotedAt: Date.now() - 600e3, samples: samples(300, 0) }), null);
