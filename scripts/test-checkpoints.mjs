@@ -81,6 +81,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice two (主开发 r12382): a group only through its record
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = 'b06f36e90'; // 2.369.407 — no checkpoints row, no door
 const require = createRequire(import.meta.url);
@@ -682,7 +683,8 @@ async function wrapperLaws(wrapperFile, { absent = 3000 } = {}) {   // `absent`:
   const fake = path.join(dir, 'fake-claude.sh');
   fs.writeFileSync(fake, `#!/bin/bash\nwhile IFS= read -r l; do printf '%s\\n' "$l" >> ${cap}; printf '{"type":"result","subtype":"success"}\\n'; done\n`, { mode: 0o755 });
   const w = spawn(process.execPath, [wrapperFile, buf, meta, fake], { stdio: ['pipe', 'pipe', 'pipe'], detached: true, env: { ...process.env, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
-  const killGroup = () => { try { process.kill(-w.pid, 'SIGKILL'); } catch { } };
+  const wG = holdGroup(w);   // r12382: the wrapper's group by its record, taken in the spawn's own run
+  const killGroup = () => { if (wG) endGroup(wG, 'SIGKILL'); else { try { w.kill('SIGKILL'); } catch { } } };   // no record (said): its own handle
   process.on('exit', killGroup); // a suite killed mid-leg leaves no wrapper and no stand-in behind
   let out = '';
   w.stdout.on('data', (d) => { out += d; });

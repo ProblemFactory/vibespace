@@ -42,6 +42,7 @@ import { spawn } from 'child_process';
 import { deadPorts } from './scratch.mjs';
 import { fileURLToPath } from 'url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice two (主开发 r12382): a group only through its record
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -423,7 +424,7 @@ async function unreadLeg(Kmod, tag, waitMs = 6000) {
   const BI = require('../src/server/browser-installs.js');
   async function retiredLeg(BImod, tag, proven, waitMs = 3000) {
     const tools = path.join(ROOT, 'retired-' + tag, 'data', 'browser-tools'); fs.mkdirSync(tools, { recursive: true });
-    const step = spawn('/bin/sleep', ['300'], { stdio: 'ignore', detached: true }); kids8.add(step.pid);
+    const step = spawn('/bin/sleep', ['300'], { stdio: 'ignore', detached: true }); kids8.add(step.pid); const stepG = holdGroup(step);   // r12382: its group's record, in the spawn's own run
     await until8(() => String(F.procCmdline(step.pid) || '').includes('sleep'), 3000);
     const marker = path.join(tools, 'install-running.json');
     fs.writeFileSync(marker, JSON.stringify({ kind: 'retired-kind', spec: 'gone@1.0.0', step: 'package', pid: step.pid, starttime: proven ? F.procStart(step.pid) : null, startedAt: NOW, stepAt: NOW, prefix: tools }));
@@ -432,7 +433,7 @@ async function unreadLeg(Kmod, tag, waitMs = 6000) {
     const re = slot.reattachInstall();
     if (proven) await until8(() => !F.pidAlive(step.pid), waitMs); else await new Promise((r) => setTimeout(r, 200));   // r10093 (c): the ONE nap kept — it proves a NON-ACTION (an unproven step is never ended): nothing happens, so there is no event to wait on
     const out = { re, alive: F.pidAlive(step.pid), marker: fs.existsSync(marker), busy: !!slot.installState.running, retired: typeof slot.retiredAtBoot === 'function' ? slot.retiredAtBoot() : null, lines: lines.slice() };
-    try { process.kill(-step.pid, 'SIGKILL'); } catch { try { process.kill(step.pid, 'SIGKILL'); } catch { /* gone */ } }
+    if (stepG) endGroup(stepG, 'SIGKILL'); else { try { step.kill('SIGKILL'); } catch { /* gone */ } }   // r12382: by its record, never a number; no record (said): its own handle
     return out;
   }
   const p8 = await retiredLeg(BI, 'proven', true);

@@ -34,6 +34,7 @@ import { scratch, scratchHome } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice two (主开发 r12382): a group only through its record
 // THE PRE-FIX BYTES ARE PINNED TO A SHA, NEVER TO `master` (the 2.369.85 lesson,
 // paid again on this suite's first push: the negative controls read
 // `git show master:<file>`, and a branch name is pre-fix only until the fix
@@ -130,10 +131,10 @@ if (!ident.hasProcfs()) {
 const kids = [];
 // B-b403: the fixtures that FORK (a shell with children of its own) lead a process group each; the teardown ends the group
 const groupKids = new Set();
-// B-b403 cure 2 (主开发 06:13Z): a fixture's group members, read while its leader lived — a group whose leader was reaped while a
-// member still lives is held by that member, so it is still ended (never a stranger's: the member was read alive in it)
-const groupMembers = new Map();
-const inGroupG = (pid, pg) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), f = st.slice(st.lastIndexOf(')') + 2).split(' '); return f[0] !== 'Z' && f[0] !== 'X' && Number(f[2]) === pg; } catch { return false; } };   // alive AND still in that group
+// B-b403 cure 2 (主开发 06:13Z), carried by the helper since B-a2fc slice two (主开发 r12382): each forking fixture's RECORD, taken by
+// holdGroup in its spawn's own run — while its leader is not reaped its group is ended (the leader's own line read first); after the
+// reap, the members its record kept at that moment, each by identity (a member that holds the group past its reaped leader among them)
+const groupRecs = new Map();
 {
   const child = spawn('/bin/sleep', ['300'], { stdio: 'ignore' });
   kids.push(child);
@@ -248,7 +249,7 @@ const armSessions = [];
   }
 }
 const cleanup = () => {
-  for (const k of kids) { try { if (groupKids.has(k) && Number.isInteger(k.pid) && k.pid > 1) { groupKids.delete(k); if ((k.exitCode === null && k.signalCode === null) || (groupMembers.get(k) || []).some((m) => inGroupG(m, k.pid))) process.kill(-k.pid, 'SIGKILL'); } else k.kill('SIGKILL'); } catch { } }   // a group once, only while its leader is not reaped or a member read alive holds the id (cleanup runs again at exit)
+  for (const k of kids) { try { if (groupKids.has(k)) { groupKids.delete(k); const g = groupRecs.get(k); if (g) endGroup(g, 'SIGKILL'); else k.kill('SIGKILL'); } else k.kill('SIGKILL'); } catch { } }   // a group once, through its record (r12382); no record (said): its handle (cleanup runs again at exit)
   try { fs.rmSync(HOME, { recursive: true, force: true }); } catch { }
 };
 process.on('exit', cleanup);
@@ -433,13 +434,12 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
   const webuiSessions = new Map();
   for (let i = 0; i < WEBUI_N; i++) {
     const k = spawn('/bin/sh', ['-c', 'sleep 300 & sleep 300 & read x'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
-    kids.push(k); groupKids.add(k);
+    kids.push(k); groupKids.add(k); groupRecs.set(k, holdGroup(k));
     const id = `cw-${i}-webui`;
     webuiSessions.set(id, {});
     fs.writeFileSync(path.join(BUFS, id + '.json'), JSON.stringify({ pid: 900000 + i, childPid: k.pid }));
   }
   await new Promise((r) => setTimeout(r, 800));   // let the shells fork
-  for (const k of groupKids) groupMembers.set(k, ident.readChildPids(k.pid));   // B-b403 cure 2: read while the leaders live
   const realChildren = [...webuiSessions.keys()].reduce((n, id) => {
     const meta = JSON.parse(fs.readFileSync(path.join(BUFS, id + '.json'), 'utf8'));
     return n + ident.readChildPids(meta.childPid).length;
@@ -593,7 +593,7 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
     // argv = ['sh','-c','sleep 300', NEEDLE] — the needle is $0, so it is in
     // the command line exactly the way a dtach master carries its socket path.
     const k = spawn('/bin/sh', ['-c', 'sleep 300', NEEDLE], { stdio: 'ignore', detached: true });
-    killKids.push(k); kids.push(k); groupKids.add(k);
+    killKids.push(k); kids.push(k); groupKids.add(k); groupRecs.set(k, holdGroup(k));
   }
   // WAIT FOR THE CONDITION, NOT FOR A CLOCK: this box hosts ~160 checkouts and
   // a detached heavy tier, so a fixed settle is a gate that goes red for a
@@ -605,7 +605,6 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
     if (wantPids.length === 3 || Date.now() > settleDeadline) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  for (const k of killKids) groupMembers.set(k, ident.readChildPids(k.pid));   // B-b403 cure 2: a member a §6 shell forked still ends with its group, whatever ends its leader
   ok(wantPids.length === 3,
     `POSITIVE CONTROL: the fixture really carries the needle in 3 live command lines (${JSON.stringify(wantPids)}) — without them every count below would be a zero from doing no work`);
 
@@ -747,26 +746,26 @@ console.log('\n§11 a fixture ends with its children');
   const until = async (pred) => { const end = Date.now() + 10000; while (!pred() && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); return pred(); };
   const grand = [...groupKids].flatMap((k) => ident.readChildPids(k.pid)), shells = groupKids.size;
   const ctl = spawn('/bin/sh', ['-c', 'sleep 300 & sleep 300 & read x'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+  const ctlG = holdGroup(ctl);   // r12382: the control's group by its record (its leader is ended by its own pid below — the old teardown)
   await until(() => ident.readChildPids(ctl.pid).length === 2);
   const ctlKids = ident.readChildPids(ctl.pid);
   ctl.kill('SIGKILL');
   await until(() => !alive(ctl.pid));
   ok(ctlKids.length === 2 && !alive(ctl.pid) && verdictOf(ctlKids.every(alive)), `§11 CONTROL: a forking shell ended by its own pid (the old teardown) leaves its children alive (red: ${ctlKids.filter(alive).length} of ${ctlKids.length})`);
-  try { if (ctlKids.some(alive) && Number.isInteger(ctl.pid) && ctl.pid > 1) process.kill(-ctl.pid, 'SIGKILL'); } catch { }   // its members, read alive, hold the group id
+  if (ctlG) endGroup(ctlG, 'SIGKILL');   // r12382: its members, through its record's snapshot; no record (said): they are left, never signalled by a number
   // B-b403 cure 2 (主开发 06:13Z): a fixture whose leader was REAPED while a member lives — the member, read alive, holds the
   // group id, so the teardown still ends that group (the leg after cleanup() is red under the leader-only teardown)
   const lone = spawn('/bin/sh', ['-c', 'sleep 300 & read x'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
-  kids.push(lone); groupKids.add(lone);
+  kids.push(lone); groupKids.add(lone); groupRecs.set(lone, holdGroup(lone));
   await until(() => ident.readChildPids(lone.pid).length === 1);
-  groupMembers.set(lone, ident.readChildPids(lone.pid));
-  const loneKids = groupMembers.get(lone);
+  const loneKids = ident.readChildPids(lone.pid);
   lone.kill('SIGKILL');
   await until(() => lone.exitCode !== null || lone.signalCode !== null);
   const leaderOnly = (k) => k.exitCode === null && k.signalCode === null;
   ok(loneKids.length === 1 && !leaderOnly(lone) && verdictOf(loneKids.every(alive)), `§11 SETUP (cure 2): its leader is reaped while its member lives — the leader-only condition is false for this group (${loneKids.filter(alive).length} of ${loneKids.length} alive)`);
   cleanup();
   const gone = await until(() => !grand.some(alive) && !ctlKids.some(alive) && !loneKids.some(alive));
-  ok(!loneKids.some(alive), `§11 cure 2: a group whose leader was reaped is still ended through the member read alive in it (${loneKids.filter(alive).length} alive)`);
+  ok(!loneKids.some(alive), `§11 cure 2: a group whose leader was reaped is still ended — through the members its record kept at the leader's reap, each by identity (r12382) (${loneKids.filter(alive).length} alive)`);
   ok(grand.length >= Number(process.env.VS_WEBUI_N || 20) * 2 && verdictOf(gone), `§11 the teardown ends every forking fixture's group: ${grand.length} children of ${shells} shells gone (${grand.filter(alive).length} alive), the control's 2 by its group`);
 }
 

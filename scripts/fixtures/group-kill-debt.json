@@ -4,10 +4,8 @@
 "scripts/test-apps-witness-ui.mjs": 2,
 "scripts/test-auto-resume-bulk-chrome.mjs": 1,
 "scripts/test-browser-cli-pin.mjs": 2,
-"scripts/test-browser-orphans.mjs": 1,
 "scripts/test-browser-tier3-chrome.mjs": 2,
 "scripts/test-chat-mermaid-chrome.mjs": 2,
-"scripts/test-checkpoints.mjs": 1,
 "scripts/test-ci-gate-reaper.mjs": 1,
 "scripts/test-ci-heavy-launch.mjs": 7,
 "scripts/test-ci-heavy-signal.mjs": 3,
@@ -26,12 +24,10 @@
 "scripts/test-desktop-xpra-window-open.mjs": 3,
 "scripts/test-desktop-xpra-window-seamless.mjs": 1,
 "scripts/test-desktop-xpra.mjs": 2,
-"scripts/test-discovery-spawn.mjs": 2,
 "scripts/test-fork-groups.mjs": 1,
 "scripts/test-hub-program-starts.mjs": 1,
 "scripts/test-install-follow.mjs": 1,
 "scripts/test-job-logs-sweep-heavy.mjs": 1,
-"scripts/test-job-memory-budget.mjs": 1,
 "scripts/test-jobs-memory-scopes.mjs": 15,
 "scripts/test-masked-note-chrome.mjs": 1,
 "scripts/test-phone-chip-ui.mjs": 1,
@@ -47,6 +43,5 @@
 "scripts/test-task-detail-chrome.mjs": 3,
 "scripts/test-usage-reads-off-chrome.mjs": 1,
 "scripts/test-window-dialog.mjs": 8,
-"scripts/test-window-target.mjs": 3,
-"scripts/test-wrapper-files.mjs": 1
+"scripts/test-window-target.mjs": 3
 }

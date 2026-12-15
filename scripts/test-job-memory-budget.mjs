@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice two (主开发 r12382): a group only through its record
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { scratch, anchored } from './scratch.mjs';
 
@@ -196,13 +197,14 @@ async function measureScene(JM) {
   const { spawn } = await import('node:child_process');
   const kid = "const b = Buffer.alloc(48 * 1048576, 1); process.stdout.write('ready'); setInterval(() => { b[0]++; }, 1000);";
   const wrap = spawn(process.execPath, ['-e', `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(kid)}], { stdio: ['ignore', 'inherit', 'ignore'] }); setInterval(() => { }, 1000);`], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  const wrapG = holdGroup(wrap);   // r12382: its group (the wrapper and its child) by its record, in the spawn's own run
   let out = ''; wrap.stdout.on('data', (d) => { out += d; });
   const ready = await until(() => out.includes('ready'), 8000);
   const tj = { id: 'jb-measure-0001', name: 'measured', runs: [{ startedAt: 1700000000000 }] };
   const ctl = jr._ctlDir(tj, tj.runs[0].startedAt); fs.mkdirSync(ctl, { recursive: true });
   fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: wrap.pid }));
   let mb = null;
-  try { mb = await jr._treeAnonMb(tj); } finally { try { process.kill(-wrap.pid, 'SIGKILL'); } catch { } }
+  try { mb = await jr._treeAnonMb(tj); } finally { if (wrapG) endGroup(wrapG, 'SIGKILL'); else { try { wrap.kill('SIGKILL'); } catch { } } }
   return { ready, mb, children: fs.existsSync(`/proc/${process.pid}/task/${process.pid}/children`) };
 }
 // THE DEFERRED PRESS (round wh9e7xe8i + r931): a press answered «it starts once its last run is stopped» (its last run's reap held)
