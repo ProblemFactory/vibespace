@@ -61,7 +61,7 @@ vibespace-channels search "words (all must appear)" [--account <id>] [--limit N]
 vibespace-channels read <conv> --around <msg id> # the vendor's messages around a message --full found (not saved)
 vibespace-channels status [<proposalId>]         # what you were given (access / notification) + your proposals
 vibespace-channels request <conv> "why"          # ask for access (requestable rows only)
-  --card-address                                 # on a filing (reply, compose, react, unreact, recall, request, watch --mode wake): also print its own card address — ONLY for a message you send the user OUTSIDE VibeSpace, NEVER your chat reply; on watch it stands right AFTER the target
+  --card-address                                 # on a filing (reply, compose, react, unreact, recall, request, watch --mode wake): also print its own card address — ONLY for a message you send the user OUTSIDE VibeSpace, NEVER your chat reply
 vibespace-channels connect <kind>                # no account of that type yet: a «Connect» button for the user in this chat
 vibespace-channels watch <conv|account> [--card-address] [--mode next-turn|wake|digest] [rule flags…] [--match any|every] [--cap N] [--why "…"]
                                                  # YOUR notification on what you can read (next-turn = free, at once; wake / digest = the user approves)

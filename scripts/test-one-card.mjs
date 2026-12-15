@@ -1640,13 +1640,13 @@ console.log('⑦ the one door (item 12): the filing\'s answer carries the card\'
   // tools print it only with --card-address, ONE line the same on all three (the hub's answer still carries its card field: above)
   const VLT = read('data/bin/vibespace-vault');
   const lineOf = (src, re, what) => { const m = src.match(re); if (!m) throw new Error(`ANCHOR GONE ${what} — the card line moved (move this leg with it)`); return m[0]; };
-  const CHN_FLAG = lineOf(CHN, /let CARD_ADDRESS = !!\(SCAN && SCAN\.flags\.some\(\(f\) => f\.name === '--card-address' && f\.bare\)\);[^\n]*/, 'vibespace-channels CARD_ADDRESS, the scan\'s fact (r12702)');
+  const CHN_FLAG = lineOf(CHN, /const CARD_ADDRESS = args\.includes\('--card-address'\);[^\n]*/, 'vibespace-channels CARD_ADDRESS');
   const CHN_LINE = lineOf(CHN, /const cardLine = \(a\) => \{[^\n]+/, 'vibespace-channels cardLine');
   const ASK_LINE = lineOf(ASK, / {2}if \(CARD_ADDRESS && answer\.card && answer\.card\.url\)[^\n]+/, 'vibespace-ask card line');
   const VLT_LINE = lineOf(VLT, / {2}if \(out\['--card-address'\] && d\.card && d\.card\.url\)[^\n]+/, 'vibespace-vault card line');
   const saidBy = (run) => { const out = []; run({ log: (x) => out.push(String(x)) }); return out; };
   const askOut = (card, flag, line = ASK_LINE) => saidBy((con) => new Function('answer', 'console', 'CARD_ADDRESS', line)({ card }, con, flag));
-  const chnOut = (card, flag) => saidBy((con) => new Function('a', 'console', 'SCAN', `${CHN_FLAG}\n${CHN_LINE}\ncardLine(a);`)({ card }, con, { words: [], flags: flag ? [{ name: '--card-address', at: 0, bare: true }] : [{ name: '--why', at: 0, value: '--card-address' }] }));
+  const chnOut = (card, flag) => saidBy((con) => new Function('a', 'console', 'args', `${CHN_FLAG}\n${CHN_LINE}\ncardLine(a);`)({ card }, con, flag ? ['reply', '--card-address'] : ['reply']));
   const vltOut = (card, flag) => saidBy((con) => new Function('d', 'console', 'out', VLT_LINE)({ card }, con, flag ? { '--card-address': true } : {}));
   const ABS = { url: 'https://hub.example/card.html#outbox/p-1', relative: false }, REL = { url: '/card.html#outbox/p-1', relative: true };
   const TOOLS = [askOut, chnOut, vltOut];
@@ -1688,15 +1688,6 @@ console.log('⑦ the one door (item 12): the filing\'s answer carries the card\'
   ok(verdicts.origin === '{"kind":"foryou","id":"ut-1"}' && verdicts.path === '{"kind":"outbox","id":"p-1"}' && verdicts.base === '{"kind":"request","id":"rq-1"}' && verdicts.cased === '{"kind":"frontend","id":"fr-1"}'
     && ['scheme', 'other', 'baseNoPath', 'kind', 'noId', 'query', 'noHash', 'signIn', 'noOrigin'].every((k) => verdicts[k] === 'null') && verdicts.pathAlone === '{"kind":"foryou","id":"ut-1"}',
     'r12613 B: ownCardOf — the page\'s own origin, the instance\'s public address (its path, any case, a default port dropped) and the path alone are this hub\'s card; another instance, another scheme, the address without its path, an unknown kind, a malformed fragment, a query, a sign-in part are outside links', verdicts);
-  const FORMS = {   // r12652 small (2): every one an OUTSIDE link (the verdict takes none)
-    dotPart: '/./card.html#foryou/ut-1', dotDot: 'https://hub.example/x/../card.html#foryou/ut-1', encSlash: 'https://hub.example%2Fcard.html#foryou/ut-1', encHash: '/card.html%23foryou/ut-1',
-    trailingDot: 'https://hub.example./card.html#foryou/ut-1', startsWithOurs: 'https://hub.example.evil/card.html#foryou/ut-1', backslash: 'https://hub.example\\card.html#foryou/ut-1',
-    backslashScheme: 'https:\\\\hub.example/card.html#foryou/ut-1', protocolRelative: '//hub.example/card.html#foryou/ut-1', script: 'javascript:alert(1)//#foryou/ut-1',
-    data: 'data:text/html,x#foryou/ut-1', overlongId: '/card.html#foryou/' + 'a'.repeat(81), secondFragment: '/card.html#foryou/ut-1#x', userBeforeOurs: 'https://evil.example@hub.example/card.html#foryou/ut-1',
-  };
-  const formsSaid = Object.fromEntries(Object.entries(FORMS).map(([k, h]) => [k, own(h)]));
-  ok(Object.values(formsSaid).every((v) => v === 'null') && own('/card.html#foryou/' + 'a'.repeat(80)) !== 'null',
-    'r12652 (2): the forms no leg reached are outside links — dot parts, an encoded slash or hash, a trailing dot, a host that only starts with ours, the backslash forms, protocol-relative, a script or data address, an overlong id (81; 80 still ours), a second fragment, a user part before our host', formsSaid);
   ok(['foryou', 'request', 'outbox', 'frontend', 'vault'].map((k) => `${CA.cardPressPlan(k, true)}/${CA.cardPressPlan(k, false)}`).join() === 'foryou/page,foryou/page,outbox/page,page/page,page/page',
     'r12613 B / r12617 (b): a For-you item and a request open the For-you window, an outbox draft the Outbox, each while the page holds it; an id not held and EVERY frontend pairing request open the one-card page as before');
 }

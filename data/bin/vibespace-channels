@@ -124,7 +124,7 @@ const CH_TEXT_SPEC = {
   react: { n: 3, what: 'the emoji key', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: ['--card-address'] },
   unreact: { n: 3, what: 'the emoji key', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: ['--card-address'] },
   withdraw: { n: 1, what: 'the proposal id', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: [] },
-  recall: { n: 2, what: 'the message id', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: [] },
+  recall: { n: 2, what: 'the message id', remedy: 'escape the inner quotes of --why (its text is ONE argument)', valued: ['--why'], optional: [], bare: ['--card-address'] },
   search: { n: 1, what: 'the search', remedy: 'quote the words as ONE argument ("two words"), or escape the inner quotes', valued: ['--account', '--limit', '--from'], optional: [], bare: ['--full'] },
 };
 const CH_SPEC = CH_TEXT_SPEC[verb] || null;
@@ -210,6 +210,7 @@ function chText(at) {
 async function answerOf(res) { return JSON.parse(String(await res.text()).replace(/(vswh|vswp|vsil|vslk)_[A-Za-z0-9_-]*/g, '$1_[withheld]')); }
 // B-3dc8 U1b (r6400 item 12): THE ONE DOOR — an awaiting draft's own one-card page, from the hub's answer; relative = the instance has
 // no public address set
+const CARD_ADDRESS = args.includes('--card-address');   // r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
 const cardLine = (a) => { if (CARD_ADDRESS && a && a.card && a.card.url) console.log('  card address, ONLY for a message you send the user OUTSIDE VibeSpace (a Lark message, a mail) — NEVER in your chat reply (this conversation already shows the card; link a file by its absolute path): ' + a.card.url + (a.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '')); };
 async function call(method, p, body, cc = {}) {
   const res = await CC.call(API + p, {
@@ -1041,7 +1042,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       if (r.removedByUser) console.log(`    the user removed your own notification here (${new Date(r.removedByUser.at).toISOString().slice(0, 16).replace('T', ' ')} UTC) — theirs to restore; a --mode wake ask goes to them`);
       return;
     }
-    const rest = args.slice(2);   // r12702: this CLI's own flag left the words above where it stood AS a flag; a rule flag's value stays its value
+    const rest = args.slice(2).filter((x) => x !== '--card-address');   // r12616: this CLI's own flag (the card line), never a rule flag of the hub's grammar
     const k = rest.indexOf('--spec');
     if (k >= 0 && /^@./.test(rest[k + 1] || '')) {
       try { rest[k + 1] = require('fs').readFileSync(rest[k + 1].slice(1), 'utf8'); } catch (e) { console.error(`--spec ${rest[k + 1]}: cannot read the file (${e.code || e.message})`); process.exit(1); }

@@ -21,12 +21,9 @@ export function pressInternalLink(kind, ref, at = {}) { try { return door && doo
  *  (ownCardOf over the page's own origin and the instance's public address the page holds, utils getInstanceUrl) is the page's:
  *  the registered door opens its item in place, or the one-card page (an id the page does not hold, a frontend's pairing) → true;
  *  any other address → false, and the caller opens it as before. */
-const ownCardOfHere = (href) => { try { return ownCardOf(href, { origin: location.origin, base: getInstanceUrl() || '' }); } catch { return null; } };
-/** r12652 small (1): is `href` THIS hub's own card address (the same verdict the press asks)? A caller that RECORDS a link classes it
- *  as an address, never a file path — no item id in an op row that can leave the page in an incident bundle. */
-export function ownCardHere(href) { return !!ownCardOfHere(href); }
 export function pressOwnCard(href, at = {}) {
-  const c = ownCardOfHere(href);
+  let c = null;
+  try { c = ownCardOf(href, { origin: location.origin, base: getInstanceUrl() || '' }); } catch { c = null; }
   if (!c || !door || !door.card) return false;
   try { door.card(c.kind, c.id, String(href), at); } catch (e) { console.warn('[internal-link] card press failed:', e); }
   return true;

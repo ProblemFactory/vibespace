@@ -150,13 +150,9 @@ const srv = http.createServer((req, res) => {
     else if (p === '/api/agent/feedback') j = { report: { id: 'fb-1' }, ...counted(body.text) };   // r6135: the feedback tool
     else if (p === '/api/agent/feedback/mine') j = { reports: [] };
     else if (p === '/api/agent/vault/secret-request') j = { ok: true, filed: 'asked the user', target: {}, requestId: 'vr-1' };   // §8: the vault's paste request
-    else if (/^\/api\/agent\/channels\/proposals\/[^/]+\/resend$/.test(p)) j = { ok: true, proposal: { id: 'pr-6', state: 'awaiting-approval' } };   // r12720 (a): resend
-    else if (p === '/api/agent/channels/recall') j = { ok: true, proposal: { id: 'pr-5', state: 'awaiting-approval', recall: { msg: body.msg } } };   // §8b
-    else if (p === '/api/agent/channels/watch' && (body.args || []).some((a, i, xs) => a === '--card-address' && !['--why', '--mode', '--keyword', '--subject', '--cap', '--match'].includes(xs[i - 1]))) { res.statusCode = 400; j = { error: 'unknown flag --card-address — watch takes --mode …', code: 'unknown-flag' }; }   // §8c: the hub's grammar, as it judges an unknown rule word
-    else if (p === '/api/agent/channels/watch' && (body.args || []).includes('wake')) j = { proposed: true, filed: 'a wake request is in the user\'s tray', request: { id: 'wr-1' }, dailyWakeCap: 3, target: body.target };   // §8b: the wake watch
     // lane bl-mail (r6017): watch's grammar is the SERVER's — it refuses a flag it does not know by name (src/channel-watch-spec.js)
     else if (p === '/api/agent/channels/watch' && (body.args || []).includes('--bogus')) { res.statusCode = 400; j = { error: 'unknown flag --bogus — watch takes --mode …', code: 'unknown-flag' }; }
-    if (FAKE.card && j && !j.error && /^\/api\/agent\/(user-todo|channels\/(reply|compose|request|react|recall|watch)|vault\/secret-request)$/.test(p) && (p !== '/api/agent/user-todo' || body.add)) j.card = FAKE.card;   // §8
+    if (FAKE.card && j && !j.error && /^\/api\/agent\/(user-todo|channels\/(reply|compose|request)|vault\/secret-request)$/.test(p) && (p !== '/api/agent/user-todo' || body.add)) j.card = FAKE.card;   // §8
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(j));
   });
@@ -580,132 +576,6 @@ console.log('§8 THE CARD\'S OWN ADDRESS NEVER REACHES AN AGENT UNASKED (主开�
   ok(Object.values(got).every((g) => filed(g.asked) && lineOf(g.asked).length === 1 && lineOf(g.asked)[0].startsWith('  card address, ONLY for a message you send the user OUTSIDE VibeSpace') && lineOf(g.asked)[0].endsWith(' https://hub.example/card.html#outbox/p-9')),
     'asked with --card-address: each prints exactly ONE line with the address and what it is for (never the chat reply) — the flag is the tool\'s own (no flag law refused it, the watch grammar never sees it)',
     Object.fromEntries(Object.entries(got).map(([k, g]) => [k, { code: g.asked.code, lines: lineOf(g.asked), err: g.asked.err.slice(-200) }])));
-}
-
-console.log('§8b THE FLAG IS NEVER A WORD (主开发 r12652): every filing verb of the three tools DRIVEN with --card-address first, between and last — what was FILED is the words, never the flag (the release refused the flag by name; the lined unit filed it as the text)');
-{
-  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
-  const ASKF = path.join(REPO, 'data/bin/vibespace-ask'), CHNF = path.join(REPO, 'data/bin/vibespace-channels'), VLTF = path.join(REPO, 'data/bin/vibespace-vault');
-  const F = '--card-address';
-  // [file, the verb's words, the flags after them, the route, what the filed body must hold]
-  const VERBS = {
-    reply: [CHNF, ['reply', 'lark/oc_1', 'hello there'], [], '/api/agent/channels/reply', (b) => b.conv === 'lark/oc_1' && b.text === 'hello there'],
-    compose: [CHNF, ['compose', 'gmail-1', 'the body words'], ['--to', 'a@example.com', '--subject', 'Hi'], '/api/agent/channels/compose', (b) => b.account === 'gmail-1' && b.text === 'the body words' && b.subject === 'Hi'],
-    request: [CHNF, ['request', 'lark/oc_1', 'to read the thread'], [], '/api/agent/channels/request', (b) => b.conv === 'lark/oc_1' && b.why === 'to read the thread'],
-    react: [CHNF, ['react', 'lark/oc_1', 'om_1', 'THUMBSUP'], [], '/api/agent/channels/react', (b) => b.conv === 'lark/oc_1' && b.msg === 'om_1' && b.key === 'THUMBSUP' && b.op === 'add'],
-    unreact: [CHNF, ['unreact', 'lark/oc_1', 'om_1', 'THUMBSUP'], [], '/api/agent/channels/react', (b) => b.conv === 'lark/oc_1' && b.msg === 'om_1' && b.key === 'THUMBSUP' && b.op === 'remove'],
-    recall: [CHNF, ['recall', 'lark/oc_1', 'om_2'], [], '/api/agent/channels/recall', (b) => b.conv === 'lark/oc_1' && b.msg === 'om_2'],
-    'watch (wake)': [CHNF, ['watch', 'lark/oc_1'], ['--mode', 'wake'], '/api/agent/channels/watch', (b) => b.target === 'lark/oc_1' && !(b.args || []).includes(F)],
-    ask: [ASKF, ['a question with its card'], [], '/api/agent/user-todo', (b) => !!b.add && b.add.text === 'a question with its card'],
-    'vault request': [VLTF, ['request', 'the build key'], ['--purpose', 'to run the build'], '/api/agent/vault/secret-request', (b) => b.words === 'the build key' && b.purpose === 'to run the build'],
-  };
-  const placed = (words, flags, where) => (where === 'none' ? [...words, ...flags] : where === 'first' ? [words[0], F, ...words.slice(1), ...flags] : where === 'between' ? [...words.slice(0, words.length - 1), F, words[words.length - 1], ...flags] : [...words, ...flags, F]);
-  const filedOf = (r, route) => r.calls.filter((c) => c.method === 'POST' && c.path === route);
-  const said = {};
-  for (const [v, [file, words, flags, route, holds]] of Object.entries(VERBS)) {
-    for (const where of ['none', 'first', 'between', 'last']) {
-      if (file === ASKF && where === 'first') continue;   // ask's words begin at its question (no verb word before it): «first» is «between»
-      const r = await run(file, placed(words, flags, where));
-      const filed = filedOf(r, route);
-      const cardLines = r.out.split('\n').filter((l) => l.includes('card.html')).length;
-      said[`${v} ${where}`] = { code: r.code, filed: filed.length, ok: filed.length === 1 && holds(filed[0].body) && !JSON.stringify(filed[0].body).includes(F), card: cardLines, err: r.err.slice(-160) };
-    }
-  }
-  FAKE.card = null;
-  ok(Object.values(said).every((s) => s.code === 0 && s.filed === 1 && s.ok) && Object.entries(said).every(([k, s]) => s.card === (k.endsWith(' none') ? 0 : 1)),
-    'THE LAW (r12652): reply, compose, request, react, unreact, recall, the wake watch, ask and the vault\'s paste request each FILE their own words with the flag first, between or last (never the flag as a text, a reason, a key or a conversation), and print the card line exactly when the flag is given; with no flag, none', said);
-  // RED: today's form of the lined unit (the words read by place, the flag where it stands) — a copy with the law's reorder cut
-  const chSrcL = read('data/bin/vibespace-channels');
-  const ML = mutantCopies('cli-flag-word', REPO);
-  const chToday = ML.write('data/bin/vibespace-channels', editAnchor(chSrcL, '  if (SCAN) return SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined;\n', '  return args[k];\n', 'data/bin/vibespace-channels'), 'no-word-law');
-  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
-  const red = await run(chToday, ['reply', 'lark/oc_1', F, 'hello there']);
-  FAKE.card = null;
-  const redFiled = filedOf(red, '/api/agent/channels/reply');
-  ok(red.code === 0 && redFiled.length === 1 && redFiled[0].body.text === F, 'RED (the lined unit\'s form — every read by place reads the place —, in a copy): «reply <conv> --card-address "hello there"» FILES the flag\'s own name as the text, exit 0 — the leg above can fail', { code: red.code, filed: redFiled.map((c) => c.body) });
-}
-
-console.log('§8c EVERY READ BY PLACE READS A WORD THE SCAN FOUND, OR NOTHING (主开发 r12702) — what the stand-in hub RECEIVED');
-{
-  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
-  const CHNF = path.join(REPO, 'data/bin/vibespace-channels'), ASKF = path.join(REPO, 'data/bin/vibespace-ask');
-  const F = '--card-address';
-  const got = (r, route) => r.calls.filter((c) => c.method === 'POST' && c.path === route).map((c) => c.body);
-  const cards = (r) => r.out.split('\n').filter((l) => l.includes('card.html')).length;
-  const S = {};
-  const scene = async (name, file, argv, route) => { const r = await run(file, argv); S[name] = { code: r.code, got: got(r, route), card: cards(r), err: r.err.slice(-160) }; return S[name]; };
-  await scene('reply, the flag, NO text', CHNF, ['reply', 'lark/oc_1', F], '/api/agent/channels/reply');
-  await scene('compose, the flag, NO text', CHNF, ['compose', 'gmail-1', F, '--to', 'a@example.com', '--subject', 'Hi'], '/api/agent/channels/compose');
-  await scene('request, the flag, NO reason', CHNF, ['request', 'lark/oc_1', F], '/api/agent/channels/request');
-  await scene('reply, the flag, NO conversation', CHNF, ['reply', F], '/api/agent/channels/reply');
-  await scene('the flag first, a text of three dashes', CHNF, ['reply', 'lark/oc_1', F, '--- Summary'], '/api/agent/channels/reply');
-  await scene('a text of three dashes, no flag', CHNF, ['reply', 'lark/oc_1', '--- x'], '/api/agent/channels/reply');
-  await scene('another bare flag first', CHNF, ['reply', '--all', 'lark/oc_1', 'hello there'], '/api/agent/channels/reply');
-  await scene('a valued flag whose value is the flag', CHNF, ['reply', 'lark/oc_1', 'hello there', '--why', F], '/api/agent/channels/reply');
-  await scene('the flag twice', CHNF, ['reply', 'lark/oc_1', F, 'hello there', F], '/api/agent/channels/reply');
-  await scene('ask, the flag twice', ASKF, [F, 'a question twice asked', F], '/api/agent/user-todo');
-  await scene('watch, a rule flag whose value is the flag', CHNF, ['watch', 'lark/oc_1', '--mode', 'wake', '--why', F], '/api/agent/channels/watch');
-  const wBare = await run(CHNF, ['watch', 'lark/oc_1', '--has-attachment', F, '--mode', 'wake']);   // r12709 (2): a bare rule flag right before the card flag
-  S['watch, a bare rule flag before the flag'] = { code: wBare.code, sent: got(wBare, '/api/agent/channels/watch').map((b) => b.args), filed: /requested|watching/.test(wBare.out), card: cards(wBare), err: wBare.err.slice(-200) };
-  FAKE.card = null;
-  const none = (s) => s.got.length === 0 && s.code !== 0;
-  const one = (s, holds) => s.code === 0 && s.got.length === 1 && holds(s.got[0]);
-  ok(none(S['reply, the flag, NO text']) && none(S['compose, the flag, NO text']) && none(S['request, the flag, NO reason']) && none(S['reply, the flag, NO conversation']),
-    'M1: the flag where a word is missing (no text, no reason, no conversation) — NOTHING received, the verb\'s own refusal (the release refused these lines)', S);
-  ok(one(S['the flag first, a text of three dashes'], (b) => b.text === '--- Summary') && S['the flag first, a text of three dashes'].card === 1 && one(S['a text of three dashes, no flag'], (b) => b.text === '--- x') && S['a text of three dashes, no flag'].card === 0,
-    'S1: a text that begins with three dashes is a TEXT, received as written — with the flag before it and with no flag (as the release sends it)', S);
-  ok(one(S['another bare flag first'], (b) => b.conv === 'lark/oc_1' && b.text === 'hello there') && one(S['a valued flag whose value is the flag'], (b) => b.text === 'hello there') && S['a valued flag whose value is the flag'].card === 0
-    && one(S['the flag twice'], (b) => b.text === 'hello there') && S['the flag twice'].card === 1 && one(S['ask, the flag twice'], (b) => !!b.add && b.add.text === 'a question twice asked') && S['ask, the flag twice'].card === 1
-    && one(S['watch, a rule flag whose value is the flag'], (b) => JSON.stringify(b.args) === JSON.stringify(['--mode', 'wake', '--why', F])) && S['watch, a rule flag whose value is the flag'].card === 0,
-    's1: «the flag was given» is the scan\'s fact — another bare flag first changes nothing, a value that spells the flag is a value (no card line; the watch\'s rule flag keeps its value), the flag twice is one ask (ask too)', S);
-  const wb = S['watch, a bare rule flag before the flag'];
-  ok(wb.code === 2 && wb.sent.length === 1 && JSON.stringify(wb.sent[0]) === JSON.stringify(['--has-attachment', F, '--mode', 'wake']) && !wb.filed && wb.card === 0 && /unknown flag --card-address/.test(wb.err),
-    'r12709 (2): watch with a bare rule flag right before the card flag hands the flag\'s name to the hub as a rule word, and the hub\'s grammar refuses it BY NAME (exit 2, nothing filed, no card line) — the usage and the manual say the flag stands right after the target', wb);
-  // r12709 (3): no text verb's table names a MULTI flag (the scan's multi takes every following word: it would swallow the text)
-  const chSrc8 = read('data/bin/vibespace-channels');
-  const tables = (chSrc8.match(/const CH_TEXT_SPEC = \{[\s\S]*?\n\};/) || [''])[0] + (chSrc8.match(/const CH_VERB_FLAGS = \{[\s\S]*?\n\};/) || [''])[0];
-  ok(tables.length > 500 && !/\bmulti\s*:/.test(tables), 'r12709 (3): neither of the channels CLI\'s two tables names a multi flag — the scan\'s multi would swallow a text verb\'s text', tables.length);
-  // THE SCAN ITSELF: the flag law's idea of a flag
-  const sa = T.scanArgs(['--- Summary', '--why', '--card-address', '--card-address', '-->', '--', '--x=1'], { valued: ['--why'], bare: ['--card-address'] });
-  ok(JSON.stringify(sa.words.map((w) => w.word)) === JSON.stringify(['--- Summary', '-->', '--']) && JSON.stringify(sa.flags.map((f) => [f.name, f.bare || false, f.value === undefined ? null : f.value])) === JSON.stringify([['--why', false, '--card-address'], ['--card-address', true, null], ['--x', false, '1']])
-    && JSON.stringify(T.positionals(['--- y', '--z', 'w']).map((p) => p.word)) === JSON.stringify(['--- y', 'w']),
-    'agent-cli-text scanArgs: a flag is the flag law\'s (two dashes and a letter); a valued flag takes its value whatever it spells; positionals are its words', { words: sa.words, flags: sa.flags });
-}
-
-console.log('§8d THE TINY FOLLOW 3 (主开发 r12720) — what the stand-in hub RECEIVED');
-{
-  const CHNF = path.join(REPO, 'data/bin/vibespace-channels'), ASKF = path.join(REPO, 'data/bin/vibespace-ask');
-  const F = '--card-address';
-  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
-  const rs = await run(CHNF, ['resend', 'pr-1']);
-  const rsGot = rs.calls.filter((c) => c.method === 'POST' && c.path === '/api/agent/channels/proposals/pr-1/resend');
-  ok(rs.code === 0 && rsGot.length === 1 && /proposal pr-6 carries only the files of pr-1/.test(rs.out), '(a) «resend <id>» RESENDS — the hub receives the id\'s resend (it threw on every call: no text row for chText; the release too)', { code: rs.code, out: rs.out.slice(-200), err: rs.err.slice(-200) });
-  // (e) every place-reading verb with a place EMPTY (the flag beside it where the verb takes one) — nothing reaches the hub, a refusal
-  const EMPTY = {
-    refresh: ['refresh'], read: ['read'], attachment: ['attachment', 'lark/oc_1', 'om_1'], react: ['react', F, 'lark/oc_1', 'om_1'], unreact: ['unreact', 'lark/oc_1', 'om_1', F],
-    recall: ['recall', 'lark/oc_1', F], compose: ['compose', F, '--to', 'a@example.com', '--subject', 'Hi'], connect: ['connect'], withdraw: ['withdraw'], search: ['search'], resend: ['resend'],
-    'reply, no text': ['reply', 'lark/oc_1', F], 'request, no reason': ['request', 'lark/oc_1', F],
-  };
-  const E = {};
-  for (const [k, argv] of Object.entries(EMPTY)) { const r = await run(CHNF, argv); E[k] = { code: r.code, calls: r.calls.length, err: r.err.slice(-120) }; }
-  ok(Object.values(E).every((e) => e.code !== 0 && e.calls === 0), '(e) every place-reading verb with a place EMPTY (and the card flag beside it where the verb takes one) sends NOTHING to the hub and refuses', E);
-  // (d) a text door whose value spells one of the command's own flags
-  const d1 = await run(CHNF, ['reply', 'lark/oc_1', '--text', F]);
-  const d2 = await run(ASKF, ['--text', F]);
-  ok(d1.code === 2 && d1.calls.length === 0 && /the value of --text is «--card-address», one of this command's own flags/.test(d1.err) && d2.code === 2 && d2.calls.length === 0 && /the value of --text is «--card-address»/.test(d2.err),
-    '(d) «--text --card-address» (the value forgotten) is refused BY NAME — channels and ask — nothing reaches the hub (the release filed the flag\'s name as the text)', { d1: d1.err.slice(-200), d2: d2.err.slice(-200) });
-  // (e) the flag twice at the watch: both copies leave the words, the card line once, the rule words as written
-  const w2 = await run(CHNF, ['watch', 'lark/oc_1', F, F, '--mode', 'wake']);
-  const w2Got = w2.calls.filter((c) => c.method === 'POST' && c.path === '/api/agent/channels/watch').map((c) => c.body.args);
-  ok(w2.code === 0 && w2Got.length === 1 && JSON.stringify(w2Got[0]) === JSON.stringify(['--mode', 'wake']) && w2.out.split('\n').filter((l) => l.includes('card.html')).length === 1, '(e) watch with the card flag TWICE right after the target: both leave the rule words, one card line', { code: w2.code, got: w2Got, err: w2.err.slice(-160) });
-  FAKE.card = null;
-  // (e) M1's own scene as a RED run: the read by place as it was (a copy), the flag and no text — the flag's name FILED as the text
-  const chSrcM = read('data/bin/vibespace-channels');
-  const MM = mutantCopies('cli-m1-red', REPO);
-  const chOld = MM.write('data/bin/vibespace-channels', editAnchor(chSrcM, '  if (SCAN) return SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined;\n', '  return args[k];\n', 'data/bin/vibespace-channels'), 'read-by-place');
-  const m1 = await run(chOld, ['reply', 'lark/oc_1', F]);
-  const m1Got = m1.calls.filter((c) => c.method === 'POST' && c.path === '/api/agent/channels/reply').map((c) => c.body);
-  ok(m1.code === 0 && m1Got.length === 1 && m1Got[0].text === F, 'RED (M1\'s own scene, the read by place as it was, in a copy): «reply <conv> --card-address» FILES the flag\'s name as the text, exit 0 — the legs above can fail', { code: m1.code, got: m1Got });
 }
 
 srv.close();

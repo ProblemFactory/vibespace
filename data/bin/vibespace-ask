@@ -73,11 +73,8 @@ const propose = opt('propose'), until = opt('until');
 // lands in the inbox's own Notices section with a grey count, never the red badge.
 const noticeIdx = rawArgs.indexOf('--notice');
 const kind = noticeIdx >= 0 ? (rawArgs.splice(noticeIdx, 1), 'notice') : undefined;
-// r12616: the card's own address is printed ONLY when asked with --card-address; 主开发 r12702 (s1): «asked» is the SCAN's fact —
-// every --card-address the scan reads AS A FLAG leaves the words (a second copy too); a value another flag took went with it above
-const CARD_AT = TX && typeof TX.scanArgs === 'function' ? TX.scanArgs(rawArgs, { multi: ['--artifact'], bare: ['--card-address'] }).flags.filter((f) => f.name === '--card-address' && f.bare).map((f) => f.at) : rawArgs.reduce((at, w, i) => (w === '--card-address' ? [...at, i] : at), []);   // an old copy of the shared module (no scan): every copy by its letters — the valued flags took their values above, so the same answer
-for (const i of CARD_AT.slice().reverse()) rawArgs.splice(i, 1);
-const CARD_ADDRESS = CARD_AT.length > 0;
+const cardIdx = rawArgs.indexOf('--card-address');   // r12616 (the owner's word): the card's own address is printed ONLY when the agent asks with --card-address (an agent handed it to the chat as the thing it filed); the hub's answer still carries its card field
+const CARD_ADDRESS = cardIdx >= 0 ? (rawArgs.splice(cardIdx, 1), true) : false;
 // --artifact <path|/p/id>… (lane foryou-attachments, owner 2026-10-09): what you want the user to OPEN from this item —
 // vibespace-msg's hand-over grammar: every argument after the flag until the next flag (only the first while the question
 // is still to come); a path absolute against this shell's cwd, a /p/<id> page link as is. The server checks that each one
