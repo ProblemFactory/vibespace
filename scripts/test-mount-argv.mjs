@@ -661,6 +661,7 @@ try {
     const MMswallow = MC13.load('src/machine-mounts.js', [
       ["      try { undo = await this.unmount(id, { now }); } catch (e) { throw said(e); }", "      try { undo = await this.unmount(id, { now }); } catch { }"],   // stale-pins: kept — the release's swallow
       ["      if (inFlight.has(id)) return inFlight.get(id);\n", ''],
+      ["    if (this._actRunning(key)) throw MW.refusal('push_running');", ''],   // r12412 (d): the one-act key, a later guard of the same road — the release had neither
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-swallow').MachineMounts;
     const hdr = await held13(MMswallow);
     ok(hd.e === '' && hd.rows === 1 && hd.minted === 2 && hdr.rows === 2 && hdr.minted === 3,

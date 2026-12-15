@@ -633,6 +633,10 @@ class MachineMounts {
   static isDrive(mp) { return /^[A-Z]:$/.test(String(mp || '')); }
   /** (主开发 r12394 M2 (ii)) how long a machine's removal waits for that machine's pushes and pulls in flight (a suite sets it lower) */
   static ACTS_WAIT_MS = 15000;
+  /** (主开发 r12412 (d)) how long a push's or a pull's PRESS waits for its act before it is answered «it goes on» (a suite sets it lower) */
+  static PRESS_DEADLINE_MS = 150000;
+  /** (主开发 r12412 (d)) ONE ACT IN FLIGHT a machine, a folder and a direction: its key */
+  static actKey(dir, hostId, folder) { return `${dir} ${hostId} ${folder}`; }
   /** B-dfaf's cure round (主开发 r6092, THE LAW) PURE: the address a Windows push mount mapped, kept WHOLE on its record — its scheme,
    *  host, port and path; never a sign-in (a URL's user or password part is not kept) → 'http://127.0.0.1:50001/dav' | null */
   static davAddrOf(url) {
@@ -744,9 +748,9 @@ class MachineMounts {
   // HTTP handler FOREVER, so the proxy answered 502 and the server logged
   // NOTHING (the forensic blindness that motivated this). Race a hard cap so
   // the dialog always gets a real, actionable error.
-  _withDeadline(p, ms, label) {
+  _withDeadline(p, ms, label, onDeadline = null) {
     return Promise.race([p, new Promise((_, rej) => {
-      const t = setTimeout(() => rej(MW.refusal(label === 'push mount' ? 'push_mount_timed_out' : 'pull_mount_timed_out', { s: Math.round(ms / 1000) })), ms);
+      const t = setTimeout(() => { try { onDeadline?.(); } catch { } rej(MW.refusal(label === 'push mount' ? 'push_goes_on' : 'pull_goes_on', { s: Math.round(ms / 1000) })); }, ms);   // 主开发 r12412 (d): the press is answered, the act GOES ON — said so (never «retry» while it may still finish)
       t.unref?.();
     })]);
   }
@@ -768,6 +772,30 @@ class MachineMounts {
   /** (主开发 r12394, the table) a push that fails BEFORE its record releases the device's listener of its OWN tunnel port (best-effort: a
    *  machine not reached keeps it until its link ends — no connection through it reaches anything: its door is closed) */
   async _releaseTunnel(hostId, port) { if (!port) return; try { const dm = await this.hosts.deviceBounded(hostId); await dm.reverseUnforward(port); } catch { } }
+  /** 主开发 r12418 (a): A FAILURE AFTER THE PRESS WAS ANSWERED REACHES THE PERSON — the act's own end, when its press was already answered «it
+   *  goes on» (act.answered, set at the deadline) and it failed with NO record standing (a push before its record; a pull before its record
+   *  was made or found): told ONCE through the server's notice road to the pages (server-notice: what was being done, the failure's own
+   *  words — by its code when it has one; the folder and the machine as they are). A success needs nothing more than its row. → act */
+  _lateTold(act, direction, hostId, folder, run) {
+    Promise.resolve(run).catch((e) => {
+      if (!act.answered || act.recordId) return;
+      let machine = String(hostId); try { const h = this.hosts.get(hostId); if (h && h.name) machine = String(h.name); } catch { }
+      const detail = String((e && e.message) || e || 'failed').slice(0, 300), code = direction === 'push' ? 'push_failed_late' : 'pull_failed_late';
+      const text = MW.wordsFor(code, { folder, machine, detail });
+      this.log(`${direction} mount of ${folder} on ${hostId}: failed after its press was answered — ${e && MW.known(e.code) ? e.code : detail}`);   // r12428: by its code where it has one (as the notice), else its words; the machine by its id
+      try { this.broadcast({ type: 'server-notice', key: `machine-mount-late:${direction}:${hostId}:${Date.now()}`, level: 2, text, i18n: { key: MW.WORDS[code], params: { folder: { quote: folder }, machine: { quote: machine }, detail: e && MW.known(e.code) && MW.WORDS[e.code] ? { key: MW.WORDS[e.code], params: e.params || {} } : { quote: detail } } } }); } catch { }
+    });
+    return run;
+  }
+  /** 主开发 r12412 (d): is an act of this key (a machine, a folder, a direction) still running — past its press's deadline too? */
+  _actRunning(key) { return !!(this._pressActs && this._pressActs.has(key)); }
+  /** …kept until the ACT itself settles (never the press's deadline: an act that goes on still holds its key) */
+  _actHold(key, p) {
+    const all = this._pressActs || (this._pressActs = new Map());
+    all.set(key, p);
+    Promise.resolve(p).then(() => { }, () => { }).then(() => { if (all.get(key) === p) all.delete(key); });
+    return p;
+  }
   /** THE SECOND FOLLOW (主开发 r12394 M2 (ii)): a push's or a pull's act IN FLIGHT for a machine, kept until it settles — the machine's removal
    *  waits for them (bounded, _actsSettled) BEFORE it lists the records it unmounts and before it answers */
   _inFlight(hostId, p) {
@@ -789,20 +817,23 @@ class MachineMounts {
 
   async mountPush(hostId, opts = {}) {
     this._refuseIfUnread('adding a push mount');   // remainder of B-f276: a held machine-mounts.json takes no change
+    const folderAbs = path.resolve(String(opts.folder || os.homedir()).replace(/^~(?=$|\/)/, os.homedir())), key = MachineMounts.actKey('push', hostId, folderAbs);   // the folder as the act resolves it
+    if (this._actRunning(key)) throw MW.refusal('push_running');   // 主开发 r12412 (d): a second press while the first still runs — told so by name, nothing started
     console.log(`[machine-mounts] push mount request → ${hostId} folder=${opts.folder || '~'} mode=${opts.mode || 'ro'}`);
-    const t0 = Date.now();
+    const t0 = Date.now(), act = { recordId: null, answered: false };   // r12418 (a): its record once made; its press answered at the deadline
     try {
-      const r = await this._withDeadline(this._inFlight(hostId, this._mountPushInner(hostId, opts)), 150000, 'push mount');   // (r12394 M2 (ii)) the machine's removal waits for it
+      const r = await this._withDeadline(this._lateTold(act, 'push', hostId, folderAbs, this._actHold(key, this._inFlight(hostId, this._mountPushInner(hostId, opts, act)))), MachineMounts.PRESS_DEADLINE_MS, 'push mount', () => { act.answered = true; });   // (r12394 M2 (ii)) the machine's removal waits for it; (r12412 (d)) one act a machine, folder and direction
       console.log(`[machine-mounts] push mount OK in ${Date.now() - t0}ms → ${r.mountpoint} (${r.method}, ${r.via})`);
       return r;
     } catch (e) {
+      if (e && e.code === 'push_goes_on') { console.log(`[machine-mounts] push mount still running after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
       console.warn(`[machine-mounts] push mount FAILED after ${Date.now() - t0}ms: ${e.message}`);
       global.__vsEvent?.('machine-mount-push-failed', { detail: String(e.message).slice(0, 160) });
       throw e;
     }
   }
 
-  async _mountPushInner(hostId, { folder, mode = 'ro', mountpoint, publicUrlFallback, now = false } = {}) {
+  async _mountPushInner(hostId, { folder, mode = 'ro', mountpoint, publicUrlFallback, now = false } = {}, act = null) {
     if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow (主开发 r12289 S1): that machine's removal runs — a record added now would outlive it
     // expand ~ BEFORE resolving — a literal '~' resolved against cwd made the
     // token mint fail with a bare 'root does not exist' (real report)
@@ -956,7 +987,7 @@ class MachineMounts {
       else try { this.hosts.get(hostId); } catch (e0) { refused = e0; }   // (r12293 S1) …and still known: a machine removed meanwhile throws its own words
       if (refused) { undone = true; throw await this._undoUnrecordedPush(rec, door, refused); } }   // (r12394 M2 (i)) its machine side undone first
     if (tunnelPort) this._pushTunnelOwned.add(id);
-    this._state.mounts.push(rec); made = true;   // (r12394 M3) the record is made: from here the failure road takes nothing back
+    this._state.mounts.push(rec); made = true; if (act) act.recordId = id;   // (r12394 M3) the record is made: from here the failure road takes nothing back
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
     this._save({ now, why: 'a push mount added' }); if (now) landed = await this._landed(); this._notify();   // B-574d S-mounts: awaited (the loop never held)
     return { id, mountpoint: rec.mountpoint, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public', ...(landed === false ? { notOnDisk: true } : {}), ...(pushSaid ? { unconfirmed: true, said: { code: pushSaid.code, params: pushSaid.params } } : method === 'net-use' && !drive ? { said: { code: 'push_drive_unknown', params: {} } } : {}) };   // r5954 THE MUST: a success names no failure (never `error`) — the page reads it as the success it is
@@ -1047,21 +1078,24 @@ class MachineMounts {
 
   async mountPull(hostId, opts = {}) {
     this._refuseIfUnread('adding a mount');   // remainder of B-f276: a held machine-mounts.json takes no change
+    const key = MachineMounts.actKey('pull', hostId, String(opts.remotePath || '').replace(/(.)\/+$/, '$1'));   // the remote folder as asked (a '~' spelling and its absolute one: two keys until the act reads the home — named)
+    if (this._actRunning(key)) throw MW.refusal('pull_running');   // 主开发 r12412 (d): a second press while the first still runs — told so by name, nothing started
     console.log(`[machine-mounts] pull mount request → ${hostId} path=${opts.remotePath || '~'}`);
-    const t0 = Date.now();
+    const t0 = Date.now(), act = { recordId: null, answered: false };   // r12418 (a): its record once made or found; its press answered at the deadline
     try {
-      const r = await this._withDeadline(this._inFlight(hostId, this._mountPullInner(hostId, opts)), 150000, 'pull mount');   // (r12394 M2 (ii)) the machine's removal waits for it
+      const r = await this._withDeadline(this._lateTold(act, 'pull', hostId, String(opts.remotePath || ''), this._actHold(key, this._inFlight(hostId, this._mountPullInner(hostId, opts, act)))), MachineMounts.PRESS_DEADLINE_MS, 'pull mount', () => { act.answered = true; });   // (r12394 M2 (ii)) the machine's removal waits for it; (r12412 (d)) one act a machine, folder and direction
       console.log(`[machine-mounts] pull mount OK in ${Date.now() - t0}ms → ${r.mountpoint}`);
       return r;
     } catch (e) {
       if (e && (e.code === 'mount_removed' || e.code === 'mount_point_in_use' || e.code === 'mount_point_nested' || e.code === 'mount_point_releasing' || e.code === 'mount_point_unchecked' || e.code === 'mount_point_add_unchecked')) { console.log(`[machine-mounts] pull mount request ended after ${Date.now() - t0}ms: ${e.message}`); throw e; }   // the person's own removal, a folder refused by name: no failure event
+      if (e && e.code === 'pull_goes_on') { console.log(`[machine-mounts] pull mount still being added after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
       console.warn(`[machine-mounts] pull mount FAILED after ${Date.now() - t0}ms: ${e.message}`);
       global.__vsEvent?.('machine-mount-pull-failed', { detail: String(e.message).slice(0, 160) });
       throw e;
     }
   }
 
-  async _mountPullInner(hostId, { remotePath, mountpoint, now = false } = {}) {
+  async _mountPullInner(hostId, { remotePath, mountpoint, now = false } = {}, act = null) {
     if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow (主开发 r12289 S1): that machine's removal runs — a record added now would outlive it
     const h = this.hosts.get(hostId); // throws for unknown machine
     // '~' paths are what the dialog's own autocomplete suggests — expand them
@@ -1112,6 +1146,7 @@ class MachineMounts {
     }
     // B-574d S-mounts: the press AWAITS the landing (the loop never held) — a press that found the record (asked twice) waits for it
     // too; the pull goes up only after it, and never for a record removed meanwhile
+    if (act) act.recordId = rec.id;   // r12418 (a): its record stands (made or found) — a later failure is that row's to show
     let landed = true;   // (主开发 r12412 (c)) a landing that answered false is SAID (notOnDisk: the page's own sentence), never a silent «done»
     if (now) { try { landed = await this._landed(); } finally { this._landingOwed?.delete(rec.id); } if (!this._state.mounts.some((m) => m.id === rec.id)) throw removedWhileMounting(); }
     await this._upAsked(rec);

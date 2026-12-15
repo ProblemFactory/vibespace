@@ -860,6 +860,119 @@ try {
     try { n3x = await nod(copyOf(MM, [["    return { ...rec, live: this._live.has(rec.id), ...(landed === false ? { notOnDisk: true } : {}) };\n", "    return { ...rec, live: this._live.has(rec.id) };\n"]], 'nod-silent'), 'nod-x'); } catch (e) { z3n = e.message; }   // stale-pins: kept — b5ecaeffb's silent answer, compiled back in as the red
     ok(!!n3x && n3x.pullMiss.held && !n3x.pullMiss.notOnDisk,
       'r12412 (c) RED CONTROL (b5ecaeffb\'s pull answer): a landing that answered false is answered as done, with no word', n3x || z3n);
+
+    // (主开发 r12412 (d)) ONE ACT IN FLIGHT a machine, a folder and a direction: a second press while the first still runs is told so by
+    // name and STARTS NOTHING (another folder is its own act); the press's deadline says the act GOES ON and what the person will see
+    const RUNNING = "    if (this._actRunning(key)) throw MW.refusal('push_running');";
+    const dPush = async (MX, tag) => {
+      const W = heldW();
+      try {
+        let open = null; const gate = new Promise((r) => { open = r; });
+        const P = pushWorld(MX, W, { onRung: async () => { await gate; } });
+        let mints = 0; const mint0 = P.w.m.mountTokens.mint; P.w.m.mountTokens.mint = (...a) => { mints++; return mint0(...a); };
+        const first = P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => 'pushed', (e) => e.code);
+        await until(() => P.runs.some((l) => /IFS= read -r VS_PASS/.test(l)), 'the first push at its rung');
+        const secondP = P.w.m.mountPush('host-made', { folder: P.w.d + '/', mode: 'ro' }).then(() => 'pushed', (e) => e.code);   // the SAME folder, another spelling
+        const second = await Promise.race([secondP, tick(40).then(() => 'still running')]);
+        const other = P.w.m.mountPush('host-made', { folder: path.join(P.w.d, 'other'), mode: 'ro' }).then(() => 'pushed', (e) => e.code);   // another folder: its own act
+        await until(() => mints >= (second === 'still running' ? 3 : 2), 'every started act at its mint');
+        const mintsWhile = mints;
+        open(); const f1 = await first, o = await other; await secondP;
+        const again = await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => 'pushed', (e) => e.code);   // the first ENDED: a press starts anew
+        return { second, mintsWhile, first: f1, other: o, again };
+      } finally { try { W.stop(); } catch { } }
+    };
+    const k1 = await dPush(MMm, 'one-act');
+    ok(k1.second === 'push_running' && k1.mintsWhile === 2 && k1.first === 'pushed' && k1.other === 'pushed' && k1.again === 'pushed',
+      'r12412 (d) a second push of the SAME folder to the same machine while the first still runs: refused by name (push_running), nothing started (no pass minted); another folder is its own act; once the first ended a press starts anew', k1);
+    let k1x = null, z1k = null;
+    try { k1x = await dPush(copyOf(MM, [[RUNNING, '']], 'one-act-x'), 'one-act-x'); } catch (e) { z1k = e.message; }
+    ok(!!k1x && k1x.second === 'still running' && k1x.mintsWhile === 3,
+      'r12412 (d) RED CONTROL (no key held): the second press of the same folder starts a second act — a second pass minted, a second mount on its way', k1x || z1k);
+    const dDeadline = async (MX, tag) => {
+      const W = heldW(), was = MX.MachineMounts.PRESS_DEADLINE_MS, keep = setInterval(() => { }, 1000);   // the loop held by the scene (the deadline's timer is unref'd, as the hub's other handles hold it there)
+      MX.MachineMounts.PRESS_DEADLINE_MS = 60;
+      try {
+        let open = null; const gate = new Promise((r) => { open = r; });
+        const P = pushWorld(MX, W, { onRung: async () => { await gate; } });
+        let err = null; await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).catch((e) => { err = e; });
+        const recsAtAnswer = P.w.m._state.mounts.length;
+        const pressAgain = await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => 'pushed', (e) => e.code);
+        open(); await until(() => P.w.m._state.mounts.length >= 1, 'the act that went on, recorded');
+        return { code: err && err.code, words: err && err.message, recsAtAnswer, pressAgain, recsLater: P.w.m._state.mounts.length };
+      } finally { clearInterval(keep); MX.MachineMounts.PRESS_DEADLINE_MS = was; try { W.stop(); } catch { } }
+    };
+    const k2 = await dDeadline(MMm, 'deadline');
+    ok(k2.code === 'push_goes_on' && k2.words === MWm.wordsFor('push_goes_on', { s: 0 }) && /goes on by itself/.test(k2.words) && !/retry/.test(k2.words) && k2.recsAtAnswer === 0 && k2.pressAgain === 'push_running' && k2.recsLater === 1,
+      'r12412 (d) the press\'s deadline: answered that the push GOES ON and what the person will see (its row if it mounts, nothing if it fails) — never «retry»; a press meanwhile is refused (push_running); the act ends and its row appears', k2);
+    let k2x = null, z2k = null;
+    try { k2x = await dDeadline(copyOf(MM, [["label === 'push mount' ? 'push_goes_on' : 'pull_goes_on'", "label === 'push mount' ? 'push_mount_timed_out' : 'pull_mount_timed_out'"], [RUNNING, '']], 'deadline-x'), 'deadline-x'); } catch (e) { z2k = e.message; }   // stale-pins: kept — the release's codes, compiled back in as the red
+    ok(!!k2x && k2x.code === 'push_mount_timed_out' && /retry/.test(k2x.words) && k2x.pressAgain !== 'push_running',
+      'r12412 (d) RED CONTROL (the release): «timed out … wake the machine and retry» while the act runs on — and the retry starts a second act', k2x || z2k);
+    const dPull = async (MX, tag) => {
+      const W = heldW();
+      try {
+        const w = machineWorld(MX, W, () => []);
+        w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
+        let open = null; const gate = new Promise((r) => { open = r; });
+        w.m._realpath = async (p) => { await gate; return p; }; w.m._resolveReals = async () => []; w.m._up = async () => { };
+        const first = w.m.mountPull('host-made', { remotePath: '/srv/made11', mountpoint: path.join(w.d, 'mnt11') }).then(() => 'added', (e) => e.code);
+        await tick(5);
+        const secondP = w.m.mountPull('host-made', { remotePath: '/srv/made11/', mountpoint: path.join(w.d, 'mnt11') }).then(() => 'added', (e) => e.code);
+        const second = await Promise.race([secondP, tick(40).then(() => 'still running')]);
+        open(); const f1 = await first; await secondP;
+        return { second, first: f1, recs: w.m._state.mounts.length };
+      } finally { try { W.stop(); } catch { } }
+    };
+    const k3 = await dPull(MMm, 'one-pull');
+    ok(k3.second === 'pull_running' && k3.first === 'added' && k3.recs === 1,
+      'r12412 (d) a second pull of the same remote folder while the first is still being added: refused by name (pull_running), nothing started', k3);
+    let k3x = null, z3k = null;
+    try { k3x = await dPull(copyOf(MM, [["    if (this._actRunning(key)) throw MW.refusal('pull_running');", '']], 'one-pull-x'), 'one-pull-x'); } catch (e) { z3k = e.message; }
+    ok(!!k3x && k3x.second === 'still running',
+      'r12412 (d) RED CONTROL (no key held): the second pull runs beside the first', k3x || z3k);
+    // (主开发 r12418 (a)) A FAILURE AFTER THE PRESS WAS ANSWERED REACHES THE PERSON: told ONCE through the server's notice road (server-notice:
+    // what was being done, the failure's own words); a success needs nothing more than its row
+    const dLate = async (MX, tag, { fail = true } = {}) => {
+      const W = heldW(), was = MX.MachineMounts.PRESS_DEADLINE_MS, keep = setInterval(() => { }, 1000);   // the loop held by the scene (the deadline's timer is unref'd, as the hub's other handles hold it there)
+      MX.MachineMounts.PRESS_DEADLINE_MS = 60;
+      try {
+        let open = null; const gate = new Promise((r) => { open = r; });
+        const P = pushWorld(MX, W, { onRung: async () => { await gate; if (fail) throw new Error('a made-up rung failure on the machine'); } });
+        const notices = []; P.w.m.broadcast = (m) => { if (m && m.type === 'server-notice') notices.push(m); };
+        let err = null; await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).catch((e) => { err = e; });
+        const atAnswer = { code: err && err.code, notices: notices.length };
+        open(); await until(() => !P.w.m._actRunning(MX.MachineMounts.actKey('push', 'host-made', P.w.d)), 'the act that went on, ended'); await tick(10);
+        return { atAnswer, notices: notices.map((n) => ({ level: n.level, text: n.text, key: n.i18n && n.i18n.key, folder: n.i18n && n.i18n.params && n.i18n.params.folder })), recs: P.w.m._state.mounts.length, revoked: P.revoked.length };
+      } finally { clearInterval(keep); MX.MachineMounts.PRESS_DEADLINE_MS = was; try { W.stop(); } catch { } }
+    };
+    const k4 = await dLate(MMm, 'late-fail'), k4ok = await dLate(MMm, 'late-ok', { fail: false });
+    ok(k4.atAnswer.code === 'push_goes_on' && k4.atAnswer.notices === 0 && k4.notices.length === 1 && k4.notices[0].level === 2 && k4.notices[0].key === MWm.WORDS.push_failed_late
+      && /has failed — nothing was added: .*a made-up rung failure on the machine/.test(k4.notices[0].text) && !!k4.notices[0].folder && k4.notices[0].text.startsWith(`the push of ${k4.notices[0].folder.quote} to made, still running`) && k4.recs === 0 && k4.revoked === 1
+      && k4ok.atAnswer.code === 'push_goes_on' && k4ok.notices.length === 0 && k4ok.recs === 1,
+      'r12418 (a) a push whose press was answered «it goes on» and which then FAILS: told ONCE through the server\'s notice road (what was being done, the failure\'s own words), nothing added; one that then succeeds: no notice, its row', { k4, k4ok });
+    let k4x = null, z4k = null;
+    try { k4x = await dLate(copyOf(MM, [["      if (!act.answered || act.recordId) return;\n", "      return;\n"]], 'late-silent'), 'late-silent'); } catch (e) { z4k = e.message; }
+    ok(!!k4x && k4x.atAnswer.code === 'push_goes_on' && k4x.notices.length === 0 && k4x.recs === 0,
+      'r12418 (a) RED CONTROL (the late end told to nobody): the push fails after its press was answered and the person waits for a row that never comes', k4x || z4k);
+    const dLatePull = async (MX, tag) => {
+      const W = heldW(), was = MX.MachineMounts.PRESS_DEADLINE_MS, keep = setInterval(() => { }, 1000);   // the loop held by the scene (the deadline's timer is unref'd, as the hub's other handles hold it there)
+      MX.MachineMounts.PRESS_DEADLINE_MS = 60;
+      try {
+        const w = machineWorld(MX, W, () => []);
+        w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
+        let open = null; const gate = new Promise((r) => { open = r; });
+        w.m._realpath = async () => { await gate; throw new Error('a made-up folder that never answered'); }; w.m._resolveReals = async () => []; w.m._up = async () => { };
+        const notices = []; w.m.broadcast = (m) => { if (m && m.type === 'server-notice') notices.push(m); };
+        let err = null; await w.m.mountPull('host-made', { remotePath: '/srv/made12', mountpoint: path.join(w.d, 'mnt12') }).catch((e) => { err = e; });
+        const atAnswer = { code: err && err.code, notices: notices.length };
+        open(); await until(() => !w.m._actRunning(MX.MachineMounts.actKey('pull', 'host-made', '/srv/made12')), 'the pull that went on, ended'); await tick(10);
+        return { atAnswer, notices: notices.map((n) => ({ key: n.i18n && n.i18n.key, text: n.text })), recs: w.m._state.mounts.length };
+      } finally { clearInterval(keep); MX.MachineMounts.PRESS_DEADLINE_MS = was; try { W.stop(); } catch { } }
+    };
+    const k5 = await dLatePull(MMm, 'late-pull');
+    ok(k5.atAnswer.code === 'pull_goes_on' && k5.atAnswer.notices === 0 && k5.notices.length === 1 && k5.notices[0].key === MWm.WORDS.pull_failed_late && /a made-up folder that never answered/.test(k5.notices[0].text) && k5.recs === 0,
+      'r12418 (a) a pull whose press was answered «it goes on» and which then fails BEFORE its record: told ONCE through the notice road, nothing added', k5);
     let h3x = null, z3x = null;
     try { h3x = await m3(copyOf(MM, [["      if (made) { this._notify(); throw e; }\n", '']], 'm3-kills'), 'm3-x', { plant: true }); } catch (e) { z3x = e.message; }
     ok(!!h3x && h3x.at.recs === 1 && h3x.at.revoked === 1 && h3x.at.doors === 1,
