@@ -1922,14 +1922,14 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
     W.session._isStreaming = false; W.session._turnState = 'idle';
     W.move(W.MC); await sleep(3);   // the pool's own move
     const lm = said(() => { W.eng._paceContinue(SIDg, W.MC, 'move', 'the pool switched', null); });
-    await sleep(40);
+    await ar.whenSettled();   // r12398: its record on the writer's reply road — delivered, or its wait put back (no fixed sleep; the 3 ms ones order the world's events by clock)
     const afterMove = { sent: sent.length, armed: isArmed() };
     if (endsWell) { W.out(); await sleep(3); W.result(); }   // the move's try ends well
     else { W.out(); await sleep(3); W.move(W.MB); await sleep(3); said(() => { W.eng.recordRateLimitEvent(W.session, rej5(W)); W.eng.noteTurnEnd(W.session, { type: 'result' }); }); }   // refused again
     W.session._isStreaming = false; W.session._turnState = 'idle';
     const before = sent.length;
     let fired = null; said(() => { fired = ar.tick(nowRT5(W) * 1000 + 15000 + 60000); });   // THE ARMED TIME COMES
-    await sleep(40);
+    await ar.whenSettled();   // r12398: the timed try's record settled — delivered, or put back
     try { ar.stop && ar.stop(); } catch { }
     return { W, l1, lm, armed1, afterMove, fired, byItself: sent.length - before };
   };
@@ -1938,10 +1938,26 @@ console.log('TURN-WALL L2 — the refused request\'s sign-in: vouched for, or bo
     ok(`TURN-WALL r8449 THE POOL's MOVE IS THE ONE TRY, NOT BOTH (${endsWell ? 'B: the move\'s try ends well' : 'A: the move\'s try is refused again — stopped for a person'}): armed at the stated time, the move's continue leaves and spends that wait; the armed time comes — nothing fires by itself`,
       o.armed1 && o.afterMove.sent === 1 && !o.afterMove.armed && !o.fired && o.byItself === 0 && o.lm.some((l) => /the pool's own move is this stop's ONE try/.test(l)), J({ armed1: o.armed1, afterMove: o.afterMove, fired: o.fired, byItself: o.byItself, lm: o.lm }));
   }
-  const SPEND = '    armed.delete(id);\n    noteFired(id, key, kind, Date.now(), origin);\n';
-  const arRed = AR_SRC.split(SPEND).length === 2 ? require(MUT.write(AR_PATH, AR_SRC.split(SPEND).join('    noteFired(id, key, kind, Date.now(), origin);   /* RED r8449: the continue spends no wait */\n'), 'tw-one-try')) : null;
-  ok('TURN-WALL r8449 THE ONE TRY RED CONTROL: the patch hit auto-resume', !!arRed);
-  if (arRed) { const r = await legOne(arRed, false); ok('TURN-WALL r8449 THE ONE TRY RED CONTROL: a continue that spends no wait — the armed time comes and the timed try fires as well (two by itself)', r.afterMove.sent === 1 && r.byItself >= 1, J({ afterMove: r.afterMove, fired: r.fired, byItself: r.byItself })); }
+  // r12398 (the cure of the hosted red at 155c7c78c): TWO LINES GUARD THE ONE TRY since record 3963 (the continue's record on the writer's
+  // reply road) — the SPEND (recordBeforeDelivery's `armed.delete(id)`: the continue that leaves spends the armed wait) and the RE-CHECK
+  // right before the delivery (`armed.has(id)` → 're-armed': a continue whose wait still stands is not delivered). The red takes BOTH
+  // away (each edit anchored, asserted as hit) and shows the two continues; each alone holds the one try (never two for one stop)
+  const SPEND = '    armed.delete(id);\n    noteFired(id, key, kind, Date.now(), origin);\n', SPEND_CUT = '    noteFired(id, key, kind, Date.now(), origin);   /* RED r8449: the continue spends no wait */\n';
+  const RECHECK = "            if (armed.has(id)) return 're-armed';\n", RECHECK_CUT = "            if (false) return 're-armed';   /* RED r12398: the re-check before the delivery made blind */\n";
+  const arCopy = (pairs, tag) => { let src = AR_SRC; for (const [a, b] of pairs) src = anchored(src, a, b, tag); return { mod: require(MUT.write(AR_PATH, src, tag)), hit: pairs.every(([, b]) => src.includes(b)) }; };
+  const seen = (r) => J({ afterMove: r.afterMove, fired: r.fired, byItself: r.byItself });
+  { const c = arCopy([[SPEND, SPEND_CUT], [RECHECK, RECHECK_CUT]], 'tw-one-try');
+    ok('TURN-WALL r8449 THE ONE TRY RED CONTROL: both edits hit auto-resume — the spend dropped AND the re-check before the delivery made blind', c.hit);
+    const r = await legOne(c.mod, false);
+    ok('TURN-WALL r8449 THE ONE TRY RED CONTROL: a continue that spends no wait, delivered without a second look — the move\'s continue leaves, the armed time comes and the timed try fires as well (two continues for one stop)', r.afterMove.sent === 1 && r.byItself >= 1, seen(r)); }
+  { const c = arCopy([[SPEND, SPEND_CUT]], 'tw-one-try-spend');
+    ok('TURN-WALL r12398 EACH ALONE HOLDS (the spend dropped): the edit hit auto-resume', c.hit);
+    const r = await legOne(c.mod, false);
+    ok('TURN-WALL r12398 EACH ALONE HOLDS — the RE-CHECK alone: a continue whose wait was not spent is never delivered — neither the move\'s nor the timed try (never two)', r.afterMove.sent === 0 && r.byItself === 0, seen(r)); }
+  { const c = arCopy([[RECHECK, RECHECK_CUT]], 'tw-one-try-recheck');
+    ok('TURN-WALL r12398 EACH ALONE HOLDS (the re-check made blind): the edit hit auto-resume', c.hit);
+    const r = await legOne(c.mod, false);
+    ok('TURN-WALL r12398 EACH ALONE HOLDS — the SPEND alone: the move\'s continue leaves and spends the wait; the armed time comes — nothing fires by itself', r.afterMove.sent === 1 && !r.afterMove.armed && r.byItself === 0, seen(r)); }
   // L1: the record's OWN window names exactly one other member of the pool ⇒ that member's wall
   const legL1 = async (engMod) => {
     const W = mkWorld(engMod); W.out(); await sleep(3);

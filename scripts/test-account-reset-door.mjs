@@ -177,6 +177,17 @@ const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b
 // data folder), then ONE reading of A filed by a refresh's write. Options: the gate ('real' = the engine's own beforeAutoResumeFire with a
 // usage probe that COUNTS its starts; 'veto' = a gate that refuses), the spend authorizer's answer, a continue already pending on one
 // conversation (the breaker's fire-pending), the week's use on A, and an account that walls again after the k-th continue
+// r12405: THE SCENE's STOP IS THE HUB's — server.js shutdownNow begins the writer's exit and runs its rank-0 flush in ONE statement, its
+// last flush beside process.exit, nothing that yields between (hubStopPinned: pinned in wake-stop, so the scene cannot drift from it
+// again). A stop comes in a turn of its own (a signal), never inside a delivery. The hub's other stops between its two flushes are not
+// this scene's; a hub then exits — the scene goes on only to read what its queue did after the stop
+const hubStop = (W) => { W.beginExit(); W.exitFlush({ only: 'rank0' }); W.exitFlush({ debtMs: 0 }); };
+const hubStopPinned = (src) => {
+  const i = src.indexOf('\nfunction shutdownNow() {\n'); if (i < 0) return false;
+  const body = src.slice(i, src.indexOf('\n}\n', i)), lines = body.split('\n');
+  return /SW0\.beginExit\(\); SW0\.exitFlush\(\{ only: 'rank0' \}\);/.test(lines[2] || '') && /\.exitFlush\(\{ debtMs: [^\n]{0,60}?\}\); \} catch \{\} process\.exit\(/.test(body)
+    && !/\bawait\b|\.then\(|setTimeout\(|setImmediate\(|queueMicrotask\(/.test(body);
+};
 async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false, road = 'offer', paceMs = 5, spendCap = null, during = null, exitAfter = 0, rejectPending = false, breakerSplit = null, claimGate = null, backToA = null, followDefault = false, remote = null } = {}) {
   const r = reqOf(tree), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
   let real = null, probes = 0, gates = 0, spendAsked = 0, filedAsks = 0, turn = 0, ticking = false, vetoed = false, movedTo = null, rewall = () => { };
@@ -206,7 +217,7 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: (l) => arLogs.push(String(l)), notify: (nid, s0, text) => notices.push({ id: nid, text: String(text) }),
     ...(road !== 'offer' ? { beforeClaim: claimGate || ((cid, s0, o) => x.eng.beforeClaimFire(cid, s0, o)),   // the press's own gate, as server.js wires it (r6466 (a): or a leg's own, held)
       authorizeSpendBatch: (items) => ({ ok: true, attended: true, holds: items.map((it) => ({ sessionId: it.id, identity: it.identity, hold: 'hp-' + it.id })) }), releaseSpend() { }, renewSpend() { }, noteBatchSpend() { } } : {}),   // …and the press's attended door
-    sendToSession: (id) => { sent.push(id); at.push(Date.now()); if (rewallAfter && sent.length === rewallAfter) rewall(); if (exitAfter && sent.length === exitAfter) W2.beginExit(); return true; },
+    sendToSession: (id) => { sent.push(id); at.push(Date.now()); if (rewallAfter && sent.length === rewallAfter) rewall(); if (exitAfter && sent.length === exitAfter) setImmediate(() => hubStop(W2)); return true; },   // r12405: the HUB's stop, in a turn of its own
     fireIdentity: (id, s0) => { try { return x.eng.fireIdentityFor(s0); } catch { return null; } },
     beforeFire: gate === 'real' ? (id, s0) => { gates++; gateTurns.push(turn); return x.eng.beforeAutoResumeFire(id, s0); } : () => { gates++; gateTurns.push(turn); return gate !== 'veto'; },
     authorizeSpend: (id) => { spendAsked++; if (!spend) return { ok: false, why: 'day-cap' }; if (spendCap != null && !approved.has(id) && approved.size >= spendCap) return { ok: false, why: 'hour-cap' }; approved.add(id); return { ok: true }; }, noteSpend() { },
@@ -246,6 +257,8 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   // r6432 (2): the wake road judges on the FACT that the queue drained (its own empty mark) and no continue is in flight — never a window
   const drained = () => !!(x.eng._offerIdle && x.eng._offerIdle()) && ss.every((s0) => !s0._arFiring);
   if (road !== 'offer') { while (!drained() && Date.now() < until) await new Promise((res) => setTimeout(res, 5)); }
+  // r12405: and on the module's own settle (every continue's record delivered, or its wait put back), within the same bound — never a window
+  if (road !== 'offer' && real && typeof real.whenSettled === 'function') await Promise.race([real.whenSettled(), new Promise((res) => setTimeout(res, Math.max(0, until - Date.now())))]);
   else while (sent.length < Math.min(n, rewallAfter || n) && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
   await new Promise((res) => setTimeout(res, 60));
   const first = sent.slice();
@@ -1224,18 +1237,25 @@ const LEGS = {
   },
   // r6397 (f): A HUB STOP WITH ENTRIES QUEUED — the store writer begins its exit after the first continue: the queued ones start nothing
   // late (their record cannot land: no delivery, no count) and each keeps its wait (its own timed continue stands)
+  // r12405: the stop is the HUB's (hubStop: the exit begun and its flush run, as shutdownNow runs them), in its own turn after the first
+  // continue's delivery; the wait is on the queue's drain and the module's settle within a bound (5 s) — the scene ends on those facts
   async 'wake-stop'(T) {
-    const z = await offerScene(T, { road: 'wake', n: 4, paceMs: 20, second: false, waitMs: 600, exitAfter: 1 });
-    const ok = z.all.length === 1 && z.left.length === 3 && z.left.every((x) => !z.all.includes(x));
-    const detail = `the hub stops after the first ⇒ continued ${z.all.join(',') || 'nobody'}, still armed ${z.left.join(',') || 'none'}`;
+    const z = await offerScene(T, { road: 'wake', n: 4, paceMs: 20, second: false, waitMs: 5000, exitAfter: 1 });
+    const ok = z.all.length === 1 && z.left.length === 3 && z.left.every((x) => !z.all.includes(x)) && z.drainedAt === true;
+    const detail = `the hub stops after the first ⇒ continued ${z.all.join(',') || 'nobody'}, still armed ${z.left.join(',') || 'none'} (the queue drained and settled: ${z.drainedAt})`;
     if (path.resolve(T) !== REPO) return { ok, detail };
+    // r12405: THE PIN — the hub's own stop runs the writer's exit and its flush in ONE synchronous run (server.js shutdownNow); its red, a
+    // copy whose rank-0 flush yields a turn after the exit begins, is not that run
+    const SJ = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+    const pin = hubStopPinned(SJ), pinRed = hubStopPinned(editAnchor(SJ, "SW0.beginExit(); SW0.exitFlush({ only: 'rank0' });", "SW0.beginExit(); setImmediate(() => SW0.exitFlush({ only: 'rank0' }));", 'server.js'));
+    if (!pin || pinRed) return { ok: false, detail: `${detail} || THE PIN: server.js shutdownNow runs the exit and its flush in one synchronous run: ${pin}; its red (the flush a turn later) read as that run: ${pinRed}` };
     // r6476: ITS OWN RED, the holder of «nothing late»: a copy of auto-resume whose continue is delivered though its record did not land
     // r11645: the holders now — the reply road's no (a record not landed) AND the re-check of the hub's stop right before the delivery
     const cr = fileCopyOf(T, 'src/server/auto-resume.js', [["      if (!landed) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, why); return; }\n", "      // the plant: a record not landed still delivers\n"], ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", "            // the plant: the hub's stop is not asked again\n"]], 'stop-unlanded');
     if (!cr.planted) { skip('wake-stop RED CONTROL (a record not landed still delivers): its plant was not in force — not judged'); return { ok, detail }; }
-    const b = await offerScene(cr.M, { road: 'wake', n: 4, paceMs: 20, second: false, waitMs: 600, exitAfter: 1 });
+    const b = await offerScene(cr.M, { road: 'wake', n: 4, paceMs: 20, second: false, waitMs: 5000, exitAfter: 1 });
     const redOk = b.all.length > 1;
-    return { ok: ok && redOk, detail: `${detail} || RED CONTROL, a record not landed still delivers: continued ${b.all.join(',') || 'nobody'} (${redOk ? 'started late, after the stop' : 'NOT red'})` };
+    return { ok: ok && redOk, detail: `${detail} · the stop pinned to server.js shutdownNow (one synchronous run; its red read as none) || RED CONTROL, a record not landed still delivers: continued ${b.all.join(',') || 'nobody'} (${redOk ? 'started late, after the stop' : 'NOT red'})` };
   },
   // B-9a24 U2b-2 (主开发 r6397): THE POOL PASS's HOT FIRES AFTER A MOVE THROUGH THE ONE QUEUE — four conversations armed on the walled A; B
   // comes back (its reading, its wake): the pass moves each onto B and its continue is queued in the pass's own order, the first at once,
