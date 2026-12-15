@@ -94,7 +94,8 @@ parentPort.on('message', (m) => {
       fsyncSync: (fd) => { if (fault === 'fsync') throw Object.assign(new Error('i/o error'), { code: 'EIO' }); return fs.fsyncSync(fd); },
       ftruncateSync: (fd, len) => { if (cfg.trunc === 'eio') throw Object.assign(new Error('i/o error'), { code: 'EIO' }); return fs.ftruncateSync(fd, len); } }; }
   const blockIx = m.ev === 'write' && /index\\.json$/.test(m.file) && fs.existsSync(path.join(dirOf, 'blockix'));   // the index unwritable: the journal is the change's only record
-  if (blockIx) err = { code: 'EIO', message: 'the index is unwritable in this scene' };
+  const failWhole = m.ev === 'write' && !m.append && /index-acts\\.ndjson$/.test(m.file) && fs.existsSync(path.join(dirOf, 'failwhole')) && (() => { try { fs.unlinkSync(path.join(dirOf, 'failwhole')); } catch { } return true; })();   // ⑳ (主开发 r12536): ONE whole write of the journal fails, its marker taken
+  if (blockIx || failWhole) err = { code: 'EIO', message: blockIx ? 'the index is unwritable in this scene' : 'a whole write of the journal fails in this scene' };
   else if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } } else { try { own = (writeJob(m, f) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; try { if (m.tmp) fs.unlinkSync(m.tmp); } catch { } } }
   if (faulty && cfg.late) { const z = new Int32Array(new SharedArrayBuffer(4)), t1 = Date.now(), pf = path.join(dirOf, 'late.pass'); while (!fs.existsSync(pf) && Date.now() - t1 < 10000) Atomics.wait(z, 0, 0, 10); try { fs.unlinkSync(pf); } catch { } }   // ⑮ (2b) r3905: the failed append's ANSWER held (a loaded machine's late answer, placed) until the leg writes late.pass
   if (m.ev === 'write' && m.ownOnly && !own && !was) { try { const st = fs.statSync(m.file, { bigint: true }); own = { dev: st.dev, ino: st.ino }; } catch { } }   // as the real thread answers: a job's own result, else the numbers of a file THIS job made and then failed on (never an older job's: r2593 (1)); these stand-ins write no cell numbers, so the cells' road is proven only in test-store-writer-lanes ⑫ (p1)
@@ -242,6 +243,63 @@ console.log('⑬ (c) the red control for ②\'s second half — the print taken 
   const TM = M.load('src/channel-store.js', anchored(SRC, TOUCH_LINE, TOUCH_LINE.replace('curTouch.add(key); }', 'curTouch.add(key); { const v0 = ix.conversations[key]; const l0 = v0 ? rowLine(key, v0) : null; if (l0 !== null) rowFp.set(key, fpOf(l0)); } }'), 'the print taken at the touch (the release\'s before)'), 'before-at-touch');
   const tr3 = await lawThree(TM, 'three-red');
   ok(!tr3.hazard, `⑬ (c) RED CONTROL for ②'s second half: the print taken at the TOUCH (the release's «before») — the row changed before its touch is lost (${tr3.hazard}) — ② would go red`, tr3);
+}
+
+// ═══ ⑳ THE FAIL ROAD (主开发 r12536 (2)) — test-index-journal's ⑳ scene, its stale compaction FAILING once ═══
+// The scene of test-index-journal ⑳ (an append held holds the journal's file while an index landing owes the compaction; the next index
+// write held; the append passes and the owed compaction is made and parked behind the held index), then the stale compaction FAILS once
+// (the stand-in's failwhole): the debt stays owed, and what the writer makes after its failure backoff (the seconds this file holds) is a
+// compaction at the NEW generation, which lands and pays it. RED: a copy where a failed compaction is taken as paid — what is made again is
+// an append, and the journal keeps lines the index holds.
+console.log('⑳ (fail road) a stale compaction that fails is made again at the new generation and lands');
+{
+  const pause = (ms) => new Promise((z) => setTimeout(z, ms));
+  const waitFor = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await pause(10); } return false; };
+  const statOf = (w, name) => (w.stats().find((s) => s.name === name) || { writes: 0 });
+  const parkedOf = (s) => !!(s.inflight && !s.dirty);
+  const seqsOf = (text) => text.split('\n').filter(Boolean).map((l) => JSON.parse(l).seq);
+  async function staleFailLeg(mod, tag) {
+    const dir = tmp(tag), w = SW.create({ log: quiet, workerPath: STANDJ }), stv = mod.createChannelStore({ dir, log: quiet, writer: w });
+    const af = path.join(dir, 'index-acts.ndjson'), st = (name) => statOf(w, name), mark = (n) => fs.writeFileSync(path.join(dir, n), '1');
+    const acts = () => st('channels-acts.write'), up = (i, v) => stv.index.update(() => { stv.index.entry('a', `c${i}`).unread = v; });
+    const jobs = () => read(path.join(dir, 'jobs.log')).split('\n').filter(Boolean);
+    await seed(stv, 20);
+    await stv.index.journalDurable();
+    for (let i = 0; i < 5; i++) await up(i, i + 1);
+    await stv.index.journalDurable();   // lines 2..6 appended
+    const w0 = acts().writes;
+    mark('stall');
+    await up(5, 7); stv.index.journalDurable().catch(() => false);   // (a) an append held (line 7)
+    const appendHeld = await waitFor(() => parkedOf(acts()), 60000);
+    await stv.index.fold();   // (b) an index landing owes the compaction; it cannot be made while the append holds the file
+    const owedUnmade = stv.index.journalStats().compactOwed === true && acts().inflight && acts().dirty && acts().writes === w0;   // owed, unmade: the held append still holds the file
+    mark('stallix');
+    await up(6, 8); await up(7, 9);
+    const f = stv.index.fold(); let fDone = false; f.then(() => { fDone = true; }, () => { fDone = true; });
+    const ixHeld = await waitFor(() => parkedOf(st('channels-index.write')), 60000);   // (c) the next index write held (8, 9)
+    await up(8, 10);
+    mark('stall.pass');   // (d) the append passes; the owed compaction, asked now, is made and parked behind the held index
+    const appended = await waitFor(() => acts().writes === w0 + 1, 60000);
+    stv.index.journalDurable().catch(() => false);
+    const made = await waitFor(() => stv.index.journalStats().compactOwed === true && parkedOf(acts()), 60000);
+    const order = appendHeld && owedUnmade && ixHeld && appended && made && !fDone;
+    // THE FAIL ROAD: nothing held any more; the stale compaction fails once
+    const jobs0 = jobs().length;
+    fs.unlinkSync(path.join(dir, 'stall')); mark('failwhole');
+    fs.unlinkSync(path.join(dir, 'stallix'));
+    await f.catch(() => false);
+    await waitFor(() => !fs.existsSync(path.join(dir, 'failwhole')) && acts().writes === w0 + 2, 60000);   // failed once, made again, landed
+    await stv.index.journalDurable().catch(() => false);
+    const held = Number(JSON.parse(read(path.join(dir, 'index.json'))).actsSeq) || 0, text = read(af), js = stv.index.journalStats(), seqs = seqsOf(text);
+    const tail = jobs().slice(jobs0);
+    try { stv.close(); } catch { } try { w.stop(); } catch { }
+    return { order, held, seqs, tail, past: seqs.length > 0 && seqs.every((x) => x > held), counted: js.journalBytes, onDisk: Buffer.byteLength(text), owed: js.compactOwed };
+  }
+  const sf = await staleFailLeg(CS, 'stale-fail');
+  ok(sf.order && sf.tail.filter((x) => x === 'whole').length === 2 && sf.past && sf.counted === sf.onDisk && !sf.owed, `⑳ (fail road) a stale compaction that FAILS (the scene's order held: ${sf.order}) is made again at the new generation and lands: the journal's whole jobs after the index's landing ${JSON.stringify(sf.tail)} (the failed one, then the one made again); its lines ${JSON.stringify(sf.seqs)} past actsSeq ${sf.held}; the count ${sf.counted} = the file's ${sf.onDisk}; nothing owed (${sf.owed})`, sf);
+  const FM = M.load('src/channel-store.js', anchored(SRC, '    if (!ok) { if (w && !w.compact) compactOwed = true; return; }', '    if (!ok) { if (w && !w.compact) compactOwed = true; if (w && w.compact) compactOwed = false; return; }', 'a failed compaction taken as paid'), 'stale-fail-paid');
+  const sfr = await staleFailLeg(FM, 'stale-fail-red');
+  ok(sfr.order && !sfr.past, `⑳ (fail road) RED CONTROL: a failed compaction taken as paid — in the same order (${sfr.order}), what is made again is an append and the journal keeps lines the index holds (${JSON.stringify(sfr.seqs)} with actsSeq ${sfr.held}) — the leg above would go red`, sfr);
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

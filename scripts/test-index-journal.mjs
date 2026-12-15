@@ -44,9 +44,12 @@
 //   ⑱ AN IN-ROW STAMP (主开发 r2081): a poll stamp written into the row past the door reaches the stamp journal at the
 //      update's end — a kill before any fold keeps it; the update's heals are ONE append (r2287). REDs: no heal at the
 //      update's end; the heals unbatched.
-//   ⑳ A COMPACTION MADE BEFORE AN INDEX LANDING (主开发 r12416 / r12423): made on the append lane and parked behind the index's
-//      held write, it lands after that index and clears no debt — the journal stays past actsSeq, the count equals the file. RED:
-//      the release's clear (any compaction's landing clears the debt).
+//   ⑳ A COMPACTION MADE BEFORE AN INDEX LANDING (主开发 r12416 / r12423 / r12536): made on the append lane and parked behind the
+//      index's held write (its own gates, no clock: an append held holds the file while an index landing owes the compaction; the
+//      next index write held; the append passes and the compaction is made, parked), it lands after that index and clears no debt —
+//      right after it the debt is owed and the count is what the owed compaction keeps, under the file; a copy taken then replays to
+//      the same map; once the owed compaction lands the journal stays past actsSeq and the count equals the file. RED: the release's
+//      clear. Its FAIL road (a stale compaction that fails, made again at the new generation) is in the heavy twin (§T).
 //   §T THE HEAVY TWIN (主开发 r3921): scripts/test-index-journal-failures.mjs holds the legs whose seconds are waits — this file
 //      pins that it holds them and runs none of them.
 // Run: node scripts/test-index-journal.mjs
@@ -947,61 +950,92 @@ console.log('⑲ the grants migration refusing an unreadable index family: its n
   ok(!!gr.msg && gr.msg.includes(gr.dir), '⑲ RED CONTROL: the release\'s refusal (the error\'s message) puts the data folder\'s absolute path into the run\'s words — the leg above would go red', gr);
 }
 
-// ═══ ⑳ A COMPACTION MADE BEFORE AN INDEX LANDING (主开发 r12416 / r12423) ═══
-// ⑰ (2) THE ORDER went red under load: a compaction owed by the seed's landing was MADE on the append lane while the fold's index
-// write held the whole-file lane (its job parked behind that write), LANDED after the index — and cleared the debt that index's landing
-// had just owed: the lines the index holds stayed in the file, the count under it. This scene makes that order by its own gates, at any
-// load: the index's write held by the stand-in (stallix) and the owed compaction asked in the SAME turn (the whole-file lane takes the
-// index, the append lane makes the compaction and parks it) — both read in the writer's own stats, never a clock. A scene whose order
-// did not hold is red BY NAME.
+// ═══ ⑳ A COMPACTION MADE BEFORE AN INDEX LANDING (主开发 r12416 / r12423; its follow r12536 (2)) ═══
+// ⑰ (2) THE ORDER went red under load: a compaction owed by an index landing was MADE on the append lane while the next index write
+// held the whole-file lane (its job parked behind that write), LANDED after that index — and cleared the debt that index's landing had
+// just owed: the lines the index holds stayed in the file, the count under it. This scene makes that order by ITS OWN GATES — never a
+// debounce, never a failure's backoff (seconds that wait belong to the heavy twin, r3921): (a) an APPEND held by the stand-in (stall)
+// holds the journal's file (the writer's one job a file); (b) an index landing owes the compaction, which cannot be made meanwhile; (c)
+// the next index write HELD (stallix); (d) the append passes, and the owed compaction — asked now — is made on the append lane and
+// parked behind the held index (the writer's own stats: its bytes made, held). Then the index lands and the stale compaction passes
+// (one stall.pass) while the next journal write is held: the debt and the count are read RIGHT AFTER the stale landing, and a COPY
+// taken in that window is replayed by a second store. A scene whose order did not hold is red BY NAME. Its FAIL road (a stale
+// compaction that fails is made again at the new generation) waits the writer's failure backoff: in the heavy twin (§T pins it).
 console.log('⑳ a compaction made before an index landing and landed after it clears no debt: the journal stays past the index\'s actsSeq');
+const parkedOf = (s) => !!(s.inflight && !s.dirty);   // the writer's own stats: its bytes MADE and held (in flight, or parked behind another file's write)
+const seqsOf = (text) => text.split('\n').filter(Boolean).map((l) => JSON.parse(l).seq);
 async function staleCompactLeg(mod, tag) {
-  const dir = tmp(tag), o = standSt(mod, dir), af = path.join(dir, 'index-acts.ndjson'), st = (name) => statOf(o.w, name);
+  const dir = tmp(tag), o = standSt(mod, dir), af = path.join(dir, 'index-acts.ndjson'), st = (name) => statOf(o.w, name), mark = (n) => fs.writeFileSync(path.join(dir, n), '1');
+  const acts = () => st('channels-acts.write'), up = (i, v) => o.st.index.update(() => { o.st.index.entry('a', `c${i}`).unread = v; });
   await seed(o.st, 20);
   await o.st.index.journalDurable();   // the seed's landing owed a compaction: landed now
-  for (let i = 0; i < 5; i++) await o.st.index.update(() => { o.st.index.entry('a', `c${i}`).unread = i + 1; });
-  await o.st.index.journalDurable();   // their lines APPENDED: the journal's store is the append lane's now
-  await o.st.index.fold();   // an index landing that holds them: a compaction owed (its debounce running, not made)
-  for (let i = 0; i < 3; i++) await o.st.index.update(() => { o.st.index.entry('a', `c${i}`).unread = 100 + i; });   // three lines past it
-  const js0 = o.st.index.journalStats(), a0 = st('channels-acts.write');
-  const owedNotMade = js0.compactOwed === true && js0.lines === 3 && !!a0.dirty && !a0.inflight;
-  fs.writeFileSync(path.join(dir, 'stallix'), '1');
-  const f = o.st.index.fold(), jd = o.st.index.journalDurable();   // ONE turn: the index's write (it holds the three), then the owed compaction (it carries them)
-  let fDone = false; f.then(() => { fDone = true; }, () => { fDone = true; });
-  // THE GATE: the index's write in the stand-in's hands, the compaction MADE and parked behind it
-  const raced = await waitFor(() => { const i = st('channels-index.write'), a = st('channels-acts.write'); return !!(i.inflight && !i.dirty && a.inflight && !a.dirty); }, 60000);
-  const order = owedNotMade && raced && !fDone;
+  for (let i = 0; i < 5; i++) await up(i, i + 1);
+  await o.st.index.journalDurable();   // lines 2..6 APPENDED: the journal's store is the append lane's now
+  const w0 = acts().writes;
+  // (a) AN APPEND HELD (line 7): it holds the journal's file
+  mark('stall');
+  await up(5, 7); o.st.index.journalDurable().catch(() => false);
+  const appendHeld = await waitFor(() => parkedOf(acts()), 60000);
+  // (b) AN INDEX LANDING (it holds 2..7): the compaction it owes cannot be made while the append holds the file
+  await o.st.index.fold();
+  const owedUnmade = o.st.index.journalStats().compactOwed === true && acts().inflight && acts().dirty && acts().writes === w0;   // owed, unmade: the held append still holds the file
+  // (c) THE NEXT INDEX WRITE HELD (it will hold 8, 9); line 10 after its bytes were made
+  mark('stallix');
+  await up(6, 8); await up(7, 9);
+  const f = o.st.index.fold(); let fDone = false; f.then(() => { fDone = true; }, () => { fDone = true; });
+  const ixHeld = await waitFor(() => parkedOf(st('channels-index.write')), 60000);
+  await up(8, 10);
+  // (d) THE APPEND PASSES; the owed compaction, asked now, is made and parked behind the held index (it carries 8, 9, 10)
+  mark('stall.pass');
+  const appended = await waitFor(() => acts().writes === w0 + 1, 60000);
+  o.st.index.journalDurable().catch(() => false);
+  const made = await waitFor(() => o.st.index.journalStats().compactOwed === true && parkedOf(acts()), 60000);
+  const order = appendHeld && owedUnmade && ixHeld && appended && made && !fDone;
+  // THE INDEX LANDS (its generation moves: it holds 8, 9), THEN THE STALE COMPACTION — one journal write passes, the next is held
+  mark('stall.pass');
   fs.unlinkSync(path.join(dir, 'stallix'));
-  await f.catch(() => false); await jd.catch(() => false);   // the index landed (it owes a compaction), then the compaction made before it
-  await o.st.index.update(() => { o.st.index.entry('a', 'c9').unread = 9; }); await o.st.index.journalDurable();   // one line more, the journal as it stands written
-  const held = Number(JSON.parse(read(path.join(dir, 'index.json'))).actsSeq) || 0, text = read(af);
-  const seqs = text.split('\n').filter(Boolean).map((l) => JSON.parse(l).seq), js = o.st.index.journalStats();
+  await f.catch(() => false);
+  const landed = await waitFor(() => acts().writes === w0 + 2, 60000);
+  const js1 = o.st.index.journalStats(), text1 = read(af);
+  // A COPY TAKEN INSIDE THE WINDOW (the stale lines on disk, the owed compaction not landed), replayed by a second store
+  const k = kill(dir, tag), o2 = open(CS, k);
+  const copy = { same: same(mapOf(o2.st), mapOf(o.st)), owedAtOpen: o2.st.index.journalStats().compactOwed };
+  shut(o2);
+  const windowHeld = acts().writes === w0 + 2;   // the owed compaction had not landed while all this was read
+  const right = { landed, windowHeld, owed: js1.compactOwed, counted: js1.journalBytes, onDisk: Buffer.byteLength(text1), seqs: seqsOf(text1) };
+  fs.unlinkSync(path.join(dir, 'stall'));   // the owed compaction lands now
+  await o.st.index.journalDurable().catch(() => false);   // the journal as it stands written
+  const held = Number(JSON.parse(read(path.join(dir, 'index.json'))).actsSeq) || 0, text = read(af), js = o.st.index.journalStats(), seqs = seqsOf(text);
   stopSt(o);
-  return { order, held, seqs, past: seqs.length > 0 && seqs.every((x) => x > held), counted: js.journalBytes, onDisk: Buffer.byteLength(text), owed: js.compactOwed };
+  return { order, right, copy, held, seqs, past: seqs.length > 0 && seqs.every((x) => x > held), counted: js.journalBytes, onDisk: Buffer.byteLength(text), owed: js.compactOwed };
 }
 {
   const s = await staleCompactLeg(CS, 'stale-compact');
-  ok(s.order && s.past && s.counted === s.onDisk && !s.owed, `⑳ a compaction made before an index landing and landed after it (the scene's order held — the compaction made and parked behind the index's held write: ${s.order}) clears no debt: the journal's lines ${JSON.stringify(s.seqs)} are all past the index's actsSeq ${s.held}; the count ${s.counted} = the file's ${s.onDisk} bytes; nothing owed (${s.owed})`, s);
+  const r = s.right || {};
+  ok(s.order && r.landed && r.windowHeld && r.owed === true && r.counted < r.onDisk, `⑳ RIGHT AFTER the stale compaction landed (the scene's order held — made and parked behind the index's held write: ${s.order}; the owed compaction not landed while read: ${r.windowHeld}): the debt is still owed (${r.owed}); the file holds ${JSON.stringify(r.seqs)}, and the count ${r.counted} is what the owed compaction keeps, under the file's ${r.onDisk} bytes`, s);
+  ok(!!s.copy && s.copy.same && s.copy.owedAtOpen === true, `⑳ a COPY taken in that window, replayed by a second store: its map equals the store's (no act lost, none twice: ${s.copy && s.copy.same}); the lines its index holds are skipped and the compaction owed at its open (${s.copy && s.copy.owedAtOpen})`, s.copy);
+  ok(s.past && s.counted === s.onDisk && !s.owed, `⑳ once the owed compaction landed: the journal's lines ${JSON.stringify(s.seqs)} are all past the index's actsSeq ${s.held}; the count ${s.counted} = the file's ${s.onDisk} bytes; nothing owed (${s.owed})`, s);
   const SM = M.load('src/channel-store.js', anchored(SRC, 'if (w.compact) { if (w.gen === compactGen) compactOwed = false;', 'if (w.compact) { compactOwed = false;', 'the release\'s clear: any compaction\'s landing clears the debt'), 'stale-clears');
   const sr = await staleCompactLeg(SM, 'stale-compact-red');
-  ok(sr.order && !sr.past && sr.counted < sr.onDisk, `⑳ RED CONTROL: the release's clear — in the same order (${sr.order}), the journal keeps lines the index holds (${JSON.stringify(sr.seqs)} with actsSeq ${sr.held}) and the count ${sr.counted} reads under the file's ${sr.onDisk} — the leg above would go red`, sr);
+  ok(sr.order && sr.right && sr.right.owed === false && !sr.past && sr.counted < sr.onDisk, `⑳ RED CONTROL: the release's clear — in the same order (${sr.order}), the stale landing cleared the debt (owed ${sr.right && sr.right.owed}) and the journal keeps lines the index holds for good (${JSON.stringify(sr.seqs)} with actsSeq ${sr.held}; count ${sr.counted} under the file's ${sr.onDisk}) — the legs above would go red`, sr);
 }
 
 // ── §T THE HEAVY TWIN HOLDS THE MOVED LEGS (主开发 r3921, row B-7e49's form: a leg cannot fall between the two files) ──
 // ⑨, ⑮ (2) / (2b) with their three red controls, ⑯ with its red control and ⑬ (c)'s red control moved VERBATIM to the heavy twin
 // scripts/test-index-journal-failures.mjs: their seconds are the writer's 1 s failure backoff (⑨, ⑮ (2) / (2b)), fixed waits past
-// the journal's 500 ms pace (⑯) and a mutant that prints a row at each of 2000 touches (⑬ (c)). This file runs none of them.
-console.log('§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯ and ⑬ (c)\'s red control — this file runs none of them');
+// the journal's 500 ms pace (⑯) and a mutant that prints a row at each of 2000 touches (⑬ (c)). ⑳'s FAIL road (主开发 r12536 (2): a
+// stale compaction that fails is made again at the new generation) waits that same backoff: it is the twin's own. This file runs none of them.
+console.log('§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯, ⑬ (c)\'s red control and ⑳\'s fail road — this file runs none of them');
 {
   const twinRel = 'scripts/test-index-journal-failures.mjs';
   const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf8') : '';
   const here = fs.readFileSync(new URL(import.meta.url), 'utf8');
   const MOVED = ['async function lawSix(mod, fault, trunc, tag) {', 'async function lawSixTail(tag) {', "const red = await lawSix(EM, 'enospc', 'eio', 'six-red');",
     'async function failLandLeg(mod, tag, place = {}) {', "await failLandLeg(CS, 'land-fail-late-red', { late: true, fixedWait: true })", "const rf = await failLandLeg(MF, 'land-fail-red');",
-    'async function appearLeg(mod, tag) {', "const rd = await appearLeg(DM, 'appear-red');", "const tr3 = await lawThree(TM, 'three-red');"];
+    'async function appearLeg(mod, tag) {', "const rd = await appearLeg(DM, 'appear-red');", "const tr3 = await lawThree(TM, 'three-red');", 'async function staleFailLeg(mod, tag) {'];
   const holds = (t) => MOVED.every((h) => t.includes(h));
   const runsNone = (t) => MOVED.every((h) => t.split(h).length === 2);   // each moved text stands here ONCE: in this list
-  ok(holds(twin) && runsNone(here), `§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯ and ⑬ (c)'s red control (${MOVED.length} of their texts) — and this file runs none of them`);
+  ok(holds(twin) && runsNone(here), `§T the heavy twin holds ⑨, ⑮ (2) / (2b), ⑯, ⑬ (c)'s red control and ⑳'s fail road (${MOVED.length} of their texts) — and this file runs none of them`);
   ok(/\{ name: 'test-index-journal-failures', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the twin is a HEAVY row of the tier');
   ok(!holds(twin.replace(MOVED[7], '')), 'RED CONTROL — a twin that lost ⑯\'s red control no longer holds the moved legs: §T goes red');
   ok(!runsNone(here + '\n' + twin.slice(Math.max(0, twin.indexOf(MOVED[0])))), 'RED CONTROL — this file with the twin\'s ⑨ planted back runs the moved legs again: §T goes red');
