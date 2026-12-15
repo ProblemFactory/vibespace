@@ -884,7 +884,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
         const failMsg = world.fail && world.fail.has(m.method) ? (typeof world.fail.get(m.method) === 'function' ? world.fail.get(m.method)(m) : world.fail.get(m.method)) : null; // round 3: a function refuses by its params (one credential)
         if (failMsg) error = { message: failMsg }; // B-97ae walk (b): the browser REFUSES this method (its state unchanged)
         else if (world.chrome && world.chrome.envWords && !world.chrome.env && /^WebAuthn\.(getCredentials|addCredential|removeCredential|setUserVerified|removeVirtualAuthenticator|addVirtualAuthenticator)$/.test(m.method)) error = { message: 'The Virtual Authenticator Environment has not been enabled for this session' }; // ⑩ (B-8b15 stage 1): the box's own words once the environment went
-        else if (m.method === 'Target.getTargets') result = { targetInfos: [{ targetId: 'T1', type: 'page', url: 'https://vercel.com/login', title: 'Use Your Passkey', browserContextId: 'CTX1' }, ...(world.two ? [{ targetId: 'T2', type: 'page', url: 'https://example.test/', title: 'Two', browserContextId: 'CTX1' }] : []) /* ⑨r8 */, ...(world.print ? [{ targetId: 'PR', type: 'page', url: 'chrome://print/', title: 'Print', browserContextId: 'CTX1' }] : [])] };
+        else if (m.method === 'Target.getTargets') result = { targetInfos: [{ targetId: (world.tabIds && world.tabIds[0]) || 'T1', type: 'page', url: 'https://vercel.com/login', title: 'Use Your Passkey', browserContextId: 'CTX1' }, ...(world.two ? [{ targetId: (world.tabIds && world.tabIds[1]) || 'T2', type: 'page', url: 'https://example.test/', title: 'Two', browserContextId: 'CTX1' }] : []) /* ⑨r8 */, ...(world.print ? [{ targetId: 'PR', type: 'page', url: 'chrome://print/', title: 'Print', browserContextId: 'CTX1' }] : [])] };
         else if (m.method === 'Target.attachToTarget') result = { sessionId: 'S-' + m.params.targetId };
         else if (m.method === 'Target.getTargetInfo' && world.targetInfo) result = { targetInfo: world.targetInfo(m.params.targetId) }; // r12561: Chrome's own answer of a tab's current title
         else if (m.method === 'Browser.getVersion') result = { userAgent: 'Mozilla/5.0 Chrome/154.0.0.0' };
@@ -922,8 +922,8 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
   }
   /** The person's world: holder rows by hand (`H.human` his row, `H.agent` a conversation's), the attach road's record, an optional
    *  passkey store, an optional paired machine. */
-  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
-    const world = { sockets: 0, refuse: false, pending: [], print, two, said: [], ended: [] /* ⑨r10: forYou.ended */, H: { human: holders !== 'agent', agent: holders !== 'human' } };
+  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */, tabIds = null /* r12625: the stand-in's two tab ids in the driver's own shape (4–64 chars) */ } = {}) {
+    const world = { sockets: 0, refuse: false, pending: [], print, two, tabIds, said: [], ended: [] /* ⑨r10: forYou.ended */, H: { human: holders !== 'agent', agent: holders !== 'human' } };
     const f = sock2(world);
     let clock = 1_000_000;
     const listeners = new Set(), items = [], events = [];
@@ -1207,26 +1207,26 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     const MRL = mutantCopies('browser-passkey-r12625-learn', REPO);
     const Rcut = MRL.load('src/routes/browser.js', anchored(rsrcL, '  try { D.noteActiveTab(t, learnt); return true; } catch { return false; }\n', '  try { return true; } catch { return false; }\n', 'r12625: the route\'s noting line'), 'r12625-no-note');
     const T = { ok: true, profileId: PID, browserKey: CK, sessionId: 's-c', ephemeral: false };
-    const scene = async (Rm, { mover = false, id = 'T1', ack = null, lease = true } = {}) => {
-      const X = world2({ holders: 'agent', print: false, two: true });
+    const scene = async (Rm, { mover = false, id = 'TAB0001', ack = null, lease = true } = {}) => {
+      const X = world2({ holders: 'agent', print: false, two: true, tabIds: ['TAB0001', 'TAB0002'], names: { [CK]: ['TAB0001', 'TAB0002'] } });   // ids of the driver's own shape (the route's note takes no other)
       await X.D.arm(PID);
-      await until2(() => X.w() && X.w().state === 'open' && ['T1', 'T2'].every((k) => { const e = X.w().targets.get(k); return !!(e && e.sid); }), 1500);
+      await until2(() => X.w() && X.w().state === 'open' && ['TAB0001', 'TAB0002'].every((k) => { const e = X.w().targets.get(k); return !!(e && e.sid); }), 1500);
       const before = X.D.rememberedTabOf(T);
       const askBefore = Rm.learnTabVerdict({ arm: true, verb: 'open', watched: X.w().state === 'open', pkStands: false, known: !!before });
       const handed = Rm.noteLearntTab(X.D, lease ? T : { ok: false, code: 'no_lease' }, { activeTab: id, ...(ack ? { tab: ack } : {}) }, ack ? ack.targetId : null);
       if (mover) X.D.moveTab('page-born', { profileId: PID });
       const after = X.D.rememberedTabOf(T);
       const askAfter = Rm.learnTabVerdict({ arm: true, verb: 'click', watched: X.w().state === 'open', pkStands: false, known: !!after });
-      const blk = PK.passkeyBlock(PK.passkeyVerdict([{ id: 1, rpId: 'localhost', outcome: 'pending', startedAt: 0, tab: 'T1' }], PK.PENDING_SAID_MS + 1000));
+      const blk = PK.passkeyBlock(PK.passkeyVerdict([{ id: 1, rpId: 'localhost', outcome: 'pending', startedAt: 0, tab: 'TAB0001' }], PK.PENDING_SAID_MS + 1000));
       const said = PK.agentPasskeyBlock(blk, after).text;
       X.D.shutdown();
       return { before, askBefore, handed, after, askAfter, said: said.slice(0, 44), page: said === blk.text };
     };
     const g = await scene(R), red = await scene(Rcut);
-    ok(gateOf(g.before === null && g.askBefore === true) && verdictOf(g.handed === true && g.after === 'T1' && g.askAfter === false && g.page === true),
+    ok(gateOf(g.before === null && g.askBefore === true) && verdictOf(g.handed === true && g.after === 'TAB0001' && g.askAfter === false && g.page === true),
       'r12625 ⓐ THE LEARN ROAD, run on the real watch: two tabs in scope, not known before the open (the pre-check asks learnTab); the audit hands the tab the CLI read; known after; the next pre-check asks nothing and the refusal says the page\'s OWN sentence', JSON.stringify(g));
     ok(verdictOf(red.after === null && red.page === false && red.askAfter === true), 'r12625 ⓑ CONTROL (its RED): the route\'s noting line taken out — the tab stays unknown, the refusal says the not-known form, the pre-check asks again', JSON.stringify(red));
-    const mv = await scene(R, { mover: true }), out = await scene(R, { id: 'ZZZZ9999' }), ak = await scene(R, { ack: { new: true, targetId: 'T2' } }), nl = await scene(R, { lease: false });
+    const mv = await scene(R, { mover: true }), out = await scene(R, { id: 'ZZZZ9999' }), ak = await scene(R, { ack: { new: true, targetId: 'TAB0002' } }), nl = await scene(R, { lease: false });
     ok(verdictOf(mv.after === null && !mv.page) && verdictOf(out.after === null && !out.page) && verdictOf(ak.handed === false && ak.after === null) && verdictOf(nl.handed === false && nl.after === null),
       'r12625 ⓒ four controls: a mover after the note lets it go; an id outside the scope is never the verb\'s tab; a tab ack beside it — the learnt note is not taken (the ack\'s own note stands); no lease — nothing noted', JSON.stringify({ mv, out, ak, nl }));
     const V = R.learnTabVerdict;
