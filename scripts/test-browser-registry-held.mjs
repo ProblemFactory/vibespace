@@ -829,5 +829,36 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   }
 }
 
+console.log('§B-ae8c A REFUSAL TELLS THE PANEL (主开发 r12523 (a)): the first at once, then at most once a window for the hub, ONE trailing send; no standing timer');
+{
+  const KRT = require(path.join(ROOT, 'src/server/browser-keeper.js'));
+  const pace = async (Mod, name) => {
+    const d = path.join(D, name); fs.mkdirSync(d, { recursive: true });
+    const sent = [];
+    const k = Mod.create({ dataDir: d, homeDir: d, env: () => ({ HOME: d }), serverSetting: () => undefined, install: false, log: quiet, refusedTellMs: 200, broadcast: (m) => { if (m && m.type === 'browser-housekeeping-updated' && m.refused) sent.push(Date.now()); } });
+    const t0 = Date.now();
+    k._tellRefused(); k._tellRefused(); k._tellRefused();   // three refusals at once
+    const atOnce = sent.length;
+    await new Promise((r) => setTimeout(r, 450));
+    const afterWindow = sent.length;
+    await new Promise((r) => setTimeout(r, 300));
+    const quiet2 = sent.length;
+    k._tellRefused();   // one more, past the window: at once again
+    const later = sent.length;
+    try { k.shutdown(); } catch { /* none */ }
+    return { atOnce, afterWindow, quiet: quiet2, later, gap: sent.length >= 2 ? sent[1] - t0 : null };
+  };
+  const pc = await pace(KRT, 'tell-pace');
+  ok(pc.atOnce === 1 && pc.afterWindow === 2 && pc.quiet === 2 && pc.later === 3 && pc.gap >= 150,
+    `r12523 (a): three refusals at once tell the panel ONCE at once and ONCE more when the window ends (${pc.gap} ms later), then nothing while none comes; the next one past the window tells at once`, pc);
+  const RT = "    if (!(wait > 0)) { send(); return; }\n";
+  const KNP = MJ.load('src/server/browser-keeper.js', anchored(KSRC, RT, "    { send(); return; }   /* MUTANT: no pace — every refusal sends at once */\n", 'b-ae8c-no-pace'), 'b-ae8c-no-pace');
+  const pn = await pace(KNP, 'tell-pace-control');
+  ok(pn.atOnce === 3, `CONTROL (no pace, a copy): three refusals send three updates at once (${pn.atOnce}) — the pace leg is RED on it`, pn);
+  const KS2 = fs.readFileSync(path.join(ROOT, 'src/server/browser-keeper.js'), 'utf8');
+  ok(/log, who: k0 \/\* row B-ae8c: its journal lines name the profile's id, never a site \*\/, onRefused: tellRefused/.test(KS2) && /if \(refusedOwed\) \{ clearTimeout\(refusedOwed\); refusedOwed = null; \}/.test(KS2),
+    'r12523 (a): the keeper\'s per-profile proxy tells it at each refusal, and its shutdown ends an owed tell');
+}
+
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'browser-registry-held ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

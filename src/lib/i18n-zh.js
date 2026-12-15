@@ -18739,4 +18739,18 @@ export default {
   "Set aside until this VibeSpace can read its own place again, at its next start": "在本 VibeSpace 下次启动、能重新读到自己的位置之前被搁置",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Delete its record in this VibeSpace only — nothing on its machine is touched": "只删除它在本 VibeSpace 里的记录——它所在机器上的东西一概不动",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.": "它保存在本 VibeSpace 里的通行密钥和它的「谁能使用」列表会随记录一起删除。",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Refused here: {sites}": "这里拒绝过：{sites}",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "{site} ({why})": "{site}（{why}）",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "{sites} and {n} more": "{sites}，另有 {n} 个",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "not on its list": "不在它的列表里",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "its list is empty": "它的列表是空的",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "its list could not be read": "它的列表读不出来",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "a local address — never reached through it": "本机地址——永远不经它访问",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "not a site address": "不是网站地址",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "not allowed": "不允许",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file),
+  "Its list is «{setting}»": "它的列表是「{setting}」",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "Its list is a setting of the plugin that provides this browser": "它的列表是提供这个浏览器的插件的一项设置",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "the profile's own proxy refused it": "这个配置自己的代理拒绝了它",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "the profile's own proxy refused its user name and password": "这个配置自己的代理拒绝了它的用户名和密码",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "the password of the profile's own proxy could not be read": "这个配置自己的代理的密码读不出来",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
 };

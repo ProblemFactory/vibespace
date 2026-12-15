@@ -478,7 +478,7 @@ let ARG = null;
   ok('N5 — a device that refuses the port: the door\'s http answer is LAW 2\'s page by the cause («peer-alpha answered through Tailscale, but refused the connection on port N»); a CONNECT\'s 502 (Chrome: ERR_TUNNEL_CONNECTION_FAILED) is named by the failure the door saw',
     down.status === 502 && gateOf(/text\/html/.test(down.type)) && gateOf(down.body.includes(`peer-alpha answered through Tailscale, but refused the connection on port ${CLOSED}`)) && gateOf(/^HTTP\/1\.1 502/.test(tun)) && !!told && told.why === 'refused' && verdictOf(told.text.includes(`port ${CLOSED}`)), { down, tun: tun.slice(0, 80), told });
   const flood = await floodLines(DOOR);
-  ok('N6 h — the door\'s console: 50 refused tries at one target ⇒ ONE line (once per target + reason per 10 minutes — never per request)', flood.length === 1, flood);
+  ok('N6 h — the door\'s console: 50 refused tries at one target ⇒ ONE line (once per reason per 10 minutes — never per request; row B-ae8c: the line names no target)', flood.length === 1 && !flood.some((l) => /\.ts\.net|ghost|\d+\.\d+\.\d+\.\d+/.test(String(l))), flood);
   const kept = JSON.parse(fs.readFileSync(path.join(D1, DOOR.STATE_FILE), 'utf8')).port;
   const p0 = door.port(), u0 = door.url(); await door.close();
   reachNow = { ...R };

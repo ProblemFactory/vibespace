@@ -1201,14 +1201,15 @@ function parseEgressAllowlist(v) {
 function egressVerdict(host, allowlist) {
   const h = String(host || '').trim().toLowerCase().replace(/\.$/, '');
   const list = Array.isArray(allowlist) ? allowlist : parseEgressAllowlist(allowlist);
-  if (!h) return { allow: false, why: 'no host' };
-  if (h === 'localhost' || /^127\./.test(h) || h === '::1' || /^\[?::1\]?$/.test(h) || /^169\.254\./.test(h) || h.endsWith('.localhost') || h === 'host.docker.internal') return { allow: false, why: `${h} is loopback/link-local — never admitted by a rule` };
-  if (!list.length) return { allow: false, why: 'the egress allowlist is empty — deny by default' };
+  // row B-ae8c (主开发 r12154 (2)): each refusal names its CODE beside its sentence — the profile's row says it in a person's words, the journal by code
+  if (!h) return { allow: false, code: 'malformed', why: 'no host' };
+  if (h === 'localhost' || /^127\./.test(h) || h === '::1' || /^\[?::1\]?$/.test(h) || /^169\.254\./.test(h) || h.endsWith('.localhost') || h === 'host.docker.internal') return { allow: false, code: 'local_address', why: `${h} is loopback/link-local — never admitted by a rule` };
+  if (!list.length) return { allow: false, code: 'list_empty', why: 'the egress allowlist is empty — deny by default' };
   for (const e of list) {
     if (e.startsWith('.')) { if (h === e.slice(1) || h.endsWith(e)) return { allow: true, rule: e }; }
     else if (h === e) return { allow: true, rule: e };
   }
-  return { allow: false, why: `${h} is not in the egress allowlist (${list.join(', ')})` };
+  return { allow: false, code: 'not_listed', why: `${h} is not in the egress allowlist (${list.join(', ')})` };
 }
 const LABEL_MAX = 80;
 /** THE ONE label / notes cleaner — and THE BELT (verify r5 F3, lane peer-census). A label an AGENT chose (`vibespace-browser
@@ -1316,8 +1317,8 @@ function proxyRoadOf({ profileProxy = false, userConfigProxy = false, envProxy =
  *  never loopback / link-local (the forwarder is never a way back into this hub's services). */
 function profileProxyVerdict(host) {
   const h = String(host || '').trim().toLowerCase().replace(/\.$/, '');
-  if (!h) return { allow: false, why: 'no host' };
-  if (h === 'localhost' || /^127\./.test(h) || h === '::1' || /^\[?::1\]?$/.test(h) || /^169\.254\./.test(h) || h.endsWith('.localhost') || h === 'host.docker.internal') return { allow: false, why: `${h} is loopback/link-local — never through the profile's proxy` };
+  if (!h) return { allow: false, code: 'malformed', why: 'no host' };
+  if (h === 'localhost' || /^127\./.test(h) || h === '::1' || /^\[?::1\]?$/.test(h) || /^169\.254\./.test(h) || h.endsWith('.localhost') || h === 'host.docker.internal') return { allow: false, code: 'local_address', why: `${h} is loopback/link-local — never through the profile's proxy` };
   return { allow: true, rule: 'the profile\'s proxy' };
 }
 function proxyPublicView(v) {

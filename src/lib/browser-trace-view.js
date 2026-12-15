@@ -37,6 +37,7 @@
 import { t, tc, deviceLocale } from './i18n.js';
 import { clockOf, dateOf, stampAt } from './page-time.js';
 import { needLine, needDoorButton, settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5: the trace switches' doors
+import { SETTINGS_SCHEMA } from './settings-schema.js';   // row B-ae8c: the refused line names the list's setting as Settings does
 import { fetchJson, createModalShell, showToast, showConfirmDialog, showInputDialog, showContextMenu, escHtml, attachPopoverClose, heldWordsOf } from './utils.js';   // B-50e7: heldWordsOf — the settings held, said by the family's one table
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerMenuItem } from './contributions.js';
@@ -59,7 +60,7 @@ import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 202
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
 import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */ } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
-import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
+import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, refusedWhere } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
 import { barLayout, chipLineLayout } from './live-bar-layout.js'; // design 015 §2b: a cell's line never wraps — what does not fit folds by width (the bar-fold rule) // lane headless-fallback: a browser that runs headless because the machine has no desktop session says so
 import { createTakeoverSection, takeoverWindowTitle } from './browser-takeover-queue.js'; // lane browser-takeover-queue: «Waiting for you» — the takeover requests, above Profiles
@@ -1070,7 +1071,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   // one-glance fact, `l2` the secondary), a chevron fold for everything else, ONE primary act and ONE ⋯ menu. The words
   // and which acts exist come from the PURE model (src/lib/browser-panel-model.js); the acts themselves stay here (RUN,
   // below). A fold's open state is per row and survives a rebuild (it is not in the row signature).
-  const WORDS = { t, state: stateText, why: rowWhyText, ago: agoText, bytes: bytesText, size: sizeText, memory: memoryText, display: displayFactText, human: humanStateLine, date: cloneDateText };
+  const WORDS = { t, state: stateText, why: rowWhyText, ago: agoText, bytes: bytesText, size: sizeText, memory: memoryText, display: displayFactText, human: humanStateLine, date: cloneDateText,
+    settingName: (key) => { const row = SETTINGS_SCHEMA[key]; return row ? { label: String(row.label || '') } : null; } };   // row B-ae8c: the refused line names the list's setting as the Settings window does
   const openFolds = new Set();   // profileId → its fold is open
   /** lane browser-disk-sample: a new disk sample PATCHES the kept row (its size cell + the fold's On disk) — never a rebuild */
   const patchDisk = (row, r) => {
@@ -1131,6 +1133,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     row.append(ident, state, who, use, acts);
     // the FOLD: every fact the line leaves out, each under its label
     const fold = el('div', 'bprof-fold');
+    // row B-ae8c (主开发 r12523 (c)): where its refused sites' list is changed — the setting by its name, its door beside the words
+    { const rw = refusedWhere(r, x); if (rw) { const d = rw.setting ? settingsDoor(app, rw.setting, { kind: 'secondary' }) : null; const nl = needLine({ words: rw.words, tone: 'need', doors: d ? [d] : [] }); nl.classList.add('bprof-refused-where'); fold.appendChild(nl); } }
     for (const f of rowFold(r, x)) { const it = el('div', 'bprof-fold-item'); const fv = el('span', 'bprof-fold-v bprof-fold-' + f.key + (f.key === 'build' ? ' bprof-build' : '') + (f.mono ? ' bprof-mono' : '') + (f.tone ? ' ' + f.tone : ''), f.v); if (f.title) fv.title = f.title; it.dataset.key = f.key; it.append(el('span', 'bprof-fold-k', f.k), fv); fold.appendChild(it); }
     const setOpen = (on) => { fold.hidden = !on; row.classList.toggle('open', on); chev.setAttribute('aria-expanded', String(on)); chev.title = on ? t('Hide details') : t('Show details'); };
     setOpen(isOpen);

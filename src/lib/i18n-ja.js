@@ -18738,4 +18738,18 @@ export default {
   "Set aside until this VibeSpace can read its own place again, at its next start": "この VibeSpace が次の起動で自分の場所を読み直せるまで保留中",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Delete its record in this VibeSpace only — nothing on its machine is touched": "この VibeSpace の記録だけを削除します — そのマシン上のものには一切触れません",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.": "この VibeSpace に保存されたパスキーと「使える会話」の一覧も記録と一緒に削除されます。",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Refused here: {sites}": "ここで拒否されたサイト：{sites}",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "{site} ({why})": "{site}（{why}）",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "{sites} and {n} more": "{sites}、ほか {n} 件",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "not on its list": "リストにありません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "its list is empty": "リストが空です",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "its list could not be read": "リストを読み込めませんでした",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "a local address — never reached through it": "ローカルアドレス — これを経由して接続することはありません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "not a site address": "サイトのアドレスではありません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
+  "not allowed": "許可されていません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file),
+  "Its list is «{setting}»": "リストは「{setting}」です",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "Its list is a setting of the plugin that provides this browser": "リストはこのブラウザーを提供するプラグインの設定です",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "the profile's own proxy refused it": "このプロファイル自身のプロキシが拒否しました",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "the profile's own proxy refused its user name and password": "このプロファイル自身のプロキシがユーザー名とパスワードを拒否しました",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "the password of the profile's own proxy could not be read": "このプロファイル自身のプロキシのパスワードを読み込めませんでした",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
 };

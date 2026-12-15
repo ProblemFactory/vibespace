@@ -569,6 +569,24 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         await click(`.bprof-profile[data-profile-id=${J(VP)}] .bprof-chev`);
       }
     }
+    // row B-ae8c (主开发 r12154 (2), the owner's A; r12523): THE PICTURE — one row with two refusals (one site holding markup), its fold
+    // open with where its list is changed and the house's settings door; one row with none
+    {
+      await panelAt('zh', 1280);
+      // a stand-in engine plugin's reserved list row, registered in the page as the plugin client registers an enabled plugin's settings
+      await ev(`(window.app.pluginClient._applySettings({ id: 'kx', label: 'Kernel X', contributes: { settings: [{ key: 'egressAllowlist', type: 'string', label: 'Sites it may visit', default: '' }] } }), true)`);
+      const DOCR = `window.__badm.doctor = (j) => { for (const p of j.profiles || []) { if (p.id === ${J(OD)}) { p.host = 'Mac-one'; p.canBrowse = false; p.bytes = null; } if (p.id === ${J(DOOM)}) p.refused = { recent: [{ site: 'cdn.example-shop.com', code: 'not_listed', at: 2 }, { site: '<img src=x onerror=window.__pwn=1>.example', code: 'list_unread', at: 1 }], more: 0, setting: 'plugin.kx.egressAllowlist', engine: { id: 'kx', label: 'Kernel X' } }; } }; true`;
+      await ev(DOCR);
+      await ev(`[...window.app.wm.windows.values()].find((w) => w.type === 'browser-profiles')._browserProfiles.load().then(() => true)`);
+      await until(() => ev(`(document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]') || {}).textContent?.includes('这里拒绝过') || false`), 8000, 100);
+      await click(`.bprof-profile[data-profile-id=${J(DOOM)}] .bprof-chev`); await frame(); await frame();
+      const rr = await ev(`(() => { const r = document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]'), n = document.querySelector('.bprof-profile[data-profile-id=${J(OD)}]'); const wl = r && r.querySelector('.bprof-refused-where'); return r && n ? { face: (r.querySelector('.bprof-state .bprof-l2') || {}).textContent || '', where: wl ? wl.textContent : null, doors: wl ? wl.querySelectorAll('button').length : 0, img: r.querySelectorAll('img').length, pwn: !!window.__pwn, none: n.textContent, noneWhere: !!n.querySelector('.bprof-refused-where') } : null; })()`);
+      ok(gateOf(rr) && rr.face === '这里拒绝过：cdn.example-shop.com（不在它的列表里）, <img src=x onerror=window.__pwn=1>.example（它的列表读不出来）' && rr.img === 0 && !rr.pwn && gateOf(rr.where) && rr.where.includes('它的列表是「Sites it may visit」') && rr.doors === 1 && !rr.none.includes('这里拒绝过') && !rr.noneWhere,
+        'B-ae8c: the row with two refusals says them on its face, newest first, each reason in the page\'s words; a site holding markup is drawn as its characters (no element, nothing run); its fold names the list\'s setting with the house\'s settings door beside it; the row with none says nothing', rr && { face: rr.face, where: rr.where, doors: rr.doors, img: rr.img, pwn: rr.pwn });
+      await shotEl('refused-two-zh', `.bprof-profile[data-profile-id=${J(DOOM)}]`);
+      await shotEl('refused-none-zh', `.bprof-profile[data-profile-id=${J(OD)}]`);
+      await click(`.bprof-profile[data-profile-id=${J(DOOM)}] .bprof-chev`);
+    }
     // CONTROLS (zh 860): the mockup's minimums; per-row grids with an `auto` acts column (the first mockup's fault)
     await panelAt('zh', 860);
     const ctl = async (css) => { await ev(`(() => { let s = document.getElementById('bp-control'); if (!s) { s = document.createElement('style'); s.id = 'bp-control'; document.head.appendChild(s); } s.textContent = ${J(css)}; return true; })()`); await frame(); await frame(); return census(); };

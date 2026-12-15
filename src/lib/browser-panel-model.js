@@ -79,6 +79,7 @@ export function stateLines(r, x = {}) {
     text: x.held.remote && x.held.whose !== 'pending' ? t('A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted')   /* 主开发 r12474 (2) */
       : x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? (x.held.asked === false ? t('Set aside until this VibeSpace can read its own place again, at its next start') : t('Set aside until you answer in For you')) /* r12565 A2: the question only where one was filed */ : x.held.whose === 'program' ? t('Its folder was found open in a browser VibeSpace did not start — it may be your own: close it, or End it here') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
+  { const rl = refusedLine(r, x); if (rl) out.push(rl); }   // row B-ae8c (主开发 r12154 (2)): the sites its list refused, said once there are some
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });
   if (!r.browserClosed && why) out.push({ key: 'why', text: why, tone: '' });
@@ -87,6 +88,31 @@ export function stateLines(r, x = {}) {
   const ed = r.engineDropped && Array.isArray(r.engineDropped.switches) && r.engineDropped.switches.length ? r.engineDropped.switches.map(String) : null;
   if (ed) out.push({ key: 'engine-dropped', text: t('Left out {switches}, which its engine asked for: it would stop this browser signing in to Google', { switches: ed.join(' ') }), tone: 'info' });
   return out;
+}
+
+/** row B-ae8c (主开发 r12154 (2), the owner's A «这里拒绝过：<网站>（原因）…»; r12523): ONE line of the sites this profile's proxy
+ *  refused, newest first — the latest three by site with the reason in a person's words (its own list's, or the profile's own
+ *  proxy's: never «not on its list» for a refusal that proxy made), the others as a count. null with none: no empty line. The
+ *  sites are another party's strings — the view puts this text in as TEXT only. Where its list is changed: `refusedWhere`. */
+export function refusedLine(r, x = {}) {
+  const rf = r && r.refused && Array.isArray(r.refused.recent) && r.refused.recent.length ? r.refused : null;
+  if (!rf) return null;
+  const t = T(x);
+  const why = (code) => (code === 'not_listed' ? t('not on its list') : code === 'list_empty' ? t('its list is empty') : code === 'list_unread' ? t('its list could not be read')
+    : code === 'local_address' ? t('a local address — never reached through it') : code === 'malformed' ? t('not a site address')
+      : code === 'proxy_refused' ? t('the profile\'s own proxy refused it') : code === 'proxy_auth_refused' ? t('the profile\'s own proxy refused its user name and password')
+        : code === 'proxy_credential_unreadable' ? t('the password of the profile\'s own proxy could not be read') : t('not allowed'));
+  const sites = rf.recent.map((x0) => t('{site} ({why})', { site: String(x0.site || ''), why: why(String(x0.code || '')) })).join(', ');
+  return { key: 'refused', text: t('Refused here: {sites}', { sites: Number(rf.more) > 0 ? t('{sites} and {n} more', { sites, n: Number(rf.more) }) : sites }), tone: 'warn' };
+}
+/** 主开发 r12523 (c): WHERE ITS LIST IS CHANGED — the setting by its own name (`x.w.settingName(key)` → {label}: the Settings
+ *  window's words), for a line that carries the house's settings door beside it (the view: needLine + settingsDoor); a list whose
+ *  setting row is not shown (its plugin off) is said as the plugin's setting, with no door. null for a profile's own proxy (no list). */
+export function refusedWhere(r, x = {}) {
+  const rf = r && r.refused && Array.isArray(r.refused.recent) && r.refused.recent.length ? r.refused : null;
+  if (!rf || !rf.setting) return null;
+  const t = T(x), row = W(x, 'settingName', () => null)(String(rf.setting));
+  return row && row.label ? { words: t('Its list is «{setting}»', { setting: String(row.label) }), setting: String(rf.setting) } : { words: t('Its list is a setting of the plugin that provides this browser'), setting: null };
 }
 
 /** The usage cell: l1 the size on disk (never cut), l2 the counts (cut at the cell's end; "recording" in red). */

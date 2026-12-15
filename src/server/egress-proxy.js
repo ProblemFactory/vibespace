@@ -119,7 +119,7 @@ function ipv6Bytes(h) {
  * @param allow  (host) => {allow, why|rule} — defaults to egressVerdict over `allowlist()`
  * @param allowlist  () => the current allowlist (string | array) — re-read per request so a setting change applies live
  */
-function create({ allowlist = () => '', allow = null, log = console, connectTimeoutMs = 10000, resolve = (h) => h, serve = null, tag = 'egress', failed = null, cutGraceMs = 15000, upstream = null, tlsConnect = tls.connect } = {}) {
+function create({ allowlist = () => '', allow = null, log = console, connectTimeoutMs = 10000, resolve = (h) => h, serve = null, tag = 'egress', who = null, onRefused = null, failed = null, cutGraceMs = 15000, upstream = null, tlsConnect = tls.connect } = {}) {
   // B-8b87: `upstream()` → null (dial directly, as before) | { scheme, host, port, auth? } (every request leaves through it) |
   // { refused: { code, sentence } } (502 with the sentence — never direct). Asked per request: an unlock applies at the next one
   const upstreamOf = () => { if (typeof upstream !== 'function') return null; try { return upstream() || null; } catch (e) { return { refused: { code: 'proxy_credential_unreadable', sentence: String((e && e.message) || e) } }; } };
@@ -127,6 +127,20 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   // r2: `failed(host, port, err)` hears an admitted host's upstream failure (→ {type, body} answers an absolute-form GET's 502)
   const heard = (host, port, e) => { try { return failed ? failed(host, port, e) || null : null; } catch { return null; } };
   const refusedWord = (why) => (tag === 'egress' ? `egress refused: ${why}` : String(why));
+  // row B-ae8c (主开发 r12154 (2)): THE JOURNAL NAMES NO SITE — its lines say who (`who`: the keeper's profile id; else the tag), the
+  // refusal's CODE and how many of that code since this proxy started; the site stays in the bounded list below and the page's 403
+  const jw = String(who || tag);
+  // 主开发 r12523 (d): the count is this proxy's own (one per browser start) — each line says since when
+  const since = new Date().toISOString();
+  // 主开发 r12523 (a): `onRefused()` — told after each refusal kept (the keeper tells the panel; its own pace)
+  const told = () => { try { if (typeof onRefused === 'function') onRefused(); } catch { /* the hearer's own */ } };
+  // 主开发 r12523 (b): the PROFILE'S OWN PROXY's refusals join the list, each with its own code, marked `by: 'upstream'` (the agent's
+  // note keeps its words: it reads the list's own refusals only); a proxy that could not be REACHED is a failure, never a refusal
+  const UPSTREAM_REFUSED = /^proxy_(refused|auth_refused|credential_unreadable)$/;
+  const upstreamRefused = (host, e) => { const code = codeOf(e); return UPSTREAM_REFUSED.test(code) ? noteRefused(host, (e && (e.message || e.sentence)) || code, code, 'upstream') : 0; };
+  const codeOf = (v) => (v && typeof v.code === 'string' && /^[a-z_]{1,40}$/.test(v.code) ? v.code : 'not_allowed');
+  const counts = Object.create(null);
+  const bump = (code) => (counts[code] = (counts[code] || 0) + 1);
   const verdict = (host) => (allow ? allow(host) : B.egressVerdict(host, allowlist()));
   /** lane tailnet-names r5: a verdict's `answered` — once its answer is out (or its client gone), never before */
   const answered = (v) => { if (v && typeof v.answered === 'function') { const f = v.answered; v.answered = null; try { f(); } catch { /* its own */ } } };
@@ -134,9 +148,9 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   // lookup) or `error` (the name's own lookup failed: said as the upstream failure it is); a plain verdict decides at once
   const decide = (host, then) => {
     let v;
-    try { v = verdict(host); } catch (e) { v = { allow: false, why: String((e && e.message) || e) }; }
-    if (v && typeof v.then === 'function') v.then((x) => then(x || { allow: false, why: 'no verdict' }), (e) => then({ allow: false, why: String((e && e.message) || e) }));
-    else then(v || { allow: false, why: 'no verdict' });
+    try { v = verdict(host); } catch (e) { v = { allow: false, code: 'unjudged', why: String((e && e.message) || e) }; }
+    if (v && typeof v.then === 'function') v.then((x) => then(x || { allow: false, code: 'unjudged', why: 'no verdict' }), (e) => then({ allow: false, code: 'unjudged', why: String((e && e.message) || e) }));
+    else then(v || { allow: false, code: 'unjudged', why: 'no verdict' });
   };
   // `resolve` maps an ADMITTED host to where the upstream connects (identity
   // in production; the gate points an allowlisted name at a loopback target).
@@ -147,7 +161,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   // allowlist is explained by what was refused, never guessed; bounded, no bodies, no paths, no secrets
   const RECENT_MAX = 20;
   const recentRefusals = [];
-  const noteRefused = (host, why) => { recentRefusals.push({ host: String(host || '').slice(0, 253), why: String(why || '').slice(0, 300), at: Date.now() }); if (recentRefusals.length > RECENT_MAX) recentRefusals.shift(); };
+  const noteRefused = (host, why, code, by = 'list') => { recentRefusals.push({ host: String(host || '').slice(0, 253), why: String(why || '').slice(0, 300), code: String(code || 'not_allowed'), by, at: Date.now() }); if (recentRefusals.length > RECENT_MAX) recentRefusals.shift(); const n = bump(String(code || 'not_allowed')); told(); return n; };
   let server = null;
   // B-05e8 ① (the m2 law under concurrency): a socket whose verdict is STILL ASKED (its name looked up) is never cut by a
   // close({ cut }) — it is marked, answered (a refusal read whole; an admission not dialled: the door closed) and ended then;
@@ -160,10 +174,10 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   function refuse(res, v, host) {
     res.once('close', () => answered(v)); // r5: written, or its client gone
     stats.refused++;
-    noteRefused(host, v.why);
+    const code = codeOf(v), n = noteRefused(host, v.why, code);
     const body = `${refusedWord(v.why || 'not allowed')}\n`;
     try { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), Connection: 'close' }); res.end(body); } catch { /* gone */ }
-    log.log?.(`[${tag}] refused ${host}: ${v.why}`);
+    log.log?.(`[${jw}] refused a request (${code}) — ${n} of this reason since ${since}`);
   }
 
   function onRequest(req, res) {
@@ -184,7 +198,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       // r5: A CLIENT THAT LEAVES IS NOT A DEVICE FAILURE — its upstream is ended by us (Node then says ECONNRESET on it): never
       // an error counted, never a failure the door remembers for the device
       let left = false;
-      const upFailed = (e) => { if (left) return; stats.errors++; const said = e && /^proxy_/.test(String(e.code || '')) ? { type: 'text/plain; charset=utf-8', body: page502({ sentence: e.message, code: e.code }) } : heard(target.hostname, Number(target.port) || 80, e); try { if (said) { res.writeHead(502, { 'Content-Type': said.type, 'Content-Length': Buffer.byteLength(said.body), Connection: 'close' }); res.end(said.body); } else { res.writeHead(502, { Connection: 'close' }); res.end(`egress proxy: upstream ${target.hostname} failed — ${e.message}\n`); } } catch { /* gone */ } };
+      const upFailed = (e) => { if (left) return; stats.errors++; upstreamRefused(target.hostname, e); const said = e && /^proxy_/.test(String(e.code || '')) ? { type: 'text/plain; charset=utf-8', body: page502({ sentence: e.message, code: e.code }) } : heard(target.hostname, Number(target.port) || 80, e); try { if (said) { res.writeHead(502, { 'Content-Type': said.type, 'Content-Length': Buffer.byteLength(said.body), Connection: 'close' }); res.end(said.body); } else { res.writeHead(502, { Connection: 'close' }); res.end(`egress proxy: upstream ${target.hostname} failed — ${e.message}\n`); } } catch { /* gone */ } };
       if (v.error) return upFailed(v.error);
       const headers = { ...req.headers };
       delete headers['proxy-connection']; delete headers['proxy-authorization'];
@@ -205,7 +219,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       // B-8b87: THROUGH THE PROFILE'S PROXY — an http(s) proxy takes the absolute form with its credential; a SOCKS5 proxy
       // carries a tunnel to the NAME; a refusal (the vault locked) is the 502 page — never a direct dial
       const via = upstreamOf();
-      if (via && via.refused) { stats.errors++; const body = page502(via.refused); try { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), Connection: 'close' }); res.end(body); } catch { /* gone */ } log.log?.(`[${tag}] the profile's proxy refused ${target.hostname}: ${via.refused.code}`); return; }
+      if (via && via.refused) { stats.errors++; const body = page502(via.refused); try { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), Connection: 'close' }); res.end(body); } catch { /* gone */ } { const code = codeOf(via.refused), n = upstreamRefused(target.hostname, via.refused) || bump(code); log.log?.(`[${jw}] the profile's proxy could not be used for a request (${code}) — ${n} of this reason since ${since}`); } return; }
       if (via && via.scheme !== 'socks5') {
         if (via.auth && via.auth.user != null) headers['proxy-authorization'] = `Basic ${Buffer.from(`${via.auth.user}:${via.auth.pass || ''}`).toString('base64')}`;
         return send({ createConnection: () => connectUpstream(via, tlsConnect), path: target.href }, via);
@@ -234,11 +248,11 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       if (!v.allow || !port) {
         if (sock.destroyed) answered(v); else { sock.once('finish', () => answered(v)); sock.once('close', () => answered(v)); } // r5: once the 403 is out
         stats.refused++;
-        noteRefused(host || req.url, v.why || 'no port');
+        const code = v.allow && !port ? 'malformed' : codeOf(v), n = noteRefused(host || req.url, v.why || 'no port', code);
         const body = `${refusedWord(v.why)}\n`;
         try { sock.write(`HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`); } catch { /* gone */ }
         try { sock.end(); } catch { /* gone */ }
-        log.log?.(`[${tag}] refused CONNECT ${req.url}: ${v.why}`);
+        log.log?.(`[${jw}] refused a CONNECT (${code}) — ${n} of this reason since ${since}`);
         return;
       }
       // lane tailnet-names r4: NO DIAL FOR A CLIENT THAT IS GONE — a reset / a cut (the door closed with the road) while the
@@ -253,7 +267,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
         const body = page502(via.refused);
         try { sock.write(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`); } catch { /* gone */ }
         try { sock.end(); } catch { /* gone */ }
-        log.log?.(`[${tag}] the profile's proxy refused CONNECT ${req.url}: ${via.refused.code}`);
+        { const code = codeOf(via.refused), n = upstreamRefused(host, via.refused) || bump(code); log.log?.(`[${jw}] the profile's proxy could not be used for a CONNECT (${code}) — ${n} of this reason since ${since}`); }
         return;
       }
       if (via) {
@@ -267,7 +281,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
           t.on('close', () => { try { sock.end(); } catch { /* gone */ } });
           sock.on('close', () => { try { t.destroy(); } catch { /* gone */ } });
         }, (e) => {
-          stats.errors++; heard(host, port, e);
+          stats.errors++; upstreamRefused(host, e); heard(host, port, e);
           try { sock.write(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n${page502({ sentence: e.message, code: e.code || 'proxy_unreachable' })}`); } catch { /* gone */ }
           try { sock.destroy(); } catch { /* gone */ }
         });

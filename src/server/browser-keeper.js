@@ -290,7 +290,7 @@ function keeper() { return installed; }
  *                    never admitted, never added to a list (identity verify r2, 2026-09-28); default none
  *   facts / runtime / limits / log / now / tickMs / guardSampleMs — injectable for the gate
  */
-function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
+function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tell's pace (a suite's seam) */, unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
   // B-7a30 unit 1': the CLI judge's one file check (injectable: the gate PLACES a stall in it), the doors' bound, the re-judge period
   // row B-98ea lane A: THE LINKED HOLDERS' witness (src/server/peer-link-engine.js) — `held(browserKey)` = a linked VibeSpace's holder
   // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
@@ -10118,10 +10118,22 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // (the stored value, else its manifest's default), the arguments appended by the keeper itself (src/browser-engines.js
   // engineArgs). Loopback / link-local is never admitted (egressVerdict).
   const EgressProxy = require('./egress-proxy');
+  // row B-ae8c (主开发 r12523 (a)): A REFUSAL TELLS THE PANEL by its existing update message — the first at once, then at most once
+  // in REFUSED_TELL_MS for the whole hub, with ONE trailing send when one came inside that window; the timer exists only while a
+  // send is owed (never a standing one), and the keeper's shutdown ends it
+  const REFUSED_TELL_MS = Number.isFinite(refusedTellMs) && refusedTellMs >= 0 ? refusedTellMs : 3000;
+  let refusedToldAt = -Infinity, refusedOwed = null;
+  function tellRefused() {
+    if (refusedOwed) return;
+    const send = () => { refusedOwed = null; refusedToldAt = now(); try { broadcast?.({ type: 'browser-housekeeping-updated', refused: true }); } catch (e) { log.warn?.(`[browser] broadcast failed: ${e && e.message}`); } };
+    const wait = refusedToldAt + REFUSED_TELL_MS - now();
+    if (!(wait > 0)) { send(); return; }
+    refusedOwed = setTimeout(send, wait); if (typeof refusedOwed.unref === 'function') refusedOwed.unref();
+  }
   const egressProxies = new Map(); // profile id → {px, of} — its egress proxy and whose list it admits (`of` names the engine)
   const engineSites = (of) => { const r = readSetting(of.setting); if (r.held && !r.known) return ''; const v = r.v; return typeof v === 'string' ? v : String(of.fallback || ''); };   // B-50e7: held, nothing known ⇒ no site (the narrower side)
   /** a host through a profile's egress proxy → the verdict (B-50e7: an engine's list unread while held ⇒ refused naming the hold, nothing of the list) */
-  const egressAllow = (of, h) => (of && of.setting ? (sitesUnread(of) ? { allow: false, why: HELD_EGRESS_WHY } : B.egressVerdict(h, egressListOf(of))) : B.profileProxyVerdict(h));
+  const egressAllow = (of, h) => (of && of.setting ? (sitesUnread(of) ? { allow: false, code: 'list_unread', why: HELD_EGRESS_WHY } : B.egressVerdict(h, egressListOf(of))) : B.profileProxyVerdict(h));
   const sitesUnread = (of) => { const r = of && of.setting ? readSetting(of.setting) : null; return !!(r && r.held && !r.known); };
   const HELD_EGRESS_WHY = 'VibeSpace\'s settings cannot be read right now — this plugin reaches no address until they read';   // r3443 hold 4: nothing of the list
   const egressListOf = (of) => B.parseEgressAllowlist(engineSites(of));
@@ -10137,7 +10149,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const named = new Set(Object.values(reg.browsers).filter((r) => r && r.egress && Number.isInteger(r.egress.port) && String(r.profileId) !== k0 && B.isLiveBrowser(r)).map((r) => r.egress.port));
     let px = null;
     for (let i = 0; i < 8 && !px; i++) {
-      const c = EgressProxy.create({ allowlist: () => egressListOf(ent.of), allow: (h) => egressAllow(ent.of, h), upstream: () => proxyUpstreamOf(k0, ent.of), log, ...(egressResolve ? { resolve: egressResolve } : {}) });
+      const c = EgressProxy.create({ allowlist: () => egressListOf(ent.of), allow: (h) => egressAllow(ent.of, h), upstream: () => proxyUpstreamOf(k0, ent.of), log, who: k0 /* row B-ae8c: its journal lines name the profile's id, never a site */, onRefused: tellRefused /* r12523 (a): the panel's row follows */, ...(egressResolve ? { resolve: egressResolve } : {}) });
       try { await c.listen({ port }); } catch (e) {
         if (port && e && e.code === 'EADDRINUSE') throw namedError('egress_proxy_missing', `its allowlisting egress proxy cannot listen on its port ${port} again — another program holds it, and ${w} is never left behind a proxy that is not its own`, { ...extra, port });
         throw namedError('egress_proxy_missing', `the allowlisting egress proxy for ${w} could not listen (${e && e.message}) — ${w} is never started without it`, extra);
@@ -10379,8 +10391,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const px = e && e.px;
     if (!px || !px.port()) return [];
     const out = [];
-    for (const r of px.recent()) if ((Number(r.at) || 0) >= (Number(since) || 0) && r.host && !out.includes(r.host)) out.push(r.host);
+    for (const r of px.recent()) if (r.by !== 'upstream' && (Number(r.at) || 0) >= (Number(since) || 0) && r.host && !out.includes(r.host)) out.push(r.host);   // r12523 (b): the agent's note keeps its words — the list's own refusals only
     return out.slice(0, 8);
+  }
+  /** row B-ae8c (主开发 r12154 (2), the owner's A): what THIS profile's proxy refused, for its row in the Agent browser panel — the
+   *  sites newest first, each once, the latest three by site and code, the others as a count; `setting` names the list's setting
+   *  row (an engine plugin's; none for a profile's own proxy, which refuses local addresses only). null while it holds none: the
+   *  row then says nothing. Memory only, as the proxy's own list: a restart (or the proxy's close) forgets it. */
+  function egressRefusedOf(profileId) {
+    const e = egressProxies.get(String(profileId || ''));
+    const px = e && e.px;
+    if (!px || typeof px.recent !== 'function') return null;
+    const seen = new Set(), sites = [];
+    for (const r of px.recent().slice().reverse()) { const site = String(r.host || ''); if (!site || seen.has(site)) continue; seen.add(site); sites.push({ site, code: String(r.code || 'not_allowed'), at: Number(r.at) || 0 }); }
+    if (!sites.length) return null;
+    return { recent: sites.slice(0, 3), more: Math.max(0, sites.length - 3), setting: e.of && e.of.setting ? String(e.of.setting) : null, engine: e.of && e.of.engine ? { id: String(e.of.engine), label: String(e.of.label || '') } : null };
   }
   const installDir = path.join(dataDir, 'browser-tools');
   const hereTag = () => SW.platformTag(process.platform, process.arch);
@@ -11580,7 +11605,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   function stopTimer() { if (timer) clearInterval(timer); timer = null; }
   /** Timers only — the browsers SURVIVE a VibeSpace exit by design (adopted next boot). */
-  function shutdown() { try { offCapLift(); } catch { } try { tqHold.stop(); } catch { /* r3261: the requests' read again ends with the keeper */ } detachGrants(); if (heldReg && owedPins.size) log.warn?.(`[browser] ${owedPins.size} conversation pin(s) owed to ${STORE_FILE}'s read are not judged in this process (${[...owedPins.keys()].slice(0, 8).join(', ')}) — a conversation restored at the next start owes its pin again; one that is not restored then starts from its own pin or the defaults`); heldStopped = true; if (heldT) { clearTimeout(heldT); heldT = null; } stopTimer(); if (cliTimer) { clearInterval(cliTimer); cliTimer = null; } if (cliNoteTimer) { clearTimeout(cliNoteTimer); cliNoteTimer = null; } disk.stop(); try { bf.stop?.(); } catch { /* B-0b8c: the version ladder's rung is this keeper's to end */ } if (dirty || sweepDirty) { sweepDirty = false; save(); } installs.shutdown(); /* keeper-sweep-yields K1: what the walk deferred (sweepDirty) is written at the stop too */ /* lane chrome-builds-download: an in-process download ends with its keeper (the marker stays: the next keeper judges it) — lane dc-browser-installs: the running row's own shutdown */ try { keptStore()?.shutdown?.(); } catch { /* lane browser-resume: the kept store's throttled tab list is flushed with its feeder */ } try { mediator?.shutdown?.(); } catch { /* P6: the proxy is this keeper's to end */ } try { const ents = [...egressProxies.values()]; egressProxies.clear(); for (const e of ents) e.px.close().catch(() => {}); } catch { /* the egress proxies are this keeper's to end (r2: a surviving browser's port is re-bound by the next keeper's adoption) */ } try { ledgerLanded(); } catch { /* B-574d browser-stores 6/8: the lineage ledger's owed lines land with its keeper (the writer's bound) */ } try { recordsLanded(true); } catch { /* 8/8: its owed records land with it too (the writer's bound) */ } }
+  function shutdown() { try { offCapLift(); } catch { } try { tqHold.stop(); } catch { /* r3261: the requests' read again ends with the keeper */ } detachGrants(); if (heldReg && owedPins.size) log.warn?.(`[browser] ${owedPins.size} conversation pin(s) owed to ${STORE_FILE}'s read are not judged in this process (${[...owedPins.keys()].slice(0, 8).join(', ')}) — a conversation restored at the next start owes its pin again; one that is not restored then starts from its own pin or the defaults`); heldStopped = true; if (heldT) { clearTimeout(heldT); heldT = null; } stopTimer(); if (cliTimer) { clearInterval(cliTimer); cliTimer = null; } if (cliNoteTimer) { clearTimeout(cliNoteTimer); cliNoteTimer = null; } disk.stop(); if (refusedOwed) { clearTimeout(refusedOwed); refusedOwed = null; } /* r12523 (a): an owed refusal tell ends with its keeper */ try { bf.stop?.(); } catch { /* B-0b8c: the version ladder's rung is this keeper's to end */ } if (dirty || sweepDirty) { sweepDirty = false; save(); } installs.shutdown(); /* keeper-sweep-yields K1: what the walk deferred (sweepDirty) is written at the stop too */ /* lane chrome-builds-download: an in-process download ends with its keeper (the marker stays: the next keeper judges it) — lane dc-browser-installs: the running row's own shutdown */ try { keptStore()?.shutdown?.(); } catch { /* lane browser-resume: the kept store's throttled tab list is flushed with its feeder */ } try { mediator?.shutdown?.(); } catch { /* P6: the proxy is this keeper's to end */ } try { const ents = [...egressProxies.values()]; egressProxies.clear(); for (const e of ents) e.px.close().catch(() => {}); } catch { /* the egress proxies are this keeper's to end (r2: a surviving browser's port is re-bound by the next keeper's adoption) */ } try { ledgerLanded(); } catch { /* B-574d browser-stores 6/8: the lineage ledger's owed lines land with its keeper (the writer's bound) */ } try { recordsLanded(true); } catch { /* 8/8: its owed records land with it too (the writer's bound) */ } }
   const ensureTimer = () => { if (Object.values(reg.browsers).some(B.isLiveBrowser) || reg.leases.length || inputs.size || pending.size || humans.size) startTimer(); };
   const attachTimed = async (a) => { const r = await attach(a); ensureTimer(); return r; };
 
@@ -12105,7 +12130,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
     setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
-    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
+    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged
     hostKnown: knownHost, machinesHeld, isLocalRec, probeCdp, desktopConsent,

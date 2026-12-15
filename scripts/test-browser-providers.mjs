@@ -494,7 +494,9 @@ console.log('— ⑥ the allowlisting egress proxy (§7.2.1: enforcing, not obse
   servers.add(target);
   const TP = await new Promise((r) => target.listen(0, '127.0.0.1', () => r(target.address().port)));
   let list = 'allowed.test, .sub.test';
-  const proxy = E.create({ allowlist: () => list, resolve: (h) => (h === 'allowed.test' || h.endsWith('.sub.test') ? '127.0.0.1' : h), log: { log: () => { } } });
+  let told1 = 0;   // 主开发 r12523 (a): its hearer is told at each refusal kept
+  const jlines = [];   // row B-ae8c (主开发 r12154 (2)): the proxy's journal, read — the keeper hands its profile's id as `who`
+  const proxy = E.create({ allowlist: () => list, resolve: (h) => (h === 'allowed.test' || h.endsWith('.sub.test') ? '127.0.0.1' : h), log: { log: (l) => jlines.push(String(l)) }, who: 'bp-0000abcd', onRefused: () => { told1++; } });
   const PP = await proxy.listen();
   ok(gateOf(Number.isInteger(PP)) && PP > 0 && proxy.url() === `http://127.0.0.1:${PP}`, `the proxy listens on loopback:${PP}`);
   const raw = (lines2) => new Promise((resolve) => {
@@ -529,6 +531,26 @@ console.log('— ⑥ the allowlisting egress proxy (§7.2.1: enforcing, not obse
   ok(t5.stage === 0 && gateOf(/403/.test(t5.buf)) && verdictOf(/empty/.test(t5.buf)), 'the allowlist is re-read per request: emptied ⇒ the same host is now refused (deny by default)');
   // allowed: t1, t2, g1 · refused: t3, t4, g2, t5 (g3's 400 is a malformed request, not a verdict)
   ok(proxy.stats.allowed === 3 && proxy.stats.refused === 4, `stats count what happened (${proxy.stats.allowed} allowed / ${proxy.stats.refused} refused)`);
+  // row B-ae8c (主开发 r12154 (2)): each refusal is kept with its CODE (the row's words read it), and the journal says the profile's
+  // id, the code and the count of that code — never the site (the site stays in the bounded list and the page's 403)
+  const rec = proxy.recent().map((r) => `${r.host}=${r.code}`);
+  ok(rec.join(' ') === 'blocked.test=not_listed localhost=local_address blocked.test=not_listed allowed.test=list_empty',
+    'B-ae8c: the list keeps each refusal with its code — not on the list, a local address, the list empty', rec);
+  const refusedLines = jlines.filter((l) => /refused/.test(l));
+  ok(refusedLines.length === 4 && refusedLines.every((l) => /^\[bp-0000abcd\] refused a (CONNECT|request) \((not_listed|local_address|list_empty)\) — \d+ of this reason since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(l)) && !refusedLines.some((l) => /blocked\.test|localhost|allowed\.test|sub\.test/.test(l))
+    && /\(not_listed\) — 2 of this reason/.test(refusedLines[2] || ''),
+    'B-ae8c: the journal\'s refusal lines say the profile\'s id, the reason\'s code and its count since when (r12523 (d)) — no site in any (the second «not on its list» counts 2)', refusedLines);
+  ok(told1 === 4, `r12523 (a): its hearer was told once a refusal (${told1} for 4)`);
+  // r12523 (b): THE PROFILE'S OWN PROXY's refusal joins the list with its own code, marked upstream; its line names no site
+  { let told2 = 0; const jl2 = [];
+    const up = E.create({ allowlist: () => 'allowed.test', upstream: () => ({ refused: { code: 'proxy_credential_unreadable', sentence: 'the vault is locked' } }), log: { log: (l) => jl2.push(String(l)) }, who: 'bp-0000abce', onRefused: () => { told2++; } });
+    const UP = await up.listen();
+    const r502 = await new Promise((resolve) => { const s0 = net.connect({ host: '127.0.0.1', port: UP }); let b = ''; s0.on('data', (d) => { b += d; }); s0.on('close', () => resolve(b)); s0.on('error', () => resolve(b)); s0.once('connect', () => s0.write('CONNECT allowed.test:443 HTTP/1.1\r\nHost: allowed.test:443\r\n\r\n')); setTimeout(() => { try { s0.destroy(); } catch { /* gone */ } }, 3000); });
+    const ur = up.recent();
+    ok(/ 502 /.test(r502) && ur.length === 1 && ur[0].code === 'proxy_credential_unreadable' && ur[0].by === 'upstream' && ur[0].host === 'allowed.test' && told2 === 1
+      && jl2.some((l) => /^\[bp-0000abce\] the profile's proxy could not be used for a CONNECT \(proxy_credential_unreadable\) — 1 of this reason since /.test(l)) && !jl2.some((l) => /allowed\.test/.test(l)),
+      'r12523 (b): the profile\'s own proxy refusing (its password unread) — 502, kept in the list with its own code, marked upstream (the agent\'s note reads the list\'s own only); the journal names no site', { ur, jl2, told2 });
+    await up.close(); }
   await proxy.close();
   await new Promise((r) => target.close(() => r())); servers.delete(target);
 }

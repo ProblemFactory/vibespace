@@ -216,7 +216,8 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
     return m ? { type: 'text/html; charset=utf-8', body: pageHtml(m, e) } : null;
   };
   // a refused target's line: once per host per window (never per request — a page polling it floods nothing)
-  const doorLog = { log: (line) => { const m = /refused (?:CONNECT )?(\S+?)(?::\d+)?: /.exec(String(line)); sayOnce(`door:${m ? m[1] : line}`, String(line).replace(/^\[tailnet\] /, '')); } };
+  // row B-ae8c (主开发 r12154 (2)): the proxy's lines name no target any more (its id, the reason's code, the count) — ONE line a reason
+  const doorLog = { log: (line) => { const m = /refused an? (?:CONNECT|request) \(([a-z_]+)\)/.exec(String(line)); sayOnce(`door:${m ? m[1] : line}`, String(line).replace(/^\[tailnet\] /, '')); } };
   const mkProxy = () => EgressProxy.create({ allow, resolve, serve, failed, log: doorLog, tag: 'tailnet', connectTimeoutMs });
   async function ensure() {
     wanted = true;

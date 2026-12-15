@@ -359,5 +359,34 @@ console.log('— ⑧ row B-d62d (主开发 r9685 (3) / r10204 (14)): a FAILED ST
   ok(zh.includes('"Browser key": "浏览器标识"') && ja.includes('"Browser key": "ブラウザ識別子"'), 'B-ae8c (b): «Browser key» in zh and ja');
 }
 
+console.log('— row B-ae8c (主开发 r12154 (2), r12523): the sites a profile\'s proxy refused, ONE line on its row; where its list is changed, with its door');
+{
+  const w = { t: (s0, p) => String(s0).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m)), settingName: (key) => (key === 'plugin.kx.egressAllowlist' ? { label: 'Sites it may visit' } : null) };
+  const two = { id: 'bp-0000aaaa', state: 'ready', refused: { recent: [{ site: 'cdn.example', code: 'not_listed', at: 2 }, { site: 'api.example', code: 'list_unread', at: 1 }], more: 0, setting: 'plugin.kx.egressAllowlist' } };
+  const l2 = M.refusedLine(two, { w });
+  ok(!!l2 && l2.key === 'refused' && l2.text === 'Refused here: cdn.example (not on its list), api.example (its list could not be read)', 'two refusals: the sites newest first, each with the reason in a person\'s words', l2);
+  const st = M.stateLines(two, { w });
+  ok(st.length >= 1 && st[0].key === 'refused', 'the line is a state line of the row (with nothing more urgent, the row\'s second line)', st.map((x) => x.key));
+  const wh = M.refusedWhere(two, { w });
+  ok(!!wh && wh.words === 'Its list is «Sites it may visit»' && wh.setting === 'plugin.kx.egressAllowlist' && !/Settings ›|→/.test(wh.words), 'r12523 (c): where its list is changed — the setting by its own name, for the house\'s settings door beside it (never a menu path in words)', wh);
+  const many = { ...two, refused: { ...two.refused, recent: [...two.refused.recent, { site: 'x.example', code: 'list_empty', at: 0 }], more: 4 } };
+  ok(/x\.example \(its list is empty\) and 4 more$/.test(M.refusedLine(many, { w }).text), 'bounded with no control: the latest three by name, the rest as a count in words', M.refusedLine(many, { w }).text);
+  const none = { id: 'bp-0000bbbb', state: 'ready', refused: null };
+  ok(M.refusedLine(none, { w }) === null && M.refusedWhere(none, { w }) === null && !M.stateLines(none, { w }).some((x) => x.key === 'refused') && M.refusedLine({ ...none, refused: { recent: [], more: 0 } }, { w }) === null,
+    'none refused: no line at all (no empty line, no greyed line), and no door');
+  const own = { ...two, refused: { recent: [{ site: 'shop.example', code: 'proxy_refused', at: 2 }, { site: 'localhost', code: 'local_address', at: 1 }], more: 0, setting: null } };
+  ok(M.refusedLine(own, { w }).text === 'Refused here: shop.example (the profile\'s own proxy refused it), localhost (a local address — never reached through it)' && M.refusedWhere(own, { w }) === null,
+    'r12523 (b): a refusal the profile\'s own proxy made says so — never «not on its list»; a profile with no list names no setting', M.refusedLine(own, { w }).text);
+  const off = { ...two, refused: { ...two.refused, setting: 'plugin.gone.egressAllowlist' } };
+  const whOff = M.refusedWhere(off, { w });
+  ok(!!whOff && whOff.words === 'Its list is a setting of the plugin that provides this browser' && whOff.setting === null, 'a list whose setting row is not shown (its plugin off): said as the plugin\'s setting, no door to a row that is not there', whOff);
+  const mark = { ...two, refused: { recent: [{ site: '<img src=x onerror=alert(1)>.example', code: 'not_listed', at: 1 }], more: 0, setting: null } };
+  ok(M.refusedLine(mark, { w }).text.includes('<img src=x onerror=alert(1)>.example'), 'a site holding markup stays its characters in the line\'s TEXT (the view sets it as text; the picture suite reads it drawn)');
+  const VSRC = fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8');
+  ok(/settingName: \(key\) => \{ const row = SETTINGS_SCHEMA\[key\];/.test(VSRC) && /^import \{ SETTINGS_SCHEMA \} from '\.\/settings-schema\.js';/m.test(VSRC)
+    && /const rw = refusedWhere\(r, x\); if \(rw\) \{ const d = rw\.setting \? settingsDoor\(app, rw\.setting, \{ kind: 'secondary' \}\) : null; const nl = needLine\(\{ words: rw\.words, tone: 'need', doors: d \? \[d\] : \[\] \}\);/.test(VSRC),
+    'the view names the list\'s setting from the Settings window\'s own schema, and draws where it is changed as a need line with the house\'s settings door');
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
