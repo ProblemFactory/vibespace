@@ -99,8 +99,9 @@ function textOf(positional, door, io, given = 'as an argument') {
  *  the spec does not know right before the word (the refusal says it is not an option), else null. */
 /** THE SCAN (主开发 r12702): a command's WORDS and the FLAGS it carries, with the flag law's OWN idea of a flag (FLAG_WORD: two
  *  dashes and a letter — «--- Summary», «-->» and «--» are words, as the law lets them pass). A valued flag takes the next word as
- *  its value whatever it is, an optional one the next word that is no flag, a multi one every following word that is no flag;
- *  `--x=v` is one flag. → { words: [{ word, at, after }], flags: [{ name, at, bare, value, values }] } — `at` = the index in
+ *  its value whatever it is, an optional one the next word, a multi one every following word (r12720 f: as the law takes them);
+ *  `--x=v` is one flag; an optional or multi flag never takes a word that begins with two dashes (the flag law's own rule,
+ *  unknownFlagOf). → { words: [{ word, at, after }], flags: [{ name, at, bare, value, values }] } — `at` = the index in
  *  `argv`; `after` = an unknown flag right before the word; `bare` = a flag the spec names bare. Its callers: positionals (its
  *  words), vibespace-channels (every verb's words and the card flag's fact), vibespace-ask (the card flag's fact). */
 function scanArgs(argv, spec = {}) {
@@ -115,12 +116,23 @@ function scanArgs(argv, spec = {}) {
     const eq = a.indexOf('=');
     if (eq > 0) { flags.push({ name: a.slice(0, eq), at: i, value: a.slice(eq + 1) }); unknownBefore = null; continue; }
     if (valued.has(a)) { flags.push({ name: a, at: i, value: list[i + 1] }); i++; unknownBefore = null; continue; }
-    if (optional.has(a)) { const f = { name: a, at: i }; if (list[i + 1] !== undefined && !isFlag(list[i + 1])) f.value = list[++i]; flags.push(f); unknownBefore = null; continue; }
-    if (multi.has(a)) { const f = { name: a, at: i, values: [] }; while (list[i + 1] !== undefined && !isFlag(list[i + 1])) f.values.push(list[++i]); flags.push(f); unknownBefore = null; continue; }
+    if (optional.has(a)) { const f = { name: a, at: i }; if (list[i + 1] !== undefined && !String(list[i + 1]).startsWith('--')) f.value = list[++i]; flags.push(f); unknownBefore = null; continue; }
+    if (multi.has(a)) { const f = { name: a, at: i, values: [] }; while (list[i + 1] !== undefined && !String(list[i + 1]).startsWith('--')) f.values.push(list[++i]); flags.push(f); unknownBefore = null; continue; }
     flags.push({ name: a, at: i, bare: bare.has(a) });
     unknownBefore = bare.has(a) ? null : a;
   }
   return { words, flags };
+}
+/** 主开发 r12720 (d): a text door whose VALUE spells one of the command's own flags (`reply <conv> --text --card-address`: the
+ *  value forgotten) → { error } — the refusal sentence, by name; else null. `doors` = takeDoors' answer, `spec` = the command's
+ *  flag table. Its callers: vibespace-channels (a text verb's row), vibespace-ask (its ask row). */
+function doorSpellsFlag({ tool, doors, spec = {}, nothing = 'nothing was sent' } = {}) {
+  const names = new Set([...((spec && spec.valued) || []), ...((spec && spec.optional) || []), ...((spec && spec.multi) || []), ...((spec && spec.bare) || [])]);
+  for (const d of Object.values((doors && doors.doors) || {})) {
+    const v = d && typeof d.value === 'string' ? d.value.trim() : '';
+    if (v && names.has(v)) return { error: `${tool}: refused — the value of ${d.flag} is «${v}», one of this command's own flags (its value was forgotten); ${nothing} — write the text right after ${d.flag}, or use --text-file <path> / --text - (stdin)` };
+  }
+  return null;
 }
 /** the WORDS of a command as the scan finds them (scanArgs) — [{ word, at, after }] */
 function positionals(argv, spec = {}) { return scanArgs(argv, spec).words; }
@@ -256,4 +268,4 @@ function searchSaid(kind, { q = '', saved = null, hiddenMatch = false } = {}) {
  *  r2 CLI kept its own low|normal|high and refused the store's 'urgent' with a reason that was false. */
 const FOR_YOU_URGENCIES = Object.freeze(['low', 'normal', 'high', 'urgent']);
 
-module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, scanArgs, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };
+module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, scanArgs, doorSpellsFlag, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };

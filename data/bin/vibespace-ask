@@ -106,6 +106,10 @@ if (TX && typeof TX.flagLaw === 'function' && rawArgs[0] !== '--help' && rawArgs
   const law = TX.flagLaw({ tool: v === 'ask' ? 'vibespace-ask' : `vibespace-ask ${v}`, argv: ARGV0, spec: ASK_FLAGS[v], doors: v === 'ask' ? ['--text', '--text-file', '--detail-file'] : [], nothing: 'nothing was filed' });
   if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
+if (TX && typeof TX.doorSpellsFlag === 'function') {   // 主开发 r12720 (d): --text whose value spells one of ask's own flags (the value forgotten) — refused by name
+  const forgot = TX.doorSpellsFlag({ tool: 'vibespace-ask', doors: DOORS, spec: ASK_FLAGS.ask, nothing: 'nothing was filed' });
+  if (forgot) { console.error(forgot.error); process.exit(TX.STRAY_EXIT); }
+}
 const USAGE = [
   'usage — mirror questions for the USER into their tray (the answer names its label and where it is on their screen; they may not be watching this window):',
   '  vibespace-ask "question or decision needed" [--detail "context, options, your recommendation (up to 8000 chars)"] [--urgency low|normal|high|urgent] [--options "A|B|C"] [--grant browser:<profile>] [--notice] [--artifact <path|/p/id>…]',

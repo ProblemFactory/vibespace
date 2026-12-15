@@ -982,7 +982,7 @@ const PRINTS = {
   ...rows('data/bin/vibespace-channels', {
     // lane bl-mail (agent feedback fb-a20a009e99, 主开发 r6017 / r6135): THE FLAG LAW's refusal — the shared judge's sentence
     'law.error': `${V}:THE flag law's refusal (src/agent-cli-text.js flagLaw / flagRefusal, 主开发 r6017 / r6135: our words quoting the caller's OWN typed flag word around the verb's own flag table; stderr)`,
-    'TX.flagLaw': `${V}:the shared flag judge (src/agent-cli-text.js) — its answer's error is the sentence above`, 'CH_VERB_FLAGS.list': `${V}:the list verb's own flag row (this file's table)`,
+    'TX.flagLaw': `${V}:the shared flag judge (src/agent-cli-text.js) — its answer's error is the sentence above`, 'TX.doorSpellsFlag': `${V}:r12720 — the shared door judge (src/agent-cli-text.js): a text door whose value spells the command's own flag, refused by name (our words quoting the flag)`, 'CH_VERB_FLAGS.list': `${V}:the list verb's own flag row (this file's table)`,
     // fb-5c2d190c69: the plain-text line — the Markdown marks the SERVER found, each one of a fixed list (src/channel-caps.js MD_MARKS)
     'p.plainText': `${V}:the server's plain-text fact (proposalView: the capability row says plain + marks found)`,
     'p.plainText.marks': `${V}:the marks found — fixed strings of src/channel-caps.js MD_MARKS, never the text`, 'marks': `${V}:the same marks`,
