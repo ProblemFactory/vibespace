@@ -2261,11 +2261,11 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
 //    holder. (3) the act is true or absent: no act ⇒ the note says the tab is not shown in this window and what this window offers.
 {
   const N = PK.tabNameOf;
-  ok(N({ title: 'Inbox — Mail', url: 'https://mail.example.com/u/0?x=1' }) === 'Inbox — Mail' && N({ title: '', url: 'http://localhost:4100/pk?n=pk-new&after=2000#f' }) === 'localhost:4100/pk'
-    && N({ title: 'http://localhost:4100/pk?n=1', url: 'http://localhost:4100/pk?n=1' }) === 'localhost:4100/pk' && N({ title: 'localhost:4100/pk?n=1', url: 'http://localhost:4100/pk?n=1' }) === 'localhost:4100/pk'
+  ok(N({ title: 'Inbox — Mail', url: 'https://mail.example.com/u/0?x=1' }) === 'Inbox — Mail' && N({ title: '', url: 'https://pk.example:8443/pk?n=pk-new&after=2000#f' }) === 'pk.example:8443/pk'
+    && N({ title: 'https://pk.example:8443/pk?n=1', url: 'https://pk.example:8443/pk?n=1' }) === 'pk.example:8443/pk' && N({ title: 'pk.example:8443/pk?n=1', url: 'https://pk.example:8443/pk?n=1' }) === 'pk.example:8443/pk'
     && N({ title: '', url: 'https://github.com/' }) === 'github.com' && N({ title: '', url: 'about:blank' }) === '' && N({ title: 'A\n' + 'x'.repeat(200), url: '' }).length === 60 && N(null) === '',
   'r12545 ⓐ the name: the tab\'s title (one line, ≤ 60); no title — or a title that is only its address — its host and path, NO query, NO fragment (a page\'s query may carry anything); nothing for a page that is not http(s)');
-  ok(!PK.nameSaysMore('localhost', 'localhost') && !PK.nameSaysMore('www.github.com', 'github.com') && !PK.nameSaysMore('', 'x') && PK.nameSaysMore('pk', 'localhost') && PK.nameSaysMore('localhost:4100/pk', 'localhost'),
+  ok(!PK.nameSaysMore('localhost', 'localhost') && !PK.nameSaysMore('www.github.com', 'github.com') && !PK.nameSaysMore('', 'x') && PK.nameSaysMore('pk', 'localhost') && PK.nameSaysMore('pk.example:8443/pk', 'localhost'),
     'r12545 ⓑ a name that says no more than the site already in the parentheses is no name');
   const OPEN = { state: PK.PASSKEY_OPEN_CODE, rpId: 'localhost', id: 7, tab: 'T-hidden', tabs: 1 }, ASK = { ...OPEN, state: PK.PASSKEY_ASK_CODE, proposal: 'p1' };
   const W = (label, canSwitch = false) => ({ here: false, label, canSwitch });
@@ -2296,7 +2296,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     const target = BHS.humanTarget({ key: HK3, profileId: PID3, label: 'Mine' });
     const known = { humanTargetFor: () => target, humanAttach: () => ({ ok: true, take: true }), streamPortFor: async () => ({ ok: true, port: 9 }) };
     const keeper = new Proxy(known, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' ? () => undefined : undefined) });
-    const dl = new Set(); let tabNow = { title: 'pk', url: 'http://localhost:4100/pk?n=pk-new' };
+    const dl = new Set(); let tabNow = { title: 'pk', url: 'https://pk.example:8443/pk?n=pk-new' };
     const fact = { state: 'passkey', passkey: { state: 'passkey_open', id: 'T9:0:1', rpId: 'localhost', tab: 'T9', tabs: 1, text: 'x' }, headed: false, since: 1, profileId: PID3 };
     const dialogs = { arm: async () => ({ ok: true, watched: true }), passkeyFactOf: () => fact, passkeyTabName: (pid, tid) => (pid === PID3 && tid === 'T9' ? tabNow : null), onChange: (fn) => { dl.add(fn); return () => dl.delete(fn); }, cancelPasskey: async () => ({ ok: true, n: 0, state: 'none', text: PK.NONE_TEXT }), openOn: () => null, surfacesIn: () => [] };
     class Up { constructor() { this.readyState = 0; this.h = {}; setTimeout(() => { this.readyState = 1; if (this.h.open) this.h.open(); }, 0); } on(ev, fn) { this.h[ev] = fn; return this; } send() {} ping() {} close() { this.readyState = 3; } terminate() { this.readyState = 3; } }
@@ -2307,7 +2307,9 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     const view = (headers = {}) => new Promise((res) => { const ws = new WSm.WebSocket(url, { headers }); const got = []; ws.on('message', (d) => { try { got.push(JSON.parse(String(d))); } catch { /* */ } }); ws.on('open', () => res({ ws, got })); ws.on('error', () => res({ ws, got })); });
     const pkOf = (got) => got.filter((m) => m.type === 'passkey' && m.fact);
     try {
-      const P = await view(), B = await view({ authorization: 'Bearer vsst_' + 'x'.repeat(24) });
+      // the token holder: a bearer the person's window ADMITS as a viewer (an automation key's, a link's — an agent's session token
+      // vsst_ or a job's jbt_ is refused at the door with 403 and is never a viewer at all)
+      const P = await view(), B = await view({ authorization: 'Bearer ' + ['vsak', 'k'.repeat(24)].join('_') });
       await until3(() => pkOf(P.got).length >= 1 && pkOf(B.got).length >= 1);
       const p1 = pkOf(P.got).pop() || null, b1 = pkOf(B.got).pop() || null;
       ok(gateOf(p1) && gateOf(b1) && verdictOf(!!(p1.tabName && p1.tabName.tab === 'T9' && p1.tabName.name === 'pk')) && verdictOf(!('tabName' in b1)) && verdictOf(!JSON.stringify(p1.fact).includes('"pk"') && !('tabName' in p1.fact)),
