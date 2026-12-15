@@ -7828,6 +7828,91 @@ export function listAffected({ range, shard = null, dir, root = repo, changed, w
   // input file, then the count per rule — own · closure · names · boot · reads · table · global · always · unlisted
   return rules ? { names, summary, ...rulesReport(names, a.ruleOf, { range }) } : { names, summary };
 }
+// THE TEXT-READ LISTING (主开发 r12409 / r12413 / r12469, lane bl-ci): of the model's HEAVY list for a range, the suites that read a
+// changed PRODUCT file AS TEXT — a string naming the file handed to a read (readFileSync / readFile / openSync), or to a READING HELPER
+// (a function whose own body reads its argument: in the suite's file, or exported by a module it imports — the mutant builders, the
+// call-site counters, the anchor readers), or one hop through a name (`const P = …'src/x.js'…` then P handed to a read or a helper).
+// Read in the suite's own file and in the test suites it imports (a wrapper's base suite); a shared module's OWN mention of a file is
+// no read of the suite's (scripts/mutant-copy.mjs names the keeper and nearly every suite imports it). A require / import of the file,
+// a bundle built from it, a process booted: a LOAD, never listed here. Their reds are certain, not a matter of speed: the day's hosted
+// run at 155c7c78c had seven of its ten heavy reds of this kind, at 0 to 24 rows a range (r12409's table). WHAT IT CANNOT SEE is
+// printed at its head, every time, so nobody reads it as the whole net: the wide list at the dry and the hosted read stay.
+export const TEXT_READ_BLIND = Object.freeze([
+  'a path built at run time from pieces that never name the file (a loop over a folder\'s listing, path.join(SRC, sub, name))',
+  'a read two hops away (a path handed through a function to a helper that hands it on), or a read inside a shared module on a path the suite never names',
+  'a read by a spawned process (grep, cat, git show)',
+  'the census suites that read EVERY product file by git ls-files (they name no file: fast rows, selected by their declared reads)',
+  'a red that is no text read — a DOM pin, a page road, a timing: the wide list at the dry and the hosted read stay their net',
+]);
+const TR_READ = /\breadFileSync\s*\(|\breadFile\s*\(|\.readFile\s*\(|\bopenSync\s*\(/;
+const TR_IMPORT = /(?:import\s+(?:[^'"]*?from\s+)?|import\(\s*|require\(\s*)['"](\.{1,2}\/[^'"]+\.(?:mjs|cjs|js))['"]/g;
+const TR_LIT = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\$]|\\.)*)`/g;
+/** PURE: the names of a text's functions whose own body hands a value to a read (one hop) */
+export function readingHelpers(src) {
+  const hs = new Set();
+  for (const m of src.matchAll(/(?:function\s+([A-Za-z_$][\w$]*)\s*\(|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)/g)) {
+    const body = src.slice(m.index + m[0].length, m.index + m[0].length + 1500);
+    let depth = 0, end = body.length;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (depth <= 0) { end = i + 1; break; } }
+      else if (ch === '\n' && depth === 0 && i > 0) { end = i; break; }
+    }
+    if (TR_READ.test(body.slice(0, end))) hs.add(m[1] || m[2]);
+  }
+  return hs;
+}
+/** PURE: does a string's value name the repo file `f` — its path, '../'-relative, or a tail joined onto a src folder? */
+export function namesFile(v, f) {
+  const x = String(v).replace(/\.\.\//g, '').replace(/^\.\//, '');
+  return x === f || (x.includes('/') && (f.endsWith('/' + x) || f === 'src/' + x));
+}
+/** PURE over `textOf(rel)`: where suite `name` reads repo file `f` AS TEXT → [{ at: 'scripts/x.mjs:N', how }] */
+export function textReadsOf(name, f, { textOf } = {}) {
+  const own = [], libs = [], todo = [`scripts/${name}.mjs`];
+  while (todo.length) {
+    const rel = path.posix.normalize(todo.pop());
+    if (own.includes(rel) || libs.includes(rel) || !rel.startsWith('scripts/')) continue;
+    const t = textOf(rel);
+    if (!t) continue;
+    if (path.posix.basename(rel).startsWith('test-')) own.push(rel); else { libs.push(rel); continue; }
+    for (const m of t.matchAll(TR_IMPORT)) todo.push(path.posix.join(path.posix.dirname(rel), m[1]));
+  }
+  const libHelpers = new Set(libs.flatMap((l) => [...readingHelpers(textOf(l))]));
+  const out = [];
+  for (const rel of own) {
+    const src = textOf(rel), hs = new Set([...readingHelpers(src), ...libHelpers]), L = src.split('\n');
+    const helperCall = (line) => [...hs].find((h) => new RegExp(`(?<![\\w$])(?:[A-Za-z_$][\\w$]*\\.)?${h.replace(/[$]/g, '\\$')}\\s*\\(`).test(line));
+    L.forEach((line, i) => {
+      if (/^\s*\/\//.test(line)) return;
+      const lits = [...line.matchAll(TR_LIT)].map((m) => m[1] ?? m[2] ?? m[3]);
+      if (!lits.some((v) => namesFile(v, f))) return;
+      const at = `${rel}:${i + 1}`, h = helperCall(line);
+      if (TR_READ.test(line)) return void out.push({ at, how: 'a read on the line' });
+      if (h) return void out.push({ at, how: `the reading helper ${h}` });
+      const v = /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(line);
+      if (!v) return;
+      const nm = v[1].replace(/[$]/g, '\\$');
+      const use = new RegExp(`(?:readFileSync|readFile|openSync)\\s*\\(\\s*${nm}\\b`).test(src) || [...hs].some((x) => new RegExp(`(?<![\\w$])(?:[A-Za-z_$][\\w$]*\\.)?${x.replace(/[$]/g, '\\$')}\\s*\\(\\s*${nm}\\b`).test(src));
+      if (use) out.push({ at, how: `by the name ${v[1]}` });
+    });
+  }
+  return out;
+}
+/** The text-read listing for a range: the heavy suites the model names that read a changed product file as text, each with its why. */
+export function textReadList({ range, root = repo, changed, suites = SUITES } = {}) {
+  const heavy = suites.filter((s) => s.tier === 'heavy');
+  const a = affectedSuites({ range, suites: heavy, root, changed });
+  const files = (a.changed || []).filter((f) => /^(?:src\/|server\.js$|data\/bin\/)/.test(f));
+  const texts = new Map(), textOf = (rel) => { if (!texts.has(rel)) { let t = ''; try { t = fs.readFileSync(path.join(root, rel), 'utf-8'); } catch { } texts.set(rel, t); } return texts.get(rel); };
+  const rows = [];
+  for (const s of a.selected) for (const f of files) { const at = textReadsOf(s.name, f, { textOf }); if (at.length) rows.push({ name: s.name, file: f, at }); }
+  const names = [...new Set(rows.map((r) => r.name))].sort();
+  const head = [`[ci:text-reads] ${names.length} heavy suite(s) read a changed product file as TEXT (of the ${a.selected.length} the model names for ${a.changed === null ? 'a range it could not list' : `${files.length} changed product file(s)`}) — what it CANNOT see:`,
+    ...TEXT_READ_BLIND.map((b, i) => `  ${i + 1}. ${b}`)];
+  return { names, rows, head, error: a.error || null };
+}
 /** PURE: the --rules report — one «name · rule · file» line per suite (tab-separated) and the count per rule. */
 export function rulesReport(names, ruleOf, { range = null } = {}) {
   const ro = (n) => (ruleOf && ruleOf.get(n)) || { rule: range ? 'other' : 'full', file: null };
@@ -7849,14 +7934,14 @@ export function exitFlushed(code) {
 // THE FLAGS ci.mjs KNOWS (lane claude-steer-inject r6, the acceptance's «node scripts/ci.mjs --help»: ci.mjs ignored an unknown
 // flag and ran the WHOLE fast tier — test-chat-e2e billed a real turn on the CI OAT in a shared scratch). Anything else —
 // --help included — prints the usage and exits 2 before a suite starts.
-const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'probe-args', 'range', 'reap', 'repeat', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
+const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'probe-args', 'range', 'reap', 'repeat', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'text-reads', 'tier', 'why']);
 const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   (no mode)            the FAST tier on this working tree (--isolate [--sha=<x>]: on a commit · --keep-going: every red listed, not the first · --fast-part=<i>/<n>: one part, the hosted fast jobs · --fast-only=<a,b>: a NAMED set of fast suites through the same lane — its own lines, never the tier, no marker)
   --heavy              the heavy tier (--only=a,b · --affected --range=<old>..<new> · --shard=<i>/<n> · --host=<name> · --why · --only=a,b --repeat=<1..5>, or --probe-args=<file> holding both: the hand-started hosted probe, each name judged first)
   --heavy-launch <x>   a heavy run handed to a background child · --check-heavy / --status: the markers' verdict
   --heavy-verdict <sha> --gh-run <id> --markers=<dir>   the CI mirror's green run of exactly <sha>, verified through gh, as the HOSTED half's listed green (B-e381)
   --hosted-reading --gh-run <id>   EVERY job of a hosted run read from its own words: jobs red, suites red on every try, suites red on a first try only, the names (never GREEN; exit 3: a job not read)
-  --list-affected      the heavy suites a --range touches (--tier=fast: the fast ones · --rules: each with the rule that selected it) · --census · --hosts · --shard-timings <files…>
+  --list-affected      the heavy suites a --range touches (--tier=fast: the fast ones · --rules: each with the rule that selected it · --text-reads: only those that read a changed product file as TEXT, each with its why, its blind lines first) · --census · --hosts · --shard-timings <files…>
   --false-rows         the fast rows read ≥ 10 s at ≥ ×1.5 their statement in this checkout's two newest whole tiers (exit 1 names them)
   --placed-delta       --range=<base>..<tip>: what the range did to scripts/fixtures/placed-reds.json (the entries that came, went, or moved their since)
   --self-hosted        --range=<base>..<tip>: the self-hosted heavy rows (desktop, binary) the range selects, one a line: name TAB host TAB stated ms (or none)
@@ -7937,6 +8022,13 @@ function main(argv) {
     console.error(`[ci] every-gate rows over ${rangeArg}: ${names.length} of the ${everyGateNames().length} marked — ${names.join(', ') || 'none (the range touches none of their inputs)'}`);
     console.log(names.join(','));
     return exitFlushed(0);
+  }
+  if (arg('list-affected') && arg('text-reads')) {   // 主开发 r12469 (1): the text-read listing, read-only, its blind lines first
+    const t = textReadList({ range: rangeArg || null });
+    for (const l of t.head) console.error(l);
+    for (const r of t.rows) console.error(`    ◆ ${r.name} ← reads ${r.file} as text: ${r.at.map((x) => `${x.at} (${x.how})`).join('; ')}`);
+    console.log(t.names.join(','));
+    return exitFlushed(t.error ? 1 : 0);
   }
   if (arg('list-affected')) { const l = listAffected({ range: rangeArg || null, shard, dir, why: !!arg('why'), host, tier: str('tier') === 'fast' ? 'fast' : 'heavy', rules: !!arg('rules') }); console.error(l.summary); if (l.ruleLines) { console.error(`[ci] rules: ${Object.entries(l.ruleCount).sort((x, y) => y[1] - x[1]).map(([r, n]) => `${r} ${n}`).join(' · ')}`); console.log(l.ruleLines.join('\n')); } else console.log(l.names.join(',')); return exitFlushed(0); }
   if (arg('status')) return exitFlushed(status({ dir, head }));

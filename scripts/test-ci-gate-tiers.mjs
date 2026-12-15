@@ -514,7 +514,7 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
 console.log('\n§8 lanes, the serial table, the impact scope, the full-tier clock');
 {
   const ci = await import('./ci.mjs');
-  const { SERIAL, laneCount, scheduleLanes, affectedSuites, suiteInputs, changedFiles, fullTierDue, FULL_EVERY_MS } = ci;
+  const { SERIAL, laneCount, scheduleLanes, affectedSuites, suiteInputs, changedFiles, fullTierDue, FULL_EVERY_MS, textReadsOf, textReadList, TEXT_READ_BLIND } = ci;
   const heavy = SUITES.filter((s) => s.tier === 'heavy');
   ok(laneCount({ cpus: 32, env: {} }) === 4 && laneCount({ cpus: 64, env: {} }) === 4 && laneCount({ cpus: 16, env: {} }) === 2 && laneCount({ cpus: 4, env: {} }) === 2,
     'laneCount = clamp(cpus/8, 2, 4) (32 cpus ⇒ 4, 16 ⇒ 2, a 4-cpu runner ⇒ 2)');
@@ -602,6 +602,44 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
       && bare.selected.length === 0 && /✗ test-census — drives no browser ∌ src\/lib\/p\.js \(a client module\)/.test(bare.summary)
       && old.selected.map((s) => s.name).join() === 'test-census',
       `a suite that DECLARES reads of src/ is selected by a page module's change though its code names server.js (${declared.why.get('test-census') || 'dropped'}); with no reads declared the reach rule still drops it (${bare.selected.length} selected); the old rule (reach: false) selects it`);
+  }
+  // THE TEXT-READ LISTING (主开发 r12469 (1) / (3), lane bl-ci): a heavy suite that reads a changed product file AS TEXT is listed — each of
+  // the four forms (a read on the line; a local reading helper; a reading helper a shared module exports; one hop through a name, in a
+  // wrapper's base suite too); a LOAD of the file and a shared module's OWN mention are not; the listing prints its five blind lines first
+  {
+    const F = 'src/x.js', Q = String.fromCharCode(96);
+    const T = {
+      'scripts/test-tr-line.mjs': "import fs from 'node:fs';\nconst src = fs.readFileSync(path.join(REPO, 'src/x.js'), 'utf8');\n",
+      'scripts/test-tr-local.mjs': "const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');\nconst n = read('src/x.js').split('x(').length;\n",
+      'scripts/test-tr-lib.mjs': "import * as M from './lib/tr-mut.mjs';\nconst cp = M.mutate('src/x.js', [['a', 'b']]);\n",
+      'scripts/lib/tr-mut.mjs': "export function mutate(rel, cuts) { const t = fs.readFileSync(path.join(REPO, rel), 'utf8'); return cuts.reduce((x, [a, b]) => x.replace(a, b), t); }\n",
+      'scripts/test-tr-name.mjs': "const P = path.join(REPO, 'src/x.js');\nconst other = 1;\nconst text = fs.readFileSync(P, 'utf8');\n",
+      'scripts/test-tr-wrapper.mjs': "import './scratch.mjs';\nawait import('./test-tr-name.mjs');\n",
+      'scripts/test-tr-load.mjs': "const X = require('../src/x.js');\nconst Y = await import(" + Q + "${REPO}/src/x.js" + Q + ");\n",
+      'scripts/test-tr-shared.mjs': "import { lineCount } from './lib/tr-count.mjs';\nconsole.log(lineCount());\n",
+      'scripts/lib/tr-count.mjs': "export function lineCount() { return fs.readFileSync(path.join(REPO, 'src/x.js'), 'utf8').split('\\n').length; }\n",
+    };
+    const textOf = (rel) => T[rel] || '';
+    const listed = (n) => textReadsOf(n, F, { textOf }).length > 0, how = (n) => (textReadsOf(n, F, { textOf })[0] || {}).how || '';
+    ok(listed('test-tr-line') && /a read on the line/.test(how('test-tr-line'))
+      && listed('test-tr-local') && /reading helper read/.test(how('test-tr-local'))
+      && listed('test-tr-lib') && /reading helper mutate/.test(how('test-tr-lib'))
+      && listed('test-tr-name') && /by the name P/.test(how('test-tr-name'))
+      && listed('test-tr-wrapper'),
+      `the text-read listing lists each of the four forms — a read on the line, a local reading helper, a reading helper a shared module exports, one hop through a name — and a wrapper through its base suite (${['test-tr-line', 'test-tr-local', 'test-tr-lib', 'test-tr-name'].map(how).join(' · ')})`);
+    ok(!listed('test-tr-load') && !listed('test-tr-shared') && !listed('test-tr-other'),
+      'a LOAD of the file (require, an import) is no text read; a shared module\'s OWN mention of the file is no read of the suite that imports it; a suite naming nothing is none');
+    ok(textReadsOf('test-tr-line', 'src/y.js', { textOf }).length === 0, 'CONTROL: the same read names src/x.js only — asked for another changed file, nothing is listed');
+    // the listing over a stub tree: the model's heavy list for src/x.js, narrowed to the suites that read it as text; its blind lines first
+    const tr = mktmp('text-reads');
+    const wt = (rel, body) => { fs.mkdirSync(path.dirname(path.join(tr, rel)), { recursive: true }); fs.writeFileSync(path.join(tr, rel), body); };
+    wt('src/x.js', 'module.exports = 1;\n'); wt('server.js', '// boot\n');
+    for (const n of ['test-tr-line', 'test-tr-load']) wt(`scripts/${n}.mjs`, T[`scripts/${n}.mjs`]);
+    const TS = [{ name: 'test-tr-line', tier: 'heavy' }, { name: 'test-tr-load', tier: 'heavy' }];
+    const l = textReadList({ suites: TS, root: tr, changed: [F], range: 'x..y' });
+    ok(l.names.join() === 'test-tr-line' && l.rows.length === 1 && l.rows[0].file === F && /test-tr-line\.mjs:2 \(a read on the line\)|scripts\/test-tr-line\.mjs:2/.test(l.rows[0].at.map((x) => x.at).join())
+      && l.head.length === 1 + TEXT_READ_BLIND.length && /CANNOT see/.test(l.head[0]) && TEXT_READ_BLIND.length === 5,
+      `the listing over a stub tree names the text reader and not the loader of src/x.js, each row with its line, and prints its five blind lines at its head (${l.names.join(',') || 'none'}; ${l.head[0]})`);
   }
   const sentinelRows = SUITES.filter((s) => s.name === 'test-boot-sentinel');
   ok(sentinelRows.length === 1 && sentinelRows[0].tier === 'heavy' && sentinelRows[0].always === true && !EXCLUDED.some((e) => e.name === 'test-boot-sentinel') && fs.existsSync(path.join(REPO, 'scripts/test-boot-sentinel.mjs')),
