@@ -379,10 +379,10 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     ok(size > HEAD + SMALL && size < HEAD + TAIL && same(p1, o4) && bytesSince(m) === SMALL && !same(red, o4) && same(red, o32),
       `(i) on: the sync parse of a ${(size / 1048576).toFixed(1)} MiB transcript reads its last ${SMALL / 1048576} MiB (${bytesSince(m)} bytes), equal to the oracle at that bound (${p1.length} records) — RED (today's constant): the file whole, ${red.length} records`, diffAt(p1, o4));
     // (i2b) ONLY THE FIRST LOAD RIDES IT: the head+tail road (readJsonlBounded with tailOnly false — the artifact registry's helper
-    // reads) keeps today's window with the setting on — RED: the tail-only road beside it, the last 4 MiB
+    // reads) keeps today's window with the setting on — CONTRAST, computed, no copy built: the tail-only road beside it, the last 4 MiB
     const wholeText = fs.readFileSync(fp, 'utf-8'), headTail = CX.readJsonlBounded(fp, { tailOnly: false }), tailOnly = CX.readJsonlBounded(fp, { tailOnly: true });
     ok(headTail === wholeText && tailOnly.length < wholeText.length && Buffer.byteLength(tailOnly) <= SMALL,
-      `(i) only the first load rides the bound: the head+tail road keeps today's window (the ${(size / 1048576).toFixed(1)} MiB file whole, ${headTail.length} characters) — RED (the tail-only road beside it): ${(Buffer.byteLength(tailOnly) / 1048576).toFixed(1)} MiB`);
+      `(i) only the first load rides the bound: the head+tail road keeps today's window (the ${(size / 1048576).toFixed(1)} MiB file whole, ${headTail.length} characters) — CONTRAST, computed, no copy built (the tail-only road beside it): ${(Buffer.byteLength(tailOnly) / 1048576).toFixed(1)} MiB`);
     // (i3) A FLIP OF THE SETTING IS ONE FULL READ, NEVER A SPAN OF TWO BOUNDS — RED: the span without its bound, taken as an append
     CX.wireFirstLoad({});
     m = metrics.length;
@@ -476,7 +476,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const fp = path.join(PROJ, sid + '.jsonl');
     writeBig(fp, sid, 10 * 1048576, 1200);
     const size = fs.statSync(fp).size, st = fs.statSync(fp);
-    // (j1) A CONVERSATION NEVER WALKED OPENS AS TODAY — RED: (b)'s rule alone (the small bound with no seed at hand)
+    // (j1) A CONVERSATION NEVER WALKED OPENS AS TODAY — CONTRAST, computed, no copy built: (b)'s rule alone (the small bound noted with no seed at hand, read back)
     clearCache();
     const atHand0 = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'w-live' });
     const w1 = await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'w-live', seen: true });
@@ -487,7 +487,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const redBound = CX.firstLoadTailOf(fp, st);
     CX.noteFirstLoad(fp, { ino: st.ino, small: false });
     ok(atHand0 === false && w1 === true && bound1 === TAIL && same(p1, oracleAt(fp, TAIL)) && bytesStamps(m) === 0 && redBound === SMALL,
-      `(j) A CONVERSATION NEVER WALKED OPENS AS TODAY: with the setting on and no seed at hand, the warm decides today's bound — the ${(size / 1048576).toFixed(1)} MiB file whole (${p1.length} records), the parse after it a hit — RED ((b)'s rule alone): the ${redBound / 1048576} MiB first load with no seed to number it`, { atHand0, w1, bound1 });
+      `(j) A CONVERSATION NEVER WALKED OPENS AS TODAY: with the setting on and no seed at hand, the warm decides today's bound — the ${(size / 1048576).toFixed(1)} MiB file whole (${p1.length} records), the parse after it a hit — CONTRAST, computed, no copy built ((b)'s rule alone): the ${redBound / 1048576} MiB first load with no seed to number it`, { atHand0, w1, bound1 });
     // (j2) ITS WALK GOES ON AND KEEPS ITS STATE; THE NEXT OPEN WITH A SEED AT HAND READS 4 MiB — RED: the open before the walk ended
     const aw = await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'w-live', seen: true, rangeOn: true, fp });
     await walkDone(fp, 'w-live', sid);
@@ -506,12 +506,12 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const p3 = parse(sid);
     ok(gapAtHand === false && atHand1 === true && w3 === true && CX.firstLoadTailOf(fp, st) === TAIL && read3 === size && same(p3, oracleAt(fp, TAIL)),
       `(j) D3: a history view («gap») opening the same conversation with no seed of its own turns the entry back to today's bound — one full read (${read3} of ${size} bytes), the file whole for both — RED (the first opener's word kept): the live prefix alone has a seed at hand, the view would open on ${SMALL / 1048576} MiB unseeded`, { gapAtHand, w3, read3 });
-    // (j4) D4: THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — RED: today's floor (the wait's reach)
+    // (j4) D4: THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — CONTRAST, computed, no copy built: today's floor (the wait's reach, the setting off)
     const floorOn = TS._walksForTest.keepOpt().floor;
     CX.wireFirstLoad({});
     const floorOff = TS._walksForTest.keepOpt().floor;
     ok(floorOn === CX.SMALL_WHOLE_BYTES && floorOn === 6 * 1048576 && floorOff > 50 * 1048576,
-      `(j) D4: with the setting on a pass keeps a state for any file past ${floorOn / 1048576} MiB (the small bound's whole rule) — RED (today's floor, the wait's reach): ${(floorOff / 1e6).toFixed(0)} MB, so a conversation under it keeps no state across a restart`, { floorOn, floorOff });
+      `(j) D4: with the setting on a pass keeps a state for any file past ${floorOn / 1048576} MiB (the small bound's whole rule) — CONTRAST, computed, no copy built (today's floor, the wait's reach): ${(floorOff / 1e6).toFixed(0)} MB, so a conversation under it keeps no state across a restart`, { floorOn, floorOff });
   } finally { CX.wireFirstLoad({}); }
 }
 
@@ -595,17 +595,27 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     }
     // (k4) THE READERS' SET (r12347 (2)): a prefix whose window is gone stays in its conversation's set for the life (one entry a prefix
     // that opened it: the live window's session id, «gap» for views), so the small bound is not taken again unless it too has a seed at hand —
-    // the safe direction — RED: the opener's prefix alone
+    // the safe direction. ITS OWN SCENE (主开发 r12487, adopted: never what (j) left): a fresh conversation walked under the live prefix, opened
+    // by a view («gap», no seed of its own), the view gone, the live window alone opening it again. CONTRAST, computed — no copy is built:
+    // the opener's own forecast says at hand, so the opener's prefix alone would take the small bound
     {
-      const sid = fixtureSid('c0ea'), fp = path.join(PROJ, sid + '.jsonl'), st = fs.statSync(fp);   // (j)'s conversation: «w-live» walked, «gap» opened it too
-      const liveAtHand = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'w-live' });
-      await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'w-live', seen: true });
-      ok(liveAtHand === true && CX.firstLoadTailOf(fp, st) === TAIL,
-        `(k) THE READERS' SET: the view («gap») that opened the conversation is gone, the live window alone opens it again with its seed at hand — today's bound still (the set keeps «gap» for the life: the safe direction) — RED (the opener's prefix alone): ${SMALL / 1048576} MiB`, { liveAtHand });
+      const sid = fixtureSid('c0f2'), fp = path.join(PROJ, sid + '.jsonl');
+      writeBig(fp, sid, 7 * 1048576, 1200);   // past the small bound's whole rule (6 MiB): the smallest file the leg can read
+      const st = fs.statSync(fp);
+      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k4-live', seen: true, rangeOn: true, fp });
+      await walkDone(fp, 'k4-live', sid);
+      clearCache();
+      await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'gap', seen: true });   // a view opens it: «gap» has no seed of its own, and joins the set
+      const viewBound = CX.firstLoadTailOf(fp, st);
+      clearCache();   // the view is gone: its history let go
+      const liveAtHand = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'k4-live' });
+      await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'k4-live', seen: true });
+      ok(viewBound === TAIL && liveAtHand === true && CX.firstLoadTailOf(fp, st) === TAIL,
+        `(k) THE READERS' SET (its own scene): the view («gap») that opened the conversation with no seed of its own read today's bound; it is gone, the live window alone opens it again with its seed at hand — today's bound still (the set keeps «gap» for the life: the safe direction) — CONTRAST, computed, no copy built (the opener's prefix alone): its own forecast says at hand (${liveAtHand}), which would read ${SMALL / 1048576} MiB`, { liveAtHand, viewBound });
     }
     // (k5) 主开发 r12356 (1): AN OPEN THAT WILL ASK NO SEED NEVER TAKES THE SMALL BOUND — an unseen first open with a seed at hand: one read,
-    // today's bound, no mark; a later SHOWN cold open of the same file takes the small bound and is seeded — RED: the forecast the
-    // decision took before it was told the open is unseen
+    // today's bound, no mark; a later SHOWN cold open of the same file takes the small bound and is seeded — CONTRAST, computed, no copy
+    // built: the forecast the decision would take were it not told the open is unseen
     {
       const sid = fixtureSid('c0ee'), fp = path.join(PROJ, sid + '.jsonl');
       writeBig(fp, sid, 10 * 1048576, 1200);
@@ -622,11 +632,11 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       const v = await openAs({ sid, prefix: 'k-u', seen: true, boundMs: 60000 });   // a wide wait: the leg reads who takes the bound, never the machine's speed (a loaded box ran the 250 ms out)
       const readsV = bytesStamps(m);
       ok(forecast === true && !u.wasSmall && !u.ans && readsU === 1 && boundU === TAIL && !markU && v.wasSmall && v.askSeeded && !v.ans && readsV === 1,
-        `(k) AN OPEN THAT ASKS NO SEED NEVER TAKES THE SMALL BOUND: an unseen first open with a seed at hand reads once, under today's bound, and marks nothing; a later SHOWN cold open of the same file takes the ${SMALL / 1048576} MiB first load and is seeded (one read each) — RED (the forecast alone, before the decision was told the open is unseen): at hand, the small bound for an open that asks no seed`, { forecast, readsU, boundU, markU, readsV, vSmall: v.wasSmall, vSeeded: v.askSeeded });
+        `(k) AN OPEN THAT ASKS NO SEED NEVER TAKES THE SMALL BOUND: an unseen first open with a seed at hand reads once, under today's bound, and marks nothing; a later SHOWN cold open of the same file takes the ${SMALL / 1048576} MiB first load and is seeded (one read each) — CONTRAST, computed, no copy built (the forecast alone, were the decision not told the open is unseen): at hand, the small bound for an open that asks no seed`, { forecast, readsU, boundU, markU, readsV, vSmall: v.wasSmall, vSeeded: v.askSeeded });
     }
     // (k6) 主开发 r12356 (2): A RE-ATTACH WHOSE HISTORY IS LOADED takes its reader's status facts (chatStatus reads its records' first
     // five for the init's commands and mode, isStreaming its last turn) — so that reader takes TODAY's bound, whatever the shared entry is
-    // — RED: the same reader as a shown opener, the small resident's records
+    // — CONTRAST, computed, no copy built: the same reader as a shown opener, the small resident's records
     {
       const sid = fixtureSid('c0ee'), fp = path.join(PROJ, sid + '.jsonl');
       const off = await offOpen(sid);
@@ -636,7 +646,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       await re.rawAsync({ today: true });
       const reads = bytesStamps(m);
       ok(shown.wasSmall && !re.firstLoadSmall() && view(re) === off.view && reads === 1 && shown.after !== off.recs && !CX.firstLoadWasLate(fp),
-        `(k) A RE-ATTACH WHOSE HISTORY IS LOADED reads its reader under today's bound (one read, no mark): every reading it takes equals the setting-off reader's — RED (the same reader as a shown opener): the ${SMALL / 1048576} MiB resident's records`, { reads, shownSmall: shown.wasSmall });
+        `(k) A RE-ATTACH WHOSE HISTORY IS LOADED reads its reader under today's bound (one read, no mark): every reading it takes equals the setting-off reader's — CONTRAST, computed, no copy built (the same reader as a shown opener): the ${SMALL / 1048576} MiB resident's records differ`, { reads, shownSmall: shown.wasSmall });
     }
   } finally { CX.wireFirstLoad({}); }
 }
