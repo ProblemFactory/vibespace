@@ -7,19 +7,23 @@
 // against a THROWAWAY VIBESPACE_AGENTD_ROOT — never the real ~/.vibespace.
 // Run: node scripts/test-agentd.mjs
 import './scratch.mjs';
-import { endDaemonsAndWait } from './scratch.mjs';   // r5404: the harness's own end-and-wait
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';   // r5404: the harness's own end-and-wait
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agentd-'));
+// B-a2fc slice C (主开发 r12290 / r12291, the thirteen rows' first slice): the root is minted by scratchDir under /tmp and STAMPED with
+// this run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
+// that root by its own birth record (endDaemonsAndWait), then the root; the suite's own end at its last lines still ends its agents first
+const tmp = scratchDir('agentd');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const AGENTD_ROOT = path.join(tmp, 'agentd');
 const dataDir = path.join(tmp, 'data');
 fs.mkdirSync(dataDir, { recursive: true });

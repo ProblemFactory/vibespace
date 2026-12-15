@@ -11,12 +11,11 @@
 // this: the pool job id must never overwrite the mux request id (the two id
 // spaces happened to align until unrelated ops skewed them — ops then hung).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -24,7 +23,12 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-r2w-'));
+// B-a2fc slice C (主开发 r12290 / r12291, the thirteen rows' first slice): the root is minted by scratchDir under /tmp and STAMPED with
+// this run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
+// that root by its own birth record (endDaemonsAndWait), then the root; the suite's own end at its last lines still ends its agents first
+const tmp = scratchDir('r2w');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir);
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
