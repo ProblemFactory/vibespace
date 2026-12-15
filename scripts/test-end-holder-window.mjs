@@ -711,7 +711,7 @@ console.log('§5e r12010 F6 (2): ONE frame through the REAL ws door while a move
   const drive = async (H, id) => {
     const wrote = [];
     activeSessions.set(id, { name: 'held by a move', mode: 'chat', backend: 'antigravity', cwd: ROOT, clients: new Map(), buffer: '', createdAt: Date.now(),
-      pty: { pid: 0, write: (d) => { wrote.push(d); return true; }, onData: () => ({ dispose() { } }), onExit: () => ({ dispose() { } }), resize() { }, kill() { } }, _moveHold: { to: 'agy-bbbbbbbbbbbb', at: Date.now() } });
+      pty: { pid: noProcessPid(2), write: (d) => { wrote.push(d); return true; }, onData: () => ({ dispose() { } }), onExit: () => ({ dispose() { } }), resize() { }, kill() { } }, _moveHold: { to: 'agy-bbbbbbbbbbbb', at: Date.now() } });
     const n0 = SENT.length;
     try { await H.frame({ type: 'chat-input', sessionId: id, msgId: 'm-held-1', reqId: 'r-held-1', text: 'typed while it moves' }); } catch { }
     await sleep(80);

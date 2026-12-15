@@ -61,6 +61,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';   // r12010 F6: 
 import { DatabaseSync } from 'node:sqlite';
 import { scratchDir, deadPort, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in handle's process number no process can hold (the train form's meeting with test-planted-pid-census)
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -1435,13 +1436,13 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
         broadcastToSession: () => { }, broadcastActiveSessions: () => { }, noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { }, daemonPtyShim: (x) => x, agentEnv: () => process.env, sbSeenFirst: () => { }, getDeviceMgr: () => null, getHosts: () => null,
         getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
       const wrote = [];
-      const duck = { pid: 1, onData() { }, onExit() { }, write(d) { wrote.push(d); }, resize() { }, kill() { } };
+      const duck = { pid: noProcessPid(0), onData() { }, onExit() { }, write(d) { wrote.push(d); }, resize() { }, kill() { } };
       const sess = { backend: B, mode: 'chat', clients: new Map(), buffer: '', socketPath: null };
       active.set('stamp-1', sess);
       eng.setupSessionPty(sess, 'stamp-1', duck, { cleanupOnExit: false });
       const before = Date.now(); sess.pty.write('{"type":"chat-input"}\n');
       stamped = { at: sess._inputAt, before, wrote: wrote.length };
-      const frozen = Object.freeze({ pid: 2, onData() { }, onExit() { }, write() { }, resize() { }, kill() { } });
+      const frozen = Object.freeze({ pid: noProcessPid(1), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } });
       const s2 = { backend: B, mode: 'chat', clients: new Map(), buffer: '', socketPath: null };
       active.set('stamp-2', s2);
       eng.setupSessionPty(s2, 'stamp-2', frozen, { cleanupOnExit: false }); frozenOk = true;

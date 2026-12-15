@@ -1574,7 +1574,9 @@ function registerWsHandler(wss, ctx) {
           // reads it as one line). 主开发 r11186 M1: THE LAW HELD BY FORM — every code src/server/user-input.js send() can return that is
           // not a success is ANSWERED on this socket (SEND_ANSWERS: its frame) or stands in NOT_THIS_ROAD with its why; a new code with
           // neither is red (scripts/test-checkpoints.mjs §9 reads send()'s returns against both) — and is answered here all the same
-          const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused' };
+          // conversation_moving (r11718 U2; the idle-move chain's train form): the held door refuses a moved conversation's words by name
+          // before this case (refusedMoving, above handleMessage); a hold set while this case awaits is answered here, on this socket
+          const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused', conversation_moving: 'send-refused' };
           const NOT_THIS_ROAD = { not_mid_turn: 'a group hand-over\'s own (origin group-handover): this road never hands over', stopping: 'a group hand-over\'s own', not_steerable: 'a group hand-over\'s own' };
           if (!r.ok && (SEND_ANSWERS[r.code] === 'send-refused' || (!SEND_ANSWERS[r.code] && !NOT_THIS_ROAD[r.code]))) { try { ws.send(JSON.stringify({ type: 'error', code: 'send-refused', scope: 'action', reason: r.code, sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { } }
           break;

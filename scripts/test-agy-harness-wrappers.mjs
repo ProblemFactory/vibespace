@@ -1876,7 +1876,10 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
   // W2 (r10177): today's put-back — a second Stop boxes the waiting line again (the mark the first set is not read)
   const TODAY_PUTBACK = mut('putback', "      const putBack = [...(activePrompt && !activePrompt.dispatched && activePrompt.cancelled !== 'stop' && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];", "      const putBack = [...(activePrompt && !activePrompt.dispatched && typeof activePrompt.text === 'string' && theirs(activePrompt) ? [activePrompt] : []), ...dropped.filter(theirs)];");
   // W2 (r10177 should, each exit road PLACED): this wrapper's signal waits 6 s for agy before it ends itself — agy's own exit comes first
-  const LONG_GRACE = mut('longgrace', 'finalizeExit(0); }, 500).unref();', 'finalizeExit(0); }, 6000).unref();');   // 12b05ce26: the last listing names a line that is gone
+  // THE TRAIN FORM (r11718 U1 meets W2's roads): the real wrapper now ends ONLY AFTER ITS CLI — at its own signal it closes agy's input
+  // and waits for agy's exit (a SIGTERM at its 500 ms bound, a SIGKILL at its last) — so agy's own exit comes first by the product
+  // itself: the copy that stretched the old 500 ms grace to 6 s is no longer needed, and its anchor no longer stands
+  const LONG_GRACE = WRAPPER;
   const TEXT = { person: 'A-words of the person', peer: 'F-words of the peer' };
   const placesOf = (w, kind) => { const t = TEXT[kind]; return {
     written: w.stub().filter((x) => (x.stdin && String(x.stdin).includes(t)) || (x.authCodeLine && String(x.authCodeLine).includes(t))).length,
@@ -1990,7 +1993,7 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
   // W2 (r10177): the required red, and EACH EXIT ROAD PLACED — the hand-back's own words say which road said it
   const [PUTBACK_RED, ROAD_AGY, ROAD_SIGNAL] = await Promise.all([
     run(formed[pick('person', 'stop', 'stop')], TODAY_PUTBACK, 'pb'),
-    (async () => {   // agy's OWN exit first: a peer's frame held at the context door; this wrapper's signal waits 6 s, agy ends on its closed input at once
+    (async () => {   // agy's OWN exit first: a peer's frame held at the context door; this wrapper's signal waits for agy (U1), agy ends on its closed input at once
       const tok = 'vsst_w2roadagy', home = path.join(ROOT, 'w2-road-agy'); fs.mkdirSync(home, { recursive: true }); holding.add(tok);
       const w = startWrapper({ wrapper: LONG_GRACE, env: { HOME: home, AGY_WEBUI_RESUME_ID: P0, VIBESPACE_API: API2, VIBESPACE_SESSION_TOKEN: tok, AGY_WEBUI_CTX_WAIT_MS: '60000' } });
       try {
@@ -2001,7 +2004,7 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
         return { ...placesOf(w, 'peer'), reasons: w.all('peer_result', (r) => r.ok === false).map((r) => String(r.reason || '')) };
       } catch (e) { return { err: e.message }; } finally { goAll(tok); await w.stop(); }
     })(),
-    stallScene('w2roadsig', WRAPPER, null, 'exit'),   // the wrapper's SIGNAL first: the restarted agy stalls 8 s, past the signal's 500 ms
+    stallScene('w2roadsig', WRAPPER, null, 'exit'),   // the wrapper's SIGNAL with a stalled agy: the restarted agy stalls 8 s; under U1 the wrapper ends it at its 500 ms bound (SIGTERM), then ends
   ]);
   door.close();
   // the one place a cell's words end in: a peer's are handed back; a person's go to the box — save a line steered over twice, which goes
@@ -2012,8 +2015,11 @@ console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE 
   console.log('    THE TABLE (cause, then cause; the person\'s words / the peer\'s): ' + cells.map((c) => `${c.kind} ${c.a}→${c.b}: ${c.named ? 'NOT FORMED — ' + c.named : 'formed'}`).join(' · '));
   formed.forEach((c, i) => ok(`${c.kind}'s ${c.kind === 'person' ? 'line' : 'frame'} — ${c.a}, then ${c.b}: its words in EXACTLY ONE place (${placeOf(c)}), never written twice, never lost; its leaving said ONCE`, one(results[i], c), results[i]));
   ok('RED CONTROL — today\'s put-back (W2, 主开发 r10177): a Stop pressed twice inside one held wait — the same line in the box TWICE', !PUTBACK_RED.err && PUTBACK_RED.box === 2, PUTBACK_RED);
-  ok('EXIT ROAD ONE PLACED (W2): agy\'s own exit comes first (this wrapper\'s signal waits 6 s) — a peer\'s frame waiting at the context door is handed back ONCE with agy\'s exit in its words, said once', !ROAD_AGY.err && ROAD_AGY.handed === 1 && ROAD_AGY.said === 1 && ROAD_AGY.written === 0 && ROAD_AGY.reasons.length === 1 && /^Antigravity exited \(/.test(ROAD_AGY.reasons[0]), ROAD_AGY);
-  ok('EXIT ROAD TWO PLACED (W2): this wrapper\'s signal ends it first (agy stalled 8 s) — the frame waiting in the stalled sign-in gate is handed back ONCE with the session\'s end in its words, said once', !ROAD_SIGNAL.err && ROAD_SIGNAL.handed === 1 && ROAD_SIGNAL.said === 1 && ROAD_SIGNAL.written === 0 && ROAD_SIGNAL.reasons.length === 1 && ROAD_SIGNAL.reasons[0] === 'the session ended before it was delivered', ROAD_SIGNAL);
+  ok('EXIT ROAD ONE PLACED (W2): agy\'s own exit comes first (the real wrapper ends only after its CLI, r11718 U1) — a peer\'s frame waiting at the context door is handed back ONCE with agy\'s exit in its words, said once', !ROAD_AGY.err && ROAD_AGY.handed === 1 && ROAD_AGY.said === 1 && ROAD_AGY.written === 0 && ROAD_AGY.reasons.length === 1 && /^Antigravity exited \((?!SIGTERM)/.test(ROAD_AGY.reasons[0]), ROAD_AGY);
+  // THE TRAIN FORM (r11718 U1 meets W2's road two): the wrapper's signal never ends it before a LIVING CLI any more; with agy stalled it
+  // ends agy at its own bound (SIGTERM at 500 ms) and only then itself — the frame goes back ONCE with agy's exit BY THAT SIGNAL in its
+  // words. The words «the session ended before it was delivered» stay for a signal that finds no CLI living (endAfterChild)
+  ok('EXIT ROAD TWO PLACED (W2, as U1 has it): this wrapper\'s signal with agy stalled 8 s — the wrapper ends agy at its bound (SIGTERM) and then itself; the frame waiting in the stalled sign-in gate is handed back ONCE with agy\'s exit by that signal in its words, said once', !ROAD_SIGNAL.err && ROAD_SIGNAL.handed === 1 && ROAD_SIGNAL.said === 1 && ROAD_SIGNAL.written === 0 && ROAD_SIGNAL.reasons.length === 1 && /^Antigravity exited \(SIGTERM\)/.test(ROAD_SIGNAL.reasons[0]), ROAD_SIGNAL);
   ok('RED CONTROL — today\'s setter (12b05ce26: the last cause wins): a person\'s line Stopped, then a steer in the same wait — its words in the box AND written to agy', !SETTER_RED.err && SETTER_RED.box === 1 && SETTER_RED.written === 1, SETTER_RED);
   ok('THE ONE SETTER: the wrapper writes a prompt\'s cancel mark in ONE place (markCancelled, its rank: a Stop is never replaced)', (src.match(/\.cancelled = /g) || []).length === 1 && /function markCancelled\(p, why\) \{[^}]*p\.cancelled = why;/.test(src.replace(/\n/g, ' ')), (src.match(/[^\n]*\.cancelled = [^\n]*/g) || []));
   ok('(R1) two person\'s lines in flight when the sign-in fails: NO lap of put-backs — each said once (2 records), both in the exit\'s own put-back, one prompt_end, the wrapper ends', !R1.err && R1.exitedInTime && R1.notWritten.length === 2 && R1.box.includes('l1') && R1.box.includes('l2') && R1.ends <= 1, R1);
