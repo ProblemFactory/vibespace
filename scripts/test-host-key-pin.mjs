@@ -523,10 +523,46 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
         warnOf(SG6, "could not file the inbox item: '"), warnOf(SG6, 'could not close the inbox item')];
       ok(named6.every((ls) => ls.length >= 1 && ls.every((l) => l.includes(CODE_OR_NAME) && !/e\.message/.test(l))) && named6[5].length === 2,
         'B-ae8c (r12575 (a)/(c)): the pool wake, the two reset-claim throws, the folder\'s listener and the For-you store\'s three lines say the code, else the class name — never the message', named6.map((ls) => ls.length));
+      // 主开发 r12711 (the unit 6 round's (2)): THE GUARD AGAINST A MESSAGE is THIS text check, over the THREE WHOLE FILES — every journal
+      // call (its text whole, across lines: console.log/warn/error/info, log, this.log) reads no `.message` and never hands an Error the file
+      // caught (a `catch (x)` / `.catch((x) =>` name, and `e`) whole to the line (`${x}`, String(x), x as an argument, `+ x`). The
+      // interpolation census's `file|e` rows class an Error's fields as no record's words: they are NO guard against a message
+      const JOURNAL_HEAD = /(?<![\w.$])(?:console\.(?:log|warn|error|info)|log|this\.log)\(/g;
+      const journalCalls = (src) => [...src.matchAll(JOURNAL_HEAD)].map((m) => {
+        let j = m.index + m[0].length, depth = 1, q = null;
+        while (j < src.length && depth) {
+          const c = src[j];
+          if (q) { if (c === '\\') { j += 2; continue; } if (c === q) q = null; }
+          else if (c === "'" || c === '"' || c === '`') q = c;
+          else if (c === '(') depth++;
+          else if (c === ')') depth--;
+          j++;
+        }
+        return src.slice(m.index, j);
+      });
+      const caughtNames = (src) => new Set(['e', ...[...src.matchAll(/catch \(([A-Za-z_$][\w$]*)\)/g)].map((m) => m[1]), ...[...src.matchAll(/\.catch\(\(?([A-Za-z_$][\w$]*)\)? =>/g)].map((m) => m[1])]);
+      const messageShaped = (call, names) => /\.message\b/.test(call) || [...names].some((n) => { const x = n.replace(/\$/g, '\\$'); return new RegExp(`\\$\\{\\s*${x}\\s*\\}|String\\(\\s*${x}\\s*\\)|[,(]\\s*${x}\\s*\\)$|\\+\\s*${x}\\s*(?:[),;+]|$)|\\|\\|\\s*${x}\\s*\\}`).test(call); });
+      const loud = (src) => { const names = caughtNames(src); return journalCalls(src).filter((c) => messageShaped(c, names)); };
+      const calls6 = { ur: journalCalls(UR6).length, cf: journalCalls(CF6).length, sg: journalCalls(SG6).length };
+      const L6 = { ur: loud(UR6), cf: loud(CF6), sg: loud(SG6) };
+      ok(calls6.ur > 0 && calls6.cf > 0 && calls6.sg > 0 && !L6.ur.length && !L6.cf.length && !L6.sg.length,
+        'B-ae8c (r12711): no journal call in usage-routes, the usage-cache folder or spend-guard — the whole files — prints an error\'s message or hands a caught Error whole to its line', { calls6, L6 });
+      // its reds: a NEW line in each file (anchored copies, read as text): the message, the Error whole as an argument, the Error as a string
+      const plantU = anchored(UR6, 'try { usageAnswer(req, res); } catch (e) { ', "try { usageAnswer(req, res); } catch (e) { console.warn('[usage] the usage answer failed:', e.message); ", 'bae8c-u6f-new-usage-line');
+      const plantS = anchored(SG6, "    catch (e) {\n      // the episode's item is asked again each minute", "    catch (e) {\n      log('[spend] the add threw', e);\n      // the episode's item is asked again each minute", 'bae8c-u6f-new-spend-line');
+      const plantC = anchored(CF6, "failed = { at: now(), code: (e && e.code) || 'error' };\n      sayHeld(", "failed = { at: now(), code: (e && e.code) || 'error' };\n      log(`[usage-folder] the read failed: ${String(e)}`);\n      sayHeld(", 'bae8c-u6f-new-folder-line');
+      const lp = { ur: loud(plantU), sg: loud(plantS), cf: loud(plantC) };
+      ok(lp.ur.length === 1 && lp.ur[0].includes('the usage answer failed') && lp.sg.length === 1 && lp.sg[0].includes('the add threw') && lp.cf.length === 1 && lp.cf[0].includes('the read failed'),
+        'RED CONTROL (r12711): a NEW journal line planted in each file — the message in usage-routes, the Error whole as an argument in spend-guard, the Error as a string in the folder — is each found by the whole-file check', lp);
       // THE FOLDER RUN (d): a stand-in fs answers for a folder that is never made — the first read skips three files, the next reads them
       // again, a listing that fails holds the reply, the one after answers again; a reader of the reply throws a TypeError each time
-      const NAMES = ['cxs-0123456789ab.json', 'host-host-1a2b3c4d-sub-0123456789ab.json', 'org_0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.json', 'email_someone-u6_example.test.json', '__models__.json', 'rates.json'];
-      const UNREAD = NAMES.slice(0, 4);
+      // r12711: the second global key (a harness's), an email kind whose address has a dotless hex domain and a local part «acct», and a
+      // dial-paired machine's reading (its device id can be a typed word) join the unreadable files
+      const SAID = { 'cxs-0123456789ab.json': 'cxs-0123456789ab.json', 'host-host-1a2b3c4d-sub-0123456789ab.json': 'host-host-1a2b3c4d-sub-0123456789ab.json',
+        'org_0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.json': 'org_0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.json', '__global_codex__.json': '__global_codex__.json',
+        'email_someone-u6_example.test.json': 'a reading file', 'email_acct_0123abcd-beef.json': 'a reading file', 'host-host-dial-typed-u6f.json': 'a reading file' };
+      const UNREAD = Object.keys(SAID);
+      const NAMES = [...UNREAD, '__models__.json', 'rates.json'];
       const folderRun = async (Mod) => {
         const dir = path.join(SCR, 'bae8c-u6-cache');   // never made: the stand-in fs answers for it
         const scene = { bad: new Set(UNREAD), dirErr: null }, said = [];
@@ -546,15 +582,15 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       const P6 = '[usage-folder] [the data store bae8c-u6-cache]';
       const fr = await folderRun(req6(path.join(REPO, 'src/usage-cache-folder.js')));
       const want = [
-        ...UNREAD.map((n, i) => `${P6} ${i < 3 ? n : 'a reading file'}: cannot be read (EACCES) — skipped; its readings are not in the reply until it reads again`),
+        ...UNREAD.map((n) => `${P6} ${SAID[n]}: cannot be read (EACCES) — skipped; its readings are not in the reply until it reads again`),
         '[usage-folder] a reader of the reply threw: TypeError',
-        ...UNREAD.map((n, i) => `${P6} ${i < 3 ? n : 'a reading file'}: reads again`),
+        ...UNREAD.map((n) => `${P6} ${SAID[n]}: reads again`),
         '[usage-folder] a reader of the reply threw: TypeError',
         `${P6}: a read failed (EACCES) — the readings stand as last read (0 s old)`,
         `${P6}: the folder answers again`,
         '[usage-folder] a reader of the reply threw: TypeError',
       ];
-      ok(JSON.stringify(fr.said) === JSON.stringify(want) && !fr.said.some((l) => l.includes(fr.dir) || l.includes('someone')),
+      ok(JSON.stringify(fr.said) === JSON.stringify(want) && !fr.said.some((l) => l.includes(fr.dir) || l.includes('someone') || l.includes('0123abcd-beef') || l.includes('typed-u6f')),
         'B-ae8c (r12575 (b)/(d)), A RUN: the skip, «reads again», the held line and «answers again» say the folder by its place word and a file in the house\'s id shapes (an account\'s minted id, a machine\'s reading, an org kind) by its name; an email kind\'s file is «a reading file»; a reader\'s TypeError is said by its class name — no path, no address, no message', fr.said);
       const MC6 = mutantCopies('host-key-bae8c-u6', REPO);
       const redRun = async (from, to, tag) => folderRun(MC6.load('src/usage-cache-folder.js', anchored(CF6, from, to, tag), tag));
@@ -565,7 +601,9 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       const rH = await redRun('log(`[usage-folder] ${PLACE}: ${why} — the readings stand', 'log(`[usage-folder] ${DIR}: ${why} — the readings stand', 'bae8c-u6-held-path');   // stale-pins: kept — the path, planted back as the red control
       ok(rH.said.some((l) => l.includes(rH.dir) && l.includes('a read failed (EACCES)')), 'RED CONTROL (r12575 (d)): the held line given the folder\'s path back prints it — the run sees it', rH.said);
       const rW = await redRun('const fileWord = (n) => (FILE_WORD_RE.test(String(n))', 'const fileWord = (n) => (/^(?:(?:sub|pool|acct|key)-[A-Za-z0-9]{4,40}|__global__)\\.json$/.test(String(n))', 'bae8c-u6-four-prefixes');   // stale-pins: kept — unit 5's four prefixes, planted back as the red control
-      ok(rW.said.filter((l) => l.endsWith(': reads again') && l.includes(' a reading file: ')).length === 4, 'RED CONTROL (r12575 (b)): with unit 5\'s four prefixes the four files are each «a reading file» — the lines cannot be told apart', rW.said);
+      ok(rW.said.filter((l) => l.endsWith(': reads again') && l.includes(' a reading file: ')).length === UNREAD.length, 'RED CONTROL (r12575 (b)): with unit 5\'s four prefixes every unreadable file is «a reading file» — the lines cannot be told apart', rW.said);
+      const rE = await redRun('(?:(?!email_)[a-z][a-z0-9-]*_)?', '(?:[a-z][a-z0-9-]*_)?', 'bae8c-u6f-email-prefix');   // stale-pins: kept — unit 6's prefix, planted back as the red control
+      ok(rE.said.some((l) => l.includes('email_acct_0123abcd-beef.json')), 'RED CONTROL (r12711): with unit 6\'s prefix (the email kind\'s own allowed) an email kind\'s address with a dotless hex domain is printed — the run sees it', rE.said);
       // THE ⟳ LINE RUN (d): its fallback, made from the route's own text (the branches a refusal does not take are never run)
       const lineOfIn = (src) => { const i = src.indexOf('const lineOf = (b) => {'), j = src.indexOf('\n    };\n', i); return i < 0 || j < 0 ? null : new Function(`return (${src.slice(i + 'const lineOf = '.length, j)}\n    });`)(); };
       const lo = lineOfIn(UR6);

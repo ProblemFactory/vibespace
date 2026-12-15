@@ -28,13 +28,15 @@ const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开�
 const EVERY_MS = 30000;
 const WAIT_MS = 2000;
 const readers = new Map();   // the folder (resolved) → its one reader
-// B-ae8c unit 6 (主开发 r12575 (b)): THE NAMES THE JOURNAL MAY SAY — a reading file named in the house's own id shapes, letters and hex
-// only (no «@», no «.», no given name fits): an account's id (sub-/pool-/acct-/key- ids; a minted <prefix>-<hex>: cxs-, con-, an
+// B-ae8c unit 6 (主开发 r12575 (b)) and its follow (r12711): THE NAMES THE JOURNAL MAY SAY — a reading file named in the house's own id
+// shapes, letters, digits, hex and dashes only: an account's id (sub-/pool-/acct-/key- ids; a minted <prefix>-<hex>: cxs-, con-, an
 // isolated home's idPrefix-, a machine's host-), a machine's reading (host-<its id>[-<the account's folder>], usage-routes), an org or
-// acct kind by its uuid (journalWordOf prints that kind as itself) and the folder's own files (__global__, __models__*, rates.json).
-// Any other name is «a reading file».
+// acct kind by its uuid (journalWordOf prints that kind as itself; the kind's prefix is NEVER the email kind's, so no address of that
+// kind fits, dotted or not) and the folder's own files (the harnesses' global keys __global__ / __global_<harness>__, __models__*,
+// rates.json). Any other name is «a reading file» — a dial-paired machine's reading too (host-host-dial-<deviceId>: its device id can
+// be a word the person typed at pairing, 主开发 r12373).
 const ID_SHAPE = '(?:(?:sub|pool|acct|key)-[A-Za-z0-9]{4,40}|[a-z]{2,6}-[0-9a-f]{8,16})';
-const FILE_WORD_RE = new RegExp(`^(?:${ID_SHAPE}|host-${ID_SHAPE}(?:-${ID_SHAPE})?|(?:[a-z][a-z0-9-]*_)?(?:org|acct)_[0-9A-Fa-f-]{8,64}|__global__|__models__[A-Za-z0-9-]{0,40}|rates)\\.json$`);
+const FILE_WORD_RE = new RegExp(`^(?:${ID_SHAPE}|host-${ID_SHAPE}(?:-${ID_SHAPE})?|(?:(?!email_)[a-z][a-z0-9-]*_)?(?:org|acct)_[0-9A-Fa-f-]{8,64}|__global(?:_[a-z][a-z0-9]{0,20})?__|__models__[A-Za-z0-9-]{0,40}|rates)\\.json$`);
 
 /** of two texts of one reading file, the LATER reading (its fetchedAt); a text that does not parse loses to one that does; a tie keeps `own` */
 function laterOf(read, own) {

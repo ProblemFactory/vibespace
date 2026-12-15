@@ -855,10 +855,12 @@ const I_RECV = {
   'src/server/usage-pool-engine.js|mw': ['words', 'r5378 (B-9369, line 2284): a conversation\'s per-session switch notice (PURE sessionMoveWords, the one table of keys): its English text and its i18n (key + params) for the hub\'s own notice — the pool, member and conversation names the release\'s sentence said, moved into the table, not widened'],
   'src/server/usage-pool-engine.js|dw': ['words', 'r5378 (B-9369, line 2284): the pool default\'s switch notice (PURE poolSwitchWords, the same table): its English text and its i18n (key + params) for the hub\'s own notice — the release\'s pool and member names, moved into the table, not widened'],
   // B-ae8c unit 6 (lane bl-windows, 主开发 r12575 (a) / (c)): the journal says an Error by its code, else its class name — the census takes
-  // the receivers (an error's own `.name`, fixed by code, is no person's words)
-  'src/usage-routes.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error the pool wake, the press\'s test or the try again threw — its code, else its class name ((e.code || e.name) || «error») in the journal; never its message'],
-  'src/usage-cache-folder.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error a reader of the folder\'s reply threw (the ingestion, the groups memo) — its code, else its class name in the journal; never its message'],
-  'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal; never its message'],
+  // the receivers (an error's own `.name`, fixed by code, is no person's words). A `file|e` row classes EVERY read of `e` in that file as
+  // an Error's, no record's: it is NO guard against a line printing an error's message (主开发 r12711) — that guard is test-host-key-pin's
+  // text check over the three whole files (every journal call: no `.message`, no caught Error handed whole)
+  'src/usage-routes.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error the pool wake, the press\'s test or the try again threw — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
+  'src/usage-cache-folder.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error a reader of the folder\'s reply threw (the ingestion, the groups memo) — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
+  'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
 };
 // the per-site class of every record / carrier read: `file|sink|read` → [class, why]
 const I_SITES = {
