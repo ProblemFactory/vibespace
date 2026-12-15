@@ -3731,11 +3731,10 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
     ok(mr.door === mr.U && !mr.wall,
       'r12634 M1 RED CONTROL: the malformed reading KEPT at the head — the account unknown, the wall behind it never lands (until a restart)', { door: mr.door === mr.U ? 'unread' : !!mr.door, wall: mr.wall });
   }
-  // r12640 (f1's hole): A LOST ACCOUNT's MARK LIFTS AT A WRITTEN READING, replayed or direct. Its waiting list is dropped at the bound
-  // of 256 accounts (257 accounts whose files do not read, its own the oldest); a reading of it is owed again; the file reads again at
-  // the read door: the replay writes it, the reading is on disk and the mark is lifted, once. Each on a FRESH copy of the writer (the
-  // bounds' state its own). RED: the lift as it was — the lost mark went only at a landing with no list, never inside the replay.
-  const LOST_AT = '  if (!replace && _owedLost.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);';
+  // r12706: A WHOLE LIST DROPPED AT THE BOUND OF ACCOUNTS — its readings are LOST, said; the account reads its file again: its mark lifts
+  // at the next read that answers, as at the release, and nothing blocks the person's set-aside press (no lost mark of its own). 257
+  // accounts whose files do not read, its own the oldest; then its file is read again at the door, and (marked once more) set aside by
+  // the press. Each on a FRESH copy of the writer (the bounds' state its own). RED: the lost mark as at 864f2f85a (it blocks both lifts).
   const sceneL = (Wm, tag) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vsq-f4l${tag}-`)); tmpDirs.push(dir);
     const KEY = `sub-f4lost${tag}`, nowSec = Math.floor(Date.now() / 1000), f = Wm.cacheFileFor(dir, KEY);
@@ -3751,11 +3750,12 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
       w(KEY, { sevenDay: { utilization: 0.55, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now(), source: 'statusline' });   // waits: the oldest account
       for (let i = 0; i < 256; i++) w(`sub-f4lostfill${i}`, { sevenDay: { utilization: 0.1, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now(), source: 'statusline' });
       out.lostLines = warned.filter((l) => /\[usage-write\]/.test(l) && /were dropped at the bound of 256 accounts/.test(l) && l.includes(`account ${KEY}:`));
-      out.markLost = Wm.readingUnread(KEY);
-      out.rw = w(KEY, { sevenDay: { utilization: 0.63, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() + 1, source: 'statusline' });   // owed again
-      out.markOwed = Wm.readingUnread(KEY);
+      out.door0 = Wm.readReading(f, KEY); out.markA = Wm.readingUnread(KEY);   // its file still refuses: marked unknown again, nothing owed
       readFails = false;
-      out.door = Wm.readReading(f, KEY); out.mark = Wm.readingUnread(KEY);
+      out.door = Wm.readReading(f, KEY); out.mark = Wm.readingUnread(KEY);       // the next read that answers: the file, and the mark lifts
+      readFails = true; Wm.readReading(f, KEY); out.markB = Wm.readingUnread(KEY);
+      readFails = false;
+      out.press = Wm.setAsideReading({ cacheDir: dir, key: KEY }); out.markPress = Wm.readingUnread(KEY);   // the person's press, the file reading
     } finally { fs.readFileSync = realR; console.warn = w0; off(); }
     let o = null; try { o = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { o = null; }
     const seven = o ? QM.lanesOfReading(o).find((l) => l.lane === 'plan:7d') : null;
@@ -3765,16 +3765,22 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
   };
   const WLc = require(MUTC.write('src/usage-cache-write.js', WSRC, 'f4lost', { esm: false, same: true }));   // the cure, on a fresh copy
   const L = sceneL(WLc, 'a');
-  ok(L.lostLines.length === 1 && gateOf(/its unknown mark went at the same bound/.test(L.lostLines[0])) && L.markLost === null && !L.pathSaid,
-    'r12640 THE BOUND OF ACCOUNTS drops the oldest account\'s list and SAYS what holds: the marks are bounded at the same count, so its mark went too — «it reads its file as it stands, without them» (the named limit), by its opaque word', { lostLines: L.lostLines, markLost: L.markLost });
-  ok(gateOf(L.rw) && L.rw.ok === false && !!L.markOwed && L.markOwed.owed === 1 && !!L.door && L.door !== L.U && L.mark === null && L.seven === 63 && L.lifts.length === 1,
-    'r12640 A LOST ACCOUNT, A READING OWED AGAIN, THE FILE READS AGAIN AT THE READ DOOR: the replay writes it (a written reading), the reading is on disk (7-day 63 %) and the mark is lifted, once', { markOwed: L.markOwed, door: L.door === L.U ? 'unread' : !!L.door, mark: L.mark, seven: L.seven, lifts: L.lifts });
-  const WLr = WSRC.split(LOST_AT).length === 2 ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, LOST_AT, '  if (!replace && _owedLost.has(String(key)) && !_owed.has(String(key))) { _owedLost.delete(String(key)); clearUnread(key); }   /* RED r12640: the lost mark goes only at a landing with no list */', 'r12640 the lift as it was'), 'f4lostr', { esm: false })) : null;
-  ok(!!WLr, 'r12640 RED CONTROL: the patch hit the writer (the lift as it was)');
+  ok(L.lostLines.length === 1 && gateOf(/they are lost: the account reads its file again at its next read/.test(L.lostLines[0])) && !L.pathSaid,
+    'r12706 THE BOUND OF ACCOUNTS drops the oldest account\'s whole list and SAYS what is true — its readings are lost, it reads its file again — by its opaque word', { lostLines: L.lostLines });
+  ok(L.door0 === L.U && !!L.markA && L.markA.owed === 0 && !!L.door && L.door !== L.U && L.mark === null && L.seven === 50,
+    'r12706 …ITS NEXT READ THAT ANSWERS reads the file (the 7-day 50 % it holds: the lost readings are not on it) and LIFTS THE MARK, as at the release — no account stuck unknown', { markA: L.markA, door: L.door === L.U ? 'unread' : !!L.door, mark: L.mark, seven: L.seven });
+  ok(!!L.markB && gateOf(L.press && L.press.ok) && L.press.state === 'none' && L.markPress === null && L.lifts.length === 2,
+    'r12706 …and NOTHING BLOCKS THE PERSON\'s SET-ASIDE PRESS: marked again, the press over a file that reads lifts the mark (two lifts in all)', { markB: L.markB, press: L.press, markPress: L.markPress, lifts: L.lifts });
+  const LOST_A = '    _owed.delete(old); _owedWriteSaid.delete(old); _owedBoundSaid.delete(old);\n';
+  const LOST_B = '  if (_missingHeld.has(k)) return;   // r3285 (4): the file is missing after a failed press — held until a write starts it again\n';
+  const WLr = WSRC.split(LOST_A).length === 2 && WSRC.split(LOST_B).length === 2 ? require(MUTC.write('src/usage-cache-write.js',
+    anF4(anF4(WSRC, LOST_A, LOST_A + '    (clearUnread.lost || (clearUnread.lost = new Set())).add(old);   /* RED r12706: the lost mark as at 864f2f85a */\n', 'r12706 the lost mark kept'),
+      LOST_B, LOST_B + '  if (clearUnread.lost && clearUnread.lost.has(k)) return;   /* RED r12706: the lost mark blocks every lift */\n', 'r12706 the lost mark blocks the lift'), 'f4lostr', { esm: false })) : null;
+  ok(!!WLr, 'r12706 RED CONTROL: the patch hit the writer (the lost mark as at 864f2f85a)');
   if (WLr) {
     const lr = sceneL(WLr, 'r');
-    ok(lr.seven === 63 && lr.mark !== null && lr.lifts.length === 0,
-      'r12640 RED CONTROL: the lift as it was — the replayed reading is on disk, yet the lost account\'s mark never lifts (unknown until another write with no list)', { seven: lr.seven, mark: lr.mark, lifts: lr.lifts });
+    ok(lr.door !== lr.U && lr.mark !== null && lr.markPress !== null && lr.lifts.length === 0,
+      'r12706 RED CONTROL: the lost mark as at 864f2f85a — the door answers the FILE while the account stays unknown, and the person\'s press does nothing for it', { door: lr.door === lr.U ? 'unread' : !!lr.door, mark: lr.mark, markPress: lr.markPress, lifts: lr.lifts });
   }
 }
 {

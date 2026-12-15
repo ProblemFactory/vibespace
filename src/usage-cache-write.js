@@ -490,7 +490,6 @@ function atomicWrite(file, text, { replace = false } = {}) {
 //    like a failed read (the live file is then their only copy).
 const OWED_MAX = 8, OWED_KEYS = 256, COPY_LOOK = 20;
 const _owedBoundSaid = new Set();   // r12634 f1: accounts whose «dropped at the bound of OWED_MAX» line was said while their readings wait
-const _owedLost = new Set();        // r12634 f1: accounts whose whole waiting list went at the bound of accounts — their mark lifts at a WRITTEN reading only
 const _owed = new Map();      // key → [the refused writes' arguments], oldest first
 const _unread = new Map();    // key → { code, at }: the account's reading file did not answer
 const _unreadSaid = new Set();
@@ -544,10 +543,6 @@ function onUnreadLifted(fn) { if (typeof fn === 'function') _onUnreadLifted.add(
 function clearUnread(key) {
   const k = String(key);
   if (_missingHeld.has(k)) return;   // r3285 (4): the file is missing after a failed press — held until a write starts it again
-  // r12634 f1: an account whose waiting readings were dropped at the bound of accounts reads unknown until a reading is WRITTEN (a read
-  // that answers is no landing of what it lost). r12640: the lost mark goes at that write's landing (writeCacheObject, replayed or
-  // direct); this ordinary lift then runs once no reading of it waits
-  if (_owedLost.has(k)) return;
   if (!_unread.delete(k)) return;
   if (_unreadSaid.delete(k)) { try { console.log(`[usage-write] ${accountWord(k)}: its reading file reads again`); } catch { } }
   for (const fn of _onUnreadLifted) { try { fn(k); } catch { } }
@@ -574,14 +569,12 @@ function oweReading(key, args) {
   }
   _owed.delete(k); _owed.set(k, l);
   if (_owed.size > OWED_KEYS) {
-    // r12634 f1 / f2: THE OLDEST ACCOUNT's WHOLE LIST dropped at the bound of accounts is SAID, its once-said entries go with it,
-    // and its unread mark does NOT lift as if its readings were written: it reads unknown until its next reading is WRITTEN
+    // r12634 f1 / f2: THE OLDEST ACCOUNT's WHOLE LIST dropped at the bound of accounts is SAID, its once-said entries go with it.
+    // r12706: the words say what is true — its readings are LOST and it reads its file again; its mark lifts at the next read that
+    // answers, as at the release, and nothing blocks the person's set-aside press (no mark of its own: one signal, no stuck account)
     const old = _owed.keys().next().value, n = (_owed.get(old) || []).length;
     _owed.delete(old); _owedWriteSaid.delete(old); _owedBoundSaid.delete(old);
-    _owedLost.add(old); if (_owedLost.size > OWED_KEYS) _owedLost.delete(_owedLost.values().next().value);
-    // the words say what holds: the marks are bounded at the same count (markUnread) — where that bound already took this account's
-    // mark, it reads its file as it stands, without the readings it lost (a limit of the bound, named)
-    try { console.warn(`[usage-write] ${accountWord(old)}: its ${n} waiting reading(s) were dropped at the bound of ${OWED_KEYS} accounts — ${_unread.has(old) ? 'it reads unknown until its next reading is written' : `its unknown mark went at the same bound: it reads its file as it stands, without them`}`); } catch { }
+    try { console.warn(`[usage-write] ${accountWord(old)}: its ${n} waiting reading(s) were dropped at the bound of ${OWED_KEYS} accounts — they are lost: the account reads its file again at its next read`); } catch { }
   }
 }
 /** a refused write: the account marked unknown, its reading owed (never a replace's — the repair migration runs again) */
@@ -969,10 +962,6 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null, writeFailed: true };   // F4: its code, for the replay's journal line; r12634 M1: a STORAGE answer (the replay keeps it at the head)
   }
   if (_missingHeld.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);   // r3285 (4): the file is there again («started again»); F4: once no reading waits
-  // r12634 f1 / r12640: A READING WRITTEN, replayed or direct — the account whose list was dropped at the bound loses its lost mark at
-  // THIS landing; the mark lifts here when no reading of it waits, else at the replay's caller once the list is empty (a repair's
-  // replace is no reading: it lifts nothing)
-  if (!replace && _owedLost.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);
   if (!replace) {   // r3285 (2): the producer's item stands for a file that started again, and goes when it is made whole
     const was = !!(storedObj && storedObj.startedAgain), now = !!out.startedAgain;
     if (was !== now) for (const fn of _onStartedAgain) { try { fn(String(key), now ? 'started' : 'whole'); } catch { } }
