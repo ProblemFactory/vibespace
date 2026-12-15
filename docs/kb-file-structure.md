@@ -13455,8 +13455,17 @@ F3, 主开发 r12550): from the page's judging to its landing it is IN FLIGHT (`
 — appendRecords (a thread's replies by the walk, a reply read by id, a first poll), the synchronous prependRecords, another page's landing —
 marks it (`markCollided`). The page leaves those out of what it writes (stored before its rewrite's start: in the old log already, counted
 duplicates, a copy that names a place offered to the place door), and rewriteLog's short step leaves out of the tail copy the lines whose id
-the page WROTE (`dropTail`, byte ranges: every other line, a torn one too, copied as it is); the page's ordered copy stands. Was: the
-message stood on two lines for good (a doubled unread). test-channel-log-rewrites ⑲. (3) THE SEARCH reads each log by windows from its END,
+the page WROTE (`dropTail`, byte ranges: every other line, a torn one too, copied as it is); the page's ordered copy stands — the
+store's first-in-wins rule: a message's record is its first state, its later states (reactions, edits, a recall) live in the side log, so
+a tail line left out carries nothing the page's copy lacks. ITS FOLLOW (主开发 r12668, the fifth window): the dedup set learns the page's
+written ids IN THE RENAME's OWN TURN (renameSyncedStreamed's `onRenamed`, right after the rename succeeded — never before it: a rename
+that then fails must not leave a message in neither copy), with the other pages' marks and a dedup build in flight read again; learned after the
+awaits that follow (the new file's close, the source's close), an append there stood twice. An append WRITTEN WHOLE whose close threw is
+marked too (appendLines sets `written` on that error). A page every record of which another road stored answers appended 0: the walk
+counts it a page that landed nothing older (`still`; stillMax of them end the conversation's walk «no-progress»), as it counts a page
+judged all duplicates — the walk's cursor is the log's head, which a record stored at the log's end does not move, so counting the oldest
+collided id as progress would ask the same page again without end. Was: the message stood on two lines for good (a doubled unread).
+test-channel-log-rewrites ⑲ (a)–(e). (3) THE SEARCH reads each log by windows from its END,
 a line lying across two windows carried as bytes and found once; the 64 MiB budget, the 200 hits and «truncated» as before (a parity
 leg against the release's own loop). (4) `findRecordAsync(adapterId, convId, vendorId)` — THE LOOKUP BY ID FOR ANY STORED MESSAGE; ITS
 COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop (one window for a message in the newest

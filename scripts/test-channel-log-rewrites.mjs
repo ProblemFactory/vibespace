@@ -959,6 +959,33 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
     const out = { held: isHeld && gated, x: linesOf(o, X.vendorId).length, duplicates2: w2.duplicates, appended2: w2.appended };
     shut(o); return out;
   };
+  // (d) r12668, THE FIFTH WINDOW: AFTER the rename, before the page resumes — the new file's close (right after the rename, the door's first
+  // await) is the gate: the same id appended there is judged against a set that holds the page already
+  const fifth = async (Smod) => {
+    const o = open({}, Smod); fill(o, 40, T);
+    const X = rec(800031, T - 600 * DAY), Y = rec(800032, T - 601 * DAY);
+    let placed = false;
+    const O0 = fs.promises.open, tmpOf = logOf(o) + '.tmp-';
+    fs.promises.open = async function (p, flags, ...a) { const h = await O0.call(this, p, flags, ...a); if (flags === 'wx' && String(p).startsWith(tmpOf)) { const c0 = h.close.bind(h); h.close = () => { if (!placed) { placed = true; o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } return c0(); }; } return h; };
+    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { fs.promises.open = O0; }
+    const out = { placed, x: linesOf(o, X.vendorId).length, appended: w.appended };
+    shut(o); return out;
+  };
+  // (e) r12668: an append WRITTEN WHOLE whose close threw, while a page holding its id is in flight — marked: the page leaves it out
+  const closeThrew = async (Smod) => {
+    const o = open({}, Smod), recs = fill(o, 40, T);
+    const X = rec(800041, recs[0].at - 3600e3), Y = rec(800042, recs[0].at - 7200e3);
+    let placed = false, threw = null;
+    const off = byOpen(logOf(o), () => {
+      if (placed) return; placed = true;
+      const C0 = fs.closeSync; let once = false;
+      fs.closeSync = function (fd, ...a) { C0.call(this, fd, ...a); if (!once) { once = true; throw Object.assign(new Error('EIO: a stand-in close'), { code: 'EIO' }); } };
+      try { o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } catch (e) { threw = e && e.code; } finally { fs.closeSync = C0; }
+    });
+    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { off(); }
+    const out = { placed, threw, x: linesOf(o, X.vendorId).length, duplicates: w.duplicates };
+    shut(o); return out;
+  };
   const a = await before(S);
   ok(a.placed && a.x === 1 && a.y === 1 && a.appended === 1 && a.duplicates === 1, `⑲ (a) the same id stored BEFORE the page's rewrite began (the page's own open the gate: ${a.placed}): ${a.x} line of it, the page's other record ${a.y}; the page wrote ${a.appended}, its stored one counted a duplicate (${a.duplicates})`, a);
   const b = await after(S);
@@ -968,9 +995,19 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
   const NOPAGE = MB.load('src/channel-store.js', anchored(SRC, '      const page = fresh.filter((x) => !flight.collided.has(String(x.vendorId))).sort(cmpRecord);', '      const page = fresh.slice().sort(cmpRecord);', 'the page writes what another road stored'), 'f3-page');
   const ar = await before(NOPAGE), cr = await pages(NOPAGE);
   ok(ar.placed && ar.x === 2 && cr.held && cr.x === 2, `RED CONTROL (the page writes what another road stored — the release's): the id stands on two lines (before the start: ${ar.x}; two pages: ${cr.x}) — (a) and (c) above are red on it`, { ar, cr });
-  const NOTAIL = MB.load('src/channel-store.js', anchored(SRC, '    }, { dropTail: (id) => writtenIds.has(id) });', '    }, {});', 'the tail copied whole'), 'f3-tail');
+  const d = await fifth(S);
+  ok(d.placed && d.x === 1 && d.appended === 2, `⑲ (d) r12668, the fifth window — the same id appended AFTER the page's rename, before it resumed (the new file's close the gate: ${d.placed}): ${d.x} line of it (the set learned the page in the rename's own turn)`, d);
+  const e5 = await closeThrew(S);
+  ok(e5.placed && e5.threw === 'EIO' && e5.x === 1, `⑲ (e) r12668 — an append written whole whose close threw (${e5.threw}), a page holding its id in flight: ${e5.x} line of it (the append marked the page)`, e5);
+  const LATE = MB.load('src/channel-store.js', anchored(SRC, '    }, { dropTail: (id) => writtenIds.has(id), onRenamed: learnPage });', '    }, { dropTail: (id) => writtenIds.has(id) });', 'the page learned after the awaits that follow its rename'), 'f3-late-learn');
+  const dr = await fifth(LATE);
+  ok(dr.placed && dr.x === 2, `RED CONTROL (the set learns the page after the awaits that follow its rename — F3 as taken): the id stands on two lines (${dr.x}) — (d) above is red on it`, dr);
+  const NOMARK = MB.load('src/channel-store.js', anchored(SRC, '      if (e && e.written) markCollided(adapterId, convId, fresh);   // r12668: written whole, its close threw\n', '', 'no mark of an append whose close threw'), 'f3-close-threw');
+  const er = await closeThrew(NOMARK);
+  ok(er.placed && er.threw === 'EIO' && er.x === 2, `RED CONTROL (an append whose close threw left unmarked — F3 as taken): the id stands on two lines (${er.x}) — (e) above is red on it`, er);
+  const NOTAIL = MB.load('src/channel-store.js', anchored(SRC, '    }, { dropTail: (id) => writtenIds.has(id), onRenamed: learnPage });', '    }, { onRenamed: learnPage });', 'the tail copied whole'), 'f3-tail');
   const br = await after(NOTAIL);
   ok(br.placed && br.x === 2, `RED CONTROL (the tail copied whole — the release's): the id stands on two lines (${br.x}) — (b) above is red on it`, br);
 }
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 10, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

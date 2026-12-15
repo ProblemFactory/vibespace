@@ -2079,6 +2079,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try {
       healed = appendLines(fp, fresh.map((r) => JSON.stringify(r)).join('\n') + '\n');
     } catch (e) {
+      if (e && e.written) markCollided(adapterId, convId, fresh);   // r12668: written whole, its close threw
       dedup.delete(`${adapterId}/${convId}`);   // r4: the log is the only witness now
       forgetSet(`${adapterId}/${convId}`);
       throw e;
@@ -2130,7 +2131,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    */
   function appendLines(fp, payload) {
     const fd = fs.openSync(fp, 'a+', 0o600);   // a new log is the owning account's alone (an existing one keeps its bits; the root's 0700 closes it)
-    let healed = false;
+    let healed = false, whole = false;
+    try {
     try {
       const size = fs.fstatSync(fd).size;
       if (size > 0) {
@@ -2144,7 +2146,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
       }
       writeAll(fd, payload);
+      whole = true;
     } finally { fs.closeSync(fd); }
+    } catch (e) { if (whole && e && typeof e === 'object') e.written = true; throw e; }   // r12668: the payload is in the log WHOLE — its close threw after it
     return healed;
   }
   function writeAll(fd, str) {
@@ -2837,7 +2841,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     run.then(() => { if (rewriteChains.get(key) === run) rewriteChains.delete(key); }, () => { if (rewriteChains.get(key) === run) rewriteChains.delete(key); });
     return run;
   }
-  async function rewriteNow(adapterId, convId, where, emit, { dropTail = null } = {}) {
+  async function rewriteNow(adapterId, convId, where, emit, { dropTail = null, onRenamed = null } = {}) {
     const fp = logPath(adapterId, convId);
     const droppedTail = [];   // r12547 F3: the tail lines the short step left out (dropTail(id) true) — their text
     let src;
@@ -2855,7 +2859,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString('hex')}`;   // r6752 (L-a): its own name
       let renamed = false;
       if (!abandoned) try { renamed = await FC.renameSyncedStreamed(own, fp, {
-        mode: 0o600, where: `[channels] a message log (${where})`, say: saySync,
+        mode: 0o600, where: `[channels] a message log (${where})`, say: saySync, onRenamed,
         fill: async (out) => {
           const write = async (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'); for (let o = 0; o < buf.length;) { const { bytesWritten } = await out.write(buf, o, buf.length - o); if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += bytesWritten; } };
           if ((await emit({ src, size: n0, write })) === false) unchanged = true;
@@ -2884,13 +2888,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
               for (let a = 0; a < tail.length;) {
                 const nl = tail.indexOf(0x0a, a), b = nl < 0 ? tail.length : nl + 1;
                 const l = tail.toString('utf-8', a, nl < 0 ? tail.length : nl), id = l ? recVendorId(l) : null;
-                if (nl >= 0 && id && dropTail(String(id))) droppedTail.push(l); else keep.push(tail.subarray(a, b));
+                if (nl >= 0 && id && dropTail(String(id))) droppedTail.push(l); else { keep.push(tail.subarray(a, b)); if (id) tailIds.push(id); }   // r12668: the kept lines' ids in this one parse
                 a = b;
               }
               if (droppedTail.length) out = Buffer.concat(keep);
             }
             for (let o = 0; o < out.length;) { const w = fs.writeSync(outFd, out, o, out.length - o); if (!(w > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += w; }
-            for (const l of out.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
+            if (typeof dropTail !== 'function') for (const l of out.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
           }
           return true;
         },
@@ -3092,6 +3096,19 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     pagesInFlight.get(fkey).add(flight);
     let written = [];   // the page's records the rewrite WROTE: fresh, less what another road stored since the judging
     const writtenIds = new Set();
+    // r12668 (F3's follow, the fifth window): THE SET LEARNS THE PAGE IN THE RENAME's OWN TURN — right after the rename succeeded (never
+    // before: a rename that then fails would leave a message in neither copy). Learned after the awaits that follow it (the new file's
+    // close, the source's close), an append of one of the page's ids there was judged against a set without it and stood twice
+    let learned = false;
+    const learnPage = () => {
+      learned = true;
+      markCollided(adapterId, convId, written);   // another page in flight that holds one of these ids leaves it out (or out of its tail)
+      // r7288: the set that stands NOW learns the page — the one this prepend began with may have been let go by the bound and built again
+      // while the page was written; none kept ⇒ that conversation's next writer reads the log, the page in it. r7731 (b): a HIT like any other
+      const k = `${adapterId}/${convId}`, cur = dedup.get(k);
+      if (cur) { for (const x of written) rememberVendorId(cur, x.vendorId); const bp = basePlaces.get(k); if (bp) for (const x of written) notePlace(bp, x); touchSet(k, cur); }
+      const b = dedupBuilds.get(k); if (b) b.written++;   // a build in flight reads again (it may have read the log before the rename)
+    };
     let r;
     try {
     await fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 });
@@ -3116,7 +3133,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
       if (fi < page.length) await write(page.slice(fi).map((x) => JSON.stringify(x)).join('\n') + '\n');   // ordering after every stored record
-    }, { dropTail: (id) => writtenIds.has(id) });
+    }, { dropTail: (id) => writtenIds.has(id), onRenamed: learnPage });
     } finally { const fl = pagesInFlight.get(fkey); if (fl) { fl.delete(flight); if (!fl.size) pagesInFlight.delete(fkey); } }
     // r12547 F3: what another road stored first is a DUPLICATE of this page (its copy stands); a copy that names a place is offered to the
     // place door, as a duplicate's is — and so is a tail line the short step left out (the page's ordered copy stands in its place)
@@ -3126,11 +3143,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const placeOffers = stored.filter((x) => x.threadKey || x.root).concat(leftOut);
     const widenedToo = placeOffers.length && r && (r.renamed || r.unchanged) ? widenQuiet(adapterId, convId, placeOffers, { src: placeSrcOf(records) }) : [];
     if (!r.renamed) return { appended: 0, duplicates: duplicates + (r.unchanged ? stored.length : 0), widened: widened.concat(widenedToo), ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
-    markCollided(adapterId, convId, written);   // r12547 F3: another page in flight that holds one of these ids leaves it out (or out of its tail)
-    // r7288: the set that stands NOW learns the page — the one this prepend began with may have been let go by the bound and built
-    // again while the page was written; none kept ⇒ that conversation's next writer reads the log, the page in it
-    // r7731 (b): the learning is a HIT like every other — the set moves to the end of the use order and is weighed again
-    { const k = `${adapterId}/${convId}`, cur = dedup.get(k); if (cur) { for (const x of written) rememberVendorId(cur, x.vendorId); const bp = basePlaces.get(k); if (bp) for (const x of written) notePlace(bp, x); touchSet(k, cur); } }
+    if (!learned) learnPage();   // renamed with no hook run (a door without it): learned here, as before
     noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
     wrote(adapterId, convId, { kind: 'prepend', fresh: written });
     return { appended: written.length, duplicates: duplicates + stored.length, widened: widened.concat(widenedToo), oldestLanded: oldestLandedOf(written), ...(r.droppedTail ? { tailLeftOut: r.droppedTail.length } : {}) };   // r7267 (A): the walk's progress is what landed

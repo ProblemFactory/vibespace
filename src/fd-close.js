@@ -122,7 +122,7 @@ async function renameSyncedAsync(tmp, final, bytes, { mode, where, say, sync = t
  *  answer false: the rewrite is abandoned — the temp removed, nothing renamed. THE SAME LAW as renameSynced: a write, a sync or the
  *  rename that FAILS is a failed write — the temp removed, the error thrown, the OLD file stands; only a sync the file system does
  *  not do at all (SYNC_UNSUPPORTED) is said once and the file lands. → true (renamed) | false (abandoned) */
-async function renameSyncedStreamed(tmp, final, { fill, last = () => true, mode, where, say } = {}) {
+async function renameSyncedStreamed(tmp, final, { fill, last = () => true, mode, where, say, onRenamed = null } = {}) {   // `onRenamed`: run in the rename's own turn, right after it succeeded
   const fsp = fs.promises;
   // 主开发 r6752 (L-a): the temp is the caller's OWN name, made EXCLUSIVELY — a name that already stands is never opened for writing
   // (another rewriter's temp, a crash's leftover): the rewrite fails by name (EEXIST) and nothing is touched
@@ -137,6 +137,7 @@ async function renameSyncedStreamed(tmp, final, { fill, last = () => true, mode,
       try { fs.fsyncSync(fh.fd); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; }
       fs.renameSync(tmp, final);
       renamed = true;
+      if (typeof onRenamed === 'function') { try { onRenamed(); } catch { /* the caller's own bookkeeping: never the rename's failure */ } }
     }
   } catch (e) { failed = e; }
   try { await fh.close(); } catch (e) { if (!failed && !renamed) failed = e; }   // a close after the name: its bytes were synced before it
