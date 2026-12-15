@@ -557,7 +557,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
   // group signal, let go once the helper noted the kernel's telling — the order of the exit and the signal made by construction, never by a
   // signal's arrival. `spawnRoot` — the place the engine judges at the SPAWN (null: none), the stop's place `root` judged again before the
   // press, as a later hub life does
-  const boundScene = timed(async (tag, { jobsMod = null, wrapper = WRAP, hold = false, root = SHM, plantStopping = false, plantWord = null, alone = false, landed = false, second = null, fail = false, outside = false, go = false, endsFirst = false, spawnRoot } = {}) => {
+  const boundScene = timed(async (tag, { jobsMod = null, wrapper = WRAP, hold = false, root = SHM, plantStopping = false, plantWord = null, alone = false, landed = false, second = null, fail = false, outside = false, go = false, goAt = 'own', endsFirst = false, spawnRoot } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
     const END = path.join(dd, 'main.end'), EH = path.join(dd, 'end-held'), EG = path.join(dd, 'end-go');
     let endHeld = false, groupHeard = false;
@@ -586,12 +586,12 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
         if (!landed && !alone) neverLands(jm, () => pressed && (!second || second.done));
         if (second) second.arm(jm, job);
         if (hold) (async () => { await until(() => mineSends().length > 0 && linesOf(HT) >= 1, 15000); heldHeard = linesOf(HT) >= 1; PI.signalIdentity(stamp, 'SIGCONT'); })();   // continued only once the helper noted the kernel's telling
-        if (go) (async () => { await until(() => fs.existsSync(path.join(dd, 'own-held')), 15000); fs.writeFileSync(path.join(dd, 'own-go'), '1'); })();   // the held write let go once it noted its instant
+        if (go) (async () => { await until(() => fs.existsSync(path.join(dd, `${goAt}-held`)), 15000); fs.writeFileSync(path.join(dd, `${goAt}-go`), '1'); })();   // the held write let go once it noted its instant
         setImmediate(() => { pressed = true; });
         return { after: async () => ({ limitN: jm._wordLimitN || 0 }) };
       } });
     r.helper = linesOf(HT); r.groups = mineSends(); r.sends = mineAll(); r.heldHeard = heldHeard; r.place = place; r.takenBack = takenBack.get(wpid); r.endHeld = endHeld; r.groupHeard = groupHeard;
-    if (outside) { r.outside = linesOf(OT); try { r.outAtHold = Number(fs.readFileSync(path.join(dd, 'own-held'), 'utf8')); } catch { r.outAtHold = null; } }
+    if (outside) { r.outside = linesOf(OT); try { r.outAtHold = Number(fs.readFileSync(path.join(dd, `${goAt}-held`), 'utf8')); } catch { r.outAtHold = null; } }
     try { r.exit = JSON.parse(fs.readFileSync(exitPath, 'utf8')); } catch { r.exit = null; }
     try { fs.rmSync(placeOf(dd), { recursive: true, force: true }); } catch { }   // the scene's own memory folder (keyed by its own data folder)
     if (spawnRoot) { try { fs.rmSync(spawnRoot, { recursive: true, force: true }); } catch { } }   // a spawn's own memory root (the scene's)
@@ -617,12 +617,18 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     // the telling, never a race against that process's own note), then waits for the scene's go (a stalled disk, formed)
     const heldAt = (text, dd) => anchored(text, OWN_AT, `  if (stopping && !globalThis.__ownHeldOnce) { globalThis.__ownHeldOnce = 1; let n = 0; try { const op = Number(fs.readFileSync(${JSON.stringify(path.join(dd, 'out.pid'))}, 'utf8')); n = [...termed.keys()].some((k) => k.startsWith(op + ':')) ? 1 : 0; } catch { n = -1; } fs.writeFileSync(${JSON.stringify(path.join(dd, 'own-held'))}, String(n)); const g = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 300 && !fs.existsSync(${JSON.stringify(path.join(dd, 'own-go'))}); i++) Atomics.wait(g, 0, 0, 50); }   /* r12436: the stop's first own-line write HELD */\n${OWN_AT}`, 'r12436: the own line held');
     const NO_OWN_HOLD = anchored(WRAP, "  if (wordRoad) { ownHeld = true; stoppingInMemory(by); } else markStopping(by);", "  if (wordRoad) { stoppingInMemory(by); } else markStopping(by);", 'r12436 red: the own line before the tellings (the line as it stood)');
+    // r12630: the hub's number record's read (keptOutHere's disk branch) HELD the first time it runs with a word in hand — at that instant it
+    // notes whether its own table already holds the SIGTERM it sent the process outside the group; its red, the guard as it stood (the
+    // memory branch only while the own lines are held: the main door asks first)
+    const KO_AT = "  try { const f = path.join(__dirname, '..', 'server.pid'), p = Number(String(fs.readFileSync(f, 'utf8')).trim());";
+    const koHeldAt = (text, dd) => anchored(text, KO_AT, `  if (stopWordInHand && !globalThis.__koHeldOnce) { globalThis.__koHeldOnce = 1; let n = 0; try { const op = Number(fs.readFileSync(${JSON.stringify(path.join(dd, 'out.pid'))}, 'utf8')); n = [...termed.keys()].some((k) => k.startsWith(op + ':')) ? 1 : 0; } catch { n = -1; } fs.writeFileSync(${JSON.stringify(path.join(dd, 'ko-held'))}, String(n)); const g = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 300 && !fs.existsSync(${JSON.stringify(path.join(dd, 'ko-go'))}); i++) Atomics.wait(g, 0, 0, 50); }   /* r12630: the hub record's read HELD */\n${KO_AT}`, 'r12630: the hub record read held');
+    const KO_LINES = anchored(WRAP, '  if (stopWordInHand && wordTelling) {', '  if (stopWordInHand && ownHeld) {', 'r12630 red: the memory branch only while the own lines are held (the follow as lined)');
     const ANY_WORD = anchored(WRAP, "return wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands ? { w, id: wv.id } : null; }", "return w ? { w, id: (wv && wv.id) || 'any' } : null; }", 'r12417 red: a judge that takes any word');
     const timeLimit = () => { const st = { done: false, arm: (jm, job) => { (async () => { await until(() => job.runs[job.runs.length - 1]._termPending, 15000); job.timeoutMs = 1; await jm._sweep(); st.done = true; })(); } }; return st; };
     const stray = (st, run) => ({ sig: 'SIGTERM', at: Date.now(), id: 'stray-1', run: String(Number(run.startedAt) + 1), wrapper: [Number(st.pid), Number(st.starttime) || 0], sender: [process.pid, 0] });
     const OTHER = path.join(SHM, `vs-stop-rung-${process.pid}-other`), OTHER_RED = `${OTHER}-red`;
     for (const d of [OTHER, OTHER_RED]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });   // a spawn's memory root of the scene's own (removed with it)
-    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr] = await Promise.all([
+    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr, K, Kr] = await Promise.all([
       boundScene('w-bound'),                                                 // (i) the bound: its word, then the group's signal
       boundScene('w-held', { hold: true }),                                  // (iii) the wrapper held across the signal: the word is there when it runs
       boundScene('w-held-red', { hold: true, jobsMod: NO_WORD }),            //       RED: today's bound (no word) — the held wrapper walks
@@ -645,6 +651,8 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
       boundScene('w-unhanded-red', { spawnRoot: null, wrapper: CLAIM_ANY, jobsMod: NO_COMPARE }),       //       RED: the lined tip's form (the claim whatever, no compare)
       boundScene('w-other', { spawnRoot: OTHER }),                                                      // (xiii) r12574 M2: handed another place than the stop's hub's
       boundScene('w-other-red', { spawnRoot: OTHER_RED, jobsMod: NO_COMPARE }),                         //        RED: the path never compared
+      boundScene('w-hubrec', { outside: true, wrapper: (dd) => koHeldAt(WRAP, dd), go: true, goAt: 'ko' }),       // (xiv) r12630: the hub record's read HELD — every telling before it
+      boundScene('w-hubrec-red', { outside: true, wrapper: (dd) => koHeldAt(KO_LINES, dd), go: true, goAt: 'ko' }), //      RED: the guard as it stood — read at the main door
     ]);
     const stopLine = (x) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(([^)]*)/.exec(x.log || '') || [])[1] || '';
     ok(A.helper === 1 && A.groups.length === 1 && A.groups[0].only && /at its intent's bound — its word in memory said so/.test(stopLine(A)) && !!A.exit && A.exit.stopWord === true,
@@ -660,8 +668,8 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     ok(Sr.helper === 0, `(iv) RED: a listener that takes any word marks its group told by a signal never made — the helper told NONE (${Sr.helper})`, { helper: Sr.helper, line: stopLine(Sr).slice(0, 140) });
     ok(O.groups.length === 1 && !O.groups[0].only && O.after && O.after.limitN === 1 && /its wrapper cannot have the stop's word \(an older wrapper, or one handed no word place: it reads no word\): its job's processes may hear the stop twice \(1 stop at its bound without its word since this hub started\)/.test(O.log),
       '(vi) AN OLDER WRAPPER (no capability in its stamp): the group as before — no word, said in the run\'s log and counted (1)', { groups: O.groups, after: O.after });
-    ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(no memory file system here\)/.test(N.log),
-      '(vi) A PLACE THAT IS NOT MEMORY (a disk folder): no place, no word — the group as before, said and counted (1)', { groups: N.groups, after: N.after });
+    ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(\S+ is not a memory file system\)/.test(N.log),
+      '(vi) A PLACE THAT IS NOT MEMORY (a disk folder): no place, no word — the group as before, said with the place judge\'s own reason (r12630) and counted (1)', { groups: N.groups, after: N.after });
     ok(J.groups.length === 1 && J.sends.length === 1 && /its time limit joins the stop already in flight \(its intent not yet on disk\) — no second signal/.test(J.log),
       `(vii) A TIME LIMIT INSIDE THE WINDOW JOINS the stop in flight: ONE signal (${J.sends.length}, the group's), said`, { sends: J.sends });
     ok(Jr.sends.length === 2, `(vii) RED: a copy without the join — the time limit makes a second intent and a SECOND signal (${Jr.sends.length}: its group's again, or its wrapper alone where that wrapper already said it was stopping)`, { sends: Jr.sends });
@@ -677,6 +685,9 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     ok(E.endHeld && E.groupHeard && E.helper === 1 && E.groups.length === 1 && E.groups[0].only && /at its intent's bound — its word in memory said so; its main process had already ended/.test(stopLine(E)) && !!E.exit && E.exit.stopWord === true,
       `(xi) 主开发 r12574 M1: THE MAIN ENDED BY ITSELF AND ITS EXIT WAS HANDLED FIRST (the wrapper held in ended() across the word and the group's signal): the end read the word by the listener's own judge before any drain — the helper left in the group heard the stop ONCE (${E.helper})`, { endHeld: E.endHeld, groupHeard: E.groupHeard, helper: E.helper, groups: E.groups, line: stopLine(E).slice(0, 160) });
     ok(Er.endHeld && Er.groupHeard && Er.helper === 2, `(xi) RED, the end that reads no word (the lined tip): its drain told the helper again — TWICE (${Er.helper})`, { endHeld: Er.endHeld, groupHeard: Er.groupHeard, helper: Er.helper, line: stopLine(Er).slice(0, 160) });
+    ok(K.outAtHold === 1 && K.outside === 1 && K.helper === 1 && /its word in memory said so/.test(stopLine(K)),
+      `(xiv) 主开发 r12630: FROM THE WORD's TAKE NOTHING SYNCHRONOUS TO THE DATA DISK BEFORE THE LAST TELLING — the hub's number record's first read with the word in hand HELD (a stalled disk, formed): the wrapper's own table already held the SIGTERM it sent the process OUTSIDE the group (${K.outAtHold}); that process heard the stop once (${K.outside})`, { outAtHold: K.outAtHold, outside: K.outside, helper: K.helper, line: stopLine(K).slice(0, 140) });
+    ok(Kr.outAtHold === 0, `(xiv) RED, the guard as it stood (memory only while the own lines are held): the main door read the hub's record on the disk BEFORE any telling — the process outside the group not yet told when that read was held (${Kr.outAtHold})`, { outAtHold: Kr.outAtHold, outside: Kr.outside });
     const LIMIT = (why) => new RegExp(`its wrapper cannot have the stop's word \\(${why}\\): its job's processes may hear the stop twice \\(1 stop at its bound without its word since this hub started\\)`);
     ok(U.groups.length === 1 && !U.groups[0].only && U.after && U.after.limitN === 1 && LIMIT('an older wrapper, or one handed no word place: it reads no word').test(U.log),
       `(xii) 主开发 r12574 M2: NO PLACE AT THE SPAWN, ONE AT THE STOP — the wrapper claims nothing it was not handed: the group as before, said and counted (1; the helper ${U.helper}: the named limit)`, { groups: U.groups, after: U.after, helper: U.helper });

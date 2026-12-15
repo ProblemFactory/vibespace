@@ -199,6 +199,7 @@ function stopWordRead() { if (!STOP_WORD) return null; try { const s = JSON.pars
 /** R8: this wrapper says it is stopping in the same memory place (a few bytes) — the engine's act at a bound reads it there */
 function stoppingInMemory(by) { if (!STOP_WORD) return; const t = `${STOP_WORD.stopping}.tmp`; try { fs.writeFileSync(t, JSON.stringify({ at: Date.now(), by, wrapper: [process.pid, Number(stamp.starttime) || 0] }), { mode: 0o600 }); fs.renameSync(t, STOP_WORD.stopping); } catch { try { fs.unlinkSync(t); } catch { } } }
 let stopWordInHand = null;   // the engine's word taken at this stop: its tree rows and its keep-out stand in for stop.json's (no disk read)
+let wordTelling = false;   // 主开发 r12630: FROM THE WORD's TAKE TO THE STOP's LAST TELLING (or its refusal) — nothing synchronous to the data disk meanwhile
 const logPath = path.join(ctlDir, 'current.log');
 
 function readStat(pid) {
@@ -1027,7 +1028,7 @@ let stopBy = '', heard = null, mainBy = '', stopIntentAt = 0;   // stopIntentAt:
 function wordOfThisStop() { const w = stopWordRead(), wv = w ? intentVerdict(w, intentMe(), takenIntents) : null; return wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands ? { w, id: wv.id } : null; }
 /** r12574 M1 / A1: THE WORD TAKEN — its id taken, the stop run as the engine's (its group heard the kernel's telling: marked, never told
  *  again); IN HAND only once this stop took it — a stop refused (the main kept, the main was the hub) leaves no word for a later stop */
-function takeWord(ws, sig) { takenIntents.add(ws.id); stopWhy = ''; stopWordInHand = ws.w; onStop(sig, Number(ws.w.at) || Date.now(), 'engine'); if (!stopping) stopWordInHand = null; }
+function takeWord(ws, sig) { takenIntents.add(ws.id); stopWhy = ''; stopWordInHand = ws.w; wordTelling = true; onStop(sig, Number(ws.w.at) || Date.now(), 'engine'); if (!stopping) { stopWordInHand = null; wordTelling = false; } }   // r12630: the law holds from the TAKE (onStop's main door asks the keep-out before its own lines are held)
 // THE STOP — the engine's signal to our group, or (round 7) ITS INTENT: stop.json beside pid.json, written before it signals. The
 // child's end and our own handler land at once, in either order: a wrapper that handles the end first still knows a stop is in
 // flight (a service's leftovers stopped with it — never kept, unsaid: heavy ㉒, 1 pair in 12). Said in the job's log
@@ -1042,7 +1043,7 @@ function onStop(sig, at, by) {
   // r12417 R5: on the WORD road the stopping is said in memory now and on the data disk only after the tellings (a stalled disk never
   // holds what only this wrapper tells); elsewhere both now, as before
   // r12436: and its OWN LINES wait too — every telling of this stop before the first byte this wrapper writes to the data disk
-  const wordRoad = !!stopWordInHand, diskStopping = () => { if (!wordRoad) return; ownHeld = false; drainOwn(); markStopping(by); };
+  const wordRoad = !!stopWordInHand, diskStopping = () => { if (!wordRoad) return; wordTelling = false; ownHeld = false; drainOwn(); markStopping(by); };   // r12630: the last telling made
   if (wordRoad) { ownHeld = true; stoppingInMemory(by); } else markStopping(by);
   // round 9: A SIGNAL GOES TO A PROVEN IDENTITY, NEVER ASSUMED DELIVERED — the engine's group signal reached what is in OUR group
   // NOW (its pgid ours, read at the stop): marked, never signalled again. Everything else hears the stop from us, once: the job's
@@ -1121,6 +1122,9 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
     const ws = wordOfThisStop();
     if (ws) { takeWord(ws, sig); if (heard) heard(); return; }
   }
+  // r12630 (1): a stop that already holds the engine's word (taken at the end, say) answers this signal and returns BEFORE the intent's read
+  // on the data disk below — that read would sit before the drain's kill pass, and the stop is the word's
+  if (stopping && stopWordInHand) { if (heard) heard(); return; }
   const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);   // 主开发 r11118 R1: by its identity, taken once — no clock
   let engine = v.engine, why = v.why;
   // r11256 S2: the identity says WHO; the intent stands for the telling in hand only where it names this wrapper and its sender stands
@@ -1137,7 +1141,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
  *  holders and the other jobs' wrappers); this wrapper is the root. [[pid, starttime]], starttime 0 = that pid whatever its start */
 function keptOutHere() {
   const out = [];
-  if (stopWordInHand && ownHeld) {   // r12417 R5: the engine's word in hand, its tellings in flight — its sender (the hub that stops us) and its keep-out, read from MEMORY: no data disk
+  if (stopWordInHand && wordTelling) {   // r12417 R5 / r12630: the engine's word TAKEN, its tellings in flight (from the take: the main door asks this first) — its sender (the hub that stops us) and its keep-out, read from MEMORY: no data disk
     const w = stopWordInHand, snd = Array.isArray(w.sender) ? w.sender : null;
     if (snd && Number(snd[0]) > 1 && Number(snd[0]) !== process.pid) out.push([Number(snd[0]), Number(snd[1]) || 0]);
     out.hub = out.length ? out[0][0] : 0;
@@ -1146,7 +1150,7 @@ function keptOutHere() {
   }
   try { const f = path.join(__dirname, '..', 'server.pid'), p = Number(String(fs.readFileSync(f, 'utf8')).trim()); if (p > 1 && p !== process.pid && (startedBy(p, fs.statSync(f).mtimeMs) || hubShaped(p))) out.push([p, 0]); } catch { }   // small 1: a STALE file's pid is no hub (one with a hub's argv is: the clock may have stepped)
   out.hub = out.length ? out[0][0] : 0;   // r1263 (b): WHICH root is the hub of <data>/server.pid — the chain above IT is the hub's own (a conversation holder's is not)
-  // r12574 A2: after the last telling (its own lines let go) the hub's number record above is read as the base reads it — a hub restarted
+  // r12574 A2: after the last telling (the stop's own tellings) the hub's number record above is read as the base reads it — a hub restarted
   // inside the job during the grace is known by its record, never by its shape alone; the word's keep-out IS its intent's (memory)
   try { const s = stopWordInHand || JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); if (Array.isArray(s.keepOut)) for (const x of s.keepOut.slice(0, 512)) if (Array.isArray(x) && Number(x[0]) > 1) out.push([Number(x[0]), Number(x[1]) || 0]); } catch { }
   return out;

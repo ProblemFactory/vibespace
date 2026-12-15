@@ -3299,7 +3299,7 @@ class JobManager {
     // r12574 A5: AT THE BOOT (`boot`) the same judge in the same order — the root's kind first — keeps and says nothing it refuses and makes nothing:
     // the first spawn that hands a place judges it again and says it
     const no = (why) => { if (boot) return null; this._wordPlaceRes = { why }; if (root) this.d.log(`[jobs] the stop's word has no memory place here (${why}) — a stop whose intent misses its bound signals the group as before, said in its run's log`); return this._wordPlaceRes; };
-    if (!root) return no('none asked');
+    if (!root) return no('no memory place asked for this hub');
     if (process.platform !== 'linux' || uid < 0) return no('not Linux');   // R9: the word is Linux's (the kernel's process table and its memory file system)
     let kind = 0;
     try { kind = Number(fs.statfsSync(root).type) >>> 0; } catch (e) { return no(`${root} could not be read (${(e && e.code) || e})`); }   // (one) the root's kind: memory, PROVEN before anything below
@@ -3335,7 +3335,7 @@ class JobManager {
     const what = `job ${job.id}`, group = () => PI.signalIdentity(stamp, 'SIGTERM', { group: true, what }).ok;   // R6: the group as today
     const log = (l) => this._runLogLine(run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log'), `[jobs] stop: ${l}`);
     const place = this._wordPlace(), hears = Array.isArray(stamp.hears) && stamp.hears.includes('stop-word');
-    if (!place.dir) { this._wordLimit(job, run, 'no memory file system here'); return group(); }
+    if (!place.dir) { this._wordLimit(job, run, place.why || 'no memory place here'); return group(); }   // r12630 (2): the place's judge's own reason
     if (!hears) { this._wordLimit(job, run, 'an older wrapper, or one handed no word place: it reads no word'); return group(); }
     const p = this._wordPaths(place.dir, job.id, run.startedAt);
     // r12574 M2: the claim is for the path the wrapper was HANDED — the word's road only where that path is this hub's own for this run (an
