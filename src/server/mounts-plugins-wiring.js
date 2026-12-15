@@ -92,6 +92,16 @@ function hubSocketBase() {
  *  read of an environment: { socketDirBase } where the hub was handed a judged base, else {} (unset: the create is handed nothing and the
  *  release's place stands, byte for byte). src/ws-create.js reads it at a conversation's first browser use. */
 function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base, remoteSocketDirBase: require('../browser-profiles.js').SOCKET_DIR_BASE } : {}; }   // r9983 (g): a hub-local path never reaches a paired machine's shell
+/** UNIT A (主开发 r12441 / r12443, lane nl-mounts): may-use's STORED ROW of a conversation that is not live — the sessions route's KEPT
+ *  facts of its last sweep (src/routes/sessions.js keptRow: a read, no sweep, no disk): listed ⇒ its row; in no row ⇒ null («not found»,
+ *  truly); before any sweep: discovery paused ⇒ said by name ({ paused }), else ONE sweep (the route's own, joined when in flight), then read.
+ *  The release read a field the cache no longer holds: no row was ever found, and a sweep ran at every read */
+function storedRowOf(key) {
+  const S = require('../routes/sessions'), k = S.keptRow(key);
+  if (!k.none) return k.row;
+  if (k.paused) return { paused: true };
+  return Promise.resolve(S.warmSessions()).then(() => { const k2 = S.keptRow(key); return k2.none ? null : k2.row; });
+}
 function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null,   // r10918: the roads into the live set
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
@@ -2048,4 +2058,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks };
