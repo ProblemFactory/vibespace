@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, REHOME_PREFIX } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
@@ -380,7 +380,19 @@ const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEn
 const chromeDir = `/tmp/vs-wtui-chrome-${process.pid}`;
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+// B-1279 / B-442c (主开发 r12761, slice K5): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+// This hub names no home of its own: it runs on the suite's RE-HOMED home (scratch.mjs re-homes a suite at import, a temp folder
+// under REHOME_PREFIX), so that home is one of its roots — read as a root only while it IS the re-home (anything else is never
+// handed to the end).
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const RUN_HOME = String(process.env.HOME || '').startsWith(REHOME_PREFIX) ? process.env.HOME : null;
+const ROOTS = [wt, chromeDir, RUN_HOME];   // the worktree, Chrome's profile, the re-homed home (each its own root)
 const cleanup = () => {
+  endsOf(ROOTS);   // first: the roots' own
   try { chrome.kill('SIGKILL'); } catch { }
   try { srv.kill('SIGKILL'); } catch { }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
@@ -935,6 +947,10 @@ console.log('— E. the active-sessions payload really reaches the surfaces that
   })()`);
 }
 
+{ // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
+  const first = endsOf(ROOTS), again = endsOf(ROOTS);
+  ok(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
+}
 ws.close();
 cleanup();
 console.log(fail ? `\nFAIL (${fail}) — ${pass} passed` : `\nALL PASS (${pass})`);

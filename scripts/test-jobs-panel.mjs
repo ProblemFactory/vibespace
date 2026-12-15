@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { makeFixture, writeAliveStamp } from './jobs-triage-fixture.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -77,7 +77,15 @@ let srv = null;
 const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' }); return srv; };
 bootServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('jobs-panel-chrome')}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): through the one scrub
+// B-1279 / B-442c (主开发 r12761, slice K5): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const ROOTS = [wt, home, scratch('jobs-panel-chrome')];   // the worktree, its home, Chrome's profile (each its own root); the suite's own sleeper is ended by its handle
 const cleanup = () => {
+  endsOf(ROOTS);   // first: the roots' own
   try { chrome.kill('SIGKILL'); } catch { }
   try { srv?.kill('SIGKILL'); } catch { }
   try { sleeper.kill('SIGKILL'); } catch { }
@@ -206,6 +214,10 @@ try {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
 } finally {
   p.close();
+}
+{ // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
+  const first = endsOf(ROOTS), again = endsOf(ROOTS);
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
 }
 console.log(failed ? `\n${failed} FAILED` : '\njobs panel test passed');
 process.exit(failed ? 1 : 0);
