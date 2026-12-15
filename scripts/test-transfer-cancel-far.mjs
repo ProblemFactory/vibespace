@@ -365,8 +365,9 @@ try {
       // r11121: THE MARK LANDS ONLY ONCE THE COPY's CHILD HAS CLOSED (its fact, never a 400 ms guess); its removal is read as asked or not
       let wroteR = null, rmAsked = null; const wroteP = new Promise((r) => { wroteR = r; });
       m._run = async (h, cmd) => {
-        if (/^: > /.test(cmd) && /\.vs-stop-/.test(cmd)) { await m.closedP; const w = await r0(h, cmd); wroteR(); return w; }
-        if (/^rm -f -- /.test(cmd) && /\.vs-stop-/.test(cmd)) { rmAsked = r0(h, cmd); return rmAsked; }
+        // the mark's write and its removal read raw (the release's) or in the builder's form (B-3972, 主开发 r12439 (1): «: > "$m"», «rm -f -- "$m"»)
+        if ((/^: > /.test(cmd) || /; : > "\$m"' sh /.test(cmd)) && /\.vs-stop-/.test(cmd)) { await m.closedP; const w = await r0(h, cmd); wroteR(); return w; }
+        if ((/^rm -f -- /.test(cmd) || /; rm -f -- "\$m"' sh /.test(cmd)) && /\.vs-stop-/.test(cmd)) { rmAsked = r0(h, cmd); return rmAsked; }
         return r0(h, cmd);
       };
       const op = running(to); R.__transferOps.set(id, op);
