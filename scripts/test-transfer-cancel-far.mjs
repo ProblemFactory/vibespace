@@ -202,7 +202,9 @@ try {
       let started = null, closed = null; m.spawnedP = new Promise((r) => { started = r; }); m.closedP = new Promise((r) => { closed = r; });   // r11121: facts, never a count of looks
       // the far copy or move STARTED: the command it is held on was handed to its sh — the far script (spawned) on this tree's road, one
       // cp -p or mv -n (run) on the release's (its red copies): either road's start is the fact the press waits on (a spawn is one too)
-      const held = (cmd) => { if (!/VS-COPY-DONE|cp -p --|mv -n '/.test(cmd)) return cmd; started(); return `while [ ! -e ${Q(gate)} ]; do sleep 0.02; done; ${cmd}`; };
+      // 主开发 r12628: the release's move falls through to RemoteFs.move, which B-3972 (ii-a) built («mv -n "$a" "$b"» in the builder's
+      // script): its start is read in that form too, else a red copy taking the release's road never starts and its leg (i) does not form
+      const held = (cmd) => { if (!/VS-COPY-DONE|cp -p --|mv -n '|mv -n "\$a"/.test(cmd)) return cmd; started(); return `while [ ! -e ${Q(gate)} ]; do sleep 0.02; done; ${cmd}`; };
       m._run = (id, cmd) => new Promise((resolve, reject) => { execFile('sh', ['-c', held(cmd)], { encoding: 'buffer', timeout: 20000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out))); });
       m._spawn = (id, cmd) => { m.spawned = true; const c = spawn('sh', ['-c', held(cmd)], { stdio: ['ignore', 'pipe', 'pipe'] }); c.once('close', () => closed()); started(); return c; };
       m.info = async (id, q) => ({ isDirectory: fs.statSync(q).isDirectory() });
