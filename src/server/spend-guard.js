@@ -116,7 +116,7 @@ function noticeExpiry(about, now = Date.now()) {
  *        inbox is created further down the boot (TDZ otherwise).
  * @param deps.log                console.log
  */
-function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, persistRetryMs = 30000 } = {}) {
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
   const lsched = typeof lockSchedule === 'function' ? lockSchedule : (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; };
@@ -324,7 +324,17 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (!fileInbox(r.text, r.detail, 'high', until || null, r.i18n, null, RESET_ITEM)) return;
     resetNotice = null;
     if (noticeTimer) { try { unschedule(noticeTimer); } catch { } noticeTimer = null; }
-    if (marker && marker.noticeOwed) { marker = { ...marker, noticeOwed: null }; writeMarker(); }
+    // F7 (b) (主开发 r12547 / r12581): THE DEBT IS CLEARED ONLY WHEN THE ITEM LANDED — the store took it into memory; its list's own
+    // write is paced. whenWritten() settles only once what memory holds is on disk (never false), so a kill before that leaves the
+    // marker owing it and the next boot files it again (the same item: a filing with an itemKey is that key's one item, its id
+    // derived from it). The debt cleared is THIS one, known by its own stamp (r12588: the reset's instant `at`, with its kind and
+    // count) — never by the object, which a read of the marker from disk (markerOf) rebuilds equal; a newer reset owes its own.
+    const owed = marker && marker.noticeOwed;
+    const sameOwed = (x, y) => !!x && !!y && Number(x.at) === Number(y.at) && String(x.kind) === String(y.kind) && Number(x.n) === Number(y.n);
+    const clearOwed = () => { if (owed && marker && sameOwed(marker.noticeOwed, owed)) { marker = { ...marker, noticeOwed: null }; writeMarker(); } };
+    let todos = null; try { todos = getUserTodos(); } catch { todos = null; }
+    if (owed && todos && typeof todos.whenWritten === 'function') { try { Promise.resolve(todos.whenWritten()).then(clearOwed, () => { }); } catch { } }
+    else clearOwed();
   };
   const armNoticeRetry = () => {
     if (!resetNotice || noticeTimer) return;
@@ -451,6 +461,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   let holdsExpired = 0;      // CENSUS: holds nobody converted or gave back
   let lastHoldLog = 0;
   let timer = null;
+  let persistFailSaid = null;     // F7 (a): the code of the persist failure said this episode (said once a code)
+  const PERSIST_RETRY_MS = Math.max(10, Number(persistRetryMs) || 30000); // F7 (a): the first retry of a failed write (30 s; a suite names a shorter one)
+  const PERSIST_RETRY_MAX_MS = 10 * PERSIST_RETRY_MS;                       // r12584: the pace doubles to this ceiling (5 min) while the fault lasts
+  let persistRetries = 0;         // r12584: the failed writes of this episode (the next retry waits PERSIST_RETRY_MS × 2^n, at most the ceiling)
   const writeNow = () => {
     if (heldBy) {   // B-ef83: another process keeps the ledger — this one's count is not the record, and never written over it
       if (!heldBy.saidWrite) { heldBy.saidWrite = true; log(heldBy.lockUnwritable ? `[spend] data/spend-budget.json is not written by this process while its lock cannot be written (${heldBy.lockUnwritable})` : heldBy.lockUnreadable ? `[spend] data/spend-budget.json is not written by this process while its lock is there and cannot be read (${heldBy.lockUnreadable})` : '[spend] data/spend-budget.json is not written by this process while another keeps it'); }
@@ -466,7 +480,19 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       marker = { born: (marker && marker.born) || Date.now(), seq, resets: (marker && marker.resets) || 0, lastReset: (marker && marker.lastReset) || null, noticeOwed: (marker && marker.noticeOwed) || null, counted: A.countedOf(state) };   // B-ef83: what this write counts
       writeMarker();   // B-23c3: after the ledger — a crash between leaves the ledger AHEAD of the marker, never behind
     }
-    catch (e) { log('[spend] persist failed: ' + ((e && e.code) || 'error')); }
+    catch (e) {
+      // F7 (a) (主开发 r12547 / r12581): A FAILED WRITE ARMS THE NEXT ONE — the count never waits in memory for an event that may
+      // not come before a kill. Its pace GROWS while the fault lasts (r12584: 30 s, doubling to a ceiling of 5 min — the write is
+      // synchronous on the hub's loop, and a storage that hangs is never asked every 30 s for an hour); said once a code an episode. The line
+      // names the code, else the error's own name, else «error» (r12581: never «error» for an error that carries a name)
+      const code = (e && e.code) || (e && e.name) || 'error';
+      const wait = Math.min(PERSIST_RETRY_MAX_MS, PERSIST_RETRY_MS * 2 ** Math.min(persistRetries, 20)); persistRetries += 1;
+      if (persistFailSaid !== code) { persistFailSaid = code; log(`[spend] persist failed: ${code} — written again in ${Math.round(wait / 1000)} s, then at a growing pace (at most ${Math.round(PERSIST_RETRY_MAX_MS / 1000)} s) while it fails`); }
+      if (!timer) { timer = setTimeout(() => { timer = null; writeNow(); }, wait); if (timer.unref) timer.unref(); }
+      return;
+    }
+    persistRetries = 0;   // r12584: the episode ends at the first write that lands
+    if (persistFailSaid) { log('[spend] persist written again'); persistFailSaid = null; }
   };
   const persist = () => { if (timer) return; timer = setTimeout(() => { timer = null; writeNow(); }, 500); if (timer.unref) timer.unref(); };
   const flush = () => { if (timer) { clearTimeout(timer); timer = null; } writeNow(); };

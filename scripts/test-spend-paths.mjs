@@ -2146,6 +2146,71 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
   }
 }
 
+// ── §3g F7 (主开发 r12547 / r12581 / r12584, lane bl-accounts): THE LEDGER's TWO FAILURE FORMS ─────────
+// (a) a FAILED write ARMS THE NEXT ONE (its pace grows while the fault lasts): the count never waits in memory for a spend event that
+// may not come before a kill; (b) the debt of the For-you item a ledger reset owes is cleared only when the item LANDED (the store's
+// whenWritten), and only the debt it filed. Each on the guard and on an anchored RED copy holding the line as it was.
+console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice debt clears only at its landing');
+{
+  const LF = path.join, ID = { key: 'sub-a', name: 'A' }, sleepF7 = (ms) => new Promise((r) => setTimeout(r, ms));
+  const SGF7 = read('src/server/spend-guard.js');
+  const redOf = (from, to, why) => { try { return require(MUT.write('src/server/spend-guard.js', anchored(SGF7, from, to, why))); } catch (e) { return { err: e.message }; } };
+  // (a) the ledger write fails (a placed ENOSPC) at a flush; the disk answers again and NO spend event follows: the guard writes it
+  // by itself at its retry (a suite's 20 ms pace), said once by its code; the second failure in a row waits longer (the pace grows)
+  const sceneA = async (Mod, tag) => {
+    const d = tmpdir(`vs-spend-f7a-${tag}-`), logs = [];
+    const g = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => null, log: (...a) => logs.push(a.join(' ')), persistRetryMs: 20 });
+    g.flush();
+    const seqOf = () => { try { return JSON.parse(fs.readFileSync(LF(d, 'spend-budget.json'), 'utf8')).seq; } catch { return null; } };
+    const seq0 = seqOf(), realW = fs.writeFileSync, ledger = LF(d, 'spend-budget.json');
+    let failing = true;
+    fs.writeFileSync = function (p, ...a) { if (failing && typeof p === 'string' && p.startsWith(ledger)) throw Object.assign(new Error(`ENOSPC: placed, open '${p}'`), { code: 'ENOSPC' }); return realW.call(this, p, ...a); };
+    let seqDuring = null;
+    try {
+      g.note({ reason: 'auto-resume', identity: ID, now: Date.now() });
+      g.flush();                 // the write fails: the count is in memory only
+      await sleepF7(30);         // the first retry (20 ms) fails too: the next waits 40 ms
+      seqDuring = seqOf();
+      failing = false;           // the disk answers again — and nothing else happens
+      await sleepF7(120);
+    } finally { fs.writeFileSync = realW; }
+    return { seq0, seqDuring, seq1: seqOf(), failLines: logs.filter((l) => /persist failed: ENOSPC/.test(l)), back: logs.some((l) => /persist written again/.test(l)), pathSaid: logs.some((l) => l.includes(d)) };
+  };
+  const a = await sceneA(guardMod, 'cure');
+  ok('§3g F7 (a) a FAILED ledger write ARMS THE NEXT ONE: the disk back and no spend event after it, the count reaches the file by itself — said once by its CODE (never the message: it names the path), and its end said',
+    a.seqDuring === a.seq0 && Number(a.seq1) > Number(a.seq0) && a.failLines.length === 1 && a.back && !a.pathSaid, JSON.stringify(a));
+  const RA = redOf("      if (!timer) { timer = setTimeout(() => { timer = null; writeNow(); }, wait); if (timer.unref) timer.unref(); }\n", '', 'F7 (a) the catch arms nothing (as before)');
+  ok('§3g F7 (a) RED CONTROL: the patch hit the guard', !RA.err, RA.err || '');
+  if (!RA.err) {
+    const ar = await sceneA(RA, 'red');
+    ok('§3g F7 (a) RED CONTROL (the catch arms nothing): the count waits in memory — a kill now loses it, and the caps read lower than what ran', ar.seq1 === ar.seq0, JSON.stringify(ar));
+  }
+  // (b) a reset owes its notice; the store takes the item into MEMORY at once but lands it only later: the marker keeps the debt
+  // until the landing, and the landing clears only the debt it filed — a second reset in between keeps its own
+  const sceneB = async (Mod, tag) => {
+    const d = tmpdir(`vs-spend-f7b-${tag}-`);
+    const g1 = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => null, log: () => { } });
+    g1.note({ reason: 'auto-resume', identity: ID, now: Date.now() }); g1.flush();
+    fs.rmSync(LF(d, 'spend-budget.json'));
+    let land = null; const landed = new Promise((r) => { land = r; }), inbox = [];
+    const store = { add: (key, item) => { inbox.push({ key, ...item }); return { id: 'ut-' + inbox.length }; }, whenWritten: () => landed };
+    Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => store, log: () => { } });
+    const owedOf = () => JSON.parse(fs.readFileSync(LF(d, 'spend-budget.born.json'), 'utf8')).noticeOwed;
+    const before = owedOf();
+    land(); await sleepF7(5);
+    return { filed: inbox.filter((i) => i.itemKey === 'spend-ledger-reset').length, before, after: owedOf() };
+  };
+  const b = await sceneB(guardMod, 'cure');
+  ok('§3g F7 (b) a reset\'s notice taken into the store\'s MEMORY leaves the debt OWED in the marker until the item LANDED (a kill before files it again at the next start, the same one item); the landing clears it',
+    b.filed === 1 && gateOf(b.before) && b.before.kind === 'removed' && !b.after, JSON.stringify(b));
+  const RB = redOf("    if (owed && todos && typeof todos.whenWritten === 'function') { try { Promise.resolve(todos.whenWritten()).then(clearOwed, () => { }); } catch { } }\n    else clearOwed();\n", '    clearOwed();\n', 'F7 (b) the debt cleared at the add (as before)');
+  ok('§3g F7 (b) RED CONTROL: the patch hit the guard', !RB.err, RB.err || '');
+  if (!RB.err) {
+    const br = await sceneB(RB, 'red');
+    ok('§3g F7 (b) RED CONTROL (cleared at the add): the marker owes nothing while the item is in memory only — a kill now loses the one notice', br.filed === 1 && !br.before, JSON.stringify(br));
+  }
+}
+
 // ── §3h B-ef83: ONE HUB PROCESS KEEPS THE LEDGER — and A RESET NOTICE ONLY FOR A REAL LOSS ──────────
 // Two hub processes on one data folder each kept their own count from the same file (each allowed the caps in full, each wrote over
 // the other's). The keeper holds data/spend-budget.lock; a LIVE holder (its pid answers with the identity it wrote) makes this process
