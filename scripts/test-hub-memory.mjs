@@ -12,7 +12,7 @@
 //      a tenth, a band crossed or an hour is. RED: a copy that writes every reading.
 //   ⑤ THE NEXT START (HM.endVerdict through the ORCH's boot): no mark (a first start after the update), a clean stop and the SAME run
 //      re-executed (pid and process start time equal: the heap bound's execve) say NOTHING; an end that was not a clean stop says so with
-//      its last kept reading, «close to its bound» only at or past 90 %, never «out of memory»; another boot id: the machine restarted;
+//      its last kept reading, «close to its bound» only at or past 90 %, never «out of memory»; another boot id: a machine that has restarted, or another one (r12372 S4);
 //      crashedAt: an error of its own; a throwaway hub files no item (its journal says so); the switch off: no item, the journal stays.
 //      REDS: a copy with no clean-stop guard; one with no same-run guard; one that calls every reading close to its bound.
 //   ⑥ STOP AND CRASH: stoppedAt / crashedAt written at rank 0 (the exit flush lands it); nothing written after.
@@ -24,7 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { anchored } from './scratch.mjs';
+import { anchored, scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -61,15 +61,61 @@ try {
   const acts = ['close', 'end', 'setting'].map((a) => HM.heapItem({ used: 0.83 * LIMIT, limit: LIMIT, heavy, act: a }));
   const noCounts = acts.every((it) => !/41000000|22000000|9000000|\b41\b|million/i.test(it.text + it.detail));
   ok(noCounts && acts[0].detail.includes('Big refactor, Night run, Docs pass'), `the item names the conversations and no count of characters: «${acts[0].detail.split('\n')[1]}»`, acts[0].detail);
-  ok(HM.actOf({ on: true, budget: 100, resident: 150 }) === 'close' && HM.actOf({ on: true, budget: 100, resident: 50 }) === 'end' && HM.actOf({ on: false }) === 'setting'
-    && /Close the windows/.test(acts[0].detail) && /ending a conversation/.test(acts[1].detail) && /Let go of chat histories off screen/.test(acts[2].detail),
-    'the act by the release road: over the budget ⇒ close the windows (ten minutes off screen lets the history go); within it ⇒ ending a conversation; the release off ⇒ its setting by name');
+  ok(/Close the windows/.test(acts[0].detail) && /ending a conversation/.test(acts[1].detail) && /Let go of chat histories off screen/.test(acts[2].detail),
+    'the acts\' words: close the windows (ten minutes off screen lets the history go); ending a conversation; the release off ⇒ its setting by name (which act, by ②b)');
   const urgentItem = HM.heapItem({ used: 0.93 * LIMIT, limit: LIMIT, heavy, act: 'close', urgent: true });
   ok(/close to its bound: 93%/.test(urgentItem.text) && /at 83% of its bound/.test(acts[0].text), `the head: «${acts[0].text}» / at 90 %: «${urgentItem.text}»`);
   const R2 = red('const namesOf = (heavy) => (heavy || []).map((h) => h.name).join', 'const namesOf = (heavy) => (heavy || []).map((h) => `${h.name} (${h.chars})`).join', 'names with their counts', 'counts');
   const r2 = R2 ? R2.heapItem({ used: 0.83 * LIMIT, limit: LIMIT, heavy, act: 'close' }) : null;
   ok(!!r2 && /41000000/.test(r2.detail), 'RED (a copy that prints each name\'s characters): the count shows', r2 && r2.detail);
   ok(/c-1 41000000/.test(HM.heapLine({ episode: 1, used: 0.83 * LIMIT, limit: LIMIT, heavy, filed: 'filed' })) && !/Big refactor/.test(HM.heapLine({ episode: 1, used: 0.83 * LIMIT, limit: LIMIT, heavy, filed: 'filed' })), 'the journal line: ids and counts, never a name');
+
+  // ═══ ②b 主开发 r12372 M-A, S1, S2: the act named is TRUE for the conversations it names — the release's OWN bar decides ═══
+  console.log('②b M-A (r12372): «close» only where closing the window lets weight go; else «end»; the names follow the act — against the REAL release order');
+  {
+    const SHOWN = require(path.join(REPO, 'src/shown-clock.js'));
+    const T0 = 5_000_000_000;
+    const mk = (name, ring, chars) => ({ name, _ring: ring, _w: chars, _historyLoaded: true, _shown: { by: new Set(['page']), endAt: 0 } });
+    const wOf = (s) => s._w;
+    const barReal = (s) => SHOWN.letGoBar(s, T0, { ringOk: s._ring === true, weight: s._w });
+    const HR = require(path.join(REPO, 'src/server/history-release.js'));
+    const freeReal = (s) => HR.freeAt(s, T0, { ringOk: s._ring === true, weight: s._w });   // r12379 (1): the product's own reading of the same judge with the page set aside
+    const ringOk = (s) => s._ring === true;
+    const closeAll = (list) => { for (const [, s] of list) { s._shown.by = new Set(); s._shown.endAt = T0 - 11 * MIN; } };
+    const rel = { on: true, budget: 100, resident: 150 };
+    const noRing = [['n1', mk('Long A', false, 60)], ['n2', mk('Long B', false, 50)], ['n3', mk('Long C', false, 40)]];
+    const wNo = HM.weighed(noRing, wOf, barReal, freeReal);
+    const aNo = HM.actOf(rel, wNo);
+    ok(aNo === 'held' && wNo.every((c) => c.bar === 'harness'), `three long conversations of a harness with NO ring over the budget: the act is «${aNo}» (end a conversation), never «close» (their bars: ${wNo.map((c) => c.bar).join(', ')})`, wNo);
+    closeAll(noRing);
+    const planNo = SHOWN.releaseOrder(noRing.map(([, s]) => s), T0, { budget: 100, weightOf: wOf, ringOk });
+    ok(planNo.order.length === 0 && planNo.stop === null, `…and the REAL releaseOrder agrees: their windows closed and ten minutes past, it lets go of none (${planNo.order.length})`, planNo);
+    const RA = red("  return closable >= over ? 'close' : 'held';", "  return 'close';", 'the resident-only choice', 'resident-only');
+    ok(!!RA && RA.actOf(rel, HM.weighed(noRing, wOf, barReal, freeReal)) === 'close', 'RED (the tip\'s resident-only choice): «close» is said for three conversations of a harness with no ring — closing them would free nothing');
+    const mixed = [['r1', mk('Ring A', true, 60)], ['r2', mk('Ring B', true, 30)], ['n4', mk('Plain', false, 50)]];
+    const wMix = HM.weighed(mixed, wOf, barReal, freeReal);
+    const aMix = HM.actOf({ on: true, budget: 100, resident: 140 }, wMix);   // over by 40; a page alone holds 90 of it
+    const named = HM.namedFor(aMix, wMix).map((c) => c.name);
+    ok(aMix === 'close' && named.join(',') === 'Ring A,Ring B', `conversations a page alone holds carry what stands over: «close», naming only them (${named.join(', ')}), never the heavier one with no ring — the names follow the act`, { aMix, named });
+    closeAll(mixed);
+    const planMix = SHOWN.releaseOrder(mixed.map(([, s]) => s), T0, { budget: 100, weightOf: wOf, ringOk });
+    ok(planMix.order.map((s) => s.name).sort().join(',') === 'Ring A,Ring B', `…and the REAL releaseOrder, their windows closed, lets go of exactly the named ones (${planMix.order.map((s) => s.name).join(', ')})`, planMix.order.map((s) => s.name));
+    const few = [['r3', mk('Ring small', true, 10)], ['n5', mk('Plain big', false, 120)]];
+    ok(HM.actOf({ on: true, budget: 100, resident: 130 }, HM.weighed(few, wOf, barReal, freeReal)) === 'held', '«close» only when what a page alone holds covers what stands over (10 of 30 over: «end a conversation»)');
+    ok(HM.actOf({ on: false, envHeld: true }) === 'service' && /service's own environment keeps the release/.test(HM.ACT_WORDS.service) && !/off in Settings/.test(HM.ACT_WORDS.service)
+      && HM.actOf({ on: false }) === 'setting' && HM.actOf({ on: true, budget: 100, resident: 50 }, wMix) === 'end',
+      'S1: the release held off by the service\'s environment says THAT (never «off in Settings»); off in Settings names its setting; within the budget «end»');
+    // r12379 (1): a ring conversation SHOWN and RUNNING (or asking) reads «shown» first — nothing but a page does NOT hold it: not counted, not named
+    const busy = [['b1', { ...mk('Shown and running', true, 60), _isStreaming: true }], ['b2', mk('Plain', false, 50)]];
+    const wBusy = HM.weighed(busy, wOf, barReal, freeReal);
+    const aBusy = HM.actOf({ on: true, budget: 100, resident: 110 }, wBusy);
+    ok(wBusy.find((c) => c.name === 'Shown and running').bar === 'shown' && !wBusy.find((c) => c.name === 'Shown and running').free && aBusy === 'held' && !HM.namedFor('close', wBusy).length,
+      `r12379 (1): a conversation shown AND running reads «shown» but is not held by a page alone — not counted, not named: «${aBusy}»`, wBusy);
+    const RB = red("  const closable = (Array.isArray(convs) ? convs : []).filter((c) => c.free === true)", "  const closable = (Array.isArray(convs) ? convs : []).filter((c) => ['shown', 'attaching', 'recent', 'old-page'].includes(c.bar))", 'the first reason taken for the only one', 'first-reason');
+    ok(!!RB && RB.actOf({ on: true, budget: 100, resident: 110 }, wBusy) === 'close', 'RED (5ed6a8867\'s choice: the bar\'s first reason, «shown»): «close» for a conversation whose turn runs — its window closed, nothing is let go');
+    const rt = HM.heapItem({ used: 0.83 * LIMIT, limit: LIMIT, heavy, act: 'held', readAt: 1_800_000_000_000 });
+    ok(/were read at 2027-01-15 08:00 UTC; this item is not redrawn/.test(rt.detail), `S2: the act's line says when it was read («${rt.detail.split('\n').pop()}»)`, rt.detail);
+  }
 
   // ═══ ③ the item's life (ORCH) ═══
   console.log('③ THE ITEM\'s LIFE — filed at the open, edited once at 90 % while open, resolved at the close; the switch off');
@@ -78,12 +124,12 @@ try {
     return { items, add(key, o) { const ex = items.find((i) => i.sessionKey === key && i.itemKey === o.itemKey && !i.clearedAt); if (ex) { if (ex.status !== 'open') { ex.status = 'open'; ex.reopened = (ex.reopened || 0) + 1; } ex.text = o.text; ex.detail = o.detail; ex.edits = (ex.edits || 0) + 1; return { id: ex.id }; } const it = { id: `ut-${items.length + 1}`, sessionKey: key, status: 'open', ...o, edits: 0 }; items.push(it); return { id: it.id }; },
       get(id) { return items.find((i) => i.id === id) || null; }, setStatus(id, st) { const i = items.find((x) => x.id === id); if (i) i.status = st; }, idsWhere(p) { return items.filter((i) => p(i)).map((i) => i.id); } };
   }
-  function hubOf({ store = storeOf(), prev = null, self = { pid: 41, starttime: 900, bootId: 'boot-A' }, throwaway = false, fileHeapItem = HM.FILE_HEAP_ITEM, fileEndItem = HM.FILE_END_ITEM, sess = sessions } = {}) {
+  function hubOf({ store = storeOf(), prev = null, self = { pid: 41, starttime: 900, bootId: 'boot-A' }, throwaway = false, fileHeapItem = HM.FILE_HEAP_ITEM, fileEndItem = HM.FILE_END_ITEM, sess = sessions, proc = null } = {}) {
     const lines = [], writes = []; let clock = 1_000_000;
     const writer = () => ({ dirty: (f, o) => { writes.push({ rank: o.rank, doc: JSON.parse(o.produce()) }); if (o.onWritten) o.onWritten(true); } });
     const h = ORCH.create({ dataDir: '/nowhere', getUserTodos: () => store, sessions: () => sess, weightOf, releaseState: () => ({ on: true, budget: 100, resident: 150 }), writer,
       log: { log: (l) => lines.push(l), warn: (l) => lines.push(l) }, now: () => clock, readText: async () => { if (prev == null) throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); return JSON.stringify(prev); },
-      procFacts: async () => self, throwaway, fileHeapItem, fileEndItem, schedule: (fn) => setImmediate(fn) });
+      procFacts: proc || (async () => self), throwaway, fileHeapItem, fileEndItem, schedule: (fn) => setImmediate(fn) });
     return { h, store, lines, writes, tick: (frac, ms = MIN) => { clock += ms; return h.onReading(at(frac)); }, setClock: (t) => { clock = t; }, now: () => clock };
   }
   {
@@ -101,6 +147,43 @@ try {
     const yi = Y.store.items.find((i) => i.sessionKey === HM.ITEM_KEY); yi.status = 'done';   // the person resolved it
     Y.tick(0.95);
     ok(yi.edits === 0 && !yi.reopened && yi.status === 'done', 'an item the person resolved is never edited or reopened by the 90 % update', yi);
+    // r12372 S3: at most ONE heap item in six hours — an episode inside the span says its journal line only
+    const S = hubOf(); await S.h.boot();
+    S.tick(0.85); S.tick(0.85); S.tick(0.6); S.tick(0.6);
+    S.tick(0.85, 40 * MIN); S.tick(0.85);
+    const n2 = S.store.items.filter((i) => i.sessionKey === HM.ITEM_KEY).length;
+    S.tick(0.6); S.tick(0.6);
+    S.tick(0.85, 6 * 60 * MIN); S.tick(0.85);
+    const n3 = S.store.items.filter((i) => i.sessionKey === HM.ITEM_KEY).length;
+    ok(n2 === 1 && n3 === 2 && S.lines.some((l) => /episode 2; .*not filed \(one item in six hours/.test(l)), `S3: a second episode forty minutes later files no item (its journal line says why); one six hours later does (${n2} → ${n3})`, S.lines.filter((l) => /episode/.test(l)));
+    // r12379 (2): THE SPAN NEVER SILENCES NINE TENTHS — an episode inside it that reaches nine tenths files its item once (the urgent words)
+    const S9 = hubOf(); await S9.h.boot();
+    S9.tick(0.85); S9.tick(0.85); S9.tick(0.6); S9.tick(0.6);
+    S9.tick(0.85, 40 * MIN); S9.tick(0.85);
+    const before9 = S9.store.items.filter((i) => i.sessionKey === HM.ITEM_KEY).length;
+    S9.tick(0.93);
+    const its9 = S9.store.items.filter((i) => i.sessionKey === HM.ITEM_KEY);
+    ok(before9 === 1 && its9.length === 2 && /close to its bound/.test(its9[1].text) && S9.lines.some((l) => /filed at nine tenths/.test(l)), `r12379 (2): inside the six hours the first mark files nothing (${before9}); nine tenths files its item once, the urgent words (${its9.length})`, S9.lines.filter((l) => /episode/.test(l)));
+    const S2b = hubOf({ prev: { v: 1, runId: 'run-p', pid: 41, starttime: 900, bootId: 'boot-A', stoppedAt: 1, heapItemAt: 1_000_000 - 10 * MIN } }); await S2b.h.boot();
+    S2b.tick(0.85); S2b.tick(0.85);
+    ok(!S2b.store.items.some((i) => i.sessionKey === HM.ITEM_KEY) && S2b.writes.some((w) => w.doc.heapItemAt === 1_000_000 - 10 * MIN), 'S3: the six hours cross a restart (the previous mark\'s heapItemAt, carried into this run\'s mark)');
+    // r12372 S5 + S6
+    const F = hubOf({ proc: async () => { throw new Error('planted: the process facts could not be read'); } }); await F.h.boot();
+    ok(F.writes.length >= 1 && !!(F.writes[F.writes.length - 1].doc.runId), 'S5: a start whose own boot step failed still writes THIS run\'s mark (the next start judges it, not the previous end again)', F.writes.map((w) => w.doc.runId));
+    const st6 = storeOf(); st6.items.push({ id: 'ut-old', sessionKey: HM.ITEM_KEY, status: 'open', itemKey: 'hub-memory:1' });
+    const H6 = hubOf({ store: st6 }); await H6.h.boot();
+    ok(st6.items[0].status === 'done', 'S6: an item of an episode still open when the hub ended is resolved at the next start');
+    {
+      const dir = scratch('hub-memory-flush');
+      const SWR = require(path.join(REPO, 'src/store-writer.js'));
+      const w = SWR.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
+      const R = ORCH.create({ dataDir: dir, writer: () => w, log: { log() {}, warn() {} }, readText: async () => { throw Object.assign(new Error('none'), { code: 'ENOENT' }); }, procFacts: async () => ({ pid: 41, starttime: 900, bootId: 'boot-A' }), schedule: (fn) => setImmediate(fn) });
+      await R.boot();
+      R.stop(); w.beginExit(); w.exitFlush({ only: 'rank0' });
+      let onDisk = null; try { onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'hub-run.json'), 'utf8')); } catch { onDisk = null; }
+      ok(!!onDisk && Number(onDisk.stoppedAt) > 0, 'S6: the stop\'s mark lands through the REAL exit flush (store-writer beginExit + exitFlush rank 0): stoppedAt on disk before the process would leave', onDisk);
+      try { w.stop && w.stop(); } catch { }
+    }
     const Z = hubOf({ fileHeapItem: false }); await Z.h.boot();
     Z.tick(0.85); Z.tick(0.85);
     ok(!Z.store.items.some((i) => i.sessionKey === HM.ITEM_KEY) && Z.lines.some((l) => /episode 1; .* — For-you item not filed \(switched off\)/.test(l)), 'the switch off: no item, the journal line stays (said «switched off»)', Z.lines);
@@ -133,7 +216,7 @@ try {
   ok(!!near.it && /did not stop cleanly/.test(near.it.text) && /97% of its bound .*close to its bound/.test(near.it.detail) && /weighed most then: Big refactor/.test(near.it.detail),
     `an end that was not a clean stop, the last reading at 97 %: «${near.it && near.it.text}» — «close to its bound», with the heaviest then by name`, near.it && near.it.detail);
   ok(!!low.it && /30% of its bound/.test(low.it.detail) && !/close to its bound/.test(low.it.detail) && !/weighed most/.test(low.it.detail), 'at 30 %: the reading only, never «close to its bound»', low.it && low.it.detail);
-  ok(!!machine.it && /machine VibeSpace runs on restarted/.test(machine.it.text) && !!crash.it && /error of its own/.test(crash.it.text), `another boot id: «${machine.it && machine.it.text}»; crashedAt: «${crash.it && crash.it.text}»`);
+  ok(!!machine.it && /started on a machine that has restarted, or on another one/.test(machine.it.text) && !!crash.it && /error of its own/.test(crash.it.text), `another boot id: «${machine.it && machine.it.text}»; crashedAt: «${crash.it && crash.it.text}»`);
   const all = [near, low, machine, crash].map((r) => r.it.text + ' ' + r.it.detail).join(' ');
   ok(!/out of memory|ran out/i.test(all) && /cannot tell a stop at its memory bound from a kill by the machine/.test(near.it.detail), 'never «out of memory» as a fact; the item says it cannot tell the bound from a kill by the machine');
   ok(near.lines.some((l) => /^\[memory\] the previous run run-a1 ended without a clean stop \(last kept reading 97% at .*\) — For-you item filed$/.test(l)), 'the journal line: the run by its id, the reading, filed', near.lines);

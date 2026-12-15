@@ -201,4 +201,17 @@ const setNow = (fn) => { now = typeof fn === 'function' ? fn : () => Date.now();
 const setJournal = (fn) => { journal = typeof fn === 'function' ? fn : (line) => { try { console.warn(line); } catch { } }; };
 const resetStop = () => { stopped = false; overSaid = null; };   // a leg's: the module is one per process
 
-module.exports = { wire, tick, pass, stop, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop };
+/** 主开发 r12372 M-A (lane hub-loop-stalls, the heap word): the release's OWN bar for one conversation NOW — src/shown-clock.js letGoBar with
+ *  this module's ringOk / readable / weight — barOf above, the pass's own (null: it may be let go; 'harness': its agent keeps no ring; 'shown' …).
+ *  The heap item names an act only where that act lets weight go. `envHolds()`: the service's environment holds the release off (its budget variable set, 0). */
+const envHolds = () => ENV_SET && !(envBudget > 0);
+/** 主开发 r12379 (1): is a conversation held by NOTHING BUT A PAGE — the SAME judge read once more with the page set aside (no page shows it,
+ *  none attaches, no older page, its showing ended long ago): «may be let go» then, or a reason no window changes (running, asking, a
+ *  harness with no ring, …). letGoBar answers its FIRST reason, a page before running or asking: this reading is what «close» may count. */
+function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0 } = {}) {
+  if (!s || typeof s !== 'object') return false;
+  const v = Object.create(s, { _shown: { value: { by: new Set(), endAt: 1 } }, clients: { value: new Map() } });   // a VIEW over the conversation (its own fields untouched)
+  return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight }) === null;
+}
+const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s) }); } catch { return false; } };
+module.exports = { wire, tick, pass, stop, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf };
