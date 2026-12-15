@@ -3110,7 +3110,7 @@ await leg('㉙', async () => {
   const die = (uh) => { for (const h of uh._holds.values()) h.io = new Promise(() => { }); uh._holds.clear(); const i = ALL_UH.indexOf(uh); if (i >= 0) ALL_UH.splice(i, 1); if (uh._inflight) uh._inflight.clear(); uh.onShape = null; };
   const HR = fs.readFileSync(REPO + '/src/usage-hold-road.js', 'utf8');
   const BEFORE = [
-    ["let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }", 'let st = null; try { st = fs.statSync(shard); } catch { }', 'r12554 (a) a failed stat read as «no file»'],
+    ["let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') { (this._ixFails || (this._ixFails = new Map())).set(shard, { code: (e && e.code) || 'ESTAT', at: Date.now(), stat: true }); return false; } }", 'let st = null; try { st = fs.statSync(shard); } catch { }', 'r12554 (a) a failed stat read as «no file»'],   // r12634 h1: the anchor moved with its line
     ["catch (e) { if (e && e.code === 'ENOENT') { this._judging.delete(shard); return { ok: true }; } return this._shapeWait(shard, null, e); }", "catch (e) { this._judging.delete(shard); return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }", 'r12554 (b) the judging mark lifted on any stat failure'],
     ["this._track(this._heldUnlink(p + '.unread').then((gone) => (gone ? this._heldUnlink(p + '.unread.read') : false)));", "this._track(this._heldUnlink(p + '.unread')); this._track(this._heldUnlink(p + '.unread.read'));", 'r12554 (c) the pair unlinked side by side'],
     ['.then((ok) => { if (ok !== true) putBack(); }, putBack);', ';', 'r12554 (d) memory never put back'],
@@ -3120,31 +3120,33 @@ await leg('㉙', async () => {
   class Before extends UsageHistory { }
   for (const m of ['_ingestIndex', '_shapeVerdict', '_listOf', '_droppedFinal', '_holdLoad']) Object.defineProperty(Before.prototype, m, Object.getOwnPropertyDescriptor(P, m));
   const uhOf = (C, d) => new C({ dataDir: d, homeDir: path.join(d, 'home') });
-  const statFails = (file, fn) => { const real = fs.statSync; fs.statSync = function (p, ...a) { if (String(p) === file) throw errOf('EIO'); return real.call(this, p, ...a); }; return Promise.resolve().then(fn).finally(() => { fs.statSync = real; }); };
   // (a) _ingestIndex under a stat EIO: «not current», the index the month had stays; a month NOT THERE is still an empty current index
   const sceneA = async (C, tag) => {
-    const d = dirOf('w29a-' + tag), sh = shardOf(d); fs.writeFileSync(sh, row(0) + '\n');
+    // r12634 h6 (lane lg-providers): A REAL CAUSE — a plain file where the ledger's folder should be: the shard's stat answers ENOTDIR
+    const d = dirOf('w29a-' + tag), plain = path.join(d, 'not-a-folder'); fs.writeFileSync(plain, row(0) + '\n');
+    const sh = path.join(plain, SHARD);
     const uh = uhOf(C, d), ix0 = { ino: 4242, size: 10, fileSize: 10, rids: new Set([`h:host-m:req_${String(0).padStart(8, '0')}`]), loading: null, over: false };
     uh._ingestIx.set(sh, ix0);
-    const r = await statFails(sh, () => uh._ingestIndex(sh));
+    const r = uh._ingestIndex(sh);
     const nov = path.join(d, 'usage-history', 'events-2026-11.ndjson'), rAbsent = uh._ingestIndex(nov), ixAbsent = uh._ingestIx.get(nov);
     const out = { r, kept: uh._ingestIx.get(sh) === ix0, rAbsent, absentEmpty: !!ixAbsent && ixAbsent.ino === 0 };
     die(uh); return out;
   };
   const a = await sceneA(UsageHistory, 'cure'), ar = await sceneA(Before, 'red');
-  ok(a.r === false && a.kept && a.rAbsent === true && a.absentEmpty, `㉙ (a) a stat that FAILED (EIO) is «not current»: the month's index stays as it was — never an empty one answered «current» (the batch behind it would append rows the ledger holds); a month NOT THERE is still an empty current index`, a);
+  ok(a.r === false && a.kept && a.rAbsent === true && a.absentEmpty, `㉙ (a) a stat that FAILED (ENOTDIR — a plain file where the folder is, a real cause) is «not current»: the month's index stays as it was — never an empty one answered «current» (the batch behind it would append rows the ledger holds); a month NOT THERE is still an empty current index`, a);
   ok(ar.r === true && !ar.kept, '㉙ (a) RED (the stat\'s failure read as «no file»): an EMPTY index replaces the month\'s and «current» is answered', ar);
   // (b) _shapeVerdict under a stat EIO: the judging mark a restored pause set stays
   const sceneB = async (C, tag) => {
-    const d = dirOf('w29b-' + tag), sh = shardOf(d); fs.writeFileSync(sh, row(0) + '\n');
-    const uh = uhOf(C, d);
+    // r12634 h6: A REAL CAUSE — the shard's stat answers ENOTDIR (a plain file where the folder is)
+    const d = dirOf('w29b-' + tag), plain = path.join(d, 'not-a-folder'); fs.writeFileSync(plain, row(0) + '\n');
+    const sh = path.join(plain, SHARD), uh = uhOf(C, d);
     uh._judging.set(sh, { ino: null, why: 'ids', ratio: null });
-    await statFails(sh, () => quiet(() => uh._shapeVerdict(sh)));
+    await quiet(() => uh._shapeVerdict(sh));
     const out = { kept: uh._judging.has(sh) };
     die(uh); return out;
   };
   const b = await sceneB(UsageHistory, 'cure'), br = await sceneB(Before, 'red');
-  ok(b.kept, '㉙ (b) a stat that FAILED changes no mark: «judge by the index, never by the sample» stays', b);
+  ok(b.kept, '㉙ (b) a stat that FAILED (ENOTDIR, a real cause) changes no mark: «judge by the index, never by the sample» stays', b);
   ok(!br.kept, '㉙ (b) RED (the mark deleted before the ENOENT test): a stat EIO lifts it, and the next verdict may go to the sample', br);
   // (c) the listing's leftover pair (a mark and its read note): the mark's unlink fails (EBUSY) ⇒ the note stays beside it
   const sceneC = async (C, tag) => {
@@ -3190,6 +3192,168 @@ await leg('㉙', async () => {
   const e = await sceneE(UsageHistory, 'cure'), er = await sceneE(Before, 'red');
   ok(!e.inMemory && e.backLine, '㉙ (e) a row a live segment proves held leaves the set in memory AND on disk (its `back` line) — a restart after its drain never says it «never recorded»', e);
   ok(!er.inMemory && !er.backLine, '㉙ (e) RED (memory only): the set on disk still names it dropped', er);
+});
+
+// ── ㉚ r12634 h1–h6 / r12671 (lane lg-providers — THE HOLD ROAD's TINY FOLLOW, row B-8ab4): NOT READ IS NEVER EMPTY; LANDED IS NEVER
+// A DEFAULT. (h1) the index's own stat that FAILED is recorded with its code and lifted at the next stat that answers; (h2) a machine's
+// cursor that could not be READ is refused by name and not kept, and the harvest that asked ends as a FAILED one — never the script
+// road; (h3) a verdict that THROWS is a wait, at the start's restore and at the drain's end; (h4) a stat that FAILED after an append
+// drops the month's index (each row counted once); (L1) a hold's end that did not land keeps the hold; (L2) a drained segment whose
+// `below` record did not land stays. REAL CAUSES where they cost little (a plain file where a folder should be, a folder where a file
+// should be); a thrown verdict and a stat failing right after an append are stand-ins. Each on the cure and on ONE copy holding
+// b334c4c1f's lines (the hold road's, the ledger's append, the harvest's).
+console.log('㉚ r12634 / r12671 — NOT READ IS NEVER EMPTY; LANDED IS NEVER A DEFAULT (the hold road\'s tiny follow)');
+await leg('㉚', async () => {
+  const errOf = (code) => Object.assign(new Error(`${code}: injected`), { code });
+  const die = (uh) => { for (const h of uh._holds.values()) { h.io = new Promise(() => { }); if (h.endAgain) clearTimeout(h.endAgain); } uh._holds.clear(); const i = ALL_UH.indexOf(uh); if (i >= 0) ALL_UH.splice(i, 1); if (uh._inflight) uh._inflight.clear(); uh.onShape = null; };
+  const caught = async (fn) => { const w = console.warn, said = []; console.warn = (...a) => said.push(a.join(' ')); try { return { v: await fn(), said }; } catch (e) { return { e, said }; } finally { console.warn = w; } };
+  const MK = mutantCopies('ledger-whole-law-30', REPO);
+  const AT_BASE = [
+    ["    let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') { (this._ixFails || (this._ixFails = new Map())).set(shard, { code: (e && e.code) || 'ESTAT', at: Date.now(), stat: true }); return false; } }\n    if (this._ixFails && this._ixFails.has(shard) && this._ixFails.get(shard).stat) this._ixFails.delete(shard);\n", "    let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }\n", 'h1 at the base: nothing recorded'],
+    ["    if (!(await this._holdMark(h, { below: seg.seq + 1 }))) throw Object.assign(new Error('the record that a drained segment is in the ledger did not land'), { code: 'hold-below-unlanded' });", "    await this._holdMark(h, { below: seg.seq + 1 });", 'L2 at the base: the below record not asked'],
+    ["catch (e) { v = { ok: false, wait: true, why: 'unread', code: (e && e.code) || 'EVERDICT', size: null, shard }; }\n    if (v.wait) return;", "catch { v = { ok: true }; }\n    if (v.wait) return;", 'h3 at the base: a throw in shape (the drain)'],
+    ["catch (e) { v = { ok: false, wait: true, why: 'unread', code: (e && e.code) || 'EVERDICT', size: null, shard }; }\n    // record 3128's hole, r8950 (2)", "catch { v = { ok: true }; }\n    // record 3128's hole, r8950 (2)", 'h3 at the base: a throw in shape (the restore)'],
+    ["      const marked = (h.goneBytes || h.stale || h.goneTorn) ? await this._holdMark(h, { retired: h.gen }) : true;\n      if (!(h.stale ? marked : await this._heldUnlink(this._dropFile(h.key, h.gen)))) { this._endAgain(h); return false; }\n", "      if (h.goneBytes || h.stale || h.goneTorn) await this._holdMark(h, { retired: h.gen });\n      if (!h.stale) await this._heldUnlink(this._dropFile(h.key, h.gen));\n", 'L1 at the base: the end never asked'],
+    ["    let text = null;\n    try { text = fs.readFileSync(this._hostCursorFile(hostId), 'utf-8'); } catch (e) {\n      if (!e || e.code !== 'ENOENT') {\n        const code = (e && e.code) || 'EREAD', said = this._hostCursorUnreadSaid || (this._hostCursorUnreadSaid = new Set());\n        if (!said.has(hostId)) { said.add(hostId); try { console.warn(`[usage] machine ${hostId}: the hub's usage cursor of it could not be read (${code}) — its harvest waits and the machine keeps its rows; read again at the next harvest`); } catch { } }\n        throw Object.assign(new Error(`the hub's usage cursor of machine ${hostId} could not be read (${code})`), { code: 'host-cursor-unread', readCode: code });\n      }\n    }\n    if (this._hostCursorUnreadSaid) this._hostCursorUnreadSaid.delete(hostId);   // it answered: a later failure is said again\n    let rec = null;\n    if (text != null) { try { const j = JSON.parse(text); if (j && j.v === 1 && j.cursors && typeof j.cursors === 'object') rec = j; } catch { } }", "    let rec = null;\n    try { const j = JSON.parse(fs.readFileSync(this._hostCursorFile(hostId), 'utf-8')); if (j && j.v === 1 && j.cursors && typeof j.cursors === 'object') rec = j; } catch { }", 'h2 at the base: a failed read kept as none'],
+  ];
+  const HR = fs.readFileSync(REPO + '/src/usage-hold-road.js', 'utf8');
+  const P = MK.load('src/usage-hold-road.js', AT_BASE.reduce((s, [a, b, n]) => anchored(s, a, b, n), HR), 'b334-hold-road').UsageHoldRoad.prototype;
+  class Base extends UsageHistory { }
+  for (const m of ['_ingestIndex', '_drainStep', '_drained', 'restorePause', '_holdEnd', 'hostCursorOf']) Object.defineProperty(Base.prototype, m, Object.getOwnPropertyDescriptor(P, m));
+  const UB = MK.load('src/usage-history.js', anchored(fs.readFileSync(REPO + '/src/usage-history.js', 'utf8'), "if (this._appendStatSaid) this._appendStatSaid.delete(shard); } catch (e) { this._appendStatFailed(shard, ix, e); }", "} catch { }", 'h4 at the base: the old size kept'), 'b334-history').UsageHistory.prototype;
+  class BaseH4 extends UsageHistory { }
+  Object.defineProperty(BaseH4.prototype, '_appendRemote', Object.getOwnPropertyDescriptor(UB, '_appendRemote'));
+  const { HostManager } = require(REPO + '/src/hosts.js');
+  const HB = MK.load('src/hosts.js', anchored(fs.readFileSync(REPO + '/src/hosts.js', 'utf8'), "      if (ledger && typeof ledger.hostCursorOf === 'function') { try { ledger.hostCursorOf(id); } catch (e) { if (e && e.code === 'host-cursor-unread') { this._harvestFailed(id); const code = e.readCode || 'EREAD'; return { added: 0, appended: 0, duplicates: 0, cursorUnread: code, error: `the hub's kept usage cursor of this machine could not be read (${code}): its harvest waits; its rows stay on the machine` }; } } }\n", "", 'h2 at the base: the harvest never asks the cursor first'), 'b334-hosts').HostManager.prototype;
+  class HostsBase extends HostManager { }
+  Object.defineProperty(HostsBase.prototype, 'harvestUsage', Object.getOwnPropertyDescriptor(HB, 'harvestUsage'));
+  // r12680's red: daaf85a67's branch — the refusal THROWN out of the harvest (two of its three callers catch it with nobody to hear it)
+  const HT = MK.load('src/hosts.js', anchored(fs.readFileSync(REPO + '/src/hosts.js', 'utf8'), "      if (ledger && typeof ledger.hostCursorOf === 'function') { try { ledger.hostCursorOf(id); } catch (e) { if (e && e.code === 'host-cursor-unread') { this._harvestFailed(id); const code = e.readCode || 'EREAD'; return { added: 0, appended: 0, duplicates: 0, cursorUnread: code, error: `the hub's kept usage cursor of this machine could not be read (${code}): its harvest waits; its rows stay on the machine` }; } } }\n", "      if (ledger && typeof ledger.hostCursorOf === 'function') { try { ledger.hostCursorOf(id); } catch (e) { if (e && e.code === 'host-cursor-unread') { this._harvestFailed(id); throw e; } } }\n", 'h2 thrown, not answered (daaf85a67)'), 'daaf-hosts-thrown').HostManager.prototype;
+  class HostsThrown extends HostManager { }
+  Object.defineProperty(HostsThrown.prototype, 'harvestUsage', Object.getOwnPropertyDescriptor(HT, 'harvestUsage'));
+  // WHAT THE WINDOW'S READER IS HANDED: the route hands each machine's answer through as it is (src/usage-routes.js), and the window keeps
+  // the entries that carry an error (src/lib/usage-window.js harvestErrors) — both pinned here by their text, the filter applied as written
+  const ROUTE_SRC = fs.readFileSync(REPO + '/src/usage-routes.js', 'utf8'), WIN_SRC = fs.readFileSync(REPO + '/src/lib/usage-window.js', 'utf8');
+  const routePasses = ROUTE_SRC.includes('out[id] = await hosts.harvestUsage(id, '), windowFilters = WIN_SRC.includes('.filter(([, x]) => x?.error)');
+  const handedOf = (hid, answer) => Object.entries({ [hid]: answer }).filter(([, x]) => x?.error).map(([id, x]) => ({ id, error: x.error }));
+  const uhOf = (C, d) => new C({ dataDir: d, homeDir: path.join(d, 'home') });
+  const KEY = `${SHARD.replace('.ndjson', '')}~host-m`, BASE = SHARD.replace('.ndjson', '');
+
+  // (h1) the index's OWN stat FAILED — a plain file where the ledger's folder should be (ENOTDIR, a real cause)
+  const sceneH1 = async (C, tag) => {
+    const d = dirOf('w30a-' + tag), plain = path.join(d, 'not-a-folder'); fs.writeFileSync(plain, 'x');
+    const sh = path.join(plain, SHARD), uh = uhOf(C, d);
+    const r = uh._ingestIndex(sh), f = uh._ixFails && uh._ixFails.get(sh);
+    fs.rmSync(plain); fs.mkdirSync(plain);   // the stat answers again («not there»)
+    const r2 = uh._ingestIndex(sh), lifted = !(uh._ixFails && uh._ixFails.has(sh));
+    const out = { r, code: f ? f.code : null, r2, lifted };
+    die(uh); return out;
+  };
+  const h1 = await sceneH1(UsageHistory, 'cure'), h1r = await sceneH1(Base, 'red');
+  ok(h1.r === false && h1.code === 'ENOTDIR' && h1.r2 === true && h1.lifted, `㉚ h1 the index's own stat that FAILED (ENOTDIR, a real cause) is RECORDED with its code — the month says «could not be read (ENOTDIR)», never «reading» — and the next stat that answers («not there») lifts it`, h1);
+  ok(h1r.r === false && h1r.code === null, '㉚ h1 RED (b334c4c1f\'s line, in a copy): «not current» with nothing recorded — the month says «reading» where it could not be read', h1r);
+
+  // (h2) the machine's cursor could not be READ — a folder where its file should be (EISDIR, a real cause)
+  const sceneH2 = async (C, tag) => {
+    const d = dirOf('w30b-' + tag), uh = uhOf(C, d), id = 'host-m';
+    const none = uh.hostCursorOf('host-none'), noneKept = uh._hostCursors.has('host-none');
+    const cf = uh._hostCursorFile(id); fs.mkdirSync(cf, { recursive: true });
+    const a = await caught(() => uh.hostCursorOf(id)), kept = uh._hostCursors.has(id);
+    fs.rmdirSync(cf); fs.writeFileSync(cf, JSON.stringify({ v: 1, host: id, since: 'hub', cursors: { '/p/a.jsonl': { offset: 7 } } }));
+    const b = await caught(() => uh.hostCursorOf(id));
+    const out = { none, noneKept, code: a.e ? a.e.code : null, readCode: a.e ? a.e.readCode : null, gave: a.e ? undefined : a.v, said: a.said.filter((l) => /machine host-m: the hub's usage cursor of it could not be read \(EISDIR\)/.test(l)).length, kept, again: b.v && b.v.cursors ? b.v.cursors['/p/a.jsonl'].offset : null };
+    die(uh); return out;
+  };
+  const h2 = await sceneH2(UsageHistory, 'cure'), h2r = await sceneH2(Base, 'red');
+  ok(h2.none === null && h2.noneKept && h2.code === 'host-cursor-unread' && h2.readCode === 'EISDIR' && h2.said === 1 && !h2.kept && h2.again === 7,
+    `㉚ h2 a machine's cursor that could not be READ (EISDIR) is refused by name (host-cursor-unread), said once by the machine's id and NOT kept — the next ask reads the file again (offset ${h2.again}); «no such file» gives none, kept`, h2);
+  ok(h2r.gave === null && h2r.kept && h2r.again === null, '㉚ h2 RED (b334c4c1f\'s read, in a copy): the failed read answers «no cursor» and that none is KEPT — the next ask never reads the file (the machine walks its whole window again)', h2r);
+  // (h2's harvest — src/hosts.js, its one branch) the cursor's refusal ends this harvest as a FAILED one: its backoff, the machine never
+  // walked, the script road never taken
+  const sceneHarvest = async (H, tag) => {
+    const d = dirOf('w30c-' + tag), uh = uhOf(UsageHistory, d), hosts = new H({ dataDir: d });
+    hosts.setDialToken('m1', 'x'.repeat(64)); const hid = hosts.findByDeviceId('m1').id;
+    const calls = { scans: 0, script: 0 };
+    const road = () => { calls.script++; throw new Error('the script road (a stand-in device)'); };
+    hosts.deviceBounded = async () => ({ async usageScan() { calls.scans++; return { ndjson: '', cursors: {}, since: 'hub' }; }, async runCmd() { return road(); }, async fsWrite() { return road(); }, async runStream() { return road(); } });
+    fs.mkdirSync(uh._hostCursorFile(hid), { recursive: true });   // a folder where the cursor file should be: EISDIR
+    const r = await caught(() => hosts.harvestUsage(hid, { force: true, scannerPath: path.join(REPO, 'data/bin/vibespace-usage-scan'), ledger: uh }));
+    const handed = r.e ? null : handedOf(hid, r.v);
+    const out = { code: r.e ? r.e.code || 'no-code' : 'answered', added: r.e ? null : r.v && r.v.added, cursorUnread: r.e ? null : r.v && r.v.cursorUnread, handed, scans: calls.scans, script: calls.script, backoff: !!(hosts._usageHarvestFail && hosts._usageHarvestFail.get(hid)) };
+    die(uh); return out;
+  };
+  const hv = await sceneHarvest(HostManager, 'cure'), hvr = await sceneHarvest(HostsBase, 'red'), hvt = await sceneHarvest(HostsThrown, 'thrown');
+  ok(hv.code === 'answered' && hv.added === 0 && hv.cursorUnread === 'EISDIR' && hv.scans === 0 && hv.script === 0 && hv.backoff, `㉚ h2 the harvest whose cursor could not be read ends as a FAILED one (its backoff) and ANSWERS it — nothing added, never thrown; the machine is never asked to walk (${hv.scans}) and the script road never taken (${hv.script}): its rows stay on the machine`, hv);
+  ok(routePasses && windowFilters && Array.isArray(hv.handed) && hv.handed.length === 1 && /^the hub's kept usage cursor of this machine could not be read \(EISDIR\): its harvest waits; its rows stay on the machine$/.test(hv.handed[0].error),
+    `㉚ h2 (r12680) WHAT THE USAGE WINDOW's READER IS HANDED: the route passes the answer through and the window keeps it as this machine's harvest error — its usage marked stale, with why («${hv.handed && hv.handed[0] && hv.handed[0].error}»)`, { routePasses, windowFilters, handed: hv.handed });
+  ok(hvt.code === 'host-cursor-unread' && hvt.handed === null, '㉚ h2 RED (daaf85a67\'s branch, in a copy): the refusal is THROWN out of the harvest — the device\'s dirty signal and a turn\'s end catch it with nobody to hear it, and the window is handed nothing unless its own ask ran the harvest', hvt);
+  ok(hvr.script >= 1, '㉚ h2 RED (the harvest at the base, in a copy): the refusal is taken as «the op failed» and the harvest falls to the script road with its own device cursor', hvr);
+
+  // (h3) a verdict that THROWS (a stand-in: _shapeVerdict catches its own stat) — at the start's restore and at the drain's end
+  const sceneH3 = async (C, tag) => {
+    const d = dirOf('w30d-' + tag), uh = uhOf(C, d), sh = shardOf(d); fs.writeFileSync(sh, row(0) + '\n');
+    uh._shapeVerdict = () => { throw errOf('EVERDICTTHREW'); };
+    const [rp] = await quiet(() => uh.restorePause('host-m', 'M', SHARD, { why: 'size' }));
+    const key = uh._pauseKey('host-m', sh);
+    uh._pausedShards.set(key, { host: 'host-m', hostName: 'M', shard: SHARD, month: SHARD.slice(7, 14), size: 1, ratio: null, why: 'size', exact: false, since: 1, lastAt: 1, held: 0, dropped: 0, remedy: { state: 'none' } });
+    const h = { none: false, key: KEY, gen: 0, base: BASE, host: 'host-m', hostName: 'M', gone: new Set(), unchecked: false, segs: [], pending: 0, io: Promise.resolve(), goneBytes: 0, goneTorn: false, stale: false };
+    await quiet(() => uh._drained(h, { rows: 0, appended: 0, duplicates: 0 }));
+    const out = { restored: !!(rp && rp.waiting), size: rp ? rp.size : undefined, pausedAfterDrain: uh._pausedShards.has(key) };
+    die(uh); return out;
+  };
+  const h3 = await sceneH3(UsageHistory, 'cure'), h3r = await sceneH3(Base, 'red');
+  ok(h3.restored && h3.size === null && h3.pausedAfterDrain, '㉚ h3 a verdict that THREW is a WAIT at both sites: the pause said before a restart stays (waiting, its size not read), and a drained month stays paused — judged again at its machine\'s next ingest', h3);
+  ok(!h3r.restored && !h3r.pausedAfterDrain, '㉚ h3 RED (b334c4c1f\'s two lines, in a copy): the throw reads «in shape» — the restored pause is dropped and the drained month resumes on a verdict nobody made', h3r);
+
+  // (h4) the stat right after a paired machine's append FAILS (a stand-in, once) — the month's index is DROPPED and read again whole
+  const sceneH4 = async (C, tag) => {
+    const d = dirOf('w30e-' + tag), uh = uhOf(C, d), sh = shardOf(d);
+    fs.writeFileSync(sh, [0, 1, 2].map((i) => row(i)).join('\n') + '\n');
+    const first = uh._ingestIndex(sh);
+    const add = [3, 4].map((i) => { const line = row(i), j = JSON.parse(line); return { rid: j.rid, ts: j.ts, line }; });
+    const real = fs.statSync; let failNext = true;
+    fs.statSync = function (p, ...x) { if (failNext && String(p) === sh) { failNext = false; throw errOf('EIO'); } return real.call(this, p, ...x); };
+    let said = [];
+    try { [, said] = await quiet(() => uh._appendRemote({ [sh]: add }, [sh])); } finally { fs.statSync = real; }
+    const dropped = !uh._ingestIx.has(sh), again = uh._ingestIndex(sh), ix = uh._ingestIx.get(sh);
+    const out = { first, dropped, again, rows: ix ? ix.rows : null, ids: ix ? ix.rids.size : null, said: said.filter((l) => /its size after an append could not be read \(EIO\)/.test(l)).length };
+    die(uh); return out;
+  };
+  const h4 = await sceneH4(UsageHistory, 'cure'), h4r = await sceneH4(BaseH4, 'red');
+  ok(h4.first && h4.dropped && h4.again && h4.rows === 5 && h4.ids === 5 && h4.said === 1, `㉚ h4 a stat that FAILED after the append DROPS the month's index (said once): read again whole, each row counted ONCE (${h4.rows} rows, ${h4.ids} ids — its repeat ratio 1)`, h4);
+  ok(h4r.rows === 7 && h4r.ids === 5, `㉚ h4 RED (b334c4c1f's empty catch, in a copy): the old size kept, the tail read again — ${h4r.rows} rows counted for ${h4r.ids} ids (a month that can pause «ratio» when it is not)`, h4r);
+
+  // (L1) a hold's end that did NOT land — a folder where its set file is: the unlink answers EISDIR (a real cause)
+  const sceneL1 = async (C, tag) => {
+    const d = dirOf('w30f-' + tag), uh = uhOf(C, d);
+    fs.mkdirSync(uh._dropFile(KEY, 0), { recursive: true });
+    const h = { none: false, key: KEY, gen: 0, base: BASE, host: 'host-m', segs: [], pending: 0, stale: false, goneBytes: 0, goneTorn: false, io: Promise.resolve() };
+    uh._holds.set(KEY, h);
+    const [r] = await quiet(() => uh._holdEnd(h));
+    const out = { r, kept: uh._holds.get(KEY) === h, again: !!h.endAgain };
+    die(uh); return out;
+  };
+  const l1 = await sceneL1(UsageHistory, 'cure'), l1r = await sceneL1(Base, 'red');
+  ok(l1.r === false && l1.kept && l1.again, '㉚ L1 a hold whose end did NOT land (its set\'s unlink: EISDIR) is KEPT — memory lets go only after the landing; its end is tried again a window later', l1);
+  ok(l1r.r === true && !l1r.kept, '㉚ L1 RED (b334c4c1f\'s end, in a copy): the hold leaves memory whatever became of its set — a restart reads that set back and says its count again', l1r);
+
+  // (L2) a drained segment whose `below` record did NOT land — a folder where the set file is: its append answers EISDIR (a real cause)
+  const sceneL2 = async (C, tag) => {
+    const d = dirOf('w30g-' + tag), uh = uhOf(C, d), sh = shardOf(d);
+    fs.writeFileSync(sh, row(0) + '\n'); uh._ingestIndex(sh);
+    fs.mkdirSync(uh.heldDir, { recursive: true });
+    const h = { none: false, key: KEY, gen: 0, base: BASE, host: 'host-m', segs: [], pending: 0, below: 0, stale: false, gone: new Set(), goneBytes: 0, goneTorn: false, io: Promise.resolve() };
+    const seg = { seq: 0, rows: 2, bytes: 0, at: 0, rids: new Set(), done: new Set(), torn: false, sealed: false };
+    h.segs.push(seg);
+    fs.writeFileSync(uh._holdFile(h, 0), row(1) + '\n' + row(2) + '\n');
+    fs.mkdirSync(uh._dropFile(KEY, 0), { recursive: true });
+    const r = await caught(() => uh._drainStep(h, sh, { rows: 0, appended: 0, duplicates: 0 }));
+    const out = { code: r.e ? r.e.code : null, segKept: h.segs.includes(seg), fileKept: fs.existsSync(uh._holdFile(h, 0)) };
+    die(uh); return out;
+  };
+  const l2 = await sceneL2(UsageHistory, 'cure'), l2r = await sceneL2(Base, 'red');
+  ok(l2.code === 'hold-below-unlanded' && l2.segKept && l2.fileKept, '㉚ L2 a drained segment whose `below` record did NOT land (EISDIR) STAYS, in memory and on disk — the drain fails by its own road (drain-failed, tried again)', l2);
+  ok(l2r.code === null && !l2r.segKept && !l2r.fileKept, '㉚ L2 RED (b334c4c1f\'s step, in a copy): the segment is dropped and unlinked with no record that its rows are in the ledger', l2r);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true }); // after the last leg (r8: ⑲ ran after it and left its scratch behind)

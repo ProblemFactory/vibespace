@@ -4011,6 +4011,12 @@ class HostManager {
     // NDJSON output can be huge). Same cursor semantics; legacy ssh fallback.
     if (this.dataPlaneOn?.() || h.transport === 'dial') {
       let got = null; // what the device road answered: {text, cursors?, since?} — ingested AFTER the transport's own try
+      // r12634 h2 (lane lg-providers, 主开发 r12671 / r12680 — this one branch): THE HUB'S CURSOR OF THIS MACHINE COULD NOT BE READ — this
+      // harvest ends as a FAILED one (its backoff; the next harvest reads the cursor again) and ANSWERS it, never thrown: nothing added,
+      // its error words — the Usage window's harvest-errors reader (POST /api/usage-stats/harvest-hosts → src/lib/usage-window.js
+      // `harvestErrors`) marks the machine's usage stale and says why. Never «no cursor», never the script road with its own device
+      // cursor: the machine's rows stay on the machine until the cursor reads
+      if (ledger && typeof ledger.hostCursorOf === 'function') { try { ledger.hostCursorOf(id); } catch (e) { if (e && e.code === 'host-cursor-unread') { this._harvestFailed(id); const code = e.readCode || 'EREAD'; return { added: 0, appended: 0, duplicates: 0, cursorUnread: code, error: `the hub's kept usage cursor of this machine could not be read (${code}): its harvest waits; its rows stay on the machine` }; } } }
       try {
         const dm = await this.deviceBounded(id);
         // R4 `usage.scan`: the walker is BUNDLED in the daemon (≥2.286.0) —

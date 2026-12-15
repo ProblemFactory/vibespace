@@ -1095,11 +1095,22 @@ class UsageHistory {
       const text = (torn ? '\n' : '') + keep.map((e) => e.line).join('\n') + '\n';
       timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); if (this._evCache) this._evCache.checkedAt = 0; // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
       for (const e of keep) ix.rids.add(e.rid); ix.rows = (ix.rows || 0) + keep.length; // the index knows what it appended (and where the shard ends now)
-      try { const st = fs.statSync(shard); if (!ix.ino) ix.ino = st.ino; if (st.ino === ix.ino) { ix.size = st.size; ix.fileSize = st.size; } } catch { }
+      // r12634 h4 (lane lg-providers, 主开发 r12671): a stat that FAILED after the append cannot say where the shard ends now — the month's
+      // index is DROPPED (read again whole at the next ingest, off the loop where large: each row counted once), never its old size kept
+      // beside the rows it has counted (its tail read again counted them twice: a month paused «ratio» when it is not)
+      try { const st = fs.statSync(shard); if (!ix.ino) ix.ino = st.ino; if (st.ino === ix.ino) { ix.size = st.size; ix.fileSize = st.size; } if (this._appendStatSaid) this._appendStatSaid.delete(shard); } catch (e) { this._appendStatFailed(shard, ix, e); }
       appended += keep.length;
     }
     if (appended) this._absorbStepped(); // usage-cpu U5: the host's rows taken a slice a turn (a reader before the end takes over within the bound)
     return { appended, duplicates, lastTs, lastRid };
+  }
+  /** r12634 h4: the month's ingest index dropped after an append whose stat FAILED — said once a stretch, by the month, with its code */
+  _appendStatFailed(shard, ix, e) {
+    if (this._ingestIx.get(shard) === ix) this._ingestIx.delete(shard);
+    const said = this._appendStatSaid || (this._appendStatSaid = new Set());
+    if (said.has(shard)) return;
+    said.add(shard);
+    try { console.warn(`[usage] the usage ledger file of ${path.basename(shard).slice(7, 14)}: its size after an append could not be read (${(e && e.code) || 'ESTAT'}) — its ingest index is read again whole at the next ingest (each row counted once)`); } catch { }
   }
   /** usage-cpu U5 — THE BYTES THE HUB APPENDED ARE TAKEN STEPPED: a scan's (or a host batch's) new shard bytes were taken by the
    *  NEXT sync reader's pass, every slice in its one turn (1.5 s held). The hub's ledger (`firstLoadInWorker`) now takes them in

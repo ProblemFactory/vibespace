@@ -373,7 +373,10 @@ class UsageHoldRoad {
     // r12554 (1): A STAT THAT FAILED IS NOT «NO FILE» — absent only where the answer is ENOENT; any other failure (EIO, ESTALE,
     // a timeout) is «not current» (false): no index and no mark is changed (it read as an empty, current index: rows the ledger
     // holds were appended again behind it — every reader keeps one row an id, so the cost was the disk's)
-    let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }
+    // r12634 h1 (lane lg-providers, 主开发 r12671): that failure is RECORDED with its code, in the map a failed index read uses (marked
+    // the stat's): the month says «could not be read» with it, never «reading»; lifted at the next stat that answers («not there» too)
+    let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') { (this._ixFails || (this._ixFails = new Map())).set(shard, { code: (e && e.code) || 'ESTAT', at: Date.now(), stat: true }); return false; } }
+    if (this._ixFails && this._ixFails.has(shard) && this._ixFails.get(shard).stat) this._ixFails.delete(shard);
     let ix = this._ingestIx.get(shard);
     if (!st) { if (!ix || ix.ino) this._ingestIx.set(shard, { ino: 0, size: 0, fileSize: 0, rids: new Set(), loading: null, over: false }); return true; }
     if (ix && !ix.loading && ((ix.ino && ix.ino !== st.ino) || st.size < ix.size)) ix = null; // rewritten: read it again
@@ -1302,12 +1305,22 @@ class UsageHoldRoad {
     if (h.ending) return h.ending;
     const p = h.ending = this._holdJob(h, async () => {
       if (h.segs.length || h.pending > 0) return false; // rows arrived meanwhile: not over
-      if (h.goneBytes || h.stale || h.goneTorn) await this._holdMark(h, { retired: h.gen });
-      if (!h.stale) await this._heldUnlink(this._dropFile(h.key, h.gen));
+      // r12671 (LANDED IS NEVER A DEFAULT, lane lg-providers): memory lets go of the hold only once its end LANDED — its set's unlink, or
+      // (a stale hold, whose set stays) its retired record; one that did not land keeps the hold (not ended), its end tried again later
+      const marked = (h.goneBytes || h.stale || h.goneTorn) ? await this._holdMark(h, { retired: h.gen }) : true;
+      if (!(h.stale ? marked : await this._heldUnlink(this._dropFile(h.key, h.gen)))) { this._endAgain(h); return false; }
       if (this._holds.get(h.key) === h) this._holds.delete(h.key);
       return true;
     }).finally(() => { if (h.ending === p) h.ending = null; });
     return p;
+  }
+  /** r12671: a hold whose end did not land — said once, and ended again a window later (one timer a hold, unref'd) while it is still
+   *  its month's hold and holds nothing */
+  _endAgain(h) {
+    if (!h.endSaid) { h.endSaid = true; try { console.warn(`[usage] ${h.base}: the end of the hold of machine ${h.host} did not land on disk — the hold is kept, its end tried again in ${Math.round((this.sayAgainMs || HOLD_SLOW_AGAIN_MS) / 1000)} s`); } catch { } }
+    if (h.endAgain) return;
+    h.endAgain = setTimeout(() => { h.endAgain = null; if (this._holds.get(h.key) === h && !h.segs.length && !(h.pending > 0)) this._holdEnd(h); }, this.sayAgainMs || HOLD_SLOW_AGAIN_MS);
+    h.endAgain.unref?.();
   }
   /** r8: a count said where no pause carries it (a hold drained at boot with no open notice; one read back with nothing
    *  live) — the notice files one when it holds none that says it (`dropped`) → whether it is said (on disk). */
@@ -1337,7 +1350,7 @@ class UsageHoldRoad {
     h.draining = this._track((async () => {
       for (let waits = 0; ;) {
         await new Promise((r) => setImmediate(r)); // a slice per loop turn — the first one too (`draining` is set before any work)
-        if (!this._ingestIndex(shard)) { if (++waits > 3) throw new Error('the month\'s index could not be read'); const ix = this._ingestIx.get(shard); await (ix && ix.loading); continue; }
+        if (!this._ingestIndex(shard)) { if (++waits > 3) { const f = this._ixFails && this._ixFails.get(shard); throw Object.assign(new Error(`the month's index could not be read${f ? ` (${f.code})` : ''}`), f ? { code: f.code } : {}); } const ix = this._ingestIx.get(shard); await (ix && ix.loading); continue; }
         const more = await this._holdJob(h, () => this._drainStep(h, shard, sum));
         this._stepped(h); // r10: an append waiting for room tries again (before the next step: its job is queued first)
         if (!more) break;
@@ -1368,7 +1381,10 @@ class UsageHoldRoad {
     if (!r.eof && r.end > seg.at) { seg.at = r.end; return true; }
     seg.at = Math.max(seg.at, r.end);
     // read to its end: every row of it is in the ledger — its end recorded, then its file unlinked
-    await this._holdMark(h, { below: seg.seq + 1 });
+    // r12671 (LANDED IS NEVER A DEFAULT, lane lg-providers): the segment leaves memory and disk only once its `below` record LANDED — one
+    // that did not land keeps it, and the drain fails by its own road (_drainFailed: the month stays paused, the drain tried again at
+    // the machine's next ingest and at a start; the rows already in the ledger are then taken as duplicates)
+    if (!(await this._holdMark(h, { below: seg.seq + 1 }))) throw Object.assign(new Error('the record that a drained segment is in the ledger did not land'), { code: 'hold-below-unlanded' });
     h.segs.splice(h.segs.indexOf(seg), 1);
     await this._holdUnlink(h, seg.seq);
     return h.segs.length > 0 || h.pending > 0;
@@ -1384,7 +1400,9 @@ class UsageHoldRoad {
     if (sum.rows) console.log(`[usage] ${h.base}: the ${sum.rows} row(s) held for ${h.host} are in the ledger, in order — ${sum.appended} appended, ${sum.duplicates} it already held${dropped ? `; ${dropped} older held row(s) had been dropped past the hold's ${Math.round(this._holdMax() / 2 ** 20)} MiB` : ''}`);
     else if (dropped) console.log(`[usage] ${h.base}: the hold of ${h.host} ends with nothing left to record — ${dropped} held row(s) had been dropped past its ${Math.round(this._holdMax() / 2 ** 20)} MiB (said in its notice)`);
     if (!rec) { this._holdEnd(h, this._sayDropped(h, dropped)); return; }
-    let v; try { v = this._shapeVerdict(shard); } catch { v = { ok: true }; }
+    // r12634 h3 (lane lg-providers): a verdict that THREW is a wait (the month stays paused, judged again at its machine's next ingest),
+    // never «in shape»
+    let v; try { v = this._shapeVerdict(shard); } catch (e) { v = { ok: false, wait: true, why: 'unread', code: (e && e.code) || 'EVERDICT', size: null, shard }; }
     if (v.wait) return;   // record 3128's hole: its shape still being read — the month stays as it is, judged at the next pass
     if (v.ok) this._holdEnd(h, this._resumed(h.host, shard, rec, { drained: sum.rows, dropped, gen: h.gen }));
     else this._pause(h.host, rec.hostName, shard, v);
@@ -1559,7 +1577,9 @@ class UsageHoldRoad {
     if (!hostId || !shardName || !/^events-\d{4}-\d{2}\.ndjson$/.test(path.basename(String(shardName)))) return null;
     const shard = this._shardPath(shardName);
     if (why === 'ids' || (why === 'ratio' && exact)) this._judging.set(shard, { ino: null, why, ratio: Number(ratio) || null }); // its inode: the verdict's own stat below
-    let v; try { v = this._shapeVerdict(shard); } catch { v = { ok: true }; }
+    // r12634 h3's twin (lane lg-providers, 主开发 r12671): a verdict that THREW is a wait here too — the pause said before the restart
+    // stays, marked waiting, its size null — never «in shape» (its notice closed on a verdict nobody made)
+    let v; try { v = this._shapeVerdict(shard); } catch (e) { v = { ok: false, wait: true, why: 'unread', code: (e && e.code) || 'EVERDICT', size: null, shard }; }
     // record 3128's hole, r8950 (2): a pause said before the restart STAYS while its shape is read — marked waiting (the window says it
     // is read again), its size the stat's (null when the stat failed: said as not read, never «0.00 GiB»), and `judging`: no dedup is
     // started for a file that may read in shape (the read's landing judges it: _shapeWait → _rejudge)
@@ -1717,15 +1737,29 @@ class UsageHoldRoad {
   /** The hub's copy of a machine's usage cursor → {v, host, cursors, since, lastTs, lastRid, events, at} | null. */
   hostCursorOf(hostId) {
     if (this._hostCursors.has(hostId)) return this._hostCursors.get(hostId);
+    // r12634 h2 (lane lg-providers, 主开发 r12671): NOT READ IS NEVER «NO CURSOR» — only «no such file» gives none (kept, as is a file
+    // that reads and is no record); a read that FAILED is refused by name (host-cursor-unread, its own code beside), NOT kept: said
+    // once a stretch by the machine's id and read again at the next ask — the harvest that asked ends as a failed one (src/hosts.js
+    // harvestUsage: its backoff, never the script road), the machine keeping its rows
+    let text = null;
+    try { text = fs.readFileSync(this._hostCursorFile(hostId), 'utf-8'); } catch (e) {
+      if (!e || e.code !== 'ENOENT') {
+        const code = (e && e.code) || 'EREAD', said = this._hostCursorUnreadSaid || (this._hostCursorUnreadSaid = new Set());
+        if (!said.has(hostId)) { said.add(hostId); try { console.warn(`[usage] machine ${hostId}: the hub's usage cursor of it could not be read (${code}) — its harvest waits and the machine keeps its rows; read again at the next harvest`); } catch { } }
+        throw Object.assign(new Error(`the hub's usage cursor of machine ${hostId} could not be read (${code})`), { code: 'host-cursor-unread', readCode: code });
+      }
+    }
+    if (this._hostCursorUnreadSaid) this._hostCursorUnreadSaid.delete(hostId);   // it answered: a later failure is said again
     let rec = null;
-    try { const j = JSON.parse(fs.readFileSync(this._hostCursorFile(hostId), 'utf-8')); if (j && j.v === 1 && j.cursors && typeof j.cursors === 'object') rec = j; } catch { }
+    if (text != null) { try { const j = JSON.parse(text); if (j && j.v === 1 && j.cursors && typeof j.cursors === 'object') rec = j; } catch { } }
     this._hostCursors.set(hostId, rec);
     return rec;
   }
   /** B-0248 unit 4: true once this host's kept cursor is on disk (nothing owed ⇒ true at once); false when its write failed */
   whenHostCursorWritten(hostId) { return require('./store-writer.js').storeWriter().durable(this._hostCursorFile(hostId)); }
   _writeHostCursor(hostId, { cursors, since, lastTs, lastRid, events }) {
-    const prev = this.hostCursorOf(hostId);
+    // r12634 h2: a previous record that could not be READ is unknown — the batch's landed cursor is written
+    let prev = null; try { prev = this.hostCursorOf(hostId); } catch { prev = null; }
     // B-5278 (the coordinator's r557 (3)): written only when the cursor MOVED — an acked harvest that found nothing hands its
     // cursors over too (B-5278 unit 1), and the release's writer rewrote the whole map each time (tens of MB a minute a host
     // on a big machine, a synchronous write on the loop). r806: NO SECOND COPY OF THE MAP — it is stringified ONCE, only its
