@@ -489,6 +489,8 @@ function atomicWrite(file, text, { replace = false } = {}) {
 //    written under data/) BEFORE the name is written; then the reading starts the file again. No place for the copy ⇒ refused
 //    like a failed read (the live file is then their only copy).
 const OWED_MAX = 8, OWED_KEYS = 256, COPY_LOOK = 20;
+const _owedBoundSaid = new Set();   // r12634 f1: accounts whose «dropped at the bound of OWED_MAX» line was said while their readings wait
+const _owedLost = new Set();        // r12634 f1: accounts whose whole waiting list went at the bound of accounts — their mark lifts at a WRITTEN reading only
 const _owed = new Map();      // key → [the refused writes' arguments], oldest first
 const _unread = new Map();    // key → { code, at }: the account's reading file did not answer
 const _unreadSaid = new Set();
@@ -542,6 +544,10 @@ function onUnreadLifted(fn) { if (typeof fn === 'function') _onUnreadLifted.add(
 function clearUnread(key) {
   const k = String(key);
   if (_missingHeld.has(k)) return;   // r3285 (4): the file is missing after a failed press — held until a write starts it again
+  // r12634 f1: an account whose waiting readings were dropped at the bound of accounts reads unknown until a reading is WRITTEN (a read
+  // that answers is no landing of what it lost). r12640: the lost mark goes at that write's landing (writeCacheObject, replayed or
+  // direct); this ordinary lift then runs once no reading of it waits
+  if (_owedLost.has(k)) return;
   if (!_unread.delete(k)) return;
   if (_unreadSaid.delete(k)) { try { console.log(`[usage-write] ${accountWord(k)}: its reading file reads again`); } catch { } }
   for (const fn of _onUnreadLifted) { try { fn(k); } catch { } }
@@ -561,9 +567,22 @@ function statesWall(a) {
 function oweReading(key, args) {
   const k = String(key), l = _owed.get(k) || [];
   if (!l.includes(args)) l.push(args);
-  while (l.length > OWED_MAX) { const i = l.findIndex((a) => !statesWall(a)); l.splice(i >= 0 ? i : 0, 1); }
+  while (l.length > OWED_MAX) {
+    const i = l.findIndex((a) => !statesWall(a)); l.splice(i >= 0 ? i : 0, 1);
+    // r12634 f1: A DROP AT THE BOUND IS SAID — once an episode, by the account's opaque word
+    if (!_owedBoundSaid.has(k)) { _owedBoundSaid.add(k); try { console.warn(`[usage-write] ${accountWord(k)}: more than ${OWED_MAX} readings wait for its file — the oldest ${i >= 0 ? 'plain one is' : 'one is (every one states a wall)'} dropped, a wall stated early kept first; said once while they wait`); } catch { } }
+  }
   _owed.delete(k); _owed.set(k, l);
-  if (_owed.size > OWED_KEYS) _owed.delete(_owed.keys().next().value);
+  if (_owed.size > OWED_KEYS) {
+    // r12634 f1 / f2: THE OLDEST ACCOUNT's WHOLE LIST dropped at the bound of accounts is SAID, its once-said entries go with it,
+    // and its unread mark does NOT lift as if its readings were written: it reads unknown until its next reading is WRITTEN
+    const old = _owed.keys().next().value, n = (_owed.get(old) || []).length;
+    _owed.delete(old); _owedWriteSaid.delete(old); _owedBoundSaid.delete(old);
+    _owedLost.add(old); if (_owedLost.size > OWED_KEYS) _owedLost.delete(_owedLost.values().next().value);
+    // the words say what holds: the marks are bounded at the same count (markUnread) — where that bound already took this account's
+    // mark, it reads its file as it stands, without the readings it lost (a limit of the bound, named)
+    try { console.warn(`[usage-write] ${accountWord(old)}: its ${n} waiting reading(s) were dropped at the bound of ${OWED_KEYS} accounts — ${_unread.has(old) ? 'it reads unknown until its next reading is written' : `its unknown mark went at the same bound: it reads its file as it stands, without them`}`); } catch { }
+  }
 }
 /** a refused write: the account marked unknown, its reading owed (never a replace's — the repair migration runs again) */
 function refuseUnread(key, code, args, replace) {
@@ -645,12 +664,23 @@ function replayOwed(key) {
       // opaque word, the throw's code or the word «throw», never its message), and the replay goes on with the next
       if (threw) {
         owed.shift();
-        try { console.warn(`[usage-write] ${accountWord(k)}: a waiting reading was DROPPED — its write threw (${(threw && threw.code) ? String(threw.code) : 'throw'}), a fault of that reading in the merge, not a storage answer; the next one is written`); } catch { }
+        // r12634 f3: the words are true whether it threw before its write or after the write landed — it LEFT THE LIST, it is not
+        // tried again
+        try { console.warn(`[usage-write] ${accountWord(k)}: a waiting reading left the list — its write threw (${(threw && threw.code) ? String(threw.code) : 'throw'}), a fault of that reading (in its merge, or after its write landed), not tried again; the next one is written`); } catch { }
         continue;
       }
       if (r && r.ok) { owed.shift(); continue; }
-      if (!(r && r.unread)) {
-        const code = String((r && r.code) || 'write failed');
+      // r12634 M1: a reading stays at the head ONLY for a STORAGE answer — its file could not be read again (`unread`: owed again by
+      // refuseUnread) or its write failed (`writeFailed`, with its code). Every other answer — the writer refusing the reading as
+      // malformed, the same at every try — is a fault of THAT reading: dropped at once with its own line (the account's opaque word
+      // and what refused it, never its message), and the replay goes on with the next
+      if (!(r && (r.unread || r.writeFailed))) {
+        owed.shift();
+        try { console.warn(`[usage-write] ${accountWord(k)}: a waiting reading was dropped — the writer refused it (${r && Array.isArray(r.errors) ? 'its limit set is malformed' : 'refused'}), a fault of that reading, the same at every try; the next one is written`); } catch { }
+        continue;
+      }
+      if (r.writeFailed) {
+        const code = String(r.code || 'write failed');
         if (_owedWriteSaid.get(k) !== code) {
           _owedWriteSaid.set(k, code);
           try { console.warn(`[usage-write] ${accountWord(k)}: a waiting reading could not be written (${code}) — it and ${owed.length - 1} after it keep waiting, in order; the account reads unknown until they are written`); } catch { }
@@ -660,7 +690,7 @@ function replayOwed(key) {
     }
   } finally {
     _replaying.delete(k);
-    if (!owed.length && _owed.get(k) === owed) { _owed.delete(k); _owedWriteSaid.delete(k); }
+    if (!owed.length && _owed.get(k) === owed) { _owed.delete(k); _owedWriteSaid.delete(k); _owedBoundSaid.delete(k); }
   }
 }
 /** r3200 (主开发: «a way out for the person from a hold that never ends»): THE PERSON's SET-ASIDE of an account's reading file that
@@ -936,9 +966,13 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     fs.mkdirSync(cacheDir, { recursive: true });
     atomicWrite(file, JSON.stringify(out), { replace });
   } catch (e) {
-    return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null };   // F4: its code, for the replay's journal line
+    return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null, writeFailed: true };   // F4: its code, for the replay's journal line; r12634 M1: a STORAGE answer (the replay keeps it at the head)
   }
   if (_missingHeld.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);   // r3285 (4): the file is there again («started again»); F4: once no reading waits
+  // r12634 f1 / r12640: A READING WRITTEN, replayed or direct — the account whose list was dropped at the bound loses its lost mark at
+  // THIS landing; the mark lifts here when no reading of it waits, else at the replay's caller once the list is empty (a repair's
+  // replace is no reading: it lifts nothing)
+  if (!replace && _owedLost.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);
   if (!replace) {   // r3285 (2): the producer's item stands for a file that started again, and goes when it is made whole
     const was = !!(storedObj && storedObj.startedAgain), now = !!out.startedAgain;
     if (was !== now) for (const fn of _onStartedAgain) { try { fn(String(key), now ? 'started' : 'whole'); } catch { } }

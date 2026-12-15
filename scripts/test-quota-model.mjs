@@ -3675,7 +3675,7 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
     let o = null; try { o = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { o = null; }
     const five = o ? QM.lanesOfReading(o).find((l) => l.lane === 'plan:5h') : null;
     out.wall = !!five && five.usedPct >= 100; out.thrown = !armed;
-    out.dropLines = warned.filter((l) => /\[usage-write\]/.test(l) && /DROPPED — its write threw \(EPLACED\)/.test(l));
+    out.dropLines = warned.filter((l) => /\[usage-write\]/.test(l) && /left the list — its write threw \(EPLACED\)/.test(l));
     out.messageSaid = warned.some((l) => l.includes('a placed merge fault') || l.includes(dir));
     return out;
   };
@@ -3683,14 +3683,98 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
   ok(gateOf(t.rw1) && t.rw1.ok === false && gateOf(t.rw2) && t.rw2.ok === false && t.thrown && !!t.door && t.door !== t.U && t.mark === null && t.wall,
     'r12551 (2) A WAITING READING WHOSE WRITE THROWS is dropped and the replay goes ON: the wall behind it lands, the door answers the file, the mark lifts', { door: t.door === t.U ? 'unread' : !!t.door, mark: t.mark, wall: t.wall, thrown: t.thrown });
   ok(t.dropLines.length === 1 && gateOf(/account sub-f4throwa/.test(t.dropLines[0])) && !t.messageSaid,
-    'r12551 (2) …with its OWN journal line: the account\'s opaque word, DROPPED, the throw\'s code — never its message (it names the path)', t.dropLines);
+    'r12551 (2) …with its OWN journal line (r12634 f3: «left the list», true whether it threw before its write or after): the account\'s opaque word, the throw\'s code — never its message (it names the path)', t.dropLines);
   const WTH = '      if (threw) {';
-  const Wt = WSRC.split(WTH).length === 2 ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, WTH, '      if (false) {   /* RED r12551 (2): a throw kept at the head */', 'r12551 (2) a throw kept at the head'), 'f4throw', { esm: false })) : null;
+  const Wt = WSRC.split(WTH).length === 2 ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, WTH, "      if (threw) r = { ok: false, writeFailed: true, code: 'a throw' };   /* RED r12551 (2): a throw kept at the head, as a storage answer */\n      if (false) {", 'r12551 (2) a throw kept at the head'), 'f4throw', { esm: false })) : null;
   ok(!!Wt, 'r12551 (2) RED CONTROL: the patch hit the writer (a throw kept at the head)');
   if (Wt) {
     const rt = sceneT(Wt, 'r');
     ok(rt.door === rt.U && !rt.wall,
       'r12551 (2) RED CONTROL: a throw KEPT at the head holds the account unknown and the wall behind it never lands', { door: rt.door === rt.U ? 'unread' : !!rt.door, wall: rt.wall });
+  }
+  // r12634 M1: a reading stays at the head ONLY for a STORAGE answer. A waiting reading the writer REFUSES AS MALFORMED (a REAL set
+  // (r12640): a used figure of 150 %, which the maker does not clamp and the validator refuses, the same at every try) is dropped at
+  // once with its own line; the wall behind it lands and the mark lifts. RED: a copy that takes every refusal for a storage failure
+  // keeps it at the head (the account unknown for ever)
+  const sceneM = (Wm, tag) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vsq-f4m${tag}-`)); tmpDirs.push(dir);
+    const KEY = `sub-f4mal${tag}`, nowSec = Math.floor(Date.now() / 1000), f = Wm.cacheFileFor(dir, KEY);
+    const w = (args) => Wm.writeCacheObject({ cacheDir: dir, key: KEY, familyOf: familyOfScopedBucket, backend: 'claude', ...args });
+    w({ obj: { fiveHour: { utilization: 0.4, resetsAt: nowSec + 3600 }, sevenDay: { utilization: 0.5, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() - 60e3, source: 'on-demand' }, source: 'on-demand' });
+    const realR = fs.readFileSync, warned = [], w0 = console.warn;
+    let readFails = true;
+    fs.readFileSync = function (p0, ...a) { if (readFails && typeof p0 === 'string' && path.resolve(p0) === path.resolve(f)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realR.call(this, p0, ...a); };
+    console.warn = (...a) => warned.push(a.join(' '));
+    const bad = QM.makeLimitSet({ identity: KEY, fetchedAt: Date.now(), source: 'statusline', limits: [QM.makeLimit({ limitId: 'plan', scope: 'plan', windows: [QM.makeWindow({ kind: '7d', minutes: 10080, usedPct: 150, resetsAt: nowSec + 3 * 86400, measuredAt: Date.now() })] })] });
+    const out = { U: Wm.UNREAD_READING, refusedReal: !QM.validateLimitSet(bad).ok };
+    try {
+      out.rw1 = w({ set: bad, source: 'statusline' });   // refused at its READ: waits
+      out.rw2 = w({ obj: { fiveHour: { utilization: 1, resetsAt: nowSec + 3600, status: 'rejected' }, fetchedAt: Date.now() + 1, source: 'rate-limit-event' }, source: 'rate-limit-event' });
+      readFails = false;
+      out.door = Wm.readReading(f, KEY); out.mark = Wm.readingUnread(KEY);
+    } finally { fs.readFileSync = realR; console.warn = w0; }
+    let o = null; try { o = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { o = null; }
+    const five = o ? QM.lanesOfReading(o).find((l) => l.lane === 'plan:5h') : null;
+    out.wall = !!five && five.usedPct >= 100;
+    out.dropLines = warned.filter((l) => /\[usage-write\]/.test(l) && /a waiting reading was dropped — the writer refused it \(its limit set is malformed\)/.test(l));
+    out.pathSaid = warned.some((l) => l.includes(dir));
+    return out;
+  };
+  const m = sceneM(W, 'a');
+  ok(m.refusedReal && gateOf(m.rw1) && m.rw1.ok === false && gateOf(m.rw2) && m.rw2.ok === false && !!m.door && m.door !== m.U && m.mark === null && m.wall && m.dropLines.length === 1 && !m.pathSaid,
+    'r12634 M1 A WAITING READING THE WRITER REFUSES AS MALFORMED (a real set: 150 % used, refused by the real validator) is dropped at once with its own line (the opaque word, what refused it, never the path); the wall behind it lands and the mark lifts', { refusedReal: m.refusedReal, door: m.door === m.U ? 'unread' : !!m.door, mark: m.mark, wall: m.wall, dropLines: m.dropLines });
+  const MAL = '      if (!(r && (r.unread || r.writeFailed))) {';
+  const Wm1 = WSRC.split(MAL).length === 2 ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, MAL, '      if (false) {   /* RED r12634 M1: every refusal taken for a storage failure */', 'r12634 M1 every refusal a storage failure'), 'f4mal', { esm: false })) : null;
+  ok(!!Wm1, 'r12634 M1 RED CONTROL: the patch hit the writer (every refusal taken for a storage failure)');
+  if (Wm1) {
+    const mr = sceneM(Wm1, 'r');
+    ok(mr.door === mr.U && !mr.wall,
+      'r12634 M1 RED CONTROL: the malformed reading KEPT at the head — the account unknown, the wall behind it never lands (until a restart)', { door: mr.door === mr.U ? 'unread' : !!mr.door, wall: mr.wall });
+  }
+  // r12640 (f1's hole): A LOST ACCOUNT's MARK LIFTS AT A WRITTEN READING, replayed or direct. Its waiting list is dropped at the bound
+  // of 256 accounts (257 accounts whose files do not read, its own the oldest); a reading of it is owed again; the file reads again at
+  // the read door: the replay writes it, the reading is on disk and the mark is lifted, once. Each on a FRESH copy of the writer (the
+  // bounds' state its own). RED: the lift as it was — the lost mark went only at a landing with no list, never inside the replay.
+  const LOST_AT = '  if (!replace && _owedLost.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);';
+  const sceneL = (Wm, tag) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vsq-f4l${tag}-`)); tmpDirs.push(dir);
+    const KEY = `sub-f4lost${tag}`, nowSec = Math.floor(Date.now() / 1000), f = Wm.cacheFileFor(dir, KEY);
+    const w = (key, obj) => Wm.writeCacheObject({ cacheDir: dir, key, obj, source: obj.source, familyOf: familyOfScopedBucket, backend: 'claude' });
+    w(KEY, { fiveHour: { utilization: 0.4, resetsAt: nowSec + 3600 }, sevenDay: { utilization: 0.5, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() - 60e3, source: 'on-demand' });
+    const realR = fs.readFileSync, warned = [], w0 = console.warn, lifts = [];
+    let readFails = true;
+    fs.readFileSync = function (p0, ...a) { if (readFails && typeof p0 === 'string' && path.dirname(path.resolve(p0)) === path.resolve(dir)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realR.call(this, p0, ...a); };
+    console.warn = (...a) => warned.push(a.join(' '));
+    const off = Wm.onUnreadLifted((k) => { if (k === KEY) lifts.push(k); });
+    const out = { U: Wm.UNREAD_READING };
+    try {
+      w(KEY, { sevenDay: { utilization: 0.55, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now(), source: 'statusline' });   // waits: the oldest account
+      for (let i = 0; i < 256; i++) w(`sub-f4lostfill${i}`, { sevenDay: { utilization: 0.1, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now(), source: 'statusline' });
+      out.lostLines = warned.filter((l) => /\[usage-write\]/.test(l) && /were dropped at the bound of 256 accounts/.test(l) && l.includes(`account ${KEY}:`));
+      out.markLost = Wm.readingUnread(KEY);
+      out.rw = w(KEY, { sevenDay: { utilization: 0.63, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() + 1, source: 'statusline' });   // owed again
+      out.markOwed = Wm.readingUnread(KEY);
+      readFails = false;
+      out.door = Wm.readReading(f, KEY); out.mark = Wm.readingUnread(KEY);
+    } finally { fs.readFileSync = realR; console.warn = w0; off(); }
+    let o = null; try { o = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { o = null; }
+    const seven = o ? QM.lanesOfReading(o).find((l) => l.lane === 'plan:7d') : null;
+    out.seven = seven ? Math.round(Number(seven.usedPct)) : null; out.lifts = lifts;
+    out.pathSaid = warned.some((l) => l.includes(dir));
+    return out;
+  };
+  const WLc = require(MUTC.write('src/usage-cache-write.js', WSRC, 'f4lost', { esm: false, same: true }));   // the cure, on a fresh copy
+  const L = sceneL(WLc, 'a');
+  ok(L.lostLines.length === 1 && gateOf(/its unknown mark went at the same bound/.test(L.lostLines[0])) && L.markLost === null && !L.pathSaid,
+    'r12640 THE BOUND OF ACCOUNTS drops the oldest account\'s list and SAYS what holds: the marks are bounded at the same count, so its mark went too — «it reads its file as it stands, without them» (the named limit), by its opaque word', { lostLines: L.lostLines, markLost: L.markLost });
+  ok(gateOf(L.rw) && L.rw.ok === false && !!L.markOwed && L.markOwed.owed === 1 && !!L.door && L.door !== L.U && L.mark === null && L.seven === 63 && L.lifts.length === 1,
+    'r12640 A LOST ACCOUNT, A READING OWED AGAIN, THE FILE READS AGAIN AT THE READ DOOR: the replay writes it (a written reading), the reading is on disk (7-day 63 %) and the mark is lifted, once', { markOwed: L.markOwed, door: L.door === L.U ? 'unread' : !!L.door, mark: L.mark, seven: L.seven, lifts: L.lifts });
+  const WLr = WSRC.split(LOST_AT).length === 2 ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, LOST_AT, '  if (!replace && _owedLost.has(String(key)) && !_owed.has(String(key))) { _owedLost.delete(String(key)); clearUnread(key); }   /* RED r12640: the lost mark goes only at a landing with no list */', 'r12640 the lift as it was'), 'f4lostr', { esm: false })) : null;
+  ok(!!WLr, 'r12640 RED CONTROL: the patch hit the writer (the lift as it was)');
+  if (WLr) {
+    const lr = sceneL(WLr, 'r');
+    ok(lr.seven === 63 && lr.mark !== null && lr.lifts.length === 0,
+      'r12640 RED CONTROL: the lift as it was — the replayed reading is on disk, yet the lost account\'s mark never lifts (unknown until another write with no list)', { seven: lr.seven, mark: lr.mark, lifts: lr.lifts });
   }
 }
 {
