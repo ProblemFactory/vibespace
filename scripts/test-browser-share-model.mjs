@@ -615,6 +615,12 @@ try {
   e = await threw(() => k.attach({ profileId: old.id, browserKey: KC, sessionId: 'sess-3' }));
   let holderAlive = false; try { process.kill(holder.pid, 0); holderAlive = true; } catch { holderAlive = false; }
   ok(gateOf(e) && e.code === 'profile_locked' && gateOf(/the conversation "Old chat"'s own browser \(a pin from before this version/.test(e.message)) && gateOf(/press Stop/.test(e.message)) && !CMDLINE_RE.test(e.message) && verdictOf(holderAlive), 'a pre-ruling conversation\'s own browser on the directory (its mark names the conversation) ⇒ profile_locked naming that conversation and the Stop button — the keeper never ends it', e && e.message);
+  // 主开发 r12406 (2) / r12410: this holder is THIS leg's — ended by its own handle (the kill law, r6936 (a)) and waited gone, so no
+  // later scene meets a live process carrying this conversation's mark: ④h S27's Forget met it (the keeper keeps an unproven holder
+  // of the mark for the person's End, so the Forget was refused) — the scene's story has no such holder
+  spawned.delete(holder); if (holder.exitCode === null && holder.signalCode === null) { try { holder.kill('SIGKILL'); } catch { /* gone */ } }
+  for (let i = 0; i < 100 && holder.exitCode === null && holder.signalCode === null; i++) await sleep(50);
+  ok(holder.exitCode !== null || holder.signalCode !== null, 'the pre-ruling holder is ended by its own handle at its leg\'s end — no later scene meets a live process with this conversation\'s mark');
 } catch (err) { ok(false, 'the keeper/routes legs threw', err && (err.stack || err.message)); }
 
 // ═══ ③ THE LATE KEY (B-f7ab) ═══════════════════════════════════════════════

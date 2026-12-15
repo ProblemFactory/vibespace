@@ -8780,6 +8780,10 @@ export default {
   "Could not forget the browser": "无法忘记这个浏览器",
   "Forgotten {label}": "已忘记 {label}",
   "stop it to forget it": "先停止它才能忘记",
+  "A browser this VibeSpace cannot prove it started still holds it — press End it… on the conversation's browser row, then forget it": "有一个浏览器仍占用着它，而本 VibeSpace 无法证明那是自己启动的——请先在该对话的浏览器那一行按「结束它…」，再忘记它",   // 主开发 r12410 / r12411 (lane lg-vault-file)
+  "held by a browser this VibeSpace cannot prove it started — press End it… on the conversation's browser row to forget it": "被一个浏览器占用，本 VibeSpace 无法证明那是自己启动的——在该对话的浏览器那一行按「结束它…」后才能忘记",   // 主开发 r12410 / r12411 (lane lg-vault-file)
+  "held by a browser VibeSpace did not end — close it where it was started to forget it": "被一个 VibeSpace 没有结束的浏览器占用——在启动它的地方关闭它后才能忘记",   // 主开发 r12414 (lane lg-vault-file)
+  "A browser VibeSpace did not end still holds it — close that browser where it was started, then forget it": "有一个 VibeSpace 没有结束的浏览器仍占用着它——请在启动它的地方关闭它，再忘记它",   // 主开发 r12414 (lane lg-vault-file)
   "Kept browsers": "保留的浏览器",
   "Kept until the conversation ends or the kept browsers pass {size} (each at most {per})": "保留到对话结束，或保留的浏览器超过 {size}（每个最多 {per}）",
   "{used} of {limit} kept — {n} kept browser(s) past the bound are held because their conversations run; Forget frees one": "已保留 {used}（上限 {limit}）——超出上限的 {n} 个保留浏览器因其对话仍在运行而被保住；“忘记”可释放一个",

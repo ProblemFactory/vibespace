@@ -212,6 +212,20 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       return !!(e && (e.live || e.state === 'starting'));
     } catch { return true; }
   }
+  /** 主开发 r12410: WHY a stopped conversation's browser still counts live — the keeper's one judge of «held» (spare) for its
+   *  ephemeral: 'kept' (a holder carrying the conversation's mark that this VibeSpace cannot prove it started, kept for the
+   *  person's End), 'held' (its record set aside), 'released' (a number its person's End released, still alive); null when the
+   *  browser itself runs or starts, or nothing holds it. A refusal by it names the act that ends it, never «stop it first». */
+  function heldWhy(bk) {
+    const k = kp();
+    if (!k || typeof k.ephemeralFor !== 'function' || typeof k.heldFor !== 'function') return null;
+    try {
+      const e = k.ephemeralFor(bk);
+      if (!e || !e.profileId || e.live || e.state === 'starting') return null;
+      const h = k.heldFor({ profileId: e.profileId, spare: true });
+      return !h ? null : h.kept ? 'kept' : h.released ? 'released' : h.held ? 'held' : null;
+    } catch { return null; }
+  }
   /** Does a LIVE SESSION carry this key right now (its conversation runs, even while its browser is stopped)? Asked at
    *  the act, never from a list read before an await (verify F2). Unknown ⇒ carried (nothing is removed on a guess). */
   function carriedNow(bk) {
@@ -463,7 +477,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       browserKey: e.browserKey, label: e.label, kind: K.keptKindOf(e), hasDir: e.hasDir, checking: !!e.checking, fenced: e.fenced, tabs: e.tabs.map((t) => ({ ...t })), tabsAt: e.tabsAt,
       startedAt: e.startedAt, stoppedAt: e.stoppedAt, stoppedWhy: e.stoppedWhy, restore: e.restore ? { mode: e.restore.mode, by: e.restore.by, at: e.restore.at } : null, waiting: e.waiting ? e.waiting.tabs.length : 0,
       lastUsedAt: e.lastUsedAt, bytes: e.bytes, cacheBytes: e.cacheBytes, bytesAt: e.bytesAt, trimmedAt: e.trimmedAt,
-      live: liveOf(e.browserKey), carried: carried ? carried.has(e.browserKey) : null, sessionId: e.sessionId, recovered: !!e.recovered, conversationKnown: !!e.conversationId,
+      live: liveOf(e.browserKey), ...((hw) => (hw ? { held: hw } : {}))(heldWhy(e.browserKey)), carried: carried ? carried.has(e.browserKey) : null, sessionId: e.sessionId, recovered: !!e.recovered, conversationKnown: !!e.conversationId,
       unmeasuredSince: Number(e.unmeasuredSince) || 0, notKept: (() => { const sn = startNotes.get(e.browserKey); return sn && NOT_KEPT_CODES.includes(sn.code) ? sn.code : null; })(),   // r3786: «not measured» with its age; a start not kept
     }));
   }
@@ -522,7 +536,14 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     load(); hold.refuse('Forget');   // r3585: held ⇒ refused by name (503 kept_unread) — nothing was removed
     if (rebuilding) throw namedError('kept_unread', 'Forget: VibeSpace is finding its kept browsers again from their folders — nothing was removed; try again in a moment', { status: 503 });
     if (!K.isParentKey(key) || !load().entries[key]) throw namedError('not_kept', 'nothing is kept for that browser');
-    if (liveOf(key)) throw namedError('kept_live', 'this browser is running — stop it first, then forget it');
+    if (liveOf(key)) {
+      // 主开发 r12410: what a person is told is true, and a refusal names an act the person can take — a browser this VibeSpace
+      // cannot prove it started (kept for the person's End, or a record set aside) is ended on its row, never «stopped»
+      const hw = heldWhy(key);
+      if (hw === 'released') throw namedError('kept_released', 'a browser VibeSpace did not end still holds it — close that browser where it was started, then forget it', { held: hw });   // r12411 (2): the person told VibeSpace to leave it
+      if (hw === 'kept' || hw === 'held') throw namedError('kept_held', 'a browser this VibeSpace cannot prove it started still holds it — press End it… on the conversation\'s browser row in the Agent browser panel, then forget it', { held: hw });
+      throw namedError('kept_live', 'this browser is running — stop it first, then forget it');
+    }
     await checkThere(key); // B-7a30 r2: the act's door — its folder asked fresh (5 s), refused by name past it, never a removal on an unanswered disk
     const r = await removeEntry(key, why, { byPerson: true });
     if (!r.removed) throw namedError(/runs|started/.test(r.why) ? 'kept_live' : 'forget_failed', `the browser was not forgotten: ${r.why}`);

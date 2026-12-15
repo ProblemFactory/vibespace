@@ -1316,12 +1316,13 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         const yes = await showConfirmDialog({ title: t('Forget this browser?'), message: t('Its logins and its {n} kept tab(s) are removed. The conversation\'s next browser command starts a fresh one.', { n: tabs.length }), confirmText: t('Forget'), danger: true });
         if (!yes) return;
         fg.disabled = true;
-        const res = await act(`/api/browser/kept/${encodeURIComponent(String(k.browserKey || ''))}`, jsonInit('DELETE'), t('Could not forget the browser'));
+        // 主开发 r12410: a Forget refused because a browser this VibeSpace cannot prove it started holds it names the act that ends it
+        const res = await act(`/api/browser/kept/${encodeURIComponent(String(k.browserKey || ''))}`, jsonInit('DELETE'), t('Could not forget the browser'), (r) => (r && r.code === 'kept_held' ? t('A browser this VibeSpace cannot prove it started still holds it — press End it… on the conversation\'s browser row, then forget it') : r && r.code === 'kept_released' ? t('A browser VibeSpace did not end still holds it — close that browser where it was started, then forget it') : ''));
         if (res) showToast(t('Forgotten {label}', { label: String(k.label || k.browserKey || '') }), { duration: 4000 });
         load();
       };
       row.appendChild(fg);
-    } else row.appendChild(el('span', 'bprof-cell bprof-kept-live chat-status-dim', t('stop it to forget it')));
+    } else row.appendChild(el('span', 'bprof-cell bprof-kept-live chat-status-dim', k.held === 'kept' || k.held === 'held' ? t('held by a browser this VibeSpace cannot prove it started — press End it… on the conversation\'s browser row to forget it') : k.held === 'released' ? t('held by a browser VibeSpace did not end — close it where it was started to forget it') : t('stop it to forget it')));   // 主开发 r12410: the row names the act that ends what holds it
     return row;
   }
   /** row B-456e U1 (r9829 (8)): an orphan folder's kind in words — held by a live process, another VibeSpace's (its lineage marker),

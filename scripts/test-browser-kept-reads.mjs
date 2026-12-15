@@ -265,6 +265,41 @@ console.log('⑤ the keeper\'s ephemeralFor builds one row');
   ok(doorAt > 0 && labelAt > doorAt, '⑤ resumeFor asks the bounded door BEFORE it resolves the adopted label (that one reads real paths synchronously) — a hung disk refuses by name, never holds the loop (its verdict\'s should)', { doorAt, labelAt });
   ok(gateOf(/return p \? ephRow\(p\) : null;/.test(fnFor)) && !/ephemerals\(\)/.test(fnFor) && verdictOf(/return reg\.profiles\.filter\(isEph\)\.map\(ephRow\);/.test(ks)), '⑤ ephemeralFor(bk) finds ONE profile and builds its row — never ephemerals() (a kept read per ephemeral profile for each lookup)');
 }
+console.log('⑤ THE FORGET REFUSED BY WHAT THIS VIBESPACE CANNOT PROVE IT STARTED SAYS SO (主开发 r12410) — never «stop it first»');
+{
+  // the keeper's answers as the kept store reads them: its conversation's ephemeral STOPPED, and the one judge of «held» (spare)
+  // naming a holder kept for the person's End, a record set aside, or nothing; then the ephemeral live (the browser really runs)
+  async function heldLeg(KS, tag) {
+    const dir = path.join(ROOT, 'held-' + tag); const PID = 'bp-heldleg';
+    let why = 'kept', live = false;
+    const keeper = () => ({ ephemeralFor: () => ({ profileId: PID, live, state: live ? 'ready' : 'stopped' }),
+      heldFor: ({ profileId, spare }) => (profileId !== PID || !spare ? null : why === 'kept' ? { profileId, kept: { pid: 4242, start: '1' } } : why === 'held' ? { profileId, held: { why: 'set aside' } } : why === 'released' ? { profileId, released: [{ pid: 4242, start: '1', at: 1 }] } : null),
+      profileDirRegistered: () => false, registeredDirs: () => [] });
+    const S = KS.create({ dataDir: dir, now: () => 1_000_000, keeper, log: quiet, sweepEveryMs: 0, thereEveryMs: 0, thereActMs: ACT_MS });
+    const [k] = keptFolders(S, 1, 70);
+    const row = S.list().find((x) => x.browserKey === k) || null;
+    const fk = await threw(() => S.forget(k));
+    why = 'held'; const fh = await threw(() => S.forget(k));
+    why = 'released'; const rowR = S.list().find((x) => x.browserKey === k) || null; const fr = await threw(() => S.forget(k));
+    why = null; live = true; const fl = await threw(() => S.forget(k));
+    const kept = S.has(k) && fs.existsSync(S.dirOf(k));
+    try { S.shutdown(); } catch { /* none */ }
+    return { rowLive: row ? row.live : null, rowHeld: row ? row.held || null : null, kept: fk && fk.code, keptMsg: fk ? fk.message : '', held: fh && fh.code, live: fl && fl.code, liveMsg: fl ? fl.message : '', released: fr && fr.code, releasedMsg: fr ? fr.message : '', rowReleased: rowR ? rowR.held || null : null, stays: kept };
+  }
+  const h = await heldLeg(KEPT, 'now');
+  ok(h.kept === 'kept_held' && /a browser this VibeSpace cannot prove it started still holds it/.test(h.keptMsg) && /End it… on the conversation's browser row/.test(h.keptMsg) && !/stop it first/.test(h.keptMsg) && h.held === 'kept_held' && h.stays,
+    `a Forget refused because the keeper KEEPS a holder of the conversation's mark (or set its record aside) says so and names the act that ends it — End it… on its row — never «stop it first»; nothing removed (${h.kept}, ${h.held})`, h);
+  ok(h.rowLive === true && h.rowHeld === 'kept', 'the kept row carries why it counts live (held: kept) — the panel names the act on it, never «stop it to forget it»', h);
+  ok(h.live === 'kept_live' && /stop it first/.test(h.liveMsg), 'a Forget of a browser that REALLY runs is refused kept_live, as before', h);
+  ok(h.released === 'kept_released' && /a browser VibeSpace did not end still holds it/.test(h.releasedMsg) && /close that browser where it was started/.test(h.releasedMsg) && !/stop it first/.test(h.releasedMsg) && h.rowReleased === 'released',
+    `r12411 (2): a Forget refused because a browser VibeSpace did NOT end (the person's End released its number with nothing ended; still alive) says so and names the act — close it where it was started — never «stop it first»; the row carries held: released (${h.released})`, h);
+  const KH = MUT.load('src/server/browser-kept.js', cut(ksSrc, "      if (hw === 'kept' || hw === 'held') throw namedError('kept_held',", "      if (false) throw namedError('kept_held',", 'the Forget\'s held answer'), 'noheld');
+  const c = await heldLeg(KH, 'control');
+  ok(c.kept === 'kept_live' && /stop it first/.test(c.keptMsg), `CONTROL: a Forget that reads no held answer tells the person «stop it first» about a browser that is stopped (${c.kept}) — ⑤ is RED on it`, c);
+  const KR = MUT.load('src/server/browser-kept.js', cut(ksSrc, "      if (hw === 'released') throw namedError('kept_released',", "      if (false) throw namedError('kept_released',", 'the Forget\'s released answer'), 'noreleased');
+  const cr = await heldLeg(KR, 'control-released');
+  ok(cr.released === 'kept_live' && /stop it first/.test(cr.releasedMsg), `CONTROL: a Forget that reads no released answer tells the person «stop it first» about a program VibeSpace was told to leave (${cr.released}) — the released leg is RED on it`, cr);
+}
 for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { label: 'CONTROL: ' })) ok(verdictOf(r.pass), r.name, r.detail);
 fs.rmSync(ROOT, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);

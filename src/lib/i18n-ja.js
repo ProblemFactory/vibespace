@@ -8779,6 +8779,10 @@ export default {
   "Could not forget the browser": "ブラウザを忘れられませんでした",
   "Forgotten {label}": "{label} を忘れました",
   "stop it to forget it": "忘れるには先に停止してください",
+  "A browser this VibeSpace cannot prove it started still holds it — press End it… on the conversation's browser row, then forget it": "この VibeSpace が起動したと証明できないブラウザーがまだこれを使っています — 会話のブラウザーの行で「終了…」を押してから忘れてください",   // 主开发 r12410 (lane lg-vault-file)
+  "held by a browser this VibeSpace cannot prove it started — press End it… on the conversation's browser row to forget it": "この VibeSpace が起動したと証明できないブラウザーが使用中 — 忘れるには会話のブラウザーの行で「終了…」を押してください",   // 主开发 r12410 (lane lg-vault-file)
+  "held by a browser VibeSpace did not end — close it where it was started to forget it": "VibeSpace が終了しなかったブラウザーが使用中 — 起動した場所で閉じると忘れられます",   // 主开发 r12414 (lane lg-vault-file)
+  "A browser VibeSpace did not end still holds it — close that browser where it was started, then forget it": "VibeSpace が終了しなかったブラウザーがまだこれを使っています — 起動した場所でそのブラウザーを閉じてから忘れてください",   // 主开发 r12414 (lane lg-vault-file)
   "Kept browsers": "保持中のブラウザ",
   "Kept until the conversation ends or the kept browsers pass {size} (each at most {per})": "会話が終わるか、保持中のブラウザが {size} を超えるまで保持（1 つあたり最大 {per}）",
   "{used} of {limit} kept — {n} kept browser(s) past the bound are held because their conversations run; Forget frees one": "{used} / {limit} を保持中——上限を超えた {n} 個の保持ブラウザは会話が実行中のため保持されています。「忘れる」で 1 つ解放できます",
