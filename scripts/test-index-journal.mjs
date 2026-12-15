@@ -313,7 +313,7 @@ console.log('⑧ the first change after open, a change after close, lines while 
 }
 
 // ⑨ moved VERBATIM to the heavy twin scripts/test-index-journal-failures.mjs (§T below); its stand-in thread stays here for ⑮
-// and ⑰ (the twin holds its own copy, the same text):
+// and ⑰ (the twin holds its own copy, the same text but ⑰'s hold mark `<stall>.held`, which only ⑰ waits on):
 // the writer laws' failed-append scenes (test-store-writer-laws ⑧, round 3's law 4) run with a PACED line: a stand-in thread
 // runs the REAL writeJob and, on the FIRST append while a marker exists, hands it a file system that fails as asked —
 // enospc (4 KB written, then ENOSPC) · short (4 KB, then a write of 0) · fsync (EIO at fsync); trunc 'eio' makes the
@@ -330,7 +330,7 @@ parentPort.on('message', (m) => {
   let f = fs, cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(dirOf, 'fault.json'), 'utf8')); } catch { }
   if (m.ev === 'write' && /index-acts\\.ndjson$/.test(m.file)) fs.appendFileSync(path.join(dirOf, 'jobs.log'), (m.append ? 'append' : 'whole') + (faulty ? ' FAULT' : '') + '\\n');
   { const mk = m.ev !== 'write' ? null : /index-acts\\.ndjson$/.test(m.file) ? 'stall' : /index\\.json$/.test(m.file) ? 'stallix' : null;   // ⑮ ⑰: a journal (or index) write held between its start and its sync; a 'pass' file lets ONE through
-    if (mk && fs.existsSync(path.join(dirOf, mk))) { const t0 = Date.now(), z = new Int32Array(new SharedArrayBuffer(4)); while (fs.existsSync(path.join(dirOf, mk)) && Date.now() - t0 < 10000) { const pf = path.join(dirOf, mk + '.pass'); if (fs.existsSync(pf)) { try { fs.unlinkSync(pf); } catch { } break; } Atomics.wait(z, 0, 0, 10); } } }   // ⑮: the journal's write held between its start and its sync
+    if (mk && fs.existsSync(path.join(dirOf, mk))) { fs.appendFileSync(path.join(dirOf, mk + '.held'), (m.append ? 'append' : 'whole') + '\\n'); /* ⑰ (r12416): the HOLD MARK, one line a held write (its kind): the scene waits on it, never on a clock */ const t0 = Date.now(), z = new Int32Array(new SharedArrayBuffer(4)); while (fs.existsSync(path.join(dirOf, mk)) && Date.now() - t0 < 10000) { const pf = path.join(dirOf, mk + '.pass'); if (fs.existsSync(pf)) { try { fs.unlinkSync(pf); } catch { } break; } Atomics.wait(z, 0, 0, 10); } } }   // ⑮: the journal's write held between its start and its sync
   if (faulty) { fs.unlinkSync(marker); let n = 0; const fault = cfg.fault;
     f = { ...fs,
       writeSync: (fd, b, o = 0, l) => { const len = l == null ? b.length - o : l; if (fault === 'fsync') return fs.writeSync(fd, b, o, len); if (n >= 4096) { if (fault === 'short') return 0; throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); } const k = fs.writeSync(fd, b, o, Math.min(len, 4096 - n)); n += k; return k; },
@@ -744,16 +744,24 @@ const pause = (ms) => new Promise((z) => setTimeout(z, ms));
 const waitFor = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await pause(10); } return false; };
 const standSt = (mod, dir, opts = {}) => { const w = SW.create({ log: quiet, workerPath: STANDJ }); return { w, st: mod.createChannelStore({ dir, log: quiet, writer: w, ...opts }) }; };
 const stopSt = (o) => { try { o.st.close(); } catch { } try { o.w.stop(); } catch { } };
+// THE GATE (主开发 r12416 / r12423): a held scene waits for the stand-in's HOLD MARK (`<stall>.held`, one line a held write: its bytes
+// made and in the thread's hands) — never a clock that lets the scene go on (⑰ (1) went on past a 2 s poll it never read, and re-born its
+// row BEFORE the whole write was made: that write then carried v2 and truly landed it). The bound is a backstop only: a mark that never
+// came answers false, and the scene is red BY NAME («its order did not hold»), never a wrong verdict
+const heldGate = (dir, mk, n = 1) => waitFor(() => read(path.join(dir, mk + '.held')).split('\n').filter(Boolean).length >= n, 60000);
+const settledFlag = (p) => { const s = { done: false }; p.then(() => { s.done = true; }, () => { s.done = true; }); return s; };
 // (1) a row purged AFTER a whole write was produced and born again BEFORE it lands: that landing carries the OLD row
 async function producedLeg(mod, tag) {
   const dir = tmp(tag), o = standSt(mod, dir);
   await seed(o.st, 20);
+  await o.st.index.journalDurable();   // the seed's journal settled before the stalls: no journal write stands on the whole-write thread ahead of the index's
   fs.writeFileSync(path.join(dir, 'stallix'), '1'); fs.writeFileSync(path.join(dir, 'stall'), '1');
   await o.st.index.update(() => { o.st.index.entry('a', 'x').title = 'v1'; });   // born: its line made
-  const f = o.st.index.fold();   // a whole write PRODUCED now (it carries v1), held in flight
-  await waitFor(() => !o.st.index.isDirty(), 2000);
+  const f = o.st.index.fold(), fs1 = settledFlag(f);   // a whole write PRODUCED now (it carries v1), held in flight
+  const made = await heldGate(dir, 'stallix');   // THE GATE: the stand-in holds that whole write — its bytes made before the purge
   await o.st.index.update((ix) => { delete ix.conversations['a/x']; });   // purged
   await o.st.index.update(() => { o.st.index.entry('a', 'x').title = 'v2'; });   // born AGAIN
+  const order = made && !fs1.done;   // the scene's order: the old write made before the purge, and not landed at the rebirth
   fs.unlinkSync(path.join(dir, 'stallix'));
   await f.catch(() => false);   // the produced write (v1) landed
   const afterOld = o.st.index.landed('a/x');
@@ -763,18 +771,20 @@ async function producedLeg(mod, tag) {
   await o.st.index.fold().catch(() => false);
   const afterNew = o.st.index.landed('a/x');
   stopSt(o);
-  return { afterOld, afterNew };
+  return { afterOld, afterNew, order };
 }
 // (2a) purged and born again while its OLD line's append is in flight: unlanded until the NEW line is on disk
 async function rebornLeg(mod, tag) {
   const dir = tmp(tag), o = standSt(mod, dir);
   await seed(o.st, 20);
+  await o.st.index.journalDurable();   // the seed's journal settled first: the first journal write held is L1's
   fs.writeFileSync(path.join(dir, 'stall'), '1');
   await o.st.index.update(() => { o.st.index.entry('a', 'y').title = 'v1'; });   // born: line L1
-  const jd = o.st.index.journalDurable();   // L1's append in flight, held
-  await pause(100);
+  const jd = o.st.index.journalDurable(), jd1 = settledFlag(jd);   // L1's append in flight, held
+  const made = await heldGate(dir, 'stall');   // THE GATE (was a 100 ms pause): the stand-in holds L1's write — its bytes made before the purge
   await o.st.index.update((ix) => { delete ix.conversations['a/y']; });   // purged
   await o.st.index.update(() => { o.st.index.entry('a', 'y').title = 'v2'; });   // born again: line L2
+  const order = made && !jd1.done;   // the scene's order: L1's write made before the purge, and not landed at the rebirth
   fs.writeFileSync(path.join(dir, 'stall.pass'), '1');   // ONE held write passes: L1's
   await jd.catch(() => false);
   const afterOld = o.st.index.landed('a/y');
@@ -783,7 +793,7 @@ async function rebornLeg(mod, tag) {
   await waitFor(() => o.st.index.landed('a/y'), 1500);
   const afterNew = o.st.index.landed('a/y');
   stopSt(o);
-  return { afterOld, afterNew };
+  return { afterOld, afterNew, order };
 }
 // (2b) the boot: a row only in the journal, replayed at a new open, is said landed
 async function bootLeg(tag) {
@@ -802,14 +812,14 @@ async function wholeRoadLeg(tag) {
   await seed(o.st, 20);
   fs.writeFileSync(path.join(dir, 'stallix'), '1');
   await o.st.index.update(() => { for (let i = 0; i < 200; i++) o.st.index.entry('a', `b${i}`).title = 'burst ' + i; });   // 200 born: a burst
-  const f = o.st.index.fold();
-  await pause(100);
-  const during = o.st.index.landed('a/b7'), lines = o.st.index.journalStats().lines;
+  const f = o.st.index.fold(), fs1 = settledFlag(f);
+  const made = await heldGate(dir, 'stallix');   // THE GATE (was a 100 ms pause): the whole write is in the stand-in's hands
+  const during = o.st.index.landed('a/b7'), lines = o.st.index.journalStats().lines, order = made && !fs1.done;
   fs.unlinkSync(path.join(dir, 'stallix'));
   await f.catch(() => false);
   const after = o.st.index.landed('a/b7');
   stopSt(o);
-  return { during, after, lines };
+  return { during, after, lines, order };
 }
 // (2d) the order numbers across a fold and a compaction: every line past the index's actsSeq, strictly rising, the next after them
 async function orderLeg(tag) {
@@ -842,19 +852,19 @@ async function heldAccessorLeg(mod, tag) {
 }
 {
   const p1 = await producedLeg(CS, 'produced');
-  ok(p1.afterOld === false && p1.afterNew === true, `⑰ (1) a row purged after a whole write was produced and born again before it landed: that landing (the OLD row) leaves it unlanded (${p1.afterOld}); its new line on disk lands it (${p1.afterNew})`, p1);
+  ok(p1.order && p1.afterOld === false && p1.afterNew === true, `⑰ (1) a row purged after a whole write was produced and born again before it landed (the scene's order held — that write in the stand-in's hands before the purge, unlanded at the rebirth: ${p1.order}): that landing (the OLD row) leaves it unlanded (${p1.afterOld}); its new line on disk lands it (${p1.afterNew})`, p1);
   const PM = M.load('src/channel-store.js', anchored(SRC, 'unlanded.set(key, ++bornGen); bornSeq.delete(key);', 'unlanded.set(key, unlanded.has(key) ? unlanded.get(key) : ++bornGen); bornSeq.delete(key);', 'the produced set kept at a birth (B-360d found holder 1: a birth that keeps its old generation)'), 'produced-kept');
   const p1r = await producedLeg(PM, 'produced-red');
-  ok(p1r.afterOld === true, `⑰ (1) RED CONTROL: the produced set kept at a birth — the old row's landing said the new one landed (${p1r.afterOld}) — the leg above would go red`, p1r);
+  ok(p1r.order && p1r.afterOld === true, `⑰ (1) RED CONTROL: the produced set kept at a birth — in the same order (${p1r.order}), the old row's landing said the new one landed (${p1r.afterOld}) — the leg above would go red`, p1r);
   const r2 = await rebornLeg(CS, 'reborn');
-  ok(r2.afterOld === false && r2.afterNew === true, `⑰ (2) purged and born again with its old line in flight: the old line's sync leaves it unlanded (${r2.afterOld}); the NEW line's lands it (${r2.afterNew})`, r2);
+  ok(r2.order && r2.afterOld === false && r2.afterNew === true, `⑰ (2) purged and born again with its old line in flight (the scene's order held — L1's write in the stand-in's hands before the purge, unlanded at the rebirth: ${r2.order}): the old line's sync leaves it unlanded (${r2.afterOld}); the NEW line's lands it (${r2.afterNew})`, r2);
   const RM = M.load('src/channel-store.js', anchored(SRC, 'unlanded.set(key, ++bornGen); bornSeq.delete(key);', 'unlanded.set(key, ++bornGen);', 'the map\'s reset removed'), 'reborn-kept');
   const r2r = await rebornLeg(RM, 'reborn-red');
-  ok(r2r.afterOld === true, `⑰ (2) RED CONTROL: the map's reset removed — the OLD line's sync said the reborn row landed (${r2r.afterOld}) — the leg above would go red`, r2r);
+  ok(r2r.order && r2r.afterOld === true, `⑰ (2) RED CONTROL: the map's reset removed — in the same order (${r2r.order}), the OLD line's sync said the reborn row landed (${r2r.afterOld}) — the leg above would go red`, r2r);
   const b = await bootLeg('boot');
   ok(!b.inIndex && b.landed === true, `⑰ (2) THE BOOT: a row only in the journal (not in index.json: ${!b.inIndex}), replayed at a new open, is said landed (${b.landed})`, b);
   const wr = await wholeRoadLeg('whole-road');
-  ok(wr.during === false && wr.after === true && wr.lines === 0, `⑰ (2) born rows carried by a WHOLE write (a burst: ${wr.lines} journal lines): unlanded while it is in flight (${wr.during}), landed when it lands (${wr.after})`, wr);
+  ok(wr.order && wr.during === false && wr.after === true && wr.lines === 0, `⑰ (2) born rows carried by a WHOLE write (a burst: ${wr.lines} journal lines): unlanded while it is in flight (the write in the stand-in's hands, unlanded at the read: ${wr.order}) (${wr.during}), landed when it lands (${wr.after})`, wr);
   const od = await orderLeg('order');
   ok(od.rising && od.seqs.length === 3 && od.next === od.seqs[od.seqs.length - 1] + 1, `⑰ (2) THE ORDER across a fold and a compaction: the journal's lines ${JSON.stringify(od.seqs)} all past the index's actsSeq ${od.held}, strictly rising; after a reopen the next is ${od.next}`, od);
   const h = await heldAccessorLeg(CS, 'held-accessor');
