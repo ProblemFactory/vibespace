@@ -7,7 +7,7 @@
 "scripts/test-browser-tier3-chrome.mjs": 2,
 "scripts/test-chat-mermaid-chrome.mjs": 2,
 "scripts/test-ci-gate-reaper.mjs": 1,
-"scripts/test-ci-heavy-launch.mjs": 7,
+"scripts/test-ci-heavy-launch.mjs": 2,
 "scripts/test-cli-env.mjs": 1,
 "scripts/test-cli-missing-chrome.mjs": 2,
 "scripts/test-desktop-app-fixed.mjs": 2,

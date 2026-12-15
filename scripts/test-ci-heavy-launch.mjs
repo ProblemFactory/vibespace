@@ -51,12 +51,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SUITES, SERIAL, machineGlobalFixtures } from './ci.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { stampScratchRun } from './scratch-run.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, endGroup, signalGroup, PI } from './lib/ends-by-identity.mjs';   // B-a2fc, the group end (主开发 r12477 / r12482)
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // B-60d2: every stub tier here would sweep the REAL /tmp after each of its ~300 rows (≈ 1 500 walks — the int236 heavy timed out
 // at 600 s); the sweep is test-ci-gate §9d's subject, on fixtures — the stubs (and the --heavy-launch legs) run with it off
@@ -236,12 +237,23 @@ try {
     //     `ci.mjs --heavy` processes (waiting on a lock somebody else holds),
     //     not stand-ins: the predicate under test reads /proc, so the fixture
     //     has to be the thing.
+    // 主开发 r12482 (2): this scene's runs are ORPHANED on purpose (the launcher under test reads them through /proc inside a blocking
+    // spawnSync; a killed run that were the suite's own child would stand there unreaped). So the shim — the one party that held the
+    // handle — prints the IDENTITY of what it spawned, taken in its spawn's own run while that handle is unreaped (pid, kernel start,
+    // boot); the suite keeps it beside the number (shimIds) and ends the run by it, never by the bare number
+    const shimIds = new Map();
     const detach = (argv) => {
       const r = spawnSync(process.execPath, ['-e',
-        'const {spawn}=require("child_process");const a=JSON.parse(process.argv[1]);const c=spawn(a[0],a.slice(1),{detached:true,stdio:"ignore",cwd:process.argv[2]});c.unref();console.log(c.pid)',
-        JSON.stringify(argv), REPO], { encoding: 'utf-8', env: GIT_ENV });
-      return Number((r.stdout || '').trim());
+        'const {spawn}=require("child_process");const PI=require(process.argv[3]);const a=JSON.parse(process.argv[1]);const c=spawn(a[0],a.slice(1),{detached:true,stdio:"ignore",cwd:process.argv[2]});const id=c.exitCode===null&&c.signalCode===null?PI.identityOf(c.pid):null;c.unref();console.log(JSON.stringify({pid:c.pid,starttime:id?id.starttime:null,bootId:id?id.bootId:null}))',
+        JSON.stringify(argv), REPO, path.join(REPO, 'src', 'proc-identity.js')], { encoding: 'utf-8', env: GIT_ENV });
+      let id = null; try { id = JSON.parse((r.stdout || '').trim()); } catch { /* said below: no identity, nothing signalled */ }
+      const pid = Number(id && id.pid);
+      if (Number.isInteger(pid) && pid > 1) shimIds.set(pid, id);
+      return pid;
     };
+    // 主开发 r12482 (1): a process the suite spawns ITSELF, detached, holding the handle — its group's record (holdGroup) in the spawn's run
+    const ownSleeper = () => { const c = spawn(process.execPath, ['-e', 'setTimeout(()=>{},120000)'], { detached: true, stdio: 'ignore', cwd: REPO, env: GIT_ENV }); return { c, g: holdGroup(c) }; };
+    const endOwn = (o) => { if (o.g) endGroup(o.g, 'SIGKILL'); else { try { o.c.kill('SIGKILL'); } catch { } } };
     const sleeper = () => detach([process.execPath, '-e', 'setTimeout(()=>{},120000)']);
     const parkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ci-heavy-park-'));
     const parkLock = path.join(parkDir, 'lock');
@@ -324,7 +336,10 @@ try {
       let rAlive = false; try { process.kill(rpid, 0); rAlive = true; } catch { }
       ok(gateOf(rAlive) && verdictOf(fs.existsSync(path.join(dir, `${REMOTE}.pid`))),
         `NEG (2026-09-16): the SAME launch leaves the run for a sha reachable ONLY from a remote-tracking ref alone (pid ${rpid} alive, pid file kept) — pushed, local branch deleted, verdict still wanted`);
-      for (const p of [opid, apid, rpid, spid, parkHolder]) { try { process.kill(-p, 'SIGKILL'); } catch { try { process.kill(p, 'SIGKILL'); } catch { } } }
+      // r12482 (2): each orphaned run by the identity its shim took at its spawn — the product's one choke point, its group form: the
+      // identity judged and the group signalled in ONE synchronous run; a leader that is gone (the one the launcher superseded) gets NOTHING
+      for (const p of [opid, apid, rpid, spid, parkHolder]) { const id = shimIds.get(p); if (id && id.starttime) PI.signalIdentity(id, 'SIGKILL', { group: true }); else console.log(`  · (r12482) pid ${p}: its shim gave no identity — nothing signalled`); }
+      console.log('  · (r12477 (ii)) UNDER-KILL, named: a member a parked run forked before its leader went is not signalled (the run has no container of its own); a parked run waits on its lock and forks nothing, and the row\'s stood-after read is the net');
       for (const s of [NOTANC, ABANDONED, REMOTE, OLD2]) { try { fs.unlinkSync(path.join(dir, `${s}.pid`)); } catch { } }
       } finally {
       spawnSync('git', ['-C', REPO, 'update-ref', '-d', liveRef], { env: GIT_ENV });
@@ -338,7 +353,7 @@ try {
       // A shallow CI checkout has no HEAD~2, and a runner with no git identity
       // cannot mint the control commit. SKIP loudly rather than pretend.
       console.log(`  – SKIP supersede legs: need HEAD~1/HEAD~2 and a mintable control commit (rev-parse ${p1.status}/${p2.status}, commit-tree ${minted.status}/${minted2.status}/${minted3.status}: ${(minted.stderr || '').trim().slice(0, 80)})`);
-      try { process.kill(parkHolder, 'SIGKILL'); } catch { }
+      { const id = shimIds.get(parkHolder); if (id && id.starttime) PI.signalIdentity(id, 'SIGKILL'); }   // r12482 (2): the lock's holder by the identity its shim took, never the bare number
     }
     try { fs.rmSync(parkDir, { recursive: true, force: true }); } catch { }
 
@@ -349,7 +364,7 @@ try {
       const sr = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ci-launch-refs-'));
       const idEnv = { ...GIT_ENV, GIT_AUTHOR_NAME: 'gate test', GIT_AUTHOR_EMAIL: 'gate@test.local', GIT_COMMITTER_NAME: 'gate test', GIT_COMMITTER_EMAIL: 'gate@test.local' };
       const g = (args, input) => spawnSync('git', ['-C', sr, ...args], { encoding: 'utf-8', env: idEnv, input });
-      const dead = sleeper(), live = sleeper();
+      const D0 = ownSleeper(), L0 = ownSleeper(), dead = D0.c.pid, live = L0.c.pid;   // r12482 (1): the suite's own, by their handles
       try {
         g(['init', '-q']);
         const tree = (g(['hash-object', '-t', 'tree', '-w', '--stdin'], '').stdout || '').trim();
@@ -360,7 +375,7 @@ try {
         const DEAD = name(dead, dm), LIVE = name(live, lm), REUSED = [`refs/heads/vs-ci-launch-live-${live}-${Number(lm) + 1}`], LEGACY = [`refs/heads/vs-ci-launch-live-${dead}`];
         const FOREIGN = ['refs/heads/vs-ci-launch-live-x', `refs/heads/vs-ci-launch-livery-${dead}-${dm}`, `refs/heads/feature-${dead}-${dm}`, `refs/remotes/upstream/vs-ci-launch-remote-${dead}-${dm}`];
         for (const r of [...DEAD, ...LIVE, ...REUSED, ...LEGACY, ...FOREIGN]) g(['update-ref', r, c]);
-        try { process.kill(-dead, 'SIGKILL'); } catch { try { process.kill(dead, 'SIGKILL'); } catch { } }   // THE PLACED STOP: the run ends before its finally
+        endOwn(D0);   // THE PLACED STOP: the run ends before its finally (through its record; the wait below sees it reaped)
         let gone = false;
         for (let i = 0; i < 200 && !gone; i++) { try { process.kill(dead, 0); await sleep(25); } catch { gone = true; } }
         if (!gone) ok(false, `HARNESS: the stopped run (pid ${dead}) was still there after 5 s — the sweep leg cannot judge`);
@@ -372,7 +387,7 @@ try {
         ok(gateOf(LIVE.every(has)) && gateOf(FOREIGN.every(has)) && verdictOf(LIVE.every((r) => sw.kept.includes(r))),
           'NEG: a RUNNING run\'s refs stay (its pid runs with its own mark), and every other name — a look-alike, another prefix, another remote — is never touched');
       } finally {
-        for (const p of [dead, live]) { try { process.kill(-p, 'SIGKILL'); } catch { try { process.kill(p, 'SIGKILL'); } catch { } } }
+        for (const o of [D0, L0]) endOwn(o);
         try { fs.rmSync(sr, { recursive: true, force: true }); } catch { }
       }
     }
@@ -386,10 +401,10 @@ try {
     {
       const kdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ci-heavy-kill-'));
       const klock = path.join(kdir, 'lock');
-      const child = spawnSync(process.execPath, ['-e',
-        `const {spawn}=require('child_process');const c=spawn(process.argv[1],[process.argv[2],'--heavy','--sha='+process.argv[3],'--isolate','--markers='+process.argv[4],'--only='+process.argv[5],'--lock='+process.argv[6]],{detached:true,stdio:'ignore',cwd:process.argv[7]});c.unref();console.log(c.pid)`,
-        process.execPath, path.join(REPO, 'scripts', 'ci.mjs'), SHA, kdir, SLICE, klock, REPO], { encoding: 'utf-8', env: GIT_ENV });
-      const kpid = Number((child.stdout || '').trim());
+      // r12482 (1): the suite spawns the heavy run ITSELF, detached, and holds the handle (its judgments below are on files, each awaited)
+      const kc = spawn(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + SHA, '--isolate', '--markers=' + kdir, '--only=' + SLICE, '--lock=' + klock], { detached: true, stdio: 'ignore', cwd: REPO, env: GIT_ENV });
+      const kG = holdGroup(kc);
+      const kpid = kc.pid;
       const wtName = `vs-ci-heavy-${SHA.slice(0, 8)}-${kpid}`;
       // os.tmpdir(), not machineTmpDir(): a scratch CHECKOUT should follow
       // TMPDIR (it is per-run scratch, named by sha+pid). Only the LOCK has to
@@ -408,7 +423,7 @@ try {
       ok(verdictOf(appeared), `a running heavy child really has an isolated checkout to leak, past \`worktree add\` (${wtName})`);
       if (appeared) {
         ok(verdictOf(fs.existsSync(klock)), '…and really holds the machine lock while it runs');
-        try { process.kill(-kpid, 'SIGTERM'); } catch { try { process.kill(kpid, 'SIGTERM'); } catch { } }
+        if (kG) signalGroup(kG, 'SIGTERM'); else { try { kc.kill('SIGTERM'); } catch { } }   // ONE SIGTERM (what superseding does), through its record
         let gone = false;
         for (let i = 0; i < 200 && !gone; i++) { gone = !fs.existsSync(wtPath); if (!gone) await sleep(50); }
         ok(verdictOf(gone), '…and on SIGTERM (this is what superseding does) it removes that checkout');
@@ -419,6 +434,7 @@ try {
         ok(verdictOf(lockGone), '…and releases the machine lock (a killed run must not block the tier forever)');
         ok(!fs.readdirSync(kdir).some((f) => /\.(green|red)$/.test(f)), '…and writes NO verdict (it never finished)');
       }
+      if (kG) endGroup(kG, 'SIGKILL'); else { try { kc.kill('SIGKILL'); } catch { } }   // r12482 (1): whatever of it is left, through its record
       try { fs.rmSync(kdir, { recursive: true, force: true }); } catch { }
     }
 
@@ -717,7 +733,7 @@ try {
     // (2) THE MACHINE LOCK: a second heavy run does not start while another
     //     holds it, and says NO VERDICT WRITTEN instead of stamping one.
     const heldLock = path.join(dir, 'held.lock');
-    const hpid = sleeper();
+    const H0 = ownSleeper(), hpid = H0.c.pid;   // r12482 (1): the holder is the suite's own, by its handle
     fs.writeFileSync(heldLock, JSON.stringify({ pid: hpid, sha: 'f'.repeat(40), startedAt: Date.now() }));
     const waitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ci-heavy-lock-'));
     const t2 = Date.now();
@@ -730,7 +746,8 @@ try {
       '…and writes NO green/red marker (a run that did not happen claims nothing)');
     ok(verdictOf(fs.existsSync(path.join(waitDir, `${LS.sha}.skipped`))), '…but leaves a `skipped` note so ci:status can say the commit has no verdict');
     ok(Date.now() - t2 >= 2000, `…after actually waiting for its budget (${Date.now() - t2}ms ≥ 2000)`);
-    try { process.kill(-hpid, 'SIGKILL'); } catch { try { process.kill(hpid, 'SIGKILL'); } catch { } }
+    endOwn(H0);
+    await new Promise((r) => { if (H0.c.exitCode !== null || H0.c.signalCode !== null) r(); else H0.c.once('exit', r); });   // r12482 (1): reaped before the control reads a DEAD holder
     // NEGATIVE CONTROL: the same command with a DEAD holder steals the stale
     // lock and runs — otherwise one crashed run would block the tier forever.
     fs.writeFileSync(heldLock, JSON.stringify({ pid: hpid, sha: 'f'.repeat(40), cmd: 'ci.mjs', startedAt: Date.now() }));

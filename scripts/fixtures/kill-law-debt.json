@@ -59,7 +59,7 @@
 "scripts/test-channels-groups-e2e.mjs": 2,
 "scripts/test-chat-send-landing.mjs": 2,
 "scripts/test-ci-gate-reaper.mjs": 3,
-"scripts/test-ci-heavy-launch.mjs": 8,
+"scripts/test-ci-heavy-launch.mjs": 2,
 "scripts/test-ci-heavy-queue.mjs": 10,
 "scripts/test-cli-cmd-refresh.mjs": 1,
 "scripts/test-cli-env-background.mjs": 1,
