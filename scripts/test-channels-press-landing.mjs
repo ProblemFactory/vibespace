@@ -21,6 +21,9 @@
 //      stop (the record reads running); each check of the yes removed alone (its own red); «landed» by default (a send with nothing on
 //      disk); the old synchronous flush planted back in land() (a Reject answers before the loop's timer).
 //   P. THE OTHER PRESSES (a Reject, «Deny these n»): held — not answered, the loop turns; lifted — answered once, on disk.
+//   T1. r12388 (1): A DECISION IS TOLD ONLY AFTER IT LANDED — a Reject's landing held: the agent's wait, the owner's view and the cards'
+//      collect read the card as it stood (pending, still collecting); lifted, the decision is read. RED: the view reading memory.
+//   S1. r12387: a stop ends «Approve these n» — the first card «stopping», the rest press_stopped, nothing sent. RED: the stop word no stopper.
 // The census row's move (SERVING_MAX) and the pin of the index flush's callers are scripts/test-store-write-census.mjs's.
 // Run: node scripts/test-channels-press-landing.mjs
 import { scratch, anchored } from './scratch.mjs';   // §113: the first import after node's own
@@ -39,6 +42,7 @@ const AT = require(path.join(REPO, 'src/server/channels-attention.js'));
 const API = require(path.join(REPO, 'src/server/channel-api.js'));
 const ACL = require(path.join(REPO, 'src/channel-acl.js')), LARK = require(path.join(REPO, 'src/channels/lark.js')), FAPI = require(path.join(REPO, 'src/channel-api.js'));
 const GH = require(path.join(REPO, 'src/server/groups-hold.js'));
+const CARDS = require(path.join(REPO, 'src/server/channel-api-cards.js'));
 const SAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(ROOT, 'stand'));
 const MUT = mutantCopies('press-landing', REPO);
 const ATSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-attention.js'), 'utf8');
@@ -334,6 +338,63 @@ for (const k of CHECKS) {
   const disk = (() => { try { return JSON.parse(fs.readFileSync(Wd.F, 'utf8')).proposals; } catch { return {}; } })();
   ok(!!held && held.turned && !held.answered, 'P a person\'s Reject and «Deny these n» while the proposals\' write is held: the loop turns, neither has answered', held);
   ok(!!rj && rj.ok === true && !!dn2 && dn2.ok === true && [c1, c2, c3].every((c) => disk[c.id] && disk[c.id].status === 'rejected'), 'P lifted: each answered once (ok), every card rejected on disk', { rj: rj && rj.ok, deny: dn2 && dn2.ok });
+}
+// ── r12388 (1) (主开发's class hunt): A PERSON's DECISION IS TOLD ONLY AFTER IT HAS LANDED — while a Reject's landing is held, the agent's
+// wait (proposalFor), the owner's view and the cards' collect read the card as it stood (pending: «still collecting»), the cards' sync
+// resolves nothing; lifted, each reads the decision ONCE. RED: the view that reads memory (the hold of the view removed, in a copy)
+const toldScene = async (Mod) => {
+  const W = mkW(30000), Wd = await apiWorld(Mod, W); const c = await Wd.file(12);
+  const cards = CARDS.create({ dataDir: Wd.dataDir, api: Wd.api, timer: false, writer: W, log: quiet });
+  await heldOn(W, Wd);
+  let during = null, after = null;
+  try {
+    const p = Wd.api.reject(c.id, { by: 'user' });
+    await waitFor(() => inflight(W, Wd.F), 5000, 'the Reject\'s write held');
+    const pf = Wd.api.proposalFor(AG, c.id), view = Wd.status(c.id), col = await cards.collect(c.id);
+    during = { agent: pf && pf.proposal ? pf.proposal.status : null, view, collecting: !!(col && col.collecting) };
+    lift(); const r = await p;
+    const pf2 = Wd.api.proposalFor(AG, c.id), col2 = await cards.collect(c.id), col3 = await cards.collect(c.id);
+    after = { r: r && r.ok, agent: pf2 && pf2.proposal ? pf2.proposal.status : null, view: Wd.status(c.id), collected: !!(col2 && col2.collected), again: !!(col3 && col3.collected) };
+  } finally { lift(); try { cards.stop(); } catch { } }
+  return { during, after };
+};
+{
+  const t = await toldScene(API);
+  ok(!!t.during && t.during.agent === 'pending' && t.during.view === 'pending' && t.during.collecting === true,
+    'T1 a person\'s Reject while its landing is HELD: the agent\'s wait, the owner\'s view and the cards\' collect all read the card as it stood — pending, «still collecting»: nothing is told before the decision lands', t.during);
+  ok(!!t.after && t.after.r === true && t.after.agent === 'rejected' && t.after.view === 'rejected' && t.after.collected === true,
+    'T1 lifted: the decision landed and each reader reads it — rejected; the agent\'s collect takes it inline', t.after);
+  PLANTS.delete('V');
+  const mem = MUT.load('src/server/channel-api.js', anchored(APISRC, "    const p = shownOf(p0);", `    const p = p0;${MARK('V')}`, 'the view of a card still landing'), 'view-reads-memory');
+  SAND.clearApplied('api-proposals.json');
+  const tr = await toldScene(mem);
+  redIf(plantRead('V') > 0 && applied('api-proposals.json') > 0, `the memory view read ${plantRead('V')} time(s), the placed hold applied ${applied('api-proposals.json')} time(s)`, !!tr.during && tr.during.agent === 'rejected' && tr.during.collecting === false,
+    'RED CONTROL (the view reads memory, in a copy): the agent is told «rejected» inline while the decision is not on disk — a crash then reads the card pending again', tr.during);
+}
+// ── r12387: A STOP ENDS A PRESS FOR MANY — «Approve these n» whose first mark waits at the hub's stop: that card answers «stopping», the rest
+// are said press_stopped, NOTHING sent. RED: the stop word not among the press's stoppers (the next card is pressed after the stop)
+const manyStop = async (Mod) => {
+  const W = mkW(30000), Wd = await apiWorld(Mod, W);
+  const c1 = await Wd.fileUp(13), c2 = await Wd.fileUp(14);
+  await heldOn(W, Wd);
+  let r = null;
+  try {
+    const p = Wd.api.approveMany({ conv: 'conv-A', cred: 'lark-1', items: [{ id: c1.id, shown: c1.digest }, { id: c2.id, shown: c2.digest }] }, { by: 'user' });
+    await waitFor(() => inflight(W, Wd.F), 5000, 'the first card\'s mark held');
+    W.beginExit(); lift(); W.exitFlush();
+    r = await p;
+  } finally { lift(); }
+  const codes = r && r.notRun ? Object.fromEntries(r.notRun.codes.map((x) => [x.code, x.n])) : {};
+  return { codes, sent: Wd.sent.length };
+};
+{
+  const m = await manyStop(API);
+  ok(m.sent === 0 && m.codes.stopping === 1 && m.codes.press_stopped === 1, 'S1 «Approve these n» at the hub\'s stop: the first card answers «stopping», the rest press_stopped — nothing sent, nothing pressed after the stop (r12387)', m);
+  PLANTS.delete('K');
+  const noStop2 = MUT.load('src/server/channel-api.js', anchored(APISRC, "  const STOPPERS = new Set(['api_not_recorded', 'stopping']);", `  const STOPPERS = new Set(['api_not_recorded']);${MARK('K')}`, 'the stop word among the stoppers'), 'many-no-stop');
+  const mr = await manyStop(noStop2);
+  redIf(plantRead('K') > 0, `the cut stoppers read ${plantRead('K')} time(s)`, mr.codes.press_stopped !== 1,
+    'RED CONTROL (the stop word not a stopper, in a copy): the next card is pressed after the stop — its own answer, never press_stopped', mr);
 }
 {
   // A-RED — the old synchronous flush planted back in land(): a Reject answers before the loop's timer

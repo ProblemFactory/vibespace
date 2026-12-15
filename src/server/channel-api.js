@@ -92,7 +92,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const p = new Promise((r) => { out = r; });
     const end = (left) => {
       if (said) return; said = true;
-      const v = { landed: !writable || !left.includes(stateFile), left };
+      const v = { landed: !writable || !left.includes(stateFile), written: writable && !left.includes(stateFile), left };   // r12387: `written` — the record itself on disk (a store that refuses its write without being held writes nothing: never «landed» for the Approve's mark)
       out(v);
       if (then) { try { then(v); } catch (e) { try { log.warn(`[channel-api] a press's answer could not be sent (${(e && e.message) || e})`); } catch { } } }
     };
@@ -114,6 +114,25 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       try { const pr = W.durable(f, { ...(Number.isFinite(bound) && bound > 0 ? { timeoutMs: bound } : {}), answer: one }); if (pr && typeof pr.then === 'function') pr.then(one, () => one(false)); } catch { one(false); }
     }
     return p;
+  }
+  // r12388 (1) (主开发's class hunt, wf_ac277fdc-d40): A PERSON's DECISION IS TOLD ONLY AFTER IT HAS LANDED. A Reject, «Deny these n» and a
+  // refusal the Approve says mark the card in memory, then await its landing; until that landing has answered, every READER — the agent's
+  // wait (proposalFor), the owner's view the cards draw from (their collect, their sync: no For-you item resolved, no receipt) — reads the
+  // card as it stood BEFORE the press. The presses' own checks read the card as marked (a second press still meets «not pending»: one
+  // decision). Landed: each reader reads the decision once. Not on disk: the decision stays in memory and is written again; its readers
+  // are told once a later landing carries it (the writer's durable(), behind it). At the stop: none is told (the next start reads the disk).
+  const landingView = new Map();   // proposal id → { status, decidedAt, decidedBy, reason } as before the press
+  const beforeOf = (p) => ({ status: p.status, decidedAt: p.decidedAt, decidedBy: p.decidedBy, reason: p.reason });
+  const shownOf = (p) => (p && landingView.has(p.id) ? { ...p, ...landingView.get(p.id) } : p);
+  const holdViews = (pairs) => { for (const [id, b] of pairs) if (b && !landingView.has(id)) landingView.set(id, b); };
+  function releaseViews(ids, landed) {
+    if (landed) { for (const id of ids) landingView.delete(id); return; }
+    const W = SW();
+    if (stopping() || typeof W.durable !== 'function') return;
+    Promise.resolve(W.durable(stateFile)).then((ok) => {
+      if (ok === true) { for (const id of ids) landingView.delete(id); try { notifyOwner(ids); } catch { } return; }
+      if (!stopping()) { const t = setTimeout(() => releaseViews(ids, false), 1000); if (t.unref) t.unref(); }
+    }, () => { });
   }
   /** the hub's stop has begun (the writer's exit): a step that must follow a landing is not begun any more */
   const stopping = () => { try { const W = SW(); return typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { return false; } };
@@ -645,7 +664,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function bodyShaOf(f) { const v = bodyFactsOf(f); if (!v) return null; if (!v.sha256 && f.body) v.sha256 = crypto.createHash('sha256').update(Buffer.from(f.body, 'base64')).digest('hex'); return v.sha256; }
   /** THE CARDS' FROZEN FACTS of one proposal, from this module's memory (r5729: the cards read the whole record file per sync before) */
   function frozenFactsOf(id) { const p = state.proposals[String(id || '')]; const f = p && p.frozen; if (!f) return null; const v = bodyFactsOf(f); return { headers: f.headers || {}, bodySha: v ? bodyShaOf(f) : null, bodyBytes: v ? v.bytes : 0, bodyKind: v ? v.kind : null }; }
-  function proposalView(p, { agent = false } = {}) {
+  function proposalView(p0, { agent = false } = {}) {
+    const p = shownOf(p0);   // r12388 (1): a card whose person's press is still landing reads as before the press
     const f = p.frozen;
     const bf = bodyFactsOf(f);
     return {
@@ -1052,7 +1072,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }), { keep: true });
     // the follow, G1's second half (主开发 r11562; the lane's find (2)): a press that ran nothing lands its record AND its refused line
     // in its one flush; whatever was left is SAID — the record not on disk (notOnDisk), the line not on disk (its own owed words)
-    const refusedSaid = async (code, error) => { const { landed, left } = await land({ deadline, lines: [p.cred] }); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
+    const pre = beforeOf(p);   // r12388 (1): the card as it stood before this press (every reader's until a refusal has landed)
+    const refusedSaid = async (code, error) => { holdViews([[p.id, pre]]); const { landed, left } = await land({ deadline, lines: [p.cred] }); releaseViews([p.id], landed); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
     if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
@@ -1069,8 +1090,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // expiry) all find the card running, not pending, and do nothing to it. On the yes every check this door made before its mark is
     // asked AGAIN (meanwhile an agent's new card may prune it, its account's store may be blocked, its credential removed, Task Groups
     // changed): a check that fails runs NOTHING and says what it says today, the card as that check leaves it. THE STOP while it waits:
-    // the call is never begun — the exit's flush lands the mark or leaves the old record, and the next boot reads the card as today
-    // after a stop between its mark and its call (running: drawn Running…, never run again, never swept).
+    // the call is never begun, and the card is put back to PENDING inside the exit's flush (below, r12122 (3)): the next start reads it
+    // pending and one press sends once.
     const shapeAdded = state.shapes.length > shapesBefore ? state.shapes[state.shapes.length - 1] : null, markAt = p.decidedAt;
     const dropShape = () => { if (shapeAdded) state.shapes = state.shapes.filter((x) => x !== shapeAdded); };   // by identity: other presses may move the list meanwhile
     const back = () => { if (p.status === 'running' && p.decidedAt === markAt) { p.status = 'pending'; p.decidedAt = was.decidedAt; p.decidedBy = was.decidedBy; } dropShape(); save(); notifyOwner([p.id]); };
@@ -1078,8 +1099,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // the card goes back to PENDING and its added shape is dropped, handed to that same flush (its last pass writes what a write's own
     // answer dirtied), so the next start reads it pending and one press sends once — no card says Running where nothing ran
     const marked = await land({ deadline }, () => { if (stopping()) back(); });
-    if (stopping()) return { ok: false, code: 'stopping', error: 'VibeSpace is stopping — the Approve did not run; the card is pending again' };   // never sent (the process ends inside the exit's flush); a suite reads it
-    if (!marked.landed) {
+    if (stopping()) return { ok: false, code: 'stopping', error: 'VibeSpace is stopping — the Approve did not run; the card is pending again' };   // at a real stop the process ends inside the exit's flush, so no person's page reads it; where the process lives on, a press for many stops on it (STOPPERS)
+    if (!marked.landed || !marked.written) {   // r12387: a mark the store refused to write (its first write's second name) is NOT on disk — nothing runs
       back();
       return { ok: false, code: 'api_not_recorded', status: 503, notOnDisk: true, error: 'the Approve could not be recorded — the storage did not write it, so nothing ran; the card is still pending: approve it again once the storage answers' };
     }
@@ -1165,13 +1186,17 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   async function reject(id, { reason = null, by = 'user' } = {}) {   // S-channels: async — a sweep's ending (no await) still marks and hands in its caller's turn
     if (hold.held()) return heldRefusal();
+    const p0 = state.proposals[String(id || '')], before = p0 && by === 'user' ? beforeOf(p0) : null;   // r12388 (1): read before the mark
     const m = markRejected(id, { reason, by });
     if (!m.ok) return m;
     const p = m.p;
+    if (before) holdViews([[p.id, before]]);   // r12388 (1): its readers read it as before until its landing answers
     // r5041 (主开发, MUST 2): ONLY A PERSON's Reject lands by the synchronous flush — the cards' sweep ends a card (expired by the clock,
     // withdrawn when the agent's conversation or access is gone) on a timer or an agent's broadcast: HANDED, like every machine-made write.
     // A restart before that ending lands reads the card pending again, and the next sweep ends it again (the release's rule)
-    const { landed, left } = by === 'user' ? await land({ lines: [p.cred] }) : { landed: save(), left: [] }; notifyOwner([p.id]);   // S-channels: a person's Reject awaits its landing
+    const { landed, left } = by === 'user' ? await land({ lines: [p.cred] }) : { landed: save(), left: [] };   // S-channels: a person's Reject awaits its landing
+    if (before) releaseViews([p.id], landed);
+    notifyOwner([p.id]);
     // G9 / r11877 S2: THE WORDS NAME WHAT WAS LEFT — the record (notOnDisk), the log line (its own word), or both, as an approval says them
     const owedLine = by === 'user' && linesLeft(left, [p.cred]) ? owedOf('the card was rejected') : {};
     if (!landed) return { ...notOnDisk('The card was rejected'), ...owedLine };
@@ -1187,7 +1212,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // r5931 M1: WHAT DID NOT RUN, AND WHY, BY CODE — the press's answer counts the lines it covered that did not run ({n, codes: [{code, n}]},
   // the most first); the page says «n did not run» in the code's words and gives the buttons back
   const notRunOf = (list) => { const by = new Map(); for (const x of list) by.set(x.code, (by.get(x.code) || 0) + 1); return { n: list.length, codes: [...by.entries()].map(([code, n]) => ({ code, n })).sort((a, b) => b.n - a.n) }; };
-  const STOPPERS = new Set(['api_not_recorded']);
+  const STOPPERS = new Set(['api_not_recorded', 'stopping']);   // r12387: a stop ends a press for many too
   async function approveMany(press, { by = 'user' } = {}) {
     if (hold.held()) return heldRefusal();
     const j = G.judgeCover(press, coverList());
@@ -1213,10 +1238,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (hold.held()) return heldRefusal();
     const j = G.judgeCover(press, coverList());
     // r5931 M2: every covered line MARKED first, then ONE landing and one notice — not landed is said once, for all of them
+    const befores = new Map(by === 'user' ? j.run.map((id) => [id, state.proposals[id]]).filter(([, p]) => p).map(([id, p]) => [id, beforeOf(p)]) : []);   // r12388 (1)
     const denied = j.run.map((id) => { const m = markRejected(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });
     const marked = denied.filter((d) => d.ok).map((d) => d.id);
     const creds = marked.map((id) => state.proposals[id] && state.proposals[id].cred).filter(Boolean);   // read at the marks (an agent's new card may prune a denied one meanwhile)
+    holdViews(marked.map((id) => [id, befores.get(id)]));   // r12388 (1): told only after the landing
     const { landed, left } = !marked.length ? { landed: true, left: [] } : by === 'user' ? await land({ lines: creds }) : { landed: save(), left: [] };
+    if (befores.size) releaseViews(marked, landed);
     if (marked.length) notifyOwner(marked);
     const notRun = denied.filter((d) => !d.ok).map((d) => ({ id: d.id, code: d.code || 'refused' }));
     const owedDeny = by === 'user' && marked.length && linesLeft(left, creds);

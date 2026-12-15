@@ -106,18 +106,22 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
   // by the writer. Held: nothing written.
   const SW = () => writer || require('../store-writer.js').storeWriter();
   /** the file handed to the writer → true; false: nothing handed (held, or its first write's second name: nothing written over it) */
+  // r12388 (2) (主开发's class hunt — in the release too): THE FIRST LANDING after a start that read the file «not there» (a storage that
+  // answered late) is an EXCLUSIVE create (the hold's mark, as the sibling stores land): a file that appeared meanwhile — every label the
+  // person taught — is never written over by a list of one; the writer meets it (EEXIST) and the store holds «appeared», reads it again
+  // off the loop and adopts it (onLift)
   function save() {
     if (!hold.writable('a label')) return false;   // held: nothing written over it (a label is refused by name before)
-    SW().dirty(FILE, { name: 'decision-examples.write', mode: 0o600, produce: () => JSON.stringify({ v: 1, examples }) });
+    SW().dirty(FILE, { name: 'decision-examples.write', mode: 0o600, ...hold.firstLanding(), produce: () => JSON.stringify({ v: 1, examples }), onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
     return true;
   }
   /** a PERSON's label on disk → `then(landed)` ONCE, inside the writer's own settle (a durable() that threw: not on disk). A save not
-   *  handed answers true at once, as the synchronous door did (nothing written over the file); a writer with no reply road: NOT landed
-   *  (r12122 (2): «landed» is never a default). */
+   *  handed (the store refuses its write without being held: its first write's second name) is NOT landed (r12387); nor is a writer with
+   *  no reply road (r12122 (2)): «landed» is never a default. */
   function landLabel(then) {
     let said = false;
     const end = (ok) => { if (said) return; said = true; then(ok === true); };
-    if (!save()) { end(true); return; }
+    if (!save()) { end(false); return; }
     const W = SW();
     if (typeof W.durable !== 'function') { end(false); return; }
     let bound = null;

@@ -542,5 +542,48 @@ console.log('⑩ B-574d the labels through the store writer');
   ok(/write/.test(r.loop) && /rename/.test(r.loop) && !rw.calls.length, 'RED ⑩ the release\'s save: the label written and renamed ON the hub\'s loop, nothing handed to the writer', { loop: r.loop, calls: rw.calls.length });
 }
 
+// ── r12388 (2) / r12387 (主开发's class hunt and full round on S-channels): THE LABELS' FIRST LANDING and «LANDED IS NEVER A DEFAULT» ──
+// A start that read data/decision-examples.json «not there» (a storage that answered late) lands its FIRST write as an exclusive create: a file
+// that appeared meanwhile — every label the person taught — is never written over by a list of one (the REAL store writer on its thread).
+// RED: the release's save (no first-landing mark) writes the list of one over them. And a label the store refuses to write without being
+// held (its first write's second name) answers not-durable — RED: the synchronous door's «true» for a save not handed.
+console.log('⑪ r12388 (2) / r12387 — the labels\' first landing never writes over an appeared file; a label not written is not landed');
+{
+  const SWm = require(path.join(REPO, 'src/store-writer.js'));
+  const AT = require(path.join(REPO, 'src/server/channels-attention.js'));
+  const MUT11 = mutantCopies('decision-attention-first-landing', REPO);
+  const firstLanding = async (Mod, name) => {
+    const d = path.join(ROOT, 'fl-' + name); fs.mkdirSync(d, { recursive: true });
+    const W = SWm.create({ log: quiet });
+    try {
+      const a = Mod.create({ dataDir: d, decision: decisionEngine(d), now, log: quiet, writer: W });   // its start reads the file «not there»
+      const F = path.join(d, 'decision-examples.json');
+      fs.writeFileSync(F, JSON.stringify({ v: 1, examples: [{ key: 'im/taught1', lastAt: 1, snippet: 'x', verdict: 'needs', clauses: [], at: 1 }, { key: 'im/taught2', lastAt: 2, snippet: 'y', verdict: 'not', clauses: [], at: 2 }] }));   // it appears meanwhile
+      const r = await a.label('im/w9', 9000, 'needs', { title: 'a made-up row', lastText: 'a made-up line', lastAt: 9000 });
+      const keys = (() => { try { return JSON.parse(fs.readFileSync(F, 'utf8')).examples.map((x) => x.key); } catch { return null; } })();
+      return { r, keys };
+    } finally { try { W.stop(); } catch { } }
+  };
+  const fl = await firstLanding(AT, 'law');
+  ok(!!fl.keys && fl.keys.includes('im/taught1') && fl.keys.includes('im/taught2') && !fl.keys.includes('im/w9') && fl.r.ok === false && fl.r.code === 'not-durable',
+    '⑪ a start that read the labels «not there», then the file APPEARED: the first label\'s exclusive landing meets it — the taught labels stand (never a list of one over them), the label said not-durable', { keys: fl.keys, r: fl.r && fl.r.code });
+  const relFirst = MUT11.load('src/server/channels-attention.js', editAnchor(attSrc, "mode: 0o600, ...hold.firstLanding(), produce:", "mode: 0o600, produce:", 'src/server/channels-attention.js'), 'no-first-landing');
+  const flr = await firstLanding(relFirst, 'red');
+  ok(!!flr.keys && JSON.stringify(flr.keys) === JSON.stringify(['im/w9']), 'RED (the release\'s save, no first-landing mark, in a copy): the first label writes a list of ONE over every label the person taught', { keys: flr.keys });
+  // a label the store refuses to write without being held: the switch a copy adds (hold.writable false, the hold not raised)
+  const seam = (src) => editAnchor(src, "    if (!hold.writable('a label')) return false;", "    if (globalThis.__labelsUnwritable || !hold.writable('a label')) return false;", 'src/server/channels-attention.js');
+  const unwritten = async (Mod, name) => {
+    const d = path.join(ROOT, 'nw-' + name); fs.mkdirSync(d, { recursive: true });
+    const okW = { dirty() { }, durable: () => Promise.resolve(true), pending: () => false, forget() { } };
+    const a = Mod.create({ dataDir: d, decision: decisionEngine(d), now, log: quiet, writer: okW });
+    globalThis.__labelsUnwritable = true;
+    try { return await a.label('im/w8', 8000, 'needs', { title: 'a made-up row', lastText: 'a made-up line', lastAt: 8000 }); } finally { globalThis.__labelsUnwritable = false; }
+  };
+  const uw = await unwritten(MUT11.load('src/server/channels-attention.js', seam(attSrc), 'unwritable'), 'law');
+  ok(uw.ok === false && uw.code === 'not-durable' && uw.status === 503, '⑪ r12387: a label the store refuses to write without being held is NOT landed — said not-durable (503), never «ok» over nothing written', uw);
+  const uwr = await unwritten(MUT11.load('src/server/channels-attention.js', editAnchor(seam(attSrc), "    if (!save()) { end(false); return; }", "    if (!save()) { end(true); return; }", 'src/server/channels-attention.js'), 'unwritable-red'), 'red');
+  ok(uwr.ok === true, 'RED (a save not handed answered «landed», in a copy): the label says ok with nothing written', uwr);
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
