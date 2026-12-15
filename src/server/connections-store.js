@@ -89,12 +89,17 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
 
   const docOf = () => JSON.stringify({ v: 1, connections: [...rows.values(), ...kept], syncVersion: sync.version }, null, 1);
   /** Hand the store to its writer and wait for its landing: true when on disk; false when the write failed or passed its bound
-   *  (the change stays in memory and owed: the writer writes it again). */
-  function land() {
+   *  (the change stays in memory and owed: the writer writes it again).
+   *  `wait: false` (主开发 r12624 / r12712): an act NOBODY waits on — the writer's road for it, the hand-over alone with `urgent` (the
+   *  writer's next write, as durable() asks, without a waiter or durable()'s timer, src/store-writer.js) → true once handed. Every
+   *  landing whose promise nothing reads takes it: noteWaiter, takeWaiter's put-back, noteWake, noteArchived, the held-back names,
+   *  noteReading; the acts that answer from the landing (answer, the removal, takeWaiter's leaving) wait as before. */
+  function land({ wait = true } = {}) {
     try {
       // the first landing after a «not there» start is exclusive (the hold's mark): a file that appeared meanwhile is never written over
       // U1's round: a file that APPEARED since this start read it «not there» (EEXIST at the exclusive landing) holds the store
-      W().dirty(FILE, { name: 'connections.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), produce: docOf, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
+      W().dirty(FILE, { name: 'connections.write', mode: 0o600, makeDir: true, ...hold.firstLanding(), ...(wait ? {} : { urgent: true }), produce: docOf, onWritten: (ok, e) => { if (!ok && e && e.code === 'EEXIST') hold.appeared(); } });
+      if (!wait) return Promise.resolve(true);
       return Promise.resolve(W().durable(FILE)).then((ok) => ok !== false, () => false);
     } catch (e) { try { log.warn(`[connections] not handed to the store writer (${e && e.message}) — kept in memory`); } catch { } return Promise.resolve(false); }
   }
@@ -150,15 +155,16 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       if (r.waiters.includes(c)) return true;
       r.waiters.push(c);
       while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();
-      sync.set(r.id, mirror(r)); land();
+      sync.set(r.id, mirror(r)); land({ wait: false });
       return true;
     },
     /** U5 (r11266 (c), r11274 (g)): a waiter LEAVES BEFORE its wake is delivered, and its leaving is ON THE FILE first — so no
      *  later reading, nor this hub after a restart, delivers to it again for that waiting → { ok: true } once landed;
      *  { ok: false, why: 'not_waiting' } when it waits no more (another road took it); { ok: false, why: 'not_written' } where it
      *  cannot be written (the store held unread; the landing failed — then it waits again in memory, as the file still says).
-   *  B-8ab4 F6 (主开发 r12569 / r12573): a landing that answers false at its BOUND may still be in flight with the document made
-   *  WITHOUT the waiter — so the put-back is OWED again (land() handed once more, not awaited): the next write carries it back */
+     *  B-8ab4 F6 (主开发 r12569 / r12573): a landing that answers false at its BOUND may still be in flight with the document made
+     *  WITHOUT the waiter — so the put-back is OWED again, handed once more by the road for an act nobody waits on (r12624:
+     *  `land({ wait: false })`, the writer's next write, no durable() wait): the next write carries it back */
     takeWaiter(id, conversation) {
       const r = rows.get(String(id)), c = String(conversation || '');
       if (!r || !c || !r.waiters.includes(c)) return Promise.resolve({ ok: false, why: 'not_waiting' });
@@ -169,7 +175,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       return land().then((landed) => {
         if (landed) return { ok: true };
         const now0 = rows.get(r.id);
-        if (now0 && !now0.waiters.includes(c)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, c); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); land(); }
+        if (now0 && !now0.waiters.includes(c)) { now0.waiters.splice(Math.min(at, now0.waiters.length), 0, c); while (now0.waiters.length > CM.LIMITS.waiters) now0.waiters.shift(); sync.set(now0.id, mirror(now0)); land({ wait: false }); }
         return { ok: false, why: 'not_written' };
       });
     },
@@ -178,7 +184,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       const r = rows.get(String(id));
       if (!r || !res || !hold.writable('a wake\'s result')) return false;
       r.lastWake = CM.wakeOf(res);
-      sync.set(r.id, mirror(r)); land();
+      sync.set(r.id, mirror(r)); land({ wait: false });
       return true;
     },
     /** U3 law 5: the sidebar's archive list (`<backend>:<conversation id>`, an older entry the bare id) — every archived
@@ -188,7 +194,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       if (!gone.size || !hold.writable('a waiting conversation')) return 0;
       let n = 0;
       for (const r of rows.values()) { const keep = r.waiters.filter((c) => !gone.has(c)); if (keep.length !== r.waiters.length) { n += r.waiters.length - keep.length; r.waiters = keep; sync.set(r.id, mirror(r)); } }
-      if (n) land();
+      if (n) land({ wait: false });
       return n;
     },
     /** r10800 / r10802 — THE HELD-BACK NAMES, the door's hand-out's ONE writer: which declared name's value was held back and why —
@@ -202,7 +208,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
         .map((h) => { const o = was.get(h.name); return o && o.why === h.why ? o : { name: h.name, why: h.why, at: now() }; });
       if (next.length === r.heldBack.length && next.every((h, k) => h === r.heldBack[k])) return false;
       if (!hold.writable('a held-back name')) return false;
-      r.heldBack = next; sync.set(r.id, mirror(r)); land();
+      r.heldBack = next; sync.set(r.id, mirror(r)); land({ wait: false });
       return true;
     },
     health: () => ({ readable: !unread(), rows: rows.size, unreadable: kept.length }),
@@ -217,7 +223,7 @@ function create({ dataDir, wss = { clients: new Set() }, grants = null, writer =
       if (!r || !reading || !(reading.signedIn === true || reading.signedIn === false || reading.signedIn === 'unknown')) return false;
       r.lastReading = { signedIn: reading.signedIn, expiresAt: Number.isFinite(reading.expiresAt) ? reading.expiresAt : null, account: typeof reading.account === 'string' ? reading.account.slice(0, CM.LIMITS.account) : null, asOf: Number.isFinite(reading.asOf) ? reading.asOf : null };
       sync.set(r.id, mirror(r));
-      if (hold.writable('a reading')) land();
+      if (hold.writable('a reading')) land({ wait: false });
       return true;
     },
     showLive(id, part) {

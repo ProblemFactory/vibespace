@@ -449,17 +449,24 @@ ok(!('conv-r' in S10red.reasons) && S10red.counted.length === 0, 'RED CONTROL (a
     fs.mkdirSync(d, { recursive: true });
     const W = SWm.create({ log: quiet, workerPath: SAND.path, durableMs: 300 });
     try {
-      const st = Mod.create({ dataDir: d, wss: fakeWss(), writer: W, log: quiet });
+      // r12624 / r12712: the store's own asks of the writer are counted while noteWaiter and takeWaiter run — its durable() waits and
+      // its urgent hand-overs (the test's own W.durable() calls are not the store's and are not counted)
+      const noted = { durable: 0, urgent: 0 }, calls = { durable: 0, urgent: 0 }; let into = null;
+      const Wc = { ...W, durable: (f, o) => { if (into) into.durable++; return W.durable(f, o); }, dirty: (f, o) => { if (into && o && o.urgent) into.urgent++; return W.dirty(f, o); } };
+      const st = Mod.create({ dataDir: d, wss: fakeWss(), writer: Wc, log: quiet });
       const rid = (await st.declare(JSON.parse(J(DECL)))).row.id;
-      st.noteWaiter(rid, 'conv-f6'); const first = await W.durable(file, { timeoutMs: 10000 });
+      into = noted; st.noteWaiter(rid, 'conv-f6'); into = null;
+      const first = await W.durable(file, { timeoutMs: 10000 });
       SAND.clearApplied('connections.json'); SAND.holdUntil('connections.json');
+      into = calls;
       const r = await st.takeWaiter(rid, 'conv-f6');   // the leaving's landing passes the 300 ms bound with its job held in flight
+      into = null;
       const held = SAND.applied('connections.json').includes('hold'), mem = st.get(rid).waiters.slice();
       SAND.unhold('connections.json');
       const landed = await W.durable(file, { timeoutMs: 10000 });   // every job owed NOW has landed
       const onDisk = ((JSON.parse(fs.readFileSync(file, 'utf8')).connections || []).find((x) => x.id === rid) || {}).waiters || null;
       const again = Mod.create({ dataDir: d, wss: fakeWss(), writer: diskWriter(), log: quiet }).get(rid);
-      return { first, r, held, mem, landed, onDisk, reopened: again ? again.waiters : null };
+      return { first, r, held, mem, landed, onDisk, reopened: again ? again.waiters : null, noted, calls };
     } finally { SAND.unhold('connections.json'); try { W.stop(); } catch { } }
   };
   const f6 = await F6(CS, 'tree');
@@ -467,11 +474,21 @@ ok(!('conv-r' in S10red.reasons) && S10red.counted.length === 0, 'RED CONTROL (a
     && Array.isArray(f6.onDisk) && f6.onDisk.includes('conv-f6') && Array.isArray(f6.reopened) && f6.reopened.includes('conv-f6'),
     'B-8ab4 F6 (r12573): a leaving held in flight past its bound answers not_written and the conversation waits again — and once both jobs landed the FILE holds it: a store opened again from it finds it waiting (the approval still wakes it after a restart)', f6);
   const CS_SRC = fs.readFileSync(path.join(REPO, 'src/server/connections-store.js'), 'utf8');
-  const PUT = 'sync.set(now0.id, mirror(now0)); land(); }';
+  const PUT = 'sync.set(now0.id, mirror(now0)); land({ wait: false }); }';
   const TRAIN = M.load('src/server/connections-store.js', anchored(CS_SRC, PUT, 'sync.set(now0.id, mirror(now0)); }', 'f6-train-putback'), 'f6-train-putback');   // stale-pins: kept — the put-back as the train has it, planted back as the red control
   const f6r = await F6(TRAIN, 'red');
   ok(CS_SRC.includes(PUT) && f6r.held && f6r.r && f6r.r.why === 'not_written' && f6r.mem.includes('conv-f6') && Array.isArray(f6r.onDisk) && !f6r.onDisk.includes('conv-f6') && Array.isArray(f6r.reopened) && !f6r.reopened.includes('conv-f6'),
     'RED CONTROL (B-8ab4 F6, the train\'s put-back — memory and mirror only): the held job lands the document made WITHOUT the conversation; a store opened again from the file has no such waiter', f6r);
+  // 主开发 r12624 / r12712: a landing whose promise nothing reads is an act NOBODY waits on — handed by the writer's road for it (urgent,
+  // the writer's next write), never through a durable() whose 60 s wait no one reads: the put-back, and beside it noteWaiter (one of the
+  // five ruled in). RED: record 4128's form of both (`land();`, awaited by nobody) opens those waits
+  ok(f6.calls.durable === 1 && f6.calls.urgent === 1 && f6.noted.durable === 0 && f6.noted.urgent === 1,
+    'B-8ab4 F6 (r12624 / r12712): takeWaiter asks durable() once (the leaving, whose answer it reads) and hands the put-back as an urgent act; noteWaiter hands its change as an urgent act and asks no durable()', { calls: f6.calls, noted: f6.noted });
+  const NOTE = 'while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();\n      sync.set(r.id, mirror(r)); land({ wait: false });';
+  const AWAITED = M.load('src/server/connections-store.js', anchored(anchored(CS_SRC, PUT, 'sync.set(now0.id, mirror(now0)); land(); }', 'f6-putback-awaited'), NOTE, 'while (r.waiters.length > CM.LIMITS.waiters) r.waiters.shift();\n      sync.set(r.id, mirror(r)); land();', 'f6-note-awaited'), 'f6-awaited');   // stale-pins: kept — record 4128's put-back and noteWaiter, planted back as the red control
+  const f6w = await F6(AWAITED, 'awaited');
+  ok(f6w.calls.durable === 2 && f6w.calls.urgent === 0 && f6w.noted.durable === 1 && f6w.noted.urgent === 0 && Array.isArray(f6w.onDisk) && f6w.onDisk.includes('conv-f6'),
+    'RED CONTROL (r12624 / r12712): record 4128\'s form (land(), awaited by nobody) opens a SECOND durable() wait at the put-back and one at noteWaiter — the leg sees both (the waiter still reaches the file)', { calls: f6w.calls, noted: f6w.noted });
 }
 
 for (const c of CHILDREN) { try { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); } catch { } }
