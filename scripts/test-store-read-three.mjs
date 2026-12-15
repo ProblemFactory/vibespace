@@ -60,7 +60,7 @@ const STORES = [
   { name: 'mount-tokens.json', rel: 'src/webdav.js', code: 'tokens_unread', key: 'mtk-made0001',
     plant: (d) => ({ tokens: [{ id: 'mtk-made0001', name: 'made-up share', kind: 'share', owner: null, tokenHash: 'h'.repeat(64), root: d, mode: 'ro', createdAt: 1, lastUsedAt: null }] }),
     make: (d, X = { MountTokens }) => new X.MountTokens({ dataDir: d, log: quiet }),
-    save: (s, d) => s.mint({ name: 'second made-up share', root: d, mode: 'ro', kind: 'share' }),
+    save: (s, d) => s.mint({ name: 'second made-up share', root: d, mode: 'ro', kind: 'share', real: fs.realpathSync(d) }),   // r12428: its root as read first
     has: (s) => s.list().some((x) => x.id === 'mtk-made0001'), count: (s) => s.list().length,
     cut: [["    if (!this._hold.writable('a token change')) return;", ''], ["    this._hold.refuse('making a folder link');", '']], exp: 'MountTokens' },
   { name: 'mounts.json', rel: 'src/mounts.js', code: 'storage_unread', key: 'mnt-made0001',

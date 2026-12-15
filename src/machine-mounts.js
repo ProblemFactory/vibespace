@@ -840,10 +840,11 @@ class MachineMounts {
     const expanded = String(folder || os.homedir()).replace(/^~(?=$|\/)/, os.homedir());
     const abs = path.resolve(expanded);
     await this._pushFolderChecks(hostId, abs);   // B-1754's follow (r5954 (d)): the loop guard and the folder probe — a re-mount asks them before its undo
+    const rootRead = await this.mountTokens.readRoot(abs);   // 主开发 r12428: the pass's root read OFF THE LOOP, bounded, before anything is opened (r12434: the reader always stands — a suite's stand-in carries one)
     const { base, tunnelPort, door } = await this._davBase(hostId, { publicUrlFallback });
     console.log(`[machine-mounts] push: dav base ready (${tunnelPort ? 'tunnel:' + tunnelPort : 'public'})`);
     let share;
-    try { share = this.mountTokens.mint({ name: 'host:' + hostId, kind: 'reverse-mount', owner: hostId, root: abs, mode: mode === 'rw' ? 'rw' : 'ro' }); }
+    try { share = this.mountTokens.mint({ name: 'host:' + hostId, kind: 'reverse-mount', owner: hostId, root: abs, mode: mode === 'rw' ? 'rw' : 'ro', real: rootRead.real }); }
     catch (e) { if (door) await door.close(); await this._releaseTunnel(hostId, tunnelPort); throw e; }   // (r12394, the table) the device's listener of its tunnel port goes too
     const shareToken = share.raw, shareTokenId = share.rec.id;
     let made = false, undone = false, landed = true;   // (r12394 M3 / M2 (i)) the record made; the push undone at its record; (r12412 (c)) its landing's answer

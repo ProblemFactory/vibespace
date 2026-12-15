@@ -33,6 +33,8 @@ const HOLD = require('./store-read-hold.js');   // B-f276 family unit 1: mount-t
 const TOKEN_PREFIX = 'vsmt_';
 const TOKENS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.tokens === undefined || Array.isArray(v.tokens));
 const LINK_PREFIX = 'vibespace-mount:v1:';
+// 主开发 r12428: a folder link's root, read by ONE child off the loop — exit 3: not there, 4: not a folder, else its real path (symlinks resolved)
+const ROOT_SH = '[ -e "$1" ] || exit 3; [ -d "$1" ] || exit 4; cd -P -- "$1" && pwd -P';
 
 class MountTokens {
   constructor({ dataDir, log, markQuietMs = 5000, markMaxMs = 60000 }) {
@@ -81,18 +83,44 @@ class MountTokens {
   }
 
   static _hash(raw) { return crypto.createHash('sha256').update(raw).digest('hex'); }
+  /** 主开发 r12428: how long a folder link's root may take to answer its read (readRoot) before it is refused folder_hung (a suite sets it lower) */
+  static ROOT_READ_MS = 6000;
+  /** …and the belt over the starter's own answer (its child's bound plus its guard, 2 s + 2 s): past it, no answer */
+  static ROOT_READ_GUARD_MS = 5000;
 
   /** Mint a scoped token. Returns the RAW token — shown once, stored hashed.
    *  kind: 'share' (a user-created share link, default) | 'reverse-mount'
    *  (minted by a machine push-mount). owner: for reverse-mount, the hostId
    *  it belongs to — so orphan GC + UI classification key off STRUCTURED
    *  fields, never a name-prefix hack (user directive). */
-  mint({ name, root, mode, kind, owner }) {
+  /** 主开发 r12428 (lane nl-mounts): A FOLDER LINK's ROOT IS READ OFF THE HUB's LOOP. The release read it at every mint with fs.realpathSync and
+   *  fs.statSync ON THE LOOP — a folder on a hung mount (a folder a person shares, a pushed folder) held the whole hub there. Now: the
+   *  blocked-path door first (a mount the liveness sweep blocked: its own sentence, nothing read), then ONE child the starter runs (sh: it
+   *  exists, it is a folder, its real path by cd -P / pwd -P), bounded (ROOT_READ_MS) and raced by its own timer (a starter that never
+   *  answers is no answer either). → { real }; missing / not a folder ⇒ the release's own words; NO ANSWER (its bound, a starter that could
+   *  not say) ⇒ folder_hung by name — never the hub held. `_rootRead` (p, ms) → a starter answer: a suite's stand-in. */
+  async readRoot(root, { ms = MountTokens.ROOT_READ_MS } = {}) {
+    this._hold.refuse('making a folder link');
+    if (typeof root !== 'string' || !root || root.includes('\0') || !path.isAbsolute(root)) throw new Error('root must be an absolute path');   // r12434: its input checked BEFORE the child (a child that cannot start is never told «not responding»)
+    const b = DOOR.blocked(root); if (b) throw DOOR.refusal(b);
+    const read = this._rootRead || ((p, t) => require('./server/child-starter').childStarter().run('sh', ['-c', ROOT_SH, 'sh', p], { timeoutMs: t, capture: true, maxBuffer: 8192, envAdd: { PATH: process.env.PATH || '' } }));
+    let timer = null;
+    const bound = new Promise((res) => { timer = setTimeout(() => res({ timedOut: true }), ms + MountTokens.ROOT_READ_GUARD_MS); timer.unref?.(); });   // the starter answers at its child's bound + its guard; this is the belt over it
+    const r = await Promise.race([Promise.resolve().then(() => read(root, ms)).catch((e) => ({ threw: e })), bound]).finally(() => clearTimeout(timer));
+    if (r && r.threw) throw new Error(`root could not be read: ${String((r.threw && r.threw.message) || r.threw).slice(0, 160)}`);   // r12434: its own words — never «not responding»
+    if (r && r.unknown) throw new Error('root could not be read just now: the hub\'s program starter did not answer — try again');   // the starter's «unknown»: no verdict on the folder
+    if (!r || r.timedOut) throw require('./mount-error-words.js').refusal('folder_hung', { path: root });   // NO ANSWER within its bound: the folder did not reply
+    if (r.code === 4) throw new Error('root must be a directory');
+    const real = String(r.stdout || '').replace(/\n$/, '');
+    if (r.code !== 0 || !real.startsWith('/')) throw new Error('root does not exist');
+    return { real };
+  }
+
+  mint({ name, root, mode, kind, owner, real }) {
     this._hold.refuse('making a folder link');
     if (!root || !path.isAbsolute(root)) throw new Error('root must be an absolute path');
-    let real;
-    try { real = fs.realpathSync(root); } catch { throw new Error('root does not exist'); }
-    if (!fs.statSync(real).isDirectory()) throw new Error('root must be a directory');
+    // 主开发 r12428: its root's facts were read OFF THE LOOP first (readRoot: its real path, a folder) — this act never reads the folder itself
+    if (typeof real !== 'string' || !path.isAbsolute(real)) throw new Error('a folder link is made only from its root as read first (readRoot) — nothing was made');
     const raw = TOKEN_PREFIX + crypto.randomBytes(24).toString('hex');
     const rec = {
       id: 'mtk-' + crypto.randomBytes(4).toString('hex'),

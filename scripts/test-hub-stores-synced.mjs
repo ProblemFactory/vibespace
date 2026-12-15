@@ -33,6 +33,9 @@
 // Run: node scripts/test-hub-stores-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
+// 主开发 r12428 (lane nl-mounts): a folder link is minted from its root as READ FIRST (MountTokens.readRoot, off the hub's loop); these
+// legs judge the store's write, so a suite's link hands its root's real path read here (a suite may read synchronously)
+const realFirst = (t) => { const m0 = t.mint.bind(t); t.mint = (o = {}) => m0({ ...o, real: o.real || (() => { try { return fs.realpathSync(o.root); } catch { return undefined; } })() }); return t; };
 import http from 'node:http';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
@@ -85,7 +88,7 @@ const T_OLD = (m) => m + "fs.writeFileSync(stateFile + '.tmp', JSON.stringify(st
 console.log('W mount-tokens.json — the synced replace; a failed write puts memory back');
 {
   const share = (d) => { const s = path.join(d, 'share'); fs.mkdirSync(s, { recursive: true }); return s; };
-  const mk = (M, d, lines) => { const t = new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)) }); ALL_T.push(t); return t; };
+  const mk = (M, d, lines) => { const t = realFirst(new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)) })); ALL_T.push(t); return t; };
   // W1: a mint lands synced
   const mint1 = (M) => {
     const d = dirOf('w1'), lines = [], F = path.join(d, 'mount-tokens.json'), t = mk(M, d, lines);
@@ -212,7 +215,7 @@ console.log('F the follow (r6559)');
 {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const share = (d) => { const s = path.join(d, 'share'); fs.mkdirSync(s, { recursive: true }); return s; };
-  const mkT = (M, d, lines, o = {}) => { const t = new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)), ...o }); ALL_T.push(t); return t; };
+  const mkT = (M, d, lines, o = {}) => { const t = realFirst(new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)), ...o })); ALL_T.push(t); return t; };
   /** r11194 — THE FACT A PLANT WINDOW NEEDS: no earlier store's mark save armed or in flight (each armed timer cleared, a save in flight
    *  awaited to its end), bounded (the wait's bound, never the product's answer). → { quieted: timers cleared, settled } */
   const quiesceMarks = async (ms = 30000) => { let quieted = 0; const t0 = Date.now(); for (;;) { let busy = 0; for (const s of ALL_T) { if (s._saveTimer) { clearTimeout(s._saveTimer); s._saveTimer = null; quieted++; } s._markAgain = false; if (s._markP) busy++; } if (!busy) return { quieted, settled: true }; if (Date.now() - t0 > ms) return { quieted, settled: false }; await sleep(5); } };

@@ -75,8 +75,8 @@ const rootA = path.join(tmp, 'share-a'), rootB = path.join(tmp, 'share-b');
 fs.mkdirSync(rootA); fs.mkdirSync(rootB);
 fs.writeFileSync(path.join(rootA, 'notes.txt'), 'the shared folder');
 const tokens = new MountTokens({ dataDir });
-const A = tokens.mint({ name: 'host:hA', kind: 'reverse-mount', owner: 'hA', root: rootA, mode: 'ro' });
-const B = tokens.mint({ name: 'host:hB', kind: 'reverse-mount', owner: 'hB', root: rootB, mode: 'ro' });
+const A = tokens.mint({ name: 'host:hA', kind: 'reverse-mount', owner: 'hA', root: rootA, mode: 'ro', real: fs.realpathSync(rootA) });   // r12428: its root as read first (readRoot's answer)
+const B = tokens.mint({ name: 'host:hB', kind: 'reverse-mount', owner: 'hB', root: rootB, mode: 'ro', real: fs.realpathSync(rootB) });
 // the hub's ONE app, stood in: its /dav route (webdav.js, as server.js registers it) and a sign-in page — the door hands its /dav
 // requests to it (setApp, as the wiring module does); the sign-in page must never be reached through a door
 const hubApp = express();

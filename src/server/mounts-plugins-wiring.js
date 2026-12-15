@@ -1229,13 +1229,14 @@ app.post('/api/held-lists/read-again', async (req, res) => {
 
 // Mount tokens (WebDAV bridge): mint returns the link ONCE; stored hashed
 app.get('/api/mount-tokens', (req, res) => res.json({ tokens: mountTokens.list(), ...(mountTokens.unreadWords() ? { unread: mountTokens.unreadWords() } : {}), ...(mountTokens.tornCopy() ? { torn: mountTokens.tornCopy() } : {}) }));   // B-f276 family unit 1: why the list is empty
-app.post('/api/mount-tokens', (req, res) => {
+app.post('/api/mount-tokens', async (req, res) => {
   try {
     const { name, root, mode } = req.body || {};
-    const { raw, rec } = mountTokens.mint({ name, root, mode });
+    const { real } = await mountTokens.readRoot(root);   // 主开发 r12428: its root read OFF THE LOOP, bounded — a folder on a hung mount refused by name, never the hub held
+    const { raw, rec } = mountTokens.mint({ name, root, mode, real });
     const url = require('../write-origin.js').ownOriginOf(req.headers, { encrypted: !!(req.socket && req.socket.encrypted) }); // the request's own origin (forwarded proto / host first — behind an https ingress the link is https): THE one rule
     res.json({ success: true, token: raw, davUrl: `${url}/dav`, link: mountTokens.buildLink({ url, raw, rec }), id: rec.id, rec: { id: rec.id, name: rec.name, root: rec.root, mode: rec.mode } });
-  } catch (e) { res.status(e.code === 'tokens_unread' ? 503 : 400).json(require('../mount-error-words.js').errorBody(e)); }   // B-f276 family unit 1: held, by name
+  } catch (e) { res.status(e.code === 'tokens_unread' || e.code === 'storage-blocked' ? 503 : 400).json(require('../mount-error-words.js').errorBody(e)); }   // B-f276 family unit 1: held, by name; r12428: a blocked storage's door, 503
 });
 app.delete('/api/mount-tokens/:id', (req, res) => {
   try { mountTokens.revoke(req.params.id); res.json({ success: true }); }

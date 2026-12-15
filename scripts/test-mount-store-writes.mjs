@@ -772,7 +772,7 @@ try {
       w.m.hosts = { ...HOSTS(), get: () => { if (gone) throw notFound(); return { id: 'host-made', name: 'made', transport: 'dial' }; }, deviceBounded: async () => { if (gone) throw notFound(); return { reverseUnforward: async (p) => { unfwd.push(p); } }; } };
       w.m._pushFolderChecks = async () => { };
       w.m._davBase = async () => ({ base: 'http://127.0.0.1:9', tunnelPort: 4242, door: { setTokenId() { }, close: async () => { doorClosed++; } } });
-      w.m.mountTokens = { mint: () => ({ raw: ['made', 'up', 'pass'].join('-'), rec: { id: 'tok-made' } }), revoke: (id) => { revoked.push(id); } };
+      w.m.mountTokens = { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: ['made', 'up', 'pass'].join('-'), rec: { id: 'tok-made' } }), revoke: (id) => { revoked.push(id); } };   // r12434: a stand-in carries the reader
       w.m.detectOS = async () => 'linux'; w.m._remoteHome = async () => '/home/made'; w.m._ensureRclone = async () => 'rclone';
       w.m._run = async (h, cmd, args) => { if (gone) throw notFound(); const line = [cmd, ...(args || [])].join(' '); runs.push(line); if (onRung && /IFS= read -r VS_PASS/.test(line)) await onRung(w, setGone); return { code: 0, stdout: '', stderr: '' }; };
       return { w, runs, revoked, unfwd, doors: () => doorClosed, setGone, mp: '/home/made/vibespace-remote/' + path.basename(w.d) };
@@ -973,6 +973,74 @@ try {
     const k5 = await dLatePull(MMm, 'late-pull');
     ok(k5.atAnswer.code === 'pull_goes_on' && k5.atAnswer.notices === 0 && k5.notices.length === 1 && k5.notices[0].key === MWm.WORDS.pull_failed_late && /a made-up folder that never answered/.test(k5.notices[0].text) && k5.recs === 0,
       'r12418 (a) a pull whose press was answered «it goes on» and which then fails BEFORE its record: told ONCE through the notice road, nothing added', k5);
+    // (主开发 r12428) A FOLDER LINK's ROOT IS READ OFF THE HUB's LOOP: the pass's mint never reads the folder itself — the root is read
+    // first (readRoot: the blocked-path door, then ONE bounded starter child); a folder that does not answer is refused by name
+    const WD = 'src/webdav.js', WDm = require(path.join(REPO, WD)), DOORm = require(path.join(REPO, 'src/mount-door.js'));
+    const rootScene = async (MT, tag, { reader = null, ms = 60, guard = 40, blockedAt = null, target = null } = {}) => {
+      const d = dirOf(tag), dir = path.join(d, 'share'); fs.mkdirSync(dir, { recursive: true });
+      const t = new MT.MountTokens({ dataDir: d, log: () => { } }), was = [MT.MountTokens.ROOT_READ_MS, MT.MountTokens.ROOT_READ_GUARD_MS];
+      MT.MountTokens.ROOT_READ_MS = ms; MT.MountTokens.ROOT_READ_GUARD_MS = guard;
+      let asked = 0; if (reader) t._rootRead = (...a) => { asked++; return reader(...a); };
+      if (blockedAt) DOORm.register({ pathBlocked: (p) => (String(p).startsWith(blockedAt) ? blockedAt : false) });
+      const keep = setInterval(() => { }, 1000);   // the loop held by the scene (readRoot's belt is unref'd: the hub's other handles hold it there)
+      try {
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        let r = null, err = null; await t.readRoot(target !== null ? target : dir).then((x) => { r = x; }, (e) => { err = e; });
+        return { t, dir, r, err: err && { code: err.code, words: err.message }, fired, asked, tokens: t.list().length };
+      } finally { clearInterval(keep); [MT.MountTokens.ROOT_READ_MS, MT.MountTokens.ROOT_READ_GUARD_MS] = was; if (blockedAt) DOORm.register(null); }
+    };
+    const rt1 = await rootScene(WDm, 'root-never', { reader: () => new Promise(() => { }) });
+    ok(!!rt1.err && rt1.err.code === 'folder_hung' && rt1.err.words === MWm.wordsFor('folder_hung', { path: rt1.dir }) && rt1.fired && rt1.tokens === 0,
+      'r12428 a folder link\'s root whose read NEVER returns: refused by name (folder_hung) at its bound — the loop turned meanwhile, nothing minted', rt1.err);
+    // (r12434 (1)) its INPUT checked before the child; a read that throws or a starter that cannot say is never «not responding»
+    const rtIn = await Promise.all([42, '', 'relative/x', '/made/up\u0000nul'].map((bad) => rootScene(WDm, 'root-input', { reader: async () => ({ code: 0, stdout: '/x\n' }), target: bad }).then((x) => ({ words: x.err && x.err.words, asked: x.asked }))));
+    const rtThrow = await rootScene(WDm, 'root-throw', { reader: () => { throw new Error('a made-up start that failed'); } }), rtUnknown = await rootScene(WDm, 'root-unknown', { reader: async () => ({ unknown: true }) });
+    ok(rtIn.every((x) => x.words === 'root must be an absolute path' && x.asked === 0) && !!rtThrow.err && rtThrow.err.code !== 'folder_hung' && /could not be read: a made-up start that failed/.test(rtThrow.err.words) && !!rtUnknown.err && rtUnknown.err.code !== 'folder_hung' && /program starter did not answer/.test(rtUnknown.err.words),
+      'r12434 (1) a root that is not a string, empty, relative or holding a NUL is refused by its own words BEFORE any child; a read whose start throws, or a starter that answers «unknown», says so — never «not responding»', { rtIn, thr: rtThrow.err, unk: rtUnknown.err });
+    const rt2 = await rootScene(WDm, 'root-real', { ms: 6000, guard: 5000 });
+    const made = rt2.r ? rt2.t.mint({ name: 'a made-up link', root: rt2.dir, mode: 'ro', real: rt2.r.real }) : null;
+    const rt2miss = await rootScene(WDm, 'root-miss', { ms: 6000, guard: 5000, target: path.join(dirOf('root-miss-x'), 'not-there') });
+    const fileAt = path.join(dirOf('root-file'), 'a-file'); fs.writeFileSync(fileAt, 'x');
+    const rt2file = await rootScene(WDm, 'root-file2', { ms: 6000, guard: 5000, target: fileAt });
+    ok(!!rt2.r && rt2.r.real === fs.realpathSync(rt2.dir) && !!made && made.rec.root === rt2.r.real && !!rt2miss.err && rt2miss.err.words === 'root does not exist' && !!rt2file.err && rt2file.err.words === 'root must be a directory',
+      'r12428 the REAL starter child reads a folder\'s real path (minted with it); a folder not there and a file answer the release\'s own words', { rt2: rt2.r, miss: rt2miss.err, file: rt2file.err });
+    const BLOCKED_AT = path.join(dirOf('root-blocked-at'), 'storage');
+    const rt3 = await rootScene(WDm, 'root-blocked', { reader: async () => ({ code: 0, stdout: '/x\n' }), blockedAt: BLOCKED_AT, target: path.join(BLOCKED_AT, 'shared') });
+    ok(!!rt3.err && rt3.err.code === 'storage-blocked' && rt3.asked === 0,
+      'r12428 a root under a storage the liveness sweep blocked: the door\'s own refusal (storage-blocked), no read asked', rt3);
+    let rt4 = null; { const d = dirOf('root-none'), t = new WDm.MountTokens({ dataDir: d, log: () => { } }); try { t.mint({ name: 'x', root: d, mode: 'ro' }); rt4 = 'minted'; } catch (e) { rt4 = { words: e.message, tokens: t.list().length }; } }
+    ok(!!rt4 && typeof rt4 === 'object' && /made only from its root as read first/.test(rt4.words) && rt4.tokens === 0,
+      'r12428 a mint handed no root as read first is refused by its words — nothing made (no act reads the folder itself)', rt4);
+    // the count of SYNCHRONOUS reads of the folder while a link is made — the cure's road: none; RED: the release's mint
+    const syncReads = async (MT, tag, { release = false } = {}) => {
+      const d = dirOf(tag), dir = path.join(d, 'share'); fs.mkdirSync(dir, { recursive: true });
+      const realDir = fs.realpathSync(dir);   // the stand-in's answer, read BEFORE the count: its own read is not the product's
+      const t = new MT.MountTokens({ dataDir: d, log: () => { } }); t._rootRead = async () => ({ code: 0, stdout: realDir + '\n' });
+      const names = ['realpathSync', 'statSync', 'lstatSync', 'existsSync', 'accessSync', 'readdirSync'], saved = {}, hits = [];
+      for (const n of names) { saved[n] = fs[n]; fs[n] = function (p, ...a) { if (typeof p === 'string' && p.startsWith(dir)) hits.push(n); return saved[n].call(this, p, ...a); }; }
+      try { if (release) t.mint({ name: 'x', root: dir, mode: 'ro' }); else { const { real } = await t.readRoot(dir); t.mint({ name: 'x', root: dir, mode: 'ro', real }); } }
+      finally { for (const n of names) fs[n] = saved[n]; }
+      return { hits, tokens: t.list().length };
+    };
+    const rt5 = await syncReads(WDm, 'root-sync');
+    ok(rt5.hits.length === 0 && rt5.tokens === 1, 'r12428 a link made by the cure\'s road: NO synchronous read of its folder on the loop', rt5);
+    const NEWCHK = "    if (typeof real !== 'string' || !path.isAbsolute(real)) throw new Error('a folder link is made only from its root as read first (readRoot) — nothing was made');\n";
+    let rt5x = null, zrt5 = null;
+    try { rt5x = await syncReads(copyOf(WD, [[NEWCHK, "    try { real = fs.realpathSync(root); } catch { throw new Error('root does not exist'); }\n    if (!fs.statSync(real).isDirectory()) throw new Error('root must be a directory');\n"]], 'mint-release'), 'root-sync-x', { release: true }); } catch (e) { zrt5 = e.message; }   // stale-pins: kept — the release's two reads, compiled back in as the red
+    ok(!!rt5x && rt5x.hits.length >= 2 && rt5x.tokens === 1, 'r12428 RED CONTROL (the release\'s mint): the folder read SYNCHRONOUSLY on the loop (realpathSync, statSync) at every link — a hung folder holds the hub', rt5x || zrt5);
+    // the push: its root read first — a folder that does not answer refuses the push before anything is opened (no door, no tunnel, no pass)
+    { const W = heldW();
+      try {
+        const P = pushWorld(MMm, W); let bases = 0; const b0 = P.w.m._davBase; P.w.m._davBase = (...a) => { bases++; return b0(...a); };
+        P.w.m.mountTokens.readRoot = async (p) => { throw MWm.refusal('folder_hung', { path: p }); };
+        let err = null; await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).catch((e) => { err = e; });
+        ok(!!err && err.code === 'folder_hung' && bases === 0 && P.revoked.length === 0 && P.w.m._state.mounts.length === 0,
+          'r12428 a push whose folder does not answer its root\'s read: refused by name (folder_hung) BEFORE anything is opened — no door, no tunnel, no pass', { code: err && err.code, bases });
+      } finally { try { W.stop(); } catch { } } }
+    // THE SHARE ROUTE (POST /api/mount-tokens) pinned: its root read first, then the mint with it
+    ok(srcOf('src/server/mounts-plugins-wiring.js').includes("app.post('/api/mount-tokens', async (req, res) => {\n  try {\n    const { name, root, mode } = req.body || {};\n    const { real } = await mountTokens.readRoot(root);")
+      && srcOf('src/server/mounts-plugins-wiring.js').includes("const { raw, rec } = mountTokens.mint({ name, root, mode, real });"),
+      'r12428 the share route reads its root first (readRoot) and mints with it — the route\'s two lines');
     let h3x = null, z3x = null;
     try { h3x = await m3(copyOf(MM, [["      if (made) { this._notify(); throw e; }\n", '']], 'm3-kills'), 'm3-x', { plant: true }); } catch (e) { z3x = e.message; }
     ok(!!h3x && h3x.at.recs === 1 && h3x.at.revoked === 1 && h3x.at.doors === 1,

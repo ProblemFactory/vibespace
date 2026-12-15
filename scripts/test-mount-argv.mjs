@@ -306,7 +306,7 @@ try {
   const pushOnce = async ({ osKind, mode, folder, nfs = false }) => {
     const abs = path.join(D, 'share', folder); fs.mkdirSync(abs, { recursive: true });
     const dataDir = path.join(D, 'mm-' + Math.random().toString(16).slice(2)); fs.mkdirSync(dataDir);
-    const mm = new MachineMounts({ dataDir, hosts: { get: () => ({ id: 'h1', name: 'h1', transport: 'ssh' }) }, mountTokens: { mint: () => ({ raw: 'vsmt_TOKEN', rec: { id: 'tk1' } }), revoke: () => {} } });
+    const mm = new MachineMounts({ dataDir, hosts: { get: () => ({ id: 'h1', name: 'h1', transport: 'ssh' }) }, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: 'vsmt_TOKEN', rec: { id: 'tk1' } }), revoke: () => {} } });
     const lines = [], inputs = [];
     mm.detectOS = async () => osKind; mm._remoteHome = async () => HOME; mm._ensureRclone = async () => RCLONE;
     mm._davBase = async () => ({ base: 'https://vs.example', tunnelPort: null });
@@ -437,7 +437,7 @@ try {
     } };
     const devHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => device };
     const mk = (MMx, hosts, osKind) => {
-      const mm = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => { revoked13++; } } });
+      const mm = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => { revoked13++; } } });
       mm._ensureRclone = async () => RC13; mm._davBase = async () => base13 || ({ base: 'https://hub.example.test', tunnelPort: null });
       mm.detectOS = async () => osKind || 'linux';   // the OS is the leg's to name (the box's own uname is no fact of the leg)
       return mm;
@@ -563,7 +563,7 @@ try {
     // a DIAL machine whose link is silent, read by the REAL machine kind: «did not answer — try again», never Windows' road
     const dialSilent = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => { throw new Error('device link not responding within 10s (stand-in)'); } };
     revoked13 = 0; clear();
-    const ds = await (async () => { const m0 = new MachineMounts({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: dialSilent, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => { revoked13++; } } }); m0._ensureRclone = async () => RC13; m0._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); fs.mkdirSync(path.join(D, 'share13', 'dial13'), { recursive: true }); let e = null; await quiet(async () => { try { await m0.mountPush('h13', { folder: path.join(D, 'share13', 'dial13'), mode: 'ro' }); } catch (x) { e = x; } }); return e; })();
+    const ds = await (async () => { const m0 = new MachineMounts({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: dialSilent, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => { revoked13++; } } }); m0._ensureRclone = async () => RC13; m0._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); fs.mkdirSync(path.join(D, 'share13', 'dial13'), { recursive: true }); let e = null; await quiet(async () => { try { await m0.mountPush('h13', { folder: path.join(D, 'share13', 'dial13'), mode: 'ro' }); } catch (x) { e = x; } }); return e; })();
     ok(!!ds && ds.code === 'os_unknown' && revoked13 === 1, '⑬b a dial machine whose link is silent, read by the real machine kind: os_unknown («did not answer — try again»), the pass revoked, never the Windows road', ds && [ds.code, ds.message].join(' '));
     // the read's M2: a re-mount of a LINUX row on an ssh machine that is down keeps the row (the machine kind asked before the undo)
     const down13 = async (MMx) => {
@@ -592,7 +592,7 @@ try {
     ok(gateOf(pageUses) && !!dd.r && dd.r.unconfirmed === true && !('error' in dd.r) && verdictOf(dd.r) === false && !!de.r && verdictOf(de.r) === true,
       '⑬b r5954 THE MUST: an unconfirmed mount\'s answer names no failure — the page\'s own verdict (mounts-dialog api → answerFailed) reads it as the success it is: the dialog closes, the state is said, no second Mount — RED: the answer carrying `error` reads as a failure', JSON.stringify({ pageUses, real: verdictOf(dd.r), red: de.r ? verdictOf(de.r) : null }));
     // (a) the unconfirmed mark is ON THE RECORD: a restart reads it, the card draws it (never «on machine»)
-    const restart13 = (MMx, mm0) => new MMx({ dataDir: mm0.dataDir, hosts: dropHosts, mountTokens: { mint: () => ({}), revoke: () => {} } });
+    const restart13 = (MMx, mm0) => new MMx({ dataDir: mm0.dataDir, hosts: dropHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => {} } });
     const after = restart13(MachineMounts, dd.mm).list().find((x) => x.id === dd.r.id) || null;
     const sbText = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
     const drawn = sbText.includes("pushUnconf ? tr('asked, not confirmed') : pushGone ? tr('gone on machine') : tr('on machine')") && sbText.includes("pushGone || pushUnconf ? 'off' : 'ok'");
@@ -619,7 +619,7 @@ try {
     // (c) the device road carries «timed out»: a name read the device killed at its cap is «no answer», never Windows
     const capDevice = { runCmd: async (cmd, args, o = {}) => (cmd === 'uname' ? { code: 1, stdout: '', stderr: '', timedOut: true, signal: 'SIGTERM' } : device.runCmd(cmd, args, o)) };
     const capHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => capDevice };
-    const kindOn = async (MMx) => { const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: capHosts, mountTokens: { mint: () => ({}), revoke: () => {} } }); try { return await m0.detectOS('h13'); } catch (e) { return 'refused:' + e.code; } };
+    const kindOn = async (MMx) => { const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: capHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => {} } }); try { return await m0.detectOS('h13'); } catch (e) { return 'refused:' + e.code; } };
     const MMcap = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "        return { code: r.code, stdout: r.stdout, stderr: r.stderr, ...(r.timedOut ? { ended: 'no-code' } : {}) };", "        return { code: r.code, stdout: r.stdout, stderr: r.stderr };", 'src/machine-mounts.js'), 'b1754-cap').MachineMounts;   // stale-pins: kept — the release's device return
     const kc = await kindOn(MachineMounts), kcr = await kindOn(MMcap);
     ok(kc === 'refused:os_unknown' && kcr === 'windows', '⑬b r5954 (c): a uname the device killed at its cap (timedOut) is «no answer» — os_unknown, never Windows — RED: the device road without its timedOut takes a Linux machine for Windows', JSON.stringify({ kc, red: kcr }));
@@ -649,7 +649,7 @@ try {
     // (e) a REFUSED undo stops the re-mount: never two rows, two passes
     const held13 = async (MMx) => {
       let minted = 0;
-      const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { mint: () => { minted++; return { raw: PASS, rec: { id: 'tk13-' + minted } }; }, revoke: () => {} } });
+      const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => { minted++; return { raw: PASS, rec: { id: 'tk13-' + minted } }; }, revoke: () => {} } });
       m0._ensureRclone = async () => RC13; m0._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); m0.detectOS = async () => 'linux';
       fs.mkdirSync(path.join(D, 'share13', 'lin13h'), { recursive: true }); clear();
       let r0 = null; await quiet(async () => { r0 = await m0.mountPush('h13', { folder: path.join(D, 'share13', 'lin13h'), mode: 'ro' }); });
@@ -702,7 +702,7 @@ try {
         "        { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${rec.mountpoint} /delete /y`]); if (this._notReached(r)) side = 'not-reached'; }\n        if (true) { }\n"],   // stale-pins: kept — the release's unmount: the path deleted whatever it holds (the chain after it never runs)
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-dfaf-release').MachineMounts;
     const wo = await push13(MMold, devHosts, 'windows', 'win13o');
-    const woNow = wo.mm ? new MachineMounts({ dataDir: wo.mm.dataDir, hosts: devHosts, mountTokens: { mint: () => ({}), revoke: () => { revoked13++; } } }) : null;   // the hub updated: this code reads the release's record
+    const woNow = wo.mm ? new MachineMounts({ dataDir: wo.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null;   // the hub updated: this code reads the release's record
     const woRow = woNow && wo.r ? woNow.list().find((x) => x.id === wo.r.id) : null;
     const woU = woNow && wo.r ? await unmount13(woNow, wo.r.id) : null;
     const wo2 = await push13(MMold, devHosts, 'windows', 'win13o2'), woRU = wo2.r ? await unmount13(wo2.mm, wo2.r.id) : null;
@@ -732,7 +732,7 @@ try {
     // its read's S3: a re-mount of a row whose old drive is not known says the old drive stays (never a bare «Mounted»)
     const rmo = await push13(MMold, devHosts, 'windows', 'win13ro');
     let rmoR = null;
-    if (rmo.r) { const now13 = new MachineMounts({ dataDir: rmo.mm.dataDir, hosts: onHosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13r' } }), revoke: () => {} } }); now13._ensureRclone = async () => RC13; now13._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); now13.detectOS = async () => 'windows'; await quiet(async () => { try { rmoR = await now13.remount(rmo.r.id); } catch (x) { rmoR = { err: x.code }; } }); }
+    if (rmo.r) { const now13 = new MachineMounts({ dataDir: rmo.mm.dataDir, hosts: onHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: PASS, rec: { id: 'tk13r' } }), revoke: () => {} } }); now13._ensureRclone = async () => RC13; now13._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); now13.detectOS = async () => 'windows'; await quiet(async () => { try { rmoR = await now13.remount(rmo.r.id); } catch (x) { rmoR = { err: x.code }; } }); }
     ok(!!rmoR && rmoR.undoSide === 'drive-unknown' && rmoR.mountpoint === 'Z:', '⑬c a re-mount of a release-made row: the new drive\'s letter is its mount point, and the answer says the old drive stays (undoSide drive-unknown — the page\'s own words)', JSON.stringify(rmoR));
     // ── B-dfaf's cure round (主开发 r6092, THE LAW): Unmount removes a drive ONLY when `net use Z:` names the EXACT address this mount
     // mapped — host and port, a whole word, the host without regard to case; everything else is another's, left and said ──
@@ -816,7 +816,7 @@ try {
       '⑬c r6092 (c): a newer row of this hub holding the letter — said as the newer mount\'s (drive-newer), nothing asked or removed; a row of this hub with the same address whose letter is not known — cannot tell whose, said (drive-shared), nothing removed; the NEWER row unmounted first removes its own drive (its fresh read\'s NIT: an older row on that letter is no «shared»), then the older finds the letter free — RED: d54c971ad\'s words there (drive-unknown: «a drive it mapped there stays», false); without the same-address check the drive that may be the other row\'s is removed', JSON.stringify({ nw, sh, nf, red: [nwr.ua, shr.ua] }));
     // its fresh read's S2: a tunnel port this hub does not hold now (a hub restart, before its forward is owned again) — the address proves nothing
     base13 = { base: 'http://127.0.0.1:50001', tunnelPort: 50001 };
-    const reboot13 = (mm) => (mm ? new MachineMounts({ dataDir: mm.dataDir, hosts: devHosts, mountTokens: { mint: () => ({}), revoke: () => { revoked13++; } } }) : null);   // a hub restart: the same records, nothing held yet
+    const reboot13 = (mm) => (mm ? new MachineMounts({ dataDir: mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null);   // a hub restart: the same records, nothing held yet
     const tR = await push13(MachineMounts, devHosts, 'windows', 'win13tr'), tRnow = reboot13(tR.mm);
     const tRU = tRnow && tR.r ? await unmount13(tRnow, tR.r.id) : null;
     // the reds of its fresh read, as the cure's first form judged (ONE copy): no tunnel-port check, no count of a net use out, the Unpair's answers thrown away
@@ -825,12 +825,12 @@ try {
       [" || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';", ") side = 'drive-shared';"],
       ["      try { const r = await this.unmount(rec.id); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b-dfaf-pre').MachineMounts;   // stale-pins: kept — the release's Unpair (its answers thrown away) planted back
-    const tR2 = await push13(MMpre, devHosts, 'windows', 'win13tr2'), tR2now = tR2.mm ? new MMpre({ dataDir: tR2.mm.dataDir, hosts: devHosts, mountTokens: { mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
+    const tR2 = await push13(MMpre, devHosts, 'windows', 'win13tr2'), tR2now = tR2.mm ? new MMpre({ dataDir: tR2.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
     const tR2U = tR2now && tR2.r ? await unmount13(tR2now, tR2.r.id) : null;
     // its fresh read's S3: the Unpair says each mount's machine side that was not plain (the route answers machineSides; its toast words each)
     const up = await push13(MachineMounts, devHosts, 'windows', 'win13up'), upNow = reboot13(up.mm);
     let ups = null; if (upNow) await quiet(async () => { ups = await upNow.onMachineUnpaired('h13'); });
-    const up2 = await push13(MMpre, devHosts, 'windows', 'win13up2'), up2Now = up2.mm ? new MMpre({ dataDir: up2.mm.dataDir, hosts: devHosts, mountTokens: { mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
+    const up2 = await push13(MMpre, devHosts, 'windows', 'win13up2'), up2Now = up2.mm ? new MMpre({ dataDir: up2.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
     let ups2 = null; if (up2Now) await quiet(async () => { ups2 = await up2Now.onMachineUnpaired('h13'); });
     base13 = null;
     const er13 = fs.readFileSync(path.join(REPO, 'src/server/exit-routes.js'), 'utf8'), dp13 = fs.readFileSync(path.join(REPO, 'src/server/dial-pairing.js'), 'utf8');
@@ -876,7 +876,7 @@ try {
     const tId = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m)), said13 = (s) => 'SAID:' + s.code;
     const rms = await push13(MMold, devHosts, 'windows', 'win13rs');
     let rmsR = null;
-    if (rms.r) { const n13 = new MachineMounts({ dataDir: rms.mm.dataDir, hosts: onHosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13s' } }), revoke: () => {} } }); n13._ensureRclone = async () => RC13; n13._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); n13.detectOS = async () => 'windows'; const o = netOut13; netOut13 = NOLETTER; await quiet(async () => { try { rmsR = await n13.remount(rms.r.id); } catch (x) { rmsR = { err: x.code }; } }); netOut13 = o; }
+    if (rms.r) { const n13 = new MachineMounts({ dataDir: rms.mm.dataDir, hosts: onHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: PASS, rec: { id: 'tk13s' } }), revoke: () => {} } }); n13._ensureRclone = async () => RC13; n13._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); n13.detectOS = async () => 'windows'; const o = netOut13; netOut13 = NOLETTER; await quiet(async () => { try { rmsR = await n13.remount(rms.r.id); } catch (x) { rmsR = { err: x.code }; } }); netOut13 = o; }
     const rmd = await push13(MachineMounts, onHosts, 'windows', 'win13rd');
     let rmdR = null;
     if (rmd.r) { netCheck13 = table13('\\\\other.example.test@8080\\dav'); await quiet(async () => { try { rmdR = await rmd.mm.remount(rmd.r.id); } catch (x) { rmdR = { err: x.code }; } }); netCheck13 = null; }
@@ -921,7 +921,7 @@ try {
       const w = await push13(MMx, fwdHosts, 'windows', folder);
       base13 = null;
       if (!w.r) return { err: w.err && w.err.code };
-      const n = new MMx({ dataDir: w.mm.dataDir, hosts: fwdHosts, mountTokens: { mint: () => ({}), revoke: () => { } } });   // a hub restart: nothing held yet
+      const n = new MMx({ dataDir: w.mm.dataDir, hosts: fwdHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { } } });   // a hub restart: nothing held yet
       n._doorOf = async () => ({ port: 1 }); n.localPort = () => 1;   // its own door and the hub's port, as the product has them (no socket here)
       const before = n._pushTunnelOwned.has(w.r.id);
       clear(); fwd13.length = 0;
@@ -959,7 +959,7 @@ try {
     const rel13 = async (MMx, folder) => {
       const old = await push13(MMold, devHosts, 'windows', folder);   // the release's record
       if (!old.mm) return { err: 'no release row' };
-      const now = new MMx({ dataDir: old.mm.dataDir, hosts: devHosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13rel' } }), revoke: () => { } } });
+      const now = new MMx({ dataDir: old.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: PASS, rec: { id: 'tk13rel' } }), revoke: () => { } } });
       now._ensureRclone = async () => RC13; now._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); now.detectOS = async () => 'windows';
       fs.mkdirSync(path.join(D, 'share13', folder + 'n'), { recursive: true });
       let r = null; await quiet(async () => { try { r = await now.mountPush('h13', { folder: path.join(D, 'share13', folder + 'n'), mode: 'ro' }); } catch { } });
@@ -1008,7 +1008,7 @@ try {
     ok(!eDoor && verdictOfGuard(recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes(PASS))), '⑬b RED: the run\'s door taken away ⇒ the ssh client is started with the secret in its words', eDoor ? eDoor.message : 'started');
     // (6) the machine kind: a run that did not answer is UNKNOWN (asked again, then refused by name) — never «Windows»
     const os13 = async (MMx, answers) => {
-      const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { mint: () => ({}), revoke: () => {} } });
+      const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => {} } });
       let i = 0; m0._run = async () => answers[Math.min(i++, answers.length - 1)];
       try { return await m0.detectOS('h13'); } catch (e) { return 'refused:' + e.code; }
     };
