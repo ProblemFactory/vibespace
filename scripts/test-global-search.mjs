@@ -461,29 +461,30 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   // the next call): the refused cards are OWED — out of «walked» as well as «sent», the cursor pulled back — walked and sent again by the
   // next flush, and FOUND. RED, a real cut (the release's refusal: out of «sent» only): nothing walks them again, never found while live
   const ENDSONCE = MUT.write('src/search-index-worker.js', editAnchor(W1, "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n",
-    "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  { const f = require('path').join(require('os').tmpdir(), 'gs-f2-ended-' + String(sid).slice(-12)); if (!require('fs').existsSync(f)) { require('fs').writeFileSync(f, '1'); process.exit(3); } }\n", 'src/search-index-worker.js'), 'f2-ends-once');
+    "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  { const f = require('path').join(require('worker_threads').workerData.dbDir, 'f2-ended'); if (!require('fs').existsSync(f)) { require('fs').writeFileSync(f, '1'); process.exit(3); } }\n", 'src/search-index-worker.js'), 'f2-ends-once');   // r12725 t4: the marker under the run's own data folder (the leg's mkdtemp), never a machine-global name
   const ended = async (Mod, tag, green = true) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-f2-${tag}-`));
     const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, workerFile: ENDSONCE });
-    const sid = `0f5e1a00-0000-4000-8000-0000000f2e${tag}0`, marker = path.join(os.tmpdir(), 'gs-f2-ended-' + sid.slice(-12));
-    try { fs.rmSync(marker, { force: true }); } catch { }
+    const sid = `0f5e1a00-0000-4000-8000-0000000f2e${tag}0`;
+    const marker = path.join(SI.indexDirFor(d, home).dir, 'f2-ended');   // r12725 t4: the worker's own data folder (home's db, keyed by this run's folder): never a machine-global name
+    const workerEnded = () => fs.existsSync(marker);
     const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-f2') };
     try {
       s._normalizer.processLive({ type: 'user', uuid: `f2u-${tag}`, message: { role: 'user', content: `the ${WORD} a refused batch carried` } });
       s._normalizer.processLive({ type: 'assistant', uuid: `f2a-${tag}`, message: { id: `msg_f2_${tag}`, role: 'assistant', content: [{ type: 'text', text: `an answer about the ${WORD}` }] } });
       s._normalizer.processLive({ type: 'result', subtype: 'success' });
       x.noteLive(s);
-      const refused = await until(() => fs.existsSync(marker) && x.stats().liveQueued === 0, 3000);   // the worker ended with the batch queued; its call rejected
-      x.noteLive(s);   // a later flush (a new card would ask one): the road that sends what is owed
+      const refused = await until(() => workerEnded() && x.stats().liveQueued === 0, 3000);   // the worker ended with the batch queued; its call rejected
+      // r12725 t5: no flush asked here — the owing asks its own (oweLive's noteLive), and that is what this leg proves
       const rows = green ? await hitUntil(x, sid, (l) => l.length === 2, 3000) : (await wait(400), await until(() => x.stats().liveQueued === 0, 3000), await hitOf(x, sid));
       return { refused, rows, owed: x.stats().liveRefused || 0 };
-    } finally { await x.close({ final: true }); try { fs.rmSync(marker, { force: true }); } catch { } }
+    } finally { await x.close({ final: true }); }
   };
   const owedLive = await ended(SI, '1');
-  const RELEASE_REFUSAL = MUT.load('src/server/search-index.js', editAnchor(O1, ', () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })', ', () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); againIfRekeyed(session, cur, out, outCards); })', 'src/server/search-index.js'), 'f2-release-refusal');
-  const lostLive = await ended(RELEASE_REFUSAL, '2', false);
-  ok(owedLive.refused && Array.isArray(owedLive.rows) && owedLive.rows.length === 2 && owedLive.owed === 2 && lostLive.refused && Array.isArray(lostLive.rows) && lostLive.rows.length === 0,
-    `a live batch the worker refused by ending (the batch queued) is OWED: both refused cards walked and sent again at the next flush and FOUND (${J(owedLive.rows)}; ${owedLive.owed} owed) — RED (the release's refusal, out of «sent» only): found ${Array.isArray(lostLive.rows) ? lostLive.rows.length : J(lostLive.rows)} times while the conversation is live`, { owedLive, lostLive });
+  const RELEASE_REFUSAL = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, ', () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })', ', () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); againIfRekeyed(session, cur, out, outCards); })', 'src/server/search-index.js'), 'f2-release-refusal');
+  const lostLive = !REDS ? null : await ended(RELEASE_REFUSAL, '2', false);
+  ok(owedLive.refused && Array.isArray(owedLive.rows) && owedLive.rows.length === 2 && owedLive.owed === 2 && (!REDS || (lostLive.refused && Array.isArray(lostLive.rows) && lostLive.rows.length === 0)),
+    `a live batch the worker refused by ending (the batch queued) is OWED: both refused cards walked and sent again at the next flush and FOUND (${J(owedLive.rows)}; ${owedLive.owed} owed) — RED (the release's refusal, out of «sent» only; REDS only, as leg (3)'s): ${!REDS ? 'not run (REDS)' : `found ${Array.isArray(lostLive.rows) ? lostLive.rows.length : J(lostLive.rows)} times while the conversation is live`}`, { owedLive, lostLive });
 }
 
 console.log('§6c row B-8685 (lane bl-chat-a, 主开发 r11211): one message is one row of the index — a typed message\'s hash row goes where its record\'s row stands');

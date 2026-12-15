@@ -39,7 +39,7 @@ const LIVE_QUEUE_MAX = 10000;
 const MOVES_MAX = 256;
 const TYPED_STEPS_A_WALK = 1000;   // row B-8685 (主开发 r11257 V4): the one-time pass's steps a backfill walk at most (TYPED_STEP rowids each: a table of 20 000 000 rows)
 const MOVE_TRIES = 5;   // 主开发 r11151 T3: a conversation's row moves refused this many flushes in a row are left to the backfill, said   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
-const LIVE_TRIES = 5, OWED_BACKFILL_MAX = 4096;   // B-8ab4 F2 (主开发 r12547 / r12549): a cursor's live batches refused this many times in a row are KEPT for the backfill
+const LIVE_TRIES = 5, OWED_BACKFILL_MAX = 4096, OWED_IDS_MAX = 4096;   // B-8ab4 F2 (主开发 r12547 / r12549): a cursor's live batches refused this many times in a row are KEPT for the backfill
 
 /** The index's directory: LOCAL disk, one per data/ REAL path (the usage index's rule). */
 function indexDirFor(dataDir, homeDir = os.homedir()) {
@@ -73,7 +73,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   let droppedSaidAt = 0, movesSaidAt = 0, typedSwept = false, liveSaidAt = 0;
   // B-8ab4 F2: the live conversations whose refused cards are KEPT for the backfill («host|sid»): its next walk reads each as not live
   // (the transcript whole, the typed rows kept), and lets the key go when a read of it parsed (bounded: OWED_BACKFILL_MAX, the oldest let go)
-  const owedBackfill = new Set();
+  const owedBackfill = new Map();   // r12725 t1: «host|sid» → the kept card ids (OWED_IDS_MAX at most a conversation), handed back to the live door after the read
   // R5/R6 (the cure's reader): «a build has finished since this index was (re)created» — from the worker's meta at open
   // (never after a rebuild from scratch), set when a walk ends, unset by a rebuild; a window says «Indexing…» until it is
   let lastBuildAt = null, scheduledAt = 0, clearedRetries = 0, buildGen = 0; // buildGen: a Rebuild bumps it — a walk it overtook builds nothing (cure 2)
@@ -255,7 +255,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         counts.dropped += out.length;
         oweLive(session, cur, out, outCards);   // B-8ab4 F2: OWED, never dropped — walked again, or kept for the backfill
         heal();
-        if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) owed so far — walked again at the next flush, or read by the next backfill after ${LIVE_TRIES} refusals in a row`); }
+        if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) owed so far — walked again at the next flush; kept for the backfill at the sixth refusal in a row`); }
         return;
       }
       liveQueued += out.length; counts.liveQueued = liveQueued;
@@ -316,34 +316,60 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     for (let k = 0; k < outCards.length; k++) if (out[k] && outCards[k] && outCards[k].id !== out[k].mid) moved.push({ from: out[k].mid, to: outCards[k].id });
     if (moved.length) owe(session, cur, moved, cur.flushes);
   }
-  /** B-8ab4 F2 (主开发 r12547 / r12549): A SEARCH-INDEX ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED — at the live door too. A batch the
-   *  worker refused (it ended with calls queued: its heap bound under a long backfill, an idle close) or the full queue dropped was walked
-   *  and marked «sent» at its making; its cards are OWED: out of «sent» (S1: under the id each card holds now; a card re-keyed since is
-   *  owed under its new key, againIfRekeyed) AND out of «walked», and the cursor's start pulled back to the first of them as the list holds
-   *  them now — the next flush walks and sends them again. A cursor replaced since walks its whole history again: nothing to pull back.
-   *  Under a ceiling: LIVE_TRIES refusals of a cursor in a row (a success resets it); past it the cards stay walked and the conversation
-   *  is KEPT for the backfill (owedBackfill), which reads it as not live once. Said in ONE journal line at most a minute (counts only) */
+  /** B-8ab4 F2 (主开发 r12547 / r12549 / r12725): A SEARCH-INDEX ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED — at the live door too. A
+   *  batch the worker refused (it ended with calls queued: its heap bound under a long backfill, an idle close) or the full queue dropped
+   *  was walked and marked «sent» at its making; its cards are OWED: out of «sent» (S1: under the id each card holds now; a card re-keyed
+   *  since is owed under its new key, againIfRekeyed) AND out of «walked», and the cursor's start pulled back to the first of them as the
+   *  list holds them now — the next flush walks and sends them again (this owing asks that flush). FIVE such walks again in a row (a
+   *  success resets the count: LIVE_TRIES); at the SIXTH refusal the cards stay walked and the conversation is KEPT for the backfill with
+   *  their ids (keepFor). t2: a refused card the list no longer holds (it left the list; a cursor replaced since by a rebuilt list without
+   *  it) is met by no walk — kept for the backfill too. Said in ONE journal line at most a minute (counts only) */
   function oweLive(session, cur, out, outCards) {
     for (const m of out) cur.sent.delete(m.mid);
     for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
     againIfRekeyed(session, cur, out, outCards);
-    if (liveCur(session, cur) !== cur) return;   // a cursor replaced since: its first walk passes every card again
-    cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     const key = (session.host || '') + '|' + sidOf(session);
+    const now_ = (session._normalizer && session._normalizer.messages) || [];
+    const listed = new Set(now_.map((m) => m && m.id));
+    const gone = outCards.map((c) => c.id).filter((id) => !listed.has(id));   // t2: cards that left the list — no walk meets them
+    if (liveCur(session, cur) !== cur) { if (gone.length) keepFor(key, gone); return; }   // a cursor replaced since: its first walk passes every card its rebuilt list holds
+    cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     if (cur.liveRefusals > LIVE_TRIES) {
       cur.liveRefusals = 0;
-      owedBackfill.delete(key); owedBackfill.add(key);
-      while (owedBackfill.size > OWED_BACKFILL_MAX) owedBackfill.delete(owedBackfill.values().next().value);   // bounded: the oldest let go (4096 live conversations kept at once: never met; its rows then wait for the conversation to stop)
+      keepFor(key, outCards.map((c) => c.id));
       counts.liveKept = (counts.liveKept || 0) + out.length;
     } else {
       const ids = new Set(outCards.map((c) => c.id));
       for (const m of out) { ids.add(m.mid); cur.walked.delete(m.mid); }
       for (const c of outCards) cur.walked.delete(c.id);
-      const msgs = (session._normalizer && session._normalizer.messages) || [];
-      for (let i = 0; i < msgs.length && i < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = i; break; }
+      for (let i = 0; i < now_.length && i < cur.from; i++) if (now_[i] && ids.has(now_[i].id)) { cur.from = i; break; }
+      if (gone.length) keepFor(key, gone);
       noteLive(session);
     }
-    if (now() - liveSaidAt > 60000) { liveSaidAt = now(); log.warn?.(`[search-index] a live batch was refused or dropped — ${(counts.liveRefused || 0) + (counts.dropped || 0)} message(s) owed so far: walked again at the next flush; ${counts.liveKept || 0} kept for the backfill after ${LIVE_TRIES} refusals in a row`); }
+    if (now() - liveSaidAt > 60000) { liveSaidAt = now(); log.warn?.(`[search-index] a live batch was refused or dropped — ${(counts.liveRefused || 0) + (counts.dropped || 0)} message(s) owed so far: walked again at the next flush; ${counts.liveKept || 0} kept for the backfill at the sixth refusal in a row`); }
+  }
+  /** r12725 t1: a conversation KEPT for the backfill, with the card ids it owes (bounded: OWED_IDS_MAX a conversation, OWED_BACKFILL_MAX
+   *  conversations, the oldest let go — then its rows wait for the conversation to stop) */
+  function keepFor(key, ids) {
+    const set = owedBackfill.get(key) || new Set();
+    for (const id of ids) { if (set.size >= OWED_IDS_MAX) break; if (id) set.add(id); }
+    owedBackfill.delete(key); owedBackfill.set(key, set);
+    while (owedBackfill.size > OWED_BACKFILL_MAX) owedBackfill.delete(owedBackfill.keys().next().value);
+  }
+  /** r12725 t1: AFTER THE BACKFILL's READ of a kept conversation the kept cards are HANDED BACK TO THE LIVE DOOR (bounded by the kept ids):
+   *  out of its cursor's «walked» (and «sent»), the start pulled back to the first the list holds, a flush asked — so a card the transcript
+   *  did not hold yet at that read is sent again by the door; one the read did hold is ONE row still (the index inserts once a record key).
+   *  A conversation no longer live: its read was of the whole stopped transcript — nothing to hand back */
+  function handBack(session, ids) {
+    try {
+      const cur = session && session._searchIx;
+      if (!cur || cur.mm !== session._normalizer || !ids || !ids.size) return;
+      for (const id of ids) { cur.walked.delete(id); cur.sent.delete(id); }
+      const msgs = (session._normalizer && session._normalizer.messages) || [];
+      for (let i = 0; i < msgs.length && i < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = i; break; }
+      counts.liveHandedBack = (counts.liveHandedBack || 0) + ids.size;
+      noteLive(session);
+    } catch { }
   }
   /** a failed move's fallback — E8 (a) (主开发 r11935 / r12226): A ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED. A card the conversation
    *  holds: its row dropped by its old id, the card sent again by this flush under its present id. A card it no longer holds (not resident
@@ -396,7 +422,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
           // whole — and its typed rows kept as a live one's; the key goes only when that read parsed
           const ls = liveNow(key), owed = !!ls && owedBackfill.has(key);
           const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
-          if (r && r.parsed) owedBackfill.delete(key);   // read whole, live or stopped since: nothing kept for it any more
+          if (r && r.parsed) { const kept = owedBackfill.get(key); owedBackfill.delete(key); if (owed && kept) handBack(ls, kept); }   // r12725 t1: the kept cards handed back to the live door after the read; a stopped one's read was whole
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
         } catch (e) { counts.failed++; if (e.reason === REASON.EXITED) { await sleep(1000); } }
         progress.done++;
