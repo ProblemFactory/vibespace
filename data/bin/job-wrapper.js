@@ -1124,6 +1124,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
   }
   // r12630 (1): a stop that already holds the engine's word (taken at the end, say) answers this signal and returns BEFORE the intent's read
   // on the data disk below — that read would sit before the drain's kill pass, and the stop is the word's
+  // r12645 (3): it takes NO LATER INTENT on the word's road (a second press's intent is never read here) and nothing reads one there today
   if (stopping && stopWordInHand) { if (heard) heard(); return; }
   const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);   // 主开发 r11118 R1: by its identity, taken once — no clock
   let engine = v.engine, why = v.why;

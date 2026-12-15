@@ -1862,7 +1862,11 @@ leg('§3 REAL ㊸ A SIGNAL GOES TO A PROVEN IDENTITY — a pod\'s task whose MAI
   // onStop before any signal of its own), THEN the main HEARD it (its own trap's write), both on the one file clock of this scratch
   // folder; THEN it ended BY ITS OWN HAND before the grace's end (code 0, no signal: the wrapper's grace timer writes `forced` and kills a
   // main still standing). ITS RED, the same scene with a copy whose wrapper never tells a main outside its group by either road (termMain,
-  // and the escapees' termOnce): 887e8d66's form — nothing heard, the grace ends it
+  // and the escapees' termOnce): 887e8d66's form — nothing heard, the grace ends it. THE ROAD (主开发 r12568, where the stop at its intent's
+  // bound meets this row): the exit record names it (stopWord: the engine's word in memory at a missed bound, r12417). On the WORD's road the
+  // wrapper's own stopping record lands on disk AFTER its last telling by design (r12436: nothing synchronous on the data disk before the
+  // tellings), so «told before heard» cannot be read from it there: the order is SKIPPED BY NAME on that road, never judged as a time;
+  // every other fact of the row is judged on both roads, each with its own words
   const NEVER_TOLD = anchored(anchored(WRAPPER_SRC,
     'const termMain = (p, sig) => { if (termed.has(termKey(p)) || !mainLive()) return false;',
     'const termMain = (p, sig) => { return false; /* ㊸ RED: a main outside the group is never told */ if (termed.has(termKey(p)) || !mainLive()) return false;', '㊸ red: termMain'),
@@ -1885,13 +1889,15 @@ leg('§3 REAL ㊸ A SIGNAL GOES TO A PROVEN IDENTITY — a pod\'s task whose MAI
     const ex = readJson(exitOf(j)) || {}, said = (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
     if (alive(main)) { try { process.kill(main, 'SIGKILL'); } catch { } }
     stopEngine(E);
-    return { main, mainPgrp, wrapper: st.pid, formed: main > 0 && mainPgrp === main, heardIn: heardAt ? Math.round(heardAt) - t0 : -1, told, toldAt, heardAt, code: ex.code, signal: ex.signal, stopBy: ex.stopBy, mainBy: ex.mainBy, forced: ex.forced || null, said };
+    return { main, mainPgrp, wrapper: st.pid, formed: main > 0 && mainPgrp === main, heardIn: heardAt ? Math.round(heardAt) - t0 : -1, told, toldAt, heardAt, road: ex.stopWord === true ? 'word' : 'disk', code: ex.code, signal: ex.signal, stopBy: ex.stopBy, mainBy: ex.mainBy, forced: ex.forced || null, said };
   };
   const [R, C] = await Promise.all([scene(null), scene(NEVER_TOLD)]);
-  ok(R.formed && R.heardIn >= 0 && R.code === 0 && !R.signal && !R.forced && R.stopBy === 'engine' && R.mainBy === 'wrapper' && /\(the engine signalled its process group; its main process had left that group — the wrapper signals it\)$/.test(R.said),
-    `its main (its own group ${R.mainPgrp}, the wrapper's ${R.wrapper}) heard SIGTERM ${R.heardIn} ms after the stop (a measure, never judged) and ended cleanly — code ${R.code}, stopBy ${R.stopBy}, mainBy ${R.mainBy}: «${R.said}» (887e8d66: never heard — SIGKILL at 2 s, «did not end on SIGTERM»)`, R);
+  const SAID = { disk: /\(the engine signalled its process group; its main process had left that group — the wrapper signals it\)$/, word: /\(the engine signalled its process group at its intent's bound — its word in memory said so; its main process had left that group — the wrapper signals it\)$/ };
+  ok(R.formed && R.heardIn >= 0 && R.code === 0 && !R.signal && !R.forced && R.stopBy === 'engine' && R.mainBy === 'wrapper' && SAID[R.road].test(R.said),
+    `its main (its own group ${R.mainPgrp}, the wrapper's ${R.wrapper}) heard SIGTERM ${R.heardIn} ms after the stop (a measure, never judged), the ${R.road}'s road, and ended cleanly — code ${R.code}, stopBy ${R.stopBy}, mainBy ${R.mainBy}: «${R.said}» (887e8d66: never heard — SIGKILL at 2 s, «did not end on SIGTERM»)`, R);
   const inOrder = (x) => x.formed && x.told === 'engine' && x.toldAt > 0 && x.heardAt > 0 && x.toldAt <= x.heardAt && x.code === 0 && !x.signal && !x.forced;
-  ok(inOrder(R), `㊸ IN ORDER (r12564, no wall-clock bound): the wrapper TOLD its main (its stopping record, by the ${R.told}'s stop, written before its signal), THEN the main HEARD it (its own trap's write, on the same file clock), THEN it ended BY ITS OWN HAND before the grace's end (code ${R.code}, no force, no signal)`, R);
+  if (R.road === 'word') { skip++; ok.say(`  - SKIP ㊸ IN ORDER on the word's road (r12568): this stop's intent missed its bound and the wrapper took the engine's word in memory — its stopping record lands on disk after its last telling by design (r12436), so the order is not on disk on this road; every other fact above judged`); }
+  else ok(inOrder(R), `㊸ IN ORDER (r12564, the disk's road, no wall-clock bound): the wrapper TOLD its main (its stopping record, by the ${R.told}'s stop, written before its signal), THEN the main HEARD it (its own trap's write, on the same file clock), THEN it ended BY ITS OWN HAND before the grace's end (code ${R.code}, no force, no signal)`, R);
   ok(C.formed && !inOrder(C) && !C.heardAt && !!C.forced && C.code !== 0, `RED (887e8d66's form — a copy whose wrapper never tells a main outside its group, by neither road): its main heard nothing and the grace ended it — «${C.forced}»`, C);
 });
 
