@@ -26,6 +26,7 @@ if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { } return Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, ms).unref())]); };   // a server's close under a bound: a connection the browser keeps never holds the suite (test-proxy-post's own)
 
 const root = scratch('proxy-seal-chrome');
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });
@@ -169,7 +170,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   let sealedR = null;
   for (let i = 0; i < 100 && !sealedR; i++) { await sleep(100); try { sealedR = await evalJs('window.__sealed'); } catch { /* loading */ } }
   ok(!!sealedR && /^err /.test(String(sealedR.json)), 'RED CONTROL (P1\'s tip, in a copy: the site\'s preflight answer loses its allow names): the sealed page\'s JSON post FAILS in the browser', sealedR && sealedR.json);
-  await new Promise((r) => hubR.close(r));
+  await closedIn(hubR);
   // RED CONTROL (主开发 r12270: the real-browser scene's own red): the same scene with NO seal — the frame without its sandbox and the answer
   // without the hub's (a copy of the module) — the site's page keeps the hub's storage, reads the hub's page or moves the hub's tab
   const REPO_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -186,8 +187,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   for (let i = 0; i < 100 && !redSealed && redTop !== '/hijacked'; i++) { await sleep(100); redTop = await evalJs('location.pathname').catch(() => ''); if (redTop !== '/hijacked') { try { redSealed = await evalJs('window.__sealed'); } catch { /* loading */ } } }
   console.log('    MEASURED ② RED: ' + JSON.stringify({ redTop, redSealed }));
   ok(redTop === '/hijacked' || (!!redSealed && redSealed.ls === 'kept' && redSealed.parentDoc === 'true'), 'RED CONTROL (no seal: the frame without its sandbox, the answer without the hub\'s, in a copy): the site\'s page moves the hub\'s tab, or keeps the hub\'s storage and reads its page', { redTop, redSealed });
-  await new Promise((r) => hubU.close(r));
-  await new Promise((r) => hubSrv.close(r)); await new Promise((r) => site.close(r)); await new Promise((r) => refSrv.close(r));
+  await closedIn(hubU);
+  await closedIn(hubSrv); await closedIn(site); await closedIn(refSrv);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
