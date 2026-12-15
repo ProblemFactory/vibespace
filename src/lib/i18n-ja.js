@@ -3354,6 +3354,7 @@ export default {
   "OneDrive drive lookup returned no drive id": "OneDrive のドライブ検索でドライブ ID が返りませんでした",
   "this pull mount was removed while it was being mounted — nothing of it stays mounted": "このプルマウントはマウント中に削除されました — どの部分もマウントされたままにはなっていません",
   "this machine is being removed — no mount is added to it": "このマシンは削除中です — マウントは追加されません",
+  "the machine was removed (or could not be read) while this folder was being pushed to it — the mount already made on it, at {mountpoint}, could not be taken off and may remain there (its access to VibeSpace is revoked: it reaches nothing); remove it on that machine if it is still there": "このフォルダーをプッシュしている間に、マシンが削除されました（または読み取れませんでした） — そのマシン上に作成済みのマウント（{mountpoint}）は外せず、そこに残っている可能性があります（VibeSpace へのアクセスは取り消され、どこにも届きません）。まだ残っている場合は、そのマシンで削除してください",
   "this storage was removed (from another page) while the change was being saved — nothing more was done to it": "変更の保存中に、このストレージは（別のページで）削除されました — それ以上の操作は行われていません",
   "device unreachable — its daemon is not dialed in": "デバイスに到達できません — デーモンが接続していません",
   "push mount not started: this hub could not open the mount’s own door — restart the hub, then try again": "プッシュマウントを開始できません：この hub はマウント専用の入口を開けませんでした — hub を再起動してから再試行してください",

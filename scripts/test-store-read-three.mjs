@@ -948,9 +948,9 @@ try {
       const sRX = await sideRun(mutant('src/machine-mounts.js', [[NRL, '']]).MachineMounts, 'side-throw-only-ctl', { listed: true });
       ok(sRX.side === undefined, 'RED CONTROL — the release\'s read of a throw only (in a copy): the unreachable machine\'s own answer is read as reached, and the person is told plainly «Unmounted»', sRX);
       const MMS2 = fs.readFileSync(path.join(REPO, 'src/machine-mounts.js'), 'utf8');
-      const RENL = "MW.refusal(this._hostListed(rec.hostId) ? 'machine_offline_start' : 'machine_not_listed')", SIDE = "    return { ok: true, ...(side ? { machineSide: side } : {}) };\n";
+      const RENL = "MW.refusal(this._hostListed(rec.hostId) ? 'machine_offline_start' : 'machine_not_listed')", SIDE = "    return { ok: true, ...(side ? { machineSide: side } : {}), ...nod };\n";   // (r12412 (c)) + its not-on-disk word
       ok(MMS2.split(RENL).length === 2 && MMS2.split(SIDE).length === 2, 'control setup: the remount\'s refusal and the unmount\'s answer are each found once in machine-mounts.js');
-      const sX = await sideRun(mutant('src/machine-mounts.js', [[RENL, "MW.refusal('machine_offline_start')"], [SIDE, '    return { ok: true };\n']]).MachineMounts, 'side-ctl');
+      const sX = await sideRun(mutant('src/machine-mounts.js', [[RENL, "MW.refusal('machine_offline_start')"], [SIDE, '    return { ok: true, ...nod };\n']]).MachineMounts, 'side-ctl');
       ok(sX.re === 'machine_offline_start' && sX.side === undefined, 'RED CONTROLS (in a copy) — the release\'s words: «start its daemon» for a machine not listed, and an unmount that answers done with nothing said of the machine side', sX);
       const NR_L = 'Unmounted here — its machine is not in the list now, so the machine’s side was not reached; its link no longer opens anything', NR_R = 'Unmounted here — its machine did not answer, so the folder may still be mounted on that machine; its link no longer opens anything. Unmount it on that machine once it is back';   // r4039 (e)
       const MWS = fs.readFileSync(path.join(REPO, 'src/mount-error-words.js'), 'utf8'), NLW = 'this machine is not in the machines list now — pair it again before mounting here, or unmount this mount';

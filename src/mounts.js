@@ -775,14 +775,21 @@ class MountManager {
    *  write, the exit's last pass) ⇒ today's not-on-disk words and NOTHING mounted (the records stay in memory and are written when the
    *  storage can). AT THE HUB's STOP (the writer's own word that its exit began — exitStartedAt, the one identityAtExit reads) a landing
    *  answered inside the exit's flush is answered success with the added list and NOTHING is mounted (the next start connects what is
-   *  desired). Before the unit a remote whose landing missed was skipped (its add threw); the route answers here, on the writer's road */
+   *  desired). Before the unit a remote whose landing missed was skipped (its add threw); the route answers here, on the writer's road.
+   *  THE SECOND FOLLOW (主开发 r12394): an import that ADDED NOTHING is answered at once with its empty list — it never rides the landing
+   *  (an unrelated owed write never makes «not on disk» words for a press that changed nothing) (M1); the stop is read before EACH mount
+   *  — the writer's exitStartedAt is set at the SIGNAL itself (noteSignal: server.js's shutdown notes it before its settle window), not
+   *  only at the exit's mark — and a loop cut by it answers at once (S1); the added list is read against the storages as they are at the
+   *  answer: one removed by another page meanwhile is neither mounted nor counted (S2) */
   importedAnswer(res, added, { mount = true } = {}) {
+    if (!added.length) return res.json({ success: true, added });   // (r12394 M1) nothing added: nothing to land
     this.whenSaved(res, (e) => {
       const MW = require('./mount-error-words.js');
       if (e) return res.status(400).json(MW.errorBody(e));
-      const W = this._writer(), stopping = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null;   // (r12293) the hub's stop: landed, answered, nothing mounted
-      if (!mount || !added.length || stopping) return res.json({ success: true, added });
-      (async () => { for (const a of added) { try { await this.mount(a.id); } catch { } } res.json({ success: true, added }); })().catch(() => { });   // mounted after a true landing, then answered
+      const W = this._writer(), stopping = () => typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null;   // (r12293) the hub's stop: landed, answered, nothing mounted
+      const here = (a) => this._state.mounts.some((x) => x.id === a.id), present = () => added.filter(here);   // (r12394 S2) as they are now
+      if (!mount || stopping()) return res.json({ success: true, added: present() });
+      (async () => { for (const a of added) { if (stopping()) break; if (!here(a)) continue; try { await this.mount(a.id); } catch { } } res.json({ success: true, added: present() }); })().catch(() => { });   // mounted after a true landing, the stop read before EACH (r12394 S1), then answered
     });
   }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }

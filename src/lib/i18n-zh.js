@@ -3354,6 +3354,7 @@ export default {
   "OneDrive drive lookup returned no drive id": "查找 OneDrive 网盘时没有返回网盘 id",
   "this pull mount was removed while it was being mounted — nothing of it stays mounted": "这个拉取挂载在挂载过程中被移除了——它没有任何部分保持挂载",
   "this machine is being removed — no mount is added to it": "这台机器正在被移除——不会再给它添加挂载",
+  "the machine was removed (or could not be read) while this folder was being pushed to it — the mount already made on it, at {mountpoint}, could not be taken off and may remain there (its access to VibeSpace is revoked: it reaches nothing); remove it on that machine if it is still there": "推送这个文件夹期间，这台机器已被移除（或无法读取）——已在它上面建立的挂载（{mountpoint}）未能撤下，可能仍留在那里（它的访问凭据已作废，读不到 VibeSpace 的任何内容）；如果它还在，请在那台机器上移除它",
   "this storage was removed (from another page) while the change was being saved — nothing more was done to it": "保存更改期间，这个存储已（在另一个页面）被移除——没有再对它做任何操作",
   "device unreachable — its daemon is not dialed in": "设备无法访问——它的守护进程没有连入",
   "push mount not started: this hub could not open the mount’s own door — restart the hub, then try again": "推送挂载未启动：此 hub 无法打开该挂载专用的入口——请重启 hub 后重试",

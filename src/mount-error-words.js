@@ -22,6 +22,7 @@ const WORDS = Object.freeze({
   tokens_unread: i18nKey('VibeSpace cannot read its folder links right now — nothing was changed. Try again in a few minutes (it reads them again by itself).'),
   mount_removed: i18nKey('this pull mount was removed while it was being mounted — nothing of it stays mounted'),
   machine_being_removed: i18nKey('this machine is being removed — no mount is added to it'),   // B-574d S-mounts follow (主开发 r12289 S1): a push or a pull pressed while that machine's removal runs
+  push_may_remain: i18nKey('the machine was removed (or could not be read) while this folder was being pushed to it — the mount already made on it, at {mountpoint}, could not be taken off and may remain there (its access to VibeSpace is revoked: it reaches nothing); remove it on that machine if it is still there'),   // B-574d S-mounts second follow (主开发 r12394 M2 (iii)): a push refused at its record whose undo could not reach the machine
   storage_removed_meanwhile: i18nKey('this storage was removed (from another page) while the change was being saved — nothing more was done to it'),   // B-574d S-mounts follow (r12289 S2): an edit or a Drive sign-in whose storage was removed while its save landed
   device_unreachable: i18nKey('device unreachable — its daemon is not dialed in'),
   mount_door_unavailable: i18nKey('push mount not started: this hub could not open the mount’s own door — restart the hub, then try again'),   // B-7f0b r1317 (5)

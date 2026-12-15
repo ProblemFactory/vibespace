@@ -143,6 +143,26 @@ function storedRowOf(key) {
   if (k.paused) return { paused: true };
   return Promise.resolve(S.warmSessions()).then(() => { const k2 = S.keptRow(key); return k2.none ? null : k2.row; });
 }
+/** POST /api/mounts/rclone-conf/import — the route's body but its catch (B-574d S-mounts second follow, 主开发 r12394 S3: the route line
+ *  calls it, a leg drives it). M1 (r12394): a HELD storage list is said in the hold's OWN words — its refusal (storage_unread) is thrown
+ *  through to the route's answer, never swallowed with a duplicate or an invalid remote (nothing was added: nothing is «in memory»). The
+ *  answer after the loop is mounts.importedAnswer: an import that added nothing at once; else landed first, then mounted, then answered */
+function rcloneConfImport(mounts, body, res) {
+  const all = require('../mounts').MountManager.parseRcloneConf(body.text || '');
+  const want = new Set(body.names || []);
+  const mode = body.mode === 'ro' ? 'ro' : 'rw';
+  const doMount = body.mount !== false;
+  const added = [];
+  for (const r of all) {
+    if (want.size && !want.has(r.name)) continue;
+    if (r.wraps) continue; // can't resolve nested remotes
+    try {
+      const id = mounts.addFromRcloneRemote(r, { mode });
+      added.push({ name: r.name, id });
+    } catch (e) { if (e && e.code === 'storage_unread') throw e; /* skip dupes/invalid, continue */ }   // (r12394 M1) the hold, as itself
+  }
+  mounts.importedAnswer(res, added, { mount: doMount });   // B-574d S-mounts follow (lane nl-mounts, 主开发 r12289): landed first, then mounted, then answered
+}
 function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, openRoads = null, whenRoadsKnown = null,   // r10918: the roads into the live set
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
@@ -1230,23 +1250,10 @@ app.post('/api/mounts/rclone-conf/parse', (req, res) => {
     res.json({ remotes: remotes.map(r => ({ name: r.name, type: r.type, paramKeys: Object.keys(r.params), wraps: r.wraps })) });
   } catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
+// B-574d S-mounts second follow (主开发 r12394 S3): the body is ONE module function (rcloneConfImport, above create) that a leg drives
 app.post('/api/mounts/rclone-conf/import', async (req, res) => {
-  try {
-    const all = MountManager.parseRcloneConf(req.body?.text || '');
-    const want = new Set(req.body?.names || []);
-    const mode = req.body?.mode === 'ro' ? 'ro' : 'rw';
-    const doMount = req.body?.mount !== false;
-    const added = [];
-    for (const r of all) {
-      if (want.size && !want.has(r.name)) continue;
-      if (r.wraps) continue; // can't resolve nested remotes
-      try {
-        const id = mounts.addFromRcloneRemote(r, { mode });
-        added.push({ name: r.name, id });
-      } catch (e) { /* skip dupes/invalid, continue */ }
-    }
-    mounts.importedAnswer(res, added, { mount: doMount });   // B-574d S-mounts follow (lane nl-mounts, 主开发 r12289): landed first, then mounted, then answered
-  } catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
+  try { rcloneConfImport(mounts, req.body || {}, res); }
+  catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 
 // rclone availability + one-click install (data/bin, pinned verified version)
@@ -2099,4 +2106,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, rcloneConfImport };
