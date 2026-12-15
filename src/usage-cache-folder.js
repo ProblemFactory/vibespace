@@ -23,6 +23,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开发 r12537): the journal's word for a place under the data folder
 
 const EVERY_MS = 30000;
 const WAIT_MS = 2000;
@@ -38,6 +39,10 @@ const enoent = (p) => Object.assign(new Error(`ENOENT: not in the usage folder's
 
 function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true } = {}) {
   const DIR = path.resolve(dir);
+  // B-ae8c unit 5 (主开发 r12537): the JOURNAL says the folder by its place word («[the data store usage-cache]»), a reading file only in
+  // an id's own shape (an email kind's file name holds the address, «@» as «_»), an error by its code — never the whole path
+  const PLACE = dataWords(DIR.replace(/\/+$/, '').split('/').pop() || 'usage-cache');
+  const fileWord = (n) => (/^(?:(?:sub|pool|acct|key)-[A-Za-z0-9]{4,40}|__global__)\.json$/.test(String(n)) ? String(n) : 'a reading file');
   let reply = null;                     // the last GOOD reply: { at, texts: Map(name → text) }
   let inflight = null, startedAt = 0, own = null;   // the refresh in flight, when it started, the hub's writes during it
   let next = null;                      // the refresh asked after the one in flight (fresh): shared by every asker
@@ -45,14 +50,14 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   let timer = null, said = false;
   const listeners = new Set();
   const skipped = new Map();   // r2120 (3): a reading file that cannot be read now → said once an episode (cleared when it reads again)
-  const skip = (n, e) => { const code = (e && e.code) || 'error'; if (!skipped.has(n)) { skipped.set(n, code); log(`[usage-folder] ${DIR}/${n}: cannot be read (${code}) — skipped; its readings are not in the reply until it reads again`); } };
-  const readOk = (n) => { if (skipped.delete(n)) log(`[usage-folder] ${DIR}/${n}: reads again`); };
+  const skip = (n, e) => { const code = (e && e.code) || 'error'; if (!skipped.has(n)) { skipped.set(n, code); log(`[usage-folder] ${PLACE} ${fileWord(n)}: cannot be read (${code}) — skipped; its readings are not in the reply until it reads again`); } };
+  const readOk = (n) => { if (skipped.delete(n)) log(`[usage-folder] ${PLACE} ${fileWord(n)}: reads again`); };
   const jsonOnly = (names) => names.filter((n) => typeof n === 'string' && n.endsWith('.json'));
 
   function land(texts, at) {
     reply = { at, texts }; failed = null; heldSince = null;
-    if (said) { said = false; log(`[usage-folder] ${DIR}: the folder answers again`); }
-    for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${(e && e.message) || e}`); } }
+    if (said) { said = false; log(`[usage-folder] ${PLACE}: the folder answers again`); }
+    for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && e.code) || 'error')}`); } }
     return reply;
   }
   function sayHeld(why) {
@@ -60,7 +65,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (said) return;
     said = true;
     const age = reply ? `${Math.round((now() - reply.at) / 1000)} s old` : 'none yet';
-    log(`[usage-folder] ${DIR}: ${why} — the readings stand as last read (${age})`);
+    log(`[usage-folder] ${PLACE}: ${why} — the readings stand as last read (${age})`);
   }
   async function readOnce() {
     let all;

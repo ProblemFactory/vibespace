@@ -297,7 +297,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       if (again.mark) marker = { ...marker, born: Number(again.mark.born) || marker.born, resets: Math.max(Number(marker.resets) || 0, Math.floor(Number(again.mark.resets)) || 0), lastReset: again.mark.lastReset || marker.lastReset };
       log('[spend] data/spend-budget.born.json reads again — its count of resets is kept and it is written again');
     }
-    try { writeJsonAtomic(markerFile, marker); } catch (e) { log('[spend] the ledger\'s marker could not be written: ' + e.message); }
+    try { writeJsonAtomic(markerFile, marker); } catch (e) { log('[spend] the ledger\'s marker could not be written: ' + ((e && e.code) || 'error')); }   // B-ae8c unit 5 (主开发 r12537): its code — Node's message names the data folder's file
   };
   const noticeOf = (kind, n) => {
     const text = kind === 'removed' ? i18nKey('The record of turns nobody typed was removed — the count started over') : i18nKey('An older copy of the record of turns nobody typed was put back');
@@ -466,7 +466,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       marker = { born: (marker && marker.born) || Date.now(), seq, resets: (marker && marker.resets) || 0, lastReset: (marker && marker.lastReset) || null, noticeOwed: (marker && marker.noticeOwed) || null, counted: A.countedOf(state) };   // B-ef83: what this write counts
       writeMarker();   // B-23c3: after the ledger — a crash between leaves the ledger AHEAD of the marker, never behind
     }
-    catch (e) { log('[spend] persist failed: ' + e.message); }
+    catch (e) { log('[spend] persist failed: ' + ((e && e.code) || 'error')); }
   };
   const persist = () => { if (timer) return; timer = setTimeout(() => { timer = null; writeNow(); }, 500); if (timer.unref) timer.unref(); };
   const flush = () => { if (timer) { clearTimeout(timer); timer = null; } writeNow(); };

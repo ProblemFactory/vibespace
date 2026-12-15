@@ -476,6 +476,42 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       const plantedV = VRS.replace("log(`${convWord(q)}: the request for", "log(`${q.who}: the request for");   // stale-pins: kept — the line as it was, planted back as the red control
       ok(plantedH !== HTS && plantedV !== VRS && bad4(plantedH, VRS).ht.length === 1 && bad4(HTS, plantedV).vr.length === 1, 'RED CONTROL (r12447): a host-tokens line given machineOf back, and a vault line given q.who back, are each found by the leg');
     }
+    // 主开发 r12529 / r12537 (row B-ae8c unit 5): the journal prints an error's CODE where it printed an error's message or a vendor's
+    // text — usage-routes (the panel check, the pool wake, the reset-claim throws, the ⟳ line's fallback) and spend-guard (the marker,
+    // persist), money files: journal words only; the usage-cache folder says its place by a word, a reading file by an id's own shape
+    {
+      const req5 = createRequire(import.meta.url);
+      const UR5 = read('src/usage-routes.js'), SG5 = read('src/server/spend-guard.js'), CF5 = read('src/usage-cache-folder.js');
+      const lineOfSrc = (src) => { const i = src.indexOf('const lineOf = (b) => {'); return i < 0 ? '' : src.slice(i, src.indexOf('\n    };\n', i)); };
+      const bad5 = (ur, sg, cf) => ({
+        // the WARN CALL's own text only — :988's line also builds the verdict's stored `why`, which keeps its words by the law
+        ur: ur.split('\n').map((l) => { const i = l.indexOf('console.warn('); return i < 0 ? '' : l.slice(i, l.indexOf(');', i) + 2); })
+          .filter((c) => /^console\.warn\((?:'\[usage\] (?:panel identity check failed|pool wake after refresh failed)|`\[reset-claim\] the (?:press's test|try again) threw)/.test(c) && /e\.message/.test(c)),
+        lineOf: /b\.error/.test(lineOfSrc(ur)),
+        sg: sg.split('\n').filter((l) => /log\('\[spend\] (?:the ledger\\'s marker could not be written|persist failed): ' \+ e\.message/.test(l)),
+        cf: cf.split('\n').filter((l) => /log\(`\[usage-folder\]/.test(l) && /\$\{DIR\}|e\.message/.test(l)),
+      });
+      const b5 = bad5(UR5, SG5, CF5);
+      ok(!b5.ur.length && !b5.lineOf && !b5.sg.length && !b5.cf.length && lineOfSrc(UR5).includes("String((b && b.code) || 'refused')"),
+        'B-ae8c (r12537): the money files\' seven lines print a code, the ⟳ line\'s fallback reads no b.error, the usage-cache folder names no path', b5);
+      // THE RUN: a folder by an email kind's reading file name (EISDIR at the boot's one read pass) and one by an id's own shape
+      const cacheRun = (Mod, tag) => {
+        const dir = path.join(SCR, 'bae8c-u5-' + tag);
+        fs.mkdirSync(path.join(dir, `email_someone-${tag}_example.test.json`), { recursive: true }); fs.mkdirSync(path.join(dir, `sub-made${tag}05.json`));
+        const said = []; Mod.create(dir, { log: (l) => said.push(String(l)), fillSync: true });
+        return { said, dir };
+      };
+      const cr = cacheRun(req5(path.join(REPO, 'src/usage-cache-folder.js')), 'tree');
+      ok(cr.said.length === 2 && cr.said.some((l) => l.startsWith('[usage-folder] [the data store bae8c-u5-tree] a reading file: cannot be read (EISDIR)')) && cr.said.some((l) => l.startsWith('[usage-folder] [the data store bae8c-u5-tree] sub-madetree05.json: cannot be read (EISDIR)'))
+        && !cr.said.some((l) => l.includes(cr.dir) || l.includes('someone')),
+        'B-ae8c (r12537): a reading file that cannot be read is journaled by the place word and, only in an id\'s own shape, its name — never the folder\'s path, never an address its name holds', cr.said);
+      const CF_REL = 'src/usage-cache-folder.js';
+      const PATHED = mutantCopies('host-key-bae8c-u5', REPO).load(CF_REL, anchored(CF5, 'log(`[usage-folder] ${PLACE} ${fileWord(n)}: cannot be read (${code})', 'log(`[usage-folder] ${DIR}/${n}: cannot be read (${code})', 'bae8c-u5-folder-path'), 'bae8c-u5-folder-path');   // stale-pins: kept — the line as it was, planted back as the red control
+      const crR = cacheRun(PATHED, 'red');
+      ok(crR.said.some((l) => l.includes(crR.dir) && l.includes('someone-red')), 'RED CONTROL (r12537): the folder line given its path and the file\'s name back prints the address the leg refuses', crR.said);
+      const plantedL = UR5.replace("String((b && b.code) || 'refused')", "String((b && (b.code || b.error)) || 'refused')");   // stale-pins: kept — the line as it was, planted back as the red control
+      ok(plantedL !== UR5 && bad5(plantedL, SG5, CF5).lineOf === true, 'RED CONTROL (r12537): the ⟳ line\'s fallback given b.error back is found by the leg');
+    }
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');
