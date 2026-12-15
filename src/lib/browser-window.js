@@ -106,7 +106,7 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
     if (r && r.own) { stopKeep(); iframe.removeAttribute('sandbox'); iframe.src = `/proxy/${u}`; return; }
     if (r && r.address && r.pass) { iframe.setAttribute('sandbox', String(r.sandbox || '')); iframe.src = r.address; if (r.pass !== pass) { pass = r.pass; keepAlive(r.keepEveryMs || 20000); } return; }
     stopKeep();   // refused or no answer: words in the view — never the cookie road for an address the hub did not judge
-    errorMsg.textContent = t('This address could not be opened through the proxy.');
+    errorMsg.textContent = r && typeof r.error === 'string' && r.error ? r.error : t('This address could not be opened through the proxy.');   // r12270: the hub's own reason when it gives one
     errorMsg.style.display = ''; iframe.style.display = 'none';
   };
 

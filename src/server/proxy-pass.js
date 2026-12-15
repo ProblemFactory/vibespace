@@ -14,11 +14,17 @@
  *   · C2: a pass lives only while its Web view lives. It is kept ONLY by the hub's own page (POST /api/proxy/pass/keep, a cookie
  *     door under the same-origin write rule) every KEEP_EVERY_MS while that view is open; one not kept for DIES_AFTER_MS is gone,
  *     whatever uses it meanwhile — use never keeps it. So it ends within a minute of its view's close, its tab's close, sign-out
- *     (the keep is a cookie door) and the hub's restart (memory only). No binding to a network address.
+ *     (the keep is a cookie door) and the hub's restart (memory only).
+ *   · r12270 M1, THE PAGE HOLDS ITS PASS: the pass stands in the sealed page's own address, so a site's script can read it and send
+ *     it home. So a pass is BOUND, at its mint, to the network address the mint came from AS THE SIGN-IN LAYER KNOWS THAT CLIENT
+ *     (the socket's: src/auth.js reads req.socket.remoteAddress; the hub trusts no front's header for an address), and the door and
+ *     the socket answer any other address as a pass that is gone. Where the hub is reached DIRECTLY it holds. Behind ANY front
+ *     (Tailscale serve, an ingress, frp) every client shares the front's address and it DOES NOT HOLD: there a site that read a
+ *     pass can use the hub's sealed door while the view lives — a named cost of half one, until half two's second origin.
  *   · C3: the Web view mints by itself (POST /api/proxy/pass, the same-origin write rule) for a public address opened from the
  *     hub's own page — a replay, a restore, a view an agent opened included. The seal is the protection.
- *   · S4: the pass opens that road and nothing else; it never leaves the hub: ONE package instance per live pass, built with the
- *     prefix /sealed/<pass>/, so every address the package writes FOR THE BROWSER carries it and nothing it sends ONWARD does —
+ *   · S4: the pass opens that road and nothing else. The page holds it (M1 above); nothing the package sends ONWARD carries it: ONE
+ *     package instance per live pass, built with the prefix /sealed/<pass>/, so every address it writes FOR THE BROWSER carries it —
  *     the outgoing address is the target's, the package's referer step strips the prefix, the Origin is the target's own, the
  *     hub's cookies (none ride a sealed page's request; a top-level sealed navigation's could) never leave.
  *   · An own target stays as today (the cookie road /proxy/, until half two — the owner's choice). The judge is HERE (isOwnAddress
@@ -43,6 +49,19 @@ const MAX_LIVE = 64;           // live passes at once (one per open Web view); t
 const SEALED_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
 const SEAL = `sandbox ${SEALED_SANDBOX}`;
 
+const LOOKUP_MS = 5000;   // r12270: every name lookup of both roads is bounded (the mint's judge, the own road's, the dialling agent's)
+/** the global agent's options the dialling agent takes (r12270), minus proxyEnv: an environment's proxy resolves the target itself, past
+ *  the connection's judge */
+const AGENT_KEYS = Object.freeze(['keepAlive', 'keepAliveMsecs', 'scheduling', 'timeout', 'maxSockets', 'maxFreeSockets', 'maxTotalSockets', 'noDelay']);
+const agentOptionsOf = (global) => { const o = {}; for (const k of AGENT_KEYS) if (global && global.options && global.options[k] !== undefined) o[k] = global.options[k]; return { ...o, keepAlive: true }; };
+/** a lookup that answers within ms or fails as LATE (EAI_AGAIN with a mark of its own: its words carry no address) */
+function boundedLookup(lookup, ms = LOOKUP_MS) {
+  return (h, o, cb) => {
+    let done = false; const t = setTimeout(() => { if (done) return; done = true; cb(Object.assign(new Error('the name did not answer in time'), { code: 'EAI_AGAIN', late: true })); }, ms);
+    if (t.unref) t.unref();
+    try { lookup(h, o, (...a) => { if (done) return; done = true; clearTimeout(t); cb(...a); }); } catch (e) { if (!done) { done = true; clearTimeout(t); cb(e); } }
+  };
+}
 const normIp = (ip) => String(ip || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
 /** this machine's own addresses (its interfaces): the hub itself is never a public target */
 function ownAddresses() {
@@ -64,21 +83,25 @@ function isOwnName(host, isTailnetName = () => false) {
 /** THE JUDGE AT THE MINT → Promise<{ ok, own, host, why }>. A name is own only when EVERY answer is own: a public site that also
  *  answers a private address is PUBLIC (served sealed; its private answers refused at the connection). A name that does not
  *  resolve is public too (sealed; its connection fails by its own words). */
-async function judgeTarget(url, { lookup = dns.lookup, hubAddrs = ownAddresses(), isTailnetName } = {}) {
+async function judgeTarget(url, { lookup = dns.lookup, hubAddrs = ownAddresses(), isTailnetName, lookupMs = LOOKUP_MS } = {}) {
   let u; try { u = new URL(String(url)); } catch { return { ok: false, why: 'not an address' }; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, why: 'not an http or https address' };
   const host = u.hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(host)) return { ok: true, own: isOwnAddress(host, hubAddrs), host };
   if (isOwnName(host, isTailnetName)) return { ok: true, own: true, host };
-  const addrs = await new Promise((resolve) => { try { lookup(host, { all: true }, (e, as) => resolve(e ? [] : (Array.isArray(as) ? as : [{ address: as }]).map((x) => (x && typeof x === 'object' ? x.address : x)))); } catch { resolve([]); } });
+  let late = false;
+  const addrs = await new Promise((resolve) => { try { boundedLookup(lookup, lookupMs)(host, { all: true }, (e, as) => { if (e && e.late === true) late = true; resolve(e ? [] : (Array.isArray(as) ? as : [{ address: as }]).map((x) => (x && typeof x === 'object' ? x.address : x))); }); } catch { resolve([]); } });
+  if (late) return { ok: false, late: true, why: `its name did not answer within ${lookupMs % 1000 ? `${lookupMs} ms` : `${lookupMs / 1000} s`}` };   // r12270: bounded
   return { ok: true, own: addrs.length > 0 && addrs.every((a) => isOwnAddress(a, hubAddrs)), host };
 }
 /** S2 AT THE CONNECTION: an agent whose connections reach only PUBLIC addresses — the name resolved, every own answer dropped, the
  *  first public one dialled; an own name or address is refused by name. `dial` maps an address (a suite's loopback stand-in). */
-function publicOnlyAgent(secure, { lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName } = {}) {
-  const a = new (secure ? https.Agent : http.Agent)({ keepAlive: true });
+function publicOnlyAgent(secure, { lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName, lookupMs = LOOKUP_MS } = {}) {
+  const a = new (secure ? https.Agent : http.Agent)(agentOptionsOf(secure ? https.globalAgent : http.globalAgent));   // r12270: the global agent's options
+  const look = boundedLookup(lookup, lookupMs);   // r12270: bounded
   a.createConnection = (options, cb) => {
     const host = String(options.host || options.hostname || '').replace(/^\[|\]$/g, '');
+    const own = hubAddrs();   // r12270: the machine's own addresses read once a connection
     const refuse = (why) => { process.nextTick(() => cb(Object.assign(new Error(`refused: ${host} is ${why} — a page of another site never reaches your own machines through VibeSpace`), { code: 'EOWNADDRESS' }))); };
     const open = (ip) => {
       const o = { ...options, host: dial ? dial(ip) : ip };
@@ -86,10 +109,10 @@ function publicOnlyAgent(secure, { lookup = dns.lookup, dial = null, hubAddrs = 
       return tls.connect({ ...o, servername: options.servername || (net.isIP(host) ? undefined : host) });
     };
     if (isOwnName(host, isTailnetName)) { refuse('a name of your own machines'); return undefined; }
-    if (net.isIP(host)) { if (isOwnAddress(host, hubAddrs())) { refuse('an address of your own machines'); return undefined; } return open(host); }
-    lookup(host, { all: true }, (e, as) => {
+    if (net.isIP(host)) { if (isOwnAddress(host, own)) { refuse('an address of your own machines'); return undefined; } return open(host); }
+    look(host, { all: true }, (e, as) => {
       if (e) return cb(e);
-      const pub = (Array.isArray(as) ? as : [{ address: as }]).map((x) => (x && typeof x === 'object' ? x.address : x)).filter((ip) => !isOwnAddress(ip, hubAddrs()));
+      const pub = (Array.isArray(as) ? as : [{ address: as }]).map((x) => (x && typeof x === 'object' ? x.address : x)).filter((ip) => !isOwnAddress(ip, own));
       if (!pub.length) return refuse('an address of your own machines');
       let s; try { s = open(pub[0]); } catch (err) { return cb(err); }
       return cb(null, s);
@@ -183,10 +206,11 @@ function sealedResponse(data) {
   h['content-security-policy'] = SEAL;
   h['access-control-allow-origin'] = '*';
   h['referrer-policy'] = 'no-referrer';   // M3: a sealed page's DIRECT requests never carry the hub's address
+  h['x-content-type-options'] = 'nosniff';   // r12270: a body is never run as a type it does not say
 }
 /** the seal on EVERY answer under a pass — the package's own redirects, its error pages and this door's words included */
 function sealHeaders(res) {
-  try { res.setHeader('Content-Security-Policy', SEAL); res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Referrer-Policy', 'no-referrer'); } catch { /* sent */ }
+  try { res.setHeader('Content-Security-Policy', SEAL); res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Content-Type-Options', 'nosniff'); } catch { /* sent */ }
 }
 function wordsPage(res, status, text) {
   try { res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><meta charset="utf-8"><p style="font:15px/1.5 system-ui,sans-serif;margin:2em">${esc(text)}</p>`); } catch { /* gone */ }
@@ -266,24 +290,85 @@ const PUBLIC_WORDS = Object.freeze({
   zh: { says: '此页面属于其他网站。VibeSpace 现在从自己的网页视图以密封方式打开其他网站——当前这个 VibeSpace 页面比更新旧。', press: '重新载入 VibeSpace' },
   ja: { says: 'このページは他のサイトのものです。VibeSpace は他のサイトを自身のウェブビューから封じた形で開くようになりました——この VibeSpace のページは更新より古いものです。', press: 'VibeSpace を再読み込み' },
 });
-function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName = () => false, now = Date.now, max = MAX_LIVE, langOf = () => 'en', log = console } = {}) {
-  const passes = new Map();   // pass → { view, keptAt, inst }
+/** r12270 M2 (1): A PUBLIC DOCUMENT NEVER RIDES THE SIGN-IN ROAD, refused WITH TRUE WORDS, chosen by the browser's own mark AND the
+ *  Referer (r12285: a link on ANOTHER site carries that site's Referer): with Sec-Fetch-Site same-origin and a Referer under /proxy/ it
+ *  was asked from a page of one of the person's own machines, and says so; with that mark and a Referer elsewhere on the hub, an older
+ *  page of VibeSpace framed it (PUBLIC_WORDS, the only case they are true of); everything else gets the plain words. The press opens
+ *  the site in a tab of its own (never through the hub). */
+const ROAD_WORDS = Object.freeze({
+  ownPage: {
+    en: { says: 'This address is another site\'s. From a page of one of your own machines it does not open here: enter it in the Web view\'s address bar to open it sealed, or open it in a tab of its own.', press: 'Open in a new tab' },
+    zh: { says: '此地址属于其他网站。从你自己机器上的页面点开时，它不会在这里打开：在网页视图的地址栏输入它即可以密封方式打开，或在单独的标签页中打开。', press: '在新标签页中打开' },
+    ja: { says: 'このアドレスは他のサイトのものです。自分のマシンのページからはここでは開きません。ウェブビューのアドレスバーに入力すると封じた形で開けます。または別のタブで開いてください。', press: '新しいタブで開く' },
+  },
+  plain: {
+    en: { says: 'This address is another site\'s: it does not open on this road. Enter it in the Web view\'s address bar to open it sealed, or open it in a tab of its own.', press: 'Open in a new tab' },
+    zh: { says: '此地址属于其他网站：它不会在这条通路上打开。在网页视图的地址栏输入它即可以密封方式打开，或在单独的标签页中打开。', press: '在新标签页中打开' },
+    ja: { says: 'このアドレスは他のサイトのものです。この経路では開きません。ウェブビューのアドレスバーに入力すると封じた形で開けます。または別のタブで開いてください。', press: '新しいタブで開く' },
+  },
+});
+/** r12270 M2 (2), r12272: the kinds of a PUBLIC SUB-RESOURCE of an own page served on the sign-in road (each only with the browser's own
+ *  same-origin mark): never a document, never a worker (a worker runs as the hub's own origin), never a request with no fetch marks,
+ *  never a navigation's mode, never a prefetch or a prerender (Sec-Purpose / Purpose: the browser keeps such an answer to SHOW it) */
+const SUBRESOURCE_DESTS = Object.freeze(new Set(['script', 'style', 'font', 'image', 'audio', 'video', 'track', 'manifest', 'empty']));
+const ownPageSubresource = (req) => { const h = req.headers || {}; return String(h['sec-fetch-site'] || '') === 'same-origin' && SUBRESOURCE_DESTS.has(String(h['sec-fetch-dest'] || '')) && String(h['sec-fetch-mode'] || '') !== 'navigate' && h['sec-purpose'] == null && h.purpose == null; };
+/** the second instance's request step: none of the hub's sign-in, none of the person's (no cookie, no authorization, no Referer —
+ *  the own page's address stays home — the Origin the target's own), and the fences of the sealed road */
+function subresourceRequest(data) {
+  const h = data.headers || {};
+  delete h.cookie; delete h.authorization; delete h['proxy-authorization']; delete h.referer;
+  try { if (h.origin != null) h.origin = new URL(data.url).origin; } catch { delete h.origin; }
+  for (const k of Object.keys(h)) { const l = k.toLowerCase(); if (l.startsWith('x-forwarded-') || FORWARD_HEADERS.includes(l) || IDENTITY_PREFIXES.some((p) => l.startsWith(p)) || IDENTITY_HEADERS.includes(l)) delete h[k]; }
+}
+/** its response step (r12272): a public site SETS NOTHING under the hub's address (the package would rewrite its Set-Cookie onto the
+ *  hub's host, lib/cookies.js); the answer is served FROM THE HUB's ORIGIN, so only the named headers pass (PASSED_HEADERS, as the
+ *  sealed road: an origin-acting header never acts on the hub's); a body is never run as a type it does not say; and it is never
+ *  STORED (a stored answer can be shown again for a navigation to the same address — a public document unsealed) */
+function subresourceResponse(data) {
+  const h = data.headers || (data.headers = {});
+  for (const name of Object.keys(h)) if (/^set-cookie2?$/i.test(name) || !Object.prototype.hasOwnProperty.call(PASSED_HEADERS, name.toLowerCase())) delete h[name];
+  h['x-content-type-options'] = 'nosniff';
+  h['cache-control'] = 'no-store';
+}
+/** the package's cookie-copy step (lib/cookies.js: a __proxy_cookies_to query) runs BEFORE the hub's request step and answers a redirect
+ *  ITSELF, its Set-Cookie made from the request's cookie header: a road that sends no cookie on hands the package none */
+const UNSENT = Object.freeze(['cookie', 'authorization', 'proxy-authorization']);
+const handNoCookie = (req) => { if (req && req.headers) for (const k of UNSENT) delete req.headers[k]; };
+const clientAddr = (req) => normIp(req && req.socket && req.socket.remoteAddress);
+/** P1's follow (the readers' «not verified», read): the hub's slow-request record (server.js → the telemetry ledger) keeps a path's first
+ *  three segments, and under /sealed/ the third is the PASS. The ledger's route of a path: a sealed one is «/sealed», never its pass */
+const ledgerRouteOf = (p) => { const s = String(p || ''); return s.startsWith(PREFIX) ? PREFIX.slice(0, -1) : (s.split('/').slice(0, 4).join('/') || '/'); };
+/** a socket door's failure (a throw of the package's onUpgrade): the plain reply's status by its kind (r12105's table; a throw with no
+ *  code is 500) on the socket, no body; the failure's journal line by its sayer (r12108) */
+function endSocketPlainly(socket, err, say) {
+  if (say) { try { say(err); } catch { /* the answer first */ } }
+  const st = FAILURE_KINDS[failureKind(err)].status;
+  try { socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st]}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
+}
+function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName = () => false, now = Date.now, max = MAX_LIVE, langOf = () => 'en', log = console, lookupMs = LOOKUP_MS } = {}) {
+  const passes = new Map();   // pass → { view, keptAt, inst, addr }
   const sayFailure = failureSayer({ log, now });   // r12108: a failure with no code, one journal line per window
-  const seams = { lookup, dial, hubAddrs, isTailnetName };
+  const seams = { lookup, dial, hubAddrs, isTailnetName, lookupMs };
   const agents = { httpAgent: publicOnlyAgent(false, seams), httpsAgent: publicOnlyAgent(true, seams) };
+  /** r12272: the SECOND instance on the sign-in road — a public sub-resource of an own page, on the public-only agents (a pool of their
+   *  own, every connection judged; never the sign-in road's pool) */
+  let subInst = null;
+  const subresourceInst = () => subInst || (subInst = new Unblocker({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [subresourceResponse] }));
   const sweep = () => { const t = now(); for (const [p, e] of passes) if (t - e.keptAt > DIES_AFTER_MS) passes.delete(p); };
-  /** the pass of THIS Web view (one per open view; a second mint for the same view is the same pass, kept) */
-  function mint(view) {
+  /** the pass of THIS Web view, BOUND to the address of its mint (r12270 M1): one per open view and address; a mint for the same view
+   *  from another address is a new pass (the old one gone) */
+  function mint(view, addr) {
     sweep();
-    const v = String(view || '');
-    for (const [p, e] of passes) if (e.view === v) { e.keptAt = now(); return p; }
+    const v = String(view || ''), a = normIp(addr);
+    if (!a) return null;   // no address known (the client gone): no pass
+    for (const [p, e] of passes) if (e.view === v) { if (e.addr === a) { e.keptAt = now(); return p; } passes.delete(p); }
     if (passes.size >= max) { let old = null; for (const [p, e] of passes) if (!old || e.keptAt < passes.get(old).keptAt) old = p; passes.delete(old); }
     const p = crypto.randomBytes(18).toString('base64url');
-    passes.set(p, { view: v, keptAt: now(), inst: null });
+    passes.set(p, { view: v, keptAt: now(), inst: null, addr: a });
     return p;
   }
-  /** the hub's own page keeps the passes of its open views → the ones still alive */
-  function keep(list) { sweep(); const alive = []; for (const p of Array.isArray(list) ? list : []) { const e = passes.get(String(p)); if (e) { e.keptAt = now(); alive.push(String(p)); } } return alive; }
+  /** the hub's own page keeps the passes of its open views, from the address they were minted for → the ones still alive */
+  function keep(list, addr) { sweep(); const a = normIp(addr), alive = []; for (const p of Array.isArray(list) ? list : []) { const e = passes.get(String(p)); if (e && e.addr === a) { e.keptAt = now(); alive.push(String(p)); } } return alive; }
   /** a live pass's entry, or null — reading it never keeps it */
   function live(p) { sweep(); return PASS_RE.test(String(p || '')) ? passes.get(String(p)) || null : null; }
   function instOf(p, e) {
@@ -295,7 +380,8 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     const full = String(req.originalUrl || req.url || '');
     const m = /^\/sealed\/([A-Za-z0-9_-]{24})\//.exec(full);
     sealHeaders(res);
-    const e = m && live(m[1]);
+    const found = m && live(m[1]);
+    const e = found && found.addr === clientAddr(req) ? found : null;   // r12270 M1: another address is answered as a pass that is gone
     const lang = langOf(req.headers && req.headers['accept-language']);
     if (!e) return goneWords(req, res, lang);
     if (schemeRefused(full, `${PREFIX}${m[1]}/`)) return wordsPage(res, 400, SCHEME_WORDS[lang] || SCHEME_WORDS.en);   // M1: before the package
@@ -303,6 +389,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     // the hub's own page under whatever name it was reached by, another pass's page (another site's address), anything else — is
     // dropped before the package reads it: an allow-list, nothing to keep true about which hosts are the hub's
     if (req.headers && req.headers.referer != null) { let own = false; try { own = new URL(String(req.headers.referer)).pathname.startsWith(`${PREFIX}${m[1]}/`); } catch { /* not an address */ } if (!own) delete req.headers.referer; }   // r12146 (1)
+    handNoCookie(req);   // the follow: the package's cookie-copy step never reads the hub's cookies
     req.url = full;   // the package reads its prefix from the whole path
     const done = (err) => failureReply(res, err || null, lang, sayFailure);   // r12105: every failure of this road is the hub's own plain reply
     try { return instOf(m[1], e)(req, res, done); } catch (err) { return done(err); }
@@ -310,22 +397,28 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   /** THE DOOR (a socket), from the hub's upgrade dispatcher (held before, as the proxy's road is) */
   function upgrade(req, socket, head) {
     const m = /^\/sealed\/([A-Za-z0-9_-]{24})\//.exec(String(req.url || ''));
-    const e = m && live(m[1]);
+    const found = m && live(m[1]);
+    const e = found && found.addr === clientAddr(req) ? found : null;   // r12270 M1, the socket too
     if (!e) { try { socket.end('HTTP/1.1 410 Gone\r\nContent-Length: 0\r\n\r\n'); } catch { /* gone */ } return; }
     if (schemeRefused(req.url, `${PREFIX}${m[1]}/`)) { try { socket.end('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n'); } catch { /* gone */ } return; }   // M1: before the package
     if (req.headers && req.headers.referer != null) { let own = false; try { own = new URL(String(req.headers.referer)).pathname.startsWith(`${PREFIX}${m[1]}/`); } catch { /* not an address */ } if (!own) delete req.headers.referer; }   // r12146 (1), the socket's road too
+    handNoCookie(req);   // the follow, the socket too
     sealFirstWrite(socket);   // M4: the handshake head under the seal's own list
-    instOf(m[1], e).onUpgrade(req, socket, head);
+    // r12270: A DOOR THAT NEEDS NO SIGN-IN NEVER ENDS THE HUB. The package's socket road runs every request step with NO response
+    // (lib/unblocker.js onUpgrade: initData(req, null, socket)): its cookie-copy step (a __proxy_cookies_to query) calls redirectTo on
+    // it and throws, synchronously, out of onUpgrade — the hub's uncaught-error road exits. Answered plainly here, its line said once.
+    try { instOf(m[1], e).onUpgrade(req, socket, head); } catch (err) { endSocketPlainly(socket, err, sayFailure); }
   }
-  /** THE COOKIE ROAD SERVES THE PERSON's OWN MACHINES ONLY (mounted at /proxy/ after the arrival door): a PUBLIC target there — only
-   *  an older page's frame sends one now; the Web view mints — gets words with one press that reloads VibeSpace (top, from a page
-   *  of the hub's own in that frame). A verdict is kept OWN_MEMO_MS per host (a page's every sub-request asks the same host). */
+  /** THE COOKIE ROAD SERVES THE PERSON's OWN MACHINES' DOCUMENTS ONLY (mounted at /proxy/ after the arrival door, before the sign-in road's
+   *  wrapper): a PUBLIC document there gets words true of how it came (r12270 M2 (1): from an own page, an older page of the hub, or
+   *  neither); a PUBLIC sub-resource of an own page is served by the second instance (M2 (2)). A verdict is kept OWN_MEMO_MS per host
+   *  (a page's every sub-request asks the same host); a name that does not answer in LOOKUP_MS gets the plain reply. */
   const memo = new Map();   // host → { own, at }
   async function ownOf(url) {
     let host = ''; try { host = new URL(url).hostname; } catch { /* not an address */ }
     const m = host && memo.get(host);
     if (m && now() - m.at < OWN_MEMO_MS) return { ok: true, own: m.own };
-    const j = await judgeTarget(url, { lookup, hubAddrs: hubAddrs(), isTailnetName });
+    const j = await judgeTarget(url, { lookup, hubAddrs: hubAddrs(), isTailnetName, lookupMs });
     if (j.ok && host) { memo.set(host, { own: j.own, at: now() }); if (memo.size > 512) memo.delete(memo.keys().next().value); }
     return j;
   }
@@ -335,9 +428,21 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
       if (schemeRefused(full, '/proxy/')) { const lw = langOfReq(req.headers && req.headers['accept-language']); return wordsPage(res, 400, SCHEME_WORDS[lw] || SCHEME_WORDS.en); }   // M1: before the package
       const target = full.replace(/^\/proxy\//, '');
       let j; try { j = await ownOf(target); } catch { j = { ok: false }; }
+      const lang = langOfReq(req.headers && req.headers['accept-language']);
+      if (j.late) return failureReply(res, Object.assign(new Error('late'), { code: 'EAI_AGAIN' }), lang, sayFailure);   // r12270: the bound passed (the plain reply: a name that does not resolve)
       if (!j.ok || j.own) return next();   // not an address: the package answers as before · own: the cookie road as today
-      const w = PUBLIC_WORDS[langOfReq(req.headers && req.headers['accept-language'])] || PUBLIC_WORDS.en;
-      try { res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" }); res.end(`<!doctype html><meta charset="utf-8"><div style="font:15px/1.5 system-ui,sans-serif;margin:2em"><p>${esc(w.says)}</p><p><a href="/" target="_top">${esc(w.press)}</a></p></div>`); } catch { /* gone */ }
+      if (ownPageSubresource(req)) { req.url = full; handNoCookie(req); return subresourceInst()(req, res, (err) => failureReply(res, err || null, lang, sayFailure)); }   // r12272: a public sub-resource of an own page (here BEFORE the sign-in road's wrapper cuts the hub's sign-in: no cookie handed on)
+      let ref = null; try { ref = req.headers && req.headers.referer ? new URL(String(req.headers.referer)) : null; } catch { ref = null; }
+      const hubAsked = String((req.headers && req.headers['sec-fetch-site']) || '') === 'same-origin';   // r12285: the browser's own mark first
+      const fromOwnPage = hubAsked && !!ref && ref.pathname.startsWith('/proxy/');
+      const H = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" };
+      if (hubAsked && ref && !ref.pathname.startsWith('/proxy/')) {   // the hub's own page framed it: an older page — the words true of it
+        const w = PUBLIC_WORDS[lang] || PUBLIC_WORDS.en;
+        try { res.writeHead(403, H); res.end(`<!doctype html><meta charset="utf-8"><div style="font:15px/1.5 system-ui,sans-serif;margin:2em"><p>${esc(w.says)}</p><p><a href="/" target="_top">${esc(w.press)}</a></p></div>`); } catch { /* gone */ }
+        return undefined;
+      }
+      const set = fromOwnPage ? ROAD_WORDS.ownPage : ROAD_WORDS.plain, w = set[lang] || set.en;   // r12270 M2 (1): the true words
+      try { res.writeHead(403, H); res.end(`<!doctype html><meta charset="utf-8"><div style="font:15px/1.5 system-ui,sans-serif;margin:2em"><p data-road="${fromOwnPage ? 'own-page' : 'plain'}">${esc(w.says)}</p><p><a href="${esc(target)}" target="_blank" rel="noopener noreferrer">${esc(w.press)}</a></p></div>`); } catch { /* gone */ }
       return undefined;
     };
   }
@@ -349,15 +454,16 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     app.post('/api/proxy/pass', async (req, res) => {
       const b = req.body || {};
       if (typeof b.view !== 'string' || !b.view || b.view.length > 128) return res.status(400).json({ error: 'the Web view that asks must name itself (1 to 128 characters)' });   // small S1 (r11830)
-      const j = await judgeTarget(b.url, { lookup, hubAddrs: hubAddrs(), isTailnetName });
+      const j = await judgeTarget(b.url, { lookup, hubAddrs: hubAddrs(), isTailnetName, lookupMs });
       if (!j.ok) return res.status(400).json({ error: `this address cannot be opened through the proxy: ${j.why}` });
       if (j.own) return res.json({ own: true });
-      const pass = mint(b.view);
+      const pass = mint(b.view, clientAddr(req));   // r12270 M1: bound to this client's address
+      if (!pass) return res.status(400).json({ error: 'this address cannot be opened through the proxy: the address this page reaches VibeSpace from is not known' });
       return res.json({ pass, address: `${PREFIX}${pass}/${String(b.url)}`, sandbox: SEALED_SANDBOX, keepEveryMs: KEEP_EVERY_MS });
     });
-    app.post('/api/proxy/pass/keep', (req, res) => res.json({ alive: keep((req.body || {}).passes) }));
+    app.post('/api/proxy/pass/keep', (req, res) => res.json({ alive: keep((req.body || {}).passes, clientAddr(req)) }));
   }
   return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size) };
 }
 
-module.exports = { create, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
+module.exports = { create, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };

@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, anchored, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -130,7 +131,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   const lookup = (h, o, cb) => (h === 'site.test' ? (o && o.all ? cb(null, [{ address: PUB, family: 4 }]) : cb(null, PUB, 4)) : cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })));
   const P = PPM.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] });
   const app = express(); app.use('/sealed/', P.door);
-  const passNow = P.mint('chrome-view');
+  const passNow = P.mint('chrome-view', '127.0.0.1');   // P1's follow: the browser below reaches the hub from this address
   const SP = site.address().port;
   app.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>document.cookie = 'vs_token=hubcookie; path=/'; window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" sandbox="${PPM.SEALED_SANDBOX}" src="/sealed/${passNow}/http://site.test:${SP}/page"></iframe>`); });
   const hubSrv = http.createServer(app); await new Promise((r) => hubSrv.listen(0, '127.0.0.1', r));
@@ -149,6 +150,23 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   ok(!!first && first.referer === '', '② (r12146): the site\'s FIRST request, the frame\'s own load asked by the hub\'s page, carries NO Referer — the hub page\'s address never leaves', first);
   ok(!!sealed && sealed.own === 'err', '② a fetch from the sealed page to an own address directly is not readable as the hub\'s (no cookie, another origin: the browser refuses the answer)', sealed && sealed.own);
   ok(!!sealed && sealed.directRef === '' && refGot.length > 0 && refGot.every((x) => x === ''), '② M3: a DIRECT request of the sealed page to another site carries NO Referer (the hub\'s address never leaves: Referrer-Policy no-referrer on every sealed answer)', { directRef: sealed && sealed.directRef, refGot });
+  // RED CONTROL (主开发 r12270: the real-browser scene's own red): the same scene with NO seal — the frame without its sandbox and the answer
+  // without the hub's (a copy of the module) — the site's page keeps the hub's storage, reads the hub's page or moves the hub's tab
+  const REPO_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const SRCU = fs.readFileSync(path.join(REPO_DIR, 'src/server/proxy-pass.js'), 'utf8');
+  const unsealed = mutantCopies('proxy-seal-chrome', REPO_DIR).load('src/server/proxy-pass.js', anchored(anchored(SRCU, "  h['content-security-policy'] = SEAL;\n", '', 'the seal on the answer'), "res.setHeader('Content-Security-Policy', SEAL); ", '', 'the seal on every answer'), 'chrome-unsealed');
+  const PU = unsealed.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] });
+  const appU = express(); appU.use('/sealed/', PU.door);
+  const passU = PU.mint('chrome-red', '127.0.0.1');
+  appU.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" src="/sealed/${passU}/http://site.test:${SP}/page"></iframe>`); });
+  const hubU = http.createServer(appU); await new Promise((r) => hubU.listen(0, '127.0.0.1', r));
+  await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
+  await cmd('Page.navigate', { url: `http://127.0.0.1:${hubU.address().port}/top` });
+  let redSealed = null, redTop = '';
+  for (let i = 0; i < 100 && !redSealed && redTop !== '/hijacked'; i++) { await sleep(100); redTop = await evalJs('location.pathname').catch(() => ''); if (redTop !== '/hijacked') { try { redSealed = await evalJs('window.__sealed'); } catch { /* loading */ } } }
+  console.log('    MEASURED ② RED: ' + JSON.stringify({ redTop, redSealed }));
+  ok(redTop === '/hijacked' || (!!redSealed && redSealed.ls === 'kept' && redSealed.parentDoc === 'true'), 'RED CONTROL (no seal: the frame without its sandbox, the answer without the hub\'s, in a copy): the site\'s page moves the hub\'s tab, or keeps the hub\'s storage and reads its page', { redTop, redSealed });
+  await new Promise((r) => hubU.close(r));
   await new Promise((r) => hubSrv.close(r)); await new Promise((r) => site.close(r)); await new Promise((r) => refSrv.close(r));
 }
 

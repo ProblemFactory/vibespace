@@ -354,9 +354,12 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
       return undefined;
     };
   }
-  /** B-9d93 U1: the proxy's SOCKET upgrade — the same cut before the package's onUpgrade (the dispatcher has judged the sign-in) */
+  /** B-9d93 U1: the proxy's SOCKET upgrade — the same cut before the package's onUpgrade (the dispatcher has judged the sign-in).
+   *  P1's follow (r12270): the package's onUpgrade THROWS on its own cookie-copy query (its socket road has no response to redirect):
+   *  answered plainly, its line said once (proxy-pass's sayer), never the hub's uncaught-error road (it exits) */
+  let saySocket = null;
   function upgradeOf(unblocker) {
-    return function tailnetUpgrade(req, socket, head) { require('../signin-table.js').dropSignIn(req.headers); handshakeWithoutCookies(socket); return unblocker.onUpgrade(req, socket, head); };
+    return function tailnetUpgrade(req, socket, head) { try { require('../signin-table.js').dropSignIn(req.headers); handshakeWithoutCookies(socket); return unblocker.onUpgrade(req, socket, head); } catch (err) { const PP = require('./proxy-pass.js'); return PP.endSocketPlainly(socket, err, saySocket || (saySocket = PP.failureSayer({ log }))); } };
   }
   return { ensure, boot, sync, synced: () => syncing, close, launch, missFor, connect, agents: () => ({ httpAgent: mkAgent(false, connect), httpsAgent: mkAgent(true, connect) }), embedded: embeddedOf, upgrade: upgradeOf, pacText: () => pacText(reachNow()), settled: reachSettled, port, reach: reachNow, url: () => (px && TR.pacPath(token) ? `http://127.0.0.1:${px.port()}${TR.pacPath(token)}` : null) };
 }

@@ -143,7 +143,7 @@ app.use(compression());
 // HTTP latency observation (names-and-numbers only): rolling 5-min window
 // flushed by the metrics sampler; slow requests (>1.5s) recorded as events
 // with the SANITIZED route (first 3 path segments — /api/file/serve/* etc.
-// carry user paths that must never enter the ledger).
+// carry user paths that must never enter the ledger; a sealed path names only /sealed: its third segment is a pass).
 const _httpWin = { n: 0, sum: 0, max: 0, slow: [] };
 app.use((req, res, next) => {
   const t0 = process.hrtime.bigint();
@@ -151,7 +151,7 @@ app.use((req, res, next) => {
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     _httpWin.n++; _httpWin.sum += ms; if (ms > _httpWin.max) _httpWin.max = ms;
     if (ms > 1500 && _httpWin.slow.length < 20) {
-      _httpWin.slow.push({ route: req.path.split('/').slice(0, 4).join('/') || '/', ms: Math.round(ms) });
+      _httpWin.slow.push({ route: require('./src/server/proxy-pass.js').ledgerRouteOf(req.path), ms: Math.round(ms) });
     }
   });
   next();

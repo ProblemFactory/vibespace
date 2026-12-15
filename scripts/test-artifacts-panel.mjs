@@ -342,6 +342,37 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
   ok(v6.bar === T && v6.mode === 'Proxy: On' && v7.bar === T && v7.mode === 'Proxy: On', 'r12073 (4) / (5): a hub-own proxy address whose target is again one is unwrapped to the target; the proxy word is read in either case', JSON.stringify({ v6, v7 }));
   const v1Red = await view(await load({ 'browser-window.js': SRC.bw.replace(READ + '\n', '') }), 'https://hub.example/proxy/' + T);
   ok(!!READ && v1Red.bar.includes('/proxy/') && String(v1Red.tab).includes('/proxy/') && v1Red.mode === 'Proxy: Off', 'RED CONTROL (the doors follow\'s Web view, in a copy): the bar holds the hub\'s /proxy/ address and its ↗ opens it at the top level', JSON.stringify(v1Red));
+  // P1's FOLLOW (主开发 r12270): THE WEB VIEW's SEALED BRANCH, DRIVEN (it was pinned by text alone) — in proxy mode a public target's mint
+  // answer puts the frame under the ANSWER's sandbox at its sealed address and keeps the pass at the answer's pace; a refusal shows the
+  // hub's OWN reason in the view's message line (as text), the frame hidden, the cookie road never loaded. REDs: the branch without the
+  // answer's sandbox, and P1's message (one fixed sentence), in copies.
+  const sealedView = async (m, answer) => {
+    const asked = [], paces = [], w0 = globalThis.window, l0 = globalThis.location, i0 = globalThis.__instanceUrl, f0 = globalThis.fetch, s0 = globalThis.setInterval;
+    globalThis.window = { open() { } }; globalThis.location = { origin: 'https://hub.example' }; globalThis.__instanceUrl = null;
+    globalThis.fetch = async (url, o) => { asked.push({ url: String(url), body: o && o.body ? JSON.parse(o.body) : null }); return { json: async () => (String(url) === '/api/proxy/pass' ? answer : { alive: [] }) }; };
+    globalThis.setInterval = (fn, ms) => { paces.push(ms); return 0; };   // the keep's pace read; the keep itself never runs here
+    try {
+      const content = new N('div');
+      const app = { _hideWelcome() { }, _checkWelcome() { }, layoutManager: null, wm: { setTitle() { }, createWindow: (o) => ({ id: 'w-sealed', content, _openSpec: o.openSpec }) } };
+      m.BW.openBrowser(app, 'https://site.example/page', { proxy: true });
+      await new Promise((r) => setTimeout(r, 0));   // the mint's answer lands
+      const container = content.childNodes[0], frame = container.childNodes[1], msg = container.childNodes[2];
+      return { asked: asked.map((a) => ({ url: a.url, target: a.body && a.body.url, view: a.body && a.body.view })), paces, src: String(frame.src || ''), sandbox: frame.getAttribute('sandbox'), frameHidden: frame.style.display === 'none', msg: String(msg.textContent || ''), msgShown: msg.style.display !== 'none' };
+    } finally { globalThis.window = w0; globalThis.location = l0; globalThis.__instanceUrl = i0; globalThis.fetch = f0; globalThis.setInterval = s0; }
+  };
+  const SEALED_ANS = { pass: 'P'.repeat(24), address: `/sealed/${'P'.repeat(24)}/https://site.example/page`, sandbox: 'allow-scripts allow-forms allow-popups', keepEveryMs: 20000 };
+  const REFUSED_ANS = { error: 'this address cannot be opened through the proxy: its name did not answer within 5 s' };
+  const sv = await sealedView(mod, SEALED_ANS), rv = await sealedView(mod, REFUSED_ANS);
+  ok(sv.asked.length > 0 && sv.asked[0].url === '/api/proxy/pass' && sv.asked[0].target === 'https://site.example/page' && sv.asked[0].view === 'w-sealed' && sv.src === SEALED_ANS.address && sv.sandbox === SEALED_ANS.sandbox && sv.paces.includes(20000),
+    'P1 follow (r12270): in proxy mode the Web view MINTS for its target (naming itself), and a public answer puts its frame under the ANSWER\'s sandbox at the sealed address, the pass kept at the answer\'s pace', JSON.stringify(sv));
+  ok(rv.msg === REFUSED_ANS.error && rv.msgShown && rv.frameHidden && !rv.src.includes('/proxy/'),
+    'P1 follow (r12270): a refused mint shows the HUB\'s own reason in the view (as text), the frame hidden — never the cookie road', JSON.stringify(rv));
+  const SEAL_LINE = SRC.bw.split('\n').find((l) => l.startsWith('    if (r && r.address && r.pass) { iframe.setAttribute(\'sandbox\', String(r.sandbox || \'\')); ')) || '';
+  const WHY_LINE = SRC.bw.split('\n').find((l) => l.startsWith("    errorMsg.textContent = r && typeof r.error === 'string' && r.error ? r.error : ")) || '';
+  const svRed = await sealedView(await load({ 'browser-window.js': SRC.bw.replace(SEAL_LINE, SEAL_LINE.replace("iframe.setAttribute('sandbox', String(r.sandbox || '')); ", '')) }), SEALED_ANS);
+  const rvRed = await sealedView(await load({ 'browser-window.js': SRC.bw.replace(WHY_LINE, "    errorMsg.textContent = t('This address could not be opened through the proxy.');") }), REFUSED_ANS);
+  ok(!!SEAL_LINE && !!WHY_LINE && svRed.src === SEALED_ANS.address && svRed.sandbox === null && rvRed.msg !== REFUSED_ANS.error,
+    'RED CONTROL (the branch without the answer\'s sandbox; P1\'s fixed sentence — in copies): the frame loads the sealed address with no sandbox of its own; the view hides the hub\'s reason', JSON.stringify({ sandbox: svRed.sandbox, msg: rvRed.msg }));
 }
 ok(verdictOf([mDoc, mHand, mSvc].flat().every((i) => !i.disabled)), 'no item is disabled');
 mDoc[2].action();
