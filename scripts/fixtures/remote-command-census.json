@@ -837,13 +837,13 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => Promise.resolve().then(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- \"$m\"`, [mark])",
+   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => promised(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- \"$m\"`, [mark]))).catch(() =>",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = promised(() => R.fs._run(R.host, RC.remoteCommand(`${d",
    "n": 1,
    "cls": "built"
   }

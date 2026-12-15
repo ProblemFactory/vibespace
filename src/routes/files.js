@@ -1895,11 +1895,14 @@ function stagedCopyScript({ rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, 
   // MUST 2 + (a): A COPY NEVER WIDENS WHAT IT COPIES — every folder and file of the stage given its source's EXACT mode, deepest first, before the name
   const MODES = `S=$1; shift; for p; do ${move ? '' : 'g=; if [ -d "$S/${p#./}" ] && [ -g "$S/${p#./}" ]; then g=1; fi; '}m=$(stat -c %a -- "$p" 2>/dev/null || stat -f %Lp -- "$p" 2>/dev/null) || { : > "$S.v"; continue; }; ${move ? keepOwner('"$p"', '"$S/${p#./}"') : ''}chmod "$m" -- "$S/\${p#./}" 2>/dev/null || : > "$S.m"; ${bitsOff(move, '"$S/${p#./}"')}done`;   // (6) a refusal marked, said once; r9689 (d) a source gone first marked apart; MUST 3 a move keeps the owner (r9783: its refusal marked too)
   return shLine([
-    `${dec('F', 1)}; ${atHome('F')}; ${dec('T', 2)}; ${atHome('T')}; ${dec('P', 3)}; ${atHome('P')}; ${dec('W', 6)}; R=${R}; S=$T.vs-partial-$R; M=$P/.vs-stop-$R; own=`,   // B-3972: the source, the name and its folder: arguments 1 to 3; a Replace's words for a folder at the name (they hold the name): 6
+    `${dec('F', 1)}; ${atHome('F')}; ${dec('T', 2)}; TN=$T; ${atHome('T')}; ${dec('P', 3)}; ${atHome('P')}; ${dec('W', 6)}; R=${R}; S=$T.vs-partial-$R; M=$P/.vs-stop-$R; own=`,   // B-3972: the source, the name and its folder: arguments 1 to 3; a Replace's words for a folder at the name (they hold the name): 6
     // a path NOT ROOTED (an API's «proj»: the release's cp read it from the shell's start folder, that machine's home) is rooted here, BEFORE
     // any cd — the folder's copy runs from inside its source and then from /, where a relative stage, mark or source names another place
     'case "$F" in /*) ;; *) F="$PWD/$F" ;; esac; case "$T" in /*) ;; *) T="$PWD/$T"; S="$PWD/$S" ;; esac; case "$P" in /*) ;; *) P="$PWD/$P"; M="$PWD/$M" ;; esac',   // rooted before any cd
     `MV=${move ? 1 : ''}; XD=${xdev ? 1 : ''}`,
+    // 主开发 r12511 (1): a Replace's words arrive with «@@» where the name stands (stagedCopyArgs): filled here from the name AS GIVEN — a move's
+    // words name its last part (path.posix.basename's: trailing «/» off first) — so the destination never rides twice among the arguments
+    ...(replace ? [(move ? 'WN=$TN; while case $WN in */) true ;; *) false ;; esac; do WN=${WN%/}; done; WN=${WN##*/}' : 'WN=$TN') + '; case $W in *@@*) W="${W%%@@*}$WN${W#*@@}" ;; esac'] : []),
     'umask 077',   // 主开发 r9578 MUST 1: everything this script makes is PRIVATE until it is given its source's exact mode (the stage, its marks, a pipe made again)
     // — and so a copy whose source's mode could not be read stands readable by its owner only: the note source_changed (src/lib/file-explorer-ops.js) says exactly that, from this line
     'ME=$(id -u 2>/dev/null); MG=$(id -G 2>/dev/null); export ME MG',   // 主开发 r9783 (6): who this login is — whether it could have given an owner
@@ -1991,7 +1994,12 @@ function stagedCopyScript({ rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, 
 /** B-3972 (主开发 r12439 (1)): THE STAGED COPY's ONE COMMAND — the builder's form: SYNC_FILE, SYNC_TREE and the script as one fixed sh line,
  *  the source, the name, the name's folder, the suite's stall (label, folder) and a Replace's words its six encoded arguments; past the bound refused by name */
 const stagedCopyLine = (o) => `${SYNC_FILE}; ${SYNC_TREE}; ${stagedCopyScript(o)}`;
-const stagedCopyArgs = ({ from, to, stall = null, replace = '' }) => [from, to, path.posix.dirname(to), stall ? String(stall.label || '') : '', stall ? String(stall.dir || '') : '', String(replace || '')];
+const stagedCopyArgs = ({ from, to, stall = null, replace = '', move = false }) => {
+  // a Replace's words with «@@» where the name stands (the script fills it): the destination is never a second argument (主开发 r12511 (1))
+  const w = String(replace || ''), nm = move ? path.posix.basename(to) : String(to), k = nm ? w.indexOf(nm) : -1;
+  return [from, to, path.posix.dirname(to), stall ? String(stall.label || '') : '', stall ? String(stall.dir || '') : '', k >= 0 ? `${w.slice(0, k)}@@${w.slice(k + nm.length)}` : w];
+};
+const promised = (fn) => { try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); } };   // a throw is the promise's refusal
 const stagedCopyBuilt = (o) => RC.remoteCommand(stagedCopyLine(o), stagedCopyArgs(o));   // the same command whole (the suites' handle)
 /** the hub's side of stagedCopyScript: its child (no bound: the held Cancel is the stop), the Cancel written as the stop mark over the
  *  link and the child ended by its handle CANCEL_END_MS later (its trap removes the stage at the hang-up), the answer from its lines */
@@ -2012,11 +2020,11 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   const mark = `${path.posix.dirname(to)}/.vs-stop-${rnd}`;
   // (c): the mark is written only while the copy is open, and removed once it closed — a press that lands after the trap leaves no file
   let closed = false, markSent = null;
-  child.once('close', () => { closed = true; if (markSent) markSent.finally(() => Promise.resolve().then(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- "$m"`, [mark]))).catch(() => { })); });
+  child.once('close', () => { closed = true; if (markSent) markSent.finally(() => promised(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- "$m"`, [mark]))).catch(() => { })); });
   let ended = false;
   const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
-  if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; : > "$m"`, [mark])).catch(endChild); const t = endT = setTimeout(endChild, (seam && seam.endMs) || CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
-  // the mark's command is built where it is sent (it cannot pass the bound: the start, which holds the name and its folder, was built first)
+  if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = promised(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; : > "$m"`, [mark]))).catch(endChild); const t = endT = setTimeout(endChild, (seam && seam.endMs) || CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
+  // the mark's command built inside promised (主开发 r12511 (2)): a refused build ends the child as a failed mark does — never a throw out of the press
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const left = [...head.matchAll(/^VS-COPY-LEFT (.+)$/gm)].map((m) => ({ code: 'stage_left', name: m[1], dest: path.posix.dirname(to) }));   // the folder it stands in
   if (/^VS-COPY-NOMODES$/m.test(out)) left.push({ code: 'modes_not_kept', name: path.posix.basename(to), dest: path.posix.dirname(to) });   // (6): said, never silent

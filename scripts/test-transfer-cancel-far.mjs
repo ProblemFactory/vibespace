@@ -374,7 +374,7 @@ try {
       await turns(); if (rmAsked) await rmAsked.catch(() => { });   // its removal: asked on the route's own chain, then awaited — or not asked
       return { formed: true, left: fs.readdirSync(d).filter((x) => x.startsWith('.vs-stop-')), landed: fs.existsSync(to) };
     };
-    const ml = await markLate(LIVE), mlr = await markLate(routes(anchored(FILES, "  child.once('close', () => { closed = true; if (markSent) markSent.finally(() => Promise.resolve().then(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- \"$m\"`, [mark]))).catch(() => { })); });\n", "  child.once('close', () => { closed = true; });\n", 'the mark removed after the close'), 'markcut'));
+    const ml = await markLate(LIVE), mlr = await markLate(routes(anchored(FILES, "  child.once('close', () => { closed = true; if (markSent) markSent.finally(() => promised(() => R.fs._run(R.host, RC.remoteCommand(`${dec('m', 1)}; ${atHome('m')}; rm -f -- \"$m\"`, [mark]))).catch(() => { })); });\n", "  child.once('close', () => { closed = true; });\n", 'the mark removed after the close'), 'markcut'));
     if (!ml.formed || !mlr.formed) notFormed('(n) a mark that lands after the copy closed', 'the far copy never started, or its mark was never written');
     else ok(ml.landed && ml.left.length === 0 && mlr.left.length === 1,
       `(n) a mark that lands after the copy closed is removed (${ml.left.length} left) — RED (no removal, in a copy): ${mlr.left.join(', ') || 'none'} left in the person's folder`);

@@ -626,7 +626,7 @@ try {
     // anywhere. The Cancel mark rides test-same-host-merge's legs (its press, under sh). fish / csh / tcsh: rule models (④), said as models
     const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
     const FR_REL = 'src/routes/files.js', SFW_REL = 'src/safe-fs-worker.js';
-    const FR = MC.load(FR_REL, readRel(FR_REL) + '\nmodule.exports.__doCopy = doCopy; module.exports.__doMove = doMove; module.exports.__du = remoteDuBytes; module.exports.__sweep = sweepPasteTemps;   // the suite\'s own handles (this copy only)\n', 'files-roads');
+    const FR = MC.load(FR_REL, readRel(FR_REL) + '\nmodule.exports.__doCopy = doCopy; module.exports.__doMove = doMove; module.exports.__du = remoteDuBytes; module.exports.__sweep = sweepPasteTemps; module.exports.__scb = stagedCopyBuilt; module.exports.__scl = stagedCopyLine; module.exports.__shsc = sameHostStagedCopy;   // the suite\'s own handles (this copy only)\n', 'files-roads');
     const FRREL = MC.load(FR_REL, anchored(readRel(FR_REL), "RC.remoteCommand('find ~/.vibespace/paste -type f -mtime +0 -exec rm -f -- {} + 2>/dev/null || true')", "RC.remoteCommand('find ~/.vibespace/paste -type f -mmin +1440 -delete 2>/dev/null || true')", 'the release\'s sweep') + '\nmodule.exports.__sweep = sweepPasteTemps;\n', 'files-sweep-release');
     const W = MC.load(SFW_REL, readRel(SFW_REL), 'w-live', { same: true });   // this machine's worker as it is (the routes ask it for local facts only)
     const pool = { call: async (op, x) => W.runOp(op, x).result };
@@ -706,6 +706,20 @@ try {
     }
     if (!SHELLS.some(([, a]) => a[0] === 'busybox')) notFormed('⑨b the paste sweep\'s red (the release\'s -mmin / -delete under BusyBox\'s own find)', 'no busybox on this machine');
     if (!NOT_SH || ROOTED) notFormed('⑨b the reader that fails mid-way under a login shell that is not sh', ROOTED ? 'run as root: a file its owner may not read is read all the same' : 'no login shell but sh on this machine');
+    // 主开发 r12511 (1) THE STAGED COPY's BOUND: a Replace's words never carry the destination a second time (argument 6 holds «@@» where the
+    // name stands; the script fills it from the name as given): a Replace of a 3900-byte name onto a 3900-byte name (every byte outside the plain
+    // set) builds under the bound as a plain copy does — RED (the old sixth argument, the words holding the whole destination, a copy of that
+    // rule): refused by name; a pair past the bound answers the builder's words in the road's own shape and NOTHING is started on the machine
+    {
+      const from = `/${'é'.repeat(1950)}`, to = `/${'è'.repeat(1950)}`, words = `a folder stands at ${to}: a file is not copied over it`;
+      let tip = null, tipErr = null, red = null;
+      try { tip = FR.__scb({ from, to, rnd: 'abc123', replace: words }); } catch (e) { tipErr = (e && e.code) || String(e); }
+      try { RC.remoteCommand(FR.__scl({ rnd: 'abc123', replace: words }), [from, to, path.posix.dirname(to), '', '', words]); red = 'built'; } catch (e) { red = (e && e.code) || String(e); }
+      const spawned = [], far = `/${'é'.repeat(8000)}`, far2 = `/${'è'.repeat(8000)}`;
+      const road = await FR.__shsc({ host: 'h9', fs: { _spawn: (h, c) => { spawned.push(c); throw new Error('nothing may start'); }, _run: async () => '' } }, { from: far, to: far2, rnd: 'abc123', replace: `a folder stands at ${far2}: a file is not copied over it` });
+      ok(!!tip && RC.isBuilt(tip) && tip.length <= RC.MAX_COMMAND && red === 'remote_command_too_long' && !!road && road.status === 400 && /over the \d+ it may carry/.test(String(road.body && road.body.error)) && spawned.length === 0,
+        `THE STAGED COPY's BOUND (主开发 r12511 (1)): a Replace of a ${Buffer.byteLength(from)}-byte name onto a ${Buffer.byteLength(to)}-byte name (every byte encoded) builds — ${tip ? tip.length : tipErr} characters of ${RC.MAX_COMMAND} — RED (the old sixth argument, the words holding the whole destination, a copy): ${red}; a pair of ${Buffer.byteLength(far)}-byte names answers in the road's own shape (${road && road.status}: «${road && road.body && String(road.body.error).slice(0, 90)}») and nothing is started (${spawned.length} spawn)`, { tipErr, red, road });
+    }
     if (SHELLS.length) ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && !x.unbuilt.length && x.sent >= 10 && x.staged >= 4) && stagedRed.length > 0 && stagedRed.every((b) => b === false),
       `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's, ${x.staged} of them the staged copy's)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a file and a folder of every hostile name copied to a new name into a folder whose name begins with a dash (the staged road: 主开发 r12439 (1), its start built — RED (the staged start handed as a string, its names quoted into the script text, a copy): ${stagedRed.length ? stagedRed.map((b) => (b ? 'read the builder\'s' : 'read NOT the builder\'s')).join(', ') : 'nothing sent'}), a folder of ${H.length} hostile names (one holding a new line) replaced from a folder whose name begins with a dash (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file (into a folder whose name begins with a dash), a folder new there and a folder replaced there (read from a folder whose name begins with a dash) — each landed byte for byte, no marker made${NOT_SH && !ROOTED ? `; under ${NOT_SH} a move whose source cannot be read whole: said, the source KEPT — RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST` : ''}`,
       rows.filter((x) => x.failed.length || x.bad.length || x.marked || x.unbuilt.length).slice(0, 3));
