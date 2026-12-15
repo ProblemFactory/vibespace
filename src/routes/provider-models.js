@@ -62,8 +62,10 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
   // the list of the home its conversation's CLI runs under — a named account's own, a pool's member that the conversation's PROCESS holds
   // (its stamp at the spawn, `_heldPoolMember`: what its CLI reads, whatever the pool points at since), the default home («machine»)
   // with no account; a menu of no conversation reads the chosen account's home, and with none chosen the JOIN of every home (key null).
-  // A paired machine's conversation answers this hub's list through the ONE `host` parameter (remoteRows) — the device stating its own
-  // is a SECOND unit (B-0444's limit); the home is never a branch on the machine
+  // A paired machine's conversation answers through the ONE `host` parameter: B-0444's SECOND UNIT (主开发 r12253 item 7) — a harness whose
+  // homes read a machine's own list (codex: that machine's models cache, homes.hostList) answers it WHOLE (its levels, hints, windows),
+  // source «reported» with the host; a machine not read (no cache, unreadable) answers this hub's list as before (remoteRows, «shipped»);
+  // the home is never a branch on the machine
   const homeKeyOfSession = (s) => {
     if (!s._accountId || s._accountId === 'subscription' || s._accountId === 'machine') return 'machine';   // no account (the CLI's own login): the default home
     const a = acctGet(s._accountId);
@@ -78,6 +80,8 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     return h ? h.key : null;
   };
   const homeReady = async (backend, key) => { if (homes && homes.handles(backend)) { try { await homes.ready(backend, key); } catch { } } };
+  const hostReady = async (backend, host) => { if (host && homes && homes.handles(backend) && typeof homes.hostReady === 'function') { try { await homes.hostReady(backend, host); } catch { } } };   // B-0444's second unit: bounded, off the loop
+  const hostOwn = (backend, host) => { if (!host || !homes || !homes.handles(backend) || typeof homes.hostList !== 'function') return null; try { return homes.hostList(backend, host) || null; } catch { return null; } };
   const menu = (backend, account, host = null, homeKey = null) => {
     const provider = account ? providers.forAccount(account) : providers.forAccount({ backend });
     // THE CLI'S OWN REPORT (lane agy-models-report): no provider record + a harness that reports ⇒ the rows its CLI reported
@@ -86,15 +90,16 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     const pooledHeld = !provider && !host && reports(backend) && memberBoundOf(account) ? heldUnion(backend, account) : null;   // B-4373 unit B
     const rep = pooledHeld ? { rows: pooledHeld.rows, listedAt: pooledHeld.listedAt, lastError: null, listing: false, by: modelsDoor.report(backend, 'machine').by, pool: true, members: pooledHeld.members }
       : !provider && !host && reports(backend) ? modelsDoor.report(backend, keyOf(account)) : null;
-    const m = MP.menuOf(provider, rep && rep.rows ? [{ id: '', label: 'Default' }, ...rep.rows] : catalogOf(backend, homeKey));
+    const own = !provider && host ? hostOwn(backend, host) : null;   // B-0444's second unit: the machine's own list, whole
+    const m = MP.menuOf(provider, own || (rep && rep.rows ? [{ id: '', label: 'Default' }, ...rep.rows] : catalogOf(backend, homeKey)));
     const report = !provider && reports(backend)
-      ? (host ? { source: 'shipped', host: String(host), listedAt: null, lastError: null, listing: false, account: keyOf(account), by: modelsDoor.report(backend, 'machine').by }
+      ? (host ? { source: own ? 'reported' : 'shipped', host: String(host), listedAt: null, lastError: null, listing: false, account: keyOf(account), by: modelsDoor.report(backend, 'machine').by }
         : { source: rep && rep.rows ? (rep.pool ? 'held-members' : 'reported') : 'shipped', listedAt: rep ? rep.listedAt : null, lastError: rep ? rep.lastError : null, listing: !!(rep && rep.listing), account: rep && rep.pool ? account.id : keyOf(account), by: rep.by, ...(rep && rep.pool ? { members: rep.members } : {}) })
       : undefined;
     return {
       backend,
       account: account && account.id ? { id: account.id, name: account.name || account.id, type: account.type || 'api' } : null,
-      provider: brief(provider), models: host ? CMC.remoteRows(m.models) : m.models, empty: m.empty, open: m.open, defaultId: m.defaultId, refreshable: MP.refreshable(provider), // `host`: another machine — ONE parameter for every door
+      provider: brief(provider), models: host && !own ? CMC.remoteRows(m.models) : m.models, empty: m.empty, open: m.open, defaultId: m.defaultId, refreshable: MP.refreshable(provider), // `host`: another machine — ONE parameter for every door
       ...(homes && homes.handles(backend) ? { pushed: true } : {}),   // B-0444: a fresher list of this menu's home arrives by the push (available-models-dirty)
       ...(report ? { report } : {}),
     };
@@ -121,6 +126,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
       // PAIRED MACHINES (lane cli-update-needs-nothing): the conversation's machine is the `host` parameter (not a branch)
       const hk = homeKeyOfSession(s);
       await homeReady(backend, hk);   // B-0444 word (2): the first ask of a home never read awaits its read (bounded, off the loop)
+      await hostReady(backend, s.host || null);   // B-0444's second unit: a paired machine's own list, its first read awaited (bounded)
       return res.json({ session: String(q.session), ...menu(backend, accountOfSession(s) || { backend }, s.host || null, hk) });
     }
     const backend = String(q.backend || 'claude');
@@ -128,6 +134,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     const host = q.host ? String(q.host) : null; // the New Session dialog's machine when it is not this hub
     const hk = homeKeyOfAccount(backend, id);
     await homeReady(backend, hk);
+    await hostReady(backend, host);
     if (!id || id === 'subscription') return res.json(menu(backend, null, host, hk));
     if (/^pv-/.test(id) && typeof providers.unread === 'function' && providers.unread()) return res.status(503).json({ error: require('./providers.js').PROVIDERS_UNREAD_WORDS, code: 'providers_unread' });   // (r3106 (5)) held: the hold's words
     const a = acctGet(id) || (/^pv-/.test(id) && providers.get(id) ? { id, backend, type: 'provider', name: providers.get(id).label } : null);

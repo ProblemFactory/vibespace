@@ -33,6 +33,12 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //   ⑲ a list that states a max LARGER than the default: the row carries both sizes (its label as it was), and the pickers' one wording
 //      function says «272k default, max 872k» in en, zh and ja — never «up to»; one figure, or a max no larger: nothing changes —
 //      RED: the release's row (the default alone)
+// B-0444's SECOND UNIT (主开发 r12253 item 7):
+//   ⑳ a paired machine's Codex conversation reads THAT machine's list whole (its level and hint), through a stand-in of the hub's RemoteFs;
+//      an ssh host's by the name its shell reads from its home; the dialog's machine the same; a machine with no list: this hub's rows as
+//      before, said once; within its span nothing is read again; past it the kept list at once and the change pushed; a first read past its
+//      bound answered within it, the push after; a read that never comes back waits its bound ONCE (r12387 (1)) — REDS: the list through
+//      remoteRows (bare); the «~» name alone; a late read not marked (no push); an ask meeting a read already waited out waiting again
 // Run: node scripts/test-codex-model-homes.mjs
 import fs from 'node:fs';
 import http from 'node:http';
@@ -125,15 +131,15 @@ const PMR = require(path.join(REPO, 'src/routes/provider-models.js'));
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
 
 /** ONE hub over a reader module: the route as written, its catalog read by home (account-usage-routes' form), a push counted */
-async function hub(CM, tag, { bound = 400, pmr = PMR } = {}) {
+async function hub(CM, tag, { bound = 400, pmr = PMR, remote = null, hostFresh = null } = {}) {
   CM._reset();
   const pushes = [], said = [];
-  CM.attach({ dataDir: path.join(DATA, tag), homes: () => accounts.cliHomes('codex'), notify: () => pushes.push(1), log: (m) => said.push(String(m)), writer: WRITER, bound });
+  CM.attach({ dataDir: path.join(DATA, tag), homes: () => accounts.cliHomes('codex'), notify: () => pushes.push(1), log: (m) => said.push(String(m)), writer: WRITER, bound, ...(remote ? { remoteFs: () => remote } : {}), ...(hostFresh ? { hostFresh } : {}) });
   fs.mkdirSync(path.join(DATA, tag), { recursive: true });
   const app = express(); app.use(express.json());
   pmr.registerProviderModelRoutes(app, { accounts, providers, activeSessions: sessions, refreshModels: () => { },
     catalogOf: (h, home) => { const own = home ? CM.listFor(home) : null; return own || CM.join(); },
-    homes: { handles: (b) => b === 'codex', ready: (b, key) => CM.ready(b ? key : null, { dataDir: path.join(DATA, tag) }) } });
+    homes: { handles: (b) => b === 'codex', ready: (b, key) => CM.ready(b ? key : null, { dataDir: path.join(DATA, tag) }), hostReady: (b, host) => (typeof CM.hostReady === 'function' ? CM.hostReady(host) : undefined), hostList: (b, host) => (typeof CM.hostListFor === 'function' ? CM.hostListFor(host) : null) } });   // B-0444's second unit: account-usage-routes' form
   const server = http.createServer(app);
   await new Promise((z) => server.listen(0, '127.0.0.1', z));
   const port = server.address().port;
@@ -312,8 +318,8 @@ console.log('⑪ the accounts module names the homes by the spawn\'s own rule (a
     `cliHomes: the default home (the descriptor's sharedHome) + each codex account's own folder (data/codex-subs/<id>, the spawn's _acctDir); «subscription» the default; a harness without such homes: none (${J(all.map((h) => h.key))})`, { all: all.map((h) => h.key) });
 }
 const AUR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
-ok(/h\.modelHomes\.attach\(\{ dataDir: path\.join\(rootDir, 'data'\), homes: \(\) => \(typeof accounts\.cliHomes === 'function' \? accounts\.cliHomes\(h\.id\) : \[\]\)/.test(AUR) && /writer: \(\) => require\('\.\.\/store-writer\.js'\)\.storeWriter\(\) \}\);/.test(AUR) && !/store-writer/.test(fs.readFileSync(path.join(REPO, RREL), 'utf8').replace(/\/\/.*$/gm, '')) && /catalogOf: \(h, home\) => \{ const L = home \? homeLists\(h\) : null; const own = L \? L\.listFor\(home\) : null;/.test(AUR) && !/=== 'codex'/.test(AUR),
-  'the hub\'s wiring: every harness whose descriptor declares modelHomes is attached to the accounts\' homes, and the catalog read asks its listFor — no harness id named', null);
+ok(/h\.modelHomes\.attach\(\{ dataDir: path\.join\(rootDir, 'data'\), homes: \(\) => \(typeof accounts\.cliHomes === 'function' \? accounts\.cliHomes\(h\.id\) : \[\]\)/.test(AUR) && /writer: \(\) => require\('\.\.\/store-writer\.js'\)\.storeWriter\(\), remoteFs: \(\) => \(app\.locals && typeof app\.locals\.getRemoteFs === 'function' \? app\.locals\.getRemoteFs\(\) : null\) \}\);/.test(AUR) && !/store-writer/.test(fs.readFileSync(path.join(REPO, RREL), 'utf8').replace(/\/\/.*$/gm, '')) && /catalogOf: \(h, home\) => \{ const L = home \? homeLists\(h\) : null; const own = L \? L\.listFor\(home\) : null;/.test(AUR) && !/=== 'codex'/.test(AUR),
+  'the hub\'s wiring: every harness whose descriptor declares modelHomes is attached to the accounts\' homes and handed the hub\'s ONE remote reader (B-0444\'s second unit), and the catalog read asks its listFor — no harness id named', null);
 console.log('⑫ M1 — a row of the release\'s seen list stays in every home\'s list and the join, the lowest');
 {
   const legacyLeg = async (mod, tag) => {
@@ -511,6 +517,98 @@ console.log('⑲ B-e670 (主开发 r11927) — a list that states a max larger t
     `the pickers' one wording function says the list's two facts in the three languages and promises nothing (never «up to») (${J(words)})`);
   const rw = rowOf(ra, WIDE);
   ok(rw && !('window' in rw) && VW.modelLabelWords(rw, tOf({})) === 'ZZ-WIDE-MODEL (272k)', `RED (the release's row, the default alone): the larger figure never reaches a picker (${J(rw)})`);
+}
+console.log('⑳ B-0444\'s second unit (主开发 r12253 item 7) — a paired machine\'s Codex conversation reads THAT machine\'s own list');
+{
+  // A STAND-IN of the hub's RemoteFs (src/remote-fs.js readText(host, path, max) → {content}; a file not there throws file_not_there, as it does)
+  const REMOTE = new Map(), reads = [];
+  let gate = null;   // a read held until the leg opens it (the first read past its bound)
+  const remote = { readText: async (host, p) => { reads.push(`${host}|${p}`); if (gate) await gate.p; if (host === 'dev-2') await new Promise((z) => setTimeout(z, 40));   // a read takes its time (a real machine answers over a socket, never within the ask's own turn)
+    const t = REMOTE.get(`${host}|${p}`); if (t === undefined) throw Object.assign(new Error(`${p}: no such file yet`), { code: 'file_not_there' }); return { path: p, content: t, size: t.length }; } };
+  const RNEW = 'zz-remote-model', RNEW2 = 'zz-remote-later', RLEVEL = 'zz-remote-level';
+  const devList = (extra = []) => cache('0.12.0', '2026-12-10T00:00:00Z', [model(RNEW, [level('low', 'a low level'), level(RLEVEL, 'a remote level (made up)')]), ...extra]);
+  REMOTE.set('dev-1|~/.codex/models_cache.json', devList());   // a paired device: its reader expands «~»
+  REMOTE.set('ssh-1|.codex/models_cache.json', devList());     // an ssh host: its shell starts in the home (a quoted «~» never expands)
+  for (const [id, host] of [['s-dev', 'dev-1'], ['s-ssh', 'ssh-1'], ['s-nothere', 'dev-none'], ['s-dev2', 'dev-2'], ['s-dev3', 'dev-3'], ['s-dev4', 'dev-4']]) sessions.set(id, { backend: 'codex', host });
+  const scene = async (CMx, tag, pmr = PMR) => {
+    const h = await hub(CMx, tag, { remote, pmr });
+    const d = await h.get('session=s-dev'), sh = await h.get('session=s-ssh'), nn = await h.get('session=s-nothere'), dl = await h.get('backend=codex&account=&host=dev-1');   // the dialog asks with its account field (here none chosen)
+    const n0 = reads.length; const d2 = await h.get('session=s-dev'); const again = reads.length - n0;
+    await h.close();
+    return { d, sh, nn, dl, d2, again, said: h.said };
+  };
+  const g = await scene(CM, 'remote');
+  const rr = rowOf(g.d, RNEW);
+  ok(ids(g.d).includes(RNEW) && !ids(g.d).includes(OLD) && !!rr && (rr.efforts || []).includes(RLEVEL) && !!(rr.effortHints && rr.effortHints[RLEVEL]),
+    `THE LAW: a paired device's Codex conversation is offered THAT machine's list WHOLE — ${RNEW} with its level ${RLEVEL} and its hint, not this hub's rows (${ids(g.d).join(', ')})`, g.d.body);
+  ok(ids(g.sh).includes(RNEW), `an ssh host's list is reached by the name its shell reads from its home (${ids(g.sh).join(', ')})`, g.sh.body);
+  ok(ids(g.dl).includes(RNEW), `the New Session dialog's machine (host=) reads the same machine's list (${ids(g.dl).join(', ')})`, g.dl.body);
+  const nr = rowOf(g.nn, OLD);
+  ok(!ids(g.nn).includes(RNEW) && !!nr && !('efforts' in nr) && g.said.filter((m) => /machine dev-none: its Codex models list was not read \(no-cache\)/.test(m)).length === 1,
+    `a machine with no list of its own answers this hub's rows as before (bare ids), said ONCE by the machine's id (${ids(g.nn).join(', ')})`, { nn: g.nn.body, said: g.said });
+  ok(g.again === 0 && ids(g.d2).includes(RNEW), `within its span a second ask reads nothing of the machine (${g.again} read(s)) and answers the kept list`, { again: g.again });
+  // RED 1: the machine's list cut down as this hub's rows are (remoteRows) — its levels and hints dropped
+  const PMR_WHOLE = MK.load(PMR_REL, anchored(PMR_SRC, "models: host && !own ? CMC.remoteRows(m.models) : m.models", "models: host ? CMC.remoteRows(m.models) : m.models", 'the machine\'s list cut to bare ids'), 'remote-list-bare');
+  const r1 = await scene(CM, 'remote-red1', PMR_WHOLE);
+  const r1r = rowOf(r1.d, RNEW);
+  ok(!!r1r && !('efforts' in r1r), `RED (the machine's list through remoteRows, in a copy): its row comes bare — the level ${RLEVEL} never reaches the menu (${J(r1r)})`);
+  // RED 2: one name only — an ssh host's list never reached
+  const ONE_NAME = MK.load(RREL, anchored(RSRC, "const HOST_PATHS = ['~/.codex/' + CACHE_NAME, '.codex/' + CACHE_NAME];", "const HOST_PATHS = ['~/.codex/' + CACHE_NAME];", 'one name only'), 'remote-one-name');
+  const r2 = await scene(ONE_NAME, 'remote-red2');
+  ok(!ids(r2.sh).includes(RNEW) && ids(r2.d).includes(RNEW), `RED (the «~» name alone, in a copy): the ssh host's conversation never reaches its own list (${ids(r2.sh).join(', ')})`);
+  // THE SPAN AND THE PUSH: past its span the kept list answers at once and ONE re-read goes behind it; a changed list is pushed
+  {
+    const h = await hub(CM, 'remote-span', { remote, hostFresh: 1 });
+    REMOTE.set('dev-2|~/.codex/models_cache.json', devList());
+    const a = await h.get('session=s-dev2');
+    REMOTE.set('dev-2|~/.codex/models_cache.json', devList([model(RNEW2, [level('low', 'a low level')])]));
+    await new Promise((z) => setTimeout(z, 5));
+    const p0 = h.pushes.length, b = await h.get('session=s-dev2');
+    const pushed = await settle(() => h.pushes.length > p0);
+    const c = await h.get('session=s-dev2');
+    await h.close();
+    ok(ids(a).includes(RNEW) && !ids(b).includes(RNEW2) && pushed && ids(c).includes(RNEW2),
+      `past its span: the kept list answers at once (${ids(b).join(', ')}), the re-read behind it pushes the change, the next ask has ${RNEW2} (${ids(c).join(', ')})`, { a: ids(a), b: ids(b), c: ids(c), pushed });
+  }
+  // THE FIRST READ PAST ITS BOUND: the answer is today's (the hub's rows) within the bound, the push follows the landing
+  const late = async (CMx, tag) => {
+    REMOTE.set('dev-3|~/.codex/models_cache.json', devList());
+    let open = null; gate = { p: new Promise((z) => { open = z; }) };
+    const h = await hub(CMx, tag, { remote, bound: 150 });
+    const t0 = Date.now(), a = await h.get('session=s-dev3'), ms = Date.now() - t0;
+    const p0 = h.pushes.length;   // only a push after the release counts (a home's own push before it judges nothing here)
+    open(); gate = null;
+    // THE LANDING ITSELF is awaited (the module's own list for the machine), then the push is read: the module pushes in the landing's
+    // own step (src/harnesses/codex-models.js hostRead), so a push that has not come by then never comes — no poll for an absence
+    const landed = await settle(() => !!CMx.hostListFor('dev-3'));
+    const pushed = landed && h.pushes.length > p0;
+    const b = await h.get('session=s-dev3');
+    await h.close();
+    return { a, b, ms, pushed, landed };
+  };
+  const lt = await late(CM, 'remote-late');
+  ok(!lt.a.timedOut && !ids(lt.a).includes(RNEW) && lt.pushed && ids(lt.b).includes(RNEW),
+    `a first read held past its bound: answered within it with this hub's rows (${lt.ms} ms), the push follows the landing, the next ask has the machine's list`, { a: ids(lt.a), b: ids(lt.b), pushed: lt.pushed });
+  // r12387 (1): A FIRST READ THAT NEVER COMES BACK (a machine that does not answer): the first ask waits its bound ONCE; the next ask, the
+  // read still out, answers at once with this hub's rows — never the whole bound again (judged by each ask's own deadline)
+  const hang = async (CMx, tag) => {
+    let open = null; gate = { p: new Promise((z) => { open = z; }) };
+    const h = await hub(CMx, tag, { remote, bound: 700 });
+    const a = await h.get('session=s-dev4', 8000);
+    const b = await h.get('session=s-dev4', 350);   // answered within 350 ms, or it waited the 700 ms bound again
+    open(); gate = null;
+    await h.close();
+    return { a, b };
+  };
+  const hg = await hang(CM, 'remote-hang');
+  ok(!hg.a.timedOut && !hg.b.timedOut && ids(hg.b).includes(OLD) && !ids(hg.b).includes(RNEW),
+    'a first read that never comes back: the first ask waits its bound once, the second answers AT ONCE with this hub\'s rows (r12387 (1))', { a: !hg.a.timedOut, b: !hg.b.timedOut });
+  const AGAIN = MK.load(RREL, anchored(RSRC, "  if (st && st.reading && st.waitedOut) return;", "  if (false) return;", 'an ask meeting a read already waited out'), 'remote-wait-again');
+  const hr = await hang(AGAIN, 'remote-hang-red');
+  ok(!hr.a.timedOut && hr.b.timedOut === true, 'RED (an ask meeting a read already waited out waits again, in a copy): the second ask waits the whole bound again — its 350 ms deadline passes', { b: hr.b.timedOut === true });
+  const NO_PUSH = MK.load(RREL, anchored(RSRC, "  if (!landed) { const s2 = HOSTS.get(key); if (s2) s2.waitedOut = true; }\n", "", 'the late first read not marked'), 'remote-late-silent');
+  const lr = await late(NO_PUSH, 'remote-late-red');
+  ok(lr.landed && !lr.pushed, 'RED (a late first read not marked, in a copy): it LANDED and its landing pushed nothing — an open menu keeps this hub\'s rows until it is asked again', { landed: lr.landed, pushed: lr.pushed });
 }
 for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 3, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }

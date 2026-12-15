@@ -37,6 +37,20 @@ let homesOf = null;        // () → [{ key, dir }] — the accounts module's ho
 let notify = null;         // () → void — the push: an open menu re-asks
 let writerOf = null;       // () → the hub's store writer (attach) — never required here: the device agent's bundle reaches this module (src/transcript-service.js → src/normalizers.js → the harness registry → codex.js), and nothing of the hub's may ride with it
 let boundMs = READ_BOUND_MS;   // the bound of a first read (a suite may hand a shorter one)
+// B-0444's SECOND UNIT (主开发 r12253 item 7, lane lg-providers): A PAIRED MACHINE'S CODEX CONVERSATION READS THAT MACHINE'S OWN LIST — its
+// `~/.codex/models_cache.json`, by the hub's ONE remote read (the RemoteFs `attach` hands: a paired device's fs-op read-range, an ssh
+// host's own shell), off the loop, ONE answer kept per machine: the first ask of a machine awaits its read (bounded, as a home's); within
+// HOST_FRESH_MS the kept answer and nothing asked; past it the kept answer at once and ONE re-read behind it (a changed list → the push).
+// Nothing is written for a machine (no seen list: its own CLI's file is its truth, re-read by time). A machine whose file is absent, does
+// not parse or cannot be read answers null — the menu then shows this hub's list as today (bare ids), said once by the machine's id.
+// NAMED, NOT COVERED: a CODEX_HOME that machine's login shell sets elsewhere, a pool member's home on that machine (one home a machine).
+const HOSTS = new Map();   // machine id → { rows, version, fetchedAt, at, reading, state, said, waitedOut }
+const HOST_FRESH_MS = 5 * 60e3;
+// a paired device's reader expands «~» itself; an ssh host's shell starts in its home and never expands a quoted «~» (src/remote-fs.js
+// quotes the path): the second name reaches the same file there
+const HOST_PATHS = ['~/.codex/' + CACHE_NAME, '.codex/' + CACHE_NAME];
+let hostFreshMs = HOST_FRESH_MS;   // a suite may hand a shorter span (attach's hostFresh)
+let remoteFsOf = null;     // () → the hub's RemoteFs (attach) — never required here (the device agent's bundle reaches this module)
 let logLine = (m) => console.warn(m);
 
 /** A version text compared as numbers by part («0.149.2» < «0.150.0»); a part that is not a number reads 0. */
@@ -229,9 +243,56 @@ function models({ dataDir } = {}) {
   return join();
 }
 
+/** B-0444's second unit — ONE read of a machine's list (one in flight a machine): each name in HOST_PATHS until one parses. → its state. */
+function hostRead(host) {
+  let st = HOSTS.get(host);
+  if (!st) { st = { rows: null, version: '', fetchedAt: 0, at: 0, reading: null, state: null, said: false, waitedOut: false }; HOSTS.set(host, st); }
+  if (st.reading) return st.reading;
+  const fsr = remoteFsOf ? (() => { try { return remoteFsOf(); } catch { return null; } })() : null;
+  if (!fsr || typeof fsr.readText !== 'function') { st.state = 'no-reader'; st.at = Date.now(); return Promise.resolve(st); }
+  st.reading = (async () => {
+    let got = null, why = 'unreadable';
+    for (const p of HOST_PATHS) {
+      try { const r = await fsr.readText(host, p, CACHE_MAX); got = parseCache(r && typeof r.content === 'string' ? r.content : ''); if (got) break; why = 'did-not-parse'; }
+      catch (e) { why = e && e.code === 'file_not_there' ? 'no-cache' : e && e.size ? 'too-large' : 'unreadable'; }
+    }
+    st.at = Date.now();
+    const had = st.rows ? JSON.stringify(st.rows) : null;
+    if (got) { st.rows = got.rows; st.version = got.version; st.fetchedAt = got.fetchedAt; st.state = 'ok'; }
+    else {
+      st.state = why;   // a machine that answered once keeps its last good list (a read that failed is no empty list)
+      if (!st.said) { st.said = true; try { logLine(`[codex-models] machine ${host}: its Codex models list was not read (${why}) — its menu shows this hub's list`); } catch { } }
+    }
+    // the push: a list that changed after an ask was answered without it (the first read past its bound, or a re-read behind an answer)
+    if (got && JSON.stringify(got.rows) !== had && (had !== null || st.waitedOut) && typeof notify === 'function') { try { notify(); } catch { } }
+    return st;
+  })().catch(() => st).finally(() => { st.reading = null; });
+  return st.reading;
+}
+/** B-0444's second unit — a machine's list ready for an ask: fresh, nothing asked; known but stale, answered at once and re-read behind it;
+ *  never read, its first read awaited (bounded — past the bound the answer is today's and the push follows the landing). */
+async function hostReady(host) {
+  const key = String(host || '');
+  if (!key) return;
+  const st = HOSTS.get(key);
+  if (st && st.state !== null && Date.now() - st.at < hostFreshMs) return;
+  if (st && st.reading && st.waitedOut) return;   // r12387 (1): a first read ALREADY waited out (a machine that does not answer) — this hub's list at once, never the bound again; the push follows its landing
+  const p = hostRead(key);
+  if (st && st.rows) return;   // the last good answer now; the re-read pushes when it lands
+  const landed = await bounded(p.then(() => true));
+  if (!landed) { const s2 = HOSTS.get(key); if (s2) s2.waitedOut = true; }
+}
+/** A machine's list — `[{Default}, ...rows]` its own CLI wrote — or null (never read, not read: the caller's fallback). */
+function hostListFor(host) {
+  const st = HOSTS.get(String(host || ''));
+  return st && st.rows && st.rows.length ? listOf(st.rows) : null;
+}
+
 /** The wiring (src/server/account-usage-routes.js, the catalog read): the accounts module's homes and the push. */
-function attach({ dataDir, homes, notify: push, log, writer, bound } = {}) {
+function attach({ dataDir, homes, notify: push, log, writer, bound, remoteFs, hostFresh } = {}) {
   if (dataDir && !seenFile) seenFile = path.join(dataDir, 'codex-models-seen.json');
+  if (typeof remoteFs === 'function') remoteFsOf = remoteFs;
+  if (Number.isFinite(hostFresh) && hostFresh > 0) hostFreshMs = hostFresh;
   if (typeof homes === 'function') homesOf = homes;
   if (typeof push === 'function') notify = push;
   if (typeof log === 'function') logLine = log;
@@ -239,4 +300,4 @@ function attach({ dataDir, homes, notify: push, log, writer, bound } = {}) {
   if (Number.isFinite(bound) && bound > 0) boundMs = bound;
 }
 
-module.exports = { models, attach, ready, listFor, join, cmpVersion, parseCache, CACHE_NAME, _reset: () => { HOMES.clear(); SEEN.clear(); LEGACY.clear(); seenLate = false; seenAdded = false; seenLanded = false; seenWanted = false; seenGate = null; boundMs = READ_BOUND_MS; seenFile = null; seenRead = null; seenSaid = false; homesOf = null; notify = null; writerOf = null; logLine = (m) => console.warn(m); } };
+module.exports = { models, attach, ready, listFor, join, cmpVersion, parseCache, CACHE_NAME, hostReady, hostListFor, HOST_PATHS, HOST_FRESH_MS, _reset: () => { HOMES.clear(); SEEN.clear(); LEGACY.clear(); HOSTS.clear(); remoteFsOf = null; hostFreshMs = HOST_FRESH_MS; seenLate = false; seenAdded = false; seenLanded = false; seenWanted = false; seenGate = null; boundMs = READ_BOUND_MS; seenFile = null; seenRead = null; seenSaid = false; homesOf = null; notify = null; writerOf = null; logLine = (m) => console.warn(m); } };
