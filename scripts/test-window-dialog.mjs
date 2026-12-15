@@ -23,7 +23,7 @@ import { scratch, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratc
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { endChild, idOf, endId } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
+import { endChild, idOf, endId, holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
 // private, removed with the suite (never the machine's shared temp folder)
 const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
@@ -68,9 +68,13 @@ if (!process.env.VS_WDLG_BUS) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (b, a, env, timeout = 10000) => new Promise((res) => execFile(b, a, { env, timeout, encoding: 'utf8' }, (err, stdout, stderr) => res({ err, out: String(stdout || ''), errOut: String(stderr || '') })));
 const kids = new Set();
+// B-a2fc, the group end (主开发 r12477): each held child's GROUP by the record holdGroup gives where the suite takes it, never its number;
+// `term` is ONE polite signal to that group through the record (no grace, no follow-up); no record (holdGroup says why): its handle
+const recs = new Map();
+const term = (c) => { const g = recs.get(c); if (g) signalGroup(g, 'SIGTERM'); else { try { c.kill('SIGTERM'); } catch { } } };
 // xpra's own Xvfb outlives a killed xpra: every process whose argv names this scratch dir is ours by evidence
 const sweep = () => { for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; let c = ''; try { c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); } catch { continue; } if (c.includes(S + '/')) { try { process.kill(Number(d), 'SIGKILL'); } catch { } } } };
-const cleanup = () => { for (const c of kids) { try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch { } } } sweep(); };
+const cleanup = () => { for (const c of kids) { const g = recs.get(c); if (g) endGroup(g, 'SIGKILL'); else { try { c.kill('SIGKILL'); } catch { } } } sweep(); };
 process.on('exit', cleanup); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(1); });
 fs.mkdirSync(path.join(S, 'xpra'), { recursive: true });
 const authFile = path.join(S, 'Xauthority'); const cookie = D.newCookie();
@@ -79,7 +83,7 @@ const port = await D.freePort();
 const env0 = { ...process.env, XAUTHORITY: authFile }; delete env0.DISPLAY;
 const x = await D.startXpra({ binPath: bin('xpra'), port, dir: S, env: env0, logFd: fs.openSync(path.join(S, 'xpra.log'), 'a') }).catch((e) => ({ error: e.message }));
 if (x.error) { skip(`xpra did not start: ${x.error}`); done(); }
-kids.add(x.child);
+kids.add(x.child); recs.set(x.child, holdGroup(x.child));
 const XL = require('../src/x-display-leftovers.js');
 const xStart = await XL.startOf(x.child.pid);   // r7311: xpra's identity, recorded at its start
 await D.waitForListen('http', port, { deadlineMs: 15000 });
@@ -90,16 +94,16 @@ let viewer = null, viewerDisplay = null, viewerAuth = null;
 async function attachViewer() {
   const cauth = path.join(S, 'Xauthority-client'); D.writeXauthority(cauth, [{ display: '0', cookieHex: cookie }]);
   const xv = spawn(bin('Xvfb'), ['-displayfd', '3', '-screen', '0', '1600x1000x24', '-nolisten', 'tcp', '-auth', cauth], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'], detached: true });
-  kids.add(xv);
+  kids.add(xv); recs.set(xv, holdGroup(xv));
   const cd = await new Promise((res) => { let s = ''; xv.stdio[3].on('data', (d) => { s += d; if (/\n/.test(s)) res(':' + s.trim()); }); setTimeout(() => res(null), 10000); });
   D.writeXauthority(cauth, [{ display: cd.slice(1), cookieHex: cookie }]);
   viewerDisplay = cd; viewerAuth = cauth;
   const log = fs.openSync(path.join(S, 'client.log'), 'a');
   viewer = spawn(bin('xpra'), ['attach', `tcp://127.0.0.1:${port}/`, '--opengl=no', '--splash=no', '--notifications=no', '--tray=no', '--system-tray=no', '--audio=no', '--speaker=no', '--microphone=no', '--webcam=no', '--clipboard=no', '--mdns=no', '--dbus=no', '--bell=no', '--file-transfer=no', '--printing=no', '--headerbar=no'], { env: D.x11Env(process.env, { display: cd, authFile: cauth }), stdio: ['ignore', log, log], detached: true });
-  kids.add(viewer);
+  kids.add(viewer); recs.set(viewer, holdGroup(viewer));
   await sleep(2500);
 }
-const detachViewer = async () => { try { process.kill(-viewer.pid, 'SIGTERM'); } catch { } await sleep(2500); };
+const detachViewer = async () => { term(viewer); await sleep(2500); };
 /** the keeper's windows(id) on this display (desktop-serve: enumerate → seamlessWindows → the row shape) */
 async function windowsNow() {
   const r = await D.enumerateWindows({ display: x.display, authFile, env: xenv });
@@ -117,7 +121,7 @@ console.log('① zenity --file-selection, viewer attached');
 if (!bin('zenity')) skip('① zenity not on PATH');
 else {
   const z = spawn(bin('zenity'), ['--file-selection', '--title=Open'], { env: xenv, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
-  kids.add(z);
+  kids.add(z); recs.set(z, holdGroup(z));
   let rows = [];
   for (let i = 0; i < 40 && !rows.some((w) => w.title === 'Open' && w.mapped); i++) { await sleep(250); rows = await windowsNow(); }
   const plan = R.pixelPlan(rows);
@@ -125,14 +129,14 @@ else {
   ok(gateOf(plan.ok) && plan.members.length === 1 && gateOf(sh.ok) && sh.lit > 0, `① the plan holds zenity's dialog (${plan.w}x${plan.h}), its image lit (${sh.lit}/${sh.sampled})`, { plan, sh });
   const s = (await onBus(z.pid)) ? await snap(z.pid) : { ok: false, why: 'never on the bus' };
   ok(gateOf(s.ok) && gateOf(s.d.dialog) && s.d.dialog.name === 'Open' && verdictOf(/^a dialog is up: "Open"/.test(WT.dialogHead(s.d.dialog))), '① the snapshot\'s head names it: ' + (s.ok ? WT.dialogHead(s.d.dialog) : s.why));
-  try { process.kill(-z.pid, 'SIGTERM'); } catch { }
+  term(z);
   await sleep(800);
 }
 
 // ② the GTK fixture, the viewer DETACHED after the main window mapped
 console.log('② GTK "Save as…" opened through the tree with NO viewer attached (the owner\'s shape)');
 const app = spawn('python3', [path.join(HERE, 'fixtures', 'dialog-app.py')], { env: { ...xenv, VS_DLG_TITLE: 'vs dialog fixture' }, stdio: ['pipe', 'pipe', 'ignore'], detached: true });
-kids.add(app);
+kids.add(app); recs.set(app, holdGroup(app));
 const ready = await lineOf(app, /READY (\d+) (\d+)/);
 if (!ready) { ok(false, '② the GTK fixture never mapped'); done(); }
 const pid = Number(ready[1]);
@@ -184,7 +188,7 @@ const ans = await answered;
 await sleep(600);
 const s3 = await snap(pid);
 ok(gateOf(dw) && dw.id === dxid && gateOf(k.ok) && gateOf(ans) && gateOf(s3.ok) && s3.d.dialog === null, `② key Escape into the dialog's window 0x${dw ? dw.id.toString(16) : '?'} closed it (GTK answered ${ans && ans[1]}, its Name field held "${ans && ans[2]}"); the tree no longer holds it`, { k, s3d: s3.ok && s3.d.dialog });
-try { process.kill(-app.pid, 'SIGTERM'); } catch { }
+term(app);
 
 // ③ lane app-display-portal: a dialog drawn by the desktop PORTAL (another process) — the owner's JASP on xpra :4 drew its
 // Browse chooser on his main desktop :2 (the session bus's portal lives there). DECOY = a second Xvfb standing for that main
@@ -197,7 +201,7 @@ const pmiss = M.PORTAL_REQUIRED.filter((n) => !pb[n]);
 if (pmiss.length) { skip(`③ ${pmiss.join(', ')} not on this machine`); done(); }
 const dauth = path.join(S, 'Xauthority-decoy'); D.writeXauthority(dauth, [{ display: '0', cookieHex: cookie }]);
 const dx = spawn(bin('Xvfb'), ['-displayfd', '3', '-screen', '0', '1280x800x24', '-nolisten', 'tcp', '-auth', dauth], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'], detached: true });
-kids.add(dx);
+kids.add(dx); recs.set(dx, holdGroup(dx));
 const decoy = await new Promise((res) => { let s = ''; dx.stdio[3].on('data', (d) => { s += d; if (/\n/.test(s)) res(':' + s.trim()); }); setTimeout(() => res(null), 10000); });
 D.writeXauthority(dauth, [{ display: decoy.slice(1), cookieHex: cookie }]);
 fs.mkdirSync(path.join(S, 'decoy-config', 'xdg-desktop-portal'), { recursive: true });
@@ -281,7 +285,7 @@ async function chromeLeg(env, tag) {
   // B-1279 (主开发 r9490): the Chrome THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub), then the suite's
   // OWN display by name (DISPLAY / XAUTHORITY / XDG_SESSION_TYPE of x11Env over its own xpra — never the session's), then the leg's own
   const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { ...driverEnv({ ...withoutVendorKeys(Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), ...(av.env || {}) }, { roots: [S], tmp: ownTmp(S) }), DISPLAY: env.DISPLAY, XAUTHORITY: env.XAUTHORITY, XDG_SESSION_TYPE: env.XDG_SESSION_TYPE, WAYLAND_DISPLAY: env.WAYLAND_DISPLAY }, stdio: 'ignore', detached: true });
-  kids.add(c);
+  kids.add(c); recs.set(c, holdGroup(c));
   let input = null;
   let terms = false, last = null; // a fresh Chrome-stable profile opens its "Additional Terms of Service" window first: Accept it THROUGH THE TREE, as an agent would
   for (let i = 0; i < 40 && !input; i++) {
@@ -316,10 +320,10 @@ async function chromeLeg(env, tag) {
   await sleep(600);
   return { c, pid: c.pid, pressed, onApp, onDecoy };
 }
-const endChrome = async (r) => { try { process.kill(-r.c.pid, 'SIGTERM'); } catch { } await sleep(1000); };
+const endChrome = async (r) => { term(r.c); await sleep(1000); };
 async function fixture(env) {
   const c = spawn('python3', [path.join(HERE, 'fixtures', 'dialog-app.py')], { env: { ...env, VS_DLG_TITLE: 'vs portal fixture', VS_DLG_NATIVE: '1', GTK_USE_PORTAL: '1' }, stdio: ['pipe', 'pipe', 'ignore'], detached: true });
-  kids.add(c);
+  kids.add(c); recs.set(c, holdGroup(c));
   const r = await lineOf(c, /READY (\d+) (\d+)/);
   await sleep(800);
   return { c, pid: r ? Number(r[1]) : 0 };
@@ -337,7 +341,7 @@ const f0 = await fixture(xenv);
 await pressOpen(f0);
 const c0App = await onDisp(x.display, authFile), c0Decoy = await onDisp(decoy, dauth);
 ok(gateOf(f0.pid) && gateOf(c0Decoy) && !c0App, `③ CONTROL (today): the session bus's portal draws the chooser on the DECOY main desktop ${decoy} (${c0Decoy}), not on the app's ${x.display} (${c0App})`);
-try { process.kill(-f0.c.pid, 'SIGTERM'); } catch { }
+term(f0.c);
 await run(bin('xdotool'), ['key', 'Escape'], { ...process.env, DISPLAY: decoy, XAUTHORITY: dauth });
 await sleep(800);
 }   // formed.ok — today's control (guarded, not re-indented)
@@ -362,7 +366,7 @@ const plan = M.portalPlan({ dir: path.join(S, 'app1'), display: x.display, authF
 const pc = plan.ok ? await D.startPortalBus({ plan, env: xenv, logFd: fs.openSync(path.join(S, 'portal.log'), 'a') }).catch((e) => ({ error: e.message })) : { error: plan.why };
 ok(gateOf(pc) && gateOf(pc.pid) && !pc.error, `③ the companion bus listens at ${plan.address} (a11y ${a11y ? 'the suite\'s' : 'unknown'})`, pc && pc.error);
 if (!pc || pc.error) done();
-kids.add(pc);
+kids.add(pc); recs.set(pc, holdGroup(pc));
 const f1 = await fixture({ ...xenv, ...plan.appEnv });
 await pressOpen(f1);
 const c1App = await onDisp(x.display, authFile), c1Decoy = await onDisp(decoy, dauth);
@@ -413,13 +417,13 @@ if (CHROME) {
   await endChrome(ch1);
 }
 // the keeper's teardown shape: the bus leader's session, signalled — then nothing of the companion is left
-try { process.kill(-pc.pid, 'SIGTERM'); } catch { }
+term(pc);
 for (const p of members) { try { process.kill(p, 'SIGTERM'); } catch { } }
 await sleep(1500);
 const alive = members.filter((p) => D.pidAlive(p) && comm(p) !== 'zombie');
 const um = await D.unmountUnder(path.join(S, 'app1', 'portal'));
 ok(alive.length === 0, `③ the companion dies with its session (${members.length} pids, ${alive.length} alive; FUSE mounts unmounted: ${um.length})`, alive.map((p) => `${p}:${comm(p)}`));
-try { process.kill(-f1.c.pid, 'SIGTERM'); } catch { }
+term(f1.c);
 // r7304 / r7311 (lane bl-windows — the dead display sockets): its own processes end SIGTERM first (xpra ends its own Xvfb, which then
 // removes its socket and lock), a bounded wait, the hard end only after — the exit hook's cleanup stays the last resort; then xpra's
 // display files judged by the number and identity recorded at its start (kept while its Xvfb's own lock names a live server)

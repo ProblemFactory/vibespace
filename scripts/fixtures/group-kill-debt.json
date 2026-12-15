@@ -39,6 +39,5 @@
 "scripts/test-strip-ladder-chrome.mjs": 1,
 "scripts/test-task-detail-chrome.mjs": 3,
 "scripts/test-usage-reads-off-chrome.mjs": 1,
-"scripts/test-window-dialog.mjs": 8,
 "scripts/test-window-target.mjs": 3
 }
