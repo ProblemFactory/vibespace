@@ -2179,7 +2179,7 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
   const a = await sceneA(guardMod, 'cure');
   ok('§3g F7 (a) a FAILED ledger write ARMS THE NEXT ONE: the disk back and no spend event after it, the count reaches the file by itself — said once by its CODE (never the message: it names the path), and its end said',
     a.seqDuring === a.seq0 && Number(a.seq1) > Number(a.seq0) && a.failLines.length === 1 && a.back && !a.pathSaid, JSON.stringify(a));
-  const RA = redOf("      if (!timer) { timer = setTimeout(() => { timer = null; writeNow(); }, wait); if (timer.unref) timer.unref(); }\n", '', 'F7 (a) the catch arms nothing (as before)');
+  const RA = redOf('      if (!timer) arm(wait, true);\n', '', 'F7 (a) the catch arms nothing (as before)');
   ok('§3g F7 (a) RED CONTROL: the patch hit the guard', !RA.err, RA.err || '');
   if (!RA.err) {
     const ar = await sceneA(RA, 'red');
@@ -2209,6 +2209,107 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
     const br = await sceneB(RB, 'red');
     ok('§3g F7 (b) RED CONTROL (cleared at the add): the marker owes nothing while the item is in memory only — a kill now loses the one notice', br.filed === 1 && !br.before, JSON.stringify(br));
   }
+  // r12682 (F7's tiny follow): A PASSING FAILURE IS NO WORSE THAN THE BASE. (c)–(e) on a FAKE CLOCK: the global setTimeout/clearTimeout
+  // replaced inside a SYNCHRONOUS window (no await inside it: nothing else of the suite runs there), each timer kept with the delay it
+  // asked and fired by hand — the pace shown by a TIME, not only by a landing. A placed ENOSPC refuses the ledger's write while `failing`.
+  const fakeClock = () => {
+    const rs = globalThis.setTimeout, rc = globalThis.clearTimeout, live = [], asked = [];
+    globalThis.setTimeout = (fn, ms) => { const t = { fn, ms, unref() { return t; } }; live.push(t); asked.push(ms); return t; };
+    globalThis.clearTimeout = (t) => { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); };
+    return { live, asked, ms: () => live.map((t) => t.ms), fire: () => { const t = live.shift(); if (t) t.fn(); return !!t; }, restore: () => { globalThis.setTimeout = rs; globalThis.clearTimeout = rc; } };
+  };
+  const failingGuard = (Mod, tag) => {
+    const d = tmpdir(`vs-spend-f7${tag}-`), ledger = LF(d, 'spend-budget.json'), realW = fs.writeFileSync, w = { failing: false };
+    const g = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => null, log: () => { }, persistRetryMs: 1000 });
+    g.flush();
+    const seqOf = () => { try { return JSON.parse(fs.readFileSync(ledger, 'utf8')).seq; } catch { return null; } };
+    fs.writeFileSync = function (p, ...a) { if (w.failing && typeof p === 'string' && p.startsWith(ledger)) throw Object.assign(new Error(`ENOSPC: placed, open '${p}'`), { code: 'ENOSPC' }); return realW.call(this, p, ...a); };
+    return { g, w, seqOf, spend: () => g.note({ reason: 'auto-resume', identity: ID, now: Date.now() }), restore: () => { fs.writeFileSync = realW; } };
+  };
+  // (c) THE PACE GROWS, by the delay each retry asks: the plain write (500 ms), then 1 s, 2, 4, 8, and the ceiling (10 × the first)
+  const sceneC = (Mod, tag) => {
+    const f = failingGuard(Mod, 'c' + tag), ck = fakeClock();
+    try { f.w.failing = true; f.spend(); for (let k = 0; k < 6; k++) ck.fire(); return { asked: ck.asked.slice() }; } finally { ck.restore(); f.restore(); }
+  };
+  const c = sceneC(guardMod, 'cure');
+  ok('§3g F7 (c) r12682 THE PACE GROWS, shown by a TIME: each failed write asks its retry at twice the last — 1 s, 2, 4, 8 — up to the ceiling (10 × the first), never at the first pace for ever',
+    JSON.stringify(c.asked) === JSON.stringify([500, 1000, 2000, 4000, 8000, 10000, 10000]), JSON.stringify(c));
+  const RC = redOf('      const wait = Math.min(PERSIST_RETRY_MAX_MS, PERSIST_RETRY_MS * 2 ** Math.min(persistRetries, 20)); persistRetries += 1;\n', '      const wait = PERSIST_RETRY_MS; persistRetries += 1;   /* RED r12682: a fixed pace */\n', 'r12682 (c) a fixed pace');
+  ok('§3g F7 (c) RED CONTROL: the patch hit the guard', !RC.err, RC.err || '');
+  if (!RC.err) { const cr = sceneC(RC, 'red'); ok('§3g F7 (c) RED CONTROL (a fixed pace): every retry asks the first pace — the time shows it', JSON.stringify(cr.asked) === JSON.stringify([500, 1000, 1000, 1000, 1000, 1000, 1000]), JSON.stringify(cr)); }
+  // (d) A SPEND EVENT DURING A STANDING RETRY — ONE timer always. After ONE failure it asks its write as the base did (500 ms); from
+  // the SECOND failure in a row the pace holds and an event pulls the retry to at most the FIRST pace (1 s here), never the ceiling
+  const sceneD = (Mod, tag) => {
+    const f = failingGuard(Mod, 'd' + tag), ck = fakeClock(), o = {};
+    try {
+      f.w.failing = true; f.spend(); ck.fire(); o.one = ck.ms();       // the plain write failed: ONE failure, its retry (1 s) stands
+      f.spend(); o.oneEvent = ck.ms();                                  // a spend event: its write as the base did
+      ck.fire(); o.two = ck.ms();                                       // that write failed too: the SECOND in a row — the pace holds (2 s)
+      f.spend(); o.pulled = ck.ms();                                    // an event pulls it to the first pace
+      f.spend(); o.again = ck.ms();                                     // another: still one timer, no nearer than the first pace
+      ck.fire(); o.three = ck.ms();                                     // fails: the grown pace (4 s)
+      f.spend(); o.pulled2 = ck.ms();                                   // pulled again: the first pace, never the ceiling
+      f.w.failing = false; const s0 = f.seqOf(); ck.fire(); o.landed = Number(f.seqOf()) > Number(s0); o.after = ck.ms();
+    } finally { ck.restore(); f.restore(); }
+    return o;
+  };
+  const dd = sceneD(guardMod, 'cure'), J = (x) => JSON.stringify(x);
+  ok('§3g F7 (d) r12682 AFTER ONE FAILED WRITE a spend event asks its write AS THE BASE DID (500 ms), the retry it replaces having been the backstop — ONE timer',
+    J(dd.one) === J([1000]) && J(dd.oneEvent) === J([500]), J(dd));
+  ok('§3g F7 (d) r12682 FROM THE SECOND FAILURE IN A ROW the pace holds (2 s, then 4 s) and a spend event pulls the standing retry to the FIRST pace (1 s), never the ceiling; a second event changes nothing — ONE timer always; the disk back, it lands',
+    J(dd.two) === J([2000]) && J(dd.pulled) === J([1000]) && J(dd.again) === J([1000]) && J(dd.three) === J([4000]) && J(dd.pulled2) === J([1000]) && dd.landed && J(dd.after) === J([]), J(dd));
+  const RD = redOf('    if (!retryAt) return;   // the plain write stands\n', '    return;   /* RED r12682: while a retry stands a spend event asks nothing (as at 08dc33284) */\n', 'r12682 (d) no pull');
+  ok('§3g F7 (d) RED CONTROL: the patch hit the guard', !RD.err, RD.err || '');
+  if (!RD.err) { const dr = sceneD(RD, 'red'); ok('§3g F7 (d) RED CONTROL (an event asks nothing while a retry stands): after ONE failure the count waits for the retry, and in a lasting fault for the grown pace — worse than the base', J(dr.oneEvent) === J([1000]) && J(dr.pulled) === J([2000]), J(dr)); }
+  // (e) THE STOP's FLUSH DURING A STANDING RETRY: it writes at once (the count on disk before the exit) and leaves no retry standing;
+  // where the disk still refuses, the one retry it arms is the grown pace
+  const sceneE = (Mod, tag) => {
+    const f = failingGuard(Mod, 'e' + tag), ck = fakeClock(), o = {};
+    try {
+      f.w.failing = true; f.spend(); ck.fire(); o.standing = ck.ms();
+      f.w.failing = false; const s0 = f.seqOf(); f.g.flush(); o.landed = Number(f.seqOf()) > Number(s0); o.after = ck.ms();
+      f.w.failing = true; f.spend(); ck.fire(); f.g.flush(); o.stillFailing = ck.ms();
+    } finally { ck.restore(); f.restore(); }
+    return o;
+  };
+  const ee = sceneE(guardMod, 'cure');
+  ok('§3g F7 (e) r12682 THE STOP\'s FLUSH during a standing retry writes AT ONCE (the count on disk before the exit) and leaves no retry standing; where the disk still refuses, ONE retry at the grown pace',
+    J(ee.standing) === J([1000]) && ee.landed && J(ee.after) === J([]) && J(ee.stillFailing) === J([2000]), J(ee));
+  const RE = redOf('  const flush = () => { if (timer) { clearTimeout(timer); timer = null; } retryAt = 0; writeNow(); };', '  const flush = () => { if (retryAt) return; if (timer) { clearTimeout(timer); timer = null; } writeNow(); };   /* RED r12682: the flush waits for a standing retry */', 'r12682 (e) the flush defers to the retry');
+  ok('§3g F7 (e) RED CONTROL: the patch hit the guard', !RE.err, RE.err || '');
+  if (!RE.err) { const er = sceneE(RE, 'red'); ok('§3g F7 (e) RED CONTROL (the stop\'s flush waits for the retry): the count is not on disk at the exit', !er.landed, J(er)); }
+  // (f) A SECOND RESET FILED BEFORE THE FIRST LANDING (the stamp compare). A start that could not read the ledger files the debt an
+  // earlier process left (#1, killed before its landing); the ledger then found REMOVED at the recheck is reset #2, filed too. #1's
+  // landing clears nothing of #2's debt; #2's own landing clears it
+  const sceneF = async (Mod, tag) => {
+    const d = tmpdir(`vs-spend-f7f-${tag}-`), led = LF(d, 'spend-budget.json');
+    const owedOf = () => JSON.parse(fs.readFileSync(LF(d, 'spend-budget.born.json'), 'utf8')).noticeOwed;
+    const g0 = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => null, log: () => { } });
+    g0.note({ reason: 'auto-resume', identity: ID, now: Date.now() }); g0.flush();
+    fs.rmSync(led);
+    const g1 = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => ({ add: () => ({ id: 'ut-1' }), whenWritten: () => new Promise(() => { }) }), log: () => { } });
+    g1.note({ reason: 'auto-resume', identity: ID, now: Date.now() }); g1.flush();   // reset #1 owed (its landing never came); a turn counted after it
+    const owed1 = owedOf(), lands = [], inbox = [];
+    let unreadable = true;
+    const store = { add: (key, item) => { inbox.push({ key, ...item }); return { id: 'ut-' + inbox.length }; }, whenWritten: () => new Promise((r) => lands.push(r)) };
+    const g2 = Mod.create({ dataDir: d, serverSetting: () => undefined, getUserTodos: () => store, log: () => { },
+      // the LEDGER's own file refuses (the marker reads through the same seam, and reads: a refusal of both would leave no debt to file)
+      readLedgerSync: (p) => { if (unreadable && path.resolve(p) === path.resolve(led)) throw Object.assign(new Error('placed'), { code: 'EIO' }); return fs.readFileSync(p, 'utf-8'); },
+      readLedgerAsync: (p) => fs.promises.readFile(p, 'utf-8') });
+    fs.rmSync(led, { force: true }); unreadable = false;
+    await g2.recheckLedger(); g2.flush();
+    const owed2 = owedOf();
+    if (lands[0]) lands[0](); await sleepF7(5);
+    const afterFirst = owedOf();
+    if (lands[1]) lands[1](); await sleepF7(5);
+    return { owed1, owed2, afterFirst, afterSecond: owedOf(), filed: inbox.filter((i) => i.itemKey === 'spend-ledger-reset').length, lands: lands.length };
+  };
+  const ff = await sceneF(guardMod, 'cure');
+  ok('§3g F7 (f) r12682 A SECOND RESET FILED BEFORE THE FIRST LANDING: the first item\'s landing leaves the second\'s debt OWED (known by its own stamp: instant, kind, count); its own landing clears it',
+    gateOf(ff.owed1) && gateOf(ff.owed2) && Number(ff.owed2.n) > Number(ff.owed1.n) && ff.lands === 2 && ff.filed === 2 && J(ff.afterFirst) === J(ff.owed2) && !ff.afterSecond, J(ff));
+  const RF = redOf('    const clearOwed = () => { if (owed && marker && sameOwed(marker.noticeOwed, owed)) {', '    const clearOwed = () => { if (owed && marker) {   /* RED r12682: a landing clears whatever is owed */', 'r12682 (f) the landing clears any debt');
+  ok('§3g F7 (f) RED CONTROL: the patch hit the guard', !RF.err, RF.err || '');
+  if (!RF.err) { const fr = await sceneF(RF, 'red'); ok('§3g F7 (f) RED CONTROL (a landing clears whatever is owed): the FIRST landing clears the second reset\'s debt — a kill now loses its notice', fr.lands === 2 && !fr.afterFirst, J(fr)); }
 }
 
 // ── §3h B-ef83: ONE HUB PROCESS KEEPS THE LEDGER — and A RESET NOTICE ONLY FOR A REAL LOSS ──────────

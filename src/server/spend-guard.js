@@ -461,10 +461,17 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   let holdsExpired = 0;      // CENSUS: holds nobody converted or gave back
   let lastHoldLog = 0;
   let timer = null;
+  let retryAt = 0;                // r12682: the instant the standing RETRY fires (0: no retry stands — the timer, if any, is the 500 ms write)
   let persistFailSaid = null;     // F7 (a): the code of the persist failure said this episode (said once a code)
   const PERSIST_RETRY_MS = Math.max(10, Number(persistRetryMs) || 30000); // F7 (a): the first retry of a failed write (30 s; a suite names a shorter one)
   const PERSIST_RETRY_MAX_MS = 10 * PERSIST_RETRY_MS;                       // r12584: the pace doubles to this ceiling (5 min) while the fault lasts
   let persistRetries = 0;         // r12584: the failed writes of this episode (the next retry waits PERSIST_RETRY_MS × 2^n, at most the ceiling)
+  /** the ONE persist timer: `ms` from now — a retry (`retryAt` set) or the plain write (500 ms); any standing one is replaced */
+  const arm = (ms, retry) => {
+    if (timer) clearTimeout(timer);
+    retryAt = retry ? Date.now() + ms : 0;
+    timer = setTimeout(() => { timer = null; retryAt = 0; writeNow(); }, ms); if (timer.unref) timer.unref();
+  };
   const writeNow = () => {
     if (heldBy) {   // B-ef83: another process keeps the ledger — this one's count is not the record, and never written over it
       if (!heldBy.saidWrite) { heldBy.saidWrite = true; log(heldBy.lockUnwritable ? `[spend] data/spend-budget.json is not written by this process while its lock cannot be written (${heldBy.lockUnwritable})` : heldBy.lockUnreadable ? `[spend] data/spend-budget.json is not written by this process while its lock is there and cannot be read (${heldBy.lockUnreadable})` : '[spend] data/spend-budget.json is not written by this process while another keeps it'); }
@@ -484,18 +491,29 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       // F7 (a) (主开发 r12547 / r12581): A FAILED WRITE ARMS THE NEXT ONE — the count never waits in memory for an event that may
       // not come before a kill. Its pace GROWS while the fault lasts (r12584: 30 s, doubling to a ceiling of 5 min — the write is
       // synchronous on the hub's loop, and a storage that hangs is never asked every 30 s for an hour); said once a code an episode. The line
-      // names the code, else the error's own name, else «error» (r12581: never «error» for an error that carries a name)
+      // names the code, else the error's own name, else «error» (r12581: never «error» for an error that carries a name). A spend
+      // event meanwhile is persist()'s (r12682): after ONE failure it asks its write as the base did; from the second, at most 30 s
       const code = (e && e.code) || (e && e.name) || 'error';
       const wait = Math.min(PERSIST_RETRY_MAX_MS, PERSIST_RETRY_MS * 2 ** Math.min(persistRetries, 20)); persistRetries += 1;
-      if (persistFailSaid !== code) { persistFailSaid = code; log(`[spend] persist failed: ${code} — written again in ${Math.round(wait / 1000)} s, then at a growing pace (at most ${Math.round(PERSIST_RETRY_MAX_MS / 1000)} s) while it fails`); }
-      if (!timer) { timer = setTimeout(() => { timer = null; writeNow(); }, wait); if (timer.unref) timer.unref(); }
+      if (persistFailSaid !== code) { persistFailSaid = code; log(`[spend] persist failed: ${code} — written again at the next spend event, else in ${Math.round(wait / 1000)} s; while it fails, at a growing pace (at most ${Math.round(PERSIST_RETRY_MAX_MS / 1000)} s), a spend event bringing the next try to at most ${Math.round(PERSIST_RETRY_MS / 1000)} s`); }
+      if (!timer) arm(wait, true);
       return;
     }
     persistRetries = 0;   // r12584: the episode ends at the first write that lands
     if (persistFailSaid) { log('[spend] persist written again'); persistFailSaid = null; }
   };
-  const persist = () => { if (timer) return; timer = setTimeout(() => { timer = null; writeNow(); }, 500); if (timer.unref) timer.unref(); };
-  const flush = () => { if (timer) { clearTimeout(timer); timer = null; } writeNow(); };
+  // r12682 THE LAW: A PASSING FAILURE IS NO WORSE THAN THE BASE. After ONE failed write a spend event asks its write as the base did
+  // (500 ms; the standing retry was the backstop where no event comes). FROM THE SECOND FAILURE IN A ROW the pace holds — a hung
+  // storage is not asked at every event — and a spend event pulls the standing retry forward to at most the FIRST pace (30 s), never
+  // to the ceiling. One timer always (arm replaces it)
+  const persist = () => {
+    if (!timer) { arm(500, false); return; }
+    if (!retryAt) return;   // the plain write stands
+    const left = retryAt - Date.now();
+    if (persistRetries <= 1) { if (left > 500) arm(500, false); }
+    else if (left > PERSIST_RETRY_MS) arm(PERSIST_RETRY_MS, true);
+  };
+  const flush = () => { if (timer) { clearTimeout(timer); timer = null; } retryAt = 0; writeNow(); };   // the stop's flush: at once, a standing retry dropped
 
   const limits = () => A.budgetLimits(serverSetting);
   // B-225b R11 (the persistence holds): data/settings.json HELD — the caps are not known (every row reads its default): NOT NOW, a
