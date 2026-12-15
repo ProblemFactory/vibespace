@@ -915,6 +915,7 @@ scripts/test-agy-attach-chrome.mjs — heavy chrome: the composer's REAL upload 
 scripts/spawn-env-census.mjs — + THE ARGV PASS (lane antigravity-spawn-argv): a secret-shaped NAME= word on a site's argv is RED, no row; `pty` from a context is node-pty (ws-create's session spawn is a site) ⇒ src/spawn/line.js
 src/channel-search.js — searchAnswer (lane channels-search-says-hidden): the agent's search words — --full «added nothing beyond the N saved hits above»; a hit it cannot read = HIDDEN_TEXT, existence only (no count/account/title); unshownOf (Gmail's dropped threads, memo-kept) ⇒ kb-file-structure.md
 src/channel-store.js — search: several words match a record holding EVERY one, each anywhere (text, author, attachment name, the conversation's title); one word = the substring; the `match` road unchanged (lane channels-search-says-hidden) ⇒ kb-file-structure.md
+src/channel-store.js — + (r12547 F3) ONE MESSAGE ONE LINE: an older page in flight (pagesInFlight) — what another road stores meanwhile is left out of the page, and the page's written ids out of the rewrite's tail copy (dropTail) ⇒ «ONE MESSAGE IS ONE LINE»
 data/bin/vibespace-channels — `search … --full` prints the plain search FIRST (byte-equal), then the vendor's additions `(not saved here)`; the words after the rows = the server's `said`; usage «words (all must appear)» (lane channels-search-says-hidden)
 src/sync-arrival.js — PURE StateSync's arrival rule (lane statesync-last-arrival, B-cede): arrivalVerdict({remote:{version}, own:{ackedVersion, pending}}) → apply | drop | queue by the server's store version, per key; ARRIVAL_TABLE; its one caller is StateSync._applyOp (src/lib/utils.js)
 scripts/test-sync-arrival.mjs — fast, in-process: the real SyncStore + cut-verbatim state cases + client StateSyncs on a discrete-event FIFO clock — the verdict, a seeded two-client race d ∈ {0…50} ms, per key, a reconnect (ops / snapshot / in-flight drop), the frames; controls
@@ -13438,7 +13439,13 @@ to fold nothing is rewritten; past a bound, or with a place to fold, the log is 
 synchronous `trim` leaves (`trim` stays for a caller with no loop to keep). (2) THE PREPEND of an older page (`prependRecordsAsync`,
 the engine's loadOlder): the page merged into the old log window by window; once the page is spent, the rest of the old log is copied as
 its BYTES, unparsed; a page's copy of a record is judged against the dedup set (the newest 8 000 vendorIds) AND the log's head window,
-so a copy of a record beyond the set is counted a duplicate and stored once. (3) THE SEARCH reads each log by windows from its END,
+so a copy of a record beyond the set is counted a duplicate and stored once. ONE MESSAGE IS ONE LINE WHATEVER ROAD BROUGHT IT (r12547
+F3, 主开发 r12550): from the page's judging to its landing it is IN FLIGHT (`pagesInFlight`); every road that stores one of its ids meanwhile
+— appendRecords (a thread's replies by the walk, a reply read by id, a first poll), the synchronous prependRecords, another page's landing —
+marks it (`markCollided`). The page leaves those out of what it writes (stored before its rewrite's start: in the old log already, counted
+duplicates, a copy that names a place offered to the place door), and rewriteLog's short step leaves out of the tail copy the lines whose id
+the page WROTE (`dropTail`, byte ranges: every other line, a torn one too, copied as it is); the page's ordered copy stands. Was: the
+message stood on two lines for good (a doubled unread). test-channel-log-rewrites ⑲. (3) THE SEARCH reads each log by windows from its END,
 a line lying across two windows carried as bytes and found once; the 64 MiB budget, the 200 hits and «truncated» as before (a parity
 leg against the release's own loop). (4) `findRecordAsync(adapterId, convId, vendorId)` — THE LOOKUP BY ID FOR ANY STORED MESSAGE; ITS
 COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop (one window for a message in the newest

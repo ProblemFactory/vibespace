@@ -33,6 +33,9 @@
 //   ⑩ THE LOOKUP BY ID READS FROM THE FILE THAT STANDS (the chain's last commit, 主开发 r7024): a clear placed between two windows of
 //      one findRecordAsync walk — the record comes back cleared, never with the words from before the clear (red: a lookup that asks
 //      nothing after its walk).
+//   ⑲ ONE MESSAGE IS ONE LINE WHATEVER ROAD BROUGHT IT (r12547 F3, 主开发 r12550): an older page judged fresh, the same id stored
+//      meanwhile by another road — before the rewrite's start, after it, or by a second page in flight — stands on one line (reds: the
+//      page writes what another road stored; the tail copied whole).
 // Run: node scripts/test-channel-log-rewrites.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -908,6 +911,66 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   const rn = await nothingPage(MB.load('src/channel-store.js', anchored(SRC, EMPTY, '', 'the set asked for an empty page'), 'dedup-empty-page'));
   ok(rn.bytes > 0 && rn.sets === 1, `RED CONTROL (the set asked for an empty page — the release's road): the whole tail parsed on the loop for nothing (${rn.bytes} bytes)`, rn);
   shut(base);
+}
+// ═══ ⑲ ONE MESSAGE IS ONE LINE WHATEVER ROAD BROUGHT IT (r12547 F3, 主开发 r12550) ═══
+// An older page (prependRecordsAsync) is judged fresh at one moment and renamed in later. The same id stored meanwhile by another road
+// stood on TWO lines for good. Each window by a gate of the leg's own, never a clock: (a) BEFORE the rewrite's start — the page's own
+// open of its log ('a', right after its judging) is the gate; (b) AFTER it — the store's placed stall in the page's first window; (c) TWO
+// PAGES IN FLIGHT with one id — the first held in its stall, the second judged, its own 'a' open releases the first.
+console.log('⑲ r12547 F3: an older page judged fresh and landed later, the same id stored meanwhile by another road — one line, whatever the window');
+{
+  const linesOf = (o, id) => fs.readFileSync(logOf(o), 'utf8').split('\n').filter((l) => l.includes(`"vendorId":"${id}"`));
+  const turns = async (f, max = 20000) => { for (let i = 0; i < max; i++) { if (f()) return true; await new Promise((z) => setImmediate(z)); } return false; };
+  const byOpen = (file, fn) => { const O0 = fs.promises.open; fs.promises.open = async function (p, flags, ...a) { if (String(p) === file && flags === 'a') fn(); return O0.call(this, p, flags, ...a); }; return () => { fs.promises.open = O0; }; };
+  // (a) before the rewrite's start: the id lands in the OLD log; the page leaves it out
+  const before = async (Smod) => {
+    const o = open({}, Smod), recs = fill(o, 40, T);
+    const X = rec(800001, recs[0].at - 3600e3), Y = rec(800002, recs[0].at - 7200e3);
+    let placed = false;
+    const off = byOpen(logOf(o), () => { if (!placed) { placed = true; o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } });
+    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { off(); }
+    const out = { placed, x: linesOf(o, X.vendorId).length, y: linesOf(o, Y.vendorId).length, appended: w.appended, duplicates: w.duplicates };
+    shut(o); return out;
+  };
+  // (b) after the rewrite's start: the id lands in the TAIL; the short step leaves the tail's copy out (the page's ordered copy stands)
+  const after = async (Smod) => {
+    let o = null, armed = false, placed = false;
+    const X = rec(800011, T - 400 * DAY), Y = rec(800012, T - 401 * DAY);
+    o = open({ rewritePause: async ({ phase, window }) => { if (armed && !placed && phase === 'rewrite' && window === 1) { placed = true; o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } } }, Smod);
+    fill(o, 40, T); armed = true;
+    const w = await o.st.prependRecordsAsync(A, C, [X, Y]);
+    const xs = linesOf(o, X.vendorId), first = fs.readFileSync(logOf(o), 'utf8').split('\n').filter(Boolean).slice(0, 2).map((l) => JSON.parse(l).vendorId);
+    const out = { placed, x: xs.length, pageCopy: xs.length === 1 && !xs[0].includes('by another road'), first, appended: w.appended, tailLeftOut: w.tailLeftOut || 0 };
+    shut(o); return out;
+  };
+  // (c) two pages in flight with one id: the first lands it; the second leaves it out
+  const pages = async (Smod) => {
+    let o = null, armed = false, holding = false, release = null;
+    const held = new Promise((z) => { release = z; });
+    const X = rec(800021, T - 500 * DAY);
+    o = open({ rewritePause: async ({ phase, window }) => { if (armed && !holding && phase === 'rewrite' && window === 1) { holding = true; await held; } } }, Smod);
+    fill(o, 40, T); armed = true;
+    const p1 = o.st.prependRecordsAsync(A, C, [X, rec(800022, T - 501 * DAY)]);
+    const isHeld = await turns(() => holding);
+    let gated = false;
+    const off = byOpen(logOf(o), () => { if (!gated) { gated = true; release(); } });   // the second page judged: its own open releases the first
+    let w2;
+    try { const p2 = o.st.prependRecordsAsync(A, C, [X, rec(800023, T - 502 * DAY)]); await p1; w2 = await p2; } finally { off(); release(); }
+    const out = { held: isHeld && gated, x: linesOf(o, X.vendorId).length, duplicates2: w2.duplicates, appended2: w2.appended };
+    shut(o); return out;
+  };
+  const a = await before(S);
+  ok(a.placed && a.x === 1 && a.y === 1 && a.appended === 1 && a.duplicates === 1, `⑲ (a) the same id stored BEFORE the page's rewrite began (the page's own open the gate: ${a.placed}): ${a.x} line of it, the page's other record ${a.y}; the page wrote ${a.appended}, its stored one counted a duplicate (${a.duplicates})`, a);
+  const b = await after(S);
+  ok(b.placed && b.x === 1 && b.pageCopy && b.first[0] === 'm800012' && b.first[1] === 'm800011' && b.appended === 2 && b.tailLeftOut === 1, `⑲ (b) the same id stored AFTER the page's rewrite began (the placed stall in its first window: ${b.placed}): ${b.x} line of it — the page's, in its ordered place (${JSON.stringify(b.first)}); the tail's copy left out (${b.tailLeftOut})`, b);
+  const c = await pages(S);
+  ok(c.held && c.x === 1 && c.duplicates2 >= 1, `⑲ (c) two pages in flight with one id (the first held, the second judged, its own open the gate: ${c.held}): ${c.x} line of it; the second counts it a duplicate (${c.duplicates2})`, c);
+  const NOPAGE = MB.load('src/channel-store.js', anchored(SRC, '      const page = fresh.filter((x) => !flight.collided.has(String(x.vendorId))).sort(cmpRecord);', '      const page = fresh.slice().sort(cmpRecord);', 'the page writes what another road stored'), 'f3-page');
+  const ar = await before(NOPAGE), cr = await pages(NOPAGE);
+  ok(ar.placed && ar.x === 2 && cr.held && cr.x === 2, `RED CONTROL (the page writes what another road stored — the release's): the id stands on two lines (before the start: ${ar.x}; two pages: ${cr.x}) — (a) and (c) above are red on it`, { ar, cr });
+  const NOTAIL = MB.load('src/channel-store.js', anchored(SRC, '    }, { dropTail: (id) => writtenIds.has(id) });', '    }, {});', 'the tail copied whole'), 'f3-tail');
+  const br = await after(NOTAIL);
+  ok(br.placed && br.x === 2, `RED CONTROL (the tail copied whole — the release's): the id stands on two lines (${br.x}) — (b) above is red on it`, br);
 }
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 8, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow + its last ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

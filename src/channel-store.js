@@ -955,6 +955,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // keeps their lines: a message appended between the rename and the side trim is in the new log but in none of the walk's sets)
   // r7390 (1): a SET of watches a conversation (two trims that overlap each hear every append; each deletes only its own)
   const appendWatch = new Map();   // `${adapterId}/${convId}` → Set<Set<vendorId>>
+  // r12547 F3 (主开发 r12550) — ONE MESSAGE IS ONE LINE WHATEVER ROAD BROUGHT IT. An older page landed off the loop (prependRecordsAsync) is
+  // judged fresh at one moment and renamed in later; every road that STORES a record of the same conversation meanwhile (appendRecords,
+  // prependRecords, another page's landing) marks the in-flight page's ids it stored (`collided`). The page leaves those out of what it
+  // writes (they are in the log already, before the rewrite's start), and the rename's short step leaves out of the tail copy the lines whose
+  // id the page WROTE (stored after the rewrite's start). Was: the page's copy AND the other road's copy stood on two lines for good.
+  // `${adapterId}/${convId}` → Set<{ ids: Set<vendorId>, collided: Set<vendorId> }>
+  const pagesInFlight = new Map();
+  function markCollided(adapterId, convId, recs) {
+    const fl = pagesInFlight.get(`${adapterId}/${convId}`);
+    if (!fl) return;
+    for (const pg of fl) for (const r of recs) { const id = r && r.vendorId != null ? String(r.vendorId) : null; if (id && pg.ids.has(id)) pg.collided.add(id); }
+  }
 
   // ── THE POLL STAMPS' SIDE FILE (design 011 lane 2): `{v, fields, stamps: {key: [lastPollAt, lastScanAt,
   // walkStartedAt]}}`, memory authoritative, written as the journal's COMPACTION (B-360d) and at close; a key whose row left
@@ -2075,6 +2087,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const r of fresh) rememberVendorId(set, r.vendorId);
     noteArrival(adapterId, path.basename(fp));   // B-5ab4 step 4 (r10121): the hub's own order of arrival — what a running search says at its end
     { const ws = appendWatch.get(`${adapterId}/${convId}`); if (ws) for (const aw of ws) for (const r of fresh) aw.add(String(r.vendorId)); }   // r7287 (b): a trim in flight hears every append
+    markCollided(adapterId, convId, fresh);   // r12547 F3: an older page in flight that holds one of these ids leaves it out (or out of its tail)
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     { const k = `${adapterId}/${convId}`; if (dedup.get(k) === set) { weighSet(k); fitSets(k); } }   // r7731: what it remembered weighed at once
     let lastAt = null, lastText = null;
@@ -2817,15 +2830,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // abandoned (said; the next trim tries again): the copy is one synchronous turn of the loop, and 4 MiB (two of the readers'
   // windows) is tens of milliseconds on a local disk
   const TAIL_COPY_MAX = 4 * 1024 * 1024;
-  function rewriteLog(adapterId, convId, where, emit) {
+  function rewriteLog(adapterId, convId, where, emit, opts = {}) {
     const key = `${adapterId}/${convId}`;
-    const run = (rewriteChains.get(key) || Promise.resolve()).catch(() => { }).then(() => rewriteNow(adapterId, convId, where, emit));
+    const run = (rewriteChains.get(key) || Promise.resolve()).catch(() => { }).then(() => rewriteNow(adapterId, convId, where, emit, opts));
     rewriteChains.set(key, run);
     run.then(() => { if (rewriteChains.get(key) === run) rewriteChains.delete(key); }, () => { if (rewriteChains.get(key) === run) rewriteChains.delete(key); });
     return run;
   }
-  async function rewriteNow(adapterId, convId, where, emit) {
+  async function rewriteNow(adapterId, convId, where, emit, { dropTail = null } = {}) {
     const fp = logPath(adapterId, convId);
+    const droppedTail = [];   // r12547 F3: the tail lines the short step left out (dropTail(id) true) — their text
     let src;
     try { src = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { renamed: false, missing: true, tailIds: [] }; throw e; }
     const tailIds = [];
@@ -2862,8 +2876,21 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (st.size > n0) {
             const tail = Buffer.allocUnsafe(st.size - n0);
             if (readExactSync(src.fd, tail, 0, tail.length, n0) !== tail.length) { abandoned = true; abandonWhy = 'cut'; return false; }   // a short read: never copied (r7700: the counted reader)
-            for (let o = 0; o < tail.length;) { const w = fs.writeSync(outFd, tail, o, tail.length - o); if (!(w > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += w; }
-            for (const l of tail.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
+            // r12547 F3: a writer that names `dropTail` (the older page: the ids it WROTE) has the tail's lines of those ids left out — byte
+            // for byte by ranges, so every other line (a torn one too) is copied as it is
+            let out = tail;
+            if (typeof dropTail === 'function') {
+              const keep = [];
+              for (let a = 0; a < tail.length;) {
+                const nl = tail.indexOf(0x0a, a), b = nl < 0 ? tail.length : nl + 1;
+                const l = tail.toString('utf-8', a, nl < 0 ? tail.length : nl), id = l ? recVendorId(l) : null;
+                if (nl >= 0 && id && dropTail(String(id))) droppedTail.push(l); else keep.push(tail.subarray(a, b));
+                a = b;
+              }
+              if (droppedTail.length) out = Buffer.concat(keep);
+            }
+            for (let o = 0; o < out.length;) { const w = fs.writeSync(outFd, out, o, out.length - o); if (!(w > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += w; }
+            for (const l of out.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
           }
           return true;
         },
@@ -2873,7 +2900,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         const how = abandonWhy === 'removed' ? 'was removed while it was rewritten' : abandonWhy === 'cut' ? 'was cut back while it was rewritten' : abandonWhy === 'short' ? 'changed under its read (a read of it came back short)' : abandonWhy === 'tail' ? `took more than ${TAIL_COPY_MAX / 1048576} MiB of new messages while it was rewritten` : 'was replaced by another writer while it was rewritten';
         warn(`[channels] ${adapterId}/${convId}: its message log ${how} (${where}) — that rewrite was not kept; ${abandonWhy === 'removed' ? 'nothing was written back' : abandonWhy === 'tail' || abandonWhy === 'short' ? 'the log stands as it is, every message in it, and the next try reads it again' : 'the log stands as the other writer left it'}`);
       }
-      return { renamed, tailIds, ...(abandoned ? { abandoned: true, why: abandonWhy } : {}) };
+      return { renamed, tailIds, ...(renamed && droppedTail.length ? { droppedTail } : {}), ...(abandoned ? { abandoned: true, why: abandonWhy } : {}) };
     } finally { try { await src.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
   /** the retention cutoff over the lines' times (recAtKept per line, in file order) — `retentionCutoff`'s own rule, read off the loop */
@@ -3016,6 +3043,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const tmp = `${fp}.tmp-${process.pid}`;
     FC.renameSynced(tmp, fp, out.join('\n') + '\n', { mode: 0o600, where: '[channels] a message log (older history)', say: saySync });   // B-574d (r5680): synced before it takes the name
     for (const r of fresh) rememberVendorId(set, r.vendorId);
+    markCollided(adapterId, convId, fresh);   // r12547 F3: an older page in flight that holds one of these ids leaves it out (or out of its tail)
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     { const k = `${adapterId}/${convId}`; if (dedup.get(k) === set) touchSet(k, set); }   // r7731: weighed at once
     noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
@@ -3057,12 +3085,23 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     const widened = offers.length ? widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
     if (!fresh.length) return { appended: 0, duplicates, widened };
+    // r12547 F3 (主开发 r12550): THE PAGE IN FLIGHT — from its judging (above) to its landing, every road that stores one of these ids marks it
+    // (markCollided): the page leaves it out of what it writes, and the rename's short step leaves the page's written ids out of the tail copy
+    const fkey = `${adapterId}/${convId}`, flight = { ids: new Set(fresh.map((x) => String(x.vendorId))), collided: new Set() };
+    if (!pagesInFlight.has(fkey)) pagesInFlight.set(fkey, new Set());
+    pagesInFlight.get(fkey).add(flight);
+    let written = [];   // the page's records the rewrite WROTE: fresh, less what another road stored since the judging
+    const writtenIds = new Set();
+    let r;
+    try {
     await fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 });
     { let fh = null; try { fh = await fs.promises.open(fp, 'a', 0o600); } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }   // a log the page begins (the release's readFileSync of a missing log read as empty)
-    const page = fresh.slice().sort(cmpRecord);
-    let fi = 0;
-    const r = await rewriteLog(adapterId, convId, 'older history', async ({ src, size, write }) => {
-      let spent = false;
+    r = await rewriteLog(adapterId, convId, 'older history', async ({ src, size, write }) => {
+      // the page as it stands at the rewrite's start: what another road stored since the judging is in the old log already — left out
+      const page = fresh.filter((x) => !flight.collided.has(String(x.vendorId))).sort(cmpRecord);
+      written = page; for (const x of page) writtenIds.add(String(x.vendorId));
+      if (!page.length) return false;   // every record stored by another road: nothing to write, the log is not touched
+      let fi = 0, spent = false;
       await forEachWindow(src, size, async (lines, raw) => {
         if (spent) { await write(raw); return; }   // the page is spent: the rest of the old log as its bytes
         const out = [];
@@ -3077,15 +3116,24 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
       if (fi < page.length) await write(page.slice(fi).map((x) => JSON.stringify(x)).join('\n') + '\n');   // ordering after every stored record
-    });
-    if (!r.renamed) return { appended: 0, duplicates, widened, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
+    }, { dropTail: (id) => writtenIds.has(id) });
+    } finally { const fl = pagesInFlight.get(fkey); if (fl) { fl.delete(flight); if (!fl.size) pagesInFlight.delete(fkey); } }
+    // r12547 F3: what another road stored first is a DUPLICATE of this page (its copy stands); a copy that names a place is offered to the
+    // place door, as a duplicate's is — and so is a tail line the short step left out (the page's ordered copy stands in its place)
+    const stored = fresh.filter((x) => flight.collided.has(String(x.vendorId)) && !writtenIds.has(String(x.vendorId)));
+    const leftOut = [];
+    for (const l of (r && r.droppedTail) || []) { try { const x = JSON.parse(l); if (x && (x.threadKey || x.root)) leftOut.push(x); } catch { } }
+    const placeOffers = stored.filter((x) => x.threadKey || x.root).concat(leftOut);
+    const widenedToo = placeOffers.length && r && (r.renamed || r.unchanged) ? widenQuiet(adapterId, convId, placeOffers, { src: placeSrcOf(records) }) : [];
+    if (!r.renamed) return { appended: 0, duplicates: duplicates + (r.unchanged ? stored.length : 0), widened: widened.concat(widenedToo), ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
+    markCollided(adapterId, convId, written);   // r12547 F3: another page in flight that holds one of these ids leaves it out (or out of its tail)
     // r7288: the set that stands NOW learns the page — the one this prepend began with may have been let go by the bound and built
     // again while the page was written; none kept ⇒ that conversation's next writer reads the log, the page in it
     // r7731 (b): the learning is a HIT like every other — the set moves to the end of the use order and is weighed again
-    { const k = `${adapterId}/${convId}`, cur = dedup.get(k); if (cur) { for (const x of fresh) rememberVendorId(cur, x.vendorId); const bp = basePlaces.get(k); if (bp) for (const x of fresh) notePlace(bp, x); touchSet(k, cur); } }
+    { const k = `${adapterId}/${convId}`, cur = dedup.get(k); if (cur) { for (const x of written) rememberVendorId(cur, x.vendorId); const bp = basePlaces.get(k); if (bp) for (const x of written) notePlace(bp, x); touchSet(k, cur); } }
     noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
-    wrote(adapterId, convId, { kind: 'prepend', fresh });
-    return { appended: fresh.length, duplicates, widened, oldestLanded: oldestLandedOf(fresh) };   // r7267 (A): the walk's progress is what landed
+    wrote(adapterId, convId, { kind: 'prepend', fresh: written });
+    return { appended: written.length, duplicates: duplicates + stored.length, widened: widened.concat(widenedToo), oldestLanded: oldestLandedOf(written), ...(r.droppedTail ? { tailLeftOut: r.droppedTail.length } : {}) };   // r7267 (A): the walk's progress is what landed
   }
 
   /** row B-5ab4 unit 2a (主开发 r6567 (5)): ONE STORED RECORD BY ITS vendorId, AWAITING — the lookup by id that works for ANY stored
