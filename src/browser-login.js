@@ -735,7 +735,10 @@ function parseVaultFillSpec(rawSpec, { user = null, generate = false, tabOrigin 
   };
 }
 
-function grantWords(code, origin, isNew = false, targetUser = '') {
+function grantWords(code, origin, isNew = false, targetUser = '', cause = null) {
+  // 主开发 r12505 M1: a background job's cause, carried whole to this door too — its words and a remedy that is true for it
+  if (code === 'groups_unreadable' && cause === 'job_folder_unknown') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — the job's conversation is gone and the folder it was made in was never recorded (only a grant that names the conversation itself counts); running it again will not change that — ask the user to have a live conversation make this job again, or to grant the login to the job's conversation itself`;
+  if (code === 'groups_unreadable' && cause === 'conversation_list_unread') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — its conversation is stopped and the hub has not read its list of conversations since it started (where that conversation is now is not known yet), so no login is filled — try again in a moment`;
   if (code === 'excepted') return `the owner left this conversation out of the logins it may use on ${origin} — only they lift that, in the Vault window: Web logins → the login's «Use for…», or the header's «Any account on a site…» / «Any site…», where it was left out`;
   if (code === 'groups_unreadable') return 'the Task Group list could not be read just now, so no login is filled (never «not in any group») — try again in a moment';
   if (code === 'unknown_shape') return 'a permission row for web logins could not be read, so none is filled — the owner sees it in the Vault window';
@@ -746,6 +749,7 @@ function grantWords(code, origin, isNew = false, targetUser = '') {
 
 /** Pure security verdict for `fill --vault` (gate order M1: vault lock -> entry & grant -> browser origin -> frame/element). */
 function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows = [], facts = {}, owners = null, vaultState = 'unlocked', skipOrigin = false } = {}) {
+  const cause = facts && typeof facts.groupsUnreadable === 'string' && facts.groupsUnreadable ? facts.groupsUnreadable : null;   // r12505 M1: a job's cause, said by grantWords
   if (!spec || !spec.ok) return spec || no('bad_request', 'invalid --vault specification');
   if (vaultState !== 'unlocked') return no('vault_locked', LOCKED);
 
@@ -766,7 +770,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
   if (spec.isNew) {
     const gNew = checkGrantFor(targetUser);
     if (!gNew.ok) {
-      return no('login_not_granted', grantWords(gNew.code, spec.origin, true, targetUser), {
+      return no('login_not_granted', grantWords(gNew.code, spec.origin, true, targetUser, cause), {
         grant: gNew.code,
         origin: spec.origin,
       });
@@ -787,7 +791,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       const exact = onSite.find((e) => holdsPair(e, spec.origin, spec.user)) || null;
       const gm = exact && isOwn(exact) ? { ok: true } : checkGrantFor(spec.user, exact);
       if (!gm.ok) {
-        return no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user), {
+        return no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause), {
           grant: gm.code || 'no_grant',
           origin: spec.origin,
         });
@@ -804,7 +808,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       if (!onSite.length) {
         const gmSite = checkGrantFor('');
         if (!gmSite.ok) {
-          return no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, ''), {
+          return no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause), {
             grant: gmSite.code || 'no_grant',
             origin: spec.origin,
           });
@@ -827,7 +831,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       }
       if (!admitted.length) {
         const denyCode = (firstDeny && firstDeny.code) || 'no_grant';
-        return no('login_not_granted', grantWords(denyCode, spec.origin, false, ''), {
+        return no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause), {
           grant: denyCode,
           origin: spec.origin,
         });

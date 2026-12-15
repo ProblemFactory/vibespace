@@ -1987,7 +1987,7 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
 
           // MUTANT 27 RED: restore r25's `if (!onSite.length) return no('login_no_entry', ...)` before `checkGrantFor('')`!
           const m27BlSrc = editAnchor(blSrc,
-            "      if (!onSite.length) {\n        const gmSite = checkGrantFor('');\n        if (!gmSite.ok) {\n          return no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, ''), {\n            grant: gmSite.code || 'no_grant',\n            origin: spec.origin,\n          });\n        }",
+            "      if (!onSite.length) {\n        const gmSite = checkGrantFor('');\n        if (!gmSite.ok) {\n          return no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause), {\n            grant: gmSite.code || 'no_grant',\n            origin: spec.origin,\n          });\n        }",
             "      if (!onSite.length) {\n        if (false) checkGrantFor('');"
           , "src/browser-login.js");
           const BL_M27 = m27BlSrc !== blSrc ? MUT.load('src/browser-login.js', m27BlSrc, 'r26-m1-no-entry-before-grant') : null;

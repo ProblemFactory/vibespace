@@ -1739,20 +1739,22 @@ function jobFactsOf(token, { mint = true } = {}) {
   const nameOf = require('../job-model.js').labelVia(jm);   // the NAME through the engine's ONE accessor (lane job-notify-user r5)
   const v = J.jobPrincipalOf({ job, ownerKey, labelOf: nameOf });
   if (!v.ok) return { refusal: { status: v.code === 'unauthorized' ? 401 : (STATUS[v.code] || 409), code: v.code, error: v.error } };
-  if (s && (s.hostId || s.host || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };
+  const { onOtherMachine } = require('../task-membership.js');   // 主开发 r12505: the house's ONE «another machine» predicate, on both roads
+  if (s && ([s.hostId, s.host].some(onOtherMachine) || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };
   // UNIT B (主开发 r12441 B2): a STOPPED owner whose folder source (its kept row, else the job's record) names ANOTHER machine is refused as the
   // live road refuses it — the stopped road is never more generous than the live one (it would admit through that machine's folder groups)
-  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(cid, job.owner || null); } catch { w = null; } if (w && w.hostId) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
-  let taskIds = [], groupsUnreadable = false, partial = false;
+  if (!s && typeof ctx.ownerWhereOf === 'function') { let w = null; try { w = ctx.ownerWhereOf(cid, job.owner || null); } catch { w = null; } if (w && onOtherMachine(w.hostId)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation ran on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } }; }
+  let taskIds = [], groupsUnreadable = false, partial = false, keptUnread = false;
   try {
     const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(cid, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
     if (raw.unread) groupsUnreadable = true;   // B-55dc: an answer still being read (the keeper refuses a grant, keeps a lease)
     if (raw.partial) partial = true;   // G9's follow (r12393): no folder known for a stopped owner — said unreadable AFTER the lineage below
+    if (raw.keptUnread) keptUnread = true;   // 主开发 r12505 M3 (a): the hub's list of conversations not yet read this life — said unreadable by its own cause
     taskIds = raw.map((t) => (typeof t === 'string' ? t : t && t.id)).filter(Boolean);
   } catch (e) { taskIds = []; groupsUnreadable = true; }
   let inheritedTaskIds = [];   // lane lg-group-parents U3b
   if (!groupsUnreadable && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
-  if (partial && !groupsUnreadable) groupsUnreadable = 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
+  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? 'conversation_list_unread' : 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
   const k = ctx.keeper;
   let handle = null;
   if (mint) { try { handle = k.jobHandleFor({ ownerKey, jobId: job.id }); } catch (e) { return { refusal: { status: STATUS[e && e.code] || 409, code: (e && e.code) || 'error', error: String((e && e.message) || e) } }; } }
@@ -2332,7 +2334,9 @@ function tabArgvMoves(argv) {
 /** 主开发 r9308 LAW A: THE ONE MAKER of the facts a seam judges with — the route's own, as it admitted the caller (a conversation's
  *  sessionFacts, a job's jobFactsOf); every seam that serves a request is handed these, none builds its own. No task list read ⇒ none
  *  handed (the keeper's own reader then says «not read», never «no»). */
-function seamFacts(f) { return { taskIds: f && Array.isArray(f.taskIds) ? f.taskIds : undefined, groupsUnreadable: !!(f && f.groupsUnreadable), conversationKeys: f && Array.isArray(f.conversationKeys) ? f.conversationKeys : null }; }
+/** 主开发 r12505 M1: the unreadable mark carried WHOLE — a cause word (a job's road) stays itself, anything else is yes / no */
+const unreadMark = (u) => (typeof u === 'string' && u ? u : !!u);
+function seamFacts(f) { return { taskIds: f && Array.isArray(f.taskIds) ? f.taskIds : undefined, groupsUnreadable: unreadMark(f && f.groupsUnreadable), conversationKeys: f && Array.isArray(f.conversationKeys) ? f.conversationKeys : null }; }
 const JUDGED = Symbol('the judge asked once a request');
 function judgedLease(k, f, profileId) {
   if (!k || typeof k.judgeHeldAct !== 'function' || !profileId) return null;
@@ -2576,7 +2580,7 @@ router.post('/api/agent/browser/fill-vault', async (req, res) => {
   try {
     const s = f.session || {};
     const cid = require('../claude-lock-capture.js').addressableId(s) || (f.job && f.job.cid ? String(f.job.cid) : null);
-    const facts = { conversationKeys: Array.isArray(f.conversationKeys) ? f.conversationKeys : [], groupIds: Array.isArray(f.taskIds) ? f.taskIds : [], inheritedGroupIds: Array.isArray(f.inheritedTaskIds) ? f.inheritedTaskIds : [], groupsUnreadable: !!f.groupsUnreadable };   // lane lg-group-parents U3b: + the lineage (a web login)
+    const facts = { conversationKeys: Array.isArray(f.conversationKeys) ? f.conversationKeys : [], groupIds: Array.isArray(f.taskIds) ? f.taskIds : [], inheritedGroupIds: Array.isArray(f.inheritedTaskIds) ? f.inheritedTaskIds : [], groupsUnreadable: unreadMark(f.groupsUnreadable) };   // lane lg-group-parents U3b: + the lineage (a web login); r12505 M1: its cause whole
     const conv = cid ? String(cid) : f.sessionId;
     const actor = String(s.webuiName || s.name || '').slice(0, 80) || null;
     const owners = [cid, f.sessionId].filter(Boolean).map(String);

@@ -672,6 +672,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     catch (e) { log.warn?.(`[browser] the Task Group lineage could not be read — ${e && e.message}`); return { inherited: [], unreadable: true }; }
   };
   let peerHolders = peerHoldersIn;   // row B-98ea lane A: set at the create or by setPeerHolders (the link engine exists after the keeper)
+  // 主开发 r12505 M1: THE UNREADABLE MARK IS CARRIED WHOLE from where it is known to where it is said — a cause word (a job's road:
+  // job_folder_unknown, conversation_list_unread) stays itself; anything else is yes / no. Never flattened to true on a job's door.
+  const unreadMark = (u) => (typeof u === 'string' && u ? u : !!u);
   const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds); return B.mayAttach(p, { ...f, inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf }); };
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
@@ -3375,7 +3378,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     keys: 'whether this browser is still yours could not be read just now (this conversation\'s own names could not be read); nothing was done and your lease is kept — run the same command again once',
   };
   function judgeHeldAct({ profileId = null, browserKey = '', sessionId = null, taskIds = undefined, groupsUnreadable = false, conversationKeys = null, facts: handed = null } = {}) {
-    if (handed && Array.isArray(handed.taskIds)) { taskIds = handed.taskIds; groupsUnreadable = !!handed.groupsUnreadable; conversationKeys = Array.isArray(handed.conversationKeys) ? handed.conversationKeys : null; }   // 主开发 r9308 LAW A: the route's facts, handed whole   // r9250: NO taskIds = the keeper's own reader (never «a member of nothing»)
+    if (handed && Array.isArray(handed.taskIds)) { taskIds = handed.taskIds; groupsUnreadable = unreadMark(handed.groupsUnreadable); conversationKeys = Array.isArray(handed.conversationKeys) ? handed.conversationKeys : null; }   // 主开发 r9308 LAW A: the route's facts, handed whole   // r9250: NO taskIds = the keeper's own reader (never «a member of nothing»)
     ensureLoaded();
     const bk = String(browserKey || '');
     if (!bk) return null;
@@ -3393,7 +3396,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const own = Array.isArray(taskIds) ? null : groupsOfKey(bk);
     const kr = Array.isArray(conversationKeys) && conversationKeys.length ? { keys: conversationKeys, unread: false } : own ? { keys: own.keys, unread: !!own.keysUnread } : keysReadOf(bk);
     const notLive = !!(own && own.live === false);
-    const facts = own ? { ids: own.ids, unreadable: !!own.unreadable, keys: kr.keys } : { ids: taskIds.map(String), unreadable: !!groupsUnreadable, keys: kr.keys };
+    const facts = own ? { ids: own.ids, unreadable: !!own.unreadable, keys: kr.keys } : { ids: taskIds.map(String), unreadable: unreadMark(groupsUnreadable), keys: kr.keys };
     const keys = kr.keys;
     for (const l of B.leasesOf(reg.leases, bk).filter((x) => !only || x.profileId === only)) {
       const p = profile(l.profileId);
@@ -8219,7 +8222,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const linked = peer !== null && peer !== undefined;
     if (linked && (by !== 'agent' || sessionId)) throw namedError('bad-request', 'a linked holder attaches as an agent, with no session of this VibeSpace');
     if (!linked && peerHolders && typeof peerHolders.held === 'function' && peerHolders.held(B.parentKeyOf(browserKey))) throw namedError('peer_holder', `${browserKey} is a linked VibeSpace's holder: it is attached only with its link's facts`);
-    const facts = { ids: (Array.isArray(taskIds) ? taskIds : []).map(String), unreadable: !!groupsUnreadable };
+    const facts = { ids: (Array.isArray(taskIds) ? taskIds : []).map(String), unreadable: unreadMark(groupsUnreadable) };   // r12505 M1: the job's cause reaches the verdict's words
     let added = null;
     if (by === 'user') { added = addConversation(p, browserKey, facts); if (added) commit(); }
     const line = lineOf(facts.ids);   // lane lg-group-parents U3b
@@ -11017,7 +11020,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       ? {
           keys: Array.isArray(agentFacts.conversationKeys) && agentFacts.conversationKeys.length ? agentFacts.conversationKeys : keysOfKey(parentBk),
           ids: Array.isArray(agentFacts.taskIds) ? agentFacts.taskIds : groupsOfKey(parentBk).ids,
-          unreadable: Boolean(agentFacts.groupsUnreadable),
+          unreadable: unreadMark(agentFacts.groupsUnreadable),   // r12505 M1
         }
       : groupsOfKey(parentBk);
     const isLocalMediatedCandidate = (np) => {

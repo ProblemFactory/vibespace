@@ -1867,6 +1867,13 @@ function groupsUnreadableRefusal({ label = '', cause = null } = {}) {
     error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is gone and the folder it was made in was never recorded (a job made before that record: only a group that names the conversation itself counts); running it again will not change that`,
     remedy: `ask the user to have a live conversation make this job again (its folder is then recorded), or to give "${L}" to the job's conversation itself rather than through a Task Group`,
   };
+  // 主开发 r12505 M3 (a): the hub's list of conversations NOT YET READ this life (its first read still to come, or discovery paused from the
+  // start) — where a stopped owner is now is not known yet: said by its own cause, never read as «not listed»; running it again helps
+  if (cause === 'conversation_list_unread') return {
+    ok: false, code: 'groups_unreadable', cause,
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and the hub has not read its list of conversations since it started (its first read is still to come, or discovery is paused while a storage mount does not answer), so where that conversation is now is not known yet; run the same command again in a moment`,
+    remedy: 'run the same command again in a moment; if it repeats, tell the user (the hub\'s discovery may be paused by a storage mount that does not answer)',
+  };
   return {
     ok: false, code: 'groups_unreadable',
     error: `whether "${L}" is yours through a Task Group could not be judged — the Task Group list could not be read; run the same command again once`,

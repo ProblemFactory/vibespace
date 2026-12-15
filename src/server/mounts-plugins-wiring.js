@@ -39,22 +39,37 @@ const ownerKeysOf = (cid) => { const s = typeof cid === 'string' ? cid : ''; if 
 const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, out = []; let unread = false; for (const k of ownerKeysOf(cid)) { const ids = grantMemberIds(tasks, { sessionKey: k, cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds }); if (ids.unread) unread = true; for (const g of ids) if (!out.includes(g)) out.push(g); } if (unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };
 // UNIT B (主开发 r12441 B1): the conversation's row the sessions route KEEPS — real since UNIT A (keptRow: the last sweep's facts, a read: no
 // sweep, no disk); the release's kept-rows read named a field nobody sets, so this row was never found and the order below never ran
-const keptOwnerRow = (cid) => { try { const S = require('../routes/sessions'); for (const k of ownerKeysOf(cid)) { const r = S.keptRow(k); if (r && r.row) return r.row; } } catch { } return null; };
+// 主开发 r12505 M3 (a): «NOT YET READ» IS NOT «NOT LISTED» — before the first sweep's reply of this life (and while discovery stays paused
+// from the start) the kept facts were never read: that is said (KEPT_UNREAD), never read as «in no row»
+const KEPT_UNREAD = Object.freeze({ unread: true });
+const keptOwnerRow = (cid) => { try { const S = require('../routes/sessions'); for (const k of ownerKeysOf(cid)) { const r = S.keptRow(k); if (!r || r.none) return KEPT_UNREAD; if (r.row) return r.row; } } catch { return KEPT_UNREAD; } return null; };
 /** THE FOLDER, THE MACHINE AND THE INITIAL GROUPS a stopped owner's job is judged by (r12394 (II), r12441 B2 / B3): the kept row's folder
- *  and machine first (the conversation as the list holds it now), else the job's record; the initial groups the conversation was started
- *  into, recorded at the job's making (owner.initialGroupIds — the live road hands a running conversation's own). → { cwd, hostId,
- *  initialGroupIds } | null (no folder known) */
+ *  first (the conversation as the list holds it now), else the job's record; the initial groups the conversation was started into,
+ *  recorded at the job's making (owner.initialGroupIds — the live road hands a running conversation's own).
+ *  主开发 r12505 M2: THE KEPT ROW NEVER LOWERS THE RECORDED MACHINE. In a shared home the hub's own discovery lists a paired machine's
+ *  conversation as a hub row with no machine: a record that names another machine keeps it (the road then refuses it by name, as the
+ *  live road does) — a kept row may correct the folder, never turn a remote owner into a local one. «Another machine» is the house's
+ *  ONE predicate (task-membership onOtherMachine: none and 'local' are this hub).
+ *  r12505 M3 (a): kept facts not yet read this life ⇒ the record is asked where it has one, and the answer says so (keptUnread).
+ *  → { cwd, hostId, initialGroupIds, keptUnread? } — cwd null: no folder known (a record that names another machine still names it) —
+ *  | null (nothing known) */
 function stoppedOwnerWhere(cid, owner = null) {
-  const row = keptOwnerRow(cid), init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
-  if (row && typeof row.cwd === 'string' && row.cwd) return { cwd: row.cwd, hostId: row.host || null, initialGroupIds: init };
-  if (owner && typeof owner.cwd === 'string' && owner.cwd) return { cwd: owner.cwd, hostId: owner.hostId || null, initialGroupIds: init };
+  const { onOtherMachine } = require('../task-membership.js');
+  const kept = keptOwnerRow(cid), unread = !!(kept && kept.unread), row = unread ? null : kept;
+  const init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
+  const recHost = owner && onOtherMachine(owner.hostId) ? String(owner.hostId) : null;   // M2: the record's machine stands
+  const at = (cwd, hostId) => ({ cwd, hostId, initialGroupIds: init, ...(unread ? { keptUnread: true } : {}) });
+  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, recHost || (onOtherMachine(row.host) ? String(row.host) : null));
+  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, recHost);
+  if (recHost || unread) return at(null, recHost);
   return null;
 }
 const stoppedOwnerTasks = (tasks, cid, owner = null) => {
-  const where = stoppedOwnerWhere(cid, owner);
+  const where = stoppedOwnerWhere(cid, owner), known = where && where.cwd ? where : null;
   const init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds : [];
-  const ids = stoppedOwnerGroupIds(tasks, cid, where || (init.length ? { initialGroupIds: init } : null));
-  if (!where) Object.defineProperty(ids, 'partial', { value: true, enumerable: false });   // no folder known: the membership by folder cannot be judged
+  const ids = stoppedOwnerGroupIds(tasks, cid, known || (init.length ? { initialGroupIds: init } : null));
+  if (!known) Object.defineProperty(ids, 'partial', { value: true, enumerable: false });   // no folder known: the membership by folder cannot be judged
+  if (where && where.keptUnread) Object.defineProperty(ids, 'keptUnread', { value: true, enumerable: false });   // r12505 M3 (a): the list not yet read — said by its own cause
   return ids;
 };
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
