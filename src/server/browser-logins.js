@@ -189,7 +189,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   function noticeTakeoverSaveDropped({ origin = '', code = 'bad_request', why = '', profileId = null } = {}) {
     const o = BL.originOf(origin) || str(origin).slice(0, 120) || 'unknown-origin';
     const whyMsg = str(why || code || 'bad_request').slice(0, 120);
-    say(`[browser-login] takeover save-login card not offered on ${o} (${str(code)}: ${whyMsg})`);
+    say(`[browser-login] takeover save-login card not offered in ${str(profileId) || 'a browser'} (${str(code)}: ${whyMsg})`);   // B-ae8c (主开发 r12154 (3), r12465): by the profile's id — the person's notice below names the site
     const key = `${str(profileId)}\u0000${o}\u0000${str(code)}`;
     if (takeoverDroppedNoted.has(key)) return null;
     takeoverDroppedNoted.add(key);
@@ -735,13 +735,13 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   function offerOwnerSaveCard({ origin, username, password, profileId = null } = {}) {
     const o = BL.originOf(origin);
     if (!o || !BL.secureOrigin(o)) {
-      say(`[browser-login] save-login card refused on ${str(origin).slice(0, 120) || 'none'} (login_bad_origin: not an https site)`);
+      say(`[browser-login] save-login card refused in ${str(profileId) || 'a browser'} (login_bad_origin: not an https site)`);   // B-ae8c (r12465): by the profile's id — its one caller hands the site to the person's notice
       return named('login_bad_origin', 'not an https site');
     }
     let n = BL.entryName(o, username);
     if (!n || typeof password !== 'string' || !password) {
       const why = !n ? 'missing or invalid username' : 'missing password';
-      say(`[browser-login] save-login card refused on ${o} (bad_request: ${why})`);
+      say(`[browser-login] save-login card refused in ${str(profileId) || 'a browser'} (bad_request: ${why})`);   // B-ae8c (r12465): by the profile's id, never the site
       return named('bad_request', 'missing username or password');
     }
     let ex = vstate() === 'unlocked' ? open(n) : { ok: false };
