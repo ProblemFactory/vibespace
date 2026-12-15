@@ -172,7 +172,7 @@ const settle = async (E, j, ms = 8000) => { const done = await until(() => fs.ex
 // a run is RUNNING its job once the wrapper proved the bound (bound.json confirmed — the go was said) and is alive
 const running = (E, j, ms = 4000) => until(() => { const b = readJson(path.join(ctlOf(j), 'bound.json')); return b && b.confirmed && E._verifyAlive(E._readStamp(j)); }, ms, 10);
 // the instance restarts under a run: its whole group SIGKILLed at once — no exit record (as under memory.oom.group)
-const killGroup = async (E, j) => { const st = E._readStamp(j); try { process.kill(-st.pid, 'SIGKILL'); } catch { } return until(() => !E._verifyAlive(st), 3000, 10); };
+const killGroup = async (E, j) => { const st = E._readStamp(j); if (st && st.pid) PI.signalIdentity(st, 'SIGKILL', { group: true }); return until(() => !E._verifyAlive(st), 3000, 10); };   // B-a2fc (r12477 / r12633): by the engine's stamp, the choke point's group form — a leader gone gets nothing
 const lastRun = (j) => j.runs[j.runs.length - 1] || {};
 // 主开发 r11096 MUST B: a run's end keeps its last line when its read LANDS (off the loop, never awaited by the sweep) — every leg that
 // reads it waits on THAT FACT, bounded (the line kept, or its «not read» words; a run that does not end terminal keeps none)
@@ -750,6 +750,26 @@ const BOOT = (() => { try { return fs.readFileSync('/proc/sys/kernel/random/boot
 const procState = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2)[0]; } catch { return ''; } };
 const alive = (pid) => !!pid && !['', 'Z', 'X'].includes(procState(pid));
 const procsOfCg = (cg) => { try { return fs.readFileSync(`/sys/fs/cgroup${cg}/cgroup.procs`, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+// B-a2fc, THE GROUP END (主开发 r12477 / r12633 — road (a), a PRODUCT-spawned group): a run's group is signalled ONLY by the engine's own
+// record of its spawn — the stamp (pid.json, the product's own record written at the spawn: pid, kernel start, boot; never a start
+// read later) — through the product's ONE choke point's group form, PI.signalIdentity(stamp, sig, { group: true }): the stamp judged
+// and the group signalled in one synchronous run (src/proc-identity.js signalIdentity); a leader that is gone gets NOTHING. What the
+// run LEFT ends ONLY through the run's OWN scope — its bound.json names a unit THIS run made (PREFIX) whose cgroup ends in that name
+// (the engine's own _runScope check): each pid of its cgroup.procs read there by identity, the group read again beside each signal
+// and the identity judged again at it (the M3 measure's signalIn). No scope of its own (a pod's rung): the UNDER-KILL is NAMED in this
+// suite's output (`what`; null = the caller counts it and names it once). → { ok, why, scoped }
+const endRun = (st, b, what, say = console.log) => {
+  const r = st && st.pid ? PI.signalIdentity(st, 'SIGKILL', { group: true }) : { ok: false, why: 'no stamp' };
+  const unit = String((b && b.unit) || ''), cg = b && b.by === 'cgroup' && typeof b.cgroup === 'string' ? b.cgroup : '';
+  const scoped = unit.startsWith(PREFIX) && !!cg && !cg.includes('..') && cg.endsWith(`/${unit}`);
+  if (scoped) {
+    const ids = procsOfCg(cg).map(Number).filter((q) => Number.isInteger(q) && q > 1 && q !== process.pid).map((q) => PI.identityOf(q)).filter(Boolean);
+    for (const id of ids) if (procsOfCg(cg).includes(String(id.pid))) PI.signalIdentity(id, 'SIGKILL');   // still in ITS scope, read again beside the signal
+  } else if (what) say(r.ok
+    ? `  · UNDER-KILL, named (r12477 (ii)): ${what} — its group signalled by its stamp; its run has no scope of its own, so a process that left the group is not signalled by this end`
+    : `  · UNDER-KILL, named (r12477 (ii)): ${what} — its leader is gone (${r.why}), so nothing is sent to its group, and its run has no scope of its own: a process the group left is not signalled by this end`);
+  return { ok: !!r.ok, why: r.why || null, scoped };
+};
 const deadPid = () => Number(String(spawnSync('sh', ['-c', 'echo $$'], { encoding: 'utf8' }).stdout).trim());
 const exitOf = (j) => path.join(ctlOf(j), 'exit.json');
 const leftPids = (j) => ((/left ([\d ]+)/.exec(fs.readFileSync(lastRun(j).log, 'utf8')) || [])[1] || '').trim().split(/\s+/).filter(Boolean).map(Number);
@@ -1038,11 +1058,11 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: 'two-left-pod', cmd: { argv: TWO }, memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
-    const pg = E._readStamp(j).pid;
+    const st = E._readStamp(j);
     const ex = readJson(exitOf(j)) || {}, pids = leftPids(j);
     await lineLanded(j);
     const out = { E, j, ex, pids, gone: await goneAll(pids, '(c) the pod task\'s leftovers at its run\'s end'), run: lastRun(j) };
-    try { process.kill(-pg, 'SIGKILL'); } catch { } // a RED run's leftovers never outlive the suite
+    endRun(st, null, '(c) the pod task two-left-pod', ok.say); // a RED run's leftovers never outlive the suite — its group by the stamp only (B-a2fc)
     return ['c', out];
   })());
   // (d) a SERVICE on a rung without a scope: kept, named by identity; its stop stops it
@@ -1050,14 +1070,14 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'service', name: 'nohup-svc-pod', cmd: { argv: NOHUP }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j); // (it ends at once: no `running` to wait for)
-    const pg = E._readStamp(j).pid, ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0];
+    const st = E._readStamp(j), ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0];
     await settled([pid], '(d) the pod service\'s sleeper at its run\'s end'); // r4341: the drain has answered — read on the fact, never after 250 ms
     const kept = alive(pid);
     E.stop(j);
     const answered = await fact(() => journal(E, j, /stopped what its last run left running/), '(d) its stop\'s journal line'); // r4341 (THE MIRROR's RED): the stop's answer first
     await settled([pid], '(d) the kept sleeper after its stop');
     const stopped = answered && !alive(pid);
-    try { process.kill(-pg, 'SIGKILL'); } catch { }
+    endRun(st, null, '(d) the pod service nohup-svc-pod', ok.say);
     return ['d', { E, j, ex, pid, kept, stopped }];
   })());
   // r4341 THE RACE, PLACED (no clock): scene d with the clear's walk HELD by the leg (the engine's markWalk seam). The stop's SIGTERM lands at
@@ -1070,7 +1090,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 }, markWalk: { runImpl: () => held.then(() => ANSWER) } });
     const j = E.jobs.get(E.create({ kind: 'service', name: 'nohup-svc-pod-held', cmd: { argv: NOHUP }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
-    const pg = E._readStamp(j).pid, pid = leftPids(j)[0];
+    const st = E._readStamp(j), pid = leftPids(j)[0];
     await settled([pid], '(d, held) the pod service\'s sleeper at its run\'s end');
     E.stop(j);
     const oldRead = await gone([pid], 1500) && await until(() => journal(E, j, /stopped what its last run left running/), 500, 10); // the release's wait, taken while the walk is held
@@ -1078,7 +1098,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const answered = await fact(() => journal(E, j, /stopped what its last run left running/), '(d, held) its stop\'s journal line after the release');
     await settled([pid], '(d, held) the kept sleeper after its stop');
     const newRead = answered && !alive(pid);
-    try { process.kill(-pg, 'SIGKILL'); } catch { }
+    endRun(st, null, '(d, held) the pod service nohup-svc-pod-held', ok.say);
     return ['dh', { E, j, pid, oldRead, newRead }];
   })());
   const R = Object.fromEntries(await Promise.all(tasks));
@@ -1213,14 +1233,14 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     E._killStepMs = () => backstopMs;
     const j = E.jobs.get(E.create({ kind, name: `deaf-left-${kind}`, cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 4 of 10)');
-    const pid = leftPids(j)[0], pg = E._readStamp(j).pid;
+    const pid = leftPids(j)[0], st = E._readStamp(j);
     E.stop(j);
     await ended(E, j);
     const survived = alive(pid); // the moment the wrapper is gone — nothing else will reach it after this
     await E._sweep();
     await lineLanded(j);
     const out = { E, j, kind, pid, survived, ex: readJson(exitOf(j)) || {}, run: lastRun(j), snap: E.snapshot(j) };
-    try { process.kill(-pg, 'SIGKILL'); } catch { } try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite
+    endRun(st, null, `㉒ the pod ${kind} deaf-left-${kind}`, ok.say); try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite (its group: by the stamp only, B-a2fc)
     return out;
   };
   const [T, S, Rb] = await Promise.all([one('task'), one('service'), one('task', { backstopMs: 0 })]);
@@ -1491,7 +1511,7 @@ leg('§3 REAL ㉟ A STOP\'S INTENT IS WRITTEN BEFORE ITS SIGNAL — a pod\'s ser
   const snap = E.snapshot(j);
   ok(!survived && ex.stop === 'SIGTERM' && ex.left && ex.left.kept === true && ex.left.cleared > 0 && /^it left 1 process running — stopped at \d\d:\d\d$/.test(snap.run.endWords || '') && j.state === 'down',
     `the wrapper knew the stop from its intent: what the service left is stopped WITH it at the grace — exit.json left ${JSON.stringify(ex.left && { ...ex.left, pids: undefined })}, «${snap.run.endWords}» (336761e5: kept, no cleared — «kept» until the engine's own clear a tick and a grace later)`, { survived, stop: ex.stop, left: ex.left, end: snap.run.endWords });
-  try { process.kill(-st.pid, 'SIGKILL'); } catch { } try { process.kill(pid, 'SIGKILL'); } catch { }
+  endRun(st, null, '㉟ the pod service intent', ok.say); try { process.kill(pid, 'SIGKILL'); } catch { }
   stopEngine(E);
 });
 
@@ -1527,7 +1547,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     }
     const terms = (() => { try { return [Math.round(fs.statSync(termF).mtimeMs)]; } catch { return []; } })();   // the note's own write time: the escapee's first SIGTERM
     const ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), escAlive = alive(esc);
-    try { process.kill(esc, 'SIGKILL'); } catch { } try { process.kill(-st.pid, 'SIGKILL'); } catch { }
+    try { process.kill(esc, 'SIGKILL'); } catch { } endRun(st, null, `the pod service deaf-main-${grace}`, ok.say);
     stopEngine(E);
     return { grace, step, cutByEngine: !!(cut && cut.alive && !cut.exit), termIn: terms.length ? terms[0] - t0 : -1, deadIn: deadAt ? deadAt - t0 : -1, exitIn: exitAt ? exitAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, escAlive, stopBy: ex.stopBy || null, left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '' };
   };
@@ -1577,7 +1597,7 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
     const h = pidIn(hPid), x = pidIn(xPid), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j);
     const r = { how, grace, helperTerms: termsIn(hTerm, t0), helperAlive: alive(h), escTerms: termsIn(xTerm, t0), esc: x, escAlive: alive(x), forced: ex.forced || null, left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '' };
     for (const p of [h, x]) if (p && alive(p) && ours(p, dir)) { try { process.kill(p, 'SIGKILL'); } catch { } } // a RED run's leftover: ours, by identity
-    if (E._verifyAlive(st)) { try { process.kill(-st.pid, 'SIGKILL'); } catch { } }
+    endRun(st, null, `the pod ${kind} heard-${how}`, ok.say);
     stopEngine(E);
     return r;
   };
@@ -1792,7 +1812,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     const logText = fs.readFileSync(lastRun(j).log, 'utf8'), ex = readJson(exitOf(j)) || {}, said = (logText.match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
     const saids = logText.match(/\[job-wrapper\] stop: [^\n]*/g) || [];   // r5663: EVERY stop line, in order (the race's judge reads them all)
     if (neighbour) { try { process.kill(neighbour.pid, 'SIGKILL'); } catch { } }
-    try { process.kill(member, 'SIGKILL'); } catch { } if (E._verifyAlive(st)) { try { process.kill(-st.pid, 'SIGKILL'); } catch { } }
+    try { process.kill(member, 'SIGKILL'); } catch { } endRun(st, null, `the pod task who-${how}`, ok.say);
     stopEngine(E);
     return { how, placed: placeUnread, formed, heard: termAt > 0, heardIn: termAt ? termAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, stopBy: ex.stopBy || null, left: ex.left || null, forced: ex.forced || null, said, saids, code: ex.code };
   };
@@ -1849,7 +1869,7 @@ leg('§3 REAL ㊷ UNKNOWN BLOCKS A SPAWN — a live service on the cgroup rung w
   const words = E2.events.filter((e) => e.jobId === j.id && /^cannot prove the previous run is gone \(pid\.json unreadable\) — not restarted; if it is gone: systemctl --user kill --signal=KILL /.test(e.what || '')).length;
   ok(j2.runs.length === 1 && E2._verifyAlive(st) && procs.length >= 1 && words === 1 && notes.length === 1 && !E2.events.some((e) => e.jobId === j.id && /did not answer/.test(e.what || '')),
     `the live run stays the only one (runs ${j2.runs.length}, its wrapper alive, its scope ${procs.length} process${procs.length === 1 ? '' : 'es'}); said once, ONE notice (e7147b71: a second run, trigger boot — two scopes)`, { runs: j2.runs.length, procs, words, notes: notes.length });
-  try { process.kill(-st.pid, 'SIGKILL'); } catch { }
+  endRun(st, b, 'the scope service live-unread', ok.say);
   killScopeOf(b.unit);
   stopEngine(E2);
 });
@@ -1919,7 +1939,7 @@ leg('§3 REAL ㊹ ONE SIGNAL PER PID PER STOP STEP — a main that cleans up 0.3
     const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(' ')[1]); } catch { return []; } })();
     const ex = readJson(exitOf(j)) || {};
     const scopeKills = (() => { try { return fs.readFileSync(calls, 'utf8').split('\n').filter((l) => /^--user kill --signal=SIG(TERM|INT|HUP) /.test(l)).length; } catch { return 0; } })();
-    try { process.kill(-st.pid, 'SIGKILL'); } catch { }
+    endRun(st, b, `the ${rung} task one-${how}`, ok.say);
     killScopeOf(b.unit);
     stopEngine(E);
     return { rung: b.by || rung, how, heard: heard.join(','), code: ex.code, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, scopeKills };
@@ -1950,7 +1970,7 @@ leg('§3 REAL ㊹c B-c134 A STOP ENDS THE WHOLE TREE, ONE SIGNAL A PROCESS — a
     const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(' ')[1]); } catch { return []; } })();
     const left = alive(kp);
     try { if (left) process.kill(kp, 'SIGKILL'); } catch { }
-    try { process.kill(-st.pid, 'SIGKILL'); } catch { }
+    endRun(st, b, `the ${rung} task tree-${rung}`, ok.say);
     killScopeOf(b.unit);
     stopEngine(E);
     return { rung: b.by || rung, heard: heard.join(','), left };
@@ -1992,7 +2012,7 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
     await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10); // hang guards, never a verdict
     const ex = readJson(exitOf(j)) || {};
     const scopeKills = (() => { try { return fs.readFileSync(calls, 'utf8').split('\n').filter((l) => /^--user kill --signal=SIG(TERM|INT|HUP) /.test(l)).length; } catch { return 0; } })();
-    if (E._verifyAlive(st)) { try { process.kill(-st.pid, 'SIGKILL'); } catch { } }
+    endRun(st, b, `the ${rung} job of the stop-goes-once leg (${how})`, ok.say);
     killScopeOf(b.unit);
     stopEngine(E);
     return { rung: b.by || rung, how, heard: heard().join(','), code: ex.code, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, scopeKills, already: second && second.already };
@@ -2087,8 +2107,10 @@ try {
   { const heads = APART.map((h) => [h.trim(), legs.filter((g) => g.title.startsWith(h)).length]); ok(heads.every(([, n]) => n === 1), `r8951 THE BOUNDED LEGS RUN APART: ${heads.map(([h]) => h.replace('§3 REAL ', '')).join(' ')} ran second, at once among themselves (${t2 - t1} ms), after the other ${legs.length - APART.length} legs at once (${t1 - t0} ms) — each head names exactly one leg`, heads); }
   ok(!SS.expired.length, 'r4341 HARNESS: every wait after a stop or a run\'s end met its fact inside its bound — a process read gone or quiet, the stop\'s answer first; an expiry is NAMED here, never read silently', SS.expired);
 } finally {
-  // nothing this suite started outlives it — a live job group (a RED run on a base that replays blind) is killed by its stamp
-  for (const E of engines) for (const j of E.jobs.values()) { try { const st = E._readStamp(j); if (E._verifyAlive(st)) process.kill(-st.pid, 'SIGKILL'); } catch { } }
+  // nothing this suite started outlives it — a live job group (a RED run on a base that replays blind) is killed by its stamp, through
+  // endRun (B-a2fc: the choke point's group form, then the run's own scope); a leader gone gets nothing — the runs with no scope of
+  // their own are COUNTED and the under-kill named in one line
+  { let under = 0; for (const E of engines) for (const j of E.jobs.values()) { try { const r = endRun(E._readStamp(j), readJson(path.join(ctlOf(j), 'bound.json')) || {}, null); if (!r.scoped) under++; } catch { } } if (under) console.log(`  · UNDER-KILL, named (r12477 (ii)), at the suite's end: ${under} run(s) with no scope of their own — each group by its stamp only (a leader gone gets nothing), so a process a group left outside it is not signalled here`); }
   // THIS run's scopes only (round 6): another copy's — a lane's fast tier, a reviewer's — are never listed, counted nor killed
   const left = spawnSync('systemctl', ['--user', 'list-units', '--all', '--no-legend', '--plain', `${PREFIX}-*`], { encoding: 'utf8', timeout: 3000 });
   if (userSystemd) ok(left.status === 0 && !String(left.stdout || '').trim(), `no scope this run made (${PREFIX}-*) outlives it (failed ones are reset by the wrapper that read them)`, String(left.stdout || '').trim());
