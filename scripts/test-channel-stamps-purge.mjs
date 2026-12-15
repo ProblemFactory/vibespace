@@ -21,9 +21,11 @@
 //   (m8f) (r4676; r4666: the compaction STAYS owed) THE WRITER's THREAD LOST IN FLIGHT with the purge's compaction: its requeue
 //         asks the store again with no answer for the handed bytes — they are made again and land on the restarted thread; the
 //         side file holds none of the names and the purge answers true. CONTROL: the release's line — produce answers «equal to
-//         the disk» (nothing set since), the compaction no longer owed: the names stay and the purge answers false — red.
+//         the disk» (nothing set since), the compaction no longer owed: the names stay and the purge answers false — red. Since
+//         r12547 F1 the writer TELLS the store (EDROPPED) and its hook owes the compaction again: a second belt — the CONTROL cuts
+//         both (the release's line AND the writer's base road), and a BELT leg shows the release's line alone now holds.
 //   (m8g) (r4892 (3)) THE OTHER LOSS: the thread renamed the purge's side file and died before its answer — the bytes are made again and
-//         land, the purge answers true. CONTROL: the release's line — the purge never hears its landing (false) — red.
+//         land, the purge answers true. CONTROL (both belts cut, as (m8f)): the purge never hears its landing (false) — red.
 //   (m8e) (r4646 (2)) THE COST: for an account with NO stamps the purge's compaction is one write more than the tip's — its
 //         bytes and its time on the writer's thread printed over the largest stand-in these suites build (1000 stamped keys);
 //         ONE write a removal, never one a row.
@@ -194,7 +196,13 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
 
   // (m8f) r4676: the writer's thread lost in flight — the handed bytes are made again
   const NOREMAKE = ['    if (!stampsDirty && !(stampsCompactOwed && stampsHanded)) { stampsCompactOwed = false; return null; }\n    if (!stampsCompactOwed) return null;', '    if (!stampsDirty) { stampsCompactOwed = false; return null; }\n    if (!stampsCompactOwed) return null;'];   // the paced branch (the line after it is its own)   // stale-pins: kept (the RED control restores the release's line)
-  const lostRun = async (tag, cut, { after = false } = {}) => {
+  // r12547 F1 (主开发 r12608): the WRITER now tells a store a whole write lost with its thread (onWritten(false, EDROPPED)) and the stamps'
+  // hook owes them again — a SECOND BELT beside r4676's producer line. A control that cuts the producer line alone no longer forms (the
+  // hearing holds); the controls cut BOTH (the release's producer line AND the writer's base road: the lost job dirty only, nobody told)
+  const SW_FILE = path.join(REPO, 'src/store-writer.js'), SW_SRC = fs.readFileSync(SW_FILE, 'utf8');
+  const NOHEAR = ["dropped(s, f.since, 'its thread was lost', { posted: true });", '{ if (!s.dirty) { s.dirty = true; s.dirtySince = f.since; } }'];
+  const loadWriterCut = (c) => { if (!c) return SW; if (SW_SRC.split(c[0]).length !== 2) throw new Error(`(m) a CONTROL's anchor is not in src/store-writer.js once: ${c[0].slice(0, 90)}`); const m = new Module(SW_FILE, null); m.filename = SW_FILE; m.paths = Module._nodeModulePaths(path.dirname(SW_FILE)); m._compile(SW_SRC.replace(c[0], c[1]), SW_FILE); return m.exports; };
+  const lostRun = async (tag, cut, { after = false, writerCut = null } = {}) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });
     const said = [];
     const log = { log() { }, info() { }, warn: (m) => said.push(String(m)), error: (m) => said.push(String(m)) };
@@ -206,7 +214,7 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
       for (let i = 0; i < 30; i++) { s0.stamps.set(`gone/g${i}`, { lastPollAt: T + i }); s0.stamps.set(`keep/k${i}`, { lastPollAt: T + i }); }
       s0.close(); w0.stop();
     }
-    const w = SW.create({ log, workerPath: STAND, pace: PACED });
+    const w = loadWriterCut(writerCut).create({ log, workerPath: STAND, pace: PACED });
     const st = loadCut(cut).createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB });   // the side file read at the start
     if (after) SAND.dieAfter('poll-stamps.json'); else SAND.die('poll-stamps.json');   // PLACED: the thread exits as the side file's next write reaches it — or right after it renamed the file, before its answer (once)
     let r = null;
@@ -225,14 +233,16 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
   };
   const ls = await lostRun('lost', null);
   ok(ls.lost && ls.answer === true && !ls.inSide && !ls.inJournal && ls.keepOnDisk, `(m8f) THE WRITER's THREAD LOST IN FLIGHT with the purge's compaction (${ls.lost}): the handed bytes made again and landed on the restarted thread — no byte of the names in the side file (${ls.inSide}) or the journal (${ls.inJournal}), the other account kept; the purge answered ${ls.answer}`, ls);
-  const lsc = await lostRun('lost-c', NOREMAKE);
-  ok(lsc.lost && lsc.inSide && lsc.answer === false, `(m8f) CONTROL: the release's line — the requeued ask answered «equal to the disk», the compaction no longer owed: the names stay in the side file (${lsc.inSide}) and the purge answers ${lsc.answer} — red`, lsc);
+  const lsc = await lostRun('lost-c', NOREMAKE, { writerCut: NOHEAR });
+  ok(lsc.lost && lsc.inSide && lsc.answer === false, `(m8f) CONTROL: the release's line AND the writer's base road (both belts cut) — the requeued ask answered «equal to the disk», the compaction no longer owed: the names stay in the side file (${lsc.inSide}) and the purge answers ${lsc.answer} — red`, lsc);
+  const lsb = await lostRun('lost-b', NOREMAKE);
+  ok(lsb.lost && lsb.answer === true && !lsb.inSide && lsb.said.some((m) => /channels-stamps\.write: a write it posted is not known landed \(its thread was lost\)/.test(m)), `(m8f) BELT (r12547 F1): the release's line ALONE no longer loses it — the writer TELLS the store (EDROPPED, «not known landed»), its hook owes the compaction again, it lands and the purge answers ${lsb.answer} (the names in the side file: ${lsb.inSide})`, lsb);
 
   // (m8g) r4892 (3): the OTHER loss — the thread RENAMED the purge's side file, then died before its answer
   const la = await lostRun('lost-after', null, { after: true });
   ok(la.lost && la.answer === true && !la.inSide && !la.inJournal && la.keepOnDisk, `(m8g) THE THREAD DIED AFTER ITS RENAME, before its answer (${la.lost}): the bytes made again and landed — no byte of the names on disk (${la.inSide}, ${la.inJournal}), the other account kept; the purge answered ${la.answer}`, la);
-  const lac = await lostRun('lost-after-c', NOREMAKE, { after: true });
-  ok(lac.lost && lac.answer === false, `(m8g) CONTROL: the release's line — the requeued ask answered «equal to the disk»: the purge never hears its landing (${lac.answer}) — red`, lac);
+  const lac = await lostRun('lost-after-c', NOREMAKE, { after: true, writerCut: NOHEAR });
+  ok(lac.lost && lac.answer === false, `(m8g) CONTROL: the release's line AND the writer's base road (both belts cut) — the requeued ask answered «equal to the disk»: the purge never hears its landing (${lac.answer}) — red`, lac);
 
   // (m8e) THE COST (主开发 r4646 (2)) — one write a removal, never one a row
   const costRun = async () => {

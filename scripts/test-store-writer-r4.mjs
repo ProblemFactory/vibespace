@@ -479,7 +479,7 @@ parentPort.on('message', (m) => {
 });
 `);
   const AT_ONCE = '(s.afterLanded || (s.afterLanded = [])).push({ version: s.version, go, end: () => reply(false) });';
-  const BOUND = "t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null }; reply(false); }, timeoutMs);";
+  const BOUND = "t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; reply(false); }, timeoutMs);";   // r12547 F1 (r12608 (3)): the bound's words carry a drop's road
   const atOnce = anchored(real, AT_ONCE, 'go(); return p;   // MUTANT: the step runs at the act, before its record lands', 'the step rides the landing');
   const dropAtBound = anchored(real, BOUND, BOUND.replace('reply(false); }', 'reply(false); s.afterLanded = (s.afterLanded || []).filter((x) => x.go !== go); }') + '   // MUTANT: a held write at the bound treated as a failed one — its step dropped', 'the bound ends only the reply');
   // (a) HELD, THEN LANDED

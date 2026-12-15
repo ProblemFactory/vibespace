@@ -270,7 +270,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (f) {
       const s0 = stores.get(f.name);
       if (s0 && f.append && !f.rewrite && !s0.forgotten) fail(s0, f.since, Object.assign(new Error('the sidelined thread stopped during the append'), { code: 'ETHREAD' }));
-      else if (s0 && !s0.forgotten && !s0.dirty && s0.produce) { s0.dirty = true; s0.dirtySince = f.since; }
+      else if (s0 && !f.unlink && !f.removal && !s0.forgotten && s0.produce) dropped(s0, f.since, 'its sidelined thread was lost', { posted: true });   // r12547 F1
       if (s0 && !f.append) s0.landedKey = null;
     }
     schedule();
@@ -324,7 +324,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       // round wgxur2rci (1): a REWRITE (line 42's trim) is not a lost append: its rename may have landed. It keeps the base's road —
       // the store dirty again, so its producer says honestly «the trim was not confirmed» — never «FAILED, the stash stays whole»
       if (s && f.append && !f.rewrite && !f.unlink && !s.forgotten) fail(s, f.since, Object.assign(new Error(`the ${threadWord(l)} stopped during the append`), { code: 'ETHREAD' }));
-      else if (s && !f.unlink && !s.forgotten && !s.dirty && s.produce) { s.dirty = true; s.dirtySince = f.since; }
+      else if (s && !f.unlink && !f.removal && !s.forgotten && s.produce) dropped(s, f.since, 'its thread was lost', { posted: true });   // r12547 F1: not known landed — told (EDROPPED)
       // 主开发 r6051 (2): a WHOLE write lost with its thread may have renamed before the thread died — what is on disk is UNKNOWN now
       // (the older landed fact or the newer bytes): the fact is cleared, so a change back to the older content is written, never skipped
       if (s && !f.append && !f.unlink) s.landedKey = null;
@@ -461,7 +461,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, answers = false, dirMode } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -471,6 +471,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // store read the file (took in the one that appeared): writes go as any store's again
     if (ownOnly !== undefined) s.ownOnly = !!ownOnly;
     if (keyOf !== undefined) s.keyOf = keyOf === true || typeof keyOf === 'function' ? keyOf : null;
+    if (noCopy !== undefined) s.noCopy = !!noCopy;   // r12547 F1 (r12590 (2)): its producer gives its bytes up at the making — a write the writer drops is NOT made again (dropped() says «not kept»)
     if (memory !== undefined) s.memory = !!memory;   // 主开发 r6051 (1): its producer KEEPS MEMORY — the owed() door never runs it (it answers null, said once)   // 主开发 r6005: what makes its content's key (true: the bytes are the key)
     // r5999 (e): `exclusive: 'again'` — its store took the file in and then found it GONE again: the writer's appeared mark is cleared
     // AND the next whole write is an exclusive create once more (a file that reappears before it is never written over)
@@ -760,7 +761,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** the versions up to `v` are on disk: their waiters (durable()) resolve */
   function settled(s, v) {
     if (v > s.writtenVersion) s.writtenVersion = v;
-    s.notDurable = null;   // landed: nothing owed to a waiter's caller
+    s.notDurable = null; s.droppedRoad = null;   // landed: nothing owed to a waiter's caller (nor a drop's road)
     if (s.waiters.length) {
       const keep = [];
       for (const w of s.waiters) { if (w.version <= s.writtenVersion) { try { w.resolve(true); } catch { } } else keep.push(w); }
@@ -792,6 +793,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s && s.appeared) { s.notDurable = { why: 'failed', code: 'EEXIST' }; return now1(false); }   // B-f276 1b: its file appeared — nothing of it is written
     if (s && folderHeld(s) && (s.dirty || holder(file))) { s.notDurable = { why: 'failed', code: 'EFOLDER' }; return now1(false); }   // B-574d: its folder is not the one read — «not kept», at once
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) return now1(true);
+    if (s.noCopy && s.droppedRoad && !s.dirty && !holder(file)) { s.notDurable = { why: 'not-kept', dropped: s.droppedRoad }; return now1(false); }   // r12547 F1 (r12608): its dropped bytes were given up — nothing writes that version again: false at once, «not kept»
     if (exitAnswered) return now1(false);   // the exit's last pass is over: owed now = not on disk, and nothing writes it
     const want = s.version;
     if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }
@@ -799,7 +801,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       let said = false;
       // NOT unref'd: an answer awaiting the disk keeps the process up until the write lands, fails, or the timeout
       // round 4 (true words 4): at the timeout a write still QUEUED is said as waiting — never «its write failed»
-      const t = setTimeout(() => { s.waiters = s.waiters.filter((x) => x.resolve !== done); s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null }; done(false); }, timeoutMs);
+      const t = setTimeout(() => { s.waiters = s.waiters.filter((x) => x.resolve !== done); s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; done(false); }, timeoutMs);
       const done = (ok) => { if (said) return; said = true; clearTimeout(t); resolve(ok); if (answer) { try { answer(ok); } catch (e) { answerThrew(s.name, e); } } };
       s.waiters.push({ version: want, resolve: done });
       schedule();
@@ -851,7 +853,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }   // as durable(): the writer's next writes, its pace set aside
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
       // NOT unref'd (as durable()'s): a reply waiting on the disk keeps the process up until the landing or the bound
-      t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null }; reply(false); }, timeoutMs);
+      t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; reply(false); }, timeoutMs);
     }
     schedule();
     return p;
@@ -880,10 +882,35 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** why a durable act of this store is not on disk yet — {why: 'queued' | 'failed', ahead?, lastMs?} — for its caller's line */
   function whyNotDurable(file) { const s = stores.get(file); return s && s.notDurable ? { ...s.notDurable } : null; }
+  /** r12547 F1 (主开发 r12585): A MADE JOB ALWAYS ENDS IN ITS STORE'S HEARING — landed (finish), failed (fail) or DROPPED here: a job
+   *  whose bytes were made and that leaves without a landing this writer witnessed — a synchronous flush that gave up before posting it
+   *  (its lane held by another store's write for the bound), a parked job left at a flush's bound, a WHOLE write lost with its thread or
+   *  its sidelined thread (it may in truth have landed: «not known landed» — the store's next write makes its bytes again, from memory).
+   *  The store is owed again and it hears onWritten(false, EDROPPED) so its own owe-again runs. 主开发 r12608: ITS WAITERS keep the end
+   *  the base gave them — the re-made write's landing (true, and honest: the hook heard the drop and owes its bytes again, so the write
+   *  that lands holds them), a failure (false), their own bound (false: `queued`, with the road) or the exit; a store that keeps NO copy
+   *  hears false at the drop (nothing writes it again). Nothing FAILED: no failure count, no backoff; one journal line a store a road
+   *  (its code name, the road by a word). One of the three ends of a made job: a job leaving its lane by a road no row names is red in test-store-writer-dropped (A7) */
+  const droppedSaid = new Set();
+  function dropped(s, since, road, { posted = false } = {}) {
+    if (!s || s.forgotten) return;
+    // r12590 (1): the words TRUE A ROAD — a flush's road never posted the job («not posted»); a lost thread's road had posted it (its
+    // rename may have landed: «not known landed»). (2): a store that declares it KEEPS NO COPY of what it hands (dirty's `noCopy` — its
+    // producer gives its bytes up at the making) is never told «kept, written again»: nothing of it is owed again, said as not kept
+    const what = posted ? `a write it posted is not known landed (${road})` : `a write it made was not posted (${road})`;
+    const after = s.noCopy ? 'not kept: this store keeps no copy of what it hands' : 'kept in memory, written again by itself';
+    if (!s.noCopy) { if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since; }
+    s.droppedRoad = road;   // r12608 (3): a waiter's own bound passing says «queued» WITH the road (durable's timer reads it) until a landing
+    s.notDurable = s.noCopy ? { why: 'not-kept', dropped: road } : { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, dropped: road };   // the house's words: kept, written again by itself
+    if (s.noCopy && s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }   // r12608: nothing writes it again — false now
+    const k = s.name + '|' + road;
+    if (!droppedSaid.has(k)) { droppedSaid.add(k); say(`[store-write] ${storeWordOf(s)}: ${what} — ${after}`); }
+    if (s.onWritten) { try { s.onWritten(false, Object.assign(new Error(`${what} — ${after}`), { code: 'EDROPPED', road, posted: !!posted, noCopy: !!s.noCopy })); } catch { } }
+  }
   function fail(s, since, err) {
     if (err && err.code === 'EFOLDER') { folderRefused(s, since, err); return; }   // B-574d: ANOTHER folder at the path — the folder refused, never retried by the clock (its look lifts it)
     if (err && err.code === 'EEXIST' && (s.exclusive || s.ownOnly || err.familyHeld)) { appearedHere(s, err); return; }   // B-f276 1c: or not its own file; its round wp3niroz5 (1): or a producer refusing for its family held «appeared» — FINAL, never retried
-    s.failures++; s.failedAt = now(); s.notDurable = { why: 'failed', code: (err && (err.code || err.message)) || null, ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '') } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
+    s.failures++; s.failedAt = now(); s.droppedRoad = null; s.notDurable = { why: 'failed', code: (err && (err.code || err.message)) || null, ...(err && err.code === 'EFOLDERMODE' ? { detail: String(err.message || '') } : {}) };   // B-574d FEATURE ONE: a refused folder mode named in its words
     if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;
     // the waiters hear it NOW (false — the change stays owed and the writer retries; the caller says so) — AFTER the store is
     // owed again (the U4/U5 cure's own read: an answer that asks durable() again finds it dirty, so urgent)
@@ -982,7 +1009,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function writeWaiting(s, p, since, deadline, waitedBy) {
     const l = laneOf(p);
     if (!p.rewrite) s.lane = l.name; if (p.append) s.appends = true;   // round wgxur2rci (4): a rewrite leaves its append store's lane guess
-    if (l.inflight && !settleInflight(l, deadline, waitedBy, s.name)) return 'held';   // its OWN lane's job first (an append never waits on W) — r7856 (2): the store asked for, named when the wait was behind another's
+    if (l.inflight && !settleInflight(l, deadline, waitedBy, s.name)) return 'unposted';   // r12547 F1: the made job never left — dropped by land(). its OWN lane's job first (an append never waits on W) — r7856 (2): the store asked for, named when the wait was behind another's
     if (l.mainOnly || !startWorker(l) || !l.S) { const wp = mainParts(s, p, since); return wp && writeHere(s, wp, since) ? 'ok' : 'failed'; }
     const f0 = s.failures, a0 = s.appeared;
     post(l, s, p, since);
@@ -1002,7 +1029,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function flushDeadline(budgetMs = syncBound) { return now() + budgetMs; }
   function flushSync(names = null, { budgetMs = syncBound, deadline: dl = null, only = null, waitedBy = 'a synchronous flush' } = {}) {
     const t0 = now(), deadline = dl != null ? dl : t0 + budgetMs, written = [], left = [];
-    if (exiting && !exited && names) return { written, left, ms: 0, budgetMs, deferred: true };
+    // r12547 F1 8 (a): a flush asked during the exit NAMES what it leaves (an empty «left» read as written by a caller that reads `left` only)
+    if (exiting && !exited && names) { for (const f of names) if (pending(f)) { const s0 = stores.get(f); left.push({ name: s0 ? s0.name : path.basename(f), file: f, why: 'the hub is stopping — the exit\'s flush writes it next', deferred: true }); } return { written, left, ms: 0, budgetMs, deferred: true }; }
     // r5999 M1: A REFUSED FOLDER IS REFUSED ON THIS ROAD TOO — its stores are left out (nothing of them written, nor a temp made
     // there) and named NOT WRITTEN with the why; their jobs parked before the refusal too (the thread's own check is the second belt)
     const asked = (s) => s.dirty && s.produce && s.file && (!names || names.includes(s.file)) && (!only || only(s));
@@ -1016,6 +1044,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       const r = writeWaiting(s, p, since, deadline, waitedBy);
       if (r === 'ok') written.push(s.name);
       else if (r === 'failed') left.push({ name: s.name, file: s.file, why: `the write failed (${(s.notDurable && s.notDurable.code) || 'an error'}; ${s.failures} attempt${s.failures === 1 ? '' : 's'})` });   // round 6's amend: its own code
+      else if (r === 'unposted') { held.add(l); l.heldBy = l.inflight; dropped(s, since, 'its lane was held');   // r12547 F1: the job made here is told (EDROPPED); laneHeld() reads the lane
+        left.push({ name: s.name, file: s.file, why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
       else { held.add(l); l.heldBy = l.inflight; s.dirty = true; s.dirtySince = since;   // F1 (row B-9a24 R9's follow, r4551): laneHeld() reads it
         left.push({ name: s.name, file: s.file, why: `its write was still held by the storage at the bound (${((now() - (l.inflight ? l.inflight.startedAt : t0)) / 1000).toFixed(1)} s)` }); }
     };
@@ -1049,7 +1079,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     for (const l of LANES) for (const j of l.parked.filter((x) => (!names || names.includes(x.s.file)) && (!only || only(x.s)))) {   // the exit's rank-0 pass: its own list only (r1388 (5))
       if (folderHeld(j.s)) { if (!left.some((x) => x.file === j.s.file)) left.push({ name: j.s.name, file: j.s.file, why: heldWhy(j.s) }); continue; }   // r5999 M1: kept parked, never written here
       l.parked.splice(l.parked.indexOf(j), 1);
-      if (held.has(l) || now() >= deadline) { j.s.dirty = true; j.s.dirtySince = j.since; left.push({ name: j.s.name, file: j.s.file, why: held.has(l) ? `the ${threadWord(l)} was still held by the storage` : 'the bound was spent' }); continue; }
+      if (held.has(l) || now() >= deadline) { dropped(j.s, j.since, 'the bound was spent while it waited'); left.push({ name: j.s.name, file: j.s.file, why: held.has(l) ? `the ${threadWord(l)} was still held by the storage` : 'the bound was spent' }); continue; }
       land(j.s, j.p, j.since);
     }
     const tried = new Set();

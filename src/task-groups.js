@@ -3423,6 +3423,14 @@ class TaskGroupManager {
     q.flying = null; q.flyingSince = null; q.heldAt = null;
     if (!ok) {
       for (const x of fly) q.ids.add(x.id);
+      // r12547 F1 (主开发 r12585): a write the WRITER DROPPED (EDROPPED) is owed again here and asked again; it is no failure of the
+      // storage: no failWhy (an import's refusal stays «still writing», never «keeps failing»), no journal line of ours (the writer's
+      // says it). This store writes APPENDS only and an append lost with its thread is fail(ETHREAD) — so its drop is always one a
+      // synchronous flush never POSTED: nothing of it is in the month file. 主开发 r12605 (S-groups joined): the waits check (the finally)
+      // then finds nothing flying and a removal or a clear that waited runs at once, as after a failed append (r2104 (b)) — a removal
+      // forgets this store (the append asked again is never made) and takes the folder; a clear clears the live entries and the append
+      // asked again writes them CLEARED (each entry once in the file, its words nowhere)
+      if (e && e.code === 'EDROPPED') { if (q.ids.size) this._archiveAsk(file); return; }
       q.failWhy = String((e && (e.code || e.message)) || 'an error');   // r2292: an import's settle names a write that keeps failing
       if (!this._archiveFailSaid) { this._archiveFailSaid = true; console.warn(`[tasks] an Activity-log archive append was not written (${(e && (e.code || e.message)) || 'an error'}) — its entries stay in the live list, the store writer retries`); }
       if (q.ids.size) this._archiveAsk(file);

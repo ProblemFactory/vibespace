@@ -259,6 +259,7 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
    *  hold's silent rungs counted in tries — about 7 s on the writer's backoff), at once for a person's PRESS, LIFTED at the landing
    *  that leaves nothing newer owed (onSaved, a said one only). A store that says nothing (no onUnsaved) keeps none of this: its doors say not-durable themselves */
   function failedAtWriter(err) {
+    if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — no owed rung, no notice
     if (!onUnsaved) return;
     const code = (err && err.code) || null, why = String((err && err.message) || err || 'write failed').slice(0, 200);
     if (!owed) { owed = { produce: null, code, why, since: now(), rung: 'silent', tries: 0 }; log.warn?.(`[store-hold] ${file} could not be written (${code || why}) — the change is kept in memory and the store writer writes it again`); begun(); }

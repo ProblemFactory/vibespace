@@ -547,6 +547,82 @@ console.log('⑦ S-groups: a removal and a clear wait for an archive append on i
       }
     } finally { for (const S of stands) { try { S.unhold(MONTH); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }
   }
+  // (F) r12547 F1 JOINED (主开发 r12605 / r12608): A DROP WHILE AN ACT WAITS. The month file's FIRST append (a new store of the writer) is
+  // made by the whole lane while ANOTHER append is held on the append lane: PARKED — made, its flight mark set, not posted; the removal or
+  // the clear waits for it; a synchronous flush gives it up at its bound (NOT POSTED: nothing of it in the month file) → the archive hears
+  // EDROPPED: its ids owed again and asked again, no failWhy — and the waits check finds nothing flying: the act runs AT ONCE. Read in the
+  // FILE at the end: the removal took the owed entries with the group (no folder, never made again); the clear's entries are written by
+  // the append asked again — each ONCE, the cleared one CLEARED, its words nowhere. RED (W): the writer without the drop's call — the
+  // flight mark stays: the act is refused at its bound and nothing is ever appended. RED (H): the archive's hook without its EDROPPED
+  // line — the drop read as a failure (failWhy set: an import's settle would say «keeps failing»; «was not written» said)
+  {
+    const SWsrc = fs.readFileSync(path.join(repo, 'src/store-writer.js'), 'utf8');
+    const SW_NOHEAR = MUT.load('src/store-writer.js', editAnchor(SWsrc, "dropped(s, since, 'its lane was held');", 's.dirty = true; s.dirtySince = since;', 'src/store-writer.js'), 'f1-no-hear');
+    const TG_NOROAD = patched("      if (e && e.code === 'EDROPPED') { if (q.ids.size) this._archiveAsk(file); return; }\n", '', 'f1-no-road');
+    const warnsOf = []; const cw = console.warn;
+    const dropWorld = async (SWx, M) => {
+      const S = STAND.make(path.join(tmpRoot, 'stand-sg-' + (writers.length + 1))); const W = SWx.create({ log: QUIET, workerPath: S.path, durableMs: 60000, graceMs: 600 }); writers.push(W); stands.push(S);
+      const dir = freshDir(), X = path.join(dir, 'held-x.ndjson');
+      S.holdUntil('held-x.ndjson'); W.dirty(X, { name: 'held.write', urgent: true, produce: () => ({ append: 'x\n' }) }); W.durable(X).catch(() => { });
+      await waitFor(() => W.stats().some((x) => x.file === X && x.inflight), 5000, 'another append held on the append lane');
+      const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => { }, writer: W }), g = tg.create({ title: 'arch' });
+      const w = { tg, id: g.id, dir, W, S, removals: [] };
+      w.file = path.join(archDir(w), MONTH);
+      seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); tg._save();
+      W.durable(w.file).catch(() => { }); W.durable(tg._file).catch(() => { });
+      await waitFor(() => flyingOf(w), 5000, 'the month\'s first append made and parked behind the held append lane');
+      w.parkedAt = { flying: flyingOf(w), file: fs.existsSync(w.file) };
+      w.routes = {};
+      const app = { get: (pp, h) => { w.routes['GET ' + pp] = h; }, post: (pp, h) => { w.routes['POST ' + pp] = h; }, patch: (pp, h) => { w.routes['PATCH ' + pp] = h; }, delete: (pp, h) => { w.routes['DELETE ' + pp] = h; }, put() { }, use() { } };
+      TGW.mountRoutes({ app, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+      w.rc = ORCH.create({ tasks: tg, log: () => { } });
+      w.release = async () => { S.unhold('held-x.ndjson'); await W.durable(X, { timeoutMs: 3000 }); await sleep(60); for (let i = 0; i < 3 && (W.pending(w.file) || W.pending(tg._file)); i++) { await W.durable(w.file, { timeoutMs: 2000 }); await W.durable(tg._file, { timeoutMs: 2000 }); } await sleep(40); };
+      return w;
+    };
+    const dropScene = async (door, SWx, M) => {
+      console.warn = (m) => warnsOf.push(String(m));
+      try {
+        const w = await dropWorld(SWx, M), W = w.W;
+        const p = door === 'remove' ? del(w) : clr(w, 'P-100001');
+        const waited = p.answers.length === 0;
+        W.flushSync([w.file], { budgetMs: 80 });   // the parked append given up at the flush's bound: DROPPED
+        const q = w.tg._archQ.get(w.file);
+        const atDrop = { answered: p.answers.length, flying: flyingOf(w), failWhy: (q && q.failWhy) || null };
+        await waitFor(() => p.answers.length === 1, 5000, `the ${door}'s answer`);
+        await w.release();
+        const lines = archLines(w).filter((x) => /^P-10000[0-4]$/.test(x.id));
+        const ids = lines.map((x) => x.id);
+        return { door, parkedAt: w.parkedAt, waited, atDrop, answer: p.answers[0], answers: p.answers.length,
+          file: { folder: fs.existsSync(archDir(w)), month: fs.existsSync(w.file), ids, once: ids.length === new Set(ids).size, cleared: (lines.find((x) => x.id === 'P-100001') || {}).note === RC.CLEARED_TEXT, words: lines.some((x) => x.id === 'P-100001' && /^note /.test(x.note)), record: recordHas(w) },
+          live: { group: !!w.tg._state.tasks[w.id], words: !!(w.tg._state.tasks[w.id] && w.tg._state.tasks[w.id].progress.some((x) => x.id === 'P-100001' && /^note /.test(x.note))) },
+          warned: warnsOf.splice(0).filter((m) => /archive append was not written/.test(m)).length };
+      } finally { console.warn = cw; }
+    };
+    try {
+      { const r = await dropScene('remove', SWm, REAL);
+        console.log(`    (F) remove: ${JSON.stringify(r)}`);
+        check('(F) A DROP WHILE THE REMOVAL WAITS (主开发 r12605): the month\'s first append PARKED (its flight mark set, nothing on disk), the removal waiting; the flush\'s drop clears the flight mark with no failWhy and the removal runs AT ONCE — answered ONCE, 200',
+          r.parkedAt.flying === true && r.parkedAt.file === false && r.waited === true && r.atDrop.flying === false && r.atDrop.failWhy === null && r.answers === 1 && r.answer.status === 200 && r.answer.body.success === true && r.warned === 0, r);
+        check('(F) …READ IN THE FILE at the end: the owed entries went with the group — no archive folder (the append asked again is never made: the removal forgot its store), the record on disk without the group',
+          r.file.folder === false && r.file.month === false && r.file.record === false && r.live.group === false, r.file); }
+      { const r = await dropScene('clear', SWm, REAL);
+        console.log(`    (F) clear: ${JSON.stringify(r)}`);
+        check('(F) A DROP WHILE THE CLEAR WAITS: the clear runs AT ONCE after the drop (no failWhy) — answered ONCE «cleared»',
+          r.parkedAt.flying === true && r.waited === true && r.atDrop.flying === false && r.atDrop.failWhy === null && r.answers === 1 && r.answer.ok === true && r.answer.cleared === 1 && r.warned === 0, r);
+        check('(F) …READ IN THE FILE at the end: the append asked again wrote the five entries, each ONCE, the cleared one CLEARED — its words nowhere (not in the file, not in the live list)',
+          r.file.month === true && r.file.ids.length === 5 && r.file.once === true && r.file.cleared === true && r.file.words === false && r.live.words === false, r.file); }
+      for (const door of ['remove', 'clear']) {
+        const r = await dropScene(door, SW_NOHEAR, REAL);
+        console.log(`    (F) RED (W) ${door}: ${JSON.stringify(r)}`);
+        check(`(F) RED (W) ${door}: the writer WITHOUT the drop's call — the flight mark stays: the ${door} is REFUSED at its bound (EVSARCHIVEBUSY) and nothing is ever appended (no month file; the entries stuck in the live list)`,
+          r.atDrop.flying === true && r.file.month === false && (door === 'remove' ? (r.answer.status === 409 && r.live.group === true) : (r.answer.ok !== true && r.live.words === true)), r);
+      }
+      { const r = await dropScene('clear', SWm, TG_NOROAD);
+        console.log(`    (F) RED (H): ${JSON.stringify(r)}`);
+        check('(F) RED (H): the archive\'s hook WITHOUT its EDROPPED line — the drop read as a failure: failWhy set (an import\'s settle would say «keeps failing») and «an Activity-log archive append was not written» said',
+          r.atDrop.failWhy === 'EDROPPED' && r.warned === 1, r); }
+    } finally { console.warn = cw; for (const S of stands) { try { S.unhold('held-x.ndjson'); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }
+  }
 }
 
 console.log('⑥ the doors: the route, the Task log window');

@@ -113,7 +113,9 @@ class SessionStatusManager {
       },
       onWritten: (ok, e) => {
         if (ok) { this._lastWritten = this._writing; this._writeFailures = 0; return; }
-        this._dirty = true; this._writeFailures = (this._writeFailures || 0) + 1;
+        this._dirty = true;
+        if (e && e.code === 'EDROPPED') return;   // r12547 F1: dropped by the writer, not failed — owed again (the next write makes the whole map from memory); no failure counted, no gauge line
+        this._writeFailures = (this._writeFailures || 0) + 1;
         try { this._onWriteError?.(e, this._file + '.tmp', { failures: this._writeFailures, retryMs: Math.min(60000, 1000 * 2 ** Math.min(6, this._writeFailures - 1)) }); } catch { }
       } });
   }

@@ -866,7 +866,9 @@ class UserTodoManager {
       onWritten: (ok, e) => {
         this._letGoIfDone();
         if (ok) { this._lastWritten = this._writing; this._writeFailures = 0; this._landTo(this._writingAt); return; }
-        this._dirty = true; this._writeFailures++;
+        this._dirty = true;
+        if (e && e.code === 'EDROPPED') return;   // r12547 F1: the writer DROPPED the made write (not failed): owed again — the next write makes the whole list from memory; no failure counted, no gauge line
+        this._writeFailures++;
         try { this._onWriteError?.(e, `${this._file}.tmp-${process.pid}-w`, { failures: this._writeFailures, retryMs: Math.min(60000, 1000 * 2 ** Math.min(6, this._writeFailures - 1)) }); } catch { }
       } });
   }

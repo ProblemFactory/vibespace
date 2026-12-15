@@ -141,7 +141,7 @@ function writeIndex({ now = false } = {}) {
   const file = path.join(DIR, INDEX);
   indexGen++;
   let wrote = 0;
-  try { W().dirty(file, { name: 'kept-seed-index.write', produce: () => { wrote = indexGen; return JSON.stringify(index || {}); }, mode: 0o600, makeDir: true, debounceMs: now ? 0 : 1000, onWritten: (ok, err) => { if (!ok) { fail(err); drainAfterIndex(Infinity); return; } drainAfterIndex(wrote); } }); }
+  try { W().dirty(file, { name: 'kept-seed-index.write', produce: () => { wrote = indexGen; return JSON.stringify(index || {}); }, mode: 0o600, makeDir: true, debounceMs: now ? 0 : 1000, onWritten: (ok, err) => { if (!ok && err && err.code === 'EDROPPED') return; if (!ok) { fail(err); drainAfterIndex(Infinity); return; } drainAfterIndex(wrote); } }); }   // r12547 F1: a write the writer dropped is owed again — the next one makes the whole index from memory; the drops wait for ITS landing (never «broken»)
   catch (e) { fail(e); drainAfterIndex(Infinity); }
 }
 /** r10619 (1) / r10683 R2: an index that carries a drop's change has landed (or none can be written: Infinity) — the files of every drop
@@ -184,11 +184,14 @@ function writeState(meta, view) {
   writing.set(name, { conv: meta.conv, release });
   try {
     require('./store-reads').note(file);
-    W().dirty(file, { name: 'kept-seed.write', memory: true, mode: 0o600, makeDir: true,
+    W().dirty(file, { name: 'kept-seed.write', memory: true, noCopy: true, mode: 0o600, makeDir: true,   // noCopy: r12547 F1 — the buffer given up at its one call
       produce: () => { const x = b; release(); return x ? byRefOf(x) : null; },   // r10299 (4): the buffer given up at its one call
       onWritten: (ok, err) => {
         if (writing.get(name) && writing.get(name).release === release) writing.delete(name);
         release();
+        // r12547 F1 (r12590 (2)): dropped by the writer — its buffer was given up at the making, so this state is NOT KEPT (no index row; a
+        // file it may have left is swept at the next load); never «broken». Said once a state, by the conversation's code id, no path
+        if (!ok && err && err.code === 'EDROPPED') { sayOnce('dropped:' + name, `the kept state of ${meta.conv || 'a conversation'} was not kept (${err.road || 'its write was dropped'}) — its next open walks its whole transcript once, as with no kept state`); return; }
         if (!ok) { fail(err); return; }
         if (refused(meta.conv, meta.since)) { remove(name); return; }   // dropped while it flew: gone again
         const now = Date.now();

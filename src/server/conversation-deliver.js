@@ -326,6 +326,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashInFlight = false;   // r8169 (4): the write in flight answered (landed, or failed)
     if (ok) { lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); runAfterWrite(); return; }
     landingOwed = true;
+    if (err && err.code === 'EDROPPED') { runAfterWrite(); return; }   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)
     if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err), code: (err && err.code) || null }; log('[deliver] stash persist failed:', lastWriteError.message); }   // the thread's answer carries its code alone
     runAfterWrite();   // U3a: a step waiting on the list's attempt runs one turn after it, landed or not
   };
@@ -991,6 +992,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return;
     }
     if (err && err.code === 'EHELD') return;   // the hold says itself (handRetry)
+    if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — no failing spell, never «could not be saved to disk — held in memory only» (a stamp put back meanwhile posts at the re-made landing)
     if (!parkFailing) {
       parkFailing = { at: clock.now(), n: 0 };
       const n = parkedCount(retry) + handing.size;

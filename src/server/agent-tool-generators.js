@@ -75,6 +75,7 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
         let answered = false;
         const done = (ok, err) => {
           if (ok) toolSaid.delete(dst);
+          if (!ok && err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — never answered «did not land»: the re-made write's landing answers
           if (answered) return;   // the writer's later answer (its retry of a failed landing): this landing has settled
           answered = true;
           if (ok) { resolve(true); return; }
@@ -1034,6 +1035,7 @@ function removeAgentHooks() {
         if (m !== 'not' && m !== 'opted-out') { notRead((m && m.unread) || 'not read'); return; }   // NOT READ is neither standing nor absent
         phase = 'write';   // READ AS ABSENT — or standing while a write a press forgot may still be in the writer (r11312 S1): this press's own write
         const landed = (ok, err) => {
+          if (!ok && err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — never undone: the re-made write's landing strips the press
           if (answered || phase !== 'write') return;   // the writer's later answers: this press was answered
           if (ok) { strip(); return; }
           phase = 'undo'; writeErr = err || { code: 'not landed' }; markForgotten = true;

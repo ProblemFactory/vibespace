@@ -408,6 +408,9 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     const w = jWriting; jWriting = null;
     if (!w) return;
     const renamed = !ok && w.trim && err && err.code === 'ERENAMEDNOSYNC';   // the trim landed, its directory's fsync did not: the file is the trimmed one
+    // r12547 F1 (主开发 r12594 (B)): a job the writer did NOT POST (EDROPPED, posted false) put nothing in the file — its lines are owed again
+    // first and the offsets stay KNOWN (no «no trim until the next start»); one posted and lost with its thread may have landed: the road below
+    if (!ok && err && err.code === 'EDROPPED' && !err.posted) { jOwed = w.lines.concat(jOwed); return; }
     if (!ok && !renamed) {
       jOwed = w.lines.concat(jOwed);   // nothing of this write is on disk as written: owed again, first
       // NO TRIM UNTIL THE NEXT START (the coordinator's r2581 (2)): after a failed TRIM the next write is a plain APPEND — a trim that
