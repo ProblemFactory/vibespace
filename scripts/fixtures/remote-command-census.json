@@ -471,12 +471,6 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "this._streamChild(this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`), res, { zip: { base: base || 'archive', notice } });   // r10878 (3): the same command law",
-   "n": 1,
-   "cls": "built"
-  },
-  {
-   "file": "src/remote-fs.js",
    "at": "const out = (await this._run(id, cmd, { timeoutMs: 30000, maxBuffer: 32 * 1024 * 1024 })).toString();",
    "n": 1,
    "cls": "built"
@@ -544,12 +538,6 @@
   {
    "file": "src/routes/files.js",
    "at": "return inst._run(host, RC.remoteCommand(DU_REMOTE, [p])).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);",
-   "n": 1,
-   "cls": "built"
-  },
-  {
-   "file": "src/routes/files.js",
-   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);",
    "n": 1,
    "cls": "built"
   },
@@ -624,18 +612,6 @@
    "at": "const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('t', 1)}; ${atHome('t')}; ${dec('p', 2)}; ${atHome('p')}; ${dec('w', 3)}; ${SYNC_FILE}; if [ -d \"$t\" ]; then if [ -L \"$t",
    "n": 1,
    "cls": "built"
-  },
-  {
-   "file": "src/routes/files.js",
-   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`).catch(() => { })); });",
-   "n": 1,
-   "cls": "debt"
-  },
-  {
-   "file": "src/routes/files.js",
-   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`).catch(endChild)",
-   "n": 1,
-   "cls": "debt"
   },
   {
    "file": "src/server/account-usage-routes.js",
@@ -844,6 +820,30 @@
   {
    "file": "src/ws-handler.js",
    "at": "execFile('ssh', [...hosts.sshArgs(h), '--',",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/remote-fs.js",
+   "at": "this._streamChild(this._spawn(id, RC.remoteCommand(`${dec('p', 1)}; ${rel('p')}; ${dec('b', 2)}; cd \"$p\" && exec zip -r -nw - \"./$b\"`, [parent, base])), res, { zip: { base: base || 'archive', notice }",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`, { unbuilt: true });   // B-3972 chain's TRAIN FORM (主开发 r12427 (2)): B-420a's staged start, LISTED DEBT by name (the builder: its own unit nex",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`, { unbuilt: true }).catch(() => { })); });",
+   "n": 1,
+   "cls": "debt"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`, { unbuilt: true",
    "n": 1,
    "cls": "debt"
   }

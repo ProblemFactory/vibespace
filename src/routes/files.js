@@ -1996,7 +1996,7 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   const script = `${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript({ from, to, rnd, replace, move, ...(seam ? { stall: seam.stall ? { label: seam.stall, dir: seam.dir } : null, xdev: !!seam.xdev, ...(seam.at ? { at: seam.at, size: seam.size } : {}) } : {}) })}`;
   const kept = (replace ? 'the file standing at its name stays as it was' : 'nothing stands at its name') + (move ? ' — the source stands as it was' : ''), rp = { ...(replace ? { replace: true } : {}), ...(move ? { move: true } : {}) };
   { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
-  const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);
+  const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`, { unbuilt: true });   // B-3972 chain's TRAIN FORM (主开发 r12427 (2)): B-420a's staged start, LISTED DEBT by name (the builder: its own unit next) — the person's source and destination ride its script text (shqp-quoted)
   child.on('error', () => { });
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the copy could not be started on that machine' } };
   let out = '', err = '', head = '';   // head: the lines the script says before its first dot (a stage left, pieces) — no dot pushes them out
@@ -2006,10 +2006,10 @@ async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '', move = f
   const mark = `${path.posix.dirname(to)}/.vs-stop-${rnd}`;
   // (c): the mark is written only while the copy is open, and removed once it closed — a press that lands after the trap leaves no file
   let closed = false, markSent = null;
-  child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`).catch(() => { })); });
+  child.once('close', () => { closed = true; if (markSent) markSent.finally(() => R.fs._run(R.host, `rm -f -- ${sqpm(mark)}`, { unbuilt: true }).catch(() => { })); });
   let ended = false;
   const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
-  if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`).catch(endChild); const t = endT = setTimeout(endChild, (seam && seam.endMs) || CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
+  if (op) { op.holdsCancel = true; op.cancel = () => { if (closed || markSent) return; if (naming) { op.cancelRoad = 'landed'; return; } markSent = R.fs._run(R.host, `: > ${sqpm(mark)}`, { unbuilt: true }).catch(endChild); const t = endT = setTimeout(endChild, (seam && seam.endMs) || CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
   const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
   const left = [...head.matchAll(/^VS-COPY-LEFT (.+)$/gm)].map((m) => ({ code: 'stage_left', name: m[1], dest: path.posix.dirname(to) }));   // the folder it stands in
   if (/^VS-COPY-NOMODES$/m.test(out)) left.push({ code: 'modes_not_kept', name: path.posix.basename(to), dest: path.posix.dirname(to) });   // (6): said, never silent

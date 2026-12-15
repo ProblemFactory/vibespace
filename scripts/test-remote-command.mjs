@@ -318,7 +318,10 @@ try {
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
       'src/hosts.js': 31, 'src/remote-fs.js': 4,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built)
-      'src/spawn/ssh.js': 7, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road)
+      'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
+      // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
+      'src/routes/files.js': 3,   // THE CHAIN's TRAIN FORM (r12427 (2), r12439): B-420a's staged copy on one ssh machine — its start, its Cancel's mark and the mark's
+      // removal (records 3390 to 3393: the train's 862fafd2c, 369066f0e, f7b64a31a), LISTED DEBT by name until the builder's own unit next
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
