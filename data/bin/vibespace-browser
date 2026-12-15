@@ -1041,7 +1041,21 @@ async function runPage(c) {
   // would act on the page answers THE SENTENCE instead of acting, every time (the incident's 4× Escape); a read runs with
   // the sentence first; the ways out (passkey cancel, a navigation, tab / close / stop) run
   // lane passkey-store-core: + [passkey_ask] (a card waits for the owner) the same way; a refusal rides the next verb as a note
-  const pkStand = dlg && dlg.passkey && ['passkey_open', 'passkey_ask'].includes(dlg.passkey.state) ? dlg.passkey : null;
+  // B-23e3's last part follow 3 (主开发 r12583 / r12586): where the hub could not know the tab this verb acts on, its block says the
+  // NOT-KNOWN form and hands the sentence's base (`tabKnown: false`, `base`). Before the verb runs (its driver idle), this CLI reads
+  // ITS driver's active tab ONCE by the bounded read the fence road makes (tab list, ≤ 3 s) and says the sentence by the same PURE
+  // agentPasskeyText; a read that fails or times out leaves the not-known form. Only where a passkey stands on this verb.
+  const sayOnMyTab = async (b) => {
+    if (!b || b.tabKnown !== false || typeof b.base !== 'string' || !PKS || typeof PKS.agentPasskeyText !== 'function' || startsNothing || !bin || !bin.path) return b;
+    let cur = null;
+    try {
+      const own = (d) => { try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink() && (typeof process.getuid !== 'function' || st.uid === process.getuid()); } catch { return false; } };   // ownDir's own rule (below)
+      const e0 = V.childEnv(process.env, r, { home: HOMES.home, uid: typeof process.getuid === 'function' ? process.getuid() : null, ownDir: own });
+      cur = e0 && e0.env ? await tabNewAck('', { bin: bin.path, env: e0.env, cwd: runCwd.dir, wantsJson: false }) : null;
+    } catch { cur = null; }
+    return cur && cur.targetId ? { ...b, text: PKS.agentPasskeyText(b.base, { tab: b.tab, tabs: b.tabs, verbTab: cur.targetId }), tabKnown: true } : b;
+  };
+  const pkStand = dlg && dlg.passkey && ['passkey_open', 'passkey_ask'].includes(dlg.passkey.state) ? await sayOnMyTab(dlg.passkey) : null;
   if (dlg && dlg.passkey && dlg.passkey.state === 'refused' && dlg.passkey.text) head.unshift(`note: ${dlg.passkey.text} [passkey_refused]`);
   const printPasskey = (b) => {
     const code = b.state === 'passkey_ask' ? 'passkey_ask' : 'passkey_open';
