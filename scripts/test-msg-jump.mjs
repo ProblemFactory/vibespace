@@ -374,26 +374,36 @@ const levelCallers = (files) => {
   const planted = levelCallers({ ...files, 'src/routes/channels.js': files['src/routes/channels.js'] + "\nawait ge.post({ group: gid, text, jump: 'kill' });\n" });
   ok(planted.length === 2 && planted.some((x) => x.startsWith('src/routes/channels.js:')), '(27) RED: a person\'s post planted with a level is caught by name', planted);
 }
-// (24) THE DIFFERENTIAL: a send with NO level is the base's, byte for byte (the reply, the audit record, the pace ledger)
+// (24) THE DIFFERENTIAL: a send with NO level is the base's, byte for byte (the reply, the audit record, the pace ledger) — judged
+// EVERYWHERE against the base's OBSERVED bytes kept in scripts/fixtures/msg-jump-plain-send.json (r12327 (5): hosted CI's checkout is
+// shallow, so the base is never readable there); where the base IS readable, its own sends must equal those bytes (the fixture is the
+// base's, never the tip's copied in)
 {
   const BASE = 'ec626eb4582e73f25ce9ee6dcb434bda45555207';
+  const FIXTURE = 'scripts/fixtures/msg-jump-plain-send.json';
+  const fx = JSON.parse(fs.readFileSync(path.join(REPO, FIXTURE), 'utf8'));
+  const scene = async (w) => {
+    const plain = await w.call('/api/agent/msg/send', { to: 'beta', text: 'a plain wake', wake: true });
+    const c = await w.call('/api/agent/msg/group', { op: 'create', name: 'crew', members: ['beta', 'gamma'], quiet: true });
+    const post = await w.call('/api/agent/msg/send', { to: c.body.group && c.body.group.id, text: 'to the crew', wake: true });
+    const norm = (x) => JSON.stringify(x).replace(/g-[0-9a-f]{8}/g, 'G').replace(/"at":\d+/g, '"at":0').replace(/"(retryAt|retryInMs|since|ts)":\d+/g, '"$1":0');   // clock readings: a window's remaining ms differs by the call's own instant
+    const strip = (r) => { const { waiting, ...rest } = r.body || {}; return { status: r.status, body: rest }; };
+    return { reply: norm([strip(plain), strip(post)]), audit: norm(w.store.auditTail({ limit: 200 }).map((a) => { const { groupId, ...rest } = a; return rest; })), pace: norm(w.store.pace.live()).replace(/\d{10,}/g, 'T') };
+  };
+  const at = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? null : { got: a.slice(Math.max(0, i - 80), i + 120), kept: b.slice(Math.max(0, i - 80), i + 120) }; };
+  const same = (x, y) => x.reply === y.reply && x.audit === y.audit && x.pace === y.pace;
+  const where = (x, y) => ({ reply: at(x.reply, y.reply), audit: at(x.audit, y.audit), pace: at(x.pace, y.pace) });
+  const kept = fx.base === BASE && [fx.reply, fx.audit, fx.pace].every((v) => typeof v === 'string' && v.length > 100);
+  const tip = await scene(world());
+  ok(kept && same(tip, fx), `(24) THE DIFFERENTIAL: a plain wake to an agent and a group post, with no level, are the base's — the send's answer (its wall-clock waiting words aside), the audit records and the pace ledger equal the base ${BASE.slice(0, 9)}'s observed bytes kept in ${FIXTURE}`, { kept, ...where(tip, fx) });
+  const gained = { ...tip, reply: tip.reply.replace('"posted":true', '"posted":true,"jump":null') };
+  ok(gained.reply !== tip.reply && !same(gained, fx), '(24) RED: a level-less answer that gains ONE field (a «jump»: null) is caught at its window', where(gained, fx).reply);
   const show = (f) => { try { return require('node:child_process').execFileSync('git', ['show', `${BASE}:${f}`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
   const b = { AR: show(ROUTES), D: show(LADDER), G: show(ENGINE) };
-  if (!b.AR || !b.D || !b.G) console.log(`  - SKIP (24) the differential: the base ${BASE.slice(0, 9)} is not in this clone (a shallow checkout) — its bytes cannot be read here`);
+  if (!b.AR || !b.D || !b.G) console.log(`  - SKIP (24b) the fixture is the base's: the base ${BASE.slice(0, 9)} is not in this clone (a shallow checkout) — (24) above judged the tip against the kept bytes alone`);
   else {
-    const scene = async (w) => {
-      const plain = await w.call('/api/agent/msg/send', { to: 'beta', text: 'a plain wake', wake: true });
-      const c = await w.call('/api/agent/msg/group', { op: 'create', name: 'crew', members: ['beta', 'gamma'], quiet: true });
-      const post = await w.call('/api/agent/msg/send', { to: c.body.group && c.body.group.id, text: 'to the crew', wake: true });
-      const norm = (x) => JSON.stringify(x).replace(/g-[0-9a-f]{8}/g, 'G').replace(/"at":\d+/g, '"at":0').replace(/"(retryAt|retryInMs|since|ts)":\d+/g, '"$1":0');   // clock readings: a window's remaining ms differs by the call's own instant
-      const strip = (r) => { const { waiting, ...rest } = r.body || {}; return { status: r.status, body: rest }; };
-      return { reply: norm([strip(plain), strip(post)]), audit: norm(w.store.auditTail({ limit: 200 }).map((a) => { const { groupId, ...rest } = a; return rest; })), pace: norm(w.store.pace.live()).replace(/\d{10,}/g, 'T') };
-    };
-    const tip = await scene(world());
     const base = await scene(world({ AR: M.load(ROUTES, b.AR, 'base-routes'), DELIVER: M.load(LADDER, b.D, 'base-ladder'), GE: M.load(ENGINE, b.G, 'base-engine') }));
-    console.log(`  · (24) THE BASE's OBSERVED BYTES (r12327 (5): to be kept as scripts/fixtures/msg-jump-plain-send.json): ${JSON.stringify(base)}`);
-    const at = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? null : { tip: a.slice(Math.max(0, i - 80), i + 120), base: b.slice(Math.max(0, i - 80), i + 120) }; };
-    ok(tip.reply === base.reply && tip.audit === base.audit && tip.pace === base.pace, '(24) THE DIFFERENTIAL: a plain wake to an agent and a group post, with no level, are the base\'s — the send\'s answer (its wall-clock waiting words aside), the audit records and the pace ledger equal', { reply: at(tip.reply, base.reply), audit: at(tip.audit, base.audit), pace: at(tip.pace, base.pace) });
+    ok(same(base, fx), `(24b) THE FIXTURE IS THE BASE's: the base ${BASE.slice(0, 9)}'s own routes, ladder and engine (loaded as copies from git) send the same bytes as ${FIXTURE} — never the tip's copied in`, where(base, fx));
   }
 }
 
