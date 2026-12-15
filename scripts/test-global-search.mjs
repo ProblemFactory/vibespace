@@ -485,6 +485,54 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const lostLive = !REDS ? null : await ended(RELEASE_REFUSAL, '2', false);
   ok(owedLive.refused && Array.isArray(owedLive.rows) && owedLive.rows.length === 2 && owedLive.owed === 2 && (!REDS || (lostLive.refused && Array.isArray(lostLive.rows) && lostLive.rows.length === 0)),
     `a live batch the worker refused by ending (the batch queued) is OWED: both refused cards walked and sent again at the next flush and FOUND (${J(owedLive.rows)}; ${owedLive.owed} owed) — RED (the release's refusal, out of «sent» only; REDS only, as leg (3)'s): ${!REDS ? 'not run (REDS)' : `found ${Array.isArray(lostLive.rows) ? lostLive.rows.length : J(lostLive.rows)} times while the conversation is live`}`, { owedLive, lostLive });
+  // (5) 主开发 r12758 THE LAW: A PARSED READ TAKES THE MARK ONLY IF IT IS THE READ THE MARK ASKED FOR. A live conversation is KEPT for the
+  // backfill WHILE the backfill's read of it flies (its sixth refusal in those seconds: a planted worker HOLDS that read and refuses every
+  // append meanwhile, outside its one line); the read was a live one (no mark at its send) and read nothing of the refused cards — the mark
+  // STANDS after it, nothing handed back yet; the transcript grows (a running conversation writes it) and the NEXT walk reads it whole and
+  // hands the kept cards back to the live door: FOUND. RED, a real cut (REDS only, as leg (3)'s): the tip's line, any parsed read lets the
+  // mark go — the next walk reads it as live, nothing handed back, never found while it lives
+  const HOLDS = MUT.write('src/search-index-worker.js', editAnchor(editAnchor(W1, "parentPort.on('message', (msg) => {\n",
+    "parentPort.on('message', (msg) => {\n  { const m = msg || {}; if (m.op === 'appendMessages' && require('fs').existsSync(require('path').join(dbDir, 'f2-refuse'))) { post({ id: m.id, ok: false, error: { message: 'planted refusal' } }); return; } }\n", 'src/search-index-worker.js'),
+    "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null } = {}) {\n",
+    "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null } = {}) {\n  if (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) require('fs').writeFileSync(require('path').join(dbDir, 'f2-reading'), '1');\n  while (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) await new Promise((r) => setTimeout(r, 10));\n", 'src/search-index-worker.js'), 'f2-holds-read');
+  const heldRead = async (Mod, tag, green = true) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-f2h-${tag}-`));
+    const sid = `0f5e1a00-0000-4000-8000-0000000f2d${tag}0`, cwd = `/w/f2h${tag}`;
+    const proj = path.join(home, '.claude/projects', `-w-f2h${tag}`); fs.mkdirSync(proj, { recursive: true });
+    const tfile = path.join(proj, sid + '.jsonl');
+    const rec = (i, text) => JSON.stringify({ type: 'user', uuid: `f2h-${tag}-r${i}`, sessionId: sid, timestamp: new Date(1e12 + i * 1000).toISOString(), message: { role: 'user', content: text } }) + '\n';
+    fs.writeFileSync(tfile, rec(0, 'an older message of this conversation'));
+    const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-f2h') };
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, workerFile: HOLDS,
+      listConversations: async () => [{ sid, backend: 'claude', cwd }], activeSessions: () => new Map([['w-f2h', s]]) });
+    const dir = SI.indexDirFor(d, home).dir, hold = path.join(dir, 'f2-hold'), refuse = path.join(dir, 'f2-refuse'), reading = path.join(dir, 'f2-reading');
+    try {
+      x.start(); await x.call('status', {});
+      fs.writeFileSync(hold, '1');
+      const walk1 = x.backfill({ reason: 'suite' });   // its read of the conversation flies, HELD — a live read: no mark at its send
+      const flying = await until(() => fs.existsSync(reading), 5000);   // the worker holds that read: it was sent (its «owed» taken) before any refusal
+      fs.writeFileSync(refuse, '1');
+      s._normalizer.processLive({ type: 'user', uuid: `f2h-u-${tag}`, message: { role: 'user', content: `the ${WORD} a held read missed` } });
+      s._normalizer.processLive({ type: 'assistant', uuid: `f2h-a-${tag}`, message: { id: `msg_f2h_${tag}`, role: 'assistant', content: [{ type: 'text', text: `an answer about the ${WORD}` }] } });
+      s._normalizer.processLive({ type: 'result', subtype: 'success' });
+      x.noteLive(s);
+      const kept = await until(() => (x.stats().liveKept || 0) > 0, 5000);   // the sixth refusal in a row, WHILE that read flies
+      fs.rmSync(refuse, { force: true }); fs.rmSync(hold, { force: true });
+      await walk1;
+      const afterRead = await hitOf(x, sid), handedAtRead = x.stats().liveHandedBack || 0;
+      fs.appendFileSync(tfile, rec(1, 'the transcript grows as the conversation runs'));
+      await x.backfill({ reason: 'suite' });   // the NEXT walk
+      const rows = green ? await hitUntil(x, sid, (l) => l.length === 2, 3000) : (await wait(400), await until(() => x.stats().liveQueued === 0, 3000), await hitOf(x, sid));
+      return { flying, kept, afterRead, handedAtRead, rows, handed: x.stats().liveHandedBack || 0 };
+    } finally { try { fs.rmSync(hold, { force: true }); } catch { } await x.close({ final: true }); }
+  };
+  const held = await heldRead(SI, '1');
+  const TIP_TAKE = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, "            if (owed) { const kept = owedBackfill.get(key); try { if (kept && lsNow) handBack(lsNow, kept); owedBackfill.delete(key); } catch { } }   // r12725 t1 + r12758 (c)\n            else if (!ls && !lsNow) owedBackfill.delete(key);\n",
+    "            { const kept = owedBackfill.get(key); owedBackfill.delete(key); if (owed && kept) handBack(ls, kept); }   // the tip's line: any parsed read lets the mark go\n", 'src/server/search-index.js'), 'f2-tip-take');
+  const lostHeld = !REDS ? null : await heldRead(TIP_TAKE, '2', false);
+  ok(held.flying && held.kept && Array.isArray(held.afterRead) && held.afterRead.length === 0 && held.handedAtRead === 0 && Array.isArray(held.rows) && held.rows.length === 2 && held.handed === 2
+    && (!REDS || (lostHeld.flying && lostHeld.kept && Array.isArray(lostHeld.rows) && lostHeld.rows.length === 0 && lostHeld.handed === 0)),
+    `r12758 THE LAW: a conversation KEPT while the backfill's read of it flew (a live read, held) keeps its mark after that read (found ${J(held.afterRead)}, ${held.handedAtRead} handed back) — the NEXT walk reads it whole and hands the kept cards back: FOUND (${J(held.rows)}; ${held.handed} handed back) — RED (the tip's line, any parsed read takes the mark; REDS only, as leg (3)'s): ${!REDS ? 'not run here (test-global-search-reds)' : `found ${J(lostHeld.rows)}, ${lostHeld.handed} handed back`}`, { held, lostHeld });
 }
 
 console.log('§6c row B-8685 (lane bl-chat-a, 主开发 r11211): one message is one row of the index — a typed message\'s hash row goes where its record\'s row stands');

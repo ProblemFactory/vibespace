@@ -330,8 +330,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     againIfRekeyed(session, cur, out, outCards);
     const key = (session.host || '') + '|' + sidOf(session);
     const now_ = (session._normalizer && session._normalizer.messages) || [];
-    const listed = new Set(now_.map((m) => m && m.id));
-    const gone = outCards.map((c) => c.id).filter((id) => !listed.has(id));   // t2: cards that left the list — no walk meets them
+    const index = session._normalizer && session._normalizer.messageIndex;   // r12758 (a): the list's OWN index of ids (MessageWindow keeps it with the list) — never a set of the whole list built at every refusal
+    const gone = index && typeof index.has === 'function' ? outCards.map((c) => c.id).filter((id) => !index.has(id)) : [];   // t2: cards that left the list — no walk meets them
     if (liveCur(session, cur) !== cur) { if (gone.length) keepFor(key, gone); return; }   // a cursor replaced since: its first walk passes every card its rebuilt list holds
     cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     if (cur.liveRefusals > LIVE_TRIES) {
@@ -349,7 +349,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (now() - liveSaidAt > 60000) { liveSaidAt = now(); log.warn?.(`[search-index] a live batch was refused or dropped — ${(counts.liveRefused || 0) + (counts.dropped || 0)} message(s) owed so far: walked again at the next flush; ${counts.liveKept || 0} kept for the backfill at the sixth refusal in a row`); }
   }
   /** r12725 t1: a conversation KEPT for the backfill, with the card ids it owes (bounded: OWED_IDS_MAX a conversation, OWED_BACKFILL_MAX
-   *  conversations, the oldest let go — then its rows wait for the conversation to stop) */
+   *  conversations, the oldest let go — then its rows wait for the conversation to stop). r12758 (b): at worst 4096 by 4096 = 16 777 216
+   *  ids held; a conversation's ids past its bound are NOT kept (their rows wait for its stop, as at the release) */
   function keepFor(key, ids) {
     const set = owedBackfill.get(key) || new Set();
     for (const id of ids) { if (set.size >= OWED_IDS_MAX) break; if (id) set.add(id); }
@@ -360,16 +361,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
    *  out of its cursor's «walked» (and «sent»), the start pulled back to the first the list holds, a flush asked — so a card the transcript
    *  did not hold yet at that read is sent again by the door; one the read did hold is ONE row still (the index inserts once a record key).
    *  A conversation no longer live: its read was of the whole stopped transcript — nothing to hand back */
-  function handBack(session, ids) {
-    try {
-      const cur = session && session._searchIx;
-      if (!cur || cur.mm !== session._normalizer || !ids || !ids.size) return;
-      for (const id of ids) { cur.walked.delete(id); cur.sent.delete(id); }
-      const msgs = (session._normalizer && session._normalizer.messages) || [];
-      for (let i = 0; i < msgs.length && i < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = i; break; }
-      counts.liveHandedBack = (counts.liveHandedBack || 0) + ids.size;
-      noteLive(session);
-    } catch { }
+  function handBack(session, ids) {   // r12758 (c): a throw reaches the walk, which keeps the mark (the next walk hands back again)
+    const cur = session && session._searchIx;
+    if (!cur || cur.mm !== session._normalizer || !ids || !ids.size) return;
+    for (const id of ids) { cur.walked.delete(id); cur.sent.delete(id); }
+    const msgs = (session._normalizer && session._normalizer.messages) || [];
+    for (let i = 0; i < msgs.length && i < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = i; break; }
+    counts.liveHandedBack = (counts.liveHandedBack || 0) + ids.size;
+    noteLive(session);
   }
   /** a failed move's fallback — E8 (a) (主开发 r11935 / r12226): A ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED. A card the conversation
    *  holds: its row dropped by its old id, the card sent again by this flush under its present id. A card it no longer holds (not resident
@@ -419,10 +418,18 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         names.set(key, { name: c.name || null, backend: c.backend, cwd: c.cwd || '' });
         try {
           // B-8ab4 F2: a live conversation whose refused cards were KEPT for the backfill (oweLive) is read as not live, once — its transcript
-          // whole — and its typed rows kept as a live one's; the key goes only when that read parsed
+          // whole — and its typed rows kept as a live one's. 主开发 r12758 THE LAW: A PARSED READ TAKES THE MARK ONLY IF IT IS THE READ THE MARK
+          // ASKED FOR (owed when the read was sent: `owed` is taken before the await) — then the kept cards are handed back to the live door
+          // and the mark goes after the hand-back (kept again if it throws); a mark set WHILE another read flew (a sixth refusal in those
+          // seconds) stays for the next walk; a conversation not live at the send and not live now lets it go (that read was its whole
+          // stopped transcript)
           const ls = liveNow(key), owed = !!ls && owedBackfill.has(key);
           const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
-          if (r && r.parsed) { const kept = owedBackfill.get(key); owedBackfill.delete(key); if (owed && kept) handBack(ls, kept); }   // r12725 t1: the kept cards handed back to the live door after the read; a stopped one's read was whole
+          if (r && r.parsed) {
+            const lsNow = liveNow(key);
+            if (owed) { const kept = owedBackfill.get(key); try { if (kept && lsNow) handBack(lsNow, kept); owedBackfill.delete(key); } catch { } }   // r12725 t1 + r12758 (c)
+            else if (!ls && !lsNow) owedBackfill.delete(key);
+          }
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
         } catch (e) { counts.failed++; if (e.reason === REASON.EXITED) { await sleep(1000); } }
         progress.done++;
