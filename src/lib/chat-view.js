@@ -3358,6 +3358,7 @@ class ChatView {
   _residentMoved(askedWith = this._residentMark || null) {
     if (askedWith !== (this._residentMark || null)) return;   // 主开发 r12649: A LATE ANSWER — asked under a mark the view no longer holds (a redraw since re-asked): it moves nothing, redraws nothing, says nothing
     this._windowGen = (this._windowGen || 0) + 1;
+    this._residentGen = (this._residentGen || 0) + 1;   // r12651 b2: a jump out across this move drops its answer (the jumps compare THIS count, never the window's: another jump's redraw is their stale checks')
     if (!this._readOnly || this._residentMovedFor === this._residentMark) return;   // its reload is out: one a mark
     this._residentMovedFor = this._residentMark;
     // r12651 b1: NO SILENT DEAD WINDOW — the reload drew the window again under the SAME mark and that mark is refused again: a plain line
@@ -5187,7 +5188,7 @@ class ChatView {
     // past this point would leave the view wiped with nothing rendered.
     let msgs;
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
-    const genAsked = this._windowGen;   // r12651 b2: the window this jump asked for — a redraw since (a moved resident's) leaves its answer unused
+    const movesAsked = this._residentGen;   // r12651 b2: the view's resident moves this jump asked under — a move since (its redraw) leaves its answer unused
     try { msgs = await this._fetchMessages(start, end - start); }
     catch (e) {
       if (stale && stale()) return false;
@@ -5198,7 +5199,7 @@ class ChatView {
       return false;
     } finally { endLoad(); }
     if (stale && stale()) { this._trace('jumpToIndex:stale', { idx: targetIdx }); return false; } // a newer press / the reader's own move came first
-    if (genAsked !== this._windowGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the window was drawn again since this ask (an answer of the old read never replaces the new slab)
+    if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the view's resident moved since this ask (an answer of the old read never replaces the slab of the new)
 
     // Clear and rebuild DOM
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
@@ -5285,7 +5286,7 @@ class ChatView {
     // (the "return to latest" button would just blank the window).
     let msgs;
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
-    const genAsked = this._windowGen;   // r12651 b2: as jumpToIndex — a redraw since this ask leaves its answer unused
+    const movesAsked = this._residentGen;   // r12651 b2: as jumpToIndex — a move of the view's resident since this ask leaves its answer unused
     try {
       let page = await this._fetchMessagePage(start, known - start, { applyTotal: false });
       // THE TAIL IS THE SERVER'S (inc-mvl02dkn-gop0): the slab above is sized by
@@ -5312,7 +5313,7 @@ class ChatView {
     } finally { endLoad(); }
     if (call !== this._tailCall) { this._trace('tailStale', { call, newest: this._tailCall }); return; } // verify r1: superseded
     if (stale()) { this._trace('jumpToBottom:stale', { start }); this._releaseTailHold(hold); return false; } // a newer press / the reader's own move came first: the window stays
-    if (genAsked !== this._windowGen) { this._trace('jumpToBottom:moved', { start }); this._releaseTailHold(hold); return false; }   // r12651 b2: the window was drawn again since this ask
+    if (movesAsked !== this._residentGen) { this._trace('jumpToBottom:moved', { start }); this._releaseTailHold(hold); return false; }   // r12651 b2: the view's resident moved since this ask
 
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._resetGapAfterJump();

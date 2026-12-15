@@ -1554,36 +1554,39 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
   ok(`B-ef04 CONTROLS: the copy whose rule never refuses answers the moved press (refused: ${red.never}); the copy without the scroll's re-aim refuses the wheel-then-click (refused: ${red.noReaim}); the copy whose pass always moved stamps a pass that moved nothing (moved: ${red.alwaysMoved}); the copy whose note of positioning arms no re-aim leaves the message box's PageUp un-aimed (armed: ${red.noNote}) — each RED by name`, red.never === false && red.noReaim === true && red.alwaysMoved === true && red.noNote === false, J(red));
 }
 
-// ── E8 (b), 主开发 r12651 b2 / r12661 (lane bl-chat-a): NOT DARK WITH THE SETTING OFF — a jump to an index answered after its window was
-// drawn again since its ask (another jump's or a teleport's redraw, or a moved resident's) leaves that newer window standing: its answer is
-// dropped before anything is cleared. RED, a real cut: the release's jump (no compare of the window's generation) clears the newer window
-// for the older answer
+// ── E8 (b), 主开发 r12651 b2 (lane bl-chat-a): A JUMP OUT WHILE THE VIEW's RESIDENT MOVED drops its answer — the move's redraw stands (the
+// jumps compare the view's count of resident moves, `_residentGen`, which only _residentMoved advances: it moves only under the held
+// setting). DARK WITH THE SETTING OFF: another jump's or a teleport's redraw moves the window's generation, never that count, so a jump
+// out across it is judged by its own stale checks as before (test-conversation-needs pins those). RED, a real cut: the release's jump
+// (no compare) clears the move's redraw for the older answer
 {
-  const scene = async (CV) => {
+  const scene = async (CV, bump) => {
     let release = null; const gate = new Promise((r) => { release = r; });
     let cleared = 0;
     const v = Object.assign(Object.create(CV.prototype), {
-      _total: 300, _windowGen: 1, _traces: [],
+      _total: 300, _windowGen: 1, _residentGen: 0, _traces: [],
       _noteUserNav() { }, _trace(tag) { this._traces.push(tag); }, _traceExpect() { }, _beginHistoryLoad() { return () => { }; },
       async _fetchMessages() { await gate; return []; },
       _messageList: { querySelectorAll() { cleared++; return []; } },
       _resetGapAfterJump() { throw new Error('past the drop'); },
     });
     const p = v.jumpToIndex(200).catch((e) => ({ threw: e.message }));
-    v._windowGen++;   // the window drawn again while the jump's page was out (a teleport's landing)
+    bump(v);
     release();
     const r = await p;
     return { r, cleared, moved: v._traces.includes('jumpToIndex:moved') };
   };
-  const g = await scene(ChatView);
+  const moveOf = (v) => { v._residentGen++; v._windowGen++; };   // the view's resident moved while the jump's page was out (its redraw)
+  const redrawOf = (v) => { v._windowGen++; };   // another jump's or a teleport's redraw (the setting off)
+  const g = await scene(ChatView, moveOf), dark = await scene(ChatView, redrawOf);
   let rd = null;
   try {
     const cvSrc = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
-    const rel = mutantCopies('trim-guard-b2', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (genAsked !== this._windowGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }", "    // the release: no compare of the window's generation", 'the release jump'), 'b2-release', { esm: true });
+    const rel = mutantCopies('trim-guard-b2', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }", "    // the release: no compare", 'the release jump'), 'b2-release', { esm: true });
     const { ChatView: ReleaseView } = await import(rel);
-    rd = await scene(ReleaseView);
+    rd = await scene(ReleaseView, moveOf);
   } catch (e) { rd = { threw: String(e && e.message || e).slice(0, 200) }; }
-  ok(`E8 (b) r12651 b2, NOT DARK WITH THE SETTING OFF: a jump to an index answered after its window was drawn again since its ask is dropped before anything is cleared (cleared ${g.cleared}, «jumpToIndex:moved» ${g.moved}) — the newer window stands — RED (the release's jump, no generation compare): ${rd && rd.threw ? 'threw ' + rd.threw : `the newer window cleared for the older answer (${rd && rd.cleared})`}`, g.r === false && g.cleared === 0 && g.moved && !!rd && !rd.threw && rd.cleared >= 1, JSON.stringify({ g, rd }));
+  ok(`E8 (b) r12651 b2: a jump to an index out while the view's resident moved is dropped before anything is cleared (cleared ${g.cleared}, «jumpToIndex:moved» ${g.moved}); DARK WITH THE SETTING OFF: across another jump's redraw it goes on as before, its stale checks the judges (cleared ${dark.cleared}, not «moved»: ${!dark.moved}) — RED (the release's jump, no compare): ${rd && rd.threw ? 'threw ' + rd.threw : `the move's redraw cleared for the older answer (${rd && rd.cleared})`}`, g.r === false && g.cleared === 0 && g.moved && dark.cleared >= 1 && !dark.moved && !!rd && !rd.threw && rd.cleared >= 1, JSON.stringify({ g, dark, rd }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
