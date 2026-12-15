@@ -27,6 +27,10 @@ never handed to you.
 
 ## The run
 
+- **Two connections of one tool share its config.** The tool runs with this conversation's own HOME, and VibeSpace's own
+  status and sign-in runs use the user's HOME: two connections the user declared for the SAME tool read and write that
+  tool's one config, so signing in one can change the account the other acts as. A known limit: when the user has two
+  connections of one tool, check which account the tool answers as before you act.
 - **One ask, at every run.** `run` asks VibeSpace whether this conversation may use the connection NOW; nothing
   is kept between runs. The ask carries the connection's id and nothing of your command: `<cmd…>` never leaves
   this process.
