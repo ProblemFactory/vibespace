@@ -5997,7 +5997,6 @@ await section(async () => {
     'test-local-discovery-device.mjs': ['home', 'dataDir'],
     'test-new-member-wake.mjs': ['root'],
     'test-opencode-plugin.mjs': ['stubDir'],
-    'test-opencode-remote.mjs': ['d'],
     'test-otel-truth.mjs': ['dir', 'home', 'dataDir'],
     'test-path-mounts.mjs': ['dir'],
     'test-quota-model.mjs': ['dirS', 'root', 'mdir'],

@@ -17,8 +17,8 @@
 // here BEFORE it can ship as a feature that works on one machine and not
 // another.
 import './scratch.mjs';
+import { scratchDir } from './scratch.mjs';   // 主开发 r12733 (o3): every home and file under this run's own scratch
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
@@ -29,6 +29,29 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const remote = require(path.join(REPO, 'src/opencode-remote.js'));
 const serve = require(path.join(REPO, 'src/opencode-serve.js'));
 const PI = require(path.join(REPO, 'src/proc-identity.js'));   // B-0bd4 U2 (H): a record's birth, as the op records it
+// 主开发 r12733 (the fence read, o1 / o2 / o3): EVERY run of the shipped op is handed the STAND-IN by name (OPENCODE_CMD) — never the
+// program «opencode» on PATH, which the op's default would start detached, with the whole environment, the moment a recorded serve
+// misses one health probe. The stand-in logs each invocation with the IDENTITY it took in its own start (pid, kernel start, boot —
+// r12482) and ANSWERS /global/health, so a spawn that happens really succeeds and a leg can tell «refused to spawn» from «spawned
+// and failed»; it is ended by that identity (the product's one choke point judges it again at the signal), never by a number read
+// from a file. Its file, every home and every copy live under this run's OWN scratch, removed at its exit
+const RUN_ROOT = scratchDir('oc-remote');
+process.on('exit', () => { try { fs.rmSync(RUN_ROOT, { recursive: true, force: true }); } catch { } });
+const STAND_IN = path.join(RUN_ROOT, 'stand-in-opencode');
+fs.writeFileSync(STAND_IN, `#!/usr/bin/env node
+const fs=require('fs'),http=require('http');
+let id=null;try{id=require(process.env.FAKE_PI).identityOf(process.pid);}catch{}
+fs.appendFileSync(process.env.FAKE_LOG,JSON.stringify({pid:process.pid,starttime:id?id.starttime:null,bootId:id?id.bootId:null,argv:process.argv.slice(2).join(' ')})+'\\n');
+const port=Number(process.argv[process.argv.indexOf('--port')+1]);
+http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(JSON.stringify({healthy:true,version:'fake'}))}).listen(port,'127.0.0.1');
+`, { mode: 0o755 });
+/** the op's environment for one HOME: the stand-in BY NAME, its log, its identity reader — or null, said, where the stand-in is not there */
+const opEnv = (home) => (fs.existsSync(STAND_IN) ? { ...process.env, HOME: home, OPENCODE_CMD: STAND_IN, FAKE_LOG: path.join(home, 'spawn.log'), FAKE_PI: path.join(REPO, 'src/proc-identity.js') } : null);
+const REFUSED_NO_STAND_IN = 'REFUSED (r12733 o1): the stand-in is not there — the shipped op is NOT run (it would start the program «opencode» found on PATH)';
+/** what the stand-in logged in HOME: one identity a start */
+const spawnedIn = (home) => { try { return fs.readFileSync(path.join(home, 'spawn.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }); } catch { return []; } };
+/** each stand-in a HOME started, ended by the identity it took in its own start; one with no identity is said, never signalled */
+const endSpawned = (home) => { for (const id of spawnedIn(home)) { if (id && id.starttime != null) PI.signalIdentity(id, 'SIGKILL'); else console.log(`  · (r12733 o2) a stand-in of ${path.basename(home)} logged no identity — not signalled (it holds its port until the run's scratch is removed)`); } };
 
 let pass = 0; const fails = [];
 const ok = (name, cond, detail) => { if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fails.push(name); console.log(`  ✗ ${name}${detail ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''}`); } };
@@ -85,17 +108,19 @@ console.log('\n— RESULT SHAPES —');
   ok('local `state` reports the shape the panel reads', verdictOf(['installed', 'ready', 'parked', 'version', 'liveLaneHealthy'].every((k) => k in local.state)), local.state);
 
   // the SSH rung, for real: run the shipped script against the same mock serve
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-ssh-'));
+  const home = fs.mkdtempSync(path.join(RUN_ROOT, 'ssh-'));   // r12733 (o3)
   fs.mkdirSync(path.join(home, '.vibespace'), { recursive: true });
   fs.writeFileSync(path.join(home, '.vibespace', 'opencode-serve.json'), JSON.stringify({ port: mock.port, pid: process.pid, startedAt: Date.now(), cwd: home }));
   const runShipped = (op, params = {}) => new Promise((resolve, reject) => {
-    const child = execFile(process.execPath, [path.join(REPO, 'data/bin/vibespace-opencode-op')], { env: { ...process.env, HOME: home }, timeout: 30000 }, (err, stdout) => {
+    const env = opEnv(home); if (!env) return reject(new Error(REFUSED_NO_STAND_IN));   // r12733 (o1): the stand-in by name, or no run
+    const child = execFile(process.execPath, [path.join(REPO, 'data/bin/vibespace-opencode-op')], { env, timeout: 30000 }, (err, stdout) => {
       if (err) return reject(new Error(err.message + '\n' + stdout));
       try { resolve(JSON.parse(stdout.trim().split('\n').pop())); } catch (e) { reject(new Error('unparsable: ' + stdout)); }
     });
     child.stdin.end(JSON.stringify({ op, params }));
   });
 
+  try {   // r12733 (o4): its ends on every road
   const sshState = await runShipped('state');
   ok('the SSH rung reuses a RECORDED healthy serve instead of starting one', sshState.ok === true, sshState);
   ok('…and `state` answers the same keys', verdictOf(['installed', 'ready', 'parked', 'version', 'liveLaneHealthy'].every((k) => k in sshState.result)), sshState.result);
@@ -121,8 +146,13 @@ console.log('\n— RESULT SHAPES —');
     try { await layer.call('h1', 'pty-open', {}); return false; } catch (e) { return /only works on this machine/.test(e.message); }
   })()));
 
-  fs.rmSync(home, { recursive: true, force: true });
-  await mock.close();
+  } finally {
+    const started = spawnedIn(home).length;   // r12733 (o1): the mock missed a health probe (a loaded machine) — said, never judged here
+    if (started) console.log(`  · (r12733 o1) the shipped op started the STAND-IN ${started} time(s) in this block (the recorded mock missed a health probe): ended by its identity`);
+    endSpawned(home);
+    fs.rmSync(home, { recursive: true, force: true });
+    await mock.close();
+  }
 }
 
 console.log('\n— THE DEVICE RUNG (three-touch rule) —');
@@ -302,22 +332,12 @@ console.log('\n— THE RECORDED-SERVE SETTLEMENT IS ONE DECISION ON EVERY MACHIN
     const h = { port: srv.address().port, close: () => new Promise((r) => { for (const x of held) { try { x.destroy(); } catch { } } srv.close(() => r()); }) };
     servers.push(h); return h;
   };
-  const mkHome = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-r11-')); fs.mkdirSync(path.join(d, '.vibespace'), { recursive: true }); homes.push(d); return d; };
+  const mkHome = () => { const d = fs.mkdtempSync(path.join(RUN_ROOT, 'r11-'));   // r12733 (o3)
+    fs.mkdirSync(path.join(d, '.vibespace'), { recursive: true }); homes.push(d); return d; };
   const writeRec = (home, rec) => fs.writeFileSync(path.join(home, '.vibespace', 'opencode-serve.json'), JSON.stringify(rec));
   const readRec = (home) => { try { return JSON.parse(fs.readFileSync(path.join(home, '.vibespace', 'opencode-serve.json'), 'utf8')); } catch { return null; } };
-  /** a fake `opencode` that ANSWERS /global/health — so a spawn that happens
-   *  really succeeds, and the leg can tell "refused to spawn" from "spawned
-   *  and the boot failed". Every invocation appends to spawn.log. */
-  const fakeCli = (home) => {
-    const p = path.join(home, 'fake-opencode');
-    fs.writeFileSync(p, `#!/usr/bin/env node
-const fs=require('fs'),http=require('http');
-fs.appendFileSync(process.env.FAKE_LOG, process.pid+' '+process.argv.slice(2).join(' ')+'\\n');
-const port=Number(process.argv[process.argv.indexOf('--port')+1]);
-http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(JSON.stringify({healthy:true,version:'fake'}))}).listen(port,'127.0.0.1');
-`, { mode: 0o755 });
-    return p;
-  };
+  // r12733 (o1 / o2): the fake `opencode` is the run's ONE stand-in (above): it ANSWERS /global/health and logs each start with its
+  // identity in the HOME's spawn.log, so «spawned NOTHING» stays a measurement
   /** a REAL process the record can name. `ours:true` ⇒ its /proc cmdline is
    *  `… serve --port <port>`; `stubborn:true` ⇒ it records SIGTERM and lives. */
   const holder = async (home, { ours, port, stubborn = false }) => {
@@ -331,8 +351,9 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
   };
   /** the REAL shipped script (or a pre-fix copy of it), one op, one HOME. */
   const runIn = (home, { script = path.join(REPO, 'data/bin/vibespace-opencode-op'), op = 'state', params = {} } = {}) => new Promise((resolve) => {
+    const env = opEnv(home); if (!env) { resolve({ ok: false, error: REFUSED_NO_STAND_IN }); return; }   // r12733 (o1): the stand-in by name, or no run
     const child = execFile(process.execPath, [script], {
-      env: { ...process.env, HOME: home, OPENCODE_CMD: fakeCli(home), FAKE_LOG: path.join(home, 'spawn.log') }, timeout: 60000,
+      env, timeout: 60000,
     }, (err, stdout) => {
       if (err) return resolve({ ok: false, error: 'RUNNER: ' + err.message + '\n' + stdout });
       try { resolve(JSON.parse(String(stdout).trim().split('\n').pop())); } catch { resolve({ ok: false, error: 'unparsable: ' + stdout }); }
@@ -345,12 +366,13 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
   const preFix = (() => {
     const from = "  if (rec) {\n    if (await healthy(rec.port)) return rec.port;\n    if (await settleRecordedServe(rec) === 'answered') return rec.port;\n  }";
     if (SCRIPT.split(from).length - 1 !== 1) return null;
-    const f = path.join(os.tmpdir(), `vs-oc-op-prefix-${process.pid}`);
+    const f = path.join(RUN_ROOT, 'op-prefix');   // r12733 (o3): no pid-keyed file in the machine's temp folder
     fs.writeFileSync(f, editAnchor(SCRIPT, from, '  if (rec && await healthy(rec.port)) return rec.port;', "data/bin/vibespace-opencode-op", 'join'), { mode: 0o755 });
     return f;
   })();
   ok('(the control itself) a PRE-FIX copy of the shipped script can be built — the A/B below is only meaningful against it', !!preFix);
 
+  try {   // r12733 (o4): the ends below run on every road — a throw or a red leg leaves no holder and no stand-in standing
   // ① THE ONE THE ROUND FIXED: alive, verifiably that serve, and it will not die.
   {
     const home = mkHome(); const sock = await socket();
@@ -446,11 +468,15 @@ http.createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(J
     }
   }
 
-  for (const k of kids) { try { process.kill(k.pid, 'SIGKILL'); } catch { } }
-  for (const h of homes) { for (const l of spawns(h)) { const pid = Number(l.split(' ')[0]); try { process.kill(pid, 'SIGKILL'); } catch { } } }
-  for (const s of servers) { try { await s.close(); } catch { } }
-  if (preFix) { try { fs.rmSync(preFix, { force: true }); } catch { } }
-  for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
+  } finally {
+    // r12733 (o2 / o4): a holder by its HANDLE, its exit read first; a stand-in by the IDENTITY it took in its own start, judged again at
+    // the signal — never a number read from a file, never a number of a holder that may be reaped
+    for (const k of kids) { if (k.exitCode === null && k.signalCode === null) { try { k.kill('SIGKILL'); } catch { } } }
+    for (const h of homes) endSpawned(h);
+    for (const s of servers) { try { await s.close(); } catch { } }
+    if (preFix) { try { fs.rmSync(preFix, { force: true }); } catch { } }
+    for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
+  }
 }
 
 console.log(`\n${fails.length ? fails.length + ' FAILED' : 'ALL PASS'} (${pass} passed)`);

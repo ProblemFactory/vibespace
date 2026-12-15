@@ -107,7 +107,6 @@
 "scripts/test-oat-measure-fake.mjs": 3,
 "scripts/test-office-desktop.mjs": 2,
 "scripts/test-opencode-plugin.mjs": 3,
-"scripts/test-opencode-remote.mjs": 2,
 "scripts/test-opencode-s9.mjs": 6,
 "scripts/test-opencode-serve.mjs": 1,
 "scripts/test-otel-replay-slices.mjs": 1,
