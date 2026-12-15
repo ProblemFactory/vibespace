@@ -696,9 +696,28 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     // the wiring (each a word handed on, never one spelling of its order): the view's answer carries the mark only while the setting is on
     // and never for a paired machine's copy; the route hands the page its `rs`; the page sends the mark it was handed and takes the refusal
     const WS = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf-8'), RT = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf-8'), CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf-8');
+    const SL = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf-8');
     const wired = { mark: /const viewMark = !data\.host && require\('\.\/adapters\/codex\.js'\)\.smallFirstLoadOn\(\) \? /.test(WS) && WS.includes('...(viewMark ? { residentMark: viewMark } : {})'),
-      route: /transcripts\.page\(ref, \{[^\n]*\brs: req\.query\.rs\b/.test(RT), sends: CV.includes("if (this._residentMark) query.set('rs', this._residentMark);"), takes: CV.includes("data.refused === 'resident-moved') { this._residentMoved();") };
-    ok(Object.values(wired).every(Boolean), `(l) its wiring: the view's answer hands the mark only while the setting is on, never for a paired machine's copy (${wired.mark}); the route hands the page its mark (${wired.route}); the page sends the mark it holds (${wired.sends}) and a refusal re-draws the view from the read that stands (${wired.takes})`, wired);
+      route: /transcripts\.page\(ref, \{[^\n]*\brs: req\.query\.rs\b/.test(RT), mapRoute: /transcripts\.turnmap\(ref, [^\n]*\brs: req\.query\.rs\b/.test(RT), mapSends: CV.includes("${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)"), mapTakes: CV.includes("if (askedWith !== (this._residentMark || null)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; }"), late: /_residentMoved\(askedWith = this\._residentMark \|\| null\) \{\n\s*if \(askedWith !== \(this\._residentMark \|\| null\)\) return;/.test(CV), markBeforeDraw: SL.indexOf('chatView._noteResidentMark?.(msg);') > 0 && SL.indexOf('chatView._noteResidentMark?.(msg);') < SL.indexOf('chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg);'), sends: CV.includes("if (askedWith) query.set('rs', askedWith);"), takes: CV.includes("data.refused === 'resident-moved') { this._residentMoved(askedWith);") };
+    ok(Object.values(wired).every(Boolean), `(l) its wiring: the view's answer hands the mark only while the setting is on, never for a paired machine's copy (${wired.mark}); the route hands the page its mark (${wired.route}); the page sends the mark it holds (${wired.sends}) and a refusal re-draws the view from the read that stands (${wired.takes}); the minimap's one turn-map ask: the route hands it the mark (${wired.mapRoute}), the view sends it (${wired.mapSends}) and takes its refusal (${wired.mapTakes}), the mark noted before the first draw (${wired.markBeforeDraw}); A LATE ANSWER (主开发 r12649), asked under a mark the view no longer holds, moves nothing — every answer is tied to the mark it went out with (${wired.late})`, wired);
+    // THE MINIMAP's ONE TURN-MAP ASK (主开发 r12646): a view's answer carries no turn map, so its minimap asks the route's once at its draw —
+    // the same mark, the same compare: no markers placed in another read's list. RED, a real cut: a copy of the service whose turn map
+    // compares nothing answers the other read's map
+    const mapScene = async (T) => {
+      const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SessionMessages(s), hosts: null });
+      clearCache(); CX.noteFirstLoad(fp, { ino: st.ino, small: true });
+      const v4 = await svc.view(ref()), mark4 = TS.residentMarkOf(v4.resident);
+      const drawn = await svc.turnmap(ref(), { rs: mark4 });
+      CX.noteFirstLoad(fp, { ino: st.ino, small: false });
+      const after = await svc.turnmap(ref(), { rs: mark4 }), plain = await svc.turnmap(ref());
+      return { drawn: JSON.stringify(drawn.turns || []), n4: (drawn.turns || []).length, drawnRefused: drawn.refused || null, after, plain: JSON.stringify(plain.turns || []) };
+    };
+    const mg = await mapScene(TS);
+    let mr = null;
+    try { mr = await mapScene(mutantCopies('jsonl-incr-view-map', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };", "    if (false) return { turns: [], total: mm.total, refused: 'resident-moved' };", 'the turn map with no comparison'), 'no-map-compare')); } catch (e) { mr = { threw: String(e && e.message || e).slice(0, 200) }; }
+    ok(mg.n4 > 0 && mg.drawnRefused === null && mg.after.refused === 'resident-moved' && Array.isArray(mg.after.turns) && mg.after.turns.length === 0 && mg.plain !== mg.drawn
+      && !!mr && !mr.threw && mr.after && !mr.after.refused && (mr.after.turns || []).length > 0,
+      `(l) THE MINIMAP's ONE TURN-MAP ASK carries the view's mark: its own map answered (${mg.n4} turns); the shared decision turned, the same mark REFUSED BY NAME («${mg.after.refused}», no marker), where an ask with no mark gets the other read's map (the view's own: ${mg.plain === mg.drawn}) — RED (the service whose turn map compares nothing): ${mr && mr.threw ? 'threw ' + mr.threw : `the moved map answered (${mr && mr.after ? (mr.after.turns || []).length : '?'} turns)`}`, { mg: { n4: mg.n4, after: { refused: mg.after.refused, n: (mg.after.turns || []).length } } });
   } finally { CX.wireFirstLoad({}); }
 }
 

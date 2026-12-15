@@ -855,10 +855,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return { messages: mm.tailWindow(), total: mm.total, ...saidOf(v) };
   }
 
-  async function turnmap(ref) {
+  async function turnmap(ref, { rs } = {}) {
     const viaDev = await tryDevice(norm(ref), 'turnmap', {});
     if (viaDev) return viaDev;
     const v = await view(ref), { mm } = v;
+    // E8 (b), THE VIEW's OWN RESIDENT for its minimap (主开发 r12646): a turn map asked with a view's mark is read from the resident the view
+    // drew, or refused by name as its pages are (page, above) — never markers placed in another read's list
+    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };
     return { turns: mm.turnMap(), total: mm.total, ...saidOf(v) };
   }
 

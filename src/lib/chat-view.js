@@ -1748,8 +1748,9 @@ class ChatView {
       // the PARENT conversation's turn markers into the agent's minimap.
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}`)
-          .then(r => r.json()).then(d => { if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // row B-422c: never a minimap of a history the reader refused
+        const askedWith = this._residentMark || null;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)   // a view's one turn-map ask carries its resident's mark
+          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
     // Huge (elided) session? Switch the minimap to whole-conversation view up
@@ -3354,7 +3355,8 @@ class ChatView {
   _noteResidentMark(msg) { this._residentMark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null; }
   /** a page refused as of another resident: every page in flight drops its slab (the window's offsets are void), and the view is drawn
    *  again from the read that stands — ONCE a mark (the reload hands the new one); its words are a passing line, never an error row */
-  _residentMoved() {
+  _residentMoved(askedWith = this._residentMark || null) {
+    if (askedWith !== (this._residentMark || null)) return;   // 主开发 r12649: A LATE ANSWER — asked under a mark the view no longer holds (a redraw since re-asked): it moves nothing, redraws nothing, says nothing
     this._windowGen = (this._windowGen || 0) + 1;
     if (!this._readOnly || this._residentMovedFor === this._residentMark) return;
     this._residentMovedFor = this._residentMark;
@@ -3381,7 +3383,8 @@ class ChatView {
     });
     if (host) query.set('host', host); // remote transcript: refresh local cache server-side
     if (withStatus) query.set('withStatus', '1');
-    if (this._residentMark) query.set('rs', this._residentMark);   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the resident it drew — only a view the hub handed a mark sends one
+    const askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
+    if (askedWith) query.set('rs', askedWith);   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the resident it drew — only a view the hub handed a mark sends one
     const res = await fetch(`/api/session-messages?${query.toString()}`);
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
     // blew up, a proxy error page) used to fall straight into res.json(): when
@@ -3399,7 +3402,7 @@ class ChatView {
     }
     // E8 (b) (主开发 r12487 (b)): the hub read this conversation again under another bound since this view drew it — its offsets count
     // another list, so no page of it is drawn here: the view is drawn again from the read that stands (the re-anchor), said once
-    if (data && data.refused === 'resident-moved') { this._residentMoved(); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
+    if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
     if (data && this._residentMovedFor) this._residentMovedFor = null;   // a page of the drawn resident came: a later move re-anchors again
     if (applyTotal && typeof data.total === 'number') this._total = data.total; // (a tail fetch applies its own once its slab is the view — r4)
     return data;

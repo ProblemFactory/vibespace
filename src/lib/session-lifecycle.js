@@ -1117,6 +1117,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           chatView._saidShown = shown !== false;   // C2: the first attach's own word
           this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); chatView._noteShownWord?.(msg);   // C2: the first attach's own word, then the hub's shownWord (a hider applied meanwhile is said) // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
           this._mobileNav?.updateTitle?.();   // the top bar's search door follows the conversation now on show (its view is registered after its window became active — a view-only window's magnifier stayed off; lane mask-value-shape)
+          chatView._noteResidentMark?.(msg);   // E8 (b) (主开发 r12487 (b), r12646): a view's resident mark — before its draw: the minimap's one turn-map ask at the draw and every offset page carry it back
           if (msg.messages?.length) {
             // The attach payload IS the meta (2.368.4): this hand-copied key
             // list silently dropped outputStyle/autoResume/streamingKind — the
@@ -1127,7 +1128,6 @@ export function installSessionLifecycle(App, ctx = {}) {
           }
           if (msg.historyNotLoaded) chatView._sayHistoryNotLoaded?.(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: the first attach of a history that waits on the reader
           if (msg.viewOnly) chatView._setReadOnly();
-          chatView._noteResidentMark?.(msg);   // E8 (b) (主开发 r12487 (b)): a view's resident mark — its offset pages carry it back
           winInfo.onClose = () => {
             const shouldKill = !msg.viewOnly && (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
             if (shouldKill) this.endConversation(serverId, undefined, { endTree: this._personClose() });   // B-70f9 ② · B-c134: the person's setting — a close IS their Terminate

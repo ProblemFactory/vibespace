@@ -74,7 +74,7 @@ function setup(ctx) {
     const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, gone: () => !!(req.socket && req.socket.destroyed), host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
-      if (req.query.turnmap) return res.json(await transcripts.turnmap(ref));
+      if (req.query.turnmap) return res.json(await transcripts.turnmap(ref, typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {}));   // E8 (b) (主开发 r12646): a view's minimap ask carries its resident's mark
       if (search) return res.json(await transcripts.searchIndexed(ref, search));
       // E8 (b) (主开发 r12487 (b)): `rs` = the asking view's resident mark (handed to a view only while the held setting is on) — a page
       // of another resident is refused by name, and nothing more is read for it
