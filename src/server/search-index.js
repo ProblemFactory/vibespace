@@ -39,6 +39,7 @@ const LIVE_QUEUE_MAX = 10000;
 const MOVES_MAX = 256;
 const TYPED_STEPS_A_WALK = 1000;   // row B-8685 (主开发 r11257 V4): the one-time pass's steps a backfill walk at most (TYPED_STEP rowids each: a table of 20 000 000 rows)
 const MOVE_TRIES = 5;   // 主开发 r11151 T3: a conversation's row moves refused this many flushes in a row are left to the backfill, said   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
+const LIVE_TRIES = 5, OWED_BACKFILL_MAX = 4096;   // B-8ab4 F2 (主开发 r12547 / r12549): a cursor's live batches refused this many times in a row are KEPT for the backfill
 
 /** The index's directory: LOCAL disk, one per data/ REAL path (the usage index's rule). */
 function indexDirFor(dataDir, homeDir = os.homedir()) {
@@ -69,7 +70,10 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const counts = { appended: 0, dropped: 0, liveQueued: 0, artifacts: 0, walked: 0, failed: 0 };
   const progress = { done: 0, total: 0, running: false, startedAt: 0, finishedAt: 0, rows: 0, bytes: 0, ms: 0 };
   const names = new Map(); // `${host}|${sid}` → {name, backend, cwd} from the last listing
-  let droppedSaidAt = 0, movesSaidAt = 0, typedSwept = false;
+  let droppedSaidAt = 0, movesSaidAt = 0, typedSwept = false, liveSaidAt = 0;
+  // B-8ab4 F2: the live conversations whose refused cards are KEPT for the backfill («host|sid»): its next walk reads each as not live
+  // (the transcript whole, the typed rows kept), and lets the key go when a read of it parsed (bounded: OWED_BACKFILL_MAX, the oldest let go)
+  const owedBackfill = new Set();
   // R5/R6 (the cure's reader): «a build has finished since this index was (re)created» — from the worker's meta at open
   // (never after a rebuild from scratch), set when a walk ends, unset by a rebuild; a window says «Indexing…» until it is
   let lastBuildAt = null, scheduledAt = 0, clearedRetries = 0, buildGen = 0; // buildGen: a Rebuild bumps it — a walk it overtook builds nothing (cure 2)
@@ -249,16 +253,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {
         counts.dropped += out.length;
-        for (const m of out) cur.sent.delete(m.mid);
-        for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
-        againIfRekeyed(session, cur, out, outCards);
+        oweLive(session, cur, out, outCards);   // B-8ab4 F2: OWED, never dropped — walked again, or kept for the backfill
         heal();
-        if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) dropped so far; the next backfill reads them from the transcript`); }
+        if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) owed so far — walked again at the next flush, or read by the next backfill after ${LIVE_TRIES} refusals in a row`); }
         return;
       }
       liveQueued += out.length; counts.liveQueued = liveQueued;
       call('appendMessages', { sid, host: session.host || '', backend: session.backend || null, msgs: out })
-        .then((r) => { counts.appended += (r && r.rows) || 0; }, () => { for (const m of out) cur.sent.delete(m.mid); for (const c of outCards) cur.sent.delete(c.id); againIfRekeyed(session, cur, out, outCards); })
+        .then((r) => { counts.appended += (r && r.rows) || 0; liveCur(session, cur).liveRefusals = 0; }, () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })
         .finally(() => { liveQueued -= out.length; counts.liveQueued = liveQueued; });
       heal();
     } catch { }
@@ -314,6 +316,35 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     for (let k = 0; k < outCards.length; k++) if (out[k] && outCards[k] && outCards[k].id !== out[k].mid) moved.push({ from: out[k].mid, to: outCards[k].id });
     if (moved.length) owe(session, cur, moved, cur.flushes);
   }
+  /** B-8ab4 F2 (主开发 r12547 / r12549): A SEARCH-INDEX ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED — at the live door too. A batch the
+   *  worker refused (it ended with calls queued: its heap bound under a long backfill, an idle close) or the full queue dropped was walked
+   *  and marked «sent» at its making; its cards are OWED: out of «sent» (S1: under the id each card holds now; a card re-keyed since is
+   *  owed under its new key, againIfRekeyed) AND out of «walked», and the cursor's start pulled back to the first of them as the list holds
+   *  them now — the next flush walks and sends them again. A cursor replaced since walks its whole history again: nothing to pull back.
+   *  Under a ceiling: LIVE_TRIES refusals of a cursor in a row (a success resets it); past it the cards stay walked and the conversation
+   *  is KEPT for the backfill (owedBackfill), which reads it as not live once. Said in ONE journal line at most a minute (counts only) */
+  function oweLive(session, cur, out, outCards) {
+    for (const m of out) cur.sent.delete(m.mid);
+    for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
+    againIfRekeyed(session, cur, out, outCards);
+    if (liveCur(session, cur) !== cur) return;   // a cursor replaced since: its first walk passes every card again
+    cur.liveRefusals = (cur.liveRefusals || 0) + 1;
+    const key = (session.host || '') + '|' + sidOf(session);
+    if (cur.liveRefusals > LIVE_TRIES) {
+      cur.liveRefusals = 0;
+      owedBackfill.delete(key); owedBackfill.add(key);
+      while (owedBackfill.size > OWED_BACKFILL_MAX) owedBackfill.delete(owedBackfill.values().next().value);   // bounded: the oldest let go (4096 live conversations kept at once: never met; its rows then wait for the conversation to stop)
+      counts.liveKept = (counts.liveKept || 0) + out.length;
+    } else {
+      const ids = new Set(outCards.map((c) => c.id));
+      for (const m of out) { ids.add(m.mid); cur.walked.delete(m.mid); }
+      for (const c of outCards) cur.walked.delete(c.id);
+      const msgs = (session._normalizer && session._normalizer.messages) || [];
+      for (let i = 0; i < msgs.length && i < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = i; break; }
+      noteLive(session);
+    }
+    if (now() - liveSaidAt > 60000) { liveSaidAt = now(); log.warn?.(`[search-index] a live batch was refused or dropped — ${(counts.liveRefused || 0) + (counts.dropped || 0)} message(s) owed so far: walked again at the next flush; ${counts.liveKept || 0} kept for the backfill after ${LIVE_TRIES} refusals in a row`); }
+  }
   /** a failed move's fallback — E8 (a) (主开发 r11935 / r12226): A ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED. A card the conversation
    *  holds: its row dropped by its old id, the card sent again by this flush under its present id. A card it no longer holds (not resident
    *  — the window may let cards leave memory): its row stays, and its MOVE is owed again — the worker renames a row by its mid, a move needs
@@ -352,15 +383,20 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       Object.assign(progress, { running: true, startedAt: t0, done: 0, total: 0, rows: 0, bytes: 0 });
       let list = [];
       try { list = (await listConversations()) || []; } catch (e) { log.warn?.(`[search-index] backfill: the conversation list failed: ${e.message}`); }
-      const live = new Set(), liveSession = new Map();
-      try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid) { live.add((s.host || '') + '|' + sid); liveSession.set((s.host || '') + '|' + sid, s); } } } catch { }
+      // B-8ab4 F2's one line (主开发 r12547): the live conversations are read AT EACH conversation, never once at the walk's start — a
+      // conversation resumed during a long walk is live when its step comes (its typed rows kept, its cursor not walked as a stopped one's)
+      const liveNow = (key) => { try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid && (s.host || '') + '|' + sid === key) return s; } } catch { } return null; };
       progress.total = list.length;
       for (const c of list) {
         if (st === 'closed' || st === 'disabled' || gen !== buildGen) break;   // cure 3: a walk a Rebuild overtook stops (the fresh walk reads everything again)
         const key = (c.host || '') + '|' + c.sid;
         names.set(key, { name: c.name || null, backend: c.backend, cwd: c.cwd || '' });
         try {
-          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: live.has(key), sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(live.has(key) ? { keepTyped: typedHeld(liveSession.get(key) && liveSession.get(key)._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
+          // B-8ab4 F2: a live conversation whose refused cards were KEPT for the backfill (oweLive) is read as not live, once — its transcript
+          // whole — and its typed rows kept as a live one's; the key goes only when that read parsed
+          const ls = liveNow(key), owed = !!ls && owedBackfill.has(key);
+          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
+          if (r && r.parsed) owedBackfill.delete(key);   // read whole, live or stopped since: nothing kept for it any more
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
         } catch (e) { counts.failed++; if (e.reason === REASON.EXITED) { await sleep(1000); } }
         progress.done++;
