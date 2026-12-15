@@ -44,6 +44,15 @@
 //   so it CAN land inside the control's window). Both call this._notifyRowsSoon(), the very member the cut replaces, so
 //   both are held BY CONSTRUCTION; and a push already ARMED before the cut (the shared method's 100 ms timer, from either
 //   caller) would still be sent — so the cut is refused while one is armed, and the control asks again until none is.
+//   THE THIRD ROAD (主开发 r12634; the void's two reads, r12438 / r12502): the LINKS road has writers other than a link
+//   move, and the fault under test rides none of them. The one read: the hub's own CLI self-measure. Its tick hands the
+//   store its check's state (accounts.noteCkptMeasured ⇒ _notifyLinks ⇒ an active-sessions frame), and in this scratch hub
+//   it moved about 5.5 s after the start, inside the first control window. That frame carries every session's current auth,
+//   so the moved link rides on it, and the attempt is VOID by the rule above. The road is NOT held: a control that changes
+//   what the hub does in its window proves less. Nor does the window wait for it: its state cannot be read here from
+//   outside without a hook. No conversation of this hub carries the check, because none starts with its own checkpoint
+//   switch (absent = off), and turning one on would ASK the hub's check. In both reads that frame's one change was the
+//   moved link. So the void rule absorbs it (attempt 1 void, attempt 2 judged, in both reads).
 // Requires google-chrome + dtach (SKIP without). Run: node scripts/test-billing-badge-live.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
