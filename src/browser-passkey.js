@@ -123,7 +123,8 @@ function passkeyVerdict(records, now, { armed = true, saidMs = PENDING_SAID_MS }
   if (!armed) return { state: 'unknown' };
   const pend = (records || []).filter(waitsSaid).sort((a, b) => a.startedAt - b.startedAt);
   const asking = pend.find((r) => r.ask);
-  if (asking) return { state: PASSKEY_ASK_CODE, record: asking, since: asking.startedAt, rpId: asking.rpId, text: askText(asking) };
+  const tabs = new Set(pend.map((r) => String(r.tab || ''))).size;   // B-23e3 (主开发 r12507): how many tabs wait — the view's banner says it, the Cancel ends them all
+  if (asking) return { state: PASSKEY_ASK_CODE, record: asking, since: asking.startedAt, rpId: asking.rpId, text: askText(asking), tabs };
   if (!pend.length) {
     const ref = (records || []).filter((r) => r && r.outcome === 'refused' && r.why && r.why !== 'none' && (Number(now) || 0) - r.endedAt < REFUSED_SAID_MS).sort((a, b) => b.endedAt - a.endedAt)[0];
     return ref ? { state: 'refused', record: ref, why: ref.why, rpId: ref.rpId, text: refusedText(ref.why, ref.rpId) } : { state: 'none' };
@@ -131,7 +132,7 @@ function passkeyVerdict(records, now, { armed = true, saidMs = PENDING_SAID_MS }
   const r = pend[0];
   const age = (Number(now) || 0) - r.startedAt;
   if (age < saidMs) return { state: 'pending', record: r, sayAt: r.startedAt + saidMs };
-  return { state: PASSKEY_OPEN_CODE, record: r, since: r.startedAt, rpId: r.rpId, text: passkeyText(r), forYou: age >= FOR_YOU_AFTER_MS };
+  return { state: PASSKEY_OPEN_CODE, record: r, since: r.startedAt, rpId: r.rpId, text: passkeyText(r), forYou: age >= FOR_YOU_AFTER_MS, tabs };
 }
 /** THE SENTENCE — the first words of every agent-facing surface while a ceremony is open. */
 function passkeyText(r) {
@@ -143,6 +144,29 @@ function passkeyText(r) {
 function askText(r) {
   const rp = rpWord(r && r.rpId) || 'this site';
   return `This page is waiting for the owner to allow the passkey for ${rp} (a card is in their For-you tray). Do not retry the click — \`vibespace-browser passkey status\` says when it is answered; \`passkey cancel\` withdraws the request.`;
+}
+/** B-23e3's last part (主开发 r12513 (3)): THE AGENT'S OWN SENTENCE, the banner's truth — «This page…» only where the tab the
+ *  agent's commands act on (`verbTab`: the watch's rememberedTabOf, null = not known) is the one that waits, alone. English, for the
+ *  agent (no catalog line). Said on: an acting verb's answer and a read verb's note (the route's pre-check), the verb's long-poll
+ *  answer, and `passkey status`. The fact carries the FIRST waiting tab and a count, so several are said as a count beside the first —
+ *  never a claim about which of the others the agent's tab is. A sentence not of the two above is handed back untouched. */
+const PAGE_WAITS = 'This page is waiting';
+function agentPasskeyText(text, { tab = null, tabs = 1, verbTab = null } = {}) {
+  const s = String(text == null ? '' : text);
+  if (!s.startsWith(PAGE_WAITS)) return s;
+  const n = Math.max(1, Math.floor(Number(tabs) || 1));
+  const wid = String(tab || '').toUpperCase(), vt = String(verbTab || '').toUpperCase();
+  const here = wid && vt ? wid === vt : null;
+  if (here === true && n <= 1) return s;
+  const head = here === true ? s : (here === false ? 'Another tab of this browser (not the one your commands act on) is waiting' : 'A page of this browser is waiting') + s.slice(PAGE_WAITS.length);
+  if (n <= 1) return head;
+  return `${head} ${n - 1 === 1 ? 'One more tab of this browser is' : `${n - 1} more tabs of this browser are`} waiting for a passkey too — \`vibespace-browser passkey cancel\` ends them all.`;
+}
+/** …the same on a passkey BLOCK (the route's replies): its `text` said against the agent's tab, the rest as it is. */
+function agentPasskeyBlock(b, verbTab) {
+  if (!b || (b.state !== PASSKEY_OPEN_CODE && b.state !== PASSKEY_ASK_CODE) || typeof b.text !== 'string') return b;
+  const text = agentPasskeyText(b.text, { tab: b.tab, tabs: b.tabs, verbTab });
+  return text === b.text ? b : { ...b, text };
 }
 /** lane passkey-store-core: the refused ceremony's sentence by reason (the page itself was told NotAllowedError). */
 function refusedText(why, rpId) {
@@ -180,7 +204,7 @@ function passkeyBlock(v) {
   if (v && v.state === 'unknown') return unknownOf(v); // lane passkey-browse-yourself: a browser the watch cannot see says so — never a bare state a reader prints as nothing (acceptance r1: with its true cause when the watch knows one)
   if (!v || (v.state !== PASSKEY_OPEN_CODE && v.state !== PASSKEY_ASK_CODE)) return v ? { state: v.state } : null;
   const r = v.record;
-  return { state: v.state, id: r.id, kind: r.kind, rpId: r.rpId, tab: r.tab, startedAt: r.startedAt, text: v.text, ...(r.ask ? { proposal: r.ask } : {}) };
+  return { state: v.state, id: r.id, kind: r.kind, rpId: r.rpId, tab: r.tab, startedAt: r.startedAt, text: v.text, ...(r.ask ? { proposal: r.ask } : {}), ...(Number.isFinite(v.tabs) ? { tabs: v.tabs } : {}) };
 }
 /** acceptance r1/r2: the unknown block by its cause — `remote` / `refused` (the machine handle's own answer, its words kept) /
  *  `gave-up` (the re-arms stopped: the door is Retry or the next command) / not watched yet. */
@@ -269,7 +293,37 @@ function retryReplyWords(ack, b, tIn, { clock = '' } = {}) {
   const cause = ack.ok !== false && u && u.why === 'gave-up' ? t('its connection was lost') : t('no watch could open');
   return t('Tried again at {clock}: still cannot watch this browser ({cause}).', { clock: str(clock), cause });
 }
-function passkeyWords(b, tIn, { headed = false, card = null, display = null, deskDoor = false, temporary = false } = {}) {
+/** B-23e3's last part (主开发 r12507): WHAT A PERSON IS TOLD IS TRUE — «this page» only where the tab on show is the one that waits.
+ *  `where` is the VIEW's own reading: { here: true (the tab on show waits) | false (another tab of this browser waits) | null (the view
+ *  cannot tell its tab on show), label: the waiting tab's title (else its site; a page's own text — drawn as text, bounded here, never
+ *  in a journal line), canSwitch: the view has a real act onto that tab }. `b.tabs` = how many tabs wait (the Cancel ends them all).
+ *  No `where` (a surface that shows no tab — the For-you item, the CLI, the agent's sentence) ⇒ null: those words as before. */
+function whereWords(b, where, t, ask, rp) {
+  if (!where || typeof where !== 'object') return null;
+  const n = Math.max(1, Math.floor(Number(b && b.tabs) || 1));
+  const here = where.here === true ? true : where.here === false ? false : null;
+  if (here === true && n <= 1) return null;   // the tab on show is the one that waits, alone: the words of today are true
+  const tab = str(where.label).replace(/\s+/g, ' ').trim().slice(0, 60) || rp;
+  const sw = here === false && where.canSwitch === true;
+  let title;
+  if (here === true) title = ask ? t('This page and {m} more of this browser’s tabs are waiting for you to allow the passkey for {rp}', { m: n - 1, rp }) : t('This page and {m} more of this browser’s tabs are waiting for a passkey ({rp})', { m: n - 1, rp });
+  else if (here === false) title = n > 1 ? t('{n} tabs of this browser are waiting for a passkey ({rp}); the first is “{tab}”', { n, rp, tab }) : ask ? t('Another tab of this browser is waiting for you to allow the passkey for {rp}: “{tab}”', { rp, tab }) : t('Another tab of this browser is waiting for a passkey ({rp}): “{tab}”', { rp, tab });
+  else title = n > 1 ? t('{n} pages of this browser are waiting for a passkey ({rp})', { n, rp }) : ask ? t('A page of this browser is waiting for you to allow the passkey for {rp}', { rp }) : t('A page of this browser is waiting for a passkey ({rp})', { rp });
+  return {
+    title,
+    tabNote: here === false ? (sw ? t('Show that tab to see its request, or cancel it from here.') : t('Go to that tab in this browser to see its request, or cancel it from here.')) : '',
+    switchTab: sw ? t('Show that tab') : '',
+    cancel: n > 1 ? t('Cancel all {n} passkey requests', { n }) : here === false ? t('Cancel that tab’s passkey request') : '',
+  };
+}
+/** 主开发 r12513 (1), A MUST — A PAGE CANNOT MAKE THE BANNER'S BUTTONS UNPRESSABLE. The banner's REBUILD MARK (the live view makes
+ *  its buttons again only when it changes) never carries the waiting tab's label: a page's title is its own to change, as often as it
+ *  likes, and the view patches the title's text in place. The mark carries what changes the BUTTONS: the request, the card, the
+ *  door, whether the tab on show is the waiting one, the view's act onto it, the count. */
+function passkeyBannerMark(b, { ask = false, cardId = '', door = false, where = null } = {}) {
+  return String((b && b.id) || '') + (ask ? ':ask:' + String(cardId || '') : '') + (door ? ':door' : '') + (where ? `:${where.here}:${where.canSwitch}:${(b && b.tabs) || 1}` : '');
+}
+function passkeyWords(b, tIn, { headed = false, card = null, display = null, deskDoor = false, temporary = false, where = null } = {}) {
   const t = typeof tIn === 'function' ? (s, p) => tIn(s, p) : fill;
   // lane passkey-browse-yourself: the watch cannot see this browser — the view says so (a quiet line; a Retry press when the re-arms stopped), never nothing
   // B-346d (the coordinator's r1228): the line says what the person can DO, in the words they know («sign-in prompts»), and its
@@ -292,7 +346,8 @@ function passkeyWords(b, tIn, { headed = false, card = null, display = null, des
   const rp = rpWord(b.rpId) || t('this site');
   if (b.state === PASSKEY_ASK_CODE) {
     const cw = passkeyCardWords(card, tIn);
-    return { ask: true, title: t('This page is waiting for you to allow the passkey for {rp}', { rp }), line: cw ? `${cw.title}. ${cw.after}` : '', desktop: '', buttons: cw ? cw.buttons : [], cardId: cw ? String(card.id) : '', shown: cw ? String(card.shown || '') : '', cancel: t('Cancel passkey request'), chip: t('page waits for your passkey answer') };
+    const ww = whereWords(b, where, t, true, rp);   // B-23e3 (r12507): «this page» only where the tab on show waits
+    return { ask: true, title: ww ? ww.title : t('This page is waiting for you to allow the passkey for {rp}', { rp }), tabNote: ww ? ww.tabNote : '', switchTab: ww ? ww.switchTab : '', line: cw ? `${cw.title}. ${cw.after}` : '', desktop: '', buttons: cw ? cw.buttons : [], cardId: cw ? String(card.id) : '', shown: cw ? String(card.shown || '') : '', cancel: t('Cancel passkey request'), chip: t('page waits for your passkey answer') };
   }
   const w = {
     title: t('This page is waiting for a passkey ({rp})', { rp }),
@@ -310,6 +365,8 @@ function passkeyWords(b, tIn, { headed = false, card = null, display = null, des
   // the .367 seam (× desktop-x-seat-browser, the integrator's ruling 10-31): the live view draws x-seat's «Open in Desktop» door
   // under this banner (`deskDoor`) ⇒ the sentence drops its Desktop clause — ONE door to Chrome's window, never two
   if (deskDoor && headed && display) w.desktop = t(DOORS_DOOR_WORDS, { display: str(display).slice(0, 40), rp });
+  const ww = whereWords(b, where, t, false, rp);   // B-23e3 (r12507): «this page» only where the tab on show waits; the Cancel says whose request it ends
+  if (ww) { w.title = ww.title; w.tabNote = ww.tabNote; w.switchTab = ww.switchTab; if (ww.cancel) w.cancel = ww.cancel; }
   return w;
 }
 /** lane passkey-browse-yourself (the owner, 2026-10-30 «还是没有 passkey 提示»): a HEADED browser on a virtual display — Chrome's
@@ -643,5 +700,6 @@ module.exports = {
   FIRST_UNSEEN, lateText, reachedMsOf, REACHED_SHAPE, reachedOf,   // B-23e3 road (ii); r10547 M1: the «reached» answer's own shape
   ARM_OWED, ARM_FAILED, ARM_OWED_TEXT, ARM_FAILED_TEXT,   // B-23e3 THE OWED ARM (主开发 r10891): the two known causes of an unarmed tab
   rpWord, parseEvent, kernelEvent /* lane passkey-sink */, recordOf, applyEvent, endPending, passkeyVerdict, passkeyText, passkeyBlock, passkeyPasses, passkeyReads,
+  agentPasskeyText, agentPasskeyBlock, passkeyBannerMark,   // B-23e3's last part (主开发 r12513 (1), (3))
   loopVerdict, cancelText, passkeyWords, retryReplyWords /* B-346d r1505 */, forYouItem, keyForYouItem, leftForYouItem /* B-97ae walk (b) */, leftMoreItem /* round 2 */, LEFT_WORDS, installHook, hookSource, installReporter, reporterSource, SLOT_MARK, CTL_FN, REARM_FN, askText, refusedText, registerText, // lane passkey-binding-isolated: + the isolated-world reporter; − dropExpression (no main-world binding to drop)
 };

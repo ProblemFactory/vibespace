@@ -177,7 +177,7 @@ import { dialogWords, answeredWords, stuckWords, promptWords, permissionWords, p
 import { surfaceWords } from '../browser-surfaces.js'; // lane browser-surfaces: a browser kernel's prompt in words — its answers are the buttons (PURE)
 import { createLoopBanner, loopTabRowOf, loopDoorsShown } from './browser-loop-banner.js';
 import { patchPasskeyButtons } from './browser-proposal-card.js'; // lane passkey-ui: the passkey_ask banner's choices = the card's (one approve route)
-import { passkeyWords, retryReplyWords } from '../browser-passkey.js'; // lane browser-passkey: a page waiting for a passkey — ONE button, Cancel (PURE words) // lane site-reset: the navigation loop, keyed + patched in place
+import { passkeyWords, retryReplyWords, passkeyBannerMark } from '../browser-passkey.js'; // lane browser-passkey: a page waiting for a passkey — ONE button, Cancel (PURE words) // lane site-reset: the navigation loop, keyed + patched in place
 import { displayFactOf, displayFactText, stoppedText, displayMarkOf, runLineVerdict, paintLineOf /* B-bcf8 (r4256) */ } from './browser-display-words.js'; // lane headless-fallback: a headless browser (no desktop session) says so under the bar
 import { enterSubmits } from './chat-enter-keys.js';
 import { pictureSourceOf, pictureForView, BG_SETTLE_MS } from '../browser-picture.js'; // lane browser-x-in-window (B2): THE picture source verdict (PURE — the keeper's own)
@@ -464,6 +464,19 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     return real(r) ? r : real(s) ? s : r || s;
   };
   const pkElsewhere = () => { const s = pkRowFact(); return s && s.profileId && shownPid() && s.profileId !== shownPid() && s.passkey.state !== 'unknown' ? s : null; };
+  /** B-23e3's last part (主开发 r12507): WHICH TAB WAITS, against the tab this view shows — «this page» only where they are one. The
+   *  waiting tab named by its own title (else its site; a page's own text, drawn as text), and the act this view REALLY has onto it
+   *  (the tab row's own click rule: a watch, a switch, or none). A fact with no tab (an older hub) ⇒ null: the words of today. */
+  const pkWhere = (p) => {
+    const wid = p && p.passkey && p.passkey.tab ? String(p.passkey.tab) : '';
+    if (!wid) return null;
+    const shown = shownTabId();
+    const row = ((st.tabRow && st.tabRow.rows) || []).find((x) => x && x.targetId === wid) || null;
+    const tab = (st.tabs || []).find((x) => x && x.targetId === wid) || null;
+    let site = ''; try { site = tab && tab.url ? new URL(tab.url).host : ''; } catch { site = ''; }
+    const label = String((tab && tab.title) || (row && row.title) || (st.tabTitles && st.tabTitles[wid]) || site || '').slice(0, 60);
+    return { here: shown ? shown === wid : null, label, canSwitch: !!row && (clickOf(row).act !== 'none' || !!row.canSwitch), row };
+  };
   st.fact = factNow();
 
   // ── DOM ──
@@ -1283,31 +1296,37 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const pk = !d ? pkFactNow() : null;
     const pkPid = st.target && st.target.profileId ? st.target.profileId : null; // closure 3 (browser-live-13): a saved profile — none = the conversation's temporary browser
     const door = !!deskDoor.dataset.ds; // the .367 seam: x-seat's «Open in Desktop» door is drawn under this banner ⇒ its sentence drops the Desktop clause
-    const pkw = pk ? passkeyWords(pk.passkey, t, { headed: pk.headed === true, card: pk.card || null, display: pk.display || null, temporary: !pkPid, deskDoor: door }) : null;
+    const where = pk ? pkWhere(pk) : null;   // B-23e3 (r12507): which tab waits, against the tab on show
+    const pkw = pk ? passkeyWords(pk.passkey, t, { headed: pk.headed === true, card: pk.card || null, display: pk.display || null, temporary: !pkPid, deskDoor: door, where: where ? { here: where.here, label: where.label, canSwitch: where.canSwitch } : null }) : null;
     const pkUnknown = pkw && pkw.unknown ? pkw : null; // lane passkey-browse-yourself: the watch cannot see this browser — a quiet line, below every other state
     const pkElse = !d && !(pkw && !pkUnknown) ? pkElsewhere() : null; // acceptance r1: ANOTHER browser of this conversation waits — a note naming it, never a Cancel aimed at the one on show
     if (pkw && !pkUnknown) {
-      const key = String(pk.passkey.id || '') + (pkw.ask ? ':ask:' + pkw.cardId : '') + (door ? ':door' : ''); // lane passkey-ui: passkey_ask = the owner's card inline; the .367 seam: the door re-draws it
+      const key = passkeyBannerMark(pk.passkey, { ask: !!pkw.ask, cardId: pkw.cardId, door, where }); // lane passkey-ui: passkey_ask = the owner's card inline; the .367 seam: the door re-draws it; B-23e3 (r12507): the tab on show re-draws it; r12513 (1): the label is never in the mark
       if (dialogBar.dataset.passkey !== key || dialogBar.dataset.pkBusy !== String(!!st.passkeyCancelling)) {
         dialogBar.textContent = ''; dialogBar.dataset.passkey = key; dialogBar.dataset.pkBusy = String(!!st.passkeyCancelling);
         const title = document.createElement('div'); title.className = 'browser-live-dialog-title'; title.textContent = pkw.title;
         const line = document.createElement('div'); line.className = 'browser-live-dialog-body'; line.textContent = pkw.line;
         dialogBar.append(title, line);
         if (pkw.desktop) { const n = document.createElement('div'); n.className = 'browser-live-dialog-note'; n.textContent = pkw.desktop; dialogBar.append(n); }
+        if (pkw.tabNote) { const n = document.createElement('div'); n.className = 'browser-live-dialog-note browser-live-passkey-tab-note'; n.textContent = pkw.tabNote; dialogBar.append(n); }   // B-23e3 (r12507): another tab waits — where to see it
+        const showTab = pkw.switchTab && where && where.row ? textBtn(pkw.switchTab, () => chipClick(where.row), 'browser-live-dialog-dismiss browser-live-passkey-show') : null;   // the act this view really has onto the waiting tab
         if (pkw.ask) { // lane passkey-ui: the card's choices (Allow once / Always allow / Not now / Never) — the same approve route
           const row = document.createElement('div'); row.className = 'browser-live-dialog-actions browser-live-passkey-ask';
-          if (pk.card) patchPasskeyButtons(row, pk.card); dialogBar.append(row);
+          if (pk.card) patchPasskeyButtons(row, pk.card); if (showTab) row.append(showTab); dialogBar.append(row);
           dialogBar.style.display = ''; dialogBar.classList.toggle('stuck', true); dialogBar.classList.toggle('blind', false);
           return;
         }
         const acts = document.createElement('div'); acts.className = 'browser-live-dialog-actions';
         const b = textBtn(pkw.cancel, () => { if (st.passkeyCancelling) return; st.passkeyCancelling = true; renderDialog(); send({ type: 'passkey-cancel' }); }, 'browser-live-dialog-dismiss browser-live-passkey-cancel');
         b.disabled = !!st.passkeyCancelling;
+        if (showTab) acts.append(showTab);
         acts.append(b);
         // lane ui-needs-a-button (browser-live-13): «Passkey settings…» — the Agent browser panel at this profile, its Passkeys open
         if (pkw.settings && pkPid && typeof app.openBrowserProfiles === 'function') acts.append(textBtn(pkw.settings, () => app.openBrowserProfiles({ focus: pkPid, open: 'passkeys' }), 'browser-live-dialog-dismiss browser-live-passkey-settings'));
         dialogBar.append(acts);
       }
+      // 主开发 r12513 (1): a change of the waiting tab's title alone patches the title's text in place, no button made again
+      { const ttl = dialogBar.querySelector('.browser-live-dialog-title'); if (ttl && ttl.textContent !== pkw.title) ttl.textContent = pkw.title; }
       dialogBar.style.display = ''; dialogBar.classList.toggle('stuck', true); dialogBar.classList.toggle('blind', false); // acceptance r1: an unknown line before it left the quiet look on (an urgent banner painted grey)
       return;
     }
@@ -1742,6 +1761,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     st.watch = row ? { targetId: row.targetId, mode: 'screencast', pending: true, title: row.title } : null;
     send({ type: 'watch-tab', targetId: row ? row.targetId : null });
     renderTabRow(); renderWatchLine(); renderUrl(); // row B-1202 (5)
+    if (!st.dialog && pkFactNow()) renderDialog();   // B-23e3 (r12507): the tab on show moved — the passkey banner says whose it is
   }
   /** The watch line: the tab this view watches (with the way back), else the tab on show that paints nothing (U0b — the
    *  user never clicks a frozen picture in silence), else nothing. Patched in place. */
@@ -2589,6 +2609,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
         if (H) { const act = st.tabs.find((x) => x.active); if (act && act.url && act.url !== st.url) { st.url = act.url; renderUrl(); } } // his tab switched (a popup he opened): the address row follows
         { const ax = activeAddressStep({ prevActive: st.activeSeen || null, tabs: st.tabs, url: st.url }); st.activeSeen = ax.active; if (ax.url !== st.url) { st.url = ax.url; renderUrl(); } } // row B-1202 law 7 (r7964, box row 2308): a change of the active tab carries ITS address
         renderTabs(); renderTabRow(); // lane browser-resume C: the row follows the browser's tabs
+        if (!st.dialog && pkFactNow()) renderDialog();   // B-23e3 (r12507): the passkey banner re-judges which tab is on show
         break;
       // lane browser-resume C (§3.9, ruling 3): whose each tab is (the keeper's answer, replayed to a late viewer) and one act's answer
       case 'tab-owners':

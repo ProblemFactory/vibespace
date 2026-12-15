@@ -205,7 +205,7 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   // ⑧ THE TWIN (no maker of the frame): the real dialog answer carries the watch's passkey block and prompt block, and the watch's
   // passkey block is never null — if either text moves, this stand-in's shape must follow it
   const RB = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), DW = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-  ok(RB.includes('passkey: fct.passkey || null') && RB.includes('prompt: fct.prompt || null') && DW.includes('passkey: watched ? PK.passkeyBlock(passkeyIn(pid, scope)) : unknownBlock(pid)') && PK.passkeyBlock({ state: 'none' }) !== null && PK.passkeyBlock({ state: 'unknown', why: 'not-watched' }) !== null,
+  ok(RB.includes('passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null') && RB.includes('prompt: fct.prompt || null') && DW.includes('passkey: watched ? PK.passkeyBlock(passkeyIn(pid, scope)) : unknownBlock(pid)') && PK.passkeyBlock({ state: 'none' }) !== null && PK.passkeyBlock({ state: 'unknown', why: 'not-watched' }) !== null,
     'THE TWIN: the real dialog answer (src/routes/browser.js) carries the watch\'s passkey block and prompt block, and that passkey block is never null (src/server/browser-dialogs.js factFor, src/browser-passkey.js passkeyBlock)');
   // 主开发 r7813 (2), the stand-ins' own finds: the PAUSED answer (made by src/browser-takeover.js browserPausedRefusal) names the moment the
   // person took over `takenAt` — the door read «since», which no paused answer has; a reply over the SCRUB's bound answers by name

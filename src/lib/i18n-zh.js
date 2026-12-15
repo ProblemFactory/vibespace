@@ -8571,6 +8571,19 @@ export default {
   "A site this profile keeps no passkey for offers its own other ways in; a kept passkey signs in by the policy you set in the Agent browser panel; a new one is registered only after you allow it. Cancel the request in the live view (or the agent runs `vibespace-browser passkey cancel`), then use the page's other way in.": "这个 profile 没存通行密钥的网站会给出它自己的其他登录方式；存着的通行密钥按你在 Agent 浏览器面板里设的策略登录；新的通行密钥只有你允许后才会注册。请在实时视图中取消这个请求（或由代理运行 `vibespace-browser passkey cancel`），再用网页的其他登录方式。", // lane passkey-ui (replaces the old no-passkey line)
   "The passkey request could not be cancelled: {why}": "无法取消通行密钥请求：{why}", // lane browser-passkey
   "This page is waiting for you to allow the passkey for {rp}": "此网页正在等你允许 {rp} 的通行密钥", // lane passkey-ui
+  "This page and {m} more of this browser’s tabs are waiting for a passkey ({rp})": "此网页和此浏览器的另外 {m} 个标签页正在等待通行密钥（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "This page and {m} more of this browser’s tabs are waiting for you to allow the passkey for {rp}": "此网页和此浏览器的另外 {m} 个标签页正在等你允许 {rp} 的通行密钥", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "{n} tabs of this browser are waiting for a passkey ({rp}); the first is “{tab}”": "此浏览器的 {n} 个标签页正在等待通行密钥（{rp}），第一个是“{tab}”", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Another tab of this browser is waiting for a passkey ({rp}): “{tab}”": "此浏览器的另一个标签页正在等待通行密钥（{rp}）：“{tab}”", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Another tab of this browser is waiting for you to allow the passkey for {rp}: “{tab}”": "此浏览器的另一个标签页正在等你允许 {rp} 的通行密钥：“{tab}”", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "{n} pages of this browser are waiting for a passkey ({rp})": "此浏览器的 {n} 个网页正在等待通行密钥（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "A page of this browser is waiting for you to allow the passkey for {rp}": "此浏览器的一个网页正在等你允许 {rp} 的通行密钥", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "A page of this browser is waiting for a passkey ({rp})": "此浏览器的一个网页正在等待通行密钥（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Show that tab to see its request, or cancel it from here.": "切换到那个标签页查看它的请求，或在这里取消。", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Go to that tab in this browser to see its request, or cancel it from here.": "在此浏览器中前往那个标签页查看它的请求，或在这里取消。", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Show that tab": "显示那个标签页", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Cancel all {n} passkey requests": "取消全部 {n} 个通行密钥请求", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Cancel that tab’s passkey request": "取消那个标签页的通行密钥请求", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "page waits for your passkey answer": "网页在等你回答通行密钥", // lane passkey-ui
   "The page is waiting for you to allow a passkey — answer its card in For you or in the live view": "网页在等你允许通行密钥——请在 For you 或实时视图里回答那张卡片", // lane passkey-ui
   "{profile} wants to register a passkey on {rp} for {user}": "{profile} 要在 {rp} 为 {user} 注册通行密钥", // lane passkey-ui

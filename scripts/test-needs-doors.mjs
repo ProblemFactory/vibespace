@@ -1949,7 +1949,7 @@ console.log('⑥ WINDOWS, DIALOGS AND MACHINE ROWS (lane ui-needs-a-button pick 
   const pwT = BP.passkeyWords({ state: BP.PASSKEY_OPEN_CODE, rpId: 'shop.example', id: 'p1' }, null, { temporary: true });
   const LW = src('src/lib/browser-live-window.js');
   ok(pwT && pwT.settings === '' && !/profile/i.test(pwT.line) && /^This temporary browser keeps its passkeys with this conversation; they are removed with it\./.test(pwT.line) && /profile’s passkey settings/.test(pw.line)
-    && /temporary: !pkPid, deskDoor: door \}/.test(LW) && /if \(pkw\.settings && pkPid && typeof app\.openBrowserProfiles === 'function'\)/.test(LW),
+    && /temporary: !pkPid, deskDoor: door(?: \}|, where: )/.test(LW) && /if \(pkw\.settings && pkPid && typeof app\.openBrowserProfiles === 'function'\)/.test(LW),
     'browser-live-13 (closure 3): a temporary browser\'s passkey line names no profile and promises no door — its passkeys live with the conversation and go with it; the view passes `temporary` exactly when it draws no «Passkey settings…»', { line: pwT && pwT.line, settings: pwT && pwT.settings });
 }
 

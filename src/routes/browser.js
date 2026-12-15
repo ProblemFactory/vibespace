@@ -2460,7 +2460,7 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
     const scrubOut = !!((arm || started) && typeof D.hasScrubSecrets === 'function' && D.hasScrubSecrets(t.profileId));
     const fencedTabs = (arm || started) && verb && typeof D.fencedTargetsFor === 'function' ? D.fencedTargetsFor(t) : [];
     const checkActiveTabFence = !!(fencedTabs.held || (fencedTabs.length && !require('../browser-login.js').liveFillVerdict({ verb, origin: fencedTabs[0].origin }).ok));   // round wm6qxcqcw (3): held ⇒ checked
-    return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey || null /* lane browser-passkey */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}), ...(cover ? { cover } : {}) } };
+    return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null /* lane browser-passkey; r12513 (3): said against the verb's tab */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}), ...(cover ? { cover } : {}) } };
   } catch (e) { console.warn(`[browser-dialog] ${f.browserKey}: the dialog fact was not read — ${e && e.message}`); return {}; }
 }
 /** The CLI's long-poll while its verb runs: answers at the first HELD dialog in this conversation's scope (the event),
@@ -2483,7 +2483,7 @@ router.get('/api/agent/browser/dialog', async (req, res) => {
     if (ac.signal.aborted && !res.writable) return;
     const fct = D.factFor({ ...t, consume: false });
     const loop = hit && hit.loop ? { ...require('../browser-stuck.js').loopBlock(hit.loop), runStart: hit.loop.runStart, text: require('../browser-stuck.js').loopText(hit.loop) } : null;
-    res.json({ watched: fct.watched, open: fct.open, text: fct.text || '', via: hit ? hit.via : null, eventAt: hit ? hit.at : null, answeredAt: Date.now(), ...(loop && !fct.open ? { loop } : {}), ...(hit && hit.passkey && !fct.open ? { passkey: hit.passkey } : {}), ...(hit && hit.prompt && !fct.open ? { prompt: hit.prompt } : {}) });
+    res.json({ watched: fct.watched, open: fct.open, text: fct.text || '', via: hit ? hit.via : null, eventAt: hit ? hit.at : null, answeredAt: Date.now(), ...(loop && !fct.open ? { loop } : {}), ...(hit && hit.passkey && !fct.open ? { passkey: agentPasskeyFor(D, t, hit.passkey) } : {}), ...(hit && hit.prompt && !fct.open ? { prompt: hit.prompt } : {}) });
   } catch (e) { fail(res, e); }
 });
 /** lane browser-passkey (owner inc-muuvthv9-g69w): the agent's `passkey status | cancel` — a page waiting for a passkey on
@@ -2495,7 +2495,11 @@ router.get('/api/agent/browser/dialog', async (req, res) => {
  *  sends the agent to this verb). Exported for the fast leg (test-browser-passkey-held). */
 function passkeyHeldLine(L) { const w = String((L && L.held && L.held.words) || 'the passkeys could not be read right now'); return w.charAt(0).toUpperCase() + w.slice(1) + '.'; }
 function passkeyStoreLine(L) { return !L ? '' : L.held ? passkeyHeldLine(L) : L.agentsOff ? 'The owner turned passkeys off for agents on this profile.' : L.keys.length ? `This profile holds ${L.keys.length} passkey${L.keys.length === 1 ? '' : 's'}: ${L.keys.slice(0, 8).map((x) => `${x.rpId} (${x.userName || x.id}, policy ${x.policy})`).join(', ')}.` : 'This profile holds no passkeys — `vibespace-browser passkey register <site>` asks the owner first.'; }
-function passkeyStatusReply(v, L) { const PK = require('../browser-passkey.js'); return ({ ok: true, passkey: PK.passkeyBlock(v), store: L && L.held ? { held: true } : L ? { keys: L.keys.length, agentsOff: L.agentsOff } : null, text: (v.state === PK.PASSKEY_OPEN_CODE || v.state === PK.PASSKEY_ASK_CODE || v.state === 'refused' ? v.text : v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT) : v.state === 'pending' ? `A passkey request (${PK.rpWord(v.record.rpId) || 'this site'}) started under ${Math.ceil(PK.PENDING_SAID_MS / 1000)} s ago — a present authenticator may still answer it.` : PK.NONE_TEXT) + (passkeyStoreLine(L) ? ' ' + passkeyStoreLine(L) : '') }); }
+/** B-23e3's last part (主开发 r12513 (3)): the agent's own passkey sentence said against the tab its commands act on (the watch's
+ *  rememberedTabOf; null = not known) — «This page…» only where that tab is the one that waits, alone (src/browser-passkey.js agentPasskeyText). */
+function verbTabOf(D, t) { try { return D && typeof D.rememberedTabOf === 'function' ? D.rememberedTabOf(t) : null; } catch { return null; } }
+function agentPasskeyFor(D, t, b) { return require('../browser-passkey.js').agentPasskeyBlock(b, verbTabOf(D, t)); }
+function passkeyStatusReply(v, L, at = undefined) { const PK = require('../browser-passkey.js'); const said = (x) => (at === undefined ? x : PK.agentPasskeyText(x, { tab: v.record && v.record.tab, tabs: v.tabs, verbTab: at.verbTab })); return ({ ok: true, passkey: at === undefined ? PK.passkeyBlock(v) : PK.agentPasskeyBlock(PK.passkeyBlock(v), at.verbTab), store: L && L.held ? { held: true } : L ? { keys: L.keys.length, agentsOff: L.agentsOff } : null, text: (v.state === PK.PASSKEY_OPEN_CODE || v.state === PK.PASSKEY_ASK_CODE ? said(v.text) : v.state === 'refused' ? v.text : v.state === 'unknown' ? (PK.passkeyBlock(v).text || PK.UNKNOWN_TEXT) : v.state === 'pending' ? `A passkey request (${PK.rpWord(v.record.rpId) || 'this site'}) started under ${Math.ceil(PK.PENDING_SAID_MS / 1000)} s ago — a present authenticator may still answer it.` : PK.NONE_TEXT) + (passkeyStoreLine(L) ? ' ' + passkeyStoreLine(L) : '') }); }
 router.post('/api/agent/browser/passkey', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
@@ -2529,7 +2533,7 @@ router.post('/api/agent/browser/passkey', async (req, res) => {
       if (!r.ok) return res.status(r.code === 'passkeys_unread' ? 503 : r.code === 'bad-request' ? 400 : 409).json({ error: r.error, code: r.code });
       return res.json({ ok: true, state: r.state, proposal: { id: r.proposal.id, rpId: r.proposal.rpId, expiresAt: r.proposal.expiresAt }, text: PK.registerText(r.state, r.proposal.rpId) });
     }
-    if (action === 'status') return res.json(passkeyStatusReply(v, L));   // r3632 MUST 2: while HELD it says the hold (never a 500)
+    if (action === 'status') return res.json(passkeyStatusReply(v, L, { verbTab: verbTabOf(D, t) }));   // r3632 MUST 2: while HELD it says the hold (never a 500); r12513 (3): said against the agent's tab
     let st = null; try { st = k.inputStateFor(t.ephemeral ? t.browserKey : f.browserKey, t.ephemeral ? null : t.profileId); } catch { st = null; }
     if (st && st.input === 'user') return res.status(409).json({ error: require('../browser-interrupt.js').interruptedText('passkey cancel'), code: 'browser_interrupted', takenAt: st.takenAt || 0 });
     const r = await D.cancelPasskey(t, { by: 'agent' });

@@ -806,7 +806,9 @@ console.log('⑨ lane passkey-browse-yourself: EVERY ROAD is watched, his window
     ok(PK.passkeyWords(b, t, { headed: false, display: ':1', deskDoor: true }).desktop === '' && PK.passkeyWords(b, t, { headed: true, deskDoor: true }).desktop === PK.passkeyWords(b, t, { headed: true }).desktop,
       'the seam: the door changes only the virtual-display sentence (a headless browser says nothing; a headed one without a display keeps its line)');
     const live = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
-    ok(gateOf(/const door = !!deskDoor\.dataset\.ds;[^\n]*\n\s*const pkw = pk \? passkeyWords\(pk\.passkey, t, \{[^}]*deskDoor: door \}\)/.test(live)) && gateOf(/\(door \? ':door' : ''\)/.test(live))
+    // B-23e3's last part (r12507 / r12513): the view's reading of the waiting tab (`where`) sits between the door and the words, and
+    // the banner's mark is PURE passkeyBannerMark — the door still in it
+    ok(gateOf(/const door = !!deskDoor\.dataset\.ds;[^\n]*\n(?:\s*const where = [^\n]*\n)?\s*const pkw = pk \? passkeyWords\(pk\.passkey, t, \{[^}]*deskDoor: door(?: \}\)|, where: )/.test(live)) && gateOf(/const key = passkeyBannerMark\(pk\.passkey, \{[^}]*\bdoor\b[^}]*\}\)/.test(live) && /\(door \? ':door' : ''\)/.test(fs.readFileSync(path.join(REPO, 'src/browser-passkey.js'), 'utf8')))
       && gateOf(/stuck: deskDoorStuck\(\{ passkey: pkFactNow\(\), stuck: stuckNow\(\) \}\)/.test(live))
       && gateOf(/const stuckNow = \(\) => \(st\.fact && st\.fact\.stuck\) \|\| \(H && st\.prRelay\) \|\| null;/.test(live)) && gateOf(/const pr = !d && stuckNow\(\) && stuckNow\(\)\.state === 'prompt' \? stuckNow\(\)\.prompt : null;/.test(live)) // B-37a1 (+ the review: the prompt banner reads it too): the person's window's prompt record when it has no row
       && gateOf(/if \(\(ds \|\| ''\) !== was\) queueMicrotask\(\(\) => \{ if \(!st\.closed\) renderDialog\(\); \}\);/.test(live))
@@ -2169,6 +2171,87 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     fail9(62, 63); fail9(63, 7, true); await until8(() => !draining7(X), 300);
     X.D.shutdown();
   }
+}
+
+// ── B-23e3's last part (主开发 r12507): THE BANNER NAMES THE WAITING TAB — «this page» only where the tab on show is the one that waits.
+//    PURE: passkeyWords with the VIEW's reading (where: here / label / canSwitch) and the verdict's count of waiting tabs. The words of
+//    today (no `where`: the For-you item, the CLI, the agent's sentence) stay as they were; the red of the other-tab case is today's
+//    «This page is waiting…».
+{
+  const OPEN = { state: PK.PASSKEY_OPEN_CODE, rpId: 'localhost', id: 7, tab: 'T-hidden', tabs: 1 };
+  const ASK = { state: PK.PASSKEY_ASK_CODE, rpId: 'localhost', id: 8, tab: 'T-hidden', tabs: 1, proposal: 'p1' };
+  const today = PK.passkeyWords(OPEN, null, {});
+  ok(today.title === 'This page is waiting for a passkey (localhost)' && today.cancel === 'Cancel passkey request' && !today.switchTab && !today.tabNote,
+    'r12507 ⓐ no view reading (the For-you item, the CLI, the agent\'s sentence): the words of today', JSON.stringify(today));
+  const here = PK.passkeyWords(OPEN, null, { where: { here: true, label: 'Inbox', canSwitch: true } });
+  ok(here.title === today.title && here.cancel === today.cancel && !here.switchTab, 'r12507 ⓑ the tab on show IS the one that waits, alone: «This page…» (true), Cancel as today', JSON.stringify(here));
+  const other = PK.passkeyWords(OPEN, null, { where: { here: false, label: 'Inbox — Mail', canSwitch: true } });
+  ok(other.title === 'Another tab of this browser is waiting for a passkey (localhost): “Inbox — Mail”' && other.switchTab === 'Show that tab' && other.cancel === 'Cancel that tab’s passkey request' && other.tabNote === 'Show that tab to see its request, or cancel it from here.' && verdictOf(!/^This page/.test(other.title)),
+    'r12507 ⓒ ANOTHER tab of this browser waits: it is NAMED by its title, the view\'s real switch offered, the Cancel says whose request it ends (RED of today: «This page is waiting…»)', JSON.stringify(other));
+  const noSwitch = PK.passkeyWords(OPEN, null, { where: { here: false, label: 'Inbox', canSwitch: false } });
+  ok(noSwitch.switchTab === '' && noSwitch.tabNote === 'Go to that tab in this browser to see its request, or cancel it from here.', 'r12507 ⓓ a view with NO act onto that tab offers none: the note says where to go', JSON.stringify(noSwitch));
+  const many = PK.passkeyWords({ ...OPEN, tabs: 3 }, null, { where: { here: false, label: 'Inbox', canSwitch: true } });
+  ok(many.title === '3 tabs of this browser are waiting for a passkey (localhost); the first is “Inbox”' && many.cancel === 'Cancel all 3 passkey requests', 'r12507 ⓔ SEVERAL tabs wait: the count, the first named, and the Cancel says it ends them all', JSON.stringify(many));
+  const hereMany = PK.passkeyWords({ ...OPEN, tabs: 2 }, null, { where: { here: true, label: 'Inbox', canSwitch: true } });
+  ok(hereMany.title === 'This page and 1 more of this browser’s tabs are waiting for a passkey (localhost)' && hereMany.cancel === 'Cancel all 2 passkey requests' && !hereMany.switchTab, 'r12507 ⓕ the tab on show waits and another too: both said, the Cancel ends both', JSON.stringify(hereMany));
+  const unknownShow = PK.passkeyWords(OPEN, null, { where: { here: null, label: 'Inbox', canSwitch: false } });
+  ok(unknownShow.title === 'A page of this browser is waiting for a passkey (localhost)' && unknownShow.cancel === 'Cancel passkey request', 'r12507 ⓖ a view that cannot tell its tab on show never says «this page»', JSON.stringify(unknownShow));
+  const askOther = PK.passkeyWords(ASK, null, { where: { here: false, label: 'Inbox', canSwitch: true } });
+  ok(askOther.ask === true && askOther.title === 'Another tab of this browser is waiting for you to allow the passkey for localhost: “Inbox”' && askOther.switchTab === 'Show that tab', 'r12507 ⓗ the owner\'s card (passkey_ask) in another tab: the same truth', JSON.stringify(askOther));
+  const long = PK.passkeyWords(OPEN, null, { where: { here: false, label: 'A\n' + 'x'.repeat(200), canSwitch: false } });
+  ok(/“A x{58}”/.test(long.title), 'r12507 ⓘ a page\'s title is the page\'s own text: one line, bounded (60)', long.title);
+  const blankLabel = PK.passkeyWords(OPEN, null, { where: { here: false, label: '', canSwitch: false } });
+  ok(blankLabel.title === 'Another tab of this browser is waiting for a passkey (localhost): “localhost”', 'r12507 ⓙ no title and no site known: the site of the request names it', blankLabel.title);
+  const now = 1e6, rec = (id, tab) => ({ id, rpId: 'localhost', outcome: 'pending', startedAt: now - PK.PENDING_SAID_MS - 1000 - id, tab });
+  const v = PK.passkeyVerdict([rec(1, 'T1'), rec(2, 'T2'), rec(3, 'T2')], now);
+  const blk = PK.passkeyBlock(v);
+  ok(v.state === PK.PASSKEY_OPEN_CODE && v.tabs === 2 && gateOf(blk) && blk.tabs === 2 && blk.tab === 'T2', 'r12507 ⓚ the verdict counts the TABS that wait (two tabs, three requests ⇒ 2), the block carries it beside the first tab', JSON.stringify({ tabs: v.tabs, blk }));
+}
+
+// ── 主开发 r12513 on B-23e3's last part. (1) A MUST: A PAGE CANNOT MAKE THE BANNER'S BUTTONS UNPRESSABLE — the rebuild mark never
+//    carries the waiting tab's label (at 2828a0880 the view's mark held it: each title change of the page made every button again);
+//    the view patches the title's text in place. (3) THE AGENT'S OWN SENTENCE, the banner's truth: «This page…» only where the tab
+//    the agent's commands act on is the one that waits, alone (its RED: today's sentence said «This page is waiting…» on a command
+//    aimed at another tab). PURE, plus the wiring read in the source.
+{
+  const OPEN = { state: PK.PASSKEY_OPEN_CODE, rpId: 'localhost', id: 7, tab: 'T-hidden', tabs: 1 };
+  const W = (label) => ({ here: false, label, canSwitch: true });
+  const m1 = PK.passkeyBannerMark(OPEN, { where: W('pk') }), m2 = PK.passkeyBannerMark(OPEN, { where: W('pk — a new title') });
+  ok(gateOf(m1) && verdictOf(m1 === m2), 'r12513 ⓐ the banner\'s rebuild mark is the SAME whatever the waiting tab\'s title says (a page cannot remake the buttons by retitling itself)', JSON.stringify({ m1, m2 }));
+  const marks = [PK.passkeyBannerMark(OPEN, { where: { here: true, label: 'pk', canSwitch: true } }), PK.passkeyBannerMark(OPEN, { where: { here: false, label: 'pk', canSwitch: false } }),
+    PK.passkeyBannerMark({ ...OPEN, tabs: 2 }, { where: W('pk') }), PK.passkeyBannerMark({ ...OPEN, id: 8 }, { where: W('pk') }), PK.passkeyBannerMark(OPEN, { where: W('pk'), door: true }), PK.passkeyBannerMark(OPEN, { where: W('pk'), ask: true, cardId: 'c1' })];
+  ok(marks.every((m) => m !== m1) && new Set(marks).size === marks.length, 'r12513 ⓑ …and it changes with what changes the BUTTONS: the tab on show against the waiting one, the view\'s act onto it, the count, the request, the door, the card', JSON.stringify(marks));
+  const vsrc = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  const keyLine = (vsrc.split('\n').find((l) => /const key = .*passkey/.test(l) && /dataset\.passkey|passkeyBannerMark|pk\.passkey/.test(l)) || '');
+  ok(/passkeyBannerMark\(pk\.passkey/.test(keyLine) && !/where\.label/.test(keyLine) && /querySelector\('\.browser-live-dialog-title'\); if \(ttl && ttl\.textContent !== pkw\.title\) ttl\.textContent = pkw\.title;/.test(vsrc),
+    'r12513 ⓒ the live view\'s banner takes that mark (the label is not in it), and a change of the title alone patches the title\'s text in place', keyLine.slice(0, 200));
+  const SAID = PK.passkeyText({ rpId: 'localhost' });
+  const v1 = PK.passkeyVerdict([{ id: 1, rpId: 'localhost', outcome: 'pending', startedAt: 0, tab: 'T1' }], PK.PENDING_SAID_MS + 1000);
+  const v1ask = PK.passkeyVerdict([{ id: 2, rpId: 'localhost', outcome: 'pending', startedAt: 0, tab: 'T1', ask: 'p1' }], PK.PENDING_SAID_MS + 1000);
+  ok(gateOf(SAID.startsWith('This page is waiting')) && gateOf(String(v1ask.text || '').startsWith('This page is waiting')) && v1.text === SAID, 'r12513 ⓓ both of the agent\'s passkey sentences begin «This page is waiting» (the form the agent\'s truth is said against — a change of them is read here)', JSON.stringify({ SAID: SAID.slice(0, 60), ask: String(v1ask.text).slice(0, 60) }));
+  const same = PK.agentPasskeyText(SAID, { tab: 'T1', tabs: 1, verbTab: 't1' });
+  ok(same === SAID, 'r12513 ⓔ the tab the agent\'s commands act on IS the one that waits, alone: the sentence of today (the ids read case-blind)', same.slice(0, 80));
+  const other = PK.agentPasskeyText(SAID, { tab: 'T1', tabs: 1, verbTab: 'T9' });
+  ok(other === 'Another tab of this browser (not the one your commands act on) is waiting' + SAID.slice('This page is waiting'.length) && verdictOf(!/^This page/.test(other)),
+    'r12513 ⓕ a command aimed at ANOTHER tab than the one that waits: «Another tab of this browser (not the one your commands act on) is waiting…» (RED of today: «This page is waiting…»)', other.slice(0, 120));
+  const unk = PK.agentPasskeyText(SAID, { tab: 'T1', tabs: 1, verbTab: null });
+  ok(unk.startsWith('A page of this browser is waiting for a passkey (localhost) and nothing in VibeSpace answers it'), 'r12513 ⓖ the agent\'s tab not known: «A page of this browser…», never «this page»', unk.slice(0, 100));
+  const askOther = PK.agentPasskeyText(v1ask.text, { tab: 'T1', tabs: 1, verbTab: 'T9' });
+  ok(askOther.startsWith('Another tab of this browser (not the one your commands act on) is waiting for the owner to allow the passkey for localhost'), 'r12513 ⓗ the owner\'s card case on another tab: the same truth', askOther.slice(0, 120));
+  const hereMany = PK.agentPasskeyText(SAID, { tab: 'T1', tabs: 2, verbTab: 'T1' }), otherMany = PK.agentPasskeyText(SAID, { tab: 'T1', tabs: 3, verbTab: 'T2' });
+  ok(hereMany === SAID + ' One more tab of this browser is waiting for a passkey too — `vibespace-browser passkey cancel` ends them all.' && otherMany.startsWith('Another tab of this browser (not the one your commands act on) is waiting') && otherMany.endsWith(' 2 more tabs of this browser are waiting for a passkey too — `vibespace-browser passkey cancel` ends them all.'),
+    'r12513 ⓘ SEVERAL tabs: the first said against the agent\'s tab, the others as a count — never a claim about which of them the agent\'s tab is', JSON.stringify({ hereMany: hereMany.slice(-110), otherMany: otherMany.slice(0, 60) }));
+  const blk = PK.passkeyBlock(v1), refused = { state: 'refused', why: 'declined', rpId: 'localhost', text: 'The owner said no' };
+  const ab = PK.agentPasskeyBlock(blk, 'T9');
+  ok(gateOf(blk && blk.tab === 'T1') && ab.text.startsWith('Another tab of this browser') && ab.tab === 'T1' && ab.state === blk.state && PK.agentPasskeyBlock(blk, 'T1') === blk && PK.agentPasskeyBlock(refused, 'T9') === refused && PK.agentPasskeyBlock(null, 'T9') === null,
+    'r12513 ⓙ on a block: only its text is said against the agent\'s tab; the same tab, a refusal and no block are handed back as they are', JSON.stringify({ ab: ab.text.slice(0, 50) }));
+  const R = require(path.join(REPO, 'src/routes/browser.js'));
+  const stToday = R.passkeyStatusReply(v1, null), stOther = R.passkeyStatusReply(v1, null, { verbTab: 'T9' }), stSame = R.passkeyStatusReply(v1, null, { verbTab: 'T1' });
+  ok(stToday.text.startsWith('This page is waiting') && stOther.text.startsWith('Another tab of this browser') && stOther.passkey.text.startsWith('Another tab of this browser') && stSame.text === stToday.text,
+    'r12513 ⓚ `passkey status` (the route\'s own function) says it against the agent\'s tab: another tab named so, the same tab as today', JSON.stringify({ other: stOther.text.slice(0, 60) }));
+  const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+  ok(rsrc.includes('passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null') && rsrc.includes('{ passkey: agentPasskeyFor(D, t, hit.passkey) }') && rsrc.includes('passkeyStatusReply(v, L, { verbTab: verbTabOf(D, t) })') && /function verbTabOf\(D, t\) \{ try \{ return D && typeof D\.rememberedTabOf === 'function' \? D\.rememberedTabOf\(t\)/.test(rsrc),
+    'r12513 ⓛ said on every reply that carries it: an acting verb\'s answer and a read verb\'s note (the pre-check\'s block), the verb\'s long-poll answer, `passkey status` — each against the watch\'s own «the tab the agent\'s verbs act on» (rememberedTabOf)');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

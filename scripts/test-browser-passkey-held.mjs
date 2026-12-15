@@ -248,7 +248,7 @@ else {
     const vsrc = fs.readFileSync(new URL('../src/lib/browser-passkeys-view.js', import.meta.url), 'utf8');
     ok(/list\.damaged && list\.damaged\.copy/.test(vsrc) && /techFold\(\[t\('Its damaged bytes are kept beside it as: \{name\}'/.test(vsrc), 'the passkeys dialog draws the torn lift\'s DAMAGED mark in place (pinned), the copy\'s base name in its fold — after a restart too');
     const rsrc = fs.readFileSync(new URL('../src/routes/browser.js', import.meta.url), 'utf8');
-    ok(rsrc.includes("if (L && L.held && action !== 'status' && action !== 'cancel') return res.status(503)") && rsrc.includes("if (action === 'status') return res.json(passkeyStatusReply(v, L));"), 'the agent\'s route: status answers through passkeyStatusReply (the leg\'s function), and cancel is not refused by the hold (it writes nothing; the open ceremony\'s own text sends the agent to it)');
+    ok(rsrc.includes("if (L && L.held && action !== 'status' && action !== 'cancel') return res.status(503)") && rsrc.includes("if (action === 'status') return res.json(passkeyStatusReply(v, L, { verbTab: verbTabOf(D, t) }));"), 'the agent\'s route: status answers through passkeyStatusReply (the leg\'s function), and cancel is not refused by the hold (it writes nothing; the open ceremony\'s own text sends the agent to it)');
   }
   // ── r3702: the unstored harvest's journal line names NO site; the ephemeral retire asks the hold BEFORE its stop (both pinned: the
   //    harvest is unreachable while held by the gates' order, the retire needs a live browser to stop) ──

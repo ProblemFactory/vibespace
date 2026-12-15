@@ -8570,6 +8570,19 @@ export default {
   "A site this profile keeps no passkey for offers its own other ways in; a kept passkey signs in by the policy you set in the Agent browser panel; a new one is registered only after you allow it. Cancel the request in the live view (or the agent runs `vibespace-browser passkey cancel`), then use the page's other way in.": "このプロファイルがパスキーを持っていないサイトは独自の別のログイン方法を示します。保存済みのパスキーは Agent ブラウザパネルで設定したポリシーに従ってログインし、新しいパスキーはあなたが許可した後にだけ登録されます。ライブビューでリクエストをキャンセルし（またはエージェントが `vibespace-browser passkey cancel` を実行）、ページの別のログイン方法を使ってください。", // lane passkey-ui (replaces the old no-passkey line)
   "The passkey request could not be cancelled: {why}": "パスキーのリクエストをキャンセルできませんでした: {why}", // lane browser-passkey
   "This page is waiting for you to allow the passkey for {rp}": "このページは {rp} のパスキーをあなたが許可するのを待っています", // lane passkey-ui
+  "This page and {m} more of this browser’s tabs are waiting for a passkey ({rp})": "このページとこのブラウザーの他の {m} 個のタブがパスキーを待っています（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "This page and {m} more of this browser’s tabs are waiting for you to allow the passkey for {rp}": "このページとこのブラウザーの他の {m} 個のタブが {rp} のパスキーをあなたが許可するのを待っています", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "{n} tabs of this browser are waiting for a passkey ({rp}); the first is “{tab}”": "このブラウザーの {n} 個のタブがパスキーを待っています（{rp}）。最初のタブは「{tab}」です", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Another tab of this browser is waiting for a passkey ({rp}): “{tab}”": "このブラウザーの別のタブがパスキーを待っています（{rp}）：「{tab}」", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Another tab of this browser is waiting for you to allow the passkey for {rp}: “{tab}”": "このブラウザーの別のタブが {rp} のパスキーをあなたが許可するのを待っています：「{tab}」", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "{n} pages of this browser are waiting for a passkey ({rp})": "このブラウザーの {n} 個のページがパスキーを待っています（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "A page of this browser is waiting for you to allow the passkey for {rp}": "このブラウザーのあるページが {rp} のパスキーをあなたが許可するのを待っています", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "A page of this browser is waiting for a passkey ({rp})": "このブラウザーのあるページがパスキーを待っています（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Show that tab to see its request, or cancel it from here.": "そのタブを表示してリクエストを確認するか、ここでキャンセルしてください。", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Go to that tab in this browser to see its request, or cancel it from here.": "このブラウザーでそのタブに移動してリクエストを確認するか、ここでキャンセルしてください。", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Show that tab": "そのタブを表示", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Cancel all {n} passkey requests": "{n} 件のパスキーのリクエストをすべてキャンセル", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Cancel that tab’s passkey request": "そのタブのパスキーのリクエストをキャンセル", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "page waits for your passkey answer": "ページがパスキーの回答待ち", // lane passkey-ui
   "The page is waiting for you to allow a passkey — answer its card in For you or in the live view": "ページがパスキーの許可を待っています — For you またはライブビューでカードに回答してください", // lane passkey-ui
   "{profile} wants to register a passkey on {rp} for {user}": "{profile} が {rp} に {user} のパスキーを登録しようとしています", // lane passkey-ui
