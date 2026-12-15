@@ -494,12 +494,17 @@ const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), s
  *  its own (src/hub-mark.js). The refusal of a start names no process and no other folder (an agent reads it too: the unknown form,
  *  with where the person decides); the person's row carries the rest (whose, and the End). */
 const HELD_AGENT_WORDS = 'set aside: VibeSpace found this browser running but could not prove this VibeSpace started it — the person decides on it in the Browser panel';
+// 主开发 r12474 (2): a PAIRED MACHINE's record set aside — nothing proves it runs (its machine is never asked), and its row offers only the record's Delete
+const HELD_AGENT_WORDS_REMOTE = 'set aside: a browser on a paired machine that this VibeSpace could not prove it started — nothing here adopts, signals or closes it; the person decides on it in the Browser panel, where only its record can be deleted';
 /** `act` (主开发 r11524 K3/K4/K6): what was refused — the start by default; 'removed', 'deleted', 'restarted' at the doors that refuse a
  *  held profile by the same code, so the words stay true for each (one closed set: anything else reads as the start) */
 const HELD_ACTS = Object.freeze(['started', 'removed', 'deleted', 'restarted']);
-function heldRefusalText(label, act = 'started') {
+function heldRefusalText(label, act = 'started', { remote = false, pending = false } = {}) {
   const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
   const did = HELD_ACTS.includes(act) ? act : 'started';
+  // 主开发 r12468 (A) / r12474 (2): a PAIRED MACHINE's record set aside has NO End here — the words name the act it has
+  if (remote && pending) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Until then it is never adopted, signalled or closed from here. Answer in For you; or delete only its record from here (Delete in the Browser panel).`;
+  if (remote) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace could not prove it started it (a copy of this data folder, or another VibeSpace of this user). It is never adopted, signalled or closed from here. Stop it in the VibeSpace that started it; from here only its record can be deleted (Delete in the Browser panel).`;
   return `${who} was not ${did}: when this VibeSpace started, it found a browser of it running that this VibeSpace did not start, or could not prove its own (a copy of this data folder, another VibeSpace of this user, or a move not yet answered). It is never adopted, signalled or closed from here. The person decides on its row in the Browser panel: stop it in the VibeSpace that started it, or End it there when that VibeSpace no longer exists.`;
 }
 /** THE DOUBT's ONE item in For you (r9826 U1; its buttons: src/foryou-actions.js browser-hub-doubt). Its words, and their keys. */
@@ -3927,7 +3932,7 @@ function floorNoticeDetail(v, { retryMs = [], timeoutMs = 0 } = {}) {
 
 module.exports = {
   maskSignIns,   // r9966 (iii): the hub masks a device's words again with it
-  HELD_AGENT_WORDS, heldRefusalText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
+  HELD_AGENT_WORDS, HELD_AGENT_WORDS_REMOTE, heldRefusalText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
   sessionCloseKey, attachWaitVerdict, // lane jobs-browser-f11-race: a holder's session close, then its next attach — one sequence
   desktopAppNewVerdict, DESKTOP_APP_DOOR, NOT_YET_FLAGS, // lane e2a (§E2): the desktop-app rung's door
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,

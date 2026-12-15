@@ -9861,6 +9861,10 @@ export default {
   "{machine} has no Chrome for agent-browser to run. Run this once on it, in a terminal:": "{machine} 上没有可供 agent-browser 运行的 Chrome。在那台机器的终端里运行一次：",
   "No browser on {machine} yet": "{machine} 上还没有浏览器",
   "Its folder on {machine} is deleted with its logins — this cannot be undone.": "它在 {machine} 上的文件夹会连同其中的登录一起删除 — 无法撤销。",
+  "Only its record in this VibeSpace is deleted: its folder and its browser on {machine} are left as they are — this VibeSpace cannot prove they are its own.": "只删除本 VibeSpace 里的这条记录：它在 {machine} 上的文件夹和浏览器保持原样——本 VibeSpace 无法证明它们是自己的。",   // 主开发 r12468 (lane lg-vault-file)
+  "Only its record in this VibeSpace is deleted: its folder on {machine} is left there — this VibeSpace is a copy and cannot prove that folder is its own.": "只删除本 VibeSpace 里的这条记录：它在 {machine} 上的文件夹留在那里——本 VibeSpace 是一个副本，无法证明那个文件夹是自己的。",   // 主开发 r12468 (lane lg-vault-file)
+  "Deleted {label} here; its folder and its browser on {machine} were left as they are: this VibeSpace cannot prove they are its own": "已在这里删除 {label}；它在 {machine} 上的文件夹和浏览器保持原样：本 VibeSpace 无法证明它们是自己的",   // 主开发 r12468 (lane lg-vault-file)
+  "this VibeSpace is a copy and cannot prove that folder is its own": "本 VibeSpace 是一个副本，无法证明那个文件夹是自己的",   // 主开发 r12468 (lane lg-vault-file)
   "Deleted {label}, but its folder on {machine} was left there: {why}": "已删除 {label}，但它在 {machine} 上的文件夹没有删掉：{why}",
   "Deleted {label} and its folder on {machine}": "已删除 {label} 及其在 {machine} 上的文件夹",
   "From": "发件人",
@@ -18621,6 +18625,7 @@ export default {
   "The answer was not taken": "回答未被接受",   // row B-456e U1 (lane bl-vault)
   "Its VibeSpace: {folder}": "它的 VibeSpace：{folder}",   // row B-456e U1 (lane bl-vault)
   "Another VibeSpace's browser — set aside here; stop it there, or End it here when that VibeSpace is gone": "另一个 VibeSpace 的浏览器——在这里被搁置；请在那边停止它，或在那个 VibeSpace 已不存在时在这里结束它",   // row B-456e U1 (lane bl-vault)
+  "A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted": "配对机器上一个本 VibeSpace 无法证明是自己启动的浏览器——在这里被搁置；请在启动它的那个 VibeSpace 里停止它；在这里只能删除它的记录",   // 主开发 r12474 (2) (lane lg-vault-file)
   "Set aside until you answer in For you": "在你于「待你处理」中回答之前被搁置",   // row B-456e U1 (lane bl-vault)
   "Set aside — VibeSpace could not prove it started this browser; End it here if it is yours": "已搁置——VibeSpace 无法证明是它启动了这个浏览器；如果是你的，请在这里结束它",   // row B-456e U1 (lane bl-vault)
   "End it…": "结束它…",   // row B-456e U1 (lane bl-vault)

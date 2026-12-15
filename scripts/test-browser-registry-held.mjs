@@ -621,5 +621,114 @@ console.log('§8 主开发 r221 (2026-11-20 14:20Z): a removed profile\'s login 
     'r346: the keeper\'s two roads into the lease-tabs drop (a browser ready and not adopted; a replaced browser) fire the drop door the dialogs hang on (pins: the roads need a browser)');
 }
 
+console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 rulings 1 + 2, r12468): a record on a paired machine is judged by its stamp alone — a copy holds the other VibeSpace\'s, asks the machine NOTHING, offers no End, and deletes the record only');
+{
+  const HMK = require(path.join(ROOT, 'src/hub-mark.js'));
+  const PI = require(path.join(ROOT, 'src/proc-identity.js'));
+  const KR = require(path.join(ROOT, 'src/server/browser-keeper.js'));
+  const PID = 'bp-0000e001', MACHINE = 'dev-mac', START = PI.starttimeOf(process.pid);
+  const PM = await import(path.join(ROOT, 'src/lib/browser-panel-model.js'));
+  const BPR = require(path.join(ROOT, 'src/browser-profiles.js'));
+  // a folder whose id file names a PRIOR id is KNOWN a copy (hub-mark's own test); the record's stamp is the prior id, none, or this hub's
+  const LKEY = 'bk-0000e001';   // a conversation of THIS VibeSpace leasing it (a copy inherits the original's leases with its store)
+  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false } = {}) => {
+    const d = path.join(D, name), H = path.join(d, 'home'); fs.mkdirSync(path.join(d, 'browser-env'), { recursive: true }); fs.mkdirSync(H, { recursive: true });
+    const X = HMK.mintHubId(), P = HMK.mintHubId();
+    fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: X, path: fs.realpathSync(d), ...(prior ? { prior: P } : {}) }));
+    const hub = stamp === 'prior' ? P : stamp === 'own' ? X : null;
+    fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PID, label: 'On the Mac', provider: 'chromium', host: MACHINE, dir: '/var/empty/vs-mac-profile', createdAt: 1 }],
+      browsers: { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), state: 'ready', pid: process.pid, starttime: START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
+    const calls = [];
+    const access = { call: async (h, action) => { calls.push(`${h} ${action}`); return action === 'status' ? { running: false } : { ok: true, removed: true, dir: '~/.agent-browser/x' }; }, hostKnown: () => true,
+      forwardCdp: async () => { calls.push('forwardCdp'); throw new Error('no forward in this scene'); }, forwards: () => [] };
+    const k = Mod.create({ dataDir: d, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, install: false, log: quiet, access, hostKnown: () => true });
+    return { k, d, H, X, P, calls };
+  };
+  const remoteScene = async (Mod, name, opts = {}) => {
+    const { k, X, P, calls } = remoteKeeper(Mod, name, opts);
+    const out = { X, P, calls };
+    const v0 = k.list(); const rec = k._reg().browsers[PID]; const bv = v0.browsers && v0.browsers[PID];
+    out.whose = rec && rec.held ? rec.held.whose : null; out.stamp = rec ? rec.hub || null : null;
+    out.endable = bv && bv.held ? bv.held.endable : null;
+    out.remoteView = bv && bv.held ? bv.held.remote === true : null;
+    out.panelLine = bv ? ((PM.stateLines({}, bv).find((l) => l.key === 'held') || {}).text || null) : null;   // the panel's held line, in English (no catalog)
+    out.keepsFolder = ((v0.profiles || []).find((x) => x.id === PID) || {}).keepsFolder || null;
+    out.byNumber = !!k.heldFor({ pid: process.pid, starttime: START });
+    await k.boot().catch(() => { }); out.afterBoot = calls.length;
+    await codeOf(() => k.stop(PID, { why: 'idle' }));   // the idle clock's own call
+    await codeOf(() => k.stop(PID, { why: 'user' }));
+    out.startSay = !out.whose ? null : await k.start(PID, { why: 'attach' }).then(() => 'started', (e) => `${(e && e.code) || 'threw'}: ${String((e && e.message) || e)}`);   // r12474 (2): the start's held refusal (an agent's ask reads it too); a record not held is never started in this scene
+    out.afterStops = calls.length;
+    out.end = await Promise.resolve(k.endHeld(PID)).then((r) => (r && r.code) || 'ok', (e) => (e && e.code) || 'threw');
+    let m = null; try { const r = k.removeProfile(PID, { machine: k.profile(PID) }); const L = r && r.landing ? await r.landing : null; m = L && L.landed && L.value && L.value.onMachine ? await L.value.onMachine : (r && r.kept) || null; } catch (e) { m = { threw: (e && e.code) || String(e) }; }
+    out.removed = m; out.afterRemove = calls.length;
+    try { k.shutdown(); } catch { /* none */ }
+    return out;
+  };
+  const a = await remoteScene(KR, 'remote-another');
+  ok(a.whose === 'another' && a.stamp === a.P, `a copy (its prior id kept) HOLDS a paired machine's record stamped with the other VibeSpace's id, by the stamp alone (${a.whose})`, a);
+  ok(a.afterBoot === 0 && a.afterStops === 0 && a.afterRemove === 0, `…and asks the machine NOTHING: the boot's adopt, the idle clock's stop, a person's Stop and Delete — ${a.calls.length} call(s) (r12468 (D))`, a.calls);
+  ok(a.end === 'remote_held' && a.endable === false, 'no End on a paired machine\'s held row: endHeld answers remote_held and its view is not endable (r12468 (A))', { end: a.end, endable: a.endable });
+  ok(a.keepsFolder === 'held' && !!a.removed && a.removed.code === 'remote_held' && /its folder .* and its browser on dev-mac were left as they are: this VibeSpace cannot prove they are its own/.test(String(a.removed.left || '')),
+    'Delete removes the RECORD only — its row says so before the press (keepsFolder), and the answer names the folder and the browser left as they are', { keepsFolder: a.keepsFolder, removed: a.removed });
+  // r12474 (2): EVERY SENTENCE ABOUT SUCH A ROW NAMES THE ACT IT HAS — no End offered in words where none is offered on the row
+  const NAMES_ACT = (x) => /paired machine/.test(String(x)) && /only its record can be deleted/.test(String(x)) && !/\bEnd\b/.test(String(x));
+  ok(/^browser_held: /.test(a.startSay) && NAMES_ACT(a.startSay) && /Stop it in the VibeSpace that started it/.test(a.startSay) && NAMES_ACT(a.panelLine) && a.remoteView === true,
+    'r12474 (2): the start\'s held refusal (an agent\'s ask reads the same) and the panel\'s held line say it runs on a paired machine, where it is stopped, and that from here only its record can be deleted — no End named; the view carries remote', { startSay: a.startSay, panelLine: a.panelLine, remoteView: a.remoteView });
+  { const pend = BPR.heldRefusalText('On the Mac', 'started', { remote: true, pending: true }), local = BPR.heldRefusalText('On the Mac', 'started');
+    ok(/answer in For you/.test(pend) && /Delete in the Browser panel/.test(pend) && !/\bEnd\b/.test(pend) && /End it there/.test(local),
+      'r12474 (2): a paired machine\'s hold that waits for the move\'s answer names THAT act (answer in For you) and the record\'s Delete, no End; this machine\'s held words keep their End', { pend, local }); }
+  ok(a.byNumber === false, 'a paired machine\'s held number is never matched here — even when it equals a live process of THIS machine', a.byNumber);
+  const n = await remoteScene(KR, 'remote-nostamp', { stamp: null });
+  ok(n.whose === 'another' && n.afterBoot === 0 && n.afterStops === 0, `r12468 (B): a record with NO stamp in a folder KNOWN a copy is held as another's, never own — the machine asked nothing (${n.whose}, ${n.calls.length} call(s))`, n);
+  const o = await remoteScene(KR, 'remote-mine', { prior: false, stamp: null });
+  ok(o.whose === null && o.stamp === o.X && o.keepsFolder === null, `a settled «mine» with no prior id keeps today's behaviour: an unstamped paired machine's record is its own, stamped now (${o.stamp === o.X ? 'stamped' : o.stamp})`, o);
+  const own = await remoteScene(KR, 'remote-own', { stamp: 'own' });
+  ok(own.whose === null && own.keepsFolder === null, 'in a copy, a record stamped with THIS hub\'s id is its own — not held, deleted with its folder as before', own);
+  const CUT = "        if (rec.external || !rec.hostId) continue;\n        const rv = HMK.remoteRecordProof(";
+  const KOLD = MJ.load('src/server/browser-keeper.js', anchored(KSRC, CUT, "        continue;   /* MUTANT: the release's skip of every remote record */\n        const rv = HMK.remoteRecordProof(", 'b456e-old-skip'), 'b456e-old-skip');
+  const c = await remoteScene(KOLD, 'remote-control');
+  ok(c.whose === null && c.calls.length > 0, `CONTROL: the release's skip leaves the other VibeSpace's remote record unheld, and this hub asks the machine (${c.calls.join(', ')}) — the call-log legs are RED on it`, c.calls);
+  const NUM = "        const h = r && r.held; if (!h || !isLocalRec(r)) continue;";
+  const KNUM = MJ.load('src/server/browser-keeper.js', anchored(KSRC, NUM, "        const h = r && r.held; if (!h) continue;   /* MUTANT: any machine's number */", 'b456e-any-number'), 'b456e-any-number');
+  const cn = await remoteScene(KNUM, 'remote-number-control');
+  ok(cn.byNumber === true, 'CONTROL: a search by a number that ignores the machine matches a paired machine\'s held record to a live process of THIS machine — the number leg is RED on it', cn.byNumber);
+  // 主开发 r12474 (1): THE ROW'S ONE ACT, PRESSED ON ITS REAL ROAD — the panel's Delete… posts the forget route with the release and
+  // unpin words; the route, its release, its pin doors and the recorder's forget are wired as the server wires them
+  const express = require('express');
+  const RB = require(path.join(ROOT, 'src/routes/browser.js')), RT = require(path.join(ROOT, 'src/routes/browser-trace.js')), TS = require(path.join(ROOT, 'src/server/browser-trace.js'));
+  const forgetScene = async (Mod, name) => {
+    const { k, d, H, calls } = remoteKeeper(Mod, name, { lease: true });
+    k.list(); await k.boot().catch(() => { });
+    let agentWords = null; try { const l = ((k.statusFor(LKEY) || {}).leases || []).find((x) => x.profileId === PID); agentWords = l && l.browser && l.browser.held ? l.browser.held.words || null : null; } catch (e) { agentWords = `threw: ${e && e.message}`; }   // r12474 (2): what the leasing agent reads of the row
+    const tr = TS.create({ dataDir: d, homeDir: H, keeper: k, log: quiet });
+    RB.setup({ keeper: k, activeSessions: new Map(), browserEnv: () => null });
+    RT.setup({ keeper: k, trace: tr, activeSessions: new Map(), releaseProfile: (id) => RB.releaseProfile(id), unpinProfile: (id) => RB.unpinProfile(id), pinGuard: (id, unpin) => RB.pinGuardFor(id, unpin) });
+    const app = express(); app.use(express.json()); app.use(RT.router);
+    const srv = await new Promise((res) => { const s0 = app.listen(0, '127.0.0.1', () => res(s0)); });
+    let status = 0, j = null;
+    try {
+      const r0 = await fetch(`http://127.0.0.1:${srv.address().port}/api/browser/profiles/${PID}/forget`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ release: true, unpin: true }) });
+      status = r0.status; try { j = await r0.json(); } catch { j = null; }
+    } catch (e) { j = { threw: String(e && e.message) }; }
+    try { srv.closeAllConnections(); } catch { /* none */ } await new Promise((res) => srv.close(() => res()));
+    try { tr.shutdown(); } catch { /* none */ }
+    const m = (j && j.machine) || {};
+    const out = { status, ok: !!(j && j.ok), code: m.code || (j && j.code) || null, left: String(m.left || ''), ledger: String((j && j.ledger && j.ledger.why) || ''), gone: !k.profile(PID) && !k._reg().browsers[PID], detached: j && Number.isInteger(j.detached) ? j.detached : null, leasesAfter: k._reg().leases.filter((l) => l.profileId === PID).length, agentWords, calls: calls.slice() };
+    try { k.shutdown(); } catch { /* none */ }
+    return out;
+  };
+  const fg = await forgetScene(KR, 'remote-forget');
+  ok(fg.status === 200 && fg.ok && fg.gone && fg.code === 'remote_held' && /left as they are: this VibeSpace cannot prove they are its own/.test(fg.left) && /^deleted by the user — /.test(fg.ledger) && fg.detached === 1 && fg.leasesAfter === 0 && fg.calls.length === 0,
+    `r12474 (1): the panel's Delete… on a paired machine's held row, PRESSED (POST /api/browser/profiles/:id/forget, release + unpin): accepted, its lease here detached, the record gone, the answer's code remote_held with what was left, the ledger says so — the machine asked NOTHING (${fg.calls.length} call(s))`, fg);
+  ok(fg.agentWords === BPR.HELD_AGENT_WORDS_REMOTE && /paired machine/.test(fg.agentWords) && /only its record can be deleted/.test(fg.agentWords),
+    'r12474 (2): the conversation leasing it reads the row by its words only — a paired machine\'s, never «found running», and the one act the person has', fg.agentWords);
+  const RELA = "    if (heldFor({ profileId }) && keepsFolderOf(profileId) !== 'held') throw namedError('browser_held', B.heldRefusalText(p.label, 'deleted'));";
+  const KREL = MJ.load('src/server/browser-keeper.js', anchored(KSRC, RELA, "    if (heldFor({ profileId })) throw namedError('browser_held', B.heldRefusalText(p.label, 'deleted'));   /* MUTANT: the release's refusal put back */", 'b456e-release-refusal'), 'b456e-release-refusal');
+  const fgc = await forgetScene(KREL, 'remote-forget-control');
+  ok(fgc.status === 409 && fgc.code === 'browser_held' && !fgc.gone && fgc.leasesAfter === 1,
+    `CONTROL (the release's refusal of every held record put back, in a copy): the same press is refused ${fgc.status} ${fgc.code} and the record stays — the row's one act could not be done (the leg above is RED on it)`, fgc);
+}
+
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'browser-registry-held ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

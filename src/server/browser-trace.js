@@ -1091,7 +1091,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (typeof keeper.ready === 'function') await keeper.ready();   // 主开发 r11540 A1: Forget waits for this start's proof reads before its verdict
     const p = keeper.profile(id);
     const reg = keeper._reg();
-    const v = T.forgetVerdict({ profile: p, leases: reg.leases, browsers: reg.browsers, heldBy: p && typeof keeper.heldFor === 'function' ? keeper.heldFor({ profileId: id }) : null });   // 主开发 r11524 K4: the held judge, before anything moves
+    const v = T.forgetVerdict({ profile: p, leases: reg.leases, browsers: reg.browsers, heldBy: p && typeof keeper.heldFor === 'function' && !(typeof keeper.keepsFolderOf === 'function' && keeper.keepsFolderOf(id) === 'held') ? keeper.heldFor({ profileId: id }) : null });   /* 主开发 r12474 (1): a paired machine's held record passes — its Delete removes the record only */   // 主开发 r11524 K4: the held judge, before anything moves
     if (!v.ok) throw namedError(v.code, v.error);
     // lane S2: a profile a conversation still PINS is never moved aside (the rename would come before the removal's own refusal)
     if (!unpin && typeof keeper.pinnedBy === 'function' && keeper.pinnedBy(id).length) { const pv = require('../browser-fact.js').deletePinnedVerdict({ label: p.label, pinnedBy: keeper.pinnedBy(id) }); throw namedError(pv.code, pv.error); }
@@ -1123,7 +1123,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     // its own retire remember would re-key it BACK to the old path before the rename
     const r0 = p.host && typeof keeper.removeOnMachine === 'function' ? keeper.removeProfile(id, { unpin, machine: p, replyMs: 20000, lineageMoved: exists }) : null;
     const L0 = r0 && r0.landing ? await r0.landing : null;
-    const m = !r0 ? null : L0 ? (L0.landed ? (L0.value && L0.value.onMachine ? await L0.value.onMachine : null) : { host: p.host, left: 'asked by itself once the removal is on disk' })
+    const m = !r0 ? null : L0 ? (L0.landed ? (L0.value && L0.value.onMachine ? await L0.value.onMachine : null) : (r0 && r0.kept) || { host: p.host, left: 'asked by itself once the removal is on disk' })
       : await keeper.removeOnMachine(id, { profile: p });   // a keeper without the law (a suite's stand-in)
     const why = m ? (m.removed ? `deleted by the user (its folder ${m.dir} on ${m.host} deleted there)` : m.left ? `deleted by the user — ${m.left}` : `deleted by the user (its folder on ${m.host} was already gone)`)
       : exists ? 'forgotten by the user (directory moved aside, never deleted by itself)' : 'forgotten by the user (its directory was already gone)';

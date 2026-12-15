@@ -577,6 +577,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  or is nobody's to signal (an external browser over CDP): never pid-
    *  checked, never sampled, never signalled here. */
   const isLocalRec = (rec) => !!rec && !rec.external && !rec.hostId;
+  // 主开发 r12474 (2): the held refusal's words for a PAIRED MACHINE's record (no End here) — and for one whose hold waits for the person's answer in For you
+  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') });
   // P6: is a mediating proxy available in THIS process (the §6.2 verdict's
   // `mediation` fact), and is this record's attachment mediated?
   const mediationOn = () => !!(mediator && (typeof mediator.available !== 'function' || mediator.available()));
@@ -599,7 +601,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const proxyLiveOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad && rec.proxyRoad.origin ? String(rec.proxyRoad.origin) : e && e.scheme ? `${e.scheme}://${e.host}:${e.port}` : null; };
   // round 3: …and the login's NAME it was launched with (the forwarder keeps the login named at the start until the next start)
   const proxyLiveLoginOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad ? String(rec.proxyRoad.credential || '') : e ? String(e.credential || '') : ''; };
-  const pview = (p) => (p ? { ...B.publicProfileView(p), ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
+  const pview = (p) => (p ? { ...B.publicProfileView(p), ...((kf) => (kf ? { keepsFolder: kf } : {}))(keepsFolderOf(p.id)), ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
   // ── lane grants-unify: "Who can use it" = the profile's row of the ONE grants store, mirrored as `p.grantUse` ──
   /** A conversation's browser key for the panel's spelling (null while it has none). */
   // (no resolver wired — a keeper built alone: a browser key IS the conversation key it is judged by, both ways)
@@ -1187,12 +1189,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // 主开发 r11604 F4: a held record whose identities ALL lack a recorded start — its End ends nothing and only clears (`clearOnly`: the
   // confirm says what this press will do); a kept holder always has a start (its view is built without the record's fields)
   const clearOnlyOf = (h) => { const ids = [Number.isInteger(h.pid) ? h.starttime : undefined, h.browser && Number.isInteger(h.browser.pid) ? h.browser.starttime : undefined]; const named = [Number.isInteger(h.pid), !!(h.browser && Number.isInteger(h.browser.pid))]; return named.some(Boolean) && ids.every((st, i) => !named[i] || st == null || String(st) === ''); };
-  const heldViewOf = (h, { record = false } = {}) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0, ...(record && clearOnlyOf(h) ? { clearOnly: true } : {}),
-    endable: true /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive) */, ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
+  const heldViewOf = (h, { record = false, remote = false } = {}) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0, ...(record && clearOnlyOf(h) ? { clearOnly: true } : {}),
+    ...(remote ? { remote: true } : {}),   /* 主开发 r12474 (2): the row's words name the act a paired machine's record has */
+    endable: !remote /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive); 主开发 r12468 (A): never on a paired machine's record (Delete, the record only) */, ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
   function browserView(rec) {
     if (!rec) return null;
     const l = live.get(rec.profileId) || null;
-    return { ...rec, held: heldViewOf(rec.held, { record: true }), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
+    return { ...rec, held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec) }), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
       cli: rec.cli ? { ...rec.cli, ...(cliFactOf(rec) || {}) } : null, paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */, framed: framedOf(rec.profileId) /* B-5f2e (r5720 line 6): a frame's sign-in filled — the PERSON's line (never the agent's view) */ }; // verify r2 (H1): the CLI it runs (+ `gone` words when that version left this machine)
   }
   /** verify r1 (F5): a browser record for an AGENT — never its launch view (`launchEnv` carries the executable's path) and
@@ -1202,7 +1205,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!v) return null;
     const { launchEnv, paint, framed, ...rest } = v; // eslint-disable-line no-unused-vars — B-5f2e (r5723 MUST 2): `framed` (a frame's sign-in: its sites) is the PERSON's line, never an agent's view; — r4297 (B-bcf8): `paint` is the PAGE's (the live view's still line), never the agent's: a code that comes and goes would tell an agent a person watches
     const held = rest.held; delete rest.held;   // row B-456e U1: a set-aside record reaches an agent by its words only
-    return { ...rest, cli: cliFactOf(rec), ...(v.browserChoice ? { browserChoice: BB.agentChoiceView(v.browserChoice) } : {}), ...(held ? { held: { words: B.HELD_AGENT_WORDS } } : {}) }; // verify r2 (H1): the CLI by VERSION only — row B-456e U1: a set-aside record, by its words only
+    return { ...rest, cli: cliFactOf(rec), ...(v.browserChoice ? { browserChoice: BB.agentChoiceView(v.browserChoice) } : {}), ...(held ? { held: { words: held.remote ? B.HELD_AGENT_WORDS_REMOTE : B.HELD_AGENT_WORDS } } : {}) }; // verify r2 (H1): the CLI by VERSION only — row B-456e U1: a set-aside record, by its words only
   }
   function leaseView(l) {
     const p = l ? profile(l.profileId) : null;
@@ -1744,7 +1747,23 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (load) for (const r of Object.values(reg.browsers)) if (r && r.held) heldLast.add(r.profileId);   // r11550 P2: a hold the file carried in counts as seen
     let stamped = false;
     for (const rec of Object.values(reg.browsers)) {
-      if (!rec || typeof rec !== 'object' || !isLocalRec(rec)) continue;
+      if (!rec || typeof rec !== 'object') continue;
+      // 主开发 r12253 rulings 1 + 2 / r12468 (row B-456e, the HUB HALF): A RECORD ON A PAIRED MACHINE is judged by its STAMP ALONE, before any
+      // read of THIS machine's process facts (its numbers are another machine's): held as a local one is, its hold judged again at every
+      // load by the same verdict and lifted only by a stamp this hub owns (a move restamps), never by a fact read here. An external
+      // profile (the person's own Chrome over CDP) is not this road.
+      if (!isLocalRec(rec)) {
+        if (rec.external || !rec.hostId) continue;
+        const rv = HMK.remoteRecordProof(rec, { myId: hub.id, kind: hub.kind, priorId: hub.priorId || null });
+        if (rec.held) {
+          if (underPersonsEnd(rec) || (!rv.own && rv.whose === rec.held.whose && String(rv.why || '') === rec.held.why)) continue;   // the same verdict keeps its time and words
+          releaseHeldRecord(rec);
+          if (!rv.own) { HMK.holdRecord(rec, { why: rv.why, whose: rv.whose, other: null, at: now() }); changedNow.push(rec.profileId); continue; }
+          provenNow.push(rec.profileId);
+        } else if (!rv.own) { HMK.holdRecord(rec, { why: rv.why, whose: rv.whose, other: null, at: now() }); heldNow.push(rec.profileId); continue; }
+        if (rv.stamp && hub.id && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }
+        continue;
+      }
       // r10133 MUST 3: A SET-ASIDE BROWSER ALWAYS HAS A DOOR THAT WORKS — judged again at every read of the registry: nothing of it alive
       // by its number AND start (each held identity told dead, never «cannot be told») ⇒ released, kept stopped as the release keeps a
       // record whose processes are gone, then proven like any record; anything alive or not told keeps it held (its End stays offered)
@@ -1830,7 +1849,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (Number.isInteger(pid) && starttime != null && String(starttime) !== '') {
       const st = String(starttime);
       for (const r of Object.values(reg.browsers)) {
-        const h = r && r.held; if (!h) continue;
+        const h = r && r.held; if (!h || !isLocalRec(r)) continue;   // 主开发 r12468: a paired machine's numbers are another machine's — never matched here
         if ((h.pid === pid && String(h.starttime) === st) || (h.browser && h.browser.pid === pid && String(h.browser.starttime) === st)) return r;
       }
       for (const [id, k] of lockKept) if (k && k.pid === pid && String(k.start) === st) return { profileId: id, kept: k };
@@ -2149,6 +2168,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const rec = reg.browsers[profileId];
     if ((!rec || !rec.held) && lockKept.has(profileId)) return endKeptHolder(profileId);
     if (!rec || !rec.held) return { ok: false, code: 'not_held', error: 'this browser is not set aside' };
+    // 主开发 r12468 (A): NO End ON A PAIRED MACHINE's HELD RECORD — here it would end nothing and quietly make the other VibeSpace's browser
+    // this hub's (its idle clock would then stop it): the row offers only Delete, which removes the record alone
+    if (!isLocalRec(rec)) return { ok: false, code: 'remote_held', error: 'this browser runs on a paired machine and this VibeSpace cannot prove it started it — it is not ended from here; Delete removes only its record in this VibeSpace' };
     // 主开发 r11584 R2: ONE END AT A TIME — a second press while this record's End runs (two pages) is answered as running and acts on nothing
     if (endingHeld.has(profileId)) return { ok: false, code: 'end_running', error: 'its End is already running — nothing more was done' };
     const h = rec.held, ended = [];
@@ -2258,6 +2280,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (h.state !== undefined) rec.state = h.state;
       if (h.endedAt !== undefined) rec.endedAt = h.endedAt; else delete rec.endedAt;
     }
+    // 主开发 r12468 (B): A MOVE's RESTAMP COVERS A PAIRED MACHINE's RECORDS WITH NO STAMP TOO — the move proved this folder is the one
+    // those records were made by, so a moved hub holds none of them (never one stamped by another hub)
+    for (const rec of Object.values(reg.browsers)) if (rec && !isLocalRec(rec) && !rec.external && rec.hostId && hub.id && !HMK.isHubId(rec.hub)) rec.hub = hub.id;
     dirty = true;
     proveRecords();
   }
@@ -3070,7 +3095,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!p) return { ok: false, code: 'not-found', error: `no profile ${id}` };
     // 主开发 r11524 K3: A HELD PROFILE IS NEVER REMOVED — its record carries the person's End and the identities held; its launch file
     // is the running daemon's; asked FIRST, at this ONE verdict (removeProfile, DELETE /api/browser/profiles/:id and the Forget route)
-    if (heldFor({ profileId: id })) return { ok: false, code: 'browser_held', error: B.heldRefusalText(p.label, 'removed') };
+    // 主开发 r12468 (A): a PAIRED MACHINE's record held here (another VibeSpace's, or not settled) is removed as its RECORD ONLY — nothing
+    // is asked of the machine (removeProfile), so its removal needs no End first
+    if (heldFor({ profileId: id }) && keepsFolderOf(id) !== 'held') return { ok: false, code: 'browser_held', error: B.heldRefusalText(p.label, 'removed') };
     const held = reg.leases.filter((l) => l.profileId === id);
     if (held.length) return { ok: false, code: 'leased', error: `profile "${p.label}" is attached by ${held.length} session(s) (${held.map((l) => l.browserKey).join(', ')}) — detach them first` };
     if (B.isLiveBrowser(reg.browsers[id])) return { ok: false, code: 'running', error: `profile "${p.label}" has a running browser — stop it first` };
@@ -3087,6 +3114,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     ensureLoaded();
     const p = profile(id);
     if (!p) throw namedError('not-found', `no profile ${id}`);
+    const keeps = machine ? keepsFolderOf(id) : null;   // 主开发 r12253 ruling 1 / r12468: read BEFORE its record goes — the record only, nothing asked of the machine
     // lane S2 (naive study 2, T7): a profile a conversation PINS is never removed out from under it — refused
     // `pinned` with the count (the UI asks "N conversations use this profile — unpin them?"); with `unpin` every
     // such pin is cleared and MARKED (the conversation's browser fact says "work was deleted — its pin was cleared")
@@ -3134,7 +3162,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       let passkeys = 0; try { passkeys = passkeyDrop ? Number(passkeyDrop(id)) || 0 : 0; } catch (e) { log.warn?.(`[browser] the passkeys of ${id} were not removed — ${e && e.message}`); }
       for (const fn of [...profileDropListeners]) { try { fn(id); } catch { /* best effort */ } }
       if (passkeys) log.log?.(`[browser] profile ${id}: its ${passkeys} passkey(s) removed with it`);
-      const onMachine = machine ? removeOnMachine(id, { profile: machine }) : null;   // a promise: the machine's own op, asked only now
+      const onMachine = machine ? (keeps ? Promise.resolve(keptOnMachine(machine, keeps)) : removeOnMachine(id, { profile: machine })) : null;   // a promise: the machine's own op, asked only now — or nothing asked (r12468)
       return { passkeys, onMachine };
     };
     if (isEph(p)) log.log?.(`[browser] ephemeral browser record ${id} removed with its conversation ${p.owner.id}${p.dir ? ' (its scratch directory ' + p.dir + ' is browser-env\'s sweep to reclaim)' : ''}`);
@@ -3145,6 +3173,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // answer — a caller awaits it) resolves {landed, value: {passkeys, onMachine}} at the landing or at `replyMs`
     const out = { removed: id, dir: p.dir, ...(ran ? { passkeys: ran.passkeys } : {}) };
     Object.defineProperty(out, 'landing', { value: landing, enumerable: false });
+    if (keeps) Object.defineProperty(out, 'kept', { value: keptAnswerOf(machine, keeps), enumerable: false });   // r12468: the record only — a reply that does not wait for the landing says that, never «asked by itself»
     return out;
   }
   /** LANE REMOTE-PROFILE-START (design 014 lane 3b): a PAIRED machine's profile goes WITH its folder there — the machine's
@@ -3153,6 +3182,25 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  the record still goes (the user asked). null = nothing lives on a machine (this computer's profile, a `cdp` one).
    *  verify r1: `profile` = the record's snapshot taken before removeProfile — the callers remove the record FIRST (no start
    *  can land between the folder's removal and a refused record), then ask the machine. */
+  /** 主开发 r12253 ruling 1 / r12468 (A) (C) — A PAIRED MACHINE's FOLDER THIS VIBESPACE CANNOT PROVE ITS OWN: its removal is the RECORD only.
+   *  'held': its record is held here (another VibeSpace's, or this one's place not settled) — its folder AND its browser there are left
+   *  as they are (a copy never takes the original's remote browser; where the original is gone for good, a person ends that browser on
+   *  that machine); 'copy': this folder is KNOWN a copy (its kind, or a prior id kept) and the profile is not proven made here (its record's
+   *  stamp is not this hub's, or it has no record: no copy time is kept to compare with) — its folder is left. → 'held' | 'copy' | null. */
+  function keepsFolderOf(id) {
+    const p = reg.profiles.find((x) => x && x.id === id);
+    if (!p || !p.host || !(B.providerRow(p.provider) || {}).starts) return null;   // as removeOnMachine: no folder of its own there, nothing to say
+    const rec = reg.browsers[id];
+    if (rec && rec.held && !isLocalRec(rec)) return 'held';
+    if (!(hub.kind === 'copy' || HMK.isHubId(hub.priorId))) return null;
+    return rec && HMK.isHubId(rec.hub) && rec.hub === hub.id ? null : 'copy';
+  }
+  function keptAnswerOf(p, keeps) {
+    const where = `~/.agent-browser/${B.profileDirName(p.id)}`;
+    const left = keeps === 'held' ? `its folder ${where} and its browser on ${p.host} were left as they are: this VibeSpace cannot prove they are its own` : `its folder ${where} on ${p.host} was left there: this VibeSpace is a copy and cannot prove that folder is its own`;
+    return { host: p.host, removed: false, dir: where, code: keeps === 'held' ? 'remote_held' : 'copy_unproven', left };
+  }
+  function keptOnMachine(p, keeps) { const a = keptAnswerOf(p, keeps); log.log?.(`[browser] profile ${p.id}: removed here as its record only — ${a.left}`); return a; }
   async function removeOnMachine(id, { profile: snap = null } = {}) {
     ensureLoaded();
     const p = snap && snap.id === id ? snap : profile(id);
@@ -4613,7 +4661,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // 主开发 r11524 K6 / r11540 A1: A RESTART OF A HELD RECORD answers the held refusal and tells NOBODY «restarted» (no card, no
     // toast, no line); every restart — a person's or an agent's — waits for this start's proof reads first, as a start does
     await pathsReady;
-    { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }
+    { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted', heldWordsOf(reg.browsers[profileId]))); }
     let admitted = null;
     if (by !== 'user') {
       // lane browser-daemon-survives-update: THE PAGE'S ANSWERS, asked now (every page, bounded) + the agent's own last answers
@@ -4626,7 +4674,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         pages = BS.pageAnswerVerdict(await askPages(rec));
       }
       // 主开发 r11584 R4: the pages' answer was AWAITED after the judge was asked — a hold that landed meanwhile is refused here, nobody told
-      { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted')); }
+      { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted', heldWordsOf(reg.browsers[profileId]))); }
       const a = BS.restartAdmission({ by: 'agent', unresponsive: rec.unresponsive || null, humanDriving: driving, label: p.label, pages, stuck });
       if (!a.ok) { log.log?.(`[browser] ${browserKey || 'an agent'} on ${profileId}: restart refused ${a.code}${pages ? ` (its pages: ${pages.why}, ${pages.answered.length} answered, ${pages.silent.length} did not)` : ''}`); throw namedError(a.code, a.error); }
       admitted = { why: a.why, pages };
@@ -4640,7 +4688,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // hold that landed during its waits, r11584 R8): the restart is refused by the held refusal, no start, no card, no line of «restarted»
     // 主开发 r11627: BOTH stay in the refusal — the Stop's own reply (a held row's view: nothing was stopped, whatever the judge says now) AND
     // the judge (a hold that landed after the Stop's return)
-    if ((sv && sv.held) || (() => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); })()) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted'));
+    if ((sv && sv.held) || (() => { const hh = heldFor({ profileId }); return !!(hh && !hh.kept); })()) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted', heldWordsOf(reg.browsers[profileId])));
     answers.delete(profileId);
     if (rec.unresponsive) rec.unresponsive = null;
     resolveUnresponsive(rec, 'browser-restarted');
@@ -7026,7 +7074,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     await pathsReady;   // 主开发 r10448: no door acts before a record's path reads end
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
-    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }   // row B-456e U1
+    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }   // row B-456e U1; r12474 (2): a paired machine's has no End
     { const pr = placeRefusalOf(p); if (pr) throw pr; }   // r2172 (a): never started «not applied» — it would read the machine's real position
     // the moved2 cure 3 (its read's should): an ADOPTED profile whose folder has not moved yet (its record's landing is owed) is never
     // started — a browser launched on the empty target would make the move fail under it
@@ -8444,7 +8492,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // 主开发 r11524 K4: a HELD profile's leases are never released — refused BEFORE any lease is detached (the Delete… door releases
     // first, then asks the removal's verdict: the hold must stop it here)
     await pathsReady;   // 主开发 r11540 A1: a press waits for this start's proof reads before it asks (a record not judged yet reads live)
-    if (heldFor({ profileId })) throw namedError('browser_held', B.heldRefusalText(p.label, 'deleted'));
+    // 主开发 r12474 (1): a PAIRED MACHINE's held record passes, for the Delete that removes its RECORD only (nothing asked of the machine):
+    // its leases here are this VibeSpace's conversations' (a copy inherited them from the original's store) — detached here, told as
+    // any Delete tells them; nothing is told to the other VibeSpace
+    if (heldFor({ profileId }) && keepsFolderOf(profileId) !== 'held') throw namedError('browser_held', B.heldRefusalText(p.label, 'deleted'));
     const detached = [];
     for (const l of reg.leases.filter((x) => x.profileId === profileId)) {
       try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null }); }
@@ -12018,7 +12069,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
     setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
-    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus,
+    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged
     hostKnown: knownHost, machinesHeld, isLocalRec, probeCdp, desktopConsent,

@@ -323,6 +323,26 @@ function recordProof(rec, opts = {}) {
   return v.foreign === 'path' && opts.readsOver === true ? { own: false, whose: 'unproven', why: 'its own process facts could not be read at this start: not read is never proven' } : v;
 }
 
+/** 主开发 r12253 rulings 1 + 2 / r12468 (row B-456e, the HUB HALF) — A RECORD ON A PAIRED MACHINE, judged by its STAMP ALONE: no number of
+ *  another machine is read here (its process facts cannot be read where this runs), so only the stamp and this hub's kind decide.
+ *  - not settled (away, twice, the doubt — anything but mine or copy) ⇒ held «pending»: the person's answer decides;
+ *  - stamped with THIS hub's id under a settled kind ⇒ its own;
+ *  - stamped with another hub's id (the prior one included) ⇒ held «another»: a copy never takes the original's remote browser;
+ *  - NO stamp in a folder KNOWN a copy (kind copy, or a prior id kept) ⇒ held «another» too (r12468 (B): a copy from a folder older
+ *    than the stamps would take the original's remote browsers as its own, and its idle clock would stop them);
+ *  - no stamp in a settled «mine» with no prior id ⇒ its own, stamped now — the release's behaviour, unchanged.
+ *  → { own: true, stamp } | { own: false, whose, why }. PURE. */
+function remoteRecordProof(rec, { myId = null, kind = null, priorId = null } = {}) {
+  const r = rec || {};
+  const settled = kind === 'mine' || kind === 'copy';
+  const copy = kind === 'copy' || isHubId(priorId);
+  if (!settled) return { own: false, whose: 'pending', why: 'it runs on a paired machine and this VibeSpace\'s place is not settled yet — its stamp alone cannot tell whose it is until you answer' };
+  if (isHubId(r.hub) && r.hub === myId) return { own: true, stamp: false, why: 'on a paired machine, stamped with this VibeSpace' };
+  if (isHubId(r.hub)) return { own: false, whose: 'another', why: 'it runs on a paired machine and was started by another VibeSpace' };
+  if (copy) return { own: false, whose: 'another', why: 'it runs on a paired machine, and this VibeSpace is a copy that cannot prove it started it' };
+  return { own: true, stamp: true, why: 'on a paired machine, not stamped yet, in this VibeSpace (never a copy)' };
+}
+
 /** The other data folder a lineage names: `<data>/browser-env/…` ⇒ `<data>`; else null. */
 function dataFolderOfLineage(lineage) {
   const p = lineage && (lineage.config || lineage.output || lineage.cwd);   // 主开发 r11138: a working folder too
@@ -422,4 +442,4 @@ const ANSWER_LIFE = Object.freeze({
   }),
 });
 
-module.exports = { cwdWitness, helperWitness, attachProof, configIdOf, ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };
+module.exports = { remoteRecordProof, cwdWitness, helperWitness, attachProof, configIdOf, ANSWER_LIFE, settledKind, ownIdKind, ID_FILE, CLAIM_REL, HUB_ID_RE, SMALL_MAX, OLD_PLACE_MS, HELD_FIELDS, isHubId, mintHubId, idFileOf, claimFileOf, writeIdFile, writeClaim, readSmallSync, idDocOf, claimDocOf, hubVerdict, oldPlace, recordProof, dataFolderOfLineage, holdRecord };

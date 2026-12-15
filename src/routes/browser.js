@@ -739,7 +739,7 @@ router.delete('/api/browser/profiles/:id', async (req, res) => {
     const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS });
     const L = r && r.landing ? await r.landing : null;
     const v = L && L.landed ? L.value || null : null;
-    const m = L ? (L.landed ? (v && v.onMachine ? await v.onMachine : null) : (snap && snap.host ? { host: snap.host, left: 'asked by itself once the removal is on disk' } : null))
+    const m = L ? (L.landed ? (v && v.onMachine ? await v.onMachine : null) : (snap && snap.host ? (r && r.kept) || { host: snap.host, left: 'asked by itself once the removal is on disk' } : null))
       : typeof k.removeOnMachine === 'function' ? await k.removeOnMachine(req.params.id, { profile: snap }) : null;   // a keeper without the law (a suite's stand-in)
     res.json({ ...r, ...(v ? { passkeys: v.passkeys } : {}), unpinned: u.cleared, ...(m ? { machine: m } : {}), ...(L && !L.landed ? FINISHES : {}) });
   } catch (e) { fail(res, e); }

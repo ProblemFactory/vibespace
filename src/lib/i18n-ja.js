@@ -9860,6 +9860,10 @@ export default {
   "{machine} has no Chrome for agent-browser to run. Run this once on it, in a terminal:": "{machine} には agent-browser が実行できる Chrome がありません。そのマシンのターミナルで一度だけ実行してください:",
   "No browser on {machine} yet": "{machine} にはまだブラウザがありません",
   "Its folder on {machine} is deleted with its logins — this cannot be undone.": "{machine} 上のフォルダはログイン情報ごと削除されます — 元に戻せません。",
+  "Only its record in this VibeSpace is deleted: its folder and its browser on {machine} are left as they are — this VibeSpace cannot prove they are its own.": "この VibeSpace の記録だけを削除します：{machine} 上のフォルダーとブラウザーはそのまま残ります — この VibeSpace はそれらが自分のものだと証明できません。",   // 主开发 r12468 (lane lg-vault-file)
+  "Only its record in this VibeSpace is deleted: its folder on {machine} is left there — this VibeSpace is a copy and cannot prove that folder is its own.": "この VibeSpace の記録だけを削除します：{machine} 上のフォルダーは残ります — この VibeSpace はコピーで、そのフォルダーが自分のものだと証明できません。",   // 主开发 r12468 (lane lg-vault-file)
+  "Deleted {label} here; its folder and its browser on {machine} were left as they are: this VibeSpace cannot prove they are its own": "{label} をここで削除しました。{machine} 上のフォルダーとブラウザーはそのまま残っています：この VibeSpace はそれらが自分のものだと証明できません",   // 主开发 r12468 (lane lg-vault-file)
+  "this VibeSpace is a copy and cannot prove that folder is its own": "この VibeSpace はコピーで、そのフォルダーが自分のものだと証明できません",   // 主开发 r12468 (lane lg-vault-file)
   "Deleted {label}, but its folder on {machine} was left there: {why}": "{label} を削除しましたが、{machine} 上のフォルダは残っています: {why}",
   "Deleted {label} and its folder on {machine}": "{label} と {machine} 上のフォルダを削除しました",
   "From": "差出人",
@@ -18620,6 +18624,7 @@ export default {
   "The answer was not taken": "回答は受け付けられませんでした",   // row B-456e U1 (lane bl-vault)
   "Its VibeSpace: {folder}": "その VibeSpace：{folder}",   // row B-456e U1 (lane bl-vault)
   "Another VibeSpace's browser — set aside here; stop it there, or End it here when that VibeSpace is gone": "別の VibeSpace のブラウザー — ここでは保留中です。そちらで停止するか、その VibeSpace がもう無い場合はここで終了してください",   // row B-456e U1 (lane bl-vault)
+  "A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted": "ペアリングしたマシン上の、この VibeSpace が起動したと証明できないブラウザー — ここでは保留中です。起動した VibeSpace で停止してください。ここからは記録だけを削除できます",   // 主开发 r12474 (2) (lane lg-vault-file)
   "Set aside until you answer in For you": "「あなた宛て」で回答するまで保留中",   // row B-456e U1 (lane bl-vault)
   "Set aside — VibeSpace could not prove it started this browser; End it here if it is yours": "保留中 — このブラウザーを起動したのがこの VibeSpace だと証明できませんでした。あなたのものならここで終了してください",   // row B-456e U1 (lane bl-vault)
   "End it…": "終了…",   // row B-456e U1 (lane bl-vault)

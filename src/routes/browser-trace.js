@@ -113,6 +113,7 @@ const STATUS = {
   // BROWSE YOURSELF verify r1 (H4): Delete… while the user browses it himself — refused by name (Close / Quit first)
   browsing_yourself: 409, delete_failed: 500, adopt_failed: 409, label_required: 400, label_taken: 409,
   profile_locked: 409,   // 主开发 r11585 (c): the set-aside refused — a living process holds the folder it would move (read through the keeper's one door)
+  browser_held: 409,   // row B-456e (主开发 r12474): the held refusal (the release's, the recorder's forget verdict) is a refusal by name, never a 500
   // P6 (§6.2): `sharing` edits through PATCH — refused by the verdict (no proxy / paired machine / unknown value)
   sharing_refused: 400, pinned: 409, not_editable: 409,
   // "Who can use it" is a LIST (2026-09-27): the whole-list rule + the write's refusals + the resolver's
