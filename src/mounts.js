@@ -770,6 +770,21 @@ class MountManager {
       return res.status(400).json(list ? { ...b, mounts: this.list() } : b);
     });
   }
+  /** B-574d S-mounts follow (主开发 r12289 MUST / r12293): the rclone.conf import's answer — the records its loop added LAND FIRST; on a
+   *  true landing each is mounted (when asked: one after another, as the route did), then the reply; not on disk (the bound, a failed
+   *  write, the exit's last pass) ⇒ today's not-on-disk words and NOTHING mounted (the records stay in memory and are written when the
+   *  storage can). AT THE HUB's STOP (the writer's own word that its exit began — exitStartedAt, the one identityAtExit reads) a landing
+   *  answered inside the exit's flush is answered success with the added list and NOTHING is mounted (the next start connects what is
+   *  desired). Before the unit a remote whose landing missed was skipped (its add threw); the route answers here, on the writer's road */
+  importedAnswer(res, added, { mount = true } = {}) {
+    this.whenSaved(res, (e) => {
+      const MW = require('./mount-error-words.js');
+      if (e) return res.status(400).json(MW.errorBody(e));
+      const W = this._writer(), stopping = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null;   // (r12293) the hub's stop: landed, answered, nothing mounted
+      if (!mount || !added.length || stopping) return res.json({ success: true, added });
+      (async () => { for (const a of added) { try { await this.mount(a.id); } catch { } } res.json({ success: true, added }); })().catch(() => { });   // mounted after a true landing, then answered
+    });
+  }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
 
   _notify() { this.broadcast({ type: 'mounts-updated', mounts: this.list() }); }
@@ -1387,7 +1402,7 @@ class MountManager {
       if (said === 'reseed' && row.syncStateFile) { const sf = path.join(this.pathOf(m), row.syncStateFile); try { require('./store-writer.js').storeWriter().forget(sf); } catch { } try { fs.rmSync(sf, { force: true }); } catch { } }
     }
     this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited');   // B-574d S-mounts: awaited — its remount and bounce come after it
-    if (!this._state.mounts.some((x) => x.id === id)) return m.id;   // R2: removed (another page) while its landing waited — its removal said it; nothing is reconnected
+    if (!this._state.mounts.some((x) => x.id === id)) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; nothing is reconnected
     this._notify();
     this.clientSwapCheck().catch(() => { });   // B-e40d: a renamed mount, or one moved to another preset key, is said as it is now
     // Auto-remount after an edit — a FAILED remount must reach the row (the
@@ -4156,7 +4171,7 @@ class MountManager {
     if (!hrow.writeToken) throw new Error('Not an OAuth cloud connection');
     hrow.writeToken(holder, tok, this);
     this._save({ now: true, why: 'a Drive sign-in' }); await this._landed('a Drive sign-in');   // B-574d S-mounts: awaited — its follow-up and bounce come after it
-    if (!this._state.mounts.some((x) => x.id === holder.id)) return holder.id;   // R2: removed (another page) while its landing waited — no follow-up, nothing bounced
+    if (!this._state.mounts.some((x) => x.id === holder.id)) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; no follow-up, nothing bounced
     this._notify();
     if (hrow.afterToken) await hrow.afterToken(holder, this);   // the row's follow-up (OneDrive resolves its drive now)
     const bounce = async (m) => {

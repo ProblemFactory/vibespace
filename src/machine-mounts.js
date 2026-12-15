@@ -765,6 +765,7 @@ class MachineMounts {
   }
 
   async _mountPushInner(hostId, { folder, mode = 'ro', mountpoint, publicUrlFallback, now = false } = {}) {
+    if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow (主开发 r12289 S1): that machine's removal runs — a record added now would outlive it
     // expand ~ BEFORE resolving — a literal '~' resolved against cwd made the
     // token mint fail with a bare 'root does not exist' (real report)
     const expanded = String(folder || os.homedir()).replace(/^~(?=$|\/)/, os.homedir());
@@ -903,6 +904,11 @@ class MachineMounts {
       }
       if (!method) throw (errs.length ? new Error(errs.join('\n')) : MW.refusal('no_mount_method'));   // B-af94: the rungs' list is the tools' own text
     }
+    // B-574d S-mounts follow (主开发 r12293 S1): …and again where its record is made — the push waited on the machine about ten times since its
+    // entry; a removal begun (or finished) meanwhile would leave this record outliving its machine. Refused here, the push takes its own
+    // failure road below (its fresh pass revoked, its door closed — the catch's two statements — and the refusal thrown)
+    if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // (r12293 S1) the push's record
+    this.hosts.get(hostId);   // (r12293 S1) …and still known: a machine removed meanwhile throws its own words
     // B-dfaf's cure round (r6092): a Windows mount keeps the WHOLE address it mapped (davAddr — scheme, host, port, path; no pass), its Unmount's one judge
     const rec = { id, dir: 'push', hostId, folder: abs, mountpoint: method === 'net-use' ? drive : mp, ...(method === 'net-use' ? { davAddr: MachineMounts.davAddrOf(davUrl) } : {}), mode, os: osKind, method, tokenId: shareTokenId, tunnelPort, mountedAt: Date.now(), ...(pushSaid ? { unconfirmed: true } : {}) };   // r5954 (a): the mark on the record, across a restart
     if (tunnelPort) this._pushTunnelOwned.add(id);
@@ -1006,6 +1012,7 @@ class MachineMounts {
   }
 
   async _mountPullInner(hostId, { remotePath, mountpoint, now = false } = {}) {
+    if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow (主开发 r12289 S1): that machine's removal runs — a record added now would outlive it
     const h = this.hosts.get(hostId); // throws for unknown machine
     // '~' paths are what the dialog's own autocomplete suggests — expand them
     // against the MACHINE's home (review finding: suggest-then-reject)
@@ -1047,6 +1054,8 @@ class MachineMounts {
     if (!rec) {
       rec = { id: 'mm-' + require('crypto').randomBytes(4).toString('hex'), dir: 'pull', hostId, remotePath, mountpoint: mp, createdAt: Date.now() };
       if (askedReal) this._realMp.set(rec.id, askedReal);   // r6 (read 5 #1): only a REAL answer is kept — no answer is asked again (never the path as written)
+      if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // (r12289 S1) …and again where its record is made: a removal begun while its folder was read
+      this.hosts.get(hostId);   // (r12293 S1) …and still known: a machine removed meanwhile throws its own words
       this._state.mounts.push(rec);
       this._save({ now, why: 'a pull mount added' });
       if (now) (this._landingOwed || (this._landingOwed = new Set())).add(rec.id);   // B-574d S-mounts (R3): no road brings it up before its record landed (_up)
@@ -1744,7 +1753,15 @@ class MachineMounts {
    *  mounts), as port-forwards.json since r5036. `bound` ({} from the caller): the removal's ONE bound, STARTED by its first landing
    *  (r5225: after this awaited teardown, never before it) and shared with port-forwards.json's. A landing that fails or meets the bound is the writer's own line and stays owed (earlier writes of
    *  its records may land on the writer's own turns while a push's remote unmount is awaited: one LANDING asked, not one write) */
-  async onMachineUnpaired(hostId, { now = false, bound = null } = {}) {
+  async onMachineUnpaired(hostId, opts = {}) {
+    // B-574d S-mounts follow (主开发 r12289 S1): WHILE a machine's removal runs (its teardowns, its awaited landing) a push or a pull for
+    // that machine is refused by name (machine_being_removed) — a record added meanwhile is one the removal's list never held
+    const removing = this._removingHosts || (this._removingHosts = new Map());
+    if (hostId) removing.set(hostId, (removing.get(hostId) || 0) + 1);
+    try { return await this._unpairRun(hostId, opts); }
+    finally { if (hostId) { const n = (removing.get(hostId) || 1) - 1; if (n > 0) removing.set(hostId, n); else removing.delete(hostId); } }
+  }
+  async _unpairRun(hostId, { now = false, bound = null } = {}) {
     if (!hostId) return [];
     const sides = [];   // B-dfaf's cure round (its fresh read's S3): each mount's machine side that was not plain ({ side, drive? }) — the Unpair says them
     for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {

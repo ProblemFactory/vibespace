@@ -3353,6 +3353,8 @@ export default {
   "OneDrive drive lookup failed (HTTP {status})": "OneDrive のドライブ検索に失敗しました（HTTP {status}）",
   "OneDrive drive lookup returned no drive id": "OneDrive のドライブ検索でドライブ ID が返りませんでした",
   "this pull mount was removed while it was being mounted — nothing of it stays mounted": "このプルマウントはマウント中に削除されました — どの部分もマウントされたままにはなっていません",
+  "this machine is being removed — no mount is added to it": "このマシンは削除中です — マウントは追加されません",
+  "this storage was removed (from another page) while the change was being saved — nothing more was done to it": "変更の保存中に、このストレージは（別のページで）削除されました — それ以上の操作は行われていません",
   "device unreachable — its daemon is not dialed in": "デバイスに到達できません — デーモンが接続していません",
   "push mount not started: this hub could not open the mount’s own door — restart the hub, then try again": "プッシュマウントを開始できません：この hub はマウント専用の入口を開けませんでした — hub を再起動してから再試行してください",
   "no path for the remote to reach this instance — the device tunnel needs the machine daemon link; otherwise set agentd.publicUrl (Settings) or deploy with VIBESPACE_PUBLIC_URL": "リモートからこのインスタンスに届く経路がありません — デバイストンネルにはマシンのデーモン接続が必要です。そうでなければ agentd.publicUrl（設定）を設定するか、VIBESPACE_PUBLIC_URL を付けてデプロイしてください",

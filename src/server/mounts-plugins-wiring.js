@@ -1243,10 +1243,9 @@ app.post('/api/mounts/rclone-conf/import', async (req, res) => {
       try {
         const id = mounts.addFromRcloneRemote(r, { mode });
         added.push({ name: r.name, id });
-        if (doMount) { try { await mounts.mount(id); } catch {} }
       } catch (e) { /* skip dupes/invalid, continue */ }
     }
-    res.json({ success: true, added });
+    mounts.importedAnswer(res, added, { mount: doMount });   // B-574d S-mounts follow (lane nl-mounts, 主开发 r12289): landed first, then mounted, then answered
   } catch (e) { res.status(400).json(require('../mount-error-words.js').errorBody(e)); }
 });
 

@@ -505,6 +505,121 @@ try {
     const t4s = await s4(MMm, 's4s', { stop: true });
     ok(t4s.whileHeld.notes === 0 && !t4s.whileHeld.onDisk && t4s.inFlush.onDisk,
       'S4 THE HUB\'s STOP while held (beginExit, released, exitFlush): the exit\'s flush lands the removal (the route\'s reply is server.js\'s, made after the await: not sent at a stop — said in the line)', t4s);
+    // S5 (主开发 r12289 MUST) mounts.json — THE rclone.conf IMPORT: the records its loop added LAND FIRST; on a true landing each is mounted,
+    // then the answer (mounts.importedAnswer, the route's one call). The bound: today's not-on-disk words and NOTHING mounted
+    const RC = (n) => ({ name: `made-up-rc${n}`, type: 'webdav', params: { url: `https://dav.example.test/rc${n}` } });
+    const s5 = async (M, tag, { bound = false } = {}) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };   // the mount itself (a daemon) is not this suite's: its CALL is the step
+        STAND.holdUntil('mounts.json');
+        let fired = false; setTimeout(() => { fired = true; }, 0);
+        const added = [1, 2].map((n) => ({ name: RC(n).name, id: m.addFromRcloneRemote(RC(n), { mode: 'rw' }) }));
+        const res = resOf(); m.importedAnswer(res, added, { mount: true });
+        if (bound) {
+          await until(() => res.n > 0, 'the answer at the bound');
+          const atBound = { answered: res.n, code: res.code, body: res.body, mounted: mounted.length, onDisk: (bytes(file) || '').includes('made-up-rc1') };
+          STAND.unhold('mounts.json'); await W.durable(file, { timeoutMs: 15000 }); await tick(20);
+          return { atBound, answered: res.n, mountedLater: mounted.length, onDiskLater: (bytes(file) || '').includes('made-up-rc2') };
+        }
+        await until(() => inflight(W, file) && fired && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied) and the timer');
+        const whileHeld = { fired, answered: res.n, mounted: mounted.length };
+        STAND.unhold('mounts.json');
+        await until(() => res.n > 0, 'the answer after the landing'); await tick(20);
+        return { whileHeld, answered: res.n, code: res.code, body: res.body, mounted: mounted.slice(), ids: added.map((a) => a.id), onDisk: ['made-up-rc1', 'made-up-rc2'].every((x) => (bytes(file) || '').includes(x)) };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t5 = await s5(MOm, 's5');
+    ok(t5.whileHeld.fired && t5.whileHeld.answered === 0 && t5.whileHeld.mounted === 0 && t5.answered === 1 && t5.code === 200 && !!t5.body && t5.body.success === true && Array.isArray(t5.body.added) && t5.body.added.length === 2
+      && t5.mounted.length === 2 && t5.mounted[0] === t5.ids[0] && t5.mounted[1] === t5.ids[1] && t5.onDisk,
+      'S5 (r12289 MUST) the rclone.conf import: its two records\' write HELD — the loop turns, nothing mounted, nothing answered; released — both on disk, EACH mounted once, then the answer once', t5);
+    const t5b = await s5(MOm, 's5b', { bound: true });
+    ok(t5b.atBound.answered === 1 && t5b.atBound.code === 400 && !!t5b.atBound.body && t5b.atBound.body.error === NOT_DURABLE && t5b.atBound.mounted === 0 && !t5b.atBound.onDisk && t5b.answered === 1 && t5b.mountedLater === 0 && t5b.onDiskLater,
+      'S5 the bound: today\'s not-on-disk words (400), NOTHING mounted — the records land later on the writer and stay unmounted (the person imports again or connects them)', t5b);
+    let t5x = null, y5x = null;
+    try { t5x = await s5(copyOf(MO, [["  importedAnswer(res, added, { mount = true } = {}) {\n", "  importedAnswer(res, added, { mount = true } = {}) {\n    if (mount) for (const a of added) this.mount(a.id); res.json({ success: true, added }); return;\n"]], 's5-before-landing'), 's5x'); } catch (e) { y5x = e.message; }   // stale-pins: kept — the lined tip's road (mounted and answered at once), compiled back in as the red control
+    ok(!!t5x && (t5x.whileHeld.mounted === 2 || t5x.whileHeld.answered === 1),
+      'S5 RED CONTROL (the lined tip\'s road: mounted and answered with no landing awaited): while the write is held the storages are mounted and the person told «imported»', t5x || y5x);
+
+    // (主开发 r12293) THE HUB's STOP while the import's write is held: the exit's flush lands it and the import is answered INSIDE that flush
+    // with its added list — and NOTHING is mounted (the writer's own word that its exit began)
+    const s5s = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };
+        STAND.holdUntil('mounts.json');
+        const added = [1, 2].map((n) => ({ name: RC(n).name, id: m.addFromRcloneRemote(RC(n), { mode: 'rw' }) }));
+        const res = resOf(); m.importedAnswer(res, added, { mount: true });
+        await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied)');
+        W.beginExit(); STAND.unhold('mounts.json'); W.exitFlush();
+        const inFlush = { answered: res.n, body: res.body, mounted: mounted.length };   // read in the SAME run as exitFlush
+        await tick(20);
+        return { inFlush, mountedLater: mounted.length, onDisk: ['made-up-rc1', 'made-up-rc2'].every((x) => (bytes(file) || '').includes(x)) };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t5s = await s5s(MOm, 's5s');
+    ok(t5s.inFlush.answered === 1 && !!t5s.inFlush.body && t5s.inFlush.body.success === true && Array.isArray(t5s.inFlush.body.added) && t5s.inFlush.body.added.length === 2 && t5s.inFlush.mounted === 0 && t5s.mountedLater === 0 && t5s.onDisk,
+      'S5 (r12293) THE HUB\'s STOP while the import\'s write is held: both records land in the exit\'s flush, the import is answered INSIDE it with its added list, and NOTHING is mounted (mount() never called)', t5s);
+    let t5sx = null, y5sx = null;
+    try { t5sx = await s5s(copyOf(MO, [["      if (!mount || !added.length || stopping) return res.json({ success: true, added });", "      if (!mount || !added.length) return res.json({ success: true, added });"]], 's5-mounts-at-stop'), 's5sx'); } catch (e) { y5sx = e.message; }
+    ok(!!t5sx && t5sx.inFlush.mounted >= 1 && t5sx.inFlush.answered === 0,
+      'S5 RED CONTROL (the stop not read): inside the exit\'s flush a mount BEGINS (mount() called) and the import is not answered', t5sx || y5sx);
+
+    // S6 (r12289 S1) machine-mounts.json — WHILE a machine's removal runs (its landing held), a pull for that machine is refused by name
+    const s6 = async (MX, tag) => {
+      const W = heldW();
+      try {
+        const w = machineWorld(MX, W, (d) => [pull(1, d)]);
+        w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
+        w.m._realpath = async (p) => p; w.m._resolveReals = async () => [];
+        w.m._liveConflict = () => { throw Object.assign(new Error('the suite ends the up here'), { code: 'suite-up' }); };
+        STAND.clearApplied('machine-mounts.json'); STAND.holdUntil('machine-mounts.json');
+        let done = false; const rm = w.m.onMachineUnpaired('host-made', { now: true, bound: {} }).then(() => { done = true; });
+        await until(() => inflight(W, w.file) && STAND.applied('machine-mounts.json').includes('hold'), 'the removal\'s held landing');
+        let err = null; try { await w.m._mountPullInner('host-made', { remotePath: '/srv/made8', mountpoint: path.join(w.d, 'mnt8'), now: false }); } catch (e) { err = (e && e.code) || String(e); }   // another page's pull meanwhile
+        const recsWhile = w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), doneWhile = done;
+        STAND.unhold('machine-mounts.json'); await rm;
+        return { err, recsWhile, doneWhile, recsAfter: w.m._state.mounts.filter((x) => x.hostId === 'host-made').map((x) => x.id), removing: !!(w.m._removingHosts && w.m._removingHosts.size) };
+      } finally { STAND.unhold('machine-mounts.json'); try { W.stop(); } catch { } }
+    };
+    const t6 = await s6(MMm, 's6');
+    ok(t6.err === 'machine_being_removed' && t6.recsWhile.length === 0 && t6.doneWhile === false && t6.recsAfter.length === 0 && t6.removing === false,
+      'S6 (r12289 S1) a pull for a machine pressed WHILE its removal awaits its landing: refused by name (machine_being_removed), no record added; the removal ends with none of that machine\'s records, its mark gone', t6);
+    const GUARD = "    if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow";
+    let t6x = null, y6x = null;
+    const RECG = "      if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // (r12289 S1)", MMSRC = srcOf(MM);
+    try {
+      if (MMSRC.split(GUARD).length !== 3 || MMSRC.split(RECG).length !== 2) throw new Error('S6 control: the guard stands twice at the entries and once where the record is made — not so in src/machine-mounts.js');
+      t6x = await s6(asModule(MM, MMSRC.split(GUARD).join('    //').split(RECG).join('      //')), 's6x');   // the three guards taken out (the lined tip's machine-mounts)
+    } catch (e) { y6x = e.message; }
+    ok(!!t6x && t6x.err !== 'machine_being_removed' && t6x.recsWhile.length === 1,
+      'S6 RED CONTROL (no guard, the lined tip): the pull pressed during the removal adds a record the removal\'s list never held — it outlives its machine', t6x || y6x);
+
+    // S7 (r12289 S2) mounts.json — an EDIT whose storage was removed (another page) while its landing waited: said by name, nothing reconnected
+    const s7 = async (M, tag) => {
+      const W = heldW(), ev = [];
+      try {
+        const { m, file } = await mountsAt(M, W, tag, ev);
+        const id = m._state.mounts[0].id; m._state.mounts[0].desired = 'mounted'; m.isMounted = () => false;
+        const remounts = []; m.mount = async (x) => { remounts.push(x); return true; };
+        STAND.holdUntil('mounts.json');
+        let done = false, err = null; const p = m.update(id, { name: 'made-up-renamed' }).then(() => { done = true; }, (e) => { err = e; });
+        await until(() => inflight(W, file) && STAND.applied('mounts.json').includes('hold'), 'the held write (its hold applied)');
+        m._state.mounts = m._state.mounts.filter((x) => x.id !== id);   // PLACED: another page's removal meanwhile — its memory half (remove()'s own roads are its own legs')
+        STAND.unhold('mounts.json'); await p;
+        return { done, err: err ? { code: err.code, words: err.message } : null, remounts: remounts.length };
+      } finally { STAND.unhold('mounts.json'); try { W.stop(); } catch { } }
+    };
+    const REMOVED_WORDS = 'this storage was removed (from another page) while the change was being saved — nothing more was done to it';
+    const t7 = await s7(MOm, 's7');
+    ok(!t7.done && !!t7.err && t7.err.code === 'storage_removed_meanwhile' && t7.err.words === REMOVED_WORDS && t7.remounts === 0,
+      'S7 (r12289 S2) an edit whose storage was removed while its save landed: answered by NAME (storage_removed_meanwhile, its words in the three languages), never «saved»; nothing reconnected', t7);
+    let t7x = null, y7x = null;
+    try { t7x = await s7(copyOf(MO, [["    if (!this._state.mounts.some((x) => x.id === id)) throw MW.refusal('storage_removed_meanwhile');", "    if (!this._state.mounts.some((x) => x.id === id)) return m.id;"]], 's7-quiet'), 's7x'); } catch (e) { y7x = e.message; }   // stale-pins: kept — the lined tip's line, compiled back in as the red control
+    ok(!!t7x && t7x.done === true && t7x.err === null,
+      'S7 RED CONTROL (the lined tip\'s line: return quietly): the edit answers as done for a storage that is gone', t7x || y7x);
   }
 } finally { /* the real writer stops at the end */ }
 
@@ -719,6 +834,73 @@ console.log('K the relay\'s sealing: a plugin\'s quiet save is on disk when it r
 // W2, W4 and W5 (three acts on mounts.json whose landing the real writer refuses) moved VERBATIM to the heavy twin
 // scripts/test-mount-store-writes-refused.mjs: each waits for the REAL writer's retry after the refusal (store-pace's 1 s floor, a
 // module constant), 8.1 of this file's 10.5 s in the profile 1c0186721. This file runs none of them (each line below is here once: in this list).
+// ── C: THE CALL-SITE CENSUS (B-574d S-mounts follow, 主开发 r12289 «the class hunt») ─────────────────────────────────────────────
+// Every call of an act of the two stores that SAVES — under every name the hub reaches a manager by (server.js's own names, the wirings'
+// deps getMounts / getMachineMounts, the managers' own `this`) — is a row with its landing road. A call site with no row (a new door, or a
+// caller the unit never read — the rclone.conf import was one) is red by name; a row whose call moved or went is red by name. The page's
+// code (src/lib) reaches the stores only through these routes.
+console.log('C the call-site census: every call of a saving act of the two stores has its row and its landing road');
+{
+  const ACTS_M = ['add', 'addChild', 'addFromRcloneRemote', 'convert', 'remove', 'update', 'mintShare', 'mintShareFromMount', 'mintCephShare', 'revokeShare', 'applyDriveToken', 'setMyStorageConfig', 'importBundle', 'unmount'];
+  const ACTS_MM = ['mountPush', 'mountPull', 'unmount', 'onMachineUnpaired', 'remount'];
+  const callRe = (recv, acts) => new RegExp(String.raw`${recv}\??\.(${acts.join('|')})\??\.?\(`, 'g');
+  const PATS = [[callRe(String.raw`(?:\bmounts|\bgetMounts\??\.?\(\)\??)`, ACTS_M), null], [callRe(String.raw`(?:\bmachineMounts|\bgetMachineMounts\??\.?\(\)\??)`, ACTS_MM), null],
+    [callRe(String.raw`\bthis`, ACTS_M), 'src/mounts.js'], [callRe(String.raw`\bthis`, ACTS_MM), 'src/machine-mounts.js']];
+  const R = 'replySaved: the route answers on the writer\'s road once mounts.json landed', AW = 'the act awaits its landing (_landed); the route answers after it';
+  const ROWS = [   // [file, the text of the call's line (its most specific row), calls, the landing road]
+    ['server.js', 'await machineMounts.mountPull(', 1, 'the pull awaits its landing (now), its up after it; the reply after the await (r12127: as built)'],
+    ['server.js', 'await machineMounts.mountPush(', 1, 'the push awaits its landing (now); the reply after the await'],
+    ['server.js', 'await machineMounts.unmount(String(req.params.id), { now: true })', 1, 'the removal awaits its landing (now); the reply after the await'],
+    ['server.js', 'await machineMounts.remount(String(req.params.id), { now: true })', 1, 'mount again: its undo and its push each await their landing (now)'],
+    ['src/routes/persistence.js', 'getMounts?.()?.importBundle?.(sens.mounts)', 1, 'the config import: mounts.json joins afterAll on the writer\'s answer road'],
+    ['src/server/dial-pairing.js', 'await machineMounts.onMachineUnpaired(', 1, 'a machine\'s removal awaits its ONE landing, its bound shared with port-forwards.json'],
+    ['src/server/mounts-plugins-wiring.js', 'const id = mounts.add(req.body || {}); mounts.replySaved(', 1, R],
+    ['src/server/mounts-plugins-wiring.js', 'const id = mounts.add({', 3, 'the link import\'s three kinds: ' + R],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.mintCephShare(req.params.id, req.body || {}); mounts.replySaved(', 1, R],
+    ['src/server/mounts-plugins-wiring.js', 'const id = mounts.addFromRcloneRemote(r, { mode });', 1, 'the rclone.conf import (r12289 MUST): importedAnswer — landed first, then mounted, then answered'],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.applyDriveToken(req.params.id, req.body?.token, req.body?.client);', 1, AW],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.mintShareFromMount(req.params.id,', 1, R],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.revokeShare(req.params.id); mounts.replySaved(', 1, R],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.unmount(req.params.id, { press: true })', 1, 'the Disconnect press awaits its landing after its detach; notOnDisk when it missed'],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.update(req.params.id, req.body || {});', 1, AW],
+    ['src/server/mounts-plugins-wiring.js', 'const id = mounts.addChild(req.params.id, req.body || {}); mounts.replySaved(', 1, R],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.convert(req.params.id,', 1, R],
+    ['src/server/mounts-plugins-wiring.js', 'await mounts.remove(req.params.id); mounts.replySaved(', 1, R],
+    ['src/mounts.js', "const id = this.add({ type: 's3', origin: 'my-storage'", 1, 'the boot\'s env import: rides the writer (no person waits)'],
+    ['src/mounts.js', 'try { this.unmount(old.id); } catch {}', 1, 'the boot\'s cephfs replacement: its unmount road rides the writer'],
+    ['src/mounts.js', 'const id = this.add({', 1, 'the boot\'s cephfs replacement: rides the writer (no person waits; named, r12289)'],
+    ['src/mounts.js', 'return this.add({', 1, 'addFromRcloneRemote: its route\'s importedAnswer'],
+    ['src/mounts.js', 'try { this.setMyStorageConfig(bundle.myStorage); } catch {}', 1, 'importBundle: the import\'s one landing'],
+    ['src/mounts.js', 'const nid = this.add(m);', 1, 'importBundle: the import\'s one landing'],
+    ['src/mounts.js', 'try { this.addChild(parent.id, m); } catch {}', 1, 'importBundle: the import\'s one landing'],
+    ['src/mounts.js', 'if (this.isMounted(m)) await this.unmount(id);', 3, 'convert / remove / edit detach first: the unmount road rides the writer; the act\'s own save lands after'],
+    ['src/mounts.js', 'try { await this.unmount(c.id); await this.mount(c.id); } catch {}', 1, 'an edit\'s bounce of a credential\'s children: after the edit\'s landing'],
+    ['src/mounts.js', 'await Promise.resolve(this.unmount(id, { internal: true }))', 1, 'an internal teardown: rides the writer'],
+    ['src/mounts.js', 'await this.unmount(m.id, { internal: true });', 2, 'internal teardowns (a hang, a zombie): ride the writer'],
+    ['src/mounts.js', 'try { await this.unmount(m.id); await this.mount(m.id); } catch {}', 1, 'a Drive sign-in\'s bounce: after its landing'],
+    ['src/mounts.js', 'return this.mintShare({', 1, 'mintShareFromMount: its route\'s replySaved'],
+    ['src/machine-mounts.js', 'try { undo = await this.unmount(id, { now }); }', 1, 'mount again\'s undo: awaits its landing (now)'],
+    ['src/machine-mounts.js', 'await this.mountPush(hostId, {', 1, 'mount again\'s push: awaits its landing (now)'],
+    ['src/machine-mounts.js', 'try { const r = await this.unmount(rec.id);', 1, 'a machine\'s removal: each record\'s unmount rides the writer, its ONE landing after them'],
+  ];
+  const filesOf = () => { const out = ['server.js']; const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) { if (r !== 'src/lib') walk(r); } else if (/\.(c|m)?js$/.test(r)) out.push(r); } }; walk('src'); return out; };
+  const callsOf = (texts) => { const out = []; for (const [f, t] of texts) t.split('\n').forEach((l, i) => { const s = l.trim(); if (/^(\/\/|\*)/.test(s)) return; for (const [re, only] of PATS) { if (only && only !== f) continue; re.lastIndex = 0; let m; while ((m = re.exec(l))) out.push({ f, line: i + 1, act: m[1], text: s }); } }); return out; };
+  const judge = (calls) => {
+    const bad = [], n = new Map();
+    for (const c of calls) { const r = ROWS.filter((x) => x[0] === c.f && c.text.includes(x[1])).sort((a, b) => b[1].length - a[1].length)[0]; if (!r) { bad.push(`UNNAMED: ${c.f}:${c.line} ${c.act}() — ${c.text.slice(0, 110)}`); continue; } n.set(r, (n.get(r) || 0) + 1); }
+    for (const r of ROWS) if ((n.get(r) || 0) !== r[2]) bad.push(`${r[0]}: the row «${r[1]}» names ${r[2]} call(s), the tree holds ${n.get(r) || 0}`);
+    return bad;
+  };
+  const texts = new Map(filesOf().map((f) => [f, srcOf(f)]));
+  const calls = callsOf(texts), bad = judge(calls);
+  ok(bad.length === 0 && calls.length === ROWS.reduce((a, r) => a + r[2], 0) && ROWS.every((r) => typeof r[3] === 'string' && r[3].length > 10),
+    `C every call of a saving act of mounts.json and machine-mounts.json (${calls.length} calls in ${new Set(calls.map((c) => c.f)).size} files, ${ROWS.length} rows) names its landing road`, bad);
+  { const planted = new Map(texts); planted.set('src/server/mounts-plugins-wiring.js', texts.get('src/server/mounts-plugins-wiring.js') + '\n  try { await mounts.update(req.params.id, {}); res.json({}); } catch { }\n');
+    ok(judge(callsOf(planted)).some((b) => /^UNNAMED: src\/server\/mounts-plugins-wiring\.js:\d+ update\(\)/.test(b)), 'C RED CONTROL: a call site with no row (a planted route calling update) is red by name — UNNAMED'); }
+  { const gone = new Map(texts); gone.set('src/server/mounts-plugins-wiring.js', texts.get('src/server/mounts-plugins-wiring.js').replace('const id = mounts.addFromRcloneRemote(r, { mode });', 'const id = null;'));
+    ok(judge(callsOf(gone)).some((b) => /addFromRcloneRemote\(r, \{ mode \}\);» names 1 call\(s\), the tree holds 0/.test(b)), 'C RED CONTROL: a row whose call went (the rclone.conf import\'s add taken out) is red by name'); }
+}
+
 console.log('§T the heavy twin holds W2, W4 and W5');
 {
   const twinRel = 'scripts/test-mount-store-writes-refused.mjs';

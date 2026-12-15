@@ -21,6 +21,8 @@ const WORDS = Object.freeze({
   storage_unread: i18nKey('VibeSpace cannot read its storage list right now — nothing was changed. Try again in a few minutes (it reads it again by itself).'),
   tokens_unread: i18nKey('VibeSpace cannot read its folder links right now — nothing was changed. Try again in a few minutes (it reads them again by itself).'),
   mount_removed: i18nKey('this pull mount was removed while it was being mounted — nothing of it stays mounted'),
+  machine_being_removed: i18nKey('this machine is being removed — no mount is added to it'),   // B-574d S-mounts follow (主开发 r12289 S1): a push or a pull pressed while that machine's removal runs
+  storage_removed_meanwhile: i18nKey('this storage was removed (from another page) while the change was being saved — nothing more was done to it'),   // B-574d S-mounts follow (r12289 S2): an edit or a Drive sign-in whose storage was removed while its save landed
   device_unreachable: i18nKey('device unreachable — its daemon is not dialed in'),
   mount_door_unavailable: i18nKey('push mount not started: this hub could not open the mount’s own door — restart the hub, then try again'),   // B-7f0b r1317 (5)
   no_dav_path: i18nKey('no path for the remote to reach this instance — the device tunnel needs the machine daemon link; otherwise set agentd.publicUrl (Settings) or deploy with VIBESPACE_PUBLIC_URL'),
