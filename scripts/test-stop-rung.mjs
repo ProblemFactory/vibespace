@@ -552,26 +552,36 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
   const HELPER = (f, pidf) => `const fs=require('fs');process.on('SIGTERM',()=>fs.appendFileSync(${JSON.stringify(f)},'T\\n'));fs.writeFileSync(${JSON.stringify(pidf)},String(process.pid));setInterval(()=>{},1e5);`;
   const linesOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
   // ONE scene: a task whose main ignores SIGTERM and whose node helper (in its group) notes each SIGTERM; its stop at the bound
-  const boundScene = timed(async (tag, { jobsMod = null, wrapper = WRAP, hold = false, root = SHM, plantStopping = false, plantWord = null, alone = false, landed = false, second = null, fail = false, outside = false, go = false } = {}) => {
+  // r12574: `endsFirst` — the main ENDS BY ITSELF (its own flag) and the wrapper's exit is handled FIRST: the scene's copy of the wrapper is
+  // held at the top of ended() (a stall of the suite's own: it notes its instant, then waits for the scene's go) across the engine's word and
+  // group signal, let go once the helper noted the kernel's telling — the order of the exit and the signal made by construction, never by a
+  // signal's arrival. `spawnRoot` — the place the engine judges at the SPAWN (null: none), the stop's place `root` judged again before the
+  // press, as a later hub life does
+  const boundScene = timed(async (tag, { jobsMod = null, wrapper = WRAP, hold = false, root = SHM, plantStopping = false, plantWord = null, alone = false, landed = false, second = null, fail = false, outside = false, go = false, endsFirst = false, spawnRoot } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
+    const END = path.join(dd, 'main.end'), EH = path.join(dd, 'end-held'), EG = path.join(dd, 'end-go');
+    let endHeld = false, groupHeard = false;
     const HT = path.join(dd, 'helper.terms'), HP = path.join(dd, 'helper.pid'), HJ = path.join(dd, 'helper.js');
     const OT = path.join(dd, 'out.terms'), OP = path.join(dd, 'out.pid'), OJ = path.join(dd, 'out.js');
     fs.writeFileSync(HJ, HELPER(HT, HP)); if (outside) fs.writeFileSync(OJ, HELPER(OT, OP));
     const wrapperText = typeof wrapper === 'function' ? wrapper(dd) : wrapper;
     let pressed = false, wpid = 0, heldHeard = false, exitPath = '', place = null;
     const mineSends = () => groupSends.filter((g) => g.pid === wpid), mineAll = () => allSends.filter((g) => g.pid === wpid);
-    const r = await jobScene(wrapperText, tag, { jobsMod, signalAlone: alone, deps: { memorySample: { stopMs: 800 }, stopIntentMs: 30000, stopWordRoot: root },
-      argv: ['sh', '-c', `${process.execPath} ${JSON.stringify(HJ)} & ${outside ? `setsid ${process.execPath} ${JSON.stringify(OJ)} & ` : ''}trap '' TERM; while :; do sleep 0.05; done`],
+    const r = await jobScene(wrapperText, tag, { jobsMod, signalAlone: alone, deps: { memorySample: { stopMs: 800 }, stopIntentMs: 30000, stopWordRoot: spawnRoot === undefined ? root : spawnRoot },
+      argv: ['sh', '-c', `${process.execPath} ${JSON.stringify(HJ)} & ${outside ? `setsid ${process.execPath} ${JSON.stringify(OJ)} & ` : ''}trap '' TERM; while ${endsFirst ? `[ ! -e ${JSON.stringify(END)} ]` : ':'}; do sleep 0.05; done${endsFirst ? '; exit 0' : ''}`],
       ready: () => fs.existsSync(HP) && Number(fs.readFileSync(HP, 'utf8')) > 1 && (!outside || (fs.existsSync(OP) && Number(fs.readFileSync(OP, 'utf8')) > 1)),
-      before: ({ jm, stamp }) => {
+      before: async ({ jm, stamp }) => {   // r12574: async — the end's scene waits on its own held fact
         const job = [...jm.jobs.values()][0], run = job.runs[job.runs.length - 1];
         wpid = Number(stamp.pid); exitPath = path.join(dd, 'job-logs', job.id, String(run.startedAt), 'exit.json');
         mine.push(PI.identityOf(Number(fs.readFileSync(HP, 'utf8'))));
         if (outside) mine.push(PI.identityOf(Number(fs.readFileSync(OP, 'utf8'))));
+        if (spawnRoot !== undefined) { jm.d.stopWordRoot = root; delete jm._wordPlaceRes; }   // the stop's hub judges its place again (a later life's)
         const wp = jm._wordPlace(); place = wp.dir ? jm._wordPaths(wp.dir, job.id, run.startedAt) : null;
         if (plantStopping && place) fs.writeFileSync(place.stopping, JSON.stringify({ at: Date.now(), by: 'drain', wrapper: [wpid, Number(stamp.starttime) || 0] }), { mode: 0o600 });   // the wrapper's own word that it is stopping, as its drain writes it
         if (plantWord && place) fs.writeFileSync(place.word, JSON.stringify(plantWord(stamp, run)), { mode: 0o600 });   // a stray word in its place
         if (fail && place) failGroup.set(wpid, place.word);
+        if (endsFirst) { fs.writeFileSync(END, '1'); await until(() => fs.existsSync(EH), 15000); endHeld = fs.existsSync(EH); }   // the main ends by itself; its exit handled, held
+        if (endsFirst) (async () => { await until(() => mineSends().length > 0 && linesOf(HT) >= 1, 15000); groupHeard = linesOf(HT) >= 1; fs.writeFileSync(EG, '1'); })();   // let go once the helper noted the kernel's telling
         if (hold) PI.signalIdentity(stamp, 'SIGSTOP');   // the wrapper held across the group's signal (by its identity)
         if (!landed && !alone) neverLands(jm, () => pressed && (!second || second.done));
         if (second) second.arm(jm, job);
@@ -580,10 +590,11 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
         setImmediate(() => { pressed = true; });
         return { after: async () => ({ limitN: jm._wordLimitN || 0 }) };
       } });
-    r.helper = linesOf(HT); r.groups = mineSends(); r.sends = mineAll(); r.heldHeard = heldHeard; r.place = place; r.takenBack = takenBack.get(wpid);
+    r.helper = linesOf(HT); r.groups = mineSends(); r.sends = mineAll(); r.heldHeard = heldHeard; r.place = place; r.takenBack = takenBack.get(wpid); r.endHeld = endHeld; r.groupHeard = groupHeard;
     if (outside) { r.outside = linesOf(OT); try { r.outAtHold = Number(fs.readFileSync(path.join(dd, 'own-held'), 'utf8')); } catch { r.outAtHold = null; } }
     try { r.exit = JSON.parse(fs.readFileSync(exitPath, 'utf8')); } catch { r.exit = null; }
     try { fs.rmSync(placeOf(dd), { recursive: true, force: true }); } catch { }   // the scene's own memory folder (keyed by its own data folder)
+    if (spawnRoot) { try { fs.rmSync(spawnRoot, { recursive: true, force: true }); } catch { } }   // a spawn's own memory root (the scene's)
     return r;
   });
   if (!memOK) console.log(`  - SKIP §15 (by name): ${SHM} is not a memory file system on this machine — the word's road is not this machine's (R6: the group as before)`);
@@ -592,16 +603,26 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     const NO_JOIN = MJ.load('src/jobs.js', anchored(JSRC, "    if (run && !run.endedAt && run._stopIntent && (run._termPending || job._termAt) && this._runLive(job, run)) {", "    if (false) {", 'r12417 red: a second cause makes a second stop'), 'bound-no-join');
     const NO_TAKEBACK = MJ.load('src/jobs.js', anchored(JSRC, "if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(", "if (!r.ok) { log(", 'r12417 red: a word kept after its signal was not made'), 'bound-no-takeback');
     const NO_STOPPING = MJ.load('src/jobs.js', anchored(JSRC, "    if (sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid)", "    if (false && sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid)", 'r12417 red: the wrapper\'s stopping not read at the act'), 'bound-no-stopping');
-    const OLD_STAMP = anchored(WRAP, "  hears: ['stop-word'],", '', 'r12417: an older wrapper (no capability in its stamp)');
+    const CLAIM = "  ...(STOP_WORD ? { hears: ['stop-word'], stopWord: STOP_WORD.word } : {}),\n";
+    const OLD_STAMP = anchored(WRAP, CLAIM, '', 'r12417: an older wrapper (no capability in its stamp)');
+    // r12574 M2's reds: the lined tip's form — the claim made whatever the wrapper was handed — and the engine with no compare of its path
+    const CLAIM_ANY = anchored(WRAP, CLAIM, "  hears: ['stop-word'],\n", 'r12574 red: the claim made whatever was handed (the lined tip)');
+    const NO_COMPARE = MJ.load('src/jobs.js', anchored(JSRC, '    if (stamp.stopWord !== p.word) {', '    if (false) {', 'r12574 red: the claim trusted, its path never compared'), 'bound-no-compare');
+    // r12574 M1: the scene's stall at the top of ended(), before the word's read there; its red, that read taken out
+    const END_AT = "async function ended(code, signal) {\n  if (exited) return;\n  exited = true;\n";
+    const endHeldAt = (text, dd) => anchored(text, END_AT, `${END_AT}  { const g = new Int32Array(new SharedArrayBuffer(4)); fs.writeFileSync(${JSON.stringify(path.join(dd, 'end-held'))}, '1'); for (let i = 0; i < 300 && !fs.existsSync(${JSON.stringify(path.join(dd, 'end-go'))}); i++) Atomics.wait(g, 0, 0, 50); }   /* r12574 M1's scene: the exit handled first, held */\n`, 'r12574: the end held');
+    const END_NO_WORD = anchored(WRAP, "  if (!stopping) { const ws = wordOfThisStop(); if (ws) takeWord(ws, 'SIGTERM'); }\n", '', 'r12574 red: the end reads no word (the lined tip)');
     const OWN_AT = "  try { fs.writeSync(fd, b); logSize += b.length; lastNl = true; } catch { }";
     // at that instant it notes whether ITS OWN TABLE already holds the SIGTERM it sent the process outside the group (its record of
     // the telling, never a race against that process's own note), then waits for the scene's go (a stalled disk, formed)
     const heldAt = (text, dd) => anchored(text, OWN_AT, `  if (stopping && !globalThis.__ownHeldOnce) { globalThis.__ownHeldOnce = 1; let n = 0; try { const op = Number(fs.readFileSync(${JSON.stringify(path.join(dd, 'out.pid'))}, 'utf8')); n = [...termed.keys()].some((k) => k.startsWith(op + ':')) ? 1 : 0; } catch { n = -1; } fs.writeFileSync(${JSON.stringify(path.join(dd, 'own-held'))}, String(n)); const g = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 300 && !fs.existsSync(${JSON.stringify(path.join(dd, 'own-go'))}); i++) Atomics.wait(g, 0, 0, 50); }   /* r12436: the stop's first own-line write HELD */\n${OWN_AT}`, 'r12436: the own line held');
     const NO_OWN_HOLD = anchored(WRAP, "  if (wordRoad) { ownHeld = true; stoppingInMemory(by); } else markStopping(by);", "  if (wordRoad) { stoppingInMemory(by); } else markStopping(by);", 'r12436 red: the own line before the tellings (the line as it stood)');
-    const ANY_WORD = anchored(WRAP, "    if (wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands) {", "    if (w) {", 'r12417 red: a listener that takes any word');
+    const ANY_WORD = anchored(WRAP, "return wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands ? { w, id: wv.id } : null; }", "return w ? { w, id: (wv && wv.id) || 'any' } : null; }", 'r12417 red: a judge that takes any word');
     const timeLimit = () => { const st = { done: false, arm: (jm, job) => { (async () => { await until(() => job.runs[job.runs.length - 1]._termPending, 15000); job.timeoutMs = 1; await jm._sweep(); st.done = true; })(); } }; return st; };
     const stray = (st, run) => ({ sig: 'SIGTERM', at: Date.now(), id: 'stray-1', run: String(Number(run.startedAt) + 1), wrapper: [Number(st.pid), Number(st.starttime) || 0], sender: [process.pid, 0] });
-    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr] = await Promise.all([
+    const OTHER = path.join(SHM, `vs-stop-rung-${process.pid}-other`), OTHER_RED = `${OTHER}-red`;
+    for (const d of [OTHER, OTHER_RED]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });   // a spawn's memory root of the scene's own (removed with it)
+    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr] = await Promise.all([
       boundScene('w-bound'),                                                 // (i) the bound: its word, then the group's signal
       boundScene('w-held', { hold: true }),                                  // (iii) the wrapper held across the signal: the word is there when it runs
       boundScene('w-held-red', { hold: true, jobsMod: NO_WORD }),            //       RED: today's bound (no word) — the held wrapper walks
@@ -618,6 +639,12 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
       boundScene('w-takeback-red', { fail: true, jobsMod: NO_TAKEBACK }),
       boundScene('w-order', { outside: true, wrapper: (dd) => heldAt(WRAP, dd), go: true }),             // (x) r12436: the own line's write HELD — every telling before it
       boundScene('w-order-red', { outside: true, wrapper: (dd) => heldAt(NO_OWN_HOLD, dd), go: true }),  //     RED: the line as it stood — the own line first
+      boundScene('w-end', { endsFirst: true, wrapper: (dd) => endHeldAt(WRAP, dd) }),                    // (xi) r12574 M1: the main ended by itself, its exit handled FIRST
+      boundScene('w-end-red', { endsFirst: true, wrapper: (dd) => endHeldAt(END_NO_WORD, dd) }),        //      RED: the end reads no word
+      boundScene('w-unhanded', { spawnRoot: null }),                                                    // (xii) r12574 M2: no place at the spawn, a place at the stop
+      boundScene('w-unhanded-red', { spawnRoot: null, wrapper: CLAIM_ANY, jobsMod: NO_COMPARE }),       //       RED: the lined tip's form (the claim whatever, no compare)
+      boundScene('w-other', { spawnRoot: OTHER }),                                                      // (xiii) r12574 M2: handed another place than the stop's hub's
+      boundScene('w-other-red', { spawnRoot: OTHER_RED, jobsMod: NO_COMPARE }),                         //        RED: the path never compared
     ]);
     const stopLine = (x) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(([^)]*)/.exec(x.log || '') || [])[1] || '';
     ok(A.helper === 1 && A.groups.length === 1 && A.groups[0].only && /at its intent's bound — its word in memory said so/.test(stopLine(A)) && !!A.exit && A.exit.stopWord === true,
@@ -631,7 +658,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     ok(S.helper === 1 && S.groups.length === 0 && /a signal/.test(stopLine(S)),
       `(iv) A STRAY WORD (another run's) is never taken: the wrapper signalled alone walks — the helper told ONCE, by the walk (${S.helper})`, { helper: S.helper, line: stopLine(S).slice(0, 140) });
     ok(Sr.helper === 0, `(iv) RED: a listener that takes any word marks its group told by a signal never made — the helper told NONE (${Sr.helper})`, { helper: Sr.helper, line: stopLine(Sr).slice(0, 140) });
-    ok(O.groups.length === 1 && !O.groups[0].only && O.after && O.after.limitN === 1 && /its wrapper cannot have the stop's word \(an older wrapper, which reads no word\): its job's processes may hear the stop twice \(1 such stop since this hub started\)/.test(O.log),
+    ok(O.groups.length === 1 && !O.groups[0].only && O.after && O.after.limitN === 1 && /its wrapper cannot have the stop's word \(an older wrapper, or one handed no word place: it reads no word\): its job's processes may hear the stop twice \(1 stop at its bound without its word since this hub started\)/.test(O.log),
       '(vi) AN OLDER WRAPPER (no capability in its stamp): the group as before — no word, said in the run\'s log and counted (1)', { groups: O.groups, after: O.after });
     ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(no memory file system here\)/.test(N.log),
       '(vi) A PLACE THAT IS NOT MEMORY (a disk folder): no place, no word — the group as before, said and counted (1)', { groups: N.groups, after: N.after });
@@ -641,12 +668,24 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     ok(P.groups.length === 0 && /its wrapper is already stopping \(drain\) — the wrapper alone hears it and tells its processes once/.test(P.log) && P.helper === 1,
       `(viii) THE WRAPPER ALREADY STOPPING (its own word in memory): the act signals its leader alone — no group signal (${P.groups.length}), no word; the helper told once (${P.helper})`, { groups: P.groups, helper: P.helper });
     ok(Pr.groups.length === 1, `(viii) RED: an act that reads no stopping — the group signalled over a stopping wrapper (${Pr.groups.length})`, { groups: Pr.groups });
-    ok(T.groups.length === 1 && T.groups[0].ok === false && T.takenBack === true && /its group's signal was not made \(gone\) — its word taken back/.test(T.log),
-      '(v) A WORD WHOSE GROUP SIGNAL WAS NOT MADE is TAKEN BACK at once (never a leader after it): gone from the place, said', { groups: T.groups, takenBack: T.takenBack });
+    ok(T.groups.length === 1 && T.groups[0].ok === false && T.takenBack === true && T.after && T.after.limitN === 1 && /its group's signal was not made \(gone\) — its word taken back \(1 stop at its bound without its word since this hub started\)/.test(T.log),
+      '(v) A WORD WHOSE GROUP SIGNAL WAS NOT MADE is TAKEN BACK at once (never a leader after it): gone from the place, said and COUNTED (r12574 A4: 1)', { groups: T.groups, takenBack: T.takenBack, after: T.after });
     ok(Tr.takenBack === false, '(v) RED: a copy that keeps the word after its signal was not made — it stays in the place for a later TERM to read', { takenBack: Tr.takenBack });
     ok(X.outAtHold === 1 && X.outside === 1 && X.helper === 1,
       `(x) 主开发 r12436: WITH THE WORD IN HAND A STALLED DISK HOLDS NOTHING ONLY THE WRAPPER TELLS — its first own-line write HELD (a stalled disk, formed): its own table already held the SIGTERM it sent the process OUTSIDE the group (${X.outAtHold}); that process heard the stop once (${X.outside})`, { outAtHold: X.outAtHold, outside: X.outside, helper: X.helper });
     ok(Xr.outAtHold === 0, `(x) RED, the line as it stood: the own stop line written FIRST — the process outside the group not yet told when the write was held (${Xr.outAtHold})`, { outAtHold: Xr.outAtHold, outside: Xr.outside });
+    ok(E.endHeld && E.groupHeard && E.helper === 1 && E.groups.length === 1 && E.groups[0].only && /at its intent's bound — its word in memory said so; its main process had already ended/.test(stopLine(E)) && !!E.exit && E.exit.stopWord === true,
+      `(xi) 主开发 r12574 M1: THE MAIN ENDED BY ITSELF AND ITS EXIT WAS HANDLED FIRST (the wrapper held in ended() across the word and the group's signal): the end read the word by the listener's own judge before any drain — the helper left in the group heard the stop ONCE (${E.helper})`, { endHeld: E.endHeld, groupHeard: E.groupHeard, helper: E.helper, groups: E.groups, line: stopLine(E).slice(0, 160) });
+    ok(Er.endHeld && Er.groupHeard && Er.helper === 2, `(xi) RED, the end that reads no word (the lined tip): its drain told the helper again — TWICE (${Er.helper})`, { endHeld: Er.endHeld, groupHeard: Er.groupHeard, helper: Er.helper, line: stopLine(Er).slice(0, 160) });
+    const LIMIT = (why) => new RegExp(`its wrapper cannot have the stop's word \\(${why}\\): its job's processes may hear the stop twice \\(1 stop at its bound without its word since this hub started\\)`);
+    ok(U.groups.length === 1 && !U.groups[0].only && U.after && U.after.limitN === 1 && LIMIT('an older wrapper, or one handed no word place: it reads no word').test(U.log),
+      `(xii) 主开发 r12574 M2: NO PLACE AT THE SPAWN, ONE AT THE STOP — the wrapper claims nothing it was not handed: the group as before, said and counted (1; the helper ${U.helper}: the named limit)`, { groups: U.groups, after: U.after, helper: U.helper });
+    ok(Ur.groups.length === 1 && Ur.groups[0].only && Ur.after && Ur.after.limitN === 0 && Ur.helper === 2 && !/its wrapper cannot have the stop's word/.test(Ur.log),
+      `(xii) RED, the lined tip's form (the claim made whatever was handed, the path never compared): a word nobody reads and a group-only signal — the helper TWICE (${Ur.helper}), nothing said, nothing counted`, { groups: Ur.groups, after: Ur.after, helper: Ur.helper });
+    ok(Q.groups.length === 1 && !Q.groups[0].only && Q.after && Q.after.limitN === 1 && LIMIT('its wrapper was handed another word place, or none').test(Q.log),
+      `(xiii) 主开发 r12574 M2: HANDED ANOTHER PLACE than the stopping hub's own (another life's): its path compared — the group as before, said and counted (1; the helper ${Q.helper}: the named limit)`, { groups: Q.groups, after: Q.after, helper: Q.helper });
+    ok(Qr.groups.length === 1 && Qr.groups[0].only && Qr.after && Qr.after.limitN === 0 && Qr.helper === 2 && !/its wrapper cannot have the stop's word/.test(Qr.log),
+      `(xiii) RED, the path never compared: the word written where the wrapper never reads — the helper TWICE (${Qr.helper}), nothing said, nothing counted`, { groups: Qr.groups, after: Qr.after, helper: Qr.helper });
   }
   PI.signalIdentity = realSig;
 }

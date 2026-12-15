@@ -3293,10 +3293,12 @@ class JobManager {
    *  (vibespace-<uid>-<12 hex of this hub's data folder>: two hubs, two users never meet) judged by lstat — never through a link: a
    *  real folder, this user's, mode 0700 — made with 0700 when absent. Anything else (a link, another user's, wider, not memory, not
    *  Linux, unreadable) is REFUSED, said once: every stop then takes the group road as before (R6). → { dir } | { why } */
-  _wordPlace() {
+  _wordPlace(boot = false) {
     if (this._wordPlaceRes) return this._wordPlaceRes;
     const root = this.d.stopWordRoot === undefined ? STOP_WORD_ROOT : this.d.stopWordRoot, uid = typeof process.getuid === 'function' ? process.getuid() : -1;
-    const no = (why) => { this._wordPlaceRes = { why }; if (root) this.d.log(`[jobs] the stop's word has no memory place here (${why}) — a stop whose intent misses its bound signals the group as before, said in its run's log`); return this._wordPlaceRes; };
+    // r12574 A5: AT THE BOOT (`boot`) the same judge in the same order — the root's kind first — keeps and says nothing it refuses and makes nothing:
+    // the first spawn that hands a place judges it again and says it
+    const no = (why) => { if (boot) return null; this._wordPlaceRes = { why }; if (root) this.d.log(`[jobs] the stop's word has no memory place here (${why}) — a stop whose intent misses its bound signals the group as before, said in its run's log`); return this._wordPlaceRes; };
     if (!root) return no('none asked');
     if (process.platform !== 'linux' || uid < 0) return no('not Linux');   // R9: the word is Linux's (the kernel's process table and its memory file system)
     let kind = 0;
@@ -3307,6 +3309,7 @@ class JobManager {
     let bad = '';
     try { bad = judged(); } catch (e) {
       if (!e || e.code !== 'ENOENT') return no(`its folder could not be read (${(e && e.code) || e})`);
+      if (boot) return null;   // r12425 (2): a hub that never stopped a job at its bound makes nothing in the shared memory place at its start
       try { fs.mkdirSync(dir, { mode: 0o700 }); bad = judged(); } catch (e2) { return no(`its folder could not be made (${(e2 && e2.code) || e2})`); }   // made ONCE a hub life; a name made meanwhile by another (EEXIST) is refused
     }
     if (bad) return no(`its folder ${dir} is ${bad}`);
@@ -3318,9 +3321,11 @@ class JobManager {
   _wordPaths(dir, jobId, runId) { const b = path.join(dir, `${jobId}-${runId}`); return { word: `${b}.word`, stopping: `${b}.stopping` }; }
   /** R6: the GROUP AS TODAY where the word cannot be used — said in plain words in the run's log, and COUNTED (a number a hub life) */
   _wordLimit(job, run, why) {
-    this._wordLimitN = (this._wordLimitN || 0) + 1;
-    this._runLogLine(run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log'), `[jobs] stop: its stop's intent missed its bound and its wrapper cannot have the stop's word (${why}): its job's processes may hear the stop twice (${this._wordLimitN} such stop${this._wordLimitN === 1 ? '' : 's'} since this hub started)`);
+    const n = this._wordCount();
+    this._runLogLine(run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log'), `[jobs] stop: its stop's intent missed its bound and its wrapper cannot have the stop's word (${why}): its job's processes may hear the stop twice (${n} stop${n === 1 ? '' : 's'} at its bound without its word since this hub started)`);
   }
+  /** r12574 A4: ONE count a hub life of the stops at their bound that went without their word — every limit above and a group's signal not made */
+  _wordCount() { this._wordLimitN = (this._wordLimitN || 0) + 1; return this._wordLimitN; }
   /** 主开发 r12417 R1 / R3 / R4 / R8, r12425 (3): THE GROUP's SIGNAL AT THE BOUND, WITH ITS WORD — called from _killGroup on the group
    *  branch only, after its own judgements. THE SYNCHRONOUS CALLS HERE, each to MEMORY, none to the data disk, the first proving it:
    *  (1) the place's kind (statfs), (2) the ONE read of the wrapper's stopping, (3) the word's write, (4) its rename; (5) its taking
@@ -3330,8 +3335,13 @@ class JobManager {
     const what = `job ${job.id}`, group = () => PI.signalIdentity(stamp, 'SIGTERM', { group: true, what }).ok;   // R6: the group as today
     const log = (l) => this._runLogLine(run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log'), `[jobs] stop: ${l}`);
     const place = this._wordPlace(), hears = Array.isArray(stamp.hears) && stamp.hears.includes('stop-word');
-    if (!place.dir || !hears) { this._wordLimit(job, run, !hears ? 'an older wrapper, which reads no word' : 'no memory file system here'); return group(); }
+    if (!place.dir) { this._wordLimit(job, run, 'no memory file system here'); return group(); }
+    if (!hears) { this._wordLimit(job, run, 'an older wrapper, or one handed no word place: it reads no word'); return group(); }
     const p = this._wordPaths(place.dir, job.id, run.startedAt);
+    // r12574 M2: the claim is for the path the wrapper was HANDED — the word's road only where that path is this hub's own for this run (an
+    // update's window starts a new wrapper under an older hub's spec; a place refused in one life and present in the next; a data folder
+    // read as another string in two lives): anywhere else the group as before, said and counted
+    if (stamp.stopWord !== p.word) { this._wordLimit(job, run, 'its wrapper was handed another word place, or none'); return group(); }
     let kind = 0; try { kind = Number(fs.statfsSync(place.dir).type) >>> 0; } catch { kind = 0; }   // (1) PROVEN memory before any call below
     if (!MEMORY_FS.has(kind)) { this._wordLimit(job, run, 'its place is no longer a memory file system'); return group(); }
     let sp = null;
@@ -3343,20 +3353,20 @@ class JobManager {
     try { fs.writeFileSync(`${p.word}.tmp`, JSON.stringify({ ...intent, at: now(), word: 1 }), { mode: 0o600 }); fs.renameSync(`${p.word}.tmp`, p.word); }   // (3), (4)
     catch (e) { log(`its stop's word could not be written in memory (${(e && e.code) || e}) — its group is signalled as before`); this._wordLimit(job, run, 'its word unwritten'); return group(); }
     const r = PI.signalIdentity(stamp, 'SIGTERM', { group: true, groupOnly: true, what });   // R4: the group only — never a leader after a word
-    if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(`its group's signal was not made (${r.why}) — its word taken back`); }   // (5) R3
+    if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(`its group's signal was not made (${r.why}) — its word taken back (${((n) => `${n} stop${n === 1 ? '' : 's'} at its bound without its word since this hub started`)(this._wordCount())})`); }   // (5) R3; r12574 A4: counted
     return r.ok;
   }
   /** r12425 (2): at the boot, the place is judged (and its folder swept) ONLY where this hub's folder already exists — a hub that never
    *  stopped a job at its bound makes nothing in the shared memory place at its start */
-  _wordBoot() {
-    const root = this.d.stopWordRoot === undefined ? STOP_WORD_ROOT : this.d.stopWordRoot, uid = typeof process.getuid === 'function' ? process.getuid() : -1;
-    if (!root || process.platform !== 'linux' || uid < 0) return;
-    const dir = path.join(root, `vibespace-${uid}-${crypto.createHash('sha256').update(path.resolve(this.d.dataDir)).digest('hex').slice(0, 12)}`);
-    try { fs.lstatSync(dir); } catch { return; }   // memory's own name: no folder, nothing to sweep (made at the first spawn that hands it)
-    this._wordPlace();
+  _wordBoot() { this._wordPlace(true); }   // r12574 A5: the root's kind PROVEN first (its statfs), then the folder's own facts — the one judge
+  /** at the engine's end its memory folder goes only when EMPTY and NO RUN LIVES (r12574 A3: a live run's wrapper holds a path in it — its
+   *  stopping is written there at its stop and the next life reads it; the folder gone, that write would fail until a next life made it) */
+  _wordEnd() {
+    const place = this._wordPlaceRes;
+    if (!place || !place.dir) return;
+    for (const job of this.jobs.values()) { const last = job.runs && job.runs[job.runs.length - 1]; if (last && !last.endedAt) return; }
+    try { fs.rmdirSync(place.dir); } catch { }
   }
-  /** at the engine's end its memory folder goes when it is EMPTY (a live wrapper's stopping keeps it: an adopted run's next hub reads it) */
-  _wordEnd() { const place = this._wordPlaceRes; if (place && place.dir) { try { fs.rmdirSync(place.dir); } catch { } } }
   /** the run's word and its wrapper's stopping go with the run (off the loop: memory, but never awaited) */
   _wordGone(job, run) {
     const place = this._wordPlaceRes;

@@ -216,7 +216,9 @@ const stamp = {
   bootId: bootId(),
   argvHash: crypto.createHash('sha256').update(JSON.stringify(spec ? spec.argv : null)).digest('hex').slice(0, 16),
   startedAt: Date.now(),
-  hears: ['stop-word'],   // 主开发 r12417 R6: this wrapper reads the engine's stop word (written by the wrapper itself, before the job's process exists)
+  // 主开发 r12417 R6 / r12574 M2: this wrapper reads the engine's stop word — CLAIMED only where a place was handed, and with the very path it
+  // was handed (written by the wrapper itself, before the job's process exists): the engine takes the word's road only for that path
+  ...(STOP_WORD ? { hears: ['stop-word'], stopWord: STOP_WORD.word } : {}),
 };
 fs.mkdirSync(ctlDir, { recursive: true });
 // B-bcb8 unit B: the wrapper's own records (pid / exit / bound) take their name only after ONE sync of the temp; a sync that FAILS is a failed
@@ -1019,6 +1021,13 @@ let takenThisStop = false;   // r11255 N2: an intent of the engine taken during 
 const INTENT_LATE_MS = 3000;   // r11118 R3: how long the END RECORD of a stop heard with no intent waits for the engine's late one (its bound is 2 s)
 const intentMe = () => ({ run: path.basename(ctlDir), pid: process.pid, starttime: Number(stamp && stamp.starttime) || 0 });
 let stopBy = '', heard = null, mainBy = '', stopIntentAt = 0;   // stopIntentAt: an engine intent's own time (the masker's end counts the engine's kill step from it)
+/** 主开发 r12574 M1: THE ENGINE's WORD OF THIS STOP, judged ONE way for both its readers — the SIGTERM listener and the end (ended(), before
+ *  any intent's read and any drain), so the two cannot drift: this run's, this wrapper's, its id untaken, its sender standing (as an intent
+ *  is judged: no age). Read from MEMORY only. → { w, id } | null */
+function wordOfThisStop() { const w = stopWordRead(), wv = w ? intentVerdict(w, intentMe(), takenIntents) : null; return wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands ? { w, id: wv.id } : null; }
+/** r12574 M1 / A1: THE WORD TAKEN — its id taken, the stop run as the engine's (its group heard the kernel's telling: marked, never told
+ *  again); IN HAND only once this stop took it — a stop refused (the main kept, the main was the hub) leaves no word for a later stop */
+function takeWord(ws, sig) { takenIntents.add(ws.id); stopWhy = ''; stopWordInHand = ws.w; onStop(sig, Number(ws.w.at) || Date.now(), 'engine'); if (!stopping) stopWordInHand = null; }
 // THE STOP — the engine's signal to our group, or (round 7) ITS INTENT: stop.json beside pid.json, written before it signals. The
 // child's end and our own handler land at once, in either order: a wrapper that handles the end first still knows a stop is in
 // flight (a service's leftovers stopped with it — never kept, unsaid: heavy ㉒, 1 pair in 12). Said in the job's log
@@ -1109,13 +1118,8 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
   // whichever thread took the signal, the word was there. The group heard it with us: marked, never walked again; nothing is read from
   // the data disk at this instant (its tree rows and keep-out are the word's). A word that does not stand is left: today's road below
   if (!stopping && sig === 'SIGTERM') {
-    const w = stopWordRead(), wv = w ? intentVerdict(w, intentMe(), takenIntents) : null;
-    if (wv && wv.engine && !wv.old && intentStands(w, senderStartOf).stands) {
-      takenIntents.add(wv.id); stopWordInHand = w; stopWhy = '';
-      onStop(sig, Number(w.at) || Date.now(), 'engine');
-      if (heard) heard();
-      return;
-    }
+    const ws = wordOfThisStop();
+    if (ws) { takeWord(ws, sig); if (heard) heard(); return; }
   }
   const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);   // 主开发 r11118 R1: by its identity, taken once — no clock
   let engine = v.engine, why = v.why;
@@ -1133,7 +1137,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
  *  holders and the other jobs' wrappers); this wrapper is the root. [[pid, starttime]], starttime 0 = that pid whatever its start */
 function keptOutHere() {
   const out = [];
-  if (stopWordInHand) {   // r12417 R5: the engine's word in hand — its sender (the hub that stops us) and its keep-out, read from MEMORY: no data disk
+  if (stopWordInHand && ownHeld) {   // r12417 R5: the engine's word in hand, its tellings in flight — its sender (the hub that stops us) and its keep-out, read from MEMORY: no data disk
     const w = stopWordInHand, snd = Array.isArray(w.sender) ? w.sender : null;
     if (snd && Number(snd[0]) > 1 && Number(snd[0]) !== process.pid) out.push([Number(snd[0]), Number(snd[1]) || 0]);
     out.hub = out.length ? out[0][0] : 0;
@@ -1142,7 +1146,9 @@ function keptOutHere() {
   }
   try { const f = path.join(__dirname, '..', 'server.pid'), p = Number(String(fs.readFileSync(f, 'utf8')).trim()); if (p > 1 && p !== process.pid && (startedBy(p, fs.statSync(f).mtimeMs) || hubShaped(p))) out.push([p, 0]); } catch { }   // small 1: a STALE file's pid is no hub (one with a hub's argv is: the clock may have stepped)
   out.hub = out.length ? out[0][0] : 0;   // r1263 (b): WHICH root is the hub of <data>/server.pid — the chain above IT is the hub's own (a conversation holder's is not)
-  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); if (Array.isArray(s.keepOut)) for (const x of s.keepOut.slice(0, 512)) if (Array.isArray(x) && Number(x[0]) > 1) out.push([Number(x[0]), Number(x[1]) || 0]); } catch { }
+  // r12574 A2: after the last telling (its own lines let go) the hub's number record above is read as the base reads it — a hub restarted
+  // inside the job during the grace is known by its record, never by its shape alone; the word's keep-out IS its intent's (memory)
+  try { const s = stopWordInHand || JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); if (Array.isArray(s.keepOut)) for (const x of s.keepOut.slice(0, 512)) if (Array.isArray(x) && Number(x[0]) > 1) out.push([Number(x[0]), Number(x[1]) || 0]); } catch { }
   return out;
 }
 /** B-2c5c (主开发's small 1): a STALE <data>/server.pid — its pid now another process, started AFTER the file was written — names no
@@ -1605,6 +1611,10 @@ async function drainGroup() {
 async function ended(code, signal) {
   if (exited) return;
   exited = true;
+  // 主开发 r12574 M1: THE WORD FIRST HERE TOO — the child's exit can be handled before the listener (a main that ended by itself while this
+  // wrapper was held in a write to a slow disk, the engine's word and its group's signal made meanwhile): judged by the SAME helper, BEFORE
+  // any intent's read and any drain, so what the group's signal told is marked told and the drain never tells it again
+  if (!stopping) { const ws = wordOfThisStop(); if (ws) takeWord(ws, 'SIGTERM'); }
   // protocol 3: the value masker does NOT end at the exit event — the job's group may still write the rest of a value during the
   // drain (F10, F11); it ends ONCE below, at the pipes' end
   if (!stopping) markStopping('drain'); // round 10: what the job left hears its SIGTERM from us — the engine's stop then signals us alone
