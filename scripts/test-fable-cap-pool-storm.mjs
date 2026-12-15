@@ -927,7 +927,7 @@ if (FABLE_STORM_UNSCOPED) {
     w5.eng.recordRateLimitEvent(s5, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: w5.nowSec + 3600, resets_at: w5.nowSec + 3600 } });
     const l5 = q5.done();
     ok('§2c (h) a 5-hour refusal is every model\'s, and the journal says so',
-      l5.some((l) => /\[wall\] sess-6: a 5-hour refusal( on Member W)? — every model: every request draws the 5-hour window/.test(l)), wallText(l5));
+      l5.some((l) => new RegExp('\\[wall\\] sess-6: a 5-hour refusal on ' + w5.id.wmax + ' — every model: every request draws the 5-hour window').test(l)), wallText(l5));   // r12407: the account by its row's id (B-ae8c's journal word, c99db20bf), REQUIRED — the world knows its account
     const wo = mkWorld({ sameDeadline: true });
     wo.writeCache(wo.id.wmax, { ...wo.readCache(wo.id.wmax), scopedWeekly: [] });
     const so6 = wo.mkSession('sess-6', 'wmax');

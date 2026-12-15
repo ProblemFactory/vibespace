@@ -253,7 +253,8 @@ await click('.vw-only-shown');
 await typeInto('.vw-search', 'release');
 check('the search: «release» finds the key by its name', !!(await until(`(() => { const rows = [...document.querySelectorAll('.vw-list .vw-row')]; return rows.length === 1 && rows[0].dataset.store === 'automation'; })()`, { timeout: 5000 })));
 await typeInto('.vw-search', 'zz-nothing-here');
-check('nothing matches ⇒ the list says so', verdictOf(/No stored value matches/.test(await until(`document.querySelector('.vw-list .vw-empty')?.textContent`, { timeout: 5000 }) || '')));
+await until(`!document.querySelector('.vw-list .vw-empty[data-key="reading-stores"]')`, { timeout: 15000 });   // r12407: a store still being read draws «Reading {what}…» FIRST — the fact (that line gone) before the no-match is read
+check('nothing matches ⇒ the list says so', verdictOf(/No stored value matches/.test(await until(`document.querySelector('.vw-list .vw-nomatch')?.textContent`, { timeout: 5000 }) || '')));   // the no-match element itself, never the first empty line
 await typeInto('.vw-search', '');
 check('cleared ⇒ the four rows back', !!(await until(`document.querySelectorAll('.vw-list .vw-row').length === 4`, { timeout: 5000 })));
 check('NO GREYED CONTROL anywhere in the window (a door a row has not is not drawn)', (await evalJs(`document.querySelectorAll('.vw [disabled]').length`)) === 0);

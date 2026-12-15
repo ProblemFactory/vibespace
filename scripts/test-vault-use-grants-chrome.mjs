@@ -165,10 +165,17 @@ try {
   check('a live conversation «Home network» through the real spawn path with its own session token', !!TOKEN);
 
   console.log('② THE LIVE LIST — the watching window finds what the storing page stored, with no reopen');
+  // r12407 (lane hub-loop-stalls): while a store is still being read the list's FIRST empty-state line is «Reading {what}…» (data-key
+  // reading-stores, a39841a7b's family-six line), drawn above the rest — the legs wait on that FACT (the line gone) and read the no-match
+  // element ITSELF (.vw-nomatch), never the first empty line; an observer says whether the reading line was seen appear
+  await A.evalJs(`(() => { window.__vwReadingSeen = false; new MutationObserver(() => { if (document.querySelector('.vw-list .vw-empty[data-key="reading-stores"]')) window.__vwReadingSeen = true; }).observe(document.body, { subtree: true, childList: true }); return true; })()`);
   await A.evalJs(`app.replayOpenSpec({ action: 'openVault' })`);
   check('the watching page holds the Vault window open (one value listed)', !!(await A.until(`!!document.querySelector('.vw-list .vw-row')`, { timeout: 15000 })));
   await A.evalJs(`(() => { const i = document.querySelector('.vw-search'); i.focus(); i.value = 'Gateway'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  const empty0 = await A.until(`(() => { const e = [...document.querySelectorAll('.vw-list .vw-empty')].find((x) => x.isConnected); return e ? e.textContent : null; })()`, { timeout: 5000 });
+  const readGone = await A.until(`!document.querySelector('.vw-list .vw-empty[data-key="reading-stores"]')`, { timeout: 15000 });
+  const readSeen = await A.evalJs(`!!window.__vwReadingSeen`);
+  check(`the stores' reading line clears by itself once they are read (${readSeen ? 'seen appear, then gone' : 'the reads landed before it was drawn'}) — the list says what it found only then`, !!readGone);
+  const empty0 = await A.until(`(() => { const e = document.querySelector('.vw-list .vw-nomatch'); return e && e.isConnected ? e.textContent : null; })()`, { timeout: 5000 });
   check('«Gateway» typed: «no match» NAMES what it searched (names, kinds, purposes, hosts, where they came from, ids)', verdictOf(/No stored value matches “Gateway” — searched: names, kinds, purposes, hosts, where they came from, ids/.test(String(empty0))), empty0);
   const note0 = await A.evalJs(`(document.querySelector('.vw-note') || document.querySelector('.vault-window .vw-head-note') || {}).textContent || ''`);
   await A.shot('vug-1-search-before.png');
@@ -274,7 +281,8 @@ try {
 
   console.log('⑥ «no match» under a picked purpose names it — 「Search all」');
   await A.evalJs(`(() => { const b = document.querySelector('.vw-rail [data-purpose="agents"]'); if (b) b.click(); return !!b; })()`);
-  const e6 = await A.until(`(() => { const e = [...document.querySelectorAll('.vw-list .vw-empty')].find((x) => x.isConnected); return e ? e.textContent : null; })()`, { timeout: 5000 });
+  await A.until(`!document.querySelector('.vw-list .vw-empty[data-key="reading-stores"]')`, { timeout: 15000 });   // r12407: the fact first
+  const e6 = await A.until(`(() => { const e = document.querySelector('.vw-list .vw-nomatch'); return e && e.isConnected ? e.textContent : null; })()`, { timeout: 5000 });
   check('«Kept by agents» picked + «Gateway»: «… in «Kept by agents» — searched: … · 1 match under other purposes» + 「Search all」', gateOf(/No stored value matches “Gateway” in «Kept by agents» — searched: names, kinds, purposes, hosts, where they came from, ids · 1 match under other purposes/.test(String(e6))) && verdictOf(/Search all/.test(String(e6))), e6);
   await A.shot('vug-5-no-match-purpose.png');
   await A.evalJs(`(() => { const b = document.querySelector('.vw-nomatch-all'); if (b) b.click(); return !!b; })()`);
