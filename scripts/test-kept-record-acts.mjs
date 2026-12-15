@@ -21,8 +21,10 @@
 //     the FILE equals ONE laying.
 //   ⑨ (r12659 (3)) a take-back said while the mark's bytes fly: the mark's landing LAYS its change over memory and the still-owed take-back
 //     again — memory never shows the mark; both land, memory equals the file without it.
-//   ⑥ THE CENSUS (r12639): one writer of a kept record — `kept-copy.write` handed in keepCopy only; no other write of a `.json.stopped`
-//     file in src/ or server.js; every keepCopy call hands a CHANGE ({ apply } / { whole }), never a copy. RED: a planted copy.
+//   REDS (主开发 r12750 s5): ④ the removal without the writer's forget, and unlinkKept without the emptying of its two maps; ⑧ a carry
+//     counting from its own record, a take-back that toggles; ⑨ a landing that replaces memory. ⑦'s «nothing said for a drop» is shown
+//     red-able by an act that PRINTS in test-kept-record-base (R6). THE CENSUS (one writer, eight calls, each a change, no owed() of a kept
+//     file) and the base laws (an apply over a record, never over nothing — 主开发 r12750 M1) live there too (the fast tier's ten seconds).
 // Run: node scripts/test-kept-record-acts.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,7 +59,7 @@ const fileRec = (f) => { try { return JSON.parse(onDisk(f)); } catch { return nu
 const sceneOf = async (BRm, tag) => {
   const ctx = writerOf(SWm, tag), h = hub(BRm, path.join(ctx.dir, 'hub')), s = sessionOf();
   const file = path.join(h.META, s.sockName + '.json.stopped');
-  const kept = await quietly(() => h.br.keepExitedAfterError(s.sockName, s, 'sess-f5', ERR));
+  const kept = await asShared(ctx.W, () => quietly(() => h.br.keepExitedAfterError(s.sockName, s, 'sess-f5', ERR)));   // r12750 s5: the seed lands on THIS scene's writer
   return { ...ctx, h, s, file, base: path.basename(file), first: !!kept && !!fileRec(file) };
 };
 const facts = async (c) => { const f = fileRec(c.file), r = await c.h.br.keptRecordOf(KEY); const m = r ? r.meta : null;
@@ -133,19 +135,29 @@ const sceneStop = async (BRm, tag) => { const c = await sceneOf(BRm, tag); retur
 // ④ (d) A CONSUME WHILE THE MARK's BYTES FLY
 partSaid('the part before');
 console.log('④ (d) a consume while the mark\'s bytes fly');
-{ const c = await sceneOf(BR, 'four');
-  const r = await asShared(c.W, async () => {
+const sceneFour = async (BRm, tag) => { const c = await sceneOf(BRm, tag);
+  return asShared(c.W, async () => {
     c.S.holdUntil(c.base);
     const pMark = MARK(c);
     await waitFor(() => inflight(c.W, c.file) && c.S.applied(c.base).includes('hold'), 5000, 'the mark\'s write held');
     const consumed = await quietly(() => c.h.br.consumeKeptOf({ backend: 'antigravity', backendSessionId: CID }, RAN));
+    const queue = c.h.br.keptQueueOf(c.file);   // r12750 s5: nothing of the file owed or landed in memory once it is consumed
     c.S.unhold(c.base);
     await pMark.catch(() => null);
     await sleep(80);
     const r0 = await c.h.br.keptRecordOf(KEY);
-    return { consumed: consumed === c.s.sockName, mem: !!r0, file: fs.existsSync(c.file) };
+    return { consumed: consumed === c.s.sockName, mem: !!r0, file: fs.existsSync(c.file), queue };
   });
-  ok(r.consumed === true && r.mem === false && r.file === false, '④ (d) a consume while the mark\'s bytes flew: the record left memory and its file; the landing that followed made NO entry again, and the file was removed once it landed (the writer\'s forget)', r); }
+};
+{ const r = await sceneFour(BR, 'four');
+  ok(r.consumed === true && r.mem === false && r.file === false && r.queue.owed === 0 && r.queue.landed === false, '④ (d) a consume while the mark\'s bytes flew: the record left memory and its file — nothing of it owed or landed in memory (its two maps emptied); the landing that followed made NO entry again, and the file was removed once it landed (the writer\'s forget)', r);
+  // r12750 s5: ④'s reds — the removal without the writer's forget; and unlinkKept without the emptying of its two maps
+  const NOFORGET = MUT.load(BR_REL, anchored(BR_SRC, '  keptOwed.delete(file); keptOnDisk.delete(file);   // r12547 F5: nothing owed of it is made again, and what landed of it is gone\n  try { storeWriter().forget(file); } catch { }\n', '  keptOwed.delete(file); keptOnDisk.delete(file);\n', 'f5-red-noforget'), 'f5-red-noforget');
+  const q1 = await sceneFour(NOFORGET, 'four-red-forget');
+  ok(q1.consumed === true && q1.file === true, '④ RED — the removal without the writer\'s forget: the write in flight lands AFTER the unlink and the consumed record is back on disk', q1);
+  const NOMAPS = MUT.load(BR_REL, anchored(BR_SRC, '  keptOwed.delete(file); keptOnDisk.delete(file);   // r12547 F5: nothing owed of it is made again, and what landed of it is gone\n', '', 'f5-red-nomaps'), 'f5-red-nomaps');
+  const q2 = await sceneFour(NOMAPS, 'four-red-maps');
+  ok(q2.consumed === true && (q2.queue.owed > 0 || q2.queue.landed === true), '④ RED — unlinkKept without the emptying of its two maps: the consumed record\'s owed change and its landed record stay in memory (a later act would be laid over them)', q2.queue); }
 
 // ⑤ WITHDRAW: an end road's record that did not land, beside a move
 partSaid('the part before');
@@ -202,26 +214,35 @@ console.log('⑧ every apply is pure and the same laid twice');
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(same(once, twice) && once.afterError.count === 3 && same(m1, m2) && same(b1, b2) && !('startedAt' in b1.afterError),
     '⑧ (2) the module\'s own builders laid TWICE equal ONCE: the carried count (made from the OTHER record\'s count: 2 → 3, laid again 3), the mark at one instant, the take-back', { once: once.afterError, twice: twice.afterError });
-  const c = await sceneOf(BR, 'eight-prior');
-  const r = await asShared(c.W, async () => {
+  // r12750 s5: ⑧'s red — a carry that counts from ITS OWN record is not the same laid twice
+  const OWNCOUNT = MUT.load(BR_REL, anchored(BR_SRC, '  const prev = Number.isInteger(e.count) && e.count >= 1 ? e.count : null;', '  const prev = Number.isInteger(a.count) && a.count >= 1 ? a.count : null;', 'f5-red-owncount'), 'f5-red-owncount');
+  const o1 = OWNCOUNT.afterErrorCarried(dead, earlier), o2 = OWNCOUNT.afterErrorCarried(o1, earlier);
+  ok(!same(o1, o2), '⑧ RED — a carry counting from ITS OWN record: laid twice is not laid once (2, then 3)', { once: o1.afterError.count, twice: o2.afterError.count });
+  const scenePrior = async (BRm, tag) => { const c = await sceneOf(BR, tag);
+  return asShared(c.W, async () => {
     // A PRIOR LIFE's record carrying a mark, on disk; a FRESH hub loads it (nothing of that file landed in this life)
     const prior = { ...fileRec(c.file), afterError: { ...fileRec(c.file).afterError, startedAt: 1111 } };
     fs.writeFileSync(c.file, JSON.stringify(prior));
-    const h2 = hub(BR, path.join(c.dir, 'hub2'));
+    const h2 = hub(BRm, path.join(c.dir, 'hub2'));
     fs.writeFileSync(path.join(h2.META, path.basename(c.file)), JSON.stringify(prior));
     const file2 = path.join(h2.META, path.basename(c.file));
     const back = await quietly(() => h2.br.markAfterErrorStart(KEY, false));   // the take-back: memory FIRST, then its change from memory's record
     await sleep(30);
     const f = fileRec(file2), m = (await h2.br.keptRecordOf(KEY)) || {};
     return { back, oneLaying: JSON.stringify(f) === JSON.stringify(BR.afterErrorMarked(prior, false)) , startedAt: f && f.afterError ? ('startedAt' in f.afterError) : null, memEq: JSON.stringify(m.meta) === JSON.stringify(f) };
-  });
-  ok(r.back === true && r.oneLaying === true && r.startedAt === false && r.memEq === true, '⑧ (2) a take-back on a record a PRIOR life wrote (memory-first: the queue\'s start already holds it): the FILE equals ONE laying, memory equals the file', r); }
+  }); };
+  const r = await scenePrior(BR, 'eight-prior');
+  ok(r.back === true && r.oneLaying === true && r.startedAt === false && r.memEq === true, '⑧ (2) a take-back on a record a PRIOR life wrote (memory-first: the queue\'s start already holds it): the FILE equals ONE laying, memory equals the file', r);
+  // r12750 s5: its red — a take-back that is NOT the same laid twice (it toggles): laid over a start that already holds it, the mark comes back
+  const TOGGLE = MUT.load(BR_REL, anchored(BR_SRC, '  if (on) a.startedAt = at; else delete a.startedAt;', "  if (on) a.startedAt = at; else if ('startedAt' in a) delete a.startedAt; else a.startedAt = at;", 'f5-red-toggle'), 'f5-red-toggle');
+  const q = await scenePrior(TOGGLE, 'eight-prior-red');
+  ok(q.oneLaying === false && q.startedAt === true, '⑧ RED — a take-back that toggles (not the same laid twice): laid over the start that already holds it, the FILE carries the mark again', q); }
 
 // ⑨ (3) A TAKE-BACK SAID WHILE THE MARK's BYTES FLY
 partSaid('the part before');
 console.log('⑨ a take-back said while the mark\'s bytes fly');
-{ const c = await sceneOf(BR, 'nine');
-  const r = await asShared(c.W, async () => {
+const sceneNine = async (BRm, tag) => { const c = await sceneOf(BRm, tag);
+  return asShared(c.W, async () => {
     c.S.holdUntil(c.base);
     const pOn = MARK(c);
     await waitFor(() => inflight(c.W, c.file) && c.S.applied(c.base).includes('hold'), 5000, 'the mark\'s write held');
@@ -234,38 +255,15 @@ console.log('⑨ a take-back said while the mark\'s bytes fly');
     const rOff = await pOff;
     await sleep(30);
     return { duringMarked: !!(memDuring.afterError && memDuring.afterError.startedAt), afterOnMarked: !!(memAfterOn.afterError && memAfterOn.afterError.startedAt), rOff, ...(await facts(c)) };
-  });
+  }); };
+{ const r = await sceneNine(BR, 'nine');
   ok(r.duringMarked === false && r.afterOnMarked === false && r.rOff === true && r.marked === false && r.memEq === true,
-    '⑨ (3) the take-back said while the mark\'s bytes flew: memory never showed the mark — not before the mark\'s landing, not at it (its change LAID over memory, the owed take-back laid again) — both landed, memory equals the file, no mark', r); }
+    '⑨ (3) the take-back said while the mark\'s bytes flew: memory never showed the mark — not before the mark\'s landing, not at it (its change LAID over memory, the owed take-back laid again) — both landed, memory equals the file, no mark', r);
+  // r12750 s5: its red — a landing that REPLACES memory with the landed record (never laid over it): the mark shows at its landing
+  const REPLACE = MUT.load(BR_REL, anchored(BR_SRC, '    const e = keptEntryOf(file); if (e) { let m = e.meta; for (const c of made) m = c.apply(m); for (const c of q.changes) if (c.memoryFirst) m = c.apply(m); e.meta = m; }', '    const e = keptEntryOf(file); if (e) { e.meta = q.base; }', 'f5-red-replace'), 'f5-red-replace');
+  const q = await sceneNine(REPLACE, 'nine-red');
+  ok(q.afterOnMarked === true, '⑨ RED — a landing that REPLACES memory with the record that landed: memory shows the mark at the mark\'s landing (a take-back already said, undone)', q); }
 
-// ⑥ THE CENSUS
-partSaid('the part before');
-console.log('⑥ the census: one writer of a kept record, every act a change');
-const listJs = (dir, out = []) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const f = path.join(dir, e.name); if (e.isDirectory()) listJs(f, out); else if (/\.c?js$/.test(e.name)) out.push(f); } return out; };
-const acorn = require('acorn');
-const keptCensus = (texts) => {
-  const bad = [];
-  for (const [rel, src] of texts) {
-    const sites = (src.match(/name: 'kept-copy\.write'/g) || []).length;
-    if (sites && (rel !== BR_REL || sites !== 1)) bad.push(`${rel}: ${sites} hand-off(s) of kept-copy.write (one, in keepCopy, meant)`);
-    src.split('\n').forEach((l, i) => { if (/\b(?:writeFile|writeFileSync|rename|renameSync|copyFile|copyFileSync|appendFile|appendFileSync)\(/.test(l) && /\.json\.stopped|\.stopped['`"]/.test(l)) bad.push(`${rel}:${i + 1}: a write of a kept record outside keepCopy — «${l.trim().slice(0, 100)}»`); });
-  }
-  const br = texts.get(BR_REL) || '';
-  let ast = null; try { ast = acorn.parse(br, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: true, allowHashBang: true }); } catch { bad.push(`${BR_REL}: does not parse`); }
-  const decl = new Map(); const calls = [];
-  const walk = (n) => { if (!n || typeof n.type !== 'string') return; if (n.type === 'VariableDeclarator' && n.id && n.id.type === 'Identifier') decl.set(n.id.name, n.init); if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'keepCopy') calls.push(n); for (const k in n) { const v = n[k]; if (k === 'type') continue; if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v.type === 'string') walk(v); } };
-  if (ast) walk(ast);
-  const isChange = (a) => !!a && a.type === 'ObjectExpression' && a.properties.some((p) => p.key && (p.key.name === 'whole' || p.key.name === 'apply'));
-  for (const c of calls) { const a = c.arguments[1]; const ok2 = isChange(a) || (a && a.type === 'Identifier' && isChange(decl.get(a.name))); if (!ok2) bad.push(`${BR_REL}:${br.slice(0, c.start).split('\n').length}: keepCopy handed «${br.slice(a ? a.start : c.start, a ? a.end : c.end).slice(0, 60)}» — not a change ({ apply } / { whole })`); }
-  return { bad, calls: calls.length };
-};
-const TEXTS = new Map([...listJs(path.join(REPO, 'src')), path.join(REPO, 'server.js')].filter((f) => fs.existsSync(f)).map((f) => [path.relative(REPO, f), fs.readFileSync(f, 'utf8')]));
-{ const r = keptCensus(TEXTS);
-  ok(r.bad.length === 0 && r.calls >= 7, `⑥ ONE WRITER of a kept record: kept-copy.write handed in keepCopy only, no other write of a .json.stopped file in src/ or server.js, and every one of the ${r.calls} keepCopy calls hands a CHANGE`, r.bad);
-  const planted = new Map(TEXTS); planted.set(BR_REL, anchored(BR_SRC, 'keepCopy(file, { apply: (m) => ({ ...m, accountId: acct }) }', 'keepCopy(file, next', 'f5-census-plant'));
-  const p = keptCensus(planted);
-  ok(p.bad.some((b) => /not a change/.test(b)), '⑥ RED (planted in a copy\'s text): a keepCopy handed a COPY of the record (the move\'s next) is red by name', p.bad); }
-
-partSaid('⑥');
-close(ok, { minCopies: 2 });
+partSaid('⑨');
+close(ok, { minCopies: 7 });
 report();

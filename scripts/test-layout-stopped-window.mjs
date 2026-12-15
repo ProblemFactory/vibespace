@@ -498,7 +498,7 @@ await section('§3 A DEAD LOCAL SESSION IS A STOPPED SESSION — the real boot-r
     try {
       await api.probeSockets(); await api.restoreSessions();
       // B-574d: the copy is THE STORE WRITER's job — kept first means on disk OR owed to the writer at this instant, before any answer
-      syncLocates = mainLocates; { const cp = path.join(META, noT + '.json.stopped'); early = fs.existsSync(cp) || require(path.join(REPO, 'src/store-writer.js')).storeWriter().owed(cp) !== null; }
+      syncLocates = mainLocates; { const cp = path.join(META, noT + '.json.stopped'); early = fs.existsSync(cp) || require(path.join(REPO, 'src/store-writer.js')).storeWriter().pending(cp); }   // r12750 s2: the writer's own read of «owed or in flight» — never its owed() door, which a kept copy's producer (it keeps memory) is not run by
       await api.stoppedSettled?.(); // the kept metas' transcript answers (off the loop)
     } finally { console.log = REAL.log; console.warn = REAL.warn; CL.store.locate = locate0; }
     ok(syncLocates === 0 && mainLocates === 0, `§3 ③ the boot walks NO transcript store on its loop — 0 harness locates on the main thread (77dc65619: ${2} — one sync projects scan / rollout walk per dead socket; here ${mainLocates})`);
