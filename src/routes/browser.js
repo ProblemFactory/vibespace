@@ -1740,14 +1740,16 @@ function jobFactsOf(token, { mint = true } = {}) {
   const v = J.jobPrincipalOf({ job, ownerKey, labelOf: nameOf });
   if (!v.ok) return { refusal: { status: v.code === 'unauthorized' ? 401 : (STATUS[v.code] || 409), code: v.code, error: v.error } };
   if (s && (s.hostId || s.host || s._browserVariant === B.VARIANTS.H)) return { refusal: { status: 409, code: 'remote_session', error: 'this job\'s conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here' } };
-  let taskIds = [], groupsUnreadable = false;
+  let taskIds = [], groupsUnreadable = false, partial = false;
   try {
-    const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(cid) || []) : []);
+    const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(cid, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
     if (raw.unread) groupsUnreadable = true;   // B-55dc: an answer still being read (the keeper refuses a grant, keeps a lease)
+    if (raw.partial) partial = true;   // G9's follow (r12393): no folder known for a stopped owner — said unreadable AFTER the lineage below
     taskIds = raw.map((t) => (typeof t === 'string' ? t : t && t.id)).filter(Boolean);
   } catch (e) { taskIds = []; groupsUnreadable = true; }
   let inheritedTaskIds = [];   // lane lg-group-parents U3b
   if (!groupsUnreadable && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
+  if (partial) groupsUnreadable = true;   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable
   const k = ctx.keeper;
   let handle = null;
   if (mint) { try { handle = k.jobHandleFor({ ownerKey, jobId: job.id }); } catch (e) { return { refusal: { status: STATUS[e && e.code] || 409, code: (e && e.code) || 'error', error: String((e && e.message) || e) } }; } }

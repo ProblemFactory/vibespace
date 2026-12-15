@@ -25,10 +25,27 @@ const grantMemberIds = (tasks, a, reader) => (typeof tasks.isHeldUnread === 'fun
 // lived. The job keeps its owner's BARE id (agent-routes: owner.conversation.id), never its backend; the live road keys the conversation
 // `<backend>:<id>` (server.js sessionStatusKey) and the Task Groups list it so — the bare id matched no group: a group's grant REFUSED the
 // job and a group's leave-out FAILED OPEN. The bare id under each harness's key prefix (the ids are unique across harnesses), and the
-// bare id itself (what this road asked before: nothing it found is lost). The job records no cwd: a group that holds the conversation by
-// its FOLDER alone is not found for a stopped owner (named, as before). A HELD store throws: the job's caller says groupsUnreadable
+// bare id itself (what this road asked before: nothing it found is lost). A HELD store throws: the job's caller says groupsUnreadable.
+// G9's FOLLOW (主开发 r12340 / r12393): A GROUP THAT HOLDS THE CONVERSATION BY ITS FOLDER is found too — the job records its owner's folder
+// and machine at its making (agent-routes, owner.cwd / owner.hostId), judged by the live road's own rule (the key, the folder, the
+// machine) against the groups as they are now. THE ORDER (主开发 r12394 (II)): the conversation's row the sessions list still KEEPS first
+// (its folder and machine as they are NOW — a conversation moved to another folder or machine after the job's making never lends its
+// stopped job the OLD folder's groups; no sweep on a job's ask), the record only where no row is kept; neither ⇒ NO FOLDER IS KNOWN —
+// the answer is PARTIAL (`.partial`): a group that lists it by key still counts, a verdict
+// that needs the whole membership (an exception) is said unreadable, never judged on the key alone (the groups it found, and their
+// parents, still count). The membership is read as the live road reads it (grantMemberIds: a HELD store throws, a folder still being
+// read rides `.unread`). The folder stands in the job's store record only (jobs.json, owner.cwd / owner.hostId), never in a journal line.
 const ownerKeysOf = (cid) => { const s = typeof cid === 'string' ? cid : ''; if (!s) return []; let hs = []; try { hs = require('../harnesses').ids(); } catch { hs = []; } return [...new Set([s, ...['claude', ...hs].map((b) => `${b}:${s}`)])]; };
-const stoppedOwnerGroupIds = (tasks, cid) => { const out = []; for (const k of ownerKeysOf(cid)) for (const g of tasks.groupIdsForGrant({ sessionKey: k })) if (!out.includes(g)) out.push(g); return out; };
+const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, out = []; let unread = false; for (const k of ownerKeysOf(cid)) { const ids = grantMemberIds(tasks, { sessionKey: k, cwd: at.cwd, hostId: at.hostId }); if (ids.unread) unread = true; for (const g of ids) if (!out.includes(g)) out.push(g); } if (unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };
+const keptOwnerRow = (cid) => { try { const keys = new Set(ownerKeysOf(cid)); const k = require('../routes/sessions').keptSessions(); return (k && Array.isArray(k.rows) ? k.rows : []).find((x) => x && keys.has(x.sessionKey)) || null; } catch { return null; } };
+const stoppedOwnerTasks = (tasks, cid, owner = null, keptRowOf = keptOwnerRow) => {
+  const row = typeof keptRowOf === 'function' ? keptRowOf(cid) : null;   // (r12394 (II)) the conversation as the sessions list holds it NOW, first
+  let where = row && typeof row.cwd === 'string' && row.cwd ? { cwd: row.cwd, hostId: row.hostId || row.host || null } : null;
+  if (!where && owner && typeof owner.cwd === 'string' && owner.cwd) where = { cwd: owner.cwd, hostId: owner.hostId || null };   // else the folder recorded at the job's making
+  const ids = stoppedOwnerGroupIds(tasks, cid, where);
+  if (!where) Object.defineProperty(ids, 'partial', { value: true, enumerable: false });   // no folder known: the membership by folder cannot be judged
+  return ids;
+};
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
 /** 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE. Where a driver socket root would pass the driver's 103 bytes the
@@ -1706,7 +1723,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       logins: browserLogins, // lane browser-login: the owner's save-login card's door
       getJobs: () => (getJobs ? getJobs() : null),
       bindingsLookup: (cid) => (jobBindings ? jobBindings.lookup(cid) : ''),
-      tasksForConversation: (cid) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerGroupIds(tasks, cid) : []; },   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
+      tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },   // a HELD store throws: the job's caller says groupsUnreadable (lane bl-windows)
       dialogs: browserDialogs,
       // lane browser-propose step 3: the proposal runner (created below, after the handback announcer it tells through) —
       // the routes reach it through this delegate: a claim's card + item, the user's Approve / Reject, a rejection told once
@@ -2031,4 +2048,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds };
+module.exports = { create, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks };

@@ -3116,6 +3116,9 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
       conversation: a.caller.conversationId ? { id: a.caller.conversationId } : null,
       sessionId: a.sessionId, sessionCreatedAt: a.session.createdAt || 0,
       createdBy: 'agent', groupsSnapshot: [...a.caller.groups],
+      // G9's follow (主开发 r12393): the owner's folder and machine at the job's making — the live road's own inputs — so a stopped or
+      // removed owner's job is judged in the groups that hold its folder (src/server/mounts-plugins-wiring.js stoppedOwnerTasks)
+      ...(typeof a.session.cwd === 'string' && a.session.cwd ? { cwd: a.session.cwd } : {}), ...(a.session.host || a.session.hostId ? { hostId: String(a.session.host || a.session.hostId) } : {}),
     },
   };
   // lane vault-job-road (L0's acceptance, «no silent failures»): a body field this route does not copy is refused BY NAME —

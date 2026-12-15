@@ -1861,7 +1861,7 @@ function notOwnerRefusal({ label = '' } = {}) {
 function groupsUnreadableRefusal({ label = '' } = {}) {
   return {
     ok: false, code: 'groups_unreadable',
-    error: `whether "${label || 'this profile'}" is yours through a Task Group could not be judged — the Task Group list could not be read; run the same command again once`,
+    error: `whether "${label || 'this profile'}" is yours through a Task Group could not be judged — the Task Group list could not be read, or this background job's conversation is gone and the folder it was made in was never recorded (a job made before that record: only a group that names the conversation itself counts); run the same command again once`,   // G9's follow (r12393): the second cause
     remedy: 'run the same command again once; if it repeats, tell the user',
   };
 }
