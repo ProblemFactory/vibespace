@@ -1142,7 +1142,12 @@ console.log('⑫ verify r5: refresh races + the identity door');
     // read, so a negative leg can fail on it again; the product's line is pinned below beside its two reds
     const CONNECTED_LINE = '[channels] gmail: connected';
     let isConnectedLine = (l) => l === CONNECTED_LINE;
-    const snap = (c, s0) => { const rec = row(c.e); const disk = diskOf(c.dir).find((x) => x.id === 'gmail'); const view = c.e.adapterView(rec); return { live: rtOf(c.dir, rec), disk: rtOf(c.dir, disk), state: view.auth.state, key: rec.credentialKey, err: rec.lastAuthError, calls: c.v.st.sends - s0, connectedLine: c.lines.some((l) => isConnectedLine(l)) }; };
+    // 主开发 r12714 / r12736 (lane bl-tests-a, on r12288's reader): THE ANCHOR — the product's two connected lines (onAuthDone's, the one
+    // read above, and the connect's «connected (KEY)»), each found exactly once in the engine's text (the ANCHOR leg below): a later cut
+    // of those words is red here by name. `saidFor` renders those very lines for this row — what each «no line» leg must cross on
+    const CONNECTED_SAID = ["log.log(`[channels] ${rec.id}: connected (${rec.credentialKey})`);", "if (r && r.ok) log.log(`[channels] ${rec.id}: connected`);"];
+    const saidFor = (key) => CONNECTED_SAID.map((n) => n.slice(n.indexOf('`') + 1, n.lastIndexOf('`')).replace('${rec.id}', 'gmail').replace('${rec.credentialKey}', key));
+    const snap = (c, s0) => { const rec = row(c.e); const disk = diskOf(c.dir).find((x) => x.id === 'gmail'); const view = c.e.adapterView(rec); return { live: rtOf(c.dir, rec), disk: rtOf(c.dir, disk), state: view.auth.state, key: rec.credentialKey, err: rec.lastAuthError, calls: c.v.st.sends - s0, connectedLine: c.lines.some((l) => isConnectedLine(l)), plantedLine: [...c.lines, ...saidFor((rec && rec.credentialKey) || 'cluster:org1')].some((l) => isConnectedLine(l)) }; };
     // (l1) the five acts in the window — cancel / a newer sign-in / the timer's cancel / disconnect / stop()
     const STARTS_PASS = new Set(['cancel', 'timeout', 'newer']);   // the consent stands on a connected record of a running engine (disconnect / stop: none)
     const late = async (engineModule, OL, act, tag) => {
@@ -1167,6 +1172,8 @@ console.log('⑫ verify r5: refresh races + the identity door');
       if (act !== 'shutdown') { if (act === 'newer') await e.cancelAuth('gmail'); e.stop(); }
       return o;
     };
+    { const src = engineSource(REPO), at = CONNECTED_SAID.map((n) => src.split(n).length - 1);
+      ok(at.every((k) => k === 1), `(l) r12736 ANCHOR: the product's two connected lines, each found exactly once in the engine's text (${at.join(' / ')}) — «${saidFor('KEY').join('» / «')}»; the reader takes the first one onAuthDone writes, the shown reds below plant them`, CONNECTED_SAID); }
     for (const act of ['cancel', 'timeout']) {
       const o = await late(ENG, OL8, act, 'real');
       ok(gateOf(o.held) && gateOf(o.acted) && gateOf(o.landed) && o.flowOk === true && o.flowCancelled === (act === 'cancel' ? 'cancelled' : act) && o.err === null && o.state === 'connected' && gateOf(o.connectedLine) && o.calls > 0, `(l) ${act} between the door's callback and the report: the write stands (${o.disk}), the flow reports ok:${o.flowOk} (cancelled carried: ${o.flowCancelled}), no error line, connected, the pass kicked (${o.calls} calls)`, JSON.stringify(o));
@@ -1182,20 +1189,23 @@ console.log('⑫ verify r5: refresh races + the identity door');
     { const o = await late(ENG, OL8, 'newer', 'real');
       ok(gateOf(o.held) && gateOf(o.acted) && gateOf(o.landed) && o.flowOk === true && o.err === null && o.state === 'connected' && verdictOf(o.newerRunning), `(l) a NEWER sign-in begun after the older's write: the older's consent stands (${o.disk}) and reports ok, no error line, the newer flow running`, JSON.stringify(o)); }
     { const o = await late(ENG, OL8, 'disconnect', 'real');
-      ok(gateOf(o.held) && gateOf(o.acted) && o.live === null && o.disk === null && o.state !== 'connected' && o.err === null && !o.connectedLine && o.calls === 0 && o.flowOk === true, `(l) a disconnect after the write, before the report: the disconnect stands (live ${o.live} / disk ${o.disk}), no "connected" line, no pass (${o.calls} calls), no error line — the flow itself reports ok (its consent DID land)`, JSON.stringify(o)); }
+      ok(gateOf(o.held) && gateOf(o.acted) && o.live === null && o.disk === null && o.state !== 'connected' && o.err === null && !o.connectedLine && o.calls === 0 && o.flowOk === true, `(l) a disconnect after the write, before the report: the disconnect stands (live ${o.live} / disk ${o.disk}), no "connected" line, no pass (${o.calls} calls), no error line — the flow itself reports ok (its consent DID land)`, JSON.stringify(o));
+      ok(o.connectedLine === false && o.plantedLine === true, `(l) r12736 RED SHOWN, the disconnect: the product's own connected line said in this scene's journal ⇒ this leg's «no "connected" line» CROSSES on it (it reads the product's words, never a dead pattern)`, JSON.stringify({ connectedLine: o.connectedLine, plantedLine: o.plantedLine })); }
     { const ENGP = patchedEngine([["the sign-in landed and the account was disconnected since — the disconnect stands`); if (!engineCtx.stopped) notify([]); return; }",
         "the sign-in landed and the account was disconnected since — the disconnect stands`); log.log(`[channels] ${rec.id}: connected`); if (!engineCtx.stopped) notify([]); return; }"]]);   // r12288 (b): the connected line planted on the disconnected road
       const o = await late(ENGP, OL8, 'disconnect', 'planted');
       ok(gateOf(o.held) && gateOf(o.acted) && o.live === null && o.disk === null && o.connectedLine === true,
         'r12288 RED CONTROL (a connected line planted on the disconnected road, in a copy): the disconnect leg reads it — its «no "connected" line» goes red', JSON.stringify(o)); }
     { const o = await late(ENG, OL8, 'shutdown', 'real');
-      ok(gateOf(o.held) && gateOf(o.acted) && gateOf(o.landed) && !o.writtenAfterStop && o.calls === 0 && !o.connectedLine, `(l) stop() after the write, before the report: the write stands (${o.disk}), NOTHING written after stop, no pass, no "connected" line`, JSON.stringify(o)); }
+      ok(gateOf(o.held) && gateOf(o.acted) && gateOf(o.landed) && !o.writtenAfterStop && o.calls === 0 && !o.connectedLine, `(l) stop() after the write, before the report: the write stands (${o.disk}), NOTHING written after stop, no pass, no "connected" line`, JSON.stringify(o));
+      ok(o.connectedLine === false && o.plantedLine === true, `(l) r12736 RED SHOWN, the stop: the product's own connected line said in this scene's journal ⇒ this leg's «no "connected" line» CROSSES on it (it reads the product's words, never a dead pattern)`, JSON.stringify({ connectedLine: o.connectedLine, plantedLine: o.plantedLine })); }
     // CONTROL: a loopback copy with r7's override (a cancel mid-exchange ⇒ {ok:false} whatever the exchange did) ⇒ the report contradicts the disk (RED as asserted)
     { const src = fs.readFileSync(OL_PATH, 'utf-8'); const needle = "      st.error = null;\n      if (st.cancelled) log.warn && log.warn(`[oauth-loopback] ${st.id}: a ${st.cancelled} arrived after the exchange had completed — the consent stands, the report says ok`);\n";
       if (src.split(needle).length !== 2) throw new Error('control needle (loopback r8 report) not found exactly once');
       const OL7 = require(MUTA.write(OL_PATH, src.replace(needle, "      st.error = st.cancelled ? 'the sign-in was cancelled while it was being completed — nothing was connected' : null;\n      if (st.cancelled) st.result = null;\n"), 'r7-override'));
       const o = await late(ENG, OL7, 'cancel', 'ctl');
-      ok(gateOf(o.held) && gateOf(o.acted) && gateOf(o.landed) && o.flowOk === false && o.state === 'connected' && gateOf(/nothing was connected/.test(o.err || '')) && !o.connectedLine && o.calls === 0, `CONTROL: with r7's override the report says cancelled ("${o.err}") while the token is on disk (${o.disk}, state ${o.state}) and no pass runs — the contradiction`, JSON.stringify(o)); }
+      ok(gateOf(o.held) && gateOf(o.acted) && gateOf(o.landed) && o.flowOk === false && o.state === 'connected' && gateOf(/nothing was connected/.test(o.err || '')) && !o.connectedLine && o.calls === 0, `CONTROL: with r7's override the report says cancelled ("${o.err}") while the token is on disk (${o.disk}, state ${o.state}) and no pass runs — the contradiction`, JSON.stringify(o));
+      ok(o.connectedLine === false && o.plantedLine === true, `(l) r12736 RED SHOWN, the r7 control: the product's own connected line said in this scene's journal ⇒ this leg's «no "connected" line» CROSSES on it (it reads the product's words, never a dead pattern)`, JSON.stringify({ connectedLine: o.connectedLine, plantedLine: o.plantedLine })); }
     // CONTROL: an engine copy without onAuthDone's stop guard ⇒ adapters.json written after store.close() (RED as asserted)
     { const ENG7 = patchedEngine([["    if (engineCtx.stopped) { log.log(`[channels] ${rec.id}: a sign-in completed after the engine stopped — nothing is written after stop (${r && r.ok ? 'its consent had landed and stands' : (r && r.error) || 'the consent flow failed'})`); return; }\n", '']]);
       const o = await late(ENG7, OL8, 'shutdown', 'ctl');
