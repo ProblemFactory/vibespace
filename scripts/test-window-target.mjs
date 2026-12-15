@@ -41,7 +41,7 @@ import net from 'node:net';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, gtkRow, CHROME_STORE, CHROME_QUIET, chromeNames, withoutVendorKeys } from './scratch.mjs';
-import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { driverEnv, createHeld, holdDesktopRecords, endHeld } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { windowLiveMode, windowModeBadge, leaseTransition, newViewerId } from '../src/lib/window-live-mode.js';
 import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own kids ended by their handles, SIGTERM first
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -79,6 +79,16 @@ const cleanup = () => { for (const k of keepers) { try { k.shutdown(); } catch {
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 
+// 主开发 r12733 (w4): THE KEEPER's DISPLAYS AND APPS ENDED ON EVERY ROAD — once a child has ended (its own end, a throw, the timeout's
+// kill of its group), whatever its keeper's records still name under this run's folder is ended by those records (keeper-record-ends:
+// each part by its pid AND its start, judged now; a part born before this run, or with no start, is left and said)
+const endKeeperLeft = async (dataDir, tag) => {
+  const held = createHeld(); holdDesktopRecords(held, [dir], [dataDir]);
+  const n = held.named(); if (!n) return;
+  await endHeld(held);
+  console.log(`  · (r12733 w4) the ${tag} child's keeper left ${n} process(es) standing: ended by its records`);
+};
+
 // RFB client message shapes (the noVNC we ship): FramebufferUpdateRequest,
 // KeyEvent (keysym 'a' down / up), PointerEvent (move to x,y).
 const FBUR = Buffer.from([3, 1, 0, 0, 0, 0, 0x04, 0x00, 0x03, 0x00]);
@@ -95,7 +105,7 @@ if (SEC3_CHILD) {
   try { await section3(); }
   finally {
     // r2334: this child made the launcher's group, so this child ends it — in a finally, a throw inside section 3 too; never left to the bus going away
-    if (a11yLauncher) { try { process.kill(-a11yLauncher.pid, 'SIGTERM'); } catch { } }
+    if (a11yLauncher) endChild(a11yLauncher, 'SIGTERM', { group: true });   // 主开发 r12733 (w2): the group through the held handle — only while its leader is unreaped
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
   }
   console.log(`\n${pass} passed, ${fail} failed, ${skipped} skipped`);
@@ -377,9 +387,10 @@ console.log('§4 LANE E REAL: reach + the share mode + the pixel road on the xpr
     let errTail = '';
     let ebuf = '';
     child.stderr.on('data', (d) => { errTail = (errTail + d).slice(-3000); ebuf += d; let i; while ((i = ebuf.indexOf('\n')) >= 0) { const line = ebuf.slice(0, i); ebuf = ebuf.slice(i + 1); if (/^\s+✗|^\s{4}\S/.test(line)) console.error(line); } }); // the child's ✗ lines go to its stderr
-    const code = await new Promise((r) => { const t = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { } r('timeout'); }, 420000); child.on('close', (c) => { clearTimeout(t); r(c); }); });
+    const code = await new Promise((r) => { const t = setTimeout(() => { endChild(child, 'SIGKILL', { group: true }); r('timeout'); }, 420000); child.on('close', (c) => { clearTimeout(t); r(c); }); });
     if (!summary) ok(false, `the lane-E child answered no summary (exit ${code})`, errTail.split('\n').filter((l) => !/dbus-daemon|WARNING|Message:|SpiRegistry|discover_other/.test(l)).slice(-12).join('\n'));
     else { pass += summary[0]; fail += summary[1]; skipped += summary[2]; ok(code === 0 || summary[1] > 0, `the lane-E child ran to its end (${summary[0]} passed, ${summary[1]} failed, ${summary[2]} skipped, exit ${code})`); }
+    await endKeeperLeft(path.join(dir, 'lane-e', 'home', 'data'), 'lane-E');   // r12733 (w4): whatever road the child took
     try { fs.rmSync(path.join(dir, 'lane-e'), { recursive: true, force: true }); } catch { }
   }
 }
@@ -449,9 +460,13 @@ async function laneE() {
   let cdisp = null;
   const viewer = async (id) => {
     if (!cdisp) {
-      cdisp = ':' + (300 + (process.pid % 400));
-      const vx = spawn('Xvfb', [cdisp, '-screen', '0', '1920x1200x24', '-nolisten', 'tcp'], { detached: true, stdio: 'ignore' });
+      // 主开发 r12733 (w1): the viewer's X server PICKS ITS OWN NUMBER (-displayfd), as the keeper's do — never a guessed number, at
+      // which another server may already answer (the clients would then be drawn on a display that is not the run's)
+      const vx = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1920x1200x24', '-nolisten', 'tcp'], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
       kids.push(vx);
+      const num = await new Promise((res) => { let got = ''; const t = setTimeout(() => res(null), 10000); vx.stdio[3].on('data', (d) => { got += d; if (/\n/.test(got)) { clearTimeout(t); res(got.trim()); } }); vx.once('exit', () => { clearTimeout(t); res(null); }); });
+      if (!/^\d+$/.test(String(num || ''))) return false;   // the server named no number: no viewer (the leg reads the false)
+      cdisp = ':' + num;
       viewerId = { pid: vx.pid, start: await XL.startOf(vx.pid), display: cdisp };   // r7311: recorded at its start
       await until(async () => !(await run('xdpyinfo', ['-display', cdisp], base, 3000)).err, 10000, 200);
     }
@@ -660,7 +675,7 @@ async function section3() {
   else if (!a11y || !a11y.ok) skip(`the accessibility bus did not answer: ${a11y && a11y.why}`);
   else {
     console.log(`  a11y probe: ${a11y.apps} apps on the bus in ${a11y.ms} ms; backends: Xvfb ${facts.bins.Xvfb}, x11vnc ${facts.bins.x11vnc}`);
-    const dataDir = path.join(dir, 'real'); fs.mkdirSync(dataDir, { recursive: true });
+    const dataDir = path.join(process.env.HOME, 'real'); fs.mkdirSync(dataDir, { recursive: true });   // r12733 (w4): under the parent's run folder (its HOME), where the parent reads the keeper's records after this child
     const K = require('../src/server/desktop-app-keeper.js');
     const bcasts = [];
     // AN EXEC IS A HUMAN'S (design-desktop-apps §5, engine 2026-09-21): an agent opens a
@@ -670,6 +685,7 @@ async function section3() {
     // P8-2: xpra wins the default ladder when installed; this leg drives the RFB bridge (Watch drops a KeyEvent), so it pins vnc-display through the instance preference
     const keeper = K.create({ dataDir, env: () => ({ ...base }), broadcast: (m) => bcasts.push(m), serverSetting: (key) => (key === 'desktop.backendPrefs' ? 'vnc-display, xpra, desktop-singleton' : undefined), registryRows, log: { log() { }, warn() { }, error() { } } });
     keepers.push(keeper);
+    try {   // r12733 (w4): the keeper's apps ended on every road of this child — a throw too
     await keeper.adoptAll(); keeper.start();
     const sessions = new Map([['s1', { agentToken: 'vsst_aaaa', _browserKey: 'bk-11111111', name: 'alpha', backendSessionId: 'conv-1' }], ['s2', { agentToken: 'vsst_bbbb', _browserKey: 'bk-22222222', name: 'beta', backendSessionId: 'conv-2' }]]);
     const delivered = [];
@@ -826,11 +842,13 @@ async function section3() {
         const pressP = api('POST', `/api/desktop/apps/${handle}/fill/press`, { row: 'r1', fill: purpose });   // r6462: the press names the fill the page shows — the purpose the ask returned
         let seen = null;
         const running = await until(() => {
-          let out = ''; try { out = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' }); } catch { return false; }
-          for (const line of out.split('\n')) {
-            const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-            if (!m || Number(m[2]) !== process.pid || !/xdotool/.test(m[3]) || !/\stype\s/.test(` ${m[3]} `)) continue;
-            try { seen = { argv: fs.readFileSync(`/proc/${m[1]}/cmdline`, 'utf8').split('\0'), env: fs.readFileSync(`/proc/${m[1]}/environ`, 'utf8') }; } catch { seen = null; }
+          // 主开发 r12733 (w3): this process's OWN children, by the kernel's list of each of its threads' children — never a walk of the
+          // machine's process table
+          const mine = []; try { for (const t of fs.readdirSync(`/proc/${process.pid}/task`)) { try { mine.push(...fs.readFileSync(`/proc/${process.pid}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean)); } catch { } } } catch { return false; }
+          for (const c of mine) {
+            let argv = []; try { argv = fs.readFileSync(`/proc/${c}/cmdline`, 'utf8').split('\0'); } catch { continue; }
+            if (!/xdotool/.test(argv.join(' ')) || !argv.includes('type')) continue;
+            try { seen = { argv, env: fs.readFileSync(`/proc/${c}/environ`, 'utf8') }; } catch { seen = null; }
             return !!seen;
           }
           return false;
@@ -871,7 +889,11 @@ async function section3() {
       await keeper.stop(handle);
     }
     await new Promise((r) => srv.close(r));
-    wired.shutdown(); announcer.shutdown(); keeper.shutdown();
+    wired.shutdown(); announcer.shutdown();
+    } finally {
+      for (const r of keeper.listApps()) { try { await keeper.stop(r.id); } catch { } }
+      keeper.shutdown();
+    }
   }
   }
 }
@@ -892,8 +914,9 @@ async function privateBusChild(flag, tag, timeoutMs) {
   let buf = '', summary = null, errTail = '', ebuf = '';
   child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); const m = /^(\d+) passed, (\d+) failed, (\d+) skipped$/.exec(line.trim()); if (m) summary = m.slice(1).map(Number); else console.log(line); } });
   child.stderr.on('data', (d) => { errTail = (errTail + d).slice(-3000); ebuf += d; let i; while ((i = ebuf.indexOf('\n')) >= 0) { const line = ebuf.slice(0, i); ebuf = ebuf.slice(i + 1); if (/^\s+✗|^\s{4}\S/.test(line)) console.error(line); } });
-  const code = await new Promise((r) => { const t = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { } r('timeout'); }, timeoutMs); child.on('close', (c) => { clearTimeout(t); r(c); }); });
+  const code = await new Promise((r) => { const t = setTimeout(() => { endChild(child, 'SIGKILL', { group: true }); r('timeout'); }, timeoutMs); child.on('close', (c) => { clearTimeout(t); r(c); }); });
   if (!summary) ok(false, `the ${tag} child answered no summary (exit ${code})`, errTail.split('\n').filter((l) => !/dbus-daemon|WARNING|Message:|SpiRegistry|discover_other/.test(l)).slice(-12).join('\n'));
   else { pass += summary[0]; fail += summary[1]; skipped += summary[2]; ok(code === 0 || summary[1] > 0, `the ${tag} child ran to its end on its private bus (${summary[0]} passed, ${summary[1]} failed, ${summary[2]} skipped, exit ${code})`); }
+  await endKeeperLeft(path.join(dir, tag, 'home', 'real'), tag);   // r12733 (w4): whatever road the child took
   try { fs.rmSync(path.join(dir, tag), { recursive: true, force: true }); } catch { }
 }
