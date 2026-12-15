@@ -493,6 +493,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-09-channel-credential-key',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "the Communication panel manages ACCOUNTS like the storage mounts do (owner 2026-09-22): every channel adapter record carries `credentialKey` — `cluster:<presetKey>` or `own` — naming the OAuth client / tenant app its token was minted under, so a change of the integration's default pick never refreshes an existing token with another client (Google answers invalid_client; §14.2 'never a silent swap'). A record from before the model is stamped ONCE through the engine's own serialized writer with the client its OWN TOKEN names when this instance still offers it (a Gmail token records the preset key it was exchanged under — the honest reading of what minted it, whatever the row's pick says now), else with the integration's CURRENT pick (what refreshed it until now); the report names the evidence per record. A record whose token names nothing offered and whose integration resolves to nothing is left unstamped and keeps following the row's pick, as before.",
       run() {
         const eng = typeof channels === 'function' ? channels() : channels;
@@ -525,6 +526,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-09-channel-custom-client-inline',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "an account's OAuth client lives ON the account (docs/design-integrations-per-account.zh.md r4 §2.3/§2.6, 2.369.165): a channel account still naming `own` — the retired Integrations card's values — gets those values decrypted (`.integrations-key`, through the store's ONE legacy reader) and RE-SEALED under `.channels-key` onto its own record as `credential {appId, appSecretEnc}`, and is stamped `custom` only AFTER that atomic write landed. The SAME function the engine runs reader-side when such a record is read (`inlineLegacyClient`), so this row only makes the copy happen at boot and names it. A record whose values cannot be read (the key file missing — never minted here —, the values undecryptable or incomplete) FAILS the run BY NAME and keeps `own`: retried next boot, never re-pointed at a preset. integrations.json's lark / gmail values stay in place. Idempotent: a `custom` record is skipped; this instance had zero `own` accounts, so here it is a dry run.",
       run() {
         const eng = typeof channels === 'function' ? channels() : channels;
@@ -554,6 +556,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-09-channels-aggregated-im',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "a linked channel account is an AGGREGATED IM (owner ruling 2026-09-26, docs/design-communication-panel.zh.md §5 invariant 6 as rewritten): there is no `tracked` step any more — every conversation of a linked account is fetched, on a per-conversation cadence (hot 30 s / warm 5 min / cold 15 min by activity, or the owner's override). So, through the engine's own serialized door: every conversation the owner had TRACKED keeps being polled fast — `refresh.every = 30` stamped `by:'migration'` (visible and editable as its \"Refresh every ▸\"; 'tracked ⇒ hot'); a conversation that was never ingested gets its backlog marked READ (`readAt` = now), so the upgrade does not open on thousands of unread messages from before; the `tracked` field is removed everywhere; every account is stamped `linkedAt` (unread counts start there). Assignments, filters, reach grants and anchors are untouched. Idempotent: a second run finds nothing tracked and stamps nothing.",
       run() {
         const eng = typeof channels === 'function' ? channels() : channels;
@@ -583,6 +586,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-09-channels-access-watchers',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "ACCESS AND NOTIFICATION ARE TWO OPERATIONS, ACCESS FIRST (R4, the owner 2026-09-27: \"你之前的交互的问题是把'让agent能访问对话'和'让agent会被通知'耦合在一起了\" / \"这实际上应该是两种不同的操作，前者是后者的前提\"). Every grain of a channel account (the account, a rule's conversations, one conversation) now holds an ACCESS list (who may see and act, with an authority draft|send) and a WATCHERS list (who is woken, wake|digest, with the filter / cap / window / receipt fields). Through the engine's own serialized door: every pre-split single assignment — a conversation's `assignment`, an account / rule record's top-level `principal` — becomes ONE access row + ONE watcher row for its principal (the watcher keeps the pace ledger: a conversation's own wakes, the inherited grains' mirrors excluded; a record's `stats`); every reach grant with origin `assignment` becomes origin `access`; pending hits held before the split are tagged with the watcher they were held for. The engine reads a pre-split record the same way before this runs (merged, never a fallback) and lifts one in place before any write reaches it, so the boot order changes WHEN the bytes change, never what is read. Idempotent: a second run finds nothing to lift.",
       run() {
         const eng = typeof channels === 'function' ? channels() : channels;
@@ -608,6 +612,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-09-channel-threads-derive',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "THREADED REPLIES AND REACTIONS IN CHANNELS (lane channel-threads, 2026-09-28 — the owner: \"我发现你似乎不支持 lark 的内嵌回复 (thread) 功能, 以及 reaction\"). NO message line is rewritten: a record's place (what it answers, which thread, the thread's root) is DERIVED from the columns it already holds — the fold recovers a topic's root as its earliest record with no parent — and reactions live in a new append-only side log. Through the engine's own serialized doors: every conversation whose adapter declares a thread / reaction capability row and whose cached send verdict predates those rows is marked for re-resolution on its next open (`convCaps.at = 0` — one chat lookup, the pattern every open already follows), and every channel account is stamped `reactionPolicy: 'propose'` (an agent's reaction is proposed to you, like a reply; an absent row reads the same — the stamp makes it explicit). Idempotent: a second run finds nothing to reset or stamp.",
       run() {
         const eng = typeof channels === 'function' ? channels() : channels;
@@ -839,6 +844,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-10-grants-unify',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "EVERY PLACE YOU GIVE AGENTS ACCESS IS ONE ROW SHAPE (lane grants-unify, the owner 2026-10-23: 「权限系统要 unify 一下，不想引入太多复杂度」 — the only concepts are 给谁 and 除了). A browser profile's \"Who can use it\", an automation key's grant and its reach, a channel's access / reach / notification / raw-API tier, a machine's exit (use, run), a desktop window's share and a Task Group's outside visibility become rows {door, resource, to, except} of ONE store (data/grants.json, written by ONE writer, every change audited in data/grants-audit.jsonl), judged by ONE model (src/grant-model.js admits). Each row is carried over by the model's own legacy mapper and — before it is written — JUDGED: for every principal the old rows name (each conversation in its old spelling and the one spelling, a member of each named Task Group, an outsider), the old reader's verdict must equal the new one; a resource whose verdicts differ is NOT written (nobody may use it until it is given again) and is NAMED, and the run then fails by name (retried next boot) — every resource that agreed is written. A row the store already holds is kept. A machine whose run list asked each time keeps asking (exit.run.ask → exit.ask). The old fields stay on disk one release, UNREAD (the follow-up strips them). Exceptions (except) start empty — nothing anyone could do yesterday changes.",
       run() { return grantsUnify(); },
     },
@@ -929,6 +935,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     },
     {
       id: '2026-10-closed-access-pointers-hidden',
+      after: 'channels-index',   // r12339: it reaches the channels engine — run at the channels index's landing (read in steps after the port opens), never at a listen that finds it still reading
       note: "A POINTER HIDES, NEVER DECIDES (lane wake-approve-card, acceptance rounds 3 → 4 — 主开发): an access request's For-you item (its pointer to the Reach dialog) the PERSON closed before round 3 — ✓ Mark done / ✕ Dismiss / «Mark all seen», recorded resolvedBy 'user' — while its request stands OPEN lost its ↺ in round 3 and was never brought back (round 3's resurface brings back only a HIDDEN pointer), so the owner never saw it again and the agent's re-ask was told «already open». Each such record (an open-channel item whose id an OPEN access request holds, closed by 'user') becomes what round 3 writes for that close — status 'dismissed', resolvedBy 'hidden' («hidden — nothing was decided»; its resolvedAt kept) — THROUGH the live inbox store (flushed before the ledger row); then the engine's resurface (the boot reconcile's — it ran before this run) brings it back to For you now, and the re-ask brings it back from here on. Which requests are open is the CHANNELS ENGINE's to say (its index holds them): without one while a channels data dir exists the run FAILS by name (retried on a boot that has one); no channels data = nothing to do. A second run finds nothing (each such record is hidden or open again).",
       run() {
         const eng = typeof channels === 'function' ? channels() : channels;
@@ -1725,7 +1732,40 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
 
   // MG1 (r2929): every run with the shared helpers' reads strict (src/migration-reads.js `during` — its synchronous part)
   const strictRun = (m) => ({ ...m, run: () => MR.during(() => m.run(), dataDir) });   // r3246 (1): its notices name files under data/ by their place there
-  function runLocalMigrations({ only = null } = {}) {   // `only` = ids (a suite's one boot of one migration)
+  /** r12339 (lane hub-loop-stalls, row B-f37d L1 — 主开发 r12339 (3)): the channels index READ IN STEPS after the port opens. While it reads,
+   *  the listen's pass leaves out the entries marked `after: 'channels-index'` (nothing said for them) and the grants store's boot step
+   *  (grantsStoreBoot) — the store is marked OWED meanwhile, every verdict refused by name; the index's landing runs the SAME registry once
+   *  more for them (phase 'channels-index', the same ledger: run at most once). A store read at its open (a suite, the rollback seam) runs
+   *  every entry at the listen, as before. */
+  const channelsReading = () => { try { const eng = typeof channels === 'function' ? channels() : channels; return !!(eng && eng.store && eng.store.index && typeof eng.store.index.reading === 'function' && eng.store.index.reading()); } catch { return false; } };
+  const AFTER_INDEX = 'channels-index';
+  let grantsBootOwed = false, landingArmed = false;
+  /** r12339: the pass's PHASE — the landing's ('channels-index'), or the listen's that finds the index READING (it arms the landing's pass
+   *  once; a landing pass settles the grants store's owed mark FIRST, in the same call). → { landing, reading } */
+  function phaseStart(phase) {
+    const landing = phase === AFTER_INDEX;
+    const reading = !landing && channelsReading();
+    // r12339: the listen's pass that found the index READING arms the landing's pass ONCE — at the read's end (landed, or held by a read that
+    // failed: its entries then fail by name and retry next boot, as at a held start); a stopped read (the hub stopped) runs nothing
+    if (reading && !landingArmed) {
+      landingArmed = true;
+      try {
+        const eng = typeof channels === 'function' ? channels() : channels;
+        Promise.resolve(eng.store.index.landing()).then((f) => { if (!f || (f.outcome !== 'landed' && f.outcome !== 'held')) return; try { runLocalMigrations({ phase: AFTER_INDEX }); } catch (e) { console.warn(`[migrate] the entries after the channels index failed to run: ${(e && e.message) || e}`); } }, () => {});
+      } catch { }
+    }
+    if (landing && grantsBootOwed) { try { grantsStoreOf().settle?.(); } catch { } grantsBootOwed = false; }   // r12339 (2): the owed mark settles BEFORE the landing's pass runs (grants-unify's own first run seeds the store) — the same synchronous call: no window
+    return { landing, reading };
+  }
+  const phaseOk = (m, landing, reading) => (landing ? m.after === AFTER_INDEX : !(reading && m.after === AFTER_INDEX));   // r12339: the listen's pass while the index reads / the landing's pass
+  /** r12339 (2): the listen's pass while the index reads — grants-unify is left for the landing; a store not on disk owes its boot step until then */
+  function oweGrantsWhileReading(reading, only) {
+    if (reading && (!Array.isArray(only) || only.includes('2026-10-grants-unify'))) {
+      try { const st = grantsStoreOf(); if (st && typeof st.onDisk === 'function' && !st.onDisk() && typeof st.owe === 'function') { st.owe('data/grants.json waits for its boot step: its lists are carried again from the channels once their index is read after the start'); /* r12348 M2: true words for the life (a read that never lands keeps it owed) */ grantsBootOwed = true; } } catch { }
+    }
+  }
+  function runLocalMigrations({ only = null, phase = null } = {}) {   // `only` = ids (a suite's one boot of one migration); `phase` (r12339): 'channels-index' = the landing's pass
+    const { landing, reading } = phaseStart(phase);   // r12339: the channels index read in steps (phaseStart, above)
     // lane hub-loop-stalls commit 2: the live ledger's cursors are written by the store writer — an owed write is settled
     // before any migration reads or rewrites _cursors.json (never an older state landing after a migration's own)
     try { const uh0 = typeof usageHistory === 'function' ? usageHistory() : usageHistory; if (uh0 && typeof uh0.settleCursors === 'function') uh0.settleCursors(); } catch { }
@@ -1743,13 +1783,15 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       return r.deferred ? owed.map((f) => ({ file: f, name: path.basename(f), why: 'the hub is exiting' })) : (r.left || []);
     };
     // `todos` (r3, review F2b): a failed row is ONE For-you item keyed by its id, resolved by the run that succeeds (the runner's)
-    const results = runMigrations({ ledgerPath: path.join(dataDir, 'migrations.json'), migrations: (Array.isArray(only) ? MIGRATIONS.filter((m) => only.includes(m.id)) : MIGRATIONS).map(strictRun), todos: userTodos, landStores, onLate: (r) => {
+    const phased = landing || reading ? MIGRATIONS.filter((m) => phaseOk(m, landing, reading)) : null;
+    const results = runMigrations({ ledgerPath: path.join(dataDir, 'migrations.json'), migrations: (Array.isArray(only) ? MIGRATIONS.filter((m) => only.includes(m.id) && phaseOk(m, landing, reading)) : phased || MIGRATIONS).map(strictRun), todos: userTodos, landStores, onLate: (r) => {
       // a stepped migration that ended after the boot's pass (lane ledger-dedup-law): its failure is said like a sync one's —
       // through the SAME door (B-44f3, the first read's should: a For-you refusal there waits for the read too, never «next restart»).
       // A toast reaches every client's screen: its error is the runner's failedLine — belted whole, then cut (r4, review N3)
       if (r.status === 'failed') sayFailures([r]);
     } });
     for (const r of results) if (r.id === '2026-10-grants-unify' && r.status === 'already') Object.assign(r, grantsStoreBoot());   // verify F2: the ledger stamped, the store deleted
+    oweGrantsWhileReading(reading, only);   // r12339 (2)
     sayFailures(results);   // B-44f3: a row For you refused while held waits for its read; any other failure is said as before
     return results;
   }

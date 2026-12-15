@@ -428,26 +428,64 @@ async function readEnds(file) {
     return { text: `${head.toString('utf8')}\n${tail.toString('utf8')}` };
   } catch (error) { return { error }; } finally { if (fh) { try { await fh.close(); } catch (e) { console.warn(`[channels] ${file}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its head and tail were read`); } } }
 }
+/** r12339 (lane hub-loop-stalls): the replay's state, carried line by line — ONE body (replayLine) for the whole replay and for the
+ *  index read in steps after the port opens (a slice of lines a loop turn) */
+function replayState(held) { return { held, seq: held, last: held, replayed: 0, lines: [], skippedHeld: 0, unreadable: 0, wrongShape: 0, backwards: 0, partialRows: 0, wrongTop: 0 }; }
+const replayKindOf = (x) => (x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x);
+function replayLine(ix, st, line) {
+  if (!line) return;
+  let o = null; try { o = JSON.parse(line); } catch { o = null; }
+  if (!o) { st.unreadable++; return; }   // not JSON: a line cut short
+  if (!Number.isInteger(o.seq) || !o.rows || typeof o.rows !== 'object' || Array.isArray(o.rows) || Object.values(o.rows).some((row) => row !== null && (typeof row !== 'object' || Array.isArray(row)))) { st.wrongShape++; return; }   // round 3 (smaller 7): JSON, but not an act's line — said as such
+  if (o.seq <= st.held) { st.skippedHeld++; return; }   // the index holds it already
+  if (o.seq <= st.last) { st.backwards++; return; }      // out of order: never applied over a later act
+  // round 4 (true words 5): the load SAYS a row that is not a whole conversation row (no key of its own — applied as
+  // written, over the whole one) and a top-level table of another type than the index's own (NOT applied: the index's kept)
+  for (const [k, row] of Object.entries(o.rows)) { if (row === null) delete ix.conversations[k]; else if (row && typeof row === 'object') { if (row.key !== k) st.partialRows++; ix.conversations[k] = row; } }
+  if (o.top && typeof o.top === 'object') for (const [k, v] of Object.entries(o.top)) if (k !== 'conversations' && !k.startsWith('_')) { if (ix[k] !== undefined && replayKindOf(ix[k]) !== replayKindOf(v)) { st.wrongTop++; continue; } ix[k] = v; }
+  st.lines.push({ seq: o.seq, text: line + '\n' }); st.last = st.seq = Math.max(st.seq, o.seq); st.replayed++;
+}
+const replayAnswer = (st) => ({ lines: st.lines, seq: st.seq, replayed: st.replayed, skippedHeld: st.skippedHeld, unreadable: st.unreadable, wrongShape: st.wrongShape, backwards: st.backwards, partialRows: st.partialRows, wrongTop: st.wrongTop });
 function replayIndexJournal(ix, text, held) {
-  let seq = held, replayed = 0;
-  const lines = [];
-  let skippedHeld = 0, unreadable = 0, wrongShape = 0, backwards = 0, last = held, partialRows = 0, wrongTop = 0;
-  const kindOf = (x) => (x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x);
+  const st = replayState(held);
   // row B-f37d A1: the journal is read as BYTES and handed here line by line — never one string of the whole journal
-  for (const line of journalLines(text)) {
-    if (!line) continue;
-    let o = null; try { o = JSON.parse(line); } catch { o = null; }
-    if (!o) { unreadable++; continue; }   // not JSON: a line cut short
-    if (!Number.isInteger(o.seq) || !o.rows || typeof o.rows !== 'object' || Array.isArray(o.rows) || Object.values(o.rows).some((row) => row !== null && (typeof row !== 'object' || Array.isArray(row)))) { wrongShape++; continue; }   // round 3 (smaller 7): JSON, but not an act's line — said as such
-    if (o.seq <= held) { skippedHeld++; continue; }   // the index holds it already
-    if (o.seq <= last) { backwards++; continue; }      // out of order: never applied over a later act
-    // round 4 (true words 5): the load SAYS a row that is not a whole conversation row (no key of its own — applied as
-    // written, over the whole one) and a top-level table of another type than the index's own (NOT applied: the index's kept)
-    for (const [k, row] of Object.entries(o.rows)) { if (row === null) delete ix.conversations[k]; else if (row && typeof row === 'object') { if (row.key !== k) partialRows++; ix.conversations[k] = row; } }
-    if (o.top && typeof o.top === 'object') for (const [k, v] of Object.entries(o.top)) if (k !== 'conversations' && !k.startsWith('_')) { if (ix[k] !== undefined && kindOf(ix[k]) !== kindOf(v)) { wrongTop++; continue; } ix[k] = v; }
-    lines.push({ seq: o.seq, text: line + '\n' }); last = seq = Math.max(seq, o.seq); replayed++;
-  }
-  return { lines, seq, replayed, skippedHeld, unreadable, wrongShape, backwards, partialRows, wrongTop };
+  for (const line of journalLines(text)) replayLine(ix, st, line);
+  return replayAnswer(st);
+}
+/** r12339 (lane hub-loop-stalls, row B-f37d L1): THE INDEX READ IN STEPS, AFTER THE PORT OPENS — the SAME splitter as readIndexPieces
+ *  (the same answer, the same refusals by name, the same streamed sha1 as the start's print), fed ONE piece a loop turn: the bytes come
+ *  through async reads on one handle and a setImmediate stands between two pieces, so no turn holds more than one piece's parse.
+ *  → readIndexPieces' answer ({ parsed, value, print, rows } | { refused } | { error }) with the read's facts { bytes, of, steps, maxStepMs },
+ *  or { stopped } when `alive()` turned false (the hub stopped: nothing kept). `onStep({ done, of, pieceMs })` after each piece (never a field named `ms`: the wall-clock census reads product fields by NAME,
+ *  and test-channel-drain's own fake-clock `act.ms` would read as this clock). */
+const INDEX_STEP_BYTES = 1024 * 1024;
+async function readIndexSteps(file, opts = {}, { pieceBytes = INDEX_STEP_BYTES, alive = () => true, onStep = null, clock = () => performance.now(), timed = (fn) => fn() } = {}) {   // `timed`: the store's timedSync around each step (its row's max is ONE step)
+  let fh = null;
+  try { fh = await fs.promises.open(file, 'r'); } catch (error) { return { error }; }
+  try {
+    const { size } = await fh.stat();
+    const s = PC.createSplitter(opts);
+    let pos = 0, steps = 0, maxStepMs = 0;
+    for (;;) {
+      if (!alive()) return { stopped: true, bytes: pos, of: size, steps, maxStepMs };
+      const buf = Buffer.allocUnsafe(pieceBytes);
+      const got = await readExact(fh, buf, 0, pieceBytes, pos);   // r7700: the hub's one counted reader — the piece asked, or fewer only at the file's end
+      if (!got) break;
+      if (!alive()) return { stopped: true, bytes: pos, of: size, steps, maxStepMs };
+      const t0 = clock();
+      timed(() => s.push(got === buf.length ? buf : buf.subarray(0, got)));
+      pos += got; steps++;
+      const pieceMs = clock() - t0; if (pieceMs > maxStepMs) maxStepMs = pieceMs;
+      if (typeof onStep === 'function') { try { onStep({ done: pos, of: size, pieceMs }); } catch { /* a reader's tap */ } }
+      if (s.failed() || got < pieceBytes) break;   // r7087: a refused document is read no further
+      await new Promise((res) => setImmediate(res));   // THE STEP: the loop's turn between two pieces
+    }
+    const t1 = clock(); const r = timed(() => s.end()); const endMs = clock() - t1; if (endMs > maxStepMs) maxStepMs = endMs;
+    const facts = { bytes: pos, of: size, steps, maxStepMs };
+    if (r.ok) return { parsed: true, value: r.doc, print: r.sha1, rows: r.rows, ...facts };
+    const code = r.why === 'row' ? 'a row past its bound' : r.why === 'top' ? 'a table past its bound' : r.why === 'shape' ? 'not the expected shape' : 'did not parse';
+    return { refused: { code, why: r.words }, ...facts };
+  } catch (error) { return { error }; } finally { try { await fh.close(); } catch (e) { console.warn(`[channels] ${file}: its descriptor did not close (${(e && e.code) || (e && e.message) || e}) — its bytes were read`); } }
 }
 /** B-360d unit 1 (law 8): the index family READ WHOLE by a reader outside the store (a migration, a census): index.json
  *  parsed, then its journal replayed — never index.json alone (it lags its journal by up to the bound). → the index object
@@ -472,7 +510,7 @@ function readIndexFamily(dir) {
 /** B-92fc follow (主开发 r3021 (1)): THE STORE's OWN FOLDERS under data/channels — ONE list, and every one of them is made from it
  *  (never an account's id: a purge mark naming one is a bad id, L6). The staged outbox files' folder is its module's own name, pinned equal. */
 const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files', files: 'files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
-function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null, rewritePause = null, dedupSetsBytes = DEDUP_SETS_BYTES, dedupStep = null, arrivalsMax = ARRIVALS_MAX } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
+function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null, indexSteps = null, indexStallMs = 30000, rewritePause = null, dedupSetsBytes = DEDUP_SETS_BYTES, dedupStep = null, arrivalsMax = ARRIVALS_MAX } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
@@ -548,7 +586,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     : `${name} could not be read (${h.kind}${h.code ? `, ${h.code}` : ''}) — it is held: nothing was set aside or written over, and every change to it is refused until it reads again${big ? ' (it is then loaded at the next start)' : ''}`);
   /** ONE FAMILY'S READ AT THE START, through its store hold (src/store-hold.js). `adopt` (the six small families) takes a read-again value
    *  in place; none (the index, the stamps) = loaded at the next start. → { value, blocked, held, missing, H, q, big, name, file } */
-  function loadJsonFamily(file, valid, empty, adopt = null, print = false) {   // `print` (主开发 r5920): keep a PRINT of the bytes the start read (the index's)
+  function loadJsonFamily(file, valid, empty, adopt = null, print = false, pre = null) {   // `print` (主开发 r5920): keep a PRINT of the bytes the start read (the index's); `pre` (r12339): the index's read made in steps after the port opens — settled here as a start's read
     const name = path.basename(file), big = !adopt;
     let startRead = false;
     const fam = { value: undefined, blocked: null, held: false, missing: false, file, name, big, empty, adopt, valid, q: null, H: null, appearing: null };
@@ -556,7 +594,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // row B-f37d A1: the INDEX (the family that keeps a print) is read IN PIECES at the start; every BIG family's read again reads only the
     // file's head and tail (the cheap check reads no more) — no read of the family is ever one string
     let piecesPrint = null;
-    const readWhole = print ? (f) => { const r = readIndexPieces(f, indexPieces || {}); piecesPrint = (r && r.print) || null; return r; } : null;
+    const readWhole = print ? (f) => { const r = pre || readIndexPieces(f, indexPieces || {}); piecesPrint = (r && r.print) || null; return r; } : null;   // r12339: `pre` — the read made in steps after the port opens, handed back as this start's read
     fam.H = SH.create({
       file, now, log: { warn: (m) => warn(m) },
       parse: (t) => (big && startRead ? cheapParse(t) : JSON.parse(t)),
@@ -745,8 +783,33 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  message names the file. */
   const blockedError = (msg) => { const e = new Error(msg); e.code = 'store-blocked'; e.status = 503; return e; };
 
-  const ixLoad = timedSync('channels-index.read', () => loadJsonFamily(indexFile, (v) => v && typeof v === 'object' && v.conversations && typeof v.conversations === 'object', EMPTY_INDEX, null, true));
+  const validIndex = (v) => v && typeof v === 'object' && v.conversations && typeof v.conversations === 'object';
+  // r12339 (lane hub-loop-stalls, row B-f37d L1 — 主开发 r12337 / r12339): THE INDEX READ IN STEPS AFTER THE PORT OPENS. A store made with
+  // `indexSteps` (the hub's wiring) reads nothing here: its index family starts READING — held, its words its own («being read»), lifted by
+  // itself at the landing of THIS start — and readIndex() (a step of the listen) reads it a piece a loop turn, then LANDS it: the work below
+  // that needs the index runs then, in this order. NOT READ IS NEVER EMPTY: while READING every reader of the index refuses by name (the API's
+  // guard, `notReading`), never false / null / {} / [] / 0 from the empty map. Without `indexSteps` (every suite, and the rollback seam
+  // VIBESPACE_CHANNELS_INDEX_AT_START=1) the index is read here, in one call, as before.
+  const MB = (b) => (Number(b) / 1048576).toFixed(1);
+  // r12348 M2: the words stay TRUE — no «in a moment»; a read that has not moved past indexStallMs says so, with since when
+  const clockOf = (at) => { const d = new Date(Number(at) || 0); return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((n) => String(n).padStart(2, '0')).join(':') + ' UTC'; };
+  const readingWords = (r) => (r && r.stalledSince
+    ? `index.json is being read after the start, and its read has not moved since ${clockOf(r.stalledSince)}${r.of ? ` (${MB(r.done)} of ${MB(r.of)} MB)` : ''} — every change to it waits until it is read`
+    : `index.json is being read after the start${r && r.of ? ` (${MB(r.done)} of ${MB(r.of)} MB)` : ''} — every change to it waits until it is read`);
+  function readingFamily() {
+    const fam = { value: EMPTY_INDEX(), blocked: null, held: true, missing: false, file: indexFile, name: 'index.json', big: true, empty: EMPTY_INDEX, adopt: null, valid: validIndex, q: null, H: null, appearing: null, reading: { done: 0, of: null, since: now(), steps: 0, maxStepMs: 0, movedAt: now(), stalledSince: null } };
+    fam.blocked = readingWords(fam.reading);
+    // never in `quarantined` (no For-you item: a start that reads is no hold) nor in `holds` (no ladder): it lifts at its own landing
+    fam.q = { file: 'index.json', to: null, why: 'being read after the start', kind: 'reading', at: now(), held: true, lifts: 'by-itself', groups: false, readsAt: null, loadedAt: null };
+    famByFile.set(indexFile, fam);
+    return fam;
+  }
+  let ixLoad = indexSteps ? readingFamily() : timedSync('channels-index.read', () => loadJsonFamily(indexFile, validIndex, EMPTY_INDEX, null, true));
   let ix = ixLoad.value;
+  /** r12339: while READING, a reader of the index is refused by name (a 503 'store-blocked' with the reading's words and facts) */
+  const notReading = (what) => { if (ixLoad.reading) { const e = blockedError(`${what} was refused: ${ixLoad.blocked}`); e.reading = { done: ixLoad.reading.done, of: ixLoad.reading.of }; throw e; } };
+  const notReadingOr = (what, fn) => (...a) => { notReading(what); return fn(...a); };
+  const notReadingAsync = (what, fn) => (...a) => { try { notReading(what); } catch (e) { return Promise.reject(e); } return fn(...a); };
 
   let dirty = false;
   // lane lg-group-parents (B-526c r937, MUST 1): the conversation rows BORN since the index file last LANDED — rows the disk's
@@ -831,12 +894,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let owedBytes = 0, owedEpisode = false;
   const lb = (x) => (x.bytes === undefined ? (x.bytes = Buffer.byteLength(x.text)) : x.bytes);   // a line's bytes, counted once
   const owedOf = () => { let b = 0; for (const x of actLines) if (x.seq > appendedSeq) b += lb(x); return b; };
-  if (!ixLoad.blocked && ix.conversations && typeof ix.conversations === 'object') {
-    let text = null;
-    // B-f276 1c (主开发 r1143 (2)): the index's COMPANION is read under the index's own hold — any failure but «not there» HOLDS the index
-    try { text = timedSync('channels-acts.read', () => fs.readFileSync(actsFile)); actsAtStart = true; } catch (e) { text = null; if (e && e.code !== 'ENOENT') holdCompanion(ixLoad, 'index-acts.ndjson', e); }   // row B-f37d A1: its BYTES (replayed by lines), never one string
-    const held = actSeq;
-    const rj = replayIndexJournal(ix, text, held);   // B-360d unit 1 (law 8): the ONE reader
+  /** the journal's replay TAKEN IN (its lines kept, its seq, its counts said) — at the open, or at the stepped read's landing (r12339) */
+  function actsTaken(text, rj) {
     const { skippedHeld, unreadable, wrongShape, backwards, partialRows, wrongTop } = rj;
     for (const l of rj.lines) actLines.push(l);
     actSeq = rj.seq; actsReplayed = rj.replayed;
@@ -852,12 +911,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-360d unit 1: replayed acts owe NO whole write — the journal holds them (the bound or a stop folds them)
     if (actsReplayed || unreadable || wrongShape || backwards || openTail || partialRows || wrongTop) warn(`[channels] index-acts.ndjson: ${actsReplayed} act${actsReplayed === 1 ? '' : 's'} the index did not hold yet replayed${openTail ? '; its last line had no newline (a write that may not have finished) — the journal is written whole before the next act' : ''}${partialRows ? `; ${partialRows} row${partialRows === 1 ? '' : 's'} not a whole conversation row (no key of its own) applied as written` : ''}${wrongTop ? `; ${wrongTop} top-level table${wrongTop === 1 ? '' : 's'} of another type than the index's own not applied (the index's kept)` : ''}${unreadable ? `; ${unreadable} line${unreadable === 1 ? '' : 's'} not readable dropped (a line cut short — a write that did not finish)` : ''}${wrongShape ? `; ${wrongShape} line${wrongShape === 1 ? '' : 's'} of JSON that is not an act's (no seq, no rows of rows) dropped` : ''}${backwards ? `; ${backwards} out of order dropped` : ''}${skippedHeld ? `; ${skippedHeld} the index already holds skipped` : ''}`);
   }
+  if (!ixLoad.blocked && ix.conversations && typeof ix.conversations === 'object') {
+    let text = null;
+    // B-f276 1c (主开发 r1143 (2)): the index's COMPANION is read under the index's own hold — any failure but «not there» HOLDS the index
+    try { text = timedSync('channels-acts.read', () => fs.readFileSync(actsFile)); actsAtStart = true; } catch (e) { text = null; if (e && e.code !== 'ENOENT') holdCompanion(ixLoad, 'index-acts.ndjson', e); }   // row B-f37d A1: its BYTES (replayed by lines), never one string
+    actsTaken(text, replayIndexJournal(ix, text, actSeq));   // B-360d unit 1 (law 8): the ONE reader
+  }
   // row B-f37d A1 (lane lg-providers, 主开发 r6689): THE KEPT ROW COUNT — the rows of the map NOW, O(1) for every reader (lane
   // hub-loop-stalls' start in turns reads it in place of a walk). Kept at each birth through entry(); counted once here at the open
   // (the replay has run); RECOUNTED once at the end of an act that reached the whole map (its fn may add or delete rows by its own
   // hand — the touch that already owes the whole file), the one walk the count keeps. 0 while the index is held (its map is empty).
   let rowCount = Object.keys(ix.conversations).length;
-  const recount = () => { rowCount = Object.keys(ix.conversations).length; };
+  const recount = (keysKnown = null) => { rowCount = (keysKnown || Object.keys(ix.conversations)).length; };   // r12339: the stepped landing hands its key list (no second walk)
   // row B-f37d A1 (g): the write's two ONE-STRING side roads (a map that is not plain rows; the VERIFY check) are refused past this many rows
   const ONE_STRING_ROWS_MAX = 20000;
   let verifySkipSaid = false, oneStringSaid = false;
@@ -969,21 +1034,24 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (took) { stampsDirty = true; stampSeq++; stampsSince.add(key); stampStats.healed++; if (healing) healing.push(key); else journal(key); }
     return took;
   }
-  {
-    const conv = ix.conversations;
-    let healed = 0;
-    healing = [];
-    for (const k of Object.keys(conv)) if (healRow(k, conv[k])) healed++;
+  // r12339: THE LOAD's HEAL in three parts — begun, run over the map's keys (whole at the open; a slice a loop turn at the stepped read's
+  // landing), ended (ONE append, the counts said): the same pass, the same words, the same journal line
+  let healCount = 0, healLost = 0;
+  function healBegin() { healing = []; healCount = 0; healLost = 0; }
+  function healKeys(conv, keys, from, to) { for (let i = from; i < to; i++) { const k = keys[i]; if (healRow(k, conv[k])) healCount++; if (!stampMap.has(k)) healLost++; } }
+  function healEnd() {
+    const healed = healCount;
     const took = healing; healing = null;
     if (took.length) journal(took);   // channel-store-off-loop: ONE append for the load's heal (the index on disk still holds them)
     if (!psLoad.value) {
-      const lost = healed ? 0 : Object.keys(conv).filter((k) => !stampMap.has(k)).length;
+      const lost = healed ? 0 : healLost;
       stampStats.lostAtLoad = lost;
       if (healed) warn(`[channels] poll-stamps.json: ${healed} conversation(s)' poll times taken out of index.json (an index written before the side file) — journaled now, and carried by the side file's next compaction`);
       else if (lost) warn(`[channels] poll-stamps.json was not read (${psLoad.blocked ? 'blocked' : 'missing or set aside'}) — ${lost} conversation(s) carry no last-poll time: each is due at once, and the vendor's budget paces the re-poll`);
     } else if (unreadStamps) warn(`[channels] poll-stamps.json: ${unreadStamps} entr${unreadStamps === 1 ? 'y is' : 'ies are'} not a list of instants — that many conversation(s) carry no last-poll time: each is due at once, and the vendor's budget paces the re-poll`);
     // B-360d: nothing is written at the open (QUIET IS FREE) — a journal replayed here is compacted by the next set past its bound
   }
+  if (!ixLoad.reading) { const conv = ix.conversations, keys = Object.keys(conv); healBegin(); healKeys(conv, keys, 0, keys.length); healEnd(); }   // the open's heal (a READING index heals at its landing)
   // lane lark-threads (A1): the STORED place of every record the dedup set holds that carries one (sparse:
   // vendorId → {threadKey, root, replyTo}) — what the place door judges an offer against; REBUILT with the set (every
   // reader of it asks `dedupSet` first, so a set dropped on a failed write takes this map's next rebuild with it)
@@ -1105,9 +1173,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** An ASYNC reader WAITS for the per-account keys being built (a synchronous keysOf finishes them in its turn). */
   const keysReady = () => (acctWarm ? acctWarm.ready : Promise.resolve());
   function acctFinish() { const job = acctWarm; for (let i = job.i; i < job.keys.length; i++) acctPlace(job.keys[i], job.map); acctLand(job); }
-  function acctWarmStart() {
+  function acctWarmStart(keysKnown = null) {   // r12339: `keysKnown` — the stepped landing's own key list (no second walk in its last turn)
     if (byAcct || acctWarm || closed || !plainRows(ix.conversations)) return;
-    const keys = Object.keys(ix.conversations);
+    const keys = Array.isArray(keysKnown) ? keysKnown.slice() : Object.keys(ix.conversations);
     if (keys.length <= LAYOUT_SYNC_ROWS) return;   // a small index: built at its first read, as before
     acctOfKey.clear(); oddKeys.clear(); acctStats.builds++;
     const job = acctWarm = { map: new Map(), keys, i: 0, touched: new Set(), resolve: null };
@@ -1160,11 +1228,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const wholeTaps = [];
   function touchAll(why) { for (const h of wholeTaps) { try { h(why); } catch { } } if (!allDirty) flushStats.lastFull = why; allDirty = true; if (warm) warm.stale = true; if (curTouch) curTouch.all = true; else { recount(); fire(null); if (!closed && !ixLoad.blocked) oweWhole(); } }   // B-f37d A1: a touch of the whole map recounts the rows
   // the view an update's fn receives: the live root, except that reaching `conversations` through it is a whole-map touch
-  const touchView = new Proxy(ix, {
+  // r12339: made over the index the store HOLDS — again at the stepped read's landing (never over the empty stand-in of a READING index)
+  const viewOf = (root) => new Proxy(root, {
     get(t, p) { if (p === 'conversations') touchAll('update reached ix.conversations'); else if (curTouch) curTouch.top = true; return t[p]; },   // B-360d unit 1: a top-level table reached — the end compares the top
     set(t, p, v) { if (p === 'conversations') touchAll('update replaced ix.conversations'); else if (curTouch) curTouch.top = true; t[p] = v; return true; },
     deleteProperty(t, p) { if (p === 'conversations') touchAll('update deleted ix.conversations'); else if (curTouch) curTouch.top = true; return delete t[p]; },
   });
+  let touchView = viewOf(ix);
 
   const logPath = (adapterId, convId) => path.join(msgsDir, safeSeg(adapterId), `${safeSeg(convId)}.ndjson`);
 
@@ -1468,7 +1538,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // Asked ONCE (the print is dropped at the first write of the life, skipped or not). No print — a missing index, or a read that FAILED
   // (held as today: nothing is written while held) — leaves the first write as it was. A journal replayed at the open changes the bytes:
   // its fold is written as before. Nothing reads the index's `updatedAt` but the write itself
-  let readPrint = ixLoad.print ? { hash: ixLoad.print, updatedAt: ix.updatedAt, had: hasOwn(ix, 'updatedAt') } : null;
+  const printOf = () => (ixLoad.print ? { hash: ixLoad.print, updatedAt: ix.updatedAt, had: hasOwn(ix, 'updatedAt') } : null);   // r12339: again at the stepped read's landing
+  let readPrint = printOf();
   const sameAsRead = (top) => {
     const rp = readPrint; readPrint = null;
     const at = ix.updatedAt, had = hasOwn(ix, 'updatedAt');
@@ -4796,10 +4867,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // and is missing (a lost file, a data folder not mounted yet) is never replaced by an empty one here — that start is the release's (the
   // census's H3, its own later unit).
   const logsStand = () => { try { return fs.readdirSync(msgsDir).length > 0; } catch { return true; } };   // unknown ⇒ stood: never landed over
-  if (ixLoad.missing && !ixLoad.blocked && !actsAtStart && !logsStand()) {
-    dirty = true;
-    try { flush(); } catch (e) { warn(`[channels] index.json (a first, empty one) was not written at the open (${(e && e.code) || (e && e.message) || e}) — the first births wait for its first whole write, as before`); }
+  function firstWriteIfNew() {   // r12339: at the open, or at the stepped read's landing (a READING index is blocked: nothing here)
+    if (ixLoad.missing && !ixLoad.blocked && !actsAtStart && !logsStand()) {
+      dirty = true;
+      try { flush(); } catch (e) { warn(`[channels] index.json (a first, empty one) was not written at the open (${(e && e.code) || (e && e.message) || e}) — the first births wait for its first whole write, as before`); }
+    }
   }
+  firstWriteIfNew();
   interval = setInterval(() => {   // every tick sweeps (B-f32b); a dirty index is the writer's (its pace, its retries)
     try { sweep(); } catch (e) { warn('[channels] index sweep failed:', (e && e.message) || e); }
     if (dirty) markDirty();
@@ -4908,7 +4982,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // r4666 (2) LAW (a): AT A START the only poll times that leave are the names an entry notes owed for a purge the person asked for —
   // never a key because its row or its account is missing or unread. A held mark notes nothing (its hold says so); a held stamps
   // family or index drops nothing and is said; each noted account's keys leave memory and the compaction is asked at once
-  {
+  // r12339: a READING index is not «held» here — the erasure runs at its landing (eraseOwedStamps), never said «held» at every start
+  function eraseOwedStamps() {
     const noted = Object.entries(pending.ids || {}).filter(([id, e]) => accountIdOk(id) && e && Array.isArray(e.left) && e.left.includes('stamps')).map(([id]) => id);
     // L2 + L3 (r4699): only while the accounts' records are READ, and never an id a record carries — an account added again under
     // the id since its purge keeps its new stamps (L3 ends that entry when it is listed)
@@ -4926,6 +5001,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       warn(`[channels] ${owed.length} removed account(s) noted owing their poll times: ${n} left memory at this start, the compaction asked now`);
     }
   }
+  if (!ixLoad.reading) eraseOwedStamps();
   // L2: the accounts' records READ — not held, not blocked (a file that appeared since is HELD for the length of its read: tookAppeared);
   // a held read's empty stand-in is never «no record»
   const recordsRead = () => !adLoad.held && !adLoad.blocked;
@@ -5126,11 +5202,125 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   }
 
   acctWarmStart();   // B-dfa4 cut 3: a big index's per-account keys, in slices from the load (keysOf finishes them if it asks first)
-  // B-360d unit 1: AT OPEN the layout is built (in slices on a big store) for the fingerprints law 3 compares against — it owes
-  // no write; until it lands a touched row counts as changed (journaled)
-  try { persistedTop = topCmp(); } catch { persistedTop = null; }   // B-360d unit 1 (M4): the top as loaded (base + journal)
-  // B-360d found holder 1: one snapshot at the open, the size test's and the build's
-  if (!ixLoad.blocked && plainRows(ix.conversations)) { try { const keys0 = Object.keys(ix.conversations); if (keys0.length > LAYOUT_SYNC_ROWS) warmLayout({ atOpen: true, keys: keys0 }); else buildLayout(ix.conversations); } catch (e) { warn('[channels] the index layout at open failed:', (e && e.message) || e); } }
+  function warmAtOpen(keysKnown = null) {   // r12339: at the open, or at the stepped read's landing (`keysKnown`: its key list, taken once — the landing calls acctWarmStart(keys) first)
+    // B-360d unit 1: AT OPEN the layout is built (in slices on a big store) for the fingerprints law 3 compares against — it owes
+    // no write; until it lands a touched row counts as changed (journaled)
+    try { persistedTop = topCmp(); } catch { persistedTop = null; }   // B-360d unit 1 (M4): the top as loaded (base + journal)
+    // B-360d found holder 1: one snapshot at the open, the size test's and the build's
+    if (!ixLoad.blocked && plainRows(ix.conversations)) { try { const keys0 = Array.isArray(keysKnown) ? keysKnown.slice() : Object.keys(ix.conversations); if (keys0.length > LAYOUT_SYNC_ROWS) warmLayout({ atOpen: true, keys: keys0 }); else buildLayout(ix.conversations); } catch (e) { warn('[channels] the index layout at open failed:', (e && e.message) || e); } }
+  }
+  warmAtOpen();
+
+  // ── r12339 (lane hub-loop-stalls, row B-f37d L1 — 主开发 r12337 / r12339): THE INDEX READ IN STEPS AND ITS LANDING ──
+  // readIndex() — ONE read a store, asked by the hub's wiring as a step of the listen (after the port opened). The bytes: readIndexSteps, a
+  // piece a loop turn. The LANDING: the read settled as a start's (loadJsonFamily with the read as its `pre`: the same kinds, the same
+  // held words, the same print), then the work of the open that needs the index, each part in turns of at most LAND_SLICE_MS — the
+  // journal's replay a slice of lines a turn, the heal a slice of keys a turn — and ONE last turn for the views (touchView, the print,
+  // a new index's first write, the owed erasure of poll times, the warm: itself sliced on a big index). The family stays READING until
+  // that last turn: no reader ever sees an index half landed. Then `loaded` is said: the store's whenRead waiters (the engine's start)
+  // and the engine's hooks run. A read that fails is HELD with today's words and said `held` (its For-you item is the engine's).
+  const LAND_SLICE_MS = 12;
+  let indexRead = null;
+  const indexReadFacts = { askedAt: null, landedAt: null, outcome: null, bytes: 0, of: null, steps: 0, maxStepMs: 0, readMs: 0, landMs: 0, landTurns: 0, landMaxTurnMs: 0, rows: 0, journalLines: 0 };
+  function heldAtLanding(fam, e) {   // a landing that threw: HELD by name, loaded at the next start (never «reading» for ever)
+    const code = (e && e.code) || 'error';
+    const f = fam || { value: EMPTY_INDEX(), file: indexFile, name: 'index.json', big: true, empty: EMPTY_INDEX, adopt: null, valid: validIndex, H: null, appearing: null };
+    f.reading = undefined; f.value = f.value || EMPTY_INDEX(); f.held = true;
+    f.blocked = `index.json could not be landed after its read (${code}: ${String((e && e.message) || e).slice(0, 200)}) — it is held: nothing was set aside or written over; it is loaded at the next start`;
+    f.q = { file: 'index.json', to: null, why: `not landed (${code})`, kind: 'unreadable', at: now(), held: true, lifts: 'next-start', groups: false, readsAt: null, loadedAt: null };
+    quarantined.push(f.q); famByFile.set(indexFile, f);
+    return f;
+  }
+  function readIndex() {
+    if (indexRead) return indexRead;
+    if (!ixLoad.reading) { indexReadFacts.outcome = indexReadFacts.outcome || 'at-open'; return (indexRead = Promise.resolve({ ...indexReadFacts })); }
+    const reading = ixLoad, t0 = performance.now();
+    indexReadFacts.askedAt = now();
+    warn('[channels] the index is read after the port opened, in steps — the channels doors answer «being read» until it lands');
+    const alive = () => !closed && !heldStopped;
+    const stopped = (where) => {
+      indexReadFacts.outcome = 'stopped';
+      warn(`[channels] the index read was stopped at ${MB(reading.reading.done)} of ${MB(reading.reading.of || 0)} MB ${where} (the hub stopped) — nothing written`);
+      return { ...indexReadFacts };
+    };
+    // r12348 M2: A READ THAT DOES NOT MOVE (a data folder that hangs) — past indexStallMs with no piece read the words say since when, the journal
+    // says it ONCE, the pages are told (the engine's redraw); no new control, no new item. The watch ends with the read
+    let stallSaid = false;
+    const stallWatch = setInterval(() => {
+      const rr = reading.reading; if (!rr || ixLoad !== reading) { clearInterval(stallWatch); return; }
+      if (rr.stalledSince || now() - rr.movedAt < indexStallMs) return;
+      rr.stalledSince = rr.movedAt; reading.blocked = readingWords(rr);
+      if (!stallSaid) { stallSaid = true; warn(`[channels] the index read has not moved since ${clockOf(rr.stalledSince)} (${MB(rr.done)} of ${MB(rr.of || 0)} MB read) — the channels wait for it; nothing else is asked`); }
+      heldSay({ file: 'index.json', state: 'reading-stalled', q: null });
+    }, Math.max(250, Math.min(5000, Math.floor(indexStallMs / 4))));
+    if (stallWatch.unref) stallWatch.unref();
+    indexRead = (async () => {
+      const r = await readIndexSteps(indexFile, indexPieces || {}, {
+        alive, timed: (fn) => timedSync('channels-index.read', fn),
+        onStep: ({ done, of, pieceMs }) => { reading.reading.done = done; reading.reading.of = of; reading.reading.steps++; reading.reading.movedAt = now(); reading.reading.stalledSince = null; if (pieceMs > reading.reading.maxStepMs) reading.reading.maxStepMs = pieceMs; reading.blocked = readingWords(reading.reading); },
+      });
+      Object.assign(indexReadFacts, { bytes: r.bytes || 0, of: r.of == null ? null : r.of, steps: r.steps || 0, maxStepMs: Math.round((r.maxStepMs || 0) * 10) / 10, readMs: Math.round(performance.now() - t0) });
+      if (r.stopped || !alive()) return stopped('in its read');
+      const t1 = performance.now();
+      let turnMax = 0, turns = 0;
+      // r12372's nit: the landing's slices stamp the stall clock too — a landing longer than the stall bound never says the read has not moved
+      const slice = async (body) => { await nextTurn(); if (!alive()) return false; reading.reading.movedAt = now(); if (reading.reading.stalledSince) { reading.reading.stalledSince = null; reading.blocked = readingWords(reading.reading); } const s = performance.now(); body(s); const ms = performance.now() - s; turns++; if (ms > turnMax) turnMax = ms; return true; };
+      let fam = null;
+      try {
+        fam = loadJsonFamily(indexFile, validIndex, EMPTY_INDEX, null, true, r.parsed ? { parsed: true, value: r.value, print: r.print } : r.refused ? { refused: r.refused } : { error: r.error || Object.assign(new Error('not read'), { code: 'EIO' }) });
+        if (fam.blocked) {   // the read FAILED (not JSON, not an index, a row past its bound, an I/O error): today's hold, its words said by loadJsonFamily
+          ix = fam.value; ixLoad = fam;
+          indexReadFacts.outcome = 'held';
+          heldSay({ file: 'index.json', state: 'held', q: fam.q });
+          return { ...indexReadFacts };
+        }
+        const value = fam.value;
+        ix = value;   // the store's own work runs over it; its READERS stay refused (ixLoad is still the READING family) until the last turn
+        actSeq = Number(ix.actsSeq) > 0 ? Number(ix.actsSeq) : 0;
+        // the journal: its bytes off the loop (row B-f37d A1: bytes, never one string), replayed a slice of lines a turn
+        let text = null;
+        try { text = await fs.promises.readFile(actsFile); actsAtStart = true; } catch (e) { text = null; if (e && e.code !== 'ENOENT') holdCompanion(fam, 'index-acts.ndjson', e); }
+        if (!alive()) return stopped('at its journal');
+        if (fam.blocked) { ixLoad = fam; indexReadFacts.outcome = 'held'; heldSay({ file: 'index.json', state: 'held', q: fam.q }); return { ...indexReadFacts }; }   // its journal unreadable: HELD as at an open (B-f276 1c), the index's value kept unreplayed as there
+        const st = replayState(actSeq), it = journalLines(text || Buffer.alloc(0));
+        for (let done = false; !done;) {
+          if (!(await slice((s) => { while (performance.now() - s < LAND_SLICE_MS) { const x = it.next(); if (x.done) { done = true; return; } replayLine(ix, st, x.value); indexReadFacts.journalLines++; } }))) return stopped('in its journal\'s replay');
+        }
+        let keys = null;
+        if (!(await slice(() => { actsTaken(text, replayAnswer(st)); keys = Object.keys(ix.conversations); recount(keys); healBegin(); }))) return stopped('at its count');
+        for (let i = 0; i < keys.length;) {
+          if (!(await slice((s) => { const conv = ix.conversations; while (i < keys.length && performance.now() - s < LAND_SLICE_MS) { const to = Math.min(keys.length, i + 512); healKeys(conv, keys, i, to); i = to; } }))) return stopped('in its heal');
+        }
+        if (!(await slice(() => {
+          healEnd();
+          touchView = viewOf(ix);
+          ixLoad = fam;   // THE LANDING: readers open, writers write — from here the store is the open store it would have been
+          readPrint = printOf();
+          firstWriteIfNew();
+          eraseOwedStamps();
+          acctWarmStart(keys);
+          warmAtOpen(keys);
+        }))) return stopped('at its landing');
+        Object.assign(indexReadFacts, { outcome: 'landed', landedAt: now(), rows: rowCount, landMs: Math.round(performance.now() - t1), landTurns: turns, landMaxTurnMs: Math.round(turnMax * 10) / 10 });
+        warn(`[channels] the index landed: ${rowCount} conversation${rowCount === 1 ? '' : 's'} from ${MB(indexReadFacts.bytes)} MB in ${indexReadFacts.steps} step${indexReadFacts.steps === 1 ? '' : 's'} over ${indexReadFacts.readMs} ms (the longest step ${indexReadFacts.maxStepMs} ms), landed in ${turns} turns over ${indexReadFacts.landMs} ms (the longest ${indexReadFacts.landMaxTurnMs} ms) — the channels start now`);
+        heldSay({ file: 'index.json', state: 'loaded', q: null });
+        return { ...indexReadFacts };
+      } catch (e) {
+        const f = heldAtLanding(fam, e);
+        ix = f.value; ixLoad = f;
+        indexReadFacts.outcome = 'held';
+        warn(`[channels] ${f.blocked}`);
+        heldSay({ file: 'index.json', state: 'held', q: f.q });
+        return { ...indexReadFacts };
+      }
+    })();
+    indexRead.then((f) => { clearInterval(stallWatch); for (const w of landWaiters.splice(0)) { try { w(f); } catch { } } });
+    return indexRead;
+  }
+  /** r12339: the landing — resolves with the read's facts at its end (landed, held, stopped); a store read at its open answers at once.
+   *  Asked before readIndex() was (a door's wait): it resolves when that read ends */
+  const landWaiters = [];
+  const indexLanding = () => indexRead || (ixLoad.reading ? new Promise((res) => landWaiters.push(res)) : Promise.resolve({ ...indexReadFacts, outcome: indexReadFacts.outcome || 'at-open' }));
   return {
     rootClosed,   // the root closed to other accounts: resolves true once it is (or already was), false when the filesystem refused (said once)
     dir, indexFile, adaptersFile, auditFile, archiveDir, outboxFile, groupsFile, aliasesFile, logPath, purgeAccount, purgeBegin, purgeNotBegun, pendingList, joinedOf, purgeRunning,
@@ -5144,14 +5334,17 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // landedStats(): the GATES' read only — its «owed» walks every kept entry once (a suite's count, never a road of the product)
       landedStats: () => ({ ...landedStats, entries: unlanded.size, owed: [...unlanded.values()].filter((g) => g > landedGen).length, sweeping: !!sweepIt }),   // B-360d found holder 1: the generations' counts (the gates')
       // B-360d unit 1 (law 11): `journalDurable()` — the journal as it stands written (a compaction owed: landed), for a purge
-      update, snapshot, peek, has, live: liveConversations, rows, touch, table: liveTable, entry, flush, durable: durableIndex,
-      count: () => rowCount,   // row B-f37d A1: THE KEPT ROW COUNT (O(1); never a walk on the caller's turn)
+      // r12339: NOT READ IS NEVER EMPTY — while the index is READING (read in steps after the port opens) each reader below refuses by name
+      update, snapshot: notReadingOr('a read of the conversations', snapshot), peek: notReadingOr('a conversation\'s row', peek), has: notReadingOr('a conversation\'s row', has), live: notReadingOr('the list of conversations', liveConversations), rows: notReadingOr('the list of conversations', rows), touch, table: notReadingOr('a table of the conversations\' index', liveTable), entry: notReadingOr('a conversation\'s row', entry), flush, durable: durableIndex,   // r12348 M1 (c): entry refuses too while it reads (outside an update it would make a row in the stand-in the landing drops, or answer null); touch writes nothing while blocked and says it once
+      count: notReadingOr('the count of conversations', () => rowCount),   // row B-f37d A1: THE KEPT ROW COUNT (O(1); never a walk on the caller's turn)
+      // r12339: the read in steps (a step of the listen), its landing (a promise of its facts), and its state while it reads (null once landed)
+      read: readIndex, landing: indexLanding, readFacts: () => ({ ...indexReadFacts }), reading: () => (ixLoad.reading ? { done: ixLoad.reading.done, of: ixLoad.reading.of, since: ixLoad.reading.since, steps: ixLoad.reading.steps, stalledSince: ixLoad.reading.stalledSince || null } : null),
       journalStats: () => ({ journalBytes, owedBytes, lines: actLines.length, actSeq, appendedSeq, compactOwed, wholeOwed, indexOwed: dirty }), journalDurable: () => { if (closed) return Promise.resolve(true); if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); askActs(); return W().durable(actsFile); },   // r1542's law: held — refused by name
       // B-360d unit 1: `fold()` — the index written WHOLE now (the journal folded into it), as the bound asks it — its promise
       // resolves when that write landed (a suite's whole write; the bound's own road)
       fold: () => { if (closed) { try { flush(); } catch { return Promise.resolve(false); } return Promise.resolve(!ixLoad.blocked && !oneStringRefused()); } if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked)); markDirty(true); return W().durable(indexFile); }, isDirty: () => dirty, blocked: () => ixLoad.blocked || null, held: () => !!ixLoad.held,   // fold: r1542's law — held, refused by name
       // B-dfa4 U2: `keysOf(adapterId)` = that account's row keys, kept (a walk of one account reads its own rows); `keysStats()` for the gates
-      keysOf, rowsOf, keysReady, keysKept, keysStats: () => ({ ...acctStats, kept: !!byAcct, warming: !!acctWarm, odd: oddKeys.size }),   // B-dfa4 cut 1: `rowsOf(adapterId)` = those rows, read-only
+      keysOf: notReadingOr('an account\'s conversations', keysOf), rowsOf: notReadingOr('an account\'s conversations', rowsOf), keysReady, keysKept: notReadingOr('an account\'s conversations', keysKept), keysStats: () => ({ ...acctStats, kept: !!byAcct, warming: !!acctWarm, odd: oddKeys.size }),   // B-dfa4 cut 1: `rowsOf(adapterId)` = those rows, read-only
       // B-f32b: `onTouch(fn)` = fn(key) after an update touched that row, fn(null) after it reached the whole map (the
       // engine's kept unread total); `sweep()` / `flushStats()` for the gates
       onTouch: (fn) => { if (typeof fn === 'function') touchHooks.push(fn); }, onWholeTouch: (fn) => { if (typeof fn === 'function') wholeTaps.push(fn); }, sweep, flushStats: () => ({ ...flushStats, chunks: layout ? layout.chunks.length : 0 }),
@@ -5183,7 +5376,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
-    prependRecords, oldestRecord, oldestRecordAsync, search, searchSlice, arrivalsState, attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
+    prependRecords, oldestRecord, oldestRecordAsync, search: notReadingAsync('a search of the conversations', search), searchSlice: notReadingAsync('a search of the conversations', searchSlice), arrivalsState,   // r12339: the search reads the index (logFilesOf) — refused by name while it is READING
+    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
@@ -5221,7 +5415,7 @@ const HELD_WALLS = Object.freeze({
  *  'paused' → does nothing while paused: say() (the caller's, once), answer() (a promise of it for an 'async' door) — a timer / boot
  *             door whose caller expects an answer, never a throw;
  *  anything else, or NO row → refused: error() thrown (sync) or rejected (async; an AsyncFunction without a row counts as async). → api. */
-function pauseDoorsOf(api, table, { held, error, answer, say = () => {} }) {
+function pauseDoorsOf(api, table, { held, error, answer, say = () => {}, reading = () => false, wait = () => Promise.resolve() }) {   // r12339: `reading` (the index read in steps after the port opens) and `wait` (its landing, bounded) — the 'waits' rows
   for (const name of Object.keys(api)) {
     const v = api[name];
     if (typeof v !== 'function') continue;
@@ -5230,6 +5424,9 @@ function pauseDoorsOf(api, table, { held, error, answer, say = () => {} }) {
     if (cls === 'allow') continue;
     const kind = row ? row[1] : (v.constructor && v.constructor.name === 'AsyncFunction' ? 'async' : 'sync');
     if (cls === 'paused') api[name] = (...a) => { if (!held()) return v(...a); say(name); return kind === 'async' ? Promise.resolve(answer()) : answer(); };
+    // r12339: a door that WAITS while the index is READING — for its landing, within the wait's own bound — then runs as at any time; a
+    // HELD family (a read that failed, or a wait past its bound) refuses by name at once, as a 'refused' row
+    else if (cls === 'waits') api[name] = async (...a) => { if (!held()) return v(...a); if (!reading()) throw error(); await wait(); if (held()) throw error(); return v(...a); };
     else api[name] = (...a) => { if (!held()) return v(...a); const e = error(); if (kind === 'async') return Promise.reject(e); throw e; };
   }
   return api;

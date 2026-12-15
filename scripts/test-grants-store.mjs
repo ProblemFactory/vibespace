@@ -84,7 +84,7 @@ console.log('① the ONE writer: atomic, all or nothing, every refusal by name')
   const s3 = GS.create({ dataDir: d3 });
   const rr = s3.rowsFor('exit', 'h:use');
   ok(!s3.health().readable && rr.length === 1 && GM.admits(rr, { conversationKey: 'x' }).code === 'unknown_shape' && s3.set('exit', 'h:use', { to: [G1] }).code === 'store_unreadable' && fs.readFileSync(path.join(d3, 'grants.json'), 'utf-8') === '{"v":1,"rows":[{"door":"exit"', 'an unreadable grants.json: every row is refused BY NAME (unknown_shape — never «nothing granted» silently, never everyone), every write store_unreadable, the file untouched');
-  ok(J([...GS.STORE_REFUSALS].sort()) === J(['except_unnamed', 'not_written', 'only_unnamed', 'store_unreadable']), 'STORE_REFUSALS names the store\'s own four (lane held-except-doors: + except_unnamed; lane lg-group-parents: + only_unnamed)');
+  ok(J([...GS.STORE_REFUSALS].sort()) === J(['except_unnamed', 'not_written', 'only_unnamed', 'store_owed', 'store_unreadable']), 'STORE_REFUSALS names the store\'s own five (lane held-except-doors: + except_unnamed; lane lg-group-parents: + only_unnamed; r12339: + store_owed — its boot step owed while the channels index is read after the start)');
 }
 
 // ═══ ② the audit ═══════════════════════════════════════════════════════════

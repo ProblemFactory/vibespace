@@ -734,15 +734,15 @@ async function pausedLegs(ENGmod, tag) {
   // THE CENSUS: every door of the engine is a row of HELD_DOORS (paused / refused / read / none) — a door without a row is red
   const esrc = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
   const blk = (esrc.split('  const HELD_DOORS = {\n')[1] || '').split('\n  };\n')[0] || '';
-  const rows = new Map([...blk.matchAll(/^    ([A-Za-z_$][\w$]*): \['(allow|paused|refused|read|none)', '(async|sync|const)', '([^'\n]+)'\],/gm)].map((m) => [m[1], { cls: m[2], kind: m[3], why: m[4] }]));
+  const rows = new Map([...blk.matchAll(/^    ([A-Za-z_$][\w$]*): \['(allow|paused|refused|waits|read|none)', '(async|sync|const)', '([^'\n]+)'\],/gm)].map((m) => [m[1], { cls: m[2], kind: m[3], why: m[4] }]));
   const E = mkEngine({ name: 'paused-census' });
   const keys = Object.keys(E.eng);
   try { await E.eng.stop?.(); } catch { }
   const noRow = keys.filter((k) => !rows.has(k)), stale = [...rows.keys()].filter((k) => !keys.includes(k));
   const kinds = keys.filter((k) => rows.has(k) && (typeof E.eng[k] === 'function') !== (rows.get(k).kind !== 'const'));
-  console.log(`    census: ${keys.length} doors — ${['allow', 'paused', 'refused'].map((c) => `${c} ${[...rows.values()].filter((x) => x.cls === c).length}`).join(', ')}`);
+  console.log(`    census: ${keys.length} doors — ${['allow', 'paused', 'refused', 'waits'].map((c) => `${c} ${[...rows.values()].filter((x) => x.cls === c).length}`).join(', ')}`);
   // A3 (主开发 r566 #7): THE ALLOW LIST IS THE CENSUS — deny by default: no read / none rows left, every allow row says what it answers
-  ok([...rows.values()].every((x) => ['allow', 'paused', 'refused'].includes(x.cls)) && [...rows.entries()].filter(([, x]) => x.cls === 'allow' && x.kind !== 'const').every(([, x]) => x.why.length > 20), 'A3: every door is ALLOWED (with what it answers when the reply depends on a held file), PAUSED or REFUSED — nothing in between', JSON.stringify([...rows.entries()].filter(([, x]) => !['allow', 'paused', 'refused'].includes(x.cls)).map(([k]) => k)));
+  ok([...rows.values()].every((x) => ['allow', 'paused', 'refused', 'waits'].includes(x.cls))   /* r12339: + waits — the door waits for the index's landing while it is read in steps */ && [...rows.entries()].filter(([, x]) => x.cls === 'allow' && x.kind !== 'const').every(([, x]) => x.why.length > 20), 'A3: every door is ALLOWED (with what it answers when the reply depends on a held file), PAUSED or REFUSED — nothing in between', JSON.stringify([...rows.entries()].filter(([, x]) => !['allow', 'paused', 'refused'].includes(x.cls)).map(([k]) => k)));
   ok(rows.size > 100 && !noRow.length && !stale.length && !kinds.length, `THE CENSUS: every door of the engine (${keys.length}) is a row of HELD_DOORS with its class and its why; none without a row, none stale, the kind matches`, JSON.stringify({ noRow, stale, kinds }));
   // THE CALLERS' CENSUS (主开发 r596; A3's read must 5 — the raw-API agent routes called refused SYNC doors with no try: a bare 500, a
   // hang): EVERY call of a REFUSED door from OUTSIDE the engine (routes, the raw API, the wiring, migrations, search, apps) is a ROW —

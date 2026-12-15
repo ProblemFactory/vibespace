@@ -39,7 +39,7 @@ const { redactSecrets, secretName, REDACTED } = require('../secret-shapes.js'); 
 const { SyncStore } = require('../sync-store.js');
 
 const AUDIT_ROTATE_BYTES = 4 * 1024 * 1024;
-const STORE_REFUSALS = Object.freeze(['not_written', 'store_unreadable', 'except_unnamed', 'only_unnamed']);   // lane lg-group-parents: + only_unnamed (a marked «仅本组» entry written silent on the flag)
+const STORE_REFUSALS = Object.freeze(['not_written', 'store_unreadable', 'except_unnamed', 'only_unnamed', 'store_owed']);   // r12339: + store_owed (its own boot step still owed)   // lane lg-group-parents: + only_unnamed (a marked «仅本组» entry written silent on the flag)
 
 function writeJsonAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -96,15 +96,27 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   const copy = (r) => JSON.parse(JSON.stringify(r));
   const UNREADABLE_ROW = (door, resource) => ({ door, resource, to: null, unreadable: true });
+  // r12339 (主开发 r12339 (2), lane hub-loop-stalls): THE STORE's OWN BOOT STEP OWED — data/grants.json missing while its lists wait to be
+  // carried again from the channels (grantsStoreBoot, run at the channels index's landing). Until it settles every read answers ONE row
+  // the model refuses BY NAME with these words, and every write is refused `store_owed`: it never admits, and never refuses from a store
+  // it has not finished making (an empty map read as «nothing is granted»).
+  let owed = null;
+  const OWED_ROW = (door, resource) => ({ door, resource, to: null, owed });
+  const owedRefusal = () => ({ ok: false, code: 'store_owed', error: `${owed} — nothing was written` });
+  api.owe = (why) => { owed = String(why || 'data/grants.json waits for its boot step'); };
+  api.settle = () => { owed = null; };
+  api.owedNow = () => owed;
 
   /** The rows of ONE resource. */
   api.rowsFor = (door, resource) => {
+    if (owed) return [OWED_ROW(door, String(resource))];
     if (unreadable) return [UNREADABLE_ROW(door, String(resource))];
     const r = rows.get(keyOf(door, String(resource)));
     return r ? [copy(r)] : [];
   };
   /** Every row of a door. */
   api.rowsOfDoor = (door) => {
+    if (owed) return [OWED_ROW(door, '*')];
     if (unreadable) return [UNREADABLE_ROW(door, '*')];
     const out = [];
     for (const r of rows.values()) if (r.door === door) out.push(copy(r));
@@ -112,6 +124,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** Every row that admits or excepts this principal — `facts` as `admits` takes them. */
   api.rowsForPrincipal = (facts = {}) => {
+    if (owed) return [{ door: null, resource: null, ok: false, code: 'unknown_shape', why: owed, owed: true }];   // r12339: never an empty list from a store not made yet
     const out = [];
     for (const r of rows.values()) {
       const v = GM.admits([r], facts);
@@ -127,7 +140,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const p = GM.publicRow(r);
     return p.unknown ? { unknown: true, why: p.why, to: [], except: [] } : { to: p.to, except: p.except };
   };
-  api.health = () => ({ readable: !unreadable, why: unreadable, rows: rows.size, bad: bad.length, memory: !file });
+  api.health = () => ({ readable: !unreadable && !owed, why: owed || unreadable, owed: !!owed, rows: rows.size, bad: bad.length, memory: !file });
   /** row B-98ea lane A (主开发 r7041): the getter of the link ids that stand (the link engine's), handed once at the hub's start */
   api.setStandingLinks = (fn) => { standingLinksOf = typeof fn === 'function' ? fn : null; };
 
@@ -231,6 +244,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    * → `{ok:true, row, changed, was}` | `{ok:false, code, error}`.
    */
   api.set = (door, resource, lists = {}, by = 'user', { windowDoor = false } = {}) => {   // windowDoor: the hour window's own door alone (r5809)
+    if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const p = plan(door, resource, lists, String(by || 'user'), now(), { windowDoor: windowDoor === true });
     if (!p.ok) return p;
@@ -243,6 +257,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** Several rows in ONE landed write (all or nothing — a machine's two lists, a channel grain's access + watch): each
    *  `{door, resource, to, except, removeExcept?}`. → `{ok:true, changed:[{door, resource}]}` | the first refusal (nothing written). */
   api.setMany = (list, by = 'user') => {
+    if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const at = now(), changes = [], seen = new Set();
     for (const it of Array.isArray(list) ? list : []) {
@@ -259,6 +274,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** Remove the row of (door, resource) — nobody. → `{ok:true, changed, was}` | a refusal. */
   api.remove = (door, resource, by = 'user') => {
+    if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     if (!GM.DOORS.includes(door)) return { ok: false, code: 'unknown_door', error: `no door "${String(door).slice(0, 40)}"` };
     const p = plan(door, resource, { to: [], except: [] }, String(by || 'user'), now(), { named: false });   // the resource is gone: the call names the whole row

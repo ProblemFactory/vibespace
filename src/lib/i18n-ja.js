@@ -464,6 +464,10 @@ export default {
   "Channels: {file} read again and loaded — nothing to do": "チャンネル: {file} を読み直して読み込みました — 操作は不要です",
   "{what} read again and is loaded": "{what} を読み直して読み込みました",
   "The channels are paused: {what} could not be read, so this list is not the whole list; nothing is fetched or sent until it reads again": "チャンネルは一時停止中です — {what} を読み込めないため、ここは一覧のすべてではありません。読めるようになるまで取得も送信もしません",
+  "The channels are starting: the list of conversations is being read, so this list is not shown yet; nothing is fetched or sent until it is read": "チャンネルを起動中です — 会話の一覧を読み込んでいます。そのため一覧はまだ表示されません。読み終わるまで取得も送信もしません",
+  "Channels are starting: the list of conversations is being read — nothing is fetched or sent until it is read": "チャンネルを起動中です — 会話の一覧を読み込んでいます。読み終わるまで取得も送信もしません",
+  "The channels are starting: the read of the list of conversations has not moved since {time}, so this list is not shown yet; nothing is fetched or sent until it is read": "チャンネルを起動中です — 会話の一覧の読み込みが {time} から進んでいません。そのため一覧はまだ表示されません。読み終わるまで取得も送信もしません",
+  "Channels are starting: the read of the list of conversations has not moved since {time} — nothing is fetched or sent until it is read": "チャンネルを起動中です — 会話の一覧の読み込みが {time} から進んでいません。読み終わるまで取得も送信もしません",
   "The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again": "エージェントのグループは一時停止中です — そのファイルの一つを読めないため、この一覧はすべてではありません。再び読めるまで何も送信しません",   // B-f276 1c
   "It read again and is loaded; changes to it are written again.": "読み直して読み込みました。変更は再び書き込まれます。",
   "{what} reads again — restart VibeSpace to load it": "{what} が読めるようになりました — VibeSpace を再起動すると読み込まれます",

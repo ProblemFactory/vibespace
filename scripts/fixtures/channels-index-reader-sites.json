@@ -1,0 +1,950 @@
+{
+ "_law": "r12348 M1: every call site of the channels index readers that refuse by name while the index is READ IN STEPS (has, peek, live, rows, table, snapshot, count, keysOf, rowsOf, keysKept, entry, search, searchSlice), by file and enclosing function, with its count and its KIND — paused-road (reached only through the engine API's paused doors or its start: never while the index reads, proved by test-channels-index-steps' runtime leg), reading-guarded (asks indexReading() first), route-503 (its route answers the 503 by name first), catches-says (a hook or timer that catches and says). A new site, a moved count or a function not here is red.",
+ "files": {
+  "src/server/channels-engine.js": {
+   "adapterFor": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "admitListed": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "alive": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "apply": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "aroundFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "attentionTail": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "attnCount": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "attnRederive": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "authorIsOurs": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "bootSweep": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "cadenceOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "carryParked": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "censusRejudge": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "censusRejudgeMany": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "clockIndexed": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "coldHeadsOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "coldWalkStep": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "convCapsFailed": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "convMerged": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "conversationName": {
+    "n": 1,
+    "kind": "reading-guarded",
+    "why": "asks indexReading() first: a card's name is null while the index reads"
+   },
+   "conversationView": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "decisionTail": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "describeFeedBorn": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "digestWalk": {
+    "n": 1,
+    "kind": "reading-guarded",
+    "why": "asks indexReading() first: no row read while the index reads (the digest says paused.reading)"
+   },
+   "digestWarmStart": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "discover": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "dueIndex": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "dueList": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "dueRekey": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "dueRekeyMany": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "dueWarm": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "eachRowInEffect": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "feedPage": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "feedSample": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "fetchMissing": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "fetchOne": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "firstReadParity": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "flight": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "flushPending": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "flushPushBatch": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "flushScopeNow": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "flushSideNow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "handedNow": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "healSelfAt": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "historyFeed": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "ingest": {
+    "n": 5,
+    "kind": "paused-road"
+   },
+   "joinPlan": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "judge": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "keepPending": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "keepWriteLive": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "keptFor": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "keysCold": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "keysHeld": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "kick": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "known": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "labelJudged": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "landById": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "lastPollOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "ledgerMark": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "markPlaces": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "markRead": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "migrateThreads": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "namesOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "noteConvRefusal": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "noteHandedOver": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "noteRecall": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "noteRefusal": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "notify": {
+    "n": 1,
+    "kind": "reading-guarded",
+    "why": "asks indexReading() first: while the index reads no key is named — the broadcast is the whole digest with its paused facts (the store's stall event redraws the pages through here)"
+   },
+   "notifyThreads": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "offerNow": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "oldMailOrder": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "onFresh": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "onPushEvent": {
+    "n": 6,
+    "kind": "paused-road"
+   },
+   "orphanWatchers": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "parkFlying": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "pauseDoors": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "personSlice": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "pressed": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "promise": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "reactionDigest": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "recheckDueFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "recheckOne": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "releaseStaleReservations": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "reserveWake": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "resolveTarget": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "retryConvCaps": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "retryHotConvCaps": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "revisionsPass": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "roads": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "rosterPassOnce": {
+    "n": 5,
+    "kind": "paused-road"
+   },
+   "rowFactsNow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "rowResumStart": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "rowState": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "rowsMerged": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "rowsWalk": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "run": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "said": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "scheduleBootPending": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "schedulerScan": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "scopeFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "search": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "searchAnswer": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "searchVendor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "setRefresh": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "settleSelf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "skip": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "stale": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "stampRecheck": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "stashHits": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "stashPending": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "stateOf": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "stillInEffect": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "storedAt": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "storedHit": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "take": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "tap": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "threadFeedFetch": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "threadIxOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "threadIxWarm": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "threadRead": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "threadRefresh": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "totalsNow": {
+    "n": 1,
+    "kind": "reading-guarded",
+    "why": "asks indexReading() first: the unread total is null while the index reads"
+   },
+   "view": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "viewNow": {
+    "n": 1,
+    "kind": "reading-guarded",
+    "why": "asks indexReading() first: the attention's row view is null while the index reads"
+   },
+   "waitingIds": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "wakeNow": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "walkEffect": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "walkEnd": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "walkMail": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "walkQueueOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "walkStep": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "watch": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "withView": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "writeThreadCut": {
+    "n": 1,
+    "kind": "paused-road"
+   }
+  },
+  "src/server/channels-access.js": {
+   "accessFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "accountGrainOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "agentWatchBlockOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "agentWatchCount": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "agentWatchesFor": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "coldCursorOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "convFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "create": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "decideOpenWatch": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "decideRequest": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "decideWatchRequest": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "deliverPlanOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "estimateScope": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "expireWatchRequests": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "fileHeldCard": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "fileWatchRequest": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "filterFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "filterReferenced": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "grainActsOwed": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "grainAnswer": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "grainReadAt": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "grainSite": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "healGrainRows": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "heldFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "heldIdsOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "heldReachOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "holdAside": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "keysKeptFor": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "lane": {
+    "n": 6,
+    "kind": "paused-road"
+   },
+   "legacyEffectiveFor": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "listByAccount": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "listColdFor": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "listFor": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "mayUseFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "migrateAggregated": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "migrateGrants": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "openAccessPointers": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "openWatchRequestsOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "ownKeysByAccount": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "patternById": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "pressLeftOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "previewRule": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "pruneHeld": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "prunePending": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "rawPatternsOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "reachCountByAccount": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "reachCountFor": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "reconcileAsks": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "reconcilePresses": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "reholdLeft": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "releaseAside": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "reqNow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "request": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "requestView": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "resurfacePointers": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "scopeBlocksOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "searchFullFor": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "setAssignment": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "setFilter": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "setPolicy": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "setReach": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "settleFromItem": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "signinExpiredFor": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "skip": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "stampAgentRead": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "stillSees": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "storingConvs": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "tableOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "upgradePointers": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "wakeNamesFilter": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "watchTargetOf": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "watchersOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "withdrawWatchRequest": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "wokenNow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "writeIndex": {
+    "n": 1,
+    "kind": "paused-road"
+   }
+  },
+  "src/server/channels-cold-doors.js": {
+   "changedCold": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "coldSplit": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "fill": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "forAgent": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "gate": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "inFlight": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "promote": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "quickPass": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "shadowPass": {
+    "n": 2,
+    "kind": "paused-road"
+   }
+  },
+  "src/server/channels-outbound.js": {
+   "newestStored": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "noteSentBy": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "pointerSync": {
+    "n": 3,
+    "kind": "paused-road"
+   },
+   "proposalView": {
+    "n": 4,
+    "kind": "paused-road"
+   },
+   "receiptNow": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "sendNow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "sharedSince": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "storedRecord": {
+    "n": 1,
+    "kind": "paused-road"
+   }
+  },
+  "src/server/channels-auth.js": {
+   "referencesOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "removeRecord": {
+    "n": 2,
+    "kind": "paused-road"
+   }
+  },
+  "src/server/migrations.js": {
+   "grantsUnify": {
+    "n": 1,
+    "kind": "paused-road"
+   }
+  },
+  "src/routes/webhook.js": {
+   "optionsOf": {
+    "n": 1,
+    "kind": "route-503",
+    "why": "its three callers answer the 503 first while the channels are paused: the inbound door try-again (pausedNow), the paths routes pausedRefused"
+   },
+   "syncRow": {
+    "n": 1,
+    "kind": "route-503",
+    "why": "its entry is inside index.update (refused by name while the family is blocked, before its fn); its callers are routes that answer pausedRefused / the pairing's pausedNow first"
+   }
+  }
+ }
+}

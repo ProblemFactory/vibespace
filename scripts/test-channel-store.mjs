@@ -1443,7 +1443,7 @@ console.log('\n⑭ design 011 lane 2: the poll stamps leave the row — a quiet 
   // JOURNAL (one synchronous append on the main thread, at the heal), before the index that no longer holds it is handed
   // to the writer's thread (was: the side file written first, inline). The control cuts that append.
   const OWED = ['    if (took.length) journal(took);', '    if (took.length && false) journal(took);'];
-  const LOADHEAL = ['    for (const k of Object.keys(conv)) if (healRow(k, conv[k])) healed++;\n', ''];
+  const LOADHEAL = ['if (healRow(k, conv[k])) healCount++; ', ''];   // r12339: the load's heal is healKeys' body (the open's, and the stepped read's landing's)
   const PRUNE = ['    if (!hasOwn(conv, k)) { stampMap.delete(k); return null; }\n', ''];   // B-360d: ONE helper for the sliced and the whole road
   const BIRTH = ['      if (stampMap.delete(key)) { stampsDirty = true; stampSeq++; stampsSince.add(key); journal(key); }   // design 011 lane 2: a row born under a key that left keeps none of its stamps — B-360d (r4642 (3)): a change of that key for the compaction\'s window (its removal line kept by the fold)\n', ''];
   const SAID = ['      else if (lost) warn(', '      else if (lost && false) warn('];

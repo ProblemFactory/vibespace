@@ -107,6 +107,9 @@ async function hookDoor(req, res, slugIn) {
   const key = st.keyOf(c);
   v = WA.verdict('signature', { scheme: av.scheme, token: av.scheme === 'hmac' ? key : null, ts: av.ts, sig: av.sig, slug, body }, { hmacHex: WH.hmacHex, safeEqual });   // ⑧
   if (!v.ok) return refused(req, res, v);
+  // r12339 (lane hub-loop-stalls): the channels PAUSED — their index read in steps after the start, or held — the caller hears «try again later»
+  // (503, Retry-After 60: the vendor's own retry brings the event again), past its signature and before any read of the index; nothing about why
+  if (pausedNow()) return refused(req, res, { step: 'paused', answer: 'try-again' });
   const opts = optionsOf(slug);
   const rate = Number(opts.rateLimit) > 0 ? Number(opts.rateLimit) : RATE_DEFAULT;
   if (av.scheme === 'hmac') { v = memos.replay(c.id, av.sig, t, rate); if (!v.ok) return refused(req, res, v); }   // ⑨ (a CHECK — committed below)

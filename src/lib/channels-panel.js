@@ -1864,8 +1864,10 @@ export function renderChannelsPanel(app, c) {
   }
 
   let pausedNow = null;   // B-f276 A3: the digest's held files (null = not paused) — an empty list then is no truth
+  let readingNow = null;  // r12339: the index read in steps after the start — { done, of } (bytes) while it reads; the held line's reading form
   function build(d) {
     pausedNow = d && d.paused && Array.isArray(d.paused.files) && d.paused.files.length ? d.paused.files : null;
+    readingNow = pausedNow && d.paused.reading && typeof d.paused.reading === 'object' ? d.paused.reading : null;
     const top = [];
     const into = { appendChild: (x) => { top.push(x); return x; } };
     const adapters = (d && d.adapters) || [];
@@ -1949,6 +1951,9 @@ export function renderChannelsPanel(app, c) {
     const list = { appendChild: (x) => { listKids.push(x); return x; } };
     if (groupsPausedNow && !pausedNow) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', t('The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again')));   // B-f276 1c
+    } else if (pausedNow && readingNow) {   // r12339 (主开发 r12339 (5)): the held line's READING form — no control, gone by itself at the landing (the digest then carries no `reading`)
+      const stalled = readingNow.stalledSince ? clockOf(readingNow.stalledSince) : null;   // r12348 M2: a read that has not moved says since when (the engine redraws at the stall)
+      list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', stalled ? t('The channels are starting: the read of the list of conversations has not moved since {time}, so this list is not shown yet; nothing is fetched or sent until it is read', { time: stalled }) : t('The channels are starting: the list of conversations is being read, so this list is not shown yet; nothing is fetched or sent until it is read')));   // no figure: the page draws it once (a figure would stand still while the read goes on)
     } else if (pausedNow) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', t('The channels are paused: {what} could not be read, so this list is not the whole list; nothing is fetched or sent until it reads again', { what: heldName(pausedNow[0]) })));   // B-f276 (r566 #8)
     } else if (!rows.length && !q.trim()) {   // B-f37d C4b: under a query the search's own answer is said (no group and no attention row never hide «No conversation matches»)

@@ -459,6 +459,7 @@ function widerOf(list, n) {
  *  DROPPED (narrowing); one malformed `except` entry voids the row (widening is never a guess). */
 function normRow(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return { ok: false, code: 'unknown_shape', why: 'not a row' };
+  if (r.owed) return { ok: false, code: 'unknown_shape', why: str(r.owed).slice(0, 300) };   // r12339: a store whose own boot step is owed — refused by its words, never judged as a grant
   if (!DOORS.includes(r.door)) return { ok: false, code: 'unknown_shape', why: `a door this release cannot judge (${str(r.door).slice(0, 40)})` };
   const resource = str(r.resource);
   if (!RESOURCE_RE.test(resource)) return { ok: false, code: 'unknown_shape', why: 'no resource' };

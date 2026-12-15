@@ -948,6 +948,21 @@ W0.made.get('server.js:userTodos').add(KEY_B, { text: SENT.bTodo, detail: SENT.b
 // by the boot, not by anything a caller did
 const CHW = W0.value('server.js', 'channelsWiring');
 ok(!!(CHW && CHW.channels && typeof CHW.channels.clientSwapSettled === 'function'), 'the channels wiring is made before the owner\'s channels items are planted (its boot comes first)', JSON.stringify(Object.keys(CHW || {}).slice(0, 8)));
+// r12348 M1 (b) (lane hub-loop-stalls): THE CHANNELS WHILE THEIR INDEX IS READ IN STEPS — through the real HTTP layer of this world (server.js's
+// own wiring: its index READING until the listen's step asks it, below): an agent's list, search and read each answer 503 by name with the
+// reading's words; an inbound webhook's answer is said (never a 2xx, never a 500); nothing reaches an unhandled rejection or express's error path
+if (CHW && CHW.channels && CHW.channels.store && typeof CHW.channels.store.index.reading === 'function' && CHW.channels.store.index.reading()) {
+  const rej0 = REJECTED.length, err0 = ROUTE_ERRORS.size;
+  const legs = [['list', '/api/agent/channels/list'], ['search', '/api/agent/channels/search?q=zzreading'], ['read', '/api/agent/channels/read?conv=zz-acct%2Fzz-conv']];
+  const got = [];
+  for (const [what, p] of legs) { const r = await call('GET', p, { bearer: TA }); const b = json(r) || {}; got.push([what, r.status, b.code || null, String(b.error || '').slice(0, 90)]); }
+  ok(got.every(([, st, code, err]) => st === 503 && code === 'store-blocked' && /the channels are starting: the list of conversations/.test(err)), `r12348 M1 (b): while the channels index is read in steps, an agent's ${got.map(([w, st, c]) => `${w} ${st} ${c}`).join(', ')} — each the 503 by name with the reading's words`, JSON.stringify(got));
+  const wh = await call('POST', '/hook/zz-reading-path', { body: { text: 'zz' } });
+  console.log(`  · r12348 M1 (b): an inbound webhook to a path while the index reads is answered ${wh.status} ${String(wh.text).slice(0, 80)} (a registered caller past its signature: 503 try-again-later, Retry-After 60 — src/routes/webhook.js)`);
+  ok(wh.status !== 500 && !(wh.status >= 200 && wh.status < 300), `r12348 M1 (b): the inbound webhook while the index reads is no 2xx and no 500 (${wh.status})`);
+  ok(REJECTED.length === rej0 && ROUTE_ERRORS.size === err0, `r12348 M1 (b): no unhandled rejection and no route's error path while the index reads (${REJECTED.length - rej0} rejected, ${ROUTE_ERRORS.size - err0} route errors)`, JSON.stringify({ rej: REJECTED.slice(rej0), err: [...ROUTE_ERRORS.entries()].slice(err0) }));
+} else ok(false, 'r12348 M1 (b): the world\'s channels index is READING before the listen\'s step asks it (server.js passes indexSteps)');
+if (CHW && typeof CHW.readIndex === 'function') await CHW.readIndex();   // r12339: the hub's listen step 'channels-index' — the world runs no listen, so it reads the index here as the listen would
 if (CHW && CHW.channels && typeof CHW.channels.clientSwapSettled === 'function') await CHW.channels.clientSwapSettled();
 const CHAN_L1 = 'Its OAuth client is another one now. These accounts keep refreshing with the client they signed in with until the vendor deletes it: {labels}.';
 const CHAN_L2 = 'Re-authorize opens the next one; this item resolves when none is left.';

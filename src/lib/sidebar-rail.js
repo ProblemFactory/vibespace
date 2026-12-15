@@ -7,6 +7,7 @@
 // Setting `sidebar.activityRail` (default ON) restores the classic tab bar +
 // modal dialogs when off. Mobile keeps its own nav — the rail never renders.
 import { t as tr } from './i18n.js';
+import { clockOf } from './page-time.js';   // r12348 M2: the stalled read's «since» in the page's own clock
 import { openJobsWindow } from './jobs-panel.js';
 import { paintIndexLine } from './search-window.js';
 import { paintHeldLists } from './held-lists.js'; // B-f276 family unit B: the section «Lists that could not be read» (each by its plain name + «Read again now»)
@@ -342,6 +343,8 @@ export function installSidebarRail(Sidebar) {
     _railPausedFrom(paused) {
       this._railPaused = paused && Array.isArray(paused.files) && paused.files.length ? paused.files.slice(0, 4) : null;
       this._railPausedLifts = paused && paused.lifts ? String(paused.lifts) : null;
+      this._railReading = !!(this._railPaused && paused.reading);
+      this._railReadingStalled = this._railReading && paused.reading.stalledSince ? clockOf(paused.reading.stalledSince) : null;   // r12348 M2   // r12339: the channels index read in steps after the start — a start, not a fault
       this._railChanBadge('paused', this._railPaused ? 1 : 0);
     },
     _railChanBadge(part, n) {
@@ -353,10 +356,10 @@ export function installSidebarRail(Sidebar) {
       const b = this._railEl?.querySelector('.rail-item[data-rail="channels"]');
       if (!b) return;
       if (b.dataset.tipBase === undefined) b.dataset.tipBase = b.dataset.tip || tr('Channels');
-      b.classList.toggle('rail-danger', !!(p.acct || p.paused));
+      b.classList.toggle('rail-danger', !!(p.acct || (p.paused && !this._railReading)));   // r12339: a start that reads its index is no danger
       const names = p.acct ? (this._railSignin || []).map((x) => x.name) : [];
       const pf = this._railPaused && this._railPaused[0], lifts = this._railPausedLifts;
-      const paused = p.paused && pf ? (lifts === 'a-person' ? tr("Channels paused: {file} could not be read as itself — nothing is fetched or sent until it is started empty or a good copy is put back", { file: pf }) : lifts === 'next-start' ? tr("Channels paused: {file} could not be read — nothing is fetched or sent until it reads again and VibeSpace restarts", { file: pf }) : tr('Channels paused: {file} could not be read — nothing is fetched or sent until it reads again', { file: pf })) : '';
+      const paused = p.paused && pf && this._railReading ? (this._railReadingStalled ? tr('Channels are starting: the read of the list of conversations has not moved since {time} — nothing is fetched or sent until it is read', { time: this._railReadingStalled }) : tr('Channels are starting: the list of conversations is being read — nothing is fetched or sent until it is read')) : p.paused && pf ? (lifts === 'a-person' ? tr("Channels paused: {file} could not be read as itself — nothing is fetched or sent until it is started empty or a good copy is put back", { file: pf }) : lifts === 'next-start' ? tr("Channels paused: {file} could not be read — nothing is fetched or sent until it reads again and VibeSpace restarts", { file: pf }) : tr('Channels paused: {file} could not be read — nothing is fetched or sent until it reads again', { file: pf })) : '';
       const tip = [b.dataset.tipBase, names.length ? tr('Sign-in expired: {accounts}', { accounts: names.join(', ') }) : '', paused].filter(Boolean).join(' — ');
       if (b.dataset.tip !== tip) { b.dataset.tip = tip; b.setAttribute('aria-label', tip); }
     },

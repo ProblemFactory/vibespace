@@ -359,7 +359,7 @@ async function verifyRun(EM, UT, tag) {
   // the pre-fix CONTROLS: the lane head's lines restored — each leg above goes red
   let s = eng;
   s = swap(s, "    return said(titleOf(registry.capsOf(rec.kind), en.title)) || said(dmTitleOf(rec, en)) || CR.describeOf(en, { selfId: self }) || null;", "    return titleOf(registry.capsOf(rec.kind), en.title) || dmTitleOf(rec, en) || CR.describeOf(en, { selfId: self }) || null;");
-  s = swap(s, "    const en = store.index.live()[`${adapterId}/${convId}`];", "    const en = store.index.snapshot().conversations[`${adapterId}/${convId}`];");
+  s = swap(s, "    const en = indexReading() ? null : store.index.live()[`${adapterId}/${convId}`];", "    const en = indexReading() ? null : store.index.snapshot().conversations[`${adapterId}/${convId}`];");   // r12339: the line moved with its reading guard
   s = swap(s, "    const cardText = `${CR.nameOf([title], convId)}: ${n} message", "    const cardText = `${title}: ${n} message");
   // lane chat-needs-you-card (amendment 1): ACTION_IDENTITY is THE registry's — the pre-fix copy drops open-channel's identity in its own line
   const todoPre = swap(read('src/user-todos.js'), "const { ACTION_IDENTITY } = require('./foryou-actions.js');", "const ACTION_IDENTITY = { ...require('./foryou-actions.js').ACTION_IDENTITY, 'open-channel': undefined };");

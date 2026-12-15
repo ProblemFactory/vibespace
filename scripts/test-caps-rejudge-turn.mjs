@@ -308,7 +308,8 @@ try {
   const writes = store.split('\n').filter((l) => /\browCount\s*(=[^=]|\+\+|--|\+=|-=)/.test(l)).length;
   const engine = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
   const fnText = engine.slice(engine.indexOf('async function rejudgeConvCaps('), engine.indexOf('/** §25: the agent-facing record'));
-  ok(writes === 4 && /count: \(\) => rowCount/.test(store), `src/channel-store.js keeps the count and is its one writer: ${writes} writes (the load, its recount, a birth, a gone) and count() answers it`, writes);
+  ok(writes === 4 && /count: notReadingOr\('the count of conversations', \(\) => rowCount\)/.test(store),   // r12339: count() refuses by name while the index is read in steps (its answer the kept count, as before)
+     `src/channel-store.js keeps the count and is its one writer: ${writes} writes (the load, its recount, a birth, a gone) and count() answers it`, writes);
   ok(!/\browCount\b/.test(engine) && fnText.includes('store.index.count()') && !/for \(const \w+ in store\.index\.rows\(\)\)/.test(fnText), 'the engine keeps no count of its own; the re-judge reads count() and keeps no for-in over the rows');
   const twinText = (head) => { const a = engine.indexOf(head); return a < 0 ? '' : engine.slice(a, engine.indexOf('\n  }\n', a)); };
   const twins = ['  function rowResumStart() {', '  function digestWarmStart({'].map(twinText);

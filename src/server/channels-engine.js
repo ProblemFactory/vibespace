@@ -626,7 +626,7 @@ function create(deps = {}) {
 
   // lane channel-threads: ONE write hook — every log writer (a pass, the push lane, a backfill, a trim, the side
   // log) keeps the derived caches (the thread index, the message → conversation map) honest; never a call-site list
-  const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), walk, heldRetry: deps.channelsHeldRetry || null });
+  const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), walk, heldRetry: deps.channelsHeldRetry || null, indexSteps: deps.indexSteps || null, ...(Number(deps.indexStallMs) > 0 ? { indexStallMs: Number(deps.indexStallMs) } : {}) });   // r12339: the hub's wiring reads the index in steps after the port opens (indexSteps); a suite's engine reads it here, as before
   // U3c unit B: the older mails' run's ONE files instance (the driver's and the removal's, r10956) and its driver — declared beside the store so
   // every door that names them (the removal, a person's read) may run at any time
   const oldMailFiles = OldMailFiles.createOldMailFiles({ dir: store.dir });
@@ -652,7 +652,20 @@ function create(deps = {}) {
   const CHAN_FAMILIES = ['index.json', 'poll-stamps.json', 'adapters.json', 'outbox.json', 'aliases.json'];
   const indexHeld = () => store.heldOf(CHAN_FAMILIES).length > 0;   // «the channels are paused» (the name kept from the index's first form)
   const PAUSED_WORDS = 'the channels are paused: the list of conversations (index.json) could not be read — nothing is fetched or sent until it reads again and VibeSpace is restarted (it is loaded at the next start)';
+  // r12339 (lane hub-loop-stalls, row B-f37d L1): THE INDEX READ IN STEPS AFTER THE PORT OPENS — while it reads the channels are paused by
+  // the same road (indexHeld), in words of their own: a start, not a hold; nothing to press; gone by itself at the landing
+  const indexReading = () => !!(store.index && typeof store.index.reading === 'function' && store.index.reading());
+  const MBof = (b) => (Number(b) / 1048576).toFixed(1);
+  const utcClock = (ms) => { const d = new Date(Number(ms) || 0); return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((n) => String(n).padStart(2, '0')).join(':') + ' UTC'; };   // the journal's and an agent's words (a person's page says its own clock)
+  const readingWords = () => { const r = store.index.reading() || {}; const at = r.stalledSince ? utcClock(r.stalledSince) : null; return `the channels are starting: the list of conversations (index.json) is being read${at ? `, and its read has not moved since ${at}` : ''}${r.of ? ` (${MBof(r.done)} of ${MBof(r.of)} MB)` : ''} — nothing is fetched or sent until it is read`; };   // r12348 M2: true words — no «in a moment»; a read that has not moved says since when
+  // r12339 (4): a door that WAITS (the sign-in's landing and finish: a code used once) waits for the landing at most this long, never past it
+  const LANDING_WAIT_MS = 60000;
+  const waitLanding = () => new Promise((res) => {
+    const tm = setTimeout(res, LANDING_WAIT_MS); if (tm.unref) tm.unref();
+    Promise.resolve(typeof store.index.landing === 'function' ? store.index.landing() : null).then(() => { clearTimeout(tm); res(); }, () => { clearTimeout(tm); res(); });
+  });
   const pausedWords = () => {
+    if (indexReading()) return readingWords();
     const first = store.heldOf(CHAN_FAMILIES)[0] || 'index.json';
     if (store.familyKind && store.familyKind(first) === 'appeared') return `the channels are paused: ${(store.familyCame && store.familyCame(first)) ? `${store.familyCame(first)} (beside ${first})` : first === 'index.json' ? 'the list of conversations (index.json)' : first} appeared since the start (or its storage does not keep file numbers stable) — it is kept as it is; nothing is fetched or sent until VibeSpace is restarted (it is loaded then)`;   // B-f276 1b (its reads r1 N1, r2 N5)
     if (first === 'index.json') return store.familyState && store.familyState(first) === 'a-person' ? 'the channels are paused: the list of conversations (index.json) could not be read as itself (damaged) — nothing is fetched or sent until a person starts it empty (For you) or puts a good copy back and restarts VibeSpace' : PAUSED_WORDS;
@@ -662,16 +675,17 @@ function create(deps = {}) {
     return `the channels are paused: ${first} could not be read — nothing is fetched or sent until it reads again (VibeSpace reads it again by itself)`;
   };
   /** the digest's `paused` (word 8): the held files, and how the first one lifts ('by-itself' | 'next-start' | 'a-person') */
-  const pausedFacts = () => { const files = store.heldOf(CHAN_FAMILIES); return { files, lifts: (store.familyState && files[0] && store.familyState(files[0])) || null }; };
+  const pausedFacts = () => { const files = store.heldOf(CHAN_FAMILIES); return { files, lifts: (store.familyState && files[0] && store.familyState(files[0])) || null, ...(indexReading() ? { reading: store.index.reading() } : {}) }; };   // r12339: `reading` { done, of, since, steps } while the index is read in steps
   const pausedError = () => { const e = new Error(pausedWords()); e.code = 'store-blocked'; e.status = 503; e.paused = true; return e; };
   const pausedAnswer = () => ({ ok: false, code: 'store-blocked', paused: true, error: pausedWords() });
   let pausedSaid = false, startOnRead = false, starts = 0;
-  const sayPaused = () => { if (pausedSaid) return; pausedSaid = true; log.warn(`[channels] ${pausedWords()} — the engine does not start${store.index.held && store.index.held() ? '; once the file reads again, restart VibeSpace to load it' : ''}`); };
+  const sayPaused = () => { if (pausedSaid) return; pausedSaid = true; if (indexReading()) { log.warn('[channels] the engine waits for the index\'s landing (read in steps after the port opened) — it starts then'); return; } log.warn(`[channels] ${pausedWords()} — the engine does not start${store.index.held && store.index.held() ? '; once the file reads again, restart VibeSpace to load it' : ''}`); };
   // lane decision-attention (D2): the first screen's JUDGED rows — the scan, the examples, the draft; a verdict is patched
   // in by one partial broadcast of its row. The body it reads = the conversation's newest records (the store's tail).
   const attention = require('./channels-attention.js').create({ dataDir, decision: decisionEngine, serverSetting, now, log, notify: (keys) => notify(keys),
     policy: () => FO.attentionPolicy((k) => serverSetting(k)),   // lane attention-policy: the owner's switches (the judge sees what they let go)
-    viewNow: (key) => { const en = store.index.live()[key]; const rec = en && !en.unlistedAt && adapterRecords().adapters.find((r) => r.id === en.adapterId); return rec ? rowView(rec, en) : null; },
+    viewNow: (key) => { const en = indexReading() ? null : store.index.live()[key];   // r12339: no row while the index reads (its attention waits for the landing)
+      const rec = en && !en.unlistedAt && adapterRecords().adapters.find((r) => r.id === en.adapterId); return rec ? rowView(rec, en) : null; },
     accountNever: (id) => { const r = adapterRecords().adapters.find((x) => x.id === id); return !!(r && r.judge === 'never'); },
     tailOf: (v, o) => attentionTail(v, o),
     // lane decision-attention-facts: the facts of ONE scan (built once per drain) + the row's read line / own newest message
@@ -728,6 +742,7 @@ function create(deps = {}) {
   }
   store.onHeldRead?.(() => { try { notify([], { full: true }); } catch { /* the panel re-reads on its next draw */ } });   // the panel's line follows
   store.onHeldRead?.((ev) => whenTodos(() => {
+    if (ev && ev.state === 'reading-stalled') return;   // r12348 M2: a read that has not moved is no item's change (no new item; its words are the pause's)
     if (!userTodos || typeof userTodos.redrawItem !== 'function') return;
     const pred = heldItemOf(ev.file);
     const it = (userTodos.openItems ? userTodos.openItems() : []).find(pred);
@@ -735,8 +750,8 @@ function create(deps = {}) {
       if (ev.state === 'reads-again') {
         const rd = ev.file === 'index.json' ? PAUSED_READS_DETAIL : HELD_READS_DETAIL;
         userTodos.redrawItem(pred, { text: fillHead(HELD_READS, ev.file), detail: `${ev.file} reads again.\n${rd}`, i18n: { text: { key: HELD_READS, params: { file: ev.file } }, detail: [{ key: rd }], source: INBOX_SOURCE } });
-      } else if (ev.state === 'appeared' && ev.q) {
-        fileHeldNotice(ev.q);   // a file that appeared since the start: its own item (kept, loaded at the next start)
+      } else if ((ev.state === 'appeared' || ev.state === 'held') && ev.q) {
+        fileHeldNotice(ev.q);   // a file that appeared since the start: its own item (kept, loaded at the next start); r12339: an index whose read in steps FAILED at its landing — held, its own item
       } else if (ev.state === 'emptied' && it) {
         const where = (ev.q && ev.q.to) || '';
         userTodos.redrawItem(pred, { text: EMPTIED_HEAD.replace('{file}', ev.file).replace('{where}', where), detail: `${ev.file}: ${EMPTIED_HEAD.replace('{file}', ev.file).replace('{where}', where)}`, i18n: { text: { key: EMPTIED_HEAD, params: { file: ev.file, where } }, source: INBOX_SOURCE } });
@@ -3618,7 +3633,7 @@ function create(deps = {}) {
     const t = now();
     if (!keys && scope === 'totals') return { ...totalsNow(t), scope: 'totals', at: t, paused: indexHeld() ? pausedFacts() : null };   // B-f276 1b (word 8): the rail's badge scope says paused too — never «nothing needs you» over a list nobody read
     const recs = adapterRecords();
-    const liveIx = store.index.live();
+    const liveIx = indexReading() ? {} : store.index.live();   // r12339: while the index READS no row is read — the digest's `paused.reading` says it (the panel's one line), never a list
     const adapters = recs.adapters.map((rec) => coldAccountView(rec, adapterView(rec, t)));   // B-f37d C4a: + an archived account's «archive»
     // The kinds a user may still CONNECT (one record per kind in v1), each
     // with the credential facts the wizard's three copy paths need.
@@ -3694,6 +3709,7 @@ function create(deps = {}) {
     return { ok: false, used: rows.length, lim, why: `path ${convId} used ${rows.length} / ${lim} wakes this hour (woke ${String(who).slice(0, 80)}${acct ? ` on ${String(acct).slice(0, 80)}` : ''})` };
   }
   function countsOf(adapters) {
+    if (indexReading()) return null;   // r12348: unknown (null, never 0) while the index reads — the panel then counts what it holds
     const by = rowFactsNow();
     const out = { all: 0, byAdapter: {} };
     const cd = coldOf();   // B-f37d C4a (主开发 r8567 line 7): a READY account's live older threads add to exactly ONE sum — its conversations
@@ -3706,7 +3722,7 @@ function create(deps = {}) {
     const byId = new Map(recs.adapters.map((r) => [r.id, r]));
     let awaitingTotal = 0;
     for (const p of Object.values(store.outbox.live().proposals || {})) if (p && p.key && p.state === 'awaiting-approval') awaitingTotal++;
-    return { unreadTotal: unreadTotalOf(store.index.live(), byId, false), awaitingTotal, needsMe: attnCount(t), signin: signinList(recs.adapters), at: t };
+    return { unreadTotal: indexReading() ? null : unreadTotalOf(store.index.live(), byId, false), awaitingTotal, needsMe: attnCount(t), signin: signinList(recs.adapters), at: t };   // r12339: unknown (null, never 0) while the index reads — the scope's `paused` says why
   }
   /** lane channel-reauth-visible: the accounts whose sign-in is dead — what the rail's red badge counts and names. */
   function signinList(adapters) {
@@ -4671,6 +4687,7 @@ function create(deps = {}) {
   }
   /** THE TOTALS' unread: the kept facts of every listed row of an account that exists (the old loop's rule). */
   function unreadTotalOf(liveIx, byId, resum = false) {
+    if (indexReading()) return null;   // r12348: unknown (null, never 0) while the index reads — no row is read (rowFactsNow reads the index)
     const by = rowFactsNow(resum);
     let total = 0;
     for (const id of byId.keys()) { const f = by.get(id); if (f) total += f.unread; }
@@ -5088,7 +5105,7 @@ function create(deps = {}) {
   function conversationName(adapterId, convId) {
     if (!adapterId || !convId) return null;
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
-    const en = store.index.live()[`${adapterId}/${convId}`];   // verify r1 F3: the LIVE map, read-only — a whole-index clone per call was ~15 ms at 1 119 rows, twice per proposal per Outbox broadcast
+    const en = indexReading() ? null : store.index.live()[`${adapterId}/${convId}`];   // r12339: null while the index reads (its row: «null while held»); verify r1 F3: the LIVE map, read-only — a whole-index clone per call was ~15 ms at 1 119 rows, twice per proposal per Outbox broadcast
     return rec && en ? humanNameOf(rec, en) : null;
   }
   function rowView(rec, en, ctx = viewCtx()) {
@@ -5897,7 +5914,7 @@ function create(deps = {}) {
       // only for a structural change (`full`) or too many rows to name. A
       // bare convId (a caller that predates account ids in keys) names every
       // account's conversation of that id.
-      const liveIx = store.index.live();
+      const liveIx = indexReading() ? {} : store.index.live();   // r12348: while the index reads no key is named — the broadcast is the whole digest, its paused facts (the store's stall event redraws the pages through here)
       const keys = [];
       for (const c of Array.isArray(changed) ? changed : []) {
         const k = String(c || '');
@@ -13801,7 +13818,7 @@ function create(deps = {}) {
     LIVE_MEM_KEEP_MS: ['allow', 'const', 'a constant — answers the same held or not'],
     connect: ['refused', 'async', 'refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
     reauthorize: ['refused', 'async', 'refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
-    finishAuth: ['refused', 'async', 'refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
+    finishAuth: ['waits', 'async', 'r12339: WAITS while the index is READING (read in steps after the port opens) for its landing, at most LANDING_WAIT_MS — a sign-in code is used once and is never thrown away by a refusal; refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
     cancelAuth: ['refused', 'async', 'refused while paused (no allow row): flows.cancel + pendingFlows delete + notify channels-auth.js:1054'],
     narrowAuth: ['refused', 'sync', 'refused while paused (no allow row): flows.narrow: a new consent URL for a running sign-in channels-auth.js:1035'],
     oauthNarrow: ['refused', 'sync', 'refused while paused (no allow row): the same for a pending sign-in channels-auth.js:1042'],
@@ -13816,7 +13833,7 @@ function create(deps = {}) {
     oauthStatus: ['refused', 'sync', 'refused while paused (no allow row): reads pendingFlows / flows.status channels-auth.js:800'],
     oauthCancel: ['refused', 'sync', 'refused while paused (no allow row): flows.cancel of a pending sign-in channels-auth.js:816'],
     oauthCallback: ['refused', 'async', 'refused while paused (no allow row): paste-back for a NEW-account pending only pendingOrThrow refuses targetId, channels-auth.js:794; onPendingDone writes memory + a For-you ask :864'],
-    oauthLanding: ['refused', 'async', 'refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
+    oauthLanding: ['waits', 'async', 'r12339: WAITS while the index is READING (read in steps after the port opens) for its landing, at most LANDING_WAIT_MS — a sign-in code is used once and is never thrown away by a refusal; refused while paused (no allow row): writes the account record adapters.json only — its pass and its push lanes are paused INSIDE the pass / push-lane guards; a one-time sign-in code is never thrown a'],
     consentLandingOf: ['refused', 'sync', 'refused while paused (no allow row): the consent rows landing HTML channels-auth.js:826'],
     duplicate: ['refused', 'async', 'refused while paused (no allow row): adds a new record to adapters.json only, no rows, no grants channels-auth.js:1291'],
     referencesOf: ['refused', 'sync', 'refused while paused (no allow row): an index read channels-auth.js:1153 + accountGrainOf index table answer the empty held list; grants + outbox still read'],
@@ -13978,7 +13995,7 @@ function create(deps = {}) {
     rxStateOf: ['refused', 'sync', 'refused while paused (no allow row): the live entrys reaction-minute counters channels-engine.js:9694'],
     appendSides: ['refused', 'sync', 'writes the conversation side log the store’s appendSide + notifySide channels-engine.js:6474; suite-only door lambda :9695'],
   };
-  function pauseDoors(api) { return pauseDoorsOf(api, HELD_DOORS, { held: indexHeld, error: pausedError, answer: pausedAnswer, say: sayPaused }); }   // THE ONE WRAPPER (src/channel-store.js)
+  function pauseDoors(api) { return pauseDoorsOf(api, HELD_DOORS, { held: indexHeld, error: pausedError, answer: pausedAnswer, say: sayPaused, reading: indexReading, wait: waitLanding }); }   // THE ONE WRAPPER (src/channel-store.js)
 
   return pauseDoors({
     startedCount: () => starts,   // B-f276 A3: how many times the start ran (the start-on-read leg)
