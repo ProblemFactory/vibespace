@@ -31,7 +31,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -56,7 +56,14 @@ const FRAME = FIX.server_to_client.frame;
 const ROOT = scratch('browser-identity');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
+// B-1279 / B-442c (主开发 r12761, slice K3): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 function cleanup() {
+  endsOf([ROOT, fakeHome]);   // first: the roots' own (the worktree, the fake binaries, the fake browser's state and Chrome's profile lie under ROOT)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   try { for (const pid of fs.readFileSync(path.join(ROOT, 'ab-state', 'pids'), 'utf8').split('\n').filter(Boolean)) { try { process.kill(Number(pid), 'SIGKILL'); } catch { } } } catch { }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
@@ -408,6 +415,10 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     for (const sid of Object.values(SID)) { try { wsMain.send(JSON.stringify({ type: 'kill', sessionId: sid })); } catch { } }
     await sleep(500);
     try { wsMain.close(); } catch { }
+    { // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
+      const first = endsOf([ROOT, fakeHome]), again = endsOf([ROOT, fakeHome]);
+      ok(first.includes(srv.pid) && again.length === 0, `B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`);
+    }
     try { srv.kill('SIGTERM'); } catch { }
     await sleep(500);
   }

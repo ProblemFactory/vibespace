@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, stillPresser } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, stillPresser, endRootedProcesses } from './scratch.mjs';
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS, DELIVERY_MIN_FRACTION, PAGE_UP_BAND_PX, historyAbove } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
@@ -143,7 +143,17 @@ const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEn
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1920,1000', // the owner's width (1920×963): a compact row's wrap width decides the px per card, which is what the §1c shape is about
   '--disable-background-timer-throttling', `--user-data-dir=${scratch('chatpage-chrome')}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
+// B-1279 / B-442c (主开发 r12761, slice K3): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+// The two hubs share ONE home (the fixture lives there): the control hub's end is judged over its own worktree root, and the
+// home — what either hub started there, the device agent by its birth record — is ended with the main hub's roots at the end.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const MAIN_ROOTS = () => [wt, fakeHome, CWD, scratch('chatpage-chrome')];
 const cleanup = () => {
+  endsOf(MAIN_ROOTS());   // first: the main hub's roots (its worktree, the shared home, the sessions' folder, Chrome's profile)
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv.kill('SIGKILL'); } catch {}
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
@@ -932,7 +942,7 @@ console.log('§4d pre-fix control: the same legs on a copy with the keep zone an
   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
   const csrv = spawn(process.execPath, ['server.js'], { cwd: cwt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(CPORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
   const prevCleanup = cleanup;
-  const cleanupControl = () => { try { csrv.kill('SIGKILL'); } catch {} try { execSync(`git worktree remove --force ${cwt}`, { cwd: repo, stdio: 'ignore' }); } catch {} };
+  const cleanupControl = () => { endsOf([cwt]); try { csrv.kill('SIGKILL'); } catch {} try { execSync(`git worktree remove --force ${cwt}`, { cwd: repo, stdio: 'ignore' }); } catch {} };
   process.on('exit', cleanupControl);
   check('control: the patched copy\'s server answered', verdictOf(await serverUp(CPORT)));
   await pageReady(CPORT, 'control');
@@ -955,6 +965,10 @@ console.log('§4d pre-fix control: the same legs on a copy with the keep zone an
   const p = await pinProbe(CPORT, 'control');
   check(`NEGATIVE CONTROL ② precondition held: a partial window with the viewport parked ${PROBE_D} px above the DOM's bottom, unpinned, idle (${JSON.stringify(p.pre || p.opened)})`, !!p.pre?.ok, JSON.stringify(p.pre || p.opened));
   if (p.row) check(`NEGATIVE CONTROL ②: without the windowEnd ≥ total term ONE notch across the pin band PINS the view in the middle of history by the rules themselves (${p.row.verdict.reasons.filter(TELEPORT).join('; ') || 'no ② reason'}; repins with we < total in the probe's ring: ${p.midRepins}) — the rule can go red`, gateOf(p.row.verdict.reasons.some(TELEPORT)) && p.midRepins >= 1, formatGesture(p.row, p.row.verdict));
+  { // B-1279 / B-442c (主开发 r12761): the control hub's own, ended by identity while it lives (its worktree root), judged
+    const first = endsOf([cwt]), again = endsOf([cwt]);
+    check(`B-1279: what the control hub started is ended by identity while it lives — the shared end over its worktree named ${first.length} (the control hub ${csrv.pid} ${first.includes(csrv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(csrv.pid) && again.length === 0);
+  }
   cleanupControl();
   process.off('exit', cleanupControl);
   void prevCleanup;
@@ -1551,6 +1565,10 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     path.join(PROJ, `${SID}.jsonl`));
 }
 
+{ // B-1279 / B-442c (主开发 r12761): what the main hub started — and what either hub started under the shared home — ended by identity while the main hub lives, judged
+  const first = endsOf(MAIN_ROOTS()), again = endsOf(MAIN_ROOTS());
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
+}
 ws.close();
 const skipTail = skipped.length ? ` · ${skipped.length} skipped: ${skipped.join('; ')}` : '';   // r10747 (5): the closing line names every leg not formed
 console.log(failed === 0 ? `ALL PASS${skipTail}` : `${failed} FAILED${skipTail}`);

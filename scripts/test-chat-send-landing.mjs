@@ -64,7 +64,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
@@ -113,7 +113,14 @@ const until = async (fn, ms, step = 200) => { const end = Date.now() + ms; while
 
 // ── everything this suite starts, so every exit path ends it ──
 const procs = new Set(), dirs = new Set(), worktrees = new Set();
+// B-1279 / B-442c (主开发 r12761, slice K3): WHAT EACH HUB STARTED, ENDED BY IDENTITY — while a variant's hub still lives (the
+// lineage of what it started holds), every process of the run rooted in that hub's roots is ended through the shared end
+// (scratch.mjs endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth
+// record); a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started
+// with no lineage to the run). The exit's cleanup ends every root first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 const cleanup = () => {
+  endsOf([...worktrees, ...dirs]);   // first: every variant's roots (its worktree, home, sessions' folder, stub and Chrome's profile)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   // the stub sessions live under dtach and would outlive their server: each carries its worktree path
   for (const wt of worktrees) { try { execSync(`pkill -9 -f ${JSON.stringify(wt)}`, { stdio: 'ignore' }); } catch { } }
@@ -283,7 +290,7 @@ async function runVariant(v) {
     return { ok: true, n: v._messages.length, ws: v._windowStart, we: v._windowEnd, total: v._total, pin: v._pinned ? 1 : 0, ro: v._readOnly ? 1 : 0, ch: v._messageList.clientHeight, rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
   })()`);
   check(`${v.name}: the live chat opened with a composer at the live tail (${opened?.n} messages, window ${opened?.ws}..${opened?.we} of ${opened?.total}, fixture ${fx.lines} lines)`, gateOf(opened?.ok) && !opened.ro && opened.pin === 1 && opened.we === opened.total, JSON.stringify(opened) + '\n' + journal.slice(-600));
-  if (!opened?.ok) { chrome.kill('SIGKILL'); srv.kill('SIGKILL'); return {}; }
+  if (!opened?.ok) { endsOf([wt, fakeHome, cwd, chromeDir]); chrome.kill('SIGKILL'); srv.kill('SIGKILL'); return {}; }
   const cx = Math.round(opened.rect.x + opened.rect.w / 2), cy = Math.round(opened.rect.y + opened.rect.h / 2);
   const wheelUp = async (notches, deltaY = 300, gap = 100) => { for (let i = 0; i < notches; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: -deltaY }); await sleep(gap); } };
   const state = () => ev('(() => { const v = window.__v; return { ws: v._windowStart, we: v._windowEnd, total: v._total, pin: v._pinned ? 1 : 0, tp: v._teleported ? 1 : 0, loading: v._loading ? 1 : 0, st: Math.round(v._messageList.scrollTop) }; })()');
@@ -396,6 +403,10 @@ async function runVariant(v) {
   try { ctl.send(JSON.stringify({ type: 'kill', sessionId: created.sessionId })); } catch { }
   await sleep(500);
   try { cdpWs.close(); } catch { } try { ctl.close(); } catch { }
+  { // B-1279 / B-442c (主开发 r12761): what this variant's hub started, ended by identity while the hub lives, judged
+    const first = endsOf([wt, fakeHome, cwd, chromeDir]), again = endsOf([wt, fakeHome, cwd, chromeDir]);
+    check(`${v.name}: B-1279 — what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
+  }
   chrome.kill('SIGKILL'); srv.kill('SIGKILL');
   try { execSync(`pkill -9 -f ${JSON.stringify(wt)}`, { stdio: 'ignore' }); } catch { }
   return out;
