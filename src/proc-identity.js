@@ -232,7 +232,7 @@ function signalIdentity(identity, signal, opts = {}) {
 
 /**
  * THE PROCESSES OF A RECORDED RUN (lane jobs-memory-bound, acceptance round 6) — a FRESH /proc scan, never a list read back:
- * every process of process group `pgid` (0: none), or carrying `mark` (NAME=value) in its environ — a process that left the
+ * every process of process group `pgid` (0: none), of session `sid` (0: none; 主开发 r12296), or carrying `mark` (NAME=value) in its environ — a process that left the
  * group (setsid) still carries what it inherited — started at or after `since` (field 22), not a zombie, never this process.
  * Identities ({pid, starttime, bootId}), proven again by signalIdentity at the act. [] where there is no /proc.
  * Round 7: BOUNDED by rows AND time (the caller's thread is the hub's: the sync-fs law's spirit) — at most `maxRows` processes
@@ -246,7 +246,7 @@ function signalIdentity(identity, signal, opts = {}) {
  * the rest unread, so it answers as a cut (it proves nothing of the rest).
  */
 const MEMBERS_ROWS = 4096, MEMBERS_MS = 250;
-function membersOf({ pgid = 0, since = 0, mark = '', first = [], firstOnly = false, maxRows = MEMBERS_ROWS, maxMs = MEMBERS_MS } = {}, opts) {
+function membersOf({ pgid = 0, sid = 0, since = 0, mark = '', first = [], firstOnly = false, maxRows = MEMBERS_ROWS, maxMs = MEMBERS_MS } = {}, opts) {
   const root = rootOf(opts), out = [];
   let ents = [];
   try { ents = fs.readdirSync(root); } catch (err) { out.scan = { scanned: 0, total: 0, unreadable: 0, others: 0, ending: 0, cut: false, unread: (err && err.code) || 'error' }; return out; }   // B-d8f4 (10): the listing failed — the caller says so, with its errno
@@ -261,7 +261,7 @@ function membersOf({ pgid = 0, since = 0, mark = '', first = [], firstOnly = fal
     if (!second) scanned++;
     const r = statRest(e, opts);
     if (!r || r[0] === 'Z' || Number(r[19]) < since) return;
-    let hit = !!pgid && Number(r[2]) === Number(pgid);
+    let hit = (!!pgid && Number(r[2]) === Number(pgid)) || (!!sid && Number(r[3]) === Number(sid));   // 主开发 r12296 C7: `sid` — every process of session `sid` (field 6), the group end's one walker
     if (!hit && mark) {
       const v = envOf(root, e, r);   // the shipped twin's ONE rule (the wrapper's escapee scan reads the same text)
       if (v.env) hit = v.env.includes(mark);

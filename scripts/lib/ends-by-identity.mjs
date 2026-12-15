@@ -10,6 +10,8 @@
 //     start time is read BEFORE the judgment and again AFTER it (a process kept only when both agree), and again at the signal;
 //   · endId({pid, starttime}, sig) — a RECORD that carries its start time (a keeper's record, a stand-in's own state file that
 //     wrote it at its birth). A pid with no start time is never signalled: «unknown-identity», said once by proc-identity.
+//   · holdGroup(child) / endGroup(record, sig) — a PROCESS GROUP (主开发 r12296): only through a record holdGroup gave while the
+//     handle was unreaped and the child led its own session (spawned detached); never a number. See their own head below.
 // scratch.mjs's own rooted ends (endRootedProcesses, endDaemonsOf, endDaemonsAndWait) keep their names and judgments and signal
 // by the same identity since this law (their start read before the judgment, again at the signal).
 // Test: scripts/test-pid-identity.mjs (the stand-in of a recycled pid, never signalled; the census of the real-driver suites).
@@ -68,6 +70,84 @@ export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
   try { return child.kill(signal) ? { ok: true, target: child.pid } : { ok: false, why: 'gone' }; } catch { return { ok: false, why: 'gone' }; }
 }
 
+// ── THE GROUP's END (主开发 r12296, row B-a2fc, lane bl-tests-a; the design check wf_3221992a-eb6) ─────────────────────────────────
+// A process GROUP is signalled only through a RECORD holdGroup gave — never a number:
+//   C1 THE RECORD: given ONLY in one synchronous run while the handle is unreaped (exitCode and signalCode both null: the number is pinned
+//      by the child or its zombie), its number a whole number above 1, and its stat line reading group = session = that number (a child
+//      spawned detached leads its own session). Anything else: no record, said by name. Call it in the spawn's own run.
+//   C2 THE VIEW: each call that reads /proc for a judgment first proves /proc/self names this very process; another namespace's process
+//      file system is refused by name and nothing is signalled.
+//   C3 LEADER HELD: while the handle is still unreaped (checked synchronously right before), the negative number is signalled — the proof
+//      is the handle, as endChild with group has it (a zombie leader pins the number as a live one does).
+//   C4 LEADER REAPED: holdGroup's OWN exit listener, prepended (the first to run), lists in the same run as the reap every process of
+//      session L (src/proc-identity.js membersOf with `sid`: the one walker, its bounds; a cut scan proves nothing and says so) and keeps
+//      each identity. After the reap endGroup ends ONLY those, each by identity (its start read the same at the signal); a zombie counts
+//      as gone. Anything else of session L found then is LEFT AND SAID. No snapshot kept: nothing ended, said. Left out, named: a process
+//      an orphan forks AFTER the leader's reap (the rooted ender and the reaper keep their roads for it).
+//   C5 NEVER group 0 or 1, a negative number from anything but a record, a group whose leader the suite did not spawn: a record not made
+//      here is refused.
+//   C6 NAMED UNDER-KILLS: a member that left the session by its own setsid (no longer of session L: never seen); a member of another user
+//      (the kernel refuses: said, not ours); a namespace's init that ignores a polite signal — a polite end is followed by SIGKILL.
+const GROUP_RECORDS = new WeakSet();
+const sayGroup = (m) => { try { process.stderr.write(`  ${m}\n`); } catch { /* said where it can be */ } };
+function ownView(procRoot) {
+  let self = '';
+  try { self = String(fs.readlinkSync(`${procRoot}/self`)); } catch (e) { return { ok: false, why: `${procRoot}/self could not be read (${(e && e.code) || e})` }; }
+  return self === String(process.pid) ? { ok: true } : { ok: false, why: `${procRoot}/self names ${self}, not this process ${process.pid} (the process file system of another namespace)` };
+}
+const waitUntil = (done, ms) => { const until = Date.now() + ms; while (!done() && Date.now() < until) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } } return done(); };
+/** C1: the group's record, or null (said by name). `procRoot` / `say`: seams for a stand-in table and its legs. */
+export function holdGroup(child, { procRoot = '/proc', say = sayGroup } = {}) {
+  const no = (why) => { say(`holdGroup: no record — ${why}`); return null; };
+  if (!child || typeof child !== 'object') return no('no handle');
+  if (child.exitCode !== null || child.signalCode !== null) return no('the handle is reaped (its exit is in)');
+  const L = Number(child.pid);
+  if (!Number.isInteger(L) || L <= 1) return no(`its number is not a whole number above 1 (${child.pid})`);
+  const view = ownView(procRoot); if (!view.ok) return no(view.why);
+  const r = PI.statRest(L, { procRoot });
+  if (!r) return no(`the stat line of ${L} could not be read`);
+  if (Number(r[2]) !== L || Number(r[3]) !== L) return no(`${L} leads no session of its own (group ${r[2]}, session ${r[3]}): spawn it detached`);
+  const rec = { L, child, procRoot, kept: null };
+  GROUP_RECORDS.add(rec);
+  child.prependListener('exit', () => {   // C4: the FIRST listener, in the same run as the reap
+    try {
+      const v = ownView(procRoot);
+      if (!v.ok) { rec.kept = { ids: [], cut: false, refused: v.why }; return; }
+      const m = PI.membersOf({ sid: L }, { procRoot });
+      rec.kept = { ids: m.map((x) => ({ pid: x.pid, starttime: x.starttime, bootId: x.bootId })), cut: !!(m.scan && m.scan.cut) };
+    } catch (e) { rec.kept = null; say(`holdGroup: the snapshot of session ${L} at its leader's reap failed (${(e && e.message) || e}) — nothing of it will be ended`); }
+  });
+  return rec;
+}
+/** C3 / C4: end the group of a record — by the handle while it is unreaped, else ONLY the snapshot's identities. A polite signal is
+ *  followed, after its grace on the road's one deadline, by SIGKILL for what still stands. Never throws. `kill`: a leg's capture.
+ *  → { ok, by, target, ended: [pids], left: [pids], why } */
+export function endGroup(rec, signal = 'SIGKILL', { say = sayGroup, kill = (p, s) => process.kill(p, s), graceMs = 1500 } = {}) {
+  const res = { ok: false, by: null, target: null, ended: [], left: [], why: null };
+  try {
+    if (!rec || !GROUP_RECORDS.has(rec)) { say('endGroup: no record of holdGroup — nothing signalled (the helper takes a record, never a number)'); return { ...res, why: 'no-record' }; }
+    const { L, child, procRoot } = rec;
+    const polite = signal !== 'SIGKILL';
+    if (child.exitCode === null && child.signalCode === null) {   // C3: the proof is the handle
+      const one = (s) => { try { kill(-L, s); return true; } catch { return false; } };
+      if (!one(signal)) return { ...res, why: 'gone' };
+      if (polite && !waitUntil(() => PI.membersOf({ pgid: L }, { procRoot }).length === 0, graceOnRoad(graceMs)) && child.exitCode === null && child.signalCode === null) one('SIGKILL');
+      return { ...res, ok: true, by: 'the handle', target: -L };
+    }
+    const view = ownView(procRoot); if (!view.ok) { say(`endGroup: ${view.why} — nothing signalled`); return { ...res, why: 'foreign-view' }; }
+    if (!rec.kept) { say(`endGroup: the leader of session ${L} was reaped with no snapshot kept — nothing ended`); return { ...res, why: 'no-snapshot' }; }
+    if (rec.kept.refused) { say(`endGroup: the snapshot of session ${L} was refused at the reap (${rec.kept.refused}) — nothing ended`); return { ...res, why: 'no-snapshot' }; }
+    if (rec.kept.cut) say(`endGroup: the snapshot of session ${L} at its leader's reap was CUT — it proves nothing of the rest`);
+    const sig = (s, ids) => { for (const id of ids) { const r = PI.signalIdentity(id, s, { procRoot, kill }); if (r.ok) { if (!res.ended.includes(id.pid)) res.ended.push(id.pid); } else if (r.why === 'not-ours') say(`endGroup: ${id.pid} of session ${L} is another user's — not ours, not signalled`); } };
+    sig(signal, rec.kept.ids);
+    if (polite) { const standing = () => rec.kept.ids.filter((id) => PI.judge(id, { procRoot }).verdict === 'same'); if (!waitUntil(() => standing().length === 0, graceOnRoad(graceMs))) sig('SIGKILL', standing()); }
+    const now = PI.membersOf({ sid: L }, { procRoot });
+    for (const m of now) if (!rec.kept.ids.some((k) => k.pid === m.pid && String(k.starttime) === String(m.starttime))) { res.left.push(m.pid); say(`endGroup: left ${m.pid} alone — of session ${L}, not in the snapshot kept at its leader's reap (born after it, or unread then)`); }
+    if (now.scan && now.scan.cut) say(`endGroup: the scan of session ${L} now was cut — it proves nothing of the rest`);
+    return { ...res, ok: true, by: 'the snapshot' };
+  } catch (e) { say(`endGroup: ${(e && e.message) || e} — what was not signalled stands`); return { ...res, why: 'error' }; }
+}
+
 /** The processes a scan finds — `judge(pid)` true — as identities: the start read before the judgment and after it must agree.
  *  A JUDGE NEVER TESTS A BARE NAME (主开发 r6091 (c)): it tests what only this run made — a scratch path, a namespace or a mark of its
  *  own — because the scan reads every process of this user, a real hub's and its conversations' among them, and only this process
@@ -101,6 +181,8 @@ export function procIds(judge, { procRoot = '/proc', self = process.pid } = {}) 
 // an existence probe (signal 0), or the identity ends (endId / endIds / endChild here, scratch.mjs's rooted ends).
 export const REAL_DRIVER_RE = new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", 'VS_AGENT_BROWSER' + '_BIN', 'binary' + 'Resolver\\('].join('|'));
 const SPAWNED_RE = /\b(\w+)\s*=\s*(?:await\s+)?(?:[\w.]+\.)?(?:spawn|fork|execFile|exec)\s*\(/g;
+// r12296: the call read in its dotted spelling and in the bracket one (process['kill'](, none in any suite at its opening count)
+const KILL_CALL_RE = /process\.kill\(|process\[\s*(['"])kill\1\s*\]\(/g;
 // a child process started to END processes by a number or a pattern is a site too (主开发 r6091 M1)
 const TOOL_RE = /\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync)\(\s*(['"`])\s*(?:kill|pkill|killall|fuser)\b/g;
 /** The arguments of a call whose `(` ends at `i` (exclusive): split at its top-level commas, brackets balanced, quotes skipped. */
@@ -117,15 +199,25 @@ function argsAt(t, i) {
   }
   return out;
 }
-/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' }] — EVERY `process.kill(` whatever its shape (one argument
- *  — SIGTERM by default — or a pid read inline through nested calls), and every started kill / pkill / killall / fuser. Not a site:
- *  the zero probe; the pid off a child handle bound in that file to a spawn / fork / execFile / exec ('handle'). PURE. */
+/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' | 'group' }] — EVERY `process.kill(` whatever its shape (one
+ *  argument — SIGTERM by default — or a pid read inline through nested calls), and every started kill / pkill / killall / fuser. Not a
+ *  site of the NUMBER class: the zero probe; the pid off a child handle bound in that file to a spawn / fork / execFile / exec ('handle').
+ *  主开发 r12299: «handle» is NO PASS any more — a kill call aimed at a handle's plain pid is a lack the law already names, and after the
+ *  reap it is a bare number: a class of its own with a ratchet of its own (handleLawCensus, scripts/fixtures/handle-kill-debt.json); its
+ *  passes are the handle's own kill method and endChild.
+ *  主开发 r12296: a call whose FIRST ARGUMENT BEGINS WITH A MINUS signals a process GROUP: it is 'group', never 'handle' (the census
+ *  stripped the minus and passed a handle's group as its own pid), with a ratchet of its own (groupLawCensus); the only passes are
+ *  endGroup and endChild with group. NOT SEEN, named: a bound copy of kill (process.kill.bind(…), a destructured kill), kill reached
+ *  through another name for process; a negative number built in a variable first (const g = -c.pid; process.kill(g)) reads as a
+ *  NUMBER site, counted in the kill law's own ratchet. PURE. */
 export function signalSites(text) {
   const t = String(text), spawned = new Set([...t.matchAll(SPAWNED_RE)].map((m) => m[1])), out = [];
-  for (const m of t.matchAll(/process\.kill\(/g)) {
+  for (const m of t.matchAll(KILL_CALL_RE)) {
     const a = argsAt(t, m.index + m[0].length);
     if (a.length >= 2 && a[1] === '0') continue;
-    const first = String(a[0] || '').replace(/\s+/g, '').replace(/^-/, ''), h = /^(\w+)\.pid$/.exec(first);
+    const first = String(a[0] || '').replace(/\s+/g, '');
+    if (first.startsWith('-')) { out.push({ text: t.slice(m.index, m.index + 80), cls: 'group' }); continue; }   // r12296: a GROUP, never «handle»
+    const h = /^(\w+)\.pid$/.exec(first);
     out.push({ text: t.slice(m.index, m.index + 80), cls: h && spawned.has(h[1]) ? 'handle' : 'number' });
   }
   for (const m of t.matchAll(TOOL_RE)) out.push({ text: t.slice(m.index, m.index + 80), cls: 'number' });
@@ -145,6 +237,23 @@ export function killLawCensus(files, debt = {}) {
   for (const rel of Object.keys(debt)) if (!files.some(([f]) => f === rel)) out.under.push(`${rel}: no such suite — drop its row`);
   return out;
 }
+/** 主开发 r12296 / r12299: ONE CLASS's census over `files` ([[rel, text]]) against `debt` ({rel: count}, its opening counts measured over
+ *  every suite) — a row a suite, a count that only falls, a new suite at nought: → { counts, over, under }. PURE. The GROUP class
+ *  (scripts/fixtures/group-kill-debt.json) and the plain HANDLE pid (scripts/fixtures/handle-kill-debt.json). */
+export function classCensus(files, debt = {}, cls = 'group') {
+  const out = { counts: {}, over: [], under: [] };
+  for (const [rel, text] of files) {
+    const g = signalSites(text).filter((s) => s.cls === cls);
+    if (g.length) out.counts[rel] = g.length;
+    const held = Number(debt[rel] || 0);
+    if (g.length > held) out.over.push(`${rel}: ${g.length} > ${held} (${g.map((s) => s.text).slice(0, 2).join(' · ')})`);
+    else if (g.length < held) out.under.push(`${rel}: ${g.length} < ${held} — lower its row`);
+  }
+  for (const rel of Object.keys(debt)) if (!files.some(([f]) => f === rel)) out.under.push(`${rel}: no such suite — drop its row`);
+  return out;
+}
+export const groupLawCensus = (files, debt = {}) => classCensus(files, debt, 'group');
+export const handleLawCensus = (files, debt = {}) => classCensus(files, debt, 'handle');
 /** The census's planted texts (its controls): a ring suite with a bare signal to a recorded pid, the same through endId. The driver
  *  door's import is BUILT here, never written whole: a closure reader of the gate follows an import spelled in any text (string too). */
 const DOOR_IMPORT = 'import { DRIVER } fr' + "om './scr" + "atch.mjs';\n";
@@ -156,6 +265,13 @@ export const PLANTED = Object.freeze({
   ringOneArg: DOOR_IMPORT + "process.kill(rec.pid);\n",                                                         // SIGTERM by default
   ringInline: DOOR_IMPORT + "process.kill(Number(fs.readFileSync(path.join(root, 'state', 'agentd.pid'), 'utf8')), 'SIGKILL');\n",
   ringTool: DOOR_IMPORT + "execFileSync('pkill', ['-KILL', '-f', root + '/'], { stdio: 'ignore' });\n",
+  // r12296: the GROUP class — a handle's group by its number, the bracket spelling, the two passes, a negative built first (a number)
+  groupHandle: "const c = spawn('sleep', ['9'], { detached: true });\nprocess.kill(-c.pid, 'SIGKILL');\n",
+  groupBracket: "process['kill'](-pgid, 'SIGTERM');\n",
+  groupCured: "const c = spawn('sleep', ['9'], { detached: true });\nconst g = holdGroup(c);\nendGroup(g, 'SIGKILL');\nendChild(c, 'SIGKILL', { group: true });\n",
+  groupBuiltFirst: "const g = -pgid;\nprocess.kill(g, 'SIGKILL');\n",
+  // r12299: the plain HANDLE pid's passes — the handle's own kill method and endChild
+  handleCured: "const c = spawn('sleep', ['9']);\nc.kill('SIGTERM');\nendChild(c, 'SIGKILL');\n",
 });
 
 /** THE BOX's LAW ON ENVIRONMENTS (主开发 r7706 / r7707 — a suite opens the environment of nothing it did not make): a file that WALKS

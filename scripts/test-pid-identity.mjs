@@ -312,7 +312,7 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
   ok(E.killLawCensus([['scripts/test-planted-real.mjs', P.ringBare]]).ringSites.length === 1, 'CONTROL: a planted ring suite that signals a recorded pid by the number alone is named — RED');
   ok(E.killLawCensus([['scripts/test-planted-real.mjs', P.ringCured]]).ringSites.length === 0, 'the same ring suite through endId (and an existence probe, signal 0) passes');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], {}).over.length === 1 && E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], { 'scripts/test-planted-new.mjs': 1 }).over.length === 0, 'CONTROL: outside the ring, a NEW number signal (a pid read from a file) is red; held by its row it is not');
-  ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && verdictOf(E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle')), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the law\'s class');
+  ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && verdictOf(E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle')), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the NUMBER class (a kill of the handle\'s pid has its own HANDLE ratchet since r12299, below)');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 2 }).under.length === 1, 'CONTROL: a suite cured below its row is red until the row is lowered (the ratchet only falls)');
   // r7706 / r7707 — THE BOX's LAW ON ENVIRONMENTS (a suite opens the environment of nothing it did not make): every file that walks the
   // process table and opens environments is a row of scripts/fixtures/environ-walk-debt.json that may only FALL; a new walker is red
@@ -364,6 +364,109 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
 // road. ONE road at the spawn AND at the signal: Get-Process StartTime as a FILETIME (UTC, 100 ns), token 'w' + its digits. Read
 // through the seams (opts.run for spawnSync, opts.winBirth, opts.platform): no powershell runs here. Then the answer a kill gives
 // the hub, and the words the person reads.
+// 主开发 r12296 (row B-a2fc, the design check wf_3221992a-eb6) — THE GROUP's END (scripts/lib/ends-by-identity.mjs holdGroup / endGroup) and
+// THE GROUP CLASS of the kill-law census: a negative first argument is a group, never «handle», with a ratchet of its own
+// (scripts/fixtures/group-kill-debt.json, only falls); and (r12299) the plain HANDLE pid, a class of its own with its own ratchet
+// (scripts/fixtures/handle-kill-debt.json). The stand-in table's legs are JUDGMENTS: every signal they would send is
+// captured, none is sent. The two real legs: a detached leader held by its handle; its two children known only through the snapshot.
+console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP class of the kill-law census');
+{
+  const E = await import('./lib/ends-by-identity.mjs');
+  const GDEBT = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'group-kill-debt.json'), 'utf8'));
+  const gfiles = fs.readdirSync(path.join(REPO, 'scripts')).filter((n) => /^test-.*\.mjs$/.test(n) && n !== 'test-pid-identity.mjs').map((n) => [`scripts/${n}`, fs.readFileSync(path.join(REPO, 'scripts', n), 'utf8')]);
+  const G = E.groupLawCensus(gfiles, GDEBT);
+  const gHeld = Object.values(GDEBT).reduce((x, y) => x + y, 0), gNow = Object.values(G.counts).reduce((x, y) => x + y, 0);
+  ok(G.over.length === 0, `THE GROUP RATCHET: no suite signals a process group by its number more often than its row holds — a new one is red unless it goes through endGroup (or endChild with group) (${G.over.length ? G.over.join(' · ') : 'none new'})`);
+  ok(G.under.length === 0, `…and it only falls (${G.under.length ? G.under.join(' · ') : 'none below'}) — held ${gHeld} site(s) in ${Object.keys(GDEBT).length} suite(s), read ${gNow}`);
+  const GP = E.PLANTED, cls = (t) => E.signalSites(t).map((x) => x.cls).join(',');
+  ok(cls(GP.groupHandle) === 'group' && cls(GP.groupBracket) === 'group', `CONTROL: a handle's group signalled by its number, and the bracket spelling, are GROUP sites, never «handle» (${cls(GP.groupHandle)} · ${cls(GP.groupBracket)})`);
+  ok(cls(GP.groupCured) === '' && cls(GP.groupBuiltFirst) === 'number', `the two passes (endGroup, endChild with group) are no site; a negative number built in a variable first reads as a NUMBER site, counted in the kill law's own ratchet («${cls(GP.groupCured)}» · ${cls(GP.groupBuiltFirst)})`);
+  ok(E.groupLawCensus([['scripts/test-planted-new.mjs', GP.groupHandle]], {}).over.length === 1 && E.groupLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 1 }).under.length === 1, 'CONTROL: a new group site is red; a suite cured below its row is red until the row is lowered');
+  // 主开发 r12299: THE PLAIN HANDLE pid is NO PASS any more (a kill aimed at a handle's pid is a lack; after the reap it is a bare number):
+  // a class of its own, its ratchet at the measured opening counts (scripts/fixtures/handle-kill-debt.json), a new suite at nought
+  const HDEBT = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'handle-kill-debt.json'), 'utf8'));
+  const H = E.handleLawCensus(gfiles, HDEBT);
+  const hHeld = Object.values(HDEBT).reduce((x, y) => x + y, 0), hNow = Object.values(H.counts).reduce((x, y) => x + y, 0);
+  ok(H.over.length === 0, `THE HANDLE RATCHET: no suite signals its own spawn handle's pid by the number more often than its row holds — a new one is red unless it goes through the handle's own kill or endChild (${H.over.length ? H.over.join(' · ') : 'none new'})`);
+  ok(H.under.length === 0, `…and it only falls (${H.under.length ? H.under.join(' · ') : 'none below'}) — held ${hHeld} site(s) in ${Object.keys(HDEBT).length} suite(s), read ${hNow}`);
+  ok(cls(GP.outsideHandle) === 'handle' && cls(GP.handleCured) === '' && E.handleLawCensus([['scripts/test-planted-new.mjs', GP.outsideHandle]], {}).over.length === 1 && E.handleLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 1 }).under.length === 1,
+    `CONTROL: a kill of a spawn handle's pid is a HANDLE site and a new one is red (${cls(GP.outsideHandle)}); the handle's own kill and endChild are no site («${cls(GP.handleCured)}»); a suite cured below its row is red until the row is lowered`);
+
+  // THE STAND-IN TABLE (judgments: every signal captured, none sent)
+  const standIn = (self) => { const d = fs.mkdtempSync(path.join(tmp, 'grp-proc-')); fs.mkdirSync(path.join(d, 'sys', 'kernel', 'random'), { recursive: true }); fs.writeFileSync(path.join(d, 'sys', 'kernel', 'random', 'boot_id'), 'stand-in-boot\n'); fs.symlinkSync(String(self), path.join(d, 'self')); return d; };
+  const PR = standIn(process.pid), PRF = standIn(1), sent = [], cap = (p, sg) => { sent.push([p, sg]); }, said = [], say = (m) => { said.push(m); };
+  const row = (root, pid, { ppid = 1, pgrp = pid, sid = pid, start = 1000 } = {}) => { fs.mkdirSync(path.join(root, String(pid)), { recursive: true }); fs.writeFileSync(path.join(root, String(pid), 'stat'), `${pid} (stand-in) S ${ppid} ${pgrp} ${sid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 0 0\n`); };
+  const fake = (pid) => ({ pid, exitCode: null, signalCode: null, prependListener(ev, fn) { if (ev === 'exit') this.onExit = fn; }, reap() { this.exitCode = 0; if (this.onExit) this.onExit(); } });
+  const O = { procRoot: PR, say };
+  row(PR, 7700010); row(PR, 7700020, { pgrp: 7700001, sid: 7700001 }); row(PRF, 7700030);
+  const reaped = fake(7700010); reaped.exitCode = 0;
+  const said0 = said.length;
+  ok(E.holdGroup(reaped, O) === null && E.holdGroup(fake(7700020), O) === null && E.holdGroup(fake(1), O) === null && E.holdGroup(fake(undefined), O) === null && E.holdGroup(fake(7700030), { procRoot: PRF, say }) === null && said.length - said0 === 5,
+    `C1 / C2 NO RECORD, each said by name: a reaped handle, a child that leads no session of its own (not spawned detached), a number not above 1 or none, and another namespace's process file system (${said.slice(said0).map((l) => l.replace(/^holdGroup: no record — /, '')).join(' · ')})`);
+  const n0 = sent.length;
+  const r0 = E.endGroup(null, 'SIGKILL', { say, kill: cap }), rf = E.endGroup({ L: 7700010, child: fake(7700010), procRoot: PR, kept: null }, 'SIGKILL', { say, kill: cap });
+  ok(r0.why === 'no-record' && rf.why === 'no-record' && sent.length === n0, 'C5: endGroup of no record, or of a record holdGroup did not give (a group number built by hand), signals nothing and does not throw');
+  row(PR, 7700100); const L1 = fake(7700100), g1 = E.holdGroup(L1, O);
+  const r1 = E.endGroup(g1, 'SIGKILL', { say, kill: cap });
+  ok(gateOf(g1) && r1.by === 'the handle' && JSON.stringify(sent.slice(n0)) === JSON.stringify([[-7700100, 'SIGKILL']]), `C3 LEADER HELD: while the handle is unreaped the group is signalled by its number — the proof is the handle (${JSON.stringify(sent.slice(n0))})`);
+  const n1 = sent.length;
+  const r1p = E.endGroup(g1, 'SIGTERM', { say, kill: cap, graceMs: 60 });
+  ok(r1p.by === 'the handle' && JSON.stringify(sent.slice(n1)) === JSON.stringify([[-7700100, 'SIGTERM'], [-7700100, 'SIGKILL']]), `C6: a polite end is followed by SIGKILL for what still stands after its grace (a namespace's init may ignore the polite one) (${JSON.stringify(sent.slice(n1))})`);
+  row(PR, 7700200); row(PR, 7700201, { ppid: 7700200, pgrp: 7700200, sid: 7700200, start: 1001 }); row(PR, 7700202, { ppid: 7700200, pgrp: 7700202, sid: 7700200, start: 1002 });   // 7700202 made a group of its own inside the session
+  const L2 = fake(7700200), g2 = E.holdGroup(L2, O);
+  fs.rmSync(path.join(PR, '7700200'), { recursive: true, force: true }); L2.reap();   // the leader gone; holdGroup's own first exit listener keeps the session's members
+  row(PR, 7700201, { ppid: 1, pgrp: 7700200, sid: 7700200, start: 1001 }); row(PR, 7700203, { ppid: 1, pgrp: 7700200, sid: 7700200, start: 1003 });   // reparented, the same start; a newcomer born after the reap
+  const n2 = sent.length, r2 = E.endGroup(g2, 'SIGKILL', { say, kill: cap }), s2 = sent.slice(n2).map(([p]) => p).sort((a, b) => a - b);
+  ok(gateOf(g2) && gateOf(g2.kept) && r2.by === 'the snapshot' && JSON.stringify(s2) === JSON.stringify([7700201, 7700202]) && JSON.stringify(r2.left) === JSON.stringify([7700203]) && verdictOf(said.some((l) => /left 7700203 alone/.test(l))),
+    `C4 LEADER REAPED: only the two members its snapshot kept are signalled, each by its own number and identity (one in a group of its own); the session's newcomer is left and said (${JSON.stringify(s2)}, left ${JSON.stringify(r2.left)})`);
+  row(PR, 7700202, { ppid: 1, pgrp: 7700202, sid: 7700200, start: 5555 });   // the kept member's number now carries another start
+  const n3 = sent.length; E.endGroup(g2, 'SIGKILL', { say, kill: cap });
+  ok(!sent.slice(n3).some(([p]) => p === 7700202) && verdictOf(sent.slice(n3).some(([p]) => p === 7700201)), 'C4: a kept member whose number now carries another start is never signalled (its identity read again at the signal); the one still the same is');
+  row(PR, 7700300); const L3 = fake(7700300), g3 = E.holdGroup(L3, O); L3.exitCode = 0;   // reaped, its exit listener never ran
+  const n4 = sent.length, r4 = E.endGroup(g3, 'SIGKILL', { say, kill: cap });
+  ok(r4.why === 'no-snapshot' && sent.length === n4, 'C4: a leader reaped with no snapshot kept ends NOTHING, said');
+  row(PR, 7700400); const L4 = fake(7700400), g4 = E.holdGroup(L4, O);
+  fs.rmSync(path.join(PR, 'self')); fs.symlinkSync('1', path.join(PR, 'self')); L4.reap();
+  const n5 = sent.length, r5 = E.endGroup(g4, 'SIGKILL', { say, kill: cap });
+  fs.rmSync(path.join(PR, 'self')); fs.symlinkSync(String(process.pid), path.join(PR, 'self'));
+  ok(r5.why === 'foreign-view' && sent.length === n5, 'C2: another namespace\'s process file system at the end refuses, nothing signalled');
+
+  // THE TWO REAL LEGS (C8): a detached leader held by its handle; its two children known only through the snapshot; «gone» counts a zombie.
+  // 主开发 r12298 (3): every session read is ONE bounded scan (membersOf): a read that was CUT (a crowded machine) proves nothing — the
+  // leg says CUT by name and never takes it as a leak, nor as gone; a scene that did not form is said NOT FORMED, never a red
+  const look = (L) => { const m = E.PI.membersOf({ sid: L }); return { n: m.length, cut: !!(m.scan && m.scan.cut) }; };
+  const until = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return fn(); };
+  const realLeader = () => { const c = spawn('sh', ['-c', 'sleep 30 & sleep 30 & wait'], { detached: true, stdio: 'ignore' }); return { c, g: E.holdGroup(c), gone: new Promise((r) => c.on('exit', () => r(true))) }; };
+  const A = realLeader();
+  try {
+    if (!(await until(() => look(A.c.pid).n >= 3, 3000))) console.log(`  - SKIP — NOT FORMED: REAL leg A: the shell and its two sleeps were not all seen in its session within 3 s (${JSON.stringify(look(A.c.pid))}): nothing judged`);
+    else {
+      const rA = E.endGroup(A.g, 'SIGKILL');
+      await Promise.race([A.gone, new Promise((r) => setTimeout(r, 3000))]);
+      const goneA = await until(() => { const l = look(A.c.pid); return l.n === 0 && !l.cut; }, 3000), lastA = look(A.c.pid);
+      if (!goneA && lastA.cut) console.log(`  · REAL leg A: CUT — the session's read was a cut scan (a crowded machine): it proves nothing either way (${JSON.stringify(lastA)})`);
+      else ok(gateOf(A.g) && rA.by === 'the handle' && verdictOf(goneA), `REAL: a detached leader held by its handle and its two children end together by the group's number while the handle is unreaped (${rA.by}); its session is empty after it`);
+    }
+  } finally { E.endGroup(A.g, 'SIGKILL', { say }); }
+  const B = realLeader();
+  try {
+    if (!(await until(() => look(B.c.pid).n >= 3, 3000))) console.log(`  - SKIP — NOT FORMED: REAL leg B: the shell and its two sleeps were not all seen in its session within 3 s (${JSON.stringify(look(B.c.pid))}): nothing judged`);
+    else {
+      B.c.kill('SIGKILL');
+      await Promise.race([B.gone, new Promise((r) => setTimeout(r, 3000))]);
+      const kept = B.g && B.g.kept ? B.g.kept : null;
+      const rB = E.endGroup(B.g, 'SIGKILL');
+      if (kept && kept.cut) {   // the snapshot itself was cut: it proves nothing of the rest — the leg judges only that what it kept was ended
+        console.log(`  · REAL leg B: CUT — the snapshot at the leader's reap was a cut scan (a crowded machine): it kept ${kept.ids.length} and proves nothing of the rest; no count is judged`);
+        ok(rB.by === 'the snapshot' && rB.ended.length === kept.ids.length, `REAL (the snapshot CUT): endGroup ended what the snapshot kept, each by identity (${rB.ended.length} of ${kept.ids.length})`);
+      } else {
+        const goneB = await until(() => { const l = look(B.c.pid); return l.n === 0 && !l.cut; }, 3000), lastB = look(B.c.pid);
+        if (!goneB && lastB.cut) console.log(`  · REAL leg B: CUT — the session's last read was a cut scan: it proves nothing either way (${JSON.stringify(lastB)}); ended ${rB.ended.length} of ${kept ? kept.ids.length : 0}`);
+        else ok(gateOf(B.g) && gateOf(kept) && kept.ids.length === 2 && rB.by === 'the snapshot' && rB.ended.length === 2 && verdictOf(goneB), `REAL: the leader ended first by its own handle — its two orphans, known only through the snapshot kept at its reap, are ended each by its identity (${rB.ended.length} of ${kept ? kept.ids.length : 0}) and gone (a zombie counted gone)`);
+      }
+    }
+  } finally { E.endGroup(B.g, 'SIGKILL', { say }); }
+}
 console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and at a signal) and the kill answer the hub reads');
 {
   const W = { platform: 'win32' };
