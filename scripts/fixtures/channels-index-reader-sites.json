@@ -945,6 +945,38 @@
     "kind": "route-503",
     "why": "its entry is inside index.update (refused by name while the family is blocked, before its fn); its callers are routes that answer pausedRefused / the pairing's pausedNow first"
    }
+  },
+  "src/server/channels-history-pager.js": {
+   "touched": {
+    "n": 1,
+    "kind": "paused-road",
+    "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   },
+   "moved": {
+    "n": 1,
+    "kind": "paused-road",
+    "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   },
+   "keysOf": {
+    "n": 1,
+    "kind": "paused-road",
+    "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   },
+   "visit": {
+    "n": 1,
+    "kind": "paused-road",
+    "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   },
+   "pick": {
+    "n": 1,
+    "kind": "paused-road",
+    "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   },
+   "step": {
+    "n": 1,
+    "kind": "paused-road",
+    "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   }
   }
  }
 }

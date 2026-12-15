@@ -1751,7 +1751,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       landingArmed = true;
       try {
         const eng = typeof channels === 'function' ? channels() : channels;
-        Promise.resolve(eng.store.index.landing()).then((f) => { if (!f || (f.outcome !== 'landed' && f.outcome !== 'held')) return; try { runLocalMigrations({ phase: AFTER_INDEX }); } catch (e) { console.warn(`[migrate] the entries after the channels index failed to run: ${(e && e.message) || e}`); } }, () => {});
+        const pass = (f) => { if (!f || (f.outcome !== 'landed' && f.outcome !== 'held')) return; try { runLocalMigrations({ phase: AFTER_INDEX }); } catch (e) { console.warn(`[migrate] the entries after the channels index failed to run: ${(e && e.message) || e}`); } };
+        // r12632 R2: the pass runs IN the store's call that ends the read (its turn A: right after the swap, before the loaded word and the
+        // engine's start), never a microtask after them; a store with no such hook (or a read already ended) waits for the landing as before
+        const ixs = eng.store.index;
+        if (!(typeof ixs.onLandingPass === 'function' && ixs.onLandingPass(pass))) Promise.resolve(ixs.landing()).then(pass, () => {});
       } catch { }
     }
     if (landing && grantsBootOwed) { try { grantsStoreOf().settle?.(); } catch { } grantsBootOwed = false; }   // r12339 (2): the owed mark settles BEFORE the landing's pass runs (grants-unify's own first run seeds the store) — the same synchronous call: no window
@@ -1761,7 +1765,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
   /** r12339 (2): the listen's pass while the index reads — grants-unify is left for the landing; a store not on disk owes its boot step until then */
   function oweGrantsWhileReading(reading, only) {
     if (reading && (!Array.isArray(only) || only.includes('2026-10-grants-unify'))) {
-      try { const st = grantsStoreOf(); if (st && typeof st.onDisk === 'function' && !st.onDisk() && typeof st.owe === 'function') { st.owe('data/grants.json waits for its boot step: its lists are carried again from the channels once their index is read after the start'); /* r12348 M2: true words for the life (a read that never lands keeps it owed) */ grantsBootOwed = true; } } catch { }
+      try { const st = grantsStoreOf(); if (st && typeof st.onDisk === 'function' && !st.onDisk() && typeof st.owe === 'function') { st.owe('the list of who may use what is not ready yet at this start: VibeSpace sets it up once it has read its list of conversations (a step of every start)'); /* r12348 M2: true words for the life (a read that never lands keeps it owed) */ grantsBootOwed = true; } } catch { }
     }
   }
   function runLocalMigrations({ only = null, phase = null } = {}) {   // `only` = ids (a suite's one boot of one migration); `phase` (r12339): 'channels-index' = the landing's pass

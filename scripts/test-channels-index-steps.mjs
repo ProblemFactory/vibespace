@@ -6,13 +6,21 @@
 //   ③ NOT READ IS NEVER EMPTY (the store): while READING every reader of the index refuses by name — none answers false / null / {} / [] / 0
 //   ④ THE LANDING EQUALS A ONE-CALL READ of the same files: the snapshot, the count, the journal's seq, the stamps' heal, an account's keys;
 //     an update after it reaches the landed index (touchView made over it)
+//   ④b N5 OVER THE FILE SHAPES (r12632 R5): a torn last journal line, a journal with no index, an index with no journal, neither, a journal
+//     past its bound, an index the splitter refuses, a journal unreadable at the landing — each read both ways leaves the same snapshot, count,
+//     journal stats, heal, hold and words (red: the stepped road returning at an unreadable journal before the count and the heal)
 //   ⑤ THE ENGINE's DOORS while it reads: every 'refused' / 'paused' row refuses by name, the digest says the reading and lists no row, the two
 //     'waits' doors wait for the landing and then run; a read that FAILS answers them with the held words at once, and files its For-you item
 //   ⑥ THE MIGRATIONS (r12339 (3)): every registry entry that reaches the channels engine carries after: 'channels-index'; each marked entry's
 //     state and its readers — every reader a door that is paused while the index reads
+//   ⑥b THE REGISTRY's PHASE BY BEHAVIOUR (r12632 R4): the real registry over a real engine whose index reads — the listen's pass runs none of
+//     the entries that reach the engine; the grants store is owed only where data/grants.json is not on disk; the landing's pass settles the
+//     mark first and runs them, through their open doors, before the engine's start; a stopped read runs nothing (red: the settle removed)
+//   ⑥c THE TWO TURNS (r12632 R2, r12642): the landing pass runs in the swap's own turn, the store open to it alone; in the yield before the
+//     loaded word every reader and an update still refuse by the reading's words, reading() answers, heldOf names index.json (red: no hold)
 //   ⑦ THE GRANTS STORE IN THE WINDOW (r12339 (2)): a store whose boot step is owed refuses every read by name and every write `store_owed`
 // Each leg has its red: a patched copy that answers the empty map, reads the file in one step, makes touchView before the landing, refuses a
-// 'waits' door, drops an «after» mark, or reads the owed grants store as empty.
+// 'waits' door, drops an «after» mark, reads the owed grants store as empty, lands with no settle, or lands with no hold.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -103,6 +111,10 @@ try {
   ok(stA.index.count() === stB.index.count() && stA.index.journalStats().actSeq === stB.index.journalStats().actSeq, `④ the same count (${stA.index.count()}) and the same journal seq (${stA.index.journalStats().actSeq})`);
   const hA = stA.stamps.stats(), hB = stB.stamps.stats();
   ok(hA.healed === hB.healed && hA.healed > 0 && hA.keys === hB.keys, `④ the same heal of the rows' old poll times (${hA.healed} healed, ${hA.keys} keys)`, { hA, hB });
+  // r12632 R1: what the two roads leave ON DISK — the stamps journal (poll-stamps.log) carries the heal's poll times on both
+  const stampLines = (d) => { try { return fs.readFileSync(path.join(d, 'poll-stamps.log'), 'utf8').split('\n').filter(Boolean).sort(); } catch { return []; } };
+  const jA = stampLines(A), jB = stampLines(B);
+  ok(jB.length > 0 && JSON.stringify(jA) === JSON.stringify(jB), `④ the same stamps journal ON DISK (poll-stamps.log: ${jA.length} lines read in steps, ${jB.length} read at the creation) — the heal's poll times journaled at the landing as at the creation`, { jA: jA.length, jB: jB.length });
   await stA.index.update((x) => { x.stepsLeg = { at: 1 }; });
   ok(stA.index.table('stepsLeg') && stA.index.snapshot().stepsLeg && stA.index.snapshot().stepsLeg.at === 1, '④ an update after the landing reaches the LANDED index (its view made over it)');
   try { stA.close(); } catch { } try { stB.close(); } catch { } try { wA.stop(); } catch { } try { wB.stop(); } catch { }
@@ -111,6 +123,19 @@ try {
   const rOne = red('src/channel-store.js', 'const INDEX_STEP_BYTES = 1024 * 1024;', 'const INDEX_STEP_BYTES = 1024 * 1024 * 1024;', 'the whole file in one step', 'one-step');
   const rHas = red('src/channel-store.js', "has: notReadingOr('a conversation\\'s row', has),", 'has,', 'has() answering the empty map while it reads', 'has-empty');
   const rView = red('src/channel-store.js', '          touchView = viewOf(ix);\n', '', 'touchView left over the empty stand-in', 'view-early');
+  // r12632 R1's red: the heal's end BEFORE the swap (the order lined at 5fd42c793) — its append refused while the family is blocked
+  const HEAL_AFTER = "          // r12632 R1: the heal's end AFTER the swap — its one append of the poll times it took out of index.json reaches the stamps journal\n          // (which refuses while the family is blocked), as the read at the store's creation leaves it; before, they never reached it\n          healEnd();\n";
+  const rHeal = built(() => M.load('src/channel-store.js', anchored(anchored(SRC('src/channel-store.js'), HEAL_AFTER, '', 'the heal\'s end before the swap'), '          touchView = viewOf(ix);\n', '          healEnd();\n          touchView = viewOf(ix);\n', 'the heal\'s end before the swap'), 'heal-early'), 'the heal\'s end before the swap');
+  if (!rHeal) ok(false, 'RED (the heal\'s end before the swap): the copy is built');
+  else {
+    const D = path.join(ROOT, 'red-heal'), E = path.join(ROOT, 'red-heal-b'); standIn(D, { rows: 400 }); standIn(E, { rows: 400 });
+    const w1 = SW.create({ log: quiet }), s1 = rHeal.createChannelStore({ dir: D, log: quiet, writer: w1, indexSteps: true });
+    await s1.index.read();
+    const w2 = SW.create({ log: quiet }), s2 = CS.createChannelStore({ dir: E, log: quiet, writer: w2 });
+    const a1 = stampLines(D), a2 = stampLines(E);
+    ok(a2.length > 0 && a1.length === 0, `RED (the heal's end before the swap — 5fd42c793's order): the stepped road's stamps journal holds ${a1.length} lines where the read at the creation holds ${a2.length} — ④'s disk compare above is red on it`, { a1: a1.length, a2: a2.length });
+    try { s1.close(); } catch { } try { s2.close(); } catch { } try { w1.stop(); } catch { } try { w2.stop(); } catch { }
+  }
   for (const [mod, what, leg] of [[rOne, 'one step', 'steps'], [rHas, 'has() empty', 'has'], [rView, 'touchView early', 'view']]) {
     if (!mod) { ok(false, `RED (${what}): the copy is built`); continue; }
     const D = path.join(ROOT, `red-${leg}`); standIn(D, { rows: leg === 'steps' ? 4000 : 300 });
@@ -120,6 +145,49 @@ try {
     if (leg === 'steps') ok(f.steps === 1 && f.bytes > MIB, `RED (a copy that reads the whole file in one step): ${f.steps} step for ${f.bytes} bytes`, f);
     if (leg === 'view') { await st.index.update((x) => { x.stepsLeg = { at: 2 }; }); ok(!st.index.snapshot().stepsLeg, 'RED (a copy whose view stays over the empty stand-in): the update is lost', st.index.snapshot().stepsLeg); }
     try { st.close(); } catch { } try { w.stop(); } catch { }
+  }
+
+  // ═══ ④b r12632 R5: N5 OVER THE FILE SHAPES — one table, each shape read at the creation and in steps ═══
+  console.log('④b r12632 R5: every file shape read both ways leaves the same store — the snapshot, the count, the journal\'s stats, the heal, the hold and its words');
+  const SHAPES = [
+    ['a torn last journal line', (d) => { standIn(d, { rows: 30 }); fs.appendFileSync(path.join(d, 'index-acts.ndjson'), '{"seq":99,"rows":{"acct/c9'); }],
+    ['a journal with no index', (d) => { standIn(d, { rows: 30 }); fs.rmSync(path.join(d, 'index.json')); }],
+    ['an index with no journal', (d) => { standIn(d, { rows: 30 }); fs.rmSync(path.join(d, 'index-acts.ndjson')); }],
+    ['a first start with neither', (d) => { fs.mkdirSync(path.join(d, 'msgs'), { recursive: true }); }],
+    ['a journal past its bound', (d) => { standIn(d, { rows: 30, acts: 200 }); }, { actsMaxBytes: 4096 }],
+    ['an index the splitter refuses', (d) => { standIn(d, { rows: 30 }); fs.writeFileSync(path.join(d, 'index.json'), '{"v":1,"conversations":[]}'); }],
+    ['a journal unreadable at the landing', (d) => { standIn(d, { rows: 30 }); fs.rmSync(path.join(d, 'index-acts.ndjson')); fs.mkdirSync(path.join(d, 'index-acts.ndjson')); }],
+  ];
+  const NAMED = {};   // shape → { field: why } — what still differs, named (none)
+  let n5 = 0;
+  const viewOfStore = (st) => ({ blocked: st.index.blocked() || null, held: st.heldOf(['index.json']), snapshot: codeOf(() => JSON.stringify(st.index.snapshot())), count: codeOf(() => st.index.count()), journal: st.index.journalStats(), heal: (({ healed, keys }) => ({ healed, keys }))(st.stamps.stats()) });
+  async function bothRoads(cs, build, opts = {}) {
+    const dS = path.join(ROOT, `n5-${++n5}-steps`), dC = path.join(ROOT, `n5-${n5}-creation`); build(dS); build(dC);
+    const wS = SW.create({ log: quiet }), wC = SW.create({ log: quiet });
+    const at = () => 1_750_000_000_000;   // one clock for both roads: a first write's updatedAt is the moment, not a difference
+    const sS = cs.createChannelStore({ dir: dS, log: quiet, writer: wS, indexSteps: true, now: at, ...opts });
+    const f = await sS.index.read();
+    const sC = CS.createChannelStore({ dir: dC, log: quiet, writer: wC, now: at, ...opts });
+    // both roads' writes asked so far land before the compare (a write in flight is a moment, not a difference)
+    const settle = (w, d) => Promise.race([Promise.all(['index.json', 'index-acts.ndjson'].map((n) => Promise.resolve(w.durable(path.join(d, n))).catch(() => false))), new Promise((res) => setTimeout(res, 5000))]);
+    await Promise.all([settle(wS, dS), settle(wC, dC)]);
+    const vS = viewOfStore(sS), vC = viewOfStore(sC);
+    for (const s of [sS, sC]) { try { s.close(); } catch { } } for (const w of [wS, wC]) { try { w.stop(); } catch { } }
+    const differ = Object.keys(vC).filter((k) => JSON.stringify(vS[k]) !== JSON.stringify(vC[k]));
+    return { f, vS, vC, differ };
+  }
+  for (const [name, build, opts] of SHAPES) {
+    const r = await bothRoads(CS, build, opts);
+    const named = NAMED[name] || {};
+    const unnamed = r.differ.filter((k) => !named[k]);
+    ok(!unnamed.length && r.f.outcome === (r.vC.blocked ? 'held' : 'landed'), `④b ${name}: the same store both ways (${r.vC.blocked ? `held — «${String(r.vC.blocked).slice(0, 70)}»` : `${r.vC.count.v} rows`}; the read says ${r.f.outcome}${r.differ.length ? `; differs: ${r.differ.join(', ')}` : ''})`, unnamed.map((k) => ({ field: k, steps: r.vS[k], creation: r.vC[k] })));
+  }
+  // its red: the stepped road that RETURNS at an unreadable journal (5fd42c793's) — no count, no heal, no views
+  const rEarly = red('src/channel-store.js', '        const heldAtJournal = !!fam.blocked;\n', "        const heldAtJournal = !!fam.blocked;\n        if (heldAtJournal) { ixLoad = fam; indexReadFacts.outcome = 'held'; heldSay({ file: 'index.json', state: 'held', q: fam.q }); return { ...indexReadFacts }; }\n", 'the held journal returning before the count', 'held-early');
+  if (!rEarly) ok(false, 'RED (the held journal returning early): the copy is built');
+  else {
+    const r = await bothRoads(rEarly, SHAPES[6][1]);
+    ok(r.differ.includes('count'), `RED (the stepped road returns at an unreadable journal — before the count and the heal): ${r.differ.join(', ') || 'nothing'} differ (count ${JSON.stringify(r.vS.count.v)} against ${JSON.stringify(r.vC.count.v)})`, r.differ);
   }
 
   // ═══ ⑤ the engine's doors while it reads ═══
@@ -213,14 +281,105 @@ try {
     ok(ents.some((x) => x.id === '2026-09-channel-threads-derive' && !x.after), 'RED (a registry with one «after» mark dropped): the census finds the entry unmarked');
   }
 
+  // ═══ ⑥b r12632 R4: THE REGISTRY's PHASE, BY BEHAVIOUR — the real registry over a real engine whose index reads ═══
+  console.log('⑥b r12632 R4: the registry over an engine whose index reads — the listen leaves the marked entries, the grants store owed only with no grants.json, the landing settles it first and runs them before the engine starts, a stopped read runs nothing');
+  const MIG = require(path.join(REPO, 'src/server/migrations.js'));
+  const ENG_DOORS = ['stampCredentialKeys', 'inlineLegacyClients', 'migrateAggregated', 'migrateGrants', 'migrateThreads'];
+  let r4n = 0;
+  async function registryOver(mig, { grantsOnDisk, stop = false }) {
+    const RD = path.join(ROOT, `r4-${++r4n}`), DATA = path.join(RD, 'data'), HOME = path.join(RD, 'home');
+    standIn(path.join(DATA, 'channels'), { rows: 30 }); fs.mkdirSync(HOME, { recursive: true });
+    if (grantsOnDisk) fs.writeFileSync(path.join(DATA, 'grants.json'), JSON.stringify({ v: 1, rows: [], syncVersion: 0 }));
+    const eng = CE.create({ dataDir: DATA, env: {}, broadcast() {}, userTodos: { add: () => ({ id: 't1' }), get: () => null, setStatus() {}, openItems: () => [], redrawItem() {} }, deliver: null, serverSetting: () => undefined, log: quiet, indexSteps: true });
+    eng.start();   // the wiring's own start: it waits for the landing
+    const gst = GS.forDir(DATA);   // the instance the registry's grantsStoreOf() reaches (no store installed)
+    const ran = [], phase = { now: 'listen' };
+    for (const n of ENG_DOORS) { const f0 = eng[n]; if (typeof f0 !== 'function') continue; eng[n] = (...a) => { const rec = { n, phase: phase.now, owed: gst.owedNow(), started: eng.startedCount(), sees: codeOf(() => eng.store.index.has('acct/c1')).v === true, ok: false }; ran.push(rec); const r = f0(...a); rec.ok = true; return r; }; }
+    const s0 = gst.settle; gst.settle = () => { ran.push({ n: 'settle', phase: phase.now }); return s0(); };
+    const logs = [console.log, console.warn]; console.log = () => {}; console.warn = () => {};   // the registry's own lines
+    try {
+      const reg = mig.create({ rootDir: RD, homeDir: HOME, serverNotice() {}, channels: eng });
+      reg.runLocalMigrations();   // the listen's pass: the index reads
+      const atListen = { ran: ran.length, owed: gst.owedNow() };
+      phase.now = 'landing';
+      const p = eng.store.index.read();
+      if (stop) eng.store.close();   // the hub stops while it reads
+      const f = await p;
+      // r12668 (b): every entry marked after the index is RECORDED once its write landed — none refused by the hold after its call returned
+      const AFTER = reg.MIGRATIONS.filter((m) => m.after === 'channels-index').map((m) => m.id);
+      const applied = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'migrations.json'), 'utf8')).applied || {}; } catch { return {}; } };
+      if (f.outcome === 'landed') for (let i = 0; i < 300 && !AFTER.every((id) => applied()[id]); i++) await new Promise((r) => setTimeout(r, 10));
+      return { f, atListen, landing: ran.filter((r) => r.phase === 'landing'), owedAfter: gst.owedNow(), started: eng.startedCount(), after: AFTER.length, recorded: AFTER.filter((id) => applied()[id]).length };
+    } finally {
+      [console.log, console.warn] = logs; gst.settle = s0;
+      try { eng.stop(); } catch { } try { eng.store.close(); } catch { }
+    }
+  }
+  const owedRx = /not ready yet at this start/;
+  const rA = await registryOver(MIG, { grantsOnDisk: false });
+  ok(rA.atListen.ran === 0 && owedRx.test(rA.atListen.owed || ''), `⑥b no grants.json: the listen's pass runs none of the entries that reach the engine (${rA.atListen.ran}) and the grants store is OWED by name («${String(rA.atListen.owed || '').slice(0, 60)}»)`, rA.atListen);
+  const engRan = rA.landing.filter((r) => r.n !== 'settle');
+  ok(rA.f.outcome === 'landed' && rA.landing[0] && rA.landing[0].n === 'settle' && engRan.length >= 1 && engRan.every((r) => r.ok && r.owed === null && r.sees && r.started === 0) && rA.owedAfter === null && rA.started === 1,
+    `⑥b no grants.json: the landing's pass SETTLES the mark first, then runs the entries (${engRan.map((r) => r.n).join(', ')}) — each through its open door, the mark settled, the landed index read, BEFORE the engine's start (started then ${rA.started})`, rA.landing);
+  ok(rA.after >= 7 && rA.recorded === rA.after, `⑥b (r12668 b) every entry marked after the index is RECORDED after the landing (${rA.recorded} of ${rA.after}): none goes on past an await into the hold and fails`, rA);
+  const rB = await registryOver(MIG, { grantsOnDisk: true });
+  ok(rB.atListen.ran === 0 && rB.atListen.owed === null && rB.f.outcome === 'landed' && !rB.landing.some((r) => r.n === 'settle') && rB.landing.filter((r) => r.n !== 'settle').every((r) => r.ok && r.started === 0) && rB.landing.length >= 1,
+    `⑥b grants.json on disk: never owed; the listen leaves the marked entries (${rB.atListen.ran}), the landing runs them (${rB.landing.length}) with nothing to settle`, rB);
+  const rC = await registryOver(MIG, { grantsOnDisk: false, stop: true });
+  ok(rC.f.outcome === 'stopped' && rC.landing.length === 0 && owedRx.test(rC.owedAfter || ''), `⑥b a read the hub STOPPED runs nothing at its end (${rC.landing.length}; the store stays owed by name)`, rC);
+  const MIG_NOSETTLE = red('src/server/migrations.js', "if (landing && grantsBootOwed) { try { grantsStoreOf().settle?.(); } catch { } grantsBootOwed = false; }", 'if (landing && grantsBootOwed) { grantsBootOwed = false; }', 'the landing pass with no settle', 'no-settle');
+  if (MIG_NOSETTLE) {
+    const rR = await registryOver(MIG_NOSETTLE, { grantsOnDisk: false });
+    ok(!!rR.owedAfter && rR.landing.some((r) => r.n !== 'settle' && r.owed), `RED (the settle removed): the entries run with the grants store still owed and it stays owed after the landing («${String(rR.owedAfter || '').slice(0, 40)}»)`, rR.landing);
+  }
+
+  // ═══ ⑥c r12632 R2 / r12642: THE TWO TURNS — the pass in the swap's turn, the store held to the loaded word ═══
+  console.log('⑥c r12632 R2: the landing pass runs in the swap\'s own turn with the store open to it; in the yield before the loaded word every reader still answers the reading');
+  async function holdOver(cs) {
+    const D = path.join(ROOT, `hold-${++r4n}`); standIn(D, { rows: 30 });
+    const wH = SW.create({ log: quiet }), st = cs.createChannelStore({ dir: D, log: quiet, writer: wH, indexSteps: true });
+    const seen = {};
+    st.onHeldRead((ev) => { if (ev && ev.state === 'loaded') seen.loadedAfterYield = !!seen.yield; });
+    st.index.onLandingPass((f) => {
+      seen.pass = { outcome: f.outcome, has: codeOf(() => st.index.has('acct/c1')), reading: st.index.reading(), held: st.heldOf(['index.json']) };
+      // r12668 (b): an update the pass makes — its body runs after the pass's call returned, inside the hold: an accepted act reads there
+      seen.passUpdate = st.index.update((x) => { seen.inUpdate = codeOf(() => st.index.has('acct/c1')); x.passMark = { at: 1 }; }).then(() => st.index.durable()).then((v) => ({ v }), (e) => ({ code: e && e.code }));
+      setImmediate(() => { seen.yield = { has: codeOf(() => st.index.has('acct/c1')), live: codeOf(() => st.index.live()), update: null, reading: st.index.reading(), held: st.heldOf(['index.json']) }; seen.yieldUpdate = codeOfAsync(st.index.update(() => {})); });   // its refusal handled at once (never an unhandled rejection)
+    });
+    const f = await st.index.read();
+    if (seen.yieldUpdate) seen.yield.update = await seen.yieldUpdate;
+    if (seen.passUpdate) seen.passUpdate = await seen.passUpdate;
+    seen.passMark = codeOf(() => st.index.snapshot().passMark);
+    const after = { has: codeOf(() => st.index.has('acct/c1')), reading: st.index.reading(), held: st.heldOf(['index.json']) };
+    try { st.close(); } catch { } try { wH.stop(); } catch { }
+    return { f, seen, after };
+  }
+  const h0 = await holdOver(CS);
+  const yv = h0.seen.yield || {};
+  ok(h0.seen.pass && h0.seen.pass.outcome === 'landed' && h0.seen.pass.has.v === true && h0.seen.pass.reading === null && h0.seen.pass.held.length === 0, `⑥c the landing pass runs IN the swap's turn, the store open to it alone: it reads the landed index (has → ${h0.seen.pass && JSON.stringify(h0.seen.pass.has.v)}), reading() null, index.json not held`, h0.seen.pass);
+  ok(yv.has && yv.has.code === 'store-blocked' && yv.live.code === 'store-blocked' && yv.update && yv.update.code === 'store-blocked' && yv.reading && yv.reading.landing === true && yv.held.includes('index.json') && h0.seen.loadedAfterYield === true,
+    `⑥c in the YIELD between the pass and the loaded word: a reader and an update refuse by the reading's words (${yv.has && yv.has.code}), reading() answers (landing), heldOf names index.json — and loaded is said after it`, yv);
+  ok(h0.f.outcome === 'landed' && h0.after.has.v === true && h0.after.reading === null && h0.after.held.length === 0 && h0.f.landTurns >= 2 && h0.f.startMs >= 0, `⑥c after the loaded word the store is open (has → ${JSON.stringify(h0.after.has.v)}); the facts count turn B (${h0.f.landTurns} turns, the pass ${h0.f.passMs} ms, the start ${h0.f.startMs} ms)`, h0.f);
+  ok(h0.seen.inUpdate && h0.seen.inUpdate.v === true && h0.seen.passUpdate && h0.seen.passUpdate.v === true && h0.seen.passMark.v && h0.seen.passMark.v.at === 1, `⑥c (r12668 b) an update the pass made runs its body after the pass returned, inside the hold — it reads (has → ${h0.seen.inUpdate && JSON.stringify(h0.seen.inUpdate.v)}), lands, and its durable answer is not refused`, { inUpdate: h0.seen.inUpdate, passUpdate: h0.seen.passUpdate });
+  const CS_NOACT = red('src/channel-store.js', '    if (holding() && !curTouch) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', '    if (holding()) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', 'the hold closed to an accepted act\'s own reads', 'no-act-open');
+  if (CS_NOACT) {
+    const hA = await holdOver(CS_NOACT);
+    ok(hA.seen.inUpdate && hA.seen.inUpdate.code === 'store-blocked', `RED (the hold closed to the body of an update the pass made): its read is refused (${hA.seen.inUpdate && hA.seen.inUpdate.code}) — an entry's act would fail at every start`, hA.seen.inUpdate);
+  }
+  const CS_NOHOLD = red('src/channel-store.js', '          landingHold = { words: reading.blocked, r: reading.reading };', '          landingHold = null;', 'a landing with no hold to the loaded word', 'no-hold');
+  if (CS_NOHOLD) {
+    const hR = await holdOver(CS_NOHOLD);
+    ok(hR.seen.yield && hR.seen.yield.has.v === true && hR.seen.yield.reading === null, `RED (no hold): in the yield before the loaded word a reader is served (has → ${hR.seen.yield && JSON.stringify(hR.seen.yield.has.v)}) while the engine has not started`, hR.seen.yield);
+  }
+
   // ═══ ⑦ the grants store in the window ═══
   console.log('⑦ the grants store whose boot step is owed refuses by name — it never admits, never refuses from a store not made');
   const G = path.join(ROOT, 'g'); fs.mkdirSync(G, { recursive: true });
   const gs = GS.create({ dataDir: G });
-  gs.owe('data/grants.json waits for its boot step: its lists are carried again from the channels once their index is read');
+  gs.owe('the list of who may use what is not ready yet at this start: VibeSpace sets it up once it has read its list of conversations (a step of every start)');
   const rowsG = gs.rowsFor('channel', 'acct/c1');
   const v = GM.admits(rowsG, { conversationKey: 'k1' });
-  ok(rowsG.length === 1 && v.ok === false && v.code === 'unknown_shape' && /waits for its boot step/.test(v.why || ''), `⑦ a verdict while owed is a refusal BY NAME with the store's own words (${v.code}: «${(v.why || '').slice(0, 60)}»)`, v);
+  ok(rowsG.length === 1 && v.ok === false && v.code === 'unknown_shape' && /not ready yet at this start/.test(v.why || ''), `⑦ a verdict while owed is a refusal BY NAME with the store's own words (${v.code}: «${(v.why || '').slice(0, 60)}»)`, v);
   const wr = gs.set('channel', 'acct/c1', { to: [], except: [] }, 'suite');
   ok(wr && wr.ok === false && wr.code === 'store_owed', `⑦ a write while owed is refused store_owed (${wr && wr.code})`, wr);
   ok(gs.rowsForPrincipal({}).length === 1 && gs.rowsForPrincipal({})[0].owed, '⑦ «what may X reach» while owed is one refusal by name, never an empty list');
@@ -232,7 +391,8 @@ try {
   // ═══ ⑧ r12348 M1 (a): THE CENSUS OF THE READERS' CALL SITES — by file, enclosing function, count and kind; closed, pinned ═══
   console.log('⑧ r12348 M1: every call site of a reader that refuses while the index reads — by file and kind, pinned (scripts/fixtures/channels-index-reader-sites.json)');
   const PIN = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/channels-index-reader-sites.json'), 'utf8'));
-  const SITE_RX = /\.index\.(has|peek|live|rows|table|snapshot|count|keysOf|rowsOf|keysKept|entry)\(|store\.(search|searchSlice)\(/g;
+  // r12632 s4: `\bindex.` — a reader reached through a parameter named index (the keep pager's) is a site too, not only `.index.`
+  const SITE_RX = /\bindex\.(has|peek|live|rows|table|snapshot|count|keysOf|rowsOf|keysKept|entry)\(|store\.(search|searchSlice)\(/g;
   const DEF_RX = /^(\s*)(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(|^(\s*)(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>|^(\s*)([A-Za-z_$][\w$]*)\s*:\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>|^(\s*)(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/;
   const NOT_FN = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function']);
   /** a source's sites: { line, fn } (fn = the nearest enclosing definition by indentation — scan.py's rule) */
@@ -258,7 +418,7 @@ try {
   const total = Object.values(PIN.files).reduce((a, fns) => a + Object.values(fns).reduce((b, r) => b + r.n, 0), 0);
   ok(!drift.length && total > 150, `⑧ the census is closed: ${total} sites in ${Object.keys(PIN.files).length} files, each in a function with its count and one of the four kinds (drift: ${drift.slice(0, 4).join(' · ') || 'none'})`, drift);
   // the files the census reads are every file with a site (a site in an eighth file is red too)
-  const allFiles = ['src/server/channels-engine.js', 'src/server/channels-access.js', 'src/server/channels-cold-doors.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/server/migrations.js', 'src/routes/webhook.js', 'src/server/channels-wiring.js', 'src/server/groups-engine.js', 'src/routes/channels.js', 'server.js', 'src/server/agent-routes.js'];
+  const allFiles = ['src/server/channels-history-pager.js', 'src/server/channels-engine.js', 'src/server/channels-access.js', 'src/server/channels-cold-doors.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/server/migrations.js', 'src/routes/webhook.js', 'src/server/channels-wiring.js', 'src/server/groups-engine.js', 'src/routes/channels.js', 'server.js', 'src/server/agent-routes.js'];
   const outside = allFiles.filter((f) => !PIN.files[f] && fs.existsSync(path.join(REPO, f)) && sitesOf(SRC(f)).length);
   ok(!outside.length, `⑧ no file outside the census holds a site (${outside.join(', ') || 'none'})`, outside);
   const planted = SRC('src/server/channels-outbound.js') + '\nfunction plantedReader(store) { return store.index.live(); }\n';
@@ -268,6 +428,9 @@ try {
   // ═══ ⑨ r12348 M1 (b) engine-level + M2: a read that does NOT MOVE; every door asked meanwhile; every reached site has a kind other than the paused road ═══
   console.log('⑨ r12348: a read whose open never answers — the words say it has not moved (once in the journal); every door asked meanwhile; every reader reached has its kind');
   const H = path.join(ROOT, 'h'); standIn(path.join(H, 'channels'), { rows: 30 });
+  // r12632 s4: a stand-in account (fake-poll, the rows' own 'acct'): a door that bails on a missing argument is asked WITH one too
+  const ACCT = { id: 'acct', kind: 'fake-poll', label: 'acct', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: true, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null, samples: [] }, scan: null };
+  fs.writeFileSync(path.join(H, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [ACCT] }));
   const hangFile = path.join(H, 'channels', 'index.json');
   let release = null;
   const realOpen = fs.promises.open;
@@ -279,8 +442,32 @@ try {
   recordOn(engH.store.index, ['has', 'peek', 'live', 'rows', 'table', 'snapshot', 'count', 'keysOf', 'rowsOf', 'keysKept', 'entry']);
   recordOn(engH.store, ['search', 'searchSlice']);
   let unhandled = 0; const onUnh = () => { unhandled++; }; process.on('unhandledRejection', onUnh);
+  // r12632 s1 (beside ⑨'s own wait, no wait of its own): THE WATCH STANDS FROM THE CREATION — a start whose read is never asked is said by
+  // time with what is known (never «failed»); a start step that FAILED before the read (notRead) is said by its own words, with its act
+  const mkEng = (dir, log = quiet) => { standIn(path.join(dir, 'channels'), { rows: 5 }); return CE.create({ dataDir: dir, env: {}, broadcast() {}, userTodos: { add: () => ({ id: 't1' }), get: () => null, setStatus() {}, openItems: () => [], redrawItem() {} }, deliver: null, serverSetting: () => undefined, log, indexSteps: true, indexStallMs: 300 }); };
+  const saidS1F = [];
+  const engS1N = mkEng(path.join(ROOT, 'never-asked')), engS1F = mkEng(path.join(ROOT, 'step-failed'), { log() {}, info() {}, warn: (...a) => saidS1F.push(a.join(' ')), error() {} });
+  const failedSaid = engS1F.store.index.notRead(Object.assign(new Error('a start step threw at /some/private/path'), { code: 'ESTEP' }));
+  const CS_LATEWATCH = red('src/channel-store.js', '  if (ixLoad.reading) readingWatch = armReadingWatch(ixLoad);   // r12632 s1: from the creation', '  void 0;', 'a watch not armed at the creation', 'late-watch');
+  const wN = SW.create({ log: quiet }), dN = path.join(ROOT, 'never-asked-red'); standIn(dN, { rows: 5 });
+  const stLate = CS_LATEWATCH ? CS_LATEWATCH.createChannelStore({ dir: dN, log: quiet, writer: wN, indexSteps: true, indexStallMs: 300 }) : null;
   const pH = engH.store.index.read();
   await new Promise((r) => setTimeout(r, 1200));
+  {
+    const rN = engS1N.store.index.reading() || {}, eN = codeOf(() => engS1N.store.index.has('acct/c1'));
+    ok(rN.notAsked === true && /^the channels are starting: this start has not reached the read of the list of conversations since \d\d:\d\d:\d\d UTC — nothing is fetched or sent until it is read$/.test((engS1N.pausedState() || {}).error || '') && /this start has not reached the read of the list of conversations since/.test(eN.msg || '') && !/fail/.test((engS1N.pausedState() || {}).error || ''),
+      `s1 a read NEVER ASKED, past its bound from the store's creation: said by time with what is known — «${((engS1N.pausedState() || {}).error || '').slice(0, 110)}»`, { rN, e: eN });
+    const rF = engS1F.store.index.reading() || {}, eF = codeOf(() => engS1F.store.index.has('acct/c1'));
+    ok(failedSaid === true && rF.failed === true && (engS1F.pausedState() || {}).error === 'the channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace' && /a step of this start failed before the list of conversations was read — restart VibeSpace/.test(eF.msg || '') && !rF.notAsked,
+      `s1 a start step that FAILED before the read (notRead): its own words, with the act, past the bound too — «${((engS1F.pausedState() || {}).error || '').slice(0, 110)}»`, { rF, e: eF });
+    // r12668 (a): the failure by its CODE, never its message — the engine and the pages get a plain yes, no word of the error's message
+    ok(!/private\/path|a start step threw/.test(JSON.stringify(rF) + ((engS1F.pausedState() || {}).error || '') + (eF.msg || '') + JSON.stringify(engS1F.pausedState() || {})), `s1 (r12668 a) the failed step's MESSAGE reaches no answer: reading() says failed ${JSON.stringify(rF.failed)}, the words carry no path`, { rF, p: engS1F.pausedState() });
+    const jl = saidS1F.filter((l) => /the read of index\.json did not start/.test(l));
+    ok(jl.length === 1 && /\(ESTEP\)/.test(jl[0]) && !/private\/path|a start step threw/.test(jl.join('\n')), `s1 (r12668 a) the journal says the step's CODE once, never its message: «${(jl[0] || '').slice(0, 120)}»`, saidS1F);
+    if (stLate) { const rL = stLate.index.reading() || {}; ok(!rL.notAsked, `RED (a watch armed only by the read): a read never asked is never said (notAsked ${!!rL.notAsked})`, rL); }
+    for (const e of [engS1N, engS1F]) { try { e.stop(); } catch { } try { e.store.close(); } catch { } }
+    try { stLate && stLate.close(); } catch { } try { wN.stop(); } catch { }
+  }
   const rd = engH.store.index.reading();
   ok(rd && rd.stalledSince && /has not moved since \d\d:\d\d:\d\d UTC/.test(engH.pausedState().error), `⑨ M2: past its bound with no piece read, the words say since when: «${engH.pausedState().error.slice(0, 120)}»`, rd);
   ok(saidH.filter((l) => /the index read has not moved since/.test(l)).length === 1, `⑨ M2: the journal says it ONCE (${saidH.filter((l) => /has not moved/.test(l)).length})`, saidH.filter((l) => /index/.test(l)));
@@ -288,9 +475,11 @@ try {
   const answers = [];
   for (const name of Object.keys(engH)) {
     if (SKIP.has(name) || typeof engH[name] !== 'function') continue;
-    let r;
-    try { const v = engH[name](); r = v && typeof v.then === 'function' ? await Promise.race([codeOfAsync(v), new Promise((res) => setTimeout(() => res({ waits: true }), 50))]) : { v }; } catch (e) { r = { code: e && e.code, msg: String((e && e.message) || e) }; }
-    answers.push([name, r]);
+    for (const args of [[], ['acct', 'c1']]) {   // r12632 s4: with no argument, and with (account, conversation)
+      let r;
+      try { const v = engH[name](...args); r = v && typeof v.then === 'function' ? await Promise.race([codeOfAsync(v), new Promise((res) => setTimeout(() => res({ waits: true }), 50))]) : { v }; } catch (e) { r = { code: e && e.code, msg: String((e && e.message) || e) }; }
+      answers.push([name, r]);
+    }
   }
   for (const [name, fns] of Object.entries(engH.coldDoors || {})) if (typeof fns === 'function') { try { const v = fns(); if (v && typeof v.then === 'function') await Promise.race([v.catch(() => {}), new Promise((r) => setTimeout(r, 50))]); } catch { } }
   await new Promise((r) => setTimeout(r, 50));
@@ -299,7 +488,37 @@ try {
   const onRoad = byKind.filter((x) => x.at.kind === 'paused-road' || x.at.kind === 'none');
   ok(!onRoad.length, `⑨ every reader reached while the index reads is at a site of a kind other than the paused road (${byKind.length} reached: ${[...new Set(byKind.map((x) => `${x.at.fn}:${x.at.kind}`))].join(', ') || 'none'}; on the paused road: ${onRoad.map((x) => `${x.at.file} ${x.at.fn}`).join(', ') || 'none'})`, onRoad);
   ok(unhandled === 0, `⑨ no rejection went unhandled while every door was asked (${unhandled})`);
-  console.log(`  · ${answers.length} doors asked while the read hangs: ${answers.filter(([, r]) => r.code === 'store-blocked' || (r.v && r.v.code === 'store-blocked')).length} refused by name, ${answers.filter(([, r]) => r.waits).length} waiting, ${answers.filter(([, r]) => !r.waits && r.code !== 'store-blocked' && !(r.v && r.v.code === 'store-blocked')).length} answered (allow doors)`);
+  {   // r12632 s4: ⑨'s OWN RED — a planted reader with no guard in a door the engine allows while it reads: the census names its site
+    const ENG_REAL = path.join(REPO, 'src/server/channels-engine.js');
+    const plant = built(() => M.write('src/server/channels-engine.js', anchored(SRC('src/server/channels-engine.js'), '    startedCount: () => starts,', "    startedCount: () => { try { store.index.has('acct/c1'); } catch { } return starts; },", 'a planted reader in an allow door'), 'planted-reader'), 'a planted reader in an allow door');
+    if (plant) {
+      const CEp = require(plant);
+      const HP = path.join(ROOT, 'hp'); standIn(path.join(HP, 'channels'), { rows: 30 });
+      const engP = CEp.create({ dataDir: HP, env: {}, broadcast() {}, userTodos: { add: () => ({ id: 't1' }), get: () => null, setStatus() {}, openItems: () => [], redrawItem() {} }, deliver: null, serverSetting: () => undefined, log: quiet, indexSteps: true });
+      const reachedP = []; const has0 = engP.store.index.has; engP.store.index.has = (...a) => { reachedP.push(new Error().stack); return has0(...a); };
+      engP.startedCount();   // the store reads from its creation (indexSteps): the planted reader meets the reading
+      const kinds = reachedP.map((st) => kindOfStack(String(st).split(plant).join(ENG_REAL))).filter(Boolean);
+      ok(kinds.length >= 1 && kinds.some((k) => k.kind === 'none' || k.kind === 'paused-road'), `RED (a planted reader in an allow door): the census names its site with no kind of its own (${kinds.map((k) => `${k.file} ${k.fn}: ${k.kind}`).join(', ') || 'none reached'})`, kinds);
+      try { engP.stop(); } catch { } try { engP.store.close(); } catch { }
+    }
+  }
+  {   // r12632 s4's FIND: the digest (an allow door, and the broadcast's notify) built each account's card through its census (clockIndexed →
+    // rowsOf), which refuses while the index reads — with any account, the digest threw. The card's scheduler is unknown (null) then
+    const digestOf = (ce) => {
+      const HD = path.join(ROOT, `hd-${++r4n}`); standIn(path.join(HD, 'channels'), { rows: 5 });
+      fs.writeFileSync(path.join(HD, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [ACCT] }));
+      const e = ce.create({ dataDir: HD, env: {}, broadcast() {}, userTodos: { add: () => ({ id: 't1' }), get: () => null, setStatus() {}, openItems: () => [], redrawItem() {} }, deliver: null, serverSetting: () => undefined, log: quiet, indexSteps: true });
+      const r = codeOf(() => e.digest());
+      try { e.stop(); } catch { } try { e.store.close(); } catch { }
+      return r;
+    };
+    const dg = digestOf(CE), card = dg.v && Array.isArray(dg.v.adapters) ? dg.v.adapters[0] : null;
+    ok(!dg.code && !!card && card.scheduler === null && card.accountGrain === null && card.assignment === null && card.patterns === null && !!(dg.v.paused && dg.v.paused.reading), `⑨ (s4's find) the digest with an account while the index reads ANSWERS — the card's census, grains and rules null (unknown), the reading said (${dg.code || 'answered'})`, dg.code ? dg : { scheduler: card && card.scheduler, accountGrain: card && card.accountGrain, patterns: card && card.patterns, paused: dg.v.paused });
+    const CE_UNG = built(() => M.load('src/server/channels-engine.js', anchored(SRC('src/server/channels-engine.js'), '    const reading = indexReading();\n    const c = registry.capsOf(rec.kind);', '    const reading = false;\n    const c = registry.capsOf(rec.kind);', 'the card\'s census read while the index reads'), 'digest-unguarded'), 'the card\'s census read while the index reads');
+    if (!CE_UNG) ok(false, 'RED (the card\'s census read while the index reads): the copy is built');
+    else { const dr = digestOf(CE_UNG); ok(dr.code === 'store-blocked', `RED (the card's census read while the index reads — item 14 as taken): the digest THROWS (${dr.code})`, dr); }
+  }
+  console.log(`  · ${answers.length} asks of the doors (each with no argument and with an account and a conversation) while the read hangs: ${answers.filter(([, r]) => r.code === 'store-blocked' || (r.v && r.v.code === 'store-blocked')).length} refused by name, ${answers.filter(([, r]) => r.waits).length} waiting, ${answers.filter(([, r]) => !r.waits && r.code !== 'store-blocked' && !(r.v && r.v.code === 'store-blocked')).length} answered (allow doors)`);
   release();
   const fH = await pH;
   process.off('unhandledRejection', onUnh);

@@ -3,14 +3,17 @@
 // 2-4). §1 every step of src/webhook-auth.js as a leg beside its RED control; §2 the bounded memos fail CLOSED and count;
 // §3 the REAL route (src/routes/webhook.js) on an in-process loopback server over a stub engine: a 300 KB request with a
 // bad token reads 0 body bytes and leaves req.body undefined, 401 / 405 / 429 are one answer whatever the cause, the
-// receipt carries nothing internal, 200 only after the engine said `persisted`. Fast, no vendor, no network beyond
-// loopback. Run: node scripts/test-webhook-auth.mjs
+// receipt carries nothing internal, 200 only after the engine said `persisted`; the channels PAUSED (their index read in steps
+// after the start — r12632 R3): a registered caller's signed body ⇒ 503 try-again with Retry-After, nothing stored, the replay memo not
+// charged (red: a copy of the route with the paused line removed). Fast, no vendor, no network beyond loopback.
+// Run: node scripts/test-webhook-auth.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const A = require('../src/webhook-auth.js');
@@ -84,7 +87,8 @@ const events = [];
 let persist = true;
 const secrets = { seal: (v) => 'sealed:' + Buffer.from(v).toString('base64'), open: (v) => Buffer.from(String(v).slice(7), 'base64').toString() };
 const OPTIONS = { rateLimit: 60, wakesPerHour: 6 };
-const stubEngine = { secrets, store: { index: { peek: () => ({ options: OPTIONS }) } }, pushInbound: async (id, ev) => { events.push({ id, ev }); return persist ? { ok: true, persisted: true } : { ok: false, persisted: false }; } };
+let pausedFact = null;   // r12632 R3: the engine's pause as the route reads it (pausedState) — null = not paused
+const stubEngine = { secrets, pausedState: () => pausedFact, store: { index: { peek: () => ({ options: OPTIONS }) } }, pushInbound: async (id, ev) => { events.push({ id, ev }); return persist ? { ok: true, persisted: true } : { ok: false, persisted: false }; } };
 const R = require('../src/routes/webhook.js');
 R.setup({ getEngine: () => stubEngine, dataDir: dir, now: () => clock, serverSetting: () => undefined });
 const st = WH.callersStore(path.join(dir, 'channels', 'webhook'), { secrets, now: () => clock });
@@ -130,6 +134,37 @@ try {
   const h1 = await call('POST', '/hook/ci', { headers: signed('ci', hb), body: hb });
   const h2 = await call('POST', '/hook/ci', { headers: signed('ci', hb), body: hb });
   ok(h1.status === 200 && h2.status === 401 && h2.body === shapes[0].body, '⑨ an HMAC call replayed within the window ⇒ the SAME 401 (control: the first one is 200)', [h1.status, h2.status]);
+  // r12632 R3: THE CHANNELS PAUSED — their index read in steps after the start. A REGISTERED caller's SIGNED body ⇒ 503 try-again with
+  // Retry-After 60, past its signature and BEFORE the replay memo: nothing stored, nothing charged (the same signature is taken once the
+  // channels are not paused)
+  clock += 1000;
+  const pb = '{"text":"while the index reads","host":"db2"}', ph = signed('ci', pb), evP = events.length;
+  pausedFact = { error: 'the channels are starting: the list of conversations is being read', reading: { done: 1, of: 2 } };
+  const p1 = await call('POST', '/hook/ci', { headers: ph, body: pb });
+  const p1step = R.stats().last && R.stats().last.step;
+  pausedFact = null;
+  const p2 = await call('POST', '/hook/ci', { headers: ph, body: pb });
+  ok(p1.status === 503 && p1.ra === '60' && JSON.parse(p1.body || '{}').error === 'try-again-later' && p1step === 'paused' && p2.status === 200 && events.length === evP + 1,
+    `R3 paused: a registered caller's signed body ⇒ ${p1.status} try-again (Retry-After ${p1.ra}) at the paused step, nothing stored; the SAME signature once not paused ⇒ ${p2.status} (the replay memo was not charged)`, [p1.status, p1step, p2.status, events.length - evP]);
+  {   // RED: a copy of the route with the paused line removed, on its own loopback server over the same callers
+    const MC = mutantCopies('webhook-auth', path.resolve(new URL('..', import.meta.url).pathname));
+    const SRC = fs.readFileSync(new URL('../src/routes/webhook.js', import.meta.url), 'utf8');
+    let R2 = null;
+    try { R2 = MC.load('src/routes/webhook.js', anchored(SRC, "  if (pausedNow()) return refused(req, res, { step: 'paused', answer: 'try-again' });\n", '', 'the paused line removed'), 'no-paused'); } catch (e) { console.log('  · the red copy is not built — ' + String((e && e.message) || e).split('\n')[0].slice(0, 160)); }
+    if (R2) {
+      R2.setup({ getEngine: () => stubEngine, dataDir: dir, now: () => clock, serverSetting: () => undefined });
+      const app2 = express(); app2.use(R2.router);
+      const srv2 = http.createServer(app2); await new Promise((r) => srv2.listen(0, '127.0.0.1', r));
+      try {
+        clock += 1000;
+        const rb = '{"text":"red","host":"db3"}', rh = signed('ci', rb), evR = events.length;
+        pausedFact = { error: 'the channels are starting', reading: { done: 1, of: 2 } };
+        const r1 = await new Promise((resolve) => { const q = http.request({ host: '127.0.0.1', port: srv2.address().port, method: 'POST', path: '/hook/ci', headers: { 'Content-Length': String(Buffer.byteLength(rb)), ...rh } }, (res) => { res.resume(); res.on('end', () => resolve({ status: res.statusCode })); }); q.on('error', () => resolve({ status: 0 })); q.end(rb); });
+        pausedFact = null;
+        ok(r1.status !== 503 && events.length === evR + 1, `RED (the paused line removed): while the channels are paused the call goes on — ${r1.status}, a row handed to the engine (${events.length - evR})`, r1);
+      } finally { pausedFact = null; srv2.close(); }
+    }
+  }
   const tamper = { ...signed('ci', hb) };
   const h3 = await call('POST', '/hook/ci', { headers: tamper, body: hb.replace('91', '99') });
   ok(h3.status === 401 && R.stats().last.step === 'signature', '⑧ a body changed after signing ⇒ 401 at the signature step');

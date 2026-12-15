@@ -657,7 +657,8 @@ function create(deps = {}) {
   const indexReading = () => !!(store.index && typeof store.index.reading === 'function' && store.index.reading());
   const MBof = (b) => (Number(b) / 1048576).toFixed(1);
   const utcClock = (ms) => { const d = new Date(Number(ms) || 0); return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((n) => String(n).padStart(2, '0')).join(':') + ' UTC'; };   // the journal's and an agent's words (a person's page says its own clock)
-  const readingWords = () => { const r = store.index.reading() || {}; const at = r.stalledSince ? utcClock(r.stalledSince) : null; return `the channels are starting: the list of conversations (index.json) is being read${at ? `, and its read has not moved since ${at}` : ''}${r.of ? ` (${MBof(r.done)} of ${MBof(r.of)} MB)` : ''} — nothing is fetched or sent until it is read`; };   // r12348 M2: true words — no «in a moment»; a read that has not moved says since when
+  // r12632 s1: the stalled words name the act (the storage; the read goes on by itself); a read never asked (a start step failed) says so, with its act
+  const readingWords = () => { const r = store.index.reading() || {}; if (r.failed) return 'the channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace'; if (r.notAsked) return `the channels are starting: this start has not reached the read of the list of conversations since ${utcClock(r.since)} — nothing is fetched or sent until it is read`; const at = r.stalledSince ? utcClock(r.stalledSince) : null; const mb = r.of ? ` (${MBof(r.done)} of ${MBof(r.of)} MB)` : ''; return at ? `the channels are starting: the list of conversations is being read, and its read has not moved since ${at}${mb}: the storage that holds VibeSpace\'s data has not answered this read — check it (a network folder, a disk); the read goes on by itself once it answers. Nothing is fetched or sent until then` : `the channels are starting: the list of conversations (index.json) is being read${mb} — nothing is fetched or sent until it is read`; };   // r12348 M2: true words — no «in a moment»; a read that has not moved says since when
   // r12339 (4): a door that WAITS (the sign-in's landing and finish: a code used once) waits for the landing at most this long, never past it
   const LANDING_WAIT_MS = 60000;
   const waitLanding = () => new Promise((res) => {
@@ -5429,6 +5430,10 @@ function create(deps = {}) {
   /** ONE adapter row of the digest. It is the record's PUBLIC VIEW: the token
    *  (`auth.tokenEnc`) and the flow's `state` never leave this function. */
   function adapterView(rec, t = now()) {
+    // r12632 s4's FIND: while the index reads, the card's index-made fields (its census, its grains, its rules) are UNKNOWN (null, never
+    // empty) — each reads the account's rows or the index's tables, which refuse then: with any account the digest (the first screen, the
+    // broadcast) threw
+    const reading = indexReading();
     const c = registry.capsOf(rec.kind);
     const lane = laneOrScan(rec, {});
     const mod = registry.vendor(rec.kind) || null;
@@ -5553,7 +5558,7 @@ function create(deps = {}) {
       // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
       ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: isAllMail(rec) ? coldWalkView(rec) : walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
       auto: autoView(rec.id),   // B-5ab4 unit 2: what the card says of the fetch by itself
-      scheduler: schedulerView(rec, t),
+      scheduler: reading ? null : schedulerView(rec, t),
       attachments: { ...store.attachmentUsage(rec.id), budgetBytes: attachmentBudgetBytes(), fetch: registry.capsOf(rec.kind).attachments === 'fetch' },
       linkedAt: rec.linkedAt || null,
       // R4: the ACCOUNT grain's two lists (`accountGrain`; `assignment` = the
@@ -5561,9 +5566,9 @@ function create(deps = {}) {
       // rule with its own two lists
       // lane held-except-doors r2 (主开发's acceptance, BLOCKER): a grain holding only exceptions is DRAWN (its 除了 kept from an
       // earlier grant — the dialog shows it and its ✕ names the removal; hidden, every later Save left it out unnamed)
-      accountGrain: accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length || accountGrainOf(rec.id).except.length || accountGrainOf(rec.id).watchExcept.length) ? grainView(rec, accountGrainOf(rec.id), t) : null,   // r5: the one reader
-      assignment: accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length) ? grainView(rec, accountGrainOf(rec.id), t) : null,
-      patterns: patternsOf(rec.id).map((pa) => grainView(rec, pa, t)),
+      accountGrain: !reading && accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length || accountGrainOf(rec.id).except.length || accountGrainOf(rec.id).watchExcept.length) ? grainView(rec, accountGrainOf(rec.id), t) : null,   // r5: the one reader
+      assignment: !reading && accountGrainOf(rec.id) && (heldRead(accountGrainOf(rec.id)).access.length || heldRead(accountGrainOf(rec.id)).watchers.length) ? grainView(rec, accountGrainOf(rec.id), t) : null,
+      patterns: reading ? null : patternsOf(rec.id).map((pa) => grainView(rec, pa, t)),
       // R4 (B-6acc): the ACCOUNT's sending policy (what a composed message reads, the Grant access dialog's `send` cap)
       policy: policyFor(rec, null),
       // P4: the §21-item-3 proof (a real send's observed sender_type) and the

@@ -241,7 +241,9 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, bcastAll =
   // engine's KEPT deliveries (membershipChanged → heldPass)
   // r12339 (lane hub-loop-stalls, row B-f37d L1): the index's read in steps — server.js asks it as a step of the listen (the port is open)
   const readIndex = () => (channels && channels.store && channels.store.index && typeof channels.store.index.read === 'function' ? channels.store.index.read() : Promise.resolve(null));
-  return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex };
+  // r12642: the start's step that asks the read failed — the reading family says so by name (index.notRead), with its act
+  const notRead = (why) => (channels && channels.store && channels.store.index && typeof channels.store.index.notRead === 'function' ? channels.store.index.notRead(why) : false);
+  return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex, notRead };
 }
 
 module.exports = { create, livenessReader };
