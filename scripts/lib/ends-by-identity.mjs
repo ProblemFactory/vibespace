@@ -72,22 +72,39 @@ export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
 
 // ── THE GROUP's END (主开发 r12296, row B-a2fc, lane bl-tests-a; the design check wf_3221992a-eb6) ─────────────────────────────────
 // A process GROUP is signalled only through a RECORD holdGroup gave — never a number:
-//   C1 THE RECORD: given ONLY in one synchronous run while the handle is unreaped (exitCode and signalCode both null: the number is pinned
-//      by the child or its zombie), its number a whole number above 1, and its stat line reading group = session = that number (a child
-//      spawned detached leads its own session). Anything else: no record, said by name. Call it in the spawn's own run.
+//   C1 THE RECORD: given ONLY in one synchronous run while the handle is unreaped (exitCode and signalCode both null), its number a whole
+//      number above 1, and its stat line reading group = session = that number (a child spawned detached leads its own session). It keeps
+//      the leader's START (stat field 22) with its number (主开发 r12366 (1)). Its number, start, handle and root are NOT WRITABLE after
+//      holdGroup (r12366 (2)); only `kept` is. Anything else: no record, said by name. Call it in the spawn's own run.
 //   C2 THE VIEW: each call that reads /proc for a judgment first proves /proc/self names this very process; another namespace's process
 //      file system is refused by name and nothing is signalled.
-//   C3 LEADER HELD: while the handle is still unreaped (checked synchronously right before), the negative number is signalled — the proof
-//      is the handle, as endChild with group has it (a zombie leader pins the number as a live one does).
-//   C4 LEADER REAPED: holdGroup's OWN exit listener, prepended (the first to run), lists in the same run as the reap every process of
-//      session L (src/proc-identity.js membersOf with `sid`: the one walker, its bounds; a cut scan proves nothing and says so) and keeps
-//      each identity. After the reap endGroup ends ONLY those, each by identity (its start read the same at the signal); a zombie counts
-//      as gone. Anything else of session L found then is LEFT AND SAID. No snapshot kept: nothing ended, said. Left out, named: a process
-//      an orphan forks AFTER the leader's reap (the rooted ender and the reaper keep their roads for it).
+//   C3 LEADER HELD: while the handle still reads unreaped, the leader's OWN line is read right before the group signal, and again before
+//      the polite road's SIGKILL: the same start, and its group still its own number. Else NOTHING is signalled, said (r12366 (1)).
+//      WHY: the runtime reaps every exited child before it calls any exit listener, so inside an earlier child's exit listener a leader
+//      can be reaped while its handle still reads unreaped; the handle alone is then no proof. A zombie leader reads the same start (it
+//      pins the number as a live one does).
+//      THE BOUND THAT REMAINS (named, not tested): between that read and the signal, one synchronous step, the leader would have to end,
+//      be reaped, every member of its group end too (Linux keeps a number while it is used as a group or session id), the pid counter
+//      wrap whole (pid_max), and the number's new holder lead a group of that number.
+//   C4 LEADER REAPED: holdGroup's OWN exit listener, prepended, lists every process of session L (src/proc-identity.js membersOf with
+//      `sid`: the one walker, its bounds; a cut scan proves nothing and says so) and keeps each identity. After the reap endGroup ends
+//      ONLY those, each by identity (its start read the same at the signal); a zombie counts as gone. No snapshot kept: nothing ended,
+//      said. Left out, named: a process an orphan forks AFTER the snapshot (the rooted ender and the reaper keep their roads for it).
+//      THE BOUND THAT REMAINS (named, not tested): the listener runs after the exit listeners of children reaped in the same pass; in
+//      that time session L stays pinned while any member lives; a stranger could be listed only if every member ended, the pid counter
+//      wrapped whole and the number's new holder led a session of that number, all inside that one synchronous pass.
 //   C5 NEVER group 0 or 1, a negative number from anything but a record, a group whose leader the suite did not spawn: a record not made
-//      here is refused.
-//   C6 NAMED UNDER-KILLS: a member that left the session by its own setsid (no longer of session L: never seen); a member of another user
-//      (the kernel refuses: said, not ours); a namespace's init that ignores a polite signal — a polite end is followed by SIGKILL.
+//      here is refused; endGroup reads the number above 1 again (a second lock behind the fields that cannot be written).
+//   C6 SIGNALS (r12366 (3), r12371): endGroup ENDS a group, so it takes a CLOSED LIST of ending names — SIGTERM, SIGINT, SIGHUP, SIGQUIT
+//      and SIGKILL. Nought ('0' too) is REFUSED by name: a probe never ends a group. The number 9 is SIGKILL's equal. Every other name or
+//      number (a stop among them: a stop is never followed by a kill) is refused by name, in one sentence, nothing signalled. Each ending
+//      name but SIGKILL is a polite end, followed after its grace on the road's one deadline by SIGKILL for what still stands.
+//   C7 THE UNDER-KILLS (r12366 (4)), never a wrong kill:
+//      SAID at run time — a session member born after the snapshot (C4: left alone, said); another user's member on the snapshot road
+//      (C4: not ours, said); a snapshot cut, refused or never kept; another namespace's view; a leader whose line moved (C3).
+//      ONLY NAMED here, never said when it happens — a member that left the session by its own setsid (no longer of session L: seen
+//      on neither road); a member in a group of its own inside the session while the leader is held (C3 signals group L alone);
+//      another user's member on the group road (C3: the kernel skips it and still answers success).
 const GROUP_RECORDS = new WeakSet();
 const sayGroup = (m) => { try { process.stderr.write(`  ${m}\n`); } catch { /* said where it can be */ } };
 function ownView(procRoot) {
@@ -107,9 +124,12 @@ export function holdGroup(child, { procRoot = '/proc', say = sayGroup } = {}) {
   const r = PI.statRest(L, { procRoot });
   if (!r) return no(`the stat line of ${L} could not be read`);
   if (Number(r[2]) !== L || Number(r[3]) !== L) return no(`${L} leads no session of its own (group ${r[2]}, session ${r[3]}): spawn it detached`);
-  const rec = { L, child, procRoot, kept: null };
+  const start = String(r[19] || '');
+  if (!/^\d+$/.test(start)) return no(`the start of ${L} could not be read (${r[19]})`);
+  const rec = { kept: null };   // C1 / r12366 (2): only `kept` is written after this run
+  Object.defineProperties(rec, { L: { value: L, enumerable: true }, start: { value: start, enumerable: true }, child: { value: child, enumerable: true }, procRoot: { value: procRoot, enumerable: true } });
   GROUP_RECORDS.add(rec);
-  child.prependListener('exit', () => {   // C4: the FIRST listener, in the same run as the reap
+  child.prependListener('exit', () => {   // C4: holdGroup's own listener, before every other of this handle
     try {
       const v = ownView(procRoot);
       if (!v.ok) { rec.kept = { ids: [], cut: false, refused: v.why }; return; }
@@ -119,19 +139,42 @@ export function holdGroup(child, { procRoot = '/proc', say = sayGroup } = {}) {
   });
   return rec;
 }
-/** C3 / C4: end the group of a record — by the handle while it is unreaped, else ONLY the snapshot's identities. A polite signal is
- *  followed, after its grace on the road's one deadline, by SIGKILL for what still stands. Never throws. `kill`: a leg's capture.
- *  → { ok, by, target, ended: [pids], left: [pids], why } */
+/** C6 (r12371): the ENDING names endGroup takes — a closed list. */
+export const ENDING_SIGNALS = Object.freeze(['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT', 'SIGKILL']);
+/** C6: a signal's ending NAME, or why it is refused: → { name } | { why, words } */
+function signalName(signal) {
+  if (signal === 0 || signal === '0') return { why: 'probe', words: 'a signal of 0 is a probe — a probe never ends a group' };
+  if (signal === 9) return { name: 'SIGKILL' };
+  if (typeof signal === 'string' && ENDING_SIGNALS.includes(signal)) return { name: signal };
+  return { why: 'not-an-end', words: `«${String(signal)}» is not a name that ends a group (endGroup takes ${ENDING_SIGNALS.join(', ')}; the number 9 is SIGKILL's equal)` };
+}
+/** C3 / C4: end the group of a record — by the handle while it is unreaped and the leader's own line is the one held, else ONLY the
+ *  snapshot's identities. A polite signal is followed, after its grace on the road's one deadline, by SIGKILL for what still stands.
+ *  Never throws. `kill`: a leg's capture. → { ok, by, target, ended: [pids], left: [pids], why } */
 export function endGroup(rec, signal = 'SIGKILL', { say = sayGroup, kill = (p, s) => process.kill(p, s), graceMs = 1500 } = {}) {
   const res = { ok: false, by: null, target: null, ended: [], left: [], why: null };
   try {
     if (!rec || !GROUP_RECORDS.has(rec)) { say('endGroup: no record of holdGroup — nothing signalled (the helper takes a record, never a number)'); return { ...res, why: 'no-record' }; }
-    const { L, child, procRoot } = rec;
-    const polite = signal !== 'SIGKILL';
-    if (child.exitCode === null && child.signalCode === null) {   // C3: the proof is the handle
-      const one = (s) => { try { kill(-L, s); return true; } catch { return false; } };
-      if (!one(signal)) return { ...res, why: 'gone' };
-      if (polite && !waitUntil(() => PI.membersOf({ pgid: L }, { procRoot }).length === 0, graceOnRoad(graceMs)) && child.exitCode === null && child.signalCode === null) one('SIGKILL');
+    const sn = signalName(signal);
+    if (!sn.name) { say(`endGroup: ${sn.words} — nothing signalled`); return { ...res, why: sn.why }; }
+    const { L, start, child, procRoot } = rec;
+    if (!Number.isInteger(L) || L <= 1) { say(`endGroup: the record's number is not a whole number above 1 (${L}) — nothing signalled`); return { ...res, why: 'no-record' }; }
+    const name = sn.name, polite = name !== 'SIGKILL';
+    if (child.exitCode === null && child.signalCode === null) {   // C3: the handle, AND the leader's own line read right before
+      const view = ownView(procRoot); if (!view.ok) { say(`endGroup: ${view.why} — nothing signalled`); return { ...res, why: 'foreign-view' }; }
+      const moved = () => {
+        const r = PI.statRest(L, { procRoot });
+        if (!r) return `the leader ${L}'s own line is gone (reaped while its handle still reads unreaped)`;
+        if (String(r[19]) !== start) return `the number ${L} now carries another start (${r[19]}, held ${start})`;
+        if (Number(r[2]) !== L) return `the leader ${L}'s group is now ${r[2]}, not its own number`;
+        return '';
+      };
+      const one = (s) => { const m = moved(); if (m) { say(`endGroup: ${m} — nothing signalled to group ${L}`); return 'moved'; } try { kill(-L, s); return 'sent'; } catch { return 'gone'; } };
+      const first = one(name);
+      if (first !== 'sent') return { ...res, why: first === 'moved' ? 'leader-moved' : 'gone' };
+      if (polite && !waitUntil(() => PI.membersOf({ pgid: L }, { procRoot }).length === 0, graceOnRoad(graceMs)) && child.exitCode === null && child.signalCode === null) {
+        if (one('SIGKILL') === 'moved') return { ...res, ok: true, by: 'the handle', target: -L, why: 'leader-moved' };
+      }
       return { ...res, ok: true, by: 'the handle', target: -L };
     }
     const view = ownView(procRoot); if (!view.ok) { say(`endGroup: ${view.why} — nothing signalled`); return { ...res, why: 'foreign-view' }; }
@@ -139,7 +182,7 @@ export function endGroup(rec, signal = 'SIGKILL', { say = sayGroup, kill = (p, s
     if (rec.kept.refused) { say(`endGroup: the snapshot of session ${L} was refused at the reap (${rec.kept.refused}) — nothing ended`); return { ...res, why: 'no-snapshot' }; }
     if (rec.kept.cut) say(`endGroup: the snapshot of session ${L} at its leader's reap was CUT — it proves nothing of the rest`);
     const sig = (s, ids) => { for (const id of ids) { const r = PI.signalIdentity(id, s, { procRoot, kill }); if (r.ok) { if (!res.ended.includes(id.pid)) res.ended.push(id.pid); } else if (r.why === 'not-ours') say(`endGroup: ${id.pid} of session ${L} is another user's — not ours, not signalled`); } };
-    sig(signal, rec.kept.ids);
+    sig(name, rec.kept.ids);
     if (polite) { const standing = () => rec.kept.ids.filter((id) => PI.judge(id, { procRoot }).verdict === 'same'); if (!waitUntil(() => standing().length === 0, graceOnRoad(graceMs))) sig('SIGKILL', standing()); }
     const now = PI.membersOf({ sid: L }, { procRoot });
     for (const m of now) if (!rec.kept.ids.some((k) => k.pid === m.pid && String(k.starttime) === String(m.starttime))) { res.left.push(m.pid); say(`endGroup: left ${m.pid} alone — of session ${L}, not in the snapshot kept at its leader's reap (born after it, or unread then)`); }
@@ -207,9 +250,19 @@ function argsAt(t, i) {
  *  passes are the handle's own kill method and endChild.
  *  主开发 r12296: a call whose FIRST ARGUMENT BEGINS WITH A MINUS signals a process GROUP: it is 'group', never 'handle' (the census
  *  stripped the minus and passed a handle's group as its own pid), with a ratchet of its own (groupLawCensus); the only passes are
- *  endGroup and endChild with group. NOT SEEN, named: a bound copy of kill (process.kill.bind(…), a destructured kill), kill reached
- *  through another name for process; a negative number built in a variable first (const g = -c.pid; process.kill(g)) reads as a
- *  NUMBER site, counted in the kill law's own ratchet. PURE. */
+ *  endGroup and endChild with group. NOT SEEN, each named (主开发 r12366 (4)): a bound copy of kill (process.kill.bind(…), a
+ *  destructured kill), kill reached through another name for process, the call and apply methods of process.kill, the reflect form
+ *  (Reflect's apply over process.kill), process.kill with a space before its parenthesis, a kill typed inside a shell string (sh -c with
+ *  kill -- -N), the kill program by its full path (/bin/kill): TOOL_RE reads only a program word that IS kill / pkill / killall / fuser.
+ *  A negative number built in a variable first (const g = -c.pid; process.kill(g)) reads as a NUMBER site, counted in the kill law's
+ *  own ratchet. A RATCHET BY COUNT: a suite may swap one group site for another at the same count (it closes as later slices bring
+ *  the rows to nought).
+ *  OUTSIDE THE SUITES (this census reads scripts/test-*.mjs only), the files that hold group signals, named: scripts/xpra-window-boot.mjs
+ *  (2), scripts/cdp-protocol-fetch.mjs (1), scripts/probes/stream-glass-to-glass.mjs (1) — each aimed at its own spawn handle — and
+ *  scripts/fixtures/app-system-driver.cjs (4: it runs only inside the disposable container, test-x-display-leftovers' OUT_OF_REACH);
+ *  scripts/ci.mjs's group signals (3) are rows of scripts/pid-identity-census.mjs, the census of src and ci.mjs (its own lines are its
+ *  table's text); this file's endChild with group is a pass, its PLANTED strings are text.
+ *  PURE. */
 export function signalSites(text) {
   const t = String(text), spawned = new Set([...t.matchAll(SPAWNED_RE)].map((m) => m[1])), out = [];
   for (const m of t.matchAll(KILL_CALL_RE)) {

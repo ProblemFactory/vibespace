@@ -431,6 +431,60 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
   fs.rmSync(path.join(PR, 'self')); fs.symlinkSync(String(process.pid), path.join(PR, 'self'));
   ok(r5.why === 'foreign-view' && sent.length === n5, 'C2: another namespace\'s process file system at the end refuses, nothing signalled');
 
+  // 主开发 r12366 (1): C3 — the leader's OWN line is read right before the group signal and again before the polite road's SIGKILL:
+  // the same start, its group still its own number; else nothing is signalled, said (the runtime may have reaped it already)
+  row(PR, 7700900); const g9 = E.holdGroup(fake(7700900), O);
+  fs.rmSync(path.join(PR, '7700900'), { recursive: true, force: true });   // reaped by the runtime, its exit event still pending
+  row(PR, 7701000); const g10 = E.holdGroup(fake(7701000), O); row(PR, 7701000, { start: 7777 });   // the number handed out again
+  row(PR, 7701100); const g11 = E.holdGroup(fake(7701100), O); row(PR, 7701100, { pgrp: 7701101 });   // its group no longer its own number
+  const n9 = sent.length, said9 = said.length;
+  const r9 = E.endGroup(g9, 'SIGKILL', { say, kill: cap }), r10 = E.endGroup(g10, 'SIGKILL', { say, kill: cap }), r11 = E.endGroup(g11, 'SIGKILL', { say, kill: cap });
+  const w9 = said.slice(said9).join(' | ');
+  ok(gateOf(g9) && gateOf(g10) && gateOf(g11) && [r9, r10, r11].every((r) => r.why === 'leader-moved') && sent.length === n9 && /own line is gone/.test(w9) && /another start \(7777, held 1000\)/.test(w9) && /group is now 7701101/.test(w9),
+    `C3 THE LEADER's LINE (r12366 (1)): a leader whose line is gone while its handle reads unreaped, whose number now carries another start, or whose group is no longer its own number — NOTHING signalled, each said (${w9.slice(0, 300)})`);
+  row(PR, 7701200); row(PR, 7701201, { ppid: 7701200, pgrp: 7701200, sid: 7701200, start: 1001 }); const g12 = E.holdGroup(fake(7701200), O);
+  const n12 = sent.length, said12 = said.length;
+  const r12 = E.endGroup(g12, 'SIGTERM', { say, kill: (p, sg) => { sent.push([p, sg]); if (sg === 'SIGTERM') row(PR, 7701200, { start: 8888 }); }, graceMs: 60 });
+  ok(JSON.stringify(sent.slice(n12)) === JSON.stringify([[-7701200, 'SIGTERM']]) && r12.why === 'leader-moved' && /another start \(8888/.test(said.slice(said12).join(' ')),
+    `C3: the polite road reads the leader's line AGAIN before its SIGKILL — a number that moved in the grace gets no second signal, said (${JSON.stringify(sent.slice(n12))})`);
+  // r12366 (5): the polite road STOPS when the group empties in its grace — no SIGKILL
+  row(PR, 7700800); row(PR, 7700801, { ppid: 7700800, pgrp: 7700800, sid: 7700800, start: 1001 }); const g8 = E.holdGroup(fake(7700800), O);
+  const n8 = sent.length;
+  const r8 = E.endGroup(g8, 'SIGTERM', { say, kill: (p, sg) => { sent.push([p, sg]); if (sg === 'SIGTERM') for (const q of ['7700800', '7700801']) fs.rmSync(path.join(PR, q), { recursive: true, force: true }); }, graceMs: 2000 });
+  ok(gateOf(g8) && r8.by === 'the handle' && JSON.stringify(sent.slice(n8)) === JSON.stringify([[-7700800, 'SIGTERM']]),
+    `C6: the polite road STOPS when the group empties in its grace — no SIGKILL follows (${JSON.stringify(sent.slice(n8))})`);
+  // r12366 (2): the record's number, start, handle and root are NOT WRITABLE after holdGroup (a strict module: a write throws); kept is
+  row(PR, 7701300); const g13 = E.holdGroup(fake(7701300), O);
+  const tryWrite = (k, v) => { try { g13[k] = v; return 'written'; } catch (e) { return e instanceof TypeError ? 'refused' : 'other'; } };
+  const writes = ['L', 'start', 'child', 'procRoot'].map((k) => `${k}:${tryWrite(k, k === 'child' ? fake(1) : k === 'procRoot' ? PRF : 1)}`);
+  g13.kept = { ids: [], cut: false };
+  ok(gateOf(g13) && writes.every((w) => w.endsWith(':refused')) && g13.L === 7701300 && g13.start === '1000' && g13.procRoot === PR && g13.kept.ids.length === 0,
+    `C1 / C5 (r12366 (2)): the record's number, start, handle and root cannot be written after holdGroup; only kept is (${writes.join(' · ')})`);
+  // r12366 (3) / r12371: ENDING NAMES ONLY — nought refused as a probe, 9 is SIGKILL's equal, every other name or number refused by name
+  row(PR, 7701400); const g14 = E.holdGroup(fake(7701400), O);
+  const n14 = sent.length, said14 = said.length;
+  const refusals = [0, '0', 15, 'SIGBOGUS'].map((sg) => E.endGroup(g14, sg, { say, kill: cap }).why);
+  ok(JSON.stringify(refusals) === JSON.stringify(['probe', 'probe', 'not-an-end', 'not-an-end']) && sent.length === n14 && said.slice(said14).filter((l) => /nothing signalled/.test(l)).length === 4,
+    `C6 (r12366 (3)): a signal of 0 (or '0') is refused as a probe, a number other than 9 and an unknown name are refused by name — nothing signalled, each said (${refusals.join(' · ')})`);
+  const saidStop = said.length, stops = ['SIGSTOP', 'SIGTSTP', 'SIGCONT', 'SIGUSR1'].map((sg) => E.endGroup(g14, sg, { say, kill: cap }).why);
+  ok(stops.every((w) => w === 'not-an-end') && sent.length === n14 && said.slice(saidStop).filter((l) => /is not a name that ends a group .* — nothing signalled/.test(l)).length === 4 && JSON.stringify(E.ENDING_SIGNALS) === JSON.stringify(['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT', 'SIGKILL']),
+    `C6 (r12371): a STOP name, and every name that does not end, is REFUSED by name in one sentence — nothing signalled, never a kill after a grace; the closed list is SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGKILL (${stops.join(' · ')})`);
+  const r14 = E.endGroup(g14, 9, { say, kill: cap });
+  ok(r14.by === 'the handle' && JSON.stringify(sent.slice(n14)) === JSON.stringify([[-7701400, 'SIGKILL']]),
+    `C6: the number 9 is SIGKILL's equal — one SIGKILL, no polite road (${JSON.stringify(sent.slice(n14))})`);
+  // r12366 (5): the snapshot REFUSED at the reap (another namespace's view then), on its own: the view is this process's again at the end
+  row(PR, 7700700); const L7 = fake(7700700), g7 = E.holdGroup(L7, O);
+  fs.rmSync(path.join(PR, 'self')); fs.symlinkSync('1', path.join(PR, 'self')); L7.reap();
+  fs.rmSync(path.join(PR, 'self')); fs.symlinkSync(String(process.pid), path.join(PR, 'self'));
+  const n7 = sent.length, said7 = said.length, r7 = E.endGroup(g7, 'SIGKILL', { say, kill: cap });
+  ok(gateOf(g7) && gateOf(g7.kept) && typeof g7.kept.refused === 'string' && r7.why === 'no-snapshot' && sent.length === n7 && /refused at the reap/.test(said.slice(said7).join(' ')),
+    'C4: a snapshot REFUSED at the leader\'s reap ends nothing, said — though the view is this process\'s own again at the end');
+  // r12366 (5): the walker's default never matches a row whose session reads nought (a kernel thread's row; test-marked-walk's stand-ins)
+  row(PR, 7700500, { ppid: 2, pgrp: 0, sid: 0 }); row(PR, 7700600); row(PR, 7700601, { ppid: 7700600, pgrp: 7700600, sid: 0, start: 1001 });
+  const mDefault = E.PI.membersOf({}, { procRoot: PR }).map((m) => m.pid), mGroup = E.PI.membersOf({ pgid: 7700600 }, { procRoot: PR }).map((m) => m.pid).sort((a, b) => a - b), mNought = E.PI.membersOf({ sid: 0 }, { procRoot: PR }).map((m) => m.pid);
+  ok(mDefault.length === 0 && mNought.length === 0 && JSON.stringify(mGroup) === JSON.stringify([7700600, 7700601]),
+    `membersOf (r12366 (5)): its default, and a session of nought, match NO row (a row whose session reads 0 among them); a group read still finds its two (${JSON.stringify({ mDefault, mNought, mGroup })})`);
+
   // THE TWO REAL LEGS (C8): a detached leader held by its handle; its two children known only through the snapshot; «gone» counts a zombie.
   // 主开发 r12298 (3): every session read is ONE bounded scan (membersOf): a read that was CUT (a crowded machine) proves nothing — the
   // leg says CUT by name and never takes it as a leak, nor as gone; a scene that did not form is said NOT FORMED, never a red
@@ -447,7 +501,7 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
       if (!goneA && lastA.cut) console.log(`  · REAL leg A: CUT — the session's read was a cut scan (a crowded machine): it proves nothing either way (${JSON.stringify(lastA)})`);
       else ok(gateOf(A.g) && rA.by === 'the handle' && verdictOf(goneA), `REAL: a detached leader held by its handle and its two children end together by the group's number while the handle is unreaped (${rA.by}); its session is empty after it`);
     }
-  } finally { E.endGroup(A.g, 'SIGKILL', { say }); }
+  } finally { if (A.g) E.endGroup(A.g, 'SIGKILL', { say }); else { try { A.c.kill('SIGKILL'); } catch { /* gone */ } } }   // r12366 (5): no record — the handle
   const B = realLeader();
   try {
     if (!(await until(() => look(B.c.pid).n >= 3, 3000))) console.log(`  - SKIP — NOT FORMED: REAL leg B: the shell and its two sleeps were not all seen in its session within 3 s (${JSON.stringify(look(B.c.pid))}): nothing judged`);
@@ -465,7 +519,19 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
         else ok(gateOf(B.g) && gateOf(kept) && kept.ids.length === 2 && rB.by === 'the snapshot' && rB.ended.length === 2 && verdictOf(goneB), `REAL: the leader ended first by its own handle — its two orphans, known only through the snapshot kept at its reap, are ended each by its identity (${rB.ended.length} of ${kept ? kept.ids.length : 0}) and gone (a zombie counted gone)`);
       }
     }
-  } finally { E.endGroup(B.g, 'SIGKILL', { say }); }
+  } finally { if (B.g) E.endGroup(B.g, 'SIGKILL', { say }); else { try { B.c.kill('SIGKILL'); } catch { /* gone */ } } }
+  // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is
+  // ended by its own handle and is gone
+  {
+    const saidN = said.length;
+    const c = spawn('sh', ['-c', 'exec sleep 30'], { stdio: 'ignore' });
+    const goneN = new Promise((r) => c.on('exit', () => r(true)));
+    const gN = E.holdGroup(c, { say });
+    try { c.kill('SIGKILL'); } catch { /* gone */ }
+    const goneNow = await Promise.race([goneN, new Promise((r) => setTimeout(() => r(false), 3000))]);
+    ok(gN === null && /leads no session of its own/.test(said.slice(saidN).join(' ')) && goneNow === true,
+      `REAL: a shell with NO record (it leads no session of its own) is refused by name, then ended by its own handle and gone (${goneNow ? 'gone' : 'still there after 3 s'})`);
+  }
 }
 console.log('— B-0bd4 U0: the Windows birth reader (one road, at a spawn and at a signal) and the kill answer the hub reads');
 {
