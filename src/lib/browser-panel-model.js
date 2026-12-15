@@ -159,7 +159,8 @@ export function rowMenu(r, x = {}) {
   if (ours(r)) out.push({ id: 'record', label: t('Record the screen'), check: !!r.record, title: t('Record this profile\'s screen (30 fps WebM, needs agent-browser ≥ {floor}) whenever its browser is live — a video of a logged-in profile is a secret with a storage bill', { floor: String((x.limits && x.limits.recordingFloor) || '0.37.0') }) });
   if (canBrowse(r)) out.push({ id: 'record-mine', label: t('Also record my own actions'), check: r.recordMine !== false, title: t('When you browse this profile yourself, record what you do like an agent\'s actions (before / after frames; typed text is kept as a length only) — off keeps only when you started and stopped') });
   if (r.trace && r.trace.n) out.push({ id: 'replay', label: t('Replay…'), title: t('Every browser session on this profile, action by action') });
-  if (r.buildChoice && !notOurs(r)) out.push({ id: 'build', label: t('Change build…'), title: t('Choose which installed Chrome build this profile runs') });
+  // r12690 (2): a row held for a PAIRED machine has ONE act, Delete — no build choice (it would ask the machine its builds for a start that can never come)
+  if (r.buildChoice && !notOurs(r) && !(x.held && x.held.remote)) out.push({ id: 'build', label: t('Change build…'), title: t('Choose which installed Chrome build this profile runs') });
   // B-8b87: the proxy and its login (this machine's own browsers); a password still in the address moves to the vault in one press
   if (ours(r) && !r.host && !notOurs(r)) {
     if (r.proxyPasswordInProfile) out.push({ id: 'proxy-move', label: t('Move the password to the vault'), title: t('Its proxy address carries its password, which is never used — one press keeps it in the vault as this proxy\'s login and removes it from the profile') });

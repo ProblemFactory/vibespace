@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // r12690 (3): a planted number no process holds
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -631,13 +632,13 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   const BPR = require(path.join(ROOT, 'src/browser-profiles.js'));
   // a folder whose id file names a PRIOR id is KNOWN a copy (hub-mark's own test); the record's stamp is the prior id, none, or this hub's
   const LKEY = 'bk-0000e001';   // a conversation of THIS VibeSpace leasing it (a copy inherits the original's leases with its store)
-  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium' } = {}) => {
+  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false } = {}) => {
     const d = path.join(D, name), H = path.join(d, 'home'); fs.mkdirSync(path.join(d, 'browser-env'), { recursive: true }); fs.mkdirSync(H, { recursive: true });
     const X = HMK.mintHubId(), P = HMK.mintHubId();
     fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: X, path: idPath || fs.realpathSync(d), ...(prior ? { prior: P } : {}) }));   // r12565: `idPath` another place (a move, or the doubt)
     const hub = stamp === 'prior' ? P : stamp === 'own' ? X : null;
     fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PID, label: 'On the Mac', provider, host: MACHINE, dir: '/var/empty/vs-mac-profile', createdAt: 1 }],
-      browsers: { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), ...(idle ? { state: 'stopped', stoppedBy: 'idle', endedAt: 2 } : { state: 'ready' }), pid: process.pid, starttime: START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
+      browsers: { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), ...(idle ? { state: 'stopped', stoppedBy: 'idle', endedAt: 2 } : { state: 'ready' }), pid: deadPid ? noProcessPid(1) : process.pid, starttime: deadPid ? 1 : START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
     const calls = [];
     const access = { call: async (h, action) => { calls.push(`${h} ${action}`); return action === 'status' ? { running: false } : { ok: true, removed: true, dir: '~/.agent-browser/x' }; }, hostKnown: () => true,
       forwardCdp: async () => { calls.push('forwardCdp'); throw new Error('no forward in this scene'); }, forwards: () => [] };
@@ -653,6 +654,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     out.remoteView = bv && bv.held ? bv.held.remote === true : null;
     out.panelLine = bv ? ((PM.stateLines({}, bv).find((l) => l.key === 'held') || {}).text || null) : null;   // the panel's held line, in English (no catalog)
     out.keepsFolder = ((v0.profiles || []).find((x) => x.id === PID) || {}).keepsFolder || null;
+    out.keepsNoFolder = ((v0.profiles || []).find((x) => x.id === PID) || {}).keepsNoFolder === true;   // r12690 (1)
     out.byNumber = !!k.heldFor({ pid: process.pid, starttime: START });
     await k.boot().catch(() => { }); out.afterBoot = calls.length;
     await codeOf(() => k.stop(PID, { why: 'idle' }));   // the idle clock's own call
@@ -763,24 +765,25 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
       await codeOf(() => k.start(PID, { why: 'attach' })); o.start = calls.length; same('a start');
       if (typeof k.restartProfile === 'function') await codeOf(() => k.restartProfile(PID, { by: 'user' })); o.restart = calls.length; same('a restart');
       await codeOf(() => k.endHeld(PID)); o.end = calls.length; same('End');
+      o.forward = await Promise.resolve(k._machineForward(PID, MACHINE, 9222)).then(() => 'answered', (e) => (e && e.code) || 'threw'); o.fwd = calls.length; same('the forward');   // r12690 (3): the one road's forward, once
       o.direct = await Promise.resolve(k.removeOnMachine(PID, { profile: k.profile(PID) })).then((r) => (r && r.code) || 'answered', (e) => (e && e.code) || 'threw'); o.remove = calls.length; same('the removal\'s road');   // a road straight to the machine
       o.held = !!(k._reg().browsers[PID] || {}).held; o.calls = calls.slice();
       try { k.shutdown(); } catch { /* none */ }
       return o;
     };
     const rd = await roads(KR, 'seam-roads');
-    ok(rd.held && rd.calls.length === 0 && rd.boot === 0 && rd.tick === 0 && rd.changed.length === 0 && /"whose":"another"/.test(rd.first),
+    ok(rd.held && rd.calls.length === 0 && rd.boot === 0 && rd.tick === 0 && rd.changed.length === 0 && /"whose":"another"/.test(rd.first) && rd.forward === 'remote_held',
       `r12565 M2 / r12578 (1): a held record STOPPED FOR IDLENESS — the boot, the clock's orphan census, the stops, a start, a restart, End and a road straight to the machine's removal: the machine asked NOTHING (${rd.calls.length} call(s); the direct road answered ${rd.direct}), and the record reads UNCHANGED after each (its state, its hold, its stop)`, rd);
     const SEAM = "    if (params && heldOnMachine(params.profileId)) throw remoteHeldAsk(`«${String(action)}»`);\n";
     const KSEAM = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC, SEAM, "    /* MUTANT: the one road's refusal removed */\n", 'b456e-seam-cut'), "    if (heldOnMachine(profileId)) throw remoteHeldAsk('a forward');\n", "    /* MUTANT: the forward's refusal removed */\n", 'b456e-seam-cut'), 'b456e-seam-cut');
     const rc = await roads(KSEAM, 'seam-roads-control');
-    ok(rc.calls.some((c) => / status$/.test(c)), `CONTROL (the one road's refusal removed, a copy): the clock asks the machine about the held record (${rc.calls.join(', ')}) — the census leg is RED on it`, rc.calls);
+    ok(rc.calls.some((c) => / status$/.test(c)) && rc.calls.includes('forwardCdp'), `CONTROL (the one road's refusals removed, a copy): the clock asks the machine about the held record, and the forward is opened (${rc.calls.join(', ')}) — the census leg is RED on it`, rc.calls);
   }
   // ═══ r12565 M1: THE PERSON'S ANSWER JUDGES A PAIRED MACHINE'S PENDING RECORD BY ITS STAMP ALONE ═══
   {
-    const answerScene = async (answer, name) => {
+    const answerScene = async (answer, name, Mod = KR) => {
       const OLD = path.join(D, name + '-old'); fs.mkdirSync(path.join(OLD, 'browser-env'), { recursive: true });
-      const sc = remoteKeeper(KR, name, { prior: false, stamp: null, idPath: fs.realpathSync(OLD) });
+      const sc = remoteKeeper(Mod, name, { prior: false, stamp: null, idPath: fs.realpathSync(OLD), deadPid: true });   // r12690 (3): its number NOT alive on this machine — the round's scene
       fs.writeFileSync(path.join(OLD, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: sc.X, path: fs.realpathSync(OLD) }));   // the old place still holds this mark: THE DOUBT
       const { k, calls } = sc;
       k.list(); await k.boot().catch(() => { });
@@ -798,11 +801,16 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const am = await answerScene('move', 'answer-move');
     ok(am.before === 'pending' && am.answered && am.after === null && am.stamp === am.X,
       'r12565 M1: «it moved» — the same record is released and stamped with this hub\'s mark (its stamp proves it under the move)', am);
+    // r12690 (3): RED — the paired pending record put back through the LOCAL proof (a copy): its number, not alive here, reads «its own»
+    const LOC = "    const pending = pendingAll.filter((r) => isLocalRec(r)).map((r) => [r, heldProbe(r)]);\n    const pendingRemote = pendingAll.filter((r) => !isLocalRec(r) && !r.external && r.hostId);\n";
+    const KM1 = MJ.load('src/server/browser-keeper.js', anchored(KSRC, LOC, "    const pending = pendingAll.map((r) => [r, heldProbe(r)]);   /* MUTANT: every pending record through the local proof */\n    const pendingRemote = [];\n", 'b456e-m1-local-proof'), 'b456e-m1-local-proof');
+    const acr = await answerScene('copy', 'answer-copy-red', KM1);
+    ok(acr.before === 'pending' && acr.after !== 'another', `CONTROL (the local proof for every pending record, a copy): under «a copy» the original's record is NOT kept held as another's (${acr.after}) — the M1 leg is RED on it`, acr);
   }
   // ═══ r12565 M3: A LATER MOVE OF A KNOWN COPY RESTAMPS NOTHING OF THE ORIGINAL'S ═══
   {
-    const moveScene = async (name, prior) => {
-      const sc = remoteKeeper(KR, name, { prior, stamp: null, idPath: path.join(D, name + '-gone') });   // its id file names a place that is gone: a MOVE
+    const moveScene = async (name, prior, Mod = KR) => {
+      const sc = remoteKeeper(Mod, name, { prior, stamp: null, idPath: path.join(D, name + '-gone') });   // its id file names a place that is gone: a MOVE
       const { k, calls } = sc;
       k.list(); await k.boot().catch(() => { });
       const r1 = k._reg().browsers[PID] || {};
@@ -814,12 +822,27 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     ok(mc.held === 'another' && mc.stamp === null && mc.calls.length === 0, 'r12565 M3: a known copy (its prior id kept) MOVED — the original\'s unstamped record stays held as another\'s and unstamped; the machine is asked nothing', mc);
     const mm = await moveScene('move-mine', false);
     ok(mm.held === null && mm.stamp === mm.X, 'r12565 M3: a folder with no prior id moved — the record that move released is stamped as this hub\'s (today\'s move)', mm);
+    // r12690 (3): RED — the old line that restamps every unstamped record of a paired machine (a copy)
+    const NEWR = "    if (hub.id && !HMK.isHubId(hub.priorId)) for (const rec of releasedRemote) if (!HMK.isHubId(rec.hub)) rec.hub = hub.id;\n";
+    const KM3 = MJ.load('src/server/browser-keeper.js', anchored(KSRC, NEWR, "    for (const rec of Object.values(reg.browsers)) if (rec && !isLocalRec(rec) && !rec.external && rec.hostId && hub.id && !HMK.isHubId(rec.hub)) rec.hub = hub.id;   /* MUTANT: the old restamp */\n", 'b456e-m3-old-restamp'), 'b456e-m3-old-restamp');
+    const mcr = await moveScene('move-known-copy-red', true, KM3);
+    ok(mcr.stamp === mcr.X && mcr.held === null, 'CONTROL (the old restamp, a copy): the known copy\'s move stamps the original\'s record as its own — the M3 leg is RED on it', mcr);
   }
   // ═══ r12565 A1 / A2: a provider that no longer starts; the question named only where it is filed ═══
   {
     const ns = await remoteScene(KR, 'remote-nostart', { provider: 'nonexistent-backend' });
     ok(ns.keepsFolder === 'held' && !!ns.removed && ns.removed.code === 'remote_held' && /^its browser on dev-mac was left as it is: this VibeSpace cannot prove it is its own$/.test(String(ns.removed.left || '')) && ns.afterRemove === 0,
       'r12565 A1: a held paired machine\'s record whose provider no longer starts — Delete removes it (the record only), its words name no folder it does not have', { keepsFolder: ns.keepsFolder, removed: ns.removed });
+    // r12690 (1): THE PAGE names no folder either — the row carries keepsNoFolder (a chromium row does not); the confirm and the toast read it
+    const VSRC = fs.readFileSync(path.join(ROOT, 'src/lib/browser-trace-view.js'), 'utf8');
+    ok(ns.keepsNoFolder === true && a.keepsNoFolder === false && ns.removed.dir === null
+      && /r\.keepsFolder === 'held' \? \(r\.keepsNoFolder \? t\('Only its record in this VibeSpace is deleted: its browser on \{machine\} is left as it is/.test(VSRC)
+      && /res\.machine\.code === 'remote_held'\) showToast\(res\.machine\.dir \? t\('Deleted \{label\} here; its folder and its browser/.test(VSRC) && /: t\('Deleted \{label\} here; its browser on \{machine\} was left as it is/.test(VSRC),
+      'r12690 (1): a held record whose provider keeps no folder there — the row says so (keepsNoFolder), and the page\'s confirm and toast name its browser only', { ns: ns.keepsNoFolder, a: a.keepsNoFolder });
+    // r12690 (2): a row held for a paired machine draws no «Change build…» (its one act is Delete); a row not held keeps it
+    const ids = (held) => PM.rowMenu({ id: PID, label: 'On the Mac', state: 'kept', buildChoice: true, host: MACHINE }, { held, passkeys: 0 }).filter((m0) => !m0.sep).map((m0) => m0.id);
+    const heldIds = ids({ remote: true, endable: false, whose: 'another' }), freeIds = ids(undefined);
+    ok(!heldIds.includes('build') && heldIds.includes('delete') && !heldIds.includes('end-held') && freeIds.includes('build'), 'r12690 (2): no «Change build…» on a paired machine\'s held row — it would ask the machine its builds for a start that can never come; Delete stays its one act', { heldIds, freeIds });
     const un = BPR.heldRefusalText('On the Mac', 'started', { remote: true, pending: 'unsettled' }), as = BPR.heldRefusalText('On the Mac', 'started', { remote: true, pending: 'asked' });
     ok(!/For you/.test(un) && /read again at the next start/.test(un) && /Delete in the Browser panel/.test(un) && /answer in For you/.test(as),
       'r12565 A2: «answer in For you» only where the question is filed; an unsettled place says it is read again at the next start (and the record\'s Delete)', { un, as });

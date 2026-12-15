@@ -18746,10 +18746,12 @@ export default {
   "its list could not be read": "リストを読み込めませんでした",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
   "a local address — never reached through it": "ローカルアドレス — これを経由して接続することはありません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
   "not a site address": "サイトのアドレスではありません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
-  "not allowed": "許可されていません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file),
+  "not allowed": "許可されていません",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)
   "Its list is «{setting}»": "リストは「{setting}」です",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
   "Its list is a setting of the plugin that provides this browser": "リストはこのブラウザーを提供するプラグインの設定です",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
   "the profile's own proxy refused it": "このプロファイル自身のプロキシが拒否しました",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
   "the profile's own proxy refused its user name and password": "このプロファイル自身のプロキシがユーザー名とパスワードを拒否しました",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
   "the password of the profile's own proxy could not be read": "このプロファイル自身のプロキシのパスワードを読み込めませんでした",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
+  "Only its record in this VibeSpace is deleted: its browser on {machine} is left as it is — this VibeSpace cannot prove it is its own.": "この VibeSpace の記録だけを削除します：{machine} 上のブラウザーはそのまま残ります — この VibeSpace が起動したものだと証明できません。",   // row B-456e (主开发 r12690 (1), lane lg-vault-file)
+  "Deleted {label} here; its browser on {machine} was left as it is: this VibeSpace cannot prove it is its own": "{label} をここで削除しました。{machine} 上のブラウザーはそのまま残っています：この VibeSpace が起動したものだと証明できません",   // row B-456e (主开发 r12690 (1), lane lg-vault-file)
 };

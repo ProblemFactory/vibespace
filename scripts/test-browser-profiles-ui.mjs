@@ -583,7 +583,19 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       const rr = await ev(`(() => { const r = document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]'), n = document.querySelector('.bprof-profile[data-profile-id=${J(OD)}]'); const wl = r && r.querySelector('.bprof-refused-where'); return r && n ? { face: (r.querySelector('.bprof-state .bprof-l2') || {}).textContent || '', where: wl ? wl.textContent : null, doors: wl ? wl.querySelectorAll('button').length : 0, img: r.querySelectorAll('img').length, pwn: !!window.__pwn, none: n.textContent, noneWhere: !!n.querySelector('.bprof-refused-where') } : null; })()`);
       ok(gateOf(rr) && rr.face === '这里拒绝过：cdn.example-shop.com（不在它的列表里）, <img src=x onerror=window.__pwn=1>.example（它的列表读不出来）' && rr.img === 0 && !rr.pwn && gateOf(rr.where) && rr.where.includes('它的列表是「Sites it may visit」') && rr.doors === 1 && !rr.none.includes('这里拒绝过') && !rr.noneWhere,
         'B-ae8c: the row with two refusals says them on its face, newest first, each reason in the page\'s words; a site holding markup is drawn as its characters (no element, nothing run); its fold names the list\'s setting with the house\'s settings door beside it; the row with none says nothing', rr && { face: rr.face, where: rr.where, doors: rr.doors, img: rr.img, pwn: rr.pwn });
+      // 主开发 r12692 (2): THE PICTURE WAITS FOR THE WHOLE ROW — scrolled into the list's view, its height settled across frames, then read
+      // whole inside the list's visible box, every fold value's full text height equal to its drawn height (nothing cut in its cell)
+      const settle = async (sel) => {
+        await ev(`(document.querySelector(${J(sel)}).scrollIntoView({ block: 'center' }), true)`);
+        let last = -1, same = 0;
+        for (let i = 0; i < 40 && same < 3; i++) { await frame(); const h = await ev(`Math.round(document.querySelector(${J(sel)}).getBoundingClientRect().height)`); same = h === last ? same + 1 : 0; last = h; }
+        return ev(`(() => { const r = document.querySelector(${J(sel)}), b = r.closest('.bprof-body'), rr = r.getBoundingClientRect(), br = b ? b.getBoundingClientRect() : rr; const cut = [...r.querySelectorAll('.bprof-fold-v, .bprof-refused-where')].filter((c) => c.scrollHeight > c.clientHeight + 1).map((c) => c.className); return { whole: rr.top >= br.top - 1 && rr.bottom <= br.bottom + 1, cut, h: Math.round(rr.height), list: Math.round(br.height) }; })()`).then((o) => (o ? { ...o, settled: same } : o));
+      };
+      const st2 = await settle(`.bprof-profile[data-profile-id=${J(DOOM)}]`);
+      ok(gateOf(st2) && st2.whole && st2.cut.length === 0 && st2.h < st2.list, 'B-ae8c (r12692 (2)): before its picture the row with two refusals is whole inside the list\'s view, its height settled, and no fold value is cut in its cell (its two-line status line drawn whole)', st2);
       await shotEl('refused-two-zh', `.bprof-profile[data-profile-id=${J(DOOM)}]`);
+      const st0 = await settle(`.bprof-profile[data-profile-id=${J(OD)}]`);
+      ok(gateOf(st0) && st0.whole, 'B-ae8c (r12692 (2)): the row with none is whole inside the list\'s view before its picture', st0);
       await shotEl('refused-none-zh', `.bprof-profile[data-profile-id=${J(OD)}]`);
       await click(`.bprof-profile[data-profile-id=${J(DOOM)}] .bprof-chev`);
     }
