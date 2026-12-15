@@ -248,11 +248,22 @@ const PLANNED = ['law.service', 'cont.scope', 'cont-start.service', 'dflt.scope'
 if (!misses.length) {
   if (UID === 0) misses.push('the run is root: this measure reads the user manager of the run\'s own user, never root\'s');
   if (!SUITE_START) misses.push('this measure\'s own start time was not read: the stand-ins could not watch it');
-  const hub = ctl(['show', 'vibespace.service', '-p', 'LoadState', '--value']).out;
-  if (hub && hub !== 'not-found') misses.push(`the user manager holds a hub's own unit (vibespace.service: LoadState ${hub}) — this measure never runs beside a person's hub`);
+  // A REFUSAL THAT CANNOT BE READ REFUSES (主开发 r12290, carried from lane bl-accounts' sibling at 72e26705a, r12256 (1)): ONLY a call that
+  // ANSWERED means anything; a failed or timed-out call (an empty answer) is NOT FORMED by name, never taken as absent. A unit is absent when
+  // its manager says «not-found» (this measure plans no slice: the slice's clause below meets none of its units)
+  const absent = (u) => {
+    const r = ctl(['show', u, '-p', 'LoadState', '-p', 'ActiveState', '-p', 'FragmentPath', '-p', 'DropInPaths']);
+    if (!r.ok) return `unread (${r.err || 'no answer'})`;
+    const o = Object.fromEntries(r.out.split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+    if (o.LoadState === 'not-found') return '';
+    if (u.endsWith('.slice') && o.LoadState === 'loaded' && o.ActiveState === 'inactive' && !o.FragmentPath && !o.DropInPaths) return '';
+    return `LoadState ${o.LoadState || '(empty)'}, ActiveState ${o.ActiveState || '(empty)'}${o.FragmentPath ? `, its file ${o.FragmentPath}` : ''}${o.DropInPaths ? `, its drop-ins ${o.DropInPaths}` : ''}`;
+  };
+  const hub = absent('vibespace.service');
+  if (hub) misses.push(`the user manager's word of a hub's own unit is not «not-found» (vibespace.service: ${hub}) — this measure never runs beside a person's hub, nor where that cannot be read`);
   if (fs.existsSync(SCENE)) misses.push(`the scene folder ${SCENE} already stands (an earlier run under a number that came back)`);
-  const standing = PLANNED.filter((u) => { const s = ctl(['show', u, '-p', 'LoadState', '--value']).out; return s && s !== 'not-found'; });
-  if (standing.length) misses.push(`a unit of this run's tag already stands: ${standing.join(', ')}`);
+  const standing = PLANNED.map((u) => [u, absent(u)]).filter(([, w]) => w);
+  if (standing.length) misses.push(`a unit of this run's tag stands, or its absence was not read: ${standing.map(([u, w]) => `${u} ${w}`).join(', ')}`);
   // F5: the kernel counts a kill in every group above the scope; the user manager's OWN unit, read off the SYSTEM manager, must CONTINUE at one
   const sys = spawnSync(CTL, ['show', '-p', 'OOMPolicy', '-p', 'Delegate', `user@${UID}.service`], { env: MGR, encoding: 'utf8', timeout: 5000 });
   const sysProps = Object.fromEntries(String(sys.stdout || '').trim().split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
