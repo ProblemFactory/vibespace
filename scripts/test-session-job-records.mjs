@@ -315,21 +315,23 @@ async function removedInFlight(modPath, tag) {
     S.unhold(path.basename(copy));   // what follows it (a removal's own unlink) is not held
     // THE REMOVAL while the write flies: a resume of the conversation ran a turn well — consumeKeptOf takes its copy (unlinkKept)
     const consumed = await A.consumeKeptOf({ backend: 'antigravity', backendSessionId: UUID(1), mode: 'chat' }, { type: 'result', subtype: 'success', is_error: false });
-    const landed = await until(() => !lw.stats().some((s) => s.file === copy), 3000);
+    // r12547 F5: the landing's witness is the write no longer IN FLIGHT — the release's unlink alone (the RED) leaves the writer's entry
+    // (keptLanded finds no owed list to land: the removal's maps went with it), so «no entry» is no witness of a landing there
+    const landed = await until(() => !lw.stats().some((s) => s.file === copy && s.inflight), 3000);
     await sleep(150);   // the writer's own removal after that landing runs on its thread next
-    return { flying, consumed, landed, copy: fs.existsSync(copy) };
+    return { flying, consumed, landed, copy: fs.existsSync(copy), entries: lw.stats().filter((s) => s.file === copy).length };
   });
 }
 {
   const real = await removedInFlight(path.join(ROOT, BR_REL), 'inflight');
-  ok(real.flying && real.consumed === 'cw-1-1793300000001' && real.landed && !real.copy, '② A COPY REMOVED WHILE ITS WRITE FLIES (a resume consumed it mid-write): the write lands, and the copy is GONE after it: a removed copy never comes back', real);
+  ok(real.flying && real.consumed === 'cw-1-1793300000001' && real.landed && !real.copy && real.entries === 0, `② A COPY REMOVED WHILE ITS WRITE FLIES (a resume consumed it mid-write): the write lands, and the copy is GONE after it: a removed copy never comes back — and the writer holds NO ENTRY of it (${real.entries}: none left to write it back later)`, real);
   const UNLINK_KEPT = "  try { storeWriter().forget(file); } catch { }\n  fs.unlink(file, (err) => { saidUnlinkFailure(sockFile, err); if (done) done(); });";
   const red = await removedInFlight(M.write(BR_REL, anchored(BRTXT, UNLINK_KEPT, "  fs.unlink(file, (err) => { saidUnlinkFailure(sockFile, err); if (done) done(); });", 'red-unlink-only'), 'unlink-only'), 'inflight-red');
-  ok(red.flying && red.consumed === 'cw-1-1793300000001' && red.landed && red.copy, 'RED (the removal without the writer\'s forget: an unlink alone, as the release) ⇒ the write in flight lands AFTER the unlink: the removed copy is back on disk', red);
+  ok(red.flying && red.consumed === 'cw-1-1793300000001' && red.landed && red.copy, `RED (the removal without the writer's forget: an unlink alone, as the release) ⇒ the write in flight lands AFTER the unlink: the removed copy is back on disk (the writer's entries of it ${red.entries})`, red);
 }
 
 console.log('— ③ an end\'s record: the store writer, on disk when keepEnded answers —');
-const ENDED_NEW = /  let why = null, landed = false;\n  try \{ landed = [^\n]*\n  if \(!landed\) \{[^\n]*console\.warn\(`\$\{said\} could not be written[^\n]*kept nothing`\); return null; \}\n/;   // keepEnded's own landing by its journal line: since record 3064 (B-0bd4 U2) keepEnded lands through landKept, the ONE landing it shares with keepMayRun, which says the record's own name («${said}» — «[end] …: its ended record» for an end); the two lines that open it stand three times (B-882d's exit record and its start mark open with them too) — only landKept's line says «${said} could not be written … kept nothing» (主开发 r8289, lane nl-mounts)
+const ENDED_NEW = /  let why = null, landed = false;\n  const change = \{ whole: kept \};\n  try \{ landed = [^\n]*\n  if \(!landed\) \{[^\n]*console\.warn\(`\$\{said\} could not be written[^\n]*kept nothing`\); return null; \}\n/;   // keepEnded's own landing by its journal line: since record 3064 (B-0bd4 U2) keepEnded lands through landKept, the ONE landing it shares with keepMayRun, which says the record's own name («${said}» — «[end] …: its ended record» for an end); the two lines that open it stand three times (B-882d's exit record and its start mark open with them too) — only landKept's line says «${said} could not be written … kept nothing» (主开发 r8289, lane nl-mounts)
 const ENDED_RELEASE = '  const tmp = `${file}.${process.pid}.tmp`;\n  try { await fs.promises.writeFile(tmp, JSON.stringify(kept)); await fs.promises.rename(tmp, file); }\n  catch (e) { fs.unlink(tmp, () => { }); console.warn(`[end] ${sockFile}: its ended record could not be written (${e.message}) — kept nothing`); return null; }\n';
 const END_META = (n) => ({ webuiSessionId: `sess-end-${n}`, backend: 'antigravity', mode: 'chat', backendSessionId: UUID(100 + n), name: `Ended ${n}`, cwd: '/srv/u/kiln' });
 async function ended(modPath, tag, { place = false } = {}) {
@@ -350,7 +352,7 @@ async function ended(modPath, tag, { place = false } = {}) {
   ok(rel.onDisk && rel.fromHere === 2, `RED (the release's write: its temp and rename by fs.promises from this thread, unsynced) ⇒ ${rel.fromHere} writes from this thread`, rel);
   const fail = await ended(path.join(ROOT, BR_REL), 'end-fail', { place: true });
   ok(!fail.answered && fail.said === 1 && fail.rows === 0 && fail.left === 0, '③ a PLACED FAILED RECORD (a folder where it goes): keepEnded answers null, SAID «kept nothing», no stopped row listed, no writer entry left (no retry of a record it said it did not keep)', fail);
-  const cut = await ended(M.write(BR_REL, anchored(BRTXT, /  if \(!landed\) \{ try \{ storeWriter\(\)\.forget\(file\); \} catch \{ \}(?= console\.warn\(`\$\{said\} could not be written)/, '  if (false) { try { storeWriter().forget(file); } catch { }', 'red-end-unsaid'), 'end-unsaid'), 'end-fail-red', { place: true });
+  const cut = await ended(M.write(BR_REL, anchored(BRTXT, /  if \(!landed\) \{ keptWithdraw\(file, change\);(?= console\.warn\(`\$\{said\} could not be written)/, '  if (false) { keptWithdraw(file, change);', 'red-end-unsaid'), 'end-unsaid'), 'end-fail-red', { place: true });
   ok(cut.answered && cut.rows === 1 && !cut.onDisk, 'RED (the failed landing\'s road cut) ⇒ a stopped row listed with nothing on disk', cut);
 }
 

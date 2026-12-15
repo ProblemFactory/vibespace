@@ -148,30 +148,6 @@ function mayRunRecordOf(meta, mark, now = Date.now()) {
 }
 let liveKept = null;   // the running hub's kept-record writer (create() sets it): the teardown's road to keepMayRun, no new wiring
 const storeWriter = () => require('../store-writer.js').storeWriter();
-/** B-574d (lane bl-jobs, slice «session-and-job-records»): A KEPT COPY (`<sock>.json.stopped` — a restart's dead socket, an end on
- *  purpose) reaches the disk through THE STORE WRITER: one job (no debounce; rank 0, nothing re-derives it), atomic and SYNCED on
- *  the writer's thread — never a write on the hub's loop (the release wrote a boot's copies there, one per dead socket, unsynced,
- *  and an end's unsynced). Forgotten once it lands with nothing newer owed. A failed write is SAID ONCE (`failed(code)`) and stays
- *  the writer's (kept in memory, retried at its pace). → the writer */
-function keepCopy(file, kept, failed) {
-  const W = storeWriter();
-  let said = false;
-  W.dirty(file, { name: 'kept-copy.write', debounceMs: 0, rank: 0, produce: () => JSON.stringify(kept),
-    onWritten: (ok, err) => {
-      if (ok) { try { if (W.owed(file) === null) W.forget(file); } catch { } return; }   // landed: the writer keeps no entry for it
-      if (err && err.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — it never spends the failure's one saying
-      if (!said) { said = true; try { failed((err && (err.code || err.message)) || 'a failed write'); } catch { } }
-    } });
-  return W;
-}
-/** A KEPT COPY LEAVES THROUGH ITS WRITER FIRST (B-574d): a write of it still owed is dropped, one in flight is removed again once it
- *  lands — a copy is never brought back after its removal; then its unlink, a refusal said by name. The forget also RUNS every step
- *  waiting on that file's landing (retireDeadSocket's: the dead socket and the live meta go now — the copy that stands for the
- *  conversation is another one, or none is needed) */
-function unlinkKept(sockFile, file, done = null) {
-  try { storeWriter().forget(file); } catch { }
-  fs.unlink(file, (err) => { saidUnlinkFailure(sockFile, err); if (done) done(); });
-}
 
 /** THE KEPT META OF A SESSION (the fields an end's record keeps — one builder: conversation-ops' end and B-882d's exit read it) */
 function keptMetaOfSession(s, id) {
@@ -840,7 +816,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       // its owner removes the copy (a forget runs every step that waits on that file's landing: a superseded or consumed copy).
       // A copy that does not land leaves the socket and the meta as they are, never deleted (said once; the writer retries it)
       let W = null;
-      try { W = keepCopy(stopped, kept, (why) => console.warn(`    ↳ ${sockFile}: its stopped copy is not written yet (${why}) — the meta is left as it is, never deleted, until the copy lands (the store writer retries it)`)); }
+      try { W = keepCopy(stopped, { whole: kept, memoryFirst: true }, (why) => console.warn(`    ↳ ${sockFile}: its stopped copy is not written yet (${why}) — the meta is left as it is, never deleted, until the copy lands (the store writer retries it)`)); }
       catch (e) { console.warn(`    ↳ ${sockFile}: its stopped copy could not be written (${e.message}) — the meta is left as it is, never deleted`); return; }
       const landed = W.afterLanding(stopped, () => { dropSocket(socketPath); deleteSessionMeta(sockFile); }, { what: 'the dead socket and the live meta, removed once its stopped copy landed', timeoutMs: null });
       socketRides = true;   // the dead socket leaves in that step, never before it
@@ -872,6 +848,87 @@ const keptStopped = new Map();
 let keptLoaded = null;
 const keptFile = (sockFile) => path.join(META_DIR, sockFile + '.json.stopped');
 const keptKey = (sockFile, meta, id) => (restoredForkPending(meta) ? `sock:${sockFile}` : `${meta.backend || 'claude'}:${id}`);
+/** B-574d (lane bl-jobs, slice «session-and-job-records»): A KEPT COPY (`<sock>.json.stopped` — a restart's dead socket, an end on
+ *  purpose) reaches the disk through THE STORE WRITER: one job (no debounce; rank 0, nothing re-derives it), atomic and SYNCED on
+ *  the writer's thread — never a write on the hub's loop. Forgotten once it lands with nothing newer owed. A failed write is SAID ONCE
+ *  a change (`failed(code)`) and stays the writer's (kept in memory, retried at its pace). → the writer
+ *  r12547 F5 (主开发 r12639) — TWO ACTS ON ONE KEPT RECORD BOTH END IN THE FILE, IN EVERY ORDER. Each act hands a CHANGE — `{ apply }`, its
+ *  fields laid over the record (the start mark, the move's account, the carried count), or `{ whole }`, a record of its own (a stop, an
+ *  end) — never a copy of the record as it stood before another act landed. The file has ONE producer (keptBytesOf): the record that last
+ *  LANDED (or, with nothing owed, the record memory holds) with every change not yet landed laid over it IN ORDER; the writer keeps one
+ *  producer a file, so two acts in flight are both in the next bytes made. At a landing the record memory holds for that file IS the
+ *  landed one (keptLanded): memory equals the file. No act waits for another (the store writer's own fence is the only order), each
+ *  caller hears its own landing (its version), and the hub's stop writes every change still owed — nothing waits outside the writer */
+const keptOwed = new Map();    // file → { base (the record the next bytes start from), changes: [{ apply, failed, src, said }], made (how many the bytes in flight hold), rec (those bytes' record) }
+const keptOnDisk = new Map();  // file → the record whose bytes LANDED last (an end road's memory takes it at its landing)
+const keptSockOf = (file) => path.basename(file).slice(0, -'.json.stopped'.length);
+const keptEntryOf = (file) => { const sock = keptSockOf(file); for (const e of keptStopped.values()) if (e && e.sockFile === sock) return e; return null; };
+function keepCopy(file, change, failed) {
+  const W = storeWriter();
+  const whole = !!change && Object.prototype.hasOwnProperty.call(change, 'whole');
+  if (!whole && !(change && typeof change.apply === 'function')) throw new Error('keepCopy: an act hands a change ({ apply } or { whole }), never a copy of the record as it stood');
+  let q = keptOwed.get(file);
+  if (!q) { const e = keptEntryOf(file); q = { base: keptOnDisk.has(file) ? keptOnDisk.get(file) : e ? e.meta : null, changes: [], made: 0, rec: null }; keptOwed.set(file, q); }
+  q.changes.push({ apply: whole ? () => change.whole : change.apply, failed, src: change, said: false, memoryFirst: change.memoryFirst === true });
+  W.dirty(file, { name: 'kept-copy.write', debounceMs: 0, rank: 0, produce: () => keptBytesOf(file), onWritten: (ok, err) => keptLanded(file, ok, err) });
+  return W;
+}
+/** THE ONE PRODUCER of a kept record's file: what last landed (or memory's record), every change not yet landed laid over it in order */
+function keptBytesOf(file) {
+  const q = keptOwed.get(file);
+  if (!q || !q.changes.length) return null;
+  let rec = q.base;
+  for (const c of q.changes) rec = c.apply(rec);
+  // 主开发 r12659 (5): a change is laid over a RECORD — the walk finds none laid over nothing (a withdraw with nothing else owed forgets the
+  // file; with another change owed the start is that entry's record); were one ever, it is refused by name, never a bare record written
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) throw Object.assign(new Error('a kept record\'s change laid over no record — nothing written'), { code: 'EKEPTNONE' });
+  q.prev = q.base; q.made = q.changes.length; q.rec = rec; q.stale = false;
+  return JSON.stringify(rec);
+}
+/** the file's landing: the changes its bytes held are on disk — the record memory holds for that file becomes the landed one (never an
+ *  entry made again: one consumed or dropped meanwhile stays gone); a failure is said once a change, the changes stay owed (the writer
+ *  writes them again; F1: a drop the same, owed again only) */
+function keptLanded(file, ok, err) {
+  const q = keptOwed.get(file);
+  if (!q) return;
+  const made = q.changes.slice(0, q.made);
+  if (ok) {
+    // a change WITHDRAWN while these bytes flew (an end road's that kept nothing) landed with them: the record without it is made from the
+    // bytes' start and written again (the base forgot the file whole: «a write in flight is removed again once it lands»)
+    const again = q.stale;
+    if (again) { let r = q.prev; for (const c of made) r = c.apply(r); q.rec = r; }
+    q.base = q.rec; q.changes.splice(0, q.made); q.made = 0; q.rec = null; q.stale = false;
+    keptOnDisk.set(file, again ? null : q.base);
+    if (again) { try { keepCopy(file, { apply: (m) => m }, () => { }); } catch { } }   // written again without it (keepCopy: the one site)
+    // MEMORY EQUALS THE FILE (主开发 r12639's law): the changes these bytes held are LAID OVER the record memory holds (r12659 (3): never a
+    // replace — a record changed in memory alone meanwhile, an unwritten one's account or its «not known», stays), then the changes still
+    // owed that their acts put in memory FIRST (the take-back, a stop's or a carried count's record) again: a landing never undoes in memory
+    // what an act already said. THE LAW BESIDE THE QUEUE (r12659 (2)): every apply is PURE and THE SAME LAID TWICE (a memory-first change
+    // meets a start that already holds it); an entry consumed or dropped meanwhile is never made again (found by its socket, or none)
+    const e = keptEntryOf(file); if (e) { let m = e.meta; for (const c of made) m = c.apply(m); for (const c of q.changes) if (c.memoryFirst) m = c.apply(m); e.meta = m; }
+    if (!q.changes.length) { keptOwed.delete(file); try { const W = storeWriter(); if (W.owed(file) === null) W.forget(file); } catch { } }   // landed: the writer keeps no entry for it
+    return;
+  }
+  q.made = 0; q.rec = null;
+  if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12659 (4)): a write the writer DROPPED is owed again only — no «not written yet» (the writer's line says it)
+  for (const c of made) if (!c.said) { c.said = true; try { c.failed((err && (err.code || err.message)) || 'a failed write'); } catch { } }
+}
+/** an END ROAD's record that did not land within its bound keeps nothing (its caller says so): ITS change leaves the file's owed list; the
+ *  writer forgets the file only when no other act's change is owed there (the base forgot it whole) */
+/** A KEPT COPY LEAVES THROUGH ITS WRITER FIRST (B-574d): a write of it still owed is dropped, one in flight is removed again once it
+ *  lands — a copy is never brought back after its removal; then its unlink, a refusal said by name. The forget also RUNS every step
+ *  waiting on that file's landing (retireDeadSocket's: the dead socket and the live meta go now — the copy that stands for the
+ *  conversation is another one, or none is needed) */
+function unlinkKept(sockFile, file, done = null) {
+  keptOwed.delete(file); keptOnDisk.delete(file);   // r12547 F5: nothing owed of it is made again, and what landed of it is gone
+  try { storeWriter().forget(file); } catch { }
+  fs.unlink(file, (err) => { saidUnlinkFailure(sockFile, err); if (done) done(); });
+}
+function keptWithdraw(file, change) {
+  const q = keptOwed.get(file);
+  if (q) { const i = q.changes.findIndex((c) => c.src === change); if (i >= 0) { q.changes.splice(i, 1); if (i < q.made) { q.made--; q.stale = true; } } if (q.changes.length) return; keptOwed.delete(file); }
+  try { storeWriter().forget(file); } catch { }
+}
 const msOf = (v) => (typeof v === 'number' ? v : Date.parse(v) || 0);
 /** a's stop is the newer: its stoppedAt, then (one boot's stops share a clock tick) the later-created session */
 const newerStop = (a, b) => (msOf(a.stoppedAt) - msOf(b.stoppedAt) || msOf(a.createdAt) - msOf(b.createdAt)) > 0;
@@ -910,8 +967,11 @@ function carryAfterError(winner, otherMeta) {
   // not known either (count none ⇒ the wake road reads «not known»): never the earlier count standing for a run that may have ended the same way
   else if (a && winner.meta.stopReason === STOP_EXITED_AFTER_ERROR && a.count === 1 && otherMeta && otherMeta.deadFacts === 'unread' && newerStop(otherMeta, winner.meta)) carried = { ...winner.meta, afterError: { ...a, count: null, unreadAfter: true } };
   if (!carried) return null;
+  const unreadAfter = !(a && a.dead === true && a.carried !== true && otherMeta && otherMeta.stopReason === STOP_EXITED_AFTER_ERROR);
   winner.meta = carried;
-  try { return keepCopy(keptFile(winner.sockFile), carried, (why) => console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, is not written yet (${why}) — the earlier record stays until it lands`)); }
+  // r12547 F5: the carried count is a CHANGE (laid over the record the next bytes start from, in order with any other act's)
+  const carry = { memoryFirst: true, apply: (m) => (unreadAfter ? { ...m, afterError: { ...((m && m.afterError) || {}), count: null, unreadAfter: true } } : afterErrorCarried(m, otherMeta)) };
+  try { return keepCopy(keptFile(winner.sockFile), carry, (why) => console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, is not written yet (${why}) — the earlier record stays until it lands`)); }
   catch (e) { console.warn(`    ↳ ${winner.sockFile}: its record's count, carried from the earlier one, could not be written (${e.message}) — the earlier record stays`); return { afterLanding: () => Promise.resolve() }; }
 }
 /** r7701 (fresh read 5): the LOSER of a meeting goes — at once, or (a count carried from it) only once the carried copy LANDED: a crash between
@@ -1002,11 +1062,12 @@ async function keepExitedAfterError(sockFile, session, id, afterError, byItself 
   const kept = exitedAfterErrorRecordOf(meta, words, prevCount === null ? null : prevCount + 1);
   // r7701 (5): «does an earlier record outrank this» is asked BEFORE the write — an end on purpose is never written over, whatever its socket
   if (was && outranks(was.meta, kept)) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(was.meta)}) — that one stands, nothing written`); return null; }
-  const file = keptFile(sockFile);
+  const file = keptFile(sockFile), change = { whole: kept };
   let why = null, landed = false;
-  try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
-  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
-  if (keepStopped(sockFile, kept, rid) === sockFile) { const st = keptStopped.get(`${meta.backend || 'claude'}:${rid}`); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
+  try { landed = (await keepCopy(file, change, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
+  if (!landed) { keptWithdraw(file, change); console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
+  // r12547 F5: memory takes the record that LANDED (another act's change laid over it included)
+  if (keepStopped(sockFile, keptOnDisk.get(file) || kept, rid) === sockFile) { const st = keptStopped.get(`${meta.backend || 'claude'}:${rid}`); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
   return kept;
 }
 /** B-882d's wider gap (主开发 r9145 line 4, r9147 (6) / (9)) — THE KEPT RECORD OF HOW A PROCESS ENDED BY ITSELF, from the teardown (the session
@@ -1033,14 +1094,15 @@ async function markAfterErrorStart(key, on = true) {
   await loadKept();
   const e = keptStopped.get(String(key || ''));
   if (!e || !e.meta || e.meta.stopReason !== STOP_EXITED_AFTER_ERROR) return false;
-  const marked = afterErrorMarked(e.meta, on);
+  const at = Date.now(), marked = afterErrorMarked(e.meta, on, at);
   if (!on) e.meta = marked;   // the take-back is THIS hub's answer at once (a wake judged before it lands must not read a mark of a start that never happened)
   const file = keptFile(e.sockFile);
   let why = null, landed = false;
-  try { landed = (await keepCopy(file, marked, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
+  // r12547 F5 (主开发 r12639): the mark is a CHANGE laid over the record the bytes start from — a move's account owed beside it is in the
+  // same bytes; landed ⇒ the mark IS in the file (its version's landing), and memory is the landed record (keptLanded)
+  try { landed = (await keepCopy(file, { apply: (m) => afterErrorMarked(m, on, at), memoryFirst: !on }, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
   if (!landed) { console.warn(`[exit] ${e.sockFile}: its record's start mark could not be ${on ? 'written' : 'taken back'} (${why || 'not on disk within its bound'})`); return false; }
-  if (keptStopped.get(String(key)) === e) e.meta = marked;
-  return true;
+  return true;   // memory already holds the landed record — the mark and any other act's change in its bytes (keptLanded)
 }
 /** B-4373 slice 1a (主开发 r10995 (b)): THE KEPT RECORD FOLLOWS A MOVE — a conversation the person moved to another account of the
  *  same harness is resumed from its kept stopped record, so that record names the account that HOLDS it now, through ITS OWN ONE
@@ -1059,10 +1121,10 @@ async function followHolder(key, to) {
   if (e.meta.unwritten === true) { e.meta = next; return true; }
   const file = keptFile(e.sockFile);
   let why = null, landed = false;
-  try { landed = (await keepCopy(file, next, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
+  // r12547 F5: the account is a CHANGE laid over the record the bytes start from (a start mark owed beside it stays in the file)
+  try { landed = (await keepCopy(file, { apply: (m) => ({ ...m, accountId: acct }) }, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = err.message; }
   if (!landed) { console.warn(`[move] ${e.sockFile}: its kept record could not follow the move to ${acct} (${why || 'not on disk within its bound'}) — the holder record still names the account that holds it`); return false; }
-  if (keptStopped.get(String(key)) === e) e.meta = next;
-  return true;
+  return true;   // memory already holds the landed record (keptLanded)
 }
 async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
@@ -1077,9 +1139,10 @@ async function landKept(sockFile, kept, id, said) {
   // time: THE STORE WRITER, the record AWAITED to its DURABLE landing (synced on the writer's thread; the release's was unsynced). A
   // record that did not land is said and dropped — kept nothing (a write of it still in flight is removed again once it lands)
   let why = null, landed = false;
-  try { landed = (await keepCopy(file, kept, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
-  if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`${said} could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
-  keepStopped(sockFile, kept, id);
+  const change = { whole: kept };
+  try { landed = (await keepCopy(file, change, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = e.message; }
+  if (!landed) { keptWithdraw(file, change); console.warn(`${said} could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
+  keepStopped(sockFile, keptOnDisk.get(file) || kept, id);   // r12547 F5: memory takes the record that LANDED
   return kept;
 }
 /** B-0bd4 U2 (主开发 r7574 (b)): the may-run end's kept record — written by the teardown of a wrapper that ended on the keeper's mark,
@@ -1279,7 +1342,7 @@ function keepGoneStopped({ id, session } = {}) {
   if (!cid) { console.log(`[boot-restore] ${sockFile}: its process is gone — it names no conversation: nothing to keep as stopped`); return { kept: false, why: 'no-conversation' }; }
   const file = keptFile(sockFile);
   const kept = { ...dm, status: 'stopped', stoppedAt: Date.now(), stopReason: STOP_PROCESS_GONE };
-  try { keepCopy(file, kept, (why) => console.warn(`[boot-restore] ${sockFile}: its stopped copy is not written yet (${why}) — the store writer retries it`)); }
+  try { keepCopy(file, { whole: kept, memoryFirst: true }, (why) => console.warn(`[boot-restore] ${sockFile}: its stopped copy is not written yet (${why}) — the store writer retries it`)); }
   catch (e) { console.warn(`[boot-restore] ${sockFile}: its stopped copy could not be written (${e.message})`); return { kept: false, why: 'write' }; }
   keepStopped(sockFile, kept, cid);
   const p = locateOrDrop(sockFile, file, dm, cid); settling.add(p); p.finally(() => settling.delete(p));   // never the boot's tally (deadTally): no pass of the boot
