@@ -30,16 +30,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { checker } from './lib/check.mjs';
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
 import { anchored } from './scratch.mjs';
 import { mktmp, tmpDirs, git, GIT_ENV, REPO } from './ci-gate-kit.mjs';
 
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (pred, ms = 10000, step = 25) => { const t = Date.now() + ms; while (Date.now() < t) { if (pred()) return true; await sleep(step); } return !!pred(); };
-const kids = [];
+const kids = [], recs = new Map();   // r12433: each scene's gate's group record, taken in its spawn's own run
 const alive = (c) => c.exitCode === null && c.signalCode === null;
-// THE EXIT GUARD: every scene's gate is a detached group of OUR child — ended (the group) while its handle says it lives
-const endAll = () => { for (const c of kids) if (alive(c)) { try { process.kill(-c.pid, 'SIGKILL'); } catch { } } };
+// THE EXIT GUARD: every scene's gate is a detached group of OUR child — ended through its RECORD (r12433) while its handle says it
+// lives, or while its record kept a member at its reap; no record (said): its own handle
+const endAll = () => { for (const c of kids) { const g = recs.get(c); if (g && (alive(c) || (g.kept && g.kept.ids.length))) endGroup(g, 'SIGKILL'); else if (!g && alive(c)) { try { c.kill('SIGKILL'); } catch { } } } };
 process.on('exit', () => { endAll(); for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15]]) process.once(sig, () => { endAll(); process.exit(128 + n); });
 
@@ -117,7 +119,7 @@ function launch(st, env = {}) {
   const c = spawn(process.execPath, [path.join(st.root, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + st.sha, '--isolate', '--markers=' + st.markers, '--only=' + STUB_SLICE, '--lock=' + st.lock],
     { cwd: st.root, env: { ...GIT_ENV, ...env }, detached: true, stdio: ['ignore', fd, fd] });
   fs.closeSync(fd);
-  kids.push(c);
+  kids.push(c); recs.set(c, holdGroup(c));
   return { c, exited: new Promise((r) => c.on('exit', () => r(true))) };
 }
 const sigterm = (k) => { if (alive(k.c)) { try { process.kill(-k.c.pid, 'SIGTERM'); } catch { } } };
@@ -130,7 +132,7 @@ async function settle(st, k, wt, ms) {
   const goneMs = gone ? Date.now() - t0 : null;
   await Promise.race([k.exited, sleep(ms)]);
   const r = { goneMs, unregistered: !wtOf(st), lockGone: !fs.existsSync(st.lock), verdict: verdictIn(st), built: fs.existsSync(st.built), suiteRan: fs.existsSync(st.suite), out: said(st) };
-  if (alive(k.c)) { try { process.kill(-k.c.pid, 'SIGKILL'); } catch { } await Promise.race([k.exited, sleep(2000)]); }
+  if (alive(k.c)) { const g = recs.get(k.c); if (g) endGroup(g, 'SIGKILL'); else { try { k.c.kill('SIGKILL'); } catch { } } await Promise.race([k.exited, sleep(2000)]); }
   if (wt && fs.existsSync(wt)) { try { fs.rmSync(wt, { recursive: true, force: true }); } catch { } }
   spawnSync('git', ['-C', st.root, 'worktree', 'prune'], { env: GIT_ENV });
   return r;

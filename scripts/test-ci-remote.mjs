@@ -25,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
@@ -113,6 +114,7 @@ try {
     spawn('bash', ['-c', 'sleep 302; : ' + snap + '/tree'], { env: { PATH: process.env.PATH }, detached: true, stdio: 'ignore' }),
   ];
   const by = spawn('sleep', ['303'], { env: { PATH: process.env.PATH }, detached: true, stdio: 'ignore' });
+  const kidG = kids.map((k) => holdGroup(k)), byG = holdGroup(by);   // r12433: each group's record, in the spawns' own run
   await new Promise((r) => setTimeout(r, 300));
   const alive = (p) => { try { return !/^\d+ \([^)]*\) Z/.test(fs.readFileSync(`/proc/${p}/stat`, 'utf-8')); } catch { return false; } };
   // B-b403 (lane bl-scratch, 2026-11-17): the bash fixture's own `sleep 302` carries no mark of the run (env PATH only, its own
@@ -137,10 +139,10 @@ try {
   ok(verdictOf([...kids, ...member.map((pid) => ({ pid }))].every((k) => !alive(k.pid))), '⑥ the run\'s processes are gone (by its session, by cwd, by argv) — the session leader\'s child too', td.stdout.trim().slice(0, 300));
   ok(gateOf(['session', 'cwd', 'argv'].every((w) => td.stdout.includes(`(by ${w})`))) && verdictOf(/4 process\(es\) TERMed/.test(td.stdout)), '⑥ each one named with what tied it to the run');
   ok(verdictOf(alive(by.pid)), '⑥ the bystander survives');
-  // B-b403 cure (the readers, 02:39Z): a GROUP is signalled only while something of it is known alive — its leader not yet reaped
-  // (the handle: a live or zombie leader holds the group id) or a member read alive (`sub`) — so an id that died and came back is
-  // never a stranger's group
-  for (const k of [...kids, by]) { try { const held = (k.exitCode === null && k.signalCode === null) || (k === kids[2] && sub.some(alive)); if (held && Number.isInteger(k.pid) && k.pid > 1) process.kill(-k.pid, 'SIGKILL'); } catch { } }
+  // B-b403 cure (the readers, 02:39Z), carried by the helper since B-a2fc slice three (主开发 r12433): a GROUP is signalled only through
+  // the record holdGroup gave at its spawn — while its leader is not reaped, its group (the leader's own line read first); after the
+  // reap, the members its record kept then (the bash fixture's own `sleep 302` among them), each by identity — never a stranger's group
+  for (const [k, g] of [...kids.map((k, i) => [k, kidG[i]]), [by, byG]]) { if (g) endGroup(g, 'SIGKILL'); else { try { k.kill('SIGKILL'); } catch { } } }   // no record (said): its own handle
   { const end = Date.now() + 5000; while (sub.some(alive) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); }
   ok(sub.length === 1 && !sub.some(alive), `⑥ B-b403: the fixtures end with their groups — the bash fixture's own sleep too (${sub.length} child, ${sub.filter(alive).length} alive)`);
   // B-1279 (主开发 r8969): THE SESSION PASS SURVIVES A PROCESS GONE SINCE ITS GLOB. On a loaded machine a process exits between the
