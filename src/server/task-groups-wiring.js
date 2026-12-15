@@ -154,8 +154,16 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     catch (e) { res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
   app.delete('/api/tasks/:id', (req, res) => {
-    try { tasks.remove(req.params.id); onDisk(res, { success: true }, { code: 'finishes-on-landing' }); }   // the moved2 cure 2: its Activity log and grant follow by themselves at the landing
-    catch (e) { res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : 404).json({ error: e.message, ...(e && e.code === 'EVSARCHIVEBUSY' ? { code: e.code } : {}) }); }   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
+    // B-574d family (4), S-groups (主开发 r12362): the removal runs once an archive append on its way has LANDED — awaited, never the
+    // loop's; the answer comes from the removal's own (the writer's synchronous road: inside the exit's flush at a stop)
+    const refused = (e) => { require('../store-writer.js').identityAtExit(res); const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held) ? { code: e.code } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
+    const removed = () => onDisk(res, { success: true }, { code: 'finishes-on-landing' });   // the moved2 cure 2: its Activity log and grant follow by themselves at the landing
+    try {
+      let heard = false;
+      const v = tasks.remove(req.params.id, { answer: (err) => { heard = true; try { if (err) refused(err); else removed(); } catch { } } });
+      if (!heard && !(v && v.pending === true)) removed();   // a store that answers by its return
+    }
+    catch (e) { refused(e); }
   });
   // Granular tag ops (atomic server-side — concurrent clients can't clobber
   // each other's read-modify-write of the sessions array)

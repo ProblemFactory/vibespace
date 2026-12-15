@@ -422,6 +422,8 @@ class TaskGroupManager {
     this._file = path.join(dataDir, 'task-groups.json');
     this._legacyFile = path.join(dataDir, 'tasks.json');
     this._archiveRoot = path.join(dataDir, ARCHIVE_DIR);
+    this._removing = new Map();   // B-574d S-groups: a group whose removal waits for its archive's flight → the presses' answers
+    this._archWaits = new Set();   // B-574d S-groups: the removals and clears waiting for an archive append on its way (_whenArchiveSettled)
     this._archQ = new Map();   // B-0248 step 3 (c): month file → { gid, month, ids (owed, not made yet), flying ([{id, clearedAt}] in an append on its way) }
     this._onChange = onChange || (() => {});
     this._state = { version: 1, tasks: {} };
@@ -3170,9 +3172,33 @@ class TaskGroupManager {
     return this._out(t);
   }
 
-  remove(id) {
+  remove(id, { answer = null } = {}) {
     this._refuseUnread('deleting a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     this.get(id); // throws if missing
+    // B-574d family (4), S-groups (主开发 r12116 / r12362): an append of its archive ON ITS WAY lands FIRST — awaited, never the loop's
+    // (_whenArchiveSettled); the removal (below, _removeNow) runs at that landing. The same removal pressed again while it waits JOINS it
+    // (one removal, each press answered once); while it waits no new append of this group begins (_archiveProduce)
+    const waiting = this._removing.get(id);
+    if (waiting) { if (answer) waiting.push(answer); return { pending: true }; }
+    const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];
+    const ears = answer ? [answer] : [];
+    this._removing.set(id, ears);
+    const r = this._whenArchiveSettled(due, () => this._removeNow(id), (err, v) => {
+      this._removing.delete(id);
+      // refused (nothing removed): what the group still owes its archive is asked again — its producer gave nothing while the removal waited
+      if (err) for (const [f, q] of this._archQ) if (q.gid === id && q.ids.size && !q.flying) this._archiveAsk(f);
+      for (const ear of ears.splice(0)) { try { ear(err || null, v); } catch { } }
+    });
+    if (r.pending || answer) return r.pending ? { pending: true } : r.value;
+    if (r.err) throw r.err;   // answered at once (nothing on its way, or a refusal at once): as before
+    return r.value;
+  }
+  /** the removal itself, once nothing of its archive is on its way (remove's step; the group may have gone meanwhile: nothing then) */
+  _removeNow(id) {
+    // 主开发 r12380: the entry's two checks read AGAIN at the landing — a hold can BEGIN inside the wait (the store's first landing met a
+    // file that appeared: _appeared), and a held store removes nothing (its archive folder would go while its record stays on disk)
+    this._refuseUnread('deleting a Task Group');
+    if (!this._state.tasks[id]) return;
     // THE BASE'S ORDER (the release is the oracle — the census cure, 主开发 2026-11-19 08:56Z, the hunt's finding 4): the cleanup in
     // the other stores FIRST, then the record. A kill before the record lands brings the group back WITHOUT its visibility row (the
     // safe side: it admits nobody new); the reversed order (the cleanup riding the landing) could leave a row and a folder that a
@@ -3371,7 +3397,7 @@ class TaskGroupManager {
   }
   /** a month file's append handed to the store writer (THE archive writer; its timed-sync row's literal name) */
   _archiveAsk(file) {
-    try { this._writer().dirty(file, { name: 'task-groups-archive.write', makeDir: true, produce: () => this._archiveProduce(file), onWritten: (ok, e) => this._archiveLanded(file, ok, e) }); }
+    try { this._writer().dirty(file, { name: 'task-groups-archive.write', makeDir: true, produce: () => this._archiveProduce(file), onWritten: (ok, e) => { try { this._archiveLanded(file, ok, e); } finally { this._archiveWaitsCheck(); } } }); }   // S-groups: a removal or a clear waiting for this flight judges it now
     catch (e) { console.warn(`[tasks] an Activity-log archive append could not be handed to the store writer: ${e && e.message}`); }
   }
   /** the bytes of one append, made NOW from the live entries still owed (a cleared one written cleared) → {append} | null (nothing owed) */
@@ -3379,6 +3405,7 @@ class TaskGroupManager {
     if (this._unread) throw Object.assign(new Error('task-groups.json is held (its read failed) — nothing is appended until it reads'), { code: 'EHELD' });
     const q = this._archQ.get(file);
     if (!q || !q.ids.size) { if (q && !q.flying) this._archQ.delete(file); return null; }   // nothing owed: no empty entry left behind (r1821 (4))
+    if (this._removing.has(q.gid)) return null;   // B-574d S-groups: its group's removal waits for what flies — nothing new begins (the drop takes it)
     const t = this._state.tasks[q.gid];
     const live = new Map(((t && t.progress) || []).filter((p) => p && p.id).map((p) => [p.id, p]));
     const sent = [], lines = [];
@@ -3414,6 +3441,38 @@ class TaskGroupManager {
     }
     if (!q.ids.size && !q.flying) this._archQ.delete(file);
   }
+  /** B-574d family (4), S-groups (主开发 r12116 / r12362): WHAT FLIES TO `due` (month files) LANDS FIRST — AWAITED, never the loop's —
+   *  then `step()` runs, once. r2104 (a) kept: an append already older than the bound, or held at its file's last wait, is refused AT
+   *  ONCE (no hold). Nothing flying: the step now. Else the wait ends at THE STORE'S OWN WORD of the flight's end (_archiveAsk's
+   *  onWritten → _archiveWaitsCheck: inside the writer's own settle — the landing, its failure, the exit's flush; never a microtask
+   *  later; the writer answers its durable() waiters BEFORE onWritten, so the flight is judged here, after the store has heard it) or
+   *  at THE BOUND (the writer's synchronous bound, a third of its grace — the synchronous flush's it replaces): what still flies then
+   *  is refused by name in that flush's words (ARCHIVE_BUSY; held from then: the next press is refused at once). A FAILED append is no
+   *  flight (r2104 (b): the act goes on). `answer(err, value)` once. → { pending: true } | { pending: false, err, value } (answered
+   *  before the return: nothing flying, or a refusal at once) */
+  _whenArchiveSettled(due, step, answer) {
+    const W = this._writer(), bound = Math.round((Number.isFinite(W.graceMs) && W.graceMs > 0 ? W.graceMs : 90000) / 3);   // the writer's own synchronous bound (store-pace syncBoundMs)
+    const flyingIn = () => due.filter((f) => { const q = this._archQ.get(f); return !!(q && q.flying); });
+    let sync = true, out = null, said = false, timer = null;
+    const wait = { check: () => { if (!flyingIn().length) run(); } };   // the store heard a flight end: landed, or failed (no flight)
+    const tell = (res) => { if (said) return; said = true; if (timer) clearTimeout(timer); this._archWaits.delete(wait); if (sync) out = res; if (answer) { try { answer(res.err || null, res.value); } catch { } } };
+    const run = () => { let res; try { res = { value: step() }; } catch (e) { res = { err: e }; } tell(res); };
+    // r2104 (a): NO HOLD A PRESS — an append already older than the bound, or held at its file's last wait, is refused AT ONCE
+    for (const f of flyingIn()) { const q = this._archQ.get(f), age = Date.now() - (q.flyingSince || Date.now()); if (q.heldAt || age >= bound) { tell({ err: ARCHIVE_BUSY(`its write has been held by the storage for ${Math.max(1, Math.round(age / 1000))} s`) }); return { pending: false, ...out }; } }
+    if (!flyingIn().length) { run(); return { pending: false, ...out }; }
+    this._archWaits.add(wait);
+    timer = setTimeout(() => {   // THE BOUND: what still flies is refused by name (the flush's words), held from now (r2104 (a))
+      const still = flyingIn();
+      if (!still.length) { run(); return; }
+      const q = this._archQ.get(still[0]);
+      for (const f of still) this._archQ.get(f).heldAt = Date.now();
+      tell({ err: ARCHIVE_BUSY(`its write was still held by the storage after ${((Date.now() - (q.flyingSince || Date.now())) / 1000).toFixed(1)} s`) });
+    }, bound);
+    sync = false;
+    return { pending: true };
+  }
+  /** an archive append's end, heard by the store (landed or failed): every wait of _whenArchiveSettled judges its files again */
+  _archiveWaitsCheck() { for (const w of [...this._archWaits]) { try { w.check(); } catch { } } }
   /** what this store still owes `files` (month files about to be rewritten or removed; all of them when null) lands first — a named
    *  wait (test-store-write-census WAITS), under the writer's own bound. → null when nothing of them is owed or on its way any more;
    *  else WHY (r1821 (1): A SETTLE THAT RAN OUT OF ITS BOUND IS NOT A SETTLE — an append still in flight would land in a rewritten
@@ -3458,8 +3517,10 @@ class TaskGroupManager {
   _archiveDrop(id) {
     const W = this._writer();
     const mine = [...this._archQ].filter(([, q]) => q.gid === id);
-    const why = this._archiveSettle(mine.filter(([, q]) => q.flying).map(([f]) => f));   // an append on its way lands FIRST — or nothing is removed
-    if (why) throw ARCHIVE_BUSY(why);
+    // an append on its way landed FIRST (remove's _whenArchiveSettled, B-574d S-groups); one on its way NOW (it cannot begin while the
+    // removal waits: _archiveProduce) refuses the removal by name, nothing removed
+    const flying = mine.filter(([, q]) => q.flying);
+    if (flying.length) throw ARCHIVE_BUSY('its write has not landed');
     for (const [file, q] of mine) { q.ids.clear(); W.forget(file); this._archQ.delete(file); }
   }
   _archiveMonths(id) {
@@ -3575,8 +3636,23 @@ class TaskGroupManager {
    * keeps). Returns {cleared: [ids], already: [ids], unknown: [refs],
    * ambiguous: [refs], refused: [{ref, id, code, why, status}]}.
    */
-  clearProgress(id, refs, { by = 'owner', at = Date.now(), allow = null } = {}) {
+  clearProgress(id, refs, { by = 'owner', at = Date.now(), allow = null, answer = null } = {}) {
     this._refuseUnread('clearing activity-log lines'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
+    this.get(id);
+    // B-574d family (4), S-groups (主开发 r12116 / r12362): EVERY MONTH THIS CLEAR REWRITES — an append on its way to it lands FIRST, AWAITED
+    // (never the loop's); the clear itself (_clearProgressNow: its targets read again, then the archive first, then the live list) runs at
+    // that landing — `answer(err, out)` once (record-clear's clearOne awaits it)
+    const months = new Set();
+    if (archivableId(id)) for (const ref of Array.isArray(refs) ? refs : [refs]) { let hits = this.findProgress(id, ref); if (!hits.length) hits = this._archiveFind(id, ref); if (hits.length === 1) months.add(monthOf(hits[0].at)); }
+    const due = [...months].map((m) => path.join(this._archiveRoot, id, m + '.ndjson'));
+    const r = this._whenArchiveSettled(due, () => this._clearProgressNow(id, refs, { by, at, allow }), answer);
+    if (r.pending || answer) return r.pending ? { pending: true } : r.value;
+    if (r.err) throw r.err;
+    return r.value;
+  }
+  /** the clear itself, once nothing flies to a month it rewrites (clearProgress's step) */
+  _clearProgressNow(id, refs, { by = 'owner', at = Date.now(), allow = null } = {}) {
+    this._refuseUnread('clearing activity-log lines');   // 主开发 r12380: read again at the landing — a hold can begin inside the wait
     const t = this.get(id);
     const out = { cleared: [], already: [], unknown: [], ambiguous: [], refused: [] };
     const targets = [];
@@ -3597,7 +3673,7 @@ class TaskGroupManager {
     }
     // ARCHIVE FIRST: each month file a target may sit in is rewritten once — a failed write changes nothing live
     const archived = new Set();
-    if (archivableId(id) && months.size) { const why = this._archiveSettle([...months.keys()].map((m) => path.join(this._archiveRoot, id, m + '.ndjson'))); if (why) throw ARCHIVE_BUSY(why); }   // B-0248 step 3 (c): every month this clear rewrites is settled, or nothing moves
+    if (archivableId(id) && months.size) { const flying = [...months.keys()].filter((m) => { const q = this._archQ.get(path.join(this._archiveRoot, id, m + '.ndjson')); return !!(q && q.flying); }); if (flying.length) throw ARCHIVE_BUSY('its write has not landed'); }   // B-0248 step 3 (c) + S-groups: every month this clear rewrites is settled — what flew to it landed first (clearProgress); one flying NOW refuses by name
     for (const [m, ids] of archivableId(id) ? months : []) for (const x of this._archiveClear(id, m, ids, { by, at })) archived.add(x);
     for (const { p, live } of targets) {
       const r = live ? applyClear(p, { kind: 'activity', by, at }) : { changed: false };

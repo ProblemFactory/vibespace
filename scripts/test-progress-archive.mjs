@@ -50,10 +50,12 @@ const monthKey = (at) => new Date(at).toISOString().slice(0, 7);
 /** a crash between the append and the trim: `p` written straight into its month file while it is still live */
 const crashDup = (w, p) => { fs.mkdirSync(archDir(w), { recursive: true }); fs.appendFileSync(path.join(archDir(w), monthKey(p.at) + '.ndjson'), JSON.stringify(p) + '\n'); };
 // the belts of a clear of an entry still owed, as anchors for the controls (each belt alone holds; all three cut is red)
-const SETTLE_LINE = "    if (archivableId(id) && months.size) { const why = this._archiveSettle([...months.keys()].map((m) => path.join(this._archiveRoot, id, m + '.ndjson'))); if (why) throw ARCHIVE_BUSY(why); }";
+// B-574d S-groups: the clear's settle is its AWAIT (the months it rewrites) and, at the landing, the guard of a month flying again
+const SETTLE_LINE = "    const due = [...months].map((m) => path.join(this._archiveRoot, id, m + '.ndjson'));";
+const SETTLE_GUARD = "    if (archivableId(id) && months.size) { const flying = [...months.keys()].filter((m) => { const q = this._archQ.get(path.join(this._archiveRoot, id, m + '.ndjson')); return !!(q && q.flying); }); if (flying.length) throw ARCHIVE_BUSY('its write has not landed'); }";
 const BELT = {
   snap: [['      q.ids.add(p.id); this._archQ.set(file, q);', '      q.ids.add(p.id); (q.snap || (q.snap = new Map())).set(p.id, { ...p }); this._archQ.set(file, q);'], ["    const live = new Map(((t && t.progress) || []).filter((p) => p && p.id).map((p) => [p.id, p]));", '    const live = q.snap || new Map();']],
-  settle: [[SETTLE_LINE, '    void 0;']],
+  settle: [[SETTLE_LINE, '    const due = [];'], [SETTLE_GUARD, '    void 0;']],
   late: [['      for (const x of fly) { const p = byId.get(x.id); if (p && p.clearedAt && p.clearedAt !== x.clearedAt) this._archiveClear(', '      for (const x of []) { const p = byId.get(x.id); if (p && p.clearedAt && p.clearedAt !== x.clearedAt) this._archiveClear(']],
 };
 const cuts = (pairs, tag) => MUT.load('src/task-groups.js', pairs.reduce((src, [a, b]) => { if (src.split(a).length !== 2) throw new Error('control anchor gone: ' + tag); return editAnchor(src, a, b, "src/task-groups.js"); }, SRC), tag);
@@ -160,6 +162,10 @@ const holdWriter = () => {
       if (st.flying && (!files || files.includes(st.flying.file))) { if (st.holdPast) return { written: [], left: [{ file: st.flying.file, why: 'its write was still held by the storage after 10.0 s (a stand-in)' }] }; W.landFlying(); } const left = []; for (const f of files || [...st.owed.keys()]) { const o = st.owed.get(f); if (!o) continue; st.owed.delete(f); const b = o.produce();
         if (st.failOwed && b != null && f.endsWith('.ndjson')) { if (o.onWritten) o.onWritten(false, Object.assign(new Error('a stand-in'), { code: 'EDQUOT' })); left.push({ file: f, why: 'the write failed (EDQUOT; 1 attempt)' }); continue; }   // r2292: the storage keeps failing
         writeOut(f, o, b); } return { written: [], left }; } };
+  // B-574d S-groups: a removal or a clear WAITS for a flight (the store's own word of its end, onWritten) within the writer's bound — this
+  // stand-in's grace makes that bound 100 ms; and a flight may FAIL (onWritten(false), as the writer's thread answers a failed append)
+  W.graceMs = 300;
+  W.failFlying = () => { const x = st.flying; if (!x) return; st.flying = null; if (x.o.onWritten) x.o.onWritten(false, Object.assign(new Error('a stand-in'), { code: 'EDQUOT' })); };
   return W;
 };
 // an entry cleared while its append FLIES (r2104): the clear's settle lets that append land FIRST, then the month file is rewritten
@@ -179,33 +185,59 @@ for (const [keep, cut] of [['the settle', BELT.late], ['the late clear', BELT.se
 const ruleFlyingDelete = (M) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
   seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress);
   const file = path.join(archDir(w), '2026-09.ndjson'); W.take(file);   // its append is on its way
-  tg.remove(g.id); const atRemove = fs.existsSync(archDir(w)); W.landFlying();   // whatever was still on its way lands now
-  return { atRemove, after: fs.existsSync(archDir(w)) }; };
-{ const r = ruleFlyingDelete(REAL); check('a group removed while its archive append FLIES: the append lands first, then the folder goes — nothing is written after the removal', !r.atRemove && !r.after, r); }
-{ const M = patched('this._archiveDrop(id); fs.rmSync(', 'fs.rmSync(', 'no-drop'); const r = ruleFlyingDelete(M); check('CONTROL (a copy that does not settle what flies): the append lands after the removal and makes the folder again — red', verdictOf(r.after), r); }
+  let told = null; tg.remove(g.id, { answer: (err) => { told = err ? (err.code || err.message) : 'removed'; } });
+  const waiting = { told, group: !!tg._state.tasks[g.id], folder: fs.existsSync(archDir(w)) };   // B-574d S-groups: the removal WAITS for the flight (the loop is the caller's)
+  W.landFlying();   // whatever was still on its way lands now
+  return { waiting, told, group: !!tg._state.tasks[g.id], after: fs.existsSync(archDir(w)) }; };
+{ const r = ruleFlyingDelete(REAL); check('a group removed while its archive append FLIES: the removal waits (not answered, the group kept); the append lands first, then the folder goes — nothing is written after the removal', r.waiting.told === null && r.waiting.group === true && r.told === 'removed' && !r.group && !r.after, r); }   // (its folder: none yet — the append in flight is its first)
+// B-574d S-groups: a copy that does not settle what flies — the removal's await (remove) and the drop's guard (_archiveDrop) taken away
+const NO_REMOVE_SETTLE = [["    const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];", '    const due = [];'], ["    if (flying.length) throw ARCHIVE_BUSY('its write has not landed');\n", '    void flying;\n']];
+{ const M = cuts(NO_REMOVE_SETTLE, 'no-drop'); const r = ruleFlyingDelete(M); check('CONTROL (a copy that does not settle what flies): the append lands after the removal and makes the folder again — red', verdictOf(r.after), r); }
 { const w = mk(); seed(w, 505); w.tg._state.tasks[w.id].progress = w.tg._keepLive(w.id, w.tg._state.tasks[w.id].progress); w.tg.remove(w.id); land();
   check('a group removed with its archive append still OWED (not taken): nothing is written after the removal', !fs.existsSync(archDir(w))); }
 
+// 主开发 r12380: A HOLD THAT BEGINS INSIDE THE WAIT — the store's first landing met a file that appeared (_appeared) while a removal or a
+// clear waited for its archive append: at the landing the step reads the hold again — refused by the hold's words (TASK_GROUPS_UNREAD),
+// nothing removed, nothing cleared. RED: the step without that read removes the folder / rewrites the month of a HELD store
+const heldMidWait = (M, act) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
+  seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
+  tg.addProgress(g.id, { note: 'one more' }); const file = path.join(archDir(w), '2026-09.ndjson'); W.take(file);
+  let told = null; const ans = (err, out) => { told = err ? (err.code || err.message) : act === 'clear' ? 'cleared ' + ((out && out.cleared) || []).join() : 'removed'; };
+  if (act === 'clear') tg.clearProgress(g.id, ['P-100001'], { by: 'owner', answer: ans }); else tg.remove(g.id, { answer: ans });
+  const waited = told;
+  tg._appeared();   // HELD from now, while the act waits
+  W.landFlying();   // the append lands: the step runs
+  const l = archLines(w).find((p) => p.id === 'P-100001');
+  return { waited, told, held: tg.isHeldUnread(), group: !!tg._state.tasks[g.id], folder: fs.existsSync(archDir(w)), cleared: !!(l && l.note === RC.CLEARED_TEXT) }; };
+for (const act of ['remove', 'clear']) {
+  const r = heldMidWait(REAL, act);
+  check(`a ${act === 'remove' ? 'removal' : 'clear'} whose store becomes HELD while it waits for its archive append: at the landing it is refused by the hold's words (TASK_GROUPS_UNREAD) — ${act === 'remove' ? 'the group and its folder kept' : 'the month file not rewritten'}`, r.waited === null && r.held === true && r.told === 'TASK_GROUPS_UNREAD' && r.group === true && r.folder === true && r.cleared === false, r);
+  const M = cuts([act === 'remove' ? ["    this._refuseUnread('deleting a Task Group');\n    if (!this._state.tasks[id]) return;", '    if (!this._state.tasks[id]) return;'] : ["    this._refuseUnread('clearing activity-log lines');   // 主开发 r12380", '    void 0;   // 主开发 r12380']], 'held-mid-' + act);
+  const x = heldMidWait(M, act);
+  check(`CONTROL (the ${act === 'remove' ? 'removal' : 'clear'}'s step without the hold read again): it ${act === 'remove' ? 'removes the folder' : 'rewrites the month file'} of a HELD store — red`, act === 'remove' ? x.folder === false : x.cleared === true, x); }
+
 // r1821 (1): A SETTLE THAT RAN OUT OF ITS BOUND IS NOT A SETTLE — an append held PAST the writer's bound: a clear's rewrite, an import's
 // rewrite and a group's removal are each REFUSED BY NAME (EVSARCHIVEBUSY), nothing changed; once it lands, nothing is lost
-const heldScene = (M, act) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
+const heldScene = async (M, act) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
   seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();   // 5 archived, 500 live
   const bundle = JSON.parse(JSON.stringify(tg.exportBundle()));
   tg.addProgress(g.id, { note: 'one more' }); const file = path.join(archDir(w), '2026-09.ndjson'); W.take(file); W.st.holdPast = true;   // P-100005's append on its way, held past the bound
-  let code = null; try { if (act === 'clear') tg.clearProgress(g.id, ['P-100001'], { by: 'owner' }); else if (act === 'import') tg.importBundle(bundle, { log: () => {} }); else tg.remove(g.id); } catch (e) { code = e.code || e.message; }
+  let code = null;
+  if (act === 'import') { try { tg.importBundle(bundle, { log: () => {} }); } catch (e) { code = e.code || e.message; } }
+  else code = await new Promise((z) => { const ans = (err) => z(err ? (err.code || err.message) : null); try { if (act === 'clear') tg.clearProgress(g.id, ['P-100001'], { by: 'owner', answer: ans }); else tg.remove(g.id, { answer: ans }); } catch (e) { z(e.code || e.message); } });   // B-574d S-groups: their answer (the wait's end: the landing or the bound)
   const atAct = { code, group: !!tg._state.tasks[g.id], cleared: archLines(w).some((p) => p.id === 'P-100001' && p.note === RC.CLEARED_TEXT) };
   W.st.holdPast = false; if (code || act === 'remove') W.landFlying(); else W.landLost();   // refused: its append lands as it would; a rewrite gone on over it: it lands in the replaced file's old copy; a removal gone on over it: it lands at its path (the folder made again)
   const t = tg._state.tasks[g.id]; const inLive = !!(t && t.progress.some((p) => p.id === 'P-100005')), inFile = archLines(w).some((p) => p.id === 'P-100005');
   return { ...atAct, inLive, inFile, folder: fs.existsSync(archDir(w)) };
 };
-{ const r = heldScene(REAL, 'clear'); check('a CLEAR whose month an append still flies into (past the bound) is refused BY NAME (EVSARCHIVEBUSY), nothing cleared; once it lands the entry is in the file', r.code === 'EVSARCHIVEBUSY' && !r.cleared && verdictOf(r.inFile), r); }
-{ const r = heldScene(cuts([[SETTLE_LINE, "    this._archiveSettle([...months.keys()].map((m) => path.join(this._archiveRoot, id, m + '.ndjson')));"]], 'clear-overtakes'), 'clear'); check('CONTROL (a copy whose clear goes on over the held append): the append lands in the rewritten file\'s old copy and the entry is in NEITHER place — red', r.code === null && !r.inLive && !r.inFile, r); }
-{ const r = heldScene(REAL, 'import'); check('an IMPORT while an append still flies (past the bound) is refused BY NAME (EVSARCHIVEBUSY), nothing imported; once it lands the entry is in the file', r.code === 'EVSARCHIVEBUSY' && verdictOf(r.inFile), r); }
+{ const r = await heldScene(REAL, 'clear'); check('a CLEAR whose month an append still flies into (past the bound) is refused BY NAME (EVSARCHIVEBUSY), nothing cleared; once it lands the entry is in the file', r.code === 'EVSARCHIVEBUSY' && !r.cleared && verdictOf(r.inFile), r); }
+{ const r = await heldScene(cuts(BELT.settle, 'clear-overtakes'), 'clear'); check('CONTROL (a copy whose clear goes on over the held append): the append lands in the rewritten file\'s old copy and the entry is in NEITHER place — red', r.code === null && !r.inLive && !r.inFile, r); }
+{ const r = await heldScene(REAL, 'import'); check('an IMPORT while an append still flies (past the bound) is refused BY NAME (EVSARCHIVEBUSY), nothing imported; once it lands the entry is in the file', r.code === 'EVSARCHIVEBUSY' && verdictOf(r.inFile), r); }
 { const IMP = '    { const no = this._archiveImportSettle(); if (no) throw no; }';
   const M = MUT.load('src/task-groups.js', anchored(SRC, IMP, '    this._archiveImportSettle();', 'import-overtakes', { count: 2 }), 'import-overtakes');
-  const r = heldScene(M, 'import'); check('CONTROL (a copy whose import goes on over the held append): the entry is in NEITHER place — red', r.code === null && !r.inLive && !r.inFile, r); }
-{ const r = heldScene(REAL, 'remove'); check('a REMOVAL while an append still flies (past the bound) is refused BY NAME (EVSARCHIVEBUSY): the group stays; once it lands the entry is in its file', r.code === 'EVSARCHIVEBUSY' && gateOf(r.group) && verdictOf(r.inFile), r); }
-{ const r = heldScene(cuts([['    if (why) throw ARCHIVE_BUSY(why);\n    for (const [file, q] of mine)', '    for (const [file, q] of mine)']], 'remove-overtakes'), 'remove'); check('CONTROL (a copy whose removal goes on over the held append): the append lands after it and makes the removed group\'s folder again (a ghost archive) — red', r.code === null && !r.group && verdictOf(r.folder), r); }
+  const r = await heldScene(M, 'import'); check('CONTROL (a copy whose import goes on over the held append): the entry is in NEITHER place — red', r.code === null && !r.inLive && !r.inFile, r); }
+{ const r = await heldScene(REAL, 'remove'); check('a REMOVAL while an append still flies (past the bound) is refused BY NAME (EVSARCHIVEBUSY): the group stays; once it lands the entry is in its file', r.code === 'EVSARCHIVEBUSY' && gateOf(r.group) && verdictOf(r.inFile), r); }
+{ const r = await heldScene(cuts(NO_REMOVE_SETTLE, 'remove-overtakes'), 'remove'); check('CONTROL (a copy whose removal goes on over the held append): the append lands after it and makes the removed group\'s folder again (a ghost archive) — red', r.code === null && !r.group && verdictOf(r.folder), r); }
 
 // r1821 (3): A KILL BETWEEN THE APPEND AND THE TRIM, on the real road: the append landed, the trim's save never did — the next start reads
 // the entry live AND in the archive, and every reader gives it once; the next overflow appends it again (a line twice, read once)
@@ -254,25 +286,28 @@ const ruleNoEmpty = (M) => { const w = mk(M); seed(w, 501); const t = w.tg._stat
 // r2104 (a)(b)(c): THE SETTLE JUDGES THE FILE'S OWN FLIGHT — (a) a press after a held settle, or over an append already older than the
 // bound, is refused AT ONCE (no second hold of the hub); (b) a FAILED append is no flight: the clear goes on; (c) a month only OWED while
 // another store's write is held is safe: the clear goes on
-const settleScene = (M, mode) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
+const settleScene = async (M, mode) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
   seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
   tg.addProgress(g.id, { note: 'one more' }); const file = path.join(archDir(w), '2026-09.ndjson');
   let flushes = 0; const fs0 = W.flushSync; W.flushSync = (...a) => { flushes++; return fs0(...a); };
-  const press = () => { try { tg.clearProgress(g.id, ['P-100001'], { by: 'owner' }); return 'cleared'; } catch (e) { return e.code || e.message; } };
+  // B-574d S-groups: a press is AWAITED (its answer); «at once» = answered before the call returned — no wait at all
+  const press = () => new Promise((z) => { let atOnce = true; try { tg.clearProgress(g.id, ['P-100001'], { by: 'owner', answer: (err) => z({ code: err ? (err.code || err.message) : 'cleared', atOnce }) }); } catch (e) { z({ code: e.code || e.message, atOnce }); } atOnce = false; });
   const out = { mode };
-  if (mode === 'held') { W.take(file); W.st.holdPast = true; out.first = press(); out.f1 = flushes; out.second = press(); out.f2 = flushes;
-    W.st.holdPast = false; W.landFlying(); flushes = 0; tg.addProgress(g.id, { note: 'and one more' }); W.take(file); tg._archQ.get(file).flyingSince = Date.now() - 31 * 60e3; out.old = press(); out.f3 = flushes; W.landFlying(); }
-  else if (mode === 'failed') { W.take(file); W.st.failNext = true; out.first = press(); out.owed = tg._archQ.has(file) && tg._archQ.get(file).ids.has('P-100005'); out.live = tg.get(g.id).progress.some((p) => p.id === 'P-100005'); }
-  else { W.st.otherHeld = true; out.first = press(); W.st.otherHeld = false; }
+  if (mode === 'held') { W.take(file); W.st.holdPast = true; const a = await press(); out.first = a.code; out.firstAtOnce = a.atOnce; const b = await press(); out.second = b.code; out.secondAtOnce = b.atOnce;
+    W.st.holdPast = false; W.landFlying(); tg.addProgress(g.id, { note: 'and one more' }); W.take(file); tg._archQ.get(file).flyingSince = Date.now() - 31 * 60e3; const c = await press(); out.old = c.code; out.oldAtOnce = c.atOnce; W.landFlying(); }
+  else if (mode === 'failed') { W.take(file); W.st.failNext = true; const p = press(); W.failFlying(); const a = await p; out.first = a.code; out.owed = tg._archQ.has(file) && tg._archQ.get(file).ids.has('P-100005'); out.live = tg.get(g.id).progress.some((p) => p.id === 'P-100005'); }
+  else { W.st.otherHeld = true; const a = await press(); out.first = a.code; out.atOnce = a.atOnce; W.st.otherHeld = false; }
+  out.flushes = flushes;
   return out; };
-{ const r = settleScene(REAL, 'held'); check('(a) a held settle refuses BY NAME; the NEXT press is refused AT ONCE (no second hold: no flush asked), and an append already older than the bound is refused without a flush', r.first === 'EVSARCHIVEBUSY' && r.second === 'EVSARCHIVEBUSY' && r.f1 === 1 && r.f2 === 1 && r.old === 'EVSARCHIVEBUSY' && r.f3 === 0, r); }
-{ const r = settleScene(cuts([['if (q.heldAt || age >= bound) return', 'if (false) return']], 'no-at-once'), 'held'); check('CONTROL (a copy without the at-once refusal): every press holds the hub for the bound again (a second flush) — red', r.f2 === 2 || r.f3 === 1, r); }
-{ const r = settleScene(REAL, 'failed'); check('(b) a FAILED append is no flight: the clear goes on (nothing on its way), the entry stays owed and live, retried', r.first === 'cleared' && gateOf(r.owed) && verdictOf(r.live), r); }
-{ const r = settleScene(REAL, 'owed'); check('(c) a month only OWED while another store\'s write is held is safe: the clear goes on (no flush, no refusal)', r.first === 'cleared', r); }
-{ const NEW_SETTLE = SRC.slice(SRC.indexOf('  _archiveSettle(files, { owed = false } = {}) {'), SRC.indexOf("  /** THE TWO IMPORT DOORS' settle"));
-  const OLD_SETTLE = "  _archiveSettle(files) {\n    const W = this._writer();\n    const owed = (files || [...this._archQ.keys()]).filter((f) => W.pending(f));\n    if (!owed.length) return null;\n    const r = W.flushSync(owed) || {};\n    if (r.deferred) return 'the hub is stopping';\n    const miss = (r.left || []).find((x) => owed.includes(x.file));\n    if (miss) return String(miss.why || 'its write has not landed');\n    return owed.some((f) => W.pending(f) && this._archQ.has(f) && this._archQ.get(f).flying) ? 'its write has not landed' : null;\n  }\n";   // the control writes the settle of 76703d7b5 back on purpose — stale-pins: kept
-  const M = MUT.load('src/task-groups.js', anchored(SRC, NEW_SETTLE, OLD_SETTLE, 'settle-of-76703d7b5'), 'settle-old');
-  const rb = settleScene(M, 'failed'), rc = settleScene(M, 'owed');
+{ const r = await settleScene(REAL, 'held'); check('(a) a press over an append held past the bound is refused BY NAME at the bound (it waited, off the loop); the NEXT press is refused AT ONCE (no second wait), and an append already older than the bound is refused at once — the clear asks the writer no flush', r.first === 'EVSARCHIVEBUSY' && r.firstAtOnce === false && r.second === 'EVSARCHIVEBUSY' && r.secondAtOnce === true && r.old === 'EVSARCHIVEBUSY' && r.oldAtOnce === true && r.flushes === 0, r); }
+{ const r = await settleScene(cuts([['if (q.heldAt || age >= bound) {', 'if (false) {']], 'no-at-once'), 'held'); check('CONTROL (a copy without the at-once refusal): the next press waits for the bound again — red', r.secondAtOnce === false || r.oldAtOnce === false, r); }
+{ const r = await settleScene(REAL, 'failed'); check('(b) a FAILED append is no flight: the clear goes on at its failure (nothing on its way), the entry stays owed and live, retried', r.first === 'cleared' && gateOf(r.owed) && verdictOf(r.live), r); }
+{ const r = await settleScene(REAL, 'owed'); check('(c) a month only OWED while another store\'s write is held is safe: the clear goes on at once (no flush, no refusal)', r.first === 'cleared' && r.atOnce === true && r.flushes === 0, r); }
+{ // B-574d S-groups: THE SETTLE OF 76703d7b5 planted at the head of the clear's wait (_whenArchiveSettled): it flushes every month only OWED
+  // too (W.pending) and refuses whenever the writer's whole answer is not «landed» (a failed append, another store's held write)
+  const OLD_WAIT = "    { const owedF = due.filter((f) => W.pending(f)); if (owedF.length) { const r0 = W.flushSync(owedF) || {}; if ((r0.left || []).length) { tell({ err: ARCHIVE_BUSY(String(r0.left[0].why)) }); return { pending: false, ...out }; } } }\n";
+  const M = cuts([['    for (const f of flyingIn()) { const q = this._archQ.get(f), age =', OLD_WAIT + '    for (const f of flyingIn()) { const q = this._archQ.get(f), age =']], 'settle-old');
+  const rb = await settleScene(M, 'failed'), rc = await settleScene(M, 'owed');
   check('CONTROL (the settle of 76703d7b5, judging the writer\'s whole answer): a failed append and an owed month beside another store\'s held write are both REFUSED — red', rb.first === 'EVSARCHIVEBUSY' && rc.first === 'EVSARCHIVEBUSY', { rb, rc }); }
 
 // r2292: THE IMPORT DOORS WRITE WHAT IS OWED FIRST — an import REPLACES a group's live list: an entry only OWED to its month file
@@ -337,6 +372,182 @@ const configImport = async (Pmod, tag, mode = 'held') => {
   const BELT_LINE = "if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAll(";
   const r = await configImport(MUT.load('src/routes/persistence.js', anchored(anchored(PRS, BUSY, '    { const busy = null;', 'import-busy-cut2'), BELT_LINE, 'if (false) return afterAll(', 'import-busy-belt-cut'), 'import-busy-belt-cut'), 'red2');
   check('CONTROL (a copy without the whole refusal AND without the belt — the release): the refusal leaves the route unanswered (the server\'s bare 500; the page says only «Import failed») after the settings were applied — red', r.status === 'threw' && r.code === 'EVSARCHIVEBUSY' && !r.applied && r.language === 'ja', r); }
+
+// ── ⑦ B-574d family (4), S-groups (主开发 r12116 / r12362): A REMOVAL AND A CLEAR NEVER HOLD THE HUB'S LOOP FOR AN ARCHIVE APPEND ──
+// Through the two doors — the DELETE route (src/server/task-groups-wiring.js mountRoutes on a fake app) and the record clear
+// (src/server/record-clear.js clear, the owner's) — over the REAL store writer on a stand-in thread whose write of the month file is
+// HELD (a fact the leg places, never a clock): (A) while held the loop turns and nothing is answered — the group, its folder and its
+// record kept, the entry's words still in its month file; released, the append lands FIRST, then the removal (the folder gone, the
+// record on disk without the group at the answer) or the clear (the sentence in the month file at the answer, the landed append kept)
+// — ONCE, answered ONCE. (B) Held past the bound (a 600 ms grace: 200 ms, the wait of the synchronous flush it replaces): refused BY
+// NAME in that flush's words (409 EVSARCHIVEBUSY; the record clear's EVSARCHIVEBUSY), nothing changed; the next press AT ONCE; once
+// it lands the removal goes. (C) Pressed twice while held: ONE removal (the second press joins it), each answered once; the clear
+// twice: «cleared», then «already». (D) The hub's stop while held: the exit's flush lands the append and the removal runs INSIDE it,
+// the record written and the route answered inside it; the clear's step too. (R) RED: the old synchronous settle planted back answers
+// BEFORE the loop turns — it held the loop's turn for the writer's bound.
+console.log('⑦ S-groups: a removal and a clear wait for an archive append on its way OFF the loop — the DELETE route and the record clear');
+{
+  const SWm = require(path.join(repo, 'src/store-writer.js'));
+  const STAND = require(path.join(repo, 'scripts/fixtures/store-stand-writer.cjs'));
+  const ORCH = require(path.join(repo, 'src/server/record-clear.js'));
+  const TGW = require(path.join(repo, 'src/server/task-groups-wiring.js'));
+  const QUIET = { log() { }, warn() { }, error() { }, info() { } };
+  const MONTH = '2026-09.ndjson', OWNER = { role: 'owner' };
+  const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
+  const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(5); } };
+  const writers = [], stands = [];
+  /** a REAL writer whose thread writes through its own stand-in (its bound: a third of `graceMs`) */
+  const writerOf = (graceMs) => { const S = STAND.make(path.join(tmpRoot, 'stand-sg-' + (writers.length + 1))); const W = SWm.create({ log: QUIET, workerPath: S.path, durableMs: 60000, graceMs }); writers.push(W); stands.push(S); return { W, S }; };
+  const PLANTS = new Map();
+  globalThis.__parchPlantRead = (n) => { PLANTS.set(n, (PLANTS.get(n) || 0) + 1); };
+  const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return check(words, cond, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
+  const lineOf = (w, id) => archLines(w).find((x) => x.id === id);
+  const recordHas = (w) => { try { return fs.readFileSync(path.join(w.dir, 'task-groups.json'), 'utf8').includes(w.id); } catch { return null; } };
+  /** a group over the writer: 5 entries archived in September (landed), 500 live; then ONE more whose append to September FLIES, held */
+  const world = async (M, { W, S }) => {
+    const dir = freshDir(), tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => { }, writer: W }), g = tg.create({ title: 'arch' });
+    const w = { tg, id: g.id, dir, W, S, removals: [] };
+    seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); tg._save();
+    w.file = path.join(archDir(w), MONTH);
+    W.durable(w.file); W.durable(tg._file);   // urgent: the setup's writes go now (no pace)
+    await waitFor(() => !W.pending(w.file) && !W.pending(tg._file) && !tg._archQ.size && fs.existsSync(w.file), 10000, 'the setup append and its trim to land');
+    const removeNow = tg._removeNow.bind(tg);
+    tg._removeNow = (id) => { w.removals.push({ appendLanded: !!lineOf(w, 'P-100005') }); return removeNow(id); };   // each removal, and whether the held append had landed by then
+    S.holdUntil(MONTH);
+    tg.addProgress(g.id, { note: 'one more' }); W.durable(w.file);   // P-100005 overflows: its append to September is taken, and held
+    await waitFor(() => { const q = tg._archQ.get(w.file); return !!(q && q.flying) && W.stats().some((x) => x.file === w.file && x.inflight); }, 5000, 'the append held on the stand-in thread');
+    w.routes = {};
+    const app = { get: (p, h) => { w.routes['GET ' + p] = h; }, post: (p, h) => { w.routes['POST ' + p] = h; }, patch: (p, h) => { w.routes['PATCH ' + p] = h; }, delete: (p, h) => { w.routes['DELETE ' + p] = h; }, put() { }, use() { } };
+    TGW.mountRoutes({ app, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+    w.rc = ORCH.create({ tasks: tg, log: () => { } });
+    return w;
+  };
+  /** ONE press of the DELETE route: its answers, and at the first one whether the loop had turned and what was there */
+  const del = (w) => {
+    const p = { answers: [], turned: false };
+    setImmediate(() => { p.turned = true; });   // started BEFORE the press: it fires at the loop's next turn
+    const res = { code: 200, status(x) { this.code = x; return this; }, setHeader() { }, json(o) { p.answers.push({ status: this.code, body: o }); if (p.answers.length === 1) { p.turnedAtAnswer = p.turned; p.atAnswer = { group: !!w.tg._state.tasks[w.id], folder: fs.existsSync(archDir(w)), record: recordHas(w) }; } } };
+    try { w.routes['DELETE /api/tasks/:id']({ params: { id: w.id }, body: {}, headers: {} }, res); } catch (e) { p.threw = e.message; }
+    p.atReturn = p.answers.length;
+    return p;
+  };
+  /** ONE press of the record clear (the owner's) on an entry of the group */
+  const clr = (w, ref) => {
+    const p = { answers: [], turned: false };
+    setImmediate(() => { p.turned = true; });
+    w.rc.clear({ kind: 'activity', groupId: w.id, id: ref }, { caller: OWNER, answer: (r) => { p.answers.push(r); if (p.answers.length === 1) { p.turnedAtAnswer = p.turned; const l = lineOf(w, ref); p.atAnswer = { cleared: !!(l && l.note === RC.CLEARED_TEXT), words: !!(l && /^note /.test(l.note)), appended: !!lineOf(w, 'P-100005') }; } } }).catch((e) => { p.threw = e.message; });
+    return p;
+  };
+  const flyingOf = (w) => !!(w.tg._archQ.get(w.file) || {}).flying;
+  try {
+    // (A) the removal: held → the loop turns, nothing answered; released → the append lands, then the removal, answered once
+    { const w = await world(REAL, writerOf(30000));
+      const p = del(w); await sleep(15);
+      const whileHeld = { answers: p.answers.length, turned: p.turned, group: !!w.tg._state.tasks[w.id], folder: fs.existsSync(archDir(w)), record: recordHas(w), flying: flyingOf(w) };
+      w.S.unhold(MONTH);
+      await waitFor(() => p.answers.length === 1, 5000, 'the removal\'s answer after the landing');
+      await sleep(20);
+      const after = { answer: p.answers[0], atAnswer: p.atAnswer, answers: p.answers.length, removals: w.removals, folder: fs.existsSync(archDir(w)) };
+      console.log(`    (A) remove: ${JSON.stringify({ whileHeld, after })}`);
+      check('(A) a removal while its archive append is HELD: the hub\'s loop TURNS and nothing is answered — the group, its folder and its record kept', whileHeld.answers === 0 && whileHeld.turned === true && whileHeld.group && whileHeld.folder && whileHeld.record === true && whileHeld.flying, whileHeld);
+      check('(A) released: the append lands FIRST, then the removal runs ONCE (the folder gone, never made again) and the route answers ONCE — 200, the record on disk without the group', after.answers === 1 && after.answer.status === 200 && after.answer.body.success === true && after.answer.body.notOnDisk === undefined && after.atAnswer.group === false && after.atAnswer.folder === false && after.atAnswer.record === false && after.removals.length === 1 && after.removals[0].appendLanded === true && after.folder === false, after); }
+    // (A) the clear: held → the loop turns, nothing answered, the words still in the month file; released → the append lands, then the clear
+    { const w = await world(REAL, writerOf(30000));
+      const p = clr(w, 'P-100001'); await sleep(15);
+      const whileHeld = { answers: p.answers.length, turned: p.turned, words: /^note /.test((lineOf(w, 'P-100001') || {}).note || ''), flying: flyingOf(w) };
+      w.S.unhold(MONTH);
+      await waitFor(() => p.answers.length === 1, 5000, 'the clear\'s answer after the landing');
+      await sleep(20);
+      const after = { answer: p.answers[0], atAnswer: p.atAnswer, answers: p.answers.length };
+      console.log(`    (A) clear: ${JSON.stringify({ whileHeld, after })}`);
+      check('(A) a clear of an archived entry while an append to its month is HELD: the loop TURNS, nothing is answered, its words still in the month file', whileHeld.answers === 0 && whileHeld.turned === true && whileHeld.words === true && whileHeld.flying, whileHeld);
+      check('(A) released: the append lands FIRST, then the month is rewritten — answered ONCE «cleared», the sentence in the file and the landed append kept', after.answers === 1 && after.answer.ok === true && after.answer.cleared === 1 && !after.answer.notOnDisk && after.atAnswer.cleared === true && after.atAnswer.words === false && after.atAnswer.appended === true, after); }
+    // (B) past the bound (a 600 ms grace: 200 ms) — refused by name in the flush's words; the next press at once; landed, it goes
+    { const w = await world(REAL, writerOf(600));
+      const p = del(w);
+      await waitFor(() => p.answers.length === 1, 5000, 'the removal\'s answer at the bound');
+      const atBound = { answer: p.answers[0], turned: p.turnedAtAnswer, atAnswer: p.atAnswer, removals: w.removals.length };
+      const p2 = del(w);
+      const second = { atReturn: p2.atReturn, answer: p2.answers[0] };
+      const c = clr(w, 'P-100001');
+      await waitFor(() => c.answers.length === 1, 5000, 'the clear\'s answer while held past the bound');
+      const clearHeld = { answer: c.answers[0], words: /^note /.test((lineOf(w, 'P-100001') || {}).note || '') };
+      w.S.unhold(MONTH);
+      await waitFor(() => !flyingOf(w), 5000, 'the held append to land');
+      const landed = !!lineOf(w, 'P-100005');
+      const p3 = del(w);
+      await waitFor(() => p3.answers.length === 1, 5000, 'the removal after the landing');
+      const after = { answer: p3.answers[0], atAnswer: p3.atAnswer, removals: w.removals.length };
+      console.log(`    (B) ${JSON.stringify({ atBound, second, clearHeld, landed, after })}`);
+      check('(B) held past the bound (200 ms here): the removal is REFUSED BY NAME in the synchronous flush\'s words (409 EVSARCHIVEBUSY «still held by the storage after N s»), answered after the loop turned; nothing removed', atBound.answer.status === 409 && atBound.answer.body.code === 'EVSARCHIVEBUSY' && /its write was still held by the storage after \d+\.\d s/.test(atBound.answer.body.error) && atBound.turned === true && atBound.atAnswer.group === true && atBound.atAnswer.folder === true && atBound.removals === 0, atBound);
+      check('(B) the next press is refused AT ONCE (answered before the call returns: no second wait), and so is the clear (EVSARCHIVEBUSY), its words kept', second.atReturn === 1 && second.answer.status === 409 && second.answer.body.code === 'EVSARCHIVEBUSY' && /has been held by the storage for \d+ s/.test(second.answer.body.error) && clearHeld.answer.ok === false && clearHeld.answer.code === 'EVSARCHIVEBUSY' && clearHeld.words === true, { second, clearHeld });
+      check('(B) once the append lands (its entry in the file), the removal goes: 200, once', landed === true && after.answer.status === 200 && after.atAnswer.group === false && after.atAnswer.folder === false && after.removals === 1, after); }
+    // (C) pressed twice while held: ONE removal, each press answered once; the clear twice: «cleared», then «already»
+    { const w = await world(REAL, writerOf(30000));
+      const a = del(w), b = del(w); await sleep(15);
+      const whileHeld = { a: a.answers.length, b: b.answers.length, removals: w.removals.length };
+      w.S.unhold(MONTH);
+      await waitFor(() => a.answers.length === 1 && b.answers.length === 1, 5000, 'both removals\' answers');
+      await sleep(20);
+      const after = { a: a.answers, b: b.answers, removals: w.removals.length };
+      console.log(`    (C) remove twice: ${JSON.stringify({ whileHeld, after })}`);
+      check('(C) the same removal pressed twice while held: neither answered before the landing; after it ONE removal, each press answered ONCE (200)', whileHeld.a === 0 && whileHeld.b === 0 && whileHeld.removals === 0 && after.a.length === 1 && after.b.length === 1 && after.a[0].status === 200 && after.b[0].status === 200 && after.removals === 1, after); }
+    { const w = await world(REAL, writerOf(30000));
+      const a = clr(w, 'P-100002'), b = clr(w, 'P-100002'); await sleep(15);
+      const whileHeld = { a: a.answers.length, b: b.answers.length };
+      w.S.unhold(MONTH);
+      await waitFor(() => a.answers.length === 1 && b.answers.length === 1, 5000, 'both clears\' answers');
+      await sleep(20);
+      const after = { a: a.answers, b: b.answers };
+      console.log(`    (C) clear twice: ${JSON.stringify({ whileHeld, after })}`);
+      check('(C) the same clear pressed twice while held: neither answered before the landing; after it «cleared» once and «already» once, each answered ONCE', whileHeld.a === 0 && whileHeld.b === 0 && after.a.length === 1 && after.b.length === 1 && after.a[0].ok === true && after.a[0].cleared === 1 && after.b[0].ok === true && after.b[0].cleared === 0 && after.b[0].already === 1, after); }
+    // (D) the hub's stop while held: the exit's flush lands the append; the removal runs INSIDE it, the record written and the route answered there
+    { const w = await world(REAL, writerOf(30000));
+      const p = del(w); await sleep(15);
+      const before = p.answers.length;
+      w.W.beginExit(); w.S.unhold(MONTH); w.W.exitFlush();
+      const inside = { answers: p.answers.length, answer: p.answers[0], group: !!w.tg._state.tasks[w.id], folder: fs.existsSync(archDir(w)), record: recordHas(w), removals: w.removals };
+      console.log(`    (D) remove: ${JSON.stringify({ before, inside })}`);
+      check('(D) the hub stops while the removal waits: the exit\'s flush lands the append, the removal runs INSIDE it (after the landing), the record is written and the route answers 200 inside it', before === 0 && inside.answers === 1 && inside.answer.status === 200 && inside.group === false && inside.folder === false && inside.record === false && inside.removals.length === 1 && inside.removals[0].appendLanded === true, inside); }
+    { const w = await world(REAL, writerOf(30000));
+      const p = clr(w, 'P-100003'); await sleep(15);
+      const before = p.answers.length;
+      w.W.beginExit(); w.S.unhold(MONTH); w.W.exitFlush();
+      const l = lineOf(w, 'P-100003'), inside = { cleared: !!(l && l.note === RC.CLEARED_TEXT), appended: !!lineOf(w, 'P-100005'), answersInside: p.answers.length };
+      console.log(`    (D) clear: ${JSON.stringify({ before, inside })} — NAMED: the record clear's answer rides its await chain, so at a real stop (process.exit in the same run) it is not sent; the clear is made and on disk`);
+      check('(D) the hub stops while the clear waits: the exit\'s flush lands the append and the clear runs INSIDE it — the sentence in the month file, the landed append kept', before === 0 && inside.cleared === true && inside.appended === true, inside); }
+    // (E) 主开发 r12380: a hold begun inside the wait (the store's first landing met a file that appeared) — at the landing the route
+    // answers the hold's own refusal, nothing removed
+    { const w = await world(REAL, writerOf(30000));
+      const p = del(w); await sleep(15);
+      w.tg._appeared();
+      w.S.unhold(MONTH);
+      await waitFor(() => p.answers.length === 1, 5000, 'the removal\'s answer over a store held meanwhile');
+      const a = p.answers[0];
+      console.log(`    (E) ${JSON.stringify({ answer: { status: a.status, code: a.body.code, unread: !!a.body.unread }, atAnswer: p.atAnswer })}`);
+      check('(E) a store that becomes HELD while the removal waits: at the landing the route answers the hold\'s refusal (503 TASK_GROUPS_UNREAD with its state), the group and its folder kept', a.status === 503 && a.body.code === 'TASK_GROUPS_UNREAD' && !!a.body.unread && p.atAnswer.group === true && p.atAnswer.folder === true, { a, at: p.atAnswer }); }
+  } finally { for (const S of stands) { try { S.unhold(MONTH); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }
+  // (R) RED: the old synchronous settle planted back (today's: the month's flight flushed ON THE LOOP within the bound, then the act or
+  // the refusal) — its answer comes BEFORE the hub's loop turns: it held the loop's turn for the writer's bound (the legs above go red)
+  { const OLD = "    { globalThis.__parchPlantRead && globalThis.__parchPlantRead('R'); const why = this._archiveSettle(due); if (why) { tell({ err: ARCHIVE_BUSY(why) }); return { pending: false, ...out }; } run(); return { pending: false, ...out }; }\n";
+    const RED = cuts([['    for (const f of flyingIn()) { const q = this._archQ.get(f), age =', OLD + '    for (const f of flyingIn()) { const q = this._archQ.get(f), age =']], 'sg-old-wait');
+    try {
+      for (const door of ['remove', 'clear']) {
+        const w = await world(RED, writerOf(600));
+        PLANTS.clear();   // its own stand-in: the only hold it applied is the held append's (the setup's write was not held)
+        const p = door === 'remove' ? del(w) : clr(w, 'P-100001');
+        await waitFor(() => p.answers.length === 1, 5000, `the red ${door}'s answer`);
+        const facts = { door, answer: p.answers[0], turnedAtAnswer: p.turnedAtAnswer, plantRead: PLANTS.get('R') || 0, applied: w.S.applied(MONTH) };
+        w.S.unhold(MONTH);
+        await waitFor(() => !flyingOf(w), 5000, `the red ${door}'s held append to land before the next scene`);
+        console.log(`    (R) ${JSON.stringify(facts)}`);
+        redIf(facts.plantRead > 0 && facts.applied.includes('hold'), `the planted wait read ${facts.plantRead}×, the stand-in's hold applied ${facts.applied.filter((x) => x === 'hold').length}×`,
+          facts.turnedAtAnswer === false,
+          `RED CONTROL (R) ${door}: the old synchronous settle planted back answers BEFORE the hub's loop turns while the writer holds the append — it held the loop's turn for the writer's bound (the legs above would go red)`, facts);
+      }
+    } finally { for (const S of stands) { try { S.unhold(MONTH); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }
+  }
+}
 
 console.log('⑥ the doors: the route, the Task log window');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

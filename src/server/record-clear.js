@@ -141,7 +141,14 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (!tasks) return { error: RC.refuse('unavailable') };
       if (!container) return { error: RC.refuse('bad_items') };
       let r;
-      try { r = tasks.clearProgress(container, ids, { by, at, allow: verdictFor('activity', caller) }); }
+      // B-574d family (4), S-groups (主开发 r12362): the clear runs once what flies to its archive months has LANDED — awaited (its answer)
+      try {
+        r = await new Promise((resolve, reject) => {
+          let heard = false;
+          const v = tasks.clearProgress(container, ids, { by, at, allow: verdictFor('activity', caller), answer: (err, out) => { heard = true; if (err) reject(err); else resolve(out); } });
+          if (!heard && !(v && v.pending === true)) resolve(v);   // a store that answers by its return (nothing to wait for; a stand-in)
+        });
+      }
       catch (e) { if (/not found/.test(e.message)) return { error: RC.refuse('not_found') }; throw e; }
       // lane lg-store-writes U5: the answer waits until the cleared words are gone from the FILE (the store writer's write — the
       // loop never waits) — ONCE for every store the clear touched (clearMany's whenStored, the U4/U5 cure)
