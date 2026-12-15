@@ -163,14 +163,28 @@ const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!
 const SCAN = TX && verbSpec && typeof TX.scanArgs === 'function'
   ? TX.scanArgs(args.slice(1), CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec)
   : null;
-if (TX && verbSpec && !SCAN) { console.error(`vibespace-channels ${verb || 'list'}: refused — this CLI's word scan (agent-cli-text.js scanArgs) is missing beside it, so a flag could not be told from a word; nothing was sent — ask the user to reinstall the agent tools (Manage agents → the machine → Install)`); process.exit(2); }
-const word = (k) => (SCAN ? (SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined) : args[k]);
+// r12720 (c): with no scan (an old copy of the shared module, or none) a verb refuses only where it READS a place and its table
+// names a flag (the flag law judged a table of no flags: its words are words) — the bare command, list, proposals, status with no
+// id, watches read no place and run as at the release
+const NO_FLAGS = (s) => !s || !['valued', 'optional', 'multi', 'bare'].some((k) => (s[k] || []).length);
+const word = (k) => {
+  if (SCAN) return SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined;
+  if (!verbSpec || (TX && typeof TX.flagLaw === 'function' && NO_FLAGS(verbSpec))) return args[k];
+  console.error(`vibespace-channels ${verb || 'list'}: refused — this CLI's word scan (agent-cli-text.js scanArgs) is missing beside it, so a flag could not be told from a word; nothing was sent — ask the user to reinstall the agent tools (Manage agents → the machine → Install)`);
+  process.exit(2);
+};
 let CARD_ADDRESS = !!(SCAN && SCAN.flags.some((f) => f.name === '--card-address' && f.bare));   // r12616: the card line only when asked
-if (verb === 'watch') {
-  for (let i = args.length - 1; i >= 1; i--) {
+if (verb === 'watch') {   // r12720 (b): the flag pattern guarded (an old copy may lack it); (e): the flag twice — each copy leaves
+  const flagWord = TX && TX.FLAG_WORD instanceof RegExp ? TX.FLAG_WORD : /^--[A-Za-z][A-Za-z0-9-]*(=[\s\S]*)?$/;
+  for (let i = 1; i < args.length;) {
     const before = String(args[i - 1]);
-    if (args[i] === '--card-address' && !((TX ? TX.FLAG_WORD : /^--[A-Za-z]/).test(before) && !before.includes('='))) { args.splice(i, 1); CARD_ADDRESS = true; }
+    if (args[i] === '--card-address' && !(flagWord.test(before) && !before.includes('=') && before !== '--card-address')) { args.splice(i, 1); CARD_ADDRESS = true; continue; }
+    i++;
   }
+}
+{   // 主开发 r12720 (d): a text door whose value spells one of this verb's own flags (the value forgotten) — refused by name
+  const law = TX && typeof TX.doorSpellsFlag === 'function' && DOORS ? TX.doorSpellsFlag({ tool: `vibespace-channels ${verb || 'list'}`, doors: DOORS, spec: CH_SPEC }) : null;
+  if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */
