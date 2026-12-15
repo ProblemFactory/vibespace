@@ -233,10 +233,16 @@ console.log('⑤ the index\'s cost — measured');
   fs.closeSync(fd);
   const R = TP.create();
   let t = performance.now(); const c = await R.find({ fp, backend: 'claude', key: U(1028), n: 0 }); const cold = performance.now() - t;
+  const h1 = R.held();   // 主开发 r12570: the reader's own counts after the cold read — the fact LAW 3 states, read, never timed
   t = performance.now(); const w = await R.find({ fp, backend: 'claude', key: U(1004), n: 0 }); const warm = performance.now() - t;
-  const h = R.held(), mb = fs.statSync(fp).size / 1048576;
+  const h = R.held(), size = fs.statSync(fp).size, mb = size / 1048576;
   console.log(`    measured: a ${mb.toFixed(0)} MB transcript — cold ${cold.toFixed(0)} ms (one pass), warm ${warm.toFixed(1)} ms, its index ${h.bytes} bytes for ${h.keys} picture lines`);
-  ok(gateOf(c.ok) && gateOf(w.ok) && warm < cold && h.keys === 8 && h.bytes < 4096, 'LAW 3 stated: one pass for the first picture, a warm read in milliseconds, the index ≈ 100 bytes a picture line (the 2 GB numbers: the lane report)', { cold, warm, h });
+  // 主开发 r12570: the two times stay in the printed measure above and leave the assert — an order of two millisecond times on a shared
+  // machine is no verdict (red on machine 1 at least four times on ranges that touch no picture index). The fact LAW 3 states is in the
+  // reader's own counts: ONE pass over the whole file for the first picture, nothing rebuilt or extended, and the warm read made NO
+  // second pass (not one byte more read). RED CONTROL 1 below (a reader that starts every pass from the beginning) stays the proof.
+  ok(gateOf(c.ok) && gateOf(w.ok) && h1.passes === 1 && h1.bytesScanned === size && h.passes === 1 && h.rebuilt === 0 && h.extended === 0 && h.bytesScanned === h1.bytesScanned && h.keys === 8 && h.bytes < 4096,
+    'LAW 3 stated: ONE pass over the whole file for the first picture, nothing rebuilt or extended, and the warm read made NO second pass (not one byte more read); the index ≈ 100 bytes a picture line (its times are printed above, never judged; the 2 GB numbers: the lane report)', { cold, warm, size, h1, h });
   const slow = await serve({ store, transcripts: { picture: () => sleep(150).then(() => ({ gone: 'missing' })) }, deadlineMs: 40 });
   const r = await fetch(`${slow.base}/api/chat-picture/${TX}/${U(1)}/0`), j = await r.json();
   slow.close();
