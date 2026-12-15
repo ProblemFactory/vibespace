@@ -18616,7 +18616,6 @@ export default {
   "{n} changed since you looked — left as they are; read them again": "{n} 条在你看过之后已经变了——保持原样；请重新读一遍",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
   "{label}: this conversation may use it now — but the agent could not be told: {why}": "{label}：这个对话现在可以使用了——但没能告诉 agent：{why}",   // r10866 (lane card-door-in-chat): a press refused because its item moved since its row drew it
   "Did VibeSpace move here from {old}, or is this a copy?": "VibeSpace 是从 {old} 搬到这里的，还是这是一份副本？",   // row B-456e U1 (lane bl-vault)
-  "A data folder with the same mark is still at {old}. Until you answer, the browsers running when this VibeSpace started are set aside: nothing adopts, signals or closes them; new browsers work. «It moved here»: {old} is a move's leftover; this VibeSpace takes its browsers back. «It is a copy»: this VibeSpace takes its own mark; those browsers stay the other VibeSpace's.": "{old} 处仍有一个带相同标记的数据文件夹。在你回答之前，本 VibeSpace 启动时正在运行的浏览器被搁置：不会被接管、发送信号或关闭；新浏览器照常工作。「它搬到了这里」：{old} 是搬迁留下的；本 VibeSpace 收回它的浏览器。「这是副本」：本 VibeSpace 使用自己的标记；那些浏览器仍属于另一个 VibeSpace。",   // row B-456e U1 (lane bl-vault)
   "It moved here": "它搬到了这里",   // row B-456e U1 (lane bl-vault)
   "The other folder is a leftover of a move: this VibeSpace takes its browsers back": "另一个文件夹是搬迁留下的：本 VibeSpace 收回它的浏览器",   // row B-456e U1 (lane bl-vault)
   "It is a copy": "这是副本",   // row B-456e U1 (lane bl-vault)
@@ -18762,4 +18761,7 @@ export default {
   "the password of the profile's own proxy could not be read": "这个配置自己的代理的密码读不出来",   // row B-ae8c (主开发 r12523, lane lg-vault-file)
   "Only its record in this VibeSpace is deleted: its browser on {machine} is left as it is — this VibeSpace cannot prove it is its own.": "只删除它在本 VibeSpace 里的记录：它在 {machine} 上的浏览器保持原样——本 VibeSpace 无法证明那是自己的。",   // row B-456e (主开发 r12690 (1), lane lg-vault-file)
   "Deleted {label} here; its browser on {machine} was left as it is: this VibeSpace cannot prove it is its own": "已在这里删除 {label}；它在 {machine} 上的浏览器保持原样：本 VibeSpace 无法证明那是自己的",   // row B-456e (主开发 r12690 (1), lane lg-vault-file)
+  "A data folder with the same mark is still at {old}. Until you answer, the browsers running when this VibeSpace started are set aside: nothing adopts, signals or closes them; new ones start on this computer only. «It moved here»: {old} is a move's leftover; this VibeSpace takes its browsers back. «It is a copy»: this VibeSpace takes its own mark; those browsers stay the other VibeSpace's.": "{old} 处仍有一个带相同标记的数据文件夹。在你回答之前，本 VibeSpace 启动时正在运行的浏览器被搁置：不会被接管、发送信号或关闭；新浏览器只在本机启动。「它搬到了这里」：{old} 是搬迁留下的；本 VibeSpace 收回它的浏览器。「这是副本」：本 VibeSpace 使用自己的标记；那些浏览器仍属于另一个 VibeSpace。",   // row B-456e (主开发 r12694 W2, lane lg-vault-file)
+  "Set aside until you answer whether this VibeSpace moved here or is a copy — the question could not be put in For you yet": "在你回答本 VibeSpace 是搬到了这里还是副本之前被搁置——这个问题暂时没能放进「待你处理」",   // row B-456e (主开发 r12694, lane lg-vault-file)
+  "Set aside while this VibeSpace reads its own place": "本 VibeSpace 正在读取自己的位置，在此期间被搁置",   // row B-456e (主开发 r12694, lane lg-vault-file)
 };

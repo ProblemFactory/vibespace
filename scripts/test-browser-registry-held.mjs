@@ -632,17 +632,18 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   const BPR = require(path.join(ROOT, 'src/browser-profiles.js'));
   // a folder whose id file names a PRIOR id is KNOWN a copy (hub-mark's own test); the record's stamp is the prior id, none, or this hub's
   const LKEY = 'bk-0000e001';   // a conversation of THIS VibeSpace leasing it (a copy inherits the original's leases with its store)
-  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false } = {}) => {
+  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false, noRecord = false, todos = null, lines = null } = {}) => {
     const d = path.join(D, name), H = path.join(d, 'home'); fs.mkdirSync(path.join(d, 'browser-env'), { recursive: true }); fs.mkdirSync(H, { recursive: true });
     const X = HMK.mintHubId(), P = HMK.mintHubId();
     fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: X, path: idPath || fs.realpathSync(d), ...(prior ? { prior: P } : {}) }));   // r12565: `idPath` another place (a move, or the doubt)
     const hub = stamp === 'prior' ? P : stamp === 'own' ? X : null;
     fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PID, label: 'On the Mac', provider, host: MACHINE, dir: '/var/empty/vs-mac-profile', createdAt: 1 }],
-      browsers: { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), ...(idle ? { state: 'stopped', stoppedBy: 'idle', endedAt: 2 } : { state: 'ready' }), pid: deadPid ? noProcessPid(1) : process.pid, starttime: deadPid ? 1 : START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
+      browsers: noRecord ? {} : { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), ...(idle ? { state: 'stopped', stoppedBy: 'idle', endedAt: 2 } : { state: 'ready' }), pid: deadPid ? noProcessPid(1) : process.pid, starttime: deadPid ? 1 : START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
     const calls = [];
     const access = { call: async (h, action) => { calls.push(`${h} ${action}`); return action === 'status' ? { running: false } : { ok: true, removed: true, dir: '~/.agent-browser/x' }; }, hostKnown: () => true,
       forwardCdp: async () => { calls.push('forwardCdp'); throw new Error('no forward in this scene'); }, forwards: () => [] };
-    const k = Mod.create({ dataDir: d, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, install: false, log: quiet, access, hostKnown: () => true });
+    const lg = lines ? { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error: (l) => lines.push(String(l)) } : quiet;   // r12694: the journal, read
+    const k = Mod.create({ dataDir: d, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, install: false, log: lg, access, hostKnown: () => true, ...(todos ? { userTodos: todos } : {}) });
     return { k, d, H, X, P, calls, prior: P };
   };
   const remoteScene = async (Mod, name, opts = {}) => {
@@ -849,6 +850,101 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const pl = (held) => (PM.stateLines({}, { held }).find((l) => l.key === 'held') || {}).text || '';
     ok(pl({ whose: 'pending', asked: false }) === 'Set aside until this VibeSpace can read its own place again, at its next start' && pl({ whose: 'pending', asked: true }) === 'Set aside until you answer in For you' && pl({ whose: 'pending' }) === 'Set aside until you answer in For you',
       'r12565 A2: the panel\'s pending line names For you only where the question was filed');
+  }
+  // ═══ 主开发 r12694: WHILE A HUB's ID IS NOT ITS OWN ALONE, IT STARTS NOTHING, MAKES NO RECORD AND REMOVES NOTHING ON A PAIRED MACHINE ═══
+  {
+    const KSRC2 = KSRC;
+    const tray = () => { const items = []; return { items, add: (sk, it) => { items.push({ ...it, status: 'open', sessionKey: sk }); }, forSession: () => items, redrawItem: () => ({ ok: true }) }; };
+    // a scene: 'doubt' (the old place still holds this mark), 'away' (a gone place, its read not run yet), 'mine'
+    const made = [];   // every scene's keeper, shut at the block's end
+    const scene = async (Mod, kind, name, extra = {}) => {
+      const lines = [];
+      let idPath = null;
+      if (kind === 'doubt') { const OLD = path.join(D, name + '-old'); fs.mkdirSync(path.join(OLD, 'browser-env'), { recursive: true }); idPath = fs.realpathSync(OLD); }
+      if (kind === 'away') idPath = path.join(D, name + '-gone');
+      const sc = remoteKeeper(Mod, name, { prior: false, stamp: null, noRecord: true, idPath, lines, ...extra });
+      if (kind === 'doubt') fs.writeFileSync(path.join(idPath, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: sc.X, path: idPath }));   // THE DOUBT
+      made.push(sc.k);
+      sc.k.list();
+      if (kind !== 'away') await sc.k.boot().catch(() => { });   // away: its read of the old place NOT run yet (the boot's first seconds)
+      return { ...sc, lines };
+    };
+    const startOf = async (sc, pid = PID) => { const reg0 = fs.readFileSync(path.join(sc.d, 'browser-profiles.json'), 'utf8'), c0 = sc.calls.length, l0 = sc.lines.length;
+      const r = await Promise.resolve(sc.k.start(pid, { why: 'attach' })).then(() => ({ code: 'started', msg: '' }), (e) => ({ code: (e && e.code) || 'threw', msg: String((e && e.message) || e) }));
+      return { ...r, asked: sc.calls.slice(c0), record: !!sc.k._reg().browsers[pid], written: fs.readFileSync(path.join(sc.d, 'browser-profiles.json'), 'utf8') !== reg0, newLines: sc.lines.slice(l0) }; };
+    // (a) every unsettled kind refuses a paired provider that starts — ZERO calls, no record, nothing written, no journal line
+    const sd = await scene(KR, 'doubt', 'law-doubt', { todos: tray() }); const ad = await startOf(sd);
+    const sa = await scene(KR, 'away', 'law-away'); const aa = await startOf(sa);
+    ok(ad.code === 'browser_held' && /nothing is started there until this VibeSpace knows whether it is a copy/.test(ad.msg) && ad.asked.length === 0 && !ad.record && !ad.written && ad.newLines.length === 0
+      && aa.code === 'browser_held' && /it is still being read/.test(aa.msg) && aa.asked.length === 0 && !aa.record && !aa.written && aa.newLines.length === 0,
+      'r12694 (a) R1: in the doubt and in away (its read still running) a START of a paired machine\'s profile that starts a browser is refused at the head — zero calls, no record, nothing written, no journal line', { ad, aa });
+    const sm = await scene(KR, 'mine', 'law-mine'); const am = await startOf(sm);
+    ok(am.code !== 'browser_held' && am.asked.length > 0 && am.record, 'r12694 (a): a hub whose id is its own alone starts there as before (the machine asked, a record made)', { code: am.code, asked: am.asked });
+    const sp = await scene(KR, 'doubt', 'law-own-browser', { provider: 'cdp' }); const ap = await startOf(sp);
+    ok(ap.code !== 'browser_held' && !/nothing is started there/.test(ap.msg), 'r12694 (a) R2: a person\'s own browser on a paired machine (a provider that starts nothing there) stays outside the law, in the doubt too', { code: ap.code, msg: ap.msg.slice(0, 160) });
+    const HEAD = "    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'started'));\n";
+    const KNH = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, HEAD, "    /* MUTANT: the start's refusal removed */\n", 'r12694-no-head'), 'r12694-no-head');
+    const rn = await startOf(await scene(KNH, 'doubt', 'law-doubt-red'));
+    ok(rn.record === true, `CONTROL (the start's refusal removed, a copy): the doubt's start MAKES A RECORD, stamped with the shared id (the one road's belt then refuses the machine's «start»: ${rn.msg.slice(0, 90)}) — the (a) leg is RED on it`, rn);
+    // (b) R3's proof: what the refusal lets through is what the next load reads as its own
+    const k2 = KR.create({ dataDir: sm.d, homeDir: sm.H, env: () => ({ HOME: sm.H }), serverSetting: () => undefined, install: false, log: quiet, access: { call: async () => ({ ok: true }), hostKnown: () => true, forwardCdp: async () => { throw new Error('none'); }, forwards: () => [] }, hostKnown: () => true });
+    k2.list(); const r2 = k2._reg().browsers[PID] || null;
+    ok(!!r2 && !r2.held && r2.hub === sm.X, 'r12694 (b) R3: a start the law lets through (an id of its own alone) — a second keeper loading that folder reads the record AS ITS OWN', r2 && { held: r2.held || null, hub: r2.hub, X: sm.X });
+    try { k2.shutdown(); } catch { /* none */ } try { sm.k.shutdown(); } catch { /* none */ }
+    // (c) THE SCENE: the doubt, a start, «a copy», a start again — no record of this life held as another's at the next load
+    const lifeOf = async (Mod, name) => {
+      const sc = await scene(Mod, 'doubt', name, { todos: tray() });
+      const first = await startOf(sc);
+      const ans = await Promise.resolve(sc.k.answerHubDoubt('copy')).catch(() => null);
+      const kn = Mod.create({ dataDir: sc.d, homeDir: sc.H, env: () => ({ HOME: sc.H }), serverSetting: () => undefined, install: false, log: quiet, access: { call: async () => ({ ok: true }), hostKnown: () => true, forwardCdp: async () => { throw new Error('none'); }, forwards: () => [] }, hostKnown: () => true });
+      kn.list(); const rr = kn._reg().browsers[PID] || null;
+      const o = { first: first.code, answered: !!(ans && ans.ok), nextLoad: rr ? (rr.held ? rr.held.whose : 'own') : 'none' };   // the restart: a NEXT load of the same folder
+      try { kn.shutdown(); } catch { /* none */ } try { sc.k.shutdown(); } catch { /* none */ }
+      return o;
+    };
+    const lc = await lifeOf(KR, 'law-life');
+    ok(lc.first === 'browser_held' && lc.answered && lc.nextLoad !== 'another', 'r12694 (c): the doubt refuses the start (no record made), the person answers «a copy», and at the restart the next load holds no record of this life as another\'s', lc);
+    const BELT = "    if ((action === 'start' || action === 'remove') && !hubOwnAlone()) throw namedError('browser_held',";
+    const KNB = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC2, HEAD, "    /* MUTANT: the start's refusal removed */\n", 'r12694-no-law'), BELT, "    if (false) throw namedError('browser_held',", 'r12694-no-law'), 'r12694-no-law');
+    const lr = await lifeOf(KNB, 'law-life-red');
+    ok(lr.nextLoad === 'another', `CONTROL (the law removed — the head and the belt, a copy): the doubt's start makes a record with the shared stamp; after «a copy» the next load holds it as another's with no End (${lr.nextLoad}) — the (c) leg is RED on it`, lr);
+    // (d) D1: Delete in the doubt and in away of a paired profile with no record — refused, zero calls, the profile stands
+    const delOf = async (sc) => { const c0 = sc.calls.length; const v = sc.k.removeVerdict(PID); let thrown = null; try { const r = sc.k.removeProfile(PID, { machine: sc.k.profile(PID) }); const L = r && r.landing ? await r.landing : null; if (L && L.landed && L.value && L.value.onMachine) await Promise.resolve(L.value.onMachine).catch(() => null); } catch (e) { thrown = (e && e.code) || 'threw'; } return { verdict: v.code || 'ok', words: String(v.error || ''), thrown, asked: sc.calls.slice(c0), stands: !!sc.k.profile(PID) }; };
+    const dd = await delOf(await scene(KR, 'doubt', 'law-del-doubt', { todos: tray() })), da = await delOf(await scene(KR, 'away', 'law-del-away'));
+    ok(dd.verdict === 'browser_held' && /was not deleted: it is kept on a paired machine, and nothing is removed there/.test(dd.words) && dd.asked.length === 0 && dd.stands && da.verdict === 'browser_held' && da.asked.length === 0 && da.stands,
+      'r12694 (d) D1: Delete of a paired machine\'s profile with no record, in the doubt and in away — refused by name, zero calls, the profile stands', { dd, da });
+    const D1L = "    if (unsettledPaired(p) && keepsFolderOf(id, p) !== 'held') return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };\n";
+    const KND = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC2, D1L, "    /* MUTANT: the Delete's refusal removed */\n", 'r12694-no-d1'), BELT, "    if (false) throw namedError('browser_held',", 'r12694-no-d1'), 'r12694-no-d1');
+    const dr = await delOf(await scene(KND, 'doubt', 'law-del-red'));
+    ok(dr.asked.some((c) => / remove$/.test(c)), `CONTROL (the Delete's refusal and the belt removed, a copy): the machine is asked to remove the folder (${dr.asked.join(', ')}) — the (d) leg is RED on it`, dr);
+    // (e) S1: the one road refuses a start and a remove while unsettled, called past the doors
+    const se = await scene(KR, 'doubt', 'law-belt', { todos: tray() });
+    const beltOf = async (k0, calls, action) => { const c0 = calls.length; const r = await Promise.resolve(k0._machineCall(MACHINE, action, { profileId: 'bp-0000e0ff' })).then(() => 'answered', (e) => (e && e.code) || 'threw'); return { r, asked: calls.slice(c0) }; };
+    const bs = await beltOf(se.k, se.calls, 'start'), br = await beltOf(se.k, se.calls, 'remove');
+    ok(bs.r === 'browser_held' && bs.asked.length === 0 && br.r === 'browser_held' && br.asked.length === 0, 'r12694 (e) S1: the one road carries no «start» and no «remove» while the hub is unsettled, whatever road calls it', { bs, br });
+    const sr = await scene(KNB, 'doubt', 'law-belt-red'); const bsr = await beltOf(sr.k, sr.calls, 'start');
+    ok(bsr.asked.length > 0, `CONTROL (the belt removed, a copy): the road asks the machine «start» (${bsr.asked.join(', ')}) — the (e) leg is RED on it`, bsr);
+    // (f) the words: W1's forms, W2's detail, W3 with the item standing and with the filing refused
+    const forms = ['asked', 'unfiled', 'reading', 'unwritten', 'unsettled'].flatMap((st) => ['started', 'deleted'].map((act) => BPR.unsettledPairedText('On the Mac', act, { state: st })));
+    ok(forms.every((x) => !/it runs|\bDelete\b/.test(x)) && /Answer in For you/.test(forms[0]) && forms.slice(2, 4).every((x) => /could not be put in For you yet/.test(x) && !/Answer in For you/.test(x)) && !forms.slice(4).some((x) => /For you/.test(x)),
+      'r12694 (f) W1: every form names the state — never «it runs», never a Delete clause; For you only where its item stands', forms);
+    ok(/new ones start on this computer only\./.test(BPR.HUB_DOUBT_DETAIL) && !/new browsers work\./.test(BPR.HUB_DOUBT_DETAIL) && BPR.HUB_DOUBT_DETAIL.length <= 400, 'r12694 (f) W2: the For-you item\'s detail says what is true under the law, within the store\'s 400-character key bound', BPR.HUB_DOUBT_DETAIL);   // stale-pins: kept — a deliberate absence check: the old untrue «new browsers work.» must be gone
+    const nf = await startOf(await scene(KR, 'doubt', 'law-unfiled'));   // no tray: the filing refused
+    ok(/Answer in For you/.test(ad.msg) && !/For you yet/.test(ad.msg) && nf.code === 'browser_held' && /could not be put in For you yet/.test(nf.msg) && !/Answer in For you/.test(nf.msg),
+      'r12694 (f) W3: «Answer in For you» where the item stands; where the filing is refused the words send nobody to an item that is not there', { stands: ad.msg, refused: nf.msg });
+    // 主开发 r12697: A READ THAT THROWS STILL ENDS THE READING — the words are the read ones, never «still being read» for the whole life
+    const thrownScene = async (Mod, name) => {
+      const real = HMK.oldPlace; HMK.oldPlace = async () => { throw new Error('planted: the old place\'s read threw'); };
+      try { const sc = await scene(Mod, 'away', name); await Promise.resolve(sc.k.boot()).catch(() => { }); return await startOf(sc); } finally { HMK.oldPlace = real; }
+    };
+    const tw = await thrownScene(KR, 'law-away-thrown');
+    ok(tw.code === 'browser_held' && /its own place could not be read, and it is read again at the next start/.test(tw.msg) && !/still being read/.test(tw.msg) && tw.asked.length === 0,
+      'r12697: in away, a read of the old place that THROWS still ends the reading — the refusal says the place could not be read (never «still being read» for good), zero calls', tw);
+    const TRYL = "    try { r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) }); }   // r10133 (a): this folder's own id file, by device and inode\n    finally { hub.placeRead = true; }   // 主开发 r12694 W4 / r12697: «could not be read» once this read has ENDED, whatever way it ends (a read that throws too)\n";
+    const KNF = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, TRYL, "    r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) });\n    hub.placeRead = true;   /* MUTANT: the mark set only after a read that returns */\n", 'r12697-no-finally'), 'r12697-no-finally');
+    const twr = await thrownScene(KNF, 'law-away-thrown-red');
+    ok(/still being read/.test(twr.msg), 'CONTROL (the mark set only after a read that returns, a copy): a thrown read leaves «still being read; try again in a moment» standing — the leg above is RED on it', twr);
+    for (const k0 of made) { try { k0.shutdown(); } catch { /* none */ } }
   }
 }
 

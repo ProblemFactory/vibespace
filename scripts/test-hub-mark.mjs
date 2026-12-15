@@ -666,7 +666,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   };
   const Lb = await run(K);
   ok(Lb.kind === 'doubt' && Lb.first === 1 && Lb.open === 1 && Lb.by === 'system', '(b) THE DOUBT NEVER LOSES ITS ONLY DOOR: dismissed, its For-you item stands again at the next view while the doubt stands — filed by the hub itself, never as an agent\'s', Lb);
-  const once = keeperWith({ k: anchored(kSrc, "    try { if (typeof userTodos.forSession === 'function' && (userTodos.forSession('browser') || []).some((i) => i && i.status === 'open' && i.itemKey === itemKey)) return; } catch { /* file it */ }", "    try { if (typeof userTodos.filedEver === 'function' && userTodos.filedEver('browser', itemKey)) return; } catch { /* file it */ }   /* RED: filed once ever */", 'the doubt filed again while it stands') }, 'filedonce');
+  const once = keeperWith({ k: anchored(kSrc, "    try { if (typeof userTodos.forSession === 'function') open = (userTodos.forSession('browser') || []).find((i) => i && i.status === 'open' && i.itemKey === itemKey) || null; } catch { open = null; /* file it */ }", "    try { if (typeof userTodos.filedEver === 'function' && userTodos.filedEver('browser', itemKey)) return true; } catch { /* file it */ }   /* RED: filed once ever */", 'the doubt filed again while it stands')   /* r12694: the filing's line as it reads now (it keeps the open item to draw it again) */ }, 'filedonce');
   const Rb = await run(once);
   ok(Rb.open === 0, 'RED (the doubt filed once ever) — dismissed, the doubt has no door left; the (b) leg is red on it', Rb);
 }

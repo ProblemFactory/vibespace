@@ -504,6 +504,12 @@ function heldRefusalText(label, act = 'started', { remote = false, pending = fal
   const did = HELD_ACTS.includes(act) ? act : 'started';
   // 主开发 r12468 (A) / r12474 (2): a PAIRED MACHINE's record set aside has NO End here — the words name the act it has
   // r12565 A2: the question is named only where it is filed (the doubt); an unsettled place with no question says what is true for it
+  // 主开发 r12694 W3 / W4: the doubt whose item could not be filed sends nobody to For you; away while its own place is still being read
+  // says so; an id not written says so
+  const held2 = 'Until then it is never adopted, signalled or closed from here. From here only its record can be deleted (Delete in the Browser panel).';
+  if (remote && pending === 'unfiled') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — that waits for your answer to whether this VibeSpace moved here or is a copy, and the question could not be put in For you yet; VibeSpace puts it there again by itself. ${held2}`;
+  if (remote && pending === 'reading') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own place is still being read; try again in a moment. ${held2}`;
+  if (remote && pending === 'unwritten') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own mark could not be written in its data folder, and the next start tries again. ${held2}`;
   if (remote && pending === 'unsettled') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own place could not be read, and it is read again at the next start. Until then it is never adopted, signalled or closed from here. From here only its record can be deleted (Delete in the Browser panel).`;
   if (remote && pending) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Until then it is never adopted, signalled or closed from here. Answer in For you; or delete only its record from here (Delete in the Browser panel).`;
   if (remote) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace could not prove it started it (a copy of this data folder, or another VibeSpace of this user). It is never adopted, signalled or closed from here. Stop it in the VibeSpace that started it; from here only its record can be deleted (Delete in the Browser panel).`;
@@ -511,7 +517,21 @@ function heldRefusalText(label, act = 'started', { remote = false, pending = fal
 }
 /** THE DOUBT's ONE item in For you (r9826 U1; its buttons: src/foryou-actions.js browser-hub-doubt). Its words, and their keys. */
 const HUB_DOUBT_TEXT = 'Did VibeSpace move here from {old}, or is this a copy?';
-const HUB_DOUBT_DETAIL = 'A data folder with the same mark is still at {old}. Until you answer, the browsers running when this VibeSpace started are set aside: nothing adopts, signals or closes them; new browsers work. «It moved here»: {old} is a move\'s leftover; this VibeSpace takes its browsers back. «It is a copy»: this VibeSpace takes its own mark; those browsers stay the other VibeSpace\'s.';
+const HUB_DOUBT_DETAIL = 'A data folder with the same mark is still at {old}. Until you answer, the browsers running when this VibeSpace started are set aside: nothing adopts, signals or closes them; new ones start on this computer only. «It moved here»: {old} is a move\'s leftover; this VibeSpace takes its browsers back. «It is a copy»: this VibeSpace takes its own mark; those browsers stay the other VibeSpace\'s.';
+/** 主开发 r12694 W1: A PAIRED MACHINE's profile while this VibeSpace's id is not its own alone (the doubt, away, an id not written) —
+ *  nothing is started or removed there. The words name the state only; no «it runs» (nothing proves it does) and no Delete clause.
+ *  `state`: 'asked' (the doubt, its item standing in For you) | 'unfiled' (the doubt, its item not filed) | 'reading' (away, its own
+ *  place still being read) | 'unwritten' (its mark not written) | anything else: away, its own place not read. */
+function unsettledPairedText(label, act = 'started', { state = 'unsettled' } = {}) {
+  const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
+  const del = act === 'deleted';
+  const open = `${who} was not ${del ? 'deleted' : 'started'}: it is kept on a paired machine, and nothing is ${del ? 'removed' : 'started'} there`;
+  if (state === 'asked') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Answer in For you.`;
+  if (state === 'unfiled') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer, and the question could not be put in For you yet; VibeSpace puts it there again by itself.`;
+  if (state === 'reading') return `${open} until this VibeSpace knows its own place — it is still being read; try again in a moment.`;
+  if (state === 'unwritten') return `${open} until this VibeSpace's own mark is written in its data folder — it could not be written, and the next start tries again.`;
+  return `${open} until this VibeSpace knows its own place — its own place could not be read, and it is read again at the next start.`;
+}
 function hubDoubtItem({ oldPath = '', here = '' } = {}) {
   const old = String(oldPath || '?').slice(0, 200);
   const fill = (s) => s.replace(/\{old\}/g, old);
@@ -3935,7 +3955,7 @@ function floorNoticeDetail(v, { retryMs = [], timeoutMs = 0 } = {}) {
 
 module.exports = {
   maskSignIns,   // r9966 (iii): the hub masks a device's words again with it
-  HELD_AGENT_WORDS, HELD_AGENT_WORDS_REMOTE, heldRefusalText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
+  HELD_AGENT_WORDS, HELD_AGENT_WORDS_REMOTE, heldRefusalText, unsettledPairedText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
   sessionCloseKey, attachWaitVerdict, // lane jobs-browser-f11-race: a holder's session close, then its next attach — one sequence
   desktopAppNewVerdict, DESKTOP_APP_DOOR, NOT_YET_FLAGS, // lane e2a (§E2): the desktop-app rung's door
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,

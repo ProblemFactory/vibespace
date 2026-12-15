@@ -578,6 +578,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const remoteHeldAsk = (what) => namedError('remote_held', `${what} was not asked of its machine: this browser's record is set aside here (this VibeSpace cannot prove it started it), and nothing is asked of a machine about it`);
   async function machineCall(host, action, params = {}) {
     if (params && heldOnMachine(params.profileId)) throw remoteHeldAsk(`«${String(action)}»`);
+    // 主开发 r12694 S1: THE SECOND BELT — while this hub's id is not its own alone the one road carries no «start» and no «remove»
+    if ((action === 'start' || action === 'remove') && !hubOwnAlone()) throw namedError('browser_held', `«${String(action)}» was not asked of its machine: this VibeSpace's id is not its own alone yet, and nothing is started or removed on a paired machine until it is`);
     return acc().call(host, action, params);
   }
   async function machineForward(profileId, host, port, opts) {
@@ -594,7 +596,20 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const isLocalRec = (rec) => !!rec && !rec.external && !rec.hostId;
   // 主开发 r12474 (2): the held refusal's words for a PAIRED MACHINE's record (no End here) — and for one whose hold waits for the person's answer in For you
   // r12565 A2: «answer in For you» only where the question is filed (the doubt); another unsettled place (unread, two claims) has its own words
-  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') ? (hub.kind === 'doubt' ? 'asked' : 'unsettled') : false });
+  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') ? unsettledState() : false });
+  // 主开发 r12694 THE LAW: while a hub's id is not its own alone, it starts nothing, makes no record and removes nothing on a paired
+  // machine. ITS ONE FACT (R3): the fact the next load's stamp verdict reads — an id of its own kind, written in its id file (L3)
+  const hubOwnAlone = () => !!hub.id && HMK.ownIdKind(hub.kind) && hub.idOnDisk !== false;
+  // R2: a profile with a host whose provider STARTS a browser there (a person's own browser on a paired machine stays outside)
+  const unsettledPaired = (p) => !!(p && p.host && (B.providerRow(p.provider) || {}).starts) && !hubOwnAlone();
+  // the state's words (W1, W3, W4): the doubt with its item standing (the filing tried first) or not; away while its read runs; away read
+  function unsettledState({ tryFiling = false } = {}) {
+    if (hub.kind === 'doubt') { if (tryFiling) { try { fileDoubt(); } catch { /* its own line */ } } return hub.doubtFiled === true ? 'asked' : 'unfiled'; }
+    if (hub.kind === 'away' && hub.oldPath && !hub.placeRead) return 'reading';
+    if (HMK.ownIdKind(hub.kind) && hub.idOnDisk === false) return 'unwritten';
+    return 'unsettled';
+  }
+  const unsettledWords = (p, act) => B.unsettledPairedText(p.label, act, { state: unsettledState({ tryFiling: true }) });
   // P6: is a mediating proxy available in THIS process (the §6.2 verdict's
   // `mediation` fact), and is this record's attachment mediated?
   const mediationOn = () => !!(mediator && (typeof mediator.available !== 'function' || mediator.available()));
@@ -1207,7 +1222,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const clearOnlyOf = (h) => { const ids = [Number.isInteger(h.pid) ? h.starttime : undefined, h.browser && Number.isInteger(h.browser.pid) ? h.browser.starttime : undefined]; const named = [Number.isInteger(h.pid), !!(h.browser && Number.isInteger(h.browser.pid))]; return named.some(Boolean) && ids.every((st, i) => !named[i] || st == null || String(st) === ''); };
   const heldViewOf = (h, { record = false, remote = false } = {}) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0, ...(record && clearOnlyOf(h) ? { clearOnly: true } : {}),
     ...(remote ? { remote: true } : {}),   /* 主开发 r12474 (2): the row's words name the act a paired machine's record has */
-    ...(h.whose === 'pending' ? { asked: hub.kind === 'doubt' } : {}),   /* r12565 A2: «answer in For you» only where the question is filed */
+    ...(h.whose === 'pending' ? { asked: hub.kind === 'doubt' && hub.doubtFiled === true, state: unsettledState() } : {}),   /* r12565 A2 / r12694 W3: «answer in For you» only where the item stands */
     endable: !remote /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive); 主开发 r12468 (A): never on a paired machine's record (Delete, the record only) */, ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
   function browserView(rec) {
     if (!rec) return null;
@@ -1726,7 +1741,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // another folder with this id ⇒ this one is a COPY and takes its own mark (once)
       if (judging && e && (e.code === 'claim_held' || e.code === 'claim_lost') && e.holder) {
         if (e.holder.path === hub.here) { Object.assign(hub, { kind: 'twice', why: `this data folder is in use by VibeSpace pid ${e.holder.pid} (it claimed it at the same moment)` }); return false; }
-        if (hub.kind === 'mine') { const from = e.holder.path; Object.assign(hub, { kind: 'copy', priorId: hub.id, id: HMK.mintHubId(), copiedFrom: from, why: `the VibeSpace at ${from} claimed this id at the same moment` }); writeIdDoc({ id: hub.id, prior: hub.priorId, path: hub.here }); return makeClaim(); }
+        if (hub.kind === 'mine') { const from = e.holder.path; Object.assign(hub, { kind: 'copy', priorId: hub.id, id: HMK.mintHubId(), copiedFrom: from, why: `the VibeSpace at ${from} claimed this id at the same moment` }); hub.idOnDisk = writeIdDoc({ id: hub.id, prior: hub.priorId, path: hub.here }); return makeClaim(); }
       }
       hubSay('claim-write', `the hub's claim could not be written under ${handedHome} (${e && e.message}) — its browsers work as the release; a copy of this data folder is not told apart`); return false; }
   }
@@ -1750,8 +1765,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // 主开发 r10631: a COPY keeps, beside its fresh id, the id it SHARED with its original (`prior`) — a record stamped with that id is told by
     // its own process facts in every later life, never by the shared stamp
     const priorId = v.kind === 'copy' ? (idDoc && idDoc.id) || null : (idDoc && idDoc.prior) || null;
-    if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); writeIdDoc({ id, path: here, ...(priorId && priorId !== id ? { prior: priorId } : {}) }); }
-    Object.assign(hub, { kind: v.kind === 'new' ? 'mine' : v.kind, id, priorId: priorId && priorId !== id ? priorId : null, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
+    let idOnDisk = true;   // 主开发 r12694 L3: an id is a hub's own alone only once its file holds it (the next start reads that file)
+    if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); idOnDisk = writeIdDoc({ id, path: here, ...(priorId && priorId !== id ? { prior: priorId } : {}) }); }
+    Object.assign(hub, { idOnDisk, kind: v.kind === 'new' ? 'mine' : v.kind, id, priorId: priorId && priorId !== id ? priorId : null, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
     if (hub.kind === 'mine' || hub.kind === 'copy') makeClaim({ judging: true });
     if (hub.kind === 'copy') hubSay('copy', `this data folder is a COPY of the VibeSpace at ${v.oldPath}, which runs: it takes its own mark (${id}) — none of that VibeSpace's browsers is adopted, signalled or closed here`);
     if (hub.kind === 'away') hubSay('away', `this data folder ${v.why}: its running browsers are held until the old place is read (nothing adopted, nothing ended)`);
@@ -1950,7 +1966,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** THE OLD PLACE, read once off the loop at the boot (bounded): a move is proven, or the doubt stands, or it waits */
   async function settleAway() {
     if (hub.kind !== 'away' || !hub.oldPath || !hub.id) return hub.kind;
-    const r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) });   // r10133 (a): this folder's own id file, by device and inode
+    let r;
+    try { r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) }); }   // r10133 (a): this folder's own id file, by device and inode
+    finally { hub.placeRead = true; }   // 主开发 r12694 W4 / r12697: «could not be read» once this read has ENDED, whatever way it ends (a read that throws too)
     if (r.answer === 'gone') { hub.movedFrom = hub.oldPath; hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}; a browser whose config names that old path is this folder's own, and its held browsers are proven again`); moveHere(); }   // 主开发 r10631 S2: only a move the machine proved (the old place holds no such folder) — never the person's word over a place that holds one
     else if (r.answer === 'holds') { hub.kind = 'doubt'; hub.why = r.why; hubSay('doubt', `THE DOUBT: ${r.why} — a copy of it, or the leftover of a move? Its running browsers are held (nothing adopted, nothing ended) until the person answers in For you`); fileDoubt(); }
     else { hub.why = r.why; hubSay('away-not-read', `${r.why}: its running browsers stay held; the next start reads it again`); }
@@ -1958,14 +1976,21 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   /** THE DOUBT's ONE door for the person's word (r9826 U1): ONE For-you item, filed once (its key), standing across restarts */
   function fileDoubt() {
-    if (!userTodos || typeof userTodos.add !== 'function') { hubSay('doubt-no-tray', 'the doubt could not be filed in For you (no tray in this process) — its browsers stay held'); return; }
+    // 主开发 r12694 W3: ONE FACT — an open item stands (hub.doubtFiled), read by every sentence that sends the person to For you
+    if (!userTodos || typeof userTodos.add !== 'function') { hub.doubtFiled = false; hubSay('doubt-no-tray', 'the doubt could not be filed in For you (no tray in this process) — its browsers stay held'); return false; }
     const itemKey = `browser-hub-doubt:${hub.id}`;
     // r10133 (b): THE DOUBT NEVER LOSES ITS ONLY DOOR — while it stands its item stands: filed again whenever no open one is found (a
     // dismissal is not an answer), and filed by the hub itself, never as an agent's
-    try { if (typeof userTodos.forSession === 'function' && (userTodos.forSession('browser') || []).some((i) => i && i.status === 'open' && i.itemKey === itemKey)) return; } catch { /* file it */ }
     const w = B.hubDoubtItem({ oldPath: hub.oldPath, here: hub.here });
-    try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'high', by: 'system', itemKey, text: w.text, detail: w.detail, i18n: w.i18n, action: { type: 'browser-hub-doubt', hub: hub.id } }); }
-    catch (e) { hubSay('doubt-file', `the doubt could not be filed in For you (${e && e.message}) — its browsers stay held`); }
+    let open = null;
+    try { if (typeof userTodos.forSession === 'function') open = (userTodos.forSession('browser') || []).find((i) => i && i.status === 'open' && i.itemKey === itemKey) || null; } catch { open = null; /* file it */ }
+    if (open) {
+      // 主开发 r12694 W2: an item ALREADY OPEN is drawn again with the words of now (its «new browsers work» was untrue under the law)
+      if (open.detail !== w.detail && typeof userTodos.redrawItem === 'function') { try { userTodos.redrawItem((i) => i.itemKey === itemKey, { detail: w.detail, i18n: w.i18n, text: w.text }); } catch (e) { hubSay('doubt-redraw', `the doubt's open item was not drawn again (${(e && e.code) || 'no code'}) — its old words stand, the item does`); /* by its code alone (the record-clear census: no text field of an error) */ } }
+      hub.doubtFiled = true; return true;
+    }
+    try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'high', by: 'system', itemKey, text: w.text, detail: w.detail, i18n: w.i18n, action: { type: 'browser-hub-doubt', hub: hub.id } }); hub.doubtFiled = true; return true; }
+    catch (e) { hub.doubtFiled = false; hubSay('doubt-file', `the doubt could not be filed in For you (${e && e.message}) — its browsers stay held`); return false; }
   }
   /** the person's answer to the doubt (the owner's door only): 'move' | 'copy' → {ok, kind, released?} */
   // 主开发 r10876 / r10879 / r10882 — AN ANSWER OF THE PERSON IS ACKNOWLEDGED ONLY WHEN IT IS ON DISK, and it is in force whole or not at
@@ -2119,7 +2144,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const old = hub.id;
     // 主开发 r11074 T2: an id file not written is no answer in force — nothing of it is applied; the staged answer stays written, and the
     // next start completes it (a start's own completion wrote the id before its verdict: stagedIdFirst)
-    if (!writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) }) && !atLoad) return stepFail(s.token, 'this data folder\'s id file could not be written');
+    const wroteId = writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
+    if (!wroteId && !atLoad) return stepFail(s.token, 'this data folder\'s id file could not be written');
+    hub.idOnDisk = wroteId;   // 主开发 r12694 L3
     Object.assign(hub, { kind: 'mine', id: s.id, priorId: s.prior || null, oldPath: null, ...(s.answer === 'copy' ? { copiedFrom: s.from || null } : {}) });
     if (!atLoad) makeClaim();
     const released = [];
@@ -3129,6 +3156,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // 主开发 r12468 (A): a PAIRED MACHINE's record held here (another VibeSpace's, or not settled) is removed as its RECORD ONLY — nothing
     // is asked of the machine (removeProfile), so its removal needs no End first
     if (heldFor({ profileId: id }) && keepsFolderOf(id) !== 'held') return { ok: false, code: 'browser_held', error: B.heldRefusalText(p.label, 'removed') };
+    // 主开发 r12694 D1: the same law at the Delete door — a removal that would ask a paired machine to remove a folder is refused by name
+    // while this hub's id is not its own alone (a HELD record's Delete stays the record only)
+    if (unsettledPaired(p) && keepsFolderOf(id, p) !== 'held') return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };
     const held = reg.leases.filter((l) => l.profileId === id);
     if (held.length) return { ok: false, code: 'leased', error: `profile "${p.label}" is attached by ${held.length} session(s) (${held.map((l) => l.browserKey).join(', ')}) — detach them first` };
     if (B.isLiveBrowser(reg.browsers[id])) return { ok: false, code: 'running', error: `profile "${p.label}" has a running browser — stop it first` };
@@ -7111,6 +7141,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
     { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }   // row B-456e U1; r12474 (2): a paired machine's has no End
+    // 主开发 r12694 R1-R4: WHILE THIS HUB's ID IS NOT ITS OWN ALONE (the doubt, away, an id not written) NOTHING IS STARTED ON A PAIRED
+    // MACHINE — at the head, before the cap, the fence and the build list: nothing asked, no record made, nothing written, no line
+    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'started'));
     { const pr = placeRefusalOf(p); if (pr) throw pr; }   // r2172 (a): never started «not applied» — it would read the machine's real position
     // the moved2 cure 3 (its read's should): an ADOPTED profile whose folder has not moved yet (its record's landing is owed) is never
     // started — a browser launched on the empty target would make the move fail under it
@@ -8521,6 +8554,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
     if (isEph(p)) throw namedError('not_editable', `"${p.label}" is a conversation's own temporary browser — stop it instead`);
+    if (unsettledPaired(p) && keepsFolderOf(profileId, p) !== 'held') throw namedError('browser_held', unsettledWords(p, 'deleted'));   // 主开发 r12694 D1: refused before any lease is released
     // BROWSE YOURSELF verify r1 (H4): Delete… while the USER browses it (driving, or his page kept while away) is REFUSED BY
     // NAME before anything is released — never his page stopped under him by a confirm that did not name him (a Delete from
     // his phone while his desktop window holds a half-filled form); his Close / Quit the whole browser is the way out
@@ -12130,7 +12164,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
     setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
-    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, _machineForward: machineForward /* r12690 (3): the suite's seam — the one road's forward, driven once with a held record */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
+    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, _machineForward: machineForward /* r12690 (3): the suite's seam — the one road's forward, driven once with a held record */, _machineCall: machineCall /* r12694 (e): the one road's call, past the doors */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged
     hostKnown: knownHost, machinesHeld, isLocalRec, probeCdp, desktopConsent,
