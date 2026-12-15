@@ -301,6 +301,30 @@ else await (async () => {
   ok(verdictOf(await until(() => ev(`return !!sw() && q('.search-input').value === '发现页';`), 5000)), 'Enter opened the window WITH the query');
   ok(verdictOf(await until(async () => (await listState()).groups.some((g) => g.name === 'Files'), 6000)), '…and it ran (the artifact is listed)', S(await listState()));
 
+  console.log('\n⑤b Ctrl+K with the pointer RESTING on the list (主开发 r12618: L3 the pointer takes the selection only when it moved; L5 Enter acts on the row shown as selected)');
+  await ev(`for (const w of [...wm.windows.values()]) if (w.type === 'search') wm.closeWindow(w.id); document.activeElement?.blur?.(); return true;`);
+  await key('k', 'KeyK', 75, 2);
+  ok(verdictOf(await until(() => ev(`const i = document.querySelector('.palette-input'); return !!i && document.activeElement === i;`), 4000)), '⑤b Ctrl+K opened the palette with its input focused');
+  let rows0 = null;
+  await until(async () => { rows0 = await ev(`return [...document.querySelectorAll('.palette-item')].filter((r) => r.offsetParent).map((r) => { const b = r.getBoundingClientRect(); return { key: r.dataset.key || null, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), live: !!r.querySelector('.palette-dot.on') }; });`); return !!(rows0 && rows0.length >= 2 && rows0[0].live && rows0[1].live && rows0[1].key); }, 6000);
+  if (ok(gateOf(rows0 && rows0.length >= 2 && rows0[0].live && rows0[1].live && rows0[1].key), '⑤b the palette lists the two live conversations first, each row with its identity', S(rows0))) {
+    // the pointer comes onto the first row (a real move) and RESTS there; every row node is marked (a node made again loses it)
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rows0[0].x, y: rows0[0].y - 3 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rows0[0].x, y: rows0[0].y });
+    await sleep(150);
+    await ev(`for (const r of document.querySelectorAll('.palette-item')) r.__r12618 = 1; return true;`);
+    await DOWN();
+    await sleep(2200);   // two of the discovery timer's ticks (900 ms) pass with the pointer resting on the list
+    const st = await ev(`const rows = [...document.querySelectorAll('.palette-item')]; const a = rows.find((r) => r.classList.contains('active')); return { active: a ? a.dataset.key : null, kept: rows.length > 0 && rows.every((r) => r.__r12618 === 1), n: rows.length };`);
+    ok(verdictOf(st.active === rows0[1].key && st.kept), '⑤b L3: the pointer RESTING on the first row, ArrowDown selects the second row and it STAYS selected through two timer ticks — no row node made again', S({ st, rows0 }));
+    const wid = String(rows0[1].key).split(':').pop();   // the live conversation's own id (its key: session:<machine>:<id>)
+    await ENTER();
+    // the active WINDOW's conversation (app.sessions by the window's id → its sessionId, as ⑨ finds a chat window) — a window's own id
+    // is never the conversation's
+    const shown = `(() => { const v = app.sessions.get(wm.activeWindowId); return v ? v.sessionId : null; })()`;
+    ok(verdictOf(await until(() => ev(`return !document.querySelector('.palette-overlay') && ${shown} === ${S(wid)};`), 5000)), '⑤b L5: Enter opened the conversation of the row SHOWN as selected', S(await ev(`return { want: ${S(wid)}, first: ${S(String(rows0[0].key).split(':').pop())}, active: wm.activeWindowId, its: ${shown}, overlay: !!document.querySelector('.palette-overlay') };`)));
+  }
+
   console.log('\n⑨ Ctrl+Shift+F from a chat composer and from a terminal');
   await ev(`for (const w of [...wm.windows.values()]) if (w.type === 'search') wm.closeWindow(w.id); return true;`);
   await ev(`app.attachSession(${S(live)}, '', ${S(LIVE)}, { mode: 'chat', backend: 'claude' }); return true;`);
