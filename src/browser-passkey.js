@@ -163,15 +163,14 @@ function agentPasskeyText(text, { tab = null, tabs = 1, verbTab = null } = {}) {
   return `${head} ${n - 1 === 1 ? 'One more tab of this browser is' : `${n - 1} more tabs of this browser are`} waiting for a passkey too — \`vibespace-browser passkey cancel\` ends them all.`;
 }
 /** …the same on a passkey BLOCK (the route's replies): its `text` said against the agent's tab, the rest as it is. 主开发 r12583 /
- *  r12586 (box row 3193): where the hub does NOT know the verb's tab, the block says the NOT-KNOWN form (true for every caller — an
- *  older CLI prints it, never «This page…» for a tab that may be another) and hands, beside it, what a CLI that can read its own
- *  driver's active tab needs to say it better: `tabKnown: false` and `base` (the sentence of the page itself; the waiting tab and the
- *  count are the block's own `tab` / `tabs`). */
+ *  r12586 / r12611: where the hub does NOT know the verb's tab, the block says the NOT-KNOWN form, true for every caller (any CLI
+ *  prints it, never «This page…» for a tab that may be another), marked `tabKnown: false`. The hub learns the tab while the driver is
+ *  IDLE (follow 4: the CLI's read at its navigation verb's END, handed in that verb's audit), never by a read while a passkey stands. */
 function agentPasskeyBlock(b, verbTab) {
   if (!b || (b.state !== PASSKEY_OPEN_CODE && b.state !== PASSKEY_ASK_CODE) || typeof b.text !== 'string') return b;
   const text = agentPasskeyText(b.text, { tab: b.tab, tabs: b.tabs, verbTab });
   const known = !!String(verbTab || '').trim();
-  if (!known && text !== b.text) return { ...b, text, tabKnown: false, base: b.text };
+  if (!known && text !== b.text) return { ...b, text, tabKnown: false };
   return text === b.text ? b : { ...b, text };
 }
 /** lane passkey-store-core: the refused ceremony's sentence by reason (the page itself was told NotAllowedError). */

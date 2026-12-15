@@ -2392,29 +2392,32 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     'r12545 ⓙ the live view names the waiting tab from the relay\'s name ONLY (no longer its own tab list), tab ids read case-blind');
 }
 
-// ── 主开发 r12583 / r12586 on B-23e3's last part (box row 3193 at 4e4174f6a: on the real driver's road the hub did not know the verb's
-//    tab, so the agent's next click on the waiting tab itself was told «A page of this browser…»). FOLLOW 3: where the hub does not
-//    know the verb's tab its block says the NOT-KNOWN form (true for every caller; an older CLI prints it) and hands the sentence's
-//    base; a CLI with the new function reads ITS driver's active tab once (before the verb) and says the sentence by the same PURE
-//    function — the waiting tab itself ⇒ the page's own sentence.
+// ── 主开发 r12583 / r12586 / r12611 on B-23e3's last part. Box row 3193 at 4e4174f6a: on the real driver's road the hub did not know
+//    the verb's tab, so the agent's next click on the waiting tab itself was told «A page of this browser…». Follow 3's cure (the
+//    CLI reading its driver's tab AT the refusal) queued behind a woken verb still held by the driver (box row 3195: 3110 ms, then
+//    the same words). FOLLOW 4: the tab is learnt WHILE THE DRIVER IS IDLE — the hub that does not know it says so at the pre-check
+//    (`learnTab`); the CLI reads its driver's active tab at the END of its navigation verb and hands it in that verb's audit
+//    (`activeTab`), where the watch notes it; a refusal answers AT ONCE with the hub's words (the page's own where the hub knows,
+//    the not-known form where it still does not).
 {
   const v1 = PK.passkeyVerdict([{ id: 1, rpId: 'localhost', outcome: 'pending', startedAt: 0, tab: 'AB12CD34EF56AB12CD34EF56AB12CD34' }], PK.PENDING_SAID_MS + 1000);
   const blk = PK.passkeyBlock(v1), SAID = blk.text;
   const nk = PK.agentPasskeyBlock(blk, null), same = PK.agentPasskeyBlock(blk, 'ab12cd34ef56ab12cd34ef56ab12cd34'), other = PK.agentPasskeyBlock(blk, 'FFFF0000FFFF0000FFFF0000FFFF0000');
-  ok(nk.text.startsWith('A page of this browser is waiting for a passkey (localhost)') && nk.tabKnown === false && nk.base === SAID && nk.tab === blk.tab
-    && same === blk && verdictOf(!('base' in other) && !('tabKnown' in other) && other.text.startsWith('Another tab of this browser')),
-    'r12583 ⓐ the hub that does NOT know the verb\'s tab says the NOT-KNOWN form (true for every caller) and hands beside it `tabKnown: false` and the sentence\'s `base`; a known tab is said as before', JSON.stringify({ nk: { text: nk.text.slice(0, 50), tabKnown: nk.tabKnown }, otherKeys: Object.keys(other) }));
-  const onWaiting = PK.agentPasskeyText(nk.base, { tab: nk.tab, tabs: nk.tabs, verbTab: 'ab12cd34ef56ab12cd34ef56ab12cd34' }), onOther = PK.agentPasskeyText(nk.base, { tab: nk.tab, tabs: nk.tabs, verbTab: 'FFFF0000FFFF0000FFFF0000FFFF0000' });
-  ok(onWaiting === SAID && onOther.startsWith('Another tab of this browser (not the one your commands act on)'), 'r12583 ⓑ the CLI\'s step, the same PURE function on the base: its driver\'s active tab IS the waiting tab ⇒ the page\'s own sentence (row 3193\'s HEAD, unmoved); another ⇒ «Another tab…»', JSON.stringify({ onWaiting: onWaiting.slice(0, 40), onOther: onOther.slice(0, 40) }));
+  ok(nk.text.startsWith('A page of this browser is waiting for a passkey (localhost)') && nk.tabKnown === false && !('base' in nk) && nk.tab === blk.tab
+    && same === blk && same.text === SAID && verdictOf(!('tabKnown' in other) && other.text.startsWith('Another tab of this browser')),
+    'r12611 ⓐ the hub that does NOT know the verb\'s tab says the NOT-KNOWN form (true for every caller), marked `tabKnown: false`; the hub that knows it — the waiting tab itself — says the page\'s own sentence (row 3193\'s HEAD); another tab «Another tab…»', JSON.stringify({ nk: nk.text.slice(0, 50), keys: Object.keys(nk) }));
   const R = require(path.join(REPO, 'src/routes/browser.js'));
   const st = R.passkeyStatusReply(v1, null, { verbTab: null });
-  ok(st.text.startsWith('A page of this browser is waiting') && st.passkey.tabKnown === false && st.passkey.base === SAID, 'r12583 ⓒ `passkey status` where the hub does not know the agent\'s tab: the NOT-KNOWN form, the block marked the same way', JSON.stringify({ text: st.text.slice(0, 40) }));
+  ok(st.text.startsWith('A page of this browser is waiting') && st.passkey.tabKnown === false, '`passkey status` where the hub does not know the agent\'s tab: the NOT-KNOWN form, the block marked the same way', JSON.stringify({ text: st.text.slice(0, 40) }));
+  const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+  ok(rsrc.includes("const learnTab = !!(arm && verb && typeof D.rememberedTabOf === 'function' && !verbTabOf(D, t));") && rsrc.includes('...(learnTab ? { learnTab: true } : {}), dialog: {')
+    && /const learnt = typeof req\.body\?\.activeTab === 'string' && \/\^\[0-9A-Za-z_-\]\{4,64\}\$\/\.test\(req\.body\.activeTab\) \? req\.body\.activeTab : null;/.test(rsrc) && rsrc.includes('if (profileId && learnt && !tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === \'function\') {') && rsrc.includes('ctx.dialogs.noteActiveTab(tL, learnt)'),
+    'r12611 ⓑ the hub: its pre-check says `learnTab` exactly where it does not know the verb\'s tab; the audit\'s `activeTab` (an id of the agent-browser shape, no tab ack beside it) is noted as the conversation\'s active tab by the watch\'s own door (noteActiveTab — a later mover outranks it by number)');
   const cli = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
-  const sayer = (cli.split('const sayOnMyTab = async (b) => {')[1] || '').split('\n  };')[0];
-  ok(/b\.tabKnown !== false \|\| typeof b\.base !== 'string' \|\| !PKS \|\| typeof PKS\.agentPasskeyText !== 'function'/.test(sayer) && /await tabNewAck\('', \{ bin: bin\.path, env: e0\.env, cwd: runCwd\.dir, wantsJson: false \}\)/.test(sayer)
-    && /return cur && cur\.targetId \? \{ \.\.\.b, text: PKS\.agentPasskeyText\(b\.base, \{ tab: b\.tab, tabs: b\.tabs, verbTab: cur\.targetId \}\), tabKnown: true \} : b;/.test(sayer)
-    && /const pkStand = dlg && dlg\.passkey && \['passkey_open', 'passkey_ask'\]\.includes\(dlg\.passkey\.state\) \? await sayOnMyTab\(dlg\.passkey\) : null;/.test(cli) && !/pkHit[^\n]*sayOnMyTab/.test(cli),
-    'r12583 ⓓ the CLI: only a block marked not-known, with its base, and only with the new function, reads ITS driver\'s active tab ONCE (the bounded tab-list read of the fence road), before the verb runs — the answer and a read verb\'s note; a read that fails leaves the not-known form; the long-poll\'s wake (a verb in flight) is not read again');
+  ok(/const pkStand = dlg && dlg\.passkey && \['passkey_open', 'passkey_ask'\]\.includes\(dlg\.passkey\.state\) \? dlg\.passkey : null;/.test(cli) && !/sayOnMyTab/.test(cli)
+    && /const learnAck = r\.learnTab === true && navVerb && code === 0 && profileId && !tabAck && !tabSwitchAck \? await tabNewAck\('', \{ bin: bin\.path, env, cwd: runCwd\.dir, wantsJson: false \}\) : null;/.test(cli)
+    && /\.\.\.\(learnAck && learnAck\.targetId \? \{ activeTab: learnAck\.targetId \} : \{\}\)/.test(cli),
+    'r12611 ⓒ the CLI: a passkey that stands is answered AT ONCE with the hub\'s block (NO read of the driver at the refusal — follow 3\'s read is gone); the driver\'s active tab is read ONLY at the END of a navigation verb the hub asked it for (`learnTab`), the driver idle, and handed in that verb\'s audit (`activeTab`)');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

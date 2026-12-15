@@ -1041,21 +1041,9 @@ async function runPage(c) {
   // would act on the page answers THE SENTENCE instead of acting, every time (the incident's 4× Escape); a read runs with
   // the sentence first; the ways out (passkey cancel, a navigation, tab / close / stop) run
   // lane passkey-store-core: + [passkey_ask] (a card waits for the owner) the same way; a refusal rides the next verb as a note
-  // B-23e3's last part follow 3 (主开发 r12583 / r12586): where the hub could not know the tab this verb acts on, its block says the
-  // NOT-KNOWN form and hands the sentence's base (`tabKnown: false`, `base`). Before the verb runs (its driver idle), this CLI reads
-  // ITS driver's active tab ONCE by the bounded read the fence road makes (tab list, ≤ 3 s) and says the sentence by the same PURE
-  // agentPasskeyText; a read that fails or times out leaves the not-known form. Only where a passkey stands on this verb.
-  const sayOnMyTab = async (b) => {
-    if (!b || b.tabKnown !== false || typeof b.base !== 'string' || !PKS || typeof PKS.agentPasskeyText !== 'function' || startsNothing || !bin || !bin.path) return b;
-    let cur = null;
-    try {
-      const own = (d) => { try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink() && (typeof process.getuid !== 'function' || st.uid === process.getuid()); } catch { return false; } };   // ownDir's own rule (below)
-      const e0 = V.childEnv(process.env, r, { home: HOMES.home, uid: typeof process.getuid === 'function' ? process.getuid() : null, ownDir: own });
-      cur = e0 && e0.env ? await tabNewAck('', { bin: bin.path, env: e0.env, cwd: runCwd.dir, wantsJson: false }) : null;
-    } catch { cur = null; }
-    return cur && cur.targetId ? { ...b, text: PKS.agentPasskeyText(b.base, { tab: b.tab, tabs: b.tabs, verbTab: cur.targetId }), tabKnown: true } : b;
-  };
-  const pkStand = dlg && dlg.passkey && ['passkey_open', 'passkey_ask'].includes(dlg.passkey.state) ? await sayOnMyTab(dlg.passkey) : null;
+  // B-23e3's last part follow 4 (主开发 r12611): a passkey that stands is answered AT ONCE with the hub's words — no read of the driver
+  // here (follow 3's read at the block queued behind a woken verb still held by the driver: 3 s, then no more said)
+  const pkStand = dlg && dlg.passkey && ['passkey_open', 'passkey_ask'].includes(dlg.passkey.state) ? dlg.passkey : null;
   if (dlg && dlg.passkey && dlg.passkey.state === 'refused' && dlg.passkey.text) head.unshift(`note: ${dlg.passkey.text} [passkey_refused]`);
   const printPasskey = (b) => {
     const code = b.state === 'passkey_ask' ? 'passkey_ask' : 'passkey_open';
@@ -1376,12 +1364,16 @@ async function runPage(c) {
     const isWindowNew = words[0] === 'window' && words[1] === 'new';
     const tabAck = (isTabNew || isWindowNew) && code === 0 && profileId ? await tabNewAck(outText, { bin: bin.path, env, cwd: runCwd.dir, wantsJson }) : null;
     const tabSwitchAck = isTabSwitch && code === 0 && profileId ? await tabNewAck(outText, { bin: bin.path, env, cwd: runCwd.dir, wantsJson }) : null;
+    // B-23e3's last part follow 4 (主开发 r12611): the hub said it does not know the tab this conversation's verbs act on (`learnTab`) —
+    // at the END of a navigation verb (the driver idle: its own verb just ended) the CLI reads its driver's active tab ONCE by the same
+    // bounded read and hands it in the audit (`activeTab`), where the watch notes it; a read that fails hands nothing
+    const learnAck = r.learnTab === true && navVerb && code === 0 && profileId && !tabAck && !tabSwitchAck ? await tabNewAck('', { bin: bin.path, env, cwd: runCwd.dir, wantsJson: false }) : null;
     const snapshotRefs = words[0] === 'snapshot' && code === 0 && profileId && typeof V.parseSnapshotRefs === 'function' ? V.parseSnapshotRefs(outText) : null;
     // int347 (the alert race): the verb's OWN daemon printed a page dialog line ⇒ the audit waits for the watch to have it
     const daemonSaw = DS && dlg && dlg.watched && !dialogVerb && !dialogHit ? DS.daemonDialogLine(outText + '\n' + errText) : null;
     // lane tailnet-names r2: a failed navigation's own network error (Chrome's net::ERR_*) — the audit's words follow its cause
     const navErr = navVerb && navUrl && code !== 0 ? ((/net::(ERR_[A-Z0-9_]+)/.exec(outText + '\n' + errText) || [])[1] || null) : null;
-    try { au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: words[0] || null, ...(daemonSaw ? { daemonSaw: { type: daemonSaw.type } } : {}), ...(coverStand && coverStand.state !== 'covered' ? { cover: { state: String(coverStand.state || '').slice(0, 16), why: coverStand.why ? String(coverStand.why).slice(0, 32) : null, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null } } : {}), /* row B-8b15: the read's word for the step (not judged / clear) and its time */ ok: code === 0 && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit, ...(navUrl ? { url: navUrl } : {}), ...(navErr ? { netError: navErr } : {}), ...(vpSet && code === 0 ? { viewport: { argv: rest, ran: true, handle: handle || '' } } : {}), ...(tabAck ? { tab: { new: true, targetId: tabAck.targetId } } : {}), ...(words[0] === 'tab' ? { tabArgv: rest.slice(0, 12).map(String) } : {}), ...(words[0] === 'batch' && Array.isArray(batchVerbs) && batchVerbs.includes('tab') ? { tabVerb: 'batch' } : {}), ...(tabSwitchAck ? { tab: { switched: true, targetId: tabSwitchAck.targetId } } : {}), ...(snapshotRefs !== null ? { snapshotRefs } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}), ...(r.kind === 'child' && r.handle ? { handle: r.handle } : {}), ...(timedOut && !loopHit && !shotCut ? { timedOut: true } : {}), ...(dialogHit ? { dialog: true } : {}), ...(loopHit ? { loop: 'cut' } : shotCut ? { loop: true } : {}), ...(nav ? { nav } : {}), ...(needScrub && scrubCapOk ? { output: { out: outText, err: errText } } : {}) }, { soft: true, ...(needScrub && scrubCapOk ? { ms: AUDIT_SCRUB_WAIT_MS } : {}) }); } catch { au = null; }
+    try { au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: words[0] || null, ...(daemonSaw ? { daemonSaw: { type: daemonSaw.type } } : {}), ...(coverStand && coverStand.state !== 'covered' ? { cover: { state: String(coverStand.state || '').slice(0, 16), why: coverStand.why ? String(coverStand.why).slice(0, 32) : null, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null } } : {}), /* row B-8b15: the read's word for the step (not judged / clear) and its time */ ok: code === 0 && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit, ...(navUrl ? { url: navUrl } : {}), ...(navErr ? { netError: navErr } : {}), ...(vpSet && code === 0 ? { viewport: { argv: rest, ran: true, handle: handle || '' } } : {}), ...(tabAck ? { tab: { new: true, targetId: tabAck.targetId } } : {}), ...(words[0] === 'tab' ? { tabArgv: rest.slice(0, 12).map(String) } : {}), ...(words[0] === 'batch' && Array.isArray(batchVerbs) && batchVerbs.includes('tab') ? { tabVerb: 'batch' } : {}), ...(tabSwitchAck ? { tab: { switched: true, targetId: tabSwitchAck.targetId } } : {}), ...(learnAck && learnAck.targetId ? { activeTab: learnAck.targetId } : {}), ...(snapshotRefs !== null ? { snapshotRefs } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}), ...(r.kind === 'child' && r.handle ? { handle: r.handle } : {}), ...(timedOut && !loopHit && !shotCut ? { timedOut: true } : {}), ...(dialogHit ? { dialog: true } : {}), ...(loopHit ? { loop: 'cut' } : shotCut ? { loop: true } : {}), ...(nav ? { nav } : {}), ...(needScrub && scrubCapOk ? { output: { out: outText, err: errText } } : {}) }, { soft: true, ...(needScrub && scrubCapOk ? { ms: AUDIT_SCRUB_WAIT_MS } : {}) }); } catch { au = null; }
     if (needScrub) {
       // row B-360d (主开发 r4528 (1)): an output the hub's scrub WORKER could not answer (lost, silent past its bound, past its ceiling or
       // its work bound) says what happened and what to do — never that a sign-in fill is live; the code stays the existing one

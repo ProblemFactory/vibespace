@@ -2212,6 +2212,12 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     if (profileId && req.body?.cover && typeof req.body.cover === 'object' && req.body.cover.state === 'covered') {
       try { const tC = dialogTargetFor(k, f, profileId); if (tC.ok) ctx.traceCoverAct?.({ sessionId: f.sessionId, profileId: tC.ephemeral ? null : tC.profileId, verb: String(req.body?.verb || ''), target: typeof req.body?.target === 'string' ? req.body.target.slice(0, 200) : '', cover: req.body.cover }); } catch { /* optional */ }
     }
+    // B-23e3's last part follow 4 (主开发 r12611): the tab the CLI read at its navigation verb's END (the driver idle), handed because the
+    // hub said it did not know it — noted as the conversation's active tab (a later mover outranks it by number, as any ack)
+    const learnt = typeof req.body?.activeTab === 'string' && /^[0-9A-Za-z_-]{4,64}$/.test(req.body.activeTab) ? req.body.activeTab : null;
+    if (profileId && learnt && !tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
+      try { const tL = dialogTargetFor(k, f, profileId); if (tL.ok) ctx.dialogs.noteActiveTab(tL, learnt); } catch { /* optional */ }
+    }
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
       try { const t0 = dialogTargetFor(k, f, profileId); if (t0.ok) ctx.dialogs.noteActiveTab(t0, tabTid); } catch { /* optional */ }
     }
@@ -2460,7 +2466,11 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
     const scrubOut = !!((arm || started) && typeof D.hasScrubSecrets === 'function' && D.hasScrubSecrets(t.profileId));
     const fencedTabs = (arm || started) && verb && typeof D.fencedTargetsFor === 'function' ? D.fencedTargetsFor(t) : [];
     const checkActiveTabFence = !!(fencedTabs.held || (fencedTabs.length && !require('../browser-login.js').liveFillVerdict({ verb, origin: fencedTabs[0].origin }).ok));   // round wm6qxcqcw (3): held ⇒ checked
-    return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null /* lane browser-passkey; r12513 (3): said against the verb's tab */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}), ...(cover ? { cover } : {}) } };
+    // B-23e3's last part follow 4 (主开发 r12611): the hub that does NOT know the tab this conversation's verbs act on says so to the CLI
+    // (`learnTab`); the CLI reads its driver's active tab at the END of its navigation verb (the driver idle) and hands it in that verb's
+    // audit (`activeTab`), where the watch notes it — never a read made while a passkey stands
+    const learnTab = !!(arm && verb && typeof D.rememberedTabOf === 'function' && !verbTabOf(D, t));
+    return { ...(scrubOut ? { scrubOutput: true } : {}), ...(checkActiveTabFence ? { checkActiveTabFence: true } : {}), ...(learnTab ? { learnTab: true } : {}), dialog: { watched: fct.watched, profileId: t.profileId, passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null /* lane browser-passkey; r12513 (3): said against the verb's tab */, prompt: fct.prompt || null /* lane browser-ui-prompts */, open: fct.open, text: fct.text || '', notes: fct.notes, stuck: stuck ? stuck.text : null, blind: !!fct.blind, unattributed: !!fct.unattributed, loading: loading ? require('../browser-stuck.js').loadingText(loading, { now: loading.at }) : null, loop: loop || null, loopShared: !!fresh.loopShared, ...(bound ? { tabBound: { ok: !!bound.ok, code: bound.code || null } } : {}), ...(pageBusy ? { pageBusy } : {}), ...(native ? { native } : {}), ...(cover ? { cover } : {}) } };
   } catch (e) { console.warn(`[browser-dialog] ${f.browserKey}: the dialog fact was not read — ${e && e.message}`); return {}; }
 }
 /** The CLI's long-poll while its verb runs: answers at the first HELD dialog in this conversation's scope (the event),
