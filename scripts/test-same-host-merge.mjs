@@ -15,7 +15,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
+import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -293,7 +293,7 @@ try {
     const run = async (text, tag) => {
       const sc = scene(), H = path.join(ROOT, `stall-${tag}`), m = machineEnv(sc, { BIN, TAR_STALL: H }), kids = [], grs = [];
       const run0 = m._run; m._run = (id, cmd) => (/\/stop'?$|\/stop /.test(cmd) ? Promise.reject(new Error('ssh: connect to host m1: the far disk does not answer')) : run0(id, cmd));
-      const spawn0 = m._spawn; m._spawn = (id, cmd) => { sc.calls.push(cmd); const c = spawn('sh', ['-c', cmd], { env: { ...env(sc), PATH: `${BIN}:${env(sc).PATH}`, TAR_STALL: H }, detached: true }); c.kill = (sig) => { try { process.kill(-c.pid, sig || 'SIGTERM'); return true; } catch { return false; } }; kids.push(c); grs.push(holdGroup(c)); return c; };
+      const spawn0 = m._spawn; m._spawn = (id, cmd) => { sc.calls.push(cmd); const c = spawn('sh', ['-c', cmd], { env: { ...env(sc), PATH: `${BIN}:${env(sc).PATH}`, TAR_STALL: H }, detached: true }); const g = holdGroup(c); c.kill = (sig) => (g ? signalGroup(g, sig || 'SIGTERM').ok : Object.getPrototypeOf(c).kill.call(c, sig || 'SIGTERM')); kids.push(c); grs.push(g); return c; };   // r12450: the product's kill reaches the GROUP through its record, ONE signal
       const op = { done: 0, total: 0, status: 'running', cancel: null }, facts = [];
       const pending = call(routes(text, tag).__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m, op }).then((r) => { facts.push('answer'); return r; });
       for (let i = 0; i < 400 && !fs.existsSync(`${H}.held`); i++) await turn();   // the stall reached: a fact, a ceiling of turns

@@ -57,7 +57,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
+import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = require(path.join(repo, 'src/desktop-display.js'));
@@ -651,7 +651,7 @@ await section('§R the fake\'s record — every line ONE JSON object, even when 
     const exited = new Promise((r) => ch.on('exit', (code, sig) => r({ code, sig })));
     const chG = holdGroup(ch);   // r12433: the fake's group by its record, in the spawn's own run (its TERM below is the keeper's stop: the subject)
     const inClock = await until(() => fs.existsSync(mark), 10000, 5);   // its first record is waiting on the clock NOW
-    if (inClock) process.kill(-ch.pid, 'SIGTERM');                        // the keeper's stop: the group first
+    if (inClock) { if (chG) signalGroup(chG, 'SIGTERM'); else { try { ch.kill('SIGTERM'); } catch { /* gone */ } } }   // the keeper's stop: the group first — ONE signal through its record (r12450)
     const how = await Promise.race([exited, sleep(10000).then(() => ({ code: 'no exit' }))]);
     if (chG) endGroup(chG, 'SIGKILL'); else { try { ch.kill('SIGKILL'); } catch { /* gone */ } }   // r12433: what is left of it, through its record
     return { inClock: !!inClock, ...how, ...readRecord(file) };

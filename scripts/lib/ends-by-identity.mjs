@@ -10,8 +10,9 @@
 //     start time is read BEFORE the judgment and again AFTER it (a process kept only when both agree), and again at the signal;
 //   · endId({pid, starttime}, sig) — a RECORD that carries its start time (a keeper's record, a stand-in's own state file that
 //     wrote it at its birth). A pid with no start time is never signalled: «unknown-identity», said once by proc-identity.
-//   · holdGroup(child) / endGroup(record, sig) — a PROCESS GROUP (主开发 r12296): only through a record holdGroup gave while the
-//     handle was unreaped and the child led its own session (spawned detached); never a number. See their own head below.
+//   · holdGroup(child) / endGroup(record, sig) / signalGroup(record, sig) — a PROCESS GROUP (主开发 r12296, r12450): only through a
+//     record holdGroup gave while the handle was unreaped and the child led its own session (spawned detached); never a number.
+//     See their own head below.
 // scratch.mjs's own rooted ends (endRootedProcesses, endDaemonsOf, endDaemonsAndWait) keep their names and judgments and signal
 // by the same identity since this law (their start read before the judgment, again at the signal).
 // Test: scripts/test-pid-identity.mjs (the stand-in of a recycled pid, never signalled; the census of the real-driver suites).
@@ -105,6 +106,12 @@ export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
 //      ONLY NAMED here, never said when it happens — a member that left the session by its own setsid (no longer of session L: seen
 //      on neither road); a member in a group of its own inside the session while the leader is held (C3 signals group L alone);
 //      another user's member on the group road (C3: the kernel skips it and still answers success).
+//   C8 THE ONE-SIGNAL ROAD (主开发 r12450): signalGroup(record, name) — ONE named signal of the same closed list, through the same
+//      checks (the record, the name, the number above 1, the view, the leader's own line read right before: leaderMoved, shared with
+//      endGroup), and NO grace and NO follow-up kill: for a test whose one polite signal is its own subject (a launcher's SIGTERM, a
+//      stop it then watches). Its leader reaped: each identity the snapshot kept gets the one signal, by identity. It does not read
+//      the session again, so a member born after the snapshot is neither signalled nor said on this road (endGroup's «left» line is
+//      endGroup's). Every under-kill of C7 holds for it too.
 const GROUP_RECORDS = new WeakSet();
 const sayGroup = (m) => { try { process.stderr.write(`  ${m}\n`); } catch { /* said where it can be */ } };
 function ownView(procRoot) {
@@ -148,6 +155,15 @@ function signalName(signal) {
   if (typeof signal === 'string' && ENDING_SIGNALS.includes(signal)) return { name: signal };
   return { why: 'not-an-end', words: `«${String(signal)}» is not a name that ends a group (endGroup takes ${ENDING_SIGNALS.join(', ')}; the number 9 is SIGKILL's equal)` };
 }
+/** C3 (r12366 (1)): the leader's OWN line, read right before a group signal — '' while it is the one held (the same start, its group
+ *  its own number), else why not. ONE check for endGroup and signalGroup. */
+function leaderMoved({ L, start, procRoot }) {
+  const r = PI.statRest(L, { procRoot });
+  if (!r) return `the leader ${L}'s own line is gone (reaped while its handle still reads unreaped)`;
+  if (String(r[19]) !== start) return `the number ${L} now carries another start (${r[19]}, held ${start})`;
+  if (Number(r[2]) !== L) return `the leader ${L}'s group is now ${r[2]}, not its own number`;
+  return '';
+}
 /** C3 / C4: end the group of a record — by the handle while it is unreaped and the leader's own line is the one held, else ONLY the
  *  snapshot's identities. A polite signal is followed, after its grace on the road's one deadline, by SIGKILL for what still stands.
  *  Never throws. `kill`: a leg's capture. → { ok, by, target, ended: [pids], left: [pids], why } */
@@ -157,18 +173,12 @@ export function endGroup(rec, signal = 'SIGKILL', { say = sayGroup, kill = (p, s
     if (!rec || !GROUP_RECORDS.has(rec)) { say('endGroup: no record of holdGroup — nothing signalled (the helper takes a record, never a number)'); return { ...res, why: 'no-record' }; }
     const sn = signalName(signal);
     if (!sn.name) { say(`endGroup: ${sn.words} — nothing signalled`); return { ...res, why: sn.why }; }
-    const { L, start, child, procRoot } = rec;
+    const { L, child, procRoot } = rec;
     if (!Number.isInteger(L) || L <= 1) { say(`endGroup: the record's number is not a whole number above 1 (${L}) — nothing signalled`); return { ...res, why: 'no-record' }; }
     const name = sn.name, polite = name !== 'SIGKILL';
     if (child.exitCode === null && child.signalCode === null) {   // C3: the handle, AND the leader's own line read right before
       const view = ownView(procRoot); if (!view.ok) { say(`endGroup: ${view.why} — nothing signalled`); return { ...res, why: 'foreign-view' }; }
-      const moved = () => {
-        const r = PI.statRest(L, { procRoot });
-        if (!r) return `the leader ${L}'s own line is gone (reaped while its handle still reads unreaped)`;
-        if (String(r[19]) !== start) return `the number ${L} now carries another start (${r[19]}, held ${start})`;
-        if (Number(r[2]) !== L) return `the leader ${L}'s group is now ${r[2]}, not its own number`;
-        return '';
-      };
+      const moved = () => leaderMoved(rec);
       const one = (s) => { const m = moved(); if (m) { say(`endGroup: ${m} — nothing signalled to group ${L}`); return 'moved'; } try { kill(-L, s); return 'sent'; } catch { return 'gone'; } };
       const first = one(name);
       if (first !== 'sent') return { ...res, why: first === 'moved' ? 'leader-moved' : 'gone' };
@@ -189,6 +199,31 @@ export function endGroup(rec, signal = 'SIGKILL', { say = sayGroup, kill = (p, s
     if (now.scan && now.scan.cut) say(`endGroup: the scan of session ${L} now was cut — it proves nothing of the rest`);
     return { ...res, ok: true, by: 'the snapshot' };
   } catch (e) { say(`endGroup: ${(e && e.message) || e} — what was not signalled stands`); return { ...res, why: 'error' }; }
+}
+/** C8 THE ONE-SIGNAL ROAD (主开发 r12450): ONE named signal of the closed list to the group of a record — the same checks as endGroup,
+ *  NO grace and NO follow-up kill. Its leader reaped: each identity its snapshot kept gets the one signal, by identity (the session is
+ *  not read again). Never throws. `kill`: a leg's capture. → { ok, by, target, signalled: [pids], why } */
+export function signalGroup(rec, signal, { say = sayGroup, kill = (p, s) => process.kill(p, s) } = {}) {
+  const res = { ok: false, by: null, target: null, signalled: [], why: null };
+  try {
+    if (!rec || !GROUP_RECORDS.has(rec)) { say('signalGroup: no record of holdGroup — nothing signalled (the helper takes a record, never a number)'); return { ...res, why: 'no-record' }; }
+    const sn = signalName(signal);
+    if (!sn.name) { say(`signalGroup: ${sn.words} — nothing signalled`); return { ...res, why: sn.why }; }
+    const { L, child, procRoot } = rec;
+    if (!Number.isInteger(L) || L <= 1) { say(`signalGroup: the record's number is not a whole number above 1 (${L}) — nothing signalled`); return { ...res, why: 'no-record' }; }
+    const view = ownView(procRoot); if (!view.ok) { say(`signalGroup: ${view.why} — nothing signalled`); return { ...res, why: 'foreign-view' }; }
+    if (child.exitCode === null && child.signalCode === null) {   // C3: the handle, AND the leader's own line read right before
+      const m = leaderMoved(rec);
+      if (m) { say(`signalGroup: ${m} — nothing signalled to group ${L}`); return { ...res, why: 'leader-moved' }; }
+      try { kill(-L, sn.name); } catch { return { ...res, why: 'gone' }; }
+      return { ...res, ok: true, by: 'the handle', target: -L };
+    }
+    if (!rec.kept) { say(`signalGroup: the leader of session ${L} was reaped with no snapshot kept — nothing signalled`); return { ...res, why: 'no-snapshot' }; }
+    if (rec.kept.refused) { say(`signalGroup: the snapshot of session ${L} was refused at the reap (${rec.kept.refused}) — nothing signalled`); return { ...res, why: 'no-snapshot' }; }
+    if (rec.kept.cut) say(`signalGroup: the snapshot of session ${L} at its leader's reap was CUT — it proves nothing of the rest`);
+    for (const id of rec.kept.ids) { const r = PI.signalIdentity(id, sn.name, { procRoot, kill }); if (r.ok) res.signalled.push(id.pid); else if (r.why === 'not-ours') say(`signalGroup: ${id.pid} of session ${L} is another user's — not ours, not signalled`); }
+    return { ...res, ok: true, by: 'the snapshot' };
+  } catch (e) { say(`signalGroup: ${(e && e.message) || e} — what was not signalled stands`); return { ...res, why: 'error' }; }
 }
 
 /** The processes a scan finds — `judge(pid)` true — as identities: the start read before the judgment and after it must agree.
@@ -250,7 +285,7 @@ function argsAt(t, i) {
  *  passes are the handle's own kill method and endChild.
  *  主开发 r12296: a call whose FIRST ARGUMENT BEGINS WITH A MINUS signals a process GROUP: it is 'group', never 'handle' (the census
  *  stripped the minus and passed a handle's group as its own pid), with a ratchet of its own (groupLawCensus); the only passes are
- *  endGroup and endChild with group. NOT SEEN, each named (主开发 r12366 (4)): a bound copy of kill (process.kill.bind(…), a
+ *  endGroup, signalGroup (r12450) and endChild with group. NOT SEEN, each named (主开发 r12366 (4)): a bound copy of kill (process.kill.bind(…), a
  *  destructured kill), kill reached through another name for process, the call and apply methods of process.kill, the reflect form
  *  (Reflect's apply over process.kill), process.kill with a space before its parenthesis, a kill typed inside a shell string (sh -c with
  *  kill -- -N), the kill program by its full path (/bin/kill): TOOL_RE reads only a program word that IS kill / pkill / killall / fuser.
@@ -321,7 +356,7 @@ export const PLANTED = Object.freeze({
   // r12296: the GROUP class — a handle's group by its number, the bracket spelling, the two passes, a negative built first (a number)
   groupHandle: "const c = spawn('sleep', ['9'], { detached: true });\nprocess.kill(-c.pid, 'SIGKILL');\n",
   groupBracket: "process['kill'](-pgid, 'SIGTERM');\n",
-  groupCured: "const c = spawn('sleep', ['9'], { detached: true });\nconst g = holdGroup(c);\nendGroup(g, 'SIGKILL');\nendChild(c, 'SIGKILL', { group: true });\n",
+  groupCured: "const c = spawn('sleep', ['9'], { detached: true });\nconst g = holdGroup(c);\nsignalGroup(g, 'SIGTERM');\nendGroup(g, 'SIGKILL');\nendChild(c, 'SIGKILL', { group: true });\n",
   groupBuiltFirst: "const g = -pgid;\nprocess.kill(g, 'SIGKILL');\n",
   // r12299: the plain HANDLE pid's passes — the handle's own kill method and endChild
   handleCured: "const c = spawn('sleep', ['9']);\nc.kill('SIGTERM');\nendChild(c, 'SIGKILL');\n",

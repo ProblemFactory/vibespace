@@ -30,7 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { checker } from './lib/check.mjs';
-import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
+import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
 import { anchored } from './scratch.mjs';
 import { mktmp, tmpDirs, git, GIT_ENV, REPO } from './ci-gate-kit.mjs';
 
@@ -122,7 +122,7 @@ function launch(st, env = {}) {
   kids.push(c); recs.set(c, holdGroup(c));
   return { c, exited: new Promise((r) => c.on('exit', () => r(true))) };
 }
-const sigterm = (k) => { if (alive(k.c)) { try { process.kill(-k.c.pid, 'SIGTERM'); } catch { } } };
+const sigterm = (k) => { if (alive(k.c)) { const g = recs.get(k.c); if (g) signalGroup(g, 'SIGTERM'); else { try { k.c.kill('SIGTERM'); } catch { } } } };   // r12450: the scene's ONE SIGTERM through its record (no grace, no follow-up: the launcher's own end is the subject)
 const verdictIn = (st) => { try { return fs.readdirSync(st.markers).filter((f) => /\.(green|red)$/.test(f)); } catch { return []; } };
 const said = (st) => { try { return fs.readFileSync(st.out, 'utf8'); } catch { return ''; } };
 /** after the signal: how long until the checkout is gone (null: not within `ms`), then the exit facts */
