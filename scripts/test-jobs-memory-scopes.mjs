@@ -1848,23 +1848,43 @@ leg('§3 REAL ㊷ UNKNOWN BLOCKS A SPAWN — a live service on the cgroup rung w
 
 leg('§3 REAL ㊸ A SIGNAL GOES TO A PROVEN IDENTITY — a pod\'s task whose MAIN left the wrapper\'s process group (`setsid` execs in place): the engine\'s stop signals the wrapper\'s group, the wrapper finds its main outside it and signals it itself; it ends cleanly, the record names the sender (887e8d66: the main never heard a SIGTERM — SIGKILLed at the grace under «did not end on SIGTERM», none sent)', async (ok) => {
   if (!realOf('prlimit') || !realOf('setsid')) { skip++; ok.say('  - SKIP the setsid-main leg: no prlimit or setsid here'); return; }
-  const dir = scratch(), termF = path.join(dir, 'main.term');
-  const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 2000 } });
-  const j = E.jobs.get(E.create({ kind: 'task', name: 'setsid-main', cmd: { argv: ['setsid', 'sh', '-c', `trap ': > ${termF}; exit 0' TERM; echo ready; while :; do sleep 0.1; done`] }, memoryMb: 1024, owner }, caller).job.id);
-  await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 8 of 10)');
-  const st = E._readStamp(j), main = Number((() => { try { return fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]; } catch { return 0; } })());
-  const mainPgrp = (() => { try { const t = fs.readFileSync(`/proc/${main}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[2]); } catch { return 0; } })();
-  const t0 = Date.now();
-  E.stop(j);
-  await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 'the job\'s end after its stop (termAt)');
-  const termAt = (() => { try { return Math.round(fs.statSync(termF).mtimeMs); } catch { return 0; } })();   // the main's own builtin write, its time the SIGTERM's (r7920's form: never a `date` child the drain can reach)
-  const ex = readJson(exitOf(j)) || {}, said = (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
-  if (alive(main)) { try { process.kill(main, 'SIGKILL'); } catch { } }
-  stopEngine(E);
-  const R = { main, mainPgrp, wrapper: st.pid, heardIn: termAt ? termAt - t0 : -1, code: ex.code, signal: ex.signal, stopBy: ex.stopBy, mainBy: ex.mainBy, forced: ex.forced || null, said };
-  ok(main > 0 && mainPgrp === main && R.heardIn >= 0 && ex.code === 0 && !ex.signal && !ex.forced && ex.stopBy === 'engine' && ex.mainBy === 'wrapper' && /\(the engine signalled its process group; its main process had left that group — the wrapper signals it\)$/.test(said),
-    `its main (its own group ${mainPgrp}, the wrapper's ${st.pid}) heard SIGTERM ${R.heardIn} ms after the stop and ended cleanly — code ${ex.code}, stopBy ${ex.stopBy}, mainBy ${ex.mainBy}: «${said}» (887e8d66: never heard — SIGKILL at 2 s, «did not end on SIGTERM»)`, R);
-  ratioRow(ok, '㊸ the setsid main\'s SIGTERM < 1 s after the stop', R.heardIn >= 0 && R.heardIn < 1000, `the setsid main heard the stop ${R.heardIn} ms after it (< 1 s: a wall-clock ratio)`, R);
+  // 主开发 r12564: ㊸ IN ITS ORDER FORM — the named debt (docs/changelog-engineering.md: «the order form is the fix … ㊸: already proven by
+  // mainBy wrapper and a clean end»); its wall-clock ratio (< 1 s after the press) stood at 84–94 % of its bound in quiet runs and read
+  // 1139 ms at load 6. THE FACT IN ORDER, no wall-clock bound: the wrapper TOLD its main (its stopping record — markStopping, written in
+  // onStop before any signal of its own), THEN the main HEARD it (its own trap's write), both on the one file clock of this scratch
+  // folder; THEN it ended BY ITS OWN HAND before the grace's end (code 0, no signal: the wrapper's grace timer writes `forced` and kills a
+  // main still standing). ITS RED, the same scene with a copy whose wrapper never tells a main outside its group by either road (termMain,
+  // and the escapees' termOnce): 887e8d66's form — nothing heard, the grace ends it
+  const NEVER_TOLD = anchored(anchored(WRAPPER_SRC,
+    'const termMain = (p, sig) => { if (termed.has(termKey(p)) || !mainLive()) return false;',
+    'const termMain = (p, sig) => { return false; /* ㊸ RED: a main outside the group is never told */ if (termed.has(termKey(p)) || !mainLive()) return false;', '㊸ red: termMain'),
+    "const termOnce = (p, pass = 'stop') => { if (termed.has(termKey(p)) || !same(p)) return false;",
+    "const termOnce = (p, pass = 'stop') => { if (child && p[0] === child.pid) return false; /* ㊸ RED: nor on the escapees' road */ if (termed.has(termKey(p)) || !same(p)) return false;", '㊸ red: termOnce');
+  const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const scene = async (wrapperSrc) => {
+    const dir = scratch(), termF = path.join(dir, 'main.term');
+    if (wrapperSrc) fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), wrapperSrc);   // the red's wrapper
+    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 2000 } });
+    const j = E.jobs.get(E.create({ kind: 'task', name: 'setsid-main', cmd: { argv: ['setsid', 'sh', '-c', `trap ': > ${termF}; exit 0' TERM; echo ready; while :; do sleep 0.1; done`] }, memoryMb: 1024, owner }, caller).job.id);
+    await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 8 of 10)');
+    const st = E._readStamp(j), main = Number((() => { try { return fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]; } catch { return 0; } })());
+    const mainPgrp = (() => { try { const t = fs.readFileSync(`/proc/${main}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[2]); } catch { return 0; } })();
+    const t0 = Date.now();
+    E.stop(j);
+    await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 'the job\'s end after its stop (termAt)');
+    const heardAt = mtimeOf(termF);   // the main's own builtin write, its time the SIGTERM's (r7920's form: never a `date` child the drain can reach)
+    const toldAt = mtimeOf(path.join(ctlOf(j), 'stopping.json')), told = (readJson(path.join(ctlOf(j), 'stopping.json')) || {}).by || null;
+    const ex = readJson(exitOf(j)) || {}, said = (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
+    if (alive(main)) { try { process.kill(main, 'SIGKILL'); } catch { } }
+    stopEngine(E);
+    return { main, mainPgrp, wrapper: st.pid, formed: main > 0 && mainPgrp === main, heardIn: heardAt ? Math.round(heardAt) - t0 : -1, told, toldAt, heardAt, code: ex.code, signal: ex.signal, stopBy: ex.stopBy, mainBy: ex.mainBy, forced: ex.forced || null, said };
+  };
+  const [R, C] = await Promise.all([scene(null), scene(NEVER_TOLD)]);
+  ok(R.formed && R.heardIn >= 0 && R.code === 0 && !R.signal && !R.forced && R.stopBy === 'engine' && R.mainBy === 'wrapper' && /\(the engine signalled its process group; its main process had left that group — the wrapper signals it\)$/.test(R.said),
+    `its main (its own group ${R.mainPgrp}, the wrapper's ${R.wrapper}) heard SIGTERM ${R.heardIn} ms after the stop (a measure, never judged) and ended cleanly — code ${R.code}, stopBy ${R.stopBy}, mainBy ${R.mainBy}: «${R.said}» (887e8d66: never heard — SIGKILL at 2 s, «did not end on SIGTERM»)`, R);
+  const inOrder = (x) => x.formed && x.told === 'engine' && x.toldAt > 0 && x.heardAt > 0 && x.toldAt <= x.heardAt && x.code === 0 && !x.signal && !x.forced;
+  ok(inOrder(R), `㊸ IN ORDER (r12564, no wall-clock bound): the wrapper TOLD its main (its stopping record, by the ${R.told}'s stop, written before its signal), THEN the main HEARD it (its own trap's write, on the same file clock), THEN it ended BY ITS OWN HAND before the grace's end (code ${R.code}, no force, no signal)`, R);
+  ok(C.formed && !inOrder(C) && !C.heardAt && !!C.forced && C.code !== 0, `RED (887e8d66's form — a copy whose wrapper never tells a main outside its group, by neither road): its main heard nothing and the grace ended it — «${C.forced}»`, C);
 });
 
 leg('§3 REAL ㊹ ONE SIGNAL PER PID PER STOP STEP — a main that cleans up 0.3 s on its first signal and dies on a second: a wrapper signalled alone (SIGINT, SIGTERM) and the engine\'s own stop, on the pod\'s rung and the cgroup rung — each main hears ONE signal and ends cleanly (887e8d66: the pod\'s rung signalled alone — the forward, then the group loop 13 ms later; the cgroup rung — the group\'s signal, then the scope\'s: code 143 mid-cleanup)', async (ok) => {
