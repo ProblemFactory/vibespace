@@ -18689,7 +18689,7 @@ export default {
   "Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some": "hub の起動以降、このアカウントの API ログから {n} 行が破棄されました（最後は {when}）。ストレージが時間内に書き込めませんでした――このログには一部が欠けている可能性があります",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "{account} の API ログへの 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "1 時間の許可でさらに 1 件の呼び出し：{account} の API ログへのその 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
-  "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "1 時間の許可でさらに {n} 件の呼び出し：{account} の API ログへのそれらの行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
+  "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "1 時間の許可でさらに {n} 件の呼び出し：{account} の API ログへのそれらの行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count,
   "Older mails wait: sign in to this account again to fetch their full text.": "古いメールは待機中です：全文を取得するには、このアカウントにもう一度サインインしてください。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Older mails wait: this account's access no longer covers reading mail.": "古いメールは待機中です：このアカウントのアクセス権にメールの読み取りが含まれなくなりました。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Older mails wait while a storage limit is set; remove it to keep their full text.": "古いメールは待機中です：保存容量の上限が設定されている間は取得しません。全文を保存するには上限を外してください。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1, r11656 (1))
@@ -18725,4 +18725,7 @@ export default {
   "the first prompt": "最初のプロンプト",   // B-3972 (ii-c): a start too long to send in one
   "the folder": "フォルダー",   // B-3972 (ii-c): a start too long to send in one
   "the conversation’s name": "会話の名前",   // B-3972 (ii-c): a start too long to send in one
+  "Set aside until this VibeSpace can read its own place again, at its next start": "この VibeSpace が次の起動で自分の場所を読み直せるまで保留中",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Delete its record in this VibeSpace only — nothing on its machine is touched": "この VibeSpace の記録だけを削除します — そのマシン上のものには一切触れません",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.": "この VibeSpace に保存されたパスキーと「使える会話」の一覧も記録と一緒に削除されます。",   // row B-456e (主开发 r12565, lane lg-vault-file)
 };

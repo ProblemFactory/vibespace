@@ -18690,7 +18690,7 @@ export default {
   "Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some": "自 hub 启动以来，这个账号的 API 日志丢弃了 {n} 行，最后一次在 {when}：存储没能及时写入它们——这个日志可能少了一些",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "它在 {account} 的 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "你的 1 小时许可内又有 1 个调用：它在 {account} 的 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
-  "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "你的 1 小时许可内又有 {n} 个调用：它们在 {account} 的 API 日志里的行还没写入磁盘（存储没有写入它们）；它们被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
+  "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "你的 1 小时许可内又有 {n} 个调用：它们在 {account} 的 API 日志里的行还没写入磁盘（存储没有写入它们）；它们被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count,
   "Older mails wait: sign in to this account again to fetch their full text.": "旧邮件等待中：请重新登录此账号，以获取它们的全文。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Older mails wait: this account's access no longer covers reading mail.": "旧邮件等待中：此账号的授权已不包含读取邮件。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1–C3)
   "Older mails wait while a storage limit is set; remove it to keep their full text.": "旧邮件等待中：设置了存储上限时不会获取；请取消上限以保存它们的全文。",   // U3c unit C (lane lg-providers, 主开发 r11120 C1, r11656 (1))
@@ -18726,4 +18726,7 @@ export default {
   "the first prompt": "第一条提示",   // B-3972 (ii-c): a start too long to send in one
   "the folder": "文件夹",   // B-3972 (ii-c): a start too long to send in one
   "the conversation’s name": "对话名称",   // B-3972 (ii-c): a start too long to send in one
+  "Set aside until this VibeSpace can read its own place again, at its next start": "在本 VibeSpace 下次启动、能重新读到自己的位置之前被搁置",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Delete its record in this VibeSpace only — nothing on its machine is touched": "只删除它在本 VibeSpace 里的记录——它所在机器上的东西一概不动",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.": "它保存在本 VibeSpace 里的通行密钥和它的「谁能使用」列表会随记录一起删除。",   // row B-456e (主开发 r12565, lane lg-vault-file)
 };

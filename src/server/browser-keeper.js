@@ -569,6 +569,20 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // parameter it dispatches on, never a branch here. `access` and `hostKnown`
   // are injectable for the gate; unwired ⇒ every remote act refuses by name.
   const acc = () => access || require('./browser-access.js').access();
+  // row B-456e (主开发 r12565 M2): THE ONE ROAD TO A PAIRED MACHINE. Nothing is asked of a machine about a record held here (another
+  // VibeSpace's, or not settled): a call naming a profile whose record is held is refused HERE, by name, whatever road made it — a
+  // door, a clock (the orphan census), a road built later; the doors keep their own refusals for their words. Every ask of a paired
+  // machine goes through these two (a forward names its profile: the access layer's own call carries none)
+  const heldOnMachine = (profileId) => { const r = profileId != null ? reg.browsers[String(profileId)] : null; return !!(r && r.held && !isLocalRec(r)); };
+  const remoteHeldAsk = (what) => namedError('remote_held', `${what} was not asked of its machine: this browser's record is set aside here (this VibeSpace cannot prove it started it), and nothing is asked of a machine about it`);
+  async function machineCall(host, action, params = {}) {
+    if (params && heldOnMachine(params.profileId)) throw remoteHeldAsk(`«${String(action)}»`);
+    return acc().call(host, action, params);
+  }
+  async function machineForward(profileId, host, port, opts) {
+    if (heldOnMachine(profileId)) throw remoteHeldAsk('a forward');
+    return opts === undefined ? acc().forwardCdp(host, port) : acc().forwardCdp(host, port, opts);
+  }
   const knownHost = (h) => (typeof hostKnown === 'function' ? !!hostKnown(h) : acc().hostKnown(h));
   // the B-f276 remainder's cure (主开发 23:20Z): a profile kept on a paired machine while the machines cannot be read is UNAVAILABLE by name —
   // never «not paired any more: pair it again» (a person who followed it minted a new pairing and ended the device's live link)
@@ -578,7 +592,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  checked, never sampled, never signalled here. */
   const isLocalRec = (rec) => !!rec && !rec.external && !rec.hostId;
   // 主开发 r12474 (2): the held refusal's words for a PAIRED MACHINE's record (no End here) — and for one whose hold waits for the person's answer in For you
-  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') });
+  // r12565 A2: «answer in For you» only where the question is filed (the doubt); another unsettled place (unread, two claims) has its own words
+  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') ? (hub.kind === 'doubt' ? 'asked' : 'unsettled') : false });
   // P6: is a mediating proxy available in THIS process (the §6.2 verdict's
   // `mediation` fact), and is this record's attachment mediated?
   const mediationOn = () => !!(mediator && (typeof mediator.available !== 'function' || mediator.available()));
@@ -601,7 +616,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const proxyLiveOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad && rec.proxyRoad.origin ? String(rec.proxyRoad.origin) : e && e.scheme ? `${e.scheme}://${e.host}:${e.port}` : null; };
   // round 3: …and the login's NAME it was launched with (the forwarder keeps the login named at the start until the next start)
   const proxyLiveLoginOf = (p) => { const rec = p ? reg.browsers[p.id] : null; if (!B.isLiveBrowser(rec)) return undefined; const e = rec.egress && rec.egress.proxy; return rec.proxyRoad ? String(rec.proxyRoad.credential || '') : e ? String(e.credential || '') : ''; };
-  const pview = (p) => (p ? { ...B.publicProfileView(p), ...((kf) => (kf ? { keepsFolder: kf } : {}))(keepsFolderOf(p.id)), ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
+  const pview = (p) => (p ? { ...B.publicProfileView(p), ...((kf) => (kf ? { keepsFolder: kf } : {}))(keepsFolderOf(p.id, p)), ...(proxyLiveOf(p) !== undefined ? { proxyLive: proxyLiveOf(p), proxyLiveLogin: proxyLiveLoginOf(p) } : {}), mediated: isMediated(p), agentRoad: dialogRoadOf(p).why, scope: B.scopeOf(p), use: B.useDigestOf(p), createdBy: p.createdBy || null, ...(B.isEphemeralProfile(p) ? {} : { recordMine: HM.recordsMine(p), disk: disk.diskOf(p) }) } : null); // (a conversation's own temporary browser is never browsed by the person — no switch of theirs rides its record: verify r1 H1)
   // ── lane grants-unify: "Who can use it" = the profile's row of the ONE grants store, mirrored as `p.grantUse` ──
   /** A conversation's browser key for the panel's spelling (null while it has none). */
   // (no resolver wired — a keeper built alone: a browser key IS the conversation key it is judged by, both ways)
@@ -1191,6 +1206,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const clearOnlyOf = (h) => { const ids = [Number.isInteger(h.pid) ? h.starttime : undefined, h.browser && Number.isInteger(h.browser.pid) ? h.browser.starttime : undefined]; const named = [Number.isInteger(h.pid), !!(h.browser && Number.isInteger(h.browser.pid))]; return named.some(Boolean) && ids.every((st, i) => !named[i] || st == null || String(st) === ''); };
   const heldViewOf = (h, { record = false, remote = false } = {}) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0, ...(record && clearOnlyOf(h) ? { clearOnly: true } : {}),
     ...(remote ? { remote: true } : {}),   /* 主开发 r12474 (2): the row's words name the act a paired machine's record has */
+    ...(h.whose === 'pending' ? { asked: hub.kind === 'doubt' } : {}),   /* r12565 A2: «answer in For you» only where the question is filed */
     endable: !remote /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive); 主开发 r12468 (A): never on a paired machine's record (Delete, the record only) */, ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
   function browserView(rec) {
     if (!rec) return null;
@@ -2055,7 +2071,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const T = ANSWER_TELL;   // 主开发 r11015: every reply of the door through the table's reply
     if (hub.kind !== 'doubt') return answerReply(T.answered, answer);
     const facts = hubFactsOf();
-    const pending = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r)).map((r) => [r, heldProbe(r)]);
+    // r12565 M1: THIS machine's records take the local proof; a PAIRED machine's record is judged by its stamp alone, below — no process
+    // fact of this machine is ever read for another machine's number
+    const pendingAll = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending' && !underPersonsEnd(r));
+    const pending = pendingAll.filter((r) => isLocalRec(r)).map((r) => [r, heldProbe(r)]);
+    const pendingRemote = pendingAll.filter((r) => !isLocalRec(r) && !r.external && r.hostId);
     let timer = null;
     const live = pending.map(([, p]) => p).filter((p) => Number.isInteger(p.pid)), envs = readEnvsFor(live, facts);   // 主开发 r11213 F2 / r11238 T2: the environments in ONE child, the attach reads beside it
     const reads = Promise.all([...live.filter((p) => p.launch === 'attach').map((p) => readPathOf(p.pid, p.launch, facts, p.starttime, p)), envs.then(() => Promise.all(live.filter((p) => p.launch !== 'attach').map((p) => readPathOf(p.pid, p.launch, facts, p.starttime, p))))]);
@@ -2069,6 +2089,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const v = HMK.recordProof(p, { myId: id, kind: 'mine', facts, priorId: prior, readsOver: true });
       const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || null) : null;
       records[rec.profileId] = { pid: Number.isInteger(p.pid) ? p.pid : null, start: p.starttime == null ? null : String(p.starttime), hub: v.own ? (v.stamp ? id : (p.hub || null)) : null, held: v.own ? null : { whose: v.whose, other, why: String(v.why || '') } };
+    }
+    // r12565 M1: A PAIRED MACHINE's PENDING RECORD, BY ITS STAMP UNDER THE ANSWER — «a copy»: this folder takes a new id and keeps the
+    // old as its prior, so an unstamped record or one stamped with the shared id stays held as another's; «it moved»: the id stays, so
+    // a record stamped with it (or unstamped, where no prior id is kept) is this hub's — released and stamped
+    for (const rec of pendingRemote) {
+      const v = HMK.remoteRecordProof(rec, { myId: id, kind: answer === 'copy' ? 'copy' : 'mine', priorId: prior });
+      records[rec.profileId] = { pid: null, start: null, hub: v.own ? (v.stamp ? id : (rec.hub || null)) : null, held: v.own ? null : { whose: v.whose, other: null, why: String(v.why || '') } };
     }
     for (const rec of Object.values(reg.browsers)) if (answer === 'copy' && rec && rec.hub === old && !rec.held && byOwnHand(rec)) records[rec.profileId] = { pid: rec.pid, start: rec.starttime == null ? null : String(rec.starttime), hub: id, held: null };   // the own hand (r10631 (1)): this life's launches take the answer's id
     const token = `${Date.now().toString(36)}-${(++answerSeq).toString(36)}`;
@@ -2272,17 +2299,20 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** the held-pending records back to their identity, then proven again under «mine» */
   function releasePending() {
+    const releasedRemote = [];   // r12565 M3: the paired machines' records THIS move released (held pending for it)
     for (const rec of Object.values(reg.browsers)) {
       if (rec && rec.foreign === 'away') { delete rec.foreign; continue; }   // nothing alive and unsure while away: this hub's again once the move is proven
       if (!rec || !rec.held || rec.held.whose !== 'pending' || underPersonsEnd(rec)) continue;   // 主开发 r10783: never under a person's End
+      if (!isLocalRec(rec) && !rec.external && rec.hostId) releasedRemote.push(rec);
       const h = rec.held; delete rec.held;
       for (const k of HMK.HELD_FIELDS) if (h[k] !== undefined) rec[k] = h[k];
       if (h.state !== undefined) rec.state = h.state;
       if (h.endedAt !== undefined) rec.endedAt = h.endedAt; else delete rec.endedAt;
     }
-    // 主开发 r12468 (B): A MOVE's RESTAMP COVERS A PAIRED MACHINE's RECORDS WITH NO STAMP TOO — the move proved this folder is the one
-    // those records were made by, so a moved hub holds none of them (never one stamped by another hub)
-    for (const rec of Object.values(reg.browsers)) if (rec && !isLocalRec(rec) && !rec.external && rec.hostId && hub.id && !HMK.isHubId(rec.hub)) rec.hub = hub.id;
+    // 主开发 r12468 (B) / r12565 M3: A MOVE RESTAMPS ONLY WHAT THAT MOVE RELEASED — a paired machine's record held pending for it and
+    // unstamped is this hub's; never a record held as another's, never one stamped by another hub, and NOTHING in a folder that keeps
+    // a prior id (a known copy: a later move of it proves nothing of the original's records)
+    if (hub.id && !HMK.isHubId(hub.priorId)) for (const rec of releasedRemote) if (!HMK.isHubId(rec.hub)) rec.hub = hub.id;
     dirty = true;
     proveRecords();
   }
@@ -2525,7 +2555,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  client refuses an agent without the `browser-builds` capability BY NAME — never asked, never a hang). */
   async function buildsFor(hostId = null) {
     if (!hostId) return BB.buildsView(buildsHere());
-    try { const r = await acc().call(hostId, 'builds', {}); return r && r.listing ? (r.ready ? { ...r.listing, ready: r.ready } : r.listing) : { ok: false, code: 'builds_unreadable', error: `${hostId} answered no build list` }; } // lane remote-profile-start: + the machine's `ready`
+    try { const r = await machineCall(hostId, 'builds', {}); return r && r.listing ? (r.ready ? { ...r.listing, ready: r.ready } : r.listing) : { ok: false, code: 'builds_unreadable', error: `${hostId} answered no build list` }; } // lane remote-profile-start: + the machine's `ready`
     catch (e) { return { ok: false, code: e && e.code === 'builds_unsupported' ? 'builds_unsupported' : (e && e.code) || 'host_unavailable', error: String(e && e.message) }; }
   }
   /** The verdict at a CREATE: a choice that is not the default is the user's, chromium's, and on that machine's list
@@ -3187,17 +3217,22 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  as they are (a copy never takes the original's remote browser; where the original is gone for good, a person ends that browser on
    *  that machine); 'copy': this folder is KNOWN a copy (its kind, or a prior id kept) and the profile is not proven made here (its record's
    *  stamp is not this hub's, or it has no record: no copy time is kept to compare with) — its folder is left. → 'held' | 'copy' | null. */
-  function keepsFolderOf(id) {
-    const p = reg.profiles.find((x) => x && x.id === id);
-    if (!p || !p.host || !(B.providerRow(p.provider) || {}).starts) return null;   // as removeOnMachine: no folder of its own there, nothing to say
+  function keepsFolderOf(id, prof = null) {
+    const p = prof && prof.id === id ? prof : reg.profiles.find((x) => x && x.id === id);   // r12565 A4: the row's own profile when the caller holds it
+    if (!p || !p.host) return null;
     const rec = reg.browsers[id];
+    // r12565 A1: A HELD paired machine's record is the record only WHATEVER its provider — one that no longer starts too (no held record
+    // without a press that removes it); asked before the provider's own row
     if (rec && rec.held && !isLocalRec(rec)) return 'held';
+    if (!(B.providerRow(p.provider) || {}).starts) return null;   // as removeOnMachine: no folder of its own there, nothing to say
     if (!(hub.kind === 'copy' || HMK.isHubId(hub.priorId))) return null;
     return rec && HMK.isHubId(rec.hub) && rec.hub === hub.id ? null : 'copy';
   }
   function keptAnswerOf(p, keeps) {
-    const where = `~/.agent-browser/${B.profileDirName(p.id)}`;
-    const left = keeps === 'held' ? `its folder ${where} and its browser on ${p.host} were left as they are: this VibeSpace cannot prove they are its own` : `its folder ${where} on ${p.host} was left there: this VibeSpace is a copy and cannot prove that folder is its own`;
+    // r12565 A1: a provider that no longer starts keeps no folder of its own there — its browser alone is said left
+    const folder = !!(B.providerRow(p.provider) || {}).starts, where = folder ? `~/.agent-browser/${B.profileDirName(p.id)}` : null;
+    const left = keeps === 'held' ? (folder ? `its folder ${where} and its browser on ${p.host} were left as they are: this VibeSpace cannot prove they are its own` : `its browser on ${p.host} was left as it is: this VibeSpace cannot prove it is its own`)
+      : `its folder ${where} on ${p.host} was left there: this VibeSpace is a copy and cannot prove that folder is its own`;
     return { host: p.host, removed: false, dir: where, code: keeps === 'held' ? 'remote_held' : 'copy_unproven', left };
   }
   function keptOnMachine(p, keeps) { const a = keptAnswerOf(p, keeps); log.log?.(`[browser] profile ${p.id}: removed here as its record only — ${a.left}`); return a; }
@@ -3206,7 +3241,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const p = snap && snap.id === id ? snap : profile(id);
     if (!p || !p.host || !(B.providerRow(p.provider) || {}).starts) return null;
     const where = `~/.agent-browser/${B.profileDirName(p.id)}`;
-    try { const r = await acc().call(p.host, 'remove', { profileId: p.id }); log.log?.(`[browser] profile ${p.id}: its folder on ${p.host} ${r.removed ? 'deleted' : 'was already gone'} (${r.dir || where})`); return { host: p.host, removed: !!r.removed, dir: r.dir || where, left: null }; }
+    try { const r = await machineCall(p.host, 'remove', { profileId: p.id }); log.log?.(`[browser] profile ${p.id}: its folder on ${p.host} ${r.removed ? 'deleted' : 'was already gone'} (${r.dir || where})`); return { host: p.host, removed: !!r.removed, dir: r.dir || where, left: null }; }
     catch (e) { const left = `its folder ${where} on ${p.host} was left there (${e && e.message})`; log.warn?.(`[browser] profile ${p.id}: ${left}`); return { host: p.host, removed: false, dir: where, code: (e && e.code) || 'remove_failed', left }; }
   }
   /** P5: the editable fields of a record — `record` (the per-profile screencast
@@ -5397,14 +5432,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     for (const rec of Object.values(reg.browsers)) {
       if (isLocalRec(rec) || rec.external || !rec.hostId || B.isLiveBrowser(rec) || rec.stoppedBy !== 'idle') continue;
       const p = profile(rec.profileId); if (!p) continue;
-      let st = null; try { st = await acc().call(rec.hostId, 'status', { profileId: rec.profileId }); } catch { continue; }
+      let st = null; try { st = await machineCall(rec.hostId, 'status', { profileId: rec.profileId }); } catch { continue; }   // r12565 M2: a held record's is refused at the one road
       const d = st && st.active && st.daemon ? st.daemon : null; if (!d) continue;
       const v = O.daemonVerdict({ daemon: { pid: d.pid, starttime: d.starttime, owned: true, stoppedIdleAt: rec.endedAt || 0, noBrowserSince: Math.max(rec.endedAt || 0, d.startedAt || 0) }, browserAlive: !!d.chrome,
         leases: holdersOn(p.id).length, conversationAlive: null, lastVerbAt: p.lastVerbAt || 0, now: t });
       if (v.act !== 'end') continue;
       const idleMs = t - (rec.endedAt || t);
       try {
-        const r = await acc().call(rec.hostId, 'end-daemon', { profileId: rec.profileId, pid: d.pid, starttime: d.starttime });
+        const r = await machineCall(rec.hostId, 'end-daemon', { profileId: rec.profileId, pid: d.pid, starttime: d.starttime });
         log.log?.(`[browser] ${rec.profileId} on ${rec.hostId}: ${O.endedLine({ pid: d.pid, why: v.why, idleMs, result: r && r.ok ? r.result : `refused (${(r && r.code) || '?'})` })} (seen by ${seenBy})`);
         if (r && r.ok) { rec.note = O.rowNote(idleMs); dirty = true; out.ended.push({ pid: d.pid, host: rec.hostId, why: v.why, result: r.result }); }
       } catch (e) {
@@ -7197,7 +7232,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // the endpoint is asked /json/version so a dead port is a NAMED
         // refusal now rather than a session that launches a local browser
         let fwd;
-        try { fwd = await acc().forwardCdp(p.host, p.cdpPort); } catch (e) { throw failed(e.code || 'host_unavailable', `cannot reach ${p.host || 'this machine'}: ${e.message}`); }
+        try { fwd = await machineForward(p.id, p.host, p.cdpPort); } catch (e) { throw failed(e.code || 'host_unavailable', `cannot reach ${p.host || 'this machine'}: ${e.message}`); }
         const probe = await probeCdp(fwd.url);
         if (!probe.ok) { try { fwd.close(); } catch { /* none */ } throw failed('cdp_unreachable', `no browser answers CDP at ${p.host ? p.host + ':' : '127.0.0.1:'}${p.cdpPort} (${probe.error}) — start one with --remote-debugging-port=${p.cdpPort} on a NON-default --user-data-dir (Chrome ≥ 136 refuses the default one, §7.3)`); }
         rec.cdpUrl = fwd.url; rec.forward = p.host ? { remotePort: p.cdpPort, localPort: fwd.localPort } : null; rec.cdpBrowser = probe.browser || null;
@@ -7222,10 +7257,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
           const bl = await buildsFor(p.host);
           if (!bl || bl.ok === false) throw failed((bl && bl.code) || 'builds_unsupported', `${p.host}: ${(bl && bl.error) || 'its Chrome builds could not be listed'}`);
         }
-        try { r = await acc().call(p.host, 'start', { profileId, idleMs: 0, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
+        try { r = await machineCall(p.host, 'start', { profileId, idleMs: 0, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}) }); } catch (e) { const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), e && e.step ? { step: { ...e.step, machine: p.host } } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
         if (!r.cdpPort) throw failed('launch_failed', `${p.host} started the browser but reported no CDP url — the hub cannot reach it`);
         let fwd;
-        try { fwd = await acc().forwardCdp(p.host, r.cdpPort, { remoteUrl: r.cdpUrl }); } catch (e) { throw failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`); }
+        try { fwd = await machineForward(profileId, p.host, r.cdpPort, { remoteUrl: r.cdpUrl }); } catch (e) { throw failed(e.code || 'host_unavailable', `${p.host}: ${e.message}`); }
         rec.pid = r.pid; rec.starttime = r.starttime; rec.socketDir = r.socketDir; rec.dir = r.dir || null; rec.remoteCdpUrl = r.cdpUrl; rec.cdpUrl = fwd.url; rec.forward = { remotePort: r.cdpPort, localPort: fwd.localPort };
         if (mediator) mediator.repoint(profileId, rec.cdpUrl); // B-19a9 (r1846 (c)): a paired machine's scope leases follow its forward, as the local starts do (P6)
         rec.display = r.display && typeof r.display === 'object' ? r.display : null; // lane headless-fallback: the fact THAT machine probed at its launch
@@ -8012,7 +8047,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         if (!rec.external) {
           const facts = why === 'manager';   // B-e799: the manager's stop (and only it) asks for the STRUCTURED outcome — its call stays `stop(id, { why })`
           let r = null;
-          try { r = await acc().call(rec.hostId, 'stop', { profileId, ...(facts ? { facts: true } : {}) }); }
+          try { r = await machineCall(rec.hostId, 'stop', { profileId, ...(facts ? { facts: true } : {}) }); }
           catch (e) {
             if (e && e.code === 'stop_failed') r = { outcome: 'failed', error: String(e.message || ''), survivors: [], holder: null };   // the machine ANSWERED: its close failed (an ok:false answer reaches us thrown)
             else if (facts) throw namedError(e && e.code === 'stop_facts_unsupported' ? 'stop_facts_unsupported' : 'host_unavailable', `${rec.hostId}: ${(e && e.message) || 'the machine could not be asked'}`);
@@ -11298,17 +11333,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!p) return ended('its profile is gone');
     try {
       if (rec.external) {
-        const fwd = await acc().forwardCdp(p.host, p.cdpPort);
+        const fwd = await machineForward(p.id, p.host, p.cdpPort);
         const probe = await probeCdp(fwd.url);
         if (!probe.ok) { try { fwd.close(); } catch { /* none */ } return ended(`no browser answers CDP at ${p.host ? p.host + ':' : '127.0.0.1:'}${p.cdpPort} (${probe.error})`); }
         rec.cdpUrl = fwd.url; rec.forward = p.host ? { remotePort: p.cdpPort, localPort: fwd.localPort } : null; rec.state = 'ready'; rec.adoptedAt = now();
         log.log?.(`[browser] adopted ${rec.profileId} (external browser over CDP)`);
         return;
       }
-      const st = await acc().call(rec.hostId, 'status', { profileId: rec.profileId });
+      const st = await machineCall(rec.hostId, 'status', { profileId: rec.profileId });
       if (!st.active) return ended(`${rec.hostId} reports the browser daemon gone`);
-      const cdp = await acc().call(rec.hostId, 'cdp-url', { profileId: rec.profileId });
-      const fwd = await acc().forwardCdp(rec.hostId, cdp.port, { remoteUrl: cdp.url });
+      const cdp = await machineCall(rec.hostId, 'cdp-url', { profileId: rec.profileId });
+      const fwd = await machineForward(rec.profileId, rec.hostId, cdp.port, { remoteUrl: cdp.url });
       rec.pid = st.pid; rec.starttime = st.starttime; rec.remoteCdpUrl = cdp.url; rec.cdpUrl = fwd.url; rec.forward = { remotePort: cdp.port, localPort: fwd.localPort };
       if (mediator) mediator.repoint(rec.profileId, rec.cdpUrl); // B-19a9 (r1846 (c), round wpdtugrv1 MUST 2): the PAIRED adoption's new forward is its scope leases' upstream
       rec.state = 'ready'; rec.adoptedAt = now();

@@ -77,7 +77,7 @@ export function stateLines(r, x = {}) {
   // row B-456e U1: a browser SET ASIDE (not this VibeSpace's, or not proven) — whose it may be, first; the server's why rides its title
   if (x.held && typeof x.held === 'object') out.push({ key: 'held', tone: 'warn', title: [x.held.other ? t('Its VibeSpace: {folder}', { folder: String(x.held.other) }) : '', String(x.held.why || '')].filter(Boolean).join(' — '),
     text: x.held.remote && x.held.whose !== 'pending' ? t('A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted')   /* 主开发 r12474 (2) */
-      : x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? t('Set aside until you answer in For you') : x.held.whose === 'program' ? t('Its folder was found open in a browser VibeSpace did not start — it may be your own: close it, or End it here') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
+      : x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? (x.held.asked === false ? t('Set aside until this VibeSpace can read its own place again, at its next start') : t('Set aside until you answer in For you')) /* r12565 A2: the question only where one was filed */ : x.held.whose === 'program' ? t('Its folder was found open in a browser VibeSpace did not start — it may be your own: close it, or End it here') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });
@@ -151,9 +151,17 @@ export function rowMenu(r, x = {}) {
   else if (x.autoDialogs) out.push({ id: 'restart-hold', label: t('Restart to hold dialogs'), title: t('Restart this browser so VibeSpace holds leave-page dialogs for a decision instead of the browser accepting them — its tabs close, logins stay') });
   // lane passkey-ui (design-passkey-store §2.5): Passkeys (n)… — n = 0 too (the agents-never switch lives inside)
   if (!notOurs(r)) out.push({ id: 'passkeys', label: x.passkeys === null ? t('Passkeys…') : t('Passkeys ({n})…', { n: Math.max(0, Number(x.passkeys) || 0) }),   /* r3261: the store held ⇒ no count (unknown), never «(0)» */ title: t('The passkeys this profile keeps — site, user, who registered it, last use, policy') });
-  // 主开发 r11524 K5: a HELD row offers no Delete… (absent, never greyed: its act is End it…, above — the person's own press)
-  if (!notOurs(r) && !x.held) { out.push({ sep: true }); out.push({ id: 'delete', label: t('Delete…'), warn: true, title: t('Stop it, take it away from every conversation that uses it, and move its directory beside itself — nothing is deleted for good until you click Delete permanently below') }); }
+  // 主开发 r11524 K5: a HELD row offers no Delete… (absent, never greyed: its act is End it…, above — the person's own press);
+  // 主开发 r12565 M4: a PAIRED MACHINE's held row has no End (r12468 (A)) — its one act is Delete, the record only: drawn here
+  const recordOnly = !!(x.held && x.held.remote) || r.keepsFolder === 'held' || r.keepsFolder === 'copy';
+  if (!notOurs(r) && (!x.held || x.held.remote)) { out.push({ sep: true }); out.push({ id: 'delete', label: t('Delete…'), warn: !recordOnly, act: deleteRequest(r), title: recordOnly ? t('Delete its record in this VibeSpace only — nothing on its machine is touched') : t('Stop it, take it away from every conversation that uses it, and move its directory beside itself — nothing is deleted for good until you click Delete permanently below') }); }
   return out;
+}
+
+/** 主开发 r12565 M4: THE ROW'S DELETE, as the page presses it — the forget road with the release and unpin words (the menu item carries
+ *  it as its `act`; the view's press posts exactly this). */
+export function deleteRequest(r) {
+  return { method: 'POST', url: `/api/browser/profiles/${encodeURIComponent(String((r && r.id) || ''))}/forget`, body: { release: true, unpin: true } };
 }
 
 /** The ids of every act the row offers (primary ∪ menu ∪ the who cell's Change…) — each at most once. */

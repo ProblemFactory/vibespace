@@ -989,7 +989,7 @@ const HELD_VERBS = Object.freeze([
   ['removes a record or a profile', /delete reg\.browsers\[|reg\.profiles = reg\.profiles\.filter\(|(^|[^\w$])removeProfile\(/],
   ['re-owns', /Object\.assign\(rec, \{ pid: /],
   ['launches', /\brt\.launch\(|(^|[^\w$.])spawnChrome\(/],
-  ['ends on a paired machine', /\.call\([^)]*'(?:stop|end-daemon)'/]]);
+  ['ends on a paired machine', /(?:\.call|(?:^|[^\w$.])machineCall)\([^)]*'(?:stop|end-daemon)'/]]);   // r12565 M2: the keeper's ONE road to a paired machine (machineCall) is read as the call it wraps
 const PRIM = (sig) => ({ why: 'a primitive: every call stands after the judge in its caller, or in a caller that is a row', callers: true, witness: sig });
 const HELD_ROWS = Object.freeze({
   'src/server/browser-keeper.js': Object.freeze({
@@ -1239,7 +1239,7 @@ const srcFiles = () => {
   const mh = idsOf(PM.rowMenu(row, { held: { endable: true } })), mo = idsOf(PM.rowMenu(row, {}));
   ok(mh.includes('end-held') && !mh.includes('delete') && mo.includes('delete') && !mo.includes('end-held'), '⑫ K5 THE ROW\'S MENU: a held row offers End it… and NO Delete… (absent, never greyed: its act is the person\'s End); a row not held offers Delete… as before', { mh, mo });
   const pmRed = path.join(ROOT, 'panel-model-held-red.mjs');
-  fs.writeFileSync(pmRed, editAnchor(fs.readFileSync(path.join(SRCDIR, 'lib/browser-panel-model.js'), 'utf8'), '  if (!notOurs(r) && !x.held) { out.push({ sep: true });', '  if (!notOurs(r)) { out.push({ sep: true });', 'src/lib/browser-panel-model.js'));   // stale-pins: kept — the red's planted form is the menu as it stood at the tip
+  fs.writeFileSync(pmRed, editAnchor(fs.readFileSync(path.join(SRCDIR, 'lib/browser-panel-model.js'), 'utf8'), '  if (!notOurs(r) && (!x.held || x.held.remote)) { out.push({ sep: true });', '  if (!notOurs(r)) { out.push({ sep: true });', 'src/lib/browser-panel-model.js'));   /* r12565 M4: the line as it reads now (a paired machine's held row draws Delete) */   // stale-pins: kept — the red's planted form is the menu as it stood at the tip
   const PMr = await import(new URL(`file://${pmRed}`).href);
   ok(idsOf(PMr.rowMenu(row, { held: { endable: true } })).includes('delete'), '⑫ K5 RED CONTROL (the menu as at the tip): Delete… offered on a held row');
   // 主开发 r11540 A6: THE PAGE's REAL CALL hands the row's held fact to the menu (the row's model, then its ⋯ menu from that same model)
