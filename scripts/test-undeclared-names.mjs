@@ -11,7 +11,9 @@
 //   NODE — a file the hub or the device agent runs; CJS — the module wrapper's names (a script, never an ES module; a page bundle's
 //   esbuild wraps a CommonJS file the same way); PAGE — a file a page bundle reaches (package.json's esbuild --platform=browser
 //   entries, their closures walked by relative require / import). A file a page bundle AND the hub (or the device agent) reach runs
-//   in both: it takes both lists. A file no closure reaches (a worker, an adapter a registry loads by name) is the hub's.
+//   in both: it takes both lists. A file no closure reaches (a worker, an adapter a registry loads by name) is the hub's — but an
+//   ES MODULE under src/ that none reaches (a page module no bundle loads, a module loaded by path) runs wherever its loader puts it:
+//   it takes both lists too. A CommonJS file, or data/bin's script, that none reaches stays the hub's (node's require runs it).
 // The walk's own rules (lane bl-browser-b's B-7a99, the kit's scope walk over scripts, kept here for product files):
 //   R1 `typeof X` is no read — the safe test for a name that may be absent.
 //   R2 PAGE CODE: a function whose NAME the file turns into text (`X.toString()`, `${X}`, `'…' + X`), or one written inline inside a
@@ -124,7 +126,11 @@ function productFiles(repo) {
 }
 /** the lists a file takes, by its class and its parse */
 function globalsFor(rel, { page, hub }, isModule) {
-  const pageSide = page.has(rel), nodeSide = hub.has(rel) || !pageSide;   // a file no closure reaches is the hub's
+  // a file no closure reaches is the hub's (a worker, an adapter a registry loads by name) — but an ES MODULE under src/ that none
+  // reaches runs wherever its loader puts it (a page module whose bundle lost it, a module loaded by path): it takes both lists
+  // (主开发 r12187 (3): src/lib/browser-peer-links.js read the page's own document as declared nowhere)
+  const unreached = !page.has(rel) && !hub.has(rel), esmUnreached = unreached && isModule && rel.startsWith('src/');
+  const pageSide = page.has(rel) || esmUnreached, nodeSide = hub.has(rel) || unreached;
   const lists = ['LANGUAGE', 'BOTH'];
   if (nodeSide) lists.push('NODE');
   if (pageSide) lists.push('PAGE');
@@ -331,13 +337,15 @@ function ledgerFindings(census, rows) {
   const cls = productFiles(REPO);
   const census = {}, dupCensus = {}, unread = [];
   let total = 0, modules = 0;
+  const bothUnreached = [];
   for (const f of cls.files) {
     const text = cls.text.get(f) ?? fs.readFileSync(path.join(REPO, f), 'utf8');
-    try { const j = judgeText(text, null, f, cls); if (j.isModule) modules++; if (j.misses.length) { census[f] = j; total += j.misses.length; } if (j.dups.length) dupCensus[f] = j.dups; }
+    try { const j = judgeText(text, null, f, cls); if (j.isModule) modules++; if (j.isModule && f.startsWith('src/') && !cls.page.has(f) && !cls.hub.has(f)) bothUnreached.push(f); if (j.misses.length) { census[f] = j; total += j.misses.length; } if (j.dups.length) dupCensus[f] = j.dups; }
     catch (e) { unread.push(`${f}: ${String(e && e.message).slice(0, 160)}`); }
   }
   const pageSide = cls.files.filter((f) => cls.page.has(f)).length, both = cls.files.filter((f) => cls.page.has(f) && cls.hub.has(f)).length;
   console.log(`THE WALK: ${cls.files.length} product files (src/, server.js, data/bin's node scripts; ${modules} read as ES modules), ${pageSide} a page bundle reaches (${both} of them the hub too; the page entries ${cls.entries.browser.join(', ')}), ${Date.now() - T0} ms`);
+  console.log(`  ES MODULES UNDER src/ NO CLOSURE REACHES, read with both lists: ${bothUnreached.length}${bothUnreached.length ? ` (${bothUnreached.slice(0, 12).join(', ')}${bothUnreached.length > 12 ? ', …' : ''})` : ''}`);
   console.log(`  THE LISTS: ${Object.entries(GLOBALS).map(([k, l]) => `${k} (${l.names.size}) — ${l.why}`).join(' · ')}`);
   console.log(`  read declared nowhere: ${total} reads of ${Object.values(census).reduce((a, j) => a + Object.keys(countsOf(j.misses)).length, 0)} names in ${Object.keys(census).length} files`);
   ok(unread.length === 0, `every product file is read by acorn (${cls.files.length}): a file the walk cannot parse is a file it cannot judge`, unread);
@@ -381,6 +389,7 @@ function ledgerFindings(census, rows) {
     '`arguments` in a function, never in an arrow at an ES module\'s top': same(names('function f() { return arguments[0]; }\n'), []) && same(names('import x from \'y\';\nconst g = () => arguments[0];\n', ['LANGUAGE', 'BOTH', 'NODE'], 'x.mjs'), ['arguments:2']),
     'a page global in a file only the hub runs is red; in a page file it is a list\'s': same(names('document.title = \'x\';\n'), ['document:1']) && same(names('document.title = \'x\';\n', PAGE_FILE), []),
     'a CommonJS name in an ES module is red': same(names('export const a = 1;\nmodule.exports = {};\n', ['LANGUAGE', 'BOTH', 'NODE'], 'x.mjs'), ['module:2']),
+    'an ES module under src/ no closure reaches takes both lists (its document is a page global); a CommonJS file none reaches stays the hub\'s': same(globalsFor('src/lib/lost.js', { page: new Set(), hub: new Set() }, true), ['LANGUAGE', 'BOTH', 'NODE', 'PAGE']) && same(globalsFor('src/x-worker.js', { page: new Set(), hub: new Set() }, false), ['LANGUAGE', 'BOTH', 'NODE', 'CJS']) && same(names('document.title = \'x\';\n', globalsFor('src/lib/lost.js', { page: new Set(), hub: new Set() }, true), 'src/lib/lost.mjs'), []),
     'a name the file installs on the global object is declared for it (R3)': same(names('globalThis.vsHook = () => 1;\nvsHook();\n'), []),
     'a function the file turns into text runs in a page: its body is not walked (R2)': same(names('const inPage = () => document.body;\nconst js = `(${inPage})()`;\n'), []),
   };
