@@ -25,6 +25,14 @@ export const driveFateText = (side, drive, t) => {
     : side === 'not-reached' ? t('That machine did not answer, so the removed mount may still be mounted there; its link no longer opens anything.')
     : '');
 };
+/** 主开发 r12770 (d): a re-mount's REFUSAL after its undo (it goes on, or it was lost) says what the undo left on the machine — the old drive's
+ *  fate, by the answer's params (undoSide / undoDrive) — as its success toast does; any other refusal is its words alone */
+export const remountRefusalText = (err, { t }) => {
+  const p = (err && err.body && err.body.params) || {};
+  const fate = p.undoSide ? driveFateText(p.undoSide, p.undoDrive, t) : '';
+  const words = String((err && err.message) || '');
+  return fate ? `${words} ${fate}` : words;
+};
 export const remountToastText = (r, { t, saidText }) => {
   const fate = r && r.undoSide ? driveFateText(r.undoSide, r.undoDrive, t) : '';
   const now = r && r.said ? saidText(r.said) : fate ? t('Mounted again.') : t('Mounted');

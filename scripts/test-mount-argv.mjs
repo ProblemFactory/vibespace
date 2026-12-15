@@ -638,7 +638,7 @@ try {
     const late = await push13(MachineMounts, sshHosts, 'linux', 'lin13l');
     let lateE = null;
     if (late.r) { late.mm._davBase = async () => { throw MWX.refusal('no_dav_path'); }; await quiet(async () => { try { await late.mm.remount(late.r.id); } catch (x) { lateE = x; } }); }
-    const MMlate = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "        throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}) }); }", "        if (e && /^(?:os_unknown|push_device_silent|push_windows_needs_device)$/.test(String(e.code))) throw MW.refusal('push_remount_lost'); throw e; }", 'src/machine-mounts.js'), 'b1754-late').MachineMounts;   // stale-pins: kept — the follow's three-code wrap
+    const MMlate = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "        throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}), ...left }); }", "        if (e && /^(?:os_unknown|push_device_silent|push_windows_needs_device)$/.test(String(e.code))) throw MW.refusal('push_remount_lost'); throw e; }", 'src/machine-mounts.js'), 'b1754-late').MachineMounts;   // stale-pins: kept — the follow's three-code wrap
     const lateR = await push13(MMlate, sshHosts, 'linux', 'lin13lr');
     let lateRE = null;
     if (lateR.r) { lateR.mm._davBase = async () => { throw MWX.refusal('no_dav_path'); }; await quiet(async () => { try { await lateR.mm.remount(lateR.r.id); } catch (x) { lateRE = x; } }); }
@@ -662,6 +662,7 @@ try {
       ["      try { undo = await this.unmount(id, { now }); } catch (e) { throw said(e); }", "      try { undo = await this.unmount(id, { now }); } catch { }"],   // stale-pins: kept — the release's swallow
       ["      if (inFlight.has(id)) return inFlight.get(id);\n", ''],
       ["    if (this._actRunning(key)) throw MW.refusal('push_running');", ''],   // r12412 (d): the one-act key, a later guard of the same road — the release had neither
+      ["      if (this._actKindOf(rkey) === 'remount') throw MW.refusal('push_remount_running');", ''],   // r12770 (e): another re-mount of that folder said by name — the release had neither
       ["      if (this._actRunning(rkey)) throw MW.refusal('push_running');", ''],   // r12696 M-R (1): the re-mount asks the same key before its undo — the release had neither
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-swallow').MachineMounts;
     const hdr = await held13(MMswallow);

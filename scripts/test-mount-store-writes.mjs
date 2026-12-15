@@ -75,7 +75,7 @@ import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
@@ -995,7 +995,7 @@ try {
     // (r12434 (1)) its INPUT checked before the child; a read that throws or a starter that cannot say is never «not responding»
     const rtIn = await Promise.all([42, '', 'relative/x', '/made/up\u0000nul'].map((bad) => rootScene(WDm, 'root-input', { reader: async () => ({ code: 0, stdout: '/x\n' }), target: bad }).then((x) => ({ words: x.err && x.err.words, asked: x.asked }))));
     const rtThrow = await rootScene(WDm, 'root-throw', { reader: () => { throw new Error('a made-up start that failed'); } }), rtUnknown = await rootScene(WDm, 'root-unknown', { reader: async () => ({ unknown: true }) });
-    ok(rtIn.every((x) => x.words === 'root must be an absolute path' && x.asked === 0) && !!rtThrow.err && rtThrow.err.code !== 'folder_hung' && /could not be read: a made-up start that failed/.test(rtThrow.err.words) && !!rtUnknown.err && rtUnknown.err.code !== 'folder_hung' && /program starter did not answer/.test(rtUnknown.err.words),
+    ok(rtIn.every((x) => x.words === 'root must be an absolute path' && x.asked === 0) && !!rtThrow.err && rtThrow.err.code !== 'folder_hung' && /could not be read: a made-up start that failed/.test(rtThrow.err.words) && !!rtUnknown.err && rtUnknown.err.code !== 'folder_hung' && /program starter did not answer/.test(rtUnknown.err.words),   // stale-pins: kept — the words now come from the code's row (root_unread_unknown, r12770 (c)), said at run time as before
       'r12434 (1) a root that is not a string, empty, relative or holding a NUL is refused by its own words BEFORE any child; a read whose start throws, or a starter that answers «unknown», says so — never «not responding»', { rtIn, thr: rtThrow.err, unk: rtUnknown.err });
     const rt2 = await rootScene(WDm, 'root-real', { ms: 6000, guard: 5000 });
     const made = rt2.r ? rt2.t.mint({ name: 'a made-up link', root: rt2.dir, mode: 'ro', real: rt2.r.real }) : null;
@@ -1057,11 +1057,11 @@ try {
       } finally { clearInterval(keep); MX.MachineMounts.PRESS_DEADLINE_MS = was; try { W.stop(); } catch { } }
     };
     const rm1 = await dRemount(MMm, 'remount-goes-on');
-    ok(rm1.code === 'push_remount_goes_on' && rm1.words === MWm.wordsFor('push_remount_goes_on', { s: 0 }) && /goes on by itself/.test(rm1.words) && !/stopped/.test(rm1.words) && rm1.share === 'push_running' && rm1.recsAtAnswer === 0 && rm1.recsLater === 1,
-      'r12696 M-R (3): a re-mount whose push answers «it goes on» after its undo is said as THAT (the old mount removed, the new one running, its row if it mounts) — never «stopped»; a Share meanwhile is refused by the key its act holds; the act ends and its row appears', rm1);
+    ok(rm1.code === 'push_remount_goes_on' && rm1.words === MWm.wordsFor('push_remount_goes_on', { s: 0 }) && /goes on by itself/.test(rm1.words) && !/stopped/.test(rm1.words) && rm1.share === 'push_remount_running' && rm1.recsAtAnswer === 0 && rm1.recsLater === 1,
+      'r12696 M-R (3): a re-mount whose push answers «it goes on» after its undo is said as THAT (the old mount removed, the new one running, its row if it mounts) — never «stopped»; a Share meanwhile is refused by the key its act holds («a re-mount of this folder … is still running», r12770 (e)); the act ends and its row appears', rm1);
     let rm1x = null, zrm1 = null;
-    try { rm1x = await dRemount(copyOf(MM, [["        if (e && e.code === 'push_goes_on') throw MW.refusal('push_remount_goes_on', { s: (e.params && e.params.s) || Math.round(MachineMounts.PRESS_DEADLINE_MS / 1000) });\n", '']], 'remount-stopped'), 'remount-stopped'); } catch (e) { zrm1 = e.message; }
-    ok(!!rm1x && rm1x.code === 'push_remount_lost' && /stopped/.test(rm1x.words) && rm1x.share === 'push_running',
+    try { rm1x = await dRemount(copyOf(MM, [["        if (e && e.code === 'push_goes_on') throw MW.refusal('push_remount_goes_on', { s: (e.params && e.params.s) || Math.round(MachineMounts.PRESS_DEADLINE_MS / 1000), ...left });\n", '']], 'remount-stopped'), 'remount-stopped'); } catch (e) { zrm1 = e.message; }
+    ok(!!rm1x && rm1x.code === 'push_remount_lost' && /stopped/.test(rm1x.words) && rm1x.share === 'push_remount_running',
       'r12696 M-R (3) RED CONTROL (every error after the undo wrapped): «re-mount stopped … share the folder onto the machine again» while the act runs on — and the Share it offers is refused', rm1x || zrm1);
     // (1) / (2): a push of that machine and folder IN FLIGHT (its key held) refuses the re-mount BEFORE anything is undone — the row, its pass and
     // the machine's mount as they are. RED: the key asked only by the push, after the undo
@@ -1105,6 +1105,85 @@ try {
     try { rm3x = await dPullRemountHeld(copyOf(MM, [["    if (this._actRunning(pkey)) throw MW.refusal('pull_running');\n", '']], 'pull-remount-unkeyed'), 'pull-remount-unkeyed'); } catch (e) { zrm3 = e.message; }
     ok(!!rm3x && rm3x.rm !== 'pull_running' && rm3x.ups === 1,
       'r12696 M-R (4) RED CONTROL (no key on the pull\'s re-mount): it mounts that row again beside the pull in flight', rm3x || zrm3);
+    // 主开发 r12770 (a) THE LEG NOBODY HAD + (e): the re-mount's HOLD proved — its undo held, a Share of that folder pressed meanwhile is refused
+    // by name «a re-mount of this folder … is still running» (push_remount_running), nothing started beside it. RED: the hold at the re-mount's
+    // line cut — the Share starts a push while the undo runs
+    const dHoldUndo = async (MX, tag) => {
+      const W = heldW();
+      try {
+        const P = pushWorld(MX, W); P.w.m._online = () => true;
+        await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' });
+        const id = P.w.m._state.mounts[0].id; let open = null; const gate = new Promise((r) => { open = r; });
+        const u0 = P.w.m.unmount.bind(P.w.m); P.w.m.unmount = async (...a) => { await gate; return u0(...a); };   // the re-mount's undo, held
+        const rm = P.w.m.remount(id, { now: true }).then(() => 'remounted', (e) => e.code);
+        await tick(10);
+        const share = await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => 'pushed', (e) => e.code);
+        open(); const after = await rm;
+        return { share, after, words: share === 'push_remount_running' ? MWm.wordsFor('push_remount_running', {}) : null };
+      } finally { try { W.stop(); } catch { } }
+    };
+    const hu = await dHoldUndo(MMm, 'hold-undo');
+    ok(hu.share === 'push_remount_running' && /a re-mount of this folder on this machine is still running/.test(hu.words) && hu.after === 'remounted',
+      'r12770 (a) / (e): a Share pressed while a re-mount\'s undo of that folder runs is refused «a re-mount of this folder … is still running» (never «a push»), nothing started beside it; the re-mount then ends', hu);
+    let hux = null, zhu = null;
+    try { hux = await dHoldUndo(copyOf(MM, [["      this._actHold(rkey, p, 'remount');", '']], 'hold-undo-cut'), 'hold-undo-cut'); } catch (e) { zhu = e.message; }
+    ok(!!hux && hux.share !== 'push_remount_running' && hux.share !== 'push_running',
+      'r12770 (a) RED CONTROL (the hold at the re-mount\'s line cut): a Share starts a push of that folder while the re-mount\'s undo runs', hux || zhu);
+    // the PULL side the same: its mount held, a pull of that remote folder meanwhile is refused pull_remount_running
+    const dHoldPull = async (MX, tag) => {
+      const W = heldW();
+      try {
+        const w = machineWorld(MX, W, () => []);
+        w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
+        w.m._realpath = async (p) => p; w.m._resolveReals = async () => []; w.m._up = async () => { }; w.m._online = () => true;
+        await w.m.mountPull('host-made', { remotePath: '/srv/made14', mountpoint: path.join(w.d, 'mnt14') });
+        const rec = w.m._state.mounts.find((m) => m.dir === 'pull'); let open = null; const gate = new Promise((r) => { open = r; });
+        const u0 = w.m._upAsked.bind(w.m); w.m._upAsked = async (r) => { await gate; return u0(r); };   // the re-mount's mount, held
+        const rm = w.m.remount(rec.id, { now: true }).then(() => 'remounted', (e) => e.code);
+        await tick(10);
+        const pullP = w.m.mountPull('host-made', { remotePath: '/srv/made14', mountpoint: path.join(w.d, 'mnt14') }).then(() => 'added', (e) => e.code);
+        const pull = await Promise.race([pullP, tick(60).then(() => 'still running')]);   // the red's pull would wait on the held mount itself
+        open(); await pullP; return { pull, after: await rm };
+      } finally { try { W.stop(); } catch { } }
+    };
+    const hp = await dHoldPull(MMm, 'hold-pull');
+    ok(hp.pull === 'pull_remount_running' && hp.after === 'remounted',
+      'r12770 (a) / (e): a pull pressed while that pull row\'s re-mount runs is refused «a re-mount of this folder from this machine is still running»; the re-mount then ends', hp);
+    let hpx = null, zhp = null;
+    try { hpx = await dHoldPull(copyOf(MM, [["    this._actHold(pkey, pp, 'remount');", '']], 'hold-pull-cut'), 'hold-pull-cut'); } catch (e) { zhp = e.message; }
+    ok(!!hpx && hpx.pull !== 'pull_remount_running',
+      'r12770 (a) RED CONTROL (the pull re-mount\'s hold cut): a pull of that folder runs beside the re-mount', hpx || zhp);
+    // (d): on a re-mount whose undo left something on the machine (a drive), BOTH the goes-on and the lost answers carry it (undoSide /
+    // undoDrive) and the page says the old drive's fate with the words, as its success toast does
+    const V = await import(pathToFileURL(path.join(REPO, 'src/lib/mount-page-verdicts.js')).href);
+    const dFate = async (MX, tag, { fail = false } = {}) => {
+      const W = heldW(), was = MX.MachineMounts.PRESS_DEADLINE_MS, keep = setInterval(() => { }, 1000);
+      try {
+        let stall = false, open = null; const gate = new Promise((r) => { open = r; });
+        const P = pushWorld(MX, W, { onRung: async () => { if (stall) { if (fail) throw new Error('a made-up rung failure on the machine'); await gate; } } }); P.w.m._online = () => true;
+        await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' });
+        const id = P.w.m._state.mounts[0].id;
+        const u0 = P.w.m.unmount.bind(P.w.m); P.w.m.unmount = async (...a) => ({ ...(await u0(...a)), machineSide: 'drive-left', drive: 'Z:' });   // the undo left drive Z: mapped
+        MX.MachineMounts.PRESS_DEADLINE_MS = fail ? 20000 : 60; stall = true;   // the lost case fails at once (its deadline far), the goes-on case at 60 ms
+        let err = null; await P.w.m.remount(id, { now: true }).catch((e) => { err = e; });
+        open(); await tick(20);
+        const body = err ? MWm.errorBody(err) : null;
+        const shown = err ? V.remountRefusalText({ message: err.message, body }, { t: (x, p) => String(x).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m)) }) : '';
+        return { code: err && err.code, side: body && body.params && body.params.undoSide, drive: body && body.params && body.params.undoDrive, shown };
+      } finally { clearInterval(keep); MX.MachineMounts.PRESS_DEADLINE_MS = was; try { W.stop(); } catch { } }
+    };
+    const fg = await dFate(MMm, 'fate-goes-on'), fl = await dFate(MMm, 'fate-lost', { fail: true });
+    ok(fg.code === 'push_remount_goes_on' && fg.side === 'drive-left' && fg.drive === 'Z:' && /Removing drive Z: on that machine failed/.test(fg.shown) && /goes on by itself/.test(fg.shown)
+      && fl.code === 'push_remount_lost' && fl.side === 'drive-left' && fl.drive === 'Z:' && /Removing drive Z: on that machine failed/.test(fl.shown),
+      'r12770 (d): a re-mount whose undo left drive Z: mapped — its goes-on AND its lost answers carry what the undo left (undoSide / undoDrive), and the page says the old drive\'s fate with the words, as its success does', { fg, fl });
+    // (f) THE STAND-IN RULE HELD BY A CENSUS: every suite's stand-in root reader (`_rootRead =`) that answers timedOut has its file call the
+    // hooks (onLateExit / onLost) — else that folder stays refused for the life of its tokens. CONTROL: a planted one that never calls them
+    { const offenders = (files) => files.filter(([f, t]) => { const at = []; for (let i = t.indexOf('_rootRead ='); i >= 0; i = t.indexOf('_rootRead =', i + 1)) at.push(t.slice(i, i + 600).split(/;\n/)[0]); return at.some((x) => /timedOut:\s*true/.test(x)) && !/\.onLateExit\(\)|\.onLost\(\)/.test(t); }).map(([f]) => f);
+      const files = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs')).map((f) => [f, fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')]);
+      const bad = offenders(files), planted = offenders([['planted.mjs', "t._rootRead = async () => ({ timedOut: true, code: null });\n"]]);
+      const answering = files.filter(([, t]) => t.includes('_rootRead =')).length;
+      ok(bad.length === 0 && planted.length === 1 && answering >= 1,
+        `r12770 (f): every suite's stand-in root reader that answers timed out calls the hooks it is handed (onLateExit / onLost) — ${answering} file(s) hold stand-in readers; CONTROL: a planted one that never calls them is named`, { bad, planted }); }
     // s2 / s3: a late failure whose own words say the mount MAY REMAIN is never also told «nothing was added»; the journal line names the
     // machine by its id and the failure by its code — no folder path, no message where no code stands
     { const W = heldW();
@@ -1121,9 +1200,9 @@ try {
       } finally { try { W.stop(); } catch { } } }
     // s4: a read whose child could not be started (or a folder the hub cannot enter) says «could not be read», never «does not exist»
     { const d = dirOf('root-unstarted'), t = new WDm.MountTokens({ dataDir: d, log: () => { } });
-      const said = async (answer, sub) => { t._rootRead = async () => answer; try { await t.readRoot(path.join(d, sub), { ms: 50 }); return 'read'; } catch (e) { return e.message; } };   // a folder each: one read in flight a folder (s5)
+      const said = async (answer, sub) => { t._rootRead = async () => answer; try { await t.readRoot(path.join(d, sub), { ms: 50 }); return 'read'; } catch (e) { return (e.code ? e.code + '|' : '') + e.message; } };   // r12770 (c): its code with its words   // a folder each: one read in flight a folder (s5)
       const w1 = await said({ code: null, started: false, error: new Error('spawn sh ENOENT') }, 'u1'), w2 = await said({ code: 1, stdout: '' }, 'u2'), w3 = await said({ code: 3, stdout: '' }, 'u3');
-      ok(/^root could not be read: spawn sh ENOENT/.test(w1) && /^root could not be read \(its read ended with code 1\)/.test(w2) && w3 === 'root does not exist',
+      ok(/^root_unread\|root could not be read: spawn sh ENOENT/.test(w1) && w2 === 'root_unread|root could not be read: its read ended with code 1' && w3 === 'root does not exist' && !!MWm.WORDS.root_unread && !!MWm.WORDS.root_unread_unknown,
         'r12696 s4: a root read whose child could not be started, or that the hub cannot enter, says it COULD NOT BE READ — «does not exist» only for its own «not there» answer', { w1, w2, w3 }); }
     // s5: ONE ROOT READ IN FLIGHT A FOLDER — a press while that folder's read has not ended answers folder_hung at once and starts no second
     // child; another folder reads; once the first read ended a new one starts. RED: no in-flight read asked (a child a press)
@@ -1132,19 +1211,19 @@ try {
       let n = 0, letA = null; const heldA = new Promise((r) => { letA = r; });
       t._rootRead = (p) => { n++; return p === A && n === 1 ? heldA : Promise.resolve({ code: 0, stdout: p + '\n' }); };
       const first = t.readRoot(A, { ms: 50 }).then((r) => r.real, (e) => e.code || e.message);
-      const second = await t.readRoot(A, { ms: 50 }).then(() => 'read', (e) => e.code || e.message);
-      const nAt = n, other = await t.readRoot(Bf, { ms: 50 }).then((r) => r.real, (e) => e.code || e.message);
-      letA({ code: 0, stdout: A + '\n' }); const f = await first; await tick(5);
+      const secondP = t.readRoot(A, { ms: 50 }).then((r) => r.real, (e) => e.code || e.message);   // r12770: a second ask while that read is in flight
+      await tick(5); const nAt = n, other = await t.readRoot(Bf, { ms: 50 }).then((r) => r.real, (e) => e.code || e.message);
+      letA({ code: 0, stdout: A + '\n' }); const f = await first, second = await secondP; await tick(5);
       const third = await t.readRoot(A, { ms: 50 }).then((r) => r.real, (e) => e.code || e.message);
       return { second, nAt, other, first: f, third, n };
     };
     const one5 = await oneRead(WDm);
-    ok(one5.second === 'folder_hung' && one5.nAt === 1 && one5.other === path.join(path.dirname(one5.first), 'b') && one5.third === one5.first && one5.n === 3,
-      'r12696 s5: ONE root read in flight a folder — a second press while it has not ended answers folder_hung at once with no second child; another folder reads; once it ended, a new read starts', one5);
+    ok(one5.second === one5.first && one5.nAt === 1 && one5.other === path.join(path.dirname(one5.first), 'b') && one5.third === one5.first && one5.n === 3,
+      'r12696 s5 / r12770 THE LAW: a second ask of a folder\'s root while its read is in flight JOINS that read and takes its answer — ONE child, both answered; another folder reads; once it ended, a new read starts', one5);
     let one5x = null, zone5 = null;
-    try { one5x = await oneRead(copyOf(WD, [["    if (reading.has(root)) throw require('./mount-error-words.js').refusal('folder_hung', { path: root });\n", '']], 'root-many-reads')); } catch (e) { zone5 = e.message; }
-    ok(!!one5x && one5x.second !== 'folder_hung' && one5x.nAt === 2,
-      'r12696 s5 RED CONTROL (no read in flight asked): every press starts one more child on a folder that does not answer', one5x || zone5);
+    try { one5x = await oneRead(copyOf(WD, [["    if (e && e.timedOut) throw MWR.refusal('folder_hung', { path: root });", "    if (e) throw MWR.refusal('folder_hung', { path: root });"]], 'root-read-refused')); } catch (e) { zone5 = e.message; }   // stale-pins: kept — b67f2fce7's refusal, compiled back in as the red
+    ok(!!one5x && one5x.second === 'folder_hung' && one5x.nAt === 1,
+      'r12770 RED CONTROL (b67f2fce7: a read in flight refuses): the second HEALTHY ask is told the folder does not respond — untrue — and on a re-mount after its undo', one5x || zone5);
     // …and a read that TIMED OUT (its child killed but not yet gone, D-state) keeps that folder's next read refused until the starter says the
     // child ended at last (onLateExit) — one stuck child a folder at most. RED: freed at the timed-out answer (a stuck child a press, past its kill)
     const stuckRead = async (WX) => {
@@ -1161,7 +1240,7 @@ try {
     ok(stuck.first === 'folder_hung' && stuck.second === 'folder_hung' && stuck.nAt === 1 && stuck.third === stuck.A && stuck.n === 2,
       'r12696 s5: a root read that TIMED OUT keeps its folder\'s next read refused (folder_hung, no second child) until the starter says its child ended at last — one stuck child a folder at most', stuck);
     let stuckx = null, zstuck = null;
-    try { stuckx = await stuckRead(copyOf(WD, [["    run.then((a) => { if (!(a && a.timedOut)) freeRead(); }, () => freeRead());\n", "    run.then(() => freeRead(), () => freeRead());\n"]], 'root-stuck-freed')); } catch (e) { zstuck = e.message; }
+    try { stuckx = await stuckRead(copyOf(WD, [["      mine.run.then((a) => { if (a && a.timedOut) mine.timedOut = true; else freeRead(); }, () => freeRead());\n", "      mine.run.then(() => freeRead(), () => freeRead());\n"]], 'root-stuck-freed')); } catch (e) { zstuck = e.message; }
     ok(!!stuckx && stuckx.second !== 'folder_hung' && stuckx.nAt === 2,
       'r12696 s5 RED CONTROL (freed at the timed-out answer): a press after a read that timed out starts another child while the first may still be stuck', stuckx || zstuck);
     // THE SHARE ROUTE (POST /api/mount-tokens) pinned: its root read first, then the mint with it

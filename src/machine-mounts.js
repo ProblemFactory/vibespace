@@ -792,12 +792,14 @@ class MachineMounts {
   /** 主开发 r12412 (d): is an act of this key (a machine, a folder, a direction) still running — past its press's deadline too? */
   _actRunning(key) { return !!(this._pressActs && this._pressActs.has(key)); }
   /** …kept until the ACT itself settles (never the press's deadline: an act that goes on still holds its key) */
-  _actHold(key, p) {
-    const all = this._pressActs || (this._pressActs = new Map());
-    all.set(key, p);
-    Promise.resolve(p).then(() => { }, () => { }).then(() => { if (all.get(key) === p) all.delete(key); });
+  _actHold(key, p, kind = 'act') {
+    const all = this._pressActs || (this._pressActs = new Map()), kinds = this._pressKinds || (this._pressKinds = new Map());
+    all.set(key, p); kinds.set(key, kind);   // r12770 (e): WHAT holds the key (a re-mount, or a push / pull of its own) — the second press is told which
+    Promise.resolve(p).then(() => { }, () => { }).then(() => { if (all.get(key) === p) { all.delete(key); kinds.delete(key); } });
     return p;
   }
+  /** r12770 (e): 'remount' while a re-mount holds that key (from before its undo to its act's end), 'act' for a push / pull of its own, else null */
+  _actKindOf(key) { return this._actRunning(key) ? ((this._pressKinds && this._pressKinds.get(key)) || 'act') : null; }
   /** THE SECOND FOLLOW (主开发 r12394 M2 (ii)): a push's or a pull's act IN FLIGHT for a machine, kept until it settles — the machine's removal
    *  waits for them (bounded, _actsSettled) BEFORE it lists the records it unmounts and before it answers */
   _inFlight(hostId, p) {
@@ -820,16 +822,17 @@ class MachineMounts {
   async mountPush(hostId, opts = {}) {
     this._refuseIfUnread('adding a push mount');   // remainder of B-f276: a held machine-mounts.json takes no change
     const folderAbs = path.resolve(String(opts.folder || os.homedir()).replace(/^~(?=$|\/)/, os.homedir())), key = MachineMounts.actKey('push', hostId, folderAbs);   // the folder as the act resolves it
+    if (this._actKindOf(key) === 'remount') throw MW.refusal('push_remount_running');   // r12770 (e): a re-mount of this folder runs (its undo, then its push) — told so, never «a push»
     if (this._actRunning(key)) throw MW.refusal('push_running');   // 主开发 r12412 (d): a second press while the first still runs — told so by name, nothing started
     return this._pushAct(hostId, opts, key, folderAbs);
   }
   /** 主开发 r12696 M-R: THE PUSH's ACT under its key — mountPush asks the key first; a re-mount holds the key ITSELF from before its undo
    *  (one act of that key: no press slips between the undo and the push) and asks the act alone */
-  async _pushAct(hostId, opts, key, folderAbs) {
+  async _pushAct(hostId, opts, key, folderAbs, kind = 'act') {
     console.log(`[machine-mounts] push mount request → ${hostId} folder=${opts.folder || '~'} mode=${opts.mode || 'ro'}`);
     const t0 = Date.now(), act = { recordId: null, answered: false };   // r12418 (a): its record once made; its press answered at the deadline
     try {
-      const r = await this._withDeadline(this._lateTold(act, 'push', hostId, folderAbs, this._actHold(key, this._inFlight(hostId, this._mountPushInner(hostId, opts, act)))), MachineMounts.PRESS_DEADLINE_MS, 'push mount', () => { act.answered = true; });   // (r12394 M2 (ii)) the machine's removal waits for it; (r12412 (d)) one act a machine, folder and direction
+      const r = await this._withDeadline(this._lateTold(act, 'push', hostId, folderAbs, this._actHold(key, this._inFlight(hostId, this._mountPushInner(hostId, opts, act)), kind)), MachineMounts.PRESS_DEADLINE_MS, 'push mount', () => { act.answered = true; });   // (r12394 M2 (ii)) the machine's removal waits for it; (r12412 (d)) one act a machine, folder and direction
       console.log(`[machine-mounts] push mount OK in ${Date.now() - t0}ms → ${r.mountpoint} (${r.method}, ${r.via})`);
       return r;
     } catch (e) {
@@ -1087,6 +1090,7 @@ class MachineMounts {
   async mountPull(hostId, opts = {}) {
     this._refuseIfUnread('adding a mount');   // remainder of B-f276: a held machine-mounts.json takes no change
     const key = MachineMounts.actKey('pull', hostId, String(opts.remotePath || '').replace(/(.)\/+$/, '$1'));   // the remote folder as asked (a '~' spelling and its absolute one: two keys until the act reads the home — named)
+    if (this._actKindOf(key) === 'remount') throw MW.refusal('pull_remount_running');   // r12770 (e): a re-mount of this folder runs — told so, never «a mount»
     if (this._actRunning(key)) throw MW.refusal('pull_running');   // 主开发 r12412 (d): a second press while the first still runs — told so by name, nothing started
     console.log(`[machine-mounts] pull mount request → ${hostId} path=${opts.remotePath || '~'}`);
     const t0 = Date.now(), act = { recordId: null, answered: false };   // r12418 (a): its record once made or found; its press answered at the deadline
@@ -1296,6 +1300,7 @@ class MachineMounts {
       // BEFORE anything is undone (push_running: the row, its pass and the machine's mount as they are); and the re-mount IS one act of
       // that key: it holds the key from before its undo until its push settles (the push's own hold takes it over), so no press slips between
       const folderAbs = path.resolve(String(rec.folder || os.homedir()).replace(/^~(?=$|\/)/, os.homedir())), rkey = MachineMounts.actKey('push', rec.hostId, folderAbs);
+      if (this._actKindOf(rkey) === 'remount') throw MW.refusal('push_remount_running');   // r12770 (e): another row's re-mount of that folder
       if (this._actRunning(rkey)) throw MW.refusal('push_running');   // the push's own key, asked by the re-mount (its name apart from the push's own check)
       const p = (async () => {
       // a push mount manually umounted ON the machine (or torn by a reboot):
@@ -1311,28 +1316,33 @@ class MachineMounts {
       let undo = null;
       try { undo = await this.unmount(id, { now }); } catch (e) { throw said(e); }   // r5954 (e): a REFUSED undo stops the re-mount — never two rows, two passes
       this._pushDown?.delete(id);
-      try { const res = await this._pushAct(hostId, { folder, mode, mountpoint: rec.method === 'net-use' ? undefined : mountpoint, now }, rkey, folderAbs); return { ...res, ...(undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {}) }; }   // B-dfaf: the old drive's fate is said
+      try { const res = await this._pushAct(hostId, { folder, mode, mountpoint: rec.method === 'net-use' ? undefined : mountpoint, now }, rkey, folderAbs, 'remount'); return { ...res, ...(undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {}) }; }   // B-dfaf: the old drive's fate is said
       catch (e) {
         // r12696 M-R (3): the push answered «it goes on» after the undo — said as THAT, never «stopped»: the old mount was removed, the new
         // one still runs (its row appears if it mounts; its failure is told by the late notice). Every other failure here names the loss
-        if (e && e.code === 'push_goes_on') throw MW.refusal('push_remount_goes_on', { s: (e.params && e.params.s) || Math.round(MachineMounts.PRESS_DEADLINE_MS / 1000) });
-        throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}) }); }   // r5954 (d): EVERY failure after the undo names the loss
+        // r12770 (d): both answers carry what the undo left on the machine (the old drive's fate), as the success answer does
+        const left = undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {};
+        if (e && e.code === 'push_goes_on') throw MW.refusal('push_remount_goes_on', { s: (e.params && e.params.s) || Math.round(MachineMounts.PRESS_DEADLINE_MS / 1000), ...left });
+        throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}), ...left }); }   // r5954 (d): EVERY failure after the undo names the loss
       })().finally(() => inFlight.delete(id));
       inFlight.set(id, p);
-      this._actHold(rkey, p);   // r12696 M-R (2): held from before the undo (the push's own hold takes it over when it starts)
+      this._actHold(rkey, p, 'remount');   // r12696 M-R (2): held from before the undo (the push's own hold takes it over when it starts)
       return p;
     }
     // r12696 M-R (4): THE PULL's re-mount, the same law — a pull of that machine and remote folder in flight refuses it BEFORE its row is
     // torn down (pull_running), and the re-mount holds that key until its mount settles
     const pkey = MachineMounts.actKey('pull', rec.hostId, String(rec.remotePath || '').replace(/(.)\/+$/, '$1'));
+    if (this._actKindOf(pkey) === 'remount') throw MW.refusal('pull_remount_running');   // r12770 (e)
     if (this._actRunning(pkey)) throw MW.refusal('pull_running');
-    return this._actHold(pkey, (async () => {
+    const pp = (async () => {
       const live = this._live.get(id);
       if (live) { try { await live.teardown(); } catch { } this._live.delete(id); }
       await this._upAsked(rec);
       this._notify();
       return { ...rec, live: this._live.has(id) };
-    })());
+    })();
+    this._actHold(pkey, pp, 'remount');   // held until its mount settles (a pull of that folder meanwhile: pull_remount_running)
+    return pp;
   }
 
   // ═══ shared lifecycle ═══

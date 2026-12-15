@@ -104,33 +104,41 @@ class MountTokens {
     this._hold.refuse('making a folder link');
     if (typeof root !== 'string' || !root || root.includes('\0') || !path.isAbsolute(root)) throw new Error('root must be an absolute path');   // r12434: its input checked BEFORE the child (a child that cannot start is never told «not responding»)
     const b = DOOR.blocked(root); if (b) throw DOOR.refusal(b);
-    // 主开发 r12696 s5: ONE ROOT READ IN FLIGHT A FOLDER — a press while a read of that folder has not ended (its child not yet gone, the belt
-    // aside) answers folder_hung at once and starts no second child: on a hung storage the children are bounded by construction, not by
-    // how often a person presses
-    const reading = this._rootReading || (this._rootReading = new Map());
-    if (reading.has(root)) throw require('./mount-error-words.js').refusal('folder_hung', { path: root });
-    // the read ENDS when its child is gone: an answer that did not time out, or — timed out — the starter's own word that the child ended at
-    // last (onLateExit; the starter's loss, onLost). A child stuck past its kill keeps that folder's next read refused: one a folder at most
-    let freeRead = null; const gone = new Promise((r) => { freeRead = r; }), mark = {};
-    const hooks = { onLateExit: () => freeRead(), onLost: () => freeRead() };
-    const read = this._rootRead || ((p, t, h) => require('./server/child-starter').childStarter().run('sh', ['-c', ROOT_SH, 'sh', p], { timeoutMs: t, capture: true, maxBuffer: 8192, envAdd: { PATH: process.env.PATH || '' }, onLateExit: h.onLateExit, onLost: h.onLost }));
-    const run = Promise.resolve().then(() => read(root, ms, hooks));
-    reading.set(root, mark);
-    run.then((a) => { if (!(a && a.timedOut)) freeRead(); }, () => freeRead());
-    gone.then(() => { if (reading.get(root) === mark) reading.delete(root); });
+    // 主开发 r12696 s5 / r12770: ONE ROOT READ IN FLIGHT A FOLDER — a second ask of that folder's root JOINS the read in flight and takes its
+    // answer (two pushes of one folder to two machines, a push and a share link at one moment: one child, both answered); it is refused
+    // folder_hung only once that read has TIMED OUT and its child is not yet gone — on a hung storage the children are bounded by construction
+    // (r12771, named) an asker that JOINS with a SHORTER bound (its own `ms`) than the read in flight would mark a healthy read timed out at
+    // its belt: no product caller hands a bound (the push and the share route both take ROOT_READ_MS), so nothing meets it today — a later
+    // caller with its own bound reads this first
+    const MWR = require('./mount-error-words.js'), reading = this._rootReading || (this._rootReading = new Map());
+    let e = reading.get(root);
+    if (e && e.timedOut) throw MWR.refusal('folder_hung', { path: root });   // that read timed out, its child not yet gone: the folder does not answer
+    if (!e) {
+      // the read ENDS when its child is gone: an answer that did not time out, or — timed out — the starter's own word that the child ended at
+      // last (onLateExit; the starter's loss, onLost). A child stuck past its kill keeps that folder refused: one a folder at most
+      let freeRead = null; const gone = new Promise((r) => { freeRead = r; });
+      const hooks = { onLateExit: () => freeRead(), onLost: () => freeRead() };
+      const read = this._rootRead || ((p, t, h) => require('./server/child-starter').childStarter().run('sh', ['-c', ROOT_SH, 'sh', p], { timeoutMs: t, capture: true, maxBuffer: 8192, envAdd: { PATH: process.env.PATH || '' }, onLateExit: h.onLateExit, onLost: h.onLost }));
+      e = { timedOut: false, run: Promise.resolve().then(() => read(root, ms, hooks)) };
+      reading.set(root, e);
+      const mine = e;
+      mine.run.then((a) => { if (a && a.timedOut) mine.timedOut = true; else freeRead(); }, () => freeRead());
+      gone.then(() => { if (reading.get(root) === mine) reading.delete(root); });
+    }
     let timer = null;
     const bound = new Promise((res) => { timer = setTimeout(() => res({ timedOut: true }), ms + MountTokens.ROOT_READ_GUARD_MS); timer.unref?.(); });   // the starter answers at its child's bound + its guard; this is the belt over it
-    const r = await Promise.race([run.catch((e) => ({ threw: e })), bound]).finally(() => clearTimeout(timer));
-    if (r && r.threw) throw new Error(`root could not be read: ${String((r.threw && r.threw.message) || r.threw).slice(0, 160)}`);   // r12434: its own words — never «not responding»
-    if (r && r.unknown) throw new Error('root could not be read just now: the hub\'s program starter did not answer — try again');   // the starter's «unknown»: no verdict on the folder
-    if (!r || r.timedOut) throw require('./mount-error-words.js').refusal('folder_hung', { path: root });   // NO ANSWER within its bound: the folder did not reply
+    const r = await Promise.race([e.run.catch((x) => ({ threw: x })), bound]).finally(() => clearTimeout(timer));
+    // r12770 (c): the «could not be read» answers carry a CODE (the page says them in zh and ja too)
+    if (r && r.threw) throw MWR.refusal('root_unread', { detail: String((r.threw && r.threw.message) || r.threw).slice(0, 160) });   // r12434: its own words — never «not responding»
+    if (r && r.unknown) throw MWR.refusal('root_unread_unknown');   // the starter's «unknown»: no verdict on the folder
+    if (!r || r.timedOut) { e.timedOut = true; throw MWR.refusal('folder_hung', { path: root }); }   // NO ANSWER within its bound: the folder did not reply — a later ask is refused until its child is gone
     // r12696 s4: exit 3 = not there, exit 4 = not a folder, a real path = read; anything else (a child that could not be started, a folder
     // the hub cannot enter) says it could not be read — never «does not exist»
     if (r.code === 3) throw new Error('root does not exist');
     if (r.code === 4) throw new Error('root must be a directory');
     const real = String(r.stdout || '').replace(/\n$/, '');
     if (r.code === 0 && real.startsWith('/')) return { real };
-    throw new Error(`root could not be read${r.error ? `: ${String((r.error && r.error.message) || r.error).slice(0, 160)}` : r.code == null ? ': its read could not be started' : ` (its read ended with code ${r.code})`}`);
+    throw MWR.refusal('root_unread', { detail: r.error ? String((r.error && r.error.message) || r.error).slice(0, 160) : r.code == null ? 'its read could not be started' : `its read ended with code ${r.code}` });
   }
 
   mint({ name, root, mode, kind, owner, real }) {

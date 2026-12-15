@@ -20,7 +20,7 @@ import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, gene
 import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText, unitCureSteps } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
-import { pushRowState, driveFateText, remountToastText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
+import { pushRowState, driveFateText, remountToastText, remountRefusalText } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
 import { needLine, needDoorButton, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button: a need sentence carries its door on its line // lane host-stale-dialer: the second-dialer line's warning glyph
 import { keyFileWords } from './key-file-words.js'; // lane key-file-law-stores: .mounts-key cannot open a row's secret ⇒ the row says restore
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it: Windows ⇒ cmd.exe)
@@ -1575,7 +1575,7 @@ export function installSidebarMounts(Sidebar) {
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
             try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
-            catch (err) { showToast(err.message, goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error
+            catch (err) { showToast(remountRefusalText(err, { t: tr }), goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error; r12770 (d): the old drive's fate said
             this._renderMounts();
           };
           actions.append(re);
@@ -1616,7 +1616,7 @@ export function installSidebarMounts(Sidebar) {
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
             try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
-            catch (err) { showToast(err.message, goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error
+            catch (err) { showToast(remountRefusalText(err, { t: tr }), goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error; r12770 (d): the old drive's fate said
             this._renderMounts();
           };
           actions.append(re);
@@ -2054,7 +2054,7 @@ export function installSidebarMounts(Sidebar) {
     _pushRemountDoor(m) {
       return { label: tr('Re-mount on the machine'), kind: 'secondary', door: 'remount:' + m.id, run: async () => {
         try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }
-        catch (err) { showToast(err.message, goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error
+        catch (err) { showToast(remountRefusalText(err, { t: tr }), goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error; r12770 (d): the old drive's fate said
         this._renderMounts();
       } };
     },
