@@ -15,11 +15,19 @@
 //    the line index's build and the pass over every whole line) at the present density and at three thinner ones, each with records
 //    twice as large as the one before (the same file sizes, half as many records a MiB).
 //  · first: the table of 12-15 (the first open, then a second at once during its walk), present density only.
+//  · restart (主开发 r12347 / r12356, D4: the root's road, an open after a restart from the kept state): with the held setting on and the
+//    ROOT built (the small first load only where a seed is at hand, decided at the warm for the opener's prefix; an open whose seed did
+//    not come turned back), one file at 16, 33 and 64 MiB is opened as the attach opens it (its walk started, the warm told its prefix and
+//    that it is shown, the seed asked, the open answered): a cold open, a second in the same life, then THE RESTART — the kept states
+//    written land on disk, the transcript pool is closed and built again (every pass it held gone), the kept states' index is read again
+//    from disk — then an open with the file as it stood, and opens after the file grew by 2, 6 and 14 MiB. Per open: the bound it took
+//    (4 or 32 MiB), seeded or why not, its wait, whether it was turned back. One process: a state written in it is its own life's (a
+//    state whose file has no birth time is served in its writer's life only, src/kept-seed.js r10619 (3)) — said, never hidden.
 // A resident that starts at the file's first byte needs no seed (said «whole»). Each run waits for its walk to end before the next
 // starts (no walk queued behind another). VS_NO_REAL_CLI=1; HOME, the kept seed states and every file in its own scratch folder under
 // os.tmpdir(), removed at exit (one stand-in file at a time); it reads only the files it makes. Run it ALONE on an idle machine: its
 // times are that machine's, said in the header.
-// Run: node scripts/measure-first-load-seed.mjs [--cells=repeat,density|first] [--sizes=8,16,33,64] [--runs=5] [--opens=8]
+// Run: node scripts/measure-first-load-seed.mjs [--cells=restart|repeat,density|first] [--sizes=8,16,33,64] [--runs=5] [--opens=8]   (no argument: restart)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : dflt; };
-const CELLS = String(arg('cells', 'repeat,density')).split(',').map((s) => s.trim()).filter(Boolean);
+const CELLS = String(arg('cells', 'restart')).split(',').map((s) => s.trim()).filter(Boolean);   // r12347 / r12356 (D4): the restart cell is the run's own; repeat, density and first stay asked by name
 const SIZES = String(arg('sizes', '8,16,33,64')).split(',').map(Number).filter((n) => n > 0);
 const REPEAT_SIZES = [33, 64];
 const RUNS = Math.max(1, Number(arg('runs', '5')) || 5);
@@ -178,6 +186,62 @@ if (CELLS.includes('density')) {
       drop(file);
     }
     console.log(`| ${perMiB.toFixed(0)} (×${scale}) | ${mib} MiB (${says}) | ${B.name} | byte ${f1(med(froms))} MiB | ${seededOf(first)} | ${notOf(first)} | ${f1(med(waits))} / ${f1(mx(waits))} ms | ${f1(med(walks))} | ${f1(med(rates))} |`);
+  }
+}
+if (CELLS.includes('restart')) {
+  const RESTART_SIZES = [16, 33, 64], GROW = [2, 4, 8];   // the file grown by 2, then 4 more, then 8 more MiB: +2, +6, +14
+  console.log(`\n## restart — the held setting on, the root's road: one file a row opened as the attach opens it; a cold open, a second in the same life, THE RESTART (kept states on disk, the pool closed and built again, the index read again), then opens as the file grows; each cell: the bound taken, the seed's answer and its wait, «turned back» where the answer read the open again under today's bound`);
+  console.log('| file | open 1 (cold) | open 2 (same life) | kept states after open 2 | open 3 (after the restart) | open 4 (+2 MiB) | open 5 (+6 MiB) | open 6 (+14 MiB) |');
+  console.log('|---|---|---|---|---|---|---|---|');
+  CX.wireFirstLoad({ serverSetting: ON });
+  /** append `mib` MiB of turns to a stand-in file, its numbering going on */
+  const grow = (file, sid, mib) => {
+    const fd = fs.openSync(file.fp, 'a'), long = 'x'.repeat(900), ask = 'x'.repeat(200);
+    let bytes = 0;
+    const put = (rec) => { const line = JSON.stringify(rec) + '\n'; fs.writeSync(fd, line); bytes += Buffer.byteLength(line); };
+    while (bytes < mib * 1048576) {
+      const i = file.turns++;
+      put({ type: 'user', uuid: uuidOf('8001', i), timestamp: ts(4 * i), sessionId: sid, message: { role: 'user', content: `turn ${i}: ${ask}` } });
+      put({ type: 'assistant', uuid: uuidOf('8002', i), timestamp: ts(4 * i + 3), sessionId: sid, message: { id: `msg_m${i}`, role: 'assistant', content: [{ type: 'text', text: `reply ${i}: ${long}` }] } });
+    }
+    fs.closeSync(fd);
+  };
+  /** ONE open as src/ws-handler.js makes it: its walk started (attachWalk), the warm told the prefix and that it is shown, the seed
+   *  asked for the resident's stamp, the open answered (answerSmallOpen); then its walk's end → the cell's words */
+  const attachOpen = async (sid, file) => {
+    const prefix = 'r-live', args = { backend: 'claude', conv: sid, cwd: CWD, host: null, prefix, seen: true, rangeOn: true };
+    SS.jsonlCacheClear();   // a cold open: its history let go
+    try { await TS.attachWalk({ ...args, fp: file.fp }); } catch { }
+    const sm = new SS.SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+    await sm.rawAsync({ prefix, seen: true });
+    const small = sm.firstLoadSmall(), stamp = SS.residentStartOf(sm.raw());
+    const t = performance.now();
+    let ask = null; try { ask = await TS.attachSeed({ ...args, stamp }); } catch (e) { ask = { why: `threw: ${(e && e.message) || e}` }; }
+    const ms = performance.now() - t, why = (ask && ask.seed) ? 'seeded' : (ask && ask.why) || 'no answer';
+    const ans = await TS.answerSmallOpen({ sm, ask, args });
+    const walkW = TS._walksForTest.WALKING.get(TS._walksForTest.walkKey(file.fp, prefix, sid));   // the attach's walk (its own key)
+    if (walkW && walkW.done) await Promise.race([walkW.done.catch(() => { }), new Promise((r) => setTimeout(r, 60000))]);
+    return `${small ? '4' : '32'} MiB ${!stamp || !(stamp.byte > 0) ? 'whole' : `${why} ${f1(ms)} ms`}${ans ? ' — turned back' : ''}`;
+  };
+  const keptNow = () => { try { const names = fs.readdirSync(KEPT).filter((n) => /^[0-9a-f]{64}$/.test(n)); return { n: names.length, bytes: names.reduce((x, n) => x + fs.statSync(path.join(KEPT, n)).size, 0) }; } catch { return { n: 0, bytes: 0 }; } };
+  for (const mib of RESTART_SIZES) {
+    const sid = uuidOf('d000', ++tag), file = writeFile(sid, mib);
+    const cells = [];
+    cells.push(await attachOpen(sid, file));
+    cells.push(await attachOpen(sid, file));
+    // the kept states written land on disk (the store writer is off the loop): waited for, bounded
+    let kept = keptNow();
+    for (let k = 0; k < 100 && kept.n === 0; k++) { await new Promise((r) => setTimeout(r, 100)); kept = keptNow(); }
+    cells.push(`${kept.n} (${f1(kept.bytes / 1048576)} MiB)`);
+    // THE RESTART: every pass the pool held is gone with it; the kept states' index read again from disk
+    try { const pool = CX.transcriptPool(); if (pool && typeof pool.close === 'function') await pool.close(); } catch { }
+    CX._setTranscriptPoolForTest(null);
+    KS._setDirForTest(KEPT);
+    TS._walksForTest.reset();
+    cells.push(await attachOpen(sid, file));
+    for (const g of GROW) { grow(file, sid, g); cells.push(await attachOpen(sid, file)); }
+    console.log(`| ${mib} MiB (${(file.size / 1048576).toFixed(1)} MiB at the start) | ${cells.join(' | ')} |`);
+    drop(file);
   }
 }
 CX.wireFirstLoad({});
