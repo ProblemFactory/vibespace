@@ -615,6 +615,10 @@ async function laneE() {
         // 158 (158.0.8127.36, the first test machine's Chrome since 2026-11-25): OBSERVED 2026-11-26 in the candidate of 2.369.420's
         // desktop read, the scrubbed child — «mode: auto → pixels — no accessibility tree — pixel mode» (主开发 r4769, lane bl-windows)
         158: [{ re: ABSENT, when: 'not on the bus (no a11y env in the launch — the scrubbed child; observed on 158.0.8127.36)' }],
+        // 159 (159.0.8154.58, the first test machine's Chrome on 2026-12-15): OBSERVED 2026-12-15 in the kit's read of this suite at its
+        // blob 8f56be68ed7b (run caccc97df-20261215223216-box), the scrubbed child — «mode: auto → pixels — no accessibility tree — pixel
+        // mode» (主开发 r12751, lane bl-tests-a)
+        159: [{ re: ABSENT, when: 'not on the bus (no a11y env in the launch — the scrubbed child; observed on 159.0.8154.58)' }],
       };
       let chromeMajor = null; try { chromeMajor = Number((/(\d+)\./.exec(execFileSync(chromeBin, [...CHROME_QUIET, ...CHROME_STORE, '--version'], { env: driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [dir], tmp: ownTmp(dir) }), encoding: 'utf8', timeout: 10000 })) || [])[1]) || null; } catch { chromeMajor = null; }
       const rows = CTL_WHY[chromeMajor] || [];
