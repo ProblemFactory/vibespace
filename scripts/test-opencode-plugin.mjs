@@ -21,7 +21,13 @@ import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice K6): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's road ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
@@ -280,6 +286,7 @@ console.log('— ④ a REAL server: fresh = nothing spawned; enable/replay/disab
   let srv = null;
   const cleanup = () => {
     try { srv?.kill('SIGKILL'); } catch { }
+    endsOf([wt, HUB_HOME]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
     try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
     try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
     try { fs.rmSync(wt, { recursive: true, force: true }); } catch { }
@@ -378,6 +385,10 @@ console.log('— ④ a REAL server: fresh = nothing spawned; enable/replay/disab
   ok('…and an ops-off service is not a "broken store" either (no storeReason ⇒ no red toast per page load)', gateOf(forcedRow) && forcedRow.storeReason === undefined, forcedRow);
   const refused = await post('/api/plugins/opencode-serve/start');
   ok('…and Start refuses with the env named (never a silent no-op)', refused.status === 400 && verdictOf(/VIBESPACE_OPENCODE_SERVE=0/.test(refused.body?.error || '')), refused.body);
+  { // B-1279 / B-442c (主开发 r12768, slice K6): what the hub started, ended by identity while the hub lives, judged
+    const hubPid = srv ? srv.pid : null, first = endsOf([wt, HUB_HOME]), again = endsOf([wt, HUB_HOME]);
+    ok(`B-1279: what the hub of leg ④ started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing${again.length ? ' (' + JSON.stringify({ first, again }) + ')' : ''}`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
+  }
   srv.kill('SIGKILL'); await sleep(400);
 }
 
@@ -399,6 +410,7 @@ console.log('— ⑤ the first-use dialog in a real browser');
     const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${udd}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
     const cleanup2 = () => {
       try { chrome.kill('SIGKILL'); } catch { }
+      endsOf([wt, HUB_HOME]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
       try { srv.kill('SIGKILL'); } catch { }
       try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
       try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
