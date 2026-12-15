@@ -821,6 +821,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let fpReady = false;       // every row's fingerprint known (the layout landed once): before, a touched row counts as changed
   let actSeq = Number(ix.actsSeq) > 0 ? Number(ix.actsSeq) : 0, actLines = [], pendingActsSeq = 0, actsReplayed = 0;
   let appendedSeq = 0, journalBytes = 0, compactOwed = false, actsOverSaid = 0;
+  // 主开发 r12416 / r12423 — THE DEBT A COMPACTION CLEARS IS ONLY THE ONE IT COVERS: `compactGen` moves at every index landing that drops
+  // lines; a compaction carries the generation its bytes were made at, and its landing clears the debt only when none moved since. Was: a
+  // compaction MADE before an index landing (on the append lane, parked behind the index's write on the whole-file lane) landed after
+  // it and cleared the debt that landing owed — the lines the index holds stayed in the file, and the count read under it
+  let compactGen = 0;
   // B-360d unit 1 (law 10): WHAT IS OWED IN MEMORY IS A STATED NUMBER — the lines not on disk yet (`owedBytes`, kept as they
   // come and land); past ACTS_MAX_BYTES with the storage not answering it is said ONCE an episode (linear in the changed rows)
   let owedBytes = 0, owedEpisode = false;
@@ -1229,6 +1234,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       journalBytes = actLines.reduce((n, x) => n + lb(x), 0);   // S6: what the compaction keeps — the bound never re-fires before it lands
       if (topLineSeq <= pendingTopSeq && pendingTopCmp !== null) persistedTop = pendingTopCmp;   // M4: the top this index holds
       if (pendingWhole >= wholeOwed) wholeOwed = 0;   // S5: a whole update's write landed
+      if (actLines.length !== before) compactGen++;   // r12423: a compaction made before this landing carries lines this index now holds — STALE at its own landing
       if (actLines.length !== before || compactOwed) { compactOwed = true; W().dirty(actsFile, { name: 'channels-acts.write', produce: produceActs, debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, allowEmpty: true, ...actsOwn() }); }   // B-f276 1c: the compaction under the index's law (own-only while it read missing)
       return;
     }
@@ -1692,7 +1698,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // whole write FOLDS them (its landing drops the lines it holds) and this file waits (LATER: its waiters wait — a job
     // must never be cut short, the writer answers every waiter of the version it wrote)
     if (!closed) { let all = 0; for (const x of actLines) if (compactOwed || x.seq > appendedSeq) all += lb(x); if (all > ACTS_MAX_BYTES) { askFold(); return (LATER); } }   // the fold asked ONCE, urgent (its waiters wait for it, never a 60 s timeout behind its pace)
-    if (compactOwed) { actsWriting = { compact: true, upTo: actSeq }; return actLines.map((x) => x.text).join(''); }
+    if (compactOwed) { actsWriting = { compact: true, upTo: actSeq, gen: compactGen }; return actLines.map((x) => x.text).join(''); }
     const fresh = actLines.filter((x) => x.seq > appendedSeq);
     if (!fresh.length) return null;
     actsWriting = { compact: false, upTo: fresh[fresh.length - 1].seq };
@@ -1711,7 +1717,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const prev = appendedSeq;
     if (w.upTo > appendedSeq) appendedSeq = w.upTo;
     for (const [k, sq] of bornSeq) if (sq <= w.upTo) { unlanded.delete(k); bornSeq.delete(k); }   // r1765: a born row LANDS with its line's sync (an append or the compaction that holds it) — never at its making, never after a failed append
-    if (w.compact) { compactOwed = false; journalBytes = actLines.filter((x) => x.seq <= w.upTo).reduce((n, x) => n + lb(x), 0); }
+    // r12423: a STALE compaction (an index landed after its bytes were made) clears no debt — the store is dirty from that landing, so its next
+    // job is the compaction owed. The count stays S6's: what the owed compaction keeps (the bound never re-fires for lines a landed index holds)
+    if (w.compact) { if (w.gen === compactGen) compactOwed = false; journalBytes = actLines.filter((x) => x.seq <= w.upTo).reduce((n, x) => n + lb(x), 0); }
     else journalBytes += actLines.filter((x) => x.seq > prev && x.seq <= w.upTo).reduce((n, x) => n + lb(x), 0);
     owedBytes = owedOf();   // law 10: what is still owed (its bytes)
     if (owedEpisode && owedBytes <= ACTS_MAX_BYTES / 2) owedEpisode = false;
