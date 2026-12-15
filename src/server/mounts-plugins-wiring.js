@@ -23,6 +23,16 @@ const { mk } = require('./lazy.js');
 const grantMemberIds = (tasks, a, reader) => (typeof tasks.isHeldUnread === 'function' && tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, reader) : tasks.memberIds(a));
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
+/** UNIT A (主开发 r12441 / r12443, lane nl-mounts): may-use's STORED ROW of a conversation that is not live — the sessions route's KEPT
+ *  facts of its last sweep (src/routes/sessions.js keptRow: a read, no sweep, no disk): listed ⇒ its row; in no row ⇒ null («not found»,
+ *  truly); before any sweep: discovery paused ⇒ said by name ({ paused }), else ONE sweep (the route's own, joined when in flight), then read.
+ *  The release read a field the cache no longer holds: no row was ever found, and a sweep ran at every read */
+function storedRowOf(key) {
+  const S = require('../routes/sessions'), k = S.keptRow(key);
+  if (!k.none) return k.row;
+  if (k.paused) return { paused: true };
+  return Promise.resolve(S.warmSessions()).then(() => { const k2 = S.keptRow(key); return k2.none ? null : k2.row; });
+}
 function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES,
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
@@ -1943,8 +1953,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       activeSessions, sessionKeyOf: (s, id) => (sessionStatusKey ? sessionStatusKey(s, id) : ''), addressableId: (s) => require('../claude-lock-capture.js').addressableId(s),
       // a stopped conversation: the rows the sessions route already KEPT (no new sweep per read — cure r1, SHOULD a); a sweep only
       // when it kept none, never while discovery is paused (then said by name)
-      storedRow: (key) => { const S = require('../routes/sessions'); const k = S.keptSessions(); const find = (rows) => (rows || []).find((x) => x && x.sessionKey === key) || null;
-        if (k.rows) return find(k.rows); if (k.paused) return { paused: true }; return S.warmSessions().then((r) => find(r && r.sessions)); },
+      storedRow: storedRowOf,   // UNIT A (r12441): the sessions route's KEPT facts (real since this unit) — module function above create
       groupsOf: ({ sessionKey, cwd, hostId = null, initialGroupId, initialGroupIds } = {}) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); const a = { sessionKey, cwd, hostId, initialGroupId, initialGroupIds }; const ids = grantMemberIds(tasks, a); if (ids.unread) throw new Error('the Task Group list is still being read'); return tasks.groupsForSession(a); },   // B-df5f: the conversation's machine, as every caller hands it; THE SEAM (5th block): held ⇒ throws by name, a reply still being read ⇒ unknown — the section's own «cannot be read» road, never «in no group»
       lineageOf: (ids) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); return tasks.grantGroupsOf(ids).inherited; }, noAgentOf: (b) => !!require('../backend-caps.js').capsOf(b).terminalOnly,   // lane lg-group-parents: + the ONE lineage reader
       browserKeyOf: (cid) => { bindingsMemo = bindingsMemo || require('./browser-bindings.js').create({ dataDir: path.join(rootDir, 'data'), log: console }); return bindingsMemo.lookup(String(cid)) || ''; },
@@ -1967,4 +1976,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create };
+module.exports = { create, storedRowOf };

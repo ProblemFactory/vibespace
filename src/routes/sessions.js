@@ -876,7 +876,7 @@ function setup(ctx) {
     try { waiting = typeof ctx.waitingAll === 'function' ? ctx.waitingAll() : null; } catch (e) { console.warn('[sessions] the waiting notices:', e.message); }
     for (const id of bound) holderOver(others[id]); holderOver(kept);   // B-4373 slice 1a (r10995 (a)): the holder record outranks the old root's index and the kept record
     const payload = {
-      active, webuiPids: [...(webuiPids || [])], devSnap, order, offLoop, others, signInPids: [...signInPids], kept, waiting, bound, maxBytes: _sweepTest.answerMaxBytes || SWEEP_ANSWER_MAX_BYTES,
+      active, webuiPids: [...(webuiPids || [])], devSnap, order, offLoop, others, signInPids: [...signInPids], kept, waiting, bound, maxBytes: _sweepTest.answerMaxBytes || SWEEP_ANSWER_MAX_BYTES, factsEtag: keptFactsEtag(),   // UNIT A (r12446): facts cross only when the answer changed
       facts: { roots: SP.snapshot(), blocked: DOOR.snapshot(), tmux: [...(await require('../session-store').getTmuxPaneMapAsync())] },   // B-323e: the pane map asked HERE (the main thread, through the starter) — the worker never starts tmux
     };
     let out;
@@ -898,6 +898,7 @@ function setup(ctx) {
     _sweepStats = { ms: out.ms, rows: out.count, at: Date.now(), road: out.onLoop ? 'loop' : 'worker' };
     try { global.__vsMetric?.('sessions-sweep-ms', out.ms); } catch { }
     _sessionsCache = { buf, etag: out.etag, count: out.count };
+    noteSweepReply(out);   // UNIT A (r12441 / r12446): the kept facts of the rows this sweep saw — replaced when its answer changed, else kept — where the cache is filled
     _sessionsCacheAt = _sessionsBuiltAt = Date.now();
     _sweepFails = 0; _sweepFailWhy = '';
     _heldRows = out.held; // heldAccountOf's rows (ws-create's resume seam; heldAccountOfNow's fallback when the kept copies cannot be read in time): the stopped rows that name an account or an account-bound harness
@@ -911,7 +912,6 @@ function setup(ctx) {
   // the boot phase's `sessions-index` step (src/server/boot-phase.js): the FIRST sweep runs at boot, not on the first
   // page's request — a page that reloads into a fresh server finds it cached (or joins it in flight)
   const discoveryPaused = () => { try { return !!(ctx.paused && ctx.paused('discovery')); } catch { return false; } };
-  _keptRead = () => ({ rows: _sessionsCache ? _sessionsCache.sessions : null, paused: discoveryPaused() });
   _pausedOf = discoveryPaused;
   _warmSweep = () => {
     if (!_sweepInFlight) _sweepInFlight = _runSessionsSweep().finally(() => { _sweepInFlight = null; });
@@ -1099,7 +1099,27 @@ function sweepPool() {
 }
 
 let _warmSweep = null;
-let _keptRead = null;   // unit what-it-may-use (cure r1, SHOULD a): the rows the last sweep KEPT, and whether discovery is paused — read, never a new sweep
+// UNIT A (主开发 r12441 / r12443, lane nl-mounts): THE KEPT ROWS ARE REAL. Since the sweep moved off the loop (B-360d) the cache holds the
+// answer's BYTES, its etag and its count — the release's kept-rows read (`_sessionsCache.sessions`) named a field nobody sets: no row was
+// ever found, and may-use swept at every read of a stopped conversation. Now the sweep's own reply carries the few facts of each row
+// (src/sessions-sweep.js keptFactsOf) and they are kept HERE, in this hub's memory, beside the cache: sessionKey → [key, folder, machine,
+// harness, harness id, id]. Read by the two readers only (may-use's stored row; the job's stopped road): never sent to a page or another
+// machine, and no log line prints a row's folder. A read starts no sweep and touches no disk.
+let _keptFacts = null, _keptFactsEtag = null;
+/** the facts → kept, with the etag of the answer they came with (a suite's seam: _noteSweepFacts) */
+function noteSweepFacts(list, etag = null) { _keptFacts = Array.isArray(list) ? new Map(list.filter((f) => Array.isArray(f) && f[0]).map((f) => [String(f[0]), f])) : null; _keptFactsEtag = _keptFacts ? (etag || null) : null; }
+/** r12446 (measured: 3.5–3.7 ms of the loop at 10 000 rows a reply): the payload's word to the sweep — the etag of the facts this route
+ *  holds (null: none) — so the facts cross only when the answer changed; and a reply's handling where the cache is filled: a reply that
+ *  carries facts replaces them, one that carries none (its answer is the route's own) keeps them (the product's own fill: _noteSweepReply) */
+function keptFactsEtag() { return _keptFacts ? _keptFactsEtag : null; }
+function noteSweepReply(out) { if (out && Array.isArray(out.facts)) noteSweepFacts(out.facts, out.etag || null); }
+/** ONE conversation's kept facts by its sessionKey → { row } once a sweep answered (null: in no row of it — «not found», truly);
+ *  { none: true, paused } before any sweep (paused: discovery is — a wedged mount; no sweep starts) */
+function keptRowOf(key) {
+  if (!_keptFacts) return { none: true, paused: !!(_pausedOf && _pausedOf()) };
+  const f = _keptFacts.get(String(key || ''));
+  return { row: f ? { sessionKey: f[0], cwd: f[1], host: f[2], backend: f[3], backendSessionId: f[4], sessionId: f[5] } : null };
+}
 let _pausedOf = null;   // the route's discoveryPaused (a wedged mount: no sweep starts)
 let _heldRows = null;
 let _sweptStopped = null;   // B-a5a4 follow-up r2: the last sweep's stopped rows AS DISCOVERED (heldAccountOfNow merges the kept copies into them)
@@ -1256,4 +1276,4 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
 /** B-a5a4 (1): a resume whose stored account is gone → {refuse} for an account-bound harness, else null (degrade, said). */
 const acctGoneOf = (backend) => (accountBoundOf(backend) ? { refuse: ACCT_GONE_BOUND } : null);
 
-module.exports = { holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptSessions: () => (_keptRead ? _keptRead() : { rows: null, paused: false }), warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };
+module.exports = { holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };

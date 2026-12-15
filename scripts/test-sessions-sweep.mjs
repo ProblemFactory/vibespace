@@ -141,10 +141,10 @@ console.log('③b the held keys\' rows AS DISCOVERED, handed to the resume seam 
   const PAY = { order: ['other'], offLoop: null, others: { other: [B1] }, kept: [], bound: ['other'], signInPids: [] };
   const seam = async (S) => { const o = await S.sweepInThread(PAY); R._noteSweptRows(o.heldDisc); try { return await R.heldAccountOfNow('other', 'b1', { stopped: async () => [] }); } finally { R._noteSweptRows(null); } };
   const SW = fs.readFileSync(path.join(REPO, 'src/sessions-sweep.js'), 'utf8'), AS = fs.readFileSync(path.join(REPO, 'src/sessions-assemble.js'), 'utf8');
-  const RET = 'return { buf, etag, count, held, heldDisc, onLoop: isMainThread, ms };', KEY = "discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`)", FLD = 'accountId: r.accountId, ', REQ = "require('./sessions-assemble.js')";
+  const RET = 'return { buf, etag, count, held, heldDisc, facts: keptFacts, onLoop: isMainThread, ms };', KEY = "discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`)", FLD = 'accountId: r.accountId, ', REQ = "require('./sessions-assemble.js')";
   const M3 = mutantCopies('sessions-sweep-held', REPO);
   const now3 = await seam(require(path.join(REPO, 'src/sessions-sweep.js')));
-  const noDisc = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, RET, 'return { buf, etag, count, held, onLoop: isMainThread, ms };', "src/sessions-sweep.js"), 'no-heldDisc'));
+  const noDisc = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, RET, 'return { buf, etag, count, held, facts: keptFacts, onLoop: isMainThread, ms };', "src/sessions-sweep.js"), 'no-heldDisc'));
   const drift = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, KEY, "discovered.get(`${h.backendSessionId || h.sessionId}`)", "src/sessions-sweep.js"), 'key-drift'));
   const asmNoAcct = M3.write('src/sessions-assemble.js', editAnchor(AS, FLD, '', "src/sessions-assemble.js"), 'no-account-field');
   const noAcct = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, REQ, `require(${JSON.stringify(asmNoAcct)})`, "src/sessions-sweep.js"), 'asm-no-account'));
@@ -292,6 +292,18 @@ ok(row8(sidL).status === 'live' && row8(sidT).status === 'tmux' && row8(sidT).tm
   const rev = bytesOf(await fullWalk(liveTable), sent, Arev);
   const diff = [noId, noPid, noKept, rev].map((b) => Buffer.compare(b, ans8.bytes) !== 0);
   ok(asm.split(SORT).length === 2 && diff.every(Boolean), `RED CONTROLS against the route's bytes — the projection without the claude id ${diff[0]}, without the child pid ${diff[1]}; the kept stopped rows dropped ${diff[2]}; the sort reversed ${diff[3]} ⇒ each differs`);
+}
+// 主开发 r12505 M3 (b) (lane nl-mounts, UNIT A): THE ROUTE's OWN SWEEP FILLS THE KEPT FACTS — the reply path the product runs (the sweep through
+// the route's pool, then its ONE call, noteSweepReply, where the cache is filled), never facts handed in by the seam: the stopped row the
+// route just answered is found by keptRow with its folder. RED: that one call cut — the route's answer is the same, its kept facts stay
+// unread (the dead source this chain was opened for, back with every other leg green)
+{
+  const keyK = row8(sidK).sessionKey || `claude:${sidK}`, kr = RL.keptRow(keyK);
+  const RN = mutantCopies('sessions-sweep-nofill', REPO).load('src/routes/sessions.js', editAnchor(routeSrc, '    noteSweepReply(out);', '    void out;', "src/routes/sessions.js"), 'nofill');
+  RN.setup({ ...routeCtx(), activeSessions: liveTable, webuiPids: new Set([kL]), stoppedSessions: async () => keptMeta });
+  const ansN = await getOf(RN)(); const kn = RN.keptRow(keyK); RN.closeSweepPool();
+  ok(!!kr && !!kr.row && typeof row8(sidK).cwd === 'string' && kr.row.cwd === row8(sidK).cwd && kr.row.sessionId === sidK && !!ansN && ansN.code === 200 && kn.none === true,
+    'r12505 M3 (b): the route\'s OWN sweep fills the kept facts — after its answer the stopped row it listed is found by keptRow with its folder (no facts handed in); RED: the route\'s one call cut — the same answer, its kept facts left unread (the dead source back)', { kr, kn, cwd: row8(sidK).cwd });
 }
 RL.closeSweepPool();
 

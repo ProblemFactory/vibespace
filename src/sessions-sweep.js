@@ -20,8 +20,12 @@ const A = require('./sessions-assemble.js');
 // the last sweep's rows, kept where they were built: one row by its key (a For-you reply's reopen) or the compact list
 // (the search backfill) is answered from here — a reader on the loop never gets every row unless it asked for them
 let last = null;   // { rows, byKey: Map, at, ms }
+// UNIT A (主开发 r12441 / r12443, lane nl-mounts): THE KEPT FACTS — beside the answer's bytes, the FEW facts of every row that the hub's two
+// readers of a stopped conversation read (the job's stopped road, may-use's stored row): [key, folder, machine, harness, harness id, id],
+// never a whole row. They stay in this hub's memory (src/routes/sessions.js keeps them): never sent to a page or another machine
+const keptFactsOf = (rows) => rows.map((r) => [String(r.sessionKey || ''), r.cwd ? String(r.cwd) : null, (r.hostId || r.host) ? String(r.hostId || r.host) : null, r.backend ? String(r.backend) : null, r.backendSessionId ? String(r.backendSessionId) : null, r.sessionId ? String(r.sessionId) : null]);
 
-async function sweepInThread({ active = [], webuiPids = [], devSnap = null, order = [], offLoop = null, others = {}, signInPids = [], kept = [], waiting = null, facts = null, bound = [], maxBytes = 0 } = {}) {
+async function sweepInThread({ active = [], webuiPids = [], devSnap = null, order = [], offLoop = null, others = {}, signInPids = [], kept = [], waiting = null, facts = null, bound = [], maxBytes = 0, factsEtag = null } = {}) {
   const t0 = Date.now();
   if (facts && !isMainThread) { A.setFacts(facts); require('./session-store').setTmuxPanes(facts.tmux); }   // B-323e: the main thread's pane map (it never starts tmux here)
   const liveIds = new Map(active);   // the live sessions' two facts the walk reads (claudeSessionId, _childPid)
@@ -40,7 +44,11 @@ async function sweepInThread({ active = [], webuiPids = [], devSnap = null, orde
   const held = A.heldRowsOf(sessions, bound);
   // the held keys' rows as discovered: the resume seam merges the kept copies as they stand NOW into them (B-a5a4 follow-up r2/r3)
   const heldDisc = held.flatMap((h) => discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`) || []);
-  return { buf, etag, count, held, heldDisc, onLoop: isMainThread, ms };
+  // UNIT A (主开发 r12446, measured on quiet machine 1: 3.5–3.7 ms of the loop at 10 000 rows a reply, worst 12.7): the facts cross ONLY when
+  // this answer differs from the one whose facts the route holds (its etag, handed in: `factsEtag`) — the bytes and the facts come from the
+  // same rows, so an unchanged etag is unchanged facts; the route is the truth (a reply it never got leaves its etag behind: sent again)
+  const keptFacts = factsEtag && etag === factsEtag ? null : keptFactsOf(sessions);
+  return { buf, etag, count, held, heldDisc, facts: keptFacts, onLoop: isMainThread, ms };
 }
 /** One row of the last sweep by its sessionKey → the row | null; `{ none: true }` when this thread holds no sweep yet. */
 function lookupInThread({ sessionKey } = {}) {
@@ -54,4 +62,4 @@ function rowsInThread({ fields = [] } = {}) {
   return { rows: f ? last.rows.map((r) => { const o = {}; for (const k of f) if (r[k] !== undefined) o[k] = r[k]; return o; }) : last.rows };
 }
 
-module.exports = { sweepInThread, lookupInThread, rowsInThread };
+module.exports = { sweepInThread, lookupInThread, rowsInThread, keptFactsOf };

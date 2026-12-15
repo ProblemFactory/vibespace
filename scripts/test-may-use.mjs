@@ -363,7 +363,67 @@ console.log('— ⑫ CURE r1 SHOULD a — a STOPPED conversation: the rows the s
   const pa = await mk('paused').viewFor('claude:k5');
   ok(!pa.ok && pa.code === 'list_paused' && /paused/.test(pa.error), '⑫ discovery paused and nothing kept ⇒ said by name (list_paused), never a sweep', pa);
   const wiring = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(/const k = S\.keptSessions\(\);/.test(wiring) && /if \(k\.rows\) return find\(k\.rows\); if \(k\.paused\) return \{ paused: true \};/.test(wiring), '⑫ the wiring reads the sessions route\'s keptSessions() first (routes/sessions)');
+  ok(/function storedRowOf\(key\) \{\n  const S = require\('\.\.\/routes\/sessions'\), k = S\.keptRow\(key\);\n  if \(!k\.none\) return k\.row;\n  if \(k\.paused\) return \{ paused: true \};/.test(wiring), '⑫ the wiring reads the sessions route\'s kept facts first (keptRow — real since UNIT A, r12441), paused said, a sweep only before any');
+}
+
+// ── UNIT A (主开发 r12441 / r12443, lane nl-mounts): THE KEPT ROWS ARE REAL — the sweep's own reply carries the few facts of each row
+// (src/sessions-sweep.js keptFactsOf), the sessions route keeps them in memory where its cache is filled (_noteSweepFacts: the product's own
+// fill, its one seam), and may-use's stored row reads them (src/server/mounts-plugins-wiring.js storedRowOf) — legs through the REAL modules
+console.log('— UNIT A — the kept rows are real: a stopped, listed conversation found with NO sweep; one in no row «not found», truly');
+{
+  const RS = require(path.join(REPO, 'src/routes/sessions.js')), SWm = require(path.join(REPO, 'src/sessions-sweep.js')), MPW = require(path.join(REPO, 'src/server/mounts-plugins-wiring.js'));
+  const T0 = Date.now() - 3600e3;
+  const ROW = (n) => ({ backend: 'other', backendSessionId: `u${n}`, sessionId: `u${n}`, cwd: `/srv/made-up/w${n}`, startedAt: T0 + n * 6e4, status: 'stopped', name: `a made-up stopped conversation ${n}` });
+  const PAY = { order: ['other'], offLoop: null, others: { other: [ROW(1), ROW(2)] }, kept: [], bound: [], signInPids: [] };
+  const scene = async (SWX) => {
+    const out = await SWX.sweepInThread(PAY);
+    RS._noteSweepReply(out);   // THE PRODUCT's own handling of a sweep's reply (src/routes/sessions.js, where the cache is filled)
+    const mu = MU.create({ activeSessions: new Map(), sessionKeyOf: () => '', addressableId: () => null, storedRow: MPW.storedRowOf, groupsOf: () => [], noAgentOf: () => false, doors: {}, log: () => { } });
+    let sweeps = 0; const w0 = RS.warmSessions; RS.warmSessions = () => { sweeps++; return Promise.resolve(); };   // counted: a sweep the read would start
+    try {
+      const listed = await mu.viewFor('other:u2'), absent = await mu.viewFor('other:u9');
+      return { listed: { ok: listed.ok, code: listed.code || null, live: listed.ok ? listed.view.facts.live : null, cid: listed.ok ? listed.view.facts.cid : null, swept: listed.ok ? listed.ms.swept : null }, absent: { ok: absent.ok, code: absent.code || null }, sweeps, facts: Array.isArray(out.facts) ? out.facts.length : null };
+    } finally { RS.warmSessions = w0; RS._noteSweepFacts(null); }
+  };
+  const a = await scene(SWm);
+  ok(a.facts === 2 && a.listed.ok === true && a.listed.live === false && a.listed.cid === 'u2' && a.listed.swept === false && a.absent.ok === false && a.absent.code === 'not_found' && a.sweeps === 0,
+    'UNIT A (A2): the sweep\'s facts kept by the REAL sessions route — a STOPPED, LISTED conversation is found with NO sweep (its harness\'s own id); one in no row is «not found», truly, with no sweep either', a);
+  const MCa = mutantCopies('may-use-kept-facts', REPO), SWSRC = fs.readFileSync(path.join(REPO, 'src/sessions-sweep.js'), 'utf8');
+  const cut = MCa.load('src/sessions-sweep.js', anchored(SWSRC, 'const keptFacts = factsEtag && etag === factsEtag ? null : keptFactsOf(sessions);', 'const keptFacts = undefined;', 'UNIT A: the sweep\'s facts cut'), 'no-facts');
+  const r = await scene(cut);
+  ok(r.listed.ok === false && r.listed.code === 'not_found' && r.sweeps >= 1,
+    'UNIT A RED (the source cut — the release\'s state: the cache holds bytes, an etag and a count; its kept-rows read names a field nobody sets): the SAME stopped, listed conversation is told «not found» — after a sweep the read started', r);
+  // r12446 (measured on quiet machine 1: 3.54 / 3.65 ms of the loop at 10 000 rows a reply, worst 12.7 — over 2 ms): the facts cross ONLY when
+  // the answer changed — the route hands the etag of the facts it holds; the real sweep omits them for that same answer; the route keeps its Map
+  {
+    RS._noteSweepFacts(null);
+    const sweep = (list) => SWm.sweepInThread({ ...PAY, others: { other: list }, factsEtag: RS._keptFactsEtag() });
+    const o1 = await sweep([ROW(1), ROW(2)]); RS._noteSweepReply(o1);
+    const o2 = await sweep([ROW(1), ROW(2)]); RS._noteSweepReply(o2);
+    const keptAfterSame = !!RS.keptRow('other:u2').row;
+    const o3 = await sweep([ROW(1), ROW(2), ROW(3)]);   // a changed answer whose reply the route never noted (lost on its way)
+    const o4 = await sweep([ROW(1), ROW(2), ROW(3)]); RS._noteSweepReply(o4);
+    const r = { first: Array.isArray(o1.facts), same: o2.facts === null && o2.etag === o1.etag, keptAfterSame, changedLost: Array.isArray(o3.facts), resent: Array.isArray(o4.facts), found3: !!RS.keptRow('other:u3').row };
+    RS._noteSweepFacts(null);
+    ok(r.first && r.same && r.keptAfterSame && r.changedLost && r.resent && r.found3,
+      'UNIT A (r12446): the facts cross ONLY when the answer changed — the first reply carries them; the same answer again carries none and the route keeps its Map (the loop pays nothing); a changed answer carries them; one the route never noted is sent again (the route\'s etag is the truth)', r);
+    const always = MCa.load('src/sessions-sweep.js', anchored(SWSRC, 'const keptFacts = factsEtag && etag === factsEtag ? null : keptFactsOf(sessions);', 'const keptFacts = keptFactsOf(sessions);', 'r12446: the facts at every reply'), 'every-reply');
+    const a1 = await always.sweepInThread({ ...PAY, factsEtag: null }), a2 = await always.sweepInThread({ ...PAY, factsEtag: a1.etag });
+    ok(a2.etag === a1.etag && Array.isArray(a2.facts),
+      'UNIT A RED (r12446, the facts at every reply): the same answer carries its facts again — the loop rebuilds the Map at every sweep (3.5 ms at 10 000 rows)', { same: a2.etag === a1.etag });
+  }
+  for (const row of copiesCensus(MCa.files, MCa.dir, REPO, { minCopies: 1 })) ok(row.pass, row.name, row.detail);
+  // A1: the size, measured as it crosses from the worker (v8's own serialisation of the facts list); the route keeps the same strings
+  const big = (n) => Array.from({ length: n }, (_, i) => { const id = `0c9a1e7e-made-4000-8000-${String(i).padStart(12, '0')}`; return { sessionKey: `claude:${id}`, cwd: `/home/made-up-user/projects/made-up-project-${i % 50}/sub`, backend: 'claude', backendSessionId: id, sessionId: id }; });
+  const v8 = require('node:v8'), s1k = v8.serialize(SWm.keptFactsOf(big(1000))).length, s10k = v8.serialize(SWm.keptFactsOf(big(10000))).length;
+  ok(s1k < 300 * 1024 && s10k < 3 * 1024 * 1024,
+    `UNIT A (A1): the kept facts' size — ${s1k} bytes at 1 000 rows, ${s10k} at 10 000 (serialised as they cross from the worker; bounds 300 KiB / 3 MiB)`, { s1k, s10k });
+  // never a page, never another machine, never a log line with a folder: the kept list is read only by keptRow (sessions.js) — its two readers
+  const RSS = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), WRS = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  const fnBody = (src, head) => { const i = src.indexOf(head); return i < 0 ? '' : src.slice(i, src.indexOf('\n}\n', i)); };
+  const bodies = [fnBody(RSS, 'function noteSweepFacts(list, etag = null) {'), fnBody(RSS, 'function keptRowOf(key) {'), fnBody(WRS, 'function storedRowOf(key) {')];
+  ok((RSS.match(/_keptFacts\b/g) || []).length === 6 && bodies.every((b) => b.length > 0 && !/console\.|\blog\(/.test(b)) && /keptRow: \(key\) => keptRowOf\(key\)/.test(RSS) && /storedRow: storedRowOf,/.test(WRS) && !/keptSessions/.test(RSS + WRS),
+    'UNIT A: the kept facts live in sessions.js alone (6 mentions: declared, filled, their etag asked, read), reached only through keptRow; no log line in their fill, their read or the stored row; may-use\'s storedRow IS storedRowOf; the dead keptSessions read is gone');
 }
 
 // ── ⑭ THE RESTACK ONTO 2.369.410 (主开发 20:03Z): the release's B-3190 follow-up made the key door judge its LIVE grants
