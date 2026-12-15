@@ -2258,7 +2258,10 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
       await w.until(() => w.exited, 9000, 'the wrapper ends after its CLI').catch(() => null);
       await w.until(() => w.closed, 2000, 'its records whole').catch(() => null);
       const dropped = w.find('queue_dropped', (r) => r.by === 'exit' && Array.isArray(r.items) && r.items.some((i) => i.msgId === 'late-1' && i.text === 'typed while it ends'));
-      return { dropped: !!dropped, exited: !!w.exited, starts: w.all('prompt_start').length };
+      // THE TRAIN FORM (主开发 r12429): the turns ENDED IN ERROR are counted too, with their words — at the train the line comes back by
+      // two roads, this unit's guard silently, and B-f3d9 W1's follow (ff602c309, r9985) through a turn ended in error a person sees
+      const errorEnds = w.all('prompt_end').filter((r) => r.stopReason === 'error');
+      return { dropped: !!dropped, exited: !!w.exited, starts: w.all('prompt_start').length, errorEnds: errorEnds.length, errorWords: errorEnds.map((r) => (r.error && r.error.message) || '') };
     } finally { await w.stop(); }
   };
   const NOGUARD = path.join(MUTBIN, 'agy-wrapper-u2-no-end-guard.js');
@@ -2345,9 +2348,13 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
   ok('㉙ r12010 F6 (4): a line queued behind a slow turn when the wrapper\'s own signal comes — the turn\'s end drains nothing into the closed input: the line stays as it was (one queued record, its own queue id), no second turn, and it comes back by «exit»',
     dq.dropped && dq.sameId && dq.queuedRecs === 1 && dq.starts === 1 && dq.exited, dq);
   ok('㉙ r12010 F6 (4) RED CONTROL (the DRAIN\'s guard removed, runPrompt\'s left): the end\'s drain takes the queued line out and queues it again — a second record, a new id', dqRed.exited && (dqRed.queuedRecs === 2 || !dqRed.sameId), dqRed);
-  ok('㉙ a person\'s line typed AFTER the wrapper\'s own signal (its CLI\'s input closed, the CLI still ending) is never written there: it comes back — one queue_dropped by «exit» carrying its words, no turn opened (RED at 19e75d0bd: written into the closed input and lost)',
-    on.dropped && on.exited && on.starts === 0, on);
-  ok('㉙ RED CONTROL (the end guard removed): the same line is taken into a turn on a CLI whose input is closed — it never comes back (lost)', !off.dropped && off.exited, off);
+  ok('㉙ a person\'s line typed AFTER the wrapper\'s own signal (its CLI\'s input closed, the CLI still ending) is never written there: it comes back — one queue_dropped by «exit» carrying its words, no turn opened and NONE ended in error (RED at 19e75d0bd: written into the closed input and lost)',
+    on.dropped && on.exited && on.starts === 0 && on.errorEnds === 0, on);
+  // THE TRAIN FORM (主开发 r12429): with the end guard removed the line is NOT lost at the train — B-f3d9 W1's follow (ff602c309, r9985)
+  // checks the CLI's input before the write (agy-wrapper.js runPrompt, «!child?.stdin?.writable») and puts it back — but it first ends a
+  // turn IN ERROR, «Antigravity is not running», said to the person: what this unit's guard adds at the train is that silence
+  ok('㉙ RED CONTROL (the end guard removed): at the train the same line still comes back (B-f3d9 W1\'s follow puts it back), but only after a turn ended IN ERROR, «Antigravity is not running», said to the person — what the end guard keeps away',
+    off.dropped && off.exited && off.starts === 0 && off.errorEnds >= 1 && off.errorWords.some((x) => /Antigravity is not running/.test(x)), off);
   ok('㉙ r11870 C1: a signal INSIDE the last words\' tail of a CLI that exited by itself changes nothing — the tail ends the wrapper: the turn ended (error), the last line said (RED at 8d56c9b38: the wrapper ended at the signal, the turn never ended, the line dropped)',
     c1.exited && c1.last && c1.end === 'error', c1);
   ok('㉙ r11870 C1 RED CONTROL (the tail guard removed): the same signal ends the wrapper at once — no end of the turn, the last line dropped', c1off.exited && !c1off.last && !c1off.end, c1off);
