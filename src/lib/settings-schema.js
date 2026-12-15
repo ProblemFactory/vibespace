@@ -531,7 +531,7 @@ const SETTINGS_SCHEMA = {
     // 主开发 r12261 (1): HELD — it exists for the server and the suites, off; no row is drawn until the owner's word on the window's numbers
     // 主开发 r12487 (a), the full round: the hold is NOT LIFTED before its preconditions, each named in the held reason and the kb entry
     held: 'a smaller first load waits for the owner\'s word on the window\'s numbers (how often a long conversation opens unseeded): no row is drawn until then (主开发 r12261 (1)). '
-      + 'PRECONDITIONS OF LIFTING THE HOLD (主开发 r12487): (1) MET by the view\'s resident mark (r12487 (b), r12651: a marked ask read by the view\'s own road, never a live list; a kept copy compared too; the rescue\'s windows; its minimap\'s ask too): a read-only history view\'s later pages are read from the resident the view drew, '
+      + 'PRECONDITIONS OF LIFTING THE HOLD (主开发 r12487): (1) MET by the view\'s resident mark (r12487 (b), r12651: a marked ask read by the view\'s own road, never a live list; a loaded read compared, one not loaded answering as before (r12741 F1); the rescue\'s windows; its minimap\'s ask too): a read-only history view\'s later pages are read from the resident the view drew, '
       + 'or refused by name and the view drawn again from the read that stands — a later read can stand under another bound once the shared decision turned (another window\'s '
       + 'late seed, an unseen open, a flip, the decision let go), and its offsets count another list (cards of two reads); '
       + '(2) the readings that follow the resident\'s size and never ask a seed or turn back, which cover only the newest 4 MiB after a small decision: '

@@ -1560,33 +1560,73 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
 // out across it is judged by its own stale checks as before (test-conversation-needs pins those). RED, a real cut: the release's jump
 // (no compare) clears the move's redraw for the older answer
 {
-  const scene = async (CV, bump) => {
+  // r12741 F4: the jump to the TAIL (jumpToBottom: the ↓, a send) driven as the jump to an index is — its page out, the same two scenes
+  const scene = async (CV, bump, tail = false) => {
     let release = null; const gate = new Promise((r) => { release = r; });
     let cleared = 0;
     const v = Object.assign(Object.create(CV.prototype), {
       _total: 300, _windowGen: 1, _residentGen: 0, _traces: [],
       _noteUserNav() { }, _trace(tag) { this._traces.push(tag); }, _traceExpect() { }, _beginHistoryLoad() { return () => { }; },
+      _readerActs() { return []; },   // the reader moved nothing meanwhile (the tail jump's own stale check stays quiet)
       async _fetchMessages() { await gate; return []; },
+      async _fetchMessagePage() { await gate; return { messages: [] }; },
       _messageList: { querySelectorAll() { cleared++; return []; } },
       _resetGapAfterJump() { throw new Error('past the drop'); },
     });
-    const p = v.jumpToIndex(200).catch((e) => ({ threw: e.message }));
+    const p = (tail ? v.jumpToBottom() : v.jumpToIndex(200)).catch((e) => ({ threw: e.message }));
     bump(v);
     release();
     const r = await p;
-    return { r, cleared, moved: v._traces.includes('jumpToIndex:moved') };
+    return { r, cleared, moved: v._traces.includes(tail ? 'jumpToBottom:moved' : 'jumpToIndex:moved'), held: v._tailHold || null };
   };
   const moveOf = (v) => { v._residentGen++; v._windowGen++; };   // the view's resident moved while the jump's page was out (its redraw)
   const redrawOf = (v) => { v._windowGen++; };   // another jump's or a teleport's redraw (the setting off)
   const g = await scene(ChatView, moveOf), dark = await scene(ChatView, redrawOf);
+  const gt = await scene(ChatView, moveOf, true), darkT = await scene(ChatView, redrawOf, true);
+  let rd = null, rdT = null;
+  try {
+    const cvSrc = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
+    const cut = anchored(anchored(cvSrc, "    if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }", "    // the release: no compare", 'the release jump'),
+      "    if (movesAsked !== this._residentGen) { this._trace('jumpToBottom:moved', { start }); this._releaseTailHold(hold); return false; }", "    // the release: no compare", 'the release tail jump');
+    const rel = mutantCopies('trim-guard-b2', REPO).write('src/lib/chat-view.js', cut, 'b2-release', { esm: true });
+    const { ChatView: ReleaseView } = await import(rel);
+    rd = await scene(ReleaseView, moveOf); rdT = await scene(ReleaseView, moveOf, true);
+  } catch (e) { rd = rdT = { threw: String(e && e.message || e).slice(0, 200) }; }
+  ok(`E8 (b) r12651 b2: a jump to an index out while the view's resident moved is dropped before anything is cleared (cleared ${g.cleared}, «jumpToIndex:moved» ${g.moved}); DARK WITH THE SETTING OFF: across another jump's redraw it goes on as before, its stale checks the judges (cleared ${dark.cleared}, not «moved»: ${!dark.moved}) — RED (the release's jump, no compare): ${rd && rd.threw ? 'threw ' + rd.threw : `the move's redraw cleared for the older answer (${rd && rd.cleared})`}`, g.r === false && g.cleared === 0 && g.moved && dark.cleared >= 1 && !dark.moved && !!rd && !rd.threw && rd.cleared >= 1, JSON.stringify({ g, dark, rd }));
+  ok(`E8 (b) r12741 F4: THE JUMP TO THE TAIL (↓, a send), driven as the jump to an index is — out while the view's resident moved it is dropped before anything is cleared (cleared ${gt.cleared}, «jumpToBottom:moved» ${gt.moved}, the held live ops let go: ${gt.held === null}); DARK WITH THE SETTING OFF: across another jump's redraw it goes on as before (cleared ${darkT.cleared}, not «moved»: ${!darkT.moved}) — RED (the release's tail jump, no compare): ${rdT && rdT.threw ? 'threw ' + rdT.threw : `the move's redraw cleared for the older answer (${rdT && rdT.cleared})`}`, gt.r === false && gt.cleared === 0 && gt.moved && gt.held === null && darkT.cleared >= 1 && !darkT.moved && !!rdT && !rdT.threw && rdT.cleared >= 1, JSON.stringify({ gt, darkT, rdT }));
+}
+
+// ── E8 (b), 主开发 r12741 F3 (lane bl-chat-a): NO SILENT DEAD WINDOW AFTER A RELOAD THAT REPLACED NOTHING — a refusal's forced reload whose
+// answer holds no messages and is not «not loaded» lets the once-mark go, so the old mark's next refusal SAYS the plain line with a way to
+// try again (r12651 b1); a «not loaded» answer that kept the slab keeps it (its own re-ask goes on). RED, a real cut: the tip's reload,
+// the once-mark let go only where the slab was replaced — the second refusal silent
+{
+  const scene = async (CV, answer) => {
+    const said = [];
+    const ws = { request(spec, cb) { ws.cb = cb; return () => { }; } };
+    const v = Object.assign(Object.create(CV.prototype), {
+      _readOnly: true, _residentMark: 'm-old', _residentGen: 0, _windowGen: 1, ws,
+      _viewSpecNow() { return { type: 'attach', sessionId: 'view-f3', viewOnly: true }; },
+      _showHistoryStatus(text, o) { said.push((o && o.kind) || 'info'); },
+      _historyLoadedNow() { }, _sayHistoryNotLoaded() { said.push('not-loaded'); },
+      _reloadViewSlab() { said.push('slab'); return false; },
+    });
+    v._residentMoved('m-old');   // a refusal: its passing line, the forced reload out (once a mark)
+    const asked = typeof ws.cb === 'function';
+    if (asked) ws.cb(Object.assign({ type: 'attached', sessionId: 'view-f3', messages: [], totalCount: 0 }, answer));
+    v._residentMoved('m-old');   // the old mark refused again
+    return { asked, said: said.join(','), movedFor: v._residentMovedFor || null };
+  };
+  const g = await scene(ChatView, {}), nl = await scene(ChatView, { historyNotLoaded: 'transcript_reader_restarting' });
   let rd = null;
   try {
     const cvSrc = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
-    const rel = mutantCopies('trim-guard-b2', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "    if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }", "    // the release: no compare", 'the release jump'), 'b2-release', { esm: true });
-    const { ChatView: ReleaseView } = await import(rel);
-    rd = await scene(ReleaseView, moveOf);
+    const rel = mutantCopies('trim-guard-f3', REPO).write('src/lib/chat-view.js', anchored(cvSrc, "      const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));\n      if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;", "      if (msg.messages?.length && this._reloadViewSlab(msg)) this._residentMovedFor = null;", 'the tip reload'), 'f3-tip', { esm: true });
+    const { ChatView: TipView } = await import(rel);
+    rd = await scene(TipView, {});
   } catch (e) { rd = { threw: String(e && e.message || e).slice(0, 200) }; }
-  ok(`E8 (b) r12651 b2: a jump to an index out while the view's resident moved is dropped before anything is cleared (cleared ${g.cleared}, «jumpToIndex:moved» ${g.moved}); DARK WITH THE SETTING OFF: across another jump's redraw it goes on as before, its stale checks the judges (cleared ${dark.cleared}, not «moved»: ${!dark.moved}) — RED (the release's jump, no compare): ${rd && rd.threw ? 'threw ' + rd.threw : `the move's redraw cleared for the older answer (${rd && rd.cleared})`}`, g.r === false && g.cleared === 0 && g.moved && dark.cleared >= 1 && !dark.moved && !!rd && !rd.threw && rd.cleared >= 1, JSON.stringify({ g, dark, rd }));
+  ok(`E8 (b) r12741 F3: a refusal's reload answered with NO messages, not «not loaded», lets the once-mark go — the old mark's next refusal says the plain line with a way to try again (said ${g.said}); a «not loaded» answer that kept the slab keeps it, its own re-ask going on (said ${nl.said}) — RED (the tip's reload): ${rd && rd.threw ? 'threw ' + rd.threw : `the second refusal silent (said ${rd && rd.said})`}`,
+    g.asked && g.said === 'info,error' && g.movedFor === 'm-old' && nl.asked && nl.said === 'info,not-loaded' && nl.movedFor === 'm-old' && !!rd && !rd.threw && rd.said === 'info', JSON.stringify({ g, nl, rd }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

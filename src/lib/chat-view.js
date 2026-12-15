@@ -4518,8 +4518,12 @@ class ChatView {
       if (this._disposed) return true;
       if (msg.type !== 'attached') return false;
       // E8 (b), r12651 b3: the mark of the read this slab is drawn from is noted ONLY where the slab was replaced (_reloadViewSlab; an
-      // answer that keeps the old slab keeps its mark); b1: the reload's redraw lets the once-mark go (a later refusal of it is said)
-      if (msg.messages?.length && this._reloadViewSlab(msg)) this._residentMovedFor = null;
+      // answer that keeps the old slab keeps its mark); b1 + 主开发 r12741 F3: the reload's ANSWER lets the once-mark go, the slab replaced
+      // or not (an answer holding no messages that is not «not loaded» replaces nothing) — a later refusal of the mark it left is SAID,
+      // the plain line with a way to try again, never a silent dead window; a «not loaded» answer that kept the slab keeps it: its own
+      // re-ask goes on, and that reload's answer lets it go
+      const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));
+      if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });
       else this._historyLoadedNow(msg);   // B-a60e (r2439 (2))

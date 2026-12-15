@@ -684,11 +684,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // was never read on these roads: a codex conversation's steps answered [] everywhere. A stopped one has no side file here (a
   // kill removes it), so it gets none, as before.
   const liveIdOf = (session) => { if (!session) return undefined; for (const [id, s] of activeSessions) if (s === session) return id; return undefined; };
-  // the request's reader of this conversation (its memo's, else a fresh one)
+  // the request's reader of this conversation (its memo's, else a fresh one) — KEYED BY ROAD, as the view is (主开发 r12741 F2): a marked
+  // ask's reader is a stopped conversation's, built with no live id (no wrapper's side file); the same request's status of a conversation
+  // gone live builds its own, with its id (its streaming flag, its task state)
   const readerFor = (r, session) => {
-    if (r.memo && r.memo.sm) return r.memo.sm;
+    const k = r.marked ? 'smMarked' : 'sm';
+    if (r.memo && r.memo[k]) return r.memo[k];
     const sm = createSessionMessages(sessionShape(r, session), liveIdOf(session));
-    if (r.memo) r.memo.sm = sm;
+    if (r.memo) r.memo[k] = sm;
     return sm;
   };
 
@@ -845,7 +848,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // setting is on: src/ws-handler.js) is read from the resident the window drew, or refused BY NAME — never a page of another read,
     // whose offsets count another list (cards of two reads). Only this road's own read is compared: a live conversation whose history is
     // loaded answers from its normalizer, as today; a history not loaded says so first (saidOf)
-    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };   // r12651 b6: a kept copy tagged «not loaded» compared too
+    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };   // r12741 F1: a LOADED read only — one not loaded answers as before (saidOf: «not loaded yet», asked again by itself)
     if (untilUuid) {
       const idx = mm.messages.findIndex((m) => m.uuid === untilUuid);
       const upto = idx >= 0 ? idx + 1 : mm.total;
@@ -868,7 +871,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const v = await view(typeof rs === 'string' && rs ? { ...ref, marked: true } : ref), { mm } = v;   // r12651 M1: a marked map by the view's own road
     // E8 (b), THE VIEW's OWN RESIDENT for its minimap (主开发 r12646): a turn map asked with a view's mark is read from the resident the view
     // drew, or refused by name as its pages are (page, above) — never markers placed in another read's list
-    if (typeof rs === 'string' && rs && v.read === true && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };   // r12651 b6: the page's same compare
+    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };   // r12741 F1: the page's same compare, a loaded read only
     return { turns: mm.turnMap(), total: mm.total, ...saidOf(v) };
   }
 
