@@ -18773,4 +18773,9 @@ export default {
   "Set aside until you answer whether this VibeSpace moved here or is a copy — the question could not be put in For you yet": "在你回答本 VibeSpace 是搬到了这里还是副本之前被搁置——这个问题暂时没能放进「待你处理」",   // row B-456e (主开发 r12694, lane lg-vault-file)
   "Set aside while this VibeSpace reads its own place": "本 VibeSpace 正在读取自己的位置，在此期间被搁置",   // row B-456e (主开发 r12694, lane lg-vault-file)
   "This address could not be opened through the proxy.": "此地址无法经代理打开。",   // B-9d93 P1 (card-door-in-chat)
+  "This address could not be opened through the proxy: its name did not answer in time.": "此地址无法经代理打开：它的名称没有及时应答。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "Only an http or https address opens through the proxy.": "只有 http 或 https 地址可以经代理打开。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "This is not an address the proxy can open.": "这不是代理可以打开的地址。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "This address could not be opened through the proxy: the address this page reaches VibeSpace from is not known.": "此地址无法经代理打开：不知道此页面是从哪个地址访问 VibeSpace 的。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "VibeSpace reaches the web through a proxy of its environment; sealed pages do not use it.": "VibeSpace 经其环境中的代理访问网络；密封页面不使用该代理。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
 };

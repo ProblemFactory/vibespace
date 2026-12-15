@@ -18772,4 +18772,9 @@ export default {
   "Set aside until you answer whether this VibeSpace moved here or is a copy — the question could not be put in For you yet": "この VibeSpace がここへ移動したのかコピーなのか回答するまで保留中 — その質問はまだ「あなた宛て」に入れられませんでした",   // row B-456e (主开发 r12694, lane lg-vault-file)
   "Set aside while this VibeSpace reads its own place": "この VibeSpace が自分の場所を読み込んでいる間は保留中",   // row B-456e (主开发 r12694, lane lg-vault-file)
   "This address could not be opened through the proxy.": "このアドレスはプロキシ経由で開けません。",   // B-9d93 P1 (card-door-in-chat)
+  "This address could not be opened through the proxy: its name did not answer in time.": "このアドレスはプロキシ経由で開けません。名前が時間内に応答しませんでした。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "Only an http or https address opens through the proxy.": "プロキシ経由で開けるのは http または https のアドレスだけです。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "This is not an address the proxy can open.": "これはプロキシで開けるアドレスではありません。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "This address could not be opened through the proxy: the address this page reaches VibeSpace from is not known.": "このアドレスはプロキシ経由で開けません。このページが VibeSpace にどのアドレスから接続しているか分かりません。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
+  "VibeSpace reaches the web through a proxy of its environment; sealed pages do not use it.": "VibeSpace は環境のプロキシ経由でウェブに接続しています。封じたページはそれを使いません。",   // B-9d93 P1's second follow (card-door-in-chat, r12346 S1 / S6)
 };

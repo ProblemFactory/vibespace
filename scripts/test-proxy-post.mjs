@@ -402,12 +402,12 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   };
   const WANT = { refused: 403, unresolved: 502, refuses: 502, unanswered: 502, inside: 500, none: 404 };
   const plain = (o) => Object.entries(o).every(([k, v]) => v.status === WANT[k] && /^text\/plain/.test(String(v.type)) && leakOf(v.text).length === 0 && v.text.length < 120);
-  const PF = PPM.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => clock });
+  const PF = PPM.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => clock, envProxy: () => false });   // r12346 S6: no clause here
   const sf = await sealedFails(PF, true), cf = await cookieFails(true);
   ok('B-9d93 P1 (r12105): on the SEALED road every failure is the hub\'s own plain reply — the address refused 403, a name that does not resolve 502, a site that refuses or never answers 502, an error raised inside the pass 500, a path that is no target 404 — a status and a few words, the seal kept: no stack line, no path or file of the tree, no framework page', plain(sf) && Object.values(sf).every((v) => v.csp === PPM.SEAL), JSON.stringify(sf));
   ok('B-9d93 P1 (r12105): on the COOKIE road (the package behind its tailnet wrapper, then server.js\'s error step) the public answer refused 403, a site that refuses or never answers 502: the same plain reply', plain(cf), JSON.stringify(cf));
   const SRCF = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
-  const atTip = MUP.load('src/server/proxy-pass.js', anchored(SRCF, "    const done = (err) => failureReply(res, err || null, lang, sayFailure);   // r12105: every failure of this road is the hub's own plain reply\n    try { return instOf(m[1], e)(req, res, done); } catch (err) { return done(err); }\n", '    return instOf(m[1], e)(req, res, next);\n', 'the door\'s plain reply'), 'p1-nofail');
+  const atTip = MUP.load('src/server/proxy-pass.js', anchored(SRCF, "    const done = (err) => failureReply(res, err || null, lang, sayFailure, proxyNote(err, lang));   // r12105: every failure of this road is the hub's own plain reply (r12346 S6: its clause)\n    try { return instOf(m[1], e)(req, res, done); } catch (err) { return done(err); }\n", '    return instOf(m[1], e)(req, res, next);\n', 'the door\'s plain reply'), 'p1-nofail');
   const sfRed = await sealedFails(atTip.create({ Unblocker, lookup: lookupF, dial, hubAddrs: () => [], now: () => clock }), false), cfRed = await cookieFails(false);
   ok('RED CONTROL (this tip\'s roads, 5928d6309: the door hands a failure on, no error step mounted): the address refused and the error raised inside the pass answer the framework\'s page with the error\'s stack and the tree\'s path; the cookie road\'s refusal too', leakOf(sfRed.refused.text).includes('a stack line') && leakOf(sfRed.inside.text).includes('the tree\'s path') && leakOf(cfRed.refused.text).includes('a stack line'), JSON.stringify({ refused: leakOf(sfRed.refused.text), inside: leakOf(sfRed.inside.text), cookie: leakOf(cfRed.refused.text) }));
   ok('B-9d93 P1 wiring (r12105): server.js mounts the plain reply as the error step of /proxy/ and /sealed/, after the package and its tailnet wrapper', at("app.use(require('./src/server/tailnet-door.js').embedded(unblocker));") > 0 && at("app.use(['/proxy/', '/sealed/'], proxyPass.failure);") > at("app.use(require('./src/server/tailnet-door.js').embedded(unblocker));"));
@@ -635,6 +635,77 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const releaseRule = (p) => p.split('/').slice(0, 4).join('/') || '/';
   ok('P1 follow: the slow-request record names a sealed path «/sealed», never its pass; an /api/ path keeps its first three segments as before; server.js records through it', PPM.ledgerRouteOf(sealedPath) === '/sealed' && PPM.ledgerRouteOf('/api/file/serve/a/b.txt') === '/api/file/serve' && PPM.ledgerRouteOf('/') === '/' && SVP.includes("_httpWin.slow.push({ route: require('./src/server/proxy-pass.js').ledgerRouteOf(req.path), ms: Math.round(ms) });"), JSON.stringify([PPM.ledgerRouteOf(sealedPath), PPM.ledgerRouteOf('/api/file/serve/a/b.txt')]));
   ok('RED CONTROL (the release\'s rule, on a sealed path): the pass stands in the ledger\'s route', releaseRule(sealedPath).includes(PASSX), releaseRule(sealedPath));
+  // (14) P1's SECOND FOLLOW (主开发 r12346, the follow's short round). M-A: ONE PASS PER VIEW AND ADDRESS — a Web view's id is its window's
+  //      synced id, so one view open on two devices that reach the hub directly mints from two addresses: both passes live, each kept
+  //      only from its own address, each door answering its own address and the other's as gone (S2: the gone words name that cause).
+  //      RED: the follow's line (a mint deleted the same view's pass of another address), in a copy.
+  const twoOf = async (Pm) => {
+    const pA = Pm.mint('view-two', '10.9.8.7'), pB = Pm.mint('view-two', '127.0.0.1'), pA2 = Pm.mint('view-two', '10.9.8.7');
+    const keptA = Pm.keep([pA, pB], '10.9.8.7'), keptB = Pm.keep([pA, pB], '127.0.0.1');
+    const s = await bindRoad(Pm), port = s.address().port;
+    const own = await rawAsk(port, `/sealed/${pB}/http://site.test:${SP}/two-b`), other = await rawAsk(port, `/sealed/${pA}/http://site.test:${SP}/two-a`);
+    await closedIn(s);
+    const nm = (l) => l.map((p) => (p === pA ? 'A' : p === pB ? 'B' : '?'));
+    return { both: !!Pm.live(pA) && !!Pm.live(pB), sameA: pA === pA2, distinct: pA !== pB, keptA: nm(keptA), keptB: nm(keptB), own: own.status, other: other.status, otherWords: other.text.includes('opened from another address') };
+  };
+  const tw = await twoOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('P1 second follow M-A (r12346): one Web view minted from two addresses holds TWO passes — both live, the same address answered its own again, each kept only from its own address; each door answers its own address and the other\'s as gone, the gone words naming that cause (S2)', tw.both && tw.sameA && tw.distinct && JSON.stringify(tw.keptA) === '["A"]' && JSON.stringify(tw.keptB) === '["B"]' && tw.own === 200 && tw.other === 410 && tw.otherWords, JSON.stringify(tw));
+  const SRC2 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const atFollow = MUP.load('src/server/proxy-pass.js', anchored(SRC2, '    for (const [p, e] of passes) if (e.view === v && e.addr === a) { e.keptAt = now(); return p; }\n', '    for (const [p, e] of passes) if (e.view === v) { if (e.addr === a) { e.keptAt = now(); return p; } passes.delete(p); }\n', 'one pass per view and address'), 'p1f2-oneview');
+  const twRed = await twoOf(atFollow.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('RED CONTROL (the follow\'s mint, in a copy): the second device\'s mint ends the first one\'s pass, and the first one\'s mint again ends the second\'s — the two frames reload each other without end', !twRed.both && !twRed.sameA, JSON.stringify(twRed));
+  // S1: THE MINT's REFUSAL CARRIES A REASON CODE (the page says its sentence in its own language): an address that is none, a scheme, a
+  // name that did not answer in time (and, where the hub's own road uses its environment's proxy, the flag for S6's clause), no view.
+  const PC = PPM.create({ Unblocker, lookup: never, dial, hubAddrs: () => [], now: () => clock, lookupMs: 150, envProxy: () => true });
+  const appC = express(); appC.use(express.json()); PC.registerRoutes(appC); const SC = await listen(appC);
+  const mintC = async (b) => fetch(`http://127.0.0.1:${SC.address().port}/api/proxy/pass`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) })).catch((e) => ({ status: 0, json: String(e) }));
+  const codes = { none: await mintC({ url: 'no address at all', view: 'v' }), scheme: await mintC({ url: 'javascript:alert(1)', view: 'v' }), late: await mintC({ url: 'http://slow.test/', view: 'v' }), noView: await mintC({ url: `http://site.test:${SP}/` }) };
+  await closedIn(SC);
+  const cOf = (k) => codes[k].json && codes[k].json.code;
+  ok('P1 second follow S1 / S6 (r12346): every refusal of the mint carries its reason CODE beside its words (not-address, scheme, late, no-view), and a late name where the hub\'s own road uses its environment\'s proxy says so (the page adds its clause)', Object.values(codes).every((c) => c.status === 400) && cOf('none') === 'not-address' && cOf('scheme') === 'scheme' && cOf('late') === 'late' && codes.late.json.envProxy === true && cOf('noView') === 'no-view', JSON.stringify(codes));
+  // S6: a sealed page's NETWORK failure (a name that does not resolve) adds the clause only where the hub's own road uses its environment's
+  // proxy; a refused address never does
+  const noteOf = async (on) => { const Pm = PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, envProxy: () => on }); const s = await bindRoad(Pm), port = s.address().port, pp = Pm.mint('view-env', '127.0.0.1'); const un = await rawAsk(port, `/sealed/${pp}/http://nowhere.test:${SP}/`), rf = await rawAsk(port, `/sealed/${pp}/http://127.0.0.1:${SP}/own`); await closedIn(s); return { un: [un.status, un.text], rf: [rf.status, rf.text] }; };
+  const nOn = await noteOf(true), nOff = await noteOf(false);
+  const CL = PPM.ENV_PROXY_WORDS.en;
+  ok('P1 second follow S6 (r12346): where the hub\'s own road uses its environment\'s proxy, a sealed page\'s name that does not resolve says that sealed pages do not use it; without that proxy it does not; a refused own address never does', nOn.un[0] === 502 && nOn.un[1].includes(CL) && nOff.un[0] === 502 && !nOff.un[1].includes(CL) && nOn.rf[0] === 403 && !nOn.rf[1].includes(CL), JSON.stringify({ nOn, nOff }));
+  // S7: THE BYTES ON THE WIRE of the sealed socket's plain answer (written past the handshake head's wrapper): the status line, at most an
+  // empty length, the end of the head — nothing of the hub, nothing of the site
+  const wireAsk = (port, u, ms = 3000) => new Promise((resolve) => { let d = ''; const c = net.connect(port, '127.0.0.1', () => c.write(`GET ${u} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, ms); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); });
+  const PW = PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet });
+  const SW7 = await bindRoad(PW); const wire = await wireAsk(SW7.address().port, `/sealed/${PW.mint('view-wire', '127.0.0.1')}/http://site.test:${SP}/ws${COPY}`); await closedIn(SW7);
+  ok('P1 second follow S7 (r12346): the sealed socket\'s plain answer reaches the wire as its status line and the end of its head alone', /^HTTP\/1\.1 500 Internal Server Error\r\n(Content-Length: 0\r\n)?\r\n$/.test(wire), JSON.stringify(wire));
+  // W2: THE PACKAGE's SOCKET ROAD PRINTS A FAILED UPSTREAM's WHOLE ERROR TO THE JOURNAL (lib/websockets.js onError, console.error of its
+  // arguments): the dialling agents' errors reach it reduced to their code — the journal seam holds neither the site's name nor its
+  // address or port. RED: the follow's agents, in a copy (the refused connection's address and port in the journal).
+  const journalOf = async (Pm) => {
+    const said = [], ce = console.error;
+    console.error = (...a) => { said.push(require('util').inspect(a, { depth: 4 })); };
+    try {
+      const s = await bindRoad(Pm), port = s.address().port, pp = Pm.mint('view-journal', '127.0.0.1');
+      await sockAsk(port, `/sealed/${pp}/http://site.test:${DEAD}/ws`); await sockAsk(port, `/sealed/${pp}/http://evil.test:${SP}/ws`);
+      await closedIn(s);
+    } finally { console.error = ce; }
+    const all = said.join('\n');
+    return { lines: said.length, refusedSaid: /ECONNREFUSED/.test(all), ownSaid: /EOWNADDRESS/.test(all), names: ['site.test', 'evil.test', `127.0.0.1:${DEAD}`, `:${DEAD})`, `:${DEAD}\n`, PUB].filter((x) => all.includes(x)) };
+  };
+  const jn = await journalOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
+  ok('P1 second follow W2 (r12346): a sealed socket whose upstream is refused or judged own leaves the package\'s journal lines with the CODE only — no site name, no address, no port', jn.refusedSaid && jn.ownSaid && jn.names.length === 0, JSON.stringify(jn));
+  const SRCW2 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const loud = MUP.load('src/server/proxy-pass.js', anchored(SRCW2, 'const quietErrors = (s) => {', 'const quietErrors = (s) => s; const quietErrorsWas = (s) => {', 'the reduced errors'), 'p1f2-loud');
+  const jnRed = await journalOf(loud.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
+  ok('RED CONTROL (the follow\'s agents, in a copy): the refused connection\'s address and port stand in the package\'s journal line', jnRed.names.includes(`127.0.0.1:${DEAD}`), JSON.stringify(jnRed));
+  // W3: A SITE THAT ANSWERS THE SOCKET ASK WITH A PLAIN ANSWER (no handshake): the package neither writes nor ends the browser's socket;
+  // the sealed door ends it plainly after its own bound. RED: no bound, in a copy (the socket stands, nothing written).
+  const plainSite = http.createServer((q, r) => r.end('plain')); plainSite.on('upgrade', (q, so) => { so.end('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nplain'); });
+  await new Promise((r) => plainSite.listen(0, '127.0.0.1', r));
+  const standOf = async (Pm) => { const s = await bindRoad(Pm); const got3 = await wireAsk(s.address().port, `/sealed/${Pm.mint('view-plain', '127.0.0.1')}/http://site.test:${plainSite.address().port}/ws`, 1500); await closedIn(s); return got3; };
+  const st = await standOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
+  ok('P1 second follow W3 (r12346): a site answering the socket ask with a plain answer — the sealed door ends the browser\'s socket plainly after its bound (502)', /^HTTP\/1\.1 502 Bad Gateway\r\n/.test(st) && !/plain/.test(st), JSON.stringify(st));
+  const noBound = MUP.load('src/server/proxy-pass.js', anchored(SRCW2, /    const answerT = setTimeout\([^\n]*\n/, '    const answerT = null;\n', 'the socket\'s bound'), 'p1f2-nobound');
+  const stRed = await standOf(noBound.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
+  ok('RED CONTROL (the follow\'s socket door, in a copy): the browser\'s socket stands with nothing written', stRed === '', JSON.stringify(stRed));
+  await closedIn(plainSite);
   await closedIn(hang);
   await new Promise((r) => S5.close(r)); await new Promise((r) => site.close(r));
 }

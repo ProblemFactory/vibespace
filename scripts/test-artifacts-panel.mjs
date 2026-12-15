@@ -361,18 +361,21 @@ ok(labels(mSvc) === 'Show in Ports | Copy the machine-local address | Show the j
     } finally { globalThis.window = w0; globalThis.location = l0; globalThis.__instanceUrl = i0; globalThis.fetch = f0; globalThis.setInterval = s0; }
   };
   const SEALED_ANS = { pass: 'P'.repeat(24), address: `/sealed/${'P'.repeat(24)}/https://site.example/page`, sandbox: 'allow-scripts allow-forms allow-popups', keepEveryMs: 20000 };
-  const REFUSED_ANS = { error: 'this address cannot be opened through the proxy: its name did not answer within 5 s' };
-  const sv = await sealedView(mod, SEALED_ANS), rv = await sealedView(mod, REFUSED_ANS);
+  const REFUSED_ANS = { error: 'this address cannot be opened through the proxy: its name did not answer within 5 s', code: 'late' };
+  const LATE_WORDS = 'This address could not be opened through the proxy: its name did not answer in time.';   // r12346 S1: the page's own sentence for the code
+  const ENV_ANS = { ...REFUSED_ANS, envProxy: true }, ENV_CLAUSE = 'VibeSpace reaches the web through a proxy of its environment; sealed pages do not use it.';
+  const sv = await sealedView(mod, SEALED_ANS), rv = await sealedView(mod, REFUSED_ANS), ev = await sealedView(mod, ENV_ANS), uv = await sealedView(mod, { error: 'words of a code this page does not know', code: 'something-new' });
   ok(sv.asked.length > 0 && sv.asked[0].url === '/api/proxy/pass' && sv.asked[0].target === 'https://site.example/page' && sv.asked[0].view === 'w-sealed' && sv.src === SEALED_ANS.address && sv.sandbox === SEALED_ANS.sandbox && sv.paces.includes(20000),
     'P1 follow (r12270): in proxy mode the Web view MINTS for its target (naming itself), and a public answer puts its frame under the ANSWER\'s sandbox at the sealed address, the pass kept at the answer\'s pace', JSON.stringify(sv));
-  ok(rv.msg === REFUSED_ANS.error && rv.msgShown && rv.frameHidden && !rv.src.includes('/proxy/'),
-    'P1 follow (r12270): a refused mint shows the HUB\'s own reason in the view (as text), the frame hidden — never the cookie road', JSON.stringify(rv));
+  ok(rv.msg === LATE_WORDS && rv.msgShown && rv.frameHidden && !rv.src.includes('/proxy/') && ev.msg === `${LATE_WORDS} ${ENV_CLAUSE}` && uv.msg === 'This address could not be opened through the proxy.',
+    'P1 follow (r12270 / r12346 S1, S6): a refused mint shows the hub\'s reason by its CODE, in the page\'s own sentence (its translation), the frame hidden — never the cookie road; where the hub\'s own road uses its environment\'s proxy, its clause after it; a code the page does not know, the general sentence', JSON.stringify({ rv, ev: ev.msg, uv: uv.msg }));
   const SEAL_LINE = SRC.bw.split('\n').find((l) => l.startsWith('    if (r && r.address && r.pass) { iframe.setAttribute(\'sandbox\', String(r.sandbox || \'\')); ')) || '';
-  const WHY_LINE = SRC.bw.split('\n').find((l) => l.startsWith("    errorMsg.textContent = r && typeof r.error === 'string' && r.error ? r.error : ")) || '';
+  const WHY_LINE = SRC.bw.split('\n').find((l) => l.startsWith("    errorMsg.textContent = (r && typeof r.code === 'string' && Object.prototype.hasOwnProperty.call(MINT_WORDS, r.code) ? ")) || '';
   const svRed = await sealedView(await load({ 'browser-window.js': SRC.bw.replace(SEAL_LINE, SEAL_LINE.replace("iframe.setAttribute('sandbox', String(r.sandbox || '')); ", '')) }), SEALED_ANS);
   const rvRed = await sealedView(await load({ 'browser-window.js': SRC.bw.replace(WHY_LINE, "    errorMsg.textContent = t('This address could not be opened through the proxy.');") }), REFUSED_ANS);
-  ok(!!SEAL_LINE && !!WHY_LINE && svRed.src === SEALED_ANS.address && svRed.sandbox === null && rvRed.msg !== REFUSED_ANS.error,
-    'RED CONTROL (the branch without the answer\'s sandbox; P1\'s fixed sentence — in copies): the frame loads the sealed address with no sandbox of its own; the view hides the hub\'s reason', JSON.stringify({ sandbox: svRed.sandbox, msg: rvRed.msg }));
+  const rvEn = await sealedView(await load({ 'browser-window.js': SRC.bw.replace(WHY_LINE, "    errorMsg.textContent = r && typeof r.error === 'string' && r.error ? r.error : t('This address could not be opened through the proxy.');") }), REFUSED_ANS);
+  ok(!!SEAL_LINE && !!WHY_LINE && svRed.src === SEALED_ANS.address && svRed.sandbox === null && rvRed.msg !== LATE_WORDS && rvEn.msg === REFUSED_ANS.error,
+    'RED CONTROL (the branch without the answer\'s sandbox; P1\'s fixed sentence; the follow\'s English reason — in copies): the frame loads the sealed address with no sandbox of its own; the view hides the hub\'s reason, or shows it in the hub\'s English whatever the page\'s language', JSON.stringify({ sandbox: svRed.sandbox, msg: rvRed.msg }));
 }
 ok(verdictOf([mDoc, mHand, mSvc].flat().every((i) => !i.disabled)), 'no item is disabled');
 mDoc[2].action();

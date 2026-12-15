@@ -89,6 +89,9 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
   let pass = null, keepTimer = 0, navSeq = 0;
   const stopKeep = () => { clearInterval(keepTimer); keepTimer = 0; pass = null; };
   winInfo._listenerCtl?.signal?.addEventListener('abort', stopKeep, { once: true });
+  // r12346 S1: the hub's refusal carries a reason CODE: the page says that code's sentence in its own language (the general one where
+  // it knows no code), and one clause where the hub's own road uses its environment's proxy (S6)
+  const MINT_WORDS = { late: () => t('This address could not be opened through the proxy: its name did not answer in time.'), scheme: () => t('Only an http or https address opens through the proxy.'), 'not-address': () => t('This is not an address the proxy can open.'), 'no-address': () => t('This address could not be opened through the proxy: the address this page reaches VibeSpace from is not known.') };
   const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
   const keepAlive = (ms) => {
     clearInterval(keepTimer);
@@ -106,7 +109,7 @@ export function openBrowser(app, url, { syncId, proxy = false, title = '' } = {}
     if (r && r.own) { stopKeep(); iframe.removeAttribute('sandbox'); iframe.src = `/proxy/${u}`; return; }
     if (r && r.address && r.pass) { iframe.setAttribute('sandbox', String(r.sandbox || '')); iframe.src = r.address; if (r.pass !== pass) { pass = r.pass; keepAlive(r.keepEveryMs || 20000); } return; }
     stopKeep();   // refused or no answer: words in the view — never the cookie road for an address the hub did not judge
-    errorMsg.textContent = r && typeof r.error === 'string' && r.error ? r.error : t('This address could not be opened through the proxy.');   // r12270: the hub's own reason when it gives one
+    errorMsg.textContent = (r && typeof r.code === 'string' && Object.prototype.hasOwnProperty.call(MINT_WORDS, r.code) ? MINT_WORDS[r.code]() : t('This address could not be opened through the proxy.')) + (r && r.envProxy === true ? ` ${t('VibeSpace reaches the web through a proxy of its environment; sealed pages do not use it.')}` : '');   // r12270 / r12346 S1: the hub's reason, in the page's language
     errorMsg.style.display = ''; iframe.style.display = 'none';
   };
 
