@@ -349,7 +349,9 @@ try {
     const plant = (fn) => { const s0 = fs.statSync; fs.statSync = function (p, ...x) { if (String(p) === sh) throw Object.assign(new Error('made-up failure (EIO)'), { code: 'EIO' }); return s0.call(this, p, ...x); }; try { return fn(); } finally { fs.statSync = s0; } };
     const v = plant(() => history(d)._shapeVerdict(sh));
     ok(!!v && v.wait === true && v.why === 'unread' && v.code === 'EIO', `the shard's stat failed (EIO): the verdict waits «unread» (${JSON.stringify(v)})`);
-    const REL = anchored(HR_SRC, "return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }", 'return { ok: true }; }', 'the release\'s catch');
+    // r12554 (lane bl-accounts): the anchor moved with its product line (the judging mark now lifts only on ENOENT) — the red is still
+    // «every stat failure is in shape», the release's catch
+    const REL = anchored(HR_SRC, "if (e && e.code === 'ENOENT') { this._judging.delete(shard); return { ok: true }; } return this._shapeWait(shard, null, e); }", 'this._judging.delete(shard); return { ok: true }; }', 'the release\'s catch');
     const rv = plant(() => history(d, withCopy('_shapeVerdict', REL, 'release-stat'))._shapeVerdict(sh));
     ok(!!rv && rv.ok === true, `RED (a copy with the release's catch): the same unread shard judged ${JSON.stringify(rv)}`);
   }

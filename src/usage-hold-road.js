@@ -370,7 +370,10 @@ class UsageHoldRoad {
   // rewritten under it (another inode, or shorter) is read again. Bounded: past LD.MAX_IDS ids the shard is out of shape.
   /** true = the index of `shard` is current (an empty one when the shard does not exist yet); false = loading in steps. */
   _ingestIndex(shard) {
-    let st = null; try { st = fs.statSync(shard); } catch { }
+    // r12554 (1): A STAT THAT FAILED IS NOT «NO FILE» — absent only where the answer is ENOENT; any other failure (EIO, ESTALE,
+    // a timeout) is «not current» (false): no index and no mark is changed (it read as an empty, current index: rows the ledger
+    // holds were appended again behind it — every reader keeps one row an id, so the cost was the disk's)
+    let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }
     let ix = this._ingestIx.get(shard);
     if (!st) { if (!ix || ix.ino) this._ingestIx.set(shard, { ino: 0, size: 0, fileSize: 0, rids: new Set(), loading: null, over: false }); return true; }
     if (ix && !ix.loading && ((ix.ino && ix.ino !== st.ino) || st.size < ix.size)) ix = null; // rewritten: read it again
@@ -431,7 +434,9 @@ class UsageHoldRoad {
   _shapeVerdict(shard, { kick = false } = {}) {
     // record 3128's hole (r8892 (4) line 5): a shard that does not exist yet is in shape (a new month); a stat that FAILED is no
     // verdict — «unread», never «in shape» (the release answered {ok: true} for both)
-    let st; try { st = fs.statSync(shard); } catch (e) { this._judging.delete(shard); return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }
+    // r12554 (1): the judging mark («by the index, never by the sample») lifts only where the shard is NOT THERE — a stat that
+    // failed is no answer and changes no mark
+    let st; try { st = fs.statSync(shard); } catch (e) { if (e && e.code === 'ENOENT') { this._judging.delete(shard); return { ok: true }; } return this._shapeWait(shard, null, e); }
     let ix = this._ingestIx.get(shard);
     const j = this._judging.get(shard);
     if (j && j.ino == null) j.ino = st.ino; // the file the boot found (restorePause judges at once)
@@ -541,7 +546,9 @@ class UsageHoldRoad {
       if (this._marksMade && this._marksMade.has(p)) continue;
       // B-6ed4: a mark with its READ NOTE beside it is a leftover whose set read after the failure (its unlink failed for that
       // start's whole life) — never an earlier start's failure: swept, both
-      if (names.includes(n + '.read')) { this._track(this._heldUnlink(p + '.unread')); this._track(this._heldUnlink(p + '.unread.read')); continue; }
+      // r12554 (2): the note goes only AFTER the mark's removal landed — a mark whose unlink failed keeps its note beside it, so
+      // the next start reads the pair as this leftover again (never a lone mark taken for an earlier start's failure)
+      if (names.includes(n + '.read')) { this._track(this._heldUnlink(p + '.unread').then((gone) => (gone ? this._heldUnlink(p + '.unread.read') : false))); continue; }
       if (names.includes(set)) (this._unreadMarks || (this._unreadMarks = new Set())).add(p); else this._track(this._heldUnlink(p + '.unread'));
     }
     return m;
@@ -763,7 +770,7 @@ class UsageHoldRoad {
     if (v.cls !== 'once' || v.aside) return v;
     this._unmarkStop(df);   // B-6ed4: a mark a retry was removing is this failure's own now (it stays, written or not)
     const G = this._markGen || (this._markGen = new Map()); G.set(df, (G.get(df) || 0) + 1);   // …and an unlink in flight hands it back
-    if (this._readNotes && this._readNotes.delete(df)) this._track(this._heldUnlink(df + '.unread.read'));   // its read note is no fact any more
+    if (this._readNotes && this._readNotes.delete(df)) this._track(this._heldUnlink(df + '.unread.read').then((gone) => { if (!gone && this._readNotes) this._readNotes.add(df); return gone; }));   // its read note is no fact any more (r12554: put back in memory where its removal did not land — it is still on disk)
     const made = this._marksMade || (this._marksMade = new Set());
     if (!made.has(df)) { try { await this._holdIO('mark', df, fs.promises.writeFile(df + '.unread', JSON.stringify({ unread: v.code, at: new Date().toISOString() }) + '\n')); made.add(df); } catch { } }
     return v;
@@ -798,7 +805,7 @@ class UsageHoldRoad {
       (this._marksMade || (this._marksMade = new Set())).add(df);
       return;
     }
-    if (code === null) { if (this._marksMade) this._marksMade.delete(df); this._unmarkStop(df); if (this._readNotes && this._readNotes.delete(df)) this._track(this._heldUnlink(df + '.unread.read')); return; }
+    if (code === null) { if (this._marksMade) this._marksMade.delete(df); this._unmarkStop(df); if (this._readNotes && this._readNotes.delete(df)) this._track(this._heldUnlink(df + '.unread.read').then((gone) => { if (!gone && this._readNotes) this._readNotes.add(df); return gone; })); return; }   // r12554: …put back where its removal did not land
     (this._marksMade || (this._marksMade = new Set())).add(df);
     if (!(this._readNotes || (this._readNotes = new Set())).has(df)) { try { await this._holdIO('mark', df, fs.promises.writeFile(df + '.unread.read', JSON.stringify({ read: true, at: new Date().toISOString() }) + '\n')); this._readNotes.add(df); } catch { } }
     const R = this._unmarkRetry || (this._unmarkRetry = new Map()), r = R.get(df) || { tries: 0, timer: null };
@@ -963,7 +970,12 @@ class UsageHoldRoad {
       // r9: WHAT THE INDEX TOLD IS A RECORD — the rows it found leave the set on disk too (`back`), and the set is `checked`
       // (the rest are not in the ledger), one job before the end's own: a restart reads back the count the end said (c2:
       // a restart with the index not in memory re-said 8 recorded rows «never recorded»)
-      if (back.length || (was && h.gone.size)) this._holdJob(h, () => this._holdMark(h, dropLines('back', back) + JSON.stringify({ checked: h.gone.size }) + '\n'));
+      if (back.length || (was && h.gone.size)) {
+        // r12554 (2): memory moved BEFORE its record is PUT BACK when the record does not land — memory then says what the disk
+        // says (a restart reads the rows unfiltered, their count «may already be recorded»), never a count the disk cannot repeat
+        const putBack = () => { for (const r of back) h.gone.add(r); if (was) h.unchecked = true; };
+        this._holdJob(h, () => this._holdMark(h, dropLines('back', back) + JSON.stringify({ checked: h.gone.size }) + '\n')).then((ok) => { if (ok !== true) putBack(); }, putBack);
+      }
     }
     return this._droppedOf(h);
   }
@@ -1064,7 +1076,13 @@ class UsageHoldRoad {
     }
     // a row in a live segment is HELD (it will be recorded), never in the set — r7: whatever a line said (a crash between
     // the rows and their `back` line); the segments the set dropped are the ones `below` names, never guessed from rows
-    for (const seg of h.segs) for (const r of seg.rids) h.gone.delete(r);
+    // r12554 (2): a mark that leaves memory leaves it ON DISK too — the rows a live segment proves held get their `back` line
+    // now (else, once drained, a restart reads the set naming them and says them «never recorded»). Where that line does not
+    // land, memory keeps what the segments prove (the rows are held, never dropped) — NAMED, not cured: putting them back would
+    // say held rows dropped now; the set's torn road (`_goneTorn`) keeps the file's next line whole
+    const backAtLoad = [];
+    for (const seg of h.segs) for (const r of seg.rids) if (h.gone.delete(r)) backAtLoad.push(r);
+    if (backAtLoad.length) await this._holdMark(h, dropLines('back', backAtLoad));
     h.unchecked = true; // rows read back: nobody checked them against the ledger in this process (r8: «may already be recorded»)
     h.compactAt = Math.max(DROP_COMPACT_MIN, 4 * dropBytesOf(h.gone)); // r7: 4× the set (r6: 4× the file — a file 31× its set was kept)
   }

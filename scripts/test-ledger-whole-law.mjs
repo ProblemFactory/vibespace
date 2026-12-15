@@ -3099,6 +3099,99 @@ await leg('㉘', async () => {
   ok(r.walked && r.field === '_markGen, a number' && (r.marks > 0 || !(r.led >= g.held)), `㉘ RED (acd13ef5c's field: the commit's number under the road's table's name): the set's mark ${r.marks ? 'stays' : 'went'}, ${r.led} of the ${g.held} held rows reached the ledger${r.threw ? ` (the road said ${r.threw} TypeError line(s))` : ''}`, r);
 });
 
+// ── ㉙ r12554 (lane bl-accounts — the hold road's rest, read for the shape «a debt cleared or a done told before its landing, or
+// dropped at its failure»): (a) a stat that FAILED is not «no file» — the index stays, «not current»; (b) the judging mark («by the
+// index, never by the sample») lifts only on ENOENT; (c) the listing's leftover pair: the note goes only after its mark's unlink
+// LANDED; (d) _droppedFinal puts its `back` rids and `unchecked` back when its record does not land; (e) _holdLoad writes a `back`
+// line for the rows a live segment proves held. Each scene runs on the cure and on ONE RED copy holding the five lines as before.
+console.log('㉙ r12554 — A FAILED STAT IS NOT «NO FILE»; LANDED IS NEVER A DEFAULT (the hold road\'s rest)');
+await leg('㉙', async () => {
+  const errOf = (code) => Object.assign(new Error(`${code}: injected`), { code });
+  const die = (uh) => { for (const h of uh._holds.values()) h.io = new Promise(() => { }); uh._holds.clear(); const i = ALL_UH.indexOf(uh); if (i >= 0) ALL_UH.splice(i, 1); if (uh._inflight) uh._inflight.clear(); uh.onShape = null; };
+  const HR = fs.readFileSync(REPO + '/src/usage-hold-road.js', 'utf8');
+  const BEFORE = [
+    ["let st = null; try { st = fs.statSync(shard); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }", 'let st = null; try { st = fs.statSync(shard); } catch { }', 'r12554 (a) a failed stat read as «no file»'],
+    ["catch (e) { if (e && e.code === 'ENOENT') { this._judging.delete(shard); return { ok: true }; } return this._shapeWait(shard, null, e); }", "catch (e) { this._judging.delete(shard); return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }", 'r12554 (b) the judging mark lifted on any stat failure'],
+    ["this._track(this._heldUnlink(p + '.unread').then((gone) => (gone ? this._heldUnlink(p + '.unread.read') : false)));", "this._track(this._heldUnlink(p + '.unread')); this._track(this._heldUnlink(p + '.unread.read'));", 'r12554 (c) the pair unlinked side by side'],
+    ['.then((ok) => { if (ok !== true) putBack(); }, putBack);', ';', 'r12554 (d) memory never put back'],
+    ["    if (backAtLoad.length) await this._holdMark(h, dropLines('back', backAtLoad));\n", '', 'r12554 (e) no back line at the load'],
+  ];
+  const P = mutantCopies('ledger-whole-law-29', REPO).load('src/usage-hold-road.js', BEFORE.reduce((s, [a, b, n]) => anchored(s, a, b, n), HR), 'r12554-before').UsageHoldRoad.prototype;
+  class Before extends UsageHistory { }
+  for (const m of ['_ingestIndex', '_shapeVerdict', '_listOf', '_droppedFinal', '_holdLoad']) Object.defineProperty(Before.prototype, m, Object.getOwnPropertyDescriptor(P, m));
+  const uhOf = (C, d) => new C({ dataDir: d, homeDir: path.join(d, 'home') });
+  const statFails = (file, fn) => { const real = fs.statSync; fs.statSync = function (p, ...a) { if (String(p) === file) throw errOf('EIO'); return real.call(this, p, ...a); }; return Promise.resolve().then(fn).finally(() => { fs.statSync = real; }); };
+  // (a) _ingestIndex under a stat EIO: «not current», the index the month had stays; a month NOT THERE is still an empty current index
+  const sceneA = async (C, tag) => {
+    const d = dirOf('w29a-' + tag), sh = shardOf(d); fs.writeFileSync(sh, row(0) + '\n');
+    const uh = uhOf(C, d), ix0 = { ino: 4242, size: 10, fileSize: 10, rids: new Set([`h:host-m:req_${String(0).padStart(8, '0')}`]), loading: null, over: false };
+    uh._ingestIx.set(sh, ix0);
+    const r = await statFails(sh, () => uh._ingestIndex(sh));
+    const nov = path.join(d, 'usage-history', 'events-2026-11.ndjson'), rAbsent = uh._ingestIndex(nov), ixAbsent = uh._ingestIx.get(nov);
+    const out = { r, kept: uh._ingestIx.get(sh) === ix0, rAbsent, absentEmpty: !!ixAbsent && ixAbsent.ino === 0 };
+    die(uh); return out;
+  };
+  const a = await sceneA(UsageHistory, 'cure'), ar = await sceneA(Before, 'red');
+  ok(a.r === false && a.kept && a.rAbsent === true && a.absentEmpty, `㉙ (a) a stat that FAILED (EIO) is «not current»: the month's index stays as it was — never an empty one answered «current» (the batch behind it would append rows the ledger holds); a month NOT THERE is still an empty current index`, a);
+  ok(ar.r === true && !ar.kept, '㉙ (a) RED (the stat\'s failure read as «no file»): an EMPTY index replaces the month\'s and «current» is answered', ar);
+  // (b) _shapeVerdict under a stat EIO: the judging mark a restored pause set stays
+  const sceneB = async (C, tag) => {
+    const d = dirOf('w29b-' + tag), sh = shardOf(d); fs.writeFileSync(sh, row(0) + '\n');
+    const uh = uhOf(C, d);
+    uh._judging.set(sh, { ino: null, why: 'ids', ratio: null });
+    await statFails(sh, () => quiet(() => uh._shapeVerdict(sh)));
+    const out = { kept: uh._judging.has(sh) };
+    die(uh); return out;
+  };
+  const b = await sceneB(UsageHistory, 'cure'), br = await sceneB(Before, 'red');
+  ok(b.kept, '㉙ (b) a stat that FAILED changes no mark: «judge by the index, never by the sample» stays', b);
+  ok(!br.kept, '㉙ (b) RED (the mark deleted before the ENOENT test): a stat EIO lifts it, and the next verdict may go to the sample', br);
+  // (c) the listing's leftover pair (a mark and its read note): the mark's unlink fails (EBUSY) ⇒ the note stays beside it
+  const sceneC = async (C, tag) => {
+    const d = dirOf('w29c-' + tag), uh = uhOf(C, d);
+    fs.mkdirSync(uh.heldDir, { recursive: true });
+    const set = path.join(uh.heldDir, `${SHARD.replace('.ndjson', '')}~host-m.0.dropped`);
+    fs.writeFileSync(set + '.unread', '{"unread":"EIO"}\n'); fs.writeFileSync(set + '.unread.read', '{"read":true}\n');
+    const real = fs.unlinkSync; fs.unlinkSync = function (p, ...x) { if (String(p) === set + '.unread') throw errOf('EBUSY'); return real.call(this, p, ...x); };
+    try { await quiet(async () => { uh._listHeldNow(); }); } finally { fs.unlinkSync = real; }
+    const out = { mark: fs.existsSync(set + '.unread'), note: fs.existsSync(set + '.unread.read') };
+    die(uh); return out;
+  };
+  const c = await sceneC(UsageHistory, 'cure'), cr = await sceneC(Before, 'red');
+  ok(c.mark && c.note, '㉙ (c) a mark whose unlink FAILED keeps its read note beside it: the next start reads the same leftover pair (never a lone mark taken for an earlier start\'s failure)', c);
+  ok(cr.mark && !cr.note, '㉙ (c) RED (the pair unlinked side by side): the note goes, the mark stays ALONE — the next start takes it for an earlier start\'s failure', cr);
+  // (d) _droppedFinal: the `back` + `checked` record does NOT land (the mark answers false) ⇒ memory is put back
+  const sceneD = async (C, tag) => {
+    const d = dirOf('w29d-' + tag), sh = shardOf(d), uh = uhOf(C, d);
+    uh._ingestIx.set(sh, { ino: 7, size: 1, fileSize: 1, rids: new Set(['r1']), loading: null, over: false });
+    const h = { none: false, key: 'k', gen: 0, gone: new Set(['r1', 'r2']), unchecked: true, io: Promise.resolve(), goneBytes: 0, goneTorn: false };
+    uh._holdMark = async () => false;
+    const n = uh._droppedFinal(h, sh);
+    await uh.holdsSettled(); await sleep(0);
+    const out = { n, back: h.gone.has('r1'), unchecked: h.unchecked };
+    die(uh); return out;
+  };
+  const dd = await sceneD(UsageHistory, 'cure'), dr = await sceneD(Before, 'red');
+  ok(dd.n === 1 && dd.back && dd.unchecked === true, '㉙ (d) the record of what the index told did NOT land: its rid is back in the set and the count «not checked» again — memory says what the disk says', dd);
+  ok(dr.n === 1 && !dr.back && dr.unchecked === false, '㉙ (d) RED (the result dropped): memory says «checked», the rid gone — a restart reads the disk unfiltered and says another count', dr);
+  // (e) _holdLoad: a row of the set that a live segment proves HELD leaves memory AND gets its `back` line on disk
+  const sceneE = async (C, tag) => {
+    const d = dirOf('w29e-' + tag), uh = uhOf(C, d), key = `${SHARD.replace('.ndjson', '')}~host-m`;
+    fs.mkdirSync(uh.heldDir, { recursive: true });
+    const df = path.join(uh.heldDir, `${key}.0.dropped`), first = '{"gone":["r"]}\n';
+    fs.writeFileSync(df, first);
+    const h = { key, gen: 0, base: SHARD.replace('.ndjson', ''), host: 'host-m', gone: new Set(['r']), segs: [], nextSeq: 0, below: 0, retired: false, io: Promise.resolve(), goneBytes: Buffer.byteLength(first), goneTorn: false };
+    const read = [{ seq: 0, rows: 1, bytes: 10, at: 0, rids: new Set(['r']), done: new Set(), torn: false, sealed: false }];
+    await quiet(() => uh._holdLoad(h, [0], { df, s: { records: 1, bad: [], below: 0, retired: false, checked: false }, setErr: null, read }));
+    const lines = fs.readFileSync(df, 'utf8').split('\n').filter(Boolean);
+    const out = { inMemory: h.gone.has('r'), backLine: lines.some((l) => { try { const j = JSON.parse(l); return Array.isArray(j.back) && j.back.includes('r'); } catch { return false; } }) };
+    die(uh); return out;
+  };
+  const e = await sceneE(UsageHistory, 'cure'), er = await sceneE(Before, 'red');
+  ok(!e.inMemory && e.backLine, '㉙ (e) a row a live segment proves held leaves the set in memory AND on disk (its `back` line) — a restart after its drain never says it «never recorded»', e);
+  ok(!er.inMemory && !er.backLine, '㉙ (e) RED (memory only): the set on disk still names it dropped', er);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true }); // after the last leg (r8: ⑲ ran after it and left its scratch behind)
 console.log('  · ' + legMs.join(' · '));
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
