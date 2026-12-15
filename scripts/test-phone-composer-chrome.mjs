@@ -357,7 +357,12 @@ console.log('② desk 1100 — the composer + bar untouched (DOM signature pinne
   // is the strip's table — door classes (chat-status-door-word / -door-short / -door-sep), the class hairlines
   // (span.chat-status-classline) at one row, the words' spans (span.chat-status-words), no ⋯ (a91b527c602d → e3f1f68357cd, the
   // hash the chain's own heavy read measured at 0e9d5765e on the first test machine, its whole signature printed in that log)
-  const DESK_SIG = process.env.PHONE_COMPOSER_DESK_SIG || 'e3f1f68357cd';
+  // re-pinned for the put-back's ONE node (lane bl-windows, 主开发 r12401; record 3880's follow, 57c85dcbe «The put-back's sentence
+  // stays true and is one node»): div.chat-queue-strip.chat-queue-kept.hidden(div.chat-queue-head(svg(path),span)), built in EVERY
+  // composer right after the queue strip and hidden unless a Stop's put-back is kept (e3f1f68357cd → 2e686a054277, the hash the kit's
+  // heavy read measured at the train tip 155c7c78c on the first test machine, run 155c7c78c-20261215062247-box, both tries, its whole
+  // signature printed in that log; the day's hosted run at the same tip was red on this leg alone, twice)
+  const DESK_SIG = process.env.PHONE_COMPOSER_DESK_SIG || '2e686a054277';
   ok('desk: the composer + bar DOM signature is the pinned desk one (no + door, no in-field mic, no ⋯)', crypto.createHash('sha1').update(sig).digest('hex').slice(0, 12) === DESK_SIG && !/chat-plus-btn|chat-input-field|chat-status-more/.test(sig), sig);   // stale-pins: kept — a «gone» check: no ⋯ in the desk signature
   // ALSO (lane bl-tests-chrome, .412): a missed pin prints the WHOLE signature, in pieces a log keeps whole (ok() cuts a detail at
   // 700 chars and the signature is ~1650), so the next re-pin is placed by a diff against the last one, not by arithmetic
