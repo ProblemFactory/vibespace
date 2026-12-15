@@ -1869,10 +1869,17 @@ function groupsUnreadableRefusal({ label = '', cause = null } = {}) {
   };
   // 主开发 r12505 M3 (a): the hub's list of conversations NOT YET READ this life (its first read still to come, or discovery paused from the
   // start) — where a stopped owner is now is not known yet: said by its own cause, never read as «not listed»; running it again helps
+  // r12518 A1: the read is under way (the unread road asked the route for ONE): «in a moment» is true; under a discovery paused from the
+  // start its own cause says the pause and what helps
   if (cause === 'conversation_list_unread') return {
     ok: false, code: 'groups_unreadable', cause,
-    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and the hub has not read its list of conversations since it started (its first read is still to come, or discovery is paused while a storage mount does not answer), so where that conversation is now is not known yet; run the same command again in a moment`,
-    remedy: 'run the same command again in a moment; if it repeats, tell the user (the hub\'s discovery may be paused by a storage mount that does not answer)',
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and the hub has not read its list of conversations since it started (that read is under way), so where that conversation is now is not known yet; run the same command again in a moment`,
+    remedy: 'run the same command again in a moment; if it repeats, tell the user',
+  };
+  if (cause === 'conversation_list_paused') return {
+    ok: false, code: 'groups_unreadable', cause,
+    error: `whether "${L}" is yours through a Task Group could not be judged — this background job's conversation is stopped, and the hub's discovery is paused because a storage mount does not answer, so its list of conversations has not been read since it started and where that conversation is now is not known; running it again will not help until that storage answers`,
+    remedy: 'tell the user: a storage mount is not answering and the hub\'s discovery is paused — once it answers (or is removed), run the same command again',
   };
   return {
     ok: false, code: 'groups_unreadable',
@@ -1890,7 +1897,11 @@ const UNREAD_BOUND_MS = 60 * 1000;
 function pastUnreadBound(since, now) { return Number.isFinite(since) && Number.isFinite(now) && now - since >= UNREAD_BOUND_MS; }
 const UNREAD_BOUND_CODE = 'groups_unread_bound';
 /** the closed refusal past the bound — it tells an agent to stop asking: the lease works again by itself once the list reads */
-function unreadBoundRefusal({ label = '' } = {}) {
+function unreadBoundRefusal({ label = '', cause = null } = {}) {
+  // 主开发 r12518 A2 (lane nl-mounts): a lease marked by a job's CAUSE is never told it «works again by itself»: the keeper's own re-read
+  // leaves a stopped owner's lease undecided (its reader says «not live»), so that never happens — past the bound the cause's own
+  // words and remedy stand, under the bound's closed code (the mediator's pause, the act routes and the resolve say the same)
+  if (typeof cause === 'string' && cause) { const c = groupsUnreadableRefusal({ label, cause }); if (c.cause) return { ...c, code: UNREAD_BOUND_CODE }; }
   return {
     ok: false, code: UNREAD_BOUND_CODE,
     error: `whether "${label || 'this profile'}" is still yours through a Task Group could not be read for 60 s — its Task Group's folder could not be read; nothing was done; your lease is kept and works again by itself once it reads — do not try again until then`,

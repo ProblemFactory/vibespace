@@ -368,13 +368,18 @@ console.log('— ④ the real routes + keeper: a job gets its own lease + window
       await seen([hubRow]);
       const rm = await call('/api/agent/browser/resolve', 'jbt_dddd', { argv: ['snapshot'] });
       const WS5 = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-      const LOWER = M5.load('src/server/mounts-plugins-wiring.js', anchored(WS5, "return at(row.cwd, recHost || (onOtherMachine(row.host) ? String(row.host) : null));", "return at(row.cwd, onOtherMachine(row.host) ? String(row.host) : null);", 'r12505 M2: the kept row lowers the machine'), 'r12505-row-lowers');
-      const wl = LOWER.stoppedOwnerWhere('conv-userW-1', jobs.get(JOB5).owner), il = LOWER.stoppedOwnerTasks(tg5, 'conv-userW-1', jobs.get(JOB5).owner);
-      const al = GM.admits([{ door: 'browser-profile', resource: pBank.id, to: [{ kind: 'group', id: 'T-sh' }], except: [] }], { conversationKeys: ['conv-userW-1'], groupIds: [...il], groupsUnreadable: !!il.partial });
+      const LOWER = M5.load('src/server/mounts-plugins-wiring.js', anchored(WS5, "  const machine = recHost || (row && onOtherMachine(row.host) ? String(row.host) : null);", "  const machine = row && typeof row.cwd === 'string' && row.cwd ? (onOtherMachine(row.host) ? String(row.host) : null) : recHost;", 'r12505 M2: the kept row lowers the machine'), 'r12505-row-lowers');   // stale-pins: kept — unit B's row-first form, compiled back in as the red
       ok(rm.status === 409 && !!rm.j && rm.j.code === 'remote_session' && !leasesOf(J.jobHandleOf(k._reg().children, JOB5, KA) || 'none').length,
         'r12505 M2 / M3 (c), RUN through the route: a stopped owner whose RECORD names another machine, beside the hub\'s own row of a shared home (no machine) — the job is refused remote_session by name, as the live road refuses it', rm);
-      ok(!!wl && wl.hostId === null && il.includes('T-sh') && al.ok === true,
-        'r12505 M2 RED (the kept row first, the machine lowered): the same job is judged as a HUB conversation — the hub\'s folder group of that shared home is found and its grant ADMITS the job', { wl, il: [...il], al: al.ok });
+      // r12518 A4: the RED RUN THROUGH THE ROUTE — the lowered wiring handed to the route, the job's MAIN door asked: it ADMITS (the job
+      // takes Bank through the hub's folder group of that shared home), where the cure refuses remote_session
+      RCTX.ownerWhereOf = (cid, o) => LOWER.stoppedOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => LOWER.stoppedOwnerTasks(tg5, cid, o);
+      const rl = await call('/api/agent/browser/resolve', 'jbt_dddd', { argv: ['snapshot'] });
+      const hl = J.jobHandleOf(k._reg().children, JOB5, KA), leasedL = !!hl && leasesOf(hl).includes(pBank.id);
+      try { k.releaseJob(JOB5, 'r12518 red cleanup'); } catch { }
+      RCTX.ownerWhereOf = (cid, o) => MPW.stoppedOwnerWhere(cid, o); RCTX.tasksForConversation = (cid, o) => MPW.stoppedOwnerTasks(tg5, cid, o);
+      ok(rl.status === 200 && leasedL,
+        'r12505 M2 RED, RUN through the route (r12518 A4): with the kept row first (the machine lowered) the same job is judged as a HUB conversation — the job\'s main door ADMITS it through the hub\'s folder group of that shared home', { status: rl.status, code: rl.j && rl.j.code, leasedL });
       // M1: the job's folder unknown (made before the record, its conversation in no row of a READ list) — «everyone except a group»
       bank().grantUse = { to: [{ kind: 'everyone' }], except: [{ kind: 'group', id: 'T-other' }] };
       setOwner({ conversation: { id: 'conv-userW-1' } });
@@ -416,6 +421,53 @@ console.log('— ④ the real routes + keeper: a job gets its own lease + window
       const wu = said(ru.j);
       ok(un.includes('T-sh') && un.keptUnread === true && !un.partial && ru.status === 409 && wu.code === 'groups_unreadable' && /has not read its list of conversations since it started/.test(wu.error) && /run the same command again in a moment/.test(wu.error),
         'r12505 M3 (a): the kept facts NOT YET READ this life — the record\'s folder group is still found, and a verdict that needs the whole membership (an exception row) is refused by its own cause: the list not read yet, run it again in a moment (never a silent fall to the record)', { un: [...un], keptUnread: un.keptUnread, ru });
+      // r12518 A4: RED for M3 (a) — the kept reader without its «none» answer (a copy): the old silent fall to the record's folder, the
+      // exception row ADMITTED
+      const NONE_LINE = "      if (!r || r.none) { let w = null; try { w = typeof S.keptWarm === 'function' ? S.keptWarm() : null; } catch { w = null; } return w === 'paused' ? KEPT_PAUSED : KEPT_UNREAD; }\n";
+      const SILENT = M5.load('src/server/mounts-plugins-wiring.js', anchored(WS5, NONE_LINE, '', 'r12518 A4: the unread reader without its none'), 'r12518-silent-fall');
+      RS._noteSweepFacts(null);
+      const us = SILENT.stoppedOwnerTasks(tg5, 'conv-userW-1', jobs.get(JOB5).owner);
+      const as = GM.admits([{ door: 'browser-profile', resource: pBank.id, to: [{ kind: 'everyone' }], except: [{ kind: 'group', id: 'T-other' }] }], { conversationKeys: ['conv-userW-1'], groupIds: [...us], groupsUnreadable: !!(us.partial || us.keptUnread) });
+      ok(us.includes('T-sh') && us.keptUnread !== true && as.ok === true,
+        'r12518 A4 RED for M3 (a): the kept reader without its «none» answer falls SILENTLY to the record\'s folder — «everyone except a group» ADMITS the job while the list is unread', { us: [...us], as: as.ok });
+      // r12518 M1: THROUGH THE WEB-LOGIN DOOR with the job's token — the route's own facts (its cause carried whole) handed to the fill's
+      // verdict (the dialogs' precheck runs the REAL fillVerdict over them); the sentence read whole: the same true act as the profile door
+      const BLm = require(path.join(REPO, 'src/browser-login.js'));
+      RCTX.dialogs = { fillVaultField: async () => ({ ok: false, code: 'not_watched', error: 'a stand-in' }),
+        precheckVaultFill: (q) => BLm.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BLm.parseVaultFillSpec(q.spec), entries: [{ name: 'web-login:https://shop.example.test#made_up_user', origin: 'https://shop.example.test', user: 'made_up_user', owner: null }],
+          grantRows: (r) => [{ door: BLm.DOOR, resource: r, to: [{ kind: 'everyone' }], except: [{ kind: 'group', id: 'T-other' }] }], facts: q.facts, owners: q.owners, vaultState: 'unlocked' }) };
+      RS._noteSweepFacts(null);
+      const rf = await call('/api/agent/browser/fill-vault', 'jbt_dddd', { target: '#pw', spec: 'shop.example.test/password', prepare: true });
+      delete RCTX.dialogs;
+      const wf = said(rf.j);
+      ok(!!rf.j && wf.code === 'login_not_granted' && /has not read its list of conversations since it started/.test(wf.error) && /try again in a moment; if it repeats, tell the user/.test(wf.error),
+        'r12518 M1, THROUGH the web-login door (fill-vault, the job\'s token, the list unread): the sentence names the read under way and says to tell the user if it repeats — the same act as the profile door\'s', rf);
+      // r12518 A2: PAST THE 60 s BOUND a lease marked by a job's cause keeps the cause's own words — at the act doors (the held-act judge)
+      // and on its channel (the mediator's pause reads unreadBoundFor). RED: the mark without its cause — the bound's generic «works again
+      // by itself», untrue: the keeper's own re-read leaves a stopped owner's lease undecided (its reader: «not live»)
+      const KSRC6 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+      const NOCAUSE = M5.load('src/server/browser-keeper.js', anchored(anchored(KSRC6, "    const rec = { since: now(), said: false, raw, ...(typeof cause === 'string' && cause ? { cause } : {}) };", "    const rec = { since: now(), said: false, raw };", 'r12518 A2: the mark without its cause'), "    if (unreadAt.has(k)) { const r0 = unreadAt.get(k); if (typeof cause === 'string' && cause) r0.cause = cause; return r0; }", "    if (unreadAt.has(k)) return unreadAt.get(k);", 'r12518 A2: a later mark without its cause'), 'r12518-mark-no-cause');   // stale-pins: kept — the mark without its cause (the release of the follow), compiled back in as the red
+      let tick = Date.now();
+      const boundSays = async (Kmod, tag) => {
+        const kx = mk(Kmod, { dataDir: path.join(O, 'data-r12518-' + tag), now: () => tick }); await kx._facts.probeVersion();
+        const px = kx.createProfile({ label: 'Bound ' + tag }), KX = 'bk-00000e06'; live.add(KX);
+        let out = null;
+        try {
+          await kx.attach({ profileId: px.id, browserKey: KX, sessionId: 'x-r12518-' + tag });   // a lease held from the owner's life
+          kx._reg().profiles.find((x) => x.id === px.id).grantUse = { to: [{ kind: 'everyone' }], except: [{ kind: 'group', id: 'T-other' }] };
+          const facts = { taskIds: [], groupsUnreadable: 'job_folder_unknown', conversationKeys: ['conv-userW-1'] };
+          const first = kx.judgeHeldAct({ profileId: px.id, browserKey: KX, facts });
+          tick += 61 * 1000;
+          const past = kx.judgeHeldAct({ profileId: px.id, browserKey: KX, facts }), chan = kx.unreadBoundFor({ profileId: px.id, browserKey: KX });
+          out = { first: said(first), past: said(past), chan: said(chan) };
+        } finally { live.delete(KX); try { kx.shutdown(); } catch { } }
+        return out;
+      };
+      const bReal = await boundSays(K, 'real'), bNo = await boundSays(NOCAUSE, 'nocause');
+      const causeSaid = (w) => /the folder it was made in was never recorded/.test(w.error) && /make this job again/.test(w.remedy) && !/works again by itself/.test(w.error + w.remedy);
+      ok(bReal.first.code === 'groups_unreadable' && causeSaid(bReal.first) && bReal.past.code === 'groups_unread_bound' && causeSaid(bReal.past) && bReal.chan.code === 'groups_unread_bound' && causeSaid(bReal.chan)
+        && bNo.past.code === 'groups_unread_bound' && /works again by itself/.test(bNo.past.error + bNo.past.remedy),
+        'r12518 A2: past the 60 s bound a lease marked by the job\'s cause (its folder never recorded) is told the cause\'s own words and remedy under the bound\'s closed code — at the act doors and on its channel; RED (the mark without its cause): «works again by itself», untrue for it', { bReal, bNo });
     } finally {
       RCTX.ownerWhereOf = ctx0.ownerWhereOf; RCTX.tasksForConversation = ctx0.tasksForConversation;
       bank().grantUse = { to: [{ kind: 'everyone' }], except: [] }; RS._noteSweepFacts(null);
@@ -846,8 +898,8 @@ for (const c of CONTROLS) {
     'UNIT B RED (the source cut — the release\'s dead kept rows): the moved conversation\'s job is judged by its OLD folder — the old group\'s grant admits it, the new group\'s exception lets it in', { dx, dxOld });
   // RED: THE RECORD ASKED FIRST (be9385ddc's order, the real kept rows under it)
   const WS = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  const ROW_FIRST = "  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, recHost || (onOtherMachine(row.host) ? String(row.host) : null));\n  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, recHost);\n";
-  const REC_FIRST = "  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, recHost);\n  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, recHost || (onOtherMachine(row.host) ? String(row.host) : null));\n";
+  const ROW_FIRST = "  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, machine);\n  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, machine);\n";
+  const REC_FIRST = "  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, machine);\n  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, machine);\n";
   const R3 = MG2.load('src/server/mounts-plugins-wiring.js', anchored(WS, ROW_FIRST, REC_FIRST, 'UNIT B: the record asked first'), 'g9f-record-first');
   const rd = verdicts(await ask(R3, CID, recOwner, [row(CID, MOVED)]), 'T-row');
   ok(rd.ids.includes('T-fold') && !rd.ids.includes('T-row') && rd.grant === 'not_granted' && rd.leaveOut === 'admitted',
@@ -864,10 +916,11 @@ for (const c of CONTROLS) {
   await listed([row(CID, MOVED, MACH)]); let wRow = null; try { wRow = MPW.stoppedOwnerWhere(CID, recOwner); } finally { RS._noteSweepFacts(null); }
   await listed([]); let wRec = null, wHere = null; try { wRec = MPW.stoppedOwnerWhere(CID, { ...recOwner, hostId: MACH }); wHere = MPW.stoppedOwnerWhere(CID, recOwner); } finally { RS._noteSweepFacts(null); }
   await listed([row(CID, MOVED)]); let wShared = null; try { wShared = MPW.stoppedOwnerWhere(CID, { ...recOwner, hostId: MACH }); } finally { RS._noteSweepFacts(null); }   // r12505 M2: a hub row (no machine) beside a record that names one
+  await listed([row(CID, '', MACH)]); let wEmpty = null; try { wEmpty = MPW.stoppedOwnerWhere(CID, recOwner); } finally { RS._noteSweepFacts(null); }   // r12518 A3: a row naming a machine, its folder EMPTY, beside a hub record with a folder
   const RB = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
-  ok(!!wRow && wRow.hostId === MACH && wRow.cwd === MOVED && !!wRec && wRec.hostId === MACH && !!wHere && wHere.hostId === null && !!wShared && wShared.hostId === MACH && wShared.cwd === MOVED
+  ok(!!wRow && wRow.hostId === MACH && wRow.cwd === MOVED && !!wRec && wRec.hostId === MACH && !!wHere && wHere.hostId === null && !!wShared && wShared.hostId === MACH && wShared.cwd === MOVED && !!wEmpty && wEmpty.hostId === MACH && wEmpty.cwd === SUB
     && fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8').includes("      ownerWhereOf: (cid, owner = null) => stoppedOwnerWhere(cid, owner),"),
-    'UNIT B (B2) + r12505 M2: a stopped owner whose kept row — or, removed, whose job\'s record — names ANOTHER machine names that machine to the route (the wiring hands the route this reader); a kept row may correct the folder but NEVER LOWERS the record\'s machine (a hub row of a shared home, no machine, beside a record that names one: the record\'s machine stands); this hub\'s own conversation names none. The route\'s refusal is RUN above (r12505 M3 (c))', { wRow, wRec, wHere, wShared });
+    'UNIT B (B2) + r12505 M2: a stopped owner whose kept row — or, removed, whose job\'s record — names ANOTHER machine names that machine to the route (the wiring hands the route this reader); a kept row may correct the folder but NEVER LOWERS the record\'s machine (a hub row of a shared home, no machine, beside a record that names one: the record\'s machine stands); this hub\'s own conversation names none; r12518 A3: a row naming a machine with an EMPTY folder still gives its machine (the record\'s folder, the row\'s machine). The route\'s refusal is RUN above (r12505 M3 (c))', { wRow, wRec, wHere, wShared, wEmpty });
   // B3 THE INITIAL GROUP: the group a conversation was STARTED INTO (the live road hands it), recorded at the job's making — the stopped road
   // hands it too; RED: not handed
   const initOwner = { ...recOwner, initialGroupIds: ['T-init'] };
@@ -883,20 +936,22 @@ for (const c of CONTROLS) {
   const BPS = fs.readFileSync(path.join(REPO, 'src/browser-profiles.js'), 'utf8'), KS = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   ok(wGen.code === 'groups_unreadable' && wGen.error === 'whether "Made-up" is yours through a Task Group could not be judged — the Task Group list could not be read; run the same command again once' && !/never recorded/.test(wGen.error)
     && wCause.code === 'groups_unreadable' && wCause.cause === 'job_folder_unknown' && /the folder it was made in was never recorded/.test(wCause.error) && /running it again will not change that/.test(wCause.error) && !/run the same command again/.test(wCause.error + wCause.remedy) && /make this job again/.test(wCause.remedy) && /to the job's conversation itself/.test(wCause.remedy)
-    && RB.includes("  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? 'conversation_list_unread' : 'job_folder_unknown';") && BPS.includes("groupsUnreadableRefusal({ label: profile.label, cause: typeof groupsUnreadable === 'string' ? groupsUnreadable : null })") && KS.includes('groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,'),
+    && RB.includes("  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';") && BPS.includes("groupsUnreadableRefusal({ label: profile.label, cause: typeof groupsUnreadable === 'string' ? groupsUnreadable : null })") && KS.includes('groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,'),
     'UNIT B (B4): the store unread keeps the release\'s own words (no second cause: false there); the partial road\'s cause (job_folder_unknown, marked by the route, kept by the keeper) has its own words and a TRUE remedy — a live conversation makes the job again, or the profile is given to the conversation itself; never «run it again»', { wGen: wGen.error, wCause });
   // r12505 M3 (a) THE LIST NOT YET READ has its own words (running it again helps); r12505 M1 the web-login door (fill --vault, a door a job
   // reaches) words the job's cause too — the release's «try again in a moment» only where it is true
-  const wUnread = BP.groupsUnreadableRefusal({ label: 'Made-up', cause: 'conversation_list_unread' });
+  const wUnread = BP.groupsUnreadableRefusal({ label: 'Made-up', cause: 'conversation_list_unread' }), wPaused = BP.groupsUnreadableRefusal({ label: 'Made-up', cause: 'conversation_list_paused' });
   const BL = require(path.join(REPO, 'src/browser-login.js'));
   const fillSays = (u) => BL.fillVerdict({ tabOrigin: 'https://shop.example.test', spec: BL.parseVaultFillSpec('shop.example.test/password'), entries: [{ name: 'web-login:https://shop.example.test#made_up_user', origin: 'https://shop.example.test', user: 'made_up_user', owner: null }],
     grantRows: (r) => [{ door: BL.DOOR, resource: r, to: [{ kind: 'everyone' }], except: [{ kind: 'group', id: 'T-other' }] }], facts: { conversationKeys: ['claude:made-up'], groupIds: [], groupsUnreadable: u }, vaultState: 'unlocked' });
-  const lJob = fillSays('job_folder_unknown'), lUnread = fillSays('conversation_list_unread'), lStore = fillSays(true);
+  const lJob = fillSays('job_folder_unknown'), lUnread = fillSays('conversation_list_unread'), lPaused = fillSays('conversation_list_paused'), lStore = fillSays(true);
   ok(wUnread.code === 'groups_unreadable' && wUnread.cause === 'conversation_list_unread' && /has not read its list of conversations since it started/.test(wUnread.error) && /run the same command again in a moment/.test(wUnread.error) && !/never recorded/.test(wUnread.error)
     && lJob.code === 'login_not_granted' && /the folder it was made in was never recorded/.test(lJob.error) && /running it again will not change that/.test(lJob.error) && !/try again in a moment/.test(lJob.error)
-    && lUnread.code === 'login_not_granted' && /has not read its list of conversations since it started/.test(lUnread.error) && /try again in a moment/.test(lUnread.error)
+    && lUnread.code === 'login_not_granted' && /has not read its list of conversations since it started/.test(lUnread.error) && /try again in a moment; if it repeats, tell the user/.test(lUnread.error)
+    && wPaused.code === 'groups_unreadable' && wPaused.cause === 'conversation_list_paused' && /discovery is paused because a storage mount does not answer/.test(wPaused.error) && /will not help until that storage answers/.test(wPaused.error) && /tell the user/.test(wPaused.remedy) && !/in a moment/.test(wPaused.error + wPaused.remedy)
+    && lPaused.code === 'login_not_granted' && /discovery is paused because a storage mount does not answer/.test(lPaused.error) && /tell the user/.test(lPaused.error) && !/in a moment/.test(lPaused.error)
     && lStore.code === 'login_not_granted' && lStore.error === 'the Task Group list could not be read just now, so no login is filled (never «not in any group») — try again in a moment',
-    'r12505 M3 (a) + M1: the list NOT YET READ is said by its own words (run it again in a moment); on the web-login door a job reaches, the folder unknown says its own words and a true remedy, the list unread its own, the store unread keeps the release\'s words', { wUnread: wUnread.error, lJob: lJob.error, lUnread: lUnread.error, lStore: lStore.error });
+    'r12505 M3 (a) + M1: the list NOT YET READ is said by its own words (run it again in a moment); on the web-login door a job reaches, the folder unknown says its own words and a true remedy, the list unread its own, the store unread keeps the release\'s words', { wUnread: wUnread.error, wPaused, lJob: lJob.error, lUnread: lUnread.error, lPaused: lPaused.error, lStore: lStore.error });
   // r12456 (1): the mark can be a WORD now (the cause) — every file a job's facts reach reads it as TRUTHY, never by a strict compare with yes
   // (the three strict readers of the tree — src/automation-keys.js, src/channel-acl.js, src/channel-filter.js — read facts the automation engine
   // and the channels' principals make, never the browser route's: a new strict reader on the job's road is red here)
@@ -910,8 +965,8 @@ for (const c of CONTROLS) {
   const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(WIRE.split('tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },').length === 2 && !/keptRowOf|keptSessions/.test(WIRE)
     && RB.split('(ctx.tasksForConversation(cid, job.owner || null) || [])').length === 2 && RB.split('    if (raw.partial) partial = true;').length === 2
-    && RB.split("inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }\n  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? 'conversation_list_unread' : 'job_folder_unknown';").length === 2
-    && RB.split('    if (raw.keptUnread) keptUnread = true;').length === 2 && RB.includes('groupsUnreadable: unreadMark(f && f.groupsUnreadable),') && RB.includes('groupsUnreadable: unreadMark(f.groupsUnreadable) };')
+    && RB.split("inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }\n  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';").length === 2
+    && RB.split("    if (raw.keptUnread) keptUnread = raw.keptPaused ? 'paused' : true;").length === 2 && RB.includes('groupsUnreadable: unreadMark(f && f.groupsUnreadable),') && RB.includes('groupsUnreadable: unreadMark(f.groupsUnreadable) };')
     && RB.split('} catch (e) { taskIds = []; groupsUnreadable = true; }').length >= 2,
     'UNIT B THE WIRE: the wiring hands the door stoppedOwnerTasks (no reader argument anywhere), the route asks it with job.owner, the cause (the list unread, else the folder unknown) said AFTER the lineage, a throw read unreadable; r12505 M1: the seam\'s facts and the web-login facts keep the cause whole');
   // A STORE THAT CANNOT BE READ ON THIS ROAD: refused as unreadable, never judged on an empty list

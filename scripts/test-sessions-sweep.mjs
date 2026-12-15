@@ -640,6 +640,32 @@ console.log('⑫ the chain\'s -cure (主开发 12:08Z): no walk on the loop afte
 }
 RF.closeSweepPool();
 
+// 主开发 r12518 A1 (lane nl-mounts, UNIT B's follow): THE UNREAD ROAD's ONE READ — a job's stopped road over kept facts NOT YET READ this
+// life asks the route (the REAL module, R) for ONE read of the list: its own single flight, never awaited on the verdict's road. A first
+// command starts exactly one sweep; a second, that read still in flight, starts none; under a discovery paused from the start none is
+// started and the pause is said (the route's word handed through)
+{
+  const MPW = require(path.join(REPO, 'src/server/mounts-plugins-wiring.js'));
+  R._sweepTestSeam({ cacheTtlMs: 0 });   // the lookups' spacing aside (this suite's own sweeps are seconds old): the single flight alone counts
+  const P = R.sweepPool(), c0 = P.call.bind(P); let n = 0, letGo = null;
+  const held = new Promise((res, rej) => { letGo = rej; }); held.catch(() => null);   // the sweep's answer HELD: the read stays in flight
+  P.call = (op, x, o) => { if (op === 'sessionsSweep') { n++; return held; } return c0(op, x, o); };
+  R._noteSweepFacts(null);   // no facts kept this life
+  const CIDA = 'r12518-a1-made-up', owner = { conversation: { id: CIDA }, cwd: '/srv/work/a1' };
+  const w1 = MPW.stoppedOwnerWhere(CIDA, owner);   // answered at once: never awaited
+  for (let i = 0; i < 300 && n === 0; i++) await new Promise((r) => setTimeout(r, 10));   // the route's sweep reaches its pool
+  const w2 = MPW.stoppedOwnerWhere(CIDA, owner);
+  await new Promise((r) => setTimeout(r, 300));
+  const n2 = n;
+  letGo(Object.assign(new Error('a held stand-in answer, let go'), { code: 'made-up' })); await new Promise((r) => setTimeout(r, 50));
+  R.setup({ ...routeCtx(), paused: (what) => what === 'discovery' }); R._noteSweepFacts(null);   // discovery paused from the start
+  const n3 = n, wp = MPW.stoppedOwnerWhere(CIDA, owner);
+  await new Promise((r) => setTimeout(r, 300));
+  P.call = c0; R._sweepTestSeam({ cacheTtlMs: null });
+  ok(!!w1 && w1.keptUnread === true && w1.keptPaused !== true && w1.cwd === '/srv/work/a1' && !!w2 && w2.keptUnread === true && n2 === 1 && !!wp && wp.keptUnread === true && wp.keptPaused === true && n === n3,
+    `r12518 A1: kept facts unread — the stopped road asks the record at once and the route for ONE read (its single flight): the first command started ${n2 === 1 ? 'exactly one sweep' : n2 + ' sweeps'}, a second with it in flight none; a discovery paused from the start starts none (${n - n3}) and the pause is said`, { n2, n3, n, w1, w2, wp });
+}
+
 R.closeSweepPool();
 try { fs.rmSync(HOME, { recursive: true, force: true }); fs.rmSync(LINK, { force: true }); fs.rmSync(REAL, { recursive: true, force: true }); } catch { }
 console.log(fail ? `\n${fail} FAILED (${pass} passed${skips ? `, ${skips} SKIPPED` : ''})` : `\nALL PASS (${pass})${skips ? ` · ${skips} SKIPPED (counted, never a pass)` : ''}`);

@@ -41,8 +41,20 @@ const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where ||
 // sweep, no disk); the release's kept-rows read named a field nobody sets, so this row was never found and the order below never ran
 // 主开发 r12505 M3 (a): «NOT YET READ» IS NOT «NOT LISTED» — before the first sweep's reply of this life (and while discovery stays paused
 // from the start) the kept facts were never read: that is said (KEPT_UNREAD), never read as «in no row»
-const KEPT_UNREAD = Object.freeze({ unread: true });
-const keptOwnerRow = (cid) => { try { const S = require('../routes/sessions'); for (const k of ownerKeysOf(cid)) { const r = S.keptRow(k); if (!r || r.none) return KEPT_UNREAD; if (r.row) return r.row; } } catch { return KEPT_UNREAD; } return null; };
+// r12518 A1: and the unread road makes sure ONE read of the list is in flight (the route's own keptWarm: its single flight, never
+// awaited here) — or, discovery paused, says the pause (KEPT_PAUSED), so the window's bound is real and its words true
+const KEPT_UNREAD = Object.freeze({ unread: true }), KEPT_PAUSED = Object.freeze({ unread: true, paused: true });
+const keptOwnerRow = (cid) => {
+  try {
+    const S = require('../routes/sessions');
+    for (const k of ownerKeysOf(cid)) {
+      const r = S.keptRow(k);
+      if (!r || r.none) { let w = null; try { w = typeof S.keptWarm === 'function' ? S.keptWarm() : null; } catch { w = null; } return w === 'paused' ? KEPT_PAUSED : KEPT_UNREAD; }
+      if (r.row) return r.row;
+    }
+  } catch { return KEPT_UNREAD; }
+  return null;
+};
 /** THE FOLDER, THE MACHINE AND THE INITIAL GROUPS a stopped owner's job is judged by (r12394 (II), r12441 B2 / B3): the kept row's folder
  *  first (the conversation as the list holds it now), else the job's record; the initial groups the conversation was started into,
  *  recorded at the job's making (owner.initialGroupIds — the live road hands a running conversation's own).
@@ -55,13 +67,15 @@ const keptOwnerRow = (cid) => { try { const S = require('../routes/sessions'); f
  *  | null (nothing known) */
 function stoppedOwnerWhere(cid, owner = null) {
   const { onOtherMachine } = require('../task-membership.js');
-  const kept = keptOwnerRow(cid), unread = !!(kept && kept.unread), row = unread ? null : kept;
+  const kept = keptOwnerRow(cid), unread = !!(kept && kept.unread), paused = !!(kept && kept.paused), row = unread ? null : kept;
   const init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
   const recHost = owner && onOtherMachine(owner.hostId) ? String(owner.hostId) : null;   // M2: the record's machine stands
-  const at = (cwd, hostId) => ({ cwd, hostId, initialGroupIds: init, ...(unread ? { keptUnread: true } : {}) });
-  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, recHost || (onOtherMachine(row.host) ? String(row.host) : null));
-  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, recHost);
-  if (recHost || unread) return at(null, recHost);
+  // r12518 A3: a MACHINE a source names is never dropped — a kept row with a machine and an EMPTY folder still gives its machine
+  const machine = recHost || (row && onOtherMachine(row.host) ? String(row.host) : null);
+  const at = (cwd, hostId) => ({ cwd, hostId, initialGroupIds: init, ...(unread ? { keptUnread: true, ...(paused ? { keptPaused: true } : {}) } : {}) });
+  if (row && typeof row.cwd === 'string' && row.cwd) return at(row.cwd, machine);
+  if (owner && typeof owner.cwd === 'string' && owner.cwd) return at(owner.cwd, machine);
+  if (machine || unread) return at(null, machine);
   return null;
 }
 const stoppedOwnerTasks = (tasks, cid, owner = null) => {
@@ -70,6 +84,7 @@ const stoppedOwnerTasks = (tasks, cid, owner = null) => {
   const ids = stoppedOwnerGroupIds(tasks, cid, known || (init.length ? { initialGroupIds: init } : null));
   if (!known) Object.defineProperty(ids, 'partial', { value: true, enumerable: false });   // no folder known: the membership by folder cannot be judged
   if (where && where.keptUnread) Object.defineProperty(ids, 'keptUnread', { value: true, enumerable: false });   // r12505 M3 (a): the list not yet read — said by its own cause
+  if (where && where.keptPaused) Object.defineProperty(ids, 'keptPaused', { value: true, enumerable: false });   // r12518 A1: …because discovery is paused — said so
   return ids;
 };
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)

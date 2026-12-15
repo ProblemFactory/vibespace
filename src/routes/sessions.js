@@ -1176,6 +1176,17 @@ function keptRowOf(key) {
   return { row: f ? { sessionKey: f[0], cwd: f[1], host: f[2], backend: f[3], backendSessionId: f[4], sessionId: f[5] } : null };
 }
 let _pausedOf = null;   // the route's discoveryPaused (a wedged mount: no sweep starts)
+/** 主开发 r12518 A1 (lane nl-mounts): THE UNREAD ROAD's ONE READ. Kept facts not read this life (keptRow answers none) ask the route
+ *  for ONE read of the list — its OWN single flight (_warmSweep joins a sweep in flight; never one a command), never while discovery is
+ *  paused (a wedged mount is never walked for it, as the lookups' rule), spaced by the last ATTEMPT as the lookups are (a hub whose
+ *  sweeps keep failing is not swept again at each command), NEVER awaited (the verdict that asked answers at once). So the unread
+ *  window ends at the first read that lands, or says the pause. → 'paused' | 'reading' | 'none' (no route: nothing can read the list) */
+function keptWarm() {
+  if (!_warmSweep) return 'none';
+  if (_pausedOf && _pausedOf()) return 'paused';
+  if (Date.now() - _sweepTriedAt >= (_sweepTest.cacheTtlMs ?? 4500)) { try { Promise.resolve(_warmSweep()).catch(() => null); } catch { /* the route's own */ } }
+  return 'reading';
+}
 let _heldRows = null;
 let _sweptStopped = null;   // B-a5a4 follow-up r2: the last sweep's stopped rows AS DISCOVERED (heldAccountOfNow merges the kept copies into them)
 /** B-a5a4 follow-up r3: the sweep's merge AND what it hands the seam — the stopped rows AS DISCOVERED (copies), then the kept
@@ -1351,4 +1362,4 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
 /** B-a5a4 (1): a resume whose stored account is gone → {refuse} for an account-bound harness, else null (degrade, said). */
 const acctGoneOf = (backend) => (accountBoundOf(backend) ? { refuse: ACCT_GONE_BOUND } : null);
 
-module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };
+module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };

@@ -298,7 +298,7 @@ try {
     };
     const r = await scene5(K, 'start');
     ok(r.at59 === null && r.at61 !== null && r.at61.code === B.UNREAD_BOUND_CODE, 'a start with the store held: its first re-read starts the clock — nothing bounded at 59 s from the start, bounded at 61 s', { at59: r.at59, at61: r.at61 && r.at61.code });
-    const red = await scene5(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    const rec = { since: now(), said: false, raw };", "    const rec = { since: 0, said: false, raw };", 'clock from before the start'), 'r5-before'), 'start-red');
+    const red = await scene5(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    const rec = { since: now(), said: false, raw, ...(typeof cause === 'string' && cause ? { cause } : {}) };", "    const rec = { since: 0, said: false, raw, ...(typeof cause === 'string' && cause ? { cause } : {}) };", 'clock from before the start'), 'r5-before'), 'start-red');
     ok(red.at59 !== null, 'RED (the clock taken from before the start): bounded at once at a start — ⑤ reads it', { at59: !!red.at59 });
   }
 

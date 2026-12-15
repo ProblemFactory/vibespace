@@ -1749,12 +1749,12 @@ function jobFactsOf(token, { mint = true } = {}) {
     const raw = s ? (ctx.tasksForSession?.(s, id) || []) : (typeof ctx.tasksForConversation === 'function' ? (ctx.tasksForConversation(cid, job.owner || null) || []) : []);   // G9's follow (r12393): the stopped owner's recorded folder
     if (raw.unread) groupsUnreadable = true;   // B-55dc: an answer still being read (the keeper refuses a grant, keeps a lease)
     if (raw.partial) partial = true;   // G9's follow (r12393): no folder known for a stopped owner — said unreadable AFTER the lineage below
-    if (raw.keptUnread) keptUnread = true;   // 主开发 r12505 M3 (a): the hub's list of conversations not yet read this life — said unreadable by its own cause
+    if (raw.keptUnread) keptUnread = raw.keptPaused ? 'paused' : true;   // 主开发 r12505 M3 (a): the hub's list of conversations not yet read this life — said unreadable by its own cause; r12518 A1: the pause said as itself
     taskIds = raw.map((t) => (typeof t === 'string' ? t : t && t.id)).filter(Boolean);
   } catch (e) { taskIds = []; groupsUnreadable = true; }
   let inheritedTaskIds = [];   // lane lg-group-parents U3b
   if (!groupsUnreadable && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
-  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? 'conversation_list_unread' : 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
+  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
   const k = ctx.keeper;
   let handle = null;
   if (mint) { try { handle = k.jobHandleFor({ ownerKey, jobId: job.id }); } catch (e) { return { refusal: { status: STATUS[e && e.code] || 409, code: (e && e.code) || 'error', error: String((e && e.message) || e) } }; } }

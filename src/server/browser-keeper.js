@@ -3306,11 +3306,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const unreadAt = new Map();   // `${profileId}|${browserKey}` → { since, said, raw }
   let unreadReadAt = 0;
   const unreadKeyOf = (profileId, browserKey) => `${profileId}|${browserKey}`;
-  function markUnread(p, browserKey, sessionId = null) {
+  // 主开发 r12518 A2: the mark keeps the CAUSE a job's road handed (job_folder_unknown, conversation_list_unread / _paused) — the bound
+  // words it (B.unreadBoundRefusal): a stopped owner's lease is left undecided by the keeper's own re-read (its reader: «not live»), so
+  // «works again by itself» would be untrue for it
+  function markUnread(p, browserKey, sessionId = null, cause = null) {
     const k = unreadKeyOf(p.id, String(browserKey));
-    if (unreadAt.has(k)) return unreadAt.get(k);
+    if (unreadAt.has(k)) { const r0 = unreadAt.get(k); if (typeof cause === 'string' && cause) r0.cause = cause; return r0; }
     let raw = false; try { raw = leaseRoadOf(p, browserKey).mode === null; } catch { raw = false; }
-    const rec = { since: now(), said: false, raw };
+    const rec = { since: now(), said: false, raw, ...(typeof cause === 'string' && cause ? { cause } : {}) };
     unreadAt.set(k, rec);
     // (c) THE RAW ROAD, named: a lease whose road has no mediator holds the browser's own address — its channel is NOT bounded
     if (raw) { audit({ sessionId, browserKey, profileId: p.id, verb: 'lease-unread-unbounded', ok: false }); log.log?.(`[browser] ${p.id}: ${browserKey} — its Task Groups could not be read; its road has no mediator, so its own channel to the browser is not bounded (row B-a64a; its acts at the hub's doors are)`); }
@@ -3321,7 +3324,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const r = p ? unreadAt.get(unreadKeyOf(p.id, String(browserKey))) : null;
     if (!r || !B.pastUnreadBound(r.since, now())) return null;
     if (!r.said) { r.said = true; audit({ sessionId, browserKey, profileId: p.id, verb: 'lease-unread-bound', ok: false }); try { emitLease({ kind: 'unread-bound', profileId: p.id, browserKey: String(browserKey) }); } catch { /* the listeners' own */ } }   // 主开发 r9308: a person ALREADY watching hears it (the bridge's page-note)
-    return B.unreadBoundRefusal({ label: p.label });
+    return B.unreadBoundRefusal({ label: p.label, cause: r.cause || null });   // r12518 A2: worded by the cause the mark keeps
   }
   /** row B-a64a (r9197 (7)): the unread part of a grant's pause, CHEAP (one map read, no profile find, no spread) — 0 none, 1 paused past
    *  the bound, 2 paused while a viewer of the PERSON watches that lease (r9197 (2): its own view keeps its screencast) */
@@ -3404,7 +3407,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const may = mayAttachL(p, { browserKey: bk, conversationKeys: keys, taskIds: facts.ids, groupsUnreadable: facts.unreadable || notLive });
       if (may.ok) { clearUnread(p.id, l.browserKey); continue; }
       if (may.code === 'groups_unreadable' && notLive && !facts.unreadable) return { ok: false, code: 'groups_unreadable', error: NOT_READ_WORDS.live };   // r9308 LAW B: «not live» is not read — no clock, nothing ends
-      if (may.code === 'groups_unreadable') { markUnread(p, l.browserKey, sessionId); return unreadBoundOf(p, l.browserKey, sessionId) || may; }
+      if (may.code === 'groups_unreadable') { markUnread(p, l.browserKey, sessionId, may.cause || null); return unreadBoundOf(p, l.browserKey, sessionId) || may; }
       if (may.code === 'not_owner' && kr.unread) return { ok: false, code: 'groups_unreadable', error: NOT_READ_WORDS.keys };   // r9308 LAW B / C: a keys read that threw is not read — nothing ends
       let closed = false;
       if (may.code === 'not_owner') { const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(bk), facts }); closed = rj.detached.length > 0; if (closed) tell(B.parentKeyOf(bk)); }
@@ -8233,7 +8236,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // lease it still holds here is detached in the same call — its tab closes, its takeover ends; the refusal says so
       // row B-a64a: a lease this key HOLDS, its Task Groups unread at its own command — its clock starts (or runs); past the bound the
       // closed groups_unread_bound (it tells the agent to stop asking), never «run the same command again once»
-      if (d.code === 'groups_unreadable' && B.findLease(reg.leases, p.id, browserKey)) { markUnread(p, browserKey, sessionId); const ub = unreadBoundOf(p, browserKey, sessionId); if (ub) throw namedError(ub.code, ub.error, { remedy: ub.remedy }); }
+      if (d.code === 'groups_unreadable' && B.findLease(reg.leases, p.id, browserKey)) { markUnread(p, browserKey, sessionId, d.cause || null); const ub = unreadBoundOf(p, browserKey, sessionId); if (ub) throw namedError(ub.code, ub.error, { remedy: ub.remedy }); }
       let closed = false;
       if (d.code === 'not_owner') {
         const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(browserKey), facts });
