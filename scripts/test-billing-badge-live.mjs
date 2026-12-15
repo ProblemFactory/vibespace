@@ -38,7 +38,12 @@
 //   SECOND ROAD ALONE — the pre-fix writer with the rows road LEFT as it is: the page hears the move within 12 s by a
 //   frame whose one change is that link (an edit that silences the rows road is red there, by name); and the CONTROL
 //   cuts the rows road for its own window only (the store's own _notifyRowsSoon over the shared one, removed in a
-//   finally) and says so on its line.
+//   finally) and says so on its line. THE ROAD HAS TWO NAMED CALLERS since B-4373 slice 1b (764408a09, 主开发 r11393
+//   (a); this suite's census, 主开发 r12400): the kept sign-in facts' landing (B-360d), and the home-storage reading's
+//   landing when its word changed (the storage word, read OFF the loop whenever a list finds its reading missing or old,
+//   so it CAN land inside the control's window). Both call this._notifyRowsSoon(), the very member the cut replaces, so
+//   both are held BY CONSTRUCTION; and a push already ARMED before the cut (the shared method's 100 ms timer, from either
+//   caller) would still be sent — so the cut is refused while one is armed, and the control asks again until none is.
 // Requires google-chrome + dtach (SKIP without). Run: node scripts/test-billing-badge-live.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -117,11 +122,20 @@ const PRE = M.write('src/accounts.js', preSrc, 'pre-fix');
   check('the control is the pre-fix writer: ensureSessionPoolLink without its notify, nothing else changed (a patched copy outside the tree)',
     gateOf(NOTIFY_LINE.test(accSrc)) && gateOf(/_notifyLinks\(\)/.test(body(accSrc))) && !/_notifyLinks\(\)/.test(body(preSrc)) && preSrc.split('\n').length === accSrc.split('\n').length - 1 && !PRE.startsWith(repo), { pre: PRE });
 }
-// the landing's handler holds EXACTLY two statements since 0c578dfdc (B-87fd identity unit 4, 主开发 r3680): the landing counter that
-// accounts.landedEpoch() reads, and the one call of the rows road — nothing else (a second broadcast beside it would not match); the
-// count of callers (exactly one) and the method's header stay as they were (hosted run 45584145109, 主开发 r4209)
-check('the rows road the control cuts is the landing of the kept sign-in facts alone: onLanded → (its landing counter) + _notifyRowsSoon, its one caller (B-360d)',
-  gateOf(/onLanded: \(\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._notifyRowsSoon\(\); \}/.test(accSrc)) && (accSrc.match(/\._notifyRowsSoon\(/g) || []).length === 1 && verdictOf(/\n  _notifyRowsSoon\(\) \{/.test(accSrc)));
+// THE ROWS ROAD's CALLERS, A NAMED CENSUS (主开发 r12400; it counted exactly one until B-4373 slice 1b added the second ON
+// PURPOSE, the hosted red of 155c7c78c): (1) the landing's handler holds EXACTLY two statements since 0c578dfdc (B-87fd identity
+// unit 4, 主开发 r3680): the landing counter that accounts.landedEpoch() reads, and its call of the rows road — nothing else (a second
+// broadcast beside it would not match); (2) the home-storage reading's landing pushes ONLY when its word changed. Each named caller is
+// present, the calls in the file number exactly the named ones (a THIRD, unnamed caller is red here), and the method's header stays as
+// it was (hosted run 45584145109, 主开发 r4209). Both callers reach the page through the member the control cuts (the head above).
+const ROWS_CALLERS = [
+  ['the kept sign-in facts\' landing (B-360d): onLanded → its landing counter + the rows road', /onLanded: \(\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._notifyRowsSoon\(\); \}/],
+  ['the home-storage reading\'s landing, only when its word changed (B-4373 slice 1b, 764408a09)', /if \(storageVerdictOf\(named, machine\) !== before\) this\._notifyRowsSoon\(\);/],
+];
+const rowsCalls = (accSrc.match(/\._notifyRowsSoon\(/g) || []).length;
+check(`the rows road the control cuts has its ${ROWS_CALLERS.length} NAMED callers and no other — ${ROWS_CALLERS.map(([w]) => w).join('; ')} — ${rowsCalls} call(s) of it in src/accounts.js`,
+  gateOf(ROWS_CALLERS.every(([, re]) => re.test(accSrc))) && gateOf(rowsCalls === ROWS_CALLERS.length) && verdictOf(/\n  _notifyRowsSoon\(\) \{/.test(accSrc)),
+  { rowsCalls, named: ROWS_CALLERS.map(([w, re]) => [w, re.test(accSrc)]) });
 
 // ── the in-process hook: capture the server's AccountManager; a command file drives the ENGINE's writer ──
 const CMD = path.join(ROOT, 'cmd.json'), RES = path.join(ROOT, 'res.json');
@@ -146,6 +160,9 @@ if (require('worker_threads').isMainThread) {
         const own = Object.prototype.hasOwnProperty.call(am, '_notifyRowsSoon');
         if (c.mode === 'restore') { delete am._notifyRowsSoon; out = { ok: own && am._notifyRowsSoon === Orig.prototype._notifyRowsSoon, at: global.__vsBadgeRowsAt || [] }; global.__vsBadgeRowsAt = []; }
         else if (own || typeof Orig.prototype._notifyRowsSoon !== 'function') out = { ok: false, error: own ? 'the rows road is held already' : 'no shared _notifyRowsSoon on the store (the rows road moved?)' };
+        // r12400: a push ARMED before the cut (the shared method's 100 ms timer, from either named caller) would still reach the page
+        // inside the window — the cut is refused while one is armed, and the control asks again
+        else if (c.mode === 'cut' && am._rowsSoon) out = { ok: false, armed: true, error: 'a rows push is armed' };
         else { global.__vsBadgeRowsAt = []; const pass = c.mode === 'watch'; am._notifyRowsSoon = function () { global.__vsBadgeRowsAt.push(Date.now()); if (pass) return Orig.prototype._notifyRowsSoon.call(this); }; out = { ok: true, mode: c.mode }; }
       }
       else if (c.op === 'default') { am.setPoolTarget(c.pool, c.member, { why: 'pool-switch' }); out = { ok: true }; }
@@ -453,7 +470,9 @@ try {
       const from = Object.keys(NAME).find((k) => c0.words && c0.words.includes(NAME[k]));
       const to = other(from);
       const f0 = await evalJs('__bb.frames'), s0 = await evalJs('__bb.syncs');
-      const cut = await command({ op: 'rows', mode: 'cut' });
+      // r12400: the cut is taken only while no rows push is ARMED (from either named caller); asked again every 150 ms, up to 3 s
+      let cut = await command({ op: 'rows', mode: 'cut' });
+      for (let k = 0; k < 20 && cut && cut.armed; k++) { await sleep(150); cut = await command({ op: 'rows', mode: 'cut' }); }
       let r = null, serverSays = null, c1 = null, frames = 0, syncs = 0, back = null;
       try {
         r = await command({ op: 'link-pre', pool: POOL, sid: S1, member: to });
@@ -463,7 +482,7 @@ try {
         frames = (await evalJs('__bb.frames')) - f0; syncs = (await evalJs('__bb.syncs')) - s0;
       } finally { back = await command({ op: 'rows', mode: 'restore' }); }
       const held = (back && back.at) ? back.at.length : 0;
-      console.log(`  · control attempt ${attempt}: the rows road (the kept sign-in facts landing, B-360d) CUT for this window only — the bug under test is the missing links frame, and that road tells the page of every link move by design; ${held} landing(s) held`);
+      console.log(`  · control attempt ${attempt}: the rows road (both its named callers: the kept sign-in facts' landing, B-360d, and the storage word's landing, slice 1b) CUT for this window only, taken when no push was armed — the bug under test is the missing links frame, and that road tells the page of every link move by design; ${held} landing(s) held`);
       if (!cut.ok || !back || !back.ok) { console.log(`  · control attempt ${attempt} void: the cut or its removal failed — ${S({ cut, back })}`); continue; }
       if (frames > 0) { const what = await evalJs(`JSON.stringify(__bb.diffs.slice(-${frames}).map((d) => d.error ? 'error: ' + d.error : (d.changed.length ? d.changed.join(' ') : 'nothing changed') + ' (' + d.n + ' sessions)'))`); console.log(`  · control attempt ${attempt} void: ${frames} unrelated frame(s) reached the page — what changed in it: ${what}`); continue; }
       judged = { from, to, r, serverSays, c0, c1, frames, syncs, held };
