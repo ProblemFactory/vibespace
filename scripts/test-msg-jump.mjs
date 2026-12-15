@@ -179,15 +179,15 @@ const PAIRED_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
 const leg8 = async (w) => { const r = await w.send('epsilon', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8(world());
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /a machine paired to this hub, and a jump does not reach that machine yet/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, NOT SERVED YET (r12134: this hub\'s own conversation; U5 carries a level there)', g);
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub \(one paired to it, or one it reaches by ssh\), and a jump does not reach that machine yet/.test(g.r.body.error) && g.posts === 0, '(8) a conversation on a machine PAIRED to this hub ⇒ 409 jump-unserved, NOT SERVED YET (r12134: this hub\'s own conversation; U5 carries a level there)', g);
   const x = await leg8(world({ DELIVER: red(LADDER, PAIRED_FROM, "    if (false) return", 'crosses') }));
-  ok(!(x.r.status === 409 && /paired to this hub/.test(String(x.r.body.error))), '(8) RED: a ladder that never asks where it runs posts the jump toward that machine as a plain wake', x);
+  ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error))), '(8) RED: a ladder that never asks where it runs posts the jump toward that machine as a plain wake', x);
 }
 const FAR_FROM = "    if (s ? !!s.host : !!ownerHostOf(cid)) return";
 const leg8b = async (w) => { const r = await w.send('phi', 'gap'); return { r, posts: w.posts.length }; };
 {
   const g = await leg8b(world());
-  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /paired to this hub/.test(g.r.body.error) && g.posts === 0, '(8b) ONE RULE for another machine (r12158 S2): a LOCAL record of a far session (its host) is refused the same — not served yet', g);
+  ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.posts === 0, '(8b) ONE RULE for another machine (r12158 S2): a LOCAL record of a far session (its host) is refused the same — not served yet', g);
   const x = await leg8b(world({ DELIVER: red(LADDER, FAR_FROM, "    if (!s && !!ownerHostOf(cid)) return", 'far-local-passes') }));
   ok(x.r.status === 200, '(8b) RED: the claim-only rule lets a local record of a far session pass as if local', x);
 }
@@ -296,7 +296,7 @@ const ORDER_FROM = "      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(m
 const leg20 = async (w) => { const a = await w.send('zeta', 'now'); const b = await w.send('zeta', 'gap'); return { a, b }; };
 {
   const g = await leg20(world());
-  ok(g.a.status === 200 && g.a.body.jump && ['owed', 'refused'].includes(g.a.body.jump.outcome) && g.a.body.jump.outcome !== undefined && !/only a conversation in one of its Task Groups/.test(JSON.stringify(g.a.body)), '(20) S1: «now» to a STOPPED target whose Task Groups the roster has not read — served as the wake it is, never «only a conversation in one of its Task Groups»', g.a.body);
+  ok(g.a.status === 200 && g.a.body.jump && g.a.body.jump.outcome === 'owed' && !/only a conversation in one of its Task Groups/.test(JSON.stringify(g.a.body)), '(20) S1 (r12327 (6): its resume OWED, pinned): «now» to a STOPPED target whose Task Groups the roster has not read — served as the wake it is, never «only a conversation in one of its Task Groups»', g.a.body);
   ok(g.b.status === 429, '(25c) THE SLOT: a stopped target\'s owed resume KEEPS its slot — the next jump to it is paced', g.b);
   const x = await leg20(world({ AR: red(ROUTES, ORDER_FROM, "      if (jump !== 'gap' && !ge.sharesGroup(myCid, tgt.cid))", 'fence-first') }));
   ok(x.a.status === 403, '(20) RED: the fence asked before the stopped case refuses it with untrue words', x.a);
@@ -342,7 +342,7 @@ const GONE_FROM = "    if (!g) return { ok: false, reason: 'group gone', ...(jum
   await w.eng.onConversationEnded(D, { why: 'archived' });
   const l0 = ledger();
   const ended = await w.send('delta', 'gap');
-  ok(ended.status >= 400 && ledger() === l0, '(25a) THE SLOT: an ENDED target is refused before any slot is reserved — the pace ledger unchanged', { status: ended.status, code: ended.body.code });
+  ok(ended.status >= 400 && ledger() === l0, '(25a) THE SLOT: an ENDED target is refused by name; a slot the route reserved for it is handed back (attempted:false) — the pace ledger as before (r12327 (7))', { status: ended.status, code: ended.body.code });
   let threw = false;
   const t = world({ engineAs: (e) => Object.assign(Object.create(e), { sendToAgent: (o) => { if (!threw) { threw = true; throw new Error('the engine threw'); } return e.sendToAgent(o); } }) });
   const thrown = await t.send('beta', 'gap');
@@ -391,6 +391,7 @@ const levelCallers = (files) => {
     };
     const tip = await scene(world());
     const base = await scene(world({ AR: M.load(ROUTES, b.AR, 'base-routes'), DELIVER: M.load(LADDER, b.D, 'base-ladder'), GE: M.load(ENGINE, b.G, 'base-engine') }));
+    console.log(`  · (24) THE BASE's OBSERVED BYTES (r12327 (5): to be kept as scripts/fixtures/msg-jump-plain-send.json): ${JSON.stringify(base)}`);
     const at = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i >= a.length && a.length === b.length ? null : { tip: a.slice(Math.max(0, i - 80), i + 120), base: b.slice(Math.max(0, i - 80), i + 120) }; };
     ok(tip.reply === base.reply && tip.audit === base.audit && tip.pace === base.pace, '(24) THE DIFFERENTIAL: a plain wake to an agent and a group post, with no level, are the base\'s — the send\'s answer (its wall-clock waiting words aside), the audit records and the pace ledger equal', { reply: at(tip.reply, base.reply), audit: at(tip.audit, base.audit), pace: at(tip.pace, base.pace) });
   }
@@ -439,10 +440,45 @@ const CLI_LIST_FROM = "      if (!JUMP_LEVELS.includes(flags.jump)) {";
   const muted = await run(['send', 'beta', 'are you there', '--jump', 'gap']);
   const mutedLine = (muted.out.split('\n').find((l) => l.includes('jump (')) || '');
   ok(/beta has muted this conversation and does not read it — no wake was sent/.test(mutedLine) && !/next turn/.test(mutedLine), '(19) M2: the PRINTED line of the muted scene (the route\'s own answer) — «has muted … does not read it», never «on its next turn»', muted.out);
-  const NOTWOKEN_FROM = "  'not-woken': (n, j) => (j.code === 'mute' ? `${n} has muted this conversation and does not read it — no wake was sent` : j.handed ? `${n} was not woken (${j.code}) — it reaches ${n} on its next turn` : `${n} was not woken (${j.code}) — no wake was sent, and it is not handed this message`),";
+  const NOTWOKEN_FROM = "  'not-woken': (n, j) => (j.code === 'mute' ? `${n} has muted this conversation and does not read it — no wake was sent` : `${n} was not woken${j.code ? ` (${j.code})` : ''} — ${j.handed ? `it reaches ${n} on its next turn` : 'no wake was sent, and it is not handed this message'}`),   // r12327 (3): no «(null)»";
   const oldCli = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), NOTWOKEN_FROM, "  'not-woken': (n) => `${n}'s notify mode takes no wake — it reaches ${n} on its next turn`,", 'data/bin/vibespace-msg'), 'cli-old-not-woken');
   const xm = await run(['send', 'beta', 'are you there?', '--jump', 'gap'], oldCli);
   ok(/on its next turn/.test(xm.out), '(19) RED: this tip\'s words promised a muted member «its next turn»', xm.out);
+  reply = { posted: true, group: { id: 'g-00000001', name: 'alpha & beta', pair: true }, woke: [], refused: [], nextTurn: [], queued: [], intoTurn: [], jump: { level: 'gap', outcome: 'refused', code: 'group-gone' } };
+  const gone = await run(['send', 'beta', 'gone?', '--jump', 'gap']);
+  const goneLine = (gone.out.split('\n').find((l) => l.includes('jump (')) || '');
+  ok(/its group is gone — the message reaches nobody there, and no next turn carries it/.test(goneLine) && !/reaches beta on its next turn/.test(goneLine), '(28) r12327 (2): a GONE group gets its own sentence — no next turn promised', goneLine);
+  const REFUSED_FROM = "    : j.code === 'group-gone' ? `its group is gone — the message reaches nobody there, and no next turn carries it` : `not woken (${j.code || 'refused'}) — the message is posted and reaches ${n} on its next turn`),";
+  const oldRef = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), REFUSED_FROM, "    : `not woken (${j.code || 'refused'}) — the message is posted and reaches ${n} on its next turn`),", 'data/bin/vibespace-msg'), 'cli-gone-next-turn');
+  const xg = await run(['send', 'beta', 'gone??', '--jump', 'gap'], oldRef);
+  ok(/reaches beta on its next turn/.test(xg.out), '(28) RED: this tip promised a gone group\'s member its next turn', xg.out);
+  reply = { ...reply, jump: { level: 'gap', outcome: 'not-woken', handed: false } };
+  const nocode = await run(['send', 'beta', 'no code', '--jump', 'gap']);
+  const ncLine = (nocode.out.split('\n').find((l) => l.includes('jump (')) || '');
+  ok(/beta was not woken — no wake was sent/.test(ncLine) && !/\((null|undefined)\)/.test(ncLine), '(29) r12327 (3): a not-woken with NO code prints no «(null)»', ncLine);
+  const xn = await run(['send', 'beta', 'no code?', '--jump', 'gap'], oldCli);
+  ok(/\((null|undefined)\)|next turn/.test(xn.out.split('\n').find((l) => l.includes('jump (')) || ''), '(29) RED: this tip\'s words print a bare code slot', xn.out);
+  // (30) r12330: THE PRINTED USAGE READ AGAINST THE ROUTE's THREE CASES — an OUTSIDER's «now» (no shared Task Group) to a busy, an
+  // idle and a stopped target: refused (not served), refused (who may), served as a plain wake (stopped). The usage must say both facts
+  // apart; its red is the sentence as it stood at 1fa1b3a62 («to an idle or stopped target any level is posted»)
+  const usageAgrees = (text, cases) => {
+    const t = String(text).replace(/\s+/g, ' ');
+    const saysWho = /now and kill only from a conversation in one of the target's Task Groups, unless the target is stopped/.test(t);
+    const saysIdleAnyPosted = /To an idle or stopped target any level is posted/.test(t);
+    return cases.busy === 'refused' && cases.idle === 'refused' && cases.stopped === 'served' && saysWho && !saysIdleAnyPosted;
+  };
+  const W30 = world();
+  W30.busy(D, true);
+  const busyR = await W30.send('delta', 'now'); W30.busy(D, false);
+  const idleR = await W30.send('delta', 'now');
+  const stopR = await W30.send('zeta', 'now');
+  const cases = { busy: busyR.status >= 400 ? 'refused' : 'served', idle: idleR.status >= 400 ? 'refused' : 'served', stopped: stopR.status === 200 && stopR.body.jump && stopR.body.jump.outcome === 'owed' ? 'served' : 'refused' };
+  const usage = await run(['--help']);
+  ok(usageAgrees(usage.out, cases), '(30) r12330: the printed usage says WHAT IS SERVED and WHO MAY SEND THEM apart — true to the route: an outsider\'s now refused for a busy and an IDLE target, served as a plain wake for a STOPPED one', { cases, codes: [busyR.body.code, idleR.body.code] });
+  const OLD_WHO = "          turn, now and kill are NOT SERVED YET (refused, nothing posted); to an idle or stopped target a level does nothing\n          more than a plain wake. WHO MAY SEND THEM: now and kill only from a conversation in one of the target's Task Groups,\n          unless the target is stopped; gap (and a plain wake) from anyone who may message it.";
+  const oldUsageCli = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), OLD_WHO, "          are NOT SERVED YET (refused, nothing posted), and they ask a conversation in one of its Task Groups. To an idle or\n          stopped target any level is posted and served as a plain wake.", 'data/bin/vibespace-msg'), 'cli-old-usage');
+  const oldUsage = await run(['--help'], oldUsageCli);
+  ok(!usageAgrees(oldUsage.out, cases), '(30) RED: the sentence as it stood at 1fa1b3a62 says an idle target takes any level — the route refuses the outsider\'s now there', oldUsage.out.slice(0, 200));
   reply = msgOfDoor;
   const door = await run(['send', 'beta', 'the door', '--jump', 'now']);
   ok(/the message IS posted and reaches beta on its next turn; nothing was billed/.test(door.out) && !/nothing was sent/.test(door.out), '(18) M1: the PRINTED line of the door\'s refusal says the message IS posted — never «nothing was sent»', door.out);

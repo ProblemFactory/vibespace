@@ -2751,7 +2751,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** B-60a0 (主开发 r12130 / r12131): A JUMP's VERDICT — the sender's level against what the target's harness can do NOW, read
    *  by the send route BEFORE anything is posted and again by the ladder at its door (the target's turn may begin between).
-   *  A conversation a machine PAIRED to this hub runs is this hub's own, but no level rides that road yet (U5 carries one over
+   *  A conversation ANOTHER machine of this hub runs (paired to it, or reached by ssh) is this hub's own, but no level rides that road yet (U5 carries one over
    *  it): NOT SERVED YET, as a level no wrapper serves; a target with no turn
    *  running (idle, stopped, or not yet known busy) is SERVED as the wake it is, its level unused; a busy target whose harness
    *  takes a message into its running turn (the descriptor's 'cli-inbox': the CLI reads it at its next step) is served at
@@ -2762,7 +2762,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const s = localSessionFor(cid);
     // r12158 S2: ONE RULE for a conversation another machine runs, whichever record the hub holds of it — a local record of a far
     // session (its `host`) or only a machine's claim (ownerHostOf): not served yet (U5 carries a level over that road)
-    if (s ? !!s.host : !!ownerHostOf(cid)) return { ok: false, code: 'jump-unserved', why: 'it runs on a machine paired to this hub, and a jump does not reach that machine yet — nothing was sent; send it without --jump' };
+    if (s ? !!s.host : !!ownerHostOf(cid)) return { ok: false, code: 'jump-unserved', why: 'it runs on another machine of this hub (one paired to it, or one it reaches by ssh), and a jump does not reach that machine yet — nothing was sent; send it without --jump' };
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
