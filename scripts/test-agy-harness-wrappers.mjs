@@ -2316,7 +2316,10 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
     try {
       const before = await w.until(() => (sideOf(w) || {}).confirmed || null, 8000, 'confirmed by its first init').catch(() => null);
       w.send({ type: 'chat-input', text: 'please reinit now', msgId: 'c4-1' });
-      await w.until(() => w.find('prompt_end'), 8000, 'the turn whose CLI inits again');
+      // the train form (主开发 r12358): the stand-in's second init names ANOTHER id, the wrapper adopts it, and the turn's own result names
+      // the first — W2 (r10383 (6)) calls it another conversation's: unmatched, it closes nothing. So the scene waits for the turn's RESULT
+      // of either kind; C4's own read below is unchanged
+      await w.until(() => w.find('prompt_end') || w.find('result_unmatched'), 8000, 'the result of the turn whose CLI inits again');
       const gone = await w.until(() => { const m = sideOf(w); return !!m && !m.confirmed && !!m.agy; }, 4000, 'the record dropped').then(() => true, () => false);
       return { before: before && before.id, gone, after: (sideOf(w) || {}).confirmed || null };
     } finally { await w.stop(); }
