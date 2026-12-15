@@ -2278,6 +2278,32 @@ console.log('\n§3g F7: a failed ledger write arms the next; a reset\'s notice d
   const RE = redOf('  const flush = () => { if (timer) { clearTimeout(timer); timer = null; } retryAt = 0; writeNow(); };', '  const flush = () => { if (retryAt) return; if (timer) { clearTimeout(timer); timer = null; } writeNow(); };   /* RED r12682: the flush waits for a standing retry */', 'r12682 (e) the flush defers to the retry');
   ok('§3g F7 (e) RED CONTROL: the patch hit the guard', !RE.err, RE.err || '');
   if (!RE.err) { const er = sceneE(RE, 'red'); ok('§3g F7 (e) RED CONTROL (the stop\'s flush waits for the retry): the count is not on disk at the exit', !er.landed, J(er)); }
+  // (g) r12724 (t1): AN EVENT LEAVES ALONE A RETRY DUE SOONER THAN THE FIRST PACE. The fake clock above replaces the timers but not the
+  // time read, so a guard re-arming at every event would keep (d) green: here the TIME READ is faked too (Date.now, inside the same
+  // synchronous window) and the ARMS are counted. Two failures in a row, an event pulls the retry to the first pace (1 s); 400 ms
+  // pass, so it is due in 600 ms; two more events ARM NOTHING, and the same timer stands. RED: a persist that arms without the compare
+  // (each event re-arms, pushing the try back to a full 1 s)
+  const sceneG = (Mod, tag) => {
+    const f = failingGuard(Mod, 'g' + tag), ck = fakeClock(), realNow = Date.now, base = realNow(), o = {};
+    let passed = 0;
+    Date.now = () => base + passed;
+    try {
+      f.w.failing = true; f.spend(); ck.fire();                // ONE failure: the retry (1 s)
+      f.spend(); ck.fire();                                     // its event's plain write fails: the SECOND in a row — the retry (2 s)
+      f.spend();                                                // pulled to the first pace (1 s)
+      const n0 = ck.asked.length, t0 = ck.live[0];
+      passed += 400;                                            // the retry is due in 600 ms: inside the first pace
+      f.spend(); f.spend();
+      o.arms = ck.asked.length - n0; o.same = ck.live.length === 1 && ck.live[0] === t0; o.live = ck.ms();
+    } finally { Date.now = realNow; ck.restore(); f.restore(); }
+    return o;
+  };
+  const gg = sceneG(guardMod, 'cure');
+  ok('§3g F7 (g) r12724 AN EVENT LEAVES ALONE A RETRY DUE SOONER THAN THE FIRST PACE (the time read faked too): two events with the retry due in 600 ms arm NOTHING — the same timer stands',
+    gg.arms === 0 && gg.same && J(gg.live) === J([1000]), J(gg));
+  const RG = redOf('    else if (left > PERSIST_RETRY_MS) arm(PERSIST_RETRY_MS, true);\n', '    else arm(PERSIST_RETRY_MS, true);   /* RED r12724 (t1): arms without the compare */\n', 'r12724 (g) an event re-arms whatever is due');
+  ok('§3g F7 (g) RED CONTROL: the patch hit the guard', !RG.err, RG.err || '');
+  if (!RG.err) { const gr = sceneG(RG, 'red'); ok('§3g F7 (g) RED CONTROL (an event arms without the compare): each event re-arms — the try due in 600 ms is pushed back to a full second', gr.arms === 2 && !gr.same, J(gr)); }
   // (f) A SECOND RESET FILED BEFORE THE FIRST LANDING (the stamp compare). A start that could not read the ledger files the debt an
   // earlier process left (#1, killed before its landing); the ledger then found REMOVED at the recheck is reset #2, filed too. #1's
   // landing clears nothing of #2's debt; #2's own landing clears it
