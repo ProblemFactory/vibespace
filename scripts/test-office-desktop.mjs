@@ -47,7 +47,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice B1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -171,6 +177,7 @@ const markerHits = () => {
 let chrome = null;
 const sockets = [];
 const cleanup = () => {
+  endsOf([wt, home]);   // B-1279 (r12768, slice B1): the roots first — what the hub started, by identity
   for (const s of sockets) { try { s.close(); } catch {} }
   try { chrome?.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
@@ -555,6 +562,10 @@ console.log('§6 a machine WITHOUT LibreOffice (a scratch PATH hides libreoffice
 for (const a of recordedApps()) if (a.state === 'ready' || a.state === 'launching') { try { await j('POST', `/api/desktop/apps/${a.id}/stop`, {}); } catch {} }
 const left = markerHits();
 check('nothing of this run\'s sessions is left running (the marker census)', left.length === 0, left);
+{ // B-1279 / B-442c (主开发 r12768, slice B1): what the hub started, ended by identity while the hub lives, judged
+  const hubPid = srv ? srv.pid : null, first = endsOf([wt, home]), again = endsOf([wt, home]);
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
+}
 console.log(`\n${failed ? `${failed} FAILED` : 'ALL PASS'} (${Math.round((Date.now() - T0) / 1000)} s)`);
 if (failed) console.log(srvLog.join('').split('\n').filter((l) => /desktop|office|LibreOffice/i.test(l)).slice(-40).join('\n'));
 process.exit(failed ? 1 : 0);

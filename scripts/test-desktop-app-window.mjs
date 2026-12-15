@@ -65,7 +65,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice B1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import zhDict from '../src/lib/i18n-zh.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -213,6 +219,7 @@ const standing = (ids) => ids.filter((id) => sameStart(id.pid, id.starttime));
 let ctlSrv = null;
 const cleanup = () => {
   const kin = [...onDisplayOf(srv), ...onDisplayOf(ctlSrv)];   // B-1279: the servers' own trees on our display, read BEFORE they end
+  endsOf([wt, home]);   // B-1279 (r12768, slice B1): then the roots — what the hub started, by identity
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv?.kill('SIGKILL'); } catch {}
   try { ctlSrv?.kill('SIGKILL'); } catch {}
@@ -939,6 +946,10 @@ try {
     const ended = !!(await until(() => (decoy.exitCode !== null || decoy.signalCode !== null ? true : null), 3000, 50));
     check(`RED (today's end, 364a58abb's rule — the record's start alone — over the same planted record): it SIGNALS that master, which does not carry the socket (stood before: ${stands}; ended: ${ended}, ${decoy.signalCode || decoy.exitCode})`, stands && ended, { signal: decoy.signalCode, code: decoy.exitCode });
     decoy.kill('SIGKILL');
+  }
+  { // B-1279 / B-442c (主开发 r12768, slice B1): what the hub started, ended by identity while the hub lives, judged
+    const hubPid = srv ? srv.pid : null, first = endsOf([wt, home]), again = endsOf([wt, home]);
+    check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);

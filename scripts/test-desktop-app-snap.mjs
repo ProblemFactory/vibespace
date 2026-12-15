@@ -50,7 +50,13 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice B1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { idOf } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal
@@ -94,6 +100,7 @@ const OWNER_A11Y_AT_START = OWNER_A11Y ? a11yStamp() : null;
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
+  endsOf([...worktrees, ...homes]);   // B-1279 (r12768, slice B1): the roots first — what the hubs started, by identity (TERM first)
   if (chrome) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} try { chrome.kill('SIGKILL'); } catch {} }
   // ROW B-ee63 (主开发 r6548 / r6616): the sessions this run's own spawns made — each server's private bus (its DETACHED spawn) and
   // each recorded app's (an app is started detached: its session id is its recorded pid) — each ANCHORED by the identity recorded
@@ -545,6 +552,10 @@ try {
       const rr = u.rows.find((r) => r.a === 'rest');
       check(`CONTROL: …and at UI 125 % the default cascade (70 + 620 on a 685.6 px workspace) is cut at rest — ${rr && rr.picHidB} CSS px hidden`, !!rr && !clean(rr) && rr.wsHidB > 1, rr && fmt(rr));
     } else skip('the calculator CONTROL legs', 'gnome-calculator not on PATH');
+  }
+  { // B-1279 / B-442c (主开发 r12768, slice B1): what the hub started, ended by identity while the hub lives, judged
+    const hubPid = S && S.proc ? S.proc.pid : null, first = endsOf([...worktrees, ...homes]), again = endsOf([...worktrees, ...homes]);
+    check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
   }
 } catch (e) { if (e && e.narrowed) console.log('  (the control copy skipped: SNAP_CONTROL=0)'); else { failed++; console.error('  ✗ threw:', e.stack || e.message); console.error('  server log tail:', S.log.join('').split('\n').filter((l) => /desktop|xpra|error/i.test(l)).slice(-15).join('\n  ')); } }
 finally { P.close(); }

@@ -55,7 +55,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, vncEnv, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, vncEnv, withoutVendorKeys, CSP_REPORTS_ENV, endRootedProcesses } from './scratch.mjs';
+// B-1279 / B-442c (主开发 r12768, slice B1): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import * as P from '../src/lib/xpra-proto.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -117,6 +123,7 @@ const markerHits = () => {
 const xclipKids = [];
 const sockets = [];
 const cleanup = () => {
+  endsOf([wt, home]);   // B-1279 (r12768, slice B1): the roots first — what the hub started, by identity
   for (const s of sockets) { try { s.close(); } catch {} }
   for (const k of xclipKids) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} try { k.kill('SIGKILL'); } catch {} }
   try { srv?.kill('SIGKILL'); } catch {}
@@ -433,6 +440,10 @@ try {
     const hits = markerHits();
     check(`the marker census is EMPTY — no process carries this run's session marker or XAUTHORITY path (${hits.length})`, hits.length === 0, hits);
     check('no session left in the store as live', verdictOf((await j('GET', '/api/desktop/apps')).body.apps.every((a) => a.state === 'exited' || a.state === 'failed')));
+  }
+  { // B-1279 / B-442c (主开发 r12768, slice B1): what the hub started, ended by identity while the hub lives, judged
+    const hubPid = srv ? srv.pid : null, first = endsOf([wt, home]), again = endsOf([wt, home]);
+    check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
