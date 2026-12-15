@@ -169,7 +169,7 @@ const errOf = (fn) => { try { fn(); return null; } catch (e) { told.push(String(
   const copies = copiesOf(w.file), fresh = String(bytesOf(w.file));
   minted.push(fresh);
   ok(!!e && e.code === 'link_token_unread' && copies.length === 1 && bytesOf(path.join(path.dirname(w.file), copies[0])).equals(TORN) && modeOf(path.join(path.dirname(w.file), copies[0])) === 0o600
-    && /^vsht_[0-9a-f]{32}$/.test(fresh) && got === fresh && early === 0 && modeOf(w.file) === 0o600 && said.some((l) => /Lab machine/.test(l) && /pair the machine again/.test(l)),
+    && /^vsht_[0-9a-f]{32}$/.test(fresh) && got === fresh && early === 0 && modeOf(w.file) === 0o600 && said.some((l) => l.includes(w.hostId) && /pair the machine again/.test(l)) && !said.some((l) => /Lab machine/.test(l)),
     'K3 torn bytes ⇒ kept aside ONCE (the same bytes, 0600), a FRESH token written over them (0600, by the store writer), handed out only once it is on disk, said by name: pair the machine again', { code: e && e.code, copies, mode: modeOf(w.file), early });
 }
 {
@@ -274,7 +274,7 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
       const goneAtDrop = !fs.existsSync(w.file);
       fs.unlinkSync(hold);   // the write lets go: it lands after the unpair
       await untilFact(() => !wr.pending(w.file), `the held renewal write landed (${tag})`);
-      return { inForce, goneAtDrop, file: w.file, at, base };
+      return { inForce, goneAtDrop, file: w.file, at, base, hostId: w.hostId };
     } finally { SWm.storeWriter = realSW; try { wr.stop(); } catch { } }
   };
   const r = await scene(HT, 'k8');
@@ -285,7 +285,7 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
     // last lstat, then shredLanded's warn — a later turn by design): the leg waits on THE LINE's own fact, never on the file's going
     await untilFact(() => said.slice(r.at).some((l) => /landed after its unpair/.test(l)), 'the line by the machine\'s name, said after the shred');
     const line = said.slice(r.at).find((l) => /landed after its unpair/.test(l)) || '';
-    ok(r.goneAtDrop && !fs.existsSync(r.file) && /shredded/.test(line) && /Lab machine/.test(line), 'K8 a renewal\'s write held in flight, the machine UNPAIRED inside that window: the file it lands after the unpair is SHREDDED, said by the machine\'s name (never the token)', { goneAtDrop: r.goneAtDrop, left: fs.existsSync(r.file), line: line.slice(0, 120) });
+    ok(r.goneAtDrop && !fs.existsSync(r.file) && /shredded/.test(line) && line.includes(r.hostId) && !/Lab machine/.test(line), 'K8 a renewal\'s write held in flight, the machine UNPAIRED inside that window: the file it lands after the unpair is SHREDDED, said by the machine\'s name (never the token)', { goneAtDrop: r.goneAtDrop, left: fs.existsSync(r.file), line: line.slice(0, 120) });
   }
   // K8p (主开发 r6223) THE WINDOW PLACED AT WILL, never load: a stall between the shred and its line — the shred's confirming lstat of
   // the scene's own file (its name already unlinked) waits on a gate the leg holds. The leg's OLD read (the line looked for at the
@@ -310,7 +310,7 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
         release();
         await untilFact(() => said.slice(rp.at).some((l) => /landed after its unpair/.test(l)), 'the placed scene\'s line, said once the gate let go');
         const line = said.slice(rp.at).find((l) => /landed after its unpair/.test(l)) || '';
-        ok(/shredded/.test(line) && /Lab machine/.test(line) && !/vsht_/.test(line), 'K8p the cure\'s read: the line comes once the shred is confirmed — «shredded», by the machine\'s name, never the token (late by design, never lost)', { line });
+        ok(/shredded/.test(line) && line.includes(rp.hostId) && !/Lab machine/.test(line) && !/vsht_/.test(line), 'K8p the cure\'s read: the line comes once the shred is confirmed — «shredded», by the machine\'s id (B-ae8c r12447: never its name), never the token (late by design, never lost)', { line });
       }
     } finally { release(); fs.promises.lstat = realLstat; }
   }

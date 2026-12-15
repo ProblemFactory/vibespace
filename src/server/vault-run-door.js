@@ -1393,6 +1393,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   const scopesWordsOf = (list) => (Array.isArray(list) ? list : []).map((s) => ({ kind: s.kind, scope: s.kind === 'host' ? s.host : s.kind === 'window' ? 'any run (the 1-hour approval)' : VUG.commandWords(s.command), until: Number(s.until) > 0 ? new Date(Number(s.until)).toISOString() : null }));
   /** `fact` (lane wake-approve-card r3): the PERSON's mark — the answer came through THE person verdict (src/routes/vault.js
    *  `person`), so the item's record says «allowed by you · 09:41» (resolvedFact {decidedBy: 'person', decidedAt}). */
+  // B-ae8c unit 4 (主开发 r12447): a card's or a request's JOURNAL word — the conversation by its own id, else its key; the card keeps `who`
+  const convWord = (r) => String((r && (r.conv || r.sessionKey)) || 'a conversation');
   function settle(q, outcome, why = outcome, fact = null) {
     if (!asks.has(q.askId)) return false;
     asks.delete(q.askId);
@@ -1401,7 +1403,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     while (settled.size > SETTLED_MAX) settled.delete(settled.keys().next().value);
     try { timers.clear(q.timer); } catch { }
     if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); const by = outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome === 'changed' ? 'ask-changed' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, fact); else userTodos.setStatus(q.todoId, 'done', by); } } catch { } }
-    log(`${q.who}: the run card for \`${q.head}\` ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}`);
+    log(`${convWord(q)}: the run card for \`${q.head}\` ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}`);
     try { q.resolve({ outcome, askId: q.askId, ...(fact && fact.windowFor ? { window: true } : {}) }); } catch { }   // r7: an «Allow for 1 hour» press (its record is an «always» one, `windowFor`)
     return true;
   }
@@ -1705,12 +1707,14 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  history; a key UNIQUE per use — the road de-dupes by key per boot, so a reused key would silence the second use), level 1,
    *  worded on each device (`i18n`). Nothing is filed in For you. No client connected ⇒ the run still went (its audit + use
    *  lines are written); the notice is lost — said in the log. */
-  function sayWindowUse(w, receipt) {
+  // B-ae8c unit 4 (主开发 r12447): the journal says the conversation by its own id or key (`conv`, handed by the run's caller) — the
+  // notice's words keep `who`
+  function sayWindowUse(w, receipt, conv = null) {
     const key = w.where ? WINDOW_USE_NOTICE : WINDOW_USE_NOTICE_UNKNOWN;
     const params = { who: w.who, entry: w.entry, left: w.left, program: w.program, ...(w.where ? { where: w.where } : {}) };
     let n = 0;
     try { n = Number(notice(`vault-window-use:${receipt}`, fill({ key, params }), { level: 1, i18n: { key, params } })) || 0; } catch { n = 0; }
-    if (!n) log(`${w.who}: a run under the 1-hour approval (${receipt}) — no client was connected, so its notice was not shown (its use line and the row's «used N×» stay)`);
+    if (!n) log(`${conv || 'a conversation'}: a run under the 1-hour approval (${receipt}) — no client was connected, so its notice was not shown (its use line and the row's «used N×» stay)`);
     return n;
   }
   // THE ITEM AND THE ASK ARE ONE STATE: the item leaving 'open' by another door settles the ask refused; a reopen of an ask that is over goes back to done
@@ -1745,7 +1749,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     lateByShape.set(`${q.sessionKey || 'vault'}\n${shapeId}`, q.askId);   // round 23: index by (session, shape) so a re-run after a RESTART finds the one open late card (the one-card bound), not a second
     lq.timer = timers.set(() => removeLate(lq, 'expired', 'vault'), LATE_TTL_MS); lq.timer?.unref?.();
     reshapeLate(q.todoId, q.askId, { lateAt, shapeId, until });
-    log(`${q.who}: the run card for \`${q.head}\` got no answer in 60 s — kept as a late card (allow = one run) for 24 h`);
+    log(`${convWord(q)}: the run card for \`${q.head}\` got no answer in 60 s — kept as a late card (allow = one run) for 24 h`);
     try { q.resolve({ outcome: 'expired', askId: q.askId }); } catch { }
   }
   function removeLate(lq, outcome, by = 'user') {
@@ -1875,7 +1879,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     while (settled.size > SETTLED_MAX) settled.delete(settled.keys().next().value);
     if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); const by = outcome === 'vault_locked' ? 'vault_locked' : outcome === 'changed' ? 'ask-changed' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, fact); else userTodos.setStatus(q.todoId, 'done', by); } } catch { } }
     if (outcome === 'denied') { reqQuiet.set(q.quietPair || q.pair, now() + REQUEST_QUIET_MS); for (const [p, u] of reqQuiet) if (!(u > now())) reqQuiet.delete(p); }   // r2 (MINOR 6): a standing ask's quiet is its (conversation, entry) pair — every kind, every scope
-    log(`${q.who}: the request for ${q.ref} ${outcome}${why !== outcome ? ` (${why})` : ''}`);
+    log(`${convWord(q)}: the request for ${q.ref} ${outcome}${why !== outcome ? ` (${why})` : ''}`);
     askingLine();
     return true;
   }
@@ -2061,7 +2065,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       stored = String(st.detail || '');
     }
     q.detail = stored; q.facts = facts; q.plan.sig = q.plan.sig == null ? null : changeSigOf(list); q.plan.wsig = q.window ? changeSigOf(wList) : null;
-    log(`${q.who}: the run card for \`${q.head}\` was drawn again — what its ${aList0 ? '«Always»' : wList0 ? '«Allow for 1 hour»' : 'answer'} writes changed since it was shown`);
+    log(`${convWord(q)}: the run card for \`${q.head}\` was drawn again — what its ${aList0 ? '«Always»' : wList0 ? '«Allow for 1 hour»' : 'answer'} writes changed since it was shown`);
     return { ok: false, code: 'ask_redrawn' };
   }
   /** r4 (B): a standing request's card re-drawn in place the same way (its lines, its i18n lines, its facts). */
@@ -2082,7 +2086,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       stored = String(st.detail || '');
     }
     q.detail = stored; q.changeSig = changeSigOf(list);
-    log(`${q.who}: the standing request card for ${q.ref} was drawn again — what its Allow writes changed since it was shown`);
+    log(`${convWord(q)}: the standing request card for ${q.ref} was drawn again — what its Allow writes changed since it was shown`);
     return { ok: false, code: 'ask_redrawn' };
   }
   const STANDING_SWITCH_LINE = 'Allow also turns on «Usable by agent runs» for this entry — it opens it for THIS conversation; any grants you paused stay paused.';
@@ -3149,7 +3153,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (child && child.pid && typeof onRan === 'function') { try { onRan(); } catch { } }   // (r1825) a child with a pid STARTED — from the spend to here nothing awaits, so a delete or a new approval lands after this word: a child with no pid is a burn on its way (its spawn error)
       rec.child = child;
       runs.add(rec);
-      if (verdict.window && child.pid) sayWindowUse(verdict.window, receipt);   // r7: a run the 1-hour window let through — ONE notice, nothing filed
+      if (verdict.window && child.pid) sayWindowUse(verdict.window, receipt, caller.conversationId || caller.sessionKey || null);   // r7: a run the 1-hour window let through — ONE notice, nothing filed
       child.on('error', (e) => { const why = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); if (!child.pid) { spawnError = why; finish(null, null); } else { try { log(`vault-run: the child's error after its spawn (${why}) — it ran; its end is the run's answer`); } catch { } } });   // 主开发 r2229: the journal call inside a listener never throws out of it   // r2161 (a): the spawn-failed word (which gives a spent once-grant back) only when no pid was ever given
       if (child.stdout) child.stdout.on('data', (b) => take('out', b));
       if (child.stderr) child.stderr.on('data', (b) => take('err', b));

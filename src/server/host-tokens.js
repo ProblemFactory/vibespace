@@ -71,6 +71,7 @@ function create({ dataDir, agentdDir = path.join(dataDir, 'agentd'), mint = () =
   const renewing = new Map();   // hostId → a fresh token being written over torn bytes: REFUSED until it is on disk (r4721's round: a
                                 // token handed out before then could be lost to a restart, and the machine paired again against it)
   const COPY_RE = /^host-[\w.-]+\.token\.corrupt-\d+(?:-\d+)?$/;   // a torn token's copy beside it (the helper's set-aside name)
+  // B-ae8c unit 4 (主开发 r12447): the words a PERSON reads (the thrown refusals) name the machine; the JOURNAL says it by its id, `hostId`
   const machineOf = (hostId) => { let n = null; try { n = nameOf(hostId); } catch { n = null; } return VB.actorName(n, 'a paired machine'); };
   function legacy(hostId) {
     ensureDir();
@@ -100,14 +101,14 @@ function create({ dataDir, agentdDir = path.join(dataDir, 'agentd'), mint = () =
   function renew(hostId, f, copyName) {
     const tok = mint();
     renewing.set(hostId, tok);
-    log.warn?.(`[host-tokens] the link token of ${machineOf(hostId)} was torn — its bytes are kept aside as ${copyName}; a new one is written: pair the machine again`);
+    log.warn?.(`[host-tokens] the link token of ${hostId} was torn — its bytes are kept aside as ${copyName}; a new one is written: pair the machine again`);
     try {   // THE STORE WRITER's thread writes it (whole, synced, then put in place) — never the hub's loop
       require('../store-writer.js').storeWriter().dirty(f, { name: 'host-token.write', rank: 0, mode: 0o600, makeDir: true, produce: () => (renewing.get(hostId) === tok ? tok : null),   // unpaired meanwhile: nothing written
         onWritten: (ok, e) => {
           if (renewing.get(hostId) !== tok) { if (ok) shredLanded(hostId, f, tok).catch(() => false); return; }   // r5353: unpaired while its write was in flight
-          if (ok) renewing.delete(hostId); else log.warn?.(`[host-tokens] the new link token of ${machineOf(hostId)} could not be written (${(e && e.code) || 'error'}) — its link stays refused, the writer tries again`);
+          if (ok) renewing.delete(hostId); else log.warn?.(`[host-tokens] the new link token of ${hostId} could not be written (${(e && e.code) || 'error'}) — its link stays refused, the writer tries again`);
         } });
-    } catch (e) { renewing.delete(hostId); log.warn?.(`[host-tokens] the new link token of ${machineOf(hostId)} could not be handed to the store writer (${(e && e.code) || 'error'}) — its torn file is read again at the next link`); }
+    } catch (e) { renewing.delete(hostId); log.warn?.(`[host-tokens] the new link token of ${hostId} could not be handed to the store writer (${(e && e.code) || 'error'}) — its torn file is read again at the next link`); }
   }
   /** → 'not_set_up' | 'locked' | 'unlocked' — as THIS process sees the dir (no engine over a sealed dir = locked) */
   function stateOf() {
@@ -363,7 +364,7 @@ function create({ dataDir, agentdDir = path.join(dataDir, 'agentd'), mint = () =
     try { now = String(await fs.promises.readFile(f, 'utf8')).trim(); } catch { return false; }
     if (now !== tok) return false;
     const gone = await shredFile(f).catch(() => false);
-    log.warn?.(`[host-tokens] the new link token of ${machineOf(hostId)} landed after its unpair — ${gone ? 'shredded' : 'it could not be shredded'}`);
+    log.warn?.(`[host-tokens] the new link token of ${hostId} landed after its unpair — ${gone ? 'shredded' : 'it could not be shredded'}`);
     return gone;
   }
   /** the torn tokens' copies in data/agentd (the helper's `.corrupt-` names) that `which(name)` picks — SHREDDED off the loop (their bytes

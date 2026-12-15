@@ -460,6 +460,22 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       const awR = await anchorsSaid(named, 'red');
       ok(awR.some((l) => l.includes('someone-red@example.test')), 'RED CONTROL (r12279): the line given the file\'s own name back prints the address the leg refuses', awR);
     }
+    // 主开发 r12442 / r12447 (row B-ae8c unit 4): host-tokens journals a paired machine by its id (its refusals a person reads keep the
+    // name); vault-run-door's card and request lines journal the conversation by its own id or key (the cards keep `who`). Both were
+    // census-blind (a helper returning VB.actorName; a `.who` member)
+    {
+      const HTS = read('src/server/host-tokens.js'), VRS = read('src/server/vault-run-door.js');
+      const htLines = (src) => src.split('\n').filter((l) => l.includes('log.warn?.(`[host-tokens]'));
+      const vrLines = (src) => src.split('\n').filter((l) => /\blog\(`\$\{/.test(l));
+      const bad4 = (ht, vr) => ({ ht: htLines(ht).filter((l) => /machineOf\(/.test(l)), vr: vrLines(vr).filter((l) => /\$\{(?:q|w)\.who\}/.test(l)) });
+      const b4 = bad4(HTS, VRS);
+      ok(!b4.ht.length && !b4.vr.length && htLines(HTS).filter((l) => l.includes('${hostId}')).length === 4 && vrLines(VRS).filter((l) => l.includes('${convWord(q)}')).length === 5
+        && VRS.includes("if (!n) log(`${conv || 'a conversation'}: a run under the 1-hour approval") && /throw[^\n]*the link to \$\{machineOf\(hostId\)\}/.test(HTS),
+        'B-ae8c (r12447): host-tokens journals a machine by its id (its refusals keep the name); vault-run-door journals a conversation by its own id or key (the cards keep who)', b4);
+      const plantedH = HTS.replace("the new link token of ${hostId} landed", "the new link token of ${machineOf(hostId)} landed");   // stale-pins: kept — the line as it was, planted back as the red control
+      const plantedV = VRS.replace("log(`${convWord(q)}: the request for", "log(`${q.who}: the request for");   // stale-pins: kept — the line as it was, planted back as the red control
+      ok(plantedH !== HTS && plantedV !== VRS && bad4(plantedH, VRS).ht.length === 1 && bad4(HTS, plantedV).vr.length === 1, 'RED CONTROL (r12447): a host-tokens line given machineOf back, and a vault line given q.who back, are each found by the leg');
+    }
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');
