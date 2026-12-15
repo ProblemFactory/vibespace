@@ -18143,6 +18143,8 @@ export default {
   "as {b} reported it · not asking now": "按 {b} 的说法 · 当前没有请求",   // row B-98ea unit 3 (lane lg-vault-file, r11081): one conversation of a linked VibeSpace
   "The linked VibeSpaces could not be read just now": "关联的 VibeSpace 暂时无法读取",   // 主开发 r10441 (b) (lane bl-vault): not read is never empty
   "The linked VibeSpaces could not be read just now — the list below is from the last read that answered": "关联的 VibeSpace 暂时无法读取——下面的列表来自上一次有回应的读取",   // 主开发 r10441 (b) (lane bl-vault)
+  "{name} is on a private address, and reaching one is off on this VibeSpace.": "{name} 在私有地址上，而这台 VibeSpace 关闭了对私有地址的访问。",   // 主开发 r12480 (lane lg-rewind): the setting turned off under a link — «Turn on…» beside it
+  "Only this VibeSpace's own page lists its linked VibeSpaces.": "只有这台 VibeSpace 自己的页面能列出它关联的 VibeSpace。",   // 主开发 r12480 M1 (lane lg-rewind): the list's read refused, said as that refusal
   "Linked VibeSpaces": "关联的 VibeSpace",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "added from {from} at {time} · the name is its own": "于 {time} 从 {from} 添加 · 名字是它自己起的",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words
   "last used {time}": "上次使用 {time}",   // row B-98ea lane A (lane hub-loop-stalls, r6995): the owning side's linked VibeSpace words

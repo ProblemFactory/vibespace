@@ -20,6 +20,10 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      after the code's nonce); the person's four doors and the agent's door refuse every sign-in that is not theirs (RED: a door without
 //      its guard; a route without its verdict call); «network» handed to the fence; the other side's «vault_locked»; an unreadable 2xx;
 //      the orphan sweep; Remove's true words; the typed name
+//   ⑦d 主开发 r12480 (form A's full round): the LIST's read is no press (a bearer and a stated foreign page refused by name, every other
+//      caller answered — the person's page over plain http at a network address sends neither header); the pair dial handed the
+//      setting's mode; the setting turned off under a standing link (the next dial refused; the row says the setting where turning it
+//      on would let the dial through); the other side's answer holding markup or another name (the row keeps the answer's, as text)
 // Run: node scripts/test-peer-link-client.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +57,8 @@ const PAIRED = (extra = {}) => () => ({ ok: true, status: 200, body: J({ v: 1, l
 const REFUSED = (code) => () => ({ ok: false, status: 409, body: J({ ok: false, code }) });
 /** a client over a stand-in vault and a stand-in linked VibeSpace; `R.answer` is what the next request gets, `R.locked` locks the vault */
 function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
-  const R = { answer, locked: vault === 'locked', private: false, lands: true, order: [], sent: [], entries: new Map(), pending: [], flushers: [] };
+  const R = { answer, locked: vault === 'locked', private: false, lands: true, order: [], sent: [], entries: new Map(), pending: [], flushers: [], resolved: [],
+    resolveAs: async () => ({ ok: false, code: 'resolve-failed', error: 'the stand-in resolver answers nothing' }) };   // r12480: never a real name server
   R.flush = () => { while (R.flushers.length) R.flushers.shift()(); };   // lands 'later': the writes land only when the suite says so
   // lands 'inflight' (r7348 (1)): the store writer's own way — ONE write at a time, its bytes produced when it STARTS; a change made
   // during it makes the next write; R.flushOne() lands the write in flight
@@ -74,7 +79,8 @@ function rig({ answer = PAIRED(), vault = 'open', dir = null, mod = PC } = {}) {
       : R.lands === 'inflight' ? new Promise((res) => (R.inflight && !R.again ? R.inflight.waiters : R.waitersNext).push(res)) : Promise.resolve(R.lands !== false)) };
   const fenced = async (url, o) => { R.order.push('send'); R.sent.push({ url, ...o }); return R.answer(url, o); };
   R.dir = dir || dataDir(); R.file = path.join(R.dir, PC.FILE_NAME);
-  R.client = mod.create({ dataDir: R.dir, wss: { clients: new Set() }, vault: () => (R.locked ? null : V), writer, fenced, now: () => T + 1000, allowPrivate: () => R.private === true, log: quiet, rand: () => Buffer.alloc(32, ++k) });
+  R.client = mod.create({ dataDir: R.dir, wss: { clients: new Set() }, vault: () => (R.locked ? null : V), writer, fenced, now: () => T + 1000, allowPrivate: () => R.private === true, log: quiet, rand: () => Buffer.alloc(32, ++k),
+    resolve: async (h, o) => { R.resolved.push({ h, o }); return R.resolveAs(h, o); } });
   return R;
 }
 const linked = async (o = {}) => { const R = rig(o); const code = codeOf(++dirs); const a = await R.client.pair(code, NAMED); R.order.length = 0; R.sent.length = 0; return Object.assign(R, { added: a, code }); };
@@ -255,6 +261,7 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
     return async (key, headers, body = {}, params = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await routes[key]({ headers, body, params, socket: {} }, res); return res; };
   };
   const PLR = require(path.join(REPO, 'src/routes/browser-peer-links.js'));
+  const PLR_SRC0 = () => fs.readFileSync(path.join(REPO, 'src/routes/browser-peer-links.js'), 'utf8');
   const D = rig(), call = doorsOf(PLR, D.client);
   const DOORS = ['GET /api/browser/peer-links', 'POST /api/browser/peer-links/check', 'POST /api/browser/peer-links', 'DELETE /api/browser/peer-links/:id'];
   const NOT_PAGES = [{ authorization: 'Bearer jbt_' + 'made-up' }, { authorization: 'Bearer vsak_' + 'made-up' }, { authorization: 'Bearer vsst_' + 'made-up' }, { 'sec-fetch-site': 'cross-site' }];
@@ -263,12 +270,29 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   ok(seen.length === 16 && seen.every(Boolean) && D.order.length === 0, 'MUST 3: each of the person\'s four doors refuses a job\'s token, an automation key, a conversation\'s token and a foreign page by name (owner_only) — nothing sealed or sent', seen);
   const page = await call('GET /api/browser/peer-links', { 'sec-fetch-site': 'same-origin' });
   ok(page.statusCode === 200 && !!page.body && Array.isArray(page.body.links), 'MUST 3: the person\'s own page is answered by the same door', page);
+  // 主开发 r12480 M1: THE LIST's READ IS NO PRESS — the person's page over plain http at a network address sends NEITHER header (no secure
+  // context: no Sec-Fetch-Site; a same-origin GET: no Origin) and is answered; an Origin that is ours too; a stated foreign Origin refused
+  // by name; the check, the add and the remove keep the owner-page verdict (the same header-less call refused there, nothing sent)
+  const HUB = { host: '192.0.2.10:3456' };
+  const bare = await call('GET /api/browser/peer-links', { ...HUB });
+  const ours = await call('GET /api/browser/peer-links', { ...HUB, origin: 'http://192.0.2.10:3456' });
+  const theirs = await call('GET /api/browser/peer-links', { ...HUB, origin: 'https://elsewhere.example.test' });
+  const bareCheck = await call('POST /api/browser/peer-links/check', { ...HUB }, { code: codeOf(++dirs) });
+  const bareAdd = await call('POST /api/browser/peer-links', { ...HUB }, { code: codeOf(++dirs), name: 'Branch office' });
+  const bareRemove = await call('DELETE /api/browser/peer-links/:id', { ...HUB }, {}, { id: LINK });
+  ok(bare.statusCode === 200 && Array.isArray(bare.body && bare.body.links) && ours.statusCode === 200 && theirs.statusCode === 403 && theirs.body.code === 'owner_only'
+    && [bareCheck, bareAdd, bareRemove].every((r) => r.statusCode === 403 && r.body.code === 'owner_only') && D.order.length === 0,
+  'r12480 M1: the LIST\'s read with neither header (the page over plain http at a network address) answers the list, an Origin of ours too; a foreign Origin is refused by name; the check, the add and the remove keep the owner-page verdict — the same header-less call refused there, nothing sealed or sent', { bare: bare.statusCode, ours: ours.statusCode, theirs: theirs.body, bareCheck: bareCheck.body, bareAdd: bareAdd.body, bareRemove: bareRemove.body });
+  const DR1 = rig(), callR1 = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC0(), "const why = WO.pressBearer(h) ? 'bearer' : WO.foreignPageWhy(", 'const why = WO.foreignPageWhy(', 'reader-no-bearer'), 'reader-no-bearer'), DR1.client);
+  ok((await callR1('GET /api/browser/peer-links', { authorization: 'Bearer jbt_' + 'made-up' })).statusCode === 200, 'RED (r12480 M1): a copy whose list read drops the bearer\'s refusal answers a job\'s token (the leg above can fail)');
+  const DR2 = rig(), callR2 = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC0(), "app.get('/api/browser/peer-links', (req, res) => { if (!reader(req, res)) return;", "app.get('/api/browser/peer-links', (req, res) => { if (!owner(req, res)) return;", 'read-as-press'), 'read-as-press'), DR2.client);
+  ok((await callR2('GET /api/browser/peer-links', { ...HUB })).statusCode === 403, 'RED (r12480 M1): the read judged as a press (the form the round found) refuses the person\'s plain-http page its own list (the leg above can fail)');
   const PLR_SRC = fs.readFileSync(path.join(REPO, 'src/routes/browser-peer-links.js'), 'utf8');
   const DM = rig(), callM = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC, "app.post('/api/browser/peer-links', async (req, res) => { if (!owner(req, res)) return; try", "app.post('/api/browser/peer-links', async (req, res) => { try", 'no-owner'), 'no-owner'), DM.client);
   await callM('POST /api/browser/peer-links', { authorization: 'Bearer jbt_' + 'made-up' }, { code: codeOf(++dirs), name: 'Branch office' });
   ok(DM.sent.length === 1, 'RED: a copy of «Add» without the owner guard lets a job\'s token pair (the leg above can fail)');
   const DM2 = rig(), callM2 = doorsOf(MC.load('src/routes/browser-peer-links.js', anchored(PLR_SRC, 'const why = WO.ownerPageWhy(req);', 'const why = null;', 'owner-always'), 'owner-always'), DM2.client);
-  ok((await callM2('GET /api/browser/peer-links', { authorization: 'Bearer jbt_' + 'made-up' })).statusCode === 200, 'RED (r7306 (5)): a copy whose SHARED owner test always passes answers a job\'s token at the doors (the leg above can fail)');
+  ok((await callM2('POST /api/browser/peer-links/check', { authorization: 'Bearer jbt_' + 'made-up' }, { code: codeOf(++dirs) })).statusCode === 200, 'RED (r7306 (5)): a copy whose SHARED owner test always passes answers a job\'s token at the doors (the leg above can fail)');
   // MUST 3 — THE AGENT's DOOR takes a conversation's own sign-in only: the one verdict, and its two call sites pinned in the routes
   const A0 = PC.askerRefusal('vsst_' + 'made-up'), AJ = PC.askerRefusal('jbt_' + 'made-up'), AK = PC.askerRefusal('vsak_' + 'made-up'), AN = PC.askerRefusal('');
   ok(A0 === null && [AJ, AK, AN].every((x) => !!x && x.code === 'peer_conversation_only' && /peer-run/.test(x.error)), 'MUST 3: the agent\'s door takes a conversation\'s own token only — a job\'s token, an automation key and no token refused by name, naming the door', { AJ, AK, AN });
@@ -284,6 +308,13 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   const E = await linked();
   await run(E, ['read']); E.private = true; await run(E, ['read']);
   ok(E.sent.length === 2 && E.sent[0].allowPrivate === false && E.sent[1].allowPrivate === 'network', '(e) the fence is handed «not private» by default and «network» with the setting on — never «true»', E.sent.map((x) => x.allowPrivate));
+  // r12480 (the round's lens three): THE ONE DIAL A STRANGER's CODE CAUSES — the pair's — is handed the same mode
+  const P0 = rig(); await P0.client.pair(codeOf(++dirs), NAMED);
+  const P1 = rig(); P1.private = true; await P1.client.pair(codeOf(++dirs), NAMED);
+  ok(P0.sent.length === 1 && P0.sent[0].allowPrivate === false && P1.sent.length === 1 && P1.sent[0].allowPrivate === 'network', 'r12480: the PAIR dial (the one a pasted code causes) is handed «not private» with the setting off and «network» with it on — never «true»', [P0.sent.map((x) => x.allowPrivate), P1.sent.map((x) => x.allowPrivate)]);
+  const PM = rig({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'name: myName }), allowPrivate: privateMode() }', 'name: myName }), allowPrivate: true }', 'pair-dial-true'), 'pair-dial-true') });
+  await PM.client.pair(codeOf(++dirs), NAMED);
+  ok(PM.sent.length === 1 && PM.sent[0].allowPrivate === true, 'RED (r12480): a copy whose pair dial is handed «true» is caught by the leg above');
   // (b) «vault_locked» from the other side is never repeated as one: its sentence would point at THIS hub's vault
   E.answer = REFUSED('vault_locked');
   const bl = await run(E, ['read']);
@@ -325,6 +356,41 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
   const SERVER = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
   ok(nn.code === 'name_needed' && ny.ok === true && N.sent.length === 1 && JSON.parse(N.sent[0].body).name === 'Home desk' && !/browser-peer-client\.js'\)\.create\([^\n]*hostname/.test(SERVER),
     '(d) the name sent is the one the person typed (none typed: refused, nothing sealed or sent); the wiring hands the client no host name', { nn, sent: N.sent.length });
+}
+
+console.log('⑦d 主开发 r12480: THE SETTING TURNED OFF UNDER A STANDING LINK; the other side\'s answer holding markup or another name');
+{
+  // the next dial is refused by the fence (nothing sent); where turning the setting on would let it through (the address judged again
+  // as «network» judges it), the row's outcome and the agent's refusal name the SETTING (private_off); where it would not (the loopback),
+  // the fence's own code stays
+  const O = await linked();
+  O.answer = () => ({ ok: true, status: 200, body: J({ ok: true, v: 1, exit: 0, out: '' }) });
+  O.private = true; const on = await run(O, ['read']);
+  O.private = false; O.answer = () => ({ ok: false, code: 'private-address', error: 'main.example.test points at a private address (10.1.2.3 is private) — refused', sent: false });
+  O.resolveAs = async () => ({ ok: true, address: '10.1.2.3', family: 4 });
+  const off = await run(O, ['read']); const offRow = O.client.get(LINK).last.outcome, offAsk = O.resolved[O.resolved.length - 1];
+  O.resolveAs = async () => ({ ok: false, code: 'private-address', error: 'main.example.test points at the loopback or the link — refused' });
+  const loop = await run(O, ['read']); const loopRow = O.client.get(LINK).last.outcome;
+  ok(on.ok === true && off.ok === false && off.code === 'private_off' && /Let a linked VibeSpace be reached on a private address/.test(off.error) && /nothing ran there/.test(off.error) && offRow === 'private_off'
+    && !!offAsk && offAsk.h === 'main.example.test' && offAsk.o.allowPrivate === 'network' && offAsk.o.plain === false && loop.code === 'private-address' && loopRow === 'private-address' && O.sent.every((x, i) => i === 0 || x.allowPrivate === false),
+  'r12480: the setting turned OFF under a standing link — the next dial is handed «not private» and refused; turning it on would let it through, so the row says private_off and the agent reads the setting\'s name (nothing ran there); where it would not (the loopback), the fence\'s own code stays', { on: on.ok, off, offRow, offAsk, loop: loop.code, loopRow });
+  const OM = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'const off = !(a && a.ok) && !isObj(j) && await settingCures(a, r.address);', 'const off = false;', 'off-unsaid'), 'off-unsaid') });
+  OM.answer = O.answer; OM.resolveAs = async () => ({ ok: true, address: '10.1.2.3', family: 4 });
+  const offM = await run(OM, ['read']);
+  ok(offM.code === 'private-address' && OM.client.get(LINK).last.outcome === 'private-address', 'RED (r12480): a copy that never names the setting leaves the bare fence code on the row (the leg above can fail)', offM);
+  // the Add with the setting off: the same act, the same code; the code's name in it
+  const AO = rig({ answer: () => ({ ok: false, code: 'private-address', error: 'refused', sent: false }) });
+  AO.resolveAs = async () => ({ ok: true, address: '192.168.1.5', family: 4 });
+  const ao = await AO.client.pair(codeOf(++dirs), NAMED);
+  ok(ao.ok === false && ao.code === 'private_off' && ao.name === 'Main office' && /nothing was linked/.test(ao.error) && AO.entries.size === 0 && !fs.existsSync(AO.file), 'r12480: an Add with the setting off where it would let the dial through — private_off with the code\'s name; the sealed entry dropped, no row', ao);
+  // markup, or another name than the code showed: the row keeps the name the other side states in its PAIRING ANSWER (the same side that
+  // made the code; the code's name only when that answer names none) — stored and served as text, never cut to markup or to the code's
+  const MK = '<img src=x onerror=alert(1)>Main desk';
+  const NM = rig({ answer: PAIRED({ name: MK }) }); const nmCode = codeOf(++dirs);
+  const nm = await NM.client.pair(nmCode, NAMED), nmDecoded = NM.client.decode(nmCode).name;
+  const NN = rig({ answer: PAIRED({ name: '' }) }); const nn = await NN.client.pair(codeOf(++dirs), NAMED);
+  ok(nm.ok === true && nm.link.name === MK && NM.client.list().links[0].name === MK && nmDecoded === 'Main office' && nn.ok === true && nn.link.name === 'Main office',
+    'r12480: the row shows the name the other side states in its pairing answer — here markup and another name than the code\'s «Main office», kept whole as text; an answer that names none: the code\'s name stands', { nm: nm.link && nm.link.name, nmDecoded, nn: nn.link && nn.link.name });
 }
 
 console.log('⑦b row B-98ea unit 2c (r8718 line 3): THE OWNER DRIVES THERE — the paused answer says who and for how long; a command the takeover interrupted has its own row');
@@ -592,7 +658,7 @@ console.log('⑪ 主开发 r12229 F1 / F2: THE PAGE\'s LIST — a read that did 
     get textContent() { return this.kids.length ? this.kids.map((k) => k.textContent).join(' ') : this._t; }
     set textContent(v) { for (const k of this.kids) k.parentNode = null; this.kids = []; this._t = String(v == null ? '' : v); }
     appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.kids.push(c); return c; }
-    append(...cs) { for (const c of cs) this.appendChild(c); }
+    append(...cs) { for (const c of cs) this.appendChild(typeof c === 'string' ? Object.assign(new N('#text'), { _t: c }) : c); }   // r12480: a text beside a door, as the DOM's append takes it
     replaceChildren(...cs) { for (const k of this.kids) k.parentNode = null; this.kids = []; this._t = ''; this.append(...cs); }
     remove() { const p = this.parentNode; if (p) { p.kids.splice(p.kids.indexOf(this), 1); this.parentNode = null; } }
     querySelectorAll(sel) { const c = String(sel).replace(/^\./, ''), out = []; const walk = (n) => { for (const k of n.kids) { if (String(k.className).split(/\s+/).includes(c)) out.push(k); walk(k); } }; walk(this); return out; }
@@ -602,11 +668,16 @@ console.log('⑪ 主开发 r12229 F1 / F2: THE PAGE\'s LIST — a read that did 
   // its imports stood in: the dictionary's word is its key (English), the list's door answers what each step hands it, the page's
   // one formatter of a time marks its own output, the store's listener is caught (nothing of a real page or hub runs)
   const answers = [];
+  // r12480: what each step's DELETE answers, the requests sent, the toasts shown, the store a mount is handed (each leg sets its own)
+  const PG = { dels: [], calls: [], toasts: [], ss: { init: async () => { }, on() { }, off() { } } };
   const PAGE_STAND = {
     './i18n.js': { t: (k, p) => String(k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] != null ? String(p[x]) : m)) },
-    './utils.js': { fetchJson: async (url) => (url === '/api/browser/peer-links' ? answers.shift() : null), showToast: () => ({ remove() { } }), createModalShell: () => ({ raised: true }), getStateSync: () => ({ init: async () => { }, on() { }, off() { } }), pressSays: () => ({ refresh() { } }) },
+    './utils.js': { fetchJson: async (url, o) => { PG.calls.push({ url, method: (o && o.method) || 'GET' }); return url === '/api/browser/peer-links' ? answers.shift() : o && o.method === 'DELETE' ? PG.dels.shift() : null; },
+      showToast: (w) => { PG.toasts.push(String(w)); return { remove() { } }; }, createModalShell: () => ({ raised: true }), getStateSync: () => PG.ss, pressSays: () => ({ refresh() { } }) },
     './channel-chrome.js': { el: (tag, cls, text) => { const n = new N(tag); n.className = cls || ''; if (text) n.textContent = text; return n; }, btn: (label, onClick, cls = '') => { const n = new N('button'); n.className = cls; n.textContent = label; n.onclick = onClick; return n; } },
     './page-time.js': { stampAt: (ms) => `STAMP(${ms})` },
+    // r12480: the setting's door — the app's Settings opener caught (the real one searches Settings for the row's own words)
+    './need-line.js': { settingsDoor: (app, key, o = {}) => (app ? { label: o.label, door: 'settings:' + key, run: () => app.opened.push(key) } : null), needDoorButton: (d) => { const n = new N('button'); n.className = 'need-door'; n.textContent = d.label; n.onclick = d.run; return n; } },
   };
   globalThis.__vsPeerLinksStand = PAGE_STAND;
   const MOD_SRC = fs.readFileSync(path.join(REPO, 'src/lib/browser-peer-links.js'), 'utf8');
@@ -648,6 +719,52 @@ console.log('⑪ 主开发 r12229 F1 / F2: THE PAGE\'s LIST — a read that did 
     const today = anchored(MOD_SRC, /    const read = !!\(r && !r\.error[\s\S]*?    draw\(r\.links\);\n/, "    if (r && r.unread) { list.replaceChildren(el('div', 'bwho-refusal', r.unread)); return; }\n    draw((r && Array.isArray(r.links)) ? r.links : []);\n", '⑪ RED: today\'s refresh');
     const r = await drive(await loadPage(today));
     ok(r[1].rows === 0 && r[1].line === null && r[2].hubWords === true, '⑪ RED (today\'s refresh): the read that answered nothing drew NO rows and said nothing; the held store drew the hub\'s English — the legs above are red on it', { nothing: r[1], held: r[2] });
+
+    // ── 主开发 r12480 (form A's full round): the follow's page legs, each with its RED ──
+    const tick = () => new Promise((res) => setTimeout(res, 5));
+    const deferred = () => { let resolve; const p = new Promise((r2) => { resolve = r2; }); return { p, resolve }; };
+    const OWN_ONLY = "Only this VibeSpace's own page lists its linked VibeSpaces.";
+    const OFF = 'Study VibeSpace is on a private address, and reaching one is off on this VibeSpace.';
+    const MK = '<img src=x onerror=alert(1)>Study';
+    const legs = async (M) => {
+      const out = {};
+      // M1: a refusal of the read said as THAT refusal (its code), never as the passing failure
+      { const host = new N('div'); answers.length = 0; answers.push({ ok: false, code: 'owner_only', error: 'the linked VibeSpaces are listed on the person\'s own page only — a token caller is refused here' });
+        const h = M.mountLinkedVibeSpaces(host); await tick(); const l = host.querySelector('.peer-links-unread'); out.refused = shown(l) ? l.textContent : null; out.refusedHub = /token caller/.test(host.textContent); h.destroy(); }
+      // the sequence guard: two reads in flight, the older answering LAST — the newer answer stands
+      { const host = new N('div'); answers.length = 0; answers.push({ links: [LINK] }); const h = M.mountLinkedVibeSpaces(host); await tick();
+        const d1 = deferred(), d2 = deferred(); answers.push(d1.p, d2.p); const r1 = h.refresh(), r2 = h.refresh();
+        d2.resolve({ links: [] }); await r2; d1.resolve({ links: [LINK] }); await r1; out.seqRows = host.querySelectorAll('.peer-link-row').length; h.destroy(); }
+      // Remove pressed twice while its answer is on the way: ONE DELETE, no second toast of the hub's English
+      { const host = new N('div'); answers.length = 0; PG.calls.length = 0; PG.toasts.length = 0; answers.push({ links: [LINK] }); const h = M.mountLinkedVibeSpaces(host); await tick();
+        const rm = host.querySelector('.peer-link-remove'); const dd = deferred(); PG.dels.length = 0; PG.dels.push(dd.p, { ok: false, code: 'no_such_link', error: 'no linked VibeSpace by that id' });
+        answers.push({ links: [] }, { links: [] }); const p1 = rm.onclick(), p2 = rm.onclick(); dd.resolve({ ok: true, removed: LINK.id, written: true }); await p1; await p2; await tick();
+        out.deletes = PG.calls.filter((c) => c.method === 'DELETE').length; out.hubToast = PG.toasts.some((x) => /no linked VibeSpace by that id/.test(x)); h.destroy(); }
+      // a panel closed before the store's sync is ready leaves no listener standing
+      { const host = new N('div'); answers.length = 0; answers.push({ links: [] }); const di = deferred(); let ons = 0; PG.ss = { init: () => di.p, on() { ons++; }, off() { } };
+        const h = M.mountLinkedVibeSpaces(host); await tick(); h.destroy(); di.resolve(); await tick(); out.listeners = ons; PG.ss = { init: async () => { }, on() { }, off() { } }; }
+      // the setting turned off under a standing link: the row says it, «Turn on…» beside the words opens the setting
+      { const host = new N('div'), app = { opened: [] }; answers.length = 0; answers.push({ links: [{ ...LINK, last: { at: 1, outcome: 'private_off' } }] }); const h = M.mountLinkedVibeSpaces(host, { app }); await tick();
+        const st = host.querySelector('.peer-link-state'), door = st && st.querySelector('.need-door'); if (door) door.onclick();
+        out.offWords = st ? st._t || (st.kids[0] && st.kids[0]._t) || st.textContent : null; out.offDoor = door ? door.textContent : null; out.opened = app.opened.slice(); h.destroy(); }
+      // the other side's name holding markup: drawn as TEXT — the element holds the string, no element made of it
+      { const host = new N('div'); answers.length = 0; answers.push({ links: [{ ...LINK, name: MK }] }); const h = M.mountLinkedVibeSpaces(host); await tick();
+        const nm = host.querySelector('.peer-link-name'); out.markup = nm ? { kids: nm.kids.length, text: nm.textContent } : null; h.destroy(); }
+      return out;
+    };
+    const g = await legs(await loadPage(MOD_SRC));
+    ok(g.refused === OWN_ONLY && g.refusedHub === false, `⑪ r12480 M1: a refused read is said as THAT refusal by its code — «${OWN_ONLY}», never «${NOT_READ}», never the hub's English`, g);
+    ok(g.seqRows === 0, '⑪ r12480: two reads in flight, the older answering last — the newer answer stands (the sequence guard)', g);
+    ok(g.deletes === 1 && g.hubToast === false, '⑪ r12480: Remove pressed twice while its answer is on the way sends ONE DELETE and shows no hub English', g);
+    ok(g.listeners === 0, '⑪ r12480: a panel closed before the store\'s sync is ready leaves no listener standing', g);
+    ok(String(g.offWords).startsWith(OFF) && g.offDoor === 'Turn on…' && g.opened.join() === 'peerLinks.privateAddresses', `⑪ r12480: the setting turned off under a standing link — the row says «${OFF}» and «Turn on…» beside the words opens that setting`, g);
+    ok(!!g.markup && g.markup.kids === 0 && g.markup.text.includes(MK), '⑪ r12480: the other side\'s name holding markup is drawn as text', g);
+    const redOf = async (from, to, name) => legs(await loadPage(anchored(MOD_SRC, from, to, name)));
+    const R1 = await redOf("    if (said) { unreadLine.textContent = said(); unreadLine.style.display = ''; return; }\n", '', '⑪ RED r12480: no refusal words');
+    const R2 = await redOf('    if (!live || seq !== reads) return;', '    if (!live) return;', '⑪ RED r12480: no sequence guard');
+    const R3 = await redOf('        if (removing) return;\n', '', '⑪ RED r12480: no in-flight guard');
+    const R4 = await redOf("{ if (live) ss?.on?.('peer-link-copies', '*', onAny); }", "{ ss?.on?.('peer-link-copies', '*', onAny); }", '⑪ RED r12480: the listener added after a close');
+    ok(R1.refused === NOT_READ && R2.seqRows === 1 && R3.deletes === 2 && R4.listeners === 1, '⑪ RED r12480: without the refusal words the refused read says «could not be read just now»; without the sequence guard the older answer draws over the newer; without the in-flight guard two DELETEs leave; a listener added after the close stands — each leg above can fail', { R1: R1.refused, R2: R2.seqRows, R3: R3.deletes, R4: R4.listeners });
   } finally { delete globalThis.__vsPeerLinksStand; }
 }
 

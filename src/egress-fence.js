@@ -7,7 +7,9 @@
  *   · `addressVerdict(ip)` — THE RESOLVED ADDRESS VERDICT (lifted here from src/app-manifest.js; src/app-serve.js reads it
  *     from here): null = a public address; else the reason. Every private / loopback / link-local / shared /
  *     documentation / multicast / reserved range of IPv4 and IPv6, an IPv4-mapped or NAT64 address judged as its IPv4.
- *   · `urlVerdict(url, {allowPrivate})` — https only (http only beside `allowPrivate`), no credentials in the URL.
+ *   · `urlVerdict(url, {allowPrivate})` — https only (http only beside `allowPrivate`), no credentials in the URL. With
+ *     `allowPrivate: 'network'` (row B-98ea, a linked VibeSpace) plain http goes only to a private address: the resolved answers
+ *     are judged for it (`resolveOnce`'s `plain`) — a public address is asked over https in every mode (主开发 r12480 M3).
  *   · `fenceFetch(url, opts)` — the name is resolved ONCE, EVERY answer judged, and the socket connects to exactly the
  *     address judged (a rebinding name cannot move it); a 3xx is an answer, never followed; one deadline (10 s); the
  *     response body is read to `maxBytes` (64 KiB) and no further — or, BY NAME, the `command` set (75 s, 512 KiB: one command a
@@ -22,9 +24,11 @@ const https = require('https');
 // the address verdict (v4n / v6groups / addressVerdict) lives in src/address-verdict.js (PURE — ONE list, row B-98ea commit 3)
 const { v4n, v6groups, addressVerdict } = require('./address-verdict.js');
 
-/** row B-98ea (主开发 r7199 (e)): THIS MACHINE OR ITS LINK — loopback, unspecified, link-local (169.254/16, fe80::/10), and the mapped /
+/** row B-98ea (主开发 r7199 (e)): THE LOOPBACK OR THE LINK — loopback, unspecified, link-local (169.254/16, fe80::/10), and the mapped /
  *  NAT64 / SIIT forms judged as their IPv4. Refused even where a private NETWORK is allowed (`allowPrivate: 'network'`: a cluster or a
- *  home network, never the machine itself or a metadata address). PURE: null | the reason */
+ *  home network, never the loopback or a metadata address). NAMED LIMIT (主开发 r12480, by design): this machine's own NETWORK address
+ *  is a private address like any other, so with the setting on it can be asked (two hubs on one machine link that way — docs/
+ *  kb-features.md). PURE: null | the reason */
 function machineVerdict(ip) {
   const s = String(ip || '');
   const n = v4n(s);
@@ -75,7 +79,9 @@ const bareHost = (h) => String(h || '').replace(/^\[|\]$/g, '');
 const isLiteral = (h) => v4n(h) != null || v6groups(h) != null;
 
 /** Resolve ONCE → `{ok:true, address, family}` (every answer judged) | `{ok:false, code, error}`. */
-async function resolveOnce(host, { allowPrivate = false, lookup = null } = {}) {
+// `plain` (主开发 r12480 M3): the request is plain http — in the «network» mode it goes only to a private address, so every answer must
+// be one (the socket connects to the first; a name whose answers are public is refused by name, nothing sent)
+async function resolveOnce(host, { allowPrivate = false, lookup = null, plain = false } = {}) {
   const h = bareHost(host);
   let all;
   if (isLiteral(h)) all = [{ address: h, family: v4n(h) != null ? 4 : 6 }];
@@ -84,7 +90,8 @@ async function resolveOnce(host, { allowPrivate = false, lookup = null } = {}) {
     all = (Array.isArray(all) ? all : [all]).filter((a) => a && typeof a.address === 'string');
   }
   if (!all.length) return { ok: false, code: 'resolve-failed', error: `${h.slice(0, 120)} does not resolve` };
-  if (allowPrivate === 'network') for (const a of all) { const why = machineVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at this machine or its link (${why}) — refused, private network or not` }; }
+  if (allowPrivate === 'network') for (const a of all) { const why = machineVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at the loopback or the link (${why}) — refused, private network or not` }; }
+  if (allowPrivate === 'network' && plain) for (const a of all) { if (!addressVerdict(a.address)) return { ok: false, code: 'http-public', error: `${h.slice(0, 120)} is a public address: plain http goes only to a private address — a public one is asked over https` }; }
   if (!allowPrivate) for (const a of all) { const why = addressVerdict(a.address); if (why) return { ok: false, code: 'private-address', error: `${h.slice(0, 120)} points at a private address (${why}) — refused` }; }
   const a = all[0];
   return { ok: true, address: a.address, family: Number(a.family) === 6 || (a.address.includes(':') && Number(a.family) !== 4) ? 6 : 4 };
@@ -106,7 +113,7 @@ async function fenceFetch(raw, opts = {}) {
   const u = uv.url;
   const body = o.body === undefined || o.body === null ? null : Buffer.from(String(o.body), 'utf-8');
   if (body && body.length > FENCE_BODY_MAX) return { ok: false, code: 'too-large', error: `a request body over ${FENCE_BODY_MAX} bytes`, sent: false };
-  const rv = await resolveOnce(u.hostname, { allowPrivate: ap, lookup: typeof o.lookup === 'function' ? o.lookup : null });
+  const rv = await resolveOnce(u.hostname, { allowPrivate: ap, lookup: typeof o.lookup === 'function' ? o.lookup : null, plain: u.protocol === 'http:' });
   if (!rv.ok) return { ...rv, sent: false };
   const max = bd.maxBytes, ms = bd.timeoutMs;
   // row B-98ea unit 2d: BYTES MODE — the body as it came (a picture is no text) and the answer's headers; text otherwise, as before

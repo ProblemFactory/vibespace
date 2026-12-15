@@ -950,7 +950,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   linked.append(linkedHead, linkedUnread, linkedRows, linkedAsking);
   linkedUnread.style.display = 'none'; linkedRows.style.display = 'none';
   body.appendChild(linked);
-  const linkedAsk = mountLinkedVibeSpaces(linkedAsking);   // its handle: destroyed at the window's close (a StateSync listener on peer-link-copies)
+  const linkedAsk = mountLinkedVibeSpaces(linkedAsking, { app });   // its handle: destroyed at the window's close (a StateSync listener on peer-link-copies)
   async function loadLinked() {
     const r = await fetchJson('/api/peer-link/links');
     if (st.closed) return;

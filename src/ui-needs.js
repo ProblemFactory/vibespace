@@ -322,6 +322,8 @@ const NEEDS = Object.freeze([
     match: /Each Task Group can also set its own\.$/, door: { present: { marker: /settingsDoor\(app, 'agents\.jobNotify'/, surfaces: ['src/lib/session-props.js'], shape: 'element' } } },
   { id: 'sampling-off', need: 'a server profile refused: the sampler is off — the toast\'s «Turn on…»',
     match: /^The profile did not start: “Name the code that holds the server” is off\.$/, door: { present: { marker: /settingsDoor\(this, 'telemetry\.loopHoldSampling'/, surfaces: ['src/lib/setup-flows.js'], shape: 'toast' } } },
+  { id: 'peer-link-private-off', need: 'a linked VibeSpace on a private address while reaching one is off on this hub (主开发 r12480) — «Turn on…» beside the words (the row\'s state, the Add\'s refusal)',
+    match: /^\{name\} is on a private address, and reaching one is off on this VibeSpace\.$/, door: { present: { marker: /settingsDoor\(app, 'peerLinks\.privateAddresses'/, surfaces: ['src/lib/browser-peer-links.js'], shape: [{ element: true, words: 'stateWords(r)' }, { element: true, words: 'pairWords(r)' }] } } },
   { id: 'private-reply-urls', need: 'a pairing code that points at plain http — «Allow private reply URLs…» beside the refusal',
     match: /^The code points at a plain http address — pairing needs https, or private reply URLs allowed$/, door: { present: { marker: /settingsDoor\(app, 'webhook\.allowPrivateReplyUrl'/, surfaces: ['src/lib/channel-webhook.js'], shape: 'element' }, via: { 'src/lib/webhook-view.js': 'src/lib/channel-webhook.js' } } },
   { id: 'relay-page', need: 'the relay page is a setting of the account type — «Relay page setting…» on the setup card\'s rows that name it',

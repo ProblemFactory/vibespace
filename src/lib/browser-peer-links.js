@@ -10,15 +10,19 @@ import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync, pressSays } from './utils.js';
 import { btn, el } from './channel-chrome.js';
 import { stampAt } from './page-time.js';   // r12229: a time a person reads is the page's one formatter's (the owning rows' form)
+import { settingsDoor, needDoorButton } from './need-line.js';   // 主开发 r12480: the setting that cures a refusal is a door on its line
 
 const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const del = (url) => fetchJson(url, { method: 'DELETE' });
 
+// 主开发 r12480: the setting turned off under a standing link (and an Add with it off): the state, and the setting's door beside it
+const OFF_SENTENCE = (name) => t('{name} is on a private address, and reaching one is off on this VibeSpace.', { name });
 /** a row's state, in this side's own words: the last ask's outcome is a code of the closed table or this side's own fence code —
  *  never a word the other side chose */
 function stateWords(r) {
   const o = r && r.last && r.last.outcome;
   if (!o || o === 'answered') return t('Linked.');
+  if (o === 'private_off') return OFF_SENTENCE(r.name);
   if (o === 'proxy_credential_unreadable') return t('The browser profile on {name} cannot start until its owner unlocks the vault there.', { name: r.name });   // 主开发 r6996
   if (o === 'link_ended') return t('{name} ended the link.', { name: r.name });
   if (o === 'lost') return t('The last ask got no answer: whether it ran there is unknown.');
@@ -32,10 +36,15 @@ const PAIR_WORDS = Object.freeze({
   'outcome_unknown:lost': () => t('The other VibeSpace did not answer after the request left: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
   'outcome_unknown:unread': () => t('The answer of the other VibeSpace could not be read: whether the link was made is unknown. Nothing was kept here; the code works once — ask its owner for a new one.'),
   peer_links_unread: () => t('The linked VibeSpaces could not be read just now'),
+  private_off: (r) => OFF_SENTENCE(r.name),
 });
-const pairWords = (r) => { const w = r && (PAIR_WORDS[r.code + ':' + r.reason] || PAIR_WORDS[r.code]); return w ? w() : null; };
+const pairWords = (r) => { const w = r && (PAIR_WORDS[r.code + ':' + r.reason] || PAIR_WORDS[r.code]); return w ? w(r) : null; };
+/** 主开发 r12480 M1: a refusal of the list's read, said as THAT refusal by its code — never as «could not be read just now» */
+const LIST_WORDS = Object.freeze({
+  owner_only: () => t("Only this VibeSpace's own page lists its linked VibeSpaces."),
+});
 
-function openAddDialog(onAdded) {
+function openAddDialog(onAdded, app = null) {
   // one subject: the one paste of a new link — whichever code is pasted, it is the same act
   const shell = createModalShell({ id: 'peer-link-add', opener: 'person', title: t('Add a linked VibeSpace'), dialogClass: 'bwho-dialog peer-link-add', kind: 'form' });
   if (shell.raised) return shell;
@@ -68,19 +77,25 @@ function openAddDialog(onAdded) {
     decodedOk = true; says.refresh();
   };
   input.addEventListener('input', () => { check(); });
+  // the refusal said and, where a setting cures it, that setting's door beside the words — in ONE synchronous step: the words written
+  // first take any earlier door away (test-control-says-why ④: no render that empties, awaits, then appends)
+  const sayRefusal = (r) => {
+    said.textContent = pairWords(r) || (r && r.error ? t(r.error) : t('That VibeSpace could not be linked.'));
+    if (r && r.code === 'private_off') { const d = settingsDoor(app, 'peerLinks.privateAddresses', { label: t('Turn on…'), kind: 'secondary' }); if (d) said.append(' ', needDoorButton(d)); }
+  };
   async function doAdd() {
     adding = true; said.textContent = ''; says.refresh();
     const r = await post('/api/browser/peer-links', { code, name: nameInput.value.trim() });
     adding = false;
     if (r && r.ok) { showToast(t('Linked: {name}', { name: r.link && r.link.name })); shell.close?.(); onAdded?.(); return; }
-    said.textContent = pairWords(r) || (r && r.error ? t(r.error) : t('That VibeSpace could not be linked.'));
+    sayRefusal(r);
     spent = !!(r && r.code === 'outcome_unknown');   // the code is single use: a NEW code is needed — the words say so
     says.refresh();
   }
   return shell;
 }
 
-export function mountLinkedVibeSpaces(host) {
+export function mountLinkedVibeSpaces(host, { app = null } = {}) {
   const root = el('div', 'peer-links', '');
   // 主开发 r12229 F1 / F2 (the owning rows' law, r10441 (b)): a list that was NOT READ is never drawn as empty — the rows last drawn stay
   // and ONE line of the page's own words says it could not be read just now (never the hub's English, never a path); the next
@@ -88,7 +103,7 @@ export function mountLinkedVibeSpaces(host) {
   const unreadLine = el('div', 'bnew-hint peer-links-unread', '');
   unreadLine.style.display = 'none';
   const list = el('div', 'peer-links-list', '');
-  const addBtn = btn(t('Add a linked VibeSpace…'), () => openAddDialog(() => refresh()), 'peer-links-add');
+  const addBtn = btn(t('Add a linked VibeSpace…'), () => openAddDialog(() => refresh(), app), 'peer-links-add');
   root.append(unreadLine, list, addBtn);
   host.appendChild(root);
   const ss = getStateSync();
@@ -100,9 +115,13 @@ export function mountLinkedVibeSpaces(host) {
       const name = el('div', 'peer-link-name', ''); name.textContent = t('{name} · its own name', { name: r.name });
       const where = el('div', 'bnew-hint', ''); where.textContent = t('{host} · added {when}', { host: r.host || r.address, when: stampAt(Number(r.addedAt) || 0, { words: true }) });
       const state = el('div', 'bnew-hint peer-link-state', ''); state.textContent = stateWords(r);
+      if (r.last && r.last.outcome === 'private_off') { const d = settingsDoor(app, 'peerLinks.privateAddresses', { label: t('Turn on…'), kind: 'secondary' }); if (d) state.append(' ', needDoorButton(d)); }
       const pic = el('div', 'bnew-hint', ''); pic.textContent = t('Its picture is shown only on {name}.', { name: r.name });
+      let removing = false;   // 主开发 r12480: a second press while one is on its way sends nothing (no second DELETE, no hub English)
       const rm = btn(t('Remove'), async () => {
-        const a = await del(`/api/browser/peer-links/${encodeURIComponent(r.id)}`);
+        if (removing) return;
+        removing = true;
+        let a = null; try { a = await del(`/api/browser/peer-links/${encodeURIComponent(r.id)}`); } finally { removing = !!(a && a.ok); }   // a removed row stays pressed until its redraw takes it away
         showToast(a && a.ok ? (a.written === false ? t('Removed here; its file is written again by itself. {name} keeps its row until its owner ends it.', { name: r.name }) : t('Removed here. {name} keeps its row until its owner ends it.', { name: r.name })) : (a && a.code === 'peer_links_unread' ? t('The linked VibeSpaces could not be read just now') : a && a.error ? t(a.error) : t('It could not be removed now.')), a && a.ok ? {} : { type: 'error' });
         refresh();
       }, 'peer-link-remove');
@@ -110,9 +129,13 @@ export function mountLinkedVibeSpaces(host) {
       list.appendChild(row);
     }
   };
+  let reads = 0;   // 主开发 r12480: an older answer never draws over a newer one (the dialog's check has the same guard)
   async function refresh() {
+    const seq = ++reads;
     const r = await fetchJson('/api/browser/peer-links');
-    if (!live) return;
+    if (!live || seq !== reads) return;
+    const said = r && r.ok === false && typeof r.code === 'string' && LIST_WORDS[r.code];   // r12480 M1: a refusal by its code
+    if (said) { unreadLine.textContent = said(); unreadLine.style.display = ''; return; }
     const read = !!(r && !r.error && !r.unread && Array.isArray(r.links));   // no body, an error body, or the store held unread: not read
     if (!read) {
       unreadLine.textContent = list.querySelector('.peer-link-row') ? t('The linked VibeSpaces could not be read just now — the list below is from the last read that answered') : t('The linked VibeSpaces could not be read just now');
@@ -122,8 +145,9 @@ export function mountLinkedVibeSpaces(host) {
     unreadLine.textContent = ''; unreadLine.style.display = 'none';
     draw(r.links);
   }
-  const onAny = () => { refresh(); };
-  try { ss?.init?.('peer-link-copies').then(() => ss?.on?.('peer-link-copies', '*', onAny)).catch(() => {}); } catch { /* the list reads by itself */ }
+  const onAny = () => { if (live) refresh(); };
+  // 主开发 r12480: a panel closed before the store's sync is ready leaves no listener standing (destroy ran first)
+  try { ss?.init?.('peer-link-copies').then(() => { if (live) ss?.on?.('peer-link-copies', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself */ }
   refresh();
   return { refresh, destroy: () => { live = false; try { ss?.off?.('peer-link-copies', '*', onAny); } catch { } root.remove(); } };
 }

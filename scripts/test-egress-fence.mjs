@@ -4,7 +4,8 @@
 // documentation, multicast, IPv4-mapped, NAT64), https only unless private addresses are allowed, the name resolved ONCE
 // and the socket pinned to the judged address (a REBINDING resolver is asked once — its second answer never used), every
 // answer judged (one private answer refuses the lot), a 3xx answered but never followed, `lost` (sent, no answer) vs
-// `refused` (nothing left), the response cut at 64 KiB. Loopback stub servers only — no outbound network.
+// `refused` (nothing left), the response cut at 64 KiB; «network» (row B-98ea) takes plain http to a private address only (r12480 M3).
+// Loopback stub servers only — no outbound network.
 // Run: node scripts/test-egress-fence.mjs
 import { anchored } from './scratch.mjs';
 import http from 'node:http';
@@ -118,7 +119,21 @@ try {
     ok(fam.every((x) => typeof x === 'string') && famOk.every((x) => x === null), 'r7306 (1): «network» judges what the 6to4, Teredo and local-use translator forms carry — this machine or its link inside one is refused; a public one is not', { fam, famOk });
     const src3 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
     const mut3 = MC2.load('src/egress-fence.js', anchored(src3, "  if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));\n", '', 'no-6to4'), 'no-6to4');
-    ok(mut3.machineVerdict('2002:a9fe:a9fe::1') === null, 'RED: a copy that does not unwrap 6to4 admits a link-local address inside it (the leg above can fail)'); }
+    ok(mut3.machineVerdict('2002:a9fe:a9fe::1') === null, 'RED: a copy that does not unwrap 6to4 admits a link-local address inside it (the leg above can fail)');
+    // 主开发 r12480 M3: with the setting on («network») plain http goes ONLY to a private address — a public one is asked over https in
+    // every mode (the link's own secret never travels in clear over the internet); the webhook's «true» keeps its present meaning
+    const PUB = '93.184.216.34';
+    const hPub = await EF.resolveOnce('pub.example.test', { allowPrivate: 'network', plain: true, lookup: lk(PUB) });
+    const hMix = await EF.resolveOnce('pub.example.test', { allowPrivate: 'network', plain: true, lookup: async () => [{ address: '10.1.2.3', family: 4 }, { address: PUB, family: 4 }] });
+    const hLan = await EF.resolveOnce('svc.example.test', { allowPrivate: 'network', plain: true, lookup: lk('192.168.1.5') });
+    const sPub = await EF.resolveOnce('pub.example.test', { allowPrivate: 'network', lookup: lk(PUB) });
+    const wPub = await EF.resolveOnce('pub.example.test', { allowPrivate: true, plain: true, lookup: lk(PUB) });
+    const fPub = await EF.fenceFetch('http://pub.example.test:9/api/peer-link/pair', { allowPrivate: 'network', lookup: lk(PUB), body: '{}' });
+    ok(!hPub.ok && hPub.code === 'http-public' && !hMix.ok && hMix.code === 'http-public' && hLan.ok === true && sPub.ok === true && wPub.ok === true && !fPub.ok && fPub.code === 'http-public' && fPub.sent === false,
+      'r12480 M3: «network» refuses plain http to a public name BY NAME (http-public), nothing sent — one public answer refuses the lot; http to a private address and https to a public one pass; the webhook\'s «true» keeps its meaning', { hPub, hMix, hLan, sPub, wPub, fPub });
+    const src4 = fs.readFileSync(path.join(REPO2, 'src/egress-fence.js'), 'utf8');
+    const mut4 = MC2.load('src/egress-fence.js', anchored(src4, "  if (allowPrivate === 'network' && plain) for (const a of all) {", '  if (false) for (const a of all) {', 'http-anywhere'), 'http-anywhere');
+    ok((await mut4.resolveOnce('pub.example.test', { allowPrivate: 'network', plain: true, lookup: lk(PUB) })).ok === true, 'RED (r12480 M3): a copy without the check takes plain http to a public address (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
 finally { for (const s of [okSrv, second, redir, silent, huge, notFound, bin]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);

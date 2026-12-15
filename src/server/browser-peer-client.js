@@ -114,7 +114,7 @@ class PeerCopiesSync extends SyncStore {
 }
 
 function create({ dataDir, wss = { clients: new Set() }, vault = () => null, writer = null, fenced = EF.fenceFetch, rand = () => crypto.randomBytes(32),
-  now = Date.now, allowPrivate = () => false, entryId = () => crypto.randomBytes(8).toString('hex'), log = console } = {}) {
+  now = Date.now, allowPrivate = () => false, entryId = () => crypto.randomBytes(8).toString('hex'), log = console, resolve = EF.resolveOnce } = {}) {
   if (!dataDir) throw new Error('browser-peer-client: dataDir is required');
   const FILE = path.join(dataDir, FILE_NAME);
   const rows = new Map();   // id → { id, name, address, asks, verbs, limits, addedAt, entry, last }
@@ -171,7 +171,19 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     for (const x of v.secretNames() || []) { const name = isObj(x) ? x.name : x; if (typeof name === 'string' && name.startsWith(ENTRY_PREFIX) && !named.has(name)) { try { v.secretDrop(name); n++; } catch { } } }
     return n;
   }
-  const privateMode = () => (allowPrivate() === true ? 'network' : false);   // r7199 (e): a private network, never this machine or its link
+  const privateMode = () => (allowPrivate() === true ? 'network' : false);   // r7199 (e): a private network, never the loopback or the link
+  /** 主开发 r12480 (the setting turned off under a standing link): a dial the fence refused BEFORE it left, with the setting off, that the
+   *  setting would let through — the address judged again as the «network» mode judges it (the name resolved once more; nothing is
+   *  sent) → 'private_off', the one code the page says with the setting's door; anything else keeps the fence's own code */
+  async function settingCures(a, address) {
+    if (privateMode() !== false || !a || a.sent !== false || (a.code !== 'private-address' && a.code !== 'bad-url')) return false;
+    let u; try { u = new URL(String(address || '')); } catch { return false; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    if (a.code === 'bad-url' && u.protocol !== 'http:') return false;   // the fence's «bad-url» with the setting off is plain http's alone
+    let v; try { v = await resolve(u.hostname, { allowPrivate: 'network', plain: u.protocol === 'http:' }); } catch { v = null; }
+    return !!(v && v.ok === true);
+  }
+  const OFF_WORDS = (name) => `${name} is on a private address, and reaching one is off on this VibeSpace (the setting «Let a linked VibeSpace be reached on a private address») — its owner turns it on in Settings`;
   const unread = () => (hold.held && hold.held() ? hold.words() : null);
   const V = () => { try { return vault(); } catch { return null; } };
   const lockedRefusal = () => refused('vault_locked', 'the vault is locked — the owner has already been told; a person unlocks it on this instance\'s page (Unlock…); nothing was sent to the linked VibeSpace');
@@ -220,6 +232,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
       const said = saidCode(j && j.code, null);
       if (said) return refused(said, PL.wordsOf(said).key);
       if (isObj(j) && typeof j.code === 'string') return refused('pair_refused', peerRefusalText(j.code));   // a code this release does not know: its cleaned word only
+      if (await settingCures(r, d.u)) return refused('private_off', `${OFF_WORDS(d.m || d.host)}: nothing was linked`, { name: d.m || d.host });   // r12480: the setting is the act that cures it
       return refused((r && r.code) || 'pair_refused', `${d.host} could not be reached (${(r && r.error) || 'no answer'}) — nothing was linked`);   // the fence's own code and words
     }
     let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
@@ -312,10 +325,12 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     // row B-98ea unit 3 R7: the forms the other side states with THIS answer replace the stored ones (its next ask after it gained one)
     if (isObj(j) && Array.isArray(j.forms)) { const fs2 = PL.lineList(j.forms); if (fs2.join() !== (Array.isArray(r.forms) ? r.forms : []).join() && rows.get(r.id) === r) { r.forms = fs2; sync.set(r.id, pub(r)); land(); } }   // the row's own writer, as the status re-read does
     const unreadable = !!(a && a.ok && !isObj(j));   // r7199 (c): a 2xx this side could not read (cut at its bound, or not JSON) — it ran there, or not
-    r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable ? 'lost' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
+    const off = !(a && a.ok) && !isObj(j) && await settingCures(a, r.address);   // 主开发 r12480: the setting turned off under this link
+    r.last = { at: now(), outcome: a && a.ok && isObj(j) && j.ok === true ? 'answered' : unreadable ? 'lost' : off ? 'private_off' : saidCode(isObj(j) ? j.code : null, null) || (a && a.code) || 'refused' }; sync.set(r.id, pub(r));
     if (treeAsk(what, argv)) keepSnap(sk, a && a.ok && isObj(j) && j.ok === true ? j.snap : null);   // r10717 (1): this asker's own snapshot
     if (a && a.code === 'lost') return refused('outcome_unknown', LOST_WORDS);
     if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
+    if (off) return refused('private_off', `${OFF_WORDS(r.name)}: nothing ran there`);
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
     const hb = isObj(j) ? handedBackLine(j.handedBack, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
     const lead = hb ? hb + '\n' : '';

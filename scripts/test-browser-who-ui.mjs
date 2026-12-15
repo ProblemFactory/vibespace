@@ -55,7 +55,9 @@
 //        panel in that hub's copy — no button. S7b, the two-hub leg, ONLY where the row names VS_WHO_LINK_ADDRESS (this machine's
 //        own private IPv4, checked against its interfaces): an owning hub, sign-in ON (a pass made at runtime), listening on that ONE
 //        address (the asking side's fence refuses the loopback by law, r7199 (e)); the code pasted, its words the other side's own,
-//        Add, the link standing, Remove — no picture and no output line naming the address (主开发 r12264); every other hub keeps the
+//        Add, the link standing, Remove — no picture and no output line naming the address on ANY path (主开发 r12264 / r12480 M2: one
+//        masker over the suite, its planted control; the owning tab blank before its hub ends); each read and press waits on the FACT
+//        (the panel's loads answered, the box unchanged over consecutive frames — r12480); every other hub keeps the
 //        loopback host it is handed; where the row
 //        names no such address S7b is SKIPPED BY NAME (a partial row there, never green).
 //     ⑫ (row B-456e, 主开发 r10248 (2): THE LIST, the owner's PICTURES) a THIRD hub through the same server start, from a third
@@ -367,6 +369,10 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     const ok4 = /^(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/.test(named) && mine.includes(named);
     return { named: !!named, address: ok4 ? named : null, count: mine.length };
   })();
+  // 主开发 r12480 M2: THE MASKER STANDS OVER THE WHOLE SUITE where the row names its address — every printed error, stack and failing
+  // detail that could hold it passes it, on EVERY path (an early return, a throw), not only where the leg passes (r12264's law)
+  const maskOf = (addr) => (v) => { const t0 = typeof v === 'string' ? v : J(v); const t = t0 === undefined ? String(v) : t0; return addr ? t.split(addr).join("<the row's own address>") : t; };
+  const masked = maskOf(WHO_LINK.address);
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...(WHO_LINK.address ? chromeBelt([WHO_LINK.address]) : []), '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
   procs.add(chrome);
   let first = null;
@@ -1283,13 +1289,23 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         const openPanel = () => p5.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);
         const sectionNow = () => p5.ev(`(() => { const s = document.querySelector('.bprof-linked'); if (!s) return null; s.scrollIntoView({ block: 'nearest' }); return { shown: s.offsetParent !== null, text: s.innerText.replace(/\\s+/g, ' ').trim(), add: !!document.querySelector('.bprof-linked .bprof-linked-asking .peer-links-add'), rows: [...document.querySelectorAll('.bprof-linked-asking .peer-link-row')].map((r) => ({ name: ((r.querySelector('.peer-link-name') || {}).textContent || '').trim(), state: ((r.querySelector('.peer-link-state') || {}).textContent || '').trim() })) }; })()`);
 
+        // 主开发 r12480: A READ AND A PRESS WAIT ON THE FACT, never on a clock — the panel's loads answered since it opened (its owning list,
+        // GET /api/peer-link/links; its asking list, GET /api/browser/peer-links: the page's own resource timings, cleared at the open), then
+        // the element's box unchanged over consecutive frames (a frame, or 50 ms where none comes); a press then measures and presses in
+        // one step (click). What was seen rides each check's failing detail
+        const LOADS = ['/api/peer-link/links', '/api/browser/peer-links'];
+        const openPanelFresh = async () => { await p5.ev(`(() => { performance.setResourceTimingBufferSize(4000); performance.clearResourceTimings(); return true; })()`); return openPanel(); };
+        const loadsAnswered = (want) => p5.ev(`(() => { const e = performance.getEntriesByType('resource').filter((x) => x.responseEnd > 0).map((x) => { try { return new URL(x.name).pathname; } catch { return ''; } }); return ${J(want)}.every((u) => e.includes(u)); })()`);
+        const steady = (sel) => p5.ev(`new Promise((res) => { const box = () => { const e = document.querySelector(${J(sel)}); if (!e) return ''; const q = e.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round).join(); }; const next = (f) => { let done = false; const go = () => { if (!done) { done = true; f(); } }; requestAnimationFrame(go); setTimeout(go, 50); }; let last = box(), same = 0, n = 0; const step = () => { const now = box(); same = now && now === last ? same + 1 : 0; last = now; if (same >= 3) res(true); else if (++n > 240) res(false); else next(step); }; next(step); })`);
+        const settledOn = async (sel, want = LOADS) => ({ loads: want.length ? !!(await until(() => loadsAnswered(want), 10000, 80)) : 'none asked', steady: !!(await steady(sel)) });
+
         // ── S7a (always): a hub with NO link — the heading and ONE button; the lifted setting's row in Settings ──
-        await openPanel();
+        await openPanelFresh();
         await until(() => p5.ev(`!!document.querySelector('.bprof-linked-asking .peer-links-add')`), 10000, 80);
-        await sleep(800);   // the panel's own loaders answered (its owning list read, the asking list read); a grace, never a judged wait
+        const ready0 = await settledOn('.bprof-linked');   // r12480: both loads answered, the section's box unchanged over consecutive frames
         const s0 = await sectionNow();
         ok(linkedVerdict(!!s0 && s0.shown && s0.add && s0.rows.length === 0 && s0.text === `${HEAD} ${ADD}`),
-          `⑪ S7a ${LANG}: a hub with NO link — «${HEAD}» stands with its heading and ONE button «${ADD}», nothing more (no row, no sentence, no unread line)`, s0);
+          `⑪ S7a ${LANG}: a hub with NO link — «${HEAD}» stands with its heading and ONE button «${ADD}», nothing more (no row, no sentence, no unread line)`, { section: s0, ready: ready0 });
         await p5.shot(`25-${LANG}-asking-no-link`);
         const ROW = tr(LANG, 'Let a linked VibeSpace be reached on a private address');
         await p5.ev(`(() => { const k = 'peerLinks.privateAddresses'; if (typeof window.app.openSettingAt === 'function') window.app.openSettingAt(k); else window.app._settingsUI.open({ focusKey: k }); return true; })()`);
@@ -1303,13 +1319,16 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         // ADDRESS OF THE MACHINE IT RUNS ON (a run's logs are fetched home): every line and every failing detail says «the row's own
         // address», never its number (the compares stay compares: equal or not, and the port); S7b takes NO picture (its row shows the
         // owning hub's address in the product's own words) ──
-        let ownAddr = null;
-        const masked = (v) => { const t = typeof v === 'string' ? v : J(v); return ownAddr ? t.split(ownAddr).join("<the row's own address>") : t; };
+        { // CONTROL (主开发 r12480 M2): the masker every printed error, stack and failing detail passes — a planted stack and a detail
+          // holding an address come out masked; an unmasked print keeps it (the check can fail). Always runs, a made-up address
+          const PLANT = '192.0.2.77', m = maskOf(PLANT), st = `TypeError: Failed to fetch\n    at http://${PLANT}:41234/bundle.js:1:99`;
+          ok(!m(st).includes(PLANT) && m(st).includes("<the row's own address>") && !m({ origin: `http://${PLANT}:41234` }).includes(PLANT) && maskOf(null)(st).includes(PLANT),
+            '⑪ S7b CONTROL (r12480 M2): a planted stack and a detail holding an address come out of the masker with «the row\'s own address» in its place');
+        }
         if (!WHO_LINK.named) skip('⑪ S7b (the asking side pressed, two hubs): this row names no VS_WHO_LINK_ADDRESS — the owning hub would listen on this machine\'s own private address, which only a row that names it allows: a PARTIAL row by name');
         else if (!WHO_LINK.address) skip(`⑪ S7b (the asking side pressed, two hubs): the row's VS_WHO_LINK_ADDRESS is not a private IPv4 of this machine's own (the machine has ${WHO_LINK.count} non-loopback IPv4 address(es)) — a PARTIAL row by name`);
         else {
           const own4 = WHO_LINK.address, CO = copyOf('app-own'), VNCO = await vncEnv();
-          ownAddr = own4;
           const PASS_O = ['own', crypto.randomBytes(9).toString('base64url'), 'side'].join('-');   // the owning hub's sign-in, made here (never a literal)
           O.port = await freePort(); O.origin = `http://${own4}:${O.port}`;
           O.hub = await bootServer({ cwd: CO.T, port: O.port, home: CO.HOME, password: PASS_O, extraEnv: { ...VNCO, HOST: own4, VIBESPACE_PUBLIC_URL: O.origin } });
@@ -1330,20 +1349,19 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           const vaultA = await papi('POST', '/api/vault/setup', { password: ['ask', crypto.randomBytes(9).toString('base64url'), 'vault'].join('-') });
           const privA = await papi('PATCH', '/api/settings', { 'peerLinks.privateAddresses': true });
           if (!ok(linkedVerdict(vaultA.status === 200 && privA.status === 200), '⑪ S7b the asking hub\'s vault set up (the Add seals the link secret first) and «Let a linked VibeSpace be reached on a private address» ON — each by its own door', { vault: vaultA.status, setting: privA.status })) return;
-          await openPanel();
+          await openPanelFresh();
           await until(() => p5.ev(`!!document.querySelector('.bprof-linked-asking .peer-links-add')`), 10000, 80);
-          // the kit's second S7b read (82330fc02-20261215062203-box): pressed at once, the press missed — the panel's loaders answer just
-          // after it opens and draw its body again above «Linked VibeSpaces» (the button moves between its measure and the press): it
-          // settles first, as S7a's reading does (a grace, never a judged wait)
-          await sleep(800); await p5.frames();
+          // the kit's second S7b read (82330fc02-20261215062203-box) missed a press made at once; 主开发 r12480: the press waits on the FACT
+          const readyAdd = await settledOn('.bprof-linked-asking .peer-links-add');
           if (!ok(linkedVerdict(await p5.click('.bprof-linked-asking .peer-links-add')), `⑪ S7b ${LANG}: «${ADD}» pressed with the mouse`)) return;
           const dlgUp = await until(() => p5.ev(`!!document.querySelector('.peer-link-add textarea.peer-link-code')`), 8000, 80);
-          if (!ok(linkedVerdict(!!dlgUp), `⑪ S7b ${LANG}: the paste dialog opened («${tr(LANG, 'Add a linked VibeSpace')}»)`, masked(await p5.ev(`(() => { const b = document.querySelector('.bprof-linked-asking .peer-links-add'); const q = b ? b.getBoundingClientRect() : null; const h = q ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null; return { button: !!b, hits: !!(b && h && (h === b || b.contains(h))), covering: h && !(b && (h === b || b.contains(h))) ? String(h.className || h.tagName).slice(0, 60) : null, dialogs: [...document.querySelectorAll('.dialog')].map((d) => String(d.className).slice(0, 60)), shell: !!document.getElementById('peer-link-add'), windows: [...window.app.wm.windows.values()].map((w) => w.type) }; })()`).catch((e) => String(e))))) return;
+          if (!ok(linkedVerdict(!!dlgUp), `⑪ S7b ${LANG}: the paste dialog opened («${tr(LANG, 'Add a linked VibeSpace')}»)`, masked({ ready: readyAdd, met: await p5.ev(`(() => { const b = document.querySelector('.bprof-linked-asking .peer-links-add'); const q = b ? b.getBoundingClientRect() : null; const h = q ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null; return { button: !!b, hits: !!(b && h && (h === b || b.contains(h))), covering: h && !(b && (h === b || b.contains(h))) ? String(h.className || h.tagName).slice(0, 60) : null, dialogs: [...document.querySelectorAll('.dialog')].map((d) => String(d.className).slice(0, 60)), shell: !!document.getElementById('peer-link-add'), windows: [...window.app.wm.windows.values()].map((w) => w.type) }; })()`).catch((e) => String(e)) }))) return;
           await p5.click('.peer-link-add textarea.peer-link-code');
           await p5.type(code);
           const WORDS = tr(LANG, '{name} ({host}) offers a link — its own name, as the code says.', { name: 'Study VibeSpace', host: dec.host });
           const said = await until(async () => { const v = await p5.text('.peer-link-add .peer-link-decoded'); return v && v === WORDS ? v : null; }, 10000, 100);
-          ok(linkedVerdict(!!said), `⑪ S7b ${LANG}: the pasted code decoded and said as the other side's OWN words — its name and its address as the code says (nothing asked of it yet)`, { equal: false, shown: masked(await p5.text('.peer-link-add .peer-link-decoded')) });
+          const shownNow = await p5.text('.peer-link-add .peer-link-decoded');
+          ok(linkedVerdict(!!said), `⑪ S7b ${LANG}: the pasted code decoded and said as the other side's OWN words — its name and its address as the code says (nothing asked of it yet)`, { equal: shownNow === WORDS, shown: masked(shownNow) });
           await p5.click('.peer-link-add .peer-link-name-input');
           await p5.type('Desk A');
           if (!ok(linkedVerdict(await p5.click('.peer-link-add .peer-link-add-press')), `⑪ S7b ${LANG}: Add pressed with the mouse`)) return;
@@ -1353,8 +1371,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           ok(linkedVerdict(!!stood && stood.rows[0].name === ITS && stood.rows[0].state === LINKED && Array.isArray(ownSide) && ownSide.includes('Desk A')),
             `⑪ S7b ${LANG}: THE LINK STANDS — the asking side's row «${ITS}» «${LINKED}» (the pair through the asking client, its copies' store read back by the panel), and the owning hub lists «Desk A», the name typed here`, masked({ stood, ownSide }));
           // Remove: this side's copy forgotten (its vault entry with it), nothing sent; the section back to its heading and button
-          await sleep(800); await p5.frames();   // the panel settles before a press (its loaders draw again; see the Add's press)
-          if (!ok(linkedVerdict(await p5.click('.bprof-linked-asking .peer-link-remove')), `⑪ S7b ${LANG}: Remove pressed with the mouse`)) return;
+          const readyRm = await settledOn('.bprof-linked-asking .peer-link-remove', []);   // r12480: the row drawn (its read answered above); its box unchanged over consecutive frames
+          if (!ok(linkedVerdict(await p5.click('.bprof-linked-asking .peer-link-remove')), `⑪ S7b ${LANG}: Remove pressed with the mouse`, { ready: readyRm })) return;
           const gone = await until(async () => { const s = await sectionNow(); return s && s.rows.length === 0 ? s : null; }, 10000, 100);
           ok(linkedVerdict(!!gone && gone.add && gone.text === `${HEAD} ${ADD}`), `⑪ S7b ${LANG}: Remove — the row gone (the client's remove), the section back to its heading and its one button`, masked(gone || await sectionNow()));
           await p6.send('Page.navigate', { url: 'about:blank' });   // the owning hub's tab leaves its address before the hub ends (no later page error names it)
@@ -1369,7 +1387,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         try {
           today = fs.readFileSync(BTVA, 'utf8');
           today = anchored(today, /^import \{ mountLinkedVibeSpaces \} from '\.\/browser-peer-links\.js';[^\n]*\n/m, '', '⑪ S7 RED: the import');
-          today = anchored(today, /^ {2}const linkedAsk = mountLinkedVibeSpaces\(linkedAsking\);[^\n]*\n/m, '', '⑪ S7 RED: the call');
+          today = anchored(today, /^ {2}const linkedAsk = mountLinkedVibeSpaces\(linkedAsking, \{ app \}\);[^\n]*\n/m, '', '⑪ S7 RED: the call');
           today = anchored(today, " try { linkedAsk.destroy(); } catch { /* optional */ }", '', '⑪ S7 RED: the destroy');
           today = anchored(today, "  linkedUnread.style.display = 'none'; linkedRows.style.display = 'none';\n", "  linked.style.display = 'none';\n", '⑪ S7 RED: the section hidden at its build');
           today = anchored(today, /^ {4}linkedUnread\.style\.display = lr\.shown \? '' : 'none'; linkedRows\.style\.display = lr\.shown \? '' : 'none';[^\n]*\n/m, "    linked.style.display = lr.shown ? '' : 'none';\n", '⑪ S7 RED: the section hidden while empty');
@@ -1382,13 +1400,16 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
         if (!ok(linkedVerdict(downA && rebuilt), `⑪ S7 RED: planted — the asking hub stopped by its handle, today's panel written into its copy, its bundle built again (${rebuilt ? 'built' : 'NOT built'})`)) return;
         if (!ok(linkedVerdict(await bootA()), `⑪ S7 RED: the asking hub started again over today's panel (${A.origin})`, A.hub && A.hub.journalOf().slice(-800))) return;
         await p5.load(LANG, 1280, 800);
-        await openPanel();
+        await openPanelFresh();
         await until(() => p5.ev(`!!document.querySelector('.bprof-section-title')`), 10000, 80);
-        await sleep(1000);   // the panel's own loaders answered; a second's grace, never a judged wait
+        const readyR = await settledOn('.bprof-section-title', ['/api/peer-link/links']);   // r12480: today's panel reads its owning list alone
         const sR = await p5.ev(`(() => { const s = document.querySelector('.bprof-linked'); return { add: !!document.querySelector('.peer-links-add'), shown: !!(s && s.offsetParent !== null) }; })()`);
-        ok(linkedVerdict(!!sR && !sR.add && !sR.shown), `⑪ S7 RED as it must be: on today's panel a hub with no link has NO «${ADD}» and «${HEAD}» is not shown — no page lets a person add a link`, sR);
+        ok(linkedVerdict(!!sR && !sR.add && !sR.shown), `⑪ S7 RED as it must be: on today's panel a hub with no link has NO «${ADD}» and «${HEAD}» is not shown — no page lets a person add a link`, { section: sR, ready: readyR });
       } finally {
+        // 主开发 r12480 M2: on EVERY path (an early return, a throw) the owning tab leaves its address BEFORE its hub ends; its errors masked
+        if (p6) { try { await p6.send('Page.navigate', { url: 'about:blank' }); } catch { } for (let i = 0; i < p6.errors.length; i++) p6.errors[i] = masked(p6.errors[i]); }
         await stopOf(A); await stopOf(O);   // ended by the handles this scene holds (the cleanup's walk over ROOT ends anything left)
+        if (p6) for (let i = 0; i < p6.errors.length; i++) p6.errors[i] = masked(p6.errors[i]);
       }
     })();
 
@@ -1528,8 +1549,8 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     })();
 
     const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : []), ...(p4 ? p4.errors : []), ...(p5 ? p5.errors : []), ...(p6 ? p6.errors : [])].filter((e) => !/ResizeObserver/.test(e));
-    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''}${p4 ? ' and the list hub\'s tab' : ''}${p5 ? ' and the asking and owning hubs\' tabs (⑪ S7)' : ''} (${errs.length})`, errs.slice(0, 3));
-  } catch (e) { ok(false, 'the legs threw', e && (e.stack || e.message)); }
+    ok(!errs.length, `no page exception on any page — the two tabs of the first hub${p3 ? ' and the linked hub\'s tab' : ''}${p4 ? ' and the list hub\'s tab' : ''}${p5 ? ' and the asking and owning hubs\' tabs (⑪ S7)' : ''} (${errs.length})`, errs.slice(0, 3).map((e) => masked(e)));   // r12480 M2: every printed error passes the masker
+  } catch (e) { ok(false, 'the legs threw', masked(e && (e.stack || e.message))); }   // …and a thrown leg's stack
   finally {
     try { for (const id of Object.values(SID)) if (id) ctl.send(J({ type: 'kill', sessionId: id })); } catch { }
     await sleep(500);
