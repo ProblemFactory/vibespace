@@ -5,7 +5,7 @@
 // the stored ids, the prelude) as ONE encoded argument, decoded by that machine's sh. A start past RC.MAX_COMMAND is refused by name.
 //   C1 + C2 THE MEASURE AND ITS RATCHET — the REAL src/spawn/ssh.js ladder (its terminal and its chat's keeper road: the roads whose line
 //      is an ssh argument), integration ON, every piece the HUB makes at its largest, each from its REAL producer (the integration prelude
-//      with the hook register and the real config plan, the browser fragment and its pairs, the session token's assignment, an account's
+//      — the hook register NOT in it: on the train it runs in a bounded call of its own, B-1bdf unit 2a — the browser fragment and its pairs, the session token's assignment, an account's
 //      key assignment, the adapters' own flags and env, the chat transport flags, the hub's nice prefix of its longest listed path); and
 //      the restore's line with a hub-made keeper id. What a person TYPES is minimal. The BUILT command — what the machine receives — is
 //      measured against the bound (r11876 (2)), and the hub's own largest stays UNDER HALF of it: a later growth of the prelude, the
@@ -42,6 +42,7 @@ const notFormed = (tag, why) => { skipped.push(tag); console.log(`  - SKIP — N
 const RC = require(path.join(REPO, 'src/remote-command.js'));
 const SL = require(path.join(REPO, 'src/spawn/ssh.js'));
 const B = require(path.join(REPO, 'src/browser-profiles.js'));
+const PRELUDE_ON = require(path.join(REPO, 'src/remote-shell.js')).buildRemoteShellPrelude({ toolsOnPath: true, withNodeFinder: true });   // the integration prelude as the train composes it
 const CLAUDE = require(path.join(REPO, 'src/harnesses/claude.js'));
 const CODEX = require(path.join(REPO, 'src/harnesses/codex.js'));
 const harnesses = require(path.join(REPO, 'src/harnesses/index.js'));
@@ -107,7 +108,7 @@ const measure = async (what, mode, backend, spec) => {
   const r = await drive(mode, backend, spec);
   const inner = (r.parts && r.parts.args[0]) || '';
   const row = { what, inner: inner.length, built: r.last.length, isBuilt: RC.isBuilt(r.last), sent: r.sent.length,
-    has: { prelude: inner.includes('vibespace-hook-register.mjs') && inner.includes(PLAN), token: inner.includes(`.tok-${r.id}`), browser: inner.includes(BROWSER_PRE), account: inner.includes(`${ACCOUNT.id}.key`) || backend !== 'claude', nice: (r.parts ? r.parts.script + inner : '').includes('/opt/homebrew/bin/nice') } };
+    has: { prelude: inner.includes(PRELUDE_ON) && !inner.includes('vibespace-hook-register.mjs'), token: inner.includes(`.tok-${r.id}`), browser: inner.includes(BROWSER_PRE), account: inner.includes(`${ACCOUNT.id}.key`) || backend !== 'claude', nice: (r.parts ? r.parts.script + inner : '').includes('/opt/homebrew/bin/nice') } };
   rows.push(row);
   return r;
 };
@@ -122,7 +123,7 @@ const BRM = require(path.join(REPO, 'src/server/boot-restore.js'));
 const restoreLine = typeof BRM.restoreScript === 'function' ? RC.remoteCommand(BRM.restoreScript(), [newId(), '__VS_OFFSET__']) : '';
 rows.push({ what: 'the restore', inner: restoreLine.length, built: restoreLine.length, isBuilt: RC.isBuilt(restoreLine), sent: 0, has: { found: typeof BRM.restoreScript === 'function', finder: restoreLine.includes('VS_NODE') } });
 const formed = rows.every((x) => x.built > 0 && x.isBuilt && !x.sent && Object.values(x.has).every(Boolean));
-ok(formed, 'every start formed on the REAL ladder, its line the builder\'s form, with the hub\'s pieces in its inner (the integration prelude with the hook register and the real plan, the session token, the browser fragment, the account key, the hub\'s nice prefix) and the restore\'s own script found', rows.map((x) => ({ what: x.what, isBuilt: x.isBuilt, has: x.has, sent: x.sent })));
+ok(formed, 'every start formed on the REAL ladder, its line the builder\'s form, with the hub\'s pieces in its inner (the integration prelude, no register in it — its own bounded call on the train, B-1bdf unit 2a —, the session token, the browser fragment, the account key, the hub\'s nice prefix) and the restore\'s own script found', rows.map((x) => ({ what: x.what, isBuilt: x.isBuilt, has: x.has, sent: x.sent })));
 const top = rows.reduce((a, b) => (b.built > a.built ? b : a), rows[0]);
 for (const x of rows) console.log(`    ${x.what}: the inner ${x.inner} → the built line ${x.built} (${(100 * x.built / BOUND).toFixed(1)} % of ${BOUND})`);
 ok(top.built <= HALF, `C2 THE RATCHET: the hub's own largest start, BUILT (what the machine receives), is ${top.built} — under HALF the bound (${HALF}): «${top.what}»`, rows.map((x) => [x.what, x.built]));
@@ -244,7 +245,9 @@ const readopt = async (BRm, sid) => {
     attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => null, writeSessionMeta: () => { }, deleteSessionMeta: () => { }, broadcastToSession: () => { }, broadcastActiveSessions: () => { },
     refreshWebuiPids: () => { }, getHosts: () => hosts, getDialBridge: () => null, agentEnv: () => ({ PATH: process.env.PATH }) });
   let err = null;
-  try { await inst.readoptOrphanKeeperSessions(); } catch (e) { err = String((e && e.stack) || e).slice(0, 600); }
+  // the train's re-adoption waits for the roads' fact first (r10918 / r11153 F2): the restore's pass runs before it, as the train's own suites drive
+  // it (no survivor here: its last batch at once, the records listed off the loop), the wait bounded so this leg never hangs
+  try { await inst.restoreSessions(); await Promise.race([inst.whenRoadsKnown(), new Promise((r) => setTimeout(r, 5000))]); await inst.readoptOrphanKeeperSessions(); } catch (e) { err = String((e && e.stack) || e).slice(0, 600); }
   for (let k = 0; k < 100 && !fs.existsSync(got); k++) await new Promise((r) => setTimeout(r, 20));   // the stand-in dtach's own write (the pty starts it)
   const argv = fs.existsSync(got) ? fs.readFileSync(got, 'utf8').split('\0') : [];
   const line = argv.find((a) => a.startsWith("sh -c '")) || null;

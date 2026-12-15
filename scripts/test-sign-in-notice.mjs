@@ -721,7 +721,7 @@ console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUs
   const dialWired = (x) => /session\._noticeThere = await require\('\.\.\/server\/sign-in-notice\.js'\)\.registerBounded\(\(\) => dm\.runCmd\('sh', \['-c',/.test(x);
   const shipLine = (x) => x.split('\n').find((l) => l.includes('tar -x -C "$HOME/.vibespace/bin"; chmod')) || '';
   const sshWired = (x) => !!shipLine(x) && !shipLine(x).includes('hook-register') && /session\._noticeThere = registerHere\n\s*\? await require\('\.\.\/server\/sign-in-notice\.js'\)\.registerBounded\(\(\) => execFileAsync\('ssh', \[\.\.\.hosts\.sshArgs\(h2, \{ multiplex: true \}\), '--', REMOTE_PRELUDE \+ nodeFinder\(\) \+ `\[ -n "\$VS_NODE" \] && VIBESPACE_CLI_CONFIG=/.test(x)
-    && x.indexOf('registerBounded(() => execFileAsync') > -1 && x.indexOf('registerBounded(() => execFileAsync') < x.indexOf('tokenAssign = `VIBESPACE_SESSION_TOKEN=');
+    && x.indexOf('registerBounded(() => execFileAsync') > -1 && x.indexOf('registerBounded(() => execFileAsync') < x.indexOf('tokenAssign = tokenAssignOf(tokName);');   // the chain's (ii-c) helper spells the landed assignment
   const offSaid = (x) => x.includes("if (!integrationOn) session._noticeThere = { on: false, why: require('../server/sign-in-notice.js').INTEGRATION_OFF_WHY };");
   ok(dialWired(DIAL) && sshWired(SSHR) && offSaid(DIAL) && offSaid(SSHR), 'the two roads\' wiring: the dial road\'s run-cmd and the ssh road\'s own call keep the register\'s receipt through registerBounded; the ssh ship carries no register and the token\'s assign follows the register\'s call; Integration OFF is «Not on there» on both roads, at the spawn');
   const cutOut = (x, w) => x.split(w).join('/* cut */');

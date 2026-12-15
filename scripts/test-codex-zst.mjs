@@ -2147,7 +2147,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   const sshHost = (HM, tag, { identity = true } = {}) => {
     const hm = new HM({ dataDir: dd7(tag) });
     hm._state.hosts.push({ id: 'hs7', name: 'S7' });   // no transport ⇒ the ssh rung
-    hm._ssh = async (h, cmd) => { asked7.push([/^cat /.test(cmd) ? 'cat' : /^tail -c \+/.test(cmd) ? 'tail' : 'probe', 0]); const out = sh7(cmd); return identity ? out : noIdLine(out, cmd); };
+    hm._ssh = async (h, cmd) => { asked7.push([/^cat |; cat "\$f"' sh /.test(cmd) ? 'cat' : /^tail -c \+|tail -c \+"\$2" "\$f"/.test(cmd) ? 'tail' : 'probe', 0]); const out = sh7(cmd); return identity ? out : noIdLine(out, cmd); };
     return hm;
   };
   const RUNGS = [['the slab rung', 'hd7', (HM, tag, o) => slabHost(HM, tag, o && o.older ? { statFn: releaseStat } : {})],
@@ -2251,7 +2251,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
 
   console.log('  ⑨e what the slab rung saw reaches the ssh rung');
   {   // the slab rung sees another file and then LOSES its whole read (a link cut — not a refusal): the ssh rung, its stat saying no identity, fetches whole
-    const sshNoId = async (h, cmd) => { asked7.push([/^cat /.test(cmd) ? 'cat' : /^tail -c \+/.test(cmd) ? 'tail' : 'probe', 0]); return noIdLine(sh7(cmd), cmd); };
+    const sshNoId = async (h, cmd) => { asked7.push([/^cat |; cat "\$f"' sh /.test(cmd) ? 'cat' : /^tail -c \+|tail -c \+"\$2" "\$f"/.test(cmd) ? 'tail' : 'probe', 0]); return noIdLine(sh7(cmd), cmd); };
     let cutOn = false;
     const cut = (off) => cutOn && off === 0;
     const sid = sid7(), p = path.join(proj, sid + '.jsonl');
@@ -2331,7 +2331,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
 
   console.log('  ⑨h (r10924 (c)) the probe\'s third line, by its closed shape');
   {
-    const stubbed = (HM, tag, q, third) => { const hm = new HM({ dataDir: dd7(tag) }); hm._state.hosts.push({ id: 'hs7', name: 'S7' }); hm._ssh = async (h, cmd) => (/^cat /.test(cmd) || /^tail -c \+/.test(cmd) ? sh7(cmd) : Buffer.from(`${fs.statSync(q).size} 1000\n${q}\n${third}\n`)); return hm; };
+    const stubbed = (HM, tag, q, third) => { const hm = new HM({ dataDir: dd7(tag) }); hm._state.hosts.push({ id: 'hs7', name: 'S7' }); hm._ssh = async (h, cmd) => (/^cat |; cat "\$f"' sh /.test(cmd) || /^tail -c \+|tail -c \+"\$2" "\$f"/.test(cmd) ? sh7(cmd) : Buffer.from(`${fs.statSync(q).size} 1000\n${q}\n${third}\n`)); return hm; };
     const SHAPES = ['12 34', '12 34 56 78', '12 3x 56', 'inode 12 34 56', ' 12 34 56', '12  34 56', '0 34 56', '12 34 -5', 'stat: cannot statx', '१२ 34 56'];
     const recorded = async (HM, third) => { const sid = sid7(), p = path.join(proj, sid + '.jsonl'); fs.writeFileSync(p, body7('A', 5)); const c = await stubbed(HM, `shape-${k7}`, p, third).fetchTranscript('hs7', 'claude', sid); const m = metaOf7(c); return { ino: m.ino || null, born: m.born || null }; };
     const closed = [], loose = [];
@@ -2416,7 +2416,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       for (const f of files) { fs.writeFileSync(f.p, A); fs.chmodSync(f.p, 0o640); fs.utimesSync(f.p, 1000, 1000); }   // the change time now a second past the birth
       const cross = async (HM, tag, firstSlab, { sid, p }) => {
         let dpDown = !firstSlab;
-        const hm = slabHost(HM, `${tag}-${k7}`, { ssh: async (h, cmd) => { asked7.push([/^cat /.test(cmd) ? 'cat' : /^tail -c \+/.test(cmd) ? 'tail' : 'probe', 0]); return sh7(cmd); } });
+        const hm = slabHost(HM, `${tag}-${k7}`, { ssh: async (h, cmd) => { asked7.push([/^cat |; cat "\$f"' sh /.test(cmd) ? 'cat' : /^tail -c \+|tail -c \+"\$2" "\$f"/.test(cmd) ? 'tail' : 'probe', 0]); return sh7(cmd); } });
         const dev = hm.deviceBounded;
         hm.deviceBounded = async (...a) => { if (dpDown) throw new Error('the data plane is down'); return dev(...a); };
         const c0 = await hm.fetchTranscript('hd7', 'claude', sid);

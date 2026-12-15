@@ -56,8 +56,8 @@ const hostOf = (HM, tag, m, { slab = true, ssh = true } = {}) => {
   hm._state.hosts.push(slab ? { id: 'hk', name: 'K', transport: 'dial' } : { id: 'hk', name: 'K' });
   hm._ssh = async (h, cmd) => {
     if (!ssh || m.away) throw refused();
-    if (/^cat /.test(cmd)) { m.log.push('whole'); m.rung = 'ssh'; return m.data; }
-    const tl = /^tail -c \+(\d+) /.exec(cmd); if (tl) { m.log.push('delta'); m.rung = 'ssh'; return m.data.subarray(Number(tl[1]) - 1); }
+    if (/^cat |; cat "\$f"' sh /.test(cmd)) { m.log.push('whole'); m.rung = 'ssh'; return m.data; }
+    const tl = /^tail -c \+(\d+) /.exec(cmd) || /tail -c \+"\$2" "\$f"(?: \| head -c "\$3")?' sh '[^']*' '(\d+)'/.exec(cmd); if (tl) { m.log.push('delta'); m.rung = 'ssh'; return m.data.subarray(Number(tl[1]) - 1); }
     return Buffer.from(`${m.data.length} ${m.mtime}\n${m.path}\n${m.noId ? '' : `${m.id.ino} ${m.id.born} ${m.id.born + 100}`}\n`);
   };
   if (slab) hm.deviceBounded = async () => { if (m.away) throw new Error('the machine does not answer'); return {

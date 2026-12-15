@@ -72,7 +72,7 @@ const RED_N4 = rfsCopy("const end = (why) => { res.off('drain', onDrain); res.of
 const RED_N3 = rfsCopy("if ((await drainOf(res, takerMs)) === 'bound')", "if ((await drainOf(res)) === 'bound')", 'N3-no-taker-bound');
 // r10878 (3) (a): the folder's name handed to zip without «./» (read as an option when it leads with a dash) — each road
 const RED_ZLAW_DIAL = rfsCopy("['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq(base)}`]", 'zip-law-dial');
-const RED_ZLAW_SSH = rfsCopy("this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`)", "this._spawn(id, `cd ${shq(parent)} && exec zip -r -nw - ${shq(base)}`)", 'zip-law-ssh');
+const RED_ZLAW_SSH = rfsCopy('cd "$p" && exec zip -r -nw - "./$b"', 'cd "$p" && exec zip -r -nw - "$b"', 'zip-law-ssh');   // the ssh line is the builder's form (B-3972 (ii-a))
 // r11638 Z7: the folder's name expanded as a wildcard by zip itself (no -nw) — a folder named «*» would take its siblings
 const RED_NW_DIAL = rfsCopy("['-c', `cd ${shq(parent)} && exec zip -r -nw - ${shq('./' + base)}`]", "['-c', `cd ${shq(parent)} && exec zip -r - ${shq('./' + base)}`]", 'zip-no-nw-dial');
 // r11638 Z2: a file system's root taken as one archive (the refusal cut)
@@ -486,7 +486,7 @@ console.log('⑤g r11638 Z2 — A ROOT IS NOT ONE ARCHIVE: refused by name on th
     return { status: res.statusCode, body: res.body, asked };
   };
   const s0 = await sshRoot(REAL.RemoteFs), s1 = await sshRoot(RED_ROOT_RFS);
-  ok(s0.status === 400 && s0.body && s0.body.code === 'zip_root_refused' && s0.asked.length === 0 && s1.asked.length === 1 && /zip -r -nw - '\.\/'$/.test(s1.asked[0]),
+  ok(s0.status === 400 && s0.body && s0.body.code === 'zip_root_refused' && s0.asked.length === 0 && s1.asked.length === 1 && /zip -r -nw - '\.\/'$|zip -r -nw - "\.\/\$b"' sh '\/' ''$/.test(s1.asked[0]),   // the raw form, or the builder's (B-3972 (ii-a))
     `an ssh host: «/» refused (${s0.status}), nothing spawned — RED (the refusal cut, a copy): it would have run «${s1.asked[0] || '(nothing)'}»`, { s0, s1 });
 }
 

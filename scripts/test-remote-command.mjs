@@ -686,12 +686,13 @@ try {
       }
       const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : [];
       const failed = Object.keys(got).filter((k) => got[k] !== true);
-      rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c)).map((c) => c.slice(0, 120)), sent: sent.length });
+      const stagedStart = (c) => /^sh -c 'sync_form\(\) \{/.test(c) && c.includes('VS-COPY-DONE');   // B-420a's staged copy's start: LEDGER DEBT BY NAME (r12439)
+      rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c) && !stagedStart(c)).map((c) => c.slice(0, 120)), staged: sent.filter(stagedStart).length, sent: sent.length });
     }
     if (!SHELLS.some(([, a]) => a[0] === 'busybox')) notFormed('⑨b the paste sweep\'s red (the release\'s -mmin / -delete under BusyBox\'s own find)', 'no busybox on this machine');
     if (!NOT_SH || ROOTED) notFormed('⑨b the reader that fails mid-way under a login shell that is not sh', ROOTED ? 'run as root: a file its owner may not read is read all the same' : 'no login shell but sh on this machine');
     if (SHELLS.length) ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && !x.unbuilt.length && x.sent >= 10),
-      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a folder of ${H.length} hostile names (one holding a new line) replaced from a folder whose name begins with a dash (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file (into a folder whose name begins with a dash), a folder new there and a folder replaced there (read from a folder whose name begins with a dash) — each landed byte for byte, no marker made${NOT_SH && !ROOTED ? `; under ${NOT_SH} a move whose source cannot be read whole: said, the source KEPT — RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST` : ''}`,
+      `files.js's roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's but ${x.staged} staged copy start${x.staged === 1 ? '' : 's'}: the ledger's debt by name, r12439)`).join(', ')}: on one machine a file replaced at a «~/» name, a file moved with Replace, a folder of ${H.length} hostile names (one holding a new line) replaced from a folder whose name begins with a dash (the three-layer road: reader and merge one script), its size by du, the paste sweep (POSIX's -mtime and -exec rm: RED under BusyBox's own find, the release's -mmin and -delete removed nothing); between two machines a file (into a folder whose name begins with a dash), a folder new there and a folder replaced there (read from a folder whose name begins with a dash) — each landed byte for byte, no marker made${NOT_SH && !ROOTED ? `; under ${NOT_SH} a move whose source cannot be read whole: said, the source KEPT — RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST` : ''}`,
       rows.filter((x) => x.failed.length || x.bad.length || x.marked || x.unbuilt.length).slice(0, 3));
   }
 
@@ -719,7 +720,7 @@ try {
     // the names reach tar through a NUL list read VERBATIM («--null -T»: a leading «-» no option); RED: the list one name a line, read
     // without «--null» — GNU tar takes a «--checkpoint…» line as its option
     const MAKE_RED = MC.load(RFS_REL, anchored(anchored(RFS_SRC, "printf '%s\\\\0' \"$v\" >> \"$l\"", "printf '%s\\\\n' \"$v\" >> \"$l\"", 'the names list one a line'), 'tar -${kind} "$t" --null -T "$l"', 'tar -${kind} "$t" -T "$l"', 'the names list read without --null'), 'rfs-names-as-options').RemoteFs;
-    const ZIP_RED = cut('cd "$p" && zip -r -nw - "./$b"', 'cd "$p" && zip -r -nw - "$b"', 'the folder handed to zip with no dot-slash');
+    const ZIP_RED = cut('cd "$p" && exec zip -r -nw - "./$b"', 'cd "$p" && exec zip -r -nw - "$b"', 'the folder handed to zip with no dot-slash');
     const tar = has('tar'), zip = has('zip'), shArgv = (SHELLS[0] || [])[1];
     // one machine: a stand-in ssh runs each command as sshd does (the scene's folder its cwd, so a program's own cwd is there too)
     const machine = (Cls, d, first = null) => {   // first: a folder before the PATH (the machine's own programs, e.g. its tar)
@@ -1073,8 +1074,8 @@ try {
       ok(odd.every((x) => x.code === 'archive_name_refused' && x.sent === 0),
         `F3: a selected name empty, «.» or «..» refused by name (archive_name_refused), nothing sent`, JSON.stringify(odd));
       // F4: a name past the bound — refused, and NO out file left; RED (the out file opened before the build, a copy): an empty file left
-      const OPEN_FIRST = cut(`    const cmd = h?.transport === 'dial' ? RC.remoteCommand(script, args) : RC.remoteCommand(\`n=$1; shift; { \${script}; } | head -c "$n"\`, [String(cap + 1), ...args]);\n    const ws = fs.createWriteStream(outPath);`,
-        `    const ws = fs.createWriteStream(outPath);\n    const cmd = h?.transport === 'dial' ? RC.remoteCommand(script, args) : RC.remoteCommand(\`n=$1; shift; { \${script}; } | head -c "$n"\`, [String(cap + 1), ...args]);`, 'the out file opened before the build');
+      const OPEN_FIRST = cut(`    const cmd = h?.transport === 'dial' ? RC.remoteCommand(script, args) : RC.remoteCommand(\`n=$1; shift; { \${script}; } | head -c "$n"\`, [String(cap + 1), ...args]);\n    let wsFault = null;\n    const ws = fs.createWriteStream(outPath);`,
+        `    let wsFault = null;\n    const ws = fs.createWriteStream(outPath);\n    const cmd = h?.transport === 'dial' ? RC.remoteCommand(script, args) : RC.remoteCommand(\`n=$1; shift; { \${script}; } | head -c "$n"\`, [String(cap + 1), ...args]);`, 'the out file opened before the build');
       const longPath = '/' + 'é'.repeat(8000);   // 16000 bytes outside the plain set: 80000 characters encoded
       // the out file is read after the stream's OWN open event (a write stream opens its file after the call returned: read at once, the
       // red's empty file was not there yet and the red never formed) — the streams opened on the out path counted, each one awaited, closed
