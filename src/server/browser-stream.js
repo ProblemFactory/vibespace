@@ -288,7 +288,8 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (!ev || !ev.profileId) return;
     for (const r of relays.values()) {
       if (relayProfileId(r) !== ev.profileId) continue;
-      if (ev.kind === 'passkey' || ev.kind === 'passkey-proposal' || ev.kind === 'watched' || ev.kind === 'passkey-tab') pushPasskey(r); else if (ev.kind === 'down') passkeyAfterDown(r); // lane passkey-browse-yourself
+      // 主开发 r12562: a telling the watch's own title ask caused (`passkey-tab`, byAsk) asks nothing
+      if (ev.kind === 'passkey' || ev.kind === 'passkey-proposal' || ev.kind === 'watched' || ev.kind === 'passkey-tab') pushPasskey(r, { ask: !ev.byAsk }); else if (ev.kind === 'down') passkeyAfterDown(r); // lane passkey-browse-yourself
       pushPrompt(r); // B-37a1: the person's window's native-prompt fact, re-read at EVERY watch event of its browser (a passkey wait or a dialog that ranked above the sheet ends — the sheet's fact is back); sent only when it moved
       if (ev.kind === 'open' && dialogShownOn(r, ev.targetId)) broadcast(r, { type: 'dialog', state: 'open', dialog: blockOfEv(ev.dialog) });
       // lane browser-surfaces: a kernel's NOTED surface (the bar shows it; it never holds the page) / a surface whose words moved
@@ -303,7 +304,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   /** lane passkey-browse-yourself (rule 2): THE PASSKEY FACT of the browser this relay shows (the watch's passkeyFactOf: open /
    *  ask with its card / unknown — never silence) — sent to its viewers when it MOVES and replayed to a viewer that attaches; the
    *  window draws it with the SAME banner a session's fact drives (a browsing window has no session row: this record is its fact). */
-  function pushPasskey(relay) {
+  function pushPasskey(relay, { ask = true } = {}) {
     if (!dialogs || typeof dialogs.passkeyFactOf !== 'function' || relays.get(relay.key) !== relay) return false;
     const live = !!(relay.upstream && relay.upstream.readyState === 1); // a view that shows no browser says nothing of one — a stopped browser's banner is taken down
     const pid = live ? relayProfileId(relay) : null;
@@ -311,7 +312,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     // B-23e3's last part follow (主开发 r12545 (1), (2)): the WAITING TAB's NAME, from this hub's own watch (its title, else its host and
     // path) — beside the fact, never in it; a title change of that tab is told again (the watch's `passkey-tab`)
     const pkb = fact && fact.passkey && (fact.passkey.state === 'passkey_open' || fact.passkey.state === 'passkey_ask') && fact.passkey.tab ? fact.passkey : null;
-    let tabName = null; try { const nm = pkb && typeof dialogs.passkeyTabName === 'function' ? require('../browser-passkey.js').tabNameOf(dialogs.passkeyTabName(pid, pkb.tab)) : ''; tabName = nm ? { tab: String(pkb.tab), name: nm } : null; } catch { tabName = null; }
+    let tabName = null; try { const nm = pkb && typeof dialogs.passkeyTabName === 'function' ? require('../browser-passkey.js').tabNameOf(dialogs.passkeyTabName(pid, pkb.tab, { ask })) : ''; tabName = nm ? { tab: String(pkb.tab), name: nm } : null; } catch { tabName = null; }
     const digest = fact ? JSON.stringify(fact) + (tabName ? '|' + JSON.stringify(tabName) : '') : '';
     if (digest === (relay.pkDigest || '')) return false;
     relay.pkDigest = digest;

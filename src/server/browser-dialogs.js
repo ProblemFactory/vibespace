@@ -1710,11 +1710,29 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   /** B-23e3's last part follow (主开发 r12545 (1), (2)): the waiting tab's own title and address as this watch holds them (Chrome's own
    *  events keep them current) — handed ONLY to a person's live view beside the passkey fact (browser-stream.js pushPasskey, never to a
    *  token holder's or an agent's viewer); never in the fact, a journal line, the For-you item or any reply to an agent. */
-  function passkeyTabName(profileId, targetId) {
+  function passkeyTabName(profileId, targetId, { ask = true } = {}) {
     const w = watches.get(String(profileId || '')), tid = String(targetId || '');
     if (!w || !tid) return null;
     const e = w.targets.get(tid) || [...w.targets.values()].find((x) => x && String(x.targetId || '').toUpperCase() === tid.toUpperCase()) || null;
+    if (e && ask) askTabTitle(w, e);   // 主开发 r12560: Chrome sends no target event for a title change — the watch ASKS (below); r12562: never for a telling the ask itself caused
     return e ? { title: String(e.title || ''), url: String(e.url || '') } : null;
+  }
+  /** 主开发 r12560 (box row 3191: the hidden tab's page carried its title from its first parse, yet the watch's record kept its address
+   *  — no target event of Chrome's carries a title change): each time the name is read for a viewer the watch ASKS Chrome that tab's
+   *  current title (Target.getTargetInfo, one ask in flight a tab, no timer); a WAITING tab whose title moved is told again
+   *  (`passkey-tab`, `byAsk`), so the banner names it by its real title. A title change with no telling after it is not followed.
+   *  主开发 r12562, A MUST: A TELLING THE ASK ITSELF CAUSED ASKS NOTHING (the stream reads it with `ask: false`) — one ask for each telling
+   *  something else caused; else a page whose title moves at every moment would drive ask, tell, ask, tell on the hub. */
+  function askTabTitle(w, e) {
+    if (!e || e.titleAsking || w.state !== 'open') return;
+    e.titleAsking = true;
+    settle(call(w, 'Target.getTargetInfo', { targetId: e.targetId }, null, 1000)).then((r) => {
+      e.titleAsking = false;
+      const ti = r && r.result && r.result.targetInfo;
+      if (!ti || typeof ti.title !== 'string' || !ti.title || w.targets.get(e.targetId) !== e || ti.title === e.title) return;
+      e.title = ti.title;
+      if (w.readySeen && w.state === 'open' && e.pk && Array.isArray(e.pk.records) && e.pk.records.some(PK.waitsSaid)) emit({ kind: 'passkey-tab', profileId: w.profileId, targetId: e.targetId, byAsk: true });
+    });
   }
   function passkeyFactOf({ profileId, browserKey = '', sessionId = null, ephemeral = false } = {}) {
     const pid = String(profileId || '');
