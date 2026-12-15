@@ -214,7 +214,7 @@ function createCliModelsDoor({ accounts, harnessOf, cliCmds, dataDir = null, age
     // the answer is its landing (true / false), a failed write said as before
     try {
       writer().dirty(file, { name: 'cli-models.write', mode: 0o600, makeDir: true, produce: () => body,
-        onWritten: (ok, e) => { if (!ok) log(`[cli-models] the cache was not written: ${(e && (e.code || e.message)) || e}`); } });
+        onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[cli-models] the cache was not written: ${(e && (e.code || e.message)) || e}`); } });
     } catch (e) { log(`[cli-models] the cache was not written: ${(e && (e.code || e.message)) || e}`); return (writing = Promise.resolve(false)); }
     return (writing = Promise.resolve(writer().durable(file)));
   }

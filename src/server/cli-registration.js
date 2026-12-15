@@ -80,7 +80,7 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
     // B-574d (lane lg-text-legs-3): THE STORE WRITER writes it — off the hub's loop, every byte or nothing, synced (src/store-writer.js);
     // the latest «seen» is written (a burst of sightings is one write), a failed write said as before
     const body = JSON.stringify({ v: 1, seen }, null, 1) + '\n';
-    try { writer().dirty(stateFile, { name: 'cli-registration.write', makeDir: true, produce: () => body, onWritten: (ok, e) => { if (!ok) { log('[cli-registration] could not keep data/cli-registration.json:', (e && e.message) || e); } } }); } catch (e) { log('[cli-registration] could not keep data/cli-registration.json:', (e && e.message) || e); }
+    try { writer().dirty(stateFile, { name: 'cli-registration.write', makeDir: true, produce: () => body, onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) { log('[cli-registration] could not keep data/cli-registration.json:', (e && e.message) || e); } } }); } catch (e) { log('[cli-registration] could not keep data/cli-registration.json:', (e && e.message) || e); }
   }
   let hub = null, inFlight = null;
 

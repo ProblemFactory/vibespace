@@ -159,7 +159,7 @@ function handWrite(file, obj, log = console) {
       if (J && J.state !== 'ok' && J.early.size) { const by = { ...doc.byConversation }; for (const sid of J.early) delete by[sid]; return JSON.stringify({ ...doc, byConversation: by }, null, 2); }
       return JSON.stringify(doc, null, 2);
     },
-    onWritten: (ok, e) => { if (!ok) { try { log.warn?.(`[browser] could not write ${FILE_NAME}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } catch { } } } });
+    onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) { try { log.warn?.(`[browser] could not write ${FILE_NAME}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } catch { } } } });
   return W.durable(file);
 }
 /** the hold of `file` (made once, at its first failed or torn read) */

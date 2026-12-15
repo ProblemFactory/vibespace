@@ -443,7 +443,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function save(act = false) {
     if (held) { if (!heldSaveSaid) { heldSaveSaid = true; log.warn?.(`[desktop] a ${STORE_FILE} write was refused: ${heldWords()}`); } return false; }
     if (writer) {
-      try { writer.dirty(storeFile, { name: 'desktop-apps.write', rank: 0, urgent: act === true, makeDir: true, produce: storeBytes, keyOf: true, onWritten: (ok, e) => { if (!ok) log.warn?.(`[desktop] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); dirty = false; return true; }
+      try { writer.dirty(storeFile, { name: 'desktop-apps.write', rank: 0, urgent: act === true, makeDir: true, produce: storeBytes, keyOf: true, onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log.warn?.(`[desktop] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); dirty = false; return true; }
       catch (e) { log.warn?.(`[desktop] could not write ${STORE_FILE}: ${e.message}`); return false; }
     }
     return writeAtCall();

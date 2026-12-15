@@ -1737,6 +1737,14 @@ class JobManager {
       if (f && ok) {
         if (f.whole) { if (s.whole === f.whole) s.whole = null; s.size = null; if (f.whole.rewrite && this._spillTrimSaid) this._spillTrimSaid.delete(file); if (f.n) s.q.splice(0, f.n); f.whole.done(true); }
         else if (f.n) { s.q.splice(0, f.n); if (s.size !== null) s.size += f.bytes; }
+      } else if (f && f.whole && f.whole.rewrite && err && err.code === 'EDROPPED' && err.posted) {
+        // F1's tiny follow (主开发 r12716 (3)): a POSTED drop of a TRIM — its rewrite was handed to the thread and may have LANDED; made again,
+        // its ranges (the cut .. the old size) would meet a file already trimmed and fail, said «could not be trimmed» of a trim that
+        // happened. Let go, NOT KNOWN TRIMMED: the size is unknown (the next block's landing stats the file and trims only past the bound),
+        // no line (the writer's drop line names it, once an episode)
+        if (s.whole === f.whole) s.whole = null;
+        s.size = null;
+        f.whole.done(false);
       } else if (f && err && err.code === 'EDROPPED') {
         // r12667 R2: a DROP is owed again — s.whole (a trim, a clear) and the queued blocks STAY and are made again: never let go, no line, no mark
       } else if (f && f.whole && f.whole.rewrite && err && err.code === 'EREWRITEMAIN') {

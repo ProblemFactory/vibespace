@@ -5,7 +5,8 @@
 // the writer's own journal line its witness; the lane freed, the writer makes the bytes again and they land, read in the FILE.
 //   B1 the status map · B2 the For-you list (no failure counted, no gauge line) · B3 store-hold (its producer answers the value NOW at the
 //   next ask; no owed rung — r12596 (1)) · B4 kept-seed (the state «not kept» by its conversation, the index never broken) · B5 the decision
-//   journal (a line never posted owed again, the offsets KNOWN). RED each: the module with its EDROPPED line taken away (anchored).
+//   journal (a line never posted owed again, the offsets KNOWN) · B6 the jobs spill's trim dropped AFTER it landed (posted): let go, not
+//   known trimmed, never «could not be trimmed» (r12716 (3)). RED each: the module with its EDROPPED line taken away (anchored).
 // The writer's roads and the census: test-store-writer-dropped; the server doors: test-store-writer-dropped-doors.
 // Run: node scripts/test-store-writer-dropped-hooks.mjs
 import fs from 'node:fs';
@@ -152,7 +153,37 @@ const sceneJournal = async (Dmod, tag) => { const ctx = writerOf(SWm, tag); cons
   const q = await sceneJournal(RED, 'b5r');
   ok(q.at.dropped === true && q.at.warns.length === 1 && q.after.blank === true, 'B5 RED — without its line the drop is read as a FAILED append: «the journal was not written» and the offsets untrusted (the next append leads with a newline: a blank line in the FILE)', q); }
 
-partSaid('B1 to B5 (the stores\' hooks)');
+// ── B6 · F1's tiny follow (主开发 r12716 (3)): THE JOBS SPILL's TRIM DROPPED AFTER IT LANDED (its thread lost after the rename — POSTED,
+//    not known landed): let go, not known trimmed — no «could not be trimmed» line; the next block's landing reads the size and trims
+//    nothing more. RED: the trim kept and made again over the trimmed file — the thread refuses it (ESHRUNK), «could not be trimmed» ─────
+console.log('B6 the jobs spill (src/jobs.js): a trim dropped after it landed is let go — never «could not be trimmed»');
+const JOBSm = require(path.join(REPO, 'src/jobs.js'));
+const sceneTrim = async (JM, tag) => { const ctx = writerOf(SWm, tag); const { W, S, dir } = ctx;
+  const lines = [];
+  const E = new JM.JobManager({ dataDir: path.join(dir, 'data'), broadcast: () => { }, log: (...a) => lines.push(a.map(String).join(' ')), writer: W });
+  const F = path.join(dir, 'spill.jsonl'), row = (i) => JSON.stringify({ i, w: 'x'.repeat(90) }) + '\n';
+  fs.writeFileSync(F, Array.from({ length: 6200 }, (_, i) => row(i)).join(''));   // past the 512 KB bound
+  const before = fs.statSync(F).size;
+  const s = E._spillStore(F); s.size = null;
+  S.dieAfter(path.basename(F));   // the trim's rewrite LANDS (renamed), then its thread is lost: a POSTED drop
+  E._spillTrimCheck(F, s);
+  await waitFor(() => s.steps === 0 && !s.whole && !s.fly && !inflight(W, F), 8000, 'the trim step ended');
+  await sleep(60);
+  const atDrop = { trimmedOnce: fs.statSync(F).size < before, size: s.size, posted: ctx.said.some((l) => l.includes('jobs-spill') && l.includes('is not known landed (its thread was lost)')) };
+  s.q.push(row(99999)); s.ask();   // the next block: its landing asks the bound again
+  await waitFor(() => s.steps === 0 && !s.q.length && !s.fly && !inflight(W, F), 8000, 'the next block landed');
+  await sleep(60);
+  const text = fs.readFileSync(F, 'utf8');
+  return { atDrop, before, after: fs.statSync(F).size, endsWithBlock: text.endsWith(row(99999)), sizeKnown: s.size, untrimmed: lines.filter((l) => /could not be trimmed/.test(l)) };
+};
+{ const r = await sceneTrim(JOBSm, 'b6');
+  ok(r.atDrop.posted && r.atDrop.trimmedOnce && r.atDrop.size === null && r.untrimmed.length === 0 && r.endsWithBlock && r.after <= 262144 + 200 && r.sizeKnown === r.after,
+    'B6 the spill\'s TRIM dropped after it LANDED (posted — its thread lost after the rename): let go, NOT KNOWN TRIMMED (its size unknown) — no «could not be trimmed» line; the next block landed and its bound read the size: the file trimmed ONCE, the block after it', r);
+  const RED = MUT.load('src/jobs.js', anchored(srcOf('src/jobs.js'), "      } else if (f && f.whole && f.whole.rewrite && err && err.code === 'EDROPPED' && err.posted) {", "      } else if (false) {", 'b6-red'), 'b6-red');
+  const q = await sceneTrim(RED, 'b6r');
+  ok(q.atDrop.posted && q.untrimmed.length === 1 && /ESHRUNK/.test(q.untrimmed[0]), 'B6 RED — the trim kept and MADE AGAIN over the file it already trimmed: the thread refuses it (ESHRUNK) and the journal says «could not be trimmed» of a trim that happened', q); }
 
-close(ok, { minCopies: 6 });
+partSaid('B1 to B6 (the stores\' hooks)');
+
+close(ok, { minCopies: 7 });
 report();

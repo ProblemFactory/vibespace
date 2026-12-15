@@ -391,7 +391,7 @@ console.log('⑥ B-574d (主开发 r4764): the state through the STORE WRITER �
   ok(`the registry's saves go to the writer by name (${g.names}, ${g.mine} hand-overs), the last one the LATEST state (both sources; that a burst becomes ONE write is the real writer's own property, not shown at this seam), a failed landing answers false (${g.landed}) and is SAID (${g.said}), the old file stands whole`,
     g.mine === 2 && g.names === 'cli-registration.write' && gateOf(g.latest) && g.landed === false && g.said === 1 && verdictOf(g.whole), JSON.stringify(g));
   const RED = mutantCopies('cli-reg-writer', REPO).load('src/server/cli-registration.js', anchored(fs.readFileSync(REG_FILE, 'utf8'),
-    "onWritten: (ok, e) => { if (!ok) { log('[cli-registration] could not keep data/cli-registration.json:'", "onWritten: (ok, e) => { if (false) { log('[cli-registration] could not keep data/cli-registration.json:'", 'reg-fail-cut'), 'reg-fail-cut');
+    "if (!ok && !(e && e.code === 'EDROPPED')) { log('[cli-registration] could not keep data/cli-registration.json:'", "if (false) { log('[cli-registration] could not keep data/cli-registration.json:'", 'reg-fail-cut'), 'reg-fail-cut');   // r12716 (2): the hook returns at a drop
   const r = await writerLeg(RED, 'red');
   ok('RED CONTROL: the failure branch taken out — the failed landing is said by nobody', r.said === 0 && r.landed === false, JSON.stringify(r));
   // 主开发 r4992: landed() is the writer's landing passed through — a second red cuts that pass-through to a constant true

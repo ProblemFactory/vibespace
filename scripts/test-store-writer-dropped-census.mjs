@@ -3,10 +3,15 @@
 // writer's drop, by their own read (acorn), never by a list of names. FAST, PURE (the tree's text):
 //   C  every producer handed to the store writer in src/ and server.js — KIND ONE (a mark its next answer reads) and its hook's road for
 //      the drop; R2: every hook's class AT A DROP (reads EDROPPED · on a landing only · acts on a false: a ROW says what it does); R6: a
-//      producer that gives up what it returns declares noCopy. RED: a planted hook with no road.
+//      producer that gives up what it returns declares noCopy. RED: a planted hook with no road. A hook ROW stands only while its hook
+//      acts on a false (r12716 (2): a stale row is red).
 //   C2 every caller of the synchronous flush whose answer is read — the deferred word, or a ROW (at the exit's answer, left EMPTY: does it
-//      act on «on disk»? then it must read the deferred word). RED: the channel store's flush without its deferred word.
+//      act on «on disk»? then it must read the deferred word). THE ANSWER's word (r12716 (4)): the name the answer is bound to, or its own
+//      member — never any «.owed» in the function. REDS: the channel store's flush without its deferred word; a reader naming only the
+//      writer's owed(). What it cannot see (one level up, an alias, a wrapper) is said, and needs a row.
 //   C4 RED: a planted producer that empties what it returns without noCopy.
+//   C5 (r12716 (1)) the channels engine's readers of the store's durable ask that say «failed» at a false read the deferral first
+//      (store.index.deferred(): a deferral is said as that or not at all). RED: one reader's read taken away.
 // The writer's roads: test-store-writer-dropped (split by the fast tier's ten seconds: roads 6.3 s, censuses 3.6 s).
 // Run: node scripts/test-store-writer-dropped-census.mjs
 import fs from 'node:fs';
@@ -158,19 +163,10 @@ const HOOK_ROWS = {
   'src/channel-store.js · channels-index.write': 'indexWritten owes the index again at any false (dirty, its bytes owed) — nothing said; its firstWrite wrapper acts on EEXIST only',
   'src/channel-store.js · name': 'owe(): its firstWrite wrapper acts on EEXIST only; a caller\'s own hook (the stamps\') owes again',
   'src/channel-store.js · channels-stamps.write': 'stampsWritten owes the stamps and the compaction again at any false — nothing said',
-  'src/desktop-serve.js · desktop-apps.write': 'a journal line at each false («could not write … kept in memory, the store writer retries»), no once-mark, nothing counted, no person told — the writer\'s own line names the drop',
-  'src/door-reads.js · door-reads.write': 'a journal line «its write failed» at each false; its undo rides durable(), which a drop leaves waiting for the re-made landing (r12608)',
-  'src/jobs.js · jobs-answers.write': 'the lines kept and asked again (s.ask) — nothing said; an append is never a posted drop (a lost append thread is fail(ETHREAD))',
-  'src/jobs.js · jobs-spec.write': 'acts only on a refused code (EEXIST / EFOLDER …) at a start\'s disk wait — a drop runs nothing; a posted drop of its exclusive create is r12585 (1)\'s named limit',
-  'src/server/browser-bindings.js · browser-bindings.write': 'a journal line at each false («could not write … kept in memory, the store writer retries»), no once-mark, nothing counted, no person told — the writer\'s own line names the drop',
-  'src/server/browser-keeper.js · browser-profiles.write': 'a journal line at each false («could not write … kept in memory, the store writer retries»), no once-mark, nothing counted, no person told — the writer\'s own line names the drop',
   'src/server/browser-kept.js · browser-kept.write': 'owes the act again (actOwed, owe at its gap) — nothing said',
   'src/server/browser-peer-client.js · peer-link-copies.write': 'acts on EEXIST only (the hold appeared); landedSeq does not move, so the copies stay owed',
   'src/server/cli-env.js · models.write': 'acts on EEXIST only (the file appeared) — a drop runs nothing',
-  'src/server/cli-models-door.js · cli-models.write': 'a journal line at each false («could not write … kept in memory, the store writer retries»), no once-mark, nothing counted, no person told — the writer\'s own line names the drop',
-  'src/server/cli-registration.js · cli-registration.write': 'a journal line at each false («could not write … kept in memory, the store writer retries»), no once-mark, nothing counted, no person told — the writer\'s own line names the drop',
   'src/server/connections-store.js · connections.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
-  'src/server/device-alerts.js · device-alerts.write': 'a journal line at each false («could not write … kept in memory, the store writer retries»), no once-mark, nothing counted, no person told — the writer\'s own line names the drop',
   'src/server/host-tokens.js · host-token.write': 'a journal line while the renewed token is owed («its link stays refused, the writer tries again») — the link waits for the landing as it already did',
   'src/server/pod-update-engine.js · STORE_NAME': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
   'src/server/session-stdout.js · session-meta.write': 'metaWritten lets go of what flew; the pending meta and its owed patch stay (owed again) — nothing said',
@@ -186,6 +182,9 @@ for (const s of SITES) {
   if (s.kind1 && !s.road && !row) bad.push(`${s.rel}:${s.line} ${s.name}: KIND ONE (its producer sets and reads ${s.marks.join(', ')}) and its hook has NO ROAD for the drop (no EDROPPED, no owe-again of its mark on a false answer)`);
   if (s.kind1 === null && !row) bad.push(`${s.rel}:${s.line} ${s.name}: its producer is NOT READ by the census (${s.why}) — a row names where it lives`);
 }
+// F1's tiny follow (主开发 r12716 (2)): a HOOK row stands only while its hook still acts on a false — a hook that reads EDROPPED now (or has
+// gone) leaves a stale row, red by name
+for (const k of Object.keys(HOOK_ROWS)) { const ss = SITES.filter((x) => keyOfSite(x) === k); if (!ss.length) bad.push(`hook row «${k}»: its site is gone`); else if (!ss.some((s) => s.hookClass === 'acts on a false')) bad.push(`hook row «${k}»: its hook ${ss.map((s) => s.hookClass).join(' / ')} now — the row is stale`); }
 for (const k of Object.keys(ROWS)) { const s = SITES.find((x) => keyOfSite(x) === k); if (!s) { bad.push(`row «${k}»: its site is gone`); continue; }
   const r = ROWS[k]; const src = fs.readFileSync(path.join(REPO, s.rel), 'utf8'); if (!r.piece || src.split(r.piece).length !== 2) bad.push(`row «${k}»: its piece «${String(r.piece).slice(0, 60)}» is not in ${s.rel} once — the row's reason is no longer the code's`); }
 const k1 = SITES.filter((s) => s.kind1);
@@ -220,15 +219,30 @@ const readersOf = (rel, src) => { const ast = parseJs(src); if (!ast) return [];
     const fnNode = k >= 0 ? anc[k] : null, holder = k > 0 ? anc[k - 1] : null;
     const fn = fnNode ? ((fnNode.id && fnNode.id.name) || (holder && holder.type === 'VariableDeclarator' && holder.id.name) || (holder && (holder.type === 'Property' || holder.type === 'MethodDefinition') && holder.key && (holder.key.name || holder.key.value)) || '(a function)') : '(top level)';
     const text = fnNode ? src.slice(fnNode.start, fnNode.end) : src.slice(Math.max(0, n.start - 300), n.end + 600);
-    out.push({ rel, line, fn, unread: false, deferredRead: /\.deferred\b|\.owed\b/.test(text) });
+    // F1's tiny follow (主开发 r12716 (4)): THE FLUSH's ANSWER, never any member named so in the function (the writer's own owed() among
+    // them) — the name the answer is bound to (`const r = W.flushSync(…)`, `r = W.flushSync(…)`) read for its deferred / owed word, or the
+    // call's own member (`W.flushSync(…).deferred`)
+    // the answer through what only hands it on (`c ? W.flushSync(…) : null`, `W.flushSync(…) || {}`, an await) to the name it is bound to
+    let j = anc.length - 1, held = n;
+    while (j >= 0 && (anc[j].type === 'LogicalExpression' || anc[j].type === 'AwaitExpression' || (anc[j].type === 'ConditionalExpression' && anc[j].test !== held))) { held = anc[j]; j--; }
+    const bind = j >= 0 ? anc[j] : null;
+    const name = bind && bind.type === 'VariableDeclarator' && bind.init === held && bind.id.type === 'Identifier' ? bind.id.name
+      : bind && bind.type === 'AssignmentExpression' && bind.right === held && bind.left.type === 'Identifier' ? bind.left.name : null;
+    const member = up && up.type === 'MemberExpression' && up.object === n && !up.computed && up.property ? up.property.name : null;
+    const deferredRead = member ? member === 'deferred' || member === 'owed' : name ? new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\??\\.(?:deferred|owed)\\b`).test(text) : false;
+    out.push({ rel, line, fn, unread: false, deferredRead, answer: member ? `its member .${member}` : name ? `bound to ${name}` : 'not bound to a name' });
   });
   return out; };
 const READERS = CENSUS_FILES.filter((f) => !f.endsWith(path.join('src', 'store-writer.js'))).flatMap((f) => { const src = fs.readFileSync(f, 'utf8'); return src.includes('flushSync(') ? readersOf(path.relative(REPO, f), src) : []; });
 const rbad = [];
+// WHAT THIS CENSUS CANNOT SEE (主开发 r12716 (4)), said, never silent: a reader ONE LEVEL UP (the answer returned to a caller — a row
+// names where it goes), an ALIAS (the answer copied to another name before its word is read), a WRAPPER (the answer handed to a helper
+// that reads it): each is NOT counted as reading the deferred word — it needs a row, or it is red by name
+console.log('    what it cannot see: a reader one level up (the answer returned to its caller), an alias (the answer under another name), a wrapper (the answer handed to a helper) — each needs a row');
 for (const r of READERS) {
   if (r.unread) { console.log(`    ${r.rel}:${r.line} — its answer is not read (a flush asked, nothing acted on)`); continue; }
   const k = `${r.rel} · ${r.fn}`, row = READ_ROWS[k];
-  console.log(`    ${r.rel}:${r.line} ${r.fn} — ${r.deferredRead ? 'reads the deferred word' : row ? `row: at the exit ${row.exit}; acts on «on disk»: ${row.acts === false ? 'no' : row.acts}` : 'NO ROW'}`);
+  console.log(`    ${r.rel}:${r.line} ${r.fn} (the answer ${r.answer}) — ${r.deferredRead ? 'reads the deferred word' : row ? `row: at the exit ${row.exit}; acts on «on disk»: ${row.acts === false ? 'no' : row.acts}` : 'NO ROW'}`);
   if (r.deferredRead) continue;
   if (!row) rbad.push(`${r.rel}:${r.line} ${r.fn}: reads the flush's answer without the deferred word and has NO ROW`);
   else if (row.acts !== false) rbad.push(`${r.rel}:${r.line} ${r.fn}: takes an empty left at the exit for «on disk» and ACTS (${row.acts}) — it must read the deferred word`);
@@ -244,6 +258,32 @@ ok(READERS.length >= 40 && rbad.length === 0, `C2 every one of the ${READERS.len
   const planted = "const W = require('./store-writer.js').storeWriter(); let buf = Buffer.from('x');\nW.dirty('/tmp/x', { name: 'planted.write', produce: () => { const x = buf; buf = null; return x; } });\n";
   const got = censusOf('src/planted.js', planted);
   ok(got.length === 1 && got[0].givesUp === true && got[0].noCopy === false, 'C4 RED — a producer that GIVES UP what it returns (its name emptied) and declares no noCopy is found by the rule', got.map((s) => ({ givesUp: s.givesUp, noCopy: s.noCopy }))); }
+
+{ // C2 RED (r12716 (4), planted): a reader whose function names the WRITER's owed() — never the answer's word — is no reader of the deferred word
+  const planted = "function planted() { const W = require('./store-writer.js').storeWriter(); const r = W.flushSync(['/tmp/x']); if (W.owed('/tmp/x') === null) return true; return r.left.length === 0; }\n";
+  const got = readersOf('src/planted.js', planted);
+  ok(got.length === 1 && got[0].deferredRead === false && got[0].answer === 'bound to r', 'C2 RED — a reader that reads its answer\'s left and names only the WRITER\'s owed() is NOT a reader of the deferred word (the old test took any «.owed» in the function)', got); }
+
+// ── C5 · F1's tiny follow (主开发 r12716 (1)) — WORDS AT A CLEAN STOP: every reader in src/server/channels-engine.js of the store's durable
+//    ask (store.index.durable()) whose false road says «… failed» reads the deferral first (indexDeferred(): the exit only deferred the
+//    index — said as that or not at all) ──────────────────────────────────────────────────────────────────────────────────────────────
+console.log('C5 the channels engine\'s readers of the durable ask: a deferral is no «failed»');
+const durableSayersOf = (src) => { const ast = parseJs(src); if (!ast) return []; const out = [];
+  walkJs(ast, (n, anc) => {
+    if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression' || n.callee.computed || !n.callee.property || n.callee.property.name !== 'durable' || src.slice(n.callee.object.start, n.callee.object.end) !== 'store.index') return;
+    let k = anc.length - 1; while (k >= 0 && !/(Statement|Declaration)$/.test(anc[k].type)) k--;
+    const st = k >= 0 ? anc[k] : n, s = src.slice(st.start, st.end), line = src.slice(0, n.start).split('\n').length;
+    out.push({ line, says: /log\.warn\(/.test(s) && /failed/.test(s), readsDeferral: /indexDeferred\(\)/.test(s) });
+  });
+  return out; };
+const ENG_SRC = srcOf('src/server/channels-engine.js');
+const sayers = durableSayersOf(ENG_SRC).filter((x) => x.says);
+for (const x of sayers) console.log(`    src/server/channels-engine.js:${x.line} — says «failed» at a false; ${x.readsDeferral ? 'reads the deferral first' : 'NO READ OF THE DEFERRAL'}`);
+ok(sayers.length === 3 && sayers.every((x) => x.readsDeferral), `C5 the ${sayers.length} readers of the durable ask in the channels engine that say «failed» at a false each read the deferral first (a deferral says nothing: the writer's exit line names the owed file)`, sayers);
+{ // C5 RED (planted in a copy's text): one reader's read of the deferral taken away — red by name
+  const planted = anchored(ENG_SRC, "durable = false; if (!indexDeferred()) log.warn(", "durable = false; log.warn(", 'c5-planted');
+  const bad = durableSayersOf(planted).filter((x) => x.says && !x.readsDeferral);
+  ok(bad.length === 1, 'C5 RED — the change feed\'s reader with its read of the deferral taken away says «failed» at a deferral: red by name', bad.map((x) => `src/server/channels-engine.js:${x.line}`)); }
 
 partSaid('the censuses');
 close(ok, { minCopies: 0 });

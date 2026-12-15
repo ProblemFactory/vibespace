@@ -813,9 +813,9 @@ console.log('⑤b B-574d (主开发 r4764): the cache through the STORE WRITER �
   const g = await writerLeg(DOOR, 'real');
   ok(`the cache's save goes to the writer by name (${g.names}), 0600, its bytes the LATEST state (the listed account's rows); a failed landing: the save answers false (${g.answer}), the failure SAID (${g.said}), the old file stands whole`,
     g.mine >= 1 && g.names === 'cli-models.write' && g.mode === 0o600 && gateOf(g.latest) && g.answer === false && g.said >= 1 && verdictOf(g.whole), JSON.stringify(g));
-  const FAILW = "        onWritten: (ok, e) => { if (!ok) log(`[cli-models] the cache was not written:";
+  const FAILW = "if (!ok && !(e && e.code === 'EDROPPED')) log(`[cli-models] the cache was not written:";   // r12716 (2): the hook returns at a drop (the writer's line)
   ok('the writer control\'s line exists', verdictOf(DSRC2.includes(FAILW)));
-  const noSay = M2.load('src/server/cli-models-door.js', editAnchor(DSRC2, FAILW, "        onWritten: (ok, e) => { if (false) log(`[cli-models] the cache was not written:", "src/server/cli-models-door.js"), 'writer-fail-cut');
+  const noSay = M2.load('src/server/cli-models-door.js', editAnchor(DSRC2, FAILW, "if (false) log(`[cli-models] the cache was not written:", "src/server/cli-models-door.js"), 'writer-fail-cut');
   const r = await writerLeg(noSay, 'red');
   ok('RED CONTROL: the failure branch taken out — the failed landing is said by nobody', r.said === 0 && r.answer === false, JSON.stringify(r));
   // 主开发 r4992: the save's ANSWER is the writer's landing passed through — a second red cuts that pass-through to a constant true

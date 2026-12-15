@@ -5514,6 +5514,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // landedStats(): the GATES' read only — its «owed» walks every kept entry once (a suite's count, never a road of the product)
       landedStats: () => ({ ...landedStats, entries: unlanded.size, owed: [...unlanded.values()].filter((g) => g > landedGen).length, sweeping: !!sweepIt }),   // B-360d found holder 1: the generations' counts (the gates')
       // B-360d unit 1 (law 11): `journalDurable()` — the journal as it stands written (a compaction owed: landed), for a purge
+      // F1's tiny follow (主开发 r12716 (1)): `deferred()` — the last durable ask of a CLOSED store answered false because the exit's flush only
+      // DEFERRED the index (owed; the exit's flush writes it next): its reader says nothing of a failure (the writer's exit line names it owed)
+      deferred: () => closed && flushDeferred,
       // r12339: NOT READ IS NEVER EMPTY — while the index is READING (read in steps after the port opens) each reader below refuses by name
       update, snapshot: notReadingOr('a read of the conversations', snapshot), peek: notReadingOr('a conversation\'s row', peek), has: notReadingOr('a conversation\'s row', has), live: notReadingOr('the list of conversations', liveConversations), rows: notReadingOr('the list of conversations', rows), touch, table: notReadingOr('a table of the conversations\' index', liveTable), entry: notReadingOr('a conversation\'s row', entry), flush, durable: durableIndex,   // r12348 M1 (c): entry refuses too while it reads (outside an update it would make a row in the stand-in the landing drops, or answer null); touch writes nothing while blocked and says it once
       count: notReadingOr('the count of conversations', () => rowCount),   // row B-f37d A1: THE KEPT ROW COUNT (O(1); never a walk on the caller's turn)

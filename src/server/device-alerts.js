@@ -180,7 +180,7 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     if (held) { if (!heldSaveSaid) { heldSaveSaid = true; log('[device-alerts] the ledger\'s write was refused: device-alerts.json could not be read, and nothing is written over it until it reads'); } return; }
     const keys = Object.keys(seen);
     if (keys.length > LEDGER_MAX) for (const k of keys.sort((a, b) => seen[a] - seen[b]).slice(0, keys.length - LEDGER_MAX)) delete seen[k];
-    try { W().dirty(ledgerFile, { name: 'device-alerts.write', mode: 0o600, produce, onWritten: (ok, e) => { if (!ok) log(`[device-alerts] ledger not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); }
+    try { W().dirty(ledgerFile, { name: 'device-alerts.write', mode: 0o600, produce, onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[device-alerts] ledger not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); }
     catch (e) { log(`[device-alerts] ledger not written: ${e.message}`); }
   }
   // B-a824 law 3: WHAT WAITS FOR FOR YOU's READ — a held list refused it (todos-unread)

@@ -627,6 +627,9 @@ function create(deps = {}) {
   // lane channel-threads: ONE write hook — every log writer (a pass, the push lane, a backfill, a trim, the side
   // log) keeps the derived caches (the thread index, the message → conversation map) honest; never a call-site list
   const store = createChannelStore({ dir: path.join(dataDir, 'channels'), now, log, onWrite: (a, c, w) => onStoreWrite(a, c, w), walk, heldRetry: deps.channelsHeldRetry || null, indexSteps: deps.indexSteps || null, ...(Number(deps.indexStallMs) > 0 ? { indexStallMs: Number(deps.indexStallMs) } : {}) });   // r12339: the hub's wiring reads the index in steps after the port opens (indexSteps); a suite's engine reads it here, as before
+  // F1's tiny follow (主开发 r12716 (1)): a durable ask that answered false because the hub's exit only DEFERRED the index (owed: the exit's
+  // flush writes it next) is said as that or not at all — the readers keep what they do at a false and say «failed» only when it was one
+  const indexDeferred = () => { try { return typeof store.index.deferred === 'function' && store.index.deferred() === true; } catch { return false; } };
   // U3c unit B: the older mails' run's ONE files instance (the driver's and the removal's, r10956) and its driver — declared beside the store so
   // every door that names them (the removal, a person's read) may run at any time
   const oldMailFiles = OldMailFiles.createOldMailFiles({ dir: store.dir });
@@ -1891,7 +1894,7 @@ function create(deps = {}) {
    *  index write FIRST — the feed's owed-before-cursor order): a crash between the two re-lists, it never skips a row.
    *  Awaited off the loop (lane hub-loop-stalls commit 2: the inline write held the loop 0.5 s at boot on a slow disk). */
   async function keepDisc(rec, d) {
-    if (!(await store.index.durable())) { log.warn(`[channels] ${rec.id}: the listed conversations did not reach the disk (the index write failed — retried) — the listing's cursor on disk stays where it was`); return; }
+    if (!(await store.index.durable())) { if (!indexDeferred()) log.warn(`[channels] ${rec.id}: the listed conversations did not reach the disk (the index write failed — retried) — the listing's cursor on disk stays where it was`); return; }
     rec.discovery = Drain.discoveryRecord(d);
     await saveAdapters();
   }
@@ -2386,7 +2389,7 @@ function create(deps = {}) {
       }
     });
     let durable = true;
-    if (writes && !(await store.index.durable())) { durable = false; log.warn(`[channels] ${rec.id}: the change feed's owed marks did not reach the disk (the index write failed — retried) — its cursor stays; the window is read again`); }
+    if (writes && !(await store.index.durable())) { durable = false; if (!indexDeferred()) log.warn(`[channels] ${rec.id}: the change feed's owed marks did not reach the disk (the index write failed — retried) — its cursor stays; the window is read again`); }
     for (const [vid] of fold.seenAdd) e.feedSeen.set(vid, t);
     Feed.trimSeen(e.feedSeen, t);
     for (const h of verdict.hits) if (h && h.convId && !(Number(e.feedConvAt.get(h.convId)) >= Number(h.at))) { e.feedConvAt.delete(h.convId); e.feedConvAt.set(h.convId, Number(h.at) || 0); }
@@ -8802,7 +8805,7 @@ function create(deps = {}) {
       const ks = Object.keys(tc).sort((a, b) => (Number(tc[b] && tc[b].at) || 0) - (Number(tc[a] && tc[a].at) || 0));
       en.threadCuts = Object.fromEntries(ks.slice(0, THREAD_WALKS_KEPT).map((x) => [x, tc[x]]));
     });
-    if (!(await store.index.durable())) log.warn(`[channels] ${adapterId}/${convId}: the thread walk's stop did not reach the disk (the index write failed — it rides the retry)`);
+    if (!(await store.index.durable()) && !indexDeferred()) log.warn(`[channels] ${adapterId}/${convId}: the thread walk's stop did not reach the disk (the index write failed — it rides the retry)`);
   }
   /**
    * THE READ SHAPE (spec §3.5): a page of records as the window reads it — `withBlocks` + each record's `place`
