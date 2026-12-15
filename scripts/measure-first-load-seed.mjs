@@ -1,18 +1,25 @@
 #!/usr/bin/env node
 // E8 (b) (lane bl-chat-a, 主开发 r12261 (3): «the share that ends unseeded is measured with stand-in transcripts on the kit, by a named
-// run you ask me for») — A MEASURING SCRIPT: it PRINTS A TABLE and judges nothing. No ci.mjs row and no tier (test-architecture §43
-// counts scripts/test-*.mjs; this is a measure-*.mjs like the others beside it). THE ATTACH's SEED AT THE FIRST LOAD's TWO BOUNDS: for
-// each size and each bound (today's 32 MiB; the held setting history.smallFirstLoad's 4 MiB, wired as the hub wires it, with
-// history.rangeCards on), a stand-in transcript (typed prompts and replies, a tool call and its result now and then) is written FRESH
-// for every run — its own file, so no pass is held and no seed state is kept for it: a first open after a start. Its resident is loaded
-// through the store's own road (SessionMessages, src/session-store.js), and the attach's own seed is asked as the attach asks it
-// (src/transcript-service.js attachSeed: its wait of SEED_BOUND_MS, the real transcript worker's pass); then asked again at once (the
-// second open: what the first walk left). Each run waits for its walk to end before the next starts (no walk queued behind another).
-// Printed per cell: how many runs ended seeded, why the others did not (late, beyond-reach, …), the wait's own time. A resident that
-// starts at the file's first byte needs no seed (said «whole»). VS_NO_REAL_CLI=1; HOME, the kept seed states and every file in its own
-// scratch folder under os.tmpdir(), removed at exit; it reads only the files it makes. Run it ALONE on an idle machine: its times are
-// that machine's, said in the header.
-// Run: node scripts/measure-first-load-seed.mjs [--sizes=8,16,33,64] [--runs=5]
+// run you ask me for»; r12326 (2): the same file opened again and again, and a density axis) — A MEASURING SCRIPT: it PRINTS TABLES and
+// judges nothing. No ci.mjs row and no tier (test-architecture §43 counts scripts/test-*.mjs; this is a measure-*.mjs like the others
+// beside it). THE ATTACH's SEED AT THE FIRST LOAD's TWO BOUNDS (today's 32 MiB; the held setting history.smallFirstLoad's 4 MiB, wired
+// as the hub wires it, with history.rangeCards on), on stand-in transcripts (typed prompts and replies, a tool call and its result now
+// and then) written FRESH — a file of their own, so no pass is held and no seed state is kept for it. Each open loads its resident
+// through the store's own road (SessionMessages, src/session-store.js) and asks the attach's own seed as the attach asks it
+// (src/transcript-service.js attachSeed: its wait of SEED_BOUND_MS, the real transcript worker's pass). THE CELLS (--cells=…, no
+// argument: repeat,density — the kit runs a measure with none):
+//  · repeat (r12326 (2)(a)): ONE file at 33 and at 64 MiB under each bound, opened eight times in a row in this one process, each open
+//    after the walk the one before started has ENDED — one life of the worker's held passes: what a person meets opening the same
+//    conversation again before the hub restarts. Per open: seeded or why not, and its wait.
+//  · density (r12326 (2)(b)): the first open (and the walk's own rate: the file's bytes over the time from the ask to the walk's end —
+//    the line index's build and the pass over every whole line) at the present density and at three thinner ones, each with records
+//    twice as large as the one before (the same file sizes, half as many records a MiB).
+//  · first: the table of 12-15 (the first open, then a second at once during its walk), present density only.
+// A resident that starts at the file's first byte needs no seed (said «whole»). Each run waits for its walk to end before the next
+// starts (no walk queued behind another). VS_NO_REAL_CLI=1; HOME, the kept seed states and every file in its own scratch folder under
+// os.tmpdir(), removed at exit (one stand-in file at a time); it reads only the files it makes. Run it ALONE on an idle machine: its
+// times are that machine's, said in the header.
+// Run: node scripts/measure-first-load-seed.mjs [--cells=repeat,density|first] [--sizes=8,16,33,64] [--runs=5] [--opens=8]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,8 +29,12 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : dflt; };
+const CELLS = String(arg('cells', 'repeat,density')).split(',').map((s) => s.trim()).filter(Boolean);
 const SIZES = String(arg('sizes', '8,16,33,64')).split(',').map(Number).filter((n) => n > 0);
+const REPEAT_SIZES = [33, 64];
 const RUNS = Math.max(1, Number(arg('runs', '5')) || 5);
+const OPENS = Math.max(2, Number(arg('opens', '8')) || 8);
+const SCALES = [1, 2, 4, 8];   // the density axis: each record this many times as large as the present stand-in's (half the records a MiB each step)
 process.env.VS_NO_REAL_CLI = '1';
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-measure-first-load-'));
 process.env.HOME = HOME;   // before any module of the tree is read: the transcript's path is under this HOME
@@ -48,26 +59,28 @@ const T0 = Date.UTC(2026, 11, 14, 6);
 const ts = (n) => new Date(T0 + n * 1000).toISOString();
 let tag = 0;
 const uuidOf = (t, i) => `e8b00000-0000-4000-${t}-${String(i).padStart(12, '0')}`;
-const FILLER = 'x'.repeat(900);
 
-/** one conversation's file of `mib` MiB: turns of a typed prompt and its reply; every fifth turn a tool call and its result */
-function writeFile(sid, mib) {
+/** one conversation's file of `mib` MiB: turns of a typed prompt and its reply; every fifth turn a tool call and its result — each
+ *  record's text `scale` times the present stand-in's (the density axis) */
+function writeFile(sid, mib, scale = 1) {
   const fp = SS.knownPathOf(sid, CWD);
   fs.mkdirSync(path.dirname(fp), { recursive: true });
   const fd = fs.openSync(fp, 'w');
-  let bytes = 0, n = 0;
-  const put = (rec) => { const line = JSON.stringify(rec) + '\n'; fs.writeSync(fd, line); bytes += Buffer.byteLength(line); };
+  const ask = 'x'.repeat(200 * scale), long = 'x'.repeat(900 * scale);
+  let bytes = 0, n = 0, records = 0;
+  const put = (rec) => { const line = JSON.stringify(rec) + '\n'; fs.writeSync(fd, line); bytes += Buffer.byteLength(line); records++; };
   while (bytes < mib * 1048576) {
     const i = n++;
-    put({ type: 'user', uuid: uuidOf('8001', i), timestamp: ts(4 * i), sessionId: sid, message: { role: 'user', content: `turn ${i}: ${FILLER.slice(0, 200)}` } });
+    put({ type: 'user', uuid: uuidOf('8001', i), timestamp: ts(4 * i), sessionId: sid, message: { role: 'user', content: `turn ${i}: ${ask}` } });
     if (i % 5 === 4) {
       put({ type: 'assistant', uuid: uuidOf('8003', i), timestamp: ts(4 * i + 1), sessionId: sid, message: { id: `msg_c${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `toolu_m${i}`, name: 'Bash', input: { command: `echo ${i}` } }] } });
-      put({ type: 'user', uuid: uuidOf('8004', i), timestamp: ts(4 * i + 2), sessionId: sid, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_m${i}`, content: FILLER }] } });
+      put({ type: 'user', uuid: uuidOf('8004', i), timestamp: ts(4 * i + 2), sessionId: sid, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_m${i}`, content: long }] } });
     }
-    put({ type: 'assistant', uuid: uuidOf('8002', i), timestamp: ts(4 * i + 3), sessionId: sid, message: { id: `msg_m${i}`, role: 'assistant', content: [{ type: 'text', text: `reply ${i}: ${FILLER}` }] } });
+    put({ type: 'assistant', uuid: uuidOf('8002', i), timestamp: ts(4 * i + 3), sessionId: sid, message: { id: `msg_m${i}`, role: 'assistant', content: [{ type: 'text', text: `reply ${i}: ${long}` }] } });
   }
   fs.closeSync(fd);
-  return { fp, size: fs.statSync(fp).size, turns: n };
+  const size = fs.statSync(fp).size;
+  return { fp, size, turns: n, records, perMiB: records / (size / 1048576) };
 }
 
 /** the attach's seed, asked as src/ws-handler.js asks it → { why, ms } */
@@ -77,7 +90,7 @@ async function askSeed(sid, fp, stamp) {
   try { a = await TS.attachSeed({ backend: 'claude', conv: sid, cwd: CWD, host: null, prefix: sid, seen: true, rangeOn: true, stamp, fp }); } catch (e) { a = { why: `threw: ${(e && e.message) || e}` }; }
   return { why: (a && a.why) || 'no answer', ms: performance.now() - t };
 }
-/** the walk the asks started, ended (at most 120 s) — the next run never queues behind it */
+/** the walk the asks started, ended (at most 120 s) — the next open never queues behind it */
 async function walkEnded(sid, fp) {
   const w = TS._walksForTest.WALKING.get(TS._walksForTest.walkKey(fp, sid, sid));
   if (!w || !w.done) return 'none';
@@ -86,42 +99,89 @@ async function walkEnded(sid, fp) {
   clearTimeout(t);
   return out;
 }
+/** ONE open: the resident through the store, the attach's seed, then (`thenAgain`) a second ask at once; then the walk's end → the facts */
+async function openOnce(sid, file, { clear = false, thenAgain = false } = {}) {
+  if (clear) SS.jsonlCacheClear();
+  const sm = new SS.SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+  const stamp = SS.residentStartOf(sm.raw());
+  if (!stamp || !(stamp.byte > 0)) return { why: 'whole', again: 'whole', from: 0, ms: NaN, walkMs: NaN, walk: 'none' };
+  const t0 = performance.now();
+  const a1 = await askSeed(sid, file.fp, stamp);
+  const a2 = thenAgain ? await askSeed(sid, file.fp, stamp) : null;
+  const walk = await walkEnded(sid, file.fp);
+  const walkMs = a1.why === 'beyond-reach' ? NaN : performance.now() - t0;   // the ask's own time when the walk had ended inside it
+  return { why: a1.why, again: a2 ? a2.why : null, from: stamp.byte / 1048576, ms: a1.ms, walkMs, walk };
+}
 
-const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
+const med = (xs) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
+const mx = (xs) => { const s = xs.filter(Number.isFinite); return s.length ? Math.max(...s) : NaN; };
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : '—');
 const tally = (xs) => { const c = {}; for (const x of xs) c[x] = (c[x] || 0) + 1; return Object.entries(c).map(([k, v]) => `${k} ${v}`).join(', ') || '—'; };
+const seededOf = (xs) => `${xs.filter((x) => x === 'seeded').length} of ${xs.length}`;
+const notOf = (xs) => tally(xs.filter((x) => x !== 'seeded'));
+const wire = (B) => CX.wireFirstLoad({ serverSetting: B.setting });
+const drop = (file) => { try { fs.rmSync(file.fp, { force: true }); } catch { } };
+
 console.log(`# the attach's seed at the first load's two bounds — ${os.cpus()[0] ? os.cpus()[0].model : 'a cpu'} ×${os.cpus().length}, node ${process.version}, load ${os.loadavg().map((x) => x.toFixed(2)).join(' ')}, ${new Date().toISOString()}`);
-console.log(`# ${RUNS} runs a cell, each a fresh file (no pass held, no seed state kept): a first open after a start, then a second open at once`);
-console.log('| file | first load | resident from (median) | first open: seeded of runs | first open: why not | its wait, median / max | second open: seeded of runs | second open: why not | walk ended |');
-console.log('|---|---|---|---|---|---|---|---|---|');
-for (const mib of SIZES) {
-  for (const B of BOUNDS) {
-    CX.wireFirstLoad({ serverSetting: B.setting });
+console.log(`# cells ${CELLS.join(', ')}; every file fresh (no pass held, no seed state kept at its first open)`);
+
+if (CELLS.includes('first')) {
+  console.log(`\n## first — ${RUNS} runs a cell: a first open after a start, then a second open at once (during its walk)`);
+  console.log('| file | first load | resident from (median) | first open: seeded of runs | first open: why not | its wait, median / max | second open: seeded of runs | second open: why not | walk ended |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  for (const mib of SIZES) for (const B of BOUNDS) {
+    wire(B);
     const first = [], second = [], waits = [], froms = [], ends = [];
-    let fileSays = '';
+    let says = '';
     for (let r = 0; r < RUNS; r++) {
-      const sid = uuidOf('a000', ++tag);
-      const file = writeFile(sid, mib);
-      fileSays = `${(file.size / 1048576).toFixed(1)} MiB, ${file.turns} turns`;
-      SS.jsonlCacheClear();
-      const sm = new SS.SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
-      const stamp = SS.residentStartOf(sm.raw());
-      if (!stamp || !(stamp.byte > 0)) { first.push('whole'); second.push('whole'); froms.push(0); ends.push('none'); try { fs.rmSync(file.fp, { force: true }); } catch { } continue; }
-      froms.push(stamp.byte / 1048576);
-      const a1 = await askSeed(sid, file.fp, stamp);
-      first.push(a1.why); waits.push(a1.ms);
-      const a2 = await askSeed(sid, file.fp, stamp);
-      second.push(a2.why);
-      ends.push(await walkEnded(sid, file.fp));
-      try { fs.rmSync(file.fp, { force: true }); } catch { }
+      const sid = uuidOf('a000', ++tag), file = writeFile(sid, mib);
+      says = `${(file.size / 1048576).toFixed(1)} MiB, ${file.turns} turns`;
+      const o = await openOnce(sid, file, { clear: true, thenAgain: true });
+      first.push(o.why); second.push(o.again); froms.push(o.from); ends.push(o.walk); if (o.why !== 'whole') waits.push(o.ms);
+      drop(file);
     }
-    const seeded = (xs) => `${xs.filter((x) => x === 'seeded').length} of ${xs.length}`;
-    const not = (xs) => tally(xs.filter((x) => x !== 'seeded'));
-    console.log(`| ${mib} MiB (${fileSays}) | ${B.name} | byte ${f1(med(froms))} MiB | ${seeded(first)} | ${not(first)} | ${f1(med(waits))} / ${f1(waits.length ? Math.max(...waits) : NaN)} ms | ${seeded(second)} | ${not(second)} | ${tally(ends)} |`);
+    console.log(`| ${mib} MiB (${says}) | ${B.name} | byte ${f1(med(froms))} MiB | ${seededOf(first)} | ${notOf(first)} | ${f1(med(waits))} / ${f1(mx(waits))} ms | ${seededOf(second)} | ${notOf(second)} | ${tally(ends)} |`);
+  }
+}
+
+if (CELLS.includes('repeat')) {
+  console.log(`\n## repeat — one file a row, opened ${OPENS} times in a row in this process, each open after the walk the one before started has ended (one life of the worker's held passes); each cell: the open's answer and its wait`);
+  console.log(`| file | first load | ${Array.from({ length: OPENS }, (_, i) => `open ${i + 1}`).join(' | ')} |`);
+  console.log(`|---|---|${'---|'.repeat(OPENS)}`);
+  for (const mib of REPEAT_SIZES) for (const B of BOUNDS) {
+    wire(B);
+    const sid = uuidOf('b000', ++tag), file = writeFile(sid, mib);
+    const cells = [];
+    for (let k = 0; k < OPENS; k++) {
+      const o = await openOnce(sid, file, { clear: k === 0 });
+      cells.push(o.why === 'whole' ? 'whole' : `${o.why} ${f1(o.ms)} ms${o.walk === 'still walking at 120 s' ? ' (walk still on at 120 s)' : ''}`);
+    }
+    console.log(`| ${mib} MiB (${(file.size / 1048576).toFixed(1)} MiB, ${file.turns} turns) | ${B.name} | ${cells.join(' | ')} |`);
+    drop(file);
+  }
+}
+
+if (CELLS.includes('density')) {
+  console.log(`\n## density — the first open after a start, ${RUNS} runs a cell, at the present density and three thinner ones (records ×2 each step, the same file sizes); the walk's own rate: the file's bytes over the time from the ask to the walk's end (the line index built and every whole line passed)`);
+  console.log('| records a MiB (×size) | file | first load | resident from (median) | first open: seeded of runs | first open: why not | its wait, median / max | the walk, median ms | the walk\'s rate, median MB/s |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  for (const scale of SCALES) for (const mib of SIZES) for (const B of BOUNDS) {
+    wire(B);
+    const first = [], waits = [], froms = [], walks = [], rates = [];
+    let says = '', perMiB = NaN;
+    for (let r = 0; r < RUNS; r++) {
+      const sid = uuidOf('c000', ++tag), file = writeFile(sid, mib, scale);
+      says = `${(file.size / 1048576).toFixed(1)} MiB, ${file.turns} turns`; perMiB = file.perMiB;
+      const o = await openOnce(sid, file, { clear: true });
+      first.push(o.why); froms.push(o.from);
+      if (o.why !== 'whole') { waits.push(o.ms); if (Number.isFinite(o.walkMs) && o.walk !== 'still walking at 120 s') { walks.push(o.walkMs); rates.push((file.size / 1e6) / (o.walkMs / 1000)); } }
+      drop(file);
+    }
+    console.log(`| ${perMiB.toFixed(0)} (×${scale}) | ${mib} MiB (${says}) | ${B.name} | byte ${f1(med(froms))} MiB | ${seededOf(first)} | ${notOf(first)} | ${f1(med(waits))} / ${f1(mx(waits))} ms | ${f1(med(walks))} | ${f1(med(rates))} |`);
   }
 }
 CX.wireFirstLoad({});
-console.log('# how read: «whole» — the resident starts at the file\'s first byte, no seed is needed; «seeded» — the attach\'s seed came inside its wait,');
-console.log('# its older pages are the range\'s cards; any other word — the resident opens unseeded and its older pages are E1\'s slab (rangeRoad).');
+console.log('\n# how read: «whole» — the resident starts at the file\'s first byte, no seed is needed; «seeded» — the attach\'s seed came inside');
+console.log('# its wait, its older pages are the range\'s cards; any other word — the resident opens unseeded and its older pages are E1\'s slab.');
 console.log(`# the seed counts of this process: ${JSON.stringify(TS._walksForTest.WALK_COUNT.seed)}`);
 process.exit(0);
