@@ -58,8 +58,9 @@ export function nameChips(r, x = {}) {
   return out.filter((c) => c.text);
 }
 
-/** The state's sentences by priority: stuck (warn) > unavailable (warn) > leave-page dialogs accepted (warn) > the
- *  row's own why (last used, who uses it). The first is the cell's l2; the fold lists them all. */
+/** The state's sentences by priority: stuck (warn) > unavailable (warn) > leave-page dialogs accepted (warn) >
+ *  the sites its list refused (主开发 r12729: a closed browser's row says why it closed first) > the row's own why (last used, who uses it).
+ *  The first is the cell's l2; the fold lists them all. */
 export function stateLines(r, x = {}) {
   const t = T(x), why = String(W(x, 'why', () => '')(r) || '');
   const out = [];
@@ -79,9 +80,9 @@ export function stateLines(r, x = {}) {
     text: x.held.remote && x.held.whose !== 'pending' ? t('A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted')   /* 主开发 r12474 (2) */
       : x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? (x.held.state === 'unfiled' ? t('Set aside until you answer whether this VibeSpace moved here or is a copy — the question could not be put in For you yet') : x.held.state === 'reading' ? t('Set aside while this VibeSpace reads its own place') : x.held.asked === false ? t('Set aside until this VibeSpace can read its own place again, at its next start') : t('Set aside until you answer in For you')) /* r12565 A2 / r12694 W3 W4: the question only where its item stands; a read still running is said */ : x.held.whose === 'program' ? t('Its folder was found open in a browser VibeSpace did not start — it may be your own: close it, or End it here') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
-  { const rl = refusedLine(r, x); if (rl) out.push(rl); }   // row B-ae8c (主开发 r12154 (2)): the sites its list refused, said once there are some
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });
+  { const rl = refusedLine(r, x); if (rl) out.push(rl); }   // row B-ae8c (主开发 r12154 (2); r12729): the sites its list refused — after the closed and leave-page lines, BEFORE the row's own why (the owner's A is the row's FACE)
   if (!r.browserClosed && why) out.push({ key: 'why', text: why, tone: '' });
   // lane hotfix-attach-engine-args (2.369.375): a switch its ENGINE passed that the attach road cannot carry — the hub dropped it
   // and the row SAYS so (last: the state's own sentence keeps the row's second line)

@@ -659,10 +659,10 @@ console.log('④ the agent\'s navigate answer (the audit route, the CLI) + the c
   ok('N6 g — an AGENT\'s answer never lists the person\'s devices: «ghost.… is not a device on your tailnet» (no «known:»); a failure with no network cause (a dialog, a prompt) says nothing of Tailscale', !!agent && agent.text === `ghost.${SUF} is not a device on your tailnet` && !/peer-alpha|peer-beta|hub/.test(agent.text) && dialog === null, { agent, dialog });
   const lines = [];
   const fd = mkDoor(null, { log: { log: (l) => lines.push(l) } });
-  for (let i = 0; i < 60; i++) { reachNow = i % 2 ? { ...R } : { ...STOPPED }; await fd.launch({ label: 'Flappy' }); await fd.launch({ label: 'Work' }); }
+  for (let i = 0; i < 60; i++) { reachNow = i % 2 ? { ...R } : { ...STOPPED }; await fd.launch({ profileId: 'bp-0000f1a9' }); await fd.launch({ profileId: 'bp-0000a0c0' }); }   // r12722 s4: profiles by their ids
   reachNow = { ...R }; await fd.close();
   const offLines = lines.filter((l) => /starts without tailnet reach/.test(l));
-  ok('N6 h — a FLAPPING plugin (60 up/down launches × 2 profiles) ⇒ ONE console line per profile + reason (10-minute window)', offLines.length === 2 && gateOf(offLines.some((l) => l.includes('"Flappy"'))) && verdictOf(offLines.some((l) => l.includes('"Work"'))), offLines);
+  ok('N6 h — a FLAPPING plugin (60 up/down launches × 2 profiles) ⇒ ONE console line per profile + reason (10-minute window), each naming the profile by its id, never its person-given label (r12722 s4)', offLines.length === 2 && gateOf(offLines.some((l) => l.includes('bp-0000f1a9'))) && verdictOf(offLines.some((l) => l.includes('bp-0000a0c0'))) && !offLines.some((l) => /"/.test(l)), offLines);
 }
 
 console.log('⑤ MUTANTS (copies outside the tree)');

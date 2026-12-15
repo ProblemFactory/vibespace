@@ -366,6 +366,12 @@ console.log('— row B-ae8c (主开发 r12154 (2), r12523): the sites a profile\
   const l2 = M.refusedLine(two, { w });
   ok(!!l2 && l2.key === 'refused' && l2.text === 'Refused here: cdn.example (not on its list), api.example (its list could not be read)', 'two refusals: the sites newest first, each with the reason in a person\'s words', l2);
   const st = M.stateLines(two, { w });
+  // r12722 s3: the refused line stands AFTER the closed and why lines — a closed browser's row says why it closed first
+  const wy = { ...w, why: () => 'it closed by itself' };
+  const order = (r0) => M.stateLines(r0, { w: wy }).map((x) => x.key).filter((k) => ['closed', 'why', 'refused'].includes(k)).join(',');
+  const face = (r0) => ((M.rowLine(r0, { w: wy }).state || {}).l2 || {}).key || null;
+  ok(order({ ...two, browserClosed: true }) === 'closed,refused' && order(two) === 'refused,why' && face(two) === 'refused' && face({ ...two, browserClosed: true }) === 'closed',
+    'r12729: the refused line is the FACE of an open row with a why (its second line, before the why); a closed browser\'s row says why it closed first', { closed: order({ ...two, browserClosed: true }), open: order(two), faceOpen: face(two), faceClosed: face({ ...two, browserClosed: true }) });
   ok(st.length >= 1 && st[0].key === 'refused', 'the line is a state line of the row (with nothing more urgent, the row\'s second line)', st.map((x) => x.key));
   const wh = M.refusedWhere(two, { w });
   ok(!!wh && wh.words === 'Its list is «Sites it may visit»' && wh.setting === 'plugin.kx.egressAllowlist' && !/Settings ›|→/.test(wh.words), 'r12523 (c): where its list is changed — the setting by its own name, for the house\'s settings door beside it (never a menu path in words)', wh);

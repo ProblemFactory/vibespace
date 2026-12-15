@@ -119,7 +119,7 @@ function ipv6Bytes(h) {
  * @param allow  (host) => {allow, why|rule} — defaults to egressVerdict over `allowlist()`
  * @param allowlist  () => the current allowlist (string | array) — re-read per request so a setting change applies live
  */
-function create({ allowlist = () => '', allow = null, log = console, connectTimeoutMs = 10000, resolve = (h) => h, serve = null, tag = 'egress', who = null, onRefused = null, failed = null, cutGraceMs = 15000, upstream = null, tlsConnect = tls.connect } = {}) {
+function create({ allowlist = () => '', allow = null, log = console, connectTimeoutMs = 10000, resolve = (h) => h, serve = null, tag = 'egress', who = null, onRefused = null, sayWindowMs = 600000, failed = null, cutGraceMs = 15000, upstream = null, tlsConnect = tls.connect } = {}) {
   // B-8b87: `upstream()` → null (dial directly, as before) | { scheme, host, port, auth? } (every request leaves through it) |
   // { refused: { code, sentence } } (502 with the sentence — never direct). Asked per request: an unlock applies at the next one
   const upstreamOf = () => { if (typeof upstream !== 'function') return null; try { return upstream() || null; } catch (e) { return { refused: { code: 'proxy_credential_unreadable', sentence: String((e && e.message) || e) } }; } };
@@ -140,6 +140,10 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   const upstreamRefused = (host, e) => { const code = codeOf(e); return UPSTREAM_REFUSED.test(code) ? noteRefused(host, (e && (e.message || e.sentence)) || code, code, 'upstream') : 0; };
   const codeOf = (v) => (v && typeof v.code === 'string' && /^[a-z_]{1,40}$/.test(v.code) ? v.code : 'not_allowed');
   const counts = Object.create(null);
+  // r12722 s1: THE JOURNAL's PACE — one line a kind and a code a window (the tailnet door's own rule: a flood of refusals is one
+  // line), the count since the proxy started carried in the line; the kinds and codes are a closed handful, the map stays small
+  const saidAt = new Map();
+  const sayPaced = (key, line) => { const t = Date.now(), at = saidAt.get(key); if (at !== undefined && t - at < sayWindowMs) return; saidAt.set(key, t); log.log?.(line); };
   const bump = (code) => (counts[code] = (counts[code] || 0) + 1);
   const verdict = (host) => (allow ? allow(host) : B.egressVerdict(host, allowlist()));
   /** lane tailnet-names r5: a verdict's `answered` — once its answer is out (or its client gone), never before */
@@ -177,7 +181,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
     const code = codeOf(v), n = noteRefused(host, v.why, code);
     const body = `${refusedWord(v.why || 'not allowed')}\n`;
     try { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), Connection: 'close' }); res.end(body); } catch { /* gone */ }
-    log.log?.(`[${jw}] refused a request (${code}) — ${n} of this reason since ${since}`);
+    sayPaced(`request:${code}`, `[${jw}] refused a request (${code}) — ${n} of this reason since ${since}`);
   }
 
   function onRequest(req, res) {
@@ -219,7 +223,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       // B-8b87: THROUGH THE PROFILE'S PROXY — an http(s) proxy takes the absolute form with its credential; a SOCKS5 proxy
       // carries a tunnel to the NAME; a refusal (the vault locked) is the 502 page — never a direct dial
       const via = upstreamOf();
-      if (via && via.refused) { stats.errors++; const body = page502(via.refused); try { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), Connection: 'close' }); res.end(body); } catch { /* gone */ } { const code = codeOf(via.refused), n = upstreamRefused(target.hostname, via.refused) || bump(code); log.log?.(`[${jw}] the profile's proxy could not be used for a request (${code}) — ${n} of this reason since ${since}`); } return; }
+      if (via && via.refused) { stats.errors++; const body = page502(via.refused); try { res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), Connection: 'close' }); res.end(body); } catch { /* gone */ } { const code = codeOf(via.refused), n = upstreamRefused(target.hostname, via.refused) || bump(code); sayPaced(`upstream-request:${code}`, `[${jw}] the profile's proxy could not be used for a request (${code}) — ${n} of this reason since ${since}`); } return; }
       if (via && via.scheme !== 'socks5') {
         if (via.auth && via.auth.user != null) headers['proxy-authorization'] = `Basic ${Buffer.from(`${via.auth.user}:${via.auth.pass || ''}`).toString('base64')}`;
         return send({ createConnection: () => connectUpstream(via, tlsConnect), path: target.href }, via);
@@ -252,7 +256,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
         const body = `${refusedWord(v.why)}\n`;
         try { sock.write(`HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`); } catch { /* gone */ }
         try { sock.end(); } catch { /* gone */ }
-        log.log?.(`[${jw}] refused a CONNECT (${code}) — ${n} of this reason since ${since}`);
+        sayPaced(`connect:${code}`, `[${jw}] refused a CONNECT (${code}) — ${n} of this reason since ${since}`);
         return;
       }
       // lane tailnet-names r4: NO DIAL FOR A CLIENT THAT IS GONE — a reset / a cut (the door closed with the road) while the
@@ -267,7 +271,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
         const body = page502(via.refused);
         try { sock.write(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`); } catch { /* gone */ }
         try { sock.end(); } catch { /* gone */ }
-        { const code = codeOf(via.refused), n = upstreamRefused(host, via.refused) || bump(code); log.log?.(`[${jw}] the profile's proxy could not be used for a CONNECT (${code}) — ${n} of this reason since ${since}`); }
+        { const code = codeOf(via.refused), n = upstreamRefused(host, via.refused) || bump(code); sayPaced(`upstream-connect:${code}`, `[${jw}] the profile's proxy could not be used for a CONNECT (${code}) — ${n} of this reason since ${since}`); }
         return;
       }
       if (via) {
@@ -301,7 +305,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       sock.on('error', () => { try { up.destroy(); } catch { /* gone */ } });
       sock.on('close', () => { try { up.destroy(); } catch { /* gone */ } });
     };
-    if (host) { asking.add(sock); decide(host, go); } else go({ allow: false, why: 'malformed CONNECT target' });
+    if (host) { asking.add(sock); decide(host, go); } else go({ allow: false, code: 'malformed', why: 'malformed CONNECT target' });   // r12722 s2: its code, as the request road's
   }
 
   /** Listen on 127.0.0.1 (port 0 = ephemeral). Returns the port. */

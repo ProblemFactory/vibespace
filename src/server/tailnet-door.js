@@ -218,7 +218,7 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
   // a refused target's line: once per host per window (never per request — a page polling it floods nothing)
   // row B-ae8c (主开发 r12154 (2)): the proxy's lines name no target any more (its id, the reason's code, the count) — ONE line a reason
   const doorLog = { log: (line) => { const m = /refused an? (?:CONNECT|request) \(([a-z_]+)\)/.exec(String(line)); sayOnce(`door:${m ? m[1] : line}`, String(line).replace(/^\[tailnet\] /, '')); } };
-  const mkProxy = () => EgressProxy.create({ allow, resolve, serve, failed, log: doorLog, tag: 'tailnet', connectTimeoutMs });
+  const mkProxy = () => EgressProxy.create({ allow, resolve, serve, failed, log: doorLog, tag: 'tailnet', connectTimeoutMs, sayWindowMs: 0 /* r12722 s1: the door paces its own console (sayOnce), the proxy hands it every line */ });
   async function ensure() {
     wanted = true;
     if (px) return px.port();
@@ -247,7 +247,7 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
       if (TR.roadOn(r)) { if (!px && (wanted || kept().port)) await ensure(); return; }
       if (starting) { try { await starting; } catch { /* closed below */ } }
       if (px) { await close(); sayOnce('closed', 'the door closed — reaching Tailscale devices from browsers is off (the plugin stopped, or «Reach tailnet hosts from browsers» is off); it opens again once it is back on'); }
-    }).catch((e) => sayOnce('sync', `the door could not follow the road (${e && e.message})`));
+    }).catch((e) => sayOnce('sync', `the door could not follow the road (${(e && e.code) || 'no code'})`));   // r12722 s4: an error by its code alone (the record-clear census reads no text field of an error)
     return syncing;
   }
   /** at boot: a door that ran before listens again on its kept port — only while the road is on (never with the plugin down) */
@@ -255,17 +255,17 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
 
   /** THE LAUNCH VERDICT the keeper asks at a local Chrome launch → {on, mode, why, arg} — over a SETTLED table (the PAC this
    *  browser fetches right after carries the names: Chrome keeps it for the browser's life) */
-  async function launch({ explicit = false, engine = false, remote = false, label = '' } = {}) {
+  async function launch({ explicit = false, engine = false, remote = false, profileId = '' } = {}) {   // r12722 s4: the profile by its id, never its person-given label
     const r = await reachSettled();
     const v = TR.launchFor(r, { explicit, engine, remote });
     if (!v.on) {
       const r0 = TR.reachOf(r);
       const said0 = r0 && (v.why === 'plugin-off' ? r0.known.length > 0 : ['setting', 'settings-held', 'explicit-proxy', 'signed-out', 'starting'].includes(v.why) && r0.up);
-      if (said0 && LAUNCH_WHY[v.why]) sayOnce(`launch:${v.why}:${label}`, `"${String(label).slice(0, 80)}" starts without tailnet reach — ${LAUNCH_WHY[v.why]}`);
+      if (said0 && LAUNCH_WHY[v.why]) sayOnce(`launch:${v.why}:${profileId}`, `${String(profileId || 'a browser').slice(0, 80)} starts without tailnet reach — ${LAUNCH_WHY[v.why]}`);
       return { on: false, mode: v.mode, why: v.why, arg: null };
     }
     let p;
-    try { p = await ensure(); } catch (e) { sayOnce('listen', `the door could not listen (${e && e.message}) — browsers start without tailnet reach`); return { on: false, mode: v.mode, why: 'door', arg: null }; }
+    try { p = await ensure(); } catch (e) { sayOnce('listen', `the door could not listen (${(e && e.code) || 'no code'}) — browsers start without tailnet reach`); return { on: false, mode: v.mode, why: 'door', arg: null }; }
     return { on: true, mode: v.mode, why: null, arg: TR.pacArg(p, token) };
   }
   /** LAW 2 for one FAILED url (the audit route: audience 'agent' — never the device list); a browser's tunnel error is named

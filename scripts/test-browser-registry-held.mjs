@@ -979,5 +979,60 @@ console.log('§B-ae8c A REFUSAL TELLS THE PANEL (主开发 r12523 (a)): the firs
     'r12523 (a): the keeper\'s per-profile proxy tells it at each refusal, and its shutdown ends an owed tell');
 }
 
+console.log('§B-ae8c r12722: the refused field carries what the row draws; the journal paced; a bearer reads no refused sites');
+{
+  const net = require('node:net');
+  const KRF = require(path.join(ROOT, 'src/server/browser-keeper.js'));
+  const TSF = require(path.join(ROOT, 'src/server/browser-trace.js'));
+  const RTF = require(path.join(ROOT, 'src/routes/browser-trace.js'));
+  const express = require('express');
+  const PIDF = 'bp-0000ae8c', OF = { engine: 'kx', label: 'Kernel X', setting: 'plugin.kx.egressAllowlist', fallback: '' };
+  const mk = (Mod, name) => {
+    const d = path.join(D, name), H = path.join(d, 'home'); fs.mkdirSync(H, { recursive: true });
+    fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PIDF, label: 'Kernel row', provider: 'chromium', dir: path.join(H, 'vs-kx'), createdAt: 1 }], browsers: {} }));
+    const lines = [], sent = [];
+    const k = Mod.create({ dataDir: d, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, install: false, refusedTellMs: 200,
+      log: { log: (l) => lines.push(String(l)), warn: () => { }, error: () => { } }, broadcast: (m) => { if (m && m.type === 'browser-housekeeping-updated' && m.refused) sent.push(1); } });   // a count of tells, no clock in it
+    return { k, d, H, lines, sent };
+  };
+  const connect = (url, host) => new Promise((resolve) => { const u = new URL(url); const s0 = net.connect({ host: '127.0.0.1', port: Number(u.port) }); let b = ''; s0.on('data', (x) => { b += x; }); s0.on('close', () => resolve(b)); s0.on('error', () => resolve(b)); s0.once('connect', () => s0.write(`CONNECT ${host}:443 HTTP/1.1\r\nHost: ${host}:443\r\n\r\n`)); setTimeout(() => { try { s0.destroy(); } catch { /* gone */ } }, 3000); });
+  // M1: A VALUE THE ROW DOES NOT DRAW NEVER ENTERS ITS SIGNATURE — the same site refused again, later, answers the same field
+  const m1 = async (Mod, name) => {
+    const sc = mk(Mod, name); const url = await sc.k._egressUrlFor(PIDF, OF);
+    await connect(url, 'cdn.example'); const a1 = JSON.stringify(sc.k.egressRefusedOf(PIDF));
+    await new Promise((r) => setTimeout(r, 40)); await connect(url, 'cdn.example'); const a2 = JSON.stringify(sc.k.egressRefusedOf(PIDF));
+    await connect(url, 'new.example'); const a3 = JSON.stringify(sc.k.egressRefusedOf(PIDF));
+    return { sc, url, a1, a2, a3 };
+  };
+  const g = await m1(KRF, 'refused-m1');
+  ok(g.a1 === g.a2 && g.a3 !== g.a1 && !/"at"/.test(g.a1) && /"site":"cdn\.example","code":"list_empty"/.test(g.a1),
+    'r12722 M1: the same site refused again later answers the SAME field (no time in it: the row\'s signature does not move, the row is not drawn again); a NEW site changes it (its words change)', { a1: g.a1, a2: g.a2, a3: g.a3 });
+  const KSRF = fs.readFileSync(path.join(ROOT, 'src/server/browser-keeper.js'), 'utf8');
+  const KAT = MJ.load('src/server/browser-keeper.js', anchored(KSRF, "sites.push({ site, code: String(r.code || 'not_allowed') });", "sites.push({ site, code: String(r.code || 'not_allowed'), at: Number(r.at) || 0 });   /* MUTANT: the time back in the field */", 'r12722-at-back'), 'r12722-at-back');
+  const gr = await m1(KAT, 'refused-m1-red');
+  ok(gr.a1 !== gr.a2, 'CONTROL (the time back in the field, a copy): the same site refused again moves the field — the row\'s signature with it (the M1 leg is RED on it)', { a1: gr.a1, a2: gr.a2 });
+  try { gr.sc.k.shutdown(); } catch { /* none */ }
+  // s1: THE JOURNAL'S PACE under a flood — more than 20 refusals through the real proxy: the kept list at 20, the count right, one line
+  // for the code, one tell at once and ONE trailing send
+  const f = mk(KRF, 'refused-flood'); const furl = await f.k._egressUrlFor(PIDF, OF);
+  const before = (f.k.egressFor(PIDF).stats || {}).refused || 0, told0 = f.sent.length;
+  await Promise.all(Array.from({ length: 25 }, (_, i) => connect(furl, `flood${i}.example`)));
+  await new Promise((r) => setTimeout(r, 450));
+  const ef = f.k.egressFor(PIDF), flines = f.lines.filter((l) => /refused a CONNECT \(list_empty\)/.test(l));
+  ok(ef.recent.length === 20 && ef.stats.refused - before === 25 && flines.length === 1 && /\[bp-0000ae8c\] refused a CONNECT \(list_empty\) — 1 of this reason since /.test(flines[0] || '') && f.sent.length - told0 >= 1 && f.sent.length - told0 <= 3,
+    'r12722 s1: a flood of 25 refused CONNECTs — the kept list at 20, the count 25, ONE journal line for the code (the count carried in it), the panel told at once and then trailing (not 25 times)', { recent: ef.recent.length, refused: ef.stats.refused - before, lines: flines, tells: f.sent.length - told0 });
+  // s5: the housekeeping route, asked with an agent's bearer, answers no refused sites (as the kept browsers' tabs); the owner's page does
+  const tr = TSF.create({ dataDir: g.sc.d, homeDir: g.sc.H, keeper: g.sc.k, log: quiet });
+  RTF.setup({ keeper: g.sc.k, trace: tr, activeSessions: new Map() });
+  const app = express(); app.use(express.json()); app.use(RTF.router);
+  const srv = await new Promise((res) => { const s0 = app.listen(0, '127.0.0.1', () => res(s0)); });
+  const hk = async (auth) => { const r0 = await fetch(`http://127.0.0.1:${srv.address().port}/api/browser/housekeeping`, { headers: auth ? { authorization: auth } : {} }); const j = await r0.json().catch(() => null); const row = ((j && j.profiles) || []).find((x) => x.id === PIDF) || null; return { status: r0.status, has: !!(row && row.refused), row: !!row }; };
+  const owner = await hk(null), agent = await hk(['Bearer ', 'vsst_', 'x'.repeat(16)].join(''));
+  try { srv.closeAllConnections(); } catch { /* none */ } await new Promise((res) => srv.close(() => res()));
+  try { tr.shutdown(); } catch { /* none */ }
+  ok(owner.status === 200 && owner.row && owner.has && agent.status === 200 && agent.row && !agent.has, 'r12722 s5: the housekeeping answer carries the refused sites to the owner\'s page and NOT to an agent\'s bearer (the kept tabs\' own rule)', { owner, agent });
+  for (const k0 of [g.sc.k, f.k]) { try { k0.shutdown(); } catch { /* none */ } }
+}
+
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'browser-registry-held ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

@@ -344,6 +344,7 @@ router.get('/api/browser/housekeeping', async (req, res) => {
       r.kernelLive = p && p.kernelLive ? { engine: p.kernelLive.engine, version: p.kernelLive.version, why: p.kernelLive.why, probe: p.kernelLive.probe, live: p.kernelLive.live } : null;
     }
     h.kept = keptRowsFor(req, h.kept); // lane browser-resume (§3.9)
+    if (isAgentBearer(req)) for (const r of h.profiles || []) delete r.refused;   // r12722 s5: the sites a profile's proxy refused are the user's page's, never an agent's (as the kept tabs)
     res.json({ ...h, conversations: convs.map(({ pinned, lastActive, ...c }) => c) });
   } catch (e) { fail(res, e); }
 });

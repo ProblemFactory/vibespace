@@ -575,13 +575,13 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       await panelAt('zh', 1280);
       // a stand-in engine plugin's reserved list row, registered in the page as the plugin client registers an enabled plugin's settings
       await ev(`(window.app.pluginClient._applySettings({ id: 'kx', label: 'Kernel X', contributes: { settings: [{ key: 'egressAllowlist', type: 'string', label: 'Sites it may visit', default: '' }] } }), true)`);
-      const DOCR = `window.__badm.doctor = (j) => { for (const p of j.profiles || []) { if (p.id === ${J(OD)}) { p.host = 'Mac-one'; p.canBrowse = false; p.bytes = null; } if (p.id === ${J(DOOM)}) p.refused = { recent: [{ site: 'cdn.example-shop.com', code: 'not_listed', at: 2 }, { site: '<img src=x onerror=window.__pwn=1>.example', code: 'list_unread', at: 1 }], more: 0, setting: 'plugin.kx.egressAllowlist', engine: { id: 'kx', label: 'Kernel X' } }; } }; true`;
+      const DOCR = `window.__badm.doctor = (j) => { for (const p of j.profiles || []) { if (p.id === ${J(OD)}) { p.host = 'Mac-one'; p.canBrowse = false; p.bytes = null; } if (p.id === ${J(DOOM)}) p.refused = { recent: [{ site: 'cdn.example-shop.com', code: 'not_listed' }, { site: '<img src=x onerror=window.__pwn=1>.example', code: 'list_unread' }], more: 0, setting: 'plugin.kx.egressAllowlist', engine: { id: 'kx', label: 'Kernel X' } }; } }; true`;
       await ev(DOCR);
       await ev(`[...window.app.wm.windows.values()].find((w) => w.type === 'browser-profiles')._browserProfiles.load().then(() => true)`);
       await until(() => ev(`(document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]') || {}).textContent?.includes('这里拒绝过') || false`), 8000, 100);
       await click(`.bprof-profile[data-profile-id=${J(DOOM)}] .bprof-chev`); await frame(); await frame();
-      const rr = await ev(`(() => { const r = document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]'), n = document.querySelector('.bprof-profile[data-profile-id=${J(OD)}]'); const wl = r && r.querySelector('.bprof-refused-where'); return r && n ? { face: (r.querySelector('.bprof-state .bprof-l2') || {}).textContent || '', where: wl ? wl.textContent : null, doors: wl ? wl.querySelectorAll('button').length : 0, img: r.querySelectorAll('img').length, pwn: !!window.__pwn, none: n.textContent, noneWhere: !!n.querySelector('.bprof-refused-where') } : null; })()`);
-      ok(gateOf(rr) && rr.face === '这里拒绝过：cdn.example-shop.com（不在它的列表里）, <img src=x onerror=window.__pwn=1>.example（它的列表读不出来）' && rr.img === 0 && !rr.pwn && gateOf(rr.where) && rr.where.includes('它的列表是「Sites it may visit」') && rr.doors === 1 && !rr.none.includes('这里拒绝过') && !rr.noneWhere,
+      const rr = await ev(`(() => { const r = document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]'), n = document.querySelector('.bprof-profile[data-profile-id=${J(OD)}]'); const wl = r && r.querySelector('.bprof-refused-where'); return r && n ? { all: r.textContent, face: (r.querySelector('.bprof-state .bprof-l2') || {}).textContent || '', where: wl ? wl.textContent : null, doors: wl ? wl.querySelectorAll('button').length : 0, img: r.querySelectorAll('img').length, pwn: !!window.__pwn, none: n.textContent, noneWhere: !!n.querySelector('.bprof-refused-where') } : null; })()`);
+      ok(gateOf(rr) && rr.face === '这里拒绝过：cdn.example-shop.com（不在它的列表里）, <img src=x onerror=window.__pwn=1>.example（它的列表读不出来）'   /* 主开发 r12729: the row's FACE, its second line, before its why */ && rr.img === 0 && !rr.pwn && gateOf(rr.where) && rr.where.includes('它的列表是「Sites it may visit」') && rr.doors === 1 && !rr.none.includes('这里拒绝过') && !rr.noneWhere,
         'B-ae8c: the row with two refusals says them on its face, newest first, each reason in the page\'s words; a site holding markup is drawn as its characters (no element, nothing run); its fold names the list\'s setting with the house\'s settings door beside it; the row with none says nothing', rr && { face: rr.face, where: rr.where, doors: rr.doors, img: rr.img, pwn: rr.pwn });
       // 主开发 r12692 (2): THE PICTURE WAITS FOR THE WHOLE ROW — scrolled into the list's view, its height settled across frames, then read
       // whole inside the list's visible box, every fold value's full text height equal to its drawn height (nothing cut in its cell)
@@ -598,6 +598,20 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       ok(gateOf(st0) && st0.whole, 'B-ae8c (r12692 (2)): the row with none is whole inside the list\'s view before its picture', st0);
       await shotEl('refused-none-zh', `.bprof-profile[data-profile-id=${J(OD)}]`);
       await click(`.bprof-profile[data-profile-id=${J(DOOM)}] .bprof-chev`);
+      // 主开发 r12722 M1: A ROW IS DRAWN AGAIN ONLY WHEN WHAT IT DRAWS CHANGES — the same refused field answered again keeps THE SAME element (a
+      // press across the load lands); a NEW site makes a new one (its words changed); RED: a time in the field (as the keeper sent it before
+      // this cure) makes every answer a new element, under a person's press
+      const rowEl = `.bprof-profile[data-profile-id=${J(DOOM)}]`;
+      const reload = async () => { await ev(`[...window.app.wm.windows.values()].find((w) => w.type === 'browser-profiles')._browserProfiles.load().then(() => true)`); await frame(); await frame(); };
+      const mark = () => ev(`(document.querySelector(${J(rowEl)}).__m1 = 1, true)`);
+      const kept = () => ev(`(document.querySelector(${J(rowEl)}) || {}).__m1 === 1`);
+      await mark(); await reload(); const sameKept = await kept();
+      await ev(DOCR.replace("{ site: 'cdn.example-shop.com', code: 'not_listed' }", "{ site: 'cdn.example-shop.com', code: 'not_listed', at: Date.now() }")); await reload(); await mark(); await new Promise((r) => setTimeout(r, 5)); await reload(); const timeKept = await kept();
+      await ev(DOCR); await reload(); await mark();
+      await ev(DOCR.replace("recent: [{ site: 'cdn.example-shop.com'", "recent: [{ site: 'new.example', code: 'not_listed' }, { site: 'cdn.example-shop.com'")); await reload(); const newKept = await kept();
+      ok(sameKept === true && newKept === false, 'B-ae8c (r12722 M1): the same refused sites answered again keep THE SAME row element (not drawn again under a press); a new site draws it anew (its words changed)', { sameKept, newKept });
+      ok(timeKept === false, 'CONTROL (a time in the refused field, as before the cure): every answer draws the row anew — the M1 leg is RED on it', { timeKept });
+      await ev(DOCR); await reload();
     }
     // CONTROLS (zh 860): the mockup's minimums; per-row grids with an `auto` acts column (the first mockup's fault)
     await panelAt('zh', 860);

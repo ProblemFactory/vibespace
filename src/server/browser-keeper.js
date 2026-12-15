@@ -2508,7 +2508,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   async function tailnetFor(p, { engine = false, remote = false, env = rtEnv } = {}) {
     try {
       const explicit = B.proxyRoadOf({ profileProxy: !!(p && p.proxy), userConfigProxy: userConfigProxy(), envProxy: !!require('../tailnet-reach.js').envProxyOf(env), tailnet: true }).explicit;   // B-8b87: THE ONE ranking (src/browser-profiles.js proxyRoadOf)
-      const v = await (tailnet || require('./tailnet-door.js')).launch({ explicit, engine, remote, label: (p && p.label) || '' });
+      const v = await (tailnet || require('./tailnet-door.js')).launch({ explicit, engine, remote, profileId: (p && p.id) || '' });   // r12722 s4: its console names the profile by its id
       return v ? { arg: v.on && v.arg ? v.arg : null, mode: v.mode || null, why: v.on ? null : v.why || null } : null;
     } catch { return null; }
   }
@@ -10435,9 +10435,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function egressRefusedOf(profileId) {
     const e = egressProxies.get(String(profileId || ''));
     const px = e && e.px;
-    if (!px || typeof px.recent !== 'function') return null;
+    if (!px || typeof px.recent !== 'function' || typeof px.port !== 'function' || !px.port()) return null;   // r12722 s3: a proxy closed (its port gone) answers nothing while its entry stands
+    // r12722 M1: A VALUE THE ROW DOES NOT DRAW NEVER ENTERS ITS SIGNATURE — each site with its code only (never the time of its newest
+    // refusal: a page that keeps asking one refused site would move it at every refusal, and the row be drawn again under a press)
     const seen = new Set(), sites = [];
-    for (const r of px.recent().slice().reverse()) { const site = String(r.host || ''); if (!site || seen.has(site)) continue; seen.add(site); sites.push({ site, code: String(r.code || 'not_allowed'), at: Number(r.at) || 0 }); }
+    for (const r of px.recent().slice().reverse()) { const site = String(r.host || ''); if (!site || seen.has(site)) continue; seen.add(site); sites.push({ site, code: String(r.code || 'not_allowed') }); }
     if (!sites.length) return null;
     return { recent: sites.slice(0, 3), more: Math.max(0, sites.length - 3), setting: e.of && e.of.setting ? String(e.of.setting) : null, engine: e.of && e.of.engine ? { id: String(e.of.engine), label: String(e.of.label || '') } : null };
   }
@@ -12164,7 +12166,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,
     // P1 second half (§3.7/§3.8): the set, handles, the one-time refusal, children, the audit, adopt
     setFor, tell, resolveFor, newChild, dropChild, jobHandleFor, findJobHandle, jobOf, releaseJob, audit, auditWritten, adoptScratch, auditFile: path.join(dataDir, AUDIT_FILE),
-    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, _machineForward: machineForward /* r12690 (3): the suite's seam — the one road's forward, driven once with a held record */, _machineCall: machineCall /* r12694 (e): the one road's call, past the doors */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
+    reconcile, adoptAll, boot, tick, startTimer, shutdown, orphanCensus, egressRefusedOf /* row B-ae8c: the row's refused sites */, _tellRefused: tellRefused /* r12523 (a): the suite's seam for the tell's pace */, _machineForward: machineForward /* r12690 (3): the suite's seam — the one road's forward, driven once with a held record */, _machineCall: machineCall /* r12694 (e): the one road's call, past the doors */, _egressUrlFor: egressUrlFor /* r12722: the suite's seam — a profile's proxy made as a launch makes it */, keepsFolderOf /* 主开发 r12474 (1): the Forget road's folder door asks it */,
     recorderRuns: () => [...aliveRuns.keys()], // B-346d's recorder (r1311 (3)): the runs it holds — a run no longer live is forgotten
     // P4 (§7.3): the paired-machine question the routes ask before a create is judged
     hostKnown: knownHost, machinesHeld, isLocalRec, probeCdp, desktopConsent,
