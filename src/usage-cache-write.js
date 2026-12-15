@@ -481,6 +481,10 @@ function atomicWrite(file, text, { replace = false } = {}) {
 //    reading may carry a WALL the next one does not state (an ordinary reading dropped is replaced by the next; a lost wall is
 //    not). Said ONCE an episode in the journal, by the account's kind and an opaque id only. While the mark stands every reader
 //    asked answers UNKNOWN for that account (readingUnread): a consumer that gates spend or placement HOLDS.
+//    LANDED IS NEVER A DEFAULT (主开发 r12547 F4): a waiting reading leaves its list only when ITS write landed; one whose write
+//    fails stays, with every later one behind it (a new write of that account waits behind them too), the failure said by its
+//    code; the mark lifts only once the list is empty — never at the read that answers while a write still fails. A write that
+//    THROWS (a fault of that reading in the merge, not a storage answer) is dropped at once with its own line (r12551 (2)).
 //  · TORN BYTES: kept aside ONCE per content (`<file>.corrupt-<ms>`, compared byte for byte with the newest copies — no digest
 //    written under data/) BEFORE the name is written; then the reading starts the file again. No place for the copy ⇒ refused
 //    like a failed read (the live file is then their only copy).
@@ -550,19 +554,31 @@ function statesWall(a) {
   const typed = a.set && Array.isArray(a.set.limits) ? { ...(a.obj && typeof a.obj === 'object' ? a.obj : {}), limits: a.set.limits } : null;
   try { return [a.obj, typed].some((o) => !!o && typeof o === 'object' && quotaModel.lanesOfReading(o).some((l) => Number(l.usedPct) >= 100)); } catch { return false; }
 }
-/** a refused write: the account marked unknown, its reading owed (never a replace's — the repair migration runs again). Past the
- *  bound the OLDEST PLAIN reading goes first: a wall stated early in the episode outlives later plain ones (only walls ⇒ the oldest) */
+/** a reading OWED for `key`, last in its list — never twice (a replayed reading refused again is the one already at the head).
+ *  Past the bound the OLDEST PLAIN reading goes first: a wall stated early in the episode outlives later plain ones (only walls ⇒
+ *  the oldest). THE BOUND OF ACCOUNTS STANDS (r12551): past OWED_KEYS (256) accounts the OLDEST account's whole waiting list is
+ *  dropped — a list now waits until its writes land, so that bound is met sooner than before */
+function oweReading(key, args) {
+  const k = String(key), l = _owed.get(k) || [];
+  if (!l.includes(args)) l.push(args);
+  while (l.length > OWED_MAX) { const i = l.findIndex((a) => !statesWall(a)); l.splice(i >= 0 ? i : 0, 1); }
+  _owed.delete(k); _owed.set(k, l);
+  if (_owed.size > OWED_KEYS) _owed.delete(_owed.keys().next().value);
+}
+/** a refused write: the account marked unknown, its reading owed (never a replace's — the repair migration runs again) */
 function refuseUnread(key, code, args, replace) {
   key = String(key);
   markUnread(key, code);
-  if (!replace && args) {
-    const l = _owed.get(key) || [];
-    l.push(args);
-    while (l.length > OWED_MAX) { const i = l.findIndex((a) => !statesWall(a)); l.splice(i >= 0 ? i : 0, 1); }
-    _owed.delete(key); _owed.set(key, l);
-    if (_owed.size > OWED_KEYS) _owed.delete(_owed.keys().next().value);
-  }
+  if (!replace && args) oweReading(key, args);
   return { ok: false, why: `refusing to write ${accountWord(key)}: its reading file could not be read (${String(code || 'unreadable')}) — nothing is written over it`, unread: true };
+}
+/** F4 (主开发 r12547): the file reads, but readings of `key` still wait (their write did not land) — this one waits BEHIND them,
+ *  in order, so a wall stated early is never overtaken by a later write; the account stays unknown */
+function oweBehind(key, args) {
+  const k = String(key);
+  oweReading(k, args);
+  const n = (_owed.get(k) || []).length;
+  return { ok: false, why: `${accountWord(k)}: ${Math.max(0, n - 1)} earlier reading(s) of it are not written yet — this one waits behind them, in order`, unread: true };
 }
 /** r3136 (主开发 r3146 (2)), PURE: the gating facts a file that STARTED AGAIN after torn bytes has not stated since — each reads
  *  UNKNOWN for its own consumer: 'plan:5h' / 'plan:7d' (a reading that measured the window states it), 'model:*' (an absent
@@ -609,12 +625,43 @@ function readReading(file, key, { via = null } = {}) {
   return v;
 }
 const _replaying = new Set();
-/** the waiting readings of `key`, written in order (each through the one writer) — bounded: OWED_MAX, once an episode */
+const _owedWriteSaid = new Map();   // F4: key → the code of a failed replayed write already said this episode (said once a code)
+/** the waiting readings of `key`, written in order (each through the one writer) — bounded: OWED_MAX, once an episode.
+ *  F4 (主开发 r12547), LANDED IS NEVER A DEFAULT: a waiting reading leaves the list only when ITS write landed. The first one that
+ *  does not land — its read refused again (owed and said by refuseUnread), or its write failed — stays at the head with every later
+ *  one behind it, in order, and the replay stops there. The account's unread mark lifts only once the list is empty (each caller's
+ *  clearUnread). A write that failed is said in the journal by its code, once a code an episode — never its message (it names the
+ *  file's path). The read-merge-write stays synchronous: nothing of it moves onto the queued writer. */
 function replayOwed(key) {
   const k = String(key), owed = _owed.get(k);
   if (!owed) return;
-  _owed.delete(k); _replaying.add(k);
-  try { for (const a of owed) { try { writeCacheObject(a); } catch { } } } finally { _replaying.delete(k); }
+  _replaying.add(k);
+  try {
+    while (owed.length) {
+      let r, threw = null;
+      try { r = writeCacheObject(owed[0]); } catch (e) { threw = e || new Error('throw'); }
+      // r12551 (2): a write that THROWS is no storage answer (those are caught inside the writer and answered as a failed write):
+      // it is a fault of THAT reading in the merge, the same at every try — it is DROPPED at once with its own line (the account's
+      // opaque word, the throw's code or the word «throw», never its message), and the replay goes on with the next
+      if (threw) {
+        owed.shift();
+        try { console.warn(`[usage-write] ${accountWord(k)}: a waiting reading was DROPPED — its write threw (${(threw && threw.code) ? String(threw.code) : 'throw'}), a fault of that reading in the merge, not a storage answer; the next one is written`); } catch { }
+        continue;
+      }
+      if (r && r.ok) { owed.shift(); continue; }
+      if (!(r && r.unread)) {
+        const code = String((r && r.code) || 'write failed');
+        if (_owedWriteSaid.get(k) !== code) {
+          _owedWriteSaid.set(k, code);
+          try { console.warn(`[usage-write] ${accountWord(k)}: a waiting reading could not be written (${code}) — it and ${owed.length - 1} after it keep waiting, in order; the account reads unknown until they are written`); } catch { }
+        }
+      }
+      break;
+    }
+  } finally {
+    _replaying.delete(k);
+    if (!owed.length && _owed.get(k) === owed) { _owed.delete(k); _owedWriteSaid.delete(k); }
+  }
 }
 /** r3200 (主开发: «a way out for the person from a hold that never ends»): THE PERSON's SET-ASIDE of an account's reading file that
  *  cannot be read (owned by another user, a bad inode) or does not parse. Read ONCE MORE first: a file that reads (or is gone) is
@@ -684,11 +731,14 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   // the file answers: a write refused in the episode before is replayed FIRST, in order (a wall it stated is not lost)
   if (!replace && _owed.has(String(key)) && !_replaying.has(String(key))) {
     replayOwed(key);
+    if (_owed.has(String(key))) return oweBehind(key, args0);   // F4: one did not land — this one waits behind it, in order
     stored = readStored(file);
     if (stored.state !== 'data' && stored.state !== 'missing') return refuseUnread(key, stored.code || 'torn bytes', args0, replace);
     if (stored.state === 'data') tornKept = null;   // the replay started the file again (its mark is on it): this write merges over that
   }
-  clearUnread(key);
+  // F4: the file reads — the mark lifts here only when no reading of this account waits (inside a replay the one being written is
+  // still listed: the mark lifts at the caller, once every waiting reading landed)
+  if (!_owed.has(String(key))) clearUnread(key);
   storedObj = stored.state === 'data' ? (stored.value || null) : null;
   if (!replace) prevObj = storedObj;
   let prevSet = quotaModel.makeLimitSet({ identity: key });
@@ -886,9 +936,9 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     fs.mkdirSync(cacheDir, { recursive: true });
     atomicWrite(file, JSON.stringify(out), { replace });
   } catch (e) {
-    return { ok: false, why: 'write failed: ' + e.message };
+    return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null };   // F4: its code, for the replay's journal line
   }
-  if (_missingHeld.delete(String(key))) clearUnread(key);   // r3285 (4): the file is there again («started again»)
+  if (_missingHeld.delete(String(key)) && !_owed.has(String(key))) clearUnread(key);   // r3285 (4): the file is there again («started again»); F4: once no reading waits
   if (!replace) {   // r3285 (2): the producer's item stands for a file that started again, and goes when it is made whole
     const was = !!(storedObj && storedObj.startedAgain), now = !!out.startedAgain;
     if (was !== now) for (const fn of _onStartedAgain) { try { fn(String(key), now ? 'started' : 'whole'); } catch { } }

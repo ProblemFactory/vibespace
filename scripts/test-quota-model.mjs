@@ -3596,6 +3596,104 @@ console.log('㉔ r3136 (the store census, form 3 item 2): an account\'s reading 
     'r3136 (1) SAID ONCE AN EPISODE, by the account\'s kind and an opaque id — never an address, an organisation id or a name holding either', lines);
 }
 {
+  // F4 (主开发 r12547): LANDED IS NEVER A DEFAULT. Two readings wait (a wall among them) while the file's read fails; then the file
+  // READS AGAIN while its folder REFUSES WRITES (a placed EROFS at the temp's write). The waiting readings stay, in order, the
+  // account stays unknown, a new write waits BEHIND them, the failure is said once by its code (never the path), and nothing lifts
+  // the mark; once writes land the next read writes all three in order and the mark lifts then, once. RED CONTROL: a copy whose
+  // replay is the one before (the list emptied before the writes, each result dropped) loses them and lifts the mark at the failure.
+  const scene = (Wm, tag) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vsq-f4${tag}-`)); tmpDirs.push(dir);
+    const KEY = `sub-f4owed${tag}`, nowSec = Math.floor(Date.now() / 1000), f = Wm.cacheFileFor(dir, KEY);
+    const w = (obj) => Wm.writeCacheObject({ cacheDir: dir, key: KEY, obj, source: obj.source, familyOf: familyOfScopedBucket, backend: 'claude' });
+    w({ fiveHour: { utilization: 0.4, resetsAt: nowSec + 3600 }, sevenDay: { utilization: 0.5, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() - 60e3, source: 'on-demand' });
+    const realR = fs.readFileSync, realW = fs.writeFileSync, warned = [], w0 = console.warn, lifts = [];
+    let readFails = true, writeFails = false;
+    fs.readFileSync = function (p0, ...a) { if (readFails && typeof p0 === 'string' && path.resolve(p0) === path.resolve(f)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realR.call(this, p0, ...a); };
+    fs.writeFileSync = function (p0, ...a) { if (writeFails && typeof p0 === 'string' && path.resolve(p0) === path.resolve(f + '.tmp')) throw Object.assign(new Error(`EROFS: a placed refusal, open '${f}.tmp'`), { code: 'EROFS' }); return realW.call(this, p0, ...a); };
+    console.warn = (...a) => warned.push(a.join(' '));
+    const off = Wm.onUnreadLifted((k) => { if (k === KEY) lifts.push(writeFails ? 'while writes fail' : 'once writes land'); });
+    const out = { U: Wm.UNREAD_READING };
+    try {
+      out.rw1 = w({ fiveHour: { utilization: 1, resetsAt: nowSec + 3600, status: 'rejected' }, fetchedAt: Date.now(), source: 'rate-limit-event' });
+      out.rw2 = w({ sevenDay: { utilization: 0.51, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() + 1, source: 'statusline' });
+      out.owed0 = (Wm.readingUnread(KEY) || {}).owed;
+      readFails = false; writeFails = true;
+      out.door1 = Wm.readReading(f, KEY); out.mark1 = Wm.readingUnread(KEY);
+      out.rw3 = w({ sevenDay: { utilization: 0.52, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() + 2, source: 'statusline' });
+      out.mark2 = Wm.readingUnread(KEY); out.door2 = Wm.readReading(f, KEY);
+      writeFails = false;
+      out.door3 = Wm.readReading(f, KEY); out.mark3 = Wm.readingUnread(KEY);
+    } finally { fs.readFileSync = realR; fs.writeFileSync = realW; console.warn = w0; off(); }
+    let o = null; try { o = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { o = null; }
+    const lanes = o ? QM.lanesOfReading(o) : [], five = lanes.find((l) => l.lane === 'plan:5h'), seven = lanes.find((l) => l.lane === 'plan:7d');
+    out.wall = !!five && five.usedPct >= 100; out.seven = seven ? seven.usedPct : null; out.lifts = lifts;
+    out.failLines = warned.filter((l) => /\[usage-write\]/.test(l) && /could not be written \(EROFS\)/.test(l));
+    out.pathSaid = warned.some((l) => l.includes(dir));
+    return out;
+  };
+  const s = scene(W, 'a');
+  ok(gateOf(s.rw1) && s.rw1.ok === false && gateOf(s.rw2) && s.rw2.ok === false && s.owed0 === 2 && s.door1 === s.U && !!s.mark1 && s.mark1.owed === 2,
+    'F4 (r12547) THE FILE READS AGAIN WHILE ITS FOLDER REFUSES WRITES: the two waiting readings (the wall among them) STAY — the door still answers unknown, two still owed', { owed0: s.owed0, door1: s.door1 === s.U ? 'unread' : s.door1, mark1: s.mark1 });
+  ok(gateOf(s.rw3) && s.rw3.ok === false && !!s.mark2 && s.mark2.owed === 3 && s.door2 === s.U && s.lifts.filter((x) => x === 'while writes fail').length === 0,
+    'F4 a NEW write of that account waits BEHIND them, in order (three owed), and nothing lifts the mark while writes fail', { rw3: s.rw3, mark2: s.mark2, lifts: s.lifts });
+  ok(s.failLines.length === 1 && gateOf(/account sub-f4owed/.test(s.failLines[0])) && !s.pathSaid,
+    'F4 the failed write is SAID by its code, once a code an episode (three replays tried it), by the account\'s opaque id — never the message (it names the path)', s.failLines);
+  ok(!!s.door3 && s.door3 !== s.U && s.mark3 === null && s.wall && Math.round(Number(s.seven)) === 52 && s.lifts.length === 1 && s.lifts[0] === 'once writes land',
+    'F4 once writes land the next read writes all three, in order — the wall at 100 % is on file, the last reading\'s 7-day 52 % stands — and the mark lifts THEN, once', { wall: s.wall, seven: s.seven, mark3: s.mark3, lifts: s.lifts });
+  const { anchored: anF4 } = await import('./scratch.mjs');   // the red's edit anchored (test-suite-files-parse)
+  const WSRC = fs.readFileSync(path.join(ROOT, 'src/usage-cache-write.js'), 'utf8');
+  const at = WSRC.indexOf('function replayOwed(key) {'), end = at >= 0 ? WSRC.indexOf('\n}\n', at) + 3 : -1;
+  const OLD_REPLAY = 'function replayOwed(key) {\n  const k = String(key), owed = _owed.get(k);\n  if (!owed) return;\n  _owed.delete(k); _replaying.add(k);\n  try { for (const a of owed) { try { writeCacheObject(a); } catch { } } } finally { _replaying.delete(k); }\n}\n';
+  const Wr = at >= 0 && end > at ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, WSRC.slice(at, end), OLD_REPLAY, 'F4 the replay before: the list emptied first, each result dropped'), 'f4old', { esm: false })) : null;
+  ok(!!Wr, 'F4 RED CONTROL: the patch hit the writer (the replay as it was)');
+  if (Wr) {
+    const r = scene(Wr, 'r');
+    ok(r.door1 !== r.U && r.mark1 === null && !r.wall && r.lifts.includes('while writes fail'),
+      'F4 RED CONTROL: the replay as it was LOSES the waiting readings at a failed write — the account leaves «unknown» while writes fail, the mark lifts, and the wall never reaches the file', { door1: r.door1 === r.U ? 'unread' : 'a reading', mark1: r.mark1, wall: r.wall, lifts: r.lifts });
+  }
+  // r12551 (2): a waiting reading whose write THROWS (a placed fault in the merge: the model's makeLimitSet throws ONCE, for this
+  // account) is DROPPED at once with its own line (the opaque word, «DROPPED», the throw's code — never its message) and the replay
+  // goes on: the wall behind it lands and the mark lifts. RED CONTROL: a copy that keeps a throw at the head (as first built) holds
+  // the account unknown, and the wall behind it never lands.
+  const sceneT = (Wm, tag) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vsq-f4t${tag}-`)); tmpDirs.push(dir);
+    const KEY = `sub-f4throw${tag}`, nowSec = Math.floor(Date.now() / 1000), f = Wm.cacheFileFor(dir, KEY);
+    const w = (obj) => Wm.writeCacheObject({ cacheDir: dir, key: KEY, obj, source: obj.source, familyOf: familyOfScopedBucket, backend: 'claude' });
+    w({ fiveHour: { utilization: 0.4, resetsAt: nowSec + 3600 }, sevenDay: { utilization: 0.5, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now() - 60e3, source: 'on-demand' });
+    const realR = fs.readFileSync, realMk = QM.makeLimitSet, warned = [], w0 = console.warn;
+    let readFails = true, armed = false;
+    fs.readFileSync = function (p0, ...a) { if (readFails && typeof p0 === 'string' && path.resolve(p0) === path.resolve(f)) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realR.call(this, p0, ...a); };
+    QM.makeLimitSet = function (o, ...a) { if (armed && o && o.identity === KEY) { armed = false; throw Object.assign(new Error(`a placed merge fault at ${f}`), { code: 'EPLACED' }); } return realMk.call(this, o, ...a); };
+    console.warn = (...a) => warned.push(a.join(' '));
+    const out = { U: Wm.UNREAD_READING };
+    try {
+      out.rw1 = w({ sevenDay: { utilization: 0.55, resetsAt: nowSec + 3 * 86400 }, fetchedAt: Date.now(), source: 'statusline' });   // its replay throws
+      out.rw2 = w({ fiveHour: { utilization: 1, resetsAt: nowSec + 3600, status: 'rejected' }, fetchedAt: Date.now() + 1, source: 'rate-limit-event' });
+      readFails = false; armed = true;
+      out.door = Wm.readReading(f, KEY); out.mark = Wm.readingUnread(KEY);
+    } finally { fs.readFileSync = realR; QM.makeLimitSet = realMk; console.warn = w0; }
+    let o = null; try { o = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { o = null; }
+    const five = o ? QM.lanesOfReading(o).find((l) => l.lane === 'plan:5h') : null;
+    out.wall = !!five && five.usedPct >= 100; out.thrown = !armed;
+    out.dropLines = warned.filter((l) => /\[usage-write\]/.test(l) && /DROPPED — its write threw \(EPLACED\)/.test(l));
+    out.messageSaid = warned.some((l) => l.includes('a placed merge fault') || l.includes(dir));
+    return out;
+  };
+  const t = sceneT(W, 'a');
+  ok(gateOf(t.rw1) && t.rw1.ok === false && gateOf(t.rw2) && t.rw2.ok === false && t.thrown && !!t.door && t.door !== t.U && t.mark === null && t.wall,
+    'r12551 (2) A WAITING READING WHOSE WRITE THROWS is dropped and the replay goes ON: the wall behind it lands, the door answers the file, the mark lifts', { door: t.door === t.U ? 'unread' : !!t.door, mark: t.mark, wall: t.wall, thrown: t.thrown });
+  ok(t.dropLines.length === 1 && gateOf(/account sub-f4throwa/.test(t.dropLines[0])) && !t.messageSaid,
+    'r12551 (2) …with its OWN journal line: the account\'s opaque word, DROPPED, the throw\'s code — never its message (it names the path)', t.dropLines);
+  const WTH = '      if (threw) {';
+  const Wt = WSRC.split(WTH).length === 2 ? require(MUTC.write('src/usage-cache-write.js', anF4(WSRC, WTH, '      if (false) {   /* RED r12551 (2): a throw kept at the head */', 'r12551 (2) a throw kept at the head'), 'f4throw', { esm: false })) : null;
+  ok(!!Wt, 'r12551 (2) RED CONTROL: the patch hit the writer (a throw kept at the head)');
+  if (Wt) {
+    const rt = sceneT(Wt, 'r');
+    ok(rt.door === rt.U && !rt.wall,
+      'r12551 (2) RED CONTROL: a throw KEPT at the head holds the account unknown and the wall behind it never lands', { door: rt.door === rt.U ? 'unread' : !!rt.door, wall: rt.wall });
+  }
+}
+{
   // THE SHIPPED STATUSLINE TOOL (its own process, it cannot require src/): a read that FAILED writes nothing (a placed refusal in
   // the child, by a preloaded shim for that one path); torn bytes are kept aside once, then the render starts the file again
   const { execFileSync } = await import('child_process');
