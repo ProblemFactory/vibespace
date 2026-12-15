@@ -206,7 +206,75 @@ const RESERVE = 'const a=Buffer.allocUnsafe(512*1024*1024), b=Buffer.allocUnsafe
 const HOLD = 'const b=Buffer.alloc(96*1024*1024,1); setInterval(()=>b[0]++, 60000)'; // ~110 MB anon, held
 // RESERVE — or, while the flag file exists, sleep (a run the instance's restart cuts)
 const SWITCH = (flag) => `if (require('fs').existsSync(${JSON.stringify(flag)})) setInterval(() => {}, 60000); else { ${RESERVE} }`;
-const userSystemd = (() => { const r = spawnSync('systemctl', ['--user', 'show', '-p', 'ControlGroup', '--value'], { encoding: 'utf8', timeout: 3000 }); const cg = r.status === 0 ? String(r.stdout).trim() : ''; try { return cg && /\bmemory\b/.test(fs.readFileSync(`/sys/fs/cgroup${cg}/cgroup.controllers`, 'utf8')); } catch { return false; } })();
+// 主开发 r12301 / r12302 (row B-0bb2's scope rung, lane bl-jobs): THE SCOPE RUNG ON A TEST MACHINE. Its bus is a NAMED KNOB of this one
+// row, never a default: VS_SCOPE_RUNG_RUNTIME (the `VS_` names are carried by the built environment, src/home-verdict.js ENV_ROWS), handed
+// by the kit for this row alone, each time under 主开发's named pair. It must be /run/user/<this process's own uid> — the bus is never
+// another user's — and only then are XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS set from it, after scratch's built environment (which
+// carries neither). Unset, the probe below meets no bus and every cgroup leg skips by name, as before
+const knobOf = (v, uid) => {   // PURE: the knob's value against this process's own uid
+  if (v === undefined || v === '') return { set: false };
+  const own = Number.isInteger(uid) && uid >= 0 ? `/run/user/${uid}` : null;
+  if (!own || v !== own) return { set: false, refused: 'VS_SCOPE_RUNG_RUNTIME is not this process\'s own runtime folder (/run/user/<its own uid>): the bus is never another user\'s' };
+  return { set: true, xdg: v, bus: `unix:path=${v}/bus` };
+};
+const RUNG_KNOB = knobOf(process.env.VS_SCOPE_RUNG_RUNTIME, typeof process.getuid === 'function' ? process.getuid() : -1);
+if (RUNG_KNOB.set) { process.env.XDG_RUNTIME_DIR = RUNG_KNOB.xdg; process.env.DBUS_SESSION_BUS_ADDRESS = RUNG_KNOB.bus; }
+const RUNG_PROBE = (() => { const r = spawnSync('systemctl', ['--user', 'show', '-p', 'ControlGroup', '--value'], { encoding: 'utf8', timeout: 3000 }); const cg = r.status === 0 ? String(r.stdout).trim() : ''; try { return !!cg && /\bmemory\b/.test(fs.readFileSync(`/sys/fs/cgroup${cg}/cgroup.controllers`, 'utf8')); } catch { return false; } })();
+// THE FENCE (r12302), read before the first scope — PURE over what was read, every clause a refusal with its words:
+// (a) never as root; (b) the user manager's own unit list read FIRST: a unit named vibespace* (a hub's service, a job's scope), or a
+//     service whose ExecStart runs a hub's server.js — a hub's own manager is never a test's. The name alone misses a hub installed
+//     under another unit name, so each service's ExecStart is read too (one bounded `show` of them all); a server.js it runs is a hub's
+//     entry. A test's own unit (a scripts/test-*.mjs) is not; (c) any of those reads unanswered, failed, timed out or answering no unit
+//     at all ⇒ refused (an unread reply refuses); (d) the manager's Version read (the version branch the legs judge is the one it names);
+//     (e) the SYSTEM manager's OOMPolicy of user@<uid>.service must say continue — the user manager goes on after a kill inside it; any
+//     other word, or none read ⇒ refused; (f) THE PRESSURE KILLER (r12374, the standing law for anything that asks a real service manager;
+//     the same reads as row B-0bb2's scope-commands measure; r12376 tightened it): systemd-oomd RUNNING in any of its words refuses,
+//     WHATEVER the system manager's ManagedOOMMemoryPressure of user@<uid>.service says — the killer ends eligible descendants of ANY
+//     monitored ancestor, so a rule on a slice above that unit reaches these scopes though its own reads auto, and the cgroup legs grow
+//     memory on purpose; inactive (or failed: not running) passes; its word unread refuses. The unit's rule is read and said, never judged;
+// (g) 主开发 r12499: THE SUITE NEVER RUNS BESIDE ANOTHER OF ITSELF — a unit of its own name form under ANOTHER number standing at its start
+//     (jobs-memory-bound-test-<another pid>-…: a launcher's earlier start, or a second copy) refuses by name: a second start reads the manager
+//     anew like a first, and meets a first start's scopes only if that start was ended before its own end could stop them
+const HUB_EXEC = /(^|[\s/=])server\.js(\s|;|$)/;
+const rungFence = ({ uid, list, shows, version, system, oomd, self }) => {
+  const unread = (r) => !r || !!r.error || r.status !== 0;
+  const why = (r) => (!r ? 'not asked' : r.error ? `${r.error.code || r.error.message || r.error}` : `exit ${r.status}`);
+  if (uid === 0) return { ok: false, clause: 'a', why: 'never as root (uid 0)' };
+  if (unread(list)) return { ok: false, clause: 'c', why: `the user manager's unit list was not read (${why(list)}): an unread reply refuses` };
+  const units = String(list.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+  if (!units.length) return { ok: false, clause: 'c', why: 'the user manager\'s unit list answered no unit at all: an unread reply refuses' };
+  const named = units.filter((u) => /^vibespace/i.test(u));
+  if (named.length) return { ok: false, clause: 'b', why: `a hub's unit stands in this manager (${named.slice(0, 3).join(', ')}${named.length > 3 ? ` and ${named.length - 3} more` : ''}): a hub's own manager is never a test's` };
+  const others = units.filter((u) => { const m = /^jobs-memory-bound-test-(\d+)-/.exec(u); return !!m && Number(m[1]) !== Number(self); });
+  if (others.length) return { ok: false, clause: 'g', why: `another run of this suite stands in this manager (${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}): it never runs beside another of itself` };
+  if (unread(shows)) return { ok: false, clause: 'c', why: `its services' ExecStart was not read (${why(shows)}): an unread reply refuses` };
+  const hubs = String(shows.stdout || '').split(/\n\s*\n/).map((b) => ({ id: (b.match(/^Id=(.*)$/m) || [])[1] || '?', exec: (b.match(/^ExecStart=(.*)$/m) || [])[1] || '' })).filter((s) => HUB_EXEC.test(s.exec));
+  if (hubs.length) return { ok: false, clause: 'b', why: `a service of this manager runs a hub's server.js (${hubs.slice(0, 3).map((s) => s.id).join(', ')}): a hub's own manager is never a test's` };
+  const ver = String(version && !unread(version) ? version.stdout : '').trim();
+  if (!/^\d+/.test(ver)) return { ok: false, clause: 'd', why: `the manager's Version was not read (${unread(version) ? why(version) : 'no number answered'})` };
+  const props = Object.fromEntries(String(system && !unread(system) ? system.stdout : '').split('\n').map((l) => l.match(/^(\w+)=(.*)$/)).filter(Boolean).map((m) => [m[1], m[2].trim()]));
+  const pol = props.OOMPolicy || '';
+  if (pol !== 'continue') return { ok: false, clause: 'e', why: `the system manager's OOMPolicy of user@<uid>.service says «${pol || (unread(system) ? `nothing read: ${why(system)}` : 'nothing')}», not continue: a kill inside a scope could stop the user manager itself` };
+  const killer = String(oomd && !oomd.error ? oomd.stdout || '' : '').trim(), rule = props.ManagedOOMMemoryPressure || '';
+  if (!killer) return { ok: false, clause: 'f', why: `whether the pressure killer (systemd-oomd) is active was not read (${oomd && oomd.error ? why(oomd) : 'no word answered'})` };
+  if (!/^(inactive|failed)$/.test(killer)) return { ok: false, clause: 'f', why: `the pressure killer (systemd-oomd) is «${killer}», not stopped — it ends descendants of any slice it watches, whatever the user manager's own unit says (its rule there: ${rule || 'unread'}): the cgroup legs grow memory on purpose and never run beside it` };
+  return { ok: true, version: ver, units: units.length, killer, rule: rule || 'unread' };
+};
+const readFence = () => {
+  const ask = (args) => spawnSync('systemctl', args, { encoding: 'utf8', timeout: 3000 });
+  const uid = typeof process.getuid === 'function' ? process.getuid() : -1;
+  const list = ask(['--user', 'list-units', '--all', '--no-legend', '--plain']);
+  const services = list.status === 0 ? String(list.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((u) => /\.service$/.test(u)) : [];
+  const shows = services.length ? ask(['--user', 'show', '-p', 'Id,ExecStart', ...services]) : { status: 0, stdout: '' };
+  return { uid, self: process.pid, list, shows, version: ask(['--user', 'show', '-p', 'Version', '--value']), system: ask(['show', `user@${uid}.service`, '-p', 'OOMPolicy', '-p', 'ManagedOOMMemoryPressure']), oomd: ask(['is-active', 'systemd-oomd']) };
+};
+const FENCE = RUNG_PROBE ? rungFence(readFence()) : null;
+const userSystemd = !!(RUNG_PROBE && FENCE && FENCE.ok);
+// a REFUSED manager is never reached by any leg: the bus names leave this run's environment, so no wrapper's systemd-run (it asks
+// on the job's own environment) meets it — every leg runs as on a host with no user systemd
+if (FENCE && !FENCE.ok) { delete process.env.XDG_RUNTIME_DIR; delete process.env.DBUS_SESSION_BUS_ADDRESS; }
+const NO_RUNG = RUNG_KNOB.refused ? `the knob refused (${RUNG_KNOB.refused})` : FENCE && !FENCE.ok ? `the fence refused this host's user manager — (${FENCE.clause}) ${FENCE.why}` : 'no user systemd with a memory controller answers here (a fleet pod, a CI runner, a test machine whose bus was not handed)';
+console.log(`[scope rung] ${RUNG_KNOB.set ? 'the knob VS_SCOPE_RUNG_RUNTIME handed this process its own bus' : 'no knob (VS_SCOPE_RUNG_RUNTIME unset): the environment as built'} · ${userSystemd ? `the fence PASSED (manager ${FENCE.version}, ${FENCE.units} units read, none a hub's; the system manager's OOMPolicy of its user manager: continue; the pressure killer ${FENCE.killer}, its rule there ${FENCE.rule}) — the cgroup legs RUN, every scope named ${PREFIX}-…` : `the cgroup legs SKIP by name: ${NO_RUNG}`}`);
 // the fake-manager legs need only a cgroup v2 root with a memory controller (the fake says the user systemd sits at «/») and prlimit
 const fakeable = (() => { try { return /\bmemory\b/.test(fs.readFileSync('/sys/fs/cgroup/cgroup.controllers', 'utf8')) && !!realOf('prlimit'); } catch { return false; } })();
 const FAKE_CTL_259 = 'case "$*" in\n  *"-p ControlGroup"*) echo /;;\n  *"-p Version"*) echo 259.5;;\n  *--version*) echo "systemd 259 (259.5)";;\n  *) exit 1;;\nesac';
@@ -244,8 +312,52 @@ const apart = (g) => APART.some((h) => g.title.startsWith(h));
 const ALONE = ['§3m '];
 const alone = (g) => ALONE.some((h) => g.title.startsWith(h));
 
+// r12302: THE FENCE's OWN LEG — PURE, on every host (no manager is asked here): the knob is this process's own bus or nothing; each clause
+// of the fence refuses with its words; a manager that passes them all is the rung's (its positive control: a test row's own service runs
+// a scripts/test-*.mjs from a vibespace folder — not a hub); a refused manager is never reached; and this host's reading is said
+leg('§2 THE SCOPE RUNG\'s FENCE (r12302) — the knob is this process\'s own bus or nothing; every clause refuses with its words', async (ok) => {
+  const R = (stdout, status = 0, error) => ({ stdout, status, error });
+  const LIST = 'init.scope loaded active running System and Service Manager\nbasic.target loaded active active Basic System\ndbus.service loaded active running D-Bus User Message Bus\nrow-a1b2.service loaded active running a test row\n';
+  const SHOWS = 'Id=dbus.service\nExecStart={ path=/usr/bin/dbus-broker-launch ; argv[]=/usr/bin/dbus-broker-launch --scope user ; ignore_errors=no }\n\nId=row-a1b2.service\nExecStart={ path=/usr/bin/node ; argv[]=/usr/bin/node /opt/vibespace/scripts/test-jobs-memory-scopes.mjs ; ignore_errors=no }\n';
+  const SYS = (pol, rule) => R(`OOMPolicy=${pol}\nManagedOOMMemoryPressure=${rule}\n`);
+  const good = { uid: 1001, self: 777, list: R(LIST), shows: R(SHOWS), version: R('259.5\n'), system: SYS('continue', 'auto'), oomd: R('inactive\n', 3) };
+  const k0 = knobOf(undefined, 1001), k1 = knobOf('/run/user/1001', 1001), k2 = knobOf('/run/user/1002', 1001), k3 = knobOf('/run/user/1001/../1002', 1001);
+  ok(!k0.set && !k0.refused, '(knob) unset: nothing handed, nothing refused — the environment as built', k0);
+  ok(k1.set && k1.xdg === '/run/user/1001' && k1.bus === 'unix:path=/run/user/1001/bus', '(knob) its own runtime folder: the two bus names are set from it', k1);
+  ok(!k2.set && /never another user/.test(k2.refused || '') && !k3.set && /never another user/.test(k3.refused || ''), '(knob) another user\'s folder, or a path that leaves its own: refused by name, nothing set', { k2, k3 });
+  const g = rungFence(good);
+  ok(g.ok === true && g.version === '259.5' && g.units === 4 && g.killer === 'inactive', '(fence) a manager that passes every clause is the rung\'s — a test row\'s own service (a scripts/test-*.mjs under a vibespace folder) is not a hub', g);
+  const cases = [
+    ['a', { uid: 0 }, /never as root/],
+    ['b', { list: R(LIST + 'vibespace.service loaded active running a hub\n') }, /a hub's unit stands in this manager \(vibespace\.service\)/],
+    ['b', { list: R(LIST + 'vibespace-job-4242.scope loaded active running a job\n') }, /\(vibespace-job-4242\.scope\)/],
+    ['b', { shows: R(SHOWS + '\nId=notes.service\nExecStart={ path=/usr/bin/node ; argv[]=/usr/bin/node /srv/notes/server.js ; ignore_errors=no }\n') }, /runs a hub's server\.js \(notes\.service\)/],
+    ['g', { list: R(LIST + 'jobs-memory-bound-test-4242-jb-a1b2-1.scope loaded active running a scope of another run\n') }, /another run of this suite stands in this manager \(jobs-memory-bound-test-4242-jb-a1b2-1\.scope\): it never runs beside another of itself/],
+    ['c', { list: R('', 1) }, /unit list was not read \(exit 1\)/],
+    ['c', { list: R('', null, Object.assign(new Error('spawnSync systemctl ETIMEDOUT'), { code: 'ETIMEDOUT' })) }, /unit list was not read \(ETIMEDOUT\)/],
+    ['c', { list: R('\n') }, /answered no unit at all/],
+    ['c', { shows: R('', 1) }, /ExecStart was not read \(exit 1\)/],
+    ['d', { version: R('', 1) }, /Version was not read \(exit 1\)/],
+    ['d', { version: R('\n') }, /no number answered/],
+    ['e', { system: SYS('stop', 'auto') }, /says «stop», not continue/],
+    ['e', { system: R('', 1) }, /nothing read: exit 1/],
+    ['f', { oomd: R('active\n'), system: SYS('continue', 'kill') }, /systemd-oomd\) is «active», not stopped .*its rule there: kill/],
+    ['f', { oomd: R('active\n'), system: SYS('continue', 'auto') }, /systemd-oomd\) is «active», not stopped .*its rule there: auto/],
+    ['f', { oomd: R('activating\n', 3) }, /is «activating», not stopped/],
+    ['f', { oomd: R('', null, Object.assign(new Error('spawnSync systemctl ETIMEDOUT'), { code: 'ETIMEDOUT' })) }, /pressure killer \(systemd-oomd\) is active was not read \(ETIMEDOUT\)/],
+    ['f', { oomd: R('\n', 4) }, /is active was not read \(no word answered\)/],
+  ];
+  for (const [clause, o, words] of cases) { const r = rungFence({ ...good, ...o }); ok(r.ok === false && r.clause === clause && words.test(r.why), `(fence ${clause}) refused with its words — ${r.why}`, r); }
+  const idle = rungFence({ ...good, oomd: R('inactive\n', 3), system: SYS('continue', 'kill') }), down = rungFence({ ...good, oomd: R('failed\n', 3) }), norule = rungFence({ ...good, system: R('OOMPolicy=continue\n') });
+  const mine777 = rungFence({ ...good, list: R(LIST + 'jobs-memory-bound-test-777-jb-a1b2-1.scope loaded active running its own scope\n') });
+  ok(mine777.ok === true, '(fence g) a unit of THIS run\'s own number (its own prefix) is never «another run»: it passes', mine777);
+  ok(idle.ok === true && idle.rule === 'kill' && down.ok === true && norule.ok === true && norule.rule === 'unread', '(fence f) the pressure killer NOT RUNNING (inactive, failed) passes whatever the unit\'s rule says, the rule said and never judged (kill, or unread)', { idle, down, norule });
+  if (FENCE && !FENCE.ok) ok(!process.env.XDG_RUNTIME_DIR && !process.env.DBUS_SESSION_BUS_ADDRESS, '(fence) this host\'s manager was REFUSED: the bus names left this run\'s environment — no leg reaches it');
+  ok.say(`  · this host: ${!RUNG_PROBE ? 'no user manager answered the probe — the fence was not asked' : FENCE.ok ? `the fence passed (manager ${FENCE.version})` : `the fence refused (${FENCE.clause})`}`);
+});
+
 leg('§3 REAL ① the cgroup rung — proven before the job runs, the bound enforced, the end named', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the cgroup rung: no user systemd with a memory controller answers here (a fleet pod, a CI runner) — the rlimit rung (②) is this host\'s'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the cgroup rung: ${NO_RUNG} — the rlimit rung (②) is this host\'s`); return; }
   const A = engineIn(scratch())();
   const r = A.create({ kind: 'task', name: 'grow', cmd: { argv: [NODE, '-e', GROW] }, memoryMb: 256, owner }, caller);
   const j = A.jobs.get(r.job && r.job.id);
@@ -276,7 +388,7 @@ leg('§3 REAL ①b B-f494 — a LOWERED job\'s REAL scope carries CPUWeight=33 w
   // weight read back off the REAL user manager (the unit's CPUWeight) and off the kernel (the scope's own cpu.weight). Where cpu is
   // NOT enabled among the scope's siblings (the parent's cgroup.subtree_control: app.slice, or the manager's own group without
   // one) the unit asks none by its law — that case is SKIPPED BY NAME here (test-jobs-memory pins its rows)
-  if (!userSystemd) { skip++; ok.say('  - SKIP the weighted scope: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the weighted scope: ${NO_RUNG}`); return; }
   const um = String(spawnSync(CTL, ['--user', 'show', '-p', 'ControlGroup', '--value'], { encoding: 'utf8', timeout: 3000 }).stdout || '').trim();
   const JWM = (() => { const argv = process.argv.splice(2); try { return require('../data/bin/job-wrapper.js'); } finally { process.argv.push(...argv); } })();   // the wrapper as a module (no argv: it exports its helpers)
   if (typeof JWM.siblingsSubtreeOf !== 'function') { ok(false, 'B-f494: the wrapper exports siblingsSubtreeOf (the read this leg judges by)'); return; }
@@ -355,7 +467,7 @@ leg('§3 REAL ④ a manager that never answers — the wait is bounded, the job 
 });
 
 leg('§3 REAL ⑤ a manager < 253 — the scope WITHOUT OOMPolicy=, the end read from the scope\'s own memory.events', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the < 253 leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the < 253 leg: ${NO_RUNG}`); return; }
   const dir = scratch(), ctl = realOf('systemctl'), run0 = realOf('systemd-run');
   // a 252 manager: its Version says so, its systemd-run refuses OOMPolicy= (the real one, under this 259, runs the scope with
   // OOMPolicy=continue — a scope with no OOM policy of its own, as before 253: the kernel's kill is the only end)
@@ -398,7 +510,7 @@ leg('§3 REAL ⑥ the instance\'s cap — a 16 GB job on an instance whose memor
 });
 
 leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (a fake 252 over the real manager), a job deaf to SIGTERM', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the stop legs: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the stop legs: ${NO_RUNG}`); return; }
   const dir = scratch(), ctl = realOf('systemctl'), run0 = realOf('systemd-run');
   fake(dir, 'systemctl', FAKE_CTL_252(ctl));
   fake(dir, 'systemd-run', `${REFUSE_OOMPOLICY}\nexec ${run0} -p OOMPolicy=continue "$@"`);
@@ -457,7 +569,7 @@ leg('§3 REAL ⑧ a timer belongs to its rung — a refused rung\'s proof never 
 });
 
 leg('§3 REAL ⑨ the cap is the limit that CONTAINS the job — a scope beside the hub is not inside the hub\'s own limit; a slice it shares is', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the containment leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the containment leg: ${NO_RUNG}`); return; }
   // where this host puts a user scope (the manager's app.slice), and what that shares with this process — the suite's own walk
   const um = String(spawnSync(CTL, ['--user', 'show', '-p', 'ControlGroup', '--value'], { encoding: 'utf8', timeout: 3000 }).stdout || '').trim();
   const shared = sharedOf(`${um}/app.slice/x.scope`, selfCgroup);
@@ -814,7 +926,7 @@ leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'
 
 
 leg('§3 REAL 主开发 r11165 THE TABLE ON THE SCOPE RUNG — one cell: the engine\'s Stop of a job in its own scope (the cgroup rung), its intent landing before its signal — the main hears it ONCE, from the engine\'s signal (mainBy engine, stopBy engine)', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the scope rung\'s cell: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the scope rung\'s cell: ${NO_RUNG}`); return; }
   const dir = scratch(), f = path.join(dir, 'main.signals'), prog = path.join(dir, 'main.js');
   // the main notes every signal it hears and ends on the leg's word (f.release), never on a timer
   fs.writeFileSync(prog, `const fs=require('fs'),f=${JSON.stringify(f)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>{fs.appendFileSync(f,s+'\\n');const go=()=>fs.existsSync(f+'.release')?process.exit(0):setTimeout(go,10);go()});console.log('ready');setInterval(()=>{},1e5)`);
@@ -997,7 +1109,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
 });
 
 leg('§3 REAL ⑬ a service\'s REPLAY awaits the reap of its predecessor\'s scope — never a run started beside what still holds its port', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the replay leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the replay leg: ${NO_RUNG}`); return; }
   const dir = scratch(), unit = `${PREFIX}-old-${process.pid}`;
   const old = spawn(realOf('systemd-run'), ['--user', '--scope', '--quiet', `--unit=${unit}`, '--', 'sleep', '60'], { detached: true, stdio: 'ignore' });
   old.unref();
@@ -1027,7 +1139,7 @@ leg('§3 REAL ⑬ a service\'s REPLAY awaits the reap of its predecessor\'s scop
 });
 
 leg('§3 REAL ⑭ one flag, one meaning — a job SIGKILLed ALONE mid-stop killed no scope: what it left is still drained, the end written on an empty scope, its words say which kill (round 7: driven by STATE — the kill lands once the wrapper is SEEN holding the stop, inside its grace — round 11: the production 10 s, never a 1 s window; 336761e5 slept 50 ms into a 0.15 s window: red under a second copy 0.25 s apart, 5 of 5)', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the two-facts leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the two-facts leg: ${NO_RUNG}`); return; }
   const one = async (argv, procs) => {
     // round 11: the PRODUCTION grace — the kill lands after the wrapper's own «stop:» line and INSIDE the grace by state, never a
     // 1 s window the box's speed decides (two cores: the line came 1030 ms after the stop, the grace's own kill first — red)
@@ -1205,7 +1317,7 @@ leg('§3 REAL ㉔ THE CLEAR SCANS THE GROUP AT CLEAR TIME — a kept process tha
 });
 
 leg('§3 REAL ㉕ THE KEEPER IS KNOWN BY ITS PID — a child of the job\'s carrying the gate\'s exact command line is what the job left, never the keeper (< 253: a fake 252 over the real manager)', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the keeper-identity leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the keeper-identity leg: ${NO_RUNG}`); return; }
   const dir = scratch(), ctl = realOf('systemctl'), run0 = realOf('systemd-run');
   fake(dir, 'systemctl', FAKE_CTL_252(ctl));
   fake(dir, 'systemd-run', `${REFUSE_OOMPOLICY}\nexec ${run0} -p OOMPolicy=continue "$@"`);
@@ -1241,7 +1353,7 @@ leg('§3 REAL ㉖ A RECORD PAST ITS BOUND SAYS SO — a service that leaves 70 p
 });
 
 leg('§3 REAL ㉗ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boot meets a busy threadpool (this scope\'s read AND kill held past their bound): a later tick reaps a real scope, said', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the boot-reap leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the boot-reap leg: ${NO_RUNG}`); return; }
   const dir = scratch(), unit = `${PREFIX}-boot-${process.pid}`;
   const old = spawn(realOf('systemd-run'), ['--user', '--scope', '--quiet', `--unit=${unit}`, '--', 'sleep', '60'], { detached: true, stdio: 'ignore' });
   old.unref();
@@ -1275,51 +1387,83 @@ leg('§3 REAL ㉗ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boot meet
   }
 });
 
-leg('§3 REAL ㉘ A KEPT SCOPE\'S STOP UNDER A READ PAST ITS BOUND — SIGTERM blind to what the run recorded, the grace, then force; the words say which (choice 4: a service\'s kept processes get their grace)', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the blind-SIGTERM leg: no user systemd with a memory controller answers here'); return; }
-  const dir = scratch(), flag = path.join(dir, 'got-term');
-  const E = engineIn(dir)({ memorySample: { stopMs: 300 } });
-  const KEPT = ['sh', '-c', `(trap 'echo term > ${flag}; kill $s 2>/dev/null; exit 0' TERM; sleep 30 & s=$!; wait $s) >/dev/null 2>&1 </dev/null & echo "left $!"`];
-  const j = E.jobs.get(E.create({ kind: 'service', name: 'kept-db', cmd: { argv: KEPT }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
-  await settle(E, j);
-  const ex = readJson(exitOf(j)) || {}, b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b.cgroup || '/nowhere'), pid = leftPids(j)[0];
-  const real = E._scopeProcs.bind(E);
-  E._scopeProcs = (s) => (s.dir === oldDir ? Promise.resolve(null) : real(s)); // this scope's read: past its bound, every time
-  E.stop(j);
-  const words = await fact(() => journal(E, j, /stopped what its last run left running/), '(a scope read past its bound) its stop\'s journal line');
-  const what = (E.events.filter((e) => e.jobId === j.id && /stopped what its last run left running/.test(e.what || ''))[0] || {}).what || '';
-  E._scopeProcs = real;
-  ok(ex.left && ex.left.kept === true && Array.isArray(ex.left.pids) && ex.left.pids.some((p) => p[0] === pid) && words && fs.existsSync(flag) && /SIGTERM \(sent to what it recorded: its scope did not answer a read\)/.test(what),
-    `the kept process got its SIGTERM (it said so) though its scope never answered a read — «${what}» (ef0012b5: no SIGTERM, killed at once, «by force, 10 s after its SIGTERM» — a SIGTERM that was never sent)`, { term: fs.existsSync(flag), what, left: ex.left });
-  try { process.kill(pid, 'SIGKILL'); } catch { }
-  killScopeOf(b.unit);
-  stopEngine(E);
+// 主开发 r12415 / r12417 (the scope rung's first run, d02f4d509-20261215060853-box: these two legs red, never run in a gate before): THE
+// UNREAD SCOPE's ROAD SINCE r9134 / r9178 — the release's own: an ENDED run's scope whose list stays unread is killed BLIND only once
+// UNREAD_KILL_MS (60 s) is past its first unread pass; the clear's force on it writes NO kill — said «not stopped by force», HANDED to the
+// reap, whose pass past the bound kills it and settles the clear's record. The legs expected the October law (a blind kill at once) and
+// waited 20 s. They now run that road at the product's own small-bound seam (unreadKillMs), each beside a copy whose bound never comes
+const UNREAD_NEVER = (() => { const src = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8'); return mutantCopies('scope-unread', REPO).load('src/jobs.js', anchored(src, 'if (!ended || unreadMs < (this.d.unreadKillMs ?? UNREAD_KILL_MS)) {', 'if (true) {   /* RED: the unread bound never comes */', 'r12417 red: the unread bound never comes'), 'unread-never').JobManager; })();
+leg('§3 REAL ㉘ A KEPT SCOPE\'S STOP UNDER A READ PAST ITS BOUND — SIGTERM blind to what the run recorded, the grace, then the force: an unread list writes no kill at once (r9134 / r9178) — handed to the reap, killed blind past its bound, the record settled; the words say which (choice 4: a service\'s kept processes get their grace)', async (ok) => {
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the blind-SIGTERM leg: ${NO_RUNG}`); return; }
+  const UNREAD_MS = 1500;   // the bound, from the force's own first unread read (past the 0.3 s grace): the clear's force meets it unpassed
+  const OWED = /what its last run left running \(\d+ process(?:es)?\) was not stopped by force — its list .*: its scope is not killed now; it is read again/;
+  const BLIND = /^stopped by force: its wrapper was gone and its scope .* — its list could not be read for \d+ s: its scope was killed all the same/;
+  const scene = async (JM, waitMs) => {
+    const dir = scratch(), flag = path.join(dir, 'got-term');
+    const E = engineIn(dir, JM)({ memorySample: { stopMs: 300 }, unreadKillMs: UNREAD_MS });
+    // the kept process HEARS the SIGTERM (its mark) and stands on: its scope still holds it when the bound is past (a scope that emptied is
+    // removed by its manager, and its kill then meets no scope — a different road, the reap's «gone»)
+    const KEPT = ['sh', '-c', `(trap 'echo term > ${flag}' TERM; while :; do sleep 0.2; done) >/dev/null 2>&1 </dev/null & echo "left $!"`];
+    const j = E.jobs.get(E.create({ kind: 'service', name: 'kept-db', cmd: { argv: KEPT }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
+    await settle(E, j);
+    const ex = readJson(exitOf(j)) || {}, b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b.cgroup || '/nowhere'), pid = leftPids(j)[0];
+    const real = E._scopeProcs.bind(E);
+    E._scopeProcs = (sc) => (sc.dir === oldDir ? Promise.resolve(null) : real(sc)); // this scope's read: past its bound, every time
+    E.stop(j);
+    // the clear's own line first (its force wrote no kill); then the tick's reap passes, each the sweep's own, until the bound is past
+    const t0 = Date.now(), wordsOf = (re) => (E.events.filter((e) => e.jobId === j.id && re.test(e.what || ''))[0] || {}).what || '';
+    let owed = '', blindWords = '';
+    while (Date.now() - t0 < waitMs) {
+      owed = owed || wordsOf(OWED);
+      if (owed) { await E._sweep(); blindWords = wordsOf(BLIND); if (blindWords) break; }
+      await sleep(150);
+    }
+    const l = lastRun(j).left || {};
+    const out = { term: fs.existsSync(flag), owed, blind: blindWords, cleared: !!l.cleared, left: ex.left, keptGone: !alive(pid) };
+    E._scopeProcs = real;
+    try { process.kill(pid, 'SIGKILL'); } catch { }
+    killScopeOf(b.unit);
+    stopEngine(E);
+    return { ex, pid, out };
+  };
+  const s = await scene(JobManager, UNREAD_MS + 8000);
+  ok(s.ex.left && s.ex.left.kept === true && Array.isArray(s.ex.left.pids) && s.ex.left.pids.some((p) => p[0] === s.pid) && s.out.term && !!s.out.owed && !!s.out.blind && s.out.cleared && s.out.keptGone,
+    `the kept process got its SIGTERM blind (its scope never answered a read) and stood on; the clear's force wrote no kill and said so — «${s.out.owed}»; the reap past the bound killed the scope blind — «${s.out.blind}» — and settled the record (ef0012b5: no SIGTERM, killed at once; the October law: killed blind at the force)`, s.out);
+  const red = await scene(UNREAD_NEVER, UNREAD_MS + 3000);
+  ok(!!red.out.owed && !red.out.blind && !red.out.cleared, '㉘ RED: a copy whose unread bound never comes — the clear says «not stopped by force» and the reap never kills: no blind kill said, the record not settled (the leg reads it)', red.out);
 });
 
-leg('§3 REAL ㉙ EVERY START OF A SERVICE WAITS FOR WHAT IS PENDING — the owner\'s start after a dead wrapper\'s reap was deferred never starts beside its old scope', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the manual-start leg: no user systemd with a memory controller answers here'); return; }
-  const E = engineIn(scratch())({ memorySample: { stopMs: 300 } });
-  const j = E.jobs.get(E.create({ kind: 'service', name: 'svc', cmd: { argv: ['sleep', '60'] }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
-  await running(E, j);
-  const b1 = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b1.cgroup || '/nowhere');
-  const real = E._scopeProcs.bind(E);
-  E._scopeProcs = (s) => (s.dir === oldDir ? Promise.resolve(null) : real(s)); // the old scope's read: past its bound
-  const st = E._readStamp(j); try { process.kill(st.pid, 'SIGKILL'); } catch { } // the wrapper alone dies; its job stays in its scope
-  await fact(() => !E._verifyAlive(st), '(the old scope\'s read past its bound) the wrapper killed alone');
-  await E._sweep();
-  let atSpawn = null;
-  const sp = E._spawn.bind(E);
-  E._spawn = (job, trig) => { if (atSpawn === null) atSpawn = procsOfCg(b1.cgroup); return sp(job, trig); };
-  const r = E.start(j);
-  const sync = atSpawn !== null;
-  await fact(() => atSpawn !== null, '(the old scope\'s read past its bound) the new spawn');
-  E._spawn = sp; E._scopeProcs = real;
-  const b2 = readJson(path.join(ctlOf(j), 'bound.json')) || {};
-  ok(r.ok && !sync && Array.isArray(atSpawn) && !atSpawn.length, `the start waited for the old scope (its read never answered — killed all the same, its own run's): [${(atSpawn || []).join(' ')}] at the new spawn (ef0012b5: spawned at once, beside it — both scopes held a sleep)`, { answer: r, sync, atSpawn });
-  await running(E, j);
-  E.stop(j); await ended(E, j); await E._sweep();
-  for (const u of [b1.unit, b2.unit]) killScopeOf(u);
-  stopEngine(E);
+leg('§3 REAL ㉙ EVERY START OF A SERVICE WAITS FOR WHAT IS PENDING — the owner\'s start after a dead wrapper\'s reap was deferred never starts beside its old scope (an unread old scope: killed blind inside the start\'s wait once its bound is past, r9134)', async (ok) => {
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the manual-start leg: ${NO_RUNG}`); return; }
+  const UNREAD_MS = 100;   // under the start's wait (the grace, 0.3 s), from the old scope's first unread pass
+  const scene = async (JM) => {
+    const E = engineIn(scratch(), JM)({ memorySample: { stopMs: 300 }, unreadKillMs: UNREAD_MS });
+    const j = E.jobs.get(E.create({ kind: 'service', name: 'svc', cmd: { argv: ['sleep', '60'] }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
+    await running(E, j);
+    const b1 = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b1.cgroup || '/nowhere');
+    const real = E._scopeProcs.bind(E);
+    E._scopeProcs = (sc) => (sc.dir === oldDir ? Promise.resolve(null) : real(sc)); // the old scope's read: past its bound
+    const st = E._readStamp(j); try { process.kill(st.pid, 'SIGKILL'); } catch { } // the wrapper alone dies; its job stays in its scope
+    await fact(() => !E._verifyAlive(st), '(the old scope\'s read past its bound) the wrapper killed alone');
+    await E._sweep();
+    let atSpawn = null;
+    const sp = E._spawn.bind(E);
+    E._spawn = (job, trig) => { if (atSpawn === null) atSpawn = procsOfCg(b1.cgroup); return sp(job, trig); };
+    const r = E.start(j);
+    const sync = atSpawn !== null;
+    await fact(() => atSpawn !== null, '(the old scope\'s read past its bound) the new spawn');
+    E._spawn = sp; E._scopeProcs = real;
+    const b2 = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+    await running(E, j);
+    E.stop(j); await ended(E, j); await E._sweep();
+    for (const u of [b1.unit, b2.unit]) killScopeOf(u);
+    stopEngine(E);
+    return { answer: r, sync, atSpawn };
+  };
+  const s = await scene(JobManager);
+  ok(s.answer.ok && !s.sync && Array.isArray(s.atSpawn) && !s.atSpawn.length, `the start waited for the old scope (its read never answered — killed blind inside the start's wait once its bound was past, its own run's): [${(s.atSpawn || []).join(' ')}] at the new spawn (ef0012b5: spawned at once, beside it — both scopes held a sleep)`, s);
+  const red = await scene(UNREAD_NEVER);
+  ok(Array.isArray(red.atSpawn) && red.atSpawn.length > 0, `㉙ RED: a copy whose unread bound never comes — its start runs past the grace BESIDE the old scope: [${(red.atSpawn || []).join(' ')}] at the new spawn (the leg reads it)`, red);
 });
 
 // ── ROUND 7 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1574,7 +1718,7 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     ok(GbR.formed && !GbR.cMet && !GbR.dMet && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): no SIGKILL meets C or D, and they outlive the clear (the law above bites)', GbR);
     ok(Gc.kept && Gc.formed && !Gc.cHeard && !Gc.cMet && Gc.cAlive && Gc.dMet && !Gc.dAlive && !Gc.cleared && Gc.cut === 'not stopped: 1 still standing 1 s after its SIGKILL' && Gc.notStoppedSaid && Gc.neverStoppedWhole, '(G-c) WHAT THE HARD END COULD NOT END IS «NOT STOPPED» (主开发 r8777; its words r8803): C\'s SIGKILL withheld by the leg, so C stands — the clear waits its bound (1 s, alive checks only) and counts APART: «stopped K of the N processes … ; not stopped: 1 still standing 1 s after its SIGKILL», never «stopped what its last run left running», and stamps the record instead of clearing it (the next start held); D, met, gone', Gc);
     ok(GcR.formed && GcR.cAlive && GcR.cleared && !GcR.cut && !GcR.notStoppedSaid, '(G-c) RED (the hard end not awaited — the release\'s form): C still stands, yet the record is cleared and the line says it stopped (the law above bites)', GcR);
-    if (!userSystemd) ok.say('  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — none answers here; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)');
+    if (!userSystemd) ok.say(`  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — ${NO_RUNG}; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)`);
     else { const S = await scene('scope', 'scope', JobManager, true); ok(S.kept && S.formed && S.mark && !S.cHeard && S.said, 'the scope road (the cgroup rung): the poll listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
   } finally { PI.clearPoll = orig; PI.signalIdentity = origSig; }
 });
@@ -1683,7 +1827,7 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
 });
 
 leg('§3 REAL ㊷ UNKNOWN BLOCKS A SPAWN — a live service on the cgroup rung whose pid.json the next boot can never read: its replay never starts beside it, said, ONE For-you notice; its scope keeps its process (e7147b71: «did not answer» of a scope that answered — two wrappers, two scopes)', async (ok) => {
-  if (!userSystemd) { skip++; ok.say('  - SKIP the unknown-blocks leg: no user systemd with a memory controller answers here'); return; }
+  if (!userSystemd) { skip++; ok.say(`  - SKIP the unknown-blocks leg: ${NO_RUNG}`); return; }
   const dir = scratch(), mk = () => engineIn(dir)({ reapReadMs: 50, reapTries: 3, reapConfirmMs: 50, memorySample: { stopMs: 500 } });
   const E = mk();
   const j = E.jobs.get(E.create({ kind: 'service', name: 'live-unread', cmd: { argv: ['sh', '-c', 'echo ready; exec sleep 60'] }, memoryMb: 256, restart: 'never', owner }, caller).job.id);
@@ -1915,6 +2059,14 @@ try {
   const left = spawnSync('systemctl', ['--user', 'list-units', '--all', '--no-legend', '--plain', `${PREFIX}-*`], { encoding: 'utf8', timeout: 3000 });
   if (userSystemd) ok(left.status === 0 && !String(left.stdout || '').trim(), `no scope this run made (${PREFIX}-*) outlives it (failed ones are reset by the wrapper that read them)`, String(left.stdout || '').trim());
   for (const l of String(left.stdout || '').split('\n')) killScopeOf(l.trim().split(/\s+/)[0]); // said above, then gone — never left running
+  // r12302 (7) NOTHING LEFT BEYOND THE PREFIX: the fence read no vibespace* unit before the first scope and the row runs alone, so a
+  // vibespace-job-* unit now would be one of this run's wrappers that named its scope by its own pid — a red, named; it is never
+  // stopped here (only a unit this run's prefix names is), the kit's own «what stands after it» reads it
+  if (userSystemd) {
+    const vj = spawnSync('systemctl', ['--user', 'list-units', '--all', '--no-legend', '--plain', 'vibespace-job-*'], { encoding: 'utf8', timeout: 3000 });
+    const names = String(vj.stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+    ok(vj.status === 0 && !names.length, 'r12302 NOTHING LEFT: no vibespace-job-* unit stands after the run (the fence read none before its first scope)', vj.status === 0 ? names : `the list was not read (exit ${vj.status})`);
+  }
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 }
 
