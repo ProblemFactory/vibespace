@@ -383,11 +383,13 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const wholeText = fs.readFileSync(fp, 'utf-8'), headTail = CX.readJsonlBounded(fp, { tailOnly: false }), tailOnly = CX.readJsonlBounded(fp, { tailOnly: true });
     ok(headTail === wholeText && tailOnly.length < wholeText.length && Buffer.byteLength(tailOnly) <= SMALL,
       `(i) only the first load rides the bound: the head+tail road keeps today's window (the ${(size / 1048576).toFixed(1)} MiB file whole, ${headTail.length} characters) — CONTRAST, computed, no copy built (the tail-only road beside it): ${(Buffer.byteLength(tailOnly) / 1048576).toFixed(1)} MiB`);
-    // (i3) A FLIP OF THE SETTING IS ONE FULL READ, NEVER A SPAN OF TWO BOUNDS — RED: the span without its bound, taken as an append
+    // (i3) A FLIP OF THE SETTING IS ONE FULL READ, NEVER A SPAN OF TWO BOUNDS — and (主开发 r12487 (c)) NEVER ON THE LOOP: the sync parse
+    // reads nothing here and answers the copy it holds tagged behind its file; the warm reads the file once, whole, off the loop; the
+    // next parse is a hit — RED: the span without its bound, taken as an append (below)
+    const flip = async () => { let m0 = metrics.length; const tagged = parse(sid); const onLoop = bytesSince(m0); m0 = metrics.length; await store.warmSessionJsonlAsync(sid, CWD); const warmed = bytesSince(m0); m0 = metrics.length; const after = parse(sid); return { tagged: !!(tagged && tagged.notLoaded), onLoop, warmed, after, hit: bytesSince(m0) }; };
     CX.wireFirstLoad({});
-    m = metrics.length;
-    const p2 = parse(sid);
-    ok(same(p2, o32) && bytesSince(m) === size, `(i) the setting off again: one full read (${bytesSince(m)} of ${size} bytes), equal to today's oracle (${p2.length} records)`, diffAt(p2, o32));
+    const f2 = await flip(), p2 = f2.after;
+    ok(f2.tagged && f2.onLoop === 0 && f2.warmed === size && f2.hit === 0 && same(p2, o32), `(i) the setting off again: nothing read on the loop (${f2.onLoop} bytes; the copy answered tagged behind its file: ${f2.tagged}), one full read off the loop (${f2.warmed} of ${size} bytes), then the parse a hit (${f2.hit} bytes) equal to today's oracle (${p2.length} records)`, diffAt(p2, o32));
     let s0 = fs.statSync(fp).size;
     append(fp, lines(sid, 30, 500));
     let added = fs.statSync(fp).size - s0;
@@ -395,9 +397,8 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const p3 = parse(sid);
     ok(same(p3, oracleAt(fp, TAIL)) && bytesSince(m) === added, `(i) …an append under the same bound reads only the appended bytes (${bytesSince(m)} = ${added})`);
     CX.wireFirstLoad({ serverSetting: ON });
-    m = metrics.length;
-    const p4 = parse(sid);
-    ok(same(p4, oracleAt(fp, SMALL)) && bytesSince(m) === SMALL, `(i) on again: one full read of the last ${SMALL / 1048576} MiB (${bytesSince(m)} bytes), equal to the oracle at that bound`, diffAt(p4, oracleAt(fp, SMALL)));
+    const f4 = await flip(), p4 = f4.after;
+    ok(f4.tagged && f4.onLoop === 0 && f4.warmed === SMALL && f4.hit === 0 && same(p4, oracleAt(fp, SMALL)), `(i) on again: nothing read on the loop (${f4.onLoop} bytes, the copy tagged: ${f4.tagged}), one full read of the last ${SMALL / 1048576} MiB off the loop (${f4.warmed} bytes), then a hit equal to the oracle at that bound`, diffAt(p4, oracleAt(fp, SMALL)));
     const e4 = CX.readJsonlTail(fp, null, { dropSubagent: true, tail: SMALL }).entry;
     append(fp, lines(sid, 10, 400));
     const { tail: bound4, ...asToday } = e4;
@@ -698,6 +699,74 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const wired = { mark: /const viewMark = !data\.host && require\('\.\/adapters\/codex\.js'\)\.smallFirstLoadOn\(\) \? /.test(WS) && WS.includes('...(viewMark ? { residentMark: viewMark } : {})'),
       route: /transcripts\.page\(ref, \{[^\n]*\brs: req\.query\.rs\b/.test(RT), sends: CV.includes("if (this._residentMark) query.set('rs', this._residentMark);"), takes: CV.includes("data.refused === 'resident-moved') { this._residentMoved();") };
     ok(Object.values(wired).every(Boolean), `(l) its wiring: the view's answer hands the mark only while the setting is on, never for a paired machine's copy (${wired.mark}); the route hands the page its mark (${wired.route}); the page sends the mark it holds (${wired.sends}) and a refusal re-draws the view from the read that stands (${wired.takes})`, wired);
+  } finally { CX.wireFirstLoad({}); }
+}
+
+// ── (m) E8 (b) (c), 主开发 r12487: NO SYNCHRONOUS READ ON THE LOOP ON ANY ROAD, the setting on too — the calls the setting added: a
+// warm a decision starts finds and looks at its file OFF the loop (the decision's own look), the turn back's re-parse takes the entry its
+// warm put, and the sync parse never reads a span of another bound whole on the loop (the warm reads it off the loop; the copy is
+// answered tagged behind its file). Each counted by this thread's synchronous calls that name the file; each RED a real cut — a copy of
+// the store without the cure's line. ──
+{
+  const CX = require('../src/adapters/codex.js');
+  const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const SS_REL = 'src/session-store.js', SS_SRC = fs.readFileSync(path.join(REPO, SS_REL), 'utf-8');
+  const ssCopy = (tag, from, to, what) => mutantCopies(`jsonl-incr-nosync-${tag}`, REPO).load(SS_REL, anchored(SS_SRC, from, to, what), tag);
+  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  /** this thread's synchronous calls naming `fp` while `fn` runs (the store's and the reader's `fs` is this one module object; the
+   *  transcript worker's reads are another thread's, off the loop, never counted) */
+  const SYNC = ['statSync', 'lstatSync', 'existsSync', 'openSync', 'readFileSync', 'accessSync'];
+  const syncCalls = async (fp, fn) => {
+    const n = {}, orig = {};
+    for (const k of SYNC) { n[k] = 0; orig[k] = fs[k]; fs[k] = function (...a) { if (a[0] === fp) n[k]++; return orig[k].apply(this, a); }; }
+    try { const out = await fn(); return { n, out, total: SYNC.reduce((x, k) => x + n[k], 0) }; } finally { for (const k of SYNC) fs[k] = orig[k]; }
+  };
+  try {
+    CX.wireFirstLoad({ serverSetting: ON });
+    const sid = fixtureSid('c0f3'), fp = path.join(PROJ, sid + '.jsonl');
+    writeBig(fp, sid, 7 * 1048576, 1200);
+    const st = fs.statSync(fp);
+    // (m1) A WARM A DECISION STARTS TAKES THE DECISION's OWN LOOK — no find, no stat of this loop. RED: a store whose warm finds and looks
+    const warm1 = async (S) => { S.jsonlCacheClear(); CX.noteFirstLoad(fp, { ino: st.ino, small: false }); return syncCalls(fp, () => S.warmSessionJsonlAsync(sid, CWD, { prefix: 'm-live', seen: false })); };
+    const m1 = await warm1(store);
+    const m1Red = await warm1(ssCopy('look', "    const given = opts && opts.look && opts.look.st && opts.look.fp && opts.look.fp === knownPathOf(claudeSessionId, cwd) ? opts.look : null;", '    const given = null;', 'the warm that finds and looks itself'));
+    ok(m1.out === true && m1.total === 0 && m1Red.out === true && m1Red.total >= 2,
+      `(m) A WARM A DECISION STARTS TAKES THE DECISION's OWN LOOK (its path as memory knows it, its stat taken off the loop): ${m1.total} synchronous calls of this loop name the file — RED (a store whose warm finds and looks itself): ${m1Red.total} (${SYNC.filter((k) => m1Red.n[k]).map((k) => `${k} ${m1Red.n[k]}`).join(', ')})`, { m1: m1.n, m1Red: m1Red.n });
+    // (m2) THE TURN BACK's RE-PARSE TAKES THE ENTRY ITS WARM PUT — no find, no stat, no read of this loop; its records today's. RED: a
+    // store whose turned-back reader parses by the parse's road
+    const turn2 = async (S) => {
+      S.jsonlCacheClear(); CX.noteFirstLoad(fp, { ino: st.ino, small: true });
+      await S.warmSessionJsonlAsync(sid, CWD);   // a warm naming no prefix: the small decision that stands
+      const sm = new S.SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
+      const wasSmall = sm.firstLoadSmall();
+      const r = await syncCalls(fp, () => sm.turnBack({}));
+      return { ...r, wasSmall, recs: J2(sm.raw()), small: sm.firstLoadSmall() };
+    };
+    const J2 = (a) => JSON.stringify(a);
+    CX.wireFirstLoad({}); store.jsonlCacheClear(); const offRecs = J2(new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' }).raw()); CX.wireFirstLoad({ serverSetting: ON });
+    const m2 = await turn2(store);
+    const m2Red = await turn2(ssCopy('taken', "    const jsonl = historySessionId ? (this._takenEntry ? this._takenEntry.messages : parseSessionJsonl(historySessionId, session.cwd, session.host || '')) : [];", "    const jsonl = historySessionId ? parseSessionJsonl(historySessionId, session.cwd, session.host || '') : [];", 'the turned-back reader parsed by the parse\'s road'));
+    ok(m2.wasSmall && m2.out === true && !m2.small && m2.recs === offRecs && m2.total === 0 && m2Red.wasSmall && m2Red.out === true && m2Red.total >= 1,
+      `(m) THE TURN BACK's RE-PARSE TAKES THE ENTRY ITS OWN WARM PUT: the small resident turned back reads ${m2.total} synchronous calls of this loop naming the file, its records the setting-off reader's (${m2.recs === offRecs}) — RED (a store whose turned-back reader parses by the parse's road): ${m2Red.total} (${SYNC.filter((k) => m2Red.n[k]).map((k) => `${k} ${m2Red.n[k]}`).join(', ')})`, { m2: m2.n, m2Red: m2Red.n });
+    // (m3) THE SYNC PARSE NEVER READS A SPAN OF ANOTHER BOUND WHOLE ON THE LOOP: a 4 MiB span cached, the decision turned to today's bound
+    // (an unseen open, a flip, the decision let go), a synchronous parse: no open of the file on this loop — the copy answered tagged behind
+    // its file, the warm started off the loop, whose entry the next parse takes whole. RED: a store whose sync parse reads it again
+    const parse3 = async (S) => {
+      S.jsonlCacheClear(); CX.noteFirstLoad(fp, { ino: st.ino, small: true });
+      await S.warmSessionJsonlAsync(sid, CWD);
+      CX.noteFirstLoad(fp, { ino: st.ino, small: false });
+      const m = metrics.length;
+      const r = await syncCalls(fp, () => S.parseSessionJsonl(sid, CWD));
+      const bytes = bytesSince(m);
+      await new Promise((res) => setTimeout(res, 50));
+      await S.warmSessionJsonlAsync(sid, CWD);   // the warm the parse started, joined (one a session)
+      const after = S.parseSessionJsonl(sid, CWD);
+      return { ...r, bytes, tagged: !!(r.out && r.out.notLoaded), afterWhole: same(after, oracleAt(fp, TAIL)) };
+    };
+    const m3 = await parse3(store);
+    const m3Red = await parse3(ssCopy('mismatch', '    if (cached && !C().spanBoundOk(cached, fp)) {', '    if (false) {', 'the sync parse that reads another bound\'s span again'));
+    ok(m3.n.openSync === 0 && m3.n.readFileSync === 0 && m3.bytes === 0 && m3.tagged && m3.afterWhole && m3Red.n.openSync + m3Red.n.readFileSync >= 1 && m3Red.bytes > 0 && !m3Red.tagged,
+      `(m) THE SYNC PARSE NEVER READS A SPAN OF ANOTHER BOUND WHOLE ON THE LOOP: the 4 MiB span under today's decision — no open of the file here (${m3.n.openSync}), the copy answered tagged behind its file (${m3.tagged}), the warm off the loop, and the next parse takes the file whole (${m3.afterWhole}) — RED (a store whose sync parse reads it again): ${m3Red.bytes} bytes read on the loop`, { m3: { n: m3.n, bytes: m3.bytes }, m3Red: { n: m3Red.n, bytes: m3Red.bytes } });
   } finally { CX.wireFirstLoad({}); }
 }
 
