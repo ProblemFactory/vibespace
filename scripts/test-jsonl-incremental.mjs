@@ -688,7 +688,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     };
     const g = await scene(TS);
     let r = null;
-    try { r = await scene(mutantCopies('jsonl-incr-view-resident', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "if (typeof rs === 'string' && rs && v.read === true", "if (false && typeof rs === 'string' && rs && v.read === true", 'the page with no comparison'), 'no-compare')); } catch (e) { r = { threw: String(e && e.message || e).slice(0, 200) }; }
+    try { r = await scene(mutantCopies('jsonl-incr-view-resident', REPO).load('src/transcript-service.js', anchored(fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf-8'), "    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };", "    if (false) return { messages: [], total: mm.total, refused: 'resident-moved' };", 'the page with no comparison'), 'no-compare')); } catch (e) { r = { threw: String(e && e.message || e).slice(0, 200) }; }
     ok(g.mark4 !== 'whole' && g.mark4 !== g.mark32 && g.n4 < g.n32 && g.before === g.drawn && g.beforeRefused === null
       && g.after.refused === 'resident-moved' && Array.isArray(g.after.messages) && g.after.messages.length === 0 && g.plain !== g.drawn && g.again !== '' && g.againRefused === null
       && !!r && !r.threw && r.after && !r.after.refused && idsOf(r.after.messages) !== r.drawn,
