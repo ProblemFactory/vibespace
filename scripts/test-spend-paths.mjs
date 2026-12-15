@@ -2479,7 +2479,8 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
         for (let i = 0; i < 200 && tH2.length === n0; i++) await new Promise((r) => setTimeout(r, 25));   // its finally armed the next beat
         statuses.push(inH2[0].status);
       }
-      return { heldAtBoot, tookH2, statuses, status: inH2[0].status, closeSaid: logsH2.filter((l) => l.includes('could not close the inbox item')).length };
+      const closeLines = logsH2.filter((l) => l.includes('could not close the inbox item'));
+      return { heldAtBoot, tookH2, statuses, status: inH2[0].status, closeSaid: closeLines.length, closeLines };
     };
     const h2 = await heldThenTake(guardMod);
     ok('§3h r2047 (2): a boot that started HELD takes the lock later — an earlier run\'s «kept without the lock» item CLOSES at the next beat', gateOf(h2.heldAtBoot) && h2.tookH2 === true && h2.status !== 'open', JSON.stringify(h2));
@@ -2489,7 +2490,12 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
     // round w7yapjt1r: a status write that THROWS closed nothing — said, the close stays owed, the NEXT beat closes it
     const h2t = await heldThenTake(guardMod, { beats: 2, setStatusThrows: 1 });
     ok('§3h w7yapjt1r: the close\'s status write THREW — said in the journal, the item still open after that beat, CLOSED at the next (the owed mark kept)', h2t.statuses[0] === 'open' && h2t.statuses[1] !== 'open' && h2t.closeSaid === 1, JSON.stringify(h2t));
-    const redSwallow = copyOf("    catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${(e && e.message) || e} — asked again at the next beat`); return false; }\n", "    catch { }\n", "B-ef83 w7yapjt1r: a thrown close answered true"); // stale-pins: kept — the RED swallows the thrown write as the release did
+    // B-ae8c unit 6 (主开发 r12575 (c)): the journal says the store's failure by its code, else its class name — never its message
+    ok('§3h B-ae8c (r12575): the close\'s failure is said by the Error\'s class name, never its message', h2t.closeLines.length === 1 && h2t.closeLines[0] === '[spend] could not close the inbox item spend-ledger-unlocked: Error — asked again at the next beat', JSON.stringify(h2t.closeLines));
+    const redCloseWords = copyOf("    catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${((e && (e.code || e.name)) || 'error')} — asked again at the next beat`); return false; }\n", "    catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${(e && e.message) || e} — asked again at the next beat`); return false; }\n", 'B-ae8c r12575: the close line given the message back'); // stale-pins: kept — the line as it was, planted back as the red control
+    ok('§3h CONTROL: the anchored copy (the close line given the message back) is built', !redCloseWords.err, redCloseWords.err || '');
+    if (!redCloseWords.err) { const rw = await heldThenTake(redCloseWords, { beats: 2, setStatusThrows: 1 }); ok('§3h CONTROL: in that copy the journal says the store\'s message (RED: the line the leg refuses)', rw.closeLines.some((l) => l.includes('the store refused the write')), JSON.stringify(rw.closeLines)); }
+    const redSwallow = copyOf("    catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${((e && (e.code || e.name)) || 'error')} — asked again at the next beat`); return false; }\n", "    catch { }\n", "B-ef83 w7yapjt1r: a thrown close answered true"); // stale-pins: kept — the RED swallows the thrown write as the release did
     ok('§3h CONTROL: the anchored copy (a thrown close swallowed, answered true) is built', !redSwallow.err, redSwallow.err || '');
     if (!redSwallow.err) { const rs = await heldThenTake(redSwallow, { beats: 2, setStatusThrows: 1 }); ok('§3h CONTROL: in that copy the item stays OPEN for good, unsaid (RED: the owed mark cleared by a close that closed nothing)', rs.statuses[1] === 'open' && rs.closeSaid === 0, JSON.stringify(rs)); }
     // (p3) r2047 (2): the lock LOST before the store answered — the held retry closes the earlier item once the store answers
@@ -2520,14 +2526,20 @@ if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and t
         const gF = mk(mod, dF, inF, logsF, { getUserTodos: st, lockSchedule: (fn, ms) => { tF.push({ fn, ms }); return tF.length; } });
         let asks = 0;
         for (let k = 0; k < 3; k++) { const r = tF.filter((x) => x.ms === mod.LOCK_UNMADE_RETRY_MS).pop(); if (r) { asks++; r.fn(); } }
-        return { asks, said: logsF.filter((l) => l.includes('could not file the inbox item')).length, items: inF.length, unmade: !!gF.snapshot().ledgerLockUnmade };
+        const lines = logsF.filter((l) => l.includes('could not file the inbox item'));
+        return { asks, said: lines.length, lines, items: inF.length, unmade: !!gF.snapshot().ledgerLockUnmade };
       } finally { undo(); }
     };
     const af = addAlwaysThrows(guardMod);
     ok('§3h w7yapjt1r: a list that stays FULL — three 60 s asks, the failure said ONCE in the journal (the first of the episode), no item', af.asks === 3 && af.said === 1 && af.items === 0 && verdictOf(af.unmade), JSON.stringify(af));
-    const redSaid = copyOf("      if (itemKey !== UNLOCKED_ITEM || !unlockedFailSaid) log('[spend] could not file the inbox item: ' + e.message);\n", "      log('[spend] could not file the inbox item: ' + e.message);\n", "B-ef83 w7yapjt1r: every failed ask said"); // stale-pins: kept — the RED says every failure, as the release did
+    const redSaid = copyOf("      if (itemKey !== UNLOCKED_ITEM || !unlockedFailSaid) log('[spend] could not file the inbox item: ' + ((e && (e.code || e.name)) || 'error'));\n", "      log('[spend] could not file the inbox item: ' + ((e && (e.code || e.name)) || 'error'));\n", "B-ef83 w7yapjt1r: every failed ask said"); // stale-pins: kept — the RED says every failure, as the release did
     ok('§3h CONTROL: the anchored copy (every failed ask said) is built', !redSaid.err, redSaid.err || '');
     if (!redSaid.err) { const rf = addAlwaysThrows(redSaid); ok('§3h CONTROL: in that copy the journal says it at the boot\'s try AND at every ask (RED: one line a minute for the whole episode)', rf.asks === 3 && rf.said >= rf.asks && rf.said > af.said, JSON.stringify({ red: rf, guard: af })); }
+    // B-ae8c unit 6 (主开发 r12575 (c)): the add's failure is said by the Error's code, else its class name — never its message
+    ok('§3h B-ae8c (r12575): the add\'s failure is said by the Error\'s class name, never its message', af.lines.length === 1 && af.lines[0] === '[spend] could not file the inbox item: Error', JSON.stringify(af.lines));
+    const redAddWords = copyOf("      if (itemKey !== UNLOCKED_ITEM || !unlockedFailSaid) log('[spend] could not file the inbox item: ' + ((e && (e.code || e.name)) || 'error'));\n", "      if (itemKey !== UNLOCKED_ITEM || !unlockedFailSaid) log('[spend] could not file the inbox item: ' + e.message);\n", 'B-ae8c r12575: the add line given the message back'); // stale-pins: kept — the line as it was, planted back as the red control
+    ok('§3h CONTROL: the anchored copy (the add line given the message back) is built', !redAddWords.err, redAddWords.err || '');
+    if (!redAddWords.err) { const ra = addAlwaysThrows(redAddWords); ok('§3h CONTROL: in that copy the journal says the store\'s message (RED: the line the leg refuses)', ra.lines.some((l) => l.includes('the list is full')), JSON.stringify(ra.lines)); }
     // (s) r2047 (5): THE LOCK REMADE BY ANOTHER PROCESS meanwhile (boot unmade; another hub made it): the 60 s ask finds it — HELD by
     // that process (its name), the ledger no longer kept without a lock, the episode's item closed
     {

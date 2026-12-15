@@ -1191,7 +1191,7 @@ function panelVerdictFor(key) { return _panelVerdict[key] || null; }
 // the edge would do a cache read and a roster walk to reach the same answer.
 const wakePool = (key, why) => {
   try { if (key && key !== '__global__' && onMemberReadingFresh) onMemberReadingFresh(key, why); }
-  catch (e) { console.warn('[usage] pool wake after refresh failed:', ((e && e.code) || 'error')); }   // B-ae8c unit 5 (主开发 r12537): the journal prints an error's code, never its message (a file op's names a path)
+  catch (e) { console.warn('[usage] pool wake after refresh failed:', ((e && (e.code || e.name)) || 'error')); }   // B-ae8c unit 5 (主开发 r12537) / unit 6 (r12575): the journal prints an error's code, else its class name (fixed by code), never its message (a file op's names a path)
 };
 
 app.post('/api/usage/refresh', async (req, res) => {
@@ -1868,7 +1868,7 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   // tree's press verdict (write-origin pressOf: no bearer AND the strict page verdict); a page the verdict refuses gets no test (`not-pressed`)
   if (!isGlobal && typeof claimPressTest === 'function') {
     const press = pressOf(req, 'POST /api/accounts/:id/reset-claim');   // the door's press (test-spend-paths §2b reads a door's `press` const as its mint)
-    try { body.test = press ? claimPressTest(key, r.lanes, { pressed: press }) || undefined : { code: 'not-pressed' }; } catch (e) { console.warn(`[reset-claim] the press's test threw: ${((e && e.code) || 'error')}`); }
+    try { body.test = press ? claimPressTest(key, r.lanes, { pressed: press }) || undefined : { code: 'not-pressed' }; } catch (e) { console.warn(`[reset-claim] the press's test threw: ${((e && (e.code || e.name)) || 'error')}`); }
     if (body.test) body.refresh = false;   // 主开发 r8829 (7): NO USAGE READ FOLLOWS A MARK's PRESS, whatever its answer — a stale reading would end the mark before anything tried it
   }
   const notDurable = () => res.status(503).json({ ...body, code: 'not-durable', error: NOT_DURABLE_WORDS });
@@ -1892,7 +1892,7 @@ app.post('/api/accounts/:id/reset-claim/try', (req, res) => {
   const left = Object.entries((c && c.lanes) || {}).filter(([, e]) => !(e && e.servedAt)).map(([l]) => l);   // 主开发 r8829: a part a served try confirmed is not tried again
   if (!left.length) return res.status(409).json({ ok: false, code: 'no-mark', error: 'this account carries no reset mark to try' });
   let test = null;
-  try { test = typeof claimPressTest === 'function' ? claimPressTest(key, left, { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${((e && e.code) || 'error')}`); }
+  try { test = typeof claimPressTest === 'function' ? claimPressTest(key, left, { pressed: press }) : null; } catch (e) { console.warn(`[reset-claim] the try again threw: ${((e && (e.code || e.name)) || 'error')}`); }
   res.json({ ok: !!test, ...(test ? { test } : { code: 'no-try' }) });
 });
 app.post('/api/accounts/:id/reset-claim/undo', (req, res) => {

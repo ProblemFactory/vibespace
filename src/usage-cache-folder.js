@@ -28,6 +28,13 @@ const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开�
 const EVERY_MS = 30000;
 const WAIT_MS = 2000;
 const readers = new Map();   // the folder (resolved) → its one reader
+// B-ae8c unit 6 (主开发 r12575 (b)): THE NAMES THE JOURNAL MAY SAY — a reading file named in the house's own id shapes, letters and hex
+// only (no «@», no «.», no given name fits): an account's id (sub-/pool-/acct-/key- ids; a minted <prefix>-<hex>: cxs-, con-, an
+// isolated home's idPrefix-, a machine's host-), a machine's reading (host-<its id>[-<the account's folder>], usage-routes), an org or
+// acct kind by its uuid (journalWordOf prints that kind as itself) and the folder's own files (__global__, __models__*, rates.json).
+// Any other name is «a reading file».
+const ID_SHAPE = '(?:(?:sub|pool|acct|key)-[A-Za-z0-9]{4,40}|[a-z]{2,6}-[0-9a-f]{8,16})';
+const FILE_WORD_RE = new RegExp(`^(?:${ID_SHAPE}|host-${ID_SHAPE}(?:-${ID_SHAPE})?|(?:[a-z][a-z0-9-]*_)?(?:org|acct)_[0-9A-Fa-f-]{8,64}|__global__|__models__[A-Za-z0-9-]{0,40}|rates)\\.json$`);
 
 /** of two texts of one reading file, the LATER reading (its fetchedAt); a text that does not parse loses to one that does; a tie keeps `own` */
 function laterOf(read, own) {
@@ -39,10 +46,11 @@ const enoent = (p) => Object.assign(new Error(`ENOENT: not in the usage folder's
 
 function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true } = {}) {
   const DIR = path.resolve(dir);
-  // B-ae8c unit 5 (主开发 r12537): the JOURNAL says the folder by its place word («[the data store usage-cache]»), a reading file only in
-  // an id's own shape (an email kind's file name holds the address, «@» as «_»), an error by its code — never the whole path
+  // B-ae8c unit 5 (主开发 r12537) / unit 6 (r12575): the JOURNAL says the folder by its place word («[the data store usage-cache]»), a
+  // reading file only in an id's own shape (an email kind's file name holds the address, «@» as «_»), an error by its code, else its
+  // class name (fixed by code) — never the whole path, never an error's message
   const PLACE = dataWords(DIR.replace(/\/+$/, '').split('/').pop() || 'usage-cache');
-  const fileWord = (n) => (/^(?:(?:sub|pool|acct|key)-[A-Za-z0-9]{4,40}|__global__)\.json$/.test(String(n)) ? String(n) : 'a reading file');
+  const fileWord = (n) => (FILE_WORD_RE.test(String(n)) ? String(n) : 'a reading file');
   let reply = null;                     // the last GOOD reply: { at, texts: Map(name → text) }
   let inflight = null, startedAt = 0, own = null;   // the refresh in flight, when it started, the hub's writes during it
   let next = null;                      // the refresh asked after the one in flight (fresh): shared by every asker
@@ -57,7 +65,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   function land(texts, at) {
     reply = { at, texts }; failed = null; heldSince = null;
     if (said) { said = false; log(`[usage-folder] ${PLACE}: the folder answers again`); }
-    for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && e.code) || 'error')}`); } }
+    for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && (e.code || e.name)) || 'error')}`); } }
     return reply;
   }
   function sayHeld(why) {

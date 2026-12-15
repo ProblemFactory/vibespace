@@ -854,6 +854,11 @@ const I_RECV = {
   'src/server/boot-restore.js|e': ['error', 'r5592 (lane nl-starts, B-b2d3\'s births follow, line 753 at a952ac17a): the Error the retire\'s record read threw — fs.promises.readFile of the wrapper\'s side file (a libuv system code: EMFILE, EACCES, EISDIR …) or JSON.parse of its bytes (a SyntaxError, no code) — its code or its class name only ((e.code || e.name) || «unreadable») in the leave sentence said once to the journal and ⚙ Diagnostics; never its message (a SyntaxError\'s message quotes the file\'s bytes), never a record\'s words'],
   'src/server/usage-pool-engine.js|mw': ['words', 'r5378 (B-9369, line 2284): a conversation\'s per-session switch notice (PURE sessionMoveWords, the one table of keys): its English text and its i18n (key + params) for the hub\'s own notice — the pool, member and conversation names the release\'s sentence said, moved into the table, not widened'],
   'src/server/usage-pool-engine.js|dw': ['words', 'r5378 (B-9369, line 2284): the pool default\'s switch notice (PURE poolSwitchWords, the same table): its English text and its i18n (key + params) for the hub\'s own notice — the release\'s pool and member names, moved into the table, not widened'],
+  // B-ae8c unit 6 (lane bl-windows, 主开发 r12575 (a) / (c)): the journal says an Error by its code, else its class name — the census takes
+  // the receivers (an error's own `.name`, fixed by code, is no person's words)
+  'src/usage-routes.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error the pool wake, the press\'s test or the try again threw — its code, else its class name ((e.code || e.name) || «error») in the journal; never its message'],
+  'src/usage-cache-folder.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (a)): the Error a reader of the folder\'s reply threw (the ingestion, the groups memo) — its code, else its class name in the journal; never its message'],
+  'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal; never its message'],
 };
 // the per-site class of every record / carrier read: `file|sink|read` → [class, why]
 const I_SITES = {

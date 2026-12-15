@@ -512,6 +512,68 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       const plantedL = UR5.replace("String((b && b.code) || 'refused')", "String((b && (b.code || b.error)) || 'refused')");   // stale-pins: kept — the line as it was, planted back as the red control
       ok(plantedL !== UR5 && bad5(plantedL, SG5, CF5).lineOf === true, 'RED CONTROL (r12537): the ⟳ line\'s fallback given b.error back is found by the leg');
     }
+    // 主开发 r12575 (row B-ae8c unit 6, from unit 5's shoulds): (a) an Error with no code is said by its class name (fixed by code), never
+    // «error» alone where a name tells two bugs apart; (b) the folder's file word knows the house's id shapes; (c) the For-you store's
+    // lines (test-spend-paths §3h runs them); (d) the folder's «reads again», held and listener lines and the ⟳ line's fallback RUN here
+    {
+      const UR6 = read('src/usage-routes.js'), CF6 = read('src/usage-cache-folder.js'), SG6 = read('src/server/spend-guard.js');
+      const CODE_OR_NAME = "((e && (e.code || e.name)) || 'error')";
+      const warnOf = (src, head) => src.split('\n').filter((l) => l.includes(head));
+      const named6 = [warnOf(UR6, "'[usage] pool wake after refresh failed:'"), warnOf(UR6, "the press's test threw"), warnOf(UR6, 'the try again threw'), warnOf(CF6, 'a reader of the reply threw'),
+        warnOf(SG6, "could not file the inbox item: '"), warnOf(SG6, 'could not close the inbox item')];
+      ok(named6.every((ls) => ls.length >= 1 && ls.every((l) => l.includes(CODE_OR_NAME) && !/e\.message/.test(l))) && named6[5].length === 2,
+        'B-ae8c (r12575 (a)/(c)): the pool wake, the two reset-claim throws, the folder\'s listener and the For-you store\'s three lines say the code, else the class name — never the message', named6.map((ls) => ls.length));
+      // THE FOLDER RUN (d): a stand-in fs answers for a folder that is never made — the first read skips three files, the next reads them
+      // again, a listing that fails holds the reply, the one after answers again; a reader of the reply throws a TypeError each time
+      const NAMES = ['cxs-0123456789ab.json', 'host-host-1a2b3c4d-sub-0123456789ab.json', 'org_0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.json', 'email_someone-u6_example.test.json', '__models__.json', 'rates.json'];
+      const UNREAD = NAMES.slice(0, 4);
+      const folderRun = async (Mod) => {
+        const dir = path.join(SCR, 'bae8c-u6-cache');   // never made: the stand-in fs answers for it
+        const scene = { bad: new Set(UNREAD), dirErr: null }, said = [];
+        const fsp = {
+          readdir: async () => { if (scene.dirErr) throw scene.dirErr; return NAMES.slice(); },
+          readFile: async (f) => { if (scene.bad.has(path.basename(f))) throw Object.assign(new Error(`EACCES: permission denied, open '${f}'`), { code: 'EACCES' }); return '{}'; },
+        };
+        const r = Mod.create(dir, { fsp, fillSync: false, now: () => 1000, log: (l) => said.push(String(l)) });
+        r.onReply(() => { throw new TypeError('a reader planted the words someone-u6@example.test'); });
+        await r.refresh(); scene.bad.clear();
+        await r.refresh(); scene.dirErr = Object.assign(new Error(`EACCES: permission denied, scandir '${dir}'`), { code: 'EACCES' });
+        await r.refresh(); scene.dirErr = null;
+        await r.refresh();
+        return { said, dir };
+      };
+      const req6 = createRequire(import.meta.url);
+      const P6 = '[usage-folder] [the data store bae8c-u6-cache]';
+      const fr = await folderRun(req6(path.join(REPO, 'src/usage-cache-folder.js')));
+      const want = [
+        ...UNREAD.map((n, i) => `${P6} ${i < 3 ? n : 'a reading file'}: cannot be read (EACCES) — skipped; its readings are not in the reply until it reads again`),
+        '[usage-folder] a reader of the reply threw: TypeError',
+        ...UNREAD.map((n, i) => `${P6} ${i < 3 ? n : 'a reading file'}: reads again`),
+        '[usage-folder] a reader of the reply threw: TypeError',
+        `${P6}: a read failed (EACCES) — the readings stand as last read (0 s old)`,
+        `${P6}: the folder answers again`,
+        '[usage-folder] a reader of the reply threw: TypeError',
+      ];
+      ok(JSON.stringify(fr.said) === JSON.stringify(want) && !fr.said.some((l) => l.includes(fr.dir) || l.includes('someone')),
+        'B-ae8c (r12575 (b)/(d)), A RUN: the skip, «reads again», the held line and «answers again» say the folder by its place word and a file in the house\'s id shapes (an account\'s minted id, a machine\'s reading, an org kind) by its name; an email kind\'s file is «a reading file»; a reader\'s TypeError is said by its class name — no path, no address, no message', fr.said);
+      const MC6 = mutantCopies('host-key-bae8c-u6', REPO);
+      const redRun = async (from, to, tag) => folderRun(MC6.load('src/usage-cache-folder.js', anchored(CF6, from, to, tag), tag));
+      const rL = await redRun("a reader of the reply threw: ${((e && (e.code || e.name)) || 'error')}`", 'a reader of the reply threw: ${e.message}`', 'bae8c-u6-listener-message');   // stale-pins: kept — the message, planted back as the red control
+      ok(rL.said.some((l) => l.includes('someone-u6@example.test')), 'RED CONTROL (r12575 (d)): the listener line given the message back prints the words a reader threw — the run sees it', rL.said);
+      const rA = await redRun('log(`[usage-folder] ${PLACE} ${fileWord(n)}: reads again`)', 'log(`[usage-folder] ${DIR}/${n}: reads again`)', 'bae8c-u6-reads-again-path');   // stale-pins: kept — the path, planted back as the red control
+      ok(rA.said.some((l) => l.includes(rA.dir) && l.includes('someone-u6')), 'RED CONTROL (r12575 (d)): «reads again» given the path and the file\'s name back prints the address — the run sees it', rA.said);
+      const rH = await redRun('log(`[usage-folder] ${PLACE}: ${why} — the readings stand', 'log(`[usage-folder] ${DIR}: ${why} — the readings stand', 'bae8c-u6-held-path');   // stale-pins: kept — the path, planted back as the red control
+      ok(rH.said.some((l) => l.includes(rH.dir) && l.includes('a read failed (EACCES)')), 'RED CONTROL (r12575 (d)): the held line given the folder\'s path back prints it — the run sees it', rH.said);
+      const rW = await redRun('const fileWord = (n) => (FILE_WORD_RE.test(String(n))', 'const fileWord = (n) => (/^(?:(?:sub|pool|acct|key)-[A-Za-z0-9]{4,40}|__global__)\\.json$/.test(String(n))', 'bae8c-u6-four-prefixes');   // stale-pins: kept — unit 5's four prefixes, planted back as the red control
+      ok(rW.said.filter((l) => l.endsWith(': reads again') && l.includes(' a reading file: ')).length === 4, 'RED CONTROL (r12575 (b)): with unit 5\'s four prefixes the four files are each «a reading file» — the lines cannot be told apart', rW.said);
+      // THE ⟳ LINE RUN (d): its fallback, made from the route's own text (the branches a refusal does not take are never run)
+      const lineOfIn = (src) => { const i = src.indexOf('const lineOf = (b) => {'), j = src.indexOf('\n    };\n', i); return i < 0 || j < 0 ? null : new Function(`return (${src.slice(i + 'const lineOf = '.length, j)}\n    });`)(); };
+      const lo = lineOfIn(UR6);
+      ok(!!lo && lo({ ok: false, error: 'planted-given-name-u6' }) === 'not read — refused' && lo({ ok: false, code: 'no-token', error: 'planted-given-name-u6' }) === 'not read — no-token',
+        'B-ae8c (r12575 (d)), A RUN: the ⟳ line says a refusal by its code alone (else «refused») — never the answer\'s `error` words');
+      const loR = lineOfIn(anchored(UR6, "String((b && b.code) || 'refused')", "String((b && (b.code || b.error)) || 'refused')", 'bae8c-u6-refresh-error'));   // stale-pins: kept — the line as it was, planted back as the red control
+      ok(!!loR && loR({ ok: false, error: 'planted-given-name-u6' }) === 'not read — planted-given-name-u6', 'RED CONTROL (r12575 (d)): the ⟳ line given b.error back says the answer\'s words — the run sees it');
+    }
   }
   const css = read('public/style.css');
   ok(/\.host-key-same \{ color: var\(--green\); \}/.test(css) && /\.host-key-diff \{ color: var\(--red\);/.test(css), 'the dialog\'s marks are theme variables');

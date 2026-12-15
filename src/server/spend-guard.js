@@ -645,7 +645,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     catch (e) {
       // the episode's item is asked again each minute while its add keeps throwing (a full list): its first failure is said, the rest
       // are the same episode (round w7yapjt1r) — every other notice says each failure, as before
-      if (itemKey !== UNLOCKED_ITEM || !unlockedFailSaid) log('[spend] could not file the inbox item: ' + e.message);
+      // B-ae8c unit 6 (主开发 r12575 (c)): the journal says the For-you store's failure by its code, else its class name — never its message
+      // (and so do the two close lines, closeItemsNow and closeItems)
+      if (itemKey !== UNLOCKED_ITEM || !unlockedFailSaid) log('[spend] could not file the inbox item: ' + ((e && (e.code || e.name)) || 'error'));
       if (itemKey === UNLOCKED_ITEM) unlockedFailSaid = true;
       return false;
     }
@@ -1049,12 +1051,12 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // a status write that THROWS closed nothing: said, and → false — the owed close stays, the next beat or retry asks again
     // (round w7yapjt1r: it answered true, the owed mark cleared and an untrue item stayed open for good)
     try { if (typeof ut.idsWhere === 'function') for (const id of ut.idsWhere((i) => i && i.itemKey === itemKey && i.status === 'open')) ut.setStatus(id, 'done', 'agent'); }
-    catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${(e && e.message) || e} — asked again at the next beat`); return false; }
+    catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${((e && (e.code || e.name)) || 'error')} — asked again at the next beat`); return false; }
     return true;
   }
   // the episode's notice closes when its state ends — and, For you held unread, at its read (its list reads empty until then)
   function closeItems(itemKey) {
-    const close = () => { try { const ut = getUserTodos(); if (ut && typeof ut.idsWhere === 'function') for (const id of ut.idsWhere((i) => i && i.itemKey === itemKey && i.status === 'open')) ut.setStatus(id, 'done', 'agent'); } catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${(e && e.message) || e}`); } };
+    const close = () => { try { const ut = getUserTodos(); if (ut && typeof ut.idsWhere === 'function') for (const id of ut.idsWhere((i) => i && i.itemKey === itemKey && i.status === 'open')) ut.setStatus(id, 'done', 'agent'); } catch (e) { log(`[spend] could not close the inbox item ${itemKey}: ${((e && (e.code || e.name)) || 'error')}`); } };
     let ut0 = null; try { ut0 = getUserTodos(); } catch { ut0 = null; }
     if (!ut0) return false;   // no store yet: the close stays owed
     if (ut0 && typeof ut0.isHeldUnread === 'function' && ut0.isHeldUnread() && typeof ut0.whenRead === 'function') ut0.whenRead(close, "the spend ledger's unlocked notice"); else close();
