@@ -295,27 +295,50 @@ function retryReplyWords(ack, b, tIn, { clock = '' } = {}) {
 }
 /** B-23e3's last part (主开发 r12507): WHAT A PERSON IS TOLD IS TRUE — «this page» only where the tab on show is the one that waits.
  *  `where` is the VIEW's own reading: { here: true (the tab on show waits) | false (another tab of this browser waits) | null (the view
- *  cannot tell its tab on show), label: the waiting tab's title (else its site; a page's own text — drawn as text, bounded here, never
- *  in a journal line), canSwitch: the view has a real act onto that tab }. `b.tabs` = how many tabs wait (the Cancel ends them all).
- *  No `where` (a surface that shows no tab — the For-you item, the CLI, the agent's sentence) ⇒ null: those words as before. */
-function whereWords(b, where, t, ask, rp) {
+ *  cannot tell its tab on show), label: the waiting tab's NAME as the hub's own watch holds it (主开发 r12545 (1): tabNameOf — its title,
+ *  else its host and path; a page's own text, drawn as text, bounded here, never in a journal line), canSwitch: the view has a real act
+ *  onto that tab }. `b.tabs` = how many tabs wait (the Cancel ends them all). `door` = the desktop door is drawn under the banner.
+ *  A name that says no more than the site in the parentheses is not quoted (r12545 (1)): «another tab of this browser waits» and no
+ *  more. The act is TRUE OR ABSENT (r12545 (3)): where the view has none, the note says the tab is not shown in this window and what
+ *  this window does offer — never «go to that tab». No `where` (a surface that shows no tab — the For-you item, the CLI, the agent's
+ *  sentence) ⇒ null: those words as before. */
+function whereWords(b, where, t, ask, rp, door = false) {
   if (!where || typeof where !== 'object') return null;
   const n = Math.max(1, Math.floor(Number(b && b.tabs) || 1));
   const here = where.here === true ? true : where.here === false ? false : null;
   if (here === true && n <= 1) return null;   // the tab on show is the one that waits, alone: the words of today are true
-  const tab = str(where.label).replace(/\s+/g, ' ').trim().slice(0, 60) || rp;
+  const named = str(where.label).replace(/\s+/g, ' ').trim().slice(0, 60);
+  const tab = nameSaysMore(named, rp) ? named : '';
   const sw = here === false && where.canSwitch === true;
   let title;
   if (here === true) title = ask ? t('This page and {m} more of this browser’s tabs are waiting for you to allow the passkey for {rp}', { m: n - 1, rp }) : t('This page and {m} more of this browser’s tabs are waiting for a passkey ({rp})', { m: n - 1, rp });
-  else if (here === false) title = n > 1 ? t('{n} tabs of this browser are waiting for a passkey ({rp}); the first is “{tab}”', { n, rp, tab }) : ask ? t('Another tab of this browser is waiting for you to allow the passkey for {rp}: “{tab}”', { rp, tab }) : t('Another tab of this browser is waiting for a passkey ({rp}): “{tab}”', { rp, tab });
+  else if (here === false && n > 1) title = tab ? t('{n} tabs of this browser are waiting for a passkey ({rp}); the first is “{tab}”', { n, rp, tab }) : t('{n} tabs of this browser are waiting for a passkey ({rp})', { n, rp });
+  else if (here === false && ask) title = tab ? t('Another tab of this browser is waiting for you to allow the passkey for {rp}: “{tab}”', { rp, tab }) : t('Another tab of this browser is waiting for you to allow the passkey for {rp}', { rp });
+  else if (here === false) title = tab ? t('Another tab of this browser is waiting for a passkey ({rp}): “{tab}”', { rp, tab }) : t('Another tab of this browser is waiting for a passkey ({rp})', { rp });
   else title = n > 1 ? t('{n} pages of this browser are waiting for a passkey ({rp})', { n, rp }) : ask ? t('A page of this browser is waiting for you to allow the passkey for {rp}', { rp }) : t('A page of this browser is waiting for a passkey ({rp})', { rp });
+  let tabNote = '';
+  if (here === false && sw) tabNote = t('Show that tab to see its request, or cancel it from here.');
+  else if (here === false && ask) tabNote = door ? t('That tab is not shown in this window. You can answer its request here, or find it in the browser’s own window with Open in Desktop.') : t('That tab is not shown in this window. You can answer its request here.');
+  else if (here === false) tabNote = door ? t('That tab is not shown in this window. You can cancel its request from here, or find it in the browser’s own window with Open in Desktop.') : t('That tab is not shown in this window. You can cancel its request from here.');
   return {
     title,
-    tabNote: here === false ? (sw ? t('Show that tab to see its request, or cancel it from here.') : t('Go to that tab in this browser to see its request, or cancel it from here.')) : '',
+    tabNote,
     switchTab: sw ? t('Show that tab') : '',
     cancel: n > 1 ? t('Cancel all {n} passkey requests', { n }) : here === false ? t('Cancel that tab’s passkey request') : '',
   };
 }
+/** 主开发 r12545 (1): THE WAITING TAB'S NAME, from the hub's own watch ({ title, url } as Chrome's own events keep them): its title
+ *  (one line, ≤ 60), else — no title, or a title that is only its address (Chrome's for an untitled page) — its host and path with no
+ *  query and no fragment, as a tab strip shows an untitled page; nothing for an address that is not http(s). A page's own text. */
+function tabNameOf(x) {
+  const title = str(x && x.title).replace(/\s+/g, ' ').trim(), url = str(x && x.url).trim();
+  if (title && title !== url && title !== url.replace(/^https?:\/\//, '')) return title.slice(0, 60);
+  let u = null; try { u = new URL(url); } catch { u = null; }
+  if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return '';
+  return (u.host + (u.pathname && u.pathname !== '/' ? u.pathname : '')).slice(0, 60);
+}
+/** …and whether that name says MORE than the site already in the banner's parentheses (r12545 (1): never the site twice). */
+const nameSaysMore = (name, rp) => { const a = str(name).trim().toLowerCase().replace(/^www\./, ''), z = str(rp).trim().toLowerCase().replace(/^www\./, ''); return !!a && a !== z; };
 /** 主开发 r12513 (1), A MUST — A PAGE CANNOT MAKE THE BANNER'S BUTTONS UNPRESSABLE. The banner's REBUILD MARK (the live view makes
  *  its buttons again only when it changes) never carries the waiting tab's label: a page's title is its own to change, as often as it
  *  likes, and the view patches the title's text in place. The mark carries what changes the BUTTONS: the request, the card, the
@@ -346,7 +369,7 @@ function passkeyWords(b, tIn, { headed = false, card = null, display = null, des
   const rp = rpWord(b.rpId) || t('this site');
   if (b.state === PASSKEY_ASK_CODE) {
     const cw = passkeyCardWords(card, tIn);
-    const ww = whereWords(b, where, t, true, rp);   // B-23e3 (r12507): «this page» only where the tab on show waits
+    const ww = whereWords(b, where, t, true, rp, deskDoor);   // B-23e3 (r12507): «this page» only where the tab on show waits; r12545: the desktop door named where drawn
     return { ask: true, title: ww ? ww.title : t('This page is waiting for you to allow the passkey for {rp}', { rp }), tabNote: ww ? ww.tabNote : '', switchTab: ww ? ww.switchTab : '', line: cw ? `${cw.title}. ${cw.after}` : '', desktop: '', buttons: cw ? cw.buttons : [], cardId: cw ? String(card.id) : '', shown: cw ? String(card.shown || '') : '', cancel: t('Cancel passkey request'), chip: t('page waits for your passkey answer') };
   }
   const w = {
@@ -365,7 +388,7 @@ function passkeyWords(b, tIn, { headed = false, card = null, display = null, des
   // the .367 seam (× desktop-x-seat-browser, the integrator's ruling 10-31): the live view draws x-seat's «Open in Desktop» door
   // under this banner (`deskDoor`) ⇒ the sentence drops its Desktop clause — ONE door to Chrome's window, never two
   if (deskDoor && headed && display) w.desktop = t(DOORS_DOOR_WORDS, { display: str(display).slice(0, 40), rp });
-  const ww = whereWords(b, where, t, false, rp);   // B-23e3 (r12507): «this page» only where the tab on show waits; the Cancel says whose request it ends
+  const ww = whereWords(b, where, t, false, rp, deskDoor);   // B-23e3 (r12507): «this page» only where the tab on show waits; the Cancel says whose request it ends
   if (ww) { w.title = ww.title; w.tabNote = ww.tabNote; w.switchTab = ww.switchTab; if (ww.cancel) w.cancel = ww.cancel; }
   return w;
 }
@@ -701,5 +724,6 @@ module.exports = {
   ARM_OWED, ARM_FAILED, ARM_OWED_TEXT, ARM_FAILED_TEXT,   // B-23e3 THE OWED ARM (主开发 r10891): the two known causes of an unarmed tab
   rpWord, parseEvent, kernelEvent /* lane passkey-sink */, recordOf, applyEvent, endPending, passkeyVerdict, passkeyText, passkeyBlock, passkeyPasses, passkeyReads,
   agentPasskeyText, agentPasskeyBlock, passkeyBannerMark,   // B-23e3's last part (主开发 r12513 (1), (3))
+  tabNameOf, nameSaysMore,   // B-23e3's last part follow (主开发 r12545 (1))
   loopVerdict, cancelText, passkeyWords, retryReplyWords /* B-346d r1505 */, forYouItem, keyForYouItem, leftForYouItem /* B-97ae walk (b) */, leftMoreItem /* round 2 */, LEFT_WORDS, installHook, hookSource, installReporter, reporterSource, SLOT_MARK, CTL_FN, REARM_FN, askText, refusedText, registerText, // lane passkey-binding-isolated: + the isolated-world reporter; − dropExpression (no main-world binding to drop)
 };

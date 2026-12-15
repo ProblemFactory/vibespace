@@ -8579,7 +8579,13 @@ export default {
   "A page of this browser is waiting for you to allow the passkey for {rp}": "このブラウザーのあるページが {rp} のパスキーをあなたが許可するのを待っています", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "A page of this browser is waiting for a passkey ({rp})": "このブラウザーのあるページがパスキーを待っています（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "Show that tab to see its request, or cancel it from here.": "そのタブを表示してリクエストを確認するか、ここでキャンセルしてください。", // B-23e3 (主开发 r12507): the banner names the waiting tab
-  "Go to that tab in this browser to see its request, or cancel it from here.": "このブラウザーでそのタブに移動してリクエストを確認するか、ここでキャンセルしてください。", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Another tab of this browser is waiting for a passkey ({rp})": "このブラウザーの別のタブがパスキーを待っています（{rp}）", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "Another tab of this browser is waiting for you to allow the passkey for {rp}": "このブラウザーの別のタブが {rp} のパスキーをあなたが許可するのを待っています", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "{n} tabs of this browser are waiting for a passkey ({rp})": "このブラウザーの {n} 個のタブがパスキーを待っています（{rp}）", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can cancel its request from here.": "このウィンドウにはそのタブは表示されていません。ここからそのリクエストをキャンセルできます。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can cancel its request from here, or find it in the browser’s own window with Open in Desktop.": "このウィンドウにはそのタブは表示されていません。ここからそのリクエストをキャンセルするか、「デスクトップで開く」でブラウザー自身のウィンドウから見つけられます。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can answer its request here.": "このウィンドウにはそのタブは表示されていません。ここでそのリクエストに応答できます。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can answer its request here, or find it in the browser’s own window with Open in Desktop.": "このウィンドウにはそのタブは表示されていません。ここでそのリクエストに応答するか、「デスクトップで開く」でブラウザー自身のウィンドウから見つけられます。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
   "Show that tab": "そのタブを表示", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "Cancel all {n} passkey requests": "{n} 件のパスキーのリクエストをすべてキャンセル", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "Cancel that tab’s passkey request": "そのタブのパスキーのリクエストをキャンセル", // B-23e3 (主开发 r12507): the banner names the waiting tab

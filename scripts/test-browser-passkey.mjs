@@ -822,7 +822,7 @@ console.log('⑨ lane passkey-browse-yourself: EVERY ROAD is watched, his window
     const br = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
     const fct = fs.readFileSync(path.join(REPO, 'src/browser-fact.js'), 'utf8');
     ok(gateOf(/case 'passkey': if \(JSON\.stringify\(m\.fact \|\| null\) !== JSON\.stringify\(st\.pkRelay \|\| null\)\) st\.pkRetrySaid = null; st\.pkRelay = /.test(live)) && gateOf(/const pk = !d \? pkFactNow\(\) : null;/.test(live)) && gateOf(/return real\(r\) \? r : real\(s\) \? s : r \|\| s;/.test(live)) && !/if \(H\)[^\n]{0,80}pkRelay/.test(live) && verdictOf(/display: pk\.display \|\| null/.test(live)), '⑨ ONE renderer: the banner reads pkFactNow() — the session row\'s fact, else the relay\'s record — gated on the fact, never on the road; the display rides it');
-    ok(gateOf(/relay\.target\.kind === 'attachment' \|\| relay\.target\.kind === 'human'\) return relay\.target\.profileId/.test(br)) && gateOf(/if \(ev\.kind === 'passkey' \|\| ev\.kind === 'passkey-proposal' \|\| ev\.kind === 'watched'\) pushPasskey\(r\);/.test(br)) && (br.match(/if \(!pushPasskey\(relay\)\) send\(ws, passkeyNow\(relay\)\);/g) || []).length === 2 && !/ephemeral: relay\.target\.kind !== 'attachment'/.test(br), '⑨ the bridge: his window names its profile (armed by it, its dialogs + passkey reach it, answered as a named profile\'s), the passkey fact pushed when it moves, replayed to a late viewer on both doors');
+    ok(gateOf(/relay\.target\.kind === 'attachment' \|\| relay\.target\.kind === 'human'\) return relay\.target\.profileId/.test(br)) && gateOf(/if \(ev\.kind === 'passkey' \|\| ev\.kind === 'passkey-proposal' \|\| ev\.kind === 'watched'(?: \|\| ev\.kind === 'passkey-tab')?\) pushPasskey\(r\);/.test(br)) && (br.match(/if \(!pushPasskey\(relay\)\) send\(ws, passkey(?:Now\(relay\)|For\(relay, viewer\))\);/g) || []).length === 2 && !/ephemeral: relay\.target\.kind !== 'attachment'/.test(br), '⑨ the bridge: his window names its profile (armed by it, its dialogs + passkey reach it, answered as a named profile\'s), the passkey fact pushed when it moves, replayed to a late viewer on both doors');
     ok(verdictOf(/v\.stuck\.state === 'passkey' \|\| v\.stuck\.state === 'prompt'\)\) fact\.stuck = v\.stuck;/.test(fct)), '⑨ the session row\'s fact lets `passkey` through (measured on 43d0f8d2d: fact.stuck null while stuckForKey said passkey_open — the takeover banner was dead on every road)');
     const BF = require(path.join(REPO, 'src/browser-fact.js'));
     const sess = { browserKey: CK, variant: null, pin: null };
@@ -2189,7 +2189,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
   ok(other.title === 'Another tab of this browser is waiting for a passkey (localhost): “Inbox — Mail”' && other.switchTab === 'Show that tab' && other.cancel === 'Cancel that tab’s passkey request' && other.tabNote === 'Show that tab to see its request, or cancel it from here.' && verdictOf(!/^This page/.test(other.title)),
     'r12507 ⓒ ANOTHER tab of this browser waits: it is NAMED by its title, the view\'s real switch offered, the Cancel says whose request it ends (RED of today: «This page is waiting…»)', JSON.stringify(other));
   const noSwitch = PK.passkeyWords(OPEN, null, { where: { here: false, label: 'Inbox', canSwitch: false } });
-  ok(noSwitch.switchTab === '' && noSwitch.tabNote === 'Go to that tab in this browser to see its request, or cancel it from here.', 'r12507 ⓓ a view with NO act onto that tab offers none: the note says where to go', JSON.stringify(noSwitch));
+  ok(noSwitch.switchTab === '' && noSwitch.tabNote === 'That tab is not shown in this window. You can cancel its request from here.', 'r12507 ⓓ (r12545 (3)) a view with NO act onto that tab offers none: the note says the tab is not shown here and what this window offers — never «go to that tab»', JSON.stringify(noSwitch));
   const many = PK.passkeyWords({ ...OPEN, tabs: 3 }, null, { where: { here: false, label: 'Inbox', canSwitch: true } });
   ok(many.title === '3 tabs of this browser are waiting for a passkey (localhost); the first is “Inbox”' && many.cancel === 'Cancel all 3 passkey requests', 'r12507 ⓔ SEVERAL tabs wait: the count, the first named, and the Cancel says it ends them all', JSON.stringify(many));
   const hereMany = PK.passkeyWords({ ...OPEN, tabs: 2 }, null, { where: { here: true, label: 'Inbox', canSwitch: true } });
@@ -2201,7 +2201,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
   const long = PK.passkeyWords(OPEN, null, { where: { here: false, label: 'A\n' + 'x'.repeat(200), canSwitch: false } });
   ok(/“A x{58}”/.test(long.title), 'r12507 ⓘ a page\'s title is the page\'s own text: one line, bounded (60)', long.title);
   const blankLabel = PK.passkeyWords(OPEN, null, { where: { here: false, label: '', canSwitch: false } });
-  ok(blankLabel.title === 'Another tab of this browser is waiting for a passkey (localhost): “localhost”', 'r12507 ⓙ no title and no site known: the site of the request names it', blankLabel.title);
+  ok(blankLabel.title === 'Another tab of this browser is waiting for a passkey (localhost)', 'r12507 ⓙ (r12545 (1)) no name known: another tab waits, said and no more — never the site twice (RED of 1c890866f: «…(localhost): “localhost”»)', blankLabel.title);
   const now = 1e6, rec = (id, tab) => ({ id, rpId: 'localhost', outcome: 'pending', startedAt: now - PK.PENDING_SAID_MS - 1000 - id, tab });
   const v = PK.passkeyVerdict([rec(1, 'T1'), rec(2, 'T2'), rec(3, 'T2')], now);
   const blk = PK.passkeyBlock(v);
@@ -2252,6 +2252,83 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
   const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
   ok(rsrc.includes('passkey: fct.passkey ? agentPasskeyFor(D, t, fct.passkey) : null') && rsrc.includes('{ passkey: agentPasskeyFor(D, t, hit.passkey) }') && rsrc.includes('passkeyStatusReply(v, L, { verbTab: verbTabOf(D, t) })') && /function verbTabOf\(D, t\) \{ try \{ return D && typeof D\.rememberedTabOf === 'function' \? D\.rememberedTabOf\(t\)/.test(rsrc),
     'r12513 ⓛ said on every reply that carries it: an acting verb\'s answer and a read verb\'s note (the pre-check\'s block), the verb\'s long-poll answer, `passkey status` — each against the watch\'s own «the tab the agent\'s verbs act on» (rememberedTabOf)');
+}
+
+// ── 主开发 r12545 on B-23e3's last part (box row 3190 at 1c890866f: the person's window named the hidden tab «localhost» twice — its
+//    own tab list held no entry for it). THE FOLLOW: (1) the name comes from the hub's OWN watch (its title, else its host and path
+//    with no query and no fragment), kept current by Chrome's own events; a name that says no more than the site is not quoted.
+//    (2) it reaches a person's live view ONLY — never the fact, a journal line, the For-you item or a reply to an agent or a token
+//    holder. (3) the act is true or absent: no act ⇒ the note says the tab is not shown in this window and what this window offers.
+{
+  const N = PK.tabNameOf;
+  ok(N({ title: 'Inbox — Mail', url: 'https://mail.example.com/u/0?x=1' }) === 'Inbox — Mail' && N({ title: '', url: 'http://localhost:4100/pk?n=pk-new&after=2000#f' }) === 'localhost:4100/pk'
+    && N({ title: 'http://localhost:4100/pk?n=1', url: 'http://localhost:4100/pk?n=1' }) === 'localhost:4100/pk' && N({ title: 'localhost:4100/pk?n=1', url: 'http://localhost:4100/pk?n=1' }) === 'localhost:4100/pk'
+    && N({ title: '', url: 'https://github.com/' }) === 'github.com' && N({ title: '', url: 'about:blank' }) === '' && N({ title: 'A\n' + 'x'.repeat(200), url: '' }).length === 60 && N(null) === '',
+  'r12545 ⓐ the name: the tab\'s title (one line, ≤ 60); no title — or a title that is only its address — its host and path, NO query, NO fragment (a page\'s query may carry anything); nothing for a page that is not http(s)');
+  ok(!PK.nameSaysMore('localhost', 'localhost') && !PK.nameSaysMore('www.github.com', 'github.com') && !PK.nameSaysMore('', 'x') && PK.nameSaysMore('pk', 'localhost') && PK.nameSaysMore('localhost:4100/pk', 'localhost'),
+    'r12545 ⓑ a name that says no more than the site already in the parentheses is no name');
+  const OPEN = { state: PK.PASSKEY_OPEN_CODE, rpId: 'localhost', id: 7, tab: 'T-hidden', tabs: 1 }, ASK = { ...OPEN, state: PK.PASSKEY_ASK_CODE, proposal: 'p1' };
+  const W = (label, canSwitch = false) => ({ here: false, label, canSwitch });
+  const plain = PK.passkeyWords(OPEN, null, { where: W('localhost') }), askPlain = PK.passkeyWords(ASK, null, { where: W('') }), many = PK.passkeyWords({ ...OPEN, tabs: 3 }, null, { where: W('localhost') });
+  ok(plain.title === 'Another tab of this browser is waiting for a passkey (localhost)' && askPlain.title === 'Another tab of this browser is waiting for you to allow the passkey for localhost' && many.title === '3 tabs of this browser are waiting for a passkey (localhost)' && verdictOf(![plain, askPlain, many].some((w) => /“/.test(w.title))),
+    'r12545 ⓒ no name worth saying: «another tab of this browser waits» and it stops there — the open, the owner\'s card and several (RED of 1c890866f: «…(localhost): “localhost”»)', JSON.stringify([plain.title, askPlain.title, many.title]));
+  const named = PK.passkeyWords(OPEN, null, { where: W('pk') });
+  ok(named.title === 'Another tab of this browser is waiting for a passkey (localhost): “pk”', 'r12545 ⓓ a name that says more is quoted, as r12507 built it', named.title);
+  const noAct = PK.passkeyWords(OPEN, null, { where: W('pk') }), noActDoor = PK.passkeyWords(OPEN, null, { where: W('pk'), deskDoor: true }), askNoAct = PK.passkeyWords(ASK, null, { where: W('pk') }), askNoActDoor = PK.passkeyWords(ASK, null, { where: W('pk'), deskDoor: true }), act = PK.passkeyWords(OPEN, null, { where: W('pk', true) });
+  ok(noAct.tabNote === 'That tab is not shown in this window. You can cancel its request from here.' && !noAct.switchTab
+    && noActDoor.tabNote === 'That tab is not shown in this window. You can cancel its request from here, or find it in the browser’s own window with Open in Desktop.'
+    && askNoAct.tabNote === 'That tab is not shown in this window. You can answer its request here.' && askNoActDoor.tabNote === 'That tab is not shown in this window. You can answer its request here, or find it in the browser’s own window with Open in Desktop.'
+    && act.switchTab === 'Show that tab' && act.tabNote === 'Show that tab to see its request, or cancel it from here.' && verdictOf(![noAct, noActDoor, askNoAct, askNoActDoor].some((w) => /Go to that tab/.test(w.tabNote))),
+    'r12545 ⓔ THE ACT IS TRUE OR ABSENT: no act ⇒ no button, the note says the tab is not shown in this window and what this window offers (the Cancel, or the card\'s answers; the desktop door where it is drawn); an act ⇒ the button as built', JSON.stringify({ noAct: noAct.tabNote, askNoAct: askNoAct.tabNote }));
+  const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  const NEW = ['Another tab of this browser is waiting for a passkey ({rp})', 'Another tab of this browser is waiting for you to allow the passkey for {rp}', '{n} tabs of this browser are waiting for a passkey ({rp})', 'That tab is not shown in this window. You can cancel its request from here.', 'That tab is not shown in this window. You can cancel its request from here, or find it in the browser’s own window with Open in Desktop.', 'That tab is not shown in this window. You can answer its request here.', 'That tab is not shown in this window. You can answer its request here, or find it in the browser’s own window with Open in Desktop.'];
+  const miss = NEW.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
+  ok(miss.length === 0 && !zh.includes('"Go to that tab in this browser') && !ja.includes('"Go to that tab in this browser'), 'r12545 ⓕ the seven sentences stand in Chinese and Japanese; the retired «go to that tab» row is gone from both', miss);
+  // (2) WHO RECEIVES THE NAME, on the real bridge (loopback, the person's own browsing window): the person's viewer gets the record
+  // WITH the waiting tab's name; a token holder's viewer on the same window gets the same record WITHOUT it; the waiting tab's title
+  // change (the watch's `passkey-tab`) tells the person's viewer the new name; the fact itself never carries it
+  {
+    const http = require('http'), WSm = require('ws');
+    const sleep3 = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until3 = async (pred, ms = 3000) => { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await sleep3(5); return pred(); };
+    const PID3 = 'bp-0000d012', HK3 = 'hu-0000d012';
+    const SB = require(path.join(REPO, 'src/server/browser-stream.js')), BHS = require(path.join(REPO, 'src/browser-stream.js'));
+    const target = BHS.humanTarget({ key: HK3, profileId: PID3, label: 'Mine' });
+    const known = { humanTargetFor: () => target, humanAttach: () => ({ ok: true, take: true }), streamPortFor: async () => ({ ok: true, port: 9 }) };
+    const keeper = new Proxy(known, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' ? () => undefined : undefined) });
+    const dl = new Set(); let tabNow = { title: 'pk', url: 'http://localhost:4100/pk?n=pk-new' };
+    const fact = { state: 'passkey', passkey: { state: 'passkey_open', id: 'T9:0:1', rpId: 'localhost', tab: 'T9', tabs: 1, text: 'x' }, headed: false, since: 1, profileId: PID3 };
+    const dialogs = { arm: async () => ({ ok: true, watched: true }), passkeyFactOf: () => fact, passkeyTabName: (pid, tid) => (pid === PID3 && tid === 'T9' ? tabNow : null), onChange: (fn) => { dl.add(fn); return () => dl.delete(fn); }, cancelPasskey: async () => ({ ok: true, n: 0, state: 'none', text: PK.NONE_TEXT }), openOn: () => null, surfacesIn: () => [] };
+    class Up { constructor() { this.readyState = 0; this.h = {}; setTimeout(() => { this.readyState = 1; if (this.h.open) this.h.open(); }, 0); } on(ev, fn) { this.h[ev] = fn; return this; } send() {} ping() {} close() { this.readyState = 3; } terminate() { this.readyState = 3; } }
+    const bridge = SB.create({ keeper, activeSessions: new Map(), requestAuthed: () => true, log: { warn() {}, log() {} }, dialogs, WebSocketImpl: Up, keepaliveMs: 60000 });
+    const srv = http.createServer(); srv.on('upgrade', (req, sk, h) => bridge.handleUpgrade(req, sk, h));
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const url = `ws://127.0.0.1:${srv.address().port}${bridge.STREAM_PATH}?browse=${HK3}`;
+    const view = (headers = {}) => new Promise((res) => { const ws = new WSm.WebSocket(url, { headers }); const got = []; ws.on('message', (d) => { try { got.push(JSON.parse(String(d))); } catch { /* */ } }); ws.on('open', () => res({ ws, got })); ws.on('error', () => res({ ws, got })); });
+    const pkOf = (got) => got.filter((m) => m.type === 'passkey' && m.fact);
+    try {
+      const P = await view(), B = await view({ authorization: 'Bearer vsst_' + 'x'.repeat(24) });
+      await until3(() => pkOf(P.got).length >= 1 && pkOf(B.got).length >= 1);
+      const p1 = pkOf(P.got).pop() || null, b1 = pkOf(B.got).pop() || null;
+      ok(gateOf(p1) && gateOf(b1) && verdictOf(!!(p1.tabName && p1.tabName.tab === 'T9' && p1.tabName.name === 'pk')) && verdictOf(!('tabName' in b1)) && verdictOf(!JSON.stringify(p1.fact).includes('"pk"') && !('tabName' in p1.fact)),
+        'r12545 ⓖ WHO RECEIVES THE NAME (the real bridge, the person\'s own browsing window): the person\'s viewer gets the waiting tab\'s name beside the fact; a token holder\'s viewer on the same window gets the record WITHOUT it; the fact never carries it', JSON.stringify({ person: p1 && p1.tabName, bearer: b1 && Object.keys(b1) }));
+      const nP = P.got.length, nB = B.got.length;
+      tabNow = { title: 'pk two', url: tabNow.url }; for (const fn of [...dl]) fn({ kind: 'passkey-tab', profileId: PID3, targetId: 'T9' });
+      await until3(() => pkOf(P.got.slice(nP)).some((m) => m.tabName && m.tabName.name === 'pk two'));
+      const p2 = pkOf(P.got.slice(nP)).pop() || null, b2 = pkOf(B.got.slice(nB));
+      ok(gateOf(p2) && verdictOf(!!(p2.tabName && p2.tabName.name === 'pk two')) && verdictOf(b2.every((m) => !('tabName' in m))),
+        'r12545 ⓗ the waiting tab\'s title changes (the watch\'s `passkey-tab`): the person\'s viewer is told the new name, without the view\'s tab list; the token holder\'s still nothing of it', JSON.stringify({ p2: p2 && p2.tabName, bearerMsgs: b2.length }));
+      try { P.ws.close(); B.ws.close(); } catch { /* */ }
+    } finally { bridge.shutdown(); await new Promise((r) => srv.close(() => r())); }
+  }
+  const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8'), ssrc = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8'), rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), vsrc = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  const factBody = (dsrc.split('function passkeyFactOf(')[1] || '').split('\n  function ')[0];
+  ok(/known\.pk\.records\.some\(PK\.waitsSaid\)\) emit\(\{ kind: 'passkey-tab', profileId: w\.profileId, targetId: tid \}\)/.test(dsrc) && dsrc.includes('passkeyTabName, //') && !/passkeyTabName|\.title/.test(factBody)
+    && /ev\.kind === 'passkey-tab'\) pushPasskey\(r\)/.test(ssrc) && !/send\([^)]*passkeyNow\(relay\)\)/.test(ssrc) && !/broadcast\(relay, relay\.lastPasskey\)/.test(ssrc) && /!credentialView\(viewer\) \? \{ \.\.\.passkeyNow\(relay\), tabName: relay\.lastPasskeyName \}/.test(ssrc)
+    && !/tabName|passkeyTabName/.test(rsrc) && !/passkeyTabName|tabName/.test(PK.forYouItem.toString()),
+    'r12545 ⓘ the wiring: the watch tells a waiting tab\'s name change (only a WAITING tab\'s), its fact holds no title; every send of the passkey record goes through the one per-viewer door (no bare record, no broadcast of it); the agent\'s routes and the For-you item carry no name');
+  ok(/st\.pkTabName = m\.tabName && typeof m\.tabName === 'object'/.test(vsrc) && /const nm = st\.pkTabName && String\(st\.pkTabName\.tab \|\| ''\)\.toUpperCase\(\) === wid \? st\.pkTabName\.name : '';/.test(vsrc) && !/\(tab && tab\.title\) \|\| \(row && row\.title\)/.test(vsrc),
+    'r12545 ⓙ the live view names the waiting tab from the relay\'s name ONLY (no longer its own tab list), tab ids read case-blind');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

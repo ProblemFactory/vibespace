@@ -288,7 +288,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (!ev || !ev.profileId) return;
     for (const r of relays.values()) {
       if (relayProfileId(r) !== ev.profileId) continue;
-      if (ev.kind === 'passkey' || ev.kind === 'passkey-proposal' || ev.kind === 'watched') pushPasskey(r); else if (ev.kind === 'down') passkeyAfterDown(r); // lane passkey-browse-yourself
+      if (ev.kind === 'passkey' || ev.kind === 'passkey-proposal' || ev.kind === 'watched' || ev.kind === 'passkey-tab') pushPasskey(r); else if (ev.kind === 'down') passkeyAfterDown(r); // lane passkey-browse-yourself
       pushPrompt(r); // B-37a1: the person's window's native-prompt fact, re-read at EVERY watch event of its browser (a passkey wait or a dialog that ranked above the sheet ends — the sheet's fact is back); sent only when it moved
       if (ev.kind === 'open' && dialogShownOn(r, ev.targetId)) broadcast(r, { type: 'dialog', state: 'open', dialog: blockOfEv(ev.dialog) });
       // lane browser-surfaces: a kernel's NOTED surface (the bar shows it; it never holds the page) / a surface whose words moved
@@ -308,15 +308,23 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const live = !!(relay.upstream && relay.upstream.readyState === 1); // a view that shows no browser says nothing of one — a stopped browser's banner is taken down
     const pid = live ? relayProfileId(relay) : null;
     let fact = null; try { fact = pid ? dialogs.passkeyFactOf({ profileId: pid, browserKey: relay.browserKey, sessionId: relay.sessionId, ephemeral: relayEph(relay) }) : null; } catch { fact = null; }
-    const digest = fact ? JSON.stringify(fact) : '';
+    // B-23e3's last part follow (主开发 r12545 (1), (2)): the WAITING TAB's NAME, from this hub's own watch (its title, else its host and
+    // path) — beside the fact, never in it; a title change of that tab is told again (the watch's `passkey-tab`)
+    const pkb = fact && fact.passkey && (fact.passkey.state === 'passkey_open' || fact.passkey.state === 'passkey_ask') && fact.passkey.tab ? fact.passkey : null;
+    let tabName = null; try { const nm = pkb && typeof dialogs.passkeyTabName === 'function' ? require('../browser-passkey.js').tabNameOf(dialogs.passkeyTabName(pid, pkb.tab)) : ''; tabName = nm ? { tab: String(pkb.tab), name: nm } : null; } catch { tabName = null; }
+    const digest = fact ? JSON.stringify(fact) + (tabName ? '|' + JSON.stringify(tabName) : '') : '';
     if (digest === (relay.pkDigest || '')) return false;
     relay.pkDigest = digest;
     relay.lastPasskey = { type: 'passkey', fact, profileId: relayProfileId(relay) }; // acceptance r1: the CURRENT record, null included (+ the browser it is of: the view's banner is that browser's only)
-    broadcast(relay, relay.lastPasskey);
+    relay.lastPasskeyName = tabName;
+    for (const v of relay.viewers.values()) send(v.ws, passkeyFor(relay, v));
     return true;
   }
   /** acceptance r1 (MAJOR 2): the record a viewer is told after its hello / its Cancel — the CURRENT fact, null included. */
   const passkeyNow = (relay) => relay.lastPasskey || { type: 'passkey', fact: null, profileId: relayProfileId(relay) };
+  /** 主开发 r12545 (2): WHO RECEIVES THE NAME — a person's own live view ONLY: a token holder's or an agent's viewer (credentialView)
+   *  gets the record without it. A page's own text, bounded (tabNameOf), drawn as text by the view. */
+  const passkeyFor = (relay, viewer) => (relay.lastPasskeyName && !credentialView(viewer) ? { ...passkeyNow(relay), tabName: relay.lastPasskeyName } : passkeyNow(relay));
   /** B-37a1: THE BROWSER'S OWN PROMPT on the person's browsing window (a native sheet — Chrome's HTTP sign-in on an X-road browser, which no
    *  screencast pixel shows): the person's window has no session row, so this record is its only prompt fact — the stuck fact the person's key's row
    *  would carry (the watch's stuckForKey, the same shape), `prompt` state only, sent when a prompt MOVES and after every hello (null
@@ -363,7 +371,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     armDialogs(relay).then((r) => {
       pushPasskey(relay); // a rejected arm pushed nothing: the present fact read once more (said only when it moved)
       const changed = (relay.pkDigest || '') !== before;
-      if (!changed) send(viewer.ws, passkeyNow(relay));
+      if (!changed) send(viewer.ws, passkeyFor(relay, viewer));
       send(viewer.ws, { type: 'passkey-retry-ack', ok: !!(r && r.ok), changed, ...(r && r.ok ? {} : { error: String((r && r.error) || 'the watch did not open').slice(0, 200) }) });
     });
   }
@@ -393,7 +401,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const ack = (o) => send(viewer.ws, { type: 'passkey-ack', ...o });
     if (!dialogs || !pid || typeof dialogs.cancelPasskey !== 'function') return ack({ ok: false, code: 'not_watched', error: 'VibeSpace is not watching this browser' });
     dialogs.cancelPasskey({ profileId: pid, browserKey: relay.browserKey, sessionId: relay.sessionId, ephemeral: relayEph(relay) }, { by: 'user' })
-      .then((r) => { ack(r.ok ? { ok: true, n: r.n, ...(r.n ? {} : r.failed ? { failed: r.failed } : { ended: true }) } : { ok: false, code: r.code || 'refused', error: r.error || 'refused' }); if (r.ok && !r.n && !pushPasskey(relay)) send(viewer.ws, passkeyNow(relay)); }) // acceptance r1: a Cancel whose wait is gone says so — and the view is told what stands now // B-97ae round 3: a cancel the page did not take (`failed`) is never «ended» — the person is told it is still waiting
+      .then((r) => { ack(r.ok ? { ok: true, n: r.n, ...(r.n ? {} : r.failed ? { failed: r.failed } : { ended: true }) } : { ok: false, code: r.code || 'refused', error: r.error || 'refused' }); if (r.ok && !r.n && !pushPasskey(relay)) send(viewer.ws, passkeyFor(relay, viewer)); }) // acceptance r1: a Cancel whose wait is gone says so — and the view is told what stands now // B-97ae round 3: a cancel the page did not take (`failed`) is never «ended» — the person is told it is still waiting
       .catch((e) => ack({ ok: false, code: 'internal', error: String(e && e.message) }));
   }
   /** lane browser-ui-prompts: the live view's answer to a browser prompt, as the USER — the credential goes to the watch (and on
@@ -583,7 +591,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (relay.lastFit) send(ws, relay.lastFit); // lane S4: what the page's size is and whose pane it follows (the chip's words)
     if (relay.lastOwners) send(ws, relay.lastOwners); // lane browser-resume C: whose each tab is (the tab row's controls), replayed like the tabs record
     if (relay.lastBg) send(ws, relay.lastBg); // lane browser-windows (U0b): the tab on show is in the background (said to a late viewer too)
-    if (!pushPasskey(relay)) send(ws, passkeyNow(relay)); // lane passkey-browse-yourself: the page waits for a passkey (said to a late viewer too) — acceptance r1: the CURRENT fact after every hello, null included (a phantom banner never survives a reconnect)
+    if (!pushPasskey(relay)) send(ws, passkeyFor(relay, viewer)); // lane passkey-browse-yourself: the page waits for a passkey (said to a late viewer too) — acceptance r1: the CURRENT fact after every hello, null included (a phantom banner never survives a reconnect)
     // 2.369.180 (lanes H + J on one tree): a viewer that joins a relay whose upstream is ALREADY open is told so — the
     // 'upstream-open' broadcast went out before it came, and lane H's recorder taps a holder's relay before anybody
     // watches, so EVERY live view of an ephemeral browser is such a joiner. Without it the view never read itself
@@ -624,7 +632,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (relay.lastOwners) send(ws, relay.lastOwners); // lane browser-resume C: his window's tab row
     if (relay.lastBg) send(ws, relay.lastBg); // lane browser-windows (U0b)
     { const pr = promptNow(relay); if (pr) { relay.prDigest = promptDigestOf(pr); send(ws, pr); } } // B-37a1: the person's window's prompt fact, the CURRENT one after every hello (null included)
-    if (!pushPasskey(relay)) send(ws, passkeyNow(relay)); // lane passkey-browse-yourself: his page waits for a passkey — acceptance r1: the CURRENT fact, null included
+    if (!pushPasskey(relay)) send(ws, passkeyFor(relay, viewer)); // lane passkey-browse-yourself: his page waits for a passkey — acceptance r1: the CURRENT fact, null included
     if (relay.upstream && relay.upstream.readyState === 1) send(ws, { type: 'status', state: 'upstream-open' });
     broadcastViewers(relay);
     ws.on('message', (d) => onViewerMessage(relay, viewer, d));

@@ -582,7 +582,14 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!w.kernel && w.mode !== 'person') decideAhead(w, info.browserContextId || null); // acceptance r1: never on the person's watch (Chrome asks him, his saved grants stand) // lane browser-surfaces: a kernel's permission asks are surfaces (P deny unless allowed ahead) // lane browser-ui-prompts-r2: no permission prompt ever pends (browser-wide per context: never awaited by the tab's enable)
     const tid = String(info.targetId);
     const known = w.targets.get(tid);
-    if (known) { known.url = String(info.url || known.url || ''); if (info.url) known.loginNavUrl = String(info.url); known.title = String(info.title || known.title || ''); known.navTextsStale = false; return known.enabling || Promise.resolve(); }
+    if (known) {
+      const nameWas = `${known.title || ''}\n${known.url || ''}`;
+      known.url = String(info.url || known.url || ''); if (info.url) known.loginNavUrl = String(info.url); known.title = String(info.title || known.title || ''); known.navTextsStale = false;
+      // B-23e3's last part follow (主开发 r12545 (1)): a tab that WAITS for a passkey changed its title or address (Chrome's own event)
+      // — the person's live view names it from here, so it is told again (browser-stream.js pushPasskey; never the fact, never a journal line)
+      if (w.readySeen && nameWas !== `${known.title || ''}\n${known.url || ''}` && known.pk && Array.isArray(known.pk.records) && known.pk.records.some(PK.waitsSaid)) emit({ kind: 'passkey-tab', profileId: w.profileId, targetId: tid });
+      return known.enabling || Promise.resolve();
+    }
     let restoredRefs = null, expiredByNav = false;
     const stashMap = stashedSnapshotsByProfile.get(w.profileId);
     if (stashMap && stashMap.has(tid)) {
@@ -1700,6 +1707,15 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   /** lane passkey-browse-yourself (rules 2 + 4): the passkey fact of ONE live view (its relay's profile + holder) — the window
    *  with no session row (browse yourself) reads its banner from here. A browser the watch does not see — or a web page of the
    *  view whose hook never armed — ⇒ `unknown` with UNKNOWN_TEXT (the view's quiet line): never silence. null = nothing to say. */
+  /** B-23e3's last part follow (主开发 r12545 (1), (2)): the waiting tab's own title and address as this watch holds them (Chrome's own
+   *  events keep them current) — handed ONLY to a person's live view beside the passkey fact (browser-stream.js pushPasskey, never to a
+   *  token holder's or an agent's viewer); never in the fact, a journal line, the For-you item or any reply to an agent. */
+  function passkeyTabName(profileId, targetId) {
+    const w = watches.get(String(profileId || '')), tid = String(targetId || '');
+    if (!w || !tid) return null;
+    const e = w.targets.get(tid) || [...w.targets.values()].find((x) => x && String(x.targetId || '').toUpperCase() === tid.toUpperCase()) || null;
+    return e ? { title: String(e.title || ''), url: String(e.url || '') } : null;
+  }
   function passkeyFactOf({ profileId, browserKey = '', sessionId = null, ephemeral = false } = {}) {
     const pid = String(profileId || '');
     if (!pid) return null;
@@ -6888,6 +6904,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     answerSurface, surfacesIn, blockingOn, surfaceById, blockOf, kernelFactOf, // lane browser-surfaces: a kernel's surfaces — the answer door, the list, the relay's drop, the owner's card, the readers' block
     fillVaultField, precheckVaultFill, checkLoginChannelFor, noteSnapshot, pictureRefFor /* unit 2e (r10433) */, moveTab, rememberedTabOf, snapshotSlotOf, tabMovesOf /* B-21cc (r2849, r2992) */, otherSiteFramesFor /* B-5f2e */, liveFillVerdictFor, liveFillOnTarget, fencedTargetsFor, allowVerbInFlight, noteActiveTab, noteActiveTarget, hasScrubSecrets, scrubOutput, scrubText, scrubCdpFrame, scrubCdpFrameAsync, endScrubWorkers, scrubWorkerFacts /* 主开发 r2445: the frame scrub's worker */, _recordScrubSecret: recordScrubSecret, _recordCredSigs: recordProfileCredSigs, _endProfileFences: clearProfileLoginFencesOnStop /* the frame scrub's legs: made-up values, a profile's end */, loginFenceStats, hasPostLiftGuard, recheckPostLift, recheckPostLiftFor, // lane browser-login r22..r29
     passkeyFactOf, // lane passkey-browse-yourself: ONE passkey fact per live view (his browsing window reads it from its relay)
+    passkeyTabName, // B-23e3's last part follow (主开发 r12545): the waiting tab's own name, for a person's live view only
     _reporterOn: reporterOn,   // 主开发 r10081 (b): the suites' read, in this process only
     shutdown: () => { disposed = true; try { unlistenLetGo(); } catch { /* */ } for (const r of rearms.values()) if (r.t) clearTimeout(r.t); rearms.clear(); shutdown(); try { unsubFenceRefSource?.(); } catch { /* */ } try { unsubProfileDrop?.(); } catch { /* */ } try { unsubLease?.(); } catch { /* */ } try { unsubVaultOpen?.(); } catch { /* */ } try { unsubVaultLock?.(); } catch { /* */ } }, _watches: watches };
 }

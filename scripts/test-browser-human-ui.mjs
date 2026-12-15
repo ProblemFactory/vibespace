@@ -523,16 +523,20 @@ console.log('— (a2) his page waits for a passkey: his window shows the banner,
   const ntBar = nt.started ? await until(() => E.h(barText), 20000, 200) : null;
   const ntShow = ntBar ? await onShow() : null;
   ok(gateOf(made && made.id) && verdictOf(nt.started === 'pending' && nt.after3s === 'pending' && nt.fresh) && verdictOf(/waiting for a passkey/.test(String(ntBar || ''))) && verdictOf(/popopen/.test(String(ntShow || ''))), `(a2c) r9294 (3) a NEW TAB opened while the person drives their own window (its page asks 2 s after its load) asks for a passkey — it STAYS PENDING (3 s on) while the person's window shows the banner ("${String(ntBar || '').slice(0, 80)}…"), the view still on their own tab (${String(ntShow || '').slice(0, 60)})`, JSON.stringify({ made: !!(made && made.id), nt, ntBar, ntShow }));
-  // B-23e3's last part (主开发 r12507): THE BANNER NAMES THE WAITING TAB. The person's window shows «popopen»; the tab Chrome opened («pk»)
-  // is the one that waits — the banner names it and never says «This page…» (the RED: today's words said «This page is waiting…» here).
-  // Then a SWITCH to that tab (the banner's own «Show that tab» where this window has the act, else Chrome's own activation of it) ⇒ the
-  // banner says «This page is waiting for a passkey (localhost)»: the same request, now on show.
-  const named = /Another tab of this browser is waiting for a passkey \(localhost\): “pk”/.test(String(ntBar || '')) && !/This page is waiting/.test(String(ntBar || ''));
-  ok(gateOf(ntBar) && verdictOf(named), `(a2c) r12507 the hidden tab's request is NAMED by its title — «Another tab of this browser is waiting for a passkey (localhost): “pk”» — never «This page…» (the person's window shows «${ntShow}»)`, String(ntBar || '').slice(0, 400));
+  // B-23e3's last part (主开发 r12507 / r12545): THE BANNER NAMES THE WAITING TAB. The person's window shows «popopen»; the tab Chrome
+  // opened («pk») is the one that waits. The banner names it by the HUB's own watch (its title) and never says «This page…» (the RED:
+  // today's words; at 1c890866f, box row 3190, «…(localhost): “localhost”» — the view's own tab list held no entry for that tab).
+  // A READING beside it (主开发 r12545 (4)): the view's tabs record and its tab row, at the banner and 10 s on (`*` = active).
+  const tabsNow = () => E.h('const s = L.state(); const one = (x) => String(x.targetId).slice(-6) + (x.active ? "*" : "") + " " + JSON.stringify(String(x.title || "").slice(0, 30)); return "tabs [" + (s.tabs || []).map(one).join(", ") + "] · the tab row [" + ((s.tabRow && s.tabRow.rows) || []).map(one).join(", ") + "] · watch " + (s.watch ? String(s.watch.targetId).slice(-6) : "none");');
+  const madeTail = made && made.id ? String(made.id).slice(-6) : '?';
+  const read0At = Date.now(), read0 = ntBar ? await tabsNow() : null;
+  const namedBar = ntBar ? await until(() => E.h('const b = L.el().querySelector(".browser-live-dialog"); return b && b.style.display !== "none" && /Another tab of this browser is waiting for a passkey \\(localhost\\): “pk”/.test(b.textContent) ? b.textContent : null;'), 10000, 150) : null;
+  const named = !!namedBar && !/This page is waiting/.test(String(namedBar));
+  ok(gateOf(ntBar) && verdictOf(named), `(a2c) r12507 / r12545 (1) the hidden tab's request is NAMED by its title as the hub's watch holds it — «Another tab of this browser is waiting for a passkey (localhost): “pk”» — never «This page…», never the site twice (the person's window shows «${ntShow}»; its first banner «${String(ntBar || '').slice(0, 90)}»)`, String(namedBar || ntBar || '').slice(0, 400));
   // 主开发 r12513 (1), A MUST: A PAGE CANNOT MAKE THE BANNER'S BUTTONS UNPRESSABLE. The waiting tab sets its own title three times
   // while the banner stands (its page's own document.title, set over a connection of the leg's to that tab): the Cancel is the SAME
-  // node throughout (held in the viewer's page) and the banner's title follows each one. Its RED is 2828a0880: the label sat in the
-  // banner's rebuild mark, so each title the page set made every button again. A title that never reaches the view is said by name.
+  // node throughout (held in the viewer's page) and the banner's title follows each one (r12545: by the hub's watch, Chrome's own
+  // title event). Its RED is 2828a0880: the label sat in the banner's rebuild mark, so each title the page set made every button again.
   const marked = named ? await E.h('const c = L.el().querySelector(".browser-live-passkey-cancel"); if (!c) return false; window.__r12513Cancel = c; return true;') : false;
   const pkTab = marked && made && made.id ? await cdpPage(chrome0.port, (x) => x.id === made.id) : null;
   const retitled = [];
@@ -546,10 +550,22 @@ console.log('— (a2) his page waits for a passkey: his window shows the banner,
   }
   if (pkTab) pkTab.close();
   ok(gateOf(marked) && gateOf(pkTab) && verdictOf(retitled.length === 3 && retitled.every((x) => x.sameNode === true)) && verdictOf(retitled.every((x) => x.followedMs !== null)), `(a2c) r12513 (1) the waiting tab set its title three times while the banner stood: the Cancel is the SAME node throughout and the banner's title follows (${retitled.map((x) => `«${x.name}» ${x.followedMs === null ? 'NOT followed in 10 s' : `followed in ${x.followedMs} ms`}, ${x.sameNode ? 'the same Cancel' : 'a NEW Cancel'}`).join('; ')})`, JSON.stringify({ marked, tab: !!pkTab, retitled }));
+  const read10 = ntBar ? (await sleep(Math.max(0, read0At + 10000 - Date.now())), await tabsNow()) : null;
+  console.log(`  · (a2c) THE VIEW'S TAB LIST, a reading (主开发 r12545 (4); the waiting tab is …${madeTail}): at the banner — ${read0}; 10 s on — ${read10}`);
+  // 主开发 r12545 (3) / (5): THE ACT IS TRUE OR ABSENT. Where this window draws «Show that tab», its own press ⇒ «This page is waiting
+  // for a passkey (localhost)». Where it draws none (the person's own window has no act onto another tab), no button stands and the note
+  // is true: the tab is not shown in this window, and what this window offers (the Cancel; the desktop door where it is drawn) — never
+  // «go to that tab». (At 1c890866f the leg pressed Chrome's own activation instead: the wrong act — the window still showed its own tab.)
   const hasShow = ntBar ? await E.h('return !!L.el().querySelector(".browser-live-passkey-show");') : false;
-  if (hasShow) await E.clickSel('.browser-live-passkey-show'); else if (made && made.id) { try { await fetch(`http://127.0.0.1:${chrome0.port}/json/activate/${made.id}`); } catch { /* the check below says it */ } }
-  const hereBar = ntBar ? await until(() => E.h('const b = L.el().querySelector(".browser-live-dialog"); return b && b.style.display !== "none" && /This page is waiting for a passkey \\(localhost\\)/.test(b.textContent) ? b.textContent : null;'), 15000, 200) : null;
-  ok(gateOf(ntBar) && verdictOf(!!hereBar && !/Another tab of this browser/.test(String(hereBar))), `(a2c) r12507 …a switch to that tab (${hasShow ? 'the banner\'s own «Show that tab»' : 'Chrome\'s own activation of the tab — this window offers no act onto it'}) ⇒ the banner says «This page is waiting for a passkey (localhost)»`, String(hereBar || '').slice(0, 300));
+  if (hasShow) {
+    await E.clickSel('.browser-live-passkey-show');
+    const hereBar = await until(() => E.h('const b = L.el().querySelector(".browser-live-dialog"); return b && b.style.display !== "none" && /This page is waiting for a passkey \\(localhost\\)/.test(b.textContent) ? b.textContent : null;'), 15000, 200);
+    ok(gateOf(ntBar) && verdictOf(!!hereBar && !/Another tab of this browser/.test(String(hereBar))), '(a2c) r12545 (5) this window offers «Show that tab»: its own press ⇒ the banner says «This page is waiting for a passkey (localhost)»', String(hereBar || '').slice(0, 300));
+  } else {
+    const note = ntBar ? await E.h('const n = L.el().querySelector(".browser-live-passkey-tab-note"); return n ? n.textContent : null;') : null;
+    const NOTE = /^That tab is not shown in this window\. You can cancel its request from here(, or find it in the browser’s own window with Open in Desktop)?\.$/;
+    ok(gateOf(ntBar) && verdictOf(!hasShow && NOTE.test(String(note || '')) && !/Go to that tab/.test(String(note || ''))), `(a2c) r12545 (3) this window has NO act onto that tab: no «Show that tab» is drawn, and the note is true — «${note}»`, String(note));
+  }
   await closeTab('pk-new');
   await until(() => E.h('const b = L.el().querySelector(".browser-live-dialog"); return !b || b.style.display === "none" || !/waiting for a passkey/.test(b.textContent);'), 10000, 200);
   await typeAddress(innerUrl('mine')); // (c) finds his tab by its page

@@ -8580,7 +8580,13 @@ export default {
   "A page of this browser is waiting for you to allow the passkey for {rp}": "此浏览器的一个网页正在等你允许 {rp} 的通行密钥", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "A page of this browser is waiting for a passkey ({rp})": "此浏览器的一个网页正在等待通行密钥（{rp}）", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "Show that tab to see its request, or cancel it from here.": "切换到那个标签页查看它的请求，或在这里取消。", // B-23e3 (主开发 r12507): the banner names the waiting tab
-  "Go to that tab in this browser to see its request, or cancel it from here.": "在此浏览器中前往那个标签页查看它的请求，或在这里取消。", // B-23e3 (主开发 r12507): the banner names the waiting tab
+  "Another tab of this browser is waiting for a passkey ({rp})": "此浏览器的另一个标签页正在等待通行密钥（{rp}）", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "Another tab of this browser is waiting for you to allow the passkey for {rp}": "此浏览器的另一个标签页正在等你允许 {rp} 的通行密钥", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "{n} tabs of this browser are waiting for a passkey ({rp})": "此浏览器的 {n} 个标签页正在等待通行密钥（{rp}）", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can cancel its request from here.": "此窗口没有显示那个标签页。你可以在这里取消它的请求。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can cancel its request from here, or find it in the browser’s own window with Open in Desktop.": "此窗口没有显示那个标签页。你可以在这里取消它的请求，或用“在桌面中打开”在浏览器自己的窗口里找到它。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can answer its request here.": "此窗口没有显示那个标签页。你可以在这里回应它的请求。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
+  "That tab is not shown in this window. You can answer its request here, or find it in the browser’s own window with Open in Desktop.": "此窗口没有显示那个标签页。你可以在这里回应它的请求，或用“在桌面中打开”在浏览器自己的窗口里找到它。", // B-23e3 follow (主开发 r12545): the waiting tab named by the hub's watch; the act true or absent
   "Show that tab": "显示那个标签页", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "Cancel all {n} passkey requests": "取消全部 {n} 个通行密钥请求", // B-23e3 (主开发 r12507): the banner names the waiting tab
   "Cancel that tab’s passkey request": "取消那个标签页的通行密钥请求", // B-23e3 (主开发 r12507): the banner names the waiting tab
