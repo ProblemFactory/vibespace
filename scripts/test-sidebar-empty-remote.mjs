@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -59,7 +59,15 @@ const srv = spawn(process.execPath, ['server.js'], {
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, `--headless=new`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 
+// B-1279 / B-442c (主开发 r12761, slice K4): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const ROOTS = [wt, fakeHome, `${wt}-chrome`];   // the worktree, its home, Chrome's profile (a sibling by name, its own root)
 const cleanup = () => {
+  endsOf(ROOTS);   // first: the roots' own
   try { chrome.kill('SIGKILL'); } catch {}
   try { srv.kill('SIGKILL'); } catch {}
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
@@ -113,6 +121,10 @@ try {
     `document.querySelectorAll('#all-sessions-list .wb-zone-head').length`)) >= 2);
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
+}
+{ // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
+  const first = endsOf(ROOTS), again = endsOf(ROOTS);
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
 }
 ws.close();
 console.log(failed ? `\n${failed} FAILED` : 'ALL PASS');

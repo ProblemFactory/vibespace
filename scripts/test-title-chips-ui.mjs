@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
@@ -63,7 +63,14 @@ const ROOT = scratch('title-chips-ui');
 const MUT = mutantCopies('title-chips-ui', repo);
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
+// B-1279 / B-442c (主开发 r12761, slice K4): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 function cleanup() {
+  endsOf([ROOT, fakeHome]);   // first: the roots' own (the worktree, the fake binaries and Chrome's profile lie under ROOT)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
@@ -380,6 +387,10 @@ else await (async () => {
     try { chrome?.kill('SIGKILL'); } catch { }
     await killSessions();
     try { ws.close(); } catch { }
+    { // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
+      const first = endsOf([ROOT, fakeHome]), again = endsOf([ROOT, fakeHome]);
+      ok(first.includes(srv.pid) && again.length === 0, `B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`);
+    }
   }
 })();
 

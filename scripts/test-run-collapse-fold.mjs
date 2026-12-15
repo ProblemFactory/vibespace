@@ -4,7 +4,7 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import net from 'node:net';
-import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice E (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -19,6 +19,14 @@ const repo = process.cwd();
 const CHROME = ['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(p=>fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome'); process.exit(0); }
 const PORT = await freePort(), CDP = await freePort(), wt = `/tmp/vs-foldtest-${process.pid}`, fakeHome = `/tmp/vs-fold-home-${process.pid}`, chromeDir = `/tmp/vs-fold-chrome-${process.pid}`; // per-pid + free ports (2.369.46): concurrent gates collided on fixed ports/dirs
+// B-1279 / B-442c (主开发 r12761, slice K4): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
+// what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
+// endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
+// a second end finds none standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with
+// no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const ROOTS = [wt, fakeHome, chromeDir];   // the worktree, its home, Chrome's profile (each its own root)
+process.on('exit', () => { endsOf(ROOTS); });   // first of the exit's ends: the roots' own
 process.on('exit', () => { for (const d of [fakeHome, chromeDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } });
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 let failed = 0; const check=(n,c,e)=>{ if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if(c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e?' — '+e:''}`);} };
@@ -71,6 +79,10 @@ check('memberKind classifies Skill', verdictOf(/==="Skill"\)return"skill"|===\"S
   const cvSrc = fs.readFileSync(path.join(wt, 'src', 'lib', 'chat-view.js'), 'utf8');
   check('observer has a synchronous tail-append path (a live tail append folds before the next paint: foldPassMode → raf, a mid-list insert → debounce; the runs observer routes through it)',
     foldPassMode([rec(1, 0, null)]) === 'raf' && foldPassMode([rec(1, 0, {})]) === 'debounce' && verdictOf(/if \(list && foldPassMode\(records\) === 'raf'\) \{/.test(cvSrc)));
+}
+{ // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
+  const first = endsOf(ROOTS), again = endsOf(ROOTS);
+  check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
 }
 console.log(failed===0?'ALL PASS':`${failed} FAILED`);
 process.exit(failed?1:0);
