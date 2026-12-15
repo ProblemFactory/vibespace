@@ -21,6 +21,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chrome
 import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (the train's census, test-start-scrub-debt; 主开发 r12520): THE ONE SCRUB of this suite's browser start
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -70,7 +71,8 @@ await new Promise((r) => HUB_TIP.server.listen(TIP_PORT, '127.0.0.1', r));
 await new Promise((r) => site.listen(SITE_PORT, '127.0.0.1', r));
 
 const chromeDir = scratch('svc-arrival-chrome'), chromeHome = scratch('svc-arrival-chrome-home');
-const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, chromeNames({ map: { 'site.localhost': '127.0.0.1' } }) /* the other SITE: the names rule's own map */, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+for (const d of [chromeDir, chromeHome]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });   // the one scrub takes a home only where it stands under a root it is handed
+const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, chromeNames({ map: { 'site.localhost': '127.0.0.1' } }) /* the other SITE: the names rule's own map */, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { roots: [chromeDir, chromeHome], tmp: chromeHome, home: chromeHome, runnerNames: false }) });   // the session's names never, a home and a temp folder of the run's own
 const cleanup = () => { try { chrome.kill('SIGKILL'); } catch { } for (const s of [svc, HUB.server, HUB_TIP.server, site]) { try { s.closeAllConnections?.(); s.close(); } catch { } } for (const d of [chromeDir, chromeHome]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
