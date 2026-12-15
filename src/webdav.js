@@ -98,22 +98,39 @@ class MountTokens {
    *  blocked-path door first (a mount the liveness sweep blocked: its own sentence, nothing read), then ONE child the starter runs (sh: it
    *  exists, it is a folder, its real path by cd -P / pwd -P), bounded (ROOT_READ_MS) and raced by its own timer (a starter that never
    *  answers is no answer either). → { real }; missing / not a folder ⇒ the release's own words; NO ANSWER (its bound, a starter that could
-   *  not say) ⇒ folder_hung by name — never the hub held. `_rootRead` (p, ms) → a starter answer: a suite's stand-in. */
+   *  not say) ⇒ folder_hung by name — never the hub held. `_rootRead` (p, ms, hooks) → a starter answer: a suite's stand-in. r12696 s5: a stand-in that answers timedOut must call
+   *  hooks.onLateExit (or hooks.onLost) once its child is gone — else that folder stays refused (folder_hung) for the life of its MountTokens. */
   async readRoot(root, { ms = MountTokens.ROOT_READ_MS } = {}) {
     this._hold.refuse('making a folder link');
     if (typeof root !== 'string' || !root || root.includes('\0') || !path.isAbsolute(root)) throw new Error('root must be an absolute path');   // r12434: its input checked BEFORE the child (a child that cannot start is never told «not responding»)
     const b = DOOR.blocked(root); if (b) throw DOOR.refusal(b);
-    const read = this._rootRead || ((p, t) => require('./server/child-starter').childStarter().run('sh', ['-c', ROOT_SH, 'sh', p], { timeoutMs: t, capture: true, maxBuffer: 8192, envAdd: { PATH: process.env.PATH || '' } }));
+    // 主开发 r12696 s5: ONE ROOT READ IN FLIGHT A FOLDER — a press while a read of that folder has not ended (its child not yet gone, the belt
+    // aside) answers folder_hung at once and starts no second child: on a hung storage the children are bounded by construction, not by
+    // how often a person presses
+    const reading = this._rootReading || (this._rootReading = new Map());
+    if (reading.has(root)) throw require('./mount-error-words.js').refusal('folder_hung', { path: root });
+    // the read ENDS when its child is gone: an answer that did not time out, or — timed out — the starter's own word that the child ended at
+    // last (onLateExit; the starter's loss, onLost). A child stuck past its kill keeps that folder's next read refused: one a folder at most
+    let freeRead = null; const gone = new Promise((r) => { freeRead = r; }), mark = {};
+    const hooks = { onLateExit: () => freeRead(), onLost: () => freeRead() };
+    const read = this._rootRead || ((p, t, h) => require('./server/child-starter').childStarter().run('sh', ['-c', ROOT_SH, 'sh', p], { timeoutMs: t, capture: true, maxBuffer: 8192, envAdd: { PATH: process.env.PATH || '' }, onLateExit: h.onLateExit, onLost: h.onLost }));
+    const run = Promise.resolve().then(() => read(root, ms, hooks));
+    reading.set(root, mark);
+    run.then((a) => { if (!(a && a.timedOut)) freeRead(); }, () => freeRead());
+    gone.then(() => { if (reading.get(root) === mark) reading.delete(root); });
     let timer = null;
     const bound = new Promise((res) => { timer = setTimeout(() => res({ timedOut: true }), ms + MountTokens.ROOT_READ_GUARD_MS); timer.unref?.(); });   // the starter answers at its child's bound + its guard; this is the belt over it
-    const r = await Promise.race([Promise.resolve().then(() => read(root, ms)).catch((e) => ({ threw: e })), bound]).finally(() => clearTimeout(timer));
+    const r = await Promise.race([run.catch((e) => ({ threw: e })), bound]).finally(() => clearTimeout(timer));
     if (r && r.threw) throw new Error(`root could not be read: ${String((r.threw && r.threw.message) || r.threw).slice(0, 160)}`);   // r12434: its own words — never «not responding»
     if (r && r.unknown) throw new Error('root could not be read just now: the hub\'s program starter did not answer — try again');   // the starter's «unknown»: no verdict on the folder
     if (!r || r.timedOut) throw require('./mount-error-words.js').refusal('folder_hung', { path: root });   // NO ANSWER within its bound: the folder did not reply
+    // r12696 s4: exit 3 = not there, exit 4 = not a folder, a real path = read; anything else (a child that could not be started, a folder
+    // the hub cannot enter) says it could not be read — never «does not exist»
+    if (r.code === 3) throw new Error('root does not exist');
     if (r.code === 4) throw new Error('root must be a directory');
     const real = String(r.stdout || '').replace(/\n$/, '');
-    if (r.code !== 0 || !real.startsWith('/')) throw new Error('root does not exist');
-    return { real };
+    if (r.code === 0 && real.startsWith('/')) return { real };
+    throw new Error(`root could not be read${r.error ? `: ${String((r.error && r.error.message) || r.error).slice(0, 160)}` : r.code == null ? ': its read could not be started' : ` (its read ended with code ${r.code})`}`);
   }
 
   mint({ name, root, mode, kind, owner, real }) {

@@ -77,6 +77,8 @@ export function pushPassWords(method) {
 }
 /** api() for the mount doors: a refusal comes back WORDED (its message in the reader's language; code, body, door kept) —
  *  every toast and dialog line that shows err.message shows the reader's words */
+/** 主开发 r12696 M-R: an answer that says the act GOES ON (push_goes_on, pull_goes_on, push_remount_goes_on) — said as it is, never styled as a failure */
+const goesOnOf = (e) => /_goes_on$/.test(String((e && e.code) || ''));
 const mmApi = (url, opts) => api(url, opts).catch((e) => { throw Object.assign(new Error(thrownText(e, tr('Failed'))), { code: e && e.code, body: e && e.body, door: e && e.door }); });
 
 
@@ -1573,7 +1575,7 @@ export function installSidebarMounts(Sidebar) {
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
             try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
-            catch (err) { showToast(err.message, { type: 'error' }); }
+            catch (err) { showToast(err.message, goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error
             this._renderMounts();
           };
           actions.append(re);
@@ -1614,7 +1616,7 @@ export function installSidebarMounts(Sidebar) {
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
             try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
-            catch (err) { showToast(err.message, { type: 'error' }); }
+            catch (err) { showToast(err.message, goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error
             this._renderMounts();
           };
           actions.append(re);
@@ -2052,7 +2054,7 @@ export function installSidebarMounts(Sidebar) {
     _pushRemountDoor(m) {
       return { label: tr('Re-mount on the machine'), kind: 'secondary', door: 'remount:' + m.id, run: async () => {
         try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); showToast(remountToastText(r, { t: tr, saidText: pushSaidText }), r && r.unconfirmed ? { type: 'error' } : undefined); }
-        catch (err) { showToast(err.message, { type: 'error' }); }
+        catch (err) { showToast(err.message, goesOnOf(err) ? undefined : { type: 'error' }); }   // 主开发 r12696 M-R: a re-mount that GOES ON is no error
         this._renderMounts();
       } };
     },
