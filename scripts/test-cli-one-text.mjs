@@ -708,6 +708,47 @@ console.log('§8d THE TINY FOLLOW 3 (主开发 r12720) — what the stand-in hub
   ok(m1.code === 0 && m1Got.length === 1 && m1Got[0].text === F, 'RED (M1\'s own scene, the read by place as it was, in a copy): «reply <conv> --card-address» FILES the flag\'s name as the text, exit 0 — the legs above can fail', { code: m1.code, got: m1Got });
 }
 
+console.log('§8e THE TINY FOLLOW 4 (主开发 r12763) — what the stand-in hub RECEIVED');
+{
+  const CHNF = path.join(REPO, 'data/bin/vibespace-channels');
+  const F = '--card-address';
+  const postsTo = (r, route) => r.calls.filter((c) => c.method === 'POST' && c.path === route);
+  // (c) the text door whose value is the file door's name — refused by name, nothing received
+  const c1 = await run(CHNF, ['reply', 'lark/oc_1', '--text', '--text-file']);
+  ok(c1.code === 2 && c1.calls.length === 0 && /the value of --text is «--text-file»/.test(c1.err), '(c) «--text --text-file» (the value forgotten): refused BY NAME, nothing received — the door judge counts the text doors\' own names', c1.err.slice(-200));
+  // (d) a stray word after resend's id — said by name, nothing received
+  const d1 = await run(CHNF, ['resend', 'pr-1', 'extra']);
+  ok(d1.code === 2 && d1.calls.length === 0 && /extra/.test(d1.err), '(d) «resend <id> extra»: the stray word refused BY NAME, nothing received', d1.err.slice(-200));
+  // (e) an optional flag followed by a word of dashes: the word is no value (the flag law's rule) — a stray, refused, nothing received
+  const e1 = await run(CHNF, ['reply', 'lark/oc_1', 'hello there', '--to', '--- x']);
+  ok(e1.code === 2 && postsTo(e1, '/api/agent/channels/reply').length === 0, '(e) «reply <conv> "text" --to "--- x"»: the dashes word is no value of the optional --to (as the flag law reads it) — a stray word, refused, nothing received', { code: e1.code, err: e1.err.slice(-200) });
+  // (e) the watch: the card flag as a rule flag's value, and once more after it — the value kept, the second copy the card ask
+  FAKE.card = { url: 'https://hub.example/card.html#outbox/p-9', relative: false };
+  const e2 = await run(CHNF, ['watch', 'lark/oc_1', '--mode', 'wake', '--why', F, F]);
+  FAKE.card = null;
+  const e2Got = postsTo(e2, '/api/agent/channels/watch').map((c) => c.body.args);
+  ok(e2.code === 0 && e2Got.length === 1 && JSON.stringify(e2Got[0]) === JSON.stringify(['--mode', 'wake', '--why', F]) && e2.out.split('\n').filter((l) => l.includes('card.html')).length === 1,
+    '(e) watch with the card flag as --why\'s value and once more after it: the value kept for the hub, the second copy the card ask (one card line)', { code: e2.code, got: e2Got, err: e2.err.slice(-160) });
+  // (b) THE COPY-AND-SWAP LEG: the channels CLI in a host layout, an OLD copy of the shared module beside it (no scan, no door judge:
+  // today's text with the two names cut from its exports), then NONE beside it — each cell as the follow's table says
+  const HOST2 = path.join(ROOT, 'host2', '.vibespace', 'bin');
+  fs.mkdirSync(HOST2, { recursive: true });
+  fs.copyFileSync(CHNF, path.join(HOST2, 'vibespace-channels'));
+  fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(HOST2, 'cli-call.js'));
+  const XSRC = read('src/agent-cli-text.js');
+  fs.writeFileSync(path.join(HOST2, 'agent-cli-text.js'), editAnchor(XSRC, 'positionals, scanArgs, doorSpellsFlag, strayRefusal,', 'positionals, strayRefusal,', 'src/agent-cli-text.js'));
+  const H2 = path.join(HOST2, 'vibespace-channels');
+  const cell = async (argv) => { const r = await run(H2, argv); return { code: r.code, calls: r.calls.length, named: /word scan \(agent-cli-text\.js scanArgs\) is missing beside it/.test(r.err) }; };
+  const OLD = { resend: await cell(['resend', 'pr-1']), connect: await cell(['connect', 'lark']), read: await cell(['read', 'lark/oc_1']), list: await cell(['list']), status: await cell(['status']) };
+  fs.rmSync(path.join(HOST2, 'agent-cli-text.js'));
+  const NONE = { resend: await cell(['resend', 'pr-1']), connect: await cell(['connect', 'lark']), read: await cell(['read', 'lark/oc_1']), list: await cell(['list']), status: await cell(['status']) };
+  const ran = (c) => c.calls >= 1 && !c.named, refused = (c) => c.code === 2 && c.calls === 0 && c.named;
+  ok(ran(OLD.resend) && ran(OLD.connect) && refused(OLD.read) && ran(OLD.list) && ran(OLD.status),
+    '(b) AN OLD COPY beside the CLI (the flag law, no scan): resend and connect run (an empty table: the flag law judged the words), read is refused by name with nothing received, list and a bare status run', OLD);
+  ok(refused(NONE.resend) && refused(NONE.connect) && refused(NONE.read) && ran(NONE.list) && ran(NONE.status),
+    '(b) NO MODULE beside it: every verb that READS a place is refused by name (no flag law judged its words — the cells r12721 took, named), list and a bare status run (no place read, r12763 (a))', NONE);
+}
+
 srv.close();
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

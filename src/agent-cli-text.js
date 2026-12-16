@@ -127,7 +127,7 @@ function scanArgs(argv, spec = {}) {
  *  value forgotten) → { error } — the refusal sentence, by name; else null. `doors` = takeDoors' answer, `spec` = the command's
  *  flag table. Its callers: vibespace-channels (a text verb's row), vibespace-ask (its ask row). */
 function doorSpellsFlag({ tool, doors, spec = {}, nothing = 'nothing was sent' } = {}) {
-  const names = new Set([...((spec && spec.valued) || []), ...((spec && spec.optional) || []), ...((spec && spec.multi) || []), ...((spec && spec.bare) || [])]);
+  const names = new Set([...((spec && spec.valued) || []), ...((spec && spec.optional) || []), ...((spec && spec.multi) || []), ...((spec && spec.bare) || []), '--text', '--text-file', '--detail-file']);   // r12763 (c): the text doors' own names too
   for (const d of Object.values((doors && doors.doors) || {})) {
     const v = d && typeof d.value === 'string' ? d.value.trim() : '';
     if (v && names.has(v)) return { error: `${tool}: refused — the value of ${d.flag} is «${v}», one of this command's own flags (its value was forgotten); ${nothing} — write the text right after ${d.flag}, or use --text-file <path> / --text - (stdin)` };
