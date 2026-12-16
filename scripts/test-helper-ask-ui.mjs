@@ -38,10 +38,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, rootedIdsOf } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
+import { driverEnv, createHeld, holdAgentBirth, endHeld, sameProcess } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): the starts' own temp folder
 // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
@@ -200,6 +200,22 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 // agent's birth record); the pattern end below stays as it was.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 const ROOTS = [wt, fakeHome, stubDir, `${wt}-chrome`];   // the worktree, its home, the stub's folder, Chrome's profile (each its own root)
+// B-1279 / B-442c follow (主开发 r12944): THE AGENTS OF THE HUBS THE SCENE STOPS HARD. The scene stops its hub HARD twice (C4's
+// restart, C7's pre-lane control) and starts another on the same worktree and home. Each hub starts its own device agent; the kill
+// takes that agent's lineage to the run, and the next hub's agent writes over the one birth record under the home — so at the end
+// the shared end held no fact of the stopped hubs' agents (it said each «left … alone», 36 times in the kit's reading at 77ac3f83c)
+// and only the kept pattern end ended them. Now, right BEFORE each hard stop, the running hub's agent is HELD by its own birth record
+// (the form of record 4068: the identity taken while the hub still lives, its children read with it); at the judged end every held
+// agent is ended by its number AND its start. Nothing of the scene changes; the pattern end in the cleanup stays as it was.
+const agentsHeld = createHeld();
+const stoppedAgents = [];   // { id, at } — the agent of a hub the scene stopped hard, held before the stop
+const holdAgentBefore = (at) => {
+  let id = null; try { id = holdAgentBirth(agentsHeld, { env: { HOME: fakeHome }, roots: [fakeHome], what: `the agent of the hub stopped at ${at}` }); } catch (e) { console.error(`  · B-1279: the agent before ${at} was not held: ${e && e.message}`); }
+  if (id) stoppedAgents.push({ id, at }); else console.log(`  · B-1279: no agent of the hub was held before ${at} (its birth record named none — said above)`);
+  return id;
+};
+// this run's own start in the stat clock, less 2 ticks (as the shared end reads it): a listing judges only what was born since
+const RUN_SINCE = (() => { try { const st = fs.readFileSync('/proc/self/stat', 'latin1'); return Math.max(0, Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[19]) - 2); } catch { return null; } })();
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
@@ -331,6 +347,7 @@ try {
   const epochBefore = await evalJs(`(${VIEW(sid)})?._normEpoch || 0`);
   await sleep(Math.max(0, tAskB + 20000 - Date.now())); // verify r3: the restart ≥ 20 s after the ask, so ask+60 (the persisted clock) and restart+60 (a restarted one) DISAGREE at ask+65
   const tRestart = Date.now();
+  holdAgentBefore('C4 restart');   // B-1279 (r12944): the running hub's agent, held by its birth record before the hard stop takes its lineage
   try { srv.kill('SIGKILL'); } catch {}
   await sleep(600);
   startServer();
@@ -420,6 +437,7 @@ try {
   const mmSrc = fs.readFileSync(mmPath, 'utf8');
   const needle = 'const helper = this._subView ? null : helperAskOf(raw);';
   check('the patch site exists in the scratch worktree', verdictOf(mmSrc.includes(needle)));
+  holdAgentBefore('C7 control');   // B-1279 (r12944): the running hub's agent, held by its birth record before the hard stop takes its lineage
   try { srv.kill('SIGKILL'); } catch {}
   await sleep(500);
   fs.writeFileSync(mmPath, mmSrc.replace(needle, 'const helper = null;')); // the SCRATCH worktree's copy (never the checkout)
@@ -443,9 +461,25 @@ try {
   console.error('✗ suite threw: ' + (e && e.stack || e));
 }
 if ((failed || process.env.S1_KEEP_ALWAYS) && process.env.S1_KEEP_LOG) { try { fs.copyFileSync(SRV_LOG, process.env.S1_KEEP_LOG); fs.copyFileSync(STDIN_LOG, process.env.S1_KEEP_LOG + '.stdin'); } catch {} }
-{ // B-1279 / B-442c (主开发 r12761): what the hub started, ended by identity while the hub lives, judged
-  const first = endsOf(ROOTS), again = endsOf(ROOTS);
+{ // B-1279 / B-442c (主开发 r12761, follow r12944): what the hub started, ended by identity while the hub lives, judged
+  const key = (id) => `${id.pid}:${id.starttime}`;
+  // THE RED, read in this run before the holds are acted on: which held identities the shared end ALONE would end — its own listing
+  // over the roots (pure: nothing signalled). A stopped hub's agent it cannot tie is what it said «left … alone» before this follow
+  const tied = new Set(); if (RUN_SINCE != null) for (const r of ROOTS) { try { for (const id of rootedIdsOf(r, { since: RUN_SINCE })) tied.add(key(id)); } catch { } }
+  const heldIds = [...agentsHeld.ids.values()], standingHeld = heldIds.filter((id) => sameProcess(id)), untiedHeld = standingHeld.filter((id) => !tied.has(key(id)));
+  console.log(`  · B-1279 (r12944): the agents of the hubs the scene stopped hard, held before each stop: ${stoppedAgents.length} (${stoppedAgents.map((a) => `${a.at}: pid ${a.id.pid}`).join(', ') || 'none'}), ${heldIds.length} held with their children; standing at the end ${standingHeld.length}, of them the shared end alone ties ${standingHeld.length - untiedHeld.length} and leaves ${untiedHeld.length}`);
+  check(`B-1279 (r12944) THE RED, read here: the shared end ALONE leaves every standing held agent of a stopped hub (${untiedHeld.length} of ${standingHeld.length}: no lineage, its birth record written over) — what the holds answer`, untiedHeld.length === standingHeld.length);
+  const heldEnd = endHeld(agentsHeld);   // each held identity by its number AND its start, a soft signal then the hard one
+  const said = []; const w0 = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (c, ...a) => { said.push(String(c)); return w0(c, ...a); };   // what the shared end SAYS («left pid … alone»), kept to be read
+  let first = [], again = [];
+  try { first = endsOf(ROOTS); again = endsOf(ROOTS); } finally { process.stderr.write = w0; }
   check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${srv.pid} ${first.includes(srv.pid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, first.includes(srv.pid) && again.length === 0);
+  const heldPids = new Set(heldIds.map((id) => String(id.pid)));
+  const saidAgents = said.join('').split('\n').filter((l) => /the device daemon's shape/.test(l)).map((l) => (/left pid (\d+)/.exec(l) || [])[1]).filter((pid) => pid && heldPids.has(pid));
+  const saidAllDaemons = said.join('').split('\n').filter((l) => /the device daemon's shape/.test(l)).length;   // said, of every daemon-shaped process near a root (another lane's included, where lanes run side by side)
+  const stillHeld = heldIds.filter((id) => sameProcess(id));
+  check(`B-1279 (r12944): every held agent of a stopped hub is ended by its number AND its start (${heldIds.length} held, ${heldEnd.signalled.length} signalled, ${stillHeld.length} standing after), and the shared end then says NO agent of this run near a root (${saidAgents.length}; daemon-shaped lines it said in all: ${saidAllDaemons})`, stillHeld.length === 0 && saidAgents.length === 0);
 }
 console.log(`\n${failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`}`);
 cleanup();
