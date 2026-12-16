@@ -80,11 +80,13 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const langOfH = (al) => (/^zh/.test(String(al || '')) ? 'zh' : /^ja/.test(String(al || '')) ? 'ja' : 'en');
   const roadAsk = async (Pm, u, headers = {}) => { const ap = express(); ap.use('/proxy/', Pm.ownRoad(langOfH)); ap.use((req, res) => res.end('own road')); const s = await listen(ap); const r = await rawAsk(s.address().port, u, headers); await closedIn(s); return r; };
   const OWN_REF = 'http://hub.test/proxy/http://box.lan/app', HUB_REF = 'http://hub.test/?desktop=1';
+  const NAV_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7';   // Chrome's Accept on a navigation (a frame's and a form's the same)
+  // «plain» is a navigation with no Referer and no mark (r13088): a bare ask with neither a mark nor a navigation's words is a sub-resource by THE NO-MARK RULE, (15)
   const wordsOf = async (Pm) => {
     got.length = 0;
     const out = {};
     const SO1 = { 'sec-fetch-site': 'same-origin' };
-    for (const [k, h] of Object.entries({ own: { ...SO1, referer: OWN_REF }, ownZh: { ...SO1, referer: OWN_REF, 'accept-language': 'zh-CN' }, ownJa: { ...SO1, referer: OWN_REF, 'accept-language': 'ja' }, plain: {}, older: { ...SO1, referer: HUB_REF }, elsewhere: { 'sec-fetch-site': 'cross-site', referer: 'http://other.example/page' }, elsewhereProxy: { 'sec-fetch-site': 'cross-site', referer: 'http://other.example/proxy/x' } })) out[k] = await roadAsk(Pm, `/proxy/http://site.test:${SP}/doc-${k}`, h);
+    for (const [k, h] of Object.entries({ own: { ...SO1, referer: OWN_REF }, ownZh: { ...SO1, referer: OWN_REF, 'accept-language': 'zh-CN' }, ownJa: { ...SO1, referer: OWN_REF, 'accept-language': 'ja' }, plain: { accept: NAV_ACCEPT, 'upgrade-insecure-requests': '1' }, older: { ...SO1, referer: HUB_REF }, elsewhere: { 'sec-fetch-site': 'cross-site', referer: 'http://other.example/page' }, elsewhereProxy: { 'sec-fetch-site': 'cross-site', referer: 'http://other.example/proxy/x' } })) out[k] = await roadAsk(Pm, `/proxy/http://site.test:${SP}/doc-${k}`, h);
     return { out, asked: got.map((x) => x.url) };
   };
   const esc1 = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -108,7 +110,6 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   // after it is refused; a worker, a prefetch, a navigation, a cross-site ask or an unmarked NAVIGATION is a document (an unmarked
   // sub-resource goes by THE NO-MARK RULE, (15) below, r13088). RED: P1's tip refuses it.
   const SUB = { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'script', 'sec-fetch-mode': 'no-cors' };
-  const NAV_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7';   // Chrome's Accept on a navigation (a frame's and a form's the same)
   const subOf = async (Pm) => {
     got.length = 0;
     const sub = await roadAsk(Pm, `/proxy/http://site.test:${SP}/sub.js`, { ...SUB, cookie: 'vs_token=' + 'c'.repeat(64) + '; site=1', authorization: 'Bearer ' + 'z'.repeat(12), referer: OWN_REF, 'tailscale-user-login': 'user-l@example.invalid', 'x-forwarded-for': '198.51.100.7' });
