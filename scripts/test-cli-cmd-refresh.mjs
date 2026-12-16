@@ -59,8 +59,8 @@ let srv = null;
 const ROOT = scratch('cli-cmd');
 let fakeHome = null;
 const cleanup = () => {
-  try { srv?.kill('SIGKILL'); } catch { }
   endsOf([ROOT, fakeHome]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
+  try { srv?.kill('SIGKILL'); } catch { }
   // the dtach masters, wrappers and fake CLIs of THIS suite all carry ROOT in argv
   try { execFileSync('pkill', ['-KILL', '-f', ROOT], { stdio: 'ignore' }); } catch { }
   try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', path.join(ROOT, 'wt')], { stdio: 'ignore' }); } catch { }

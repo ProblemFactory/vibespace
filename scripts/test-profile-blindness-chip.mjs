@@ -61,8 +61,8 @@ fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursiv
 const fakeHome = scratchHome('pb-chip-home', fs);
 const procs = new Set(); const worktrees = new Set();
 function cleanup() {
-  for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   endsOf([ROOT, fakeHome]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
+  for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   fs.rmSync(ROOT, { recursive: true, force: true });
   fs.rmSync(fakeHome, { recursive: true, force: true });

@@ -285,8 +285,8 @@ console.log('— ④ a REAL server: fresh = nothing spawned; enable/replay/disab
   fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
   let srv = null;
   const cleanup = () => {
-    try { srv?.kill('SIGKILL'); } catch { }
     endsOf([wt, HUB_HOME]);   // B-1279 (r12768, slice K6): the roots first — what the hub started, by identity
+    try { srv?.kill('SIGKILL'); } catch { }
     try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
     try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
     try { fs.rmSync(wt, { recursive: true, force: true }); } catch { }
