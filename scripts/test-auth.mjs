@@ -603,6 +603,7 @@ function beforeGate(src) {
     ['src/server/proxy-pass.js', /const hubAsked = String\(\(req\.headers && req\.headers\['sec-fetch-site'\]\) \|\| ''\) === 'same-origin';/, 'WORDS, not a rule (B-9d93 P1\'s follow, r12285): a refused public document\'s words are chosen by the same mark and the Referer; every case is the same 403'],
     ['src/server/proxy-pass.js', /const BROWSER_PREFIXES = Object\.freeze\(\['sec-fetch-', 'sec-ch-', /, 'a LIST of the browser\'s own names, not a rule (B-9d93 step two, r12263): the header law never learns a fetch mark or a client hint as a name added in front'],
     ['src/server/proxy-pass.js', /const d = h\['sec-fetch-dest'\];/, 'a KIND, not an origin rule (B-9d93 step two, r12263): the header law reads the browser\'s own destination mark only to tell a load from a script\'s fetch; it admits nothing the arrival door refused'],
+    ['src/server/proxy-pass.js', /const own = kind === 'load' && h\['sec-fetch-dest'\] == null \? freshOf\(e, key\) : null, teach = /, 'a KIND, not an origin rule (B-9d93, the law small follow\'s round, 主开发 r12839 M): the header law tells a load known only by its Accept (no destination mark) from a marked one, only to keep the page\'s own names untaught there; it admits nothing and grants nothing'],
   ];
   const seen = [];
   for (const f of hubFiles()) codeLines(readRepo(f)).forEach((l, i) => { if (/sec-fetch|req\.headers\.origin\b|headers\[['"]origin['"]\]/.test(l)) seen.push([f, i + 1, l]); });

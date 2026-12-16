@@ -28,6 +28,8 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const site = http.createServer((req, res) => {
     got.push({ url: req.url, method: req.method, cookie: req.headers.cookie || null, referer: req.headers.referer || null, origin: req.headers.origin || null, headers: { ...req.headers } });
     if (req.method === 'OPTIONS' && req.url.startsWith('/mute')) { if (muted.has(req.url)) return req.socket.destroy(); muted.add(req.url); }   // r12786 B1: a second ask the site never answers
+    if (req.method === 'OPTIONS' && req.url.startsWith('/w70')) { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': Array.from({ length: 70 }, (_, i) => `x-w-${i}`).join(', '), 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' }); return res.end(); }   // r12839: one answer wider than the constant
+    if (req.method === 'OPTIONS' && req.url.startsWith('/err')) { res.writeHead(500, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-page-own', 'access-control-allow-methods': 'GET' }); return res.end(); }   // r12839: an answer with an error status
     if (req.method === 'OPTIONS') { const star = req.url.startsWith('/star'), wide = req.url.startsWith('/wide'); res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': star ? '*' : wide ? 'x-page-own, x-other-own, x-made-in-front' : 'x-page-own, x-made-in-front', 'access-control-allow-methods': star ? '*' : wide ? 'GET, PUT, DELETE' : 'GET, PUT', 'access-control-max-age': '600' }); return res.end(); }   // r12535 M1: /wide and /star answer more than the page asks   // r12263: the site's preflight answer
     if (req.url === '/go') { res.writeHead(302, { location: `http://site.test:${site.address().port}/landed` }); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'sid=1; Path=/', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
@@ -109,7 +111,7 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const cc = await cacheOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
   ok('B-9d93 law follow (r12535 M1): what the browser may send without a new preflight reaches the site — another method with the same header, a name the site allowed and the page never asked, the star; a LEARNED name never, asked and allowed or not', has(cc.put, 'x-page-own') && has(cc.del, 'x-other-own') && has(cc.star, 'x-b') && !!cc.front && !has(cc.front, 'x-made-in-front'), JSON.stringify({ put: cc.put && Object.keys(cc.put.headers), del: cc.del && Object.keys(cc.del.headers), star: cc.star && Object.keys(cc.star.headers) }));
   const SRCM1 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
-  const atTip = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, "  const covers = (r, method, n) => !!r && !SCRIPT_NEVER.some((p) => n.startsWith(p)) && (SAFE_METHODS.has(method) || freshIn(r.methods, '*') || freshIn(r.methods, method)) && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));\n", "  const covers = (r, method, n) => !!r && [...r.methods.keys()].pop() === method && r.asked.has(n);\n", 'the memory an address'), 'law-tipmem');   // the asked method is the last an entry's answer keeps (r12786 B1)
+  const atTip = MUP.load('src/server/proxy-pass.js', anchored(SRCM1, "  const covers = (r, method, n) => !!r && (SAFE_METHODS.has(method) || freshIn(r.methods, '*') || freshIn(r.methods, method)) && pageOwn(r, n);\n", "  const covers = (r, method, n) => !!r && [...r.methods.keys()].pop() === method && r.asked.has(n);\n", 'the memory an address'), 'law-tipmem');   // the asked method is the last an entry's answer keeps (r12786 B1)
   const ccRed = await cacheOf(atTip.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
   ok('RED CONTROL (this tip\'s memory, in a copy: one method at one address, the names the page asked): the PUT under the cached preflight and the allowed name the page never asked lose their headers with no word', !!ccRed.put && !has(ccRed.put, 'x-page-own') && !!ccRed.del && !has(ccRed.del, 'x-other-own'), JSON.stringify({ put: ccRed.put && Object.keys(ccRed.put.headers) }));
   // r12535 A1: A HUB OVER PLAIN http GETS NO FETCH MARKS — an unmarked request passes a name its preflight named and that was never
@@ -132,7 +134,7 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const jp = await jumpOf(false), jpRed = await jumpOf(true);
   ok('B-9d93 law follow (r12535 A2): the wall clock jumping 15 s ahead inside the browser\'s cached preflight (46 s of real time, 61 s on the wall) keeps the memory — it is read on the clock that cannot jump', has(jp, 'x-page-own'), JSON.stringify(jp && Object.keys(jp.headers)));
   ok('RED CONTROL (the memory read on the wall clock, the tip\'s, by its seam): the jump forgets the preflight while the browser still holds it — the header dropped', !!jpRed && !has(jpRed, 'x-page-own'), JSON.stringify(jpRed && Object.keys(jpRed.headers)));
-  // r12535 A3: THE LEARNED NAMES age out unless seen again where no page can set one (the ageing leg below).
+  // r12842: THE LEARNED NAMES never age (r12535 A3's ageing is gone: the never-again leg and the scene below).
   // r12542 F1: EVERY NAME A LEARNING REQUEST CARRIES IS LEARNED BY IT — a front that adds twenty unknown names: after the first navigation
   // all twenty are learned, and a fetch whose preflight named the last of them does not carry it (the front's value never reaches the
   // site). A request that alone carries more than the kept set holds is refused by name. RED: this commit's first form (eight a request).
@@ -152,7 +154,7 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const f20 = await front20Of(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
   ok(`B-9d93 law follow (r12542 F1): a front adding twenty unknown names — all twenty learned at the first navigation, and a fetch whose preflight named the last of them carries none of it to the site; a request alone carrying ${PPM.LEARNED_MAX + 1} names is refused by name (431), never sent`, f20.learnedAfterNav === 20 && !f20.carried19 && f20.refused === 431 && !f20.bigAsked, JSON.stringify(f20));
   const SRCF1 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
-  const eightAReq = MUP.load('src/server/proxy-pass.js', anchored(SRCF1, '      const teach = carried;\n', '      const teach = carried.filter((n) => learned(n)).concat(carried.filter((n) => !learned(n)).slice(0, 8));\n', 'every name learned'), 'law-eight');
+  const eightAReq = MUP.load('src/server/proxy-pass.js', anchored(SRCF1, "      const own = kind === 'load' && h['sec-fetch-dest'] == null ? freshOf(e, key) : null, teach = own ? carried.filter((n) => !pageOwn(own, n)) : carried;   // r12839 M: a load known only by its Accept (a script can shape it) never teaches the page's own names\n", '      const teach = carried.filter((n) => learned(n)).concat(carried.filter((n) => !learned(n)).slice(0, 8));\n', 'every name learned'), 'law-eight');
   const f20Red = await front20Of(eightAReq.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
   ok('RED CONTROL (this commit\'s first form, in a copy: eight names a request): after the first navigation twelve of the front\'s names stand unlearned, and the page\'s preflight names one: the front\'s value reaches the site', f20Red.learnedAfterNav === 8 && f20Red.carried19, JSON.stringify(f20Red));
   // r12542 F2: AN ADDRESS THE HUB CANNOT READ HAS NO MEMORY — the key helper's empty word records nothing and covers nothing; and the
@@ -171,15 +173,34 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const keyless = MUP.load('src/server/proxy-pass.js', anchored(anchored(SRCF2, "  const freshOf = (e, key) => { if (!key) return null; const r = e.law && e.law.get(key); return r && mono() - r.at <= PREFLIGHT_MS ? r : null; };   // r12542 F2: no key, no memory\n", "  const freshOf = (e, key) => { const r = e.law && e.law.get(key); return r && mono() - r.at <= PREFLIGHT_MS ? r : null; };   // r12542 F2: no key, no memory\n", 'no key, no memory'), "    if (kind === 'preflight' && key) asks.set(req, { key, asked: namesOf(h['access-control-request-headers']), method: String(h['access-control-request-method']).toUpperCase() });   // r12535 M1: ONE MEMORY AN ADDRESS (r12542 F2: an address unread has none); r12786 B1: the ask waits on its own request for the site's answer\n", "    if (kind === 'preflight') asks.set(req, { key, asked: namesOf(h['access-control-request-headers']), method: String(h['access-control-request-method']).toUpperCase() });   // r12535 M1: ONE MEMORY AN ADDRESS (r12542 F2: an address unread has none); r12786 B1: the ask waits on its own request for the site's answer\n", 'an address unread asks nothing'), 'law-keyless');
   const nkRed = await nokeyOf(keyless);
   ok('RED CONTROL (r12786 B3: the empty key read as an address, in a copy): the preflight at one unread address covers the fetch at another — the header reaches the site', has(nkRed, 'x-page-own'), JSON.stringify(nkRed && Object.keys(nkRed.headers)));
-  { let steady = 5000000; const Pm = PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, mono: () => steady }); const { s, ask } = await lawRoad(Pm); got.length = 0;
+  // r12842: A NAME SEEN WHERE NO PAGE CAN SET ONE NEVER PASSES AGAIN WHILE THIS HUB RUNS (no ageing; the cap kept). The ageing leg of
+  // r12535 A3 restated: unseen past the old bound (10 min), the name still never passes. And the scene that ruled it: a front signs
+  // every request but the preflights; the page, after its one load, sends only unsigned preflights for longer than the old bound, then
+  // sets that name itself (the front would overwrite its value with the person's): it never passes. RED: the tip's ageing, in a copy.
+  const OLD_BOUND = 10 * 60 * 1000;   // the tip's LEARNED_MS, gone with r12842
+  const neverOf = async (M) => {
+    let steady = 5000000; const Pm = M.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, mono: () => steady }); const { s, ask } = await lawRoad(Pm); got.length = 0;
     await ask('/age', { headers: { ...NAV, 'x-other-own': 'front?', 'x-made-in-front': 'front' } });   // both learned
-    steady += PPM.LEARNED_MS / 2; await ask('/age2', { headers: { ...NAV, 'x-made-in-front': 'front' } });   // the front's name seen again: it stays
-    steady += PPM.LEARNED_MS / 2 + 1;   // x-other-own not seen since: aged out
+    steady += OLD_BOUND / 2; await ask('/age2', { headers: { ...NAV, 'x-made-in-front': 'front' } });   // the front's name seen again
+    steady += OLD_BOUND / 2 + 1;   // x-other-own unseen past the old bound
     await ask('/wide?age', { method: 'OPTIONS', headers: { ...XHR, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-other-own, x-made-in-front' } });
     await ask('/wide?age', { headers: { ...XHR, 'x-other-own': 'own', 'x-made-in-front': 'asked' } });
     const ag = got.find((x) => x.url === '/wide?age' && x.method === 'GET');
-    ok(`B-9d93 law follow (r12535 A3): a learned name not seen again where no page sets one for ${PPM.LEARNED_MS / 60000} min ages out (the page may then name it); a front's name seen again stays the fence`, has(ag, 'x-other-own') && !!ag && !has(ag, 'x-made-in-front'), JSON.stringify(ag && Object.keys(ag.headers)));
-    await closedIn(s); }
+    await ask('/scene', { headers: { ...NAV, 'x-person-id': 'the person' } });   // the page's one load, signed by the front
+    for (let i = 0; i < 11; i++) { steady += 60000; await ask('/star-scene', { method: 'OPTIONS', headers: { ...XHR, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-page-own' } }); }   // unsigned preflights alone, 11 min
+    await ask('/star-scene', { method: 'OPTIONS', headers: { ...XHR, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-person-id' } });   // the page asks the name; the site allows it
+    await ask('/star-scene', { headers: { ...XHR, 'x-person-id': 'the person' } });   // the page sets it; the front overwrites it with the person's
+    const sc = got.filter((x) => x.url === '/star-scene' && x.method === 'GET').pop();
+    await closedIn(s);
+    return { other: has(ag, 'x-other-own'), front: has(ag, 'x-made-in-front'), person: has(sc, 'x-person-id'), asked: !!ag && !!sc };
+  };
+  const nv = await neverOf(PPM);
+  ok('B-9d93 law follow (r12842): a name seen where no page sets one never passes again — unseen past the old bound (10 min) it is still dropped, asked and allowed; a front\'s name seen again stays dropped', nv.asked && !nv.other && !nv.front, JSON.stringify(nv));
+  ok('B-9d93 law follow (r12842, the scene): a front\'s name carried by the page\'s one load, then only unsigned preflights for 11 min, then the page sets that name itself after a preflight the site allows — it does not pass (the person\'s value never leaves)', nv.asked && !nv.person, JSON.stringify(nv));
+  const SRCAGE = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const ageing = MUP.load('src/server/proxy-pass.js', anchored(SRCAGE, "  const learned = (n) => learnedNames.has(n);   // r12842: a name seen where no page can set one never passes again while this hub runs (no ageing; the cap kept)\n", "  const learned = (n) => { const at = learnedNames.get(n); return at !== undefined && mono() - at <= 600000; };\n", 'the ageing'), 'law-ageing');
+  const nvRed = await neverOf(ageing);
+  ok('RED CONTROL (the tip\'s ageing, in a copy: a learned name aged out after 10 min unseen): the unseen name passes past the bound, and in the scene the person\'s value reaches the site', nvRed.other && nvRed.person, JSON.stringify(nvRed));
   // r12786 B1: ONE ENTRY's NAMES BOUNDED BY A CONSTANT NO PAGE MOVES — one address preflighted many times, each time with a fresh name,
   // keeps LAW_NAMES_MAX of the names (the newest); and a page's ask alone renews nothing: an address whose second ask the site never
   // answers ages from its only answer, one whose second ask is answered is renewed. REDs, each in a copy: the bound cut (the tip's
@@ -220,7 +241,7 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
     ok('RED CONTROL (the ask recorded at once, in a copy, as the tip did): the unanswered ask renews the entry — the header passes past the bound', aaRed.mute && aaRed.muteAsks === 2, JSON.stringify(aaRed)); }
   // r12786 B2 + B3 (the fence's order): a name of the families a script never sets (sec-, proxy-) never passes by the memory, under a
   // star or not; a preflight that asks the cookie and the two authorization names, answered with the star, sends none of the three to
-  // the site; site A's answer does not cover site B at the same path. RED (B2): the families' clause cut from covers, in a copy.
+  // the site; site A's answer does not cover site B at the same path. RED (B2): the families' clause cut from the page's-own judge (pageOwn, which covers reads), in a copy.
   const fenceOf = async (Pm) => {
     const { s, pp } = await lawRoad(Pm); got.length = 0;
     const raw = (host, u, method, headers) => new Promise((resolve) => { const q = http.request({ host: '127.0.0.1', port: s.address().port, path: `/sealed/${pp}/http://${host}:${SP}${u}`, method, headers }, (r) => { r.resume(); r.on('end', () => resolve(r.statusCode)); }); q.on('error', () => resolve(0)); q.setTimeout(6000, () => { q.destroy(); resolve(0); }); q.end(); });
@@ -240,13 +261,16 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   ok('B-9d93 law follow\'s small follow (r12786 B2): under a star preflight that named the two, sec-made-up and proxy-made-up (families a script never sets) never reach the site; the page\'s own x-page-own beside the two does', !!fc.fam && !has(fc.fam, 'sec-made-up') && !has(fc.fam, 'proxy-made-up') && has(fc.fam, 'x-page-own'), JSON.stringify(keys(fc.fam)));
   ok('B-9d93 law follow\'s small follow (r12786 B3): a preflight asking the cookie, authorization and proxy-authorization, answered with the star — none of the three reaches the site on the fetch after it (the page\'s own name beside the three does)', !!fc.cred && !has(fc.cred, 'cookie') && !has(fc.cred, 'authorization') && !has(fc.cred, 'proxy-authorization') && has(fc.cred, 'x-page-own'), JSON.stringify(keys(fc.cred)));
   ok('B-9d93 law follow\'s small follow (r12786 B3): site A\'s answer does not cover site B at the same path — the header dropped at other.test, passed at site.test', !!fc.b && !has(fc.b, 'x-page-own') && has(fc.a, 'x-page-own'), JSON.stringify({ b: keys(fc.b), a: keys(fc.a) }));
-  const noFam = MUP.load('src/server/proxy-pass.js', anchored(SRCB, "  const covers = (r, method, n) => !!r && !SCRIPT_NEVER.some((p) => n.startsWith(p)) && (SAFE_METHODS.has(method) || freshIn(r.methods, '*') || freshIn(r.methods, method)) && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));\n", "  const covers = (r, method, n) => !!r && (SAFE_METHODS.has(method) || freshIn(r.methods, '*') || freshIn(r.methods, method)) && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));\n", 'the families a script never sets'), 'law-nofam');
+  const noFam = MUP.load('src/server/proxy-pass.js', anchored(SRCB, "  const pageOwn = (r, n) => !!r && !SCRIPT_NEVER.some((p) => n.startsWith(p)) && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));\n", "  const pageOwn = (r, n) => !!r && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));\n", 'the families a script never sets'), 'law-nofam');
   const fcRed = await fenceOf(noFam.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
-  ok('RED CONTROL (the families\' clause cut from covers, in a copy): the star carries sec-made-up and proxy-made-up to the site', has(fcRed.fam, 'sec-made-up') && has(fcRed.fam, 'proxy-made-up'), JSON.stringify(keys(fcRed.fam)));
-  // r12786 B4: an unmarked request that asks for a document (a navigation over plain http) is a load — a name added in front there is
-  // learned and never passes, even where a star preflight named it. RED: every unmarked request the unmarked kind (the tip), in a copy.
+  ok('RED CONTROL (the families\' clause cut from the page\'s-own judge, in a copy): the star carries sec-made-up and proxy-made-up to the site', has(fcRed.fam, 'sec-made-up') && has(fcRed.fam, 'proxy-made-up'), JSON.stringify(keys(fcRed.fam)));
+  // r12786 B4: an unmarked request that asks for a document (a navigation over plain http) is a load — it passes nothing, and a name
+  // added in front on the pass's first such load (no script preceded it) is learned and never passes, even where a star preflight
+  // named it later (r12839 M: the later load does not teach it again, it is the page's own there; r12843 named it). RED: every unmarked
+  // request the unmarked kind (the tip), in a copy.
   const docOf = async (Pm) => {
     const { s, ask } = await lawRoad(Pm); got.length = 0;
+    await ask('/doc-first', { headers: { accept: 'text/html,application/xhtml+xml', 'x-front-doc': 'the person' } });   // the pass's first load: the front's name on it, nothing asked yet
     await ask('/star-doc', { method: 'OPTIONS', headers: { origin: 'null', 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-front-doc' } });
     await ask('/star-doc', { headers: { accept: 'text/html,application/xhtml+xml', 'x-front-doc': 'the person' } });
     const d = got.find((x) => x.url === '/star-doc' && x.method === 'GET');
@@ -254,15 +278,65 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
     await closedIn(s); return out;
   };
   const dc = await docOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
-  ok('B-9d93 law follow\'s small follow (r12786 B4): an unmarked request asking for a document (Accept text/html) is a load — the front\'s name on it is learned and never reaches the site, though a star preflight named it', dc.served && !dc.carried && dc.learned, JSON.stringify(dc));
+  ok('B-9d93 law follow\'s small follow (r12786 B4): an unmarked request asking for a document (Accept text/html) is a load — it passes nothing; the front\'s name, learned at the pass\'s first load, never reaches the site, though a star preflight named it later', dc.served && !dc.carried && dc.learned, JSON.stringify(dc));
   const noDoc = MUP.load('src/server/proxy-pass.js', anchored(SRCB, "  if (d == null) return /text\\/html/i.test(String(h.accept || '')) ? 'load' : 'unmarked';   // r12786 B4: an unmarked request that asks for a document is a navigation's: a load\n", "  if (d == null) return 'unmarked';\n", 'an unmarked document'), 'law-nodoc');
   const dcRed = await docOf(noDoc.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
   ok('RED CONTROL (every unmarked request the unmarked kind, in a copy: the tip): the star preflight covers the front\'s name on the navigation — it reaches the site', dcRed.carried, JSON.stringify(dcRed));
+  // r12839 M: A REQUEST A PAGE'S SCRIPT CAN SHAPE NEVER TEACHES — over plain http (no marks) a script's fragment fetch asking for
+  // text/html is a load: the name its preflight made the page's own is neither passed on it nor taught, and passes on the page's JSON
+  // fetch after it; the first load of a pass (nothing asked yet) still teaches a name it carries. RED: the tip (a load taught every name).
+  const fragOf = async (Pm) => {
+    const { s, ask } = await lawRoad(Pm); got.length = 0;
+    await ask('/frag-first', { headers: { accept: 'text/html', 'x-front-first': 'the person' } });   // the pass's first load: nothing asked yet
+    const firstTaught = Pm.learned().includes('x-front-first');
+    await ask('/wide-frag', { method: 'OPTIONS', headers: { origin: 'null', 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-page-own' } });
+    await ask('/wide-frag', { headers: { origin: 'null', accept: 'text/html, */*; q=0.01', 'x-page-own': 'fragment' } });   // the fragment load
+    const taughtOwn = Pm.learned().includes('x-page-own');
+    await ask('/wide-frag', { headers: { origin: 'null', accept: 'application/json', 'x-page-own': 'json' } });
+    const gets = got.filter((x) => x.url === '/wide-frag' && x.method === 'GET');
+    await closedIn(s);
+    return { firstTaught, fragCarried: has(gets[0], 'x-page-own'), taughtOwn, jsonCarried: has(gets[1], 'x-page-own'), n: gets.length };
+  };
+  const fr = await fragOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('B-9d93 law follow (r12839 M): over plain http a script\'s fragment fetch (Accept text/html, a load) carries the name its preflight allowed — not passed on it and NOT learned; the same name then passes on the page\'s JSON fetch; the pass\'s first load (nothing asked) still teaches what it carries', fr.n === 2 && fr.firstTaught && !fr.fragCarried && !fr.taughtOwn && fr.jsonCarried, JSON.stringify(fr));
+  const SRCM = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const teachAll = MUP.load('src/server/proxy-pass.js', anchored(SRCM, "      const own = kind === 'load' && h['sec-fetch-dest'] == null ? freshOf(e, key) : null, teach = own ? carried.filter((n) => !pageOwn(own, n)) : carried;   // r12839 M: a load known only by its Accept (a script can shape it) never teaches the page's own names\n", "      const teach = carried;\n", 'a load known by its Accept'), 'law-teachall');
+  const frRed = await fragOf(teachAll.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('RED CONTROL (the tip, in a copy: a load teaches every name it carries): the fragment load teaches the page\'s own name — dropped on the page\'s JSON fetch after it', frRed.taughtOwn && !frRed.jsonCarried, JSON.stringify(frRed));
+  // r12839 shoulds: the order at a re-stamp when the cap is met (64 names asked, the oldest asked again, then one newer: the re-stamped
+  // name survives, the next oldest goes); two preflights of one address in flight together both join; one answer wider than the
+  // constant keeps its newest LAW_NAMES_MAX (the page's asked names, kept apart, still pass); an answer with an error status joins
+  // nothing (the browser fails that preflight). RED (the last): the status line cut, in a copy.
+  const shouldsOf = async (Pm) => {
+    const { s, ask } = await lawRoad(Pm); got.length = 0;
+    const pre = (u, names) => ask(u, { method: 'OPTIONS', headers: { ...XHR, 'access-control-request-method': 'GET', 'access-control-request-headers': names } });
+    for (let i = 0; i < PPM.LAW_NAMES_MAX; i++) await pre('/restamp', `x-r-${i}`);
+    await pre('/restamp', 'x-r-0'); await pre('/restamp', `x-r-${PPM.LAW_NAMES_MAX}`);
+    await ask('/restamp', { headers: { ...XHR, 'x-r-0': 'kept', 'x-r-1': 'gone' } });
+    await Promise.all([pre('/join', 'x-ja'), pre('/join', 'x-jb')]);
+    await ask('/join', { headers: { ...XHR, 'x-ja': 'a', 'x-jb': 'b' } });
+    await pre('/w70', 'x-page-own');
+    await ask('/w70', { headers: { ...XHR, 'x-page-own': 'own', 'x-w-0': 'old', 'x-w-69': 'new' } });
+    await pre('/err', 'x-page-own');
+    await ask('/err', { headers: { ...XHR, 'x-page-own': 'err' } });
+    const at = (u) => got.find((x) => x.url === u && x.method === 'GET');
+    const out = { r0: has(at('/restamp'), 'x-r-0'), r1: has(at('/restamp'), 'x-r-1'), ja: has(at('/join'), 'x-ja'), jb: has(at('/join'), 'x-jb'), wOwn: has(at('/w70'), 'x-page-own'), w0: has(at('/w70'), 'x-w-0'), w69: has(at('/w70'), 'x-w-69'), err: has(at('/err'), 'x-page-own'), errAsked: got.some((x) => x.url === '/err' && x.method === 'OPTIONS') };
+    await closedIn(s); return out;
+  };
+  const sh = await shouldsOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok(`B-9d93 law follow (r12839, a should): ${PPM.LAW_NAMES_MAX} names asked at one address, the oldest asked again, then one newer — the re-stamped name passes, the next oldest is the one dropped`, sh.r0 && !sh.r1, JSON.stringify(sh));
+  ok('B-9d93 law follow (r12839, a should): two preflights of one address in flight together — both asks join, both names pass', sh.ja && sh.jb, JSON.stringify(sh));
+  ok(`B-9d93 law follow (r12839, a should; named item (1)): one answer allowing 70 names keeps its newest ${PPM.LAW_NAMES_MAX} (x-w-69 passes, x-w-0 is dropped); the page's asked name, kept apart, still passes`, sh.wOwn && !sh.w0 && sh.w69, JSON.stringify(sh));
+  ok('B-9d93 law follow (r12839, a should): a preflight the site answers with an error status (500) joins nothing — the name the page asked is dropped on the fetch after it (the browser fails such a preflight and sends nothing)', sh.errAsked && !sh.err, JSON.stringify(sh));
+  const SRCS = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const noStatus = MUP.load('src/server/proxy-pass.js', anchored(SRCS, "    const st = Number(data.remoteResponse && data.remoteResponse.statusCode); if (!(st >= 200 && st <= 299)) return;   // r12839 (a should): an answer that is not ok fails the preflight in the browser — nothing of it joins the memory\n", '', 'the answer\'s status'), 'law-nostatus');
+  const shRed = await shouldsOf(noStatus.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
+  ok('RED CONTROL (the status line cut, in a copy): the error answer joins the memory — the asked name passes on the fetch after it', shRed.err, JSON.stringify({ err: shRed.err }));
   // r12535 M2: the sub-resource instance's request step drops Alt-Used too (beside the cookie and the authorizations)
   { const hs = { 'alt-used': 'hub.example', cookie: 'c=1', accept: '*/*' }; PPM.subresourceRequest({ headers: hs, url: 'http://site.test/s.js' }); const hs2 = { 'alt-used': 'hub.example', accept: '*/*' }; PPM.sealedRequest({ headers: hs2, url: 'http://site.test/' });
     ok('B-9d93 law follow (r12535 M2): Alt-Used is deleted by the sealed road\'s request step and the sub-resource instance\'s, beside the cookie', hs['alt-used'] === undefined && hs2['alt-used'] === undefined && hs.accept === '*/*', JSON.stringify({ hs, hs2 })); }
   const SRCLAW = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
-  const tenLines = MUP.load('src/server/proxy-pass.js', anchored(SRCLAW, "      for (const n of teach) { learnedNames.delete(n); learnedNames.set(n, mono()); }   // seen again refreshes (r12535 A3: the ageing)\n", '', 'the learned set'), 'law-ten');
+  const tenLines = MUP.load('src/server/proxy-pass.js', anchored(SRCLAW, "      for (const n of teach) { learnedNames.delete(n); learnedNames.set(n, mono()); }   // seen again moves to the newest end (the cap drops the oldest first; r12842: never aged)\n", '', 'the learned set'), 'law-ten');
   const lwRed = await hostile(tenLines.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock }));
   ok('RED CONTROL (the ten lines as written, in a copy: nothing learned): the hostile page names the front\'s header in its preflight and the person\'s value reaches the site', has(lwRed.api, 'x-made-in-front'), JSON.stringify({ api: lwRed.api && Object.keys(lwRed.api.headers) }));
   const noMemory = MUP.load('src/server/proxy-pass.js', anchored(SRCLAW, "      const pass = page && !learned(n) && covers(r, method, n);   // the page's own, inside what the browser may send with no new preflight\n", "      const pass = false;\n", 'the preflight memory'), 'law-nomem');
