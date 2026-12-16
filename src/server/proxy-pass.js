@@ -413,10 +413,23 @@ const ROAD_WORDS = Object.freeze({
   },
 });
 /** r12270 M2 (2), r12272: the kinds of a PUBLIC SUB-RESOURCE of an own page served on the sign-in road (each only with the browser's own
- *  same-origin mark): never a document, never a worker (a worker runs as the hub's own origin), never a request with no fetch marks,
+ *  same-origin mark): never a document, never a worker (a worker runs as the hub's own origin), never a request with only SOME fetch marks
+ *  (one with none at all goes by THE NO-MARK RULE below),
  *  never a navigation's mode, never a prefetch or a prerender (Sec-Purpose / Purpose: the browser keeps such an answer to SHOW it) */
 const SUBRESOURCE_DESTS = Object.freeze(new Set(['script', 'style', 'font', 'image', 'audio', 'video', 'track', 'manifest', 'empty']));
 const ownPageSubresource = (req) => { const h = req.headers || {}; return String(h['sec-fetch-site'] || '') === 'same-origin' && SUBRESOURCE_DESTS.has(String(h['sec-fetch-dest'] || '')) && String(h['sec-fetch-mode'] || '') !== 'navigate' && h['sec-purpose'] == null && h.purpose == null; };
+/** B-9d93 THE NO-MARK RULE (主开发 r13083 / r13088): a browser sends NO fetch mark to a hub that is not a secure context (plain http at
+ *  a non-loopback address), so there the marked road above served an own page none of its public sub-resources. A request with NO mark
+ *  at all (no Sec-Fetch-Site, -Mode or -Dest) is served as a public sub-resource, by the same kind of second instance, only when it
+ *  carries none of the words a browser writes into a navigation: no document in its Accept (a navigation's, a frame's and a form's name
+ *  text/html, and no page can change it), no Upgrade-Insecure-Requests, no Sec-Purpose or Purpose (a prefetch or a prerender, kept to
+ *  be SHOWN), no Service-Worker. Any method, as on the marked road: a script's POST is never rendered, and a form's POST navigation
+ *  names text/html. The Accept proves «a navigation» only, never «safe» (a script writes any Accept), so every such answer leaves with
+ *  nosniff and a BARE CSP sandbox (NO_MARK_SEAL, over whatever the site said): a public answer that some road no word catches renders
+ *  as a document after all runs in an opaque origin with no script. A request with only SOME marks keeps the marked road's rule. */
+const DOCUMENT_ACCEPT = /text\/html|application\/xhtml\+xml/i;
+const NO_MARK_SEAL = 'sandbox';
+const noMarkSubresource = (req) => { const h = req.headers || {}; return h['sec-fetch-site'] == null && h['sec-fetch-mode'] == null && h['sec-fetch-dest'] == null && !DOCUMENT_ACCEPT.test(String(h.accept || '')) && h['upgrade-insecure-requests'] == null && h['sec-purpose'] == null && h.purpose == null && h['service-worker'] == null; };
 /** the second instance's request step: none of the hub's sign-in, none of the person's (no cookie, no authorization, no Referer —
  *  the own page's address stays home — the Origin the target's own), and the fences of the sealed road */
 function subresourceRequest(data) {
@@ -434,6 +447,14 @@ function subresourceResponse(data) {
   for (const name of Object.keys(h)) if (/^set-cookie2?$/i.test(name) || !Object.prototype.hasOwnProperty.call(PASSED_HEADERS, name.toLowerCase())) delete h[name];
   h['x-content-type-options'] = 'nosniff';
   h['cache-control'] = 'no-store';
+}
+/** THE NO-MARK RULE's response step: the marked road's, then the bare sandbox over any policy the site said (the package's own csp step
+ *  runs before this one and drops the site's; this one is the last before the length) */
+function noMarkResponse(data) {
+  subresourceResponse(data);
+  const h = data.headers;
+  for (const name of Object.keys(h)) if (/^content-security-policy/i.test(name)) delete h[name];
+  h['content-security-policy'] = NO_MARK_SEAL;
 }
 /** the package's cookie-copy step (lib/cookies.js: a __proxy_cookies_to query) runs BEFORE the hub's request step and answers a redirect
  *  ITSELF, its Set-Cookie made from the request's cookie header: a road that sends no cookie on hands the package none */
@@ -512,6 +533,8 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
    *  own, every connection judged; never the sign-in road's pool) */
   let subInst = null;
   const subresourceInst = () => subInst || (subInst = new Unblocker({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [subresourceResponse] }));
+  let noMarkInst = null;   // THE NO-MARK RULE's instance: the same agents and request step, its own answer step
+  const noMarkInstance = () => noMarkInst || (noMarkInst = new Unblocker({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [noMarkResponse] }));
   const sweep = () => { const t = now(); for (const [p, e] of passes) if (t - e.keptAt > DIES_AFTER_MS) passes.delete(p); };
   /** the pass of THIS Web view, BOUND to the address of its mint (r12270 M1): ONE PER VIEW AND ADDRESS (r12346 M-A) — a mint for the same
    *  view from another address is a pass of its own, and never ends the other's (kept by its own client; gone DIES_AFTER_MS after
@@ -602,6 +625,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
       if (j.late) return failureReply(res, Object.assign(new Error('late'), { code: 'EAI_AGAIN' }), lang, sayFailure);   // r12270: the bound passed (the plain reply: a name that does not resolve)
       if (!j.ok || j.own) return next();   // not an address: the package answers as before · own: the cookie road as today
       if (ownPageSubresource(req)) { req.url = full; handNoCookie(req); return subresourceInst()(req, res, (err) => failureReply(res, err || null, lang, sayFailure, proxyNote(err, lang))); }   // r12272: a public sub-resource of an own page (here BEFORE the sign-in road's wrapper cuts the hub's sign-in: no cookie handed on)
+      if (noMarkSubresource(req)) { req.url = full; handNoCookie(req); return noMarkInstance()(req, res, (err) => failureReply(res, err || null, lang, sayFailure, proxyNote(err, lang))); }   // r13088: THE NO-MARK RULE (a hub that is not a secure context gets no fetch mark)
       let ref = null; try { ref = req.headers && req.headers.referer ? new URL(String(req.headers.referer)) : null; } catch { ref = null; }
       const hubAsked = String((req.headers && req.headers['sec-fetch-site']) || '') === 'same-origin';   // r12285: the browser's own mark first
       const fromOwnPage = hubAsked && !!ref && ref.pathname.startsWith('/proxy/');
@@ -636,4 +660,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource };
