@@ -165,9 +165,11 @@ const HOOK_ROWS = {
   'src/channel-store.js · channels-stamps.write': 'stampsWritten owes the stamps and the compaction again at any false — nothing said',
   'src/server/browser-kept.js · browser-kept.write': 'owes the act again (actOwed, owe at its gap) — nothing said',
   'src/server/browser-peer-client.js · peer-link-copies.write': 'acts on EEXIST only (the hold appeared); landedSeq does not move, so the copies stay owed',
+  'src/server/channels-attention.js · decision-examples.write': 'acts on EEXIST only (the hold appeared: the first landing\'s road, record 4153) — a drop runs nothing; the writer writes the labels again from memory',
   'src/server/cli-env.js · models.write': 'acts on EEXIST only (the file appeared) — a drop runs nothing',
   'src/server/connections-store.js · connections.write': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
   'src/server/host-tokens.js · host-token.write': 'a journal line while the renewed token is owed («its link stays refused, the writer tries again») — the link waits for the landing as it already did',
+  'src/server/hub-memory.js · hub-run.write': 'acts on TRUE only (the reading it landed — record 4240); a false, a drop or a failure, takes nothing as landed and the writer writes the owed mark again — nothing said',
   'src/server/pod-update-engine.js · STORE_NAME': 'acts on EEXIST only (the hold appeared) — a drop runs nothing',
   'src/server/session-stdout.js · session-meta.write': 'metaWritten lets go of what flew; the pending meta and its owed patch stay (owed again) — nothing said',
 };
@@ -206,7 +208,6 @@ console.log('C2 the readers of the synchronous flush\'s answer');
 const READ_ROWS = {
   'src/channel-store.js · writeNow': { exit: 'returns «written» false (nothing written: the flush deferred) and throws only for an entry of left — none at the exit', acts: false },
   'src/hosts.js · flushThrottled': { exit: 'hands the answer to its callers — _flushLanded reads the deferred word; the stop\'s own call reads nothing', acts: false },
-  'src/server/channel-api.js · save': { exit: 'reads the deferred word through leftOf (a flush deferred to the exit\'s own is no landing: every file left)', acts: false },
   'src/server/session-stdout.js · writeSessionMeta': { exit: 'no line (left empty); the meta\'s first version noted known — its road is a rename by the boot\'s retire, which never runs at the exit', acts: false },
   'src/store-hold.js · readAtStart': { exit: 'a START\'s read (what this process owes, flushed before it reads) — never asked during the exit', acts: false },
 };
