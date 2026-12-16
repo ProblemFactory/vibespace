@@ -359,7 +359,9 @@ jobs:
       # own browser states (its --version flag), taken from the first of the programs the chrome suites take, in their order
       # (google-chrome, google-chrome-stable, chromium, chromium-browser under /usr/bin), and the image's own version as the
       # job knows it (ImageOS, ImageVersion). It installs nothing, fetches nothing and reads no secret; a browser not found
-      # prints «none»; it never fails the job (continue-on-error, and every command answers).
+      # prints «none»; it never fails the job (continue-on-error, and every command answers). AND ON THE RUN PAGE (主开发 r13138): each
+      # value ALSO as ONE notice, titled ci-browser and ci-runner-image (scripts/ci.mjs BROWSER_TITLE, IMAGE_TITLE), so the run's
+      # reading (`ci.mjs --hosted-reading`) carries them beside every job from the annotations it already reads.
       - name: Name the browser and the runner image
         timeout-minutes: 1
         continue-on-error: true
@@ -368,8 +370,11 @@ jobs:
           for p in /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chromium /usr/bin/chromium-browser; do
             if [ -x "$p" ]; then v=$(timeout 20 "$p" --version 2>/dev/null) || v='its version flag answered nothing'; b="$p ${v%%$'\n'*}"; break; fi
           done
+          i="${ImageOS:-unknown} ${ImageVersion:-unknown}"
           echo "the browser the chrome suites take: ${b}"
-          echo "the runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "the runner image: ${i}"
+          echo "::notice title=ci-browser::${b//%/%25}"
+          echo "::notice title=ci-runner-image::${i//%/%25}"
       - run: node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/7
         env:
           # THE CI SIGN-IN TO ONE MAJOR'S JOBS IN EACH TIER (the coordinator's law, r144): the Node 22 shards alone (no heavy suite reads

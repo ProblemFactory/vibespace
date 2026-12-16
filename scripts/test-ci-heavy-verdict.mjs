@@ -50,7 +50,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { tableTiersOf, launchPath, launchEnvOf, judgeMirrorRun, heavyVerdict, ghApiJson, workflowShardsAt, workflowFastPartsAt, workflowHeavyNodesAt, heavyNodesFor, repoSlugOf, hostedHeavyNamesAt, heavyBlocker, checkHeavy, pruneMarkers, markerShapeWhy, existingVerdictOf, heavyAlreadyGreen, hostPlan, SUITES, MIRROR_WORKFLOW, settleHeavyMarker, SELF_SKIP_TITLE, SELF_SKIP_TAG, selfSkipBody, selfSkippedInNotes, heavyTableOf, passedCountOf, wholeSkipOf, heavyVerdictSaid, PLACED_TITLE, FIRST_TRY_TITLE, firstTryAnnotation, heavyRedAnnotation, firstTryInNotes, redsInNotes, SUITE_JOB_RE, hostedReading, hostedReadingSaid, fastClosing } from './ci.mjs';
+import { tableTiersOf, launchPath, launchEnvOf, judgeMirrorRun, heavyVerdict, ghApiJson, workflowShardsAt, workflowFastPartsAt, workflowHeavyNodesAt, heavyNodesFor, repoSlugOf, hostedHeavyNamesAt, heavyBlocker, checkHeavy, pruneMarkers, markerShapeWhy, existingVerdictOf, heavyAlreadyGreen, hostPlan, SUITES, MIRROR_WORKFLOW, settleHeavyMarker, SELF_SKIP_TITLE, SELF_SKIP_TAG, selfSkipBody, selfSkippedInNotes, heavyTableOf, passedCountOf, wholeSkipOf, heavyVerdictSaid, PLACED_TITLE, FIRST_TRY_TITLE, firstTryAnnotation, heavyRedAnnotation, firstTryInNotes, redsInNotes, SUITE_JOB_RE, hostedReading, hostedReadingSaid, fastClosing, BROWSER_TITLE, IMAGE_TITLE, machineInNotes } from './ci.mjs';
 import { REPO, ok, git, writeMarker, report, GIT_ENV } from './ci-gate-kit.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import './scratch.mjs';   // its re-home at import, as before (the B-737b release reader's `anchored` moved to the heavy twin)
@@ -1145,6 +1145,26 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   const ctl = colours ? read(S423, colours) : null;
   ok(!!ctl && / suites red on a first try only 0$/.test(ctl.said.lines[0]) && asked(ctl).length === 0,
     `CONTROL: a reading by the jobs' colours (a copy that asks only the red jobs) says «${ctl ? (ctl.said.lines[0].match(/suites red on a first try only .*$/) || [''])[0] : 'the cut line is gone'}» of the same run — the legs above are red without the change`);
+  // 主开发 r13125 / r13138 (lane bl-ci): THE BROWSER AND THE RUNNER IMAGE each heavy shard names — its two notices (ci.yml's step «Name the
+  // browser and the runner image») — carried by the reading from the words it already asks (no new request); a job that printed none says
+  // «not printed»; two of one title «2 notes», never one picked; its RED: a copy that does not read them names no browser
+  const BR = '/usr/bin/google-chrome Google Chrome 159.0.8154.58', IM0 = 'ubuntu26 20261129.15.1', IM1 = 'ubuntu26 20261214.36.1';
+  const mN = (t, m) => kept(`::notice title=${t}::${m}`), shards = runJobs().filter((x) => /^heavy \d/.test(x.name)), odd = shards[1].name;
+  const MW = Object.fromEntries(shards.map((x, i) => [x.name, [say(x.name), mN(BROWSER_TITLE, BR), mN(IMAGE_TITLE, i === 1 ? IM1 : IM0)]]));
+  const MLINE = "[ci]   the browser · the runner image, by each suite job's own notices", mh = read({ words: MW }), ml = mh.said.lines.find((l) => l.startsWith(MLINE)) || '';
+  ok(mh.said.code === 0 && ml.includes(`${BR} · ${IM1} (${odd})`) && ml.includes(`${BR} · ${IM0} (`) && /not printed \(fast 1\/2/.test(ml)
+    && asked(mh).length === mh.list.length && mh.calls.length === a.calls.length,
+    'THE BROWSER BESIDE EACH JOB: the heavy shards\' notices read back grouped — the one shard on the new image stands alone, the fast parts (no such step) «not printed» — from the annotations already asked, no new request', ml);
+  const m2 = machineInNotes([mN(BROWSER_TITLE, BR), mN(BROWSER_TITLE, 'x')]), mw = machineInNotes([{ title: BROWSER_TITLE, message: BR, annotation_level: 'warning' }]);
+  ok(m2.browser === '2 notes' && m2.image === 'not printed' && mw.browser === 'not printed' && machineInNotes('x').browser === 'not printed',
+    'never a guess: two notices of one title say «2 notes», a warning of that title is no notice, none (or no list) says «not printed»');
+  const CUTM = '    row.machine = machineInNotes(notes);';
+  const blind = CIX.includes(CUTM) ? await import(pathToFileURL(MR.write('scripts/ci.mjs', CIX.replace(CUTM, '    // (the notices not read)'), 'machine-blind', { esm: true })).href) : null;
+  const mb = blind ? read({ words: MW }, blind) : null;
+  ok(!!mb && !mb.said.lines.some((l) => l.startsWith(MLINE)), 'CONTROL: a reading that does not read the notices names no browser of the same run — the leg above is red without it', mb ? mb.said.lines.slice(-1) : 'the cut line is gone');
+  const WFY = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf-8'), STP = WFY.indexOf('      - name: Name the browser and the runner image\n'), SUI = WFY.indexOf('      - run: node scripts/ci.mjs --heavy');
+  ok(STP > 0 && STP < SUI && WFY.slice(STP, SUI).includes(`echo "::notice title=${BROWSER_TITLE}::`) && WFY.slice(STP, SUI).includes(`echo "::notice title=${IMAGE_TITLE}::`),
+    'WIRING: ci.yml\'s heavy-shards step writes both notices — the titles the reading reads — before the suite step');
   for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '§R ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail)); }
 
 console.log('§T THE HEAVY TWIN (B-7e49, 主开发 r2496) — the legs whose scene is a real child run in scripts/test-ci-heavy-verdict-real.mjs');

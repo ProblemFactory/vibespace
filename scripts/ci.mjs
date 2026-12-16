@@ -5741,6 +5741,16 @@ export function heavyVerdict({ sha, runId, repoRoot = repo, dir, ghJson = ghApiJ
 // READ» by name, never zero; the reading never says GREEN.
 const jobBaseOf = (name) => String(name || '').replace(/ node \d+$/, '');
 const namesOfList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+// 主开发 r13125 / r13138 (lane bl-ci): THE BROWSER AND THE RUNNER IMAGE ON THE RUN PAGE — the heavy shards' step «Name the browser and the
+// runner image» (ci.yml, before the suites) writes each value as ONE notice, titled BROWSER_TITLE and IMAGE_TITLE, beside its log line; the
+// run's reading carries both for every suite job from the annotations it already reads (no new request). A job that printed none says
+// «not printed», never a guess; two notices of one title say «2 notes», never one of them picked.
+export const BROWSER_TITLE = 'ci-browser', IMAGE_TITLE = 'ci-runner-image';
+/** PURE: a job's annotations → { browser, image } — each its ONE notice's message, «not printed» for none, «<n> notes» for more */
+export function machineInNotes(notes) {
+  const one = (t) => { const m = (Array.isArray(notes) ? notes : []).filter((x) => x && x.annotation_level === 'notice' && x.title === t); return m.length === 1 ? (String(m[0].message || '').trim() || 'printed empty') : m.length ? `${m.length} notes` : 'not printed'; };
+  return { browser: one(BROWSER_TITLE), image: one(IMAGE_TITLE) };
+}
 /** PURE: a job's annotations → { names } | { err } — its ONE first-try note (its part's name first). */
 export function firstTryInNotes(notes, jobName) {
   if (!Array.isArray(notes)) return { err: 'its annotations are not a list' };
@@ -5811,11 +5821,12 @@ export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {
     else { const rd = redsInNotes(notes, row.name); if (rd.err) row.notRead.push(rd.err); else row.reds = rd.names; }
     const pl = placedInNotes(notes, row.name);
     if (!pl.err) row.placed = pl.placed;
+    row.machine = machineInNotes(notes);   // r13138: the browser and the runner image it named (its own two notices)
   };
   const jobs = [];
   for (const job of j.json.jobs.filter(Boolean)) {
     const name = String(job.name || ''), concl = job.conclusion || null;
-    const row = { name, conclusion: concl || job.status || '?', red: RED_CONCLUSIONS.has(concl), skipped: concl === 'skipped', suite: SUITE_JOB_RE.test(name), attempt, reds: null, firstTry: null, placed: [], notRead: [], earlier: [] };
+    const row = { name, conclusion: concl || job.status || '?', red: RED_CONCLUSIONS.has(concl), skipped: concl === 'skipped', suite: SUITE_JOB_RE.test(name), attempt, reds: null, firstTry: null, placed: [], notRead: [], machine: null, earlier: [] };
     jobs.push(row);
     if (row.skipped) continue;
     if (job.status !== 'completed') { row.notRead.push(`still ${job.status || '?'}`); continue; }
@@ -5826,7 +5837,7 @@ export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {
     for (const { k, jobs: js } of earlier.filter((e) => e.k < at)) {
       const x = js.find((y) => y && y.name === name && RED_CONCLUSIONS.has(y.conclusion));
       if (!x) continue;
-      const e = { name, attempt: k, conclusion: x.conclusion, red: true, reds: null, firstTry: null, placed: [], notRead: [] };
+      const e = { name, attempt: k, conclusion: x.conclusion, red: true, reds: null, firstTry: null, placed: [], notRead: [], machine: null };
       row.earlier.push(e);
       if (!row.suite) continue;
       const we = wordsOf(x);
@@ -5877,6 +5888,15 @@ export function hostedReadingSaid(rd) {
   if (rerun.length) lines.push(`[ci]   re-run after a red attempt (${rerun.length}): ${rerun.map((x) => `${x.name} (${x.earlier.map((e) => `attempt ${e.attempt}: ${e.conclusion}`).join(', ')})`).join(', ')} — their red runs' words are read above`);
   const plain = ran.filter((x) => !x.suite), skipped = rd.jobs.filter((x) => x.skipped);
   if (plain.length || skipped.length) lines.push(`[ci]   ${[plain.length ? `read for their colour alone (${plain.length}): ${plain.map((x) => x.name).join(', ')}` : '', skipped.length ? `skipped (${skipped.length}): ${skipped.map((x) => x.name).join(', ')}` : ''].filter(Boolean).join(' · ')}`);
+  // r13138: the browser and the runner image each suite job named (its own two notices) — the jobs that say the same grouped, so the
+  // one job on another image stands out; a job whose notes were not read is in NOT READ above, never here
+  const machines = new Map(), keyOf = (m) => (m.browser === 'not printed' && m.image === 'not printed' ? 'not printed' : `${m.browser} · ${m.image}`);
+  for (const x of ran) {
+    if (!x.suite) continue;
+    if (x.machine) add(machines, keyOf(x.machine), x.name);
+    for (const e of x.earlier || []) if (e.machine) add(machines, keyOf(e.machine), `${x.name} at attempt ${e.attempt}`);
+  }
+  if (machines.size) lines.push(`[ci]   the browser · the runner image, by each suite job's own notices (${machines.size}): ${list(machines)}`);
   return { lines, code: notRead.length ? 3 : 0 };
 }
 
