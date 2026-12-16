@@ -26,6 +26,7 @@
 //   ⑩ THE MARK ON DISK BEFORE THE ASK (r4767), on the supervised restart road (no save of its own after the spawn): a kill placed in
 //      the reply window (the folder as it stands on disk, booted by a fresh engine) — the mark there, the spec dropped, the run looked at
 //      late; RED cfaed91bd's form (the mark after the intent's save) ⇒ no mark on disk, nothing dropped
+// §F4 (B-574d family (4), the jobs door, with r12779 / r12818's legs) lives in test-job-start-door (主开发 r12879: split by sections).
 // FAST, in-process: the real engine, the real wrapper over scratch data folders, the real starter (small node children); every
 // process is this suite's own child, ended at exit by identity.
 import './scratch.mjs';
@@ -103,6 +104,10 @@ const childIdsOf = (pid) => { try { return fs.readFileSync(`/proc/${Number(pid)}
 const S = CS.createChildStarter(); CS.setChildStarter(S);
 await S.run(process.execPath, ['-e', '0'], { timeoutMs: 10000 });   // the starter's own start (one, made once) — before any window
 
+// r12875 (a): WHERE THE SECONDS GO — each section's own milliseconds, printed in the suite's output (the quiet reading's list)
+const SEC = []; let secAt = Date.now(), secName = 'setup';
+const T = (name) => { const t = Date.now(); SEC.push([secName, t - secAt]); secAt = t; secName = name; };
+T('① the count');
 // ════════ ① THE COUNT ════════
 console.log('① a job\'s start starts no program from the main process — the starter does');
 {
@@ -129,6 +134,7 @@ console.log('① a job\'s start starts no program from the main process — the 
   ok(red.length === 3 && red.every((x) => x.n === 1 && x.asked === 0), `RED (the release's road: the starter line cut): ${red.map((x) => x.n).join(' / ')} main-process starts — one a job start`, red);
 }
 
+T('② it survives');
 // ════════ ② IT SURVIVES THE STARTER'S END AND A HUB RESTART ════════
 console.log('② a job started through the starter outlives the starter and a hub restart');
 {
@@ -180,6 +186,7 @@ console.log('② a job started through the starter outlives the starter and a hu
   CS.setChildStarter(S);
 }
 
+T('③ the kill law');
 // ════════ ③ THE KILL LAW ════════
 console.log('③ a stop signals the job\'s own pid by its stamp — never the pid an answer named');
 {
@@ -206,6 +213,7 @@ console.log('③ a stop signals the job\'s own pid by its stamp — never the pi
   ok(!red.decoyAlive, 'RED (a stop that signals the pid the answer named): the decoy — a process the job did not start — is killed', red);
 }
 
+T('④ a start it cannot do');
 // ════════ ④ A START THE STARTER CANNOT DO ════════
 console.log('④ a start error or a starter\'s silence is a FAILED START, said in today\'s words');
 const fakeStarter = (answer) => ({ run: () => Promise.resolve(answer), stats: () => ({}), noteDirect() { } });
@@ -266,6 +274,7 @@ const failScene = async (Mod, tag, answer) => {
   sil.jm.shutdown();
 }
 
+T('⑥ the bounded look');
 // ════════ ⑥ THE BOUNDED LOOK ════════
 console.log('⑥ a wrapper that wrote no pid record within the look\'s bound is a failed start (the release left it «up»)');
 {
@@ -288,6 +297,7 @@ console.log('⑥ a wrapper that wrote no pid record within the look\'s bound is 
   ok(red.upFirst && red.state === 'up' && !red.said, 'RED (the release\'s gap: the look cut): the run stays «up» with no process of it', red);
 }
 
+T('⑦ a vault job');
 // ════════ ⑦ ONLY A VAULT JOB TAKES THE HUB'S OWN ROAD ════════
 console.log('⑦ only a vault job is started from the main process — counted');
 {
@@ -306,6 +316,7 @@ console.log('⑦ only a vault job is started from the main process — counted')
   jm.shutdown();
 }
 
+T('⑧ the mark');
 // ════════ ⑧ THE MARK ════════
 console.log('⑧ the wrapper the starter started carries the job\'s mark, and no secret of the hub\'s env');
 {
@@ -330,6 +341,7 @@ console.log('⑧ the wrapper the starter started carries the job\'s mark, and no
   ok(red.stamped && !red.mark, 'RED (a starter without the job\'s mark): the wrapper\'s env lacks VIBESPACE_JOB_ID — the hub\'s walks would never find the job\'s processes', red);
 }
 
+T('⑨ a boot over a start never answered');
 // ════════ ⑨ A BOOT OVER A START NEVER ANSWERED (r4683 (d)) ════════
 console.log('⑨ a hub that ended between a start\'s ask and its answer: the next boot removes its spec before it judges the run, and looks late');
 {
@@ -356,6 +368,7 @@ console.log('⑨ a hub that ended between a start\'s ask and its answer: the nex
   ok(red.asked && !red.gone && !red.looked, 'RED (the boot\'s step cut): the spec stays readable after the boot and nothing looks late at that run', red);
 }
 
+T('⑩ the «asked» mark');
 // ════════ ⑩ THE «ASKED» MARK IS ON DISK BEFORE THE STARTER IS ASKED — the supervised restart road (r4767) ════════
 console.log('⑩ a supervised restart: the run\'s «asked» mark is on disk before the starter is asked — a hub killed in the reply window leaves it');
 {
@@ -390,296 +403,8 @@ console.log('⑩ a supervised restart: the run\'s «asked» mark is on disk befo
   ok(red.asked && red.onDisk === null && !red.dropped && !red.looked, 'RED (cfaed91bd\'s form: the mark set after the intent\'s save): on disk the run carries NO mark — the next boot drops nothing and looks nothing late (a slow wrapper could run beside the replayed run, unheld)', red);
 }
 
-console.log('§F4 B-574d family (4), the jobs door (主开发 r11357 / r11620): a start waits on nothing — the writer\'s thread PLANTED');
-// ── 主开发 r11357 / r11620 — B-574d FAMILY (4), THE JOBS DOOR: A START WAITS ON NOTHING. The REAL store writer on a stand-in thread whose
-// jobs.json write is HELD (scripts/fixtures/store-stand-writer.cjs, lane lg-store-writes's plant: holdUntil — a fact, never a clock).
-// R3: the step after the landing (the spawn) never runs before it and runs ONCE after it — also pressed twice while held, and with every
-// ender of the interleaving list meanwhile (a Stop, a removal, its schedule stopped, the hub stopping); R1: past the bound the press is
-// told «waiting for the disk» (today's words). REDS: the one wait planted back (the loop held); a spawn at the record's landing
-{
-  const SANDf = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(D, 'f4-stand')), writersF = [], SWf = require(path.join(ROOT, 'src/store-writer.js'));
-  const mkWf = () => { const W = SWf.create({ log: { log() { }, warn() { }, error() { } }, workerPath: SANDf.path, durableMs: 1500, graceMs: 600 }); writersF.push(W); return W; };
-  const ACC = { view: 'all', control: 'all' }, T0 = Date.now(), H = 3600e3;
-  const u2task = (id) => (dd) => [{ id, kind: 'task', name: 'f4 ' + id.slice(-2), state: 'done', owner: OWNER, access: ACC, cmd: { argv: ['/bin/true'], cwd: dd }, runs: [], createdAt: T0 - H }];
-  const u2copy = (from, to, why, tag) => MJ.load('src/jobs.js', anchored(JSRC, from, to, why), tag);
-  const u2read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  const killKid = () => { };   // a /bin/true job's wrapper ends by itself
-  const f4world = async (JMod, tag, seed, deps = {}) => {
-    const d = folder('f4-' + tag), W = mkWf(), owner = [], recs = seed(d);
-    fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(recs));
-    const J = engine(JMod, d, { writer: W, startBoundMs: 60000, ...deps });
-    const n0 = J._notifyOwner.bind(J); J._notifyOwner = (job, ev) => { owner.push(job.id); return n0(job, ev); };   // the owner's notices (what the spend guard can count)
-    await until4(() => J.ready && J.jobs.size >= recs.length, 5000);   // 主开发 r12818 c2: a scene takes its job only once the engine HOLDS it — and READY (F-G's gate: an EMPTY world's create met an engine held for its lock's late landing: refused «not ready») (under load its store's read can land after the boot returned)
-    return { J, W, d, owner };
-  };
-  const until4 = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return !!fn(); };
-  const spawnsOf = (job) => ((job && job.runs) || []).filter((r) => r.spawnedAt).length;   // r12818 c2: no job yet ⇒ nought (a wait goes on), never a throw
-  const settledOf = (p) => { const s = { done: false, v: null }; p.then((v) => { s.done = true; s.v = v; }); return s; };
-  const specOf = (J, job) => { const run = job.runs[job.runs.length - 1]; return path.join(J._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`); };
-  // one start of a task, jobs.json HELD on the thread; `between` runs while it is held (an ender, a second press); then the storage answers
-  const heldStart = async (JMod, tag, { between = null, deps = {}, stub = null } = {}) => {
-    const w = await f4world(JMod, tag, u2task('jb-0574d4' + tag.slice(0, 2).replace(/[^0-9a-f]/g, '0')), deps), J = w.J, job = [...J.jobs.values()][0];
-    if (stub) stub(J);
-    SANDf.clearApplied('jobs.json'); SANDf.holdUntil('jobs.json');
-    let sync = 0; const fs0 = w.W.flushSync; w.W.flushSync = (...a) => { sync++; return fs0.apply(w.W, a); };   // a synchronous wait asked of the writer — the loop held
-    let turned = false; setImmediate(() => { turned = true; });
-    const p0 = Date.now(); let threw = null;
-    try { J._spawn(job, 'manual'); } catch (e) { threw = e.message; }
-    const syncAtReturn = sync; w.W.flushSync = fs0;
-    const answer = settledOf(J.startAnswer(job, 0)), returnedIn = Date.now() - p0;
-    await new Promise((r) => setImmediate(r));
-    await until4(() => SANDf.applied('jobs.json').includes('hold'), 3000);   // the record's write reached the thread and is held there
-    const during = { syncAtReturn, turned, answered: answer.done, spawned: spawnsOf(job), specOnDisk: job.runs.length ? fs.existsSync(specOf(J, job)) : false, diskWait: !!(job.runs[job.runs.length - 1] || {}).diskWait, held: SANDf.applied('jobs.json').includes('hold') };
-    const mid = between ? await between({ J, job, answer }) : null;
-    SANDf.unhold('jobs.json');
-    await until4(() => answer.done);
-    await until4(() => spawnsOf(job) > 0 || !J.jobs.has(job.id) || (job.runs[job.runs.length - 1] || {}).endedAt, 1500);
-    await new Promise((r) => setTimeout(r, 50));   // a landing that could still spawn has had its turn
-    const out = { threw, returnedIn, during, mid, answer: answer.v, spawned: spawnsOf(job), state: job.state, owner: w.owner.length };
-    killKid(job); J.shutdown();
-    return out;
-  };
-  // THE LAW (R3): held — the press returns at once, the loop turns, nothing spawns, no spec on disk before the record; released — ONE spawn,
-  // answered by the starter
-  const g = await heldStart(JM, 'law');
-  ok(!g.threw && g.during.syncAtReturn === 0 && g.during.held && g.during.turned && !g.during.answered && g.during.spawned === 0 && !g.during.specOnDisk && g.during.diskWait && g.spawned === 1 && !!g.answer && !g.answer.error,
-    'B-574d family (4) THE JOBS DOOR: with jobs.json\'s write HELD on the writer\'s thread the start returns at once and the loop turns (a timer of the turn fired) — no child, no spec on disk; released, its spec lands and ONE child is spawned, the press answered by the starter', g);
-  // RED: the one wait planted back (the record's synchronous flush) — the loop held for the writer's bound (the planted line read, the hold
-  // in force: its witness)
-  const PLANT = u2copy("    this._ride(this.file, 'the run\\'s intent', () => {", "    globalThis.__f4Plant = (globalThis.__f4Plant || 0) + 1; this._onDisk(this.file, 'the run\\'s intent');   /* RED: the one wait planted back */\n    this._ride(this.file, 'the run\\'s intent', () => {", 'the one wait planted back', 'f4-plant');
-  globalThis.__f4Plant = 0;
-  const gr = await heldStart(PLANT, 'plant');
-  ok(globalThis.__f4Plant === 1 && gr.during.syncAtReturn >= 1 && gr.during.held, `RED (the one wait planted back, in a copy — its line read, the hold in force): the start asked the writer to wait on the hub's loop (${gr.during.syncAtReturn} synchronous flush, ${gr.returnedIn} ms) (the law above bites)`, { plant: globalThis.__f4Plant, sync: gr.during.syncAtReturn, held: gr.during.held });
-  // R2 (1) PRESSED TWICE WHILE HELD: one run, both presses answered by its ONE answer
-  const twice = await heldStart(JM, 'twice', { between: async ({ J, job, answer }) => { const r2 = J.start(job); const p2 = J.startAnswer(job, Date.now()); return { r2: { code: r2.code || null, error: r2.error || null }, same: p2 === J.startAnswer(job, 0), runs: job.runs.length }; } });
-  ok(twice.mid && !twice.mid.r2.error && twice.mid.r2.code === 'waiting-disk' && twice.mid.same && twice.spawned === 1, 'R2 (1) PRESSED TWICE WHILE THE WRITE IS HELD: the second press finds the waiting run and waits for ITS one answer — one run, ONE child', twice);
-  // R2 (2) (3) (5) AN ENDER WHILE HELD — a Stop, a removal, the hub stopping: no child at the landing, the press answered with that
-  // ender's words; nothing notified to the owner (the spend guard counts nothing: no notice, no run)
-  const stopG = await heldStart(JM, 'stop', { between: async ({ J, job }) => { J.stop(job); } });
-  ok(stopG.spawned === 0 && !!stopG.answer && /^not started: stopped while it waited for the disk — no process was started$/.test(stopG.answer.error || '') && stopG.owner === 0, 'R2 (2) A STOP WHILE THE WRITE IS HELD: no child at the landing; the press answered «not started: stopped while it waited for the disk»; no notice to the owner', stopG);
-  const rmG = await heldStart(JM, 'rm', { between: async ({ J, job }) => { J.rm(job, { stop: true }); } });
-  ok(rmG.spawned === 0 && !!rmG.answer && /^not started: removed while it waited for the disk — no process was started$/.test(rmG.answer.error || '') && rmG.owner === 0, 'R2 (3) A REMOVAL WHILE THE WRITE IS HELD: no child at the landing; the press answered «removed while it waited for the disk»', rmG);
-  const RM_SILENT = u2copy("    if (this._waitsForDisk(last)) this._waitedNotStarted(job, last, 'removed while it waited for the disk');", '', 'the removal\'s ender', 'f4-rm-silent');
-  const rmR = await heldStart(RM_SILENT, 'rmred', { deps: { startBoundMs: 300 }, between: async ({ J, job }) => { J.rm(job, { stop: true }); } });
-  // (r11679: the bound always settles — in this copy the press is answered at its bound in the bound's own words, never «removed»)
-  ok(rmR.spawned === 0 && !/removed while it waited for the disk/.test((rmR.answer && rmR.answer.error) || ''), 'RED (the removal ends no waiting start, in a copy): the press is never told its job was removed (answered only at its bound, in the bound\'s words) (the law above bites)', rmR.answer);
-  // 主开发 r11679 THE BOUND ALWAYS SETTLES (by construction): a copy with the Stop's own word cut — the press is still answered at the bound,
-  // «not started» in the run's own words. RED: that copy with the bound's old early return — the press waits past its bound
-  const CUT = "    this._answerEnd(run, { error: `not started: ${why} — no process was started`, code: 'not-started' });   // r11620: a press still waiting hears it\n";
-  const SILENT = u2copy(CUT, '', 'the Stop\'s word cut', 'f4-silent');
-  const OLDBOUND = MJ.load('src/jobs.js', anchored(anchored(JSRC, CUT, '', 'the Stop\'s word cut'), "    if (!a || a.done) return;\n    // 主开发 r11679", "    if (!a || a.done || run._spawned || run.endedAt || run.cancelled) return;   /* RED: the bound's old early return */\n    // 主开发 r11679", 'the bound settles'), 'f4-oldbound');
-  const boundScene = async (JMod, tag) => {
-    const w = await f4world(JMod, tag, u2task('jb-0574d4b0'), { startBoundMs: 300 }), J = w.J, job = [...J.jobs.values()][0];
-    SANDf.holdUntil('jobs.json');
-    try { J._spawn(job, 'manual'); } catch { }
-    const answer = settledOf(J.startAnswer(job, 0));
-    J.stop(job);
-    await until4(() => answer.done, 1200);
-    const out = { done: answer.done, v: answer.v, ended: !!(job.runs[job.runs.length - 1] || {}).endedAt };
-    SANDf.unhold('jobs.json'); await new Promise((r) => setTimeout(r, 50)); J.shutdown();
-    return out;
-  };
-  const bs = await boundScene(SILENT, 'bound'), bsr = await boundScene(OLDBOUND, 'boundred');
-  ok(bs.done && /^not started: stopped while it waited for the disk — no process was started$/.test((bs.v && bs.v.error) || '') && bs.ended, 'r11679 THE BOUND ALWAYS SETTLES: with the Stop\'s own word cut (a copy), the press is still answered at its bound — «not started: stopped while it waited for the disk»', bs);
-  ok(bsr.ended && !bsr.done, 'RED (the Stop\'s word cut AND the bound\'s old early return, in a copy; its scene formed: the run ended): the press waits past its bound (the law above bites)', bsr);
-  const hubG = await heldStart(JM, 'hub', { between: async ({ J, job }) => { J._waitingStartsEnd(); return { runs: job.runs.length, state: job.state }; } });
-  ok(hubG.spawned === 0 && !!hubG.answer && hubG.answer.code === 'not-on-disk' && /^not started \(manual\): its run could not be recorded on disk first \(the hub is stopping\) — no process was started; start it again once the storage answers$/.test(hubG.answer.error || ''), 'R2 (5) THE HUB STOPPING WHILE THE WRITE IS HELD (its exit\'s hand-over): taken back by name, as before the cure — no child, the press answered with the refusal (not-on-disk)', hubG);
-  // R1 PAST THE BOUND: told «waiting for the disk» at the bound (the same words as before the cure), ONE child at the later landing
-  const pastG = await heldStart(JM, 'past', { deps: { startBoundMs: 0 }, between: async ({ answer }) => { await until4(() => answer.done, 2000); return { at: answer.v }; } });
-  ok(!!pastG.mid && !!pastG.mid.at && pastG.mid.at.waiting === 'disk' && /^waiting for the disk: its run is not on disk yet \(its write was still held by the storage at the bound \(\d+\.\d s\)\) — it starts once, when the storage answers$/.test(pastG.mid.at.words || '') && pastG.spawned === 1, 'R1 THE BOUND KEPT: a start whose record is still held at its bound is told «waiting for the disk» (the words a slow disk gave before) — and ONE child at the later landing', pastG);
-  // R1 THE BOUND IS THE WRITER's OWN — its synchronous bound (a third of its grace), measured on ITS clock: with no seam, a start held is not
-  // told «waiting» at once but at that bound. RED: the bound read across two clocks (the writer's monotonic deadline less the engine's
-  // Date.now — the tip before this cure): every start told «waiting for the disk» at once
-  const syncScene = async (JMod, tag) => {
-    const w = await f4world(JMod, tag, u2task('jb-0574d4b1'), { startBoundMs: undefined }), J = w.J, job = [...J.jobs.values()][0];
-    SANDf.holdUntil('jobs.json');
-    try { J._spawn(job, 'manual'); } catch { }
-    const answer = settledOf(J.startAnswer(job, 0));
-    await new Promise((r) => setTimeout(r, 60));
-    const early = answer.done;
-    await until4(() => answer.done, 3000);
-    const out = { early, done: answer.done, v: answer.v };
-    SANDf.unhold('jobs.json'); await until4(() => spawnsOf(job) > 0, 3000); await new Promise((r) => setTimeout(r, 50)); J.shutdown();
-    return out;
-  };
-  const CLOCKS = MJ.load('src/jobs.js', anchored(anchored(JSRC, "    const syncMs = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() - W0.flushDeadline(0) : null;", "    const dl = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() : null;   /* RED: the bound across two clocks */", 'the writer\'s deadline'),
-    "this.d.startBoundMs != null ? this.d.startBoundMs : Number.isFinite(syncMs) && syncMs >= 0 ? syncMs : START_BOUND_MS", "this.d.startBoundMs != null ? this.d.startBoundMs : dl != null ? dl - now() : START_BOUND_MS", 'the bound across two clocks'), 'f4-clocks');
-  const sy = await syncScene(JM, 'sync'), syr = await syncScene(CLOCKS, 'syncred');
-  ok(!sy.early && sy.done && !!sy.v && sy.v.waiting === 'disk', 'R1 THE BOUND IS THE WRITER\'s OWN (its synchronous bound, on its own clock): a start whose record is held is not told «waiting» at once — it is told at that bound', sy);
-  ok(syr.early, 'RED (the bound read across two clocks, in a copy — the tip before this cure): every start told «waiting for the disk» at once (the law above bites)', syr);
-  // RED: the spawn at the RECORD's landing, before its spec's — the child's spec not on disk when it is asked (its starter's ask, read there)
-  const seen = (J) => { const a0 = J._askStart.bind(J); J.__seen = []; J._askStart = (job, argv, specPath, trigger) => { J.__seen.push(fs.existsSync(specPath)); return a0(job, argv, specPath, trigger); }; };
-  const EARLY = u2copy("this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });", "this._specStore(job, run, specPath, specBytes); specBytes = null; landed(); });   /* RED: the child at the record's landing */", 'the spawn rides the spec', 'f4-early');
-  const early = await (async () => { let J0 = null; const o = await heldStart(EARLY, 'early', { stub: (J) => { seen(J); J0 = J; } }); return { ...o, seen: J0.__seen }; })();
-  const okSeen = await (async () => { let J0 = null; await heldStart(JM, 'seen', { stub: (J) => { seen(J); J0 = J; } }); return J0.__seen; })();
-  ok(okSeen.length === 1 && okSeen[0] === true, 'R3 THE CHILD AFTER ITS SPEC: the starter is asked once, its spec on disk at that instant', okSeen);
-  ok(early.seen.length === 1 && early.seen[0] === false, 'RED (the child at the record\'s landing, in a copy): the starter is asked before its spec is on disk (the law above bites)', early.seen);
-  // R2 (4) ITS SCHEDULE STOPPED WHILE A FIRE's CHILD WAITS: the child's start ended, no child at the landing — ONE fire, at most ONE run, no
-  // notice to the owner (the spend guard counts a result's notice; none is made)
-  {
-    const w = await f4world(JM, 'cron', (dd) => [{ id: 'jb-0574d4c1', kind: 'cron', name: 'f4 cron', state: 'scheduled', desiredUp: true, owner: {}, access: ACC, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['/bin/true'], cwd: dd } } }, nextFireAt: Date.now() + 3600e3, runs: [], createdAt: T0 - H }]);
-    const J = w.J, cron = J.jobs.get('jb-0574d4c1');
-    SANDf.holdUntil('jobs.json');
-    cron.nextFireAt = Date.now() - 1000;
-    await J._cronTick().catch(() => { });
-    const child = [...J.jobs.values()].find((x) => x.cronParent === cron.id) || null, answer = child ? settledOf(J.startAnswer(child, 0)) : { done: false };
-    J.stop(cron);
-    SANDf.unhold('jobs.json');
-    await until4(() => answer.done);
-    await new Promise((r) => setTimeout(r, 100));
-    const out = { child: !!child, spawned: child ? spawnsOf(child) : -1, runs: child ? child.runs.length : 0, answer: answer.v, owner: w.owner.length };
-    if (child) killKid(child); J.shutdown();
-    ok(out.child && out.spawned === 0 && out.runs === 1 && /its schedule was stopped while it waited for the disk/.test((out.answer && out.answer.error) || '') && out.owner === 0, 'R2 (4) ITS SCHEDULE STOPPED WHILE ITS FIRE\'s CHILD WAITS: the child\'s start ended «its schedule was stopped», no child at the landing — one fire, one run record, nothing spawned, no notice to the owner', out);
-  }
-  // ── 主开发 r12779 A1–A4 (M-A): A RUN THE BOOT ADOPTS IS A STARTED RUN. A held-then-landed start of a service (the REAL starter, a
-  // `sleep 30` job): its spawn's own write (the mark's clearing, A2's next write) HELD on the writer's thread and the engine DROPPED there —
-  // no paced save, no exit's flush, its lock released as a killed hub's (the mark stays on disk: the hard kill's window, formed) — then a
-  // FRESH engine over the same folder with the wrapper alive: it adopts the run; a press is answered as for a running job, the hub's stop
-  // keeps the run, and a Stop SIGNALS it (its wrapper ends by it). RED: the tip's form (no clearing at the adoption; every reader takes a
-  // mark read from disk for a start waiting in this life)
-  {
-    const adoptScene = async (JMod, tag, id) => {
-      const w = await f4world(JMod, 'adopt-' + tag, (dd) => [{ id, kind: 'service', name: 'fa ' + tag, state: 'down', owner: OWNER, access: ACC, cmd: { argv: ['sleep', '30'], cwd: dd }, runs: [], createdAt: T0 - H }]);
-      const J = w.J, job = J.jobs.get(id);
-      const sr0 = J._spawnRun.bind(J); J._spawnRun = (...a) => { SANDf.holdUntil('jobs.json'); return sr0(...a); };   // the spawn's own write HELD
-      try { J._spawn(job, 'manual'); } catch { }
-      const st = await stampOf(J, job);
-      const markOnDisk = (() => { try { const r = JSON.parse(fs.readFileSync(path.join(w.d, 'jobs.json'), 'utf8')).find((x) => x.id === id); const run = r && r.runs[r.runs.length - 1]; return !!(run && run.diskWait); } catch { return null; } })();
-      try { fs.unlinkSync(J.lockFile); } catch { }   // DROPPED: no shutdown (its exit's flush would land the record), its lock gone as a killed hub's
-      const B = engine(JMod, w.d), jb = B.jobs.get(id), rb = jb && jb.runs[jb.runs.length - 1];
-      const adopted = !!st && !!jb && ['up', 'starting'].includes(jb.state) && !!rb && !rb.endedAt, mark = !!(rb && rb.diskWait);
-      // 主开发 r12818 c4: THE LAW's SECOND HALF, ON DISK — the adopting engine's save let through (its writer is not the held one; no paced
-      // timer runs in this engine), the store file read: the run WITHOUT the mark, WITH its spawned time
-      const onDisk = await until4(() => { try { const r = JSON.parse(fs.readFileSync(path.join(w.d, 'jobs.json'), 'utf8')).find((x) => x.id === id); const run = r && r.runs[r.runs.length - 1]; return !!run && !run.diskWait && Number(run.spawnedAt) > 0; } catch { return false; } }, 1500);
-      const press = jb ? B.start(jb) : {};
-      if (jb) B._waitingStartsEnd();   // the hub's stop's road (the exit's hand-over)
-      const kept = !!jb && jb.runs.includes(rb) && !rb.endedAt;
-      const stop = jb ? B.stop(jb) : null;
-      const signalled = !!st && await endedWithin(st, END_BOUND_MS);
-      const out = { st: !!st, markOnDisk, adopted, mark, onDisk, press: { error: press.error || null, code: press.code || null }, kept, hadProc: !!(stop && stop.hadProc), signalled };
-      B.shutdown(); SANDf.unhold('jobs.json');
-      return out;
-    };
-    const TIPFORM = MJ.load('src/jobs.js', anchored(anchored(JSRC, "      { const run0 = job.runs && job.runs[job.runs.length - 1]; if (run0 && run0.diskWait) { delete run0.diskWait;", "      { const run0 = null; if (run0 && run0.diskWait) { delete run0.diskWait;", 'r12779 red: the adoption keeps the mark'), 'run.diskWait && run._waitsHere && !run._spawned', 'run.diskWait && !run._spawned', 'r12779 red: a mark read from disk taken for a waiting start'), 'fa-tip');
-    const ad = await adoptScene(JM, 'cure', 'jb-0574dfa1'), adr = await adoptScene(TIPFORM, 'red', 'jb-0574dfa2');
-    const NOSAVE = MJ.load('src/jobs.js', anchored(JSRC, "|| Number(run0.startedAt) || now(); this._save({ storeOnly: true }); } }", "|| Number(run0.startedAt) || now(); } }   /* RED: A1's save cut */", 'r12818 c4: A1\'s save'), 'fc-a1-save');
-    const ads = await adoptScene(NOSAVE, 'nosave', 'jb-0574dfa3');
-    ok(ad.st && ad.markOnDisk === true && ad.adopted && !ad.mark && /already running/.test(ad.press.error || '') && ad.kept && ad.hadProc && ad.signalled,
-      '主开发 r12779 A1–A4 (M-A): A RUN THE BOOT ADOPTS IS A STARTED RUN — its spawn\'s write held and the engine dropped (the mark on disk, formed), a fresh engine adopts the live wrapper and clears the mark: a press is answered «already running», the hub\'s stop keeps the run, a Stop signals it (its wrapper ended)', ad);
-    ok(adr.st && adr.markOnDisk === true && adr.adopted && adr.mark && adr.press.code === 'waiting-disk' && !adr.kept && !adr.signalled,
-      'RED (the tip\'s form, in a copy: the adoption keeps the mark, a mark read from disk taken for a waiting start): the press told «waiting for the disk», the hub\'s stop drops the run, a Stop signals nothing — the wrapper runs on, named by no record (the law above bites)', adr);
-    ok(ad.onDisk === true, 'r12818 c4: THE LAW ON DISK — the adopting engine\'s save let through, the store file holds the run WITHOUT its start mark and WITH its spawned time', { onDisk: ad.onDisk });
-    ok(ads.adopted && !ads.mark && ads.onDisk === false, 'RED (A1\'s save cut, in a copy): the mark gone in memory, but the store file still holds it — the next boot would read a start that waits — the law above bites', { adopted: ads.adopted, mark: ads.mark, onDisk: ads.onDisk });
-  }
-  // r12779 s2: ONE TEST OF «LIVE», the bound's — a record that lands for a run whose job left «starting» meanwhile (placed here: no producer
-  // does that today) ENDS that run BY NAME at the landing. RED: the tip's silent return (the run left waiting: told «waiting» at its bound,
-  // never started, never said)
-  {
-    const left = (between) => async ({ job }) => { job.state = 'up'; return between ? between() : null; };
-    const lg = await heldStart(JM, 'left', { between: left() });
-    const LEFT_SILENT = u2copy("if (run.cancelled || !this._specLive(job, run, true)) return; if (job.state !== 'starting') { this._landedNotStarting(job, run, specPath); return; }", 'if (run.cancelled || !this._specLive(job, run)) return;', 'the tip\'s silent return', 'fa-left');
-    const lgr = await heldStart(LEFT_SILENT, 'leftred', { deps: { startBoundMs: 300 }, between: left() });
-    ok(lg.spawned === 0 && !!lg.answer && /^not started: its job left its start \(now up\) before its run was on disk — no process was started$/.test(lg.answer.error || ''), 'r12779 s2: a record landing for a run whose job left «starting» meanwhile ENDS that run BY NAME — no child, the press answered with those words', lg);
-    ok(lgr.spawned === 0 && !!lgr.answer && lgr.answer.waiting === 'disk', 'RED (the tip\'s silent return, in a copy): the run is left waiting — the press told «waiting for the disk» at its bound, and nothing ever starts it (the law above bites)', lgr);
-  }
-  // 主开发 r12818 c1: THE SPEC's LANDING — the spawn's own guard, for a run that is still its job's live last run whose job left «starting»
-  // (PLACED: the state moved by hand between the start and its spec's landing; no producer does it today), ENDS that run BY NAME: no
-  // child, the one test false. RED: the tip's guard alone (the spec removed, the run left «waiting for the disk» for good)
-  {
-    const guardScene = async (JMod, tag, id) => {
-      const w = await f4world(JMod, 'guard-' + tag, u2task(id)), J = w.J, job = J.jobs.get(id);
-      SANDf.holdUntil('jobs.json');
-      try { J._spawn(job, 'manual'); } catch { }
-      const run = job.runs[job.runs.length - 1];
-      job.state = 'up';   // PLACED: its job left «starting» before its spec's landing
-      J._spawnRun(job, run, { trigger: 'manual', ctl: J._ctlDir(job, run.startedAt), specPath: specOf(J, job), vj: null, pri: null });
-      const out = { spawned: !!run._spawned, ended: !!run.endedAt, words: run.startFailed || '', waits: J._waitsForDisk(run) };
-      SANDf.unhold('jobs.json'); await new Promise((r) => setTimeout(r, 50)); J.shutdown();
-      return out;
-    };
-    const NOC1 = u2copy("    if (!this._specLive(job, run) && this._specLive(job, run, true)) { this._landedNotStarting(job, run, specPath); return; }\n", '', 'r12818 c1: the guard\'s end by name', 'fc-c1');
-    const gs = await guardScene(JM, 'now', 'jb-0574dfd1'), gsr = await guardScene(NOC1, 'red', 'jb-0574dfd2');
-    ok(!gs.spawned && gs.ended && /its job left its start \(now up\)/.test(gs.words) && !gs.waits, 'r12818 c1: THE SPAWN\'s GUARD ends a run that is still its job\'s live last run (its job left «starting») BY NAME — no child, the run no longer «waiting for the disk»', gs);
-    ok(!gsr.spawned && !gsr.ended && gsr.waits, 'RED (the tip\'s guard alone, in a copy): the spec removed and the run left «waiting for the disk», never ended — the law above bites', gsr);
-  }
-  // r12779 s6: THE LANDING's THROW and its words — a spawn that throws at the landing fails the run, said, the press answered with it.
-  // RED: a landing whose throw is not caught (the run left «starting», the press told «waiting for the disk» at its bound)
-  {
-    const thrower = (J) => { J._spawnRun = () => { throw new Error('a planted spawn failure'); }; };
-    const tg = await heldStart(JM, 'throw', { stub: thrower });
-    const UNCAUGHT = u2copy("    catch (e) {\n      const why = `its start at the disk's landing failed", "    catch (e) {\n      throw e;   /* RED: the landing's throw not caught */\n      const why = `its start at the disk's landing failed", 'the landing\'s throw caught', 'fa-throw');
-    const tgr = await heldStart(UNCAUGHT, 'throwred', { deps: { startBoundMs: 300 }, stub: thrower });
-    ok(tg.spawned === 0 && tg.state === 'failed' && !!tg.answer && /^not started \(manual\): its start at the disk's landing failed \(a planted spawn failure\)$/.test(tg.answer.error || ''), 'r12779 s6: THE LANDING\'s THROW — the run failed and said, the press answered «not started (manual): its start at the disk\'s landing failed (…)»', tg);
-    ok(tgr.state !== 'failed' && !!tgr.answer && tgr.answer.waiting === 'disk', 'RED (the landing\'s throw not caught, in a copy): the run is never failed — the press told «waiting for the disk» for a start that will never come (the law above bites)', tgr);
-  }
-  // r12779 s6: an OLD RUN's LANDING AFTER A NEWER START REPLACED IT — a fast leg: no old child, ONE child (the newer run's), the newer run
-  // unmarked once spawned, the old one ended «a newer start replaced it»
-  {
-    const rg = await heldStart(JM, 'replace', { between: async ({ J, job }) => { const old = job.runs[job.runs.length - 1]; J._spawn(job, 'manual'); return { old, oldEnded: !!old.endedAt, oldWhy: old.startFailed || null, runs: job.runs.length }; } });
-    ok(rg.mid && rg.mid.oldEnded && /a newer start replaced it while it waited for the disk/.test(rg.mid.oldWhy || '') && rg.mid.runs === 2 && rg.spawned === 1 && !rg.mid.old.spawnedAt, 'r12779 s6: AN OLD RUN\'s LANDING AFTER A NEWER START REPLACED IT — the old run ended «a newer start replaced it», never spawned at its landing; ONE child, the newer run\'s', { oldEnded: rg.mid && rg.mid.oldEnded, oldWhy: rg.mid && rg.mid.oldWhy, runs: rg.mid && rg.mid.runs, spawned: rg.spawned });
-  }
-  // r12779 s6: THE BUDGET's «NOTHING INSIDE THE BOUND» — a start waiting inside its bound counts nothing (as at the base, where it was spawned
-  // at once and not measured yet). RED: a copy without that line (its ask counted inside the bound)
-  {
-    const use = async ({ J, job }) => ({ use: J._budgetUseOf(job) });
-    const bg = await heldStart(JM, 'budget', { between: use });
-    const BUD_RED = u2copy("      if (run._answer && !run._answer.done) return null;   // B-574d family (4): within its bound — as at the base, where it was spawned at once and not measured yet\n", '', 'nothing inside the bound', 'fa-budget');
-    const bgr = await heldStart(BUD_RED, 'budgetred', { between: use });
-    ok(!!bg.mid && bg.mid.use === null, 'r12779 s6: THE BUDGET counts NOTHING for a start waiting inside its bound', bg.mid);
-    ok(!!bgr.mid && !!bgr.mid.use && bgr.mid.use.waiting === true, 'RED (that line cut, in a copy): the waiting start\'s ask counted inside its bound (the law above bites)', bgr.mid);
-  }
-  // r12779 s6: «NO NOTICE TO THE OWNER», DRIVEN ON A SCHEDULE's FIRE (a manual press is never notified, so it can never go red there): a
-  // fire's child that waits for the disk, then a Stop of it, or its removal — no child, no notice. RED: a copy whose «not started» ender
-  // notifies the owner for a start nobody pressed — the fire's version goes red
-  {
-    const fireEnder = async (JMod, tag, id, ender) => {
-      const w = await f4world(JMod, 'fire-' + tag, (dd) => [{ id, kind: 'cron', name: 'fa fire ' + tag, state: 'scheduled', desiredUp: true, owner: {}, access: ACC, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['/bin/true'], cwd: dd } } }, nextFireAt: Date.now() + 3600e3, runs: [], createdAt: T0 - H }]);
-      const J = w.J, cron = J.jobs.get(id);
-      SANDf.holdUntil('jobs.json');
-      cron.nextFireAt = Date.now() - 1000;
-      await J._cronTick().catch(() => { });
-      const child = [...J.jobs.values()].find((x) => x.cronParent === cron.id) || null, answer = child ? settledOf(J.startAnswer(child, 0)) : { done: false };
-      if (child) ender(J, child);
-      SANDf.unhold('jobs.json');
-      await until4(() => answer.done);
-      await new Promise((r) => setTimeout(r, 100));
-      const out = { child: !!child, spawned: child ? spawnsOf(child) : -1, answer: answer.v, owner: w.owner.length };
-      J.shutdown();
-      return out;
-    };
-    const fs1 = await fireEnder(JM, 'stop', 'jb-0574dfc1', (J, c) => J.stop(c)), fs2 = await fireEnder(JM, 'rm', 'jb-0574dfc2', (J, c) => J.rm(c, { stop: true }));
-    const NOTIFIES = u2copy(CUT, "    if (run.trigger !== 'manual') this._notifyOwner(job, { what: `not started: ${why}` });   /* RED: the ender tells the owner of a start nobody pressed */\n" + CUT, 'the «not started» ender', 'fa-notifies');
-    const fsr = await fireEnder(NOTIFIES, 'red', 'jb-0574dfc3', (J, c) => J.stop(c));
-    ok(fs1.child && fs1.spawned === 0 && /stopped while it waited for the disk/.test((fs1.answer && fs1.answer.error) || '') && fs1.owner === 0 && fs2.child && fs2.spawned === 0 && /removed while it waited for the disk/.test((fs2.answer && fs2.answer.error) || '') && fs2.owner === 0,
-      'r12779 s6: ON A SCHEDULE\'s FIRE (where a notice could be made): its child waiting for the disk, then a Stop of it or its removal — no child, the words said, NO notice to the owner', { fs1, fs2 });
-    ok(fsr.child && fsr.owner > 0, 'RED (an ender that notifies a start nobody pressed, in a copy): the fire\'s version counts the notice — the assert can go red here, where a manual press never could (the law above bites)', fsr);
-  }
-  // ROUTE CHANGE (i): THE REPLY's START PART MADE AT THE START's ANSWER (startReplied): a create whose record lands after the press is
-  // answered «started» — never «waiting for the disk» made at the press. RED: a copy whose remake keeps the press's words. The two
-  // routes call it, and the panel's start keeps the refusal's 503 (a census of their lines)
-  {
-    const replyScene = async (JMod, tag) => {
-      const w = await f4world(JMod, 'reply-' + tag, () => []), J = w.J;
-      SANDf.holdUntil('jobs.json');
-      const r = J.create({ kind: 'task', name: 'f4 reply', cmd: { argv: ['/bin/true'], cwd: w.d }, owner: OWNER }, CALLER);
-      const job = J.jobs.get(r.job.id), atPress = { code: r.code || null };
-      SANDf.unhold('jobs.json');
-      const sa = await J.startAnswer(job, 0);
-      if (sa && !sa.error) J.startReplied(r, job);
-      const out = { atPress, after: { code: r.code || null, pending: !!r.pending, ok: !!r.ok }, spawned: spawnsOf(job) };
-      killKid(job); J.shutdown();
-      return out;
-    };
-    const rr = await replyScene(JM, 'cure'), rrr = await replyScene(u2copy("    for (const k of r[START_PART] || []) delete r[k];   // r12779 s5: the press's start part, by the keys ITS maker recorded\n    return Object.assign(r, this._startReply(job));", '    return r;   /* RED: the reply made at the press */', 'the reply made at the answer', 'f4-reply'), 'red');
-    ok(rr.atPress.code === 'waiting-disk' && rr.after.ok && !rr.after.code && !rr.after.pending && rr.spawned === 1, 'ROUTE CHANGE (i): a create\'s reply is made at its start\'s ANSWER — at the press its record was not on disk («waiting-disk»); once it landed and ONE child started, the reply says started', rr);
-    ok(rrr.after.code === 'waiting-disk' && rrr.spawned === 1, 'RED (the reply made at the press, in a copy): the agent told «waiting for the disk» while its job runs (the law above bites)', rrr);
-    const ROUTES = [['src/agent-routes.js', 'if (sa) a.jm.startReplied(r, j1);', 'the agent\'s create'], ['src/agent-routes.js', '(sa && a.jm.startReplied(r, job), reply())', 'the agent\'s start and restart'], ['src/server/jobs-wiring.js', 'if (sa) jm.startReplied(r, j1);', 'the panel\'s create'], ['src/server/jobs-wiring.js', "res.status(sa.code === 'not-on-disk' ? 503 : 400).json({ error: sa.error, ...(sa.code === 'not-on-disk' ? { code: 'not-on-disk' } : {}) }) : (sa && jm.startReplied(r, job), reply())", 'the panel\'s start (its refusal\'s 503)']];
-    const miss = ROUTES.filter(([rel, needle]) => !u2read(rel).includes(needle)).map((x) => x[2]);
-    ok(miss.length === 0, `ROUTE CHANGES (i) and (ii): both routes make the start's reply at its answer, and the panel's start keeps the refusal's 503 (${ROUTES.length} lines read)`, { miss });
-  }
-  for (const W of writersF) { try { W.stop(); } catch { } }
-}
 
 for (const jm of engines) { try { jm.shutdown(); } catch { } }
 try { S.closePipe(); } catch { }
+T('end'); console.log('§T where the seconds go (ms, each section\'s own): ' + SEC.map(([n, ms]) => `${n} ${ms}`).join(' · '));
 report();
