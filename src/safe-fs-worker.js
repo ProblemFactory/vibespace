@@ -283,7 +283,8 @@ const before = (fn, src, shown) => {
 const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
 // r12885: the merge's link — made beside its name, then ONE rename puts it there (a file or a link standing at the name replaced, never
-// written through), as Node's forced copy replaced it; a refusal takes the made link back
+// written through); a refusal takes the made link back. 主开发 r13014 A4: a regular file standing where the source has a link is REPLACED
+// (what Replace asks), where the release's call answered that the name stands
 const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; copyLink(s, p); try { fs.renameSync(p, d); } catch (e) { try { fs.rmSync(p, { force: true }); } catch { } throw e; } };
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);

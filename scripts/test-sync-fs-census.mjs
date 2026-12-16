@@ -407,7 +407,7 @@ const ROWS = [
   ["src/sysinfo.js", "memStat", 1, "local-only", "callers pass <root>/sys/fs/cgroup/memory.stat, <root>/sys/fs/cgroup/memory/memory.stat, <root>/proc/meminfo, <root>/sys/fs/cgroup/memory.events or <root>/sys/fs/cgroup/memory/memory.oom_control — root '' (the kernel's own files) unless a suite plants a tree (VIBESPACE_SYSINFO_ROOT, its parity legs only; B-6ae9)."],
   ["src/sysinfo.js", "sysText", 1, "local-only", "B-6ae9: <root> + /sys/fs/cgroup/memory.current, memory.max, memory.pressure, /sys/fs/cgroup/memory/memory.usage_in_bytes or memory.limit_in_bytes — kernel-backed, never hang; root '' unless a suite plants a tree (VIBESPACE_SYSINFO_ROOT)."],
   ["src/sysinfo.js", "loadHistory", 1, "local-only", "_histFile = <dataDir>/sysinfo-history.json; dataDir = <checkout>/data (server.js:731 startWatch)."],
-  ["src/tree-copy.js", "*", 11, "local-only", "主开发 r12904 / r12905 / r12910 (lane bl-scratch): THE shared walk that copies a folder (the top's lstat and each standing ancestor's stat for the copy into itself, one lstat an item, the standing name's lstat, a folder made and listed, a file copied, a link read and made, a standing name removed under 'replace', each made folder's mode) — the hub's ONE caller, src/server/plugin-install.js moveDir, hands only data/plugins and data/plugins-trash under the checkout; the device agent runs it in its own fs worker, on that machine"],
+  ["src/tree-copy.js", "*", 14, "local-only", "主开发 r13014 (lane bl-scratch, the train form of 4277 + 4280) +3: B2 the target's parent folders made (a mkdir with its parents), as Node's own call made them; A4 the real path of the source and of the deepest standing ancestor of the target (two realpath calls); 主开发 r12904 / r12905 / r12910 (lane bl-scratch): THE shared walk that copies a folder (the top's lstat and each standing ancestor's stat for the copy into itself, one lstat an item, the standing name's lstat, a folder made and listed, a file copied, a link read and made, a standing name removed under 'replace', each made folder's mode) — the hub's ONE caller, src/server/plugin-install.js moveDir, hands only data/plugins and data/plugins-trash under the checkout; the device agent runs it in its own fs worker, on that machine"],
   ["src/turn-carry.js", "createOutstanding", 2, "local-only", "lane report-mark-on-ack r3: the outstanding deliveries by conversation (data/turn-carry-outstanding.json, the instance's own data dir), read ONCE when the agent routes are set up — the tidy after r4: opened and its SIZE checked first (fstat), read only under its 1 MiB bound"],
   ["src/user-todos.js", "UserTodoManager._setAside", 2, "local-only", "lane wake-approve-card r9: an unreadable data/user-todos.json SET ASIDE at boot — renamed (else copied) beside itself as user-todos.json.corrupt-<ts>; both paths are the instance's own data dir (the store's file)"],
   ["src/user-todos.js", "UserTodoManager._bootIntent", 2, "local-only", "B-44f3 remainder: the last run's set-aside INTENT (data/user-todos.json.aside-intent) read and its aside's existence checked — at the store's construction (the boot), beside its own sync read of user-todos.json; its drop is off the loop"],
@@ -642,19 +642,33 @@ console.log('⑤ the via-safefs files are started off the main thread');
   ok(verdictOf(ROWS.filter((r) => r[3] === 'via-safefs').every((r) => !ROWS.some((x) => x[0] === r[0] && x[3] !== 'via-safefs'))), 'a via-safefs file is via-safefs whole (no main-thread row beside it)');
 }
 
-console.log('⑥ 主开发 r12904: NO PRODUCT ROAD HANDS A TREE TO NODE\'s SYNCHRONOUS RECURSIVE COPY — on Node 24 it ends the process on a link it cannot read');
+console.log('⑥ 主开发 r12904 / r13014 C3: NO PRODUCT ROAD HANDS A TREE TO NODE\'s SYNCHRONOUS RECURSIVE COPY — an ALLOWLIST of every cpSync site and every promise or callback cp');
 {
-  // a ratchet at nought over server.js, every src file (the device agent's included) and data/bin: an fs.cpSync whose arguments name the
-  // recursive option is red (a folder is copied by a walk of ours: src/tree-copy.js, the SafeFs worker's own walk); its CONTROL a copy
-  // of a source holding one
-  const listed = (d, out = []) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) { if (e.name !== 'node_modules') listed(r, out); } else if (e.isFile() && (/\.[cm]?js$/.test(e.name) || d === 'data/bin') && e.name !== 'vibespace-agentd.js' && fs.statSync(path.join(REPO, r)).size <= 512 * 1024) out.push(r); } return out; };
+  // r13014 C3: AN ALLOWLIST over server.js, every src file (the device agent's included) and data/bin, with NO size skip (a file that cannot
+  // be read whole is red, never a skip): every fs.cpSync call site (each file's count a row with its reason — the one-item sites) and every
+  // promise or callback cp (each a row as r13014 B3 measured it: on Node 24 the promise form on the two hazard trees answers, it never ends
+  // the process); a site not listed, or a count that moved, is red. Its CONTROL: a recursive call written with its options in a VARIABLE
+  // (the spelling check it replaces never saw one), the same words in a comment (not red), a file not read whole (red)
+  const CP_SITES = [
+    ['src/safe-fs-worker.js', 'cpSync', 1, 'the ONE-ITEM copy only: the carried road\'s small file without a bit (copyOneCarried) — the walk decides every kind first, a folder never reaches it'],
+    ['src/server/browser-clone-run.js', 'cp', 1, 'the PROMISE form (r13014 B3: on the hazard trees it answers, never ends the process) — the browser profile\'s clone'],
+    ['src/server/plugin-install.js', 'cp', 1, 'the PROMISE form (r13014 B3) — the plugin\'s install copy from its source folder'],
+    ['src/webdav.js', 'cp', 1, 'the PROMISE form (r13014 B3) — the WebDAV COPY of a folder'],
+  ];
+  const listed = (d, out = []) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) { if (e.name !== 'node_modules') listed(r, out); } else if (e.isFile() && (/\.[cm]?js$/.test(e.name) || d === 'data/bin') && e.name !== 'vibespace-agentd.js') out.push(r); } return out; };
   const code = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
-  const RECURSIVE = /\bcpSync\s*\([^;]*?\brecursive\s*:/g;
-  const hitsOf = (t) => [...code(t).matchAll(RECURSIVE)].map((m) => m[0].slice(0, 80));
+  const SITE = { cpSync: /\bcpSync\s*\(/g, cp: /\.cp\s*\(/g };
+  const judge = (files, readOf) => { const red = [];
+    for (const f of files) { let t; try { t = readOf(f); } catch (e) { red.push(`${f}: not read whole (${(e && e.code) || 'failed'})`); continue; }
+      for (const [k, re] of Object.entries(SITE)) { const got = (code(t).match(re) || []).length, row = CP_SITES.find((r) => r[0] === f && r[1] === k), want = row ? row[2] : 0; if (got !== want) red.push(`${f}: ${got} ${k} site(s), the allowlist says ${want}`); } }
+    return red; };
   const scanned = ['server.js', ...listed('src'), ...listed('data/bin')];
-  const red6 = scanned.flatMap((f) => hitsOf(fs.readFileSync(path.join(REPO, f), 'utf8')).map((h) => `${f}: ${h}`));
-  ok(scanned.length > 400 && red6.length === 0, `no synchronous recursive copy in ${scanned.length} files (server.js, src, data/bin)${red6.length ? ' — RED: ' + red6.join(' | ') : ''}`, red6);
-  ok(hitsOf("const x = 1;\n    fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });\n").length === 1 && hitsOf("  // fs.cpSync(a, b, { recursive: true }) was the release's\n").length === 0, 'CONTROL: a source holding fs.cpSync(…, { recursive: true }) is red; the same words in a comment are not');
+  const red6 = [...judge(scanned, (f) => fs.readFileSync(path.join(REPO, f), 'utf8')), ...CP_SITES.filter((r) => !scanned.includes(r[0])).map((r) => `${r[0]}: a row for a file not scanned`)];
+  ok(scanned.length > 400 && red6.length === 0, `every cpSync and promise or callback cp site is on the allowlist (${CP_SITES.map((r) => `${r[0]} ${r[2]} ${r[1]}`).join(', ')}) in ${scanned.length} files read whole (server.js, src, data/bin; no size skip)${red6.length ? ' — RED: ' + red6.join(' | ') : ''}`, red6);
+  const SFW6 = fs.readFileSync(path.join(REPO, 'src/safe-fs-worker.js'), 'utf8');
+  const ctlVar = judge(['src/safe-fs-worker.js'], () => `${SFW6}\nconst o = { recursive: true };\nfs.cpSync(a, b, o);\n`), ctlCmt = judge(['src/safe-fs-worker.js'], () => `${SFW6}\n  // fs.cpSync(a, b, o) was the release's\n`);
+  const ctlBig = judge(['src/safe-fs-worker.js'], () => { throw Object.assign(new Error('the suite: too large'), { code: 'ERR_STRING_TOO_LONG' }); });
+  ok(ctlVar.length === 1 && /2 cpSync site\(s\), the allowlist says 1$/.test(ctlVar[0]) && ctlCmt.length === 0 && ctlBig.length === 1 && /not read whole/.test(ctlBig[0]), `CONTROL: a recursive call written with its options in a VARIABLE is red («${ctlVar[0]}»); the same words in a comment are not; a file that cannot be read whole is red («${ctlBig[0]}»), never a skip`);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

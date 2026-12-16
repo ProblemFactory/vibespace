@@ -272,8 +272,7 @@ console.log('— ④ the device\'s own state/acts.log (a REAL local daemon)');
     // 主开发 r13014 A2: THE AGENT SAYS WHAT IT LEFT OUT, ON THE ROAD IT REALLY RUNS — a folder holding a pipe copied through this daemon's
     // fs-op door (the act on its pool's WORKER thread): the answer carries the count, and the agent's own journal (state/agentd.log) holds ONE
     // line by its code and that count (no name), written on the main thread; the acts hold no journal call (the inline road never says it
-    // twice). Its red (the line inside the act, 1be4eaaaa's form): never written — the worker has neither the journal's file nor its path —
-    // named, not built (a second daemon)
+    // twice). Its red (the line inside the act): never written — the worker has neither the journal's file nor its path — named, not built
     {
       const src = path.join(tmp, 'a2-tree'), dest = path.join(tmp, 'a2-copy'), pipe = path.join(src, 'in', 'p'); fs.mkdirSync(path.join(src, 'in'), { recursive: true }); fs.writeFileSync(path.join(src, 'in', 'x'), 'x');
       if (require('node:child_process').spawnSync('mkfifo', [pipe], { stdio: 'ignore' }).status !== 0) console.log('  - SKIP — NOT FORMED: r13014 A2 a pipe inside a folder: mkfifo could not make a pipe here');
