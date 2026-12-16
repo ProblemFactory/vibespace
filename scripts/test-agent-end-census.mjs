@@ -84,6 +84,11 @@ const DIAL = ["'", '--', 'dial', "'"].join(''), STDIO = ['--', 'stdio'].join('')
 const ROOT_ENV = new RegExp('\\b' + ['VIBESPACE', '(?:AGENTD|DEVICE)', 'ROOT'].join('_') + '\\b');   // 主开发 r11651: a start handed an agent root
 const INSTALL = new RegExp('\\b' + ['install', 'Agentd'].join('') + '\\s*\\(');
 const ENDERS = ['endDaemonsAndWait', 'endDaemonsOf', 'endAgent'];
+// 主开发 r13177 (lane bl-ci, a speed unit): THE WORDS A START NEEDS — every start kind below needs one of them in the raw text (the manager's
+// class, the agent's file, the quoted dial flag, the stdio flag, the install call, the agent root): the two views only BLANK characters,
+// never make them, so a module that holds none of them can hold no start, and the census does not read it (a row's module is read always)
+const START_WORDS = Object.freeze([['Device', 'Manager'].join(''), ...[['agentd', 'js'], ['vibespace-device', 'js']].map((p) => p.join('.')), DIAL, STDIO,
+  ['install', 'Agentd'].join(''), ...['AGENTD', 'DEVICE'].map((x) => ['VIBESPACE', x, 'ROOT'].join('_'))]);
 // 主开发 r11858 / r11859 (a) THE NAME RULE, narrowed to a CALL: an exec or a spawn (by any of child_process's names) whose OWN arguments
 // hold the program's word in a string — the program itself, or a shell text handed to it — or a name bound to such a string. A word in a
 // comment, a string that is no call's argument, a regex or an assertion's message is no call.
@@ -198,9 +203,10 @@ function factsOf(text) {
 const MODULE = /\.(?:mjs|js|cjs)$/;
 const modulesOf = (root) => ['scripts', 'scripts/lib'].flatMap((d) => { let ents = []; try { ents = fs.readdirSync(path.join(root, d), { withFileTypes: true }); } catch { } return ents.filter((e) => e.isFile() && MODULE.test(e.name)).map((e) => `${d}/${e.name}`); }).sort();
 const KINDS = new Set(['meets', 'debt', 'not-a-start', 'manual', 'hub-owned']);
-function census({ root, rows, debtCeiling }) {
-  const files = modulesOf(root), facts = {}, res = { unseen: [], dead: [], wrong: [], byImport: {}, kinds: {}, files: files.length, unfollowed: [] };
-  for (const rel of files) { const f = factsOf(fs.readFileSync(path.join(root, rel), 'utf8')); facts[rel] = f; if (f.starts.length && !rows[rel]) res.unseen.push(`${rel}:${f.starts[0].line} (${f.starts[0].kind})`); if (f.starts.length && f.unfollowed.length) res.unfollowed.push(`${rel}:${f.unfollowed.join(',')}`); }
+function census({ root, rows, debtCeiling, startWords = START_WORDS }) {
+  const files = modulesOf(root), facts = {}, texts = new Map(), res = { unseen: [], dead: [], wrong: [], byImport: {}, kinds: {}, files: files.length, unfollowed: [] };
+  const NO_START = Object.freeze({ starts: Object.freeze([]), unfollowed: Object.freeze([]) });   // r13177: a module holding no start word (and no row)
+  for (const rel of files) { const text = fs.readFileSync(path.join(root, rel), 'utf8'); texts.set(rel, text); const f = rows[rel] || startWords.some((w) => text.includes(w)) ? factsOf(text) : NO_START; facts[rel] = f; if (f.starts.length && !rows[rel]) res.unseen.push(`${rel}:${f.starts[0].line} (${f.starts[0].kind})`); if (f.starts.length && f.unfollowed.length) res.unfollowed.push(`${rel}:${f.unfollowed.join(',')}`); }
   for (const [rel, r] of Object.entries(rows)) {
     res.kinds[r.kind] = (res.kinds[r.kind] || 0) + 1;
     if (!files.includes(rel)) { res.dead.push(`${rel}: no such module`); continue; }
@@ -231,10 +237,13 @@ function census({ root, rows, debtCeiling }) {
   if (debts > debtCeiling) res.wrong.push(`${debts} debt rows, over the ceiling ${debtCeiling} (the list only falls)`);
   if (debtCeiling > debts) res.wrong.push(`the ceiling ${debtCeiling} stands above the ${debts} debt rows: lower it (the list only falls)`);
   // a test that imports a helper row is that row's, by the import
-  const helpers = Object.keys(rows).filter((rel) => !/^scripts\/test-/.test(rel));
+  // r13177: each test's text as the first read took it, and ONE pass over its import specifiers (a helper by its file's name, under lib/ or not)
+  const helpers = Object.keys(rows).filter((rel) => !/^scripts\/test-/.test(rel)), byName = new Map();
+  for (const h of helpers) byName.set(path.basename(h), [...(byName.get(path.basename(h)) || []), h]);
   for (const rel of files.filter((x) => /^scripts\/test-/.test(x))) {
-    const text = fs.readFileSync(path.join(root, rel), 'utf8');
-    for (const h of helpers) { const b = esc(path.basename(h)); if (new RegExp(`(?:from\\s+|require\\(\\s*)['"]\\./(?:lib/)?${b}['"]`).test(text)) (res.byImport[h] = res.byImport[h] || []).push(rel); }
+    const text = texts.get(rel), met = new Set();
+    for (const m of text.matchAll(/(?:from\s+|require\(\s*)['"]\.\/(?:lib\/)?([^'"]+)['"]/g)) for (const h of byName.get(m[1]) || []) met.add(h);
+    for (const h of helpers) if (met.has(h)) (res.byImport[h] = res.byImport[h] || []).push(rel);
   }
   return res;
 }
@@ -412,5 +421,26 @@ const clean = (c) => !c.unseen.length && !c.dead.length && !c.wrong.length;
   ok(clean(c), `a hub-owned row whose witness line stands in its file passes${clean(c) ? '' : ': ' + JSON.stringify(c)}`);
   const w = run({ 'scripts/p-hub.mjs': hub }, { 'scripts/p-hub.mjs': { kind: 'hub-owned', witness: '  endRooted(root);', why: 'x' } });
   ok(w.wrong.some((x) => /witness line is not in it/.test(x)), `RED: a hub-owned row whose witness line is not in its file (${w.wrong.join('; ')})`);
+}
+{
+  // 主开发 r13177 (lane bl-ci, a speed unit): THE PREFILTER HOLDS EVERY START KIND — the census reads no module that holds none of
+  // START_WORDS; each kind no control above plants, in a module that holds ONLY its own word, is read and UNSEEN with no row; and
+  // its RED: a census whose list lacks the stdio flag does not read that module, so its start goes unseen by nobody
+  const INST = ['install', 'Agentd'].join('');
+  const kinds = {   // the module's name → [its lines, the kind its start is read as]
+    stdio: [["const who = 'agentd';", `const args = ['${STDIO}'];`], 'stdio'],
+    dial: [[`const d = ${SP}(process.execPath, ['x.js', ${DIAL}]);`], 'spawn'],
+    install: [[`await ${INST}(root);`], 'install'],
+  };
+  for (const [name, [lines, kind]] of Object.entries(kinds)) {
+    const words = START_WORDS.filter((w) => lines.join('\n').includes(w));
+    const c = run({ [`scripts/test-p-${name}.mjs`]: lines }, {});
+    ok(words.length === 1 && c.unseen.some((x) => x.startsWith(`scripts/test-p-${name}.mjs:`) && x.includes(`(${kind})`)),
+      `a ${name} start (read as ${kind}), its module holding one start word only (${words.join(', ')}), is read and UNSEEN with no row (${c.unseen.join('; ')})`);
+  }
+  fs.rmSync(path.join(P, 'scripts'), { recursive: true, force: true }); plant('scripts/test-p-stdio.mjs', kinds.stdio[0]);
+  const blind = census({ root: P, rows: {}, debtCeiling: 0, startWords: START_WORDS.filter((w) => w !== STDIO) });
+  ok(!blind.unseen.length, `RED: a census whose start words lack the stdio flag does not read that module — its start is seen by nobody (${blind.unseen.length} unseen)`);
+  ok(START_WORDS.length === 8 && START_WORDS.every((w) => typeof w === 'string' && w.length > 6), `the start words, one a kind's piece each: ${START_WORDS.length}`);
 }
 report();
