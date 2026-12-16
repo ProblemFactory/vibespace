@@ -146,7 +146,7 @@ const evalJs = async (expr) => {
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return await evalJs(expr); } catch { return false; } };
 /** Chrome with the back/forward cache off or on, its first page target attached (the init scripts on it). */
-let saidBrowser = false;   // 主开发 r13124 (2): the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
+let saidBrowser = false;   // 主开发 r13124 (2) / r13136: the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
 const sayBrowser = async () => { if (saidBrowser) return; saidBrowser = true; try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } };
 const launch = async (cache) => {
   const dir = path.join(chromeRoot, cache); fs.mkdirSync(dir, { recursive: true });

@@ -101,6 +101,8 @@ const evalJs = async (expr) => {
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return await evalJs(expr); } catch { return false; } };
 /** Chrome with the back/forward cache off or on, its first page target attached (the init scripts on it). */
+let saidBrowser = false;   // 主开发 r13124 (2) / r13136: the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
+const sayBrowser = async () => { if (saidBrowser) return; saidBrowser = true; try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } };
 const launch = async (cache) => {
   const dir = path.join(chromeRoot, cache); fs.mkdirSync(dir, { recursive: true });
   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
@@ -111,7 +113,7 @@ const launch = async (cache) => {
   if (!target) throw new Error('chrome never exposed a CDP page target');
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => sock.on('open', r)); sock.on('message', onMessage);
-  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
+  await sayBrowser(); await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
 };
 const quit = async () => {

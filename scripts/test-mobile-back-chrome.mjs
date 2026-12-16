@@ -139,7 +139,7 @@ for (let i = 0; i < 120 && !target; i++) {
 if (!target) { console.log('✗ chrome never exposed a CDP page target'); process.exit(1); }
 let sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 }); // `let`: G re-attaches after a discard (a new target)
 await new Promise((r) => sock.on('open', r));
-{ try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version — 主开发 r13124 (2))`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } }
+{ try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version — 主开发 r13124 (2) / r13136)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } }
 let seq = 0; const pend = new Map(); const pageErrors = [];
 let mainLoads = 0, appLoads = 0; // G: main-frame cross-document commits (Page.frameNavigated) — a back that LOADED; appLoads: of VibeSpace
 const onMessage = (d) => {
