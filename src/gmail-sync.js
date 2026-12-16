@@ -463,6 +463,10 @@ class GmailSync {
    *  (off the loop, the writer's own bound) before it is done — so a person who empties the folder after a pass never gets the old cursor
    *  written back into it, as with the release's write at the call. → a promise of the landing (false: not on disk; kept owed, retried) */
   _saveState(w, state) {
+    // item six's second follow (主开发 r13062): A STOPPED PASS SAVES NOTHING — a pass of a worker that was stopped (the edit's unmount
+    // before a reseed forgets the cursor; a restart's stop) hands no cursor to the writer: the one guard at the one door of the pass's
+    // saves. The writer cannot tell a pass older than the forget (a dirty() after a forget is the file's new owner by its law)
+    if (w.stopped) return Promise.resolve(false);
     const key = cursorKey(state);
     if (w._savedCursor === key) return Promise.resolve(true);
     w._savedCursor = key;

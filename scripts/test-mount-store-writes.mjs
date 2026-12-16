@@ -1630,6 +1630,39 @@ try {
       const n1 = SM.split("catch (e2) { if (e2.code !== 'sync_point_not_removed') { err.textContent = e2.message || 'Failed'; return; } said = e2.message; }").length - 1;
       const n2 = SM.split("if (said) showToast(said, { type: 'error' });").length - 1;
       ok(n1 === 2 && n2 === 2, 'r13011 (4): both Edit-dialog saves close as saved on sync_point_not_removed and show its sentence as the page\'s error toast (no new control, no new sentence)', { n1, n2 }); }
+    // ── ITEM SIX's SECOND FOLLOW (主开发 r13062): A STOPPED PASS SAVES NOTHING ──────────────────────────────────────────────────────────────
+    // The REAL mail worker (src/gmail-sync.js) over a stand-in mail service: its pass HELD in its history read; meanwhile the reseed as the
+    // edit does it — the worker stopped (the edit's unmount), the cursor forgotten in the writer and removed on its thread; then the held
+    // read answers (a new history id) and the pass reaches its save. It saves NOTHING: the cursor is gone after, and stays gone.
+    // RED: the guard cut — the stopped pass hands the old scope's cursor to the writer, and the file is back after its removal
+    const stoppedPass = async (GX, tag) => {
+      const W = heldW(), keep = setInterval(() => { }, 1000);   // the loop held: the writer's thread holds nothing
+      try {
+        const dir = dirOf(tag), fp = path.join(dir, '.vibespace-gmail-state.json');
+        fs.writeFileSync(fp, JSON.stringify({ historyId: '100', email: 'made@example.test' }));   // the old scope's cursor
+        const gs = new GX.GmailSync({ presets: () => [], onProgress: () => { }, storeWriter: W });
+        let letGo = null; const held = new Promise((r) => { letGo = r; }); const asked = [];
+        gs._api = async (w, q) => { const at = String(q).split('?')[0]; asked.push(at); if (at === '/history') return held; if (at === '/profile') return { emailAddress: 'made@example.test', historyId: '100' }; return {}; };
+        const w = gs.start({ id: 'gm-pass', dir, token: JSON.stringify({ access_token: 'made-up' }), labelIds: '', query: '', syncCount: 200 });
+        await until(() => asked.includes('/history'), 'the pass held in its history read');
+        gs.stop('gm-pass');   // the edit's unmount stops the worker…
+        W.forget(fp); const removal = await W.removeAfter(fp);   // …then the reseed forgets the cursor and removes it on the writer's thread
+        const goneAtRemoval = !fs.existsSync(fp);
+        letGo({ history: [], historyId: '200' });   // the held read answers: the pass goes on to its save
+        await until(() => w.state !== 'syncing', 'the held pass ended');
+        await tick(60);
+        const goneAfter = !fs.existsSync(fp); await tick(60);
+        return { removal, goneAtRemoval, goneAfter, stillGone: !fs.existsSync(fp), back: fs.existsSync(fp) ? fs.readFileSync(fp, 'utf8') : null };
+      } finally { clearInterval(keep); try { W.stop(); } catch { } }
+    };
+    const GSm = require(path.join(REPO, 'src/gmail-sync.js'));
+    const sp = await stoppedPass(GSm, 'stopped-pass');
+    ok(!!sp.removal && sp.removal.removed === true && sp.goneAtRemoval && sp.goneAfter && sp.stillGone,
+      'r13062: a mail pass held across a reseed and a stop saves NOTHING when it goes on — the cursor removed at the reseed is gone after, and stays gone', sp);
+    let spx = null, zsp = null;
+    try { spx = await stoppedPass(copyOf('src/gmail-sync.js', [['    if (w.stopped) return Promise.resolve(false);\n', '']], 'stopped-pass-saves'), 'stopped-pass-saves'); } catch (e) { zsp = e.message; }
+    ok(!!spx && spx.goneAtRemoval && !spx.goneAfter && /"historyId":"200"/.test(spx.back || ''),
+      'r13062 RED CONTROL (the guard cut): the stopped pass hands its cursor to the writer after the forget — the file is back after its removal, and its worker would start from it', spx || zsp);
   }
 } finally { /* the real writer stops at the end */ }
 
