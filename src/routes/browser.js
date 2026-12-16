@@ -240,7 +240,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   // P3 (§4.3): the user drives ⇒ the agent's command is refused typed; the control verbs' own refusals
   browser_paused: 409, held: 409, not_taken: 409, no_confirmation: 404, 'no-browser': 409, refused: 409,
   // lane browser-takeover-queue: a request for a person — its refusals by name (human_asked = a page verb while it waits)
-  human_asked: 409, no_browser: 409, no_request: 409, closed: 409, empty: 400, job_ask: 409,   /* row B-ae8c r13035: «too_many» 409 went — the request road never answers it; the Who list's 400 (below) is its one meaning */ bad_how: 400, not_found: 404,
+  human_asked: 409, no_browser: 409, no_request: 409, closed: 409, empty: 400, job_ask: 409,   /* row B-ae8c r13035 (主开发 r13215): the «too_many» 409 row went — the table held the key twice and the language keeps the last, so the 400 (below) already won, at the release too. This road DOES answer too_many: the keeper's takeover queue full at its bound (src/server/browser-keeper.js), sent by failVerdict with that 400 and the keeper's own sentence; nothing a caller receives changed */ bad_how: 400, not_found: 404,
   // r6 A-F8 / A-F9: a Confirm must name the card it was pressed on; a card that is not what runs; a Hand back whose count moved
   shown_required: 400, confirmation_changed: 409, wake_count_changed: 409,
   // the owner's ruling (2026-09-27): a command the takeover caught in flight (the audit's answer names it; never a route refusal of its own)

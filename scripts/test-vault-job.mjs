@@ -1156,10 +1156,12 @@ async function legWords() {
   const ROAD = ['wait_vault', 'wait_approval', 'vault_denied', 'ask_quiet', 'too_many_asks', 'too_many_asks_hub', 'ask_unfiled', 'ask_closed', 'job_card_changed', 'no_owner_conversation'];
   const silent = ROAD.filter((c) => !/vault/i.test(String(VJ.WORDS[c] || '')));
   // row B-ae8c r13035: ONE CODE, ONE SENTENCE — the route's words table held ask_changed twice and kept the job card's sentence, so an
-  // ordinary run request that changed was told «another of the job's secrets waits too». The job card answers its own code now
-  { const VR = fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8'), count = (re) => (VR.match(re) || []).length;
-    row(count(/\bask_changed:/g) === 2 && /ask_changed: 'the request changed after it was shown — nothing ran'/.test(VR) && count(/\bjob_card_changed:/g) === 2 && /job_card_changed: 'the card changed since you saw it \(another of the job/.test(VR),
-      'r13035: the route\'s two tables name ask_changed once each (the run card\'s «nothing ran», 409) and job_card_changed once each (the job card\'s «another of the job\'s secrets waits too», 409)', { ask: count(/\bask_changed:/g), job: count(/\bjob_card_changed:/g) }); }
+  // ordinary run request that changed was told «another of the job's secrets waits too». The job card answers its own code now. Read
+  // off the route's OWN exported tables (主开发 r13215: a pattern over the source text could be moved by a comment); a key held twice
+  // is the duplicate-key walk's (test-undeclared-names)
+  { const RT = R('src/routes/vault.js'), RS = RT.STATUS || {}, RW = RT.WORDS || {};
+    row(RS.ask_changed === 409 && RW.ask_changed === 'the request changed after it was shown — nothing ran' && RS.job_card_changed === 409 && /^the card changed since you saw it \(another of the job's secrets waits too\)/.test(String(RW.job_card_changed || '')),
+      'r13035: the route\'s exported tables — ask_changed answers 409 with the run card\'s «nothing ran», job_card_changed answers 409 with the job card\'s «another of the job\'s secrets waits too»', { ask: [RS.ask_changed, RW.ask_changed], job: [RS.job_card_changed, RW.job_card_changed] }); }
   row(silent.length === 0 && /vault/i.test(VJ.fullRowWords('k1')), 'F4 — every refusal and waiting sentence of the road names the vault (the asks\' caps, the unfiled card, the changed card, the full row)', silent);
   const W = await world('words');
   W.vault.agentMint('agent:conv-a/tok', { length: 32 }); W.release();
