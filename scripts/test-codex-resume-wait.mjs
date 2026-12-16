@@ -45,11 +45,14 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-codex-resume-'));
 
 // THE STAND-IN APP-SERVER — its answers set by env: CX_RESUME (big | hold | never | exit | toolarge | refuse), CX_START (hold), CX_HOLD_MS,
 // CX_BIG_BYTES, CX_UA (the initialize reply's userAgent; '' = none), CX_RPC (a file each request is logged to), CX_TERM (a file written
-// when it is stopped by SIGTERM)
+// at its end, by any road: «term» for a SIGTERM, «ended» otherwise), CX_STAY (ms it outlives its stdin's end)
 const STUB = `
 const fs = require('fs');
 const E = process.env, rpc = E.CX_RPC || '';
-process.on('SIGTERM', () => { if (E.CX_TERM) try { fs.writeFileSync(E.CX_TERM, 'term'); } catch { } process.exit(0); });
+const mark = (how) => { if (E.CX_TERM) try { if (!fs.existsSync(E.CX_TERM)) fs.writeFileSync(E.CX_TERM, how); } catch { } };
+process.on('SIGTERM', () => { mark('term'); process.exit(0); });
+process.on('exit', () => mark('ended'));   // 主开发 r13153: its END by any road (the wrapper ends its stdin first, then SIGTERM)
+if (E.CX_STAY) process.stdin.on('end', () => setTimeout(() => process.exit(0), Number(E.CX_STAY)));   // outlives its stdin's end on its own bound: only a SIGTERM ends it sooner
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 let buf = '';
 process.stdin.on('data', (d) => {
@@ -147,6 +150,9 @@ console.log('① THE LINE READER, IN PROCESS — hand-cut chunks, the bound (not
 console.log('②–⑥ THE RESUME — no deadline of ours, the person told, cancel, the app-server\'s exit, a line too large, excludeTurns on the measure');
 const historyFile = path.join(TMP, 'rollout-2026-12-12T10-00-00-th-old.jsonl');
 fs.writeFileSync(historyFile, 'y'.repeat(123457));
+const markOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };   // the stand-in's end mark, or null
+// r13153's RED: a copy of the wrapper whose boot catch exits WITHOUT its end road (the local app-server left behind it)
+const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  endChildThen(() => process.exit(1));\n', '  process.exit(1);\n', 'the boot catch without its end road'), 'no-end-road');
 const legs = await Promise.all([
   // ② a resume answered after the (shortened) start deadline still lands; the loading record says the file's bytes
   (async () => {
@@ -188,7 +194,7 @@ const legs = await Promise.all([
     await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
     r.send({ type: 'chat-input', text: 'sent while it loads', msgId: 'm-held-1' });   // r12958 (5): counted as not sent
     const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
-    const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term), metaAfter: (() => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } })() }; r.stop(); return out;
+    const out = { loads: r.loads(), failed: r.failed(), exit, ended: markOf(term), metaAfter: (() => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } })() }; r.stop(); return out;
   })(),
   // ⑤ a refused resume (a boot that failed): its words as today, and the local app-server ended before the wrapper exits
   (async () => {
@@ -197,7 +203,7 @@ const legs = await Promise.all([
     await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
     r.send({ type: 'chat-input', text: 'one', msgId: 'm-r1' }); r.send({ type: 'chat-input', text: 'two', msgId: 'm-r2' });   // r12958 (5): ONE notice
     const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
-    const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term), metaAfter: (() => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } })() }; r.stop(); return out;
+    const out = { loads: r.loads(), failed: r.failed(), exit, ended: markOf(term), metaAfter: (() => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } })() }; r.stop(); return out;
   })(),
   // ⑤b r12958 (1) through the REAL wrapper AFTER ready: an over-bound line — the record, no exit, the next line read
   (async () => {
@@ -224,8 +230,18 @@ const legs = await Promise.all([
     const fork = r.rpc().find((x) => x.method === 'thread/fork'); r.stop(); await r.exit;
     return { forked: !!fork, asked: !!(fork && fork.params && fork.params.excludeTurns === true) };
   })(),
+  // ⑤ 主开发 r13153: THE END ROAD's SIGTERM RUNG — a stand-in that OUTLIVES its stdin's end (3 s on its own bound) is ended by the
+  // wrapper's SIGTERM before the wrapper exits; and the RED, the same stand-in under a wrapper whose boot catch skips the end road
+  ...[null, NO_END_ROAD].map((wrapper, k) => (async () => {
+    const term = path.join(TMP, `term-5-stay-${k}`);
+    const r = runWrapper({ ...(wrapper ? { wrapper } : {}), env: { CX_RESUME: 'toolarge', CX_HOLD_MS: '800', CX_BIG_BYTES: String(200 * 1024), VIBESPACE_CODEX_LINE_MAX_BYTES: String(64 * 1024), CX_TERM: term, CX_STAY: '3000' } });
+    const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
+    const atExit = markOf(term);
+    for (let w = 0; w < 8000 && markOf(term) === null; w += 50) await sleep(50);   // the RED's stand-in ends on its own bound — nothing is left
+    r.stop(); return { exit, atExit, later: markOf(term) };
+  })()),
 ]);
-const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked] = legs;
+const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad] = legs;
 {
   const loading = late.loads.find((l) => l.state === 'loading'), landed = late.loads.find((l) => l.state === 'loaded');
   ok(!!landed && landed.ms >= 1100 && late.failed.length === 0, `② NO DEADLINE OF OURS: a resume answered after 1.2 s lands although the start's deadline is 0.3 s here (landed after ${landed && landed.ms} ms, no error line)`, late);
@@ -242,10 +258,12 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
   ok(!!ex && ex.why === 'exit' && ex.code === 3 && exited.failed.length === 0 && exited.exit && exited.exit.code === 3,
     '④ THE APP-SERVER\'s EXIT while it loads: said once (why exit, its code 3), never a timed-out line; the wrapper ends with its code', exited);
   const tl = tooLarge.loads.find((l) => l.state === 'ended');
-  ok(!!tl && tl.why === 'too-large' && tl.lineBytes > 200 * 1024 && tooLarge.failed.length === 0 && tooLarge.exit && tooLarge.exit.code === 1 && tooLarge.termed === true,
+  ok(!!tl && tl.why === 'too-large' && tl.lineBytes > 200 * 1024 && tooLarge.failed.length === 0 && tooLarge.exit && tooLarge.exit.code === 1 && tooLarge.ended !== null,
     '⑤ A LINE TOO LARGE TO DECODE: named with its size, that try ends (exit 1), no raw line — and the local app-server was ended before the wrapper exits (never a silent hang, never a program left loading)', tooLarge);
   ok(tl.unsent === 1, '⑤ r12958 (5): the message sent while it loaded is counted in the ended record (unsent 1) — the notice says it was not sent', tl);
-  ok(refused.failed.length === 1 && /no rollout found for thread id th-old/.test(refused.failed[0]) && refused.exit && refused.exit.code === 1 && refused.termed === true,
+  ok(termRung.exit && termRung.exit.code === 1 && termRung.atExit === 'term' && noEndRoad.exit && noEndRoad.exit.code === 1 && noEndRoad.atExit === null && noEndRoad.later === 'ended',
+    '⑤ 主开发 r13153: THE END ROAD BOTH WAYS — a stand-in that ends at its stdin\'s end is ended before the wrapper exits (above: its end mark by any road); one that OUTLIVES its stdin\'s end is ended by the wrapper\'s SIGTERM before the wrapper exits; RED (a copy of the wrapper whose boot catch skips its end road): the stand-in outlives the wrapper — no end mark at the wrapper\'s exit, its own end later', { termRung, noEndRoad });
+  ok(refused.failed.length === 1 && /no rollout found for thread id th-old/.test(refused.failed[0]) && refused.exit && refused.exit.code === 1 && refused.ended !== null,
     '⑤ A REFUSED RESUME (a boot that failed): its words as today — ONE notice although two messages waited at the gate (never one error card a held frame), exit 1, and the local app-server ended before the wrapper exits', refused);
   { const last = refused.loads[refused.loads.length - 1] || {};
     ok(last.state === 'ended' && last.why === 'refused' && !!refused.metaAfter && !('resumeLoading' in refused.metaAfter),
@@ -286,9 +304,10 @@ console.log('⑦ THE NORMALIZER — an ended resume is ONE notice (its facts); l
   ev({ type: '_resume_loading', state: 'ended', why: 'too-large', bytes: 865075200, startedAt: Date.now() - 190000, ms: 190000, lineBytes: 600 * 1048576, fork: false, excludeTurns: false });
   ev({ type: '_line_too_large', bytes: 600 * 1048576 });
   ev({ type: '_resume_loading', state: 'ended', why: 'refused', bytes: null, startedAt: Date.now() - 1000, ms: 1000, fork: false, excludeTurns: false });   // r13238 (4): no notice of its own
+  ev({ type: '_resume_loading', state: 'ended', why: 'too-large', bytes: null, startedAt: Date.now() - 5000, ms: 5000, lineBytes: 600 * 1048576, fork: true, excludeTurns: false });   // r13153: a fork's
   const made = ops.filter((o) => o.op === 'create').map((o) => o.message);
-  ok(made.length === 2 && made.every((m) => m.role === 'system' && m.noticeKind === 'resume-ended') && made[0].content[0].why === 'too-large' && made[0].content[0].ms === 190000 && made[0].content[0].bytes === 865075200 && made[0].content[0].asked === false && made[1].content[0].why === 'too-large-line' && made[1].content[0].lineBytes === 600 * 1048576,
-    'loading and loaded make nothing; an ended resume and an answer too large to read are one notice each, with why, how long, how large and whether excludeTurns was asked; a REFUSED resume\'s end makes none (its boot\'s own notice is the one — r13238 (4))', made.map((m) => m.content));
+  ok(made.length === 3 && made.every((m) => m.role === 'system' && m.noticeKind === 'resume-ended') && made[0].content[0].why === 'too-large' && made[0].content[0].ms === 190000 && made[0].content[0].bytes === 865075200 && made[0].content[0].asked === false && made[0].content[0].fork === false && made[1].content[0].why === 'too-large-line' && made[1].content[0].lineBytes === 600 * 1048576 && made[2].content[0].why === 'too-large' && made[2].content[0].fork === true,
+    'loading and loaded make nothing; an ended resume and an answer too large to read are one notice each, with why, how long, how large, whether excludeTurns was asked and whether it was a FORK (r13153); a REFUSED resume\'s end makes none (its boot\'s own notice is the one — r13238 (4))', made.map((m) => m.content));
 }
 
 console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and said; the file named; the line, its Cancel, its words in three languages');
@@ -312,9 +331,15 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const keys = [...cr.slice(cr.indexOf('export function resumeLoadingWords'), cr.indexOf('export function ctxFullCardsToResolve')).matchAll(/t\('([^']+)'/g)].map((m) => m[1]);
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
-  ok(keys.length === 8 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the eight sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
-  ok(gateOf(cr.includes("if (c.why === 'too-large' && c.asked === false && app && typeof app._showAgentsFor === 'function') {")) && verdictOf(cr.includes('app._showAgentsFor(hostId)')),
-    'r12916 R3: where excludeTurns was not asked, the too-large notice carries its door — Manage agents at that machine');
+  ok(keys.length === 9 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the nine sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
+  ok(gateOf(cr.includes("if (c.why === 'too-large' && c.asked === false && c.fork !== true && app && typeof app._showAgentsFor === 'function') {")) && verdictOf(cr.includes('app._showAgentsFor(hostId)')),
+    'r12916 R3: where excludeTurns was not asked, the too-large notice carries its door — Manage agents at that machine; 主开发 r13153: never for a fork (an update does not help it)');
+  // 主开发 r13153 (the owed follow): A FORK's TOO-LARGE SENTENCE — a fork copies the whole history in one answer and is never asked for it
+  // without its turns (r12958 (2)), so its notice names no update; the page's REAL words (resumeEndedWords), in English
+  const RW = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const big = 600 * 1048576, forkSaid = RW.resumeEndedWords({ why: 'too-large', asked: false, fork: true, lineBytes: big, ms: 5000 }), resumeSaid = RW.resumeEndedWords({ why: 'too-large', asked: false, fork: false, lineBytes: big, ms: 5000 });
+  ok(/forking this conversation/.test(forkSaid) && !/updating Codex/.test(forkSaid) && /untouched/.test(forkSaid) && /updating Codex/.test(resumeSaid) && !/forking/.test(resumeSaid),
+    '主开发 r13153: A FORK\'s too-large notice says the fork could not be read and names NO update (none would help it); CONTROL: a resume\'s, where excludeTurns was not asked, names the update that helps', { forkSaid, resumeSaid });
   ok(!/request\(method, params, 120000\)/.test(WSRC) && verdictOf(WSRC.includes('const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);')),
     'the wrapper\'s text: no fixed two minutes on a resume or a fork; the start keeps its deadline');
 }

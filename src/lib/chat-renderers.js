@@ -461,7 +461,11 @@ function resumeEndedSentence(c) {
   const elapsed = fmtElapsed(Number(c.ms) || 0);
   switch (c.why) {
     case 'cancelled': return t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
-    case 'too-large': return c.asked === false
+    case 'too-large': return c.fork === true
+      // 主开发 r13153 (the owed follow, lane lg-providers): a FORK copies the whole history in one answer and is never asked for it
+      // without its turns (r12958 (2)) — updating Codex does not help it, so neither that sentence nor its door is said for a fork
+      ? t('Codex’s answer while forking this conversation was too large to read ({size}). Its history is untouched — a conversation this large cannot be forked here.', { size: formatSize(Number(c.lineBytes) || 0) })
+      : c.asked === false
       // r12916 R3: the reply WITHOUT its turns was not asked (this CLI's version is below the measured floor, or not stated) — the act
       // that helps is named where it is true
       ? t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.', { size: formatSize(Number(c.lineBytes) || 0) })
@@ -2252,7 +2256,7 @@ class ChatRenderers {
       el.classList.add('chat-resume-ended');
       // r12916 R3: «updating Codex on that machine» has its door — Manage agents AT THAT MACHINE (where its CLI's own Update is)
       const app = this.app;
-      if (c.why === 'too-large' && c.asked === false && app && typeof app._showAgentsFor === 'function') {
+      if (c.why === 'too-large' && c.asked === false && c.fork !== true && app && typeof app._showAgentsFor === 'function') {   // r13153: no update door for a fork
         let hostId = null; try { const ctx = this._getSessionCtx ? this._getSessionCtx() : null; hostId = ctx && ctx.host ? String(ctx.host) : null; } catch { hostId = null; }
         const door = document.createElement('button');
         door.type = 'button'; door.className = 'chat-resume-cancel chat-resume-update'; door.textContent = t('Open Manage agents');
