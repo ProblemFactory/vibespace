@@ -384,14 +384,18 @@ try {
     const sixSeen = SIX.every(([f, needle, cls]) => FIX.rows.some((r) => r.file === f && r.at.includes(needle) && r.cls === cls));
     // RED (r11657): one more start whose program is held in a VARIABLE, planted in a copy of src/spawn/ssh.js's text — unseen
     const planted = texts.map(([f, t]) => (f === 'src/spawn/ssh.js' ? [f, `${t}\nconst __prog = 'ssh'; require('child_process').spawn(__prog, ['-T', __host, __cmd]);\n`] : [f, t]));
-    const red = census(FIX.rows, scan(planted));
+    // r13180: THE TREE SCANNED ONCE — a red re-scans only the ONE file it plants into; that file's sites from its planted text REPLACE its
+    // own (never added to them), every other file's are the one scan's (their text the same); the same scan and inReach read the planted text
+    const withFile = (file, text) => { const m = new Map([...sites].filter(([, x]) => x.file !== file)); for (const [k, x] of scan([[file, text]])) m.set(k, x); return m; };
+    const textOf = (file) => (texts.find(([f]) => f === file) || [file, ''])[1];
+    const red = census(FIX.rows, withFile('src/spawn/ssh.js', planted.find(([f]) => f === 'src/spawn/ssh.js')[1]));
     // RED (F3 (b)): a runner taken as a value — bound — and called under its new name, planted in a copy of src/hosts.js's text: unseen
     const aliasLine = 'const __run = this._ssh.bind(this); await __run(h, `cat ${__p}`);';
-    const redAlias = census(FIX.rows, scan(texts.map(([f, t]) => (f === 'src/hosts.js' ? [f, `${t}\n${aliasLine}\n`] : [f, t]))));
+    const redAlias = census(FIX.rows, withFile('src/hosts.js', `${textOf('src/hosts.js')}\n${aliasLine}\n`));
     // RED (F3 (a)): one more debt site in src/hosts.js, its row added to a copy of the fixture beside it — the census sees it, the ledger refuses it
     const raisedLine = 'const __out = await this._ssh(h, `cat ${__p}`);';
     const raisedRows = [...FIX.rows, { file: 'src/hosts.js', at: raisedLine, n: 1, cls: 'debt' }];
-    const redRaise = census(raisedRows, scan(texts.map(([f, t]) => (f === 'src/hosts.js' ? [f, `${t}\n${raisedLine}\n`] : [f, t]))));
+    const redRaise = census(raisedRows, withFile('src/hosts.js', `${textOf('src/hosts.js')}\n${raisedLine}\n`));
     const raiseOver = overLedger(raisedRows);
     ok(c.unseen.length === 0 && c.stale.length === 0 && classOk && !over.length && built >= 3 && argvProof && sixSeen && red.unseen.length === 1 && redAlias.unseen.length === 1 && redRaise.unseen.length === 0 && raiseOver.length === 1,
       `${[...sites.values()].reduce((a, s) => a + s.n, 0)} lines in the reach, each in its row: ${built} built rows, the machine-mounts runner building every command (argv), the six start roads in their rows (three built by (ii-c), three in the debt), ${debt} debt sites, each file at or under its FOUNDING count (the ledger: it only falls) — RED (a start whose program is held in a variable, planted in a copy of src/spawn/ssh.js): ${red.unseen.length} unseen; RED (a runner bound and called under another name, planted in a copy of src/hosts.js): ${redAlias.unseen.length} unseen; RED (one more debt site in src/hosts.js, its row added to a copy of the fixture): the ledger refuses ${raiseOver.join(', ')}`,
@@ -425,7 +429,7 @@ try {
     if (!SHELLS.length) notFormed('⑨ the roads', 'no shell found on this machine');
     else {
       const rows = [], LINK = `$(touch ${MARK}) link`;
-      for (const [sname, argv] of SHELLS) {
+      const shell9 = async ([sname, argv]) => {   // r13180: one shell's scene — its own folder, home, bin, sent log, stand-in ssh and RemoteFs: the shells run side by side
         const d = freshDir('rfs9'), home = path.join(d, 'home'), dir = path.join(home, 'dir'), bin = path.join(d, 'bin'), sentLog = path.join(d, 'sent');
         fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(bin); fs.mkdirSync(path.join(dir, 'sub dir'));
         HOSTILE.forEach((n, i) => fs.writeFileSync(path.join(dir, n), `content of ${i}\n`));
@@ -491,8 +495,9 @@ try {
         // r11917 W2: the save's own line (src/remote-shell.js buildRemoteSave — a DEBT row of the census, not the builder's form) is counted
         // apart, never as built: every OTHER command is the builder's
         const saveLine = (c) => / sh (?:path|home) '/.test(c) && !RC.isBuilt(c);
-        rows.push({ shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c) && !saveLine(c)).length, saves: sent.filter(saveLine).length, sent: sent.length });
-      }
+        return { shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c) && !saveLine(c)).length, saves: sent.filter(saveLine).length, sent: sent.length };
+      };
+      for (const row of await Promise.all(SHELLS.map(shell9))) rows.push(row);   // the rows in SHELLS' order
       if (!hasTar) notFormed('⑨ the archive roads', 'no tar on this machine');
       if (!hasZip) notFormed('⑨ the folder zip', 'no zip on this machine');
       // the listing's link test under the fish MODEL: the release's line (names inline through shq) for a link named «x\'; touch M; #»
@@ -647,7 +652,7 @@ try {
       'the staged start a string') + '\nmodule.exports.__doCopy = doCopy;\n', 'files-staged-string');
     let stagedRed = [];
     if (!SHELLS.length) notFormed('⑨b the files roads', 'no shell found on this machine');
-    for (const [sname, argv] of SHELLS) {
+    const shell9b = async ([sname, argv]) => {   // r13180: one shell's scene — its own folder, home, bin, sent log, stand-in ssh and RemoteFs: the shells run side by side
       const d = freshDir('files9b'), home = path.join(d, 'home'), bin = path.join(d, 'bin'), sentLog = path.join(d, 'sent');
       fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(bin);
       fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\nprintf '%s\\0' "$last" >> '${sentLog}'\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
@@ -706,8 +711,9 @@ try {
         stagedRed = sentNow().slice(sent.length).filter((c) => c.includes('VS-COPY-DONE')).map((c) => RC.isBuilt(c));
       }
       const failed = Object.keys(got).filter((k) => got[k] !== true);
-      rows.push({ shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c)).map((c) => c.slice(0, 120)), staged: sent.filter((c) => c.includes('VS-COPY-DONE')).length, sent: sent.length });
-    }
+      return { shell: sname, failed, bad, marked: marked(d) || marked(home), unbuilt: sent.filter((c) => !RC.isBuilt(c)).map((c) => c.slice(0, 120)), staged: sent.filter((c) => c.includes('VS-COPY-DONE')).length, sent: sent.length };
+    };
+    for (const row of await Promise.all(SHELLS.map(shell9b))) rows.push(row);   // the rows in SHELLS' order
     if (!SHELLS.some(([, a]) => a[0] === 'busybox')) notFormed('⑨b the paste sweep\'s red (the release\'s -mmin / -delete under BusyBox\'s own find)', 'no busybox on this machine');
     if (!NOT_SH || ROOTED) notFormed('⑨b the reader that fails mid-way under a login shell that is not sh', ROOTED ? 'run as root: a file its owner may not read is read all the same' : 'no login shell but sh on this machine');
     // 主开发 r12511 (1), r12517 THE STAGED COPY's BOUND, A NAMED LIMIT: a Replace's words never carry the destination a second time (argument 6
@@ -918,9 +924,15 @@ try {
         const now = fs.existsSync(dest) ? fs.readFileSync(dest) : null;
         return { formed: (zip ? runsOf(ran) >= 2 : !readable) && code !== null && (!standing || !!stood), code, step: (msg.match(/(part \d+ of \d+|its last step|its first step)/) || [])[1] || null, kept: standing ? (!!now && !!stood && Buffer.compare(now, stood) === 0) : now === null, beside: fs.readdirSync(d).filter((f) => /\.vs-(?:part|names)-/.test(f)) };
       };
+      // r13180: L1's and M2's scenes STARTED AT ONCE (each its own folder, stand-in in its bin, run counter and explicit env: nothing global),
+      // each row then read in the order it was; every one of them is awaited before the «here» legs below (they swap the process PATH) and F4
+      // (it replaces the write stream): those run alone, after
+      const held = (p) => p.then((v) => ({ v }), (e) => ({ e })), took = async (o) => { const out = {}; for (const [k, q] of Object.entries(o)) { const r = await q; if (r.e) throw r.e; out[k] = r.v; } return out; };
+      const halfP = { ...(ZIP_BIN ? { zip: { absent: held(half(RemoteFs, '.zip', false)), standing: held(half(RemoteFs, '.zip', true)) } } : {}), ...(TAR_BIN ? { tar: { absent: held(half(RemoteFs, '.tar.gz', false)), standing: held(half(RemoteFs, '.tar.gz', true)), red: held(half(TAR_DEST_RED, '.tar.gz', false)) } } : {}) };
+      const M2P = {};   // M2's scenes: all started at once below, where m2 and its ends stand, and read in their order
       const halfRows = {};
-      if (ZIP_BIN) halfRows.zip = { absent: await half(RemoteFs, '.zip', false), standing: await half(RemoteFs, '.zip', true) };
-      if (TAR_BIN) halfRows.tar = { absent: await half(RemoteFs, '.tar.gz', false), standing: await half(RemoteFs, '.tar.gz', true), red: await half(TAR_DEST_RED, '.tar.gz', false) };
+      if (ZIP_BIN) halfRows.zip = await took(halfP.zip);
+      if (TAR_BIN) halfRows.tar = await took(halfP.tar);
       const halfScenes = Object.values(halfRows).flatMap((x) => [x.absent, x.standing]);
       if (!halfScenes.length) notFormed('⑫ L1 the half-done law', 'no zip and no tar on this machine');
       else if (!halfScenes.every((x) => x.formed)) notFormed('⑫ L1 the half-done law', `a step did not fail here (${JSON.stringify(halfRows)}): the stand-in zip not run twice, an unreadable file read (a root runner?) or the archiver ended 0 — NOT MEASURED`);
@@ -958,27 +970,31 @@ try {
         const members = exists ? (prog === 'zip' ? zipMembers(dest) : String(cp.spawnSync('tar', ['-tzf', dest]).stdout || '').split('\n').filter(Boolean)) : [];
         return { ran: end ? runsOf(ran) : null, readable, made: !!(made && made.success), warnings: (made && made.warnings) || null, code, msg: msg.slice(0, 400), exists, whole: NAMES.every((n) => members.includes(n)), members: members.length, beside: fs.readdirSync(d).filter((f) => /\.vs-(?:part|names)-/.test(f)) };
       };
+      const GNU_TAR = !!TAR_BIN && /GNU tar/.test(String(cp.spawnSync(TAR_BIN, ['--version']).stdout || ''));
+      if (ZIP_BIN) { M2P.zip18 = { tip: held(m2(RemoteFs, 'zip', 'zip18')), red: held(m2(ZIP_AMEND, 'zip', 'zip18')) }; M2P.zipReal18 = { tip: held(m2(RemoteFs, 'zip', null, NAMES, true)), red: held(m2(ZIP_AMEND, 'zip', null, NAMES, true)) };
+        M2P.zip12 = { tip: held(m2(RemoteFs, 'zip', null, [...NAMES, ...ABSENT])), red: held(m2(ZIP_AMEND, 'zip', null, [...NAMES, ...ABSENT])), none: held(m2(RemoteFs, 'zip', null, ABSENT.slice(0, 3))) }; }
+      if (TAR_BIN) { if (GNU_TAR) M2P.gnu1 = { tip: held(m2(RemoteFs, 'tar', 'gnu1')), red: held(m2(TAR_AMEND, 'tar', 'gnu1')) }; M2P.bsd1 = { tip: held(m2(RemoteFs, 'tar', 'bsd1')) }; }
       const madeWith = (x, words) => x.made && !x.code && x.whole && !x.beside.length && typeof x.warnings === 'string' && x.warnings.includes(words);
       const notMade = (x) => !x.made && !!x.code && !x.exists && !x.beside.length;
       const m2rows = {}, m2bad = [];
       if (ZIP_BIN) {
-        m2rows.zip18 = { tip: await m2(RemoteFs, 'zip', 'zip18'), red: await m2(ZIP_AMEND, 'zip', 'zip18') };
+        m2rows.zip18 = await took(M2P.zip18);
         if (!(m2rows.zip18.tip.ran >= 2 && m2rows.zip18.red.ran >= 1)) { notFormed('⑫ M2 zip\'s 18 by a stand-in', `the stand-in zip was not run by every part (${JSON.stringify(m2rows.zip18)})`); delete m2rows.zip18; }
         else if (!(madeWith(m2rows.zip18.tip, 'a stand-in left this out') && notMade(m2rows.zip18.red) && m2rows.zip18.red.code === 'archive_part_failed')) m2bad.push('zip18');
-        m2rows.zipReal18 = { tip: await m2(RemoteFs, 'zip', null, NAMES, true), red: await m2(ZIP_AMEND, 'zip', null, NAMES, true) };
+        m2rows.zipReal18 = await took(M2P.zipReal18);
         if (m2rows.zipReal18.tip.readable || m2rows.zipReal18.red.readable) { notFormed('⑫ M2 zip\'s 18 by a real zip', 'the unreadable file was read here (a root runner?)'); delete m2rows.zipReal18; }
         else if (!(madeWith(m2rows.zipReal18.tip, 'unreadable.bin') && notMade(m2rows.zipReal18.red))) m2bad.push('zipReal18');
-        m2rows.zip12 = { tip: await m2(RemoteFs, 'zip', null, [...NAMES, ...ABSENT]), red: await m2(ZIP_AMEND, 'zip', null, [...NAMES, ...ABSENT]), none: await m2(RemoteFs, 'zip', null, ABSENT.slice(0, 3)) };
+        m2rows.zip12 = await took(M2P.zip12);
         if (!(madeWith(m2rows.zip12.tip, 'not matched') && !/Nothing to do/.test(m2rows.zip12.tip.warnings || '') && notMade(m2rows.zip12.none) && m2rows.zip12.none.code === 'archive_nothing_added')) m2bad.push('zip12');
         if (!notMade(m2rows.zip12.red)) notFormed('⑫ M2 zip\'s 12 red', `the amend's zip part did not refuse a part of absent names here (${JSON.stringify(m2rows.zip12.red)}): this zip did not end 12 on it`);
       } else notFormed('⑫ M2 the zip', 'no zip on this machine');
       if (TAR_BIN) {
-        if (/GNU tar/.test(String(cp.spawnSync(TAR_BIN, ['--version']).stdout || ''))) {
-          m2rows.gnu1 = { tip: await m2(RemoteFs, 'tar', 'gnu1'), red: await m2(TAR_AMEND, 'tar', 'gnu1') };
+        if (GNU_TAR) {
+          m2rows.gnu1 = await took(M2P.gnu1);
           if (!(m2rows.gnu1.tip.ran >= 1 && m2rows.gnu1.red.ran >= 1)) { notFormed('⑫ M2 GNU tar\'s 1 by a stand-in', `the stand-in tar was not run (${JSON.stringify(m2rows.gnu1)})`); delete m2rows.gnu1; }
           else if (!(madeWith(m2rows.gnu1.tip, 'file changed as we read it') && notMade(m2rows.gnu1.red) && m2rows.gnu1.red.code === 'archive_part_failed')) m2bad.push('gnu1');
         } else notFormed('⑫ M2 GNU tar\'s 1', 'this machine\'s tar is not GNU tar: NOT MEASURED');
-        m2rows.bsd1 = { tip: await m2(RemoteFs, 'tar', 'bsd1') };
+        m2rows.bsd1 = await took(M2P.bsd1);
         if (!(m2rows.bsd1.tip.ran >= 1)) { notFormed('⑫ M2 a bsdtar\'s 1 by a stand-in', `the stand-in tar was not run (${JSON.stringify(m2rows.bsd1)})`); delete m2rows.bsd1; }
         else if (!(notMade(m2rows.bsd1.tip) && m2rows.bsd1.tip.code === 'archive_part_failed' && /its last step/.test(m2rows.bsd1.tip.msg) && /file changed as we read it/.test(m2rows.bsd1.tip.msg))) m2bad.push('bsd1');
       } else notFormed('⑫ M2 the tar', 'no tar on this machine');
