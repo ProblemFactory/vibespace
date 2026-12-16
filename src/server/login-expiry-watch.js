@@ -385,7 +385,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
         if (n) {
           resolved.push({ id: a.id, n });
           log(`[login-expiry] ${word}: re-logged in — ${n} warning${n === 1 ? '' : 's'} cleared`);
-          try { global.__vsEvent?.('login-expiry-recovered', `${a.id}:${n}`); } catch { }
+          try { global.__vsEvent?.('login-expiry-recovered', `${journalWordOf(a.id)}:${n}`); } catch { }
         }
       }
       // Item ids belong to the deadline they were filed for; a new deadline
@@ -438,7 +438,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
         if (filedItem?.existing) { log(`[login-expiry] ${word}: ${emit} warning already in For you — the same item (its key), not filed again`); continue; }
         emitted.push({ id: a.id, stage: emit });
         log(`[login-expiry] ${word}: ${emit} warning filed (login ends ${fmtWhen(info.refreshExpiresAt)})`);
-        try { global.__vsEvent?.('login-expiry-warned', `${a.id}:${emit}`); } catch { }
+        try { global.__vsEvent?.('login-expiry-warned', `${journalWordOf(a.id)}:${emit}`); } catch { }
       } catch (e) {
         // The inbox refused it (per-session open cap). Roll the rung back so
         // the NEXT sweep tries again — silently marking it sent would be the

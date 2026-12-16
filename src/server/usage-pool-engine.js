@@ -1996,7 +1996,7 @@ function releaseClockHold(key, w) {
   const { foreign, ...rest } = w;
   if (!usageWrite.writeSidecar(USAGE_CACHE_DIR, readingLag.apiWindowSidecarName(key), rest)) { console.warn(`[usage] window hold: ${journalWordOf(key)}'s hold could not be released at this start — its next reading releases it`); return w; }
   console.log(`[usage] window hold released: ${journalWordOf(key)}'s weekly window is shown again — a weekly reset shared with ${(Array.isArray(foreign.names) ? foreign.names : []).map(journalWordOf).join(', ') || 'another account'} is not another account's window (the vendor states resets on the hour)`);
-  try { global.__vsEvent?.('usage-window-hold-released', key); } catch { }
+  try { global.__vsEvent?.('usage-window-hold-released', journalWordOf(key)); } catch { }
   return rest;
 }
 function heldWindowOf(key, w0) {
@@ -2087,7 +2087,7 @@ function noteApiDerivedWindow(key, ev, session, { outcome = 'write', producer = 
           const was = readingLag.windowFingerprint(anchor || { sevenDay: Number(raw.sevenDay) || null, fiveHour: null, scoped: raw.scoped || {} });
           const isNow = readingLag.windowFingerprint(stamp);
           console.log(`[usage] window moved: ${journalWordOf(key)}'s weekly window is now ${isNow} (was ${was}) — ${run} consecutive slot-verified readings the guard had ${agreeing.map((e) => e.outcome).join('/')}; sidecars re-anchored, the old one archived`);
-          global.__vsEvent?.('usage-window-moved', `${key}:${readingLag.weeklyPhase(ref)}→${readingLag.weeklyPhase(entry.resetsAt)}`);
+          global.__vsEvent?.('usage-window-moved', `${journalWordOf(key)}:${readingLag.weeklyPhase(ref)}→${readingLag.weeklyPhase(entry.resetsAt)}`);
           try {
             const f = path.join(rootDir, 'data', 'archive', 'readings-foreign-usage-cache.ndjson');
             fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -2248,7 +2248,7 @@ function guardReadingTarget(key, readingWindow, { session = null, what = 'readin
     let linkNow = null; try { linkNow = wallSlotFor(session).key; } catch { }
     if (linkNow && linkNow === d.key) {
       console.log(`[usage] ${what}: a reading stamped ${journalWordOf(key)} arrived after the link moved to ${journalWordOf(d.key)}, its window ${journalWordOf(d.key)}'s exactly — written there (${lagReasonJournal(d.reason, key)})`);
-      global.__vsEvent?.('usage-reading-moved-written', `${key}→${d.key}:${what}`);
+      global.__vsEvent?.('usage-reading-moved-written', `${journalWordOf(key)}→${journalWordOf(d.key)}:${what}`);
       return d.key;
     }
   }
@@ -2262,7 +2262,7 @@ function guardReadingTarget(key, readingWindow, { session = null, what = 'readin
   const verdict = { action: d.action, names: othersOf(key, Array.isArray(d.matched) && d.matched.length ? d.matched : (d.key ? [d.key] : [])).slice(0, 4) };   // r8 rule 1
   if (verdictTo && typeof verdictTo === 'object') { try { verdictTo.verdict = verdict; } catch { } }
   noteWindowVerdict(sid, key, 'archive', () => console.log(`[usage] ${what}: refusing to write ${journalWordOf(key)} a reading from another window — archived (${d.reasonJournal || lagReasonJournal(d.reason, key)})`));
-  global.__vsEvent?.('usage-reading-window-archived', `${key}:${what}`);
+  global.__vsEvent?.('usage-reading-window-archived', `${journalWordOf(key)}:${what}`);
   appendReadingArchive({ key, sid, what, reason: d.reason, matched: d.matched, ownWindow: establishedWindows()[key] || null, entry: entry && typeof entry === 'object' && !Array.isArray(entry) ? { ...entry, verdict } : entry });
   return null;
 }
@@ -2816,7 +2816,7 @@ function takeBackWall(session, key, names, reqAt) {
   const who = (names || []).map((n) => nameOf(n)).join(', ') || 'another member';
   try { session._turnWallRefuted = { from: key, reason: `taken back: the same request's reading names ${who}'s week`, reasonJournal: `taken back: the same request's reading names ${(names || []).map(journalWordOf).join(', ') || 'another member'}'s week`, at: Date.now() }; } catch { }   // B-ae8c r11972 (2): the journal's twin
   console.log(`[wall] ${sid}: the wall on ${journalWordOf(key)} taken back — the same request's reading names ${(names || []).map(journalWordOf).join(', ') || 'another member'}'s week and the link has not moved since (the program held that sign-in); ${put.length ? 'its own windows put back: ' + put.join(', ') : 'none of its windows put back (a refusal written on it since stands)'}`);
-  global.__vsEvent?.('wall-taken-back', `${key}`);
+  global.__vsEvent?.('wall-taken-back', journalWordOf(key));
   return true;
 }
 /** r8387 (a): THE TAKE-BACK's WRITE — the lanes whose refusal stamp is one of this wall's own writes (`marks`) take the window the
@@ -3056,7 +3056,7 @@ function lagShadowFor(session, freshKey, readingWindow, readingFingerprint, at) 
     if (d.shadowed) {
       noteWindowVerdict(sid || '-', freshKey, 'shadow:' + row.from, () => console.log(
         `[usage] reading arrived ${Math.round((at - row.at) / 1000)}s after the link moved to ${journalWordOf(freshKey)}, carrying ${journalWordOf(row.from)}'s window — filed on ${journalWordOf(row.from)} (${d.why})`));
-      global.__vsEvent?.('usage-reading-lag-shadow', `${freshKey}→${row.from}:${d.why}`);
+      global.__vsEvent?.('usage-reading-lag-shadow', `${journalWordOf(freshKey)}→${journalWordOf(row.from)}:${lagReasonJournal(lagReasonJournal(d.why, freshKey), row.from)}`);
     }
     return d;
   } catch (e) { console.warn('[usage] lag-shadow check failed (keeping the slot):', e.message); return null; }
@@ -3663,7 +3663,7 @@ function deferTurnLane(session, { key, resetsAt, rawType, utilization = null, wi
   // no telemetry says why.
   if (list.length >= LANE_DEFER_MAX) {
     console.warn(`[wall] ${session._webuiId}: lane deferral dropped for ${journalWordOf(key)} — more than ${LANE_DEFER_MAX} members walled in one turn (its bucket mark is lost)`);
-    global.__vsEvent?.('rate-limit-lane-dropped', `${key}:${rawType || 'sevenDay'}`);
+    global.__vsEvent?.('rate-limit-lane-dropped', `${journalWordOf(key)}:${rawType || 'sevenDay'}`);
     return;
   }
   // r8302: THE RECORD's OWN WINDOWS ARE KEPT — its `seven_day` window is the one fact that tells the plan week from a cap
@@ -3723,7 +3723,7 @@ function resolveTurnLane(session, verdict, why) {
     } catch (e) { console.warn('[wall] lane write failed:', (e && (e.code || e.name)) || 'error'); }   // r13008's law: a thrown error by its code, else its name
     if (!given) noteUnscopedRefusal(session, d.key, fam, v, d.resetsAt);
     console.log(`[wall] ${session._webuiId}: unscoped weekly rejection on ${journalWordOf(d.key)} → ${scoped ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${w})`);
-    global.__vsEvent?.('rate-limit-lane', `${d.key}:${scoped ? 'scoped:' + scopedName : 'sevenDay'}`);
+    global.__vsEvent?.('rate-limit-lane', `${journalWordOf(d.key)}:${scoped ? 'scoped:' + scopedName : 'sevenDay'}`);
   }
   maybePoolAutoSwitch(session); // the mark just landed — act on it in this tick
 }
@@ -4269,7 +4269,7 @@ function wallRecordTarget(session, key, ev) {
     const to = (accounts.poolMembers(poolId) || []).find((m) => m.id === d.key);
     if (!to) { archiveWall(session, { id: key }, b, d, `${d.reason}; the ledger's member is no longer in this pool`, 'rejection'); return null; }
     console.log(`[wall] ${session._webuiId}: ${bucketWord} rejection states ${journalWordOf(d.key)}'s window, not ${journalWordOf(key)}'s — filed there instead (the link moved mid-turn)`);
-    global.__vsEvent?.('wall-record-refiled', `${key}→${d.key}:${bucketWord}`);
+    global.__vsEvent?.('wall-record-refiled', `${journalWordOf(key)}→${journalWordOf(d.key)}:${bucketWord}`);
     // ONE WALL REACHES US THROUGH UP TO THREE PRODUCERS, and only this one
     // carries a window. The assistant banner and the task_notification banner
     // describe the SAME rejection but state no time at all (`parseLimitBanner`
@@ -4305,7 +4305,7 @@ function wallTargetFor(session, poolId, b, pinned) {
     // nowhere sound to put it, so we do the smaller thing.
     if (!to) return archiveWall(session, pinned, b, d, `${d.reason}; the ledger's member is no longer in this pool`);
     console.log(`[wall] ${session._webuiId}: ${bucketWord} wall states ${journalWordOf(d.key)}'s window, not ${journalWordOf(pinned.id)}'s — re-filed (the link moved mid-turn)`);
-    global.__vsEvent?.('wall-refiled', `${pinned.id}→${d.key}:${bucketWord}`);
+    global.__vsEvent?.('wall-refiled', `${journalWordOf(pinned.id)}→${journalWordOf(d.key)}:${bucketWord}`);
     return { member: to, why: 'ledger+window' };
   }
   if (d.held) return heldLedgerWall(session, b, d);   // B-f276: the turn-end half, the same: no account named
@@ -4332,7 +4332,7 @@ function archiveWall(session, pinned, b, d, said, moment = 'wall') {
   const journalWhy = said && typeof said === 'object' ? said.journal : said;
   const bucketWord = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
   console.log(`[wall] ${session._webuiId}: refusing to mark ${journalWordOf(pinned.id)} ${bucketWord} — ${journalWhy}`);
-  global.__vsEvent?.('wall-archived', `${pinned.id}:${bucketWord}`);
+  global.__vsEvent?.('wall-archived', `${journalWordOf(pinned.id)}:${bucketWord}`);
   try {
     fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
     fs.appendFileSync(READING_ARCHIVE, JSON.stringify({
@@ -4395,7 +4395,7 @@ function demoteWalledAccount(session, sigs0) {
   if (onPin.length && !onPin.includes('write')) {
     if (onPin.every((a) => a === 'archive')) {
       console.log(`[wall] ${session._webuiId}: ${member.id} did not refuse this turn — every signal of it was refuted by its own window; no demotion, not excluded`);
-      global.__vsEvent?.('wall-refuted', member.id);
+      global.__vsEvent?.('wall-refuted', journalWordOf(member.id));
       return { demoted: false, reason: 'refuted', key: member.id, walls };
     }
   } else {
@@ -4405,7 +4405,7 @@ function demoteWalledAccount(session, sigs0) {
   if (!slotMatch && walls < 2) {
     const held = (slot.id && ids.has(slot.id)) ? `this session's slot, but unvalidated: ${slot.slotReason || 'unknown'}` : "not this session's credential slot";
     console.log(`[wall] ${session._webuiId}: single wall on ${member.id} (${held}) — holding the demotion`);
-    global.__vsEvent?.('wall-demote-held', `${member.id}:${walls}`);
+    global.__vsEvent?.('wall-demote-held', `${journalWordOf(member.id)}:${walls}`);
     return { demoted: false, reason: 'unverified', key: member.id, walls };
   }
   // the buckets this turn's signals named for the account (a bucket-less
@@ -4467,7 +4467,7 @@ function demoteWalledAccount(session, sigs0) {
     } catch { }
     const why = b.why || (slotMatch ? 'credential slot' : walls + '-walls');
     console.log(`[wall] demoted ${journalWordOf(dest.id)} ${bucketWord || 'window unknown'} until ${until ? new Date(until).toISOString() : 'unknown'} (${walls} walls / ${why})`);
-    global.__vsEvent?.('wall-demote', `${dest.id}:${bucketWord || 'window-unknown'}:${why}`);
+    global.__vsEvent?.('wall-demote', `${journalWordOf(dest.id)}:${bucketWord || 'window-unknown'}:${why}`);
     done.push({ label: bucketWord, until, ...(unknownWindow ? { unknownWindow: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) });   // r8321 (3): the armed line says a guess
   }
   // (the write's fresh fetchedAt busts the estimator memo by itself — estimateFor re-anchors on a newer rawCache)
@@ -4569,7 +4569,7 @@ function onWalledTurn(session, sigs, said = null) {
       const veto = nearArmVeto(v.viaId, sessionWalledMembers(id));
       if (veto) {
         console.warn(`[wall] ${id}: INVARIANT VIOLATED — ${veto} (${journalWordOf(v.viaId)}) — not re-firing`);
-        global.__vsEvent?.('wall-usable-is-rejector', String(v.viaId));
+        global.__vsEvent?.('wall-usable-is-rejector', journalWordOf(v.viaId));
       } else {
         ar.armIfEnabled(id, session, Date.now() + 45000, `switched to a usable account (${v.via || '?'})`, { ...armWall, whyJournal: `switched to a usable account (${journalWordOf(v.viaId)})` });   // B-ae8c r11988 (2): the journal's twin
         return;
@@ -6460,7 +6460,7 @@ function heldFiveHourOf(session, key, ev, now = Date.now(), slot = null) {
     if (!_heldFiveHourSaid.has(sayKey)) {
       _heldFiveHourSaid.add(sayKey); if (_heldFiveHourSaid.size > 512) _heldFiveHourSaid.delete(_heldFiveHourSaid.values().next().value);
       console.log(`[usage] five-hour: a five-hour window stated on ${journalWordOf(key)} by conversation ${claim.sid || '-'}, ${off ? 'which had moved to ' + (claim.from ? journalWordOf(claim.from) : 'another member') + ' before that window began' : v.why === 'carried' ? 'which first stated that window on ' + journalWordOf(v.from) : v.why === 'near' ? 'which first stated a window within one snap of it on ' + journalWordOf(v.from) : v.why === 'unread' ? 'whose move the slot ledger cannot show (held)' : 'which came from ' + (mv && mv.from ? journalWordOf(mv.from) : 'another member') + ' and whose earlier statements this hub did not see'} — not ${journalWordOf(key)}'s own: kept apart, not counted`);
-      global.__vsEvent?.('usage-five-hour-held', `${key}`);
+      global.__vsEvent?.('usage-five-hour-held', journalWordOf(key));
     }
     const windows = ev.windows ? { ...ev.windows, fiveHour: null } : ev.windows;
     return { claim, ev: { ...ev, windows, ...(ev.kind === 'fiveHour' ? { repWithheld: true } : {}) } };
@@ -6594,7 +6594,7 @@ function recordRateLimitEventNow(session, msg) {
         const rv = rejectionWindowVerdict(session, key, readingLag.windowOf(ev.windows ? lanesSnapshot(ev, { named: true }) : ev));
         if (rv.other) {
           console.log(`[wall] ${session._webuiId}: ${BUCKET_LABEL[ev.kind] || ev.kind} rejection's own window names ${journalWordOf(rv.other)}'s week, not ${journalWordOf(key)}'s — booked there (${rv.why})`);
-          global.__vsEvent?.('wall-record-window', `${key}→${rv.other}`);
+          global.__vsEvent?.('wall-record-window', `${journalWordOf(key)}→${journalWordOf(rv.other)}`);
           try { session._turnWallRefile = { from: key, to: rv.other, at: Date.now() }; } catch { }
           writeKey = rv.other; key = rv.other;
         } else if (rv.several) { unknownRejection(session, ev, rv.why); return; }
@@ -6619,7 +6619,7 @@ function recordRateLimitEventNow(session, msg) {
     // for the lane. See resolveTurnLane.
     if (laneIsProvisional(session, ev)) {
       deferTurnLane(session, { key: writeKey, resetsAt: ev.resetsAt, rawType: ev.rawType, utilization: ev.utilization, windows: ev.windows || null, sigKey: key });   // r8302: the record's own windows kept
-      global.__vsEvent?.('rate-limit-lane-deferred', `${writeKey}:${ev.rawType}`);
+      global.__vsEvent?.('rate-limit-lane-deferred', `${journalWordOf(writeKey)}:${ev.rawType}`);
       maybePoolAutoSwitch(session);
       try { noteWallSignal(session, { resetsAtMs: (Number(ev.resetsAt) || 0) * 1000, bucket: ev.kind, scopedName: ev.scopedName, key, slot: !!slot?.slotOk, provisional: true }); } catch { }
       // the banner of this turn may already have named the lane (B-ccaa) —
@@ -6636,7 +6636,7 @@ function recordRateLimitEventNow(session, msg) {
     if (ev.status !== 'rejected' && (ev.modelCap || (ev.windows && ev.windows.modelCap)) && ev.modelCapName && !turnAskedFamily(session, writeKey, ev.modelCapName)) {
       const fam = ev.modelCapName;
       console.log(`[usage] rate-limit-event: a ${fam} model cap on a turn in which this hub saw no ${fam} request to ${journalWordOf(writeKey)} — the lane archived, whatever else the record states written`);
-      global.__vsEvent?.('usage-reading-cap-unasked', `${writeKey}:${fam}`);
+      global.__vsEvent?.('usage-reading-cap-unasked', `${journalWordOf(writeKey)}:${fam}`);
       appendReadingArchive({ key: writeKey, sid: session?._webuiId || '-', what: 'rate-limit-event:model-cap', reason: `a ${fam} model cap on a turn in which this hub saw no ${fam} request to ${nameOf(writeKey)}`, matched: [], ownWindow: null, entry: { cap: ev.modelCap ? { utilization: ev.utilization, resetsAt: ev.resetsAt } : ev.windows.modelCap, asked: (session._turnAsks && session._turnAsks[writeKey]) || [], slot } });
       ev = { ...ev, ...(ev.modelCap ? { repWithheld: true } : {}), windows: { ...ev.windows, modelCap: null }, modelCapLane: null, modelCapName: null, modelCapDisplay: null };
       if (!statesALane(ev)) { postCheck(); return; }
@@ -6649,7 +6649,7 @@ function recordRateLimitEventNow(session, msg) {
       const held = heldFallOf(session, writeKey, ev);
       if (held) {
         try { resetClaimsStore().noteFallHeld(writeKey, held.falls, { name: nameOf(writeKey), movedAgoS: held.agoS }); } catch { }
-        global.__vsEvent?.('usage-reading-fall-held', `${writeKey}:${held.falls.map((f) => f.lane).join(',')}`);
+        global.__vsEvent?.('usage-reading-fall-held', `${journalWordOf(writeKey)}:${held.falls.map((f) => f.lane).join(',')}`);
         if (!statesALane(held.ev)) { postCheck(); return; }   // the record states nothing but what fell: held whole
         ev = held.ev;
       }
@@ -6673,9 +6673,9 @@ function recordRateLimitEventNow(session, msg) {
     if (ev.modelCap && ev.status === 'rejected') {
       const lane = ev.modelCapLane || {};
       console.log(`[wall] ${session._webuiId}: model-cap rejection on ${journalWordOf(writeKey)} → ${lane.named ? 'the ' + lane.name + ' model cap' : 'the un-named model cap (placeholder): ' + UNSCOPED_CANNOT.overage} (${lane.why || 'no rule spoke'})`);
-      global.__vsEvent?.('rate-limit-lane', `${writeKey}:scoped:${ev.modelCapName || 'cap'}`);
+      global.__vsEvent?.('rate-limit-lane', `${journalWordOf(writeKey)}:scoped:${ev.modelCapName || 'cap'}`);
     }
-    global.__vsEvent?.('rate-limit-event', `${writeKey}:${ev.kind}:${ev.status}${r.wroteReading ? ':reading' : ''}`);
+    global.__vsEvent?.('rate-limit-event', `${journalWordOf(writeKey)}:${ev.kind}:${ev.status}${r.wroteReading ? ':reading' : ''}`);
     // THE API-DERIVED WINDOW (B-855a): a reading the account's OWN API stated,
     // filed on a slot-VALIDATED link, not re-filed by the guard and eligible
     // as a witness, is ONE candidate for the ring the panel probe is checked
@@ -8104,7 +8104,7 @@ function consumeResetCreditFor(key, { preferSessionId = null, now = Date.now(), 
   const wr = writeResetCredit(session, { resetsAtSec: p.resetsAtSec || 0, lane: null, origin: 'user', now, key: p.key, readFirst: !afterRead });
   if (!wr.ok) return { ok: false, code: wr.code || 'spend_refused', error: wr.why ? `${wr.why}${wr.detail ? ': ' + wr.detail : ''}` : 'the spend authorizer failed', preview: p, ...(wr.appeared ? { appeared: true } : {}) };   // line 429's follow: the writer's own code (attempts_unread) passed through
   console.log(`[reset-credit] ${session._webuiId}: a person asked for a reset credit on ${journalWordOf(p.key)} (credits=${p.creditsLeft ?? '?'}${wr.readFirst ? ', the wrapper reads the account first' : ''})`);
-  global.__vsEvent?.('codex-reset-credit-user', session._accountId || 'global');
+  global.__vsEvent?.('codex-reset-credit-user', journalWordOf(session._accountId || 'global'));
   return { ok: true, sessionId: session._webuiId, via: 'session', preview: p };
 }
 /**
@@ -8498,7 +8498,7 @@ function resetCreditRung(session, { resetsAtSec = null, lane = null, key = null,
     const saved = v.waitSavedSec ? ` — saves a wait of ${resetCredit.fmtWait(v.waitSavedSec)}` : '';
     const leftTxt = creditsLeft > 0 ? `; ${creditsLeft - 1} left after this one` : '';
     serverNotice(`codex-reset-${session._webuiId}-${now}`, `Usage limit hit on ${nameOf(key)} — using a stored reset credit${saved}${leftTxt} (${warmth.inTurn || warmth.warm ? 'warm conversation: before switching accounts' : 'no pool member can take it'}).`, { journal: `acct ${journalWordOf(key)}, ${creditsLeft > 0 ? creditsLeft - 1 : 0} left, saves ${v.waitSavedSec || 0} s, ${warmth.inTurn || warmth.warm ? 'warm' : 'no-member'}`, i18n: { key: warmth.inTurn || warmth.warm ? i18nKey('Usage limit hit on {account} — using a stored reset credit (warm conversation: before switching accounts).') : i18nKey('Usage limit hit on {account} — using a stored reset credit (no pool member can take it).'), params: { account: nameOf(key) }, ...(v.waitSavedSec ? { then: { key: i18nKey('Saves a wait of {wait}.'), params: { wait: resetCredit.fmtWait(v.waitSavedSec) } } } : creditsLeft > 0 ? { then: creditsLeft - 1 === 1 ? { key: i18nKey('1 reset credit left after this one.'), params: {} } : { key: i18nKey('{n} reset credits left after this one.'), params: { n: creditsLeft - 1 } } } : {}) } });
-    global.__vsEvent?.('codex-reset-credit-try', session._accountId || 'global');
+    global.__vsEvent?.('codex-reset-credit-try', journalWordOf(session._accountId || 'global'));
     return 'consumed';
   } catch (e) { console.warn('[reset-credit] rung failed:', e.message); return 'skipped'; }
 }
@@ -8652,7 +8652,7 @@ function handleResetCreditResult(session, payload) {
   }
   // credit didn't land (nothingToReset / alreadyRedeemed / cooldown /
   // error) — fall through to the normal ladder: switch, else wait.
-  global.__vsEvent?.('codex-reset-credit-failed', staleWrapper ? 'stale-wrapper (no idempotencyKey)' : String(out0 || out || payload.error || 'unknown').slice(0, 60));
+  global.__vsEvent?.('codex-reset-credit-failed', staleWrapper ? 'stale-wrapper (no idempotencyKey)' : journalTextOf(String(out0 || out || payload.error || 'unknown'), 60));   // 主开发 r13219: the CLI's own words, an address masked
   // SUPERSEDED (r2, reproduced): `alreadyRedeemed` means somebody's credit
   // already re-opened this limit, and a reading of this account NEWER than
   // the attempt that shows it usable says the same — neither is a wall.
@@ -8889,7 +8889,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
       // the post-reset reading a `reset` answer was waiting on (r3): the pool
       // re-decides on it now — whatever it says
       { const e = resetReadingEndsHold(w.key, session, w.snap); if (e) releaseResetHold(e[0], 'its post-reset reading landed'); }
-      global.__vsEvent?.('codex-rate-limits', `${w.key}${w.snap.rateLimitReachedType ? ':reached-' + w.snap.rateLimitReachedType : ''}`);
+      global.__vsEvent?.('codex-rate-limits', `${journalWordOf(w.key)}${w.snap.rateLimitReachedType ? ':reached-' + w.snap.rateLimitReachedType : ''}`);
       if (sig.kind === 'exhausted') {
         const tripped = sig.tripped; // the window rate_limit_reached_type named
         const rcArgs = { resetsAtSec: tripped?.resetsAt, lane: arSignal.laneOf(w.snap), key: w.key, snap: w.snap };
@@ -8984,7 +8984,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
         if (rung === 'switch-first' && poolDefaultOf(session) === poolBefore && resetCreditRung(session, { ...rcArgs, ladderPosition: 'after-switch' }) === 'consumed') return; // the switch moved nothing: the cold conversation's credit rung
         try { noteWallSignal(session, { resetsAtMs: resets > nowSec ? resets * 1000 : 0, bucket: 'sevenDay', key: w2?.key || liveQuotaKeyFor(session), lane: arSignal.laneOf(w2?.snap || snap) }); noteTurnEnd(session); } catch { }
       } else if (sig.kind === 'auth-failure') {
-        global.__vsEvent?.('codex-auth-failure', session._accountId || 'global'); // v1: surfaced, not auto-evicted (claude's evict is creds-path-specific)
+        global.__vsEvent?.('codex-auth-failure', journalWordOf(session._accountId || 'global')); // v1: surfaced, not auto-evicted (claude's evict is creds-path-specific)
       }
       return;
     }
@@ -9069,7 +9069,7 @@ function markLimitBannerNow(session, text) {
       const lh = bannerLaneHit(session, hit, key, pinKey);
       if (lh.wait) {
         deferTurnLane(session, { key, resetsAt: null, rawType: 'banner', sigKey: pinKey, banner: true });
-        global.__vsEvent?.('rate-limit-lane-deferred', `${key}:banner`);
+        global.__vsEvent?.('rate-limit-lane-deferred', `${journalWordOf(key)}:banner`);
         try { noteWallSignal(session, { bucket: 'sevenDay', scopedName: null, key: pinKey, slot: !!slot.slotOk, provisional: true }); } catch { }
         maybePoolAutoSwitch(session);
         return;
@@ -9162,7 +9162,7 @@ function markLimitBannerNow(session, text) {
         usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key: id, obj: c2, measuredAt: cache.fetchedAt, familyOf: familyOfScopedBucket, backend: 'claude', stated: bannerLanes, refused: bannerLanes, refusalMarks: bannerMarks, guessMarks: bannerGuess });   // the twin's mark travels with the refusal (r4)
       } catch {}
     }
-    global.__vsEvent?.('usage-limit-banner-marked', `${key}:${hit.kind}`);
+    global.__vsEvent?.('usage-limit-banner-marked', `${journalWordOf(key)}:${hit.kind}`);
     maybePoolAutoSwitch(session); // freshest possible exhaustion signal — act now
     // wall-machine: the banner is a BOOLEAN signal only (owner: never parse
     // text for TIMES) — no resetsAtMs here; the bucket name is the same one
@@ -9476,7 +9476,7 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
     if (out.pools.length || out.fired.length) {
       console.log(`[pool] member wake ${journalWordOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), ${out.fired.length} waiting conversation(s) queued to continue, one at a time`);
     }
-    global.__vsEvent?.('member-wake', `${memberId}:${why}:${out.fired.length}`);
+    global.__vsEvent?.('member-wake', `${journalWordOf(memberId)}:${why}:${out.fired.length}`);
     return out;
   } catch (e) {
     console.warn('[pool] member wake failed:', e.message);
@@ -9718,7 +9718,7 @@ function noteWindowChange({ key, kind, change, at } = {}) {
     const label = name && !name.includes('@') ? name : key; // its label, never an email
     const since = OF.when(Number(at) || Date.now());
     console.log(`[pool] window: ${key} — ${change === 'removed' ? '5-hour limit lifted: the pool counts only its weekly limit' : '5-hour limit back: the pool counts it again'} (since ${since})`);
-    try { global.__vsEvent?.('pool-member-5h-' + change, key); } catch { }
+    try { global.__vsEvent?.('pool-member-5h-' + change, journalWordOf(key)); } catch { }
     const todos = getUserTodos();
     if (!todos || typeof todos.add !== 'function') return null;
     const TEXT = change === 'removed' ? WINDOW_REMOVED_TEXT : WINDOW_RESTORED_TEXT;
@@ -9756,7 +9756,7 @@ function memberServeLapsed(id, { verified = false } = {}) {
   try { accounts.setServeState(id, null); } catch (e) { console.warn(`[pool] serve: could not clear ${id}'s lapse:`, e.message); return s; }
   const name = accounts.get(id)?.name || id;
   console.log(`[pool] serve: ${id} answered again — a reading of its own window at ${new Date(at).toISOString()}, after the last failure ${new Date(s.lastFail).toISOString()}; it rejoins the pool`);
-  try { global.__vsEvent?.('pool-member-serve-restored', id); } catch { }
+  try { global.__vsEvent?.('pool-member-serve-restored', journalWordOf(id)); } catch { }
   try {
     const todos = getUserTodos();
     const close = () => { try { const it = s.todoId && todos && typeof todos.get === 'function' ? todos.get(s.todoId) : null; if (it && it.status === 'open' && typeof todos.setStatus === 'function') todos.setStatus(s.todoId, 'done', 'answered again'); } catch { } };
@@ -9782,7 +9782,7 @@ function noteMemberServeFailure(memberId, info = {}, { source = 'a turn', source
     const pooled = (() => { try { return (accounts.poolsWithMember(memberId) || []).length > 0; } catch { return true; } })();
     if (episode) {
       console.log(`[pool] serve: ${memberId} — subscription inactive («${v.why}», ${sourceSid ? `a turn of ${sourceSid}` : source}); ${pooled ? 'the pool skips it' : 'no pool lists it; its conversations fail'} until a reading of its own window arrives`);
-      try { global.__vsEvent?.('pool-member-serve-lapsed', memberId); } catch { }
+      try { global.__vsEvent?.('pool-member-serve-lapsed', journalWordOf(memberId)); } catch { }
       try {
         const todos = getUserTodos();
         const sinceText = OF.when(serve.since);
@@ -9837,7 +9837,7 @@ function reanchorLapsedMember(key, idv) {
     _ownWin = null; _ownWinAt = 0;
     try { oatIdentity.onReanchor(key, { window: stamp, source: 'renewal-panel', independent: producer === 'login' }); } catch { } // lane oat-identity-fix (verify r1 F6)
     console.log(`[usage] window re-anchored: ${journalWordOf(key)} was lapsed and its /usage panel answered with a NEW weekly window ${readingLag.windowFingerprint(stamp)} (was ${readingLag.windowFingerprint(idv.apiWindow || { sevenDay: null, fiveHour: null, scoped: {} })}) that no other account holds — a renewal; both window sidecars re-anchored on it`);
-    try { global.__vsEvent?.('usage-window-reanchored-renewal', key); } catch { }
+    try { global.__vsEvent?.('usage-window-reanchored-renewal', journalWordOf(key)); } catch { }
     return true;
   } catch (e) { console.warn('[usage] renewal re-anchor failed:', e.message); return false; }
 }
@@ -9928,7 +9928,7 @@ function liftHeldWindow(key, idv, ctx = null) {
     } else return v;   // refuse / none: nothing written here
     noteHeldWindow(key, null); _ownWin = null; _ownWinAt = 0;
     console.log(`[usage] window hold ended (${v.act}): ${journalWordOf(key)}'s ${v.act === 'unhold' ? 'hold named only its own account' : v.act === 'lift' ? 'own /usage read answered in the weekly window its readings were held on — stamped there by its own read' : 'own /usage read proved its own weekly window'}; its readings write again where they agree`);
-    try { global.__vsEvent?.('usage-window-hold-ended', `${key}:${v.act}`); } catch { }
+    try { global.__vsEvent?.('usage-window-hold-ended', `${journalWordOf(key)}:${v.act}`); } catch { }
     return v;
   } catch (e) { console.warn('[usage] window hold: the own read could not end it:', e.message); return false; }
 }
@@ -10186,7 +10186,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const stateNode = loginDead ? whyNode : said(PNK.authFailing, { why: whyNode });
     if (!nobody && !lapsed && !memberAuthFailed(memberId)) {
       _memberAuthFail.set(memberId, { at: now, reason: why, tok: credsTokenSig(memberId) });
-      try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${memberId}: ${why}` }); } catch { }
+      try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${journalWordOf(memberId)}: ${journalTextOf(why)}` }); } catch { }
     }
     const memberName = nobody ? null : nameOf(memberId);   // a provider's member by its label (B-87fd (3): the one answer may be one)
     // same rule as healthyPoolMembers: an evicted session may not be moved onto

@@ -173,7 +173,9 @@ function noteDroppedLine(session, id, kind, line, err) {
   const c = session._droppedLines || (session._droppedLines = {});
   const n = (c[kind] = (c[kind] || 0) + 1);
   if (!(n <= 3 || n % 100 === 0)) return;
-  global.__vsEvent?.(kind, `#${n} ${String(err?.message || err).slice(0, 80)} | ${JSON.stringify(line.slice(0, 60))}`);
+  // 主开发 r13220: AN EVENT NEVER CARRIES A TRANSCRIPT's WORDS — the fault by its code or name (its message can quote the line), the
+  // line's head dropped whole (src/telemetry.js's own note promises it)
+  global.__vsEvent?.(kind, `#${n} ${(err && typeof err === 'object' && (err.code || err.name)) || 'error'}`);
   console.warn(`[claude] ${kind} #${n} on ${id}: ${String(err?.message || err).slice(0, 120)} — ${JSON.stringify(line.slice(0, 120))}`);
 }
 

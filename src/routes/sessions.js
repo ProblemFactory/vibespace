@@ -875,7 +875,7 @@ function setup(ctx) {
           devSnap = r;
           global.__vsMetric?.('local-disc-snap-ms', Date.now() - t0);
         }
-      } catch (e) { global.__vsEvent?.('local-disc-snap-failed', String(e.message).slice(0, 80)); }
+      } catch (e) { global.__vsEvent?.('local-disc-snap-failed', require('../account-pool-auto.js').journalTextOf(String(e && e.message), 80)); }
     }
     // S3 (docs/design-harness-plugins.md §2.4): every chat harness discovers
     // its OWN sessions through its descriptor's `store.discover` — claude =

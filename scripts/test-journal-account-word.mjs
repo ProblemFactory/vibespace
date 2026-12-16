@@ -21,6 +21,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import './scratch.mjs';   // FIRST after node's own (B-ba47; r1857: the pick's import-order rule)
 import { mutantCopies } from './mutant-copy.mjs';
+import { anchored, scratch } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -84,6 +85,79 @@ console.log('⑥ ONE SPELLING — nameKindOf\'s kinds, and the engine defines no
   const eng = fs.readFileSync(path.join(REPO, ENGINE), 'utf8');
   const defs = ['nameKindOf', 'journalWordOf', 'journalTextOf', 'lagReasonJournal'].filter((f) => new RegExp(`\\bfunction ${f}\\(|\\b(?:const|let|var) ${f}\\s*=`).test(eng));
   ok(defs.length === 0 && eng.includes("const { nameKindOf, journalWordOf, journalTextOf, lagReasonJournal } = require('../account-pool-auto.js');"), `the engine defines none of the four and requires them from the pure module (defined there: ${defs.join(', ') || 'none'})`, defs);
+}
+console.log('⑦ AN EVENT NAMES NO ADDRESS AND NO PLACE UNDER A HOME (主开发 r13219 / r13220) — THE SEAM: src/telemetry.js record → _clean → eventText');
+{
+  // every event of the hub (global.__vsEvent) and of a page (POST /api/telemetry) is recorded through Telemetry.record: its name and its
+  // detail pass the journal's two masks there — an address its journal word, a secret shape redacted, a path under a home its fixed words
+  const TEL = 'src/telemetry.js', TSRC = fs.readFileSync(path.join(REPO, TEL), 'utf8');
+  const home = require('os').homedir(), place = path.join(home, 'clients', 'acme-merger', 'notes.md');
+  const tok = ['gh', 'p', '_'].join('') + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';   // a token's shape, built at run time
+  const planted = [
+    { name: 'wall-taken-back', detail: ADDR },                                    // a raw address key
+    { name: 'rate-limit-lane', detail: `${ADDR}:sevenDay` },                      // glued to its lane (the call site's word keeps the lane)
+    { name: 'local-disc-snap-failed', detail: `ENOENT: no such file or directory, open '${place}'` },
+    { name: 'codex-reset-credit-failed', detail: `the CLI said: token ${tok} refused` },
+    { name: `acp-unknown-update:${ADDR}`, detail: 'session/update' },             // the name is masked too
+    { name: 'pool-member-serve-restored', detail: 'sub-0123456789ab' },           // a row's id: itself (the operator joins it to the journal)
+  ];
+  // 主开发 r13227: EVERY KIND THAT LEAVES BY THE FORWARDER — an error's and a server-error's name, detail AND STACK, a metric's
+  // attribution, a trace's dump: the same masks line by line; a frame keeps its file inside the install and its line
+  const kinds = (D) => {
+    const install = path.dirname(path.resolve(D)), INST = '[the install]', HOMEW = '[a path under the home folder]';
+    const stack = `TypeError: cannot read ${ADDR}\n    at f (${install}/src/telemetry.js:88:9)\n    at g (${home}/elsewhere/y.js:5:1)`;
+    return { INST, HOMEW, planted: [
+      { kind: 'error', name: `TypeError: cannot read ${place}`, detail: ADDR, stack },
+      { kind: 'server-error', name: `EACCES: permission denied, open '${place}'`, stack },
+      { kind: 'metric', name: 'srv-loop-hold-ms', value: 7, detail: `blocked · f (${home}/proj/x.js:3:1) · ${ADDR}` },
+    ] };
+  };
+  const recordAll = (TelemetryClass, tag) => {
+    const D = scratch(`journal-word-events-${tag}`); fs.mkdirSync(D, { recursive: true }); const T = new TelemetryClass({ dataDir: D, version: 'test' });
+    const K = kinds(D);
+    return { ev: planted.map((ev) => T.record({ kind: 'event', ...ev })), other: K.planted.map((r) => T.record(r)), K, T };
+  };
+  const got = recordAll(require(path.join(REPO, TEL)).Telemetry, 'n'), rec = got.ev, flat = JSON.stringify(rec);
+  ok(!leaks(flat) && !flat.includes('acme-merger') && !flat.includes(place) && !flat.includes(tok) && rec[0].detail === 'email:…' && rec[5].detail === 'sub-0123456789ab' && !leaks(rec[4].name),
+    `every planted event's name and detail recorded with no address, no place under the home, no secret shape (${JSON.stringify(rec.map((r) => [r.name, r.detail]))}); a row's id stays itself`, rec);
+  const [er, se, me] = got.other, flatO = JSON.stringify(got.other), frames = (r) => String(r.stack).split('\n');
+  ok(!leaks(flatO) && !flatO.includes('acme-merger') && !flatO.includes('elsewhere') && !flatO.includes('/proj/')
+    && frames(er)[1] === `    at f (${got.K.INST}/src/telemetry.js:88:9)` && frames(er)[2] === `    at g (${got.K.HOMEW}:5:1)` && frames(se).length === 3 && me.value === 7 && me.name === 'srv-loop-hold-ms',
+    `r13227 the other kinds: an error's and a server-error's name, detail and stack, a metric's attribution — no address, no place under the home; a frame keeps its file in the install and its line («${frames(er)[1].trim()}»), one under the home its fixed words («${frames(er)[2].trim()}»); a metric's number untouched`, got.other);
+  // THE COST ON THE LOOP (主开发 r13227: said, measured): one full-size trace (64 KiB, an address and a place under the home in it) masked
+  const big = Array.from({ length: 1300 }, (_, i) => `row ${i} scroll ${i * 7} ${'p'.repeat(24)} ${i % 97 === 0 ? ADDR : 'top'} ${i % 131 === 0 ? place : 'x'}`).join('\n').slice(0, 65536);
+  const t0 = performance.now(), tr = got.T.record({ kind: 'trace', name: 'chat-scroll-jump', detail: big }), traceMs = performance.now() - t0;
+  ok(!leaks(tr.detail) && !tr.detail.includes('acme-merger') && tr.detail.split('\n').length === big.split('\n').length,
+    `a full-size trace (${big.length} B, ${big.split('\n').length} lines) masked line by line: no address, no place under the home, every line kept — ${traceMs.toFixed(1)} ms on the loop`, { traceMs });
+  // RED: the seam without the mask — a copy of the module whose _clean hands the name, the detail and the stack on as they came
+  const M = mutantCopies('journal-word-events', REPO);
+  const red = anchored(anchored(anchored(TSRC, "      name: isEvent ? this.eventText(String(ev.name || ''), 120) : this.recordText(String(ev.name || ''), 120),\n", "      name: String(ev.name || '').slice(0, 120),\n", 'the name unmasked'),
+    "      detail: ev.detail != null ? (isEvent ? this.eventText(String(ev.detail), 2000) : this.recordText(String(ev.detail), ev.kind === 'trace' ? 65536 : 2000)) : undefined,\n",
+    "      detail: ev.detail != null ? String(ev.detail).slice(0, ev.kind === 'trace' ? 65536 : 2000) : undefined,\n", 'the detail unmasked'),
+    "      stack: ev.stack != null ? this.recordText(String(ev.stack), 4000) : undefined,\n", "      stack: ev.stack != null ? String(ev.stack).slice(0, 4000) : undefined,\n", 'the stack unmasked');
+  const gotR = recordAll(M.load(TEL, red, 'no-mask').Telemetry, 'r'), flatR = JSON.stringify(gotR.ev) + JSON.stringify(gotR.other);
+  ok(leaks(flatR) && flatR.includes('acme-merger') && flatR.includes(tok) && flatR.includes('elsewhere'), 'RED (a seam with no mask): the address, the place under the home, the token and the stack\'s home frame recorded as they came', '(red formed)');
+  // THE STREAM READER's EVENT (主开发 r13220): a dropped line's event keeps the fault's code or name, never the line's head — a person's
+  // words in its first characters, and the parse error's own message that quotes them
+  const CSJ = 'src/server/stdout/claude-stream-json.js', CSRC = fs.readFileSync(path.join(REPO, CSJ), 'utf8');
+  const EXPORT = 'module.exports = { protocol, create, setHelperRearm };';
+  const withDrop = (src) => anchored(src, EXPORT, 'module.exports = { protocol, create, setHelperRearm, noteDroppedLine };', 'the drop exported for the leg');
+  const WORDS = 'my private words about the merger';
+  const dropped = (mod) => {
+    const line = `{"type":"user","text":"${WORDS} …`;   // a line that looks like a record and does not parse
+    let err = null; try { JSON.parse(line); } catch (e) { err = e; }
+    const seen = [], keep = global.__vsEvent; global.__vsEvent = (n, d) => seen.push([n, String(d)]);
+    try { mod.noteDroppedLine({}, 'sess-words', 'cli-unparsable-line', line, err); } finally { global.__vsEvent = keep; }
+    return seen;
+  };
+  const ev = dropped(M.load(CSJ, withDrop(CSRC), 'drop-exported'));
+  ok(ev.length === 1 && ev[0][0] === 'cli-unparsable-line' && /^#1 SyntaxError$/.test(ev[0][1]) && !ev[0][1].includes('private') && !ev[0][1].includes('merger'),
+    `the stream reader's dropped-line event: «${ev[0] && ev[0][1]}» — the fault by its name, none of the line's words`, ev);
+  // RED: the event as it was at fab9b46e5 (the error's message and the line's first 60 characters)
+  const OLD = "  global.__vsEvent?.(kind, `#${n} ${String(err?.message || err).slice(0, 80)} | ${JSON.stringify(line.slice(0, 60))}`);";
+  const NEW = "  global.__vsEvent?.(kind, `#${n} ${(err && typeof err === 'object' && (err.code || err.name)) || 'error'}`);";
+  const evR = dropped(M.load(CSJ, withDrop(anchored(CSRC, NEW, OLD, 'the old event: the message and the line head')), 'drop-old'));
+  ok(evR.length === 1 && evR[0][1].includes('private words'), `RED (the event as it was): the line's words recorded («${evR[0] && evR[0][1].slice(0, 80)}»)`, evR);
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

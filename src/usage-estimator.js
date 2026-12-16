@@ -1122,7 +1122,7 @@ class UsageEstimator {
     const n = ((this._foldFail.get(key) || {}).n || 0) + 1, wait = Math.min(FOLD_RETRY_MAX_MS, FOLD_RETRY_MS * 2 ** (n - 1));
     this._foldFail.set(key, { n, retryAt: Date.now() + wait, why: String((e && e.message) || e).slice(0, 160), sig: this._sigNow(key) });
     this.foldsFailed = (this.foldsFailed || 0) + 1;
-    if (n === 1 && !(e && e.notRead)) { try { console.warn(`[usage] the relearn of ${key} failed (${String((e && e.message) || e).slice(0, 160)}) — its last rates are served; it is tried again after ${Math.round(wait / 1000)} s, then doubling to ≤ ${FOLD_RETRY_MAX_MS / 60e3} min`); } catch { } try { global.__vsEvent?.('usage-relearn-failed', String(key).slice(0, 80)); } catch { } }
+    if (n === 1 && !(e && e.notRead)) { try { console.warn(`[usage] the relearn of ${key} failed (${String((e && e.message) || e).slice(0, 160)}) — its last rates are served; it is tried again after ${Math.round(wait / 1000)} s, then doubling to ≤ ${FOLD_RETRY_MAX_MS / 60e3} min`); } catch { } try { global.__vsEvent?.('usage-relearn-failed', require('./account-pool-auto.js').journalWordOf(String(key).slice(0, 80))); } catch { } }
   }
   /** A RESTART DOES NOT FORGET (round 4 — rates.json was written as a snapshot for offline inspection and never read back: on
    *  master the first ask learned at once, so nothing needed it; stepped, an identity would read «still learning» for its first
@@ -1169,7 +1169,7 @@ class UsageEstimator {
     if (!this._aloneSaid) this._aloneSaid = new Map(); // ik → what it lacks: 'rates' | 'meta' (no read of its file) | 'estimate'
     if (this._aloneSaid.has(ik)) return; this._aloneSaid.set(ik, kind);
     try { console.warn(kind === 'estimate' ? `[usage] ${ik} is read raw: its estimate failed (${why}) — the pool estimates its other members` : kind === 'meta' ? `[usage] ${ik} has no read of its file after ${Math.round(age / 1000)} s (${why}) — the pool estimates its members without waiting for it` : `[usage] ${ik} has no rates after ${Math.round(age / 1000)} s (${why}) — the pool estimates its other members and reads it raw`); } catch { }
-    try { global.__vsEvent?.('usage-basis-alone', String(ik).slice(0, 80)); } catch { }
+    try { global.__vsEvent?.('usage-basis-alone', require('./account-pool-auto.js').journalWordOf(String(ik).slice(0, 80))); } catch { }
   }
   _sayBack(ik) {
     const kind = this._aloneSaid && this._aloneSaid.get(ik); if (!kind) return; this._aloneSaid.delete(ik);

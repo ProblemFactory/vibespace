@@ -1510,7 +1510,7 @@ class UsageHistory {
         { const L = this._evCache && this._evCache.loading; if (L) { L.failed = b.err; L.fails = b.fails; L.nextTryAt = b.retryAt; } } // follow-up: ledgerLoading() carries the failure — the gate says it, with its cause
         if (b.fails === 1) { // SAID ONCE, by name — the tries after it are counted in the line that says it landed
           try { console.warn(`[usage] the ledger's first load in the fold worker failed (${b.err}) — the usage figures say «loading»; it is tried again after ${Math.round(wait / 1000)} s, then doubling to ≤ ${BOOT_RETRY_MAX_MS / 60e3} min — never parsed on the main loop`); } catch { }
-          try { global.__vsEvent?.('usage-first-load-failed', b.err); } catch { }
+          try { global.__vsEvent?.('usage-first-load-failed', require('./account-pool-auto.js').journalTextOf(String(b.err))); } catch { }
         }
         if (b.awaited) this._bootRearm(b);
       });

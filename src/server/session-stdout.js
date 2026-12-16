@@ -1372,7 +1372,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
       armProbe(shim, 'device', openedAt);
     }).catch((e) => {
       console.warn(`[device] ${id}: session attach failed (${e.message}) — local pty fallback`);
-      try { global.__vsEvent?.('pty-device-open-failed', e.message); } catch { }
+      try { global.__vsEvent?.('pty-device-open-failed', require('../account-pool-auto.js').journalTextOf(String(e && e.message))); } catch { }
       // r6587 (2): a local fallback whose spawn throws is a re-attach that could not START — the ladder's caller is told (else as before)
       try { localAttach(); } catch (e2) { if (typeof onNotStarted !== 'function') throw e2; console.warn(`[device] ${id}: the local pty fallback could not start (${e2.message})`); onNotStarted(e2); }
     });

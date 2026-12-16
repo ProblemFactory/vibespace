@@ -1007,7 +1007,7 @@ async function refreshViaCliPanel(key) {
   if (idv.refused) {
     const cls = `refused:${idv.org}/${idv.phase}`;
     if (_panelVerdictSaid.get(key) !== cls) { _panelVerdictSaid.set(key, cls); console.log(`[usage] panel-identity: refusing to write ${keyJournal(key)} — ${idv.whyJournal || idv.why} — archived`); }   // B-ae8c unit 2b (r12056): the row by its journal word, the reason's journal twin
-    global.__vsEvent?.('usage-probe-identity-refused', `${key}:${idv.org}/${idv.phase}`);
+    global.__vsEvent?.('usage-probe-identity-refused', `${journalWordOf(key)}:${idv.org}/${idv.phase}`);
     try {
       fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
       fs.appendFileSync(READING_ARCHIVE, JSON.stringify({ at: Date.now(), store: 'usage-cache', key, sid: null, what: 'panel-identity', reason: idv.why, matched: idv.matched, ownWindow: idv.apiWindow || null, identity: { org: idv.org, phase: idv.phase }, entry: cliPanel }) + '\n');
@@ -1108,7 +1108,7 @@ async function refreshViaCliPanel(key) {
           const stamp = { ...w, at: Date.now(), source: 'on-demand', verifiedAt: Date.now(), verifiedBy: 'isolated-panel', provisional: true };
           if (v.action === 'reanchor') {
             console.log(`[usage] window re-anchored: ${keyJournal(key)}'s weekly window is ${windowFingerprint(w)} per its isolated /usage panel — the legacy anchor ${windowFingerprint(anchor)} (stamped ${anchor && anchor.at ? new Date(anchor.at).toISOString() : '?'} by the pre-isolation panel, never verified) is archived; readings of the true window were being refused as foreign`);
-            global.__vsEvent?.('usage-window-reanchored', `${key}:legacy→isolated-panel`);
+            global.__vsEvent?.('usage-window-reanchored', `${journalWordOf(key)}:legacy→isolated-panel`);
             try {
               const f = path.join(path.dirname(USAGE_CACHE_DIR), 'archive', 'readings-foreign-usage-cache.ndjson');
               fs.mkdirSync(path.dirname(f), { recursive: true });

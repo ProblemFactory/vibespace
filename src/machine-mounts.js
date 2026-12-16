@@ -838,7 +838,7 @@ class MachineMounts {
     } catch (e) {
       if (e && e.code === 'push_goes_on') { console.log(`[machine-mounts] push mount still running after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
       console.warn(`[machine-mounts] push mount FAILED after ${Date.now() - t0}ms: ${e.message}`);
-      global.__vsEvent?.('machine-mount-push-failed', { detail: String(e.message).slice(0, 160) });
+      global.__vsEvent?.('machine-mount-push-failed', { detail: require('./account-pool-auto.js').journalTextOf(String(e && e.message), 160) });
       throw e;
     }
   }
@@ -1102,7 +1102,7 @@ class MachineMounts {
       if (e && (e.code === 'mount_removed' || e.code === 'mount_point_in_use' || e.code === 'mount_point_nested' || e.code === 'mount_point_releasing' || e.code === 'mount_point_unchecked' || e.code === 'mount_point_add_unchecked')) { console.log(`[machine-mounts] pull mount request ended after ${Date.now() - t0}ms: ${e.message}`); throw e; }   // the person's own removal, a folder refused by name: no failure event
       if (e && e.code === 'pull_goes_on') { console.log(`[machine-mounts] pull mount still being added after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
       console.warn(`[machine-mounts] pull mount FAILED after ${Date.now() - t0}ms: ${e.message}`);
-      global.__vsEvent?.('machine-mount-pull-failed', { detail: String(e.message).slice(0, 160) });
+      global.__vsEvent?.('machine-mount-pull-failed', { detail: require('./account-pool-auto.js').journalTextOf(String(e && e.message), 160) });
       throw e;
     }
   }

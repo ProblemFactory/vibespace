@@ -6,6 +6,15 @@
  * (setting telemetry.forwardUrl) — for company deployments where one team
  * iterates on many users' instances. No payload ever includes file contents,
  * prompts, or transcripts: events carry type/name/version/ua + error stacks.
+ * 主开发 r13219 / r13220 / r13227: what leaves by the forwarder names no address,
+ * no place under a home and no secret shape — an event's name and detail pass the
+ * journal's two masks (eventText), every other kind's name, detail and stack the
+ * same masks line by line (recordText: a stack frame keeps its file inside the
+ * install and its line), the hub's records and a page's alike; an account is
+ * named by the journal's own word at
+ * its call (journalWordOf), so an operator still joins an event to its journal
+ * line; the stream reader's dropped-line event keeps the fault's code or name
+ * and never the line's head (a transcript's words).
  *
  * Event shape: { ts, kind: 'error'|'event'|'boot'|'server-error',
  *                name, detail?, stack?, version, ua?, sid? }
@@ -23,6 +32,8 @@ const { isBrowserNote } = require('./browser-notes.js'); // B-402f: the browser'
 class Telemetry {
   constructor({ dataDir, version, getForwardUrl, getForwardToken, summaryTimeoutMs = 0, summaryReadMs = 0, summaryPool: pool = null, writer = null }) {
     this.dir = path.join(dataDir, 'telemetry');
+    this._dataDir = dataDir;   // 主开发 r13219: the masks' places (this instance's data folder, its install, the home)
+    this._words = null; this._place = null;   // the two masks, loaded at the first record that carries text
     this.version = version;
     this._getForwardUrl = getForwardUrl || (() => '');
     this._getForwardToken = getForwardToken || (() => '');
@@ -46,6 +57,34 @@ class Telemetry {
   // Shared sanitizer for local records AND forwarded batches. Remote events
   // keep their ORIGINAL ts (clamped to a sane window so a bad clock can't
   // scatter shards) and their own version — never this instance's.
+  /** 主开发 r13219 / r13220: AN EVENT's WORDS — the journal's two masks, loaded at the first event (the summary worker loads nothing new):
+   *  journalTextOf (src/account-pool-auto.js: an address its journal word «email:…», a secret shape redacted, bounded) then placeText
+   *  (src/journal-place.js: a path under a home, the data folder or the install its fixed words — this instance's places). A mask that
+   *  throws never hands the raw text on: the event says so. → the text an event records */
+  eventText(s, max) {
+    try {
+      this._masks();
+      return this._place(this._words(s, max));
+    } catch { return '[an event detail not masked]'; }
+  }
+  /** 主开发 r13227: EVERY KIND THAT LEAVES BY THE FORWARDER — an error's and a server-error's name, detail AND STACK, a metric's
+   *  attribution (a site, a held frame), a trace's dump: the same two masks, LINE BY LINE (a stack keeps its frames; a frame its file
+   *  inside the install and its line — the place mask's fixed words «[the install]/src/x.js:12:3»), each within its own bound; the
+   *  place mask runs once over the whole text (a 64 KiB trace compiles its pattern once). → the text a record carries */
+  recordText(s, max) {
+    try {
+      this._masks();
+      return this._place(String(s).slice(0, max).split('\n').map((ln) => this._words(ln, max)).join('\n'));
+    } catch { return '[a record text not masked]'; }
+  }
+  _masks() {
+    if (this._words) return;
+    const { journalTextOf } = require('./account-pool-auto.js'), JP = require('./journal-place.js');
+    const data = path.resolve(String(this._dataDir || '.')), places = JP.placesOf({ home: require('os').homedir(), install: path.dirname(data), data });
+    this._place = (x) => JP.placeText(x, places);
+    this._words = (x, m) => journalTextOf(x, m);
+  }
+
   _clean(ev, { remote = false } = {}) {
     const now = Date.now();
     let ts = now;
@@ -54,14 +93,18 @@ class Telemetry {
     // under a stall, so `ts` (receipt) misplaces an event by up to the stall —
     // keep `cts` when it is sane (within 10 min of receipt) for timelines.
     const cts = Number.isFinite(ev.t) && Math.abs(now - ev.t) < 600000 ? ev.t : undefined;
+    const kind = String(ev.kind || 'event').slice(0, 24), isEvent = kind === 'event';
     return {
       ts, cts,
-      kind: String(ev.kind || 'event').slice(0, 24),
-      name: String(ev.name || '').slice(0, 120),
+      kind,
+      // 主开发 r13219 / r13220 / r13227: WHAT LEAVES NAMES NO ADDRESS AND NO PLACE UNDER A HOME — an event's name and detail through the
+      // journal's two masks on one line (eventText), every other kind's name, detail and stack through them line by line (recordText);
+      // the hub's records and a page's own alike: a call site missed or added later carries neither
+      name: isEvent ? this.eventText(String(ev.name || ''), 120) : this.recordText(String(ev.name || ''), 120),
       // kind:'trace' = diagnostic ring-buffer dumps (e.g. chat-scroll-jump)
       // — they need the whole buffer, not a 2KB head
-      detail: ev.detail != null ? String(ev.detail).slice(0, ev.kind === 'trace' ? 65536 : 2000) : undefined,
-      stack: ev.stack != null ? String(ev.stack).slice(0, 4000) : undefined,
+      detail: ev.detail != null ? (isEvent ? this.eventText(String(ev.detail), 2000) : this.recordText(String(ev.detail), ev.kind === 'trace' ? 65536 : 2000)) : undefined,
+      stack: ev.stack != null ? this.recordText(String(ev.stack), 4000) : undefined,
       version: ev.version || (remote ? undefined : this.version),
       ua: ev.ua ? String(ev.ua).slice(0, 160) : undefined,
       // Numeric metrics (kind:'metric') — aggregated into percentiles by summary()

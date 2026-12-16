@@ -2028,7 +2028,7 @@ function playWallThenDeath(w, { engine = w.eng } = {}) {
 
     // NEGATIVE CONTROL: the r2 early return — silent.
     const mut = mutate('src/server/usage-pool-engine.js', 'lanecap', [[
-      `  if (list.length >= LANE_DEFER_MAX) {\n    console.warn(\`[wall] \${session._webuiId}: lane deferral dropped for \${journalWordOf(key)} — more than \${LANE_DEFER_MAX} members walled in one turn (its bucket mark is lost)\`);\n    global.__vsEvent?.('rate-limit-lane-dropped', \`\${key}:\${rawType || 'sevenDay'}\`);\n    return;\n  }\n`,
+      `  if (list.length >= LANE_DEFER_MAX) {\n    console.warn(\`[wall] \${session._webuiId}: lane deferral dropped for \${journalWordOf(key)} — more than \${LANE_DEFER_MAX} members walled in one turn (its bucket mark is lost)\`);\n    global.__vsEvent?.('rate-limit-lane-dropped', \`\${journalWordOf(key)}:\${rawType || 'sevenDay'}\`);\n    return;\n  }\n`,
       '  if (list.length >= LANE_DEFER_MAX) return; // PRE-FIX (r2): the cap drops a wall in silence\n',
     ]]);
     ok('§9b NEGATIVE CONTROL: the patch hit the product source', mut.hit === true, mut.why || '');

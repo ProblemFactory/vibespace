@@ -226,7 +226,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
       const otherNames = (v.others || []).map(nameOf), otherWords = (v.others || []).map((o) => journalWordOf(o));
       log(`[oat-identity] ${word}: its long-lived token belongs to another account${otherNames.length ? ' (' + otherWords.join(', ') + ')' : ''} — ${v.why}; the token is kept, running conversations continue, the pool places nothing new where it would spend it, For you told`);
       try { journal({ accountId: key, name, outcome: 'post-check-mismatch', via: v.via, on: v.on, fp: v.fp, others: otherNames, run: v.run }); } catch { }
-      try { global.__vsEvent?.('oat-identity-mismatch', key); } catch { }
+      try { global.__vsEvent?.('oat-identity-mismatch', journalWordOf(key)); } catch { }
     } else if (v.verdict === 'moved') {
       // fix r2 F-C: K readings on a window no other account's identity holds cannot tell a renewal / a plan change from
       // an account outside the roster — the owner is asked ONCE (the anchor ask), never a mark; the run is kept, so K
@@ -326,7 +326,7 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     if (check.ask) resolveItem(id, check.ask.todoId, 'the owner answered: not this account\'s token');
     log(`[oat-identity] ${word}: the owner said its long-lived token is not ${word}'s — marked; the token is kept, the pool places nothing new where it would spend it`);
     try { journal({ accountId: id, name, outcome: 'owner-answer', answer: 'not-mine' }); } catch { }
-    try { global.__vsEvent?.('oat-identity-mismatch', id); } catch { }
+    try { global.__vsEvent?.('oat-identity-mismatch', journalWordOf(id)); } catch { }
     return { state: 'mismatch' };
   }
   /** accounts' hook: a save / a removal / a move REPLACED the check that filed `prev.todoId` / `prev.ask` — the
