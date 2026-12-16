@@ -4,7 +4,11 @@
 // an 825 MB history — the wrapper (data/bin/codex-chat-wrapper.js) gave thread/resume a FIXED two minutes, told the page nothing while it
 // waited, and joined the app-server's reply into a line by a concat at EVERY chunk (quadratic) with no word for a line too large to decode.
 // FAST: the REAL wrapper against a stand-in app-server (node -e), each leg with its red or control:
-//   ① THE LINE READER — one resume reply of 32 MB, the cured reader vs a copy holding the release's per-chunk join (the time to landing)
+//   ① THE LINE READER, IN PROCESS (r12958 (1), (7)): the wrapper's own reader block (read by its two markers) fed hand-cut chunks — a
+//      newline at a chunk's first and last byte, several lines in a chunk, an empty line, a character cut between chunks, a carriage
+//      return; a line ten times a lowered bound: never more than the bound plus one chunk held, named with its count, no join, the next
+//      line read; the release's per-chunk join (its text quoted below) against the cured reader over the same 8 MB line — its copies grow
+//      with the square of the line; and through the REAL wrapper AFTER ready: the record, no exit, the next line read
 //   ② NO DEADLINE OF OURS for a resume (the start's deadline shortened: a resume answered later still lands; CONTROL: a fresh start
 //      answered as late fails at its deadline), the person TOLD (the loading record: the history file's bytes, its start; landed: ms)
 //   ③ AN INTERRUPT FRAME WHILE IT LOADS (any sender's — 主开发 r12897 B1) does NOT end the load: held at the ready gate as before, the
@@ -57,11 +61,16 @@ process.stdin.on('data', (d) => {
     if (m.method === 'thread/resume' || m.method === 'thread/fork') {
       const mode = E.CX_RESUME || 'hold', hold = Number(E.CX_HOLD_MS) || 0;
       if (mode === 'never') continue;
-      if (mode === 'refuse') { send({ id: m.id, error: { code: -32600, message: 'no rollout found for thread id ' + m.params.threadId } }); continue; }
+      if (mode === 'bigafter') {   // answered at once; then an over-bound line, then a notification the wrapper records
+        send({ id: m.id, result: { thread: { id: m.params.threadId } } });
+        setTimeout(() => { process.stdout.write(JSON.stringify({ method: 'thread/sample/textDelta', params: { pad: 'z'.repeat(Number(E.CX_BIG_BYTES) || 1024) } }) + '\\n'); send({ method: 'turn/plan/updated', params: { plan: [{ step: 'after the large line', status: 'pending' }] } }); }, 300);
+        continue;
+      }
+      if (mode === 'refuse') { setTimeout(() => send({ id: m.id, error: { code: -32600, message: 'no rollout found for thread id ' + m.params.threadId } }), hold); continue; }
       if (mode === 'exit') { setTimeout(() => process.exit(3), hold); continue; }
       if (mode === 'big' || mode === 'toolarge') {
         const pad = 'x'.repeat(Number(E.CX_BIG_BYTES) || 1024);
-        process.stdout.write(JSON.stringify({ id: m.id, result: { thread: { id: m.params.threadId, turns: [{ pad }] } } }) + '\\n');
+        setTimeout(() => process.stdout.write(JSON.stringify({ id: m.id, result: { thread: { id: m.params.threadId, turns: [{ pad }] } } }) + '\\n'), hold);
         continue;
       }
       setTimeout(() => send({ id: m.id, result: { thread: { id: m.params.threadId } } }), hold);
@@ -97,22 +106,40 @@ function runWrapper({ wrapper = WRAPPER, env = {}, resumeId = 'th-old' } = {}) {
   return { w, dir, exit, records, loads, failed, rpc, waitFor, send, stop, err: () => err };
 }
 
-// ① THE LINE READER — the cured reader vs a copy holding the release's per-chunk join, ONE 32 MB reply line, alone (its time is judged)
-console.log('① THE LINE READER — one resume reply of 32 MB: joined once at the line\'s end vs the release\'s concat at every chunk');
-const OLD_JOIN = "    takeChildBytes(chunk);\n  });";
-const oldJoinCopy = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, OLD_JOIN,
-  "    globalThis.__lb = (globalThis.__lb && globalThis.__lb.length) ? Buffer.concat([globalThis.__lb, chunk]) : chunk;\n    let idx;\n    while ((idx = globalThis.__lb.indexOf(10)) !== -1) {\n      const line = globalThis.__lb.subarray(0, idx).toString('utf8').trim();\n      globalThis.__lb = globalThis.__lb.subarray(idx + 1);\n      if (!line) continue;\n      handleStdoutLine(line);\n    }\n  });",
-  'the release\'s join'), 'old-join');
-const landedMs = async (wrapper) => {
-  const r = runWrapper({ wrapper, env: { CX_RESUME: 'big', CX_BIG_BYTES: String(32 * 1048576) } });
-  await r.waitFor(() => r.loads().some((l) => l.state === 'loaded'), 60000);
-  const l = r.loads().find((x) => x.state === 'loaded'); r.stop(); await r.exit;
-  return l ? l.ms : null;
-};
+// ① THE LINE READER, IN PROCESS — the wrapper's OWN block, read by its markers and written as a copy outside the tree (mutantCopies): a
+// factory handed the bound and the two receivers it calls
+console.log('① THE LINE READER, IN PROCESS — hand-cut chunks, the bound (nothing held past it), the release\'s join against the cured one');
 {
-  const cured = await landedMs(WRAPPER), release = await landedMs(oldJoinCopy);
-  ok(Number.isFinite(cured), `the cured reader lands a 32 MB resume reply (in ${cured} ms; one join at the line's end)`, { cured });
-  ok(Number.isFinite(release) && Number.isFinite(cured) && release > cured * 2.5, `RED (the release's per-chunk concat, in a copy): the same reply takes ${release} ms — over two and a half times the cured reader's ${cured} ms (its copies grow with the square of the reply's size)`, { release, cured });
+  const BEGIN = '// ── THE LINE READER (r12881; r12958 (1)): BEGIN', END = '// ── THE LINE READER: END';
+  const a = WSRC.indexOf(BEGIN), b = WSRC.indexOf(END);
+  if (a < 0 || b < a) throw new Error('the wrapper\'s line reader markers are missing');
+  const block = WSRC.slice(a, b);
+  const factory = MK.write('data/bin/codex-chat-wrapper.js', `module.exports = function make({ LINE_MAX_BYTES, handleStdoutLine, lineTooLarge }) {\n${block}\n  return { takeChildBytes, held: () => lineParts.reduce((n, p) => n + p.length, 0) };\n};\n`, 'reader-block');
+  const make = require(factory);
+  const run = (chunks, bound = 1 << 20) => {
+    const lines = [], large = []; let maxHeld = 0;
+    const r = make({ LINE_MAX_BYTES: bound, handleStdoutLine: (l) => lines.push(l), lineTooLarge: (n) => large.push(n) });
+    for (const c of chunks) { r.takeChildBytes(Buffer.isBuffer(c) ? c : Buffer.from(c)); maxHeld = Math.max(maxHeld, r.held()); }
+    return { lines, large, maxHeld };
+  };
+  const euro = Buffer.from('€', 'utf8');   // three bytes, cut between chunks below
+  const cut = run(['\n{"a":1}', '\n', '{"b":2}\n{"c":3}\n\n{"d":', '4}\r\n{"e":"x', Buffer.from([euro[0]]), Buffer.concat([euro.subarray(1), Buffer.from('"}\n')])]);
+  ok(JSON.stringify(cut.lines) === JSON.stringify(['{"a":1}', '{"b":2}', '{"c":3}', '{"d":4}', '{"e":"x€"}']) && cut.large.length === 0,
+    'hand-cut chunks: a newline at a chunk\'s first byte and at its last, several lines in one chunk, an empty line (dropped), a carriage return (trimmed), a three-byte character cut between chunks (whole) — each line once, in order', cut);
+  const bound = 4096, chunk = 1000;
+  const big = [];
+  for (let k = 0; k < 41; k++) big.push('x'.repeat(chunk));   // a line of 41 000 bytes: ten times the bound and more
+  big.push('\n{"next":true}\n');
+  const over = run(big, bound);
+  ok(over.large.length === 1 && over.large[0] === 41 * chunk && over.maxHeld <= bound + chunk && JSON.stringify(over.lines) === JSON.stringify(['{"next":true}']),
+    `r12958 (1): a line ten times the bound is named ONCE with its count (${over.large[0]} B), the reader never holding more than the bound plus one chunk (held at most ${over.maxHeld} B), no join; the next line read`, over);
+  // the release's reader, QUOTED (data/bin/codex-chat-wrapper.js at the release b10f4422f): the open line joined again at every chunk
+  const releaseJoin = (chunks) => { let buf = Buffer.alloc(0); let n = 0; for (const c of chunks) { buf = buf.length ? Buffer.concat([buf, c]) : c; let idx; while ((idx = buf.indexOf(10)) !== -1) { buf.subarray(0, idx).toString('utf8'); buf = buf.subarray(idx + 1); n++; } } return n; };
+  const piece = Buffer.alloc(16384, 0x79), eight = []; for (let k = 0; k < 512; k++) eight.push(piece); eight.push(Buffer.from('\n'));
+  const t0 = process.hrtime.bigint(); const nRel = releaseJoin(eight); const tRel = Number(process.hrtime.bigint() - t0) / 1e6;
+  const t1 = process.hrtime.bigint(); const cured = run(eight, 1 << 30); const tCur = Number(process.hrtime.bigint() - t1) / 1e6;
+  ok(nRel === 1 && cured.lines.length === 1 && cured.lines[0].length === 512 * 16384 && cured.large.length === 0 && tRel > tCur * 5,
+    `RED (the release's per-chunk join, quoted): one 8 MB line in 512 chunks takes ${tRel.toFixed(0)} ms against the cured reader's ${tCur.toFixed(0)} ms — over five times (its copies grow with the square of the line)`, { tRel, tCur });
 }
 
 console.log('②–⑥ THE RESUME — no deadline of ours, the person told, cancel, the app-server\'s exit, a line too large, excludeTurns on the measure');
@@ -139,6 +166,13 @@ const legs = await Promise.all([
     await r.waitFor(() => r.loads().some((l) => l.state === 'loaded'), 8000);
     const out = { loads: r.loads(), failed: r.failed() }; r.stop(); await r.exit; return out;
   })(),
+  // ② r12958 (3): the size read HELD (a stalled mount's stand-in): the loading record and the ask go out at once, the size never after landing
+  (async () => {
+    const r = runWrapper({ env: { CX_RESUME: 'hold', CX_HOLD_MS: '300', CODEX_WEBUI_RESUME_FILE: historyFile, VIBESPACE_CODEX_SIZE_READ_HOLD_MS: '1200' } });
+    await r.waitFor(() => r.loads().some((l) => l.state === 'loaded'), 8000);
+    await sleep(1300);   // past the held read: no size record may re-open the landed load
+    const out = { loads: r.loads(), rpc: r.rpc().map((x) => x.method) }; r.stop(); await r.exit; return out;
+  })(),
   // ④ the app-server exits while it loads
   (async () => {
     const r = runWrapper({ env: { CX_RESUME: 'exit', CX_HOLD_MS: '200' } });
@@ -148,30 +182,57 @@ const legs = await Promise.all([
   // ⑤ a reply line over the decode bound (lowered for the leg to 64 KB) — and the local app-server ended before the wrapper exits
   (async () => {
     const term = path.join(TMP, 'term-5');
-    const r = runWrapper({ env: { CX_RESUME: 'toolarge', CX_BIG_BYTES: String(200 * 1024), VIBESPACE_CODEX_LINE_MAX_BYTES: String(64 * 1024), CX_TERM: term } });
+    const r = runWrapper({ env: { CX_RESUME: 'toolarge', CX_HOLD_MS: '800', CX_BIG_BYTES: String(200 * 1024), VIBESPACE_CODEX_LINE_MAX_BYTES: String(64 * 1024), CX_TERM: term } });
+    await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
+    r.send({ type: 'chat-input', text: 'sent while it loads', msgId: 'm-held-1' });   // r12958 (5): counted as not sent
     const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
     const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term) }; r.stop(); return out;
   })(),
   // ⑤ a refused resume (a boot that failed): its words as today, and the local app-server ended before the wrapper exits
   (async () => {
     const term = path.join(TMP, 'term-5b');
-    const r = runWrapper({ env: { CX_RESUME: 'refuse', CX_TERM: term } });
+    const r = runWrapper({ env: { CX_RESUME: 'refuse', CX_HOLD_MS: '800', CX_TERM: term } });
+    await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
+    r.send({ type: 'chat-input', text: 'one', msgId: 'm-r1' }); r.send({ type: 'chat-input', text: 'two', msgId: 'm-r2' });   // r12958 (5): ONE notice
     const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
     const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term) }; r.stop(); return out;
   })(),
-  // ⑥ excludeTurns: the measured version (the userAgent's form, measured: «<client>/0.177.3 (…)»), a listed-not-measured one, an older one, none
-  ...['claude-code-webui/0.177.3 (Ubuntu 26.4.0; x86_64) unknown (claude-code-webui; 2.0.0)', 'claude-code-webui/0.172.0 (Linux)', 'claude-code-webui/0.150.1 (Linux)', ''].map((ua) => (async () => {
+  // ⑤b r12958 (1) through the REAL wrapper AFTER ready: an over-bound line — the record, no exit, the next line read
+  (async () => {
+    const r = runWrapper({ env: { CX_RESUME: 'bigafter', CX_BIG_BYTES: String(200 * 1024), VIBESPACE_CODEX_LINE_MAX_BYTES: String(64 * 1024) } });
+    await r.waitFor(() => r.records().some((x) => x.type === 'event_msg' && x.payload && x.payload.type === 'plan_updated'), 8000);
+    const evs = r.records().filter((x) => x.type === 'event_msg').map((x) => x.payload);
+    const alive = r.w.exitCode === null && r.w.signalCode === null;
+    const out = { large: evs.filter((q) => q.type === '_line_too_large'), plan: evs.filter((q) => q.type === 'plan_updated'), alive, failed: r.failed() }; r.stop(); await r.exit; return out;
+  })(),
+  // ⑥ excludeTurns: the measured version (the userAgent's form, measured: «<client>/0.177.3 (…)»), a listed-not-measured one, an older one, none,
+  //   and r12958 (4)'s numbers (a text compare would fail them): 0.99.9, 0.200.0, 1.0.0, two parts, garbage, a pre-release of the floor
+  ...['claude-code-webui/0.177.3 (Ubuntu 26.4.0; x86_64) unknown (claude-code-webui; 2.0.0)', 'claude-code-webui/0.172.0 (Linux)', 'claude-code-webui/0.150.1 (Linux)', '',
+    'claude-code-webui/0.99.9 (Linux)', 'claude-code-webui/0.200.0 (Linux)', 'claude-code-webui/1.0.0', 'claude-code-webui/0.177 (Linux)', 'claude-code-webui/latest (Linux)', 'claude-code-webui/0.177.3-alpha.1 (Linux)',
+    'claude-code-webui/0.177.3-alpha.1 (Linux; x86_64) node/0.200.0 (x64)'].map((ua) => (async () => {
     const r = runWrapper({ env: { CX_RESUME: 'hold', CX_HOLD_MS: '0', CX_UA: ua } });
     await r.waitFor(() => r.rpc().some((x) => x.method === 'thread/resume') && r.loads().some((l) => l.state === 'loading'), 8000);
     const resume = r.rpc().find((x) => x.method === 'thread/resume'), loading = r.loads().find((l) => l.state === 'loading'); r.stop(); await r.exit;
-    return { asked: !!(resume && resume.params && resume.params.excludeTurns === true), threadId: resume && resume.params && resume.params.threadId, said: loading ? loading.excludeTurns : null };
+    return { ua, asked: !!(resume && resume.params && resume.params.excludeTurns === true), threadId: resume && resume.params && resume.params.threadId, said: loading ? loading.excludeTurns : null };
   })()),
+  // ⑥ r12958 (2): a FORK at the measured version is never asked (the measure asked thread/resume alone)
+  (async () => {
+    const r = runWrapper({ env: { CX_RESUME: 'hold', CX_HOLD_MS: '0', CX_UA: 'claude-code-webui/0.177.3 (Linux)', CODEX_WEBUI_FORK: '1' } });
+    await r.waitFor(() => r.rpc().some((x) => x.method === 'thread/fork'), 8000);
+    const fork = r.rpc().find((x) => x.method === 'thread/fork'); r.stop(); await r.exit;
+    return { forked: !!fork, asked: !!(fork && fork.params && fork.params.excludeTurns === true) };
+  })(),
 ]);
-const [late, startCtl, heldStop, exited, tooLarge, refused, exclOn, exclListed, exclOld, exclNone] = legs;
+const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked] = legs;
 {
   const loading = late.loads.find((l) => l.state === 'loading'), landed = late.loads.find((l) => l.state === 'loaded');
   ok(!!landed && landed.ms >= 1100 && late.failed.length === 0, `② NO DEADLINE OF OURS: a resume answered after 1.2 s lands although the start's deadline is 0.3 s here (landed after ${landed && landed.ms} ms, no error line)`, late);
-  ok(!!loading && loading.bytes === 123457 && Number.isFinite(loading.startedAt) && loading.fork === false, '② THE PERSON IS TOLD: the loading record carries the history file\'s bytes (the file the hub names) and its start — the page counts the seconds', loading);
+  const sized = late.loads.filter((l) => l.state === 'loading');
+  ok(!!loading && loading.bytes === null && Number.isFinite(loading.startedAt) && loading.fork === false && sized.length === 2 && sized[1].bytes === 123457 && sized[1].startedAt === loading.startedAt,
+    '② THE PERSON IS TOLD (r12958 (3)): the loading record goes out FIRST with the size unknown and its start; the history file\'s bytes follow in a second record when the read settles — the page counts the seconds', sized);
+  const landedAt = sizeHeld.loads.findIndex((l) => l.state === 'loaded');
+  ok(!!sizeHeld.loads[0] && sizeHeld.loads[0].state === 'loading' && sizeHeld.loads[0].bytes === null && sizeHeld.rpc.includes('thread/resume') && landedAt > 0 && !sizeHeld.loads.slice(landedAt).some((l) => l.state === 'loading'),
+    '② r12958 (3): a size read that is HELD (a stalled mount) never holds the line, the Cancel or the ask — the record and the ask go out at once, the resume lands, and no size record re-opens a landed load', sizeHeld);
   ok(startCtl.failed.some((e) => /^thread\/start timed out after 300ms$/.test(e)) && startCtl.loads.length === 0, '② CONTROL: a fresh start answered as late fails at ITS deadline (thread/start keeps its two minutes; no loading record — it loads nothing)', startCtl);
   ok(heldStop.loads.some((l) => l.state === 'loaded') && !heldStop.loads.some((l) => l.state === 'ended') && heldStop.failed.length === 0,
     '③ AN INTERRUPT FRAME WHILE IT LOADS (any sender\'s) does not end the load: held at the ready gate as before, the resume lands — never «You cancelled» for a frame nobody pressed', heldStop);
@@ -181,12 +242,19 @@ const [late, startCtl, heldStop, exited, tooLarge, refused, exclOn, exclListed, 
   const tl = tooLarge.loads.find((l) => l.state === 'ended');
   ok(!!tl && tl.why === 'too-large' && tl.lineBytes > 200 * 1024 && tooLarge.failed.length === 0 && tooLarge.exit && tooLarge.exit.code === 1 && tooLarge.termed === true,
     '⑤ A LINE TOO LARGE TO DECODE: named with its size, that try ends (exit 1), no raw line — and the local app-server was ended before the wrapper exits (never a silent hang, never a program left loading)', tooLarge);
-  ok(refused.failed.some((e) => /no rollout found for thread id th-old/.test(e)) && refused.exit && refused.exit.code === 1 && refused.termed === true,
-    '⑤ A REFUSED RESUME (a boot that failed): its words as today, exit 1, and the local app-server ended before the wrapper exits', refused);
+  ok(tl.unsent === 1, '⑤ r12958 (5): the message sent while it loaded is counted in the ended record (unsent 1) — the notice says it was not sent', tl);
+  ok(refused.failed.length === 1 && /no rollout found for thread id th-old/.test(refused.failed[0]) && refused.exit && refused.exit.code === 1 && refused.termed === true,
+    '⑤ A REFUSED RESUME (a boot that failed): its words as today — ONE notice although two messages waited at the gate (never one error card a held frame), exit 1, and the local app-server ended before the wrapper exits', refused);
+  ok(afterReady.large.length === 1 && afterReady.large[0].bytes > 200 * 1024 && afterReady.plan.length === 1 && afterReady.alive === true && afterReady.failed.length === 0,
+    '⑤b r12958 (1) AFTER READY: an over-bound line is the record with its count, the wrapper does not exit, and the next line is read', afterReady);
   ok(exclOn.asked === true && exclOn.said === true && exclOn.threadId === 'th-old', '⑥ excludeTurns (r12916 R1): asked of a CLI at the measured 0.177.3, and the loading record says it was', exclOn);
   ok(exclListed.asked === false && exclOld.asked === false && exclNone.asked === false && exclListed.said === false && exclNone.said === false,
     '⑥ …never of 0.172.0 (listed in a table, not measured), of an older one, or of one whose initialize reply states no version', { exclListed, exclOld, exclNone });
   ok(tl.excludeTurns === false, '⑤ …the too-large record says excludeTurns was not asked there (the stand-in states no version): the notice names the act that helps (r12916 R3)', tl);
+  ok(v0999.asked === false && v0200.asked === true && v100.asked === true && vTwo.asked === false && vGarbage.asked === false && vTagged.asked === false,
+    '⑥ r12958 (4): the numbers compare as numbers — 0.99.9 never asked, 0.200.0 and 1.0.0 asked; two parts, garbage and a pre-release of the floor (0.177.3-alpha.1) unknown: never asked', [v0999, v0200, v100, vTwo, vGarbage, vTagged].map((v) => [v.ua, v.asked]));
+  ok(forked.forked === true && forked.asked === false, '⑥ r12958 (2): a FORK at the measured 0.177.3 is never asked excludeTurns (the measure asked thread/resume alone)', forked);
+  ok(vTaggedThenLater.asked === false, '⑥ r12969: the version is read at the START of the stated agent alone — a tagged version there with a LATER token of the same shape («node/0.200.0 (x64)») is unknown: never asked', vTaggedThenLater);
 }
 
 console.log('⑥b THE FLOOR RESTS ON THE MEASURE — the wrapper\'s EXCLUDE_TURNS_FROM is the version of the measured table whose own verdict says usable');
@@ -228,6 +296,8 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const line = cv.slice(cv.indexOf('  _resumeLoadingSay(f) {'), cv.indexOf('  _sayHistoryNotLoaded('));
   ok(line.length > 400 && gateOf(line.includes('this.app.killSession(this.sessionId,')) && gateOf(line.includes('setInterval(() => this._resumeLoadingTick(), 1000)')) && gateOf(cv.includes('this._resumeLoadingEnded();   // r12897 B3')) && verdictOf(cv.includes("this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });")),
     'the page\'s ONE status line: its Cancel is the conversation\'s OWN END (App.killSession, here and on a paired machine), its seconds counted by the page (no record a tick), drawn again by an attach and after a rebuild (its tick), gone at «exited»');
+  ok(gateOf(cv.includes("if (msg.ok === false) this._resumeCancelGiveBack();")) && gateOf(cv.includes('this._resumeCancelTimer = setTimeout(() => this._resumeCancelGiveBack(), 30000);')) && verdictOf(cv.includes('resumeCancelWords: (c) => this._resumeCancelSay(c),')),
+    'r12958 (6): a kill that answers a failure (or never answers) gives the Cancel back; the renderer asks the view whether THIS page\'s Cancel ended the load (its drawing: test-turn-truth-ui)');
   const ss = read('src/server/session-stdout.js');
   ok((ss.match(/session\._resumeLoad = null;   \/\/ r12897 B3/g) || []).length === 2 && (ws.match(/session\._resumeLoad = null;   \/\/ r12897 B3/g) || []).length === 2,
     'the session\'s own end on the hub (its exit, its kill) clears the loading fact before it says «exited» (r12897 B3)');
@@ -236,7 +306,7 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const keys = [...cr.slice(cr.indexOf('export function resumeLoadingWords'), cr.indexOf('export function ctxFullCardsToResolve')).matchAll(/t\('([^']+)'/g)].map((m) => m[1]);
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
-  ok(keys.length === 7 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the seven sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
+  ok(keys.length === 8 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the eight sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
   ok(gateOf(cr.includes("if (c.why === 'too-large' && c.asked === false && app && typeof app._showAgentsFor === 'function') {")) && verdictOf(cr.includes('app._showAgentsFor(hostId)')),
     'r12916 R3: where excludeTurns was not asked, the too-large notice carries its door — Manage agents at that machine');
   ok(!/request\(method, params, 120000\)/.test(WSRC) && verdictOf(WSRC.includes('const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);')),
