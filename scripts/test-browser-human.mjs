@@ -1486,7 +1486,14 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
   // (a revert of each was green on the whole fast tier — the r2 revert table)
   {
     const rb = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
-    const humanRoutesOf = (src) => { const out = []; const re = /router\.(get|post|patch|delete)\('([^']+)'/g; const ms = [...src.matchAll(re)]; ms.forEach((m, i) => { const body = src.slice(m.index, i + 1 < ms.length ? ms[i + 1].index : src.length); if (!/^\/api\/agent\//.test(m[2]) && (/\/browse\b/.test(m[2]) || /isHumanKey|holder === 'user'|refuseAgentBearer|isAgentBearer/.test(body))) out.push(m[1].toUpperCase() + ' ' + m[2]); }); return out; };
+    // 主开发 r13190: A GUARD AND A LOOK BRANCH ARE TOLD APART. A GUARD refuses an agent's credential: refuseAgentBearer, isHumanKey, a
+    // holder === 'user' entry, an isAgentBearer test that answers 403 on its own line, a /browse path — those routes are walked below. Any
+    // OTHER isAgentBearer test is a LOOK BRANCH: a read any caller may make, where only the person's own read counts as a look (or what an
+    // agent's read leaves out) — those routes are named in LOOK_H and walked by their own kind. The census is closed both ways.
+    const routeBodies = (src) => { const re = /router\.(get|post|patch|delete)\('([^']+)'/g; const ms = [...src.matchAll(re)]; return ms.map((m, i) => ({ key: m[1].toUpperCase() + ' ' + m[2], path: m[2], body: src.slice(m.index, i + 1 < ms.length ? ms[i + 1].index : src.length) })).filter((r) => !/^\/api\/agent\//.test(r.path)); };
+    const isGuardLine = (l) => /isHumanKey|holder === 'user'|refuseAgentBearer/.test(l) || (/isAgentBearer\(/.test(l) && /res\.status\(403\)|agent_forbidden/.test(l));
+    const humanRoutesOf = (src) => routeBodies(src).filter((r) => /\/browse\b/.test(r.path) || r.body.split('\n').some(isGuardLine)).map((r) => r.key);
+    const lookRoutesOf = (src) => routeBodies(src).filter((r) => !(/\/browse\b/.test(r.path) || r.body.split('\n').some(isGuardLine)) && r.body.split('\n').some((l) => /isAgentBearer\(/.test(l) && !isGuardLine(l))).map((r) => r.key);
     const derived = [...humanRoutesOf(rb), ...humanRoutesOf(rt)].sort();
     const WALK_H = [
       ['POST', '/api/browser/profiles/:id/browse', `/api/browser/profiles/${liveP.id}/browse`, {}],
@@ -1572,6 +1579,11 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
     ];
     const table = WALK_H.map(([m, p]) => m + ' ' + p).sort();
     ok(J(derived) === J(table), `the human-route census: the routes that serve the person's own browsing, derived from the routers (${derived.length}), are exactly the walk's table — a new one is RED until it is walked`, { derived, table });
+    // 主开发 r13190: THE LOOK BRANCHES — two list reads any caller may make; only the PERSON's read is a look (the keeper's personLook files the
+    // hub's doubt again; row B-456e r12862 W3), and the housekeeping view leaves the refused sites out of an agent's read (row B-ae8c r12722 s5)
+    const LOOK_H = [['GET', '/api/browser/profiles', '/api/browser/profiles'], ['GET', '/api/browser/housekeeping', '/api/browser/housekeeping']];
+    const looks = [...lookRoutesOf(rb), ...lookRoutesOf(rt)].sort(), lookTable = LOOK_H.map(([m, p]) => m + ' ' + p).sort();
+    ok(J(looks) === J(lookTable), `r13190: the look branches (a read any caller may make; an isAgentBearer test that refuses nothing), derived from the routers (${looks.length}), are exactly the look table — never walked as refused routes`, { looks, lookTable });
     const Rw = M.load('src/routes/browser.js', rb, 'walk-routes', { same: true }); Rw.setup({ keeper: kb, activeSessions: activeB, notice: () => { }, tasksForSession: () => [] }); // the real routes on purpose — the walk's own module state (B-0d3e)
     const TRw = M.load('src/routes/browser-trace.js', rt, 'walk-trace', { same: true }); TRw.setup({ keeper: kb, trace: trace2, activeSessions: activeB, releaseProfile: () => null, unpinProfile: () => null, notice: () => { }, keyForPickedSession: () => null }); // the real trace routes on purpose (B-0d3e)
     const serveW = async (routers) => { const a = express(); a.use(express.json()); for (const r0 of routers) a.use(r0); const s0 = http.createServer(a); servers.push(s0); await new Promise((r) => s0.listen(0, '127.0.0.1', r)); return `http://127.0.0.1:${s0.address().port}`; };
@@ -1583,6 +1595,29 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
     for (const tokn of ['vsst_' + 'w'.repeat(24), 'jbt_' + 'w'.repeat(24)]) for (const [m, , p, body] of WALK_H) { const x = await hit(W, m, p, body, tokn); rows.push([tokn.slice(0, 5), m + ' ' + p.replace(HL, 'hu-…').replace(clickE.id, ':id'), x.status, x.code]); }
     const bad = rows.filter(([, , st, c]) => !(st === 403 && c === 'agent_forbidden'));
     ok(!bad.length && stateNow() === s0, `every human route × {vsst_, jbt_} (${rows.length}) refused 403 agent_forbidden over his REAL recorded entries — nothing started, drove, ended or answered`, bad);
+    // 主开发 r13190: THE LOOK WALK — each look route read by an agent's session (vsst_), a job (jbt_) and an automation key (vsak_) files
+    // NOTHING (the keeper's look door, personLook, is not called); the PERSON's own read (no bearer) files the doubt again (called once)
+    { const realLook = kb.personLook; let lookCalls = 0; kb.personLook = () => { lookCalls++; };
+      try {
+        const lookOf = async (base, m, p, auth) => { const n0 = lookCalls; const x = await hit(base, m, p, undefined, auth); return { status: x.status, filed: lookCalls - n0 }; };
+        const CRED = [['vsst_', 'vsst_' + 'w'.repeat(24)], ['jbt_', 'jbt_' + 'w'.repeat(24)], ['vsak_', 'vsak_' + 'w'.repeat(24)]];
+        const walkLooks = async (base) => { const rows = []; for (const [m, , p] of LOOK_H) { for (const [kind, tok] of CRED) rows.push([m + ' ' + p, kind, await lookOf(base, m, p, tok)]); rows.push([m + ' ' + p, 'the person', await lookOf(base, m, p, null)]); } return rows; };
+        const lr = await walkLooks(W);
+        const lbad = lr.filter(([, who, x]) => x.status !== 200 || x.filed !== (who === 'the person' ? 1 : 0));
+        ok(lbad.length === 0, `r13190: the look routes × {vsst_, jbt_, vsak_} each answer the list and file NOTHING; the person's own read files the doubt again (${lr.length} reads)`, lr.map(([r, who, x]) => `${r} · ${who} · ${x.status} · filed ${x.filed}`));
+        // RED CONTROLS (a copy of each router, anchored): the branch cut — the look door called for any caller — an agent's read files it
+        const LB = "  if (!isAgentBearer(req) && !pressBearer(req.headers) && typeof k.personLook === 'function') k.personLook();";
+        const LT = "  if (!isAgentBearer(req) && !require('../write-origin.js').pressBearer(req.headers) && ctx?.keeper && typeof ctx.keeper.personLook === 'function') {";
+        const rbCut = anchored(rb, LB, "  if (typeof k.personLook === 'function') k.personLook();   /* MUTANT: the look branch cut */", 'r13190 profiles look branch cut');
+        const rtCut = anchored(rt, LT, "  if (ctx?.keeper && typeof ctx.keeper.personLook === 'function') {   /* MUTANT: the look branch cut */", 'r13190 housekeeping look branch cut');
+        const Rl = M.load('src/routes/browser.js', rbCut, 'look-branch-cut'); Rl.setup({ keeper: kb, activeSessions: activeB, notice: () => { }, tasksForSession: () => [] });
+        const TRl = M.load('src/routes/browser-trace.js', rtCut, 'look-branch-cut-trace'); TRl.setup({ keeper: kb, trace: trace2, activeSessions: activeB, releaseProfile: () => null, unpinProfile: () => null, notice: () => { }, keyForPickedSession: () => null });
+        const Xl = await serveW([Rl.router, TRl.router]);
+        const pr = await lookOf(Xl, 'GET', '/api/browser/profiles', 'vsst_' + 'w'.repeat(24)), hr = await lookOf(Xl, 'GET', '/api/browser/housekeeping', 'vsst_' + 'w'.repeat(24));
+        ok(pr.filed === 1, `CONTROL (the profiles list's look branch cut, a copy): an agent's read files the doubt — the look walk above is RED on it (${J(pr)})`, pr);
+        ok(hr.filed === 1, `CONTROL (the housekeeping view's look branch cut, a copy): an agent's read files the doubt — the look walk above is RED on it (${J(hr)})`, hr);
+      } finally { kb.personLook = realLook; }
+    }
     // THE EXIT CHECK's two rows (lane cli-update-needs-nothing, B-8b87 — the box red of 2.369.412's prep: both routes derived, none
     // walked). The walk above refused both to either token; here: a token kept nothing, the PERSON's press (the cookie path) reaches
     // the keeper's own verdicts, a profile the person does not have answers 404 like no profile, and a copy of the routes without the
