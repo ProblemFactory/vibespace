@@ -49,6 +49,7 @@ const D = scratch('job-no-procfs'); fs.rmSync(D, { recursive: true, force: true 
 const NOWHERE = path.join(D, 'no-proc');   // never made: a process root that holds nothing (a machine with no /proc)
 const WRAP = fs.readFileSync(path.join(ROOT, 'data/bin/job-wrapper.js'), 'utf8');
 const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
+const PSRC = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8');   // F-G (r12979): K5's red, a copy of the identity module
 const MJ = mutantCopies('job-no-procfs', ROOT);
 const CALLER = { conversationId: 'conv-np', sessionId: 'sess-np', sessionCreatedAt: 1, groups: new Set() };
 const OWNER = { conversation: { backend: 'claude', id: 'conv-np' }, sessionId: 'sess-np', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
@@ -328,7 +329,6 @@ function fbEngine(JM, dd, extra = {}, { probed = true } = {}) {
   const logs = []; let spawns = 0;
   const jm = new JM({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], identityProbeMs: 2000, listingAgeMs: AGE_MS, ...extra });
   jm._spawnRun = () => { spawns++; };   // a start beside it is COUNTED, never made
-  const sd0 = jm.shutdown.bind(jm); jm.shutdown = (...a) => { for (const t of jm._timers || []) clearInterval(t); jm._timers = []; return sd0(...a); };   // a SHUT-DOWN engine of this suite sweeps no more: the product leaves its boot timers to the hub's exit (the process ends there); a suite's process lives on, and an engine shut down scenes before swept every 5 s and asked a listing inside a later scene's (F-F gate 2: K3's red counted that ask)
   if (probed) jm._idAnswer = { ok: true, how: 'ps' };   // its probe answered «yes» (§3's own road): this scene asks the hub's row nothing
   return { jm, logs, spawns: () => spawns };
 }
@@ -725,7 +725,7 @@ const [[eI, eIR, eT, eTR, eH, eHR, eM, eMR, eF, eFR], [eO, eW, eWR, eP, ePR]] = 
 ]);
 
 // the removals: each act read is SYNCHRONOUS (its bound blocks this suite's one thread) — alone, after both chains, so no timing leg runs beside them
-const eR = await rmScene(REAL, 'rm'), eRR = await rmScene(FBJ([["    const liveA = unknown ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null && !this._endProven(lastRun);", "    const liveA = unknown ? null : this._verifyAlive(sa.stamp), unjudged = false;   /* RED: today's line */", 'R1 the removal']], 'fd-rm-red'), 'rm-red');
+const eR = await rmScene(REAL, 'rm'), eRR = await rmScene(FBJ([["    const liveA = unknown || skipRead ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null && !proven;", "    const liveA = unknown || skipRead ? null : this._verifyAlive(sa.stamp), unjudged = false;   /* RED: today's line */", 'R1 the removal']], 'fd-rm-red'), 'rm-red');
 const eS = await rmScene(REAL, 'rm-stop', { stop: true }), eSR = await rmScene(FBJ([["      return { error: `${job.id}: a stop was asked; its process could not be judged just now", "      if (false) return { error: `${job.id}: a stop was asked; its process could not be judged just now", 'r12858 (2) the refusal after the stop']], 'fd-rmstop-red'), 'rm-stop-red', { stop: true });
 const eC = await childScene(REAL, 'child'), eCR = await childScene(FBJ([["    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow(), stuck: true });\n", '', 'r12858 (1) the child\'s mark']], 'fd-child-red'), 'child-red');   // after both chains: it stands in for the one listing call
 console.log('§8 r12854 F-D — R1 to R6, N1, N5');
@@ -755,8 +755,26 @@ ok(eFR.setAside && !eFR.first, 'RED (the tip\'s one sentence, in a copy): «the 
 setRow(process.pid, {});
 // THE CLOSED TABLE: every line of src/jobs.js that writes a state the sweep judges, by its method and its road — a fifth road is red by name
 const ROADS = { _spawn: 'the start: inside its answer\'s bound (ask «asked»)', _spawnRun: 'the direct spawn: _spawnMono', _startAnswered: 'the starter\'s «started» and the «stamped» road: _spawnMono', _sweepPass: 'the stamp seen while the answer is pending (inside its bound); a person\'s answer toggled back', clearJobs: 'a toggle of a run already judged', ask: 'a toggle', withdrawAsk: 'a toggle', answerPanel: 'a toggle' };
-const statesAt = (() => { const out = {}; let fn = ''; for (const line of JSRC.split('\n')) { const m = /^  (?:async )?([_a-zA-Z][_a-zA-Z0-9]*)\(.*\) *\{/.exec(line); if (m) fn = m[1]; if (/state = '(up|starting|awaiting-user)'/.test(line)) out[fn] = (out[fn] || 0) + 1; } return out; })();
+// F-G (r12979): THE TABLE's COUNT, BY ITS WORDS — per method (the last method head above the line), a count of the lines matching `re`
+const byMethod = (text, re) => { const out = {}; let fn = ''; for (const line of text.split('\n')) { const m = /^  (?:async )?([_a-zA-Z][_a-zA-Z0-9]*)\(.*\) *\{/.exec(line); if (m) fn = m[1]; const n = (line.match(re) || []).length; if (n) out[fn] = (out[fn] || 0) + n; } return out; };
+// it counts ASSIGNMENTS of a judged state (`state = 'up' | 'starting' | 'awaiting-user'`)
+const tableOf = (text) => byMethod(text, /state = '(?:up|starting|awaiting-user)'/g);
+const statesAt = tableOf(JSRC);
 const WANT_STATES = { clearJobs: 1, _spawn: 1, _spawnRun: 1, _startAnswered: 2, _sweepPass: 2, ask: 1, withdrawAsk: 1, answerPanel: 1 };
+// …and it does NOT count the one LITERAL write of a judged state: the schedule fire's child record (_fireCron: `state: 'starting'` in its
+// object, with no run — _spawn follows in the same tick, and a record with no run is never judged). Named and pinned apart: a second
+// literal write is red by name too
+const literalsOf = (text) => byMethod(text, /state: '(?:up|starting|awaiting-user)'/g);
+const WANT_LITERALS = { _fireCron: 1 };
+// THE JUDGES (r12979: EVERY JUDGE OF A RUN OF THIS LIFE HAS ITS MONOTONIC STAMP — the sweep's AND the late look's): every caller of _liveOf,
+// by method, beside the roads — a new judge is red by name
+const judgesOf = (text) => byMethod(text, /this\._liveOf\(/g);
+const JUDGES = { _sweepPass: 'the sweep (2): a run of this life went by a road of the table above — its mark, or inside its answer\'s bound', _lateSweep: 'the late look of a failed start: the judge\'s own mark at its first stamp read (F-G)', _bootAdoptOne: 'the boot: every run read from disk (none of this life) — the stamp\'s wall clock', _adoptAndReplay: 'the boot (its procfs road: no listing)', _fireCron: 'the schedule\'s child, judged only in a live state (up, starting, awaiting-user): a failed start leaves it failed — never judged, the slot fires', _gc: 'the collector: only a task done or interrupted — a failed start\'s record is never its candidate', archiveSweep: 'a terminal record its clock released: a run of this life with no mark gets the judge\'s own at this read (F-G) — the next pass archives it' };
+const WANT_JUDGES = { _sweepPass: 2, _lateSweep: 1, _bootAdoptOne: 1, _adoptAndReplay: 1, _fireCron: 1, _gc: 1, archiveSweep: 1 };
+const sameCounts = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(b).every((k) => a[k] === b[k]);
+const tableHolds = (text) => { const t = tableOf(text); return sameCounts(t, WANT_STATES) && Object.keys(t).every((k) => k in ROADS) && sameCounts(literalsOf(text), WANT_LITERALS) && sameCounts(judgesOf(text), WANT_JUDGES) && Object.keys(judgesOf(text)).every((k) => k in JUDGES); };
+// THE TABLE's RED (r12979): a state written in a NEW method (a planted copy of the text) — the table names the method it does not know
+const PLANTED_ROAD = JSRC + "\n  zzPlantedRoad(job) {\n    job.state = 'up';\n  }\n";
 // THE «STAMPED» ROAD: the starter answers nothing, the run's stamp is alive — then its wrapper ends with its exit record and a listing
 // without its number FINALIZES the run. RED: the tip (no monotonic stamp on that road: unknown for the hub's life)
 async function stampedScene(JM, tag) {
@@ -842,9 +860,10 @@ async function provenRmScene(JM, tag) {
   const w = await fbWorld(JM, tag), pid = w.ws[0].w.pid, hang = H1 + '-k4' + tag;
   const run = w.run(0); run.endedAt = Date.now(); run.exit = 0; w.job(0).state = 'down';
   fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang });
-  const r = w.jm.rm(w.job(0)) || {};
+  const R0 = PI.readOnce; let reads = 0; PI.readOnce = (...a) => { reads++; return R0(...a); };   // r12979 (a): the act's one read, counted
+  let r = {}; try { r = w.jm.rm(w.job(0)) || {}; } finally { PI.readOnce = R0; }
   fs.rmSync(hang, { force: true }); setRow(pid, {});
-  const out = { error: r.error || '', removed: !w.jm.jobs.has(w.ids[0]) };
+  const out = { error: r.error || '', removed: !w.jm.jobs.has(w.ids[0]), reads };
   await w.end();
   return out;
 }
@@ -859,18 +878,105 @@ async function killReadScene(JM, tag) {
   await w.end();
   return out;
 }
+// F-G (主开发 r12979) THE MUST: THE LATE LOOK's MONOTONIC STAMP — a failed start (its answer lost: ask 'unknown', no mark), then a wrapper
+// that stamps and ends, then passes past the old window: the look is GONE and no listing is asked with no run to judge. RED: cc272b808
+// (the look stays for the hub's life, a listing asked at every pass)
+async function lateMonoScene(JM, tag) {
+  const dd = path.join(D, 'fg-late-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
+  const T0 = Date.now() - 500, id = `jb-fglate${tag}`, ctl = path.join(dd, 'job-logs', id, String(T0));
+  const e = fbEngine(JM, dd, { listingMs: 1500 }); const out = {};
+  try {
+    e.jm.init();
+    const rec = fbRec(dd, id, T0, ctl); rec.state = 'starting'; rec.runs[0] = { startedAt: T0, trigger: 'manual', ask: 'asked', log: path.join(ctl, 'current.log'), _waitsHere: true };
+    e.jm.jobs.set(id, rec); const job = e.jm.jobs.get(id), run = job.runs[0];
+    e.jm._startAnswered(job, run, path.join(ctl, `spec.${T0}.json`), 'manual', { unknown: true, why: 'a planted lost answer' });   // the failure branch: ask 'unknown', a failed start, its late look — no mark
+    out.failed = run.ask === 'unknown' && !!run.endedAt && !Number.isFinite(run._spawnMono) && e.jm._lateStarts.size === 1;
+    const ww = await wrapperScene(`fg-late-${tag}`, NOPROC, {}, { argv: ['sh', '-c', 'exit 0'], ctl, waitEnd: true });   // it stamps and ends
+    out.stamped = !!ww.stamp;
+    for (const l of e.jm._lateStarts.values()) l.until = Date.now() - 1;   // PLACED: past the look's old window
+    await e.jm._sweep().catch(() => { });   // the first stamp read: unknown this pass (the mark set now, F-G)
+    out.kept1 = e.jm._lateStarts.size === 1; out.mono = Number.isFinite(run._spawnMono);
+    await sleep(STAMP_OLD);   // the next listing is asked a margin after that mark
+    await e.jm._sweep().catch(() => { });   // judged: gone — the look goes by the known answer
+    const a2 = asksA(); await sleep(50);
+    await e.jm._sweep().catch(() => { });   // nothing to judge: no listing
+    out.gone = e.jm._lateStarts.size === 0; out.more = asksA() - a2;
+  } finally { try { e.jm.shutdown(); } catch { } }
+  return out;
+}
+// F-G (r12979) (b): THE ENGINE's SHUTDOWN ENDS ITS OWN SIX BOOT TIMERS — a shutdown that is not the process's end never sweeps a dead
+// engine. RED: cc272b808 (the timers live on; this scene ends them itself after its count)
+function timersScene(JM, tag) {
+  const dd = path.join(D, 'fg-timers-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
+  const e = fbEngine(JM, dd); e.jm.init();
+  const ts = [...(e.jm._timers || [])];
+  try { e.jm.shutdown(); } catch { }
+  const out = { n: ts.length, ended: ts.filter((t) => t._destroyed === true).length, left: (e.jm._timers || []).length };   // Node's own mark of a cleared timer
+  for (const t of ts) clearInterval(t);
+  return out;
+}
+// F-G (主开发 r12989) THE CENTRAL FORM, THE ARCHIVE SWEEP's LEG: a failed start's record (its answer lost: ask 'unknown', no mark) whose
+// wrapper stamped only after its look's window, released by its clock — the first pass reads it unknown (the judge's own mark set then),
+// the next pass ARCHIVES it by the known answer. RED: d751de0c7 (no mark in the judge: kept at every pass, for the hub's life)
+async function archiveScene(JM, tag) {
+  const dd = path.join(D, 'fg-arch-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
+  const T0 = Date.now() - 5000, id = `jb-fgarch${tag}`, ctl = path.join(dd, 'job-logs', id, String(T0)), later = Date.now() + 8 * 86400e3;   // its clock past failedAfterDays (7)
+  // the hub hands its engine the archive's policy (jobs-wiring: the settings); this engine is handed the release's defaults (24 h done,
+  // 7 d failed) — with none, src/jobs.js _archivePolicy reads `null` as an explicit 0 (archiving off): said in F-G's line
+  const e = fbEngine(JM, dd, { listingMs: 1500, archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }) }); const out = { trace: [] };
+  // one archive sweep, its OWN answer awaited (a moved record leaves the store only at its archive's landing; nothing moved answers at once)
+  const sweep = (L) => new Promise((res) => { let done = false; const t = setTimeout(() => { if (!done) { done = true; res({ timeout: true }); } }, 3000); e.jm.archiveSweep({ now: later, listing: L, answer: (x) => { if (!done) { done = true; clearTimeout(t); res(x || {}); } } }); });
+  const said = (a) => ({ archived: ((a && a.archived) || []).length, ...(a && a.skipped ? { skipped: a.skipped } : {}), ...(a && a.timeout ? { timeout: true } : {}) });
+  try {
+    e.jm.init();
+    out.ready = await until(() => e.jm.ready && !e.jm.readOnly, 5000);   // the engine READY and not held (its lock landed): a held engine's sweep judges nothing
+    // a FAILED record is released by its clock only once ACKNOWLEDGED (archiveVerdict: ackState — a person opened it, an agent read it,
+    // or its notice was delivered — then failedAfterDays): here a person opened it after its end
+    const rec = { ...fbRec(dd, id, T0, ctl, 'task'), state: 'failed', ack: { by: 'user-opened', at: T0 + 2000 }, runs: [{ startedAt: T0, trigger: 'manual', ask: 'unknown', endedAt: T0 + 1000, cause: 'start_failed', startFailed: 'a planted lost answer', log: path.join(ctl, 'current.log'), _waitsHere: true }] };
+    e.jm.jobs.set(id, rec); const run = rec.runs[0];
+    const J0 = e.jm._liveOf.bind(e.jm); e.jm._liveOf = (st, L, r) => { const v = J0(st, L, r); if (r === run) out.trace.push({ judged: v, stamp: !!st, lstart: !!(st && st.lstart) }); return v; };   // the TRACE: each judge of this run
+    const ww = await wrapperScene(`fg-arch-${tag}`, NOPROC, {}, { argv: ['sh', '-c', 'exit 0'], ctl, waitEnd: true });   // it stamps (after its look's window) and ends
+    out.stamped = !!ww.stamp;
+    { const pol = e.jm._archivePolicy(), v = require(path.join(ROOT, 'src/job-model.js')).archiveVerdict(rec, { now: later, alive: false, doneAfterMs: pol.doneAfterMs, failedAfterMs: pol.failedAfterMs }), sa = e.jm._stampAnswer(rec); out.pre = { verdict: v.archive ? 'archive' : v.why, stamp: sa.state, ...(sa.code ? { code: sa.code } : {}) }; }   // THE TRACE: what the sweep's two gates answer for this record before its first pass
+    out.a1 = said(await sweep(await e.jm._passListing()));
+    out.kept1 = e.jm.jobs.has(id); out.mono = Number.isFinite(run._spawnMono);
+    await sleep(STAMP_OLD);   // the next listing is asked a margin after that mark
+    out.a2 = said(await sweep(await e.jm._passListing()));
+    out.archived = await until(() => !e.jm.jobs.has(id), 3000);
+  } finally { try { e.jm.shutdown(); } catch { } }
+  return out;
+}
+// K5's RED (r12979): the identity module's read with its kill signal CUT (a copy) — a read that ignores its first signal reaches an exit of its own
+async function killReadRed(tag) {
+  const PIR = MJ.load('src/proc-identity.js', anchored(PSRC, "timeout: 3000, killSignal: 'SIGKILL', ", 'timeout: 3000, ', 'r12907 K5 the kill signal'), 'ff-k5-red');
+  PIR.setProcRoot(NOWHERE);
+  const w = await fbWorld(REAL, tag), pid = w.ws[0].w.pid, hang = H1 + '-k5' + tag, mark = path.join(D, 'ff-k5-self-exit-' + tag);
+  fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang, ignoreTerm: true, selfExitMs: 5000, exitMark: mark });
+  const st = JSON.parse(fs.readFileSync(path.join(w.ws[0].ctl, 'pid.json'), 'utf8'));
+  PIR.readOnce(st);   // its bound's SIGTERM ignored: the read waits for the child's own exit
+  const out = { selfExit: fs.existsSync(mark) };
+  fs.rmSync(hang, { force: true }); setRow(pid, {}); PIR.setProcRoot(null);
+  await w.end();
+  return out;
+}
 const fS = await stampedScene(REAL, 'st'), fSR = await stampedScene(FBJ([["      run.ask = 'stamped'; run._stamped = true; run._spawnMono = monoNow();", "      run.ask = 'stamped'; run._stamped = true;   /* RED: the tip */", 'r12907 the stamped road\'s mark']], 'ff-st-red'), 'st-red');
 const fL = await lookScene(REAL, 'look'), fLR = await lookScene(FBJ([["      if (lv === null) continue;   // r12779 B1: UNKNOWN — neither ended nor signalled; r12907 K1:", "      if (lv === null) { if (now() > l.until) this._lateStarts.delete(ctl); continue; }   /* RED: F-D's drop */ // r12907 K1:", 'r12907 K1']], 'ff-look-red'), 'look-red');
 const fK = await stuckScene(REAL, 'stuck'), fKR = await stuckScene(FBJ([["      : run._unknownWhy === 'stuck' ? 'its process could not be judged: this machine\\'s process list has not ended its last look", "      : false ? 'its process could not be judged: this machine\\'s process list has not ended its last look", 'r12907 K3 the words']], 'ff-stuck-red'), 'stuck-red');
 const fT = await slotScene(REAL, 'slot');
 const fU = await unconfScene(REAL, 'un'), fUR = await unconfScene(FBJ([["  _endProven(run) { return !!run && !!run.endedAt && (run.exit != null || (!!run.notSpawned && !run.unconfirmed) || !!run._endProven); }", "  _endProven(run) { return !!run && !!run.endedAt && (run.exit != null || !!run.notSpawned || !!run._endProven); }   /* RED: F-D's */", 'r12907 K2']], 'ff-un-red'), 'un-red');
-const fP = await provenRmScene(REAL, 'k4'), fPR = await provenRmScene(FBJ([["unjudged = !unknown && liveA === null && !this._endProven(lastRun);", "unjudged = !unknown && liveA === null;   /* RED: F-D's */", 'r12907 K4']], 'ff-k4-red'), 'k4-red');
+const fP = await provenRmScene(REAL, 'k4'), fPR = await provenRmScene(FBJ([["unjudged = !unknown && liveA === null && !proven;", "unjudged = !unknown && liveA === null;   /* RED: F-D's */", 'r12907 K4']], 'ff-k4-red'), 'k4-red');
 const fX = await killReadScene(REAL, 'k5');
+// F-G (主开发 r12979): the late look's mark, the proven end's read, the boot timers at the shutdown, K5's red
+const gL = await lateMonoScene(REAL, 'gl'), gLR = await lateMonoScene(FBJ([["    if (run && run._waitsHere && !Number.isFinite(run._spawnMono)) run._spawnMono = monoNow();\n", '', 'r12989 the judge\'s own mark']], 'fg-late-red'), 'gl-red');
+const fPA = await provenRmScene(FBJ([["skipRead = !unknown && proven && this._listingRoad();", "skipRead = false;   /* RED: the read made */", 'r12979 (a) no read over a proven end']], 'fg-rm-read-red'), 'k4-read-red');
+const gT = timersScene(REAL, 'gt'), gTR = timersScene(FBJ([["    for (const t of this._timers || []) clearInterval(t); this._timers = [];", "    /* RED: cc272b808 */", 'r12979 (b) the boot timers at the shutdown']], 'fg-timers-red'), 'gt-red');
+const fXR = await killReadRed('k5-red');
+const gA = await archiveScene(REAL, 'ga'), gAR = await archiveScene(FBJ([["    if (run && run._waitsHere && !Number.isFinite(run._spawnMono)) run._spawnMono = monoNow();\n", '', 'r12989 the judge\'s own mark']], 'fg-arch-red'), 'ga-red');
 
-console.log('§9 r12907 F-F — the stamped road, the one invariant over every road, K1–K5');
+console.log('§9 r12907 F-F — the stamped road, the one invariant over every road, K1–K5 · F-G r12979 — the late look\'s mark, the table widened');
 ok(Object.keys(statesAt).length === Object.keys(WANT_STATES).length && Object.keys(WANT_STATES).every((k) => statesAt[k] === WANT_STATES[k]) && Object.keys(statesAt).every((k) => k in ROADS), 'F-F THE CLOSED TABLE: every line of src/jobs.js that writes a judged state sits on a named road — a fifth road (a new site, a new method) is red by name', { statesAt, roads: Object.keys(ROADS) });
 ok(fS.road === 'stamped' && fS.mono && fS.pair && fS.ended, 'F-F THE MUST: the «stamped» road (the starter silent, the stamp alive) carries its monotonic stamp (the invariant on that road); its wrapper ended with its exit record, a listing without its number FINALIZES the run', fS);
-ok(fSR.road === 'stamped' && !fSR.mono && !fSR.ended, 'RED (the tip, in a copy): no monotonic stamp on that road — the ended run is read «unknown, newer» for good, never finalized — the law above bites', fSR);
+ok(fSR.road === 'stamped' && !fSR.mono && !fSR.ended, 'RED (the tip, in a copy): no monotonic stamp on that road at its answer — the ended run is read «unknown, newer» at the pass (the judge sets its mark only then, F-G), never finalized by it — the law above bites', fSR);
 ok(fL.kept, 'F-F K1 THE LATE LOOK STAYS while its answer is unknown, past its window (one held entry a failed start)', fL);
 ok(!fLR.kept, 'RED (F-D\'s drop, in a copy): the look dropped — nothing would ever stop that wrapper — the law above bites', fLR);
 ok(fK.first >= 1 && fK.more === 0 && fK.child && fK.lines === 1 && fK.words, 'F-F K3 A LISTING CHILD THAT NEVER ENDS: one child only, ONE journal line (listing_stuck), the kept run told no new look is asked until the last one ends', fK);
@@ -879,8 +985,19 @@ ok(fT.spawns === 2, 'F-F A SCHEDULE SLOT that becomes due while a tick waits on 
 ok(fU.reads === 1 && fU.beside === true, 'F-F K2 THE BOOT\'s UNCONFIRMED RUN meets R5: its start nobody pressed READS (its wrapper did appear) and is told a live run stands — nothing started beside it: one start, one child', fU);
 ok(fUR.reads === 0 && fUR.beside === false, 'RED (F-D\'s proven end, in a copy): the unconfirmed run counted «not spawned» — no read, «nothing beside» answered over a live wrapper (a second child would start) — the law above bites', fUR);
 ok(fP.removed && !fP.error, 'F-F K4 A JOB WHOSE LAST RUN IS PROVEN ENDED is removed as before, whatever the one read answers', fP);
-ok(!fPR.removed && /could not be judged/.test(fPR.error), 'RED (F-D\'s refusal, in a copy): a job finished long ago defended by a read that hung — the law above bites', fPR);
+ok(!fPR.removed && /could not be judged/.test(fPR.error), 'RED (F-D\'s refusal, in a copy): a job finished long ago refused as «not judged» though its run is proven ended — the law above bites', fPR);
 ok(fX.ok1 === false && !fX.selfExit, 'F-F K5 THE ACT\'s READ ends at its bound for good: a read that ignores its first signal is ended (it never reached an exit of its own)', fX);
+ok(fXR.selfExit === true, 'RED (K5\'s kill signal cut, in a copy of the identity module): the read that ignores its first signal reaches an exit of its own — the K5 law above bites', fXR);
+ok(tableHolds(JSRC), 'F-G THE TABLE, WIDENED (r12979): it counts the ASSIGNMENTS of a judged state by method, each on a named road; the one LITERAL write — the schedule fire\'s child record (_fireCron, a record with no run) — is named and pinned apart; THE JUDGES (every caller of _liveOf) are named beside the roads, the late look among them', { literals: literalsOf(JSRC), judges: judgesOf(JSRC) });
+ok(!tableHolds(PLANTED_ROAD) && tableOf(PLANTED_ROAD).zzPlantedRoad === 1 && !('zzPlantedRoad' in ROADS), 'RED (a state written in a NEW method, in a planted copy of the text): the table names the method it does not know — the law above bites', tableOf(PLANTED_ROAD));
+ok(gL.failed && gL.stamped && gL.kept1 && gL.mono && gL.gone && gL.more === 0, 'F-G THE MUST (r12979 / r12989): a failed start\'s run (its answer lost, no mark) whose wrapper stamped and ended — the late look\'s first stamp read goes through the judge, which sets the mark and answers unknown; the next pass judges it gone and the look GOES; with no run to judge, no listing is asked', gL);
+ok(gLR.failed && gLR.stamped && !gLR.gone && gLR.more >= 1, 'RED (cc272b808, in a copy): the look stays past its window for the hub\'s life, a listing asked at every pass with no job running — the law above bites', gLR);
+ok(fP.reads === 0, 'F-G (a) (r12979): a removal over a last run PROVEN ended asks NO act read on this road (no synchronous ps at a person\'s press for an answer it would not use)', fP);
+ok(fPA.removed && fPA.reads >= 1, 'RED (the read made, in a copy): the proven end\'s removal still asks its synchronous read (up to its 3 s bound on the loop) — the law above bites', fPA);
+ok(gT.n === 6 && gT.ended === 6 && gT.left === 0, 'F-G (b) (r12979): THE ENGINE\'s SHUTDOWN ENDS ITS SIX BOOT TIMERS — a shutdown that is not the process\'s end never sweeps a dead engine', gT);
+ok(gTR.n === 6 && gTR.ended === 0, 'RED (cc272b808, in a copy): the six boot timers live on after the shutdown (a dead engine swept every 5 s) — the law above bites', gTR);
+ok(gA.ready && gA.pre.verdict === 'archive' && gA.pre.stamp === 'data' && gA.stamped && gA.kept1 && gA.mono && gA.a1.archived === 0 && gA.archived, 'F-G THE CENTRAL FORM (r12989), THE ARCHIVE SWEEP: a failed start\'s record, acknowledged and released by its clock, its wrapper stamped after its look\'s window — the first pass reads it unknown (the judge\'s own mark set then), the next ARCHIVES it by the known answer', gA);
+ok(gAR.ready && gAR.stamped && gAR.kept1 && !gAR.mono && gAR.trace.filter((t) => 'judged' in t).length >= 2 && gAR.trace.filter((t) => 'judged' in t).every((t) => t.judged === null) && !gAR.archived, 'RED (d751de0c7, in a copy: no mark in the judge): the record is kept at every pass, never archived for the hub\'s life — the law above bites', gAR);
 
 // ════════ §6 r11763 (3): THE SEAM IS A SUITE's ALONE ════════
 {

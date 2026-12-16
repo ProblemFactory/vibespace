@@ -409,7 +409,7 @@ console.log('§F4 B-574d family (4), the jobs door (主开发 r11357 / r11620): 
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(recs));
     const J = engine(JMod, d, { writer: W, startBoundMs: 60000, ...deps });
     const n0 = J._notifyOwner.bind(J); J._notifyOwner = (job, ev) => { owner.push(job.id); return n0(job, ev); };   // the owner's notices (what the spend guard can count)
-    await until4(() => J.jobs.size >= recs.length, 5000);   // 主开发 r12818 c2: a scene takes its job only once the engine HOLDS it (under load its store's read can land after the boot returned)
+    await until4(() => J.ready && J.jobs.size >= recs.length, 5000);   // 主开发 r12818 c2: a scene takes its job only once the engine HOLDS it — and READY (F-G's gate: an EMPTY world's create met an engine held for its lock's late landing: refused «not ready») (under load its store's read can land after the boot returned)
     return { J, W, d, owner };
   };
   const until4 = async (fn, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return !!fn(); };

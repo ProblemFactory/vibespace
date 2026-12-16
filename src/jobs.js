@@ -460,6 +460,7 @@ class JobManager {
     }
   }
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
+    for (const t of this._timers || []) clearInterval(t); this._timers = [];   // 主开发 r12979 (b): its six boot timers end with the engine — a shutdown that is not the process's end never sweeps a dead engine
     this._waitingStartsEnd();   // 主开发 r9737 (B-574d unit 2, line 7): a start still WAITING FOR THE DISK is taken back BEFORE the exit's flush
     this._wordEnd();   // r12425: the memory folder of the stop's words, if empty
     if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } this._lockLanding = null; if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
@@ -2961,6 +2962,12 @@ class JobManager {
   _liveOf(stamp, L, run = null) {
     if (!stamp || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);
     if (!stamp.pid || stamp.bootId !== bootId()) return false;
+    // 主开发 r12979 / r12989 (F-G), THE LAW: EVERY JUDGE OF A RUN OF THIS LIFE HAS ITS MONOTONIC STAMP — set in the ONE place every judge
+    // goes through (the sweep, the late look, the schedule's fire, the collector, the archive sweep). A stamp read for a run of this life
+    // that has none (a failed start's: its answer lost, ask 'unknown' — only «started», «stamped» and the direct spawn set one) proves a
+    // process stood at this moment: the mark is set THEN, this ask answers unknown («newer» against a picture asked before it), the next
+    // ask, a margin later, judges. Never at a failed answer (that road reads no stamp here)
+    if (run && run._waitsHere && !Number.isFinite(run._spawnMono)) run._spawnMono = monoNow();
     const unknown = (why) => { if (run) run._unknownWhy = why; return null; };   // r12854 R6: the once-a-run words say which
     if (!L || !L.rows) return unknown(L && L.stuck ? 'stuck' : 'silent');   // r12907 K3: no new look is asked while the last one has not ended
     const v = PI.judge(stamp, PI.fromListing(L.rows)).verdict;
@@ -7290,7 +7297,10 @@ class JobManager {
     if (unknown && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; }   // the way out first: that run ended on purpose
     if (unknown && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — its process record unread, whatever its run left abandoned`);
     // r12854 R1: A REMOVAL NEVER READS «NOT KNOWN» AS «NOT ALIVE» — an act read that did not answer takes the unknown record's roads beside it
-    const liveA = unknown ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null && !this._endProven(lastRun);   // r12907 K4: a run proven ended is removed as before, whatever the one read answers
+    // 主开发 r12979 (a): a last run PROVEN ended asks no act read where that read is a child (the listing road: one synchronous ps, up to its
+    // 3 s bound, at a person's press, whose answer the removal would not use); on a procfs the read stays (no child, nothing changes there)
+    const proven = this._endProven(lastRun), skipRead = !unknown && proven && this._listingRoad();
+    const liveA = unknown || skipRead ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null && !proven;   // r12907 K4: a run proven ended is removed as before, whatever the one read answers
     if (unjudged && !orphan && !stop) return { error: `${job.id}'s last run could not be judged just now (this machine's process list did not answer for it) — it may still run, so its record is not removed; VibeSpace asks again by itself. A person may stop it (vibespace-job stop ${job.id}), then remove it; or remove it with --orphan (whatever it left runs on, tracked nowhere)` };
     if (unjudged && stop) {   // r12858 (2): THE STOP IS ASKED (its road, its intent kept) and THE REMOVAL REFUSED BY NAME — nothing may have been signalled
       const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s;
