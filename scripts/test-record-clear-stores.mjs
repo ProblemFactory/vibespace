@@ -175,8 +175,13 @@ console.log('§1 the Task Group Activity log');
 {
   const legacy = tasks.get(W).progress;
   ok(legacy.length === 2 && gateOf(legacy.every((p) => /^P-[0-9a-f]{6}$/.test(p.id))) && legacy[0].id !== legacy[1].id, 'a legacy entry with no id gets its stable P- id once at load (the backlog-id precedent)', legacy);
+  // the reload below is a SECOND manager over the same store and context folder: its constructor regenerates every TASK.md on its
+  // own mirror, through the same temp name (a hub builds ONE manager). The live manager's boot copy lands BEFORE it is built, and its
+  // own copy lands before the planted entries — else the two copies race and the live one's marker copy can land holding older bytes
+  await tasks.mirrorIdle();
   const again = new TaskGroupManager({ dataDir: DATA, onChange: () => {} });
   ok(J(again.get(W).progress.map((p) => p.id)) === J(legacy.map((p) => p.id)), '…persisted: a reload keeps the same ids');
+  await again.mirrorIdle();
   // the planted entries: three by THIS agent (one with the marker only in its detail), one by another, one from the UI
   tasks.addProgress(W, { note: `filed the ${MARK} thread`, detail: `From: cfo@example.com\n${MARK} body`, session: ME });
   tasks.addProgress(W, { note: 'routine work', detail: `mentions ${MARK} in passing`, session: ME });
