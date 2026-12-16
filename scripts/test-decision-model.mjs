@@ -83,6 +83,7 @@ console.log('② normalizeAnswers — ONE answer shape (truth table, both dialec
   ok(gateOf(M.normalizeAnswers('openai', null, Q).every((x) => x.why === 'missing')) && verdictOf(M.normalizeAnswers('openrouter', { answers: [] }, Q).every((x) => x.why === 'missing')), 'no body / the wrong container → every question missing');
   ok(gateOf(eq(M.usageOf('openrouter', ra), { inputTokens: 99, outputTokens: 3, costUsd: 0.0000123 })) && gateOf(eq(M.usageOf('openai', oa), { inputTokens: 120, outputTokens: 0, costUsd: null })) && M.usageOf('openai', { usage: { input_tokens: 5, cost: 9 } }).costUsd === null, 'usageOf: OpenRouter cost kept; OpenAI has none (price × tokens)');
   ok(M.usdOf({ inputTokens: 1e6, costUsd: null }, 0.1) === 0.1 && M.usdOf({ inputTokens: 1e6, costUsd: 0.02 }, 0.1) === 0.02, 'usdOf: the vendor cost when said, else input × price');
+  ok(M.usdOf({ inputTokens: 1e6, costUsd: 0 }, 0.1) === 0.1 && M.usdOf({ inputTokens: 0, costUsd: 0 }, 0.1) === 0 && M.settleUsd({ status: 200, usage: { inputTokens: 1e6, costUsd: 0 }, reservedUsd: 0.01, pricePerMtok: 0.1 }) === 0.1 && M.saidCostOf({ inputTokens: 5, costUsd: 0 }) === null, 'row B-1fa0 (r12959): THE BUDGET COUNTS TRUE — a said cost of ZERO for a call that took input tokens is no said cost, in usdOf and in settleUsd alike (input tokens at the price); a zero with no input stays a said zero');
 }
 
 console.log('③ estTokens — conservative');

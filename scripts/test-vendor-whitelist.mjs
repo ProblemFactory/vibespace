@@ -442,6 +442,8 @@ ok(!CONSTRUCT_HOSTS.test("'https://nodejs.org/dist'") && gateOf(/'https:\/\/node
 // request is frozen where it is built and serialized ONCE into the bytes (named three times: made · measured · sent; `body`
 // twice: built · serialized); the row's file builds no stream of its own (ONE implementation — the PURE model's
 // oneShotBody); and the helper IS that stream: it hands the bytes over once, and refuses anything but bytes.
+// row B-1fa0 (r12914 / r12959): the bounded read of a REFUSED answer (M.readHead) stands in the PURE model, not in the row's file:
+// it reads an answer it is HANDED — it makes no request and builds no body, so the row's own counts above stay whole.
 {
   const ROWS = Object.entries(ALLOW).filter(([, a]) => a.oneShot).map(([rel]) => rel);
   const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');

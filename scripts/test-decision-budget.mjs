@@ -260,12 +260,12 @@ console.log('⑨ THE JUDGING MODEL ON THE WIRE (lane llm-plugin-rename): the LLM
 console.log('⑨b row B-1fa0 (主开发 r12914): A REFUSED ANSWER IS READ BOUNDED — at most 4096 bytes of its stream, the rest cancelled; its line is the short answer\'s');
 {
   const WORDS = 'Upstream provider key sk-or-v1-ab12***9f is invalid for this model; contact support';
-  const refusedOf = (tag, body) => {
+  const refusedOf = (tag, body, status = 401) => {
     const dataDir = path.join(ROOT, 'refused-' + tag); fs.mkdirSync(dataDir, { recursive: true });
     const meter = { pulled: 0, cancelled: false };
     const bytes = new TextEncoder().encode(body); let at = 0;
     const eng = DE.create({ dataDir, now: () => Date.UTC(2026, 9, 14, 12, 0), tzOffset: () => 0, log: quiet,
-      fetchImpl: async () => ({ status: 401, ok: false, headers: { get: () => null },
+      fetchImpl: async () => ({ status, ok: false, headers: { get: () => null },
         body: new ReadableStream({ pull(c) { if (at >= bytes.length) { c.close(); return; } const chunk = bytes.subarray(at, at + 65536); at += chunk.length; meter.pulled += chunk.length; c.enqueue(chunk); }, cancel() { meter.cancelled = true; } }, { highWaterMark: 0 }) }),
       integrations: { resolveIntegration: () => ({ values: { provider: 'openrouter', apiKey: 'sk-dummy-KEY-' + tag }, source: 'user' }) } });
     eng.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ rules: true, dailyBudgetCents: 100 }) });
@@ -277,6 +277,52 @@ console.log('⑨b row B-1fa0 (主开发 r12914): A REFUSED ANSWER IS READ BOUNDE
   const ss = String((ts.detail && ts.detail.said) || ''), sl = String((tl.detail && tl.detail.said) || '');
   ok(ss !== '' && sl === ss && !/sk-or|\*\*/.test(sl) && long.meter.pulled <= 65536 && long.meter.cancelled === true,
     `r12914: a refused answer of 4 MB gives the line a short one gives («${sl}»), its stream read to one chunk (${long.meter.pulled} bytes of ${4 * 1024 * 1024}) and cancelled`, { ss, sl, meter: long.meter });
+  // r12959 (e): a 403 is the same refused call; (b) the direction and zero-width format characters never reach the line
+  const f403 = refusedOf('403', JSON.stringify({ error: { message: WORDS } }), 403), fmt = refusedOf('fmt', JSON.stringify({ error: { message: 'Upstream‮ provider​ key sk-or-v1-ab12***9f is invalid⁦ for this model; contact support' } }));
+  const t403 = await f403.eng.testRunner(), tf = await fmt.eng.testRunner();
+  const s403 = String((t403.detail && t403.detail.said) || ''), sf = String((tf.detail && tf.detail.said) || '');
+  ok(s403 === ss && t403.error === 'the provider answered HTTP 403', `r12959 (e): a 403 is the same refused call — the same bounded, scrubbed line (${s403})`, { s403, error: t403.error });
+  ok(sf !== '' && !/[؜​-‏‪-‮⁠-⁩﻿]/.test(sf) && /Upstream provider/.test(sf), `r12959 (b): the direction and zero-width format characters are taken out — the line never reads reversed («${sf}»)`, sf);
+  // RED (a copy of the model): the bound's stop cut — the whole stream is pulled
+  const { mutantCopies } = await import('./mutant-copy.mjs'); const { anchored } = await import('./scratch.mjs');
+  const MB = mutantCopies('decision-bounded', REPO), msrc = fs.readFileSync(path.join(REPO, 'src/decision-model.js'), 'utf8');
+  const unbound = MB.load('src/decision-model.js', anchored(msrc, '    while (n < max) { const { done, value } = await reader.read();', '    while (true) { const { done, value } = await reader.read();   /* MUTANT: no stop at the bound */', 'b1fa0-unbound'), 'unbound');
+  const big = new TextEncoder().encode(JSON.stringify({ error: { message: WORDS, raw: 'x'.repeat(1024 * 1024) } })); let at2 = 0, pulled2 = 0;
+  const stream2 = new ReadableStream({ pull(c) { if (at2 >= big.length) { c.close(); return; } const chunk = big.subarray(at2, at2 + 65536); at2 += chunk.length; pulled2 += chunk.length; c.enqueue(chunk); } }, { highWaterMark: 0 });
+  await unbound.readHead({ body: stream2 });
+  ok(pulled2 > 65536, `CONTROL (the bound's stop cut, a copy): the whole answer is pulled (${pulled2} bytes) — the ⑨b leg is RED on it`, { pulled2 });
+}
+
+console.log('⑨c row B-1fa0 (主开发 r12959): THE BUDGET COUNTS TRUE — a said cost of ZERO for a call that took input tokens is no said cost');
+{
+  const ROW = M.PRICE_PER_MTOK_USD.openrouter;
+  const sceneZ = (tag, answers, { budgetCents = 100 } = {}) => {
+    const dataDir = path.join(ROOT, 'zero-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    let i = 0, n = 0;
+    const eng = DE.create({ dataDir, now: () => Date.UTC(2026, 9, 14, 12, 0), tzOffset: () => 0, log: quiet,
+      fetchImpl: async () => { const u = answers[Math.min(i++, answers.length - 1)]; return { status: 200, ok: true, headers: { get: () => null }, json: async () => okBody(u) }; },
+      integrations: { resolveIntegration: () => ({ values: { provider: 'openrouter', apiKey: 'sk-dummy-KEY-' + tag }, source: 'user' }) } });
+    eng.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ rules: true, dailyBudgetCents: budgetCents }) });
+    return { eng, judge: () => { n++; return eng.judge('rule', { body: `${BODY} (${tag} ${n})`, thread: [] }, { questions: Q, memo: { id: `zc-${tag}-${n}`, rule: 'r' } }); } };
+  };
+  // (1) a 200 whose said cost is 0 for N input tokens settles at N at the row (or its reservation, the larger) — and the day's budget stops the next call
+  const N = 100000, z = sceneZ('zero', [{ input_tokens: N, cost: 0 }], { budgetCents: 1 });   // 1 cent = N tokens at the row
+  const z1 = await z.judge(), spent1 = z.eng.status().today.total.usd, z2 = await z.judge();
+  ok(gateOf(z1.ok) && spent1 >= (N * ROW) / 1e6 - 1e-9 && z2.ok === false && z2.why === 'daily-budget',
+    `r12959: a said cost of ZERO for ${N} input tokens settles at ${spent1} USD (at least ${(N * ROW) / 1e6} at the row), and the next call is the daily-budget refusal (${z2.why})`, { z1: z1.ok, spent1, z2 });
+  // (2) a mixed row — said costs above zero, then zeros — keeps its learned rate (a zero never drags it down)
+  const C = 0.00001, NT = 200, small = { input_tokens: NT, cost: C };
+  const a = sceneZ('mix-a', [small]); for (let k = 0; k < 20; k++) await a.judge();
+  const b = sceneZ('mix-b', [...Array(20).fill(small), { input_tokens: NT, cost: 0 }]); for (let k = 0; k < 25; k++) await b.judge();
+  const estA = a.eng.roadFacts('rule').estUsd, estB = b.eng.roadFacts('rule').estUsd, atRow = (M.inputPlan('rule').ceiling * ROW) / 1e6;
+  ok(estA > 0 && Math.abs(estA - estB) < 1e-12 && Math.abs(estA - atRow) > 1e-12, `r12959: a mixed row keeps its learned rate — 20 small said costs then 5 zeros price the next estimate as the 20 alone (${estA} = ${estB}; the row would be ${atRow})`, { estA, estB, atRow });
+  // RED (a copy of the model): the old settle — a said zero counts as nought, so the day's spend never grows and the budget never refuses
+  const { mutantCopies } = await import('./mutant-copy.mjs'); const { anchored } = await import('./scratch.mjs');
+  const MZ = mutantCopies('decision-zero', REPO), zsrc = fs.readFileSync(path.join(REPO, 'src/decision-model.js'), 'utf8');
+  const old = MZ.load('src/decision-model.js', anchored(zsrc, "return Number(c) === 0 && (Number(usage.inputTokens) || 0) > 0 ? null : c; };", "return c; };   /* MUTANT: a said zero is a said cost (the release) */", 'b1fa0-zero-old'), 'zeroold');
+  const dayOf = (Mod) => { let spent = 0; const est = (M.inputPlan('rule').ceiling * ROW) / 1e6; for (let k = 0; k < 10; k++) { const v = Mod.budgetVerdict({ pluginOn: true, featureOn: true, keyPresent: true, spentUsd: spent, estUsd: est, ceilingCents: 1 }); if (!v.ok) return { refusedAt: k, why: v.why, spent }; spent += Mod.settleUsd({ status: 200, usage: { inputTokens: N, outputTokens: 1, costUsd: 0 }, reservedUsd: est }); } return { refusedAt: null, spent }; };
+  const dn = dayOf(M), dold = dayOf(old);
+  ok(dn.refusedAt === 1 && dn.why === 'daily-budget' && dold.refusedAt === null && dold.spent === 0, `CONTROL (the old settle, a copy): ten zero-cost calls of ${N} tokens leave the day at ${dold.spent} USD and the budget never refuses — the cure refuses the second (${dn.refusedAt}) — the (1) leg is RED on it`, { dn, dold });
 }
 
 console.log('⑩ the loop never waits on the decision files — the memo PACED, the day\'s counter an ACT whose call waits for it, both through the store writer (lane lg-store-writes, B-0248 U1)');
