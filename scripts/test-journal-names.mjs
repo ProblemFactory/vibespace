@@ -99,6 +99,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [14, 64, { move: 'r12279', to: 'bl-windows' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083's files' rows move to lane bl-windows, every count as it stood at its point of the pick
     [14, 62, { move: 'r12447', to: 'bl-windows' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4114's files' rows move to lane bl-windows, every count as it stood at its point of the pick
     [14, 61],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4087 (lg-vault-file-sharemodel-hubmark-prevname), the block after it at its point of the pick
+    [15, 61, { measure: 'r12922 / r12938' }],   // 2026-12-16, lane bl-ci, 主开发 r12922 / r12931 / r12933 / r12938 / r13006: record 4273 (THE ADDRESS CLASS) carried onto pick 4's capped dry tip 3138bb9be, its rows restated BY MEASUREMENT (python twin work/b-ae8c/addr/measure-table-base.py, rule for rule): ONE address line, browser-keeper.js's census's own reach (the key egress read in a ternary inside an array, said) — pick 4's cuts took every other address line of record 4273's base out; the test-only read moved no line; the kept parts (10, admitting 12 lines: codex-models.js's host the new one, a machine's registry id), the two kinds' parts (5, admitting 7) and the code-name call (1) met exactly
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -213,6 +214,7 @@ const codeNameMet = new Set();   // «file helper» of every table entry the cen
  *  text is read UNSEEN as before (a later line printing another folder by the same words is no pass), a call fewer is RED (lower
  *  the entry). */
 const CODE_NAME_CALLS = Object.freeze({
+  'src/server/vault-paste-door.js': Object.freeze({ 'P.intoOf(q.target)': Object.freeze({ calls: 1, why: "a field target's row and field name (P.intoOf): code names — read as an address only because another object of the file carries a login site under the key target (主开发 r12938)" }) }),
   'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
   'src/server/vault-paste-door.js': Object.freeze({ 'P.intoOf(q.target)': Object.freeze({ calls: 1, why: "a field target's row and field name (P.intoOf): code names — read as an address only because another object of the file carries a login site under the key target (主开发 r12938)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
@@ -261,6 +263,7 @@ const ORIGIN_KINDS = Object.freeze({
 const kindPartsOf = (kinds) => { const out = {}; for (const k of Object.values(kinds)) for (const [f, ps] of Object.entries(k.parts)) Object.assign(out[f] = out[f] || {}, ps); return out; };
 const KIND_PARTS = Object.freeze(kindPartsOf(ORIGIN_KINDS));
 const addressMet = new Map();   // «file part» → how many times the class met a kept part or a kind's part (filled by judgeText)
+  'src/harnesses/codex-models.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "a paired machine's registry id (hostRead's own parameter, the id remote-fs's readText takes), never its address (主开发 r13006: record 4273 carried onto pick 4's tip)" }) }),
 const NO_PERSON = Object.freeze(['e', 'err', 'error', 'ex']);   // an error's own .name; and any `.constructor.name` (a class's name)
 const SEAM = /console\.(?:log|info|warn|error|debug)(?:\?\.)?\(|process\.std(?:out|err)\.write\(|(?<![\w$.])(?:say|journal|log)\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)?(?:log|logger)\.(?:log|warn|error|info)(?:\?\.)?\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)log(?:\?\.)?\(/;
 const MAYBE = /(?<![\w$.])(warn|note)\(/;
