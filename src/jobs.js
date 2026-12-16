@@ -3237,6 +3237,10 @@ class JobManager {
       // r9287 (3): «not stopping by itself» is never read from a record that could not be read (torn: a wrapper of an older release
       // writes it plainly) — the wrapper is then signalled ALONE (it delivers the stop to its job itself, once: never a second SIGTERM), said
       const sjA = this._ctlAnswer(job, run, 'stopping.json'), sjUnread = sjA.state === 'unreadable' || sjA.state === 'corrupt';
+      // 主开发 r13200 (1): «during» (the wrapper's S3: a later stop, pressed during its OWN stop — its late intent never names the end) only
+      // from a stop's own stopping record: the DRAIN's (what an ended task left) is no stop of its own, and a Stop pressed then IS the stop —
+      // at a missed bound its late intent names the end late (r11118). Unreadable: whose it is unknown, `during` as before
+      const ownStopping = sjA.state === 'data' && !(sjA.value && sjA.value.by === 'drain');
       const ctl = this._ctlDir(job, run.startedAt), alone = sjA.state === 'data' || sjUnread || hubInGroup;
       if (sjUnread) this._runLogLine(this._runLogFile(job), `[jobs] stop: its stopping record could not be read (${sjA.state === 'corrupt' ? 'torn' : sjA.code || 'unreadable'}) — its wrapper is signalled alone and stops its job itself`);
       const tree = live ? PI.treeOf([Number(st.pid)], { since: Number(st.starttime) || 0 }) : Object.assign([], { cut: false, keptOut: [] });
@@ -3245,7 +3249,7 @@ class JobManager {
       // cure (MUST A): the intent names what the wrapper's walk must not enter (the hub, the conversations' holders, the other jobs' wrappers)
       // 主开发 r11118 R1: NO CLOCK DECIDES WHO STOPPED — the intent names ITS RUN (the ctl folder's run id) and ITS WRAPPER (pid and start)
       // and carries an id of its own: the wrapper takes it once, by that identity, never by the age of a file
-      const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), sender: this._senderIdentity(), ...(alone ? { alone: true } : {}), ...(sjA.state === 'data' || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
+      const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), sender: this._senderIdentity(), ...(alone ? { alone: true } : {}), ...(ownStopping || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
       // cure r2 (its own read F6): said only of a wrapper PROVEN gone — a stamp of this boot whose process is not there, no end record — once a run
       if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st) === false && !this._ctlJson(job, run, 'exit.json') && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
       if (tree.pruned) this._runLogLine(this._runLogFile(job), `[jobs] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another conversation's or another job's)`);
@@ -3264,7 +3268,7 @@ class JobManager {
    *  (its own store, the ANSWER lane, urgent), never written on the stop's turn; `send` (its SIGTERM) RIDES ITS LANDING, on the writer's
    *  synchronous road (durable's answer: at a stop, inside the exit's flush). At STOP_INTENT_MS the signal goes ALL THE SAME and the
    *  run's log says so — a stop is never held on a disk. The stop's clock (_termAt) is stamped at the signal; the kill step and the
-   *  ladder wait while it is pending (run._termPending). → the run's record of it: {landed, words, waiters} */
+   *  ladder wait while it is pending (run._termPending). → the run's record of it: {landed, words, waiters, word (r13200: its group signalled with the stop's word)} */
   _stopIntent(job, run, ctl, intent, send) {
     const file = path.join(ctl, 'stop.json'), W = this._writer();
     const rec = run._stopIntent = { landed: null, words: '', waiters: [] };
@@ -3280,11 +3284,17 @@ class JobManager {
       delete run._termPending;
       const runLog = run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log');   // THIS run's log, never a later run's
       // r9404 (b): the words say what happened — the clock only when the bound ran out; a write refused at once, or never handed, says its cause
-      if (!ok) { let why = null; try { why = handErr ? null : W.whyNotDurable(file); } catch { why = null; } rec.words = `its stop's intent ${handErr ? `could not be handed (${handErr})` : why && why.why === 'failed' ? `could not be written (${why.code || 'a write error'})` : `did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s`} — the wrapper stops by its own walk`; this._runLogLine(runLog, `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); }
+      let cause = '';
+      if (!ok) { let why = null; try { why = handErr ? null : W.whyNotDurable(file); } catch { why = null; } cause = `its stop's intent ${handErr ? `could not be handed (${handErr})` : why && why.why === 'failed' ? `could not be written (${why.code || 'a write error'})` : `did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s`}`; }
+      // 主开发 r13200 (2): AND THE ROAD's, said once its signal is made (the road is known only at the act): on the word's road (r12417: the
+      // group signalled with the stop's word in memory) the wrapper takes the stop as the engine's, from the word; on every other road it
+      // stops by its own walk
+      const say = () => { if (!cause) return; rec.words = `${cause} — ${rec.word ? "its group was signalled with the stop's word in memory: the wrapper takes the stop as the engine's" : 'the wrapper stops by its own walk'}`; this._runLogLine(runLog, `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); };
       // r9404 (THE KILL LAW): the signal is BOUND TO ITS RUN — a run that ended while its intent waited (a restart's next run may be
       // stamped by now: the job's latest stamp is not this run's) gets nothing, said in its own log
-      if (!this._runLive(job, run)) return this._stopNoRun(job, run, rec, runLog);
+      if (!this._runLive(job, run)) { say(); return this._stopNoRun(job, run, rec, runLog); }
       try { send(!!ok); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
+      say();
       if (job._termAt) job._termAt = now();   // the stop's clock runs from its signal
       const owed = run._stepOwed; delete run._stepOwed;   // its kill step from the signal too: a second after the wrapper's grace, never inside it
       if (owed && this._runLive(job, run)) this._armKillStep(job, run, owed.scope);
@@ -3365,6 +3375,7 @@ class JobManager {
     try { fs.writeFileSync(`${p.word}.tmp`, JSON.stringify({ ...intent, at: now(), word: 1 }), { mode: 0o600 }); fs.renameSync(`${p.word}.tmp`, p.word); }   // (3), (4)
     catch (e) { log(`its stop's word could not be written in memory (${(e && e.code) || e}) — its group is signalled as before`); this._wordLimit(job, run, 'its word unwritten'); return group(); }
     const r = PI.signalIdentity(stamp, 'SIGTERM', { group: true, groupOnly: true, what });   // R4: the group only — never a leader after a word
+    if (r.ok && run._stopIntent) run._stopIntent.word = true;   // 主开发 r13200 (2): the bound's words say this road (said once the signal is made)
     if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(`its group's signal was not made (${r.why}) — its word taken back (${((n) => `${n} stop${n === 1 ? '' : 's'} at its bound without its word since this hub started`)(this._wordCount())})`); }   // (5) R3; r12574 A4: counted
     return r.ok;
   }

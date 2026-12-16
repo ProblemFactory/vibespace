@@ -2049,12 +2049,76 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
       `CONTROL (B-c865): the leg's OLD order (released the moment the main heard the signal) against that slow wrapper is the runner's red — the main ended before the wrapper read it: mainBy ${slowOld.mainBy}, scope-wide kills ${slowOld.scopeKills}; still ONE SIGTERM, code 0 (no second signal in the product)`, slowOld);
   }
   for (const r of R) {
-    // r13197 (5): a Stop inside the drain whose intent MISSED its bound (the loaded runner): the alone road's record says «signal» today —
-    // S3 refuses the late intent the drain's own stopping record marked «during» (the defect named, r13200: its train unit cures it)
-    const [sig, by0, main] = want[r.how], by = r.how === 'drain-engine' && r.landed === false ? 'signal' : by0;
-    ok(r.heard === `${sig},graceful-exit` && r.code === 0 && r.stopBy === by && r.mainBy === main && !r.scopeKills && (r.how !== 'twice' || /^already stopping \(\d+ s left\)$/.test(r.already || '')),
+    // r13197 (5) / 主开发 r13200 (1): a Stop inside the drain whose intent MISSED its bound (the loaded runner) — the alone road: its late
+    // intent, met by the end record's wait, names the end late (r11118: «during» is a stop's own, never the drain's); met by none, «signal»
+    const [sig, by0, main] = want[r.how], bys = r.how === 'drain-engine' && r.landed === false ? ['intent-late', 'signal'] : [by0];
+    ok(r.heard === `${sig},graceful-exit` && r.code === 0 && bys.includes(r.stopBy) && r.mainBy === main && !r.scopeKills && (r.how !== 'twice' || /^already stopping \(\d+ s left\)$/.test(r.already || '')),
       `${r.rung}, ${{ twice: 'Stop pressed twice', 'agent-person': "an agent's SIGINT, then the person's Stop", 'drain-engine': 'a Stop while it drained what the task left', 'drain-alone': 'a SIGTERM to the wrapper while it drained' }[r.how]}: heard ${r.heard} — code ${r.code}, stopBy ${r.stopBy}, mainBy ${r.mainBy}${r.already ? `, the second press «${r.already}»` : ''}${r.rung === 'cgroup' ? `; scope-wide kills asked: ${r.scopeKills}` : ''} (8ad58d8b: ${sig}, then SIGTERM — code 143 mid-cleanup)`, r);
   }
+});
+
+leg('§3 REAL 主开发 r13200 «DURING» IS A STOP\'s OWN, NEVER THE DRAIN\'s — the person\'s Stop with its intent placed LATE by a stand-in writer (its 0.3 s bound missed; the intent landed once the end record is written, inside its wait): (L1) pressed while the wrapper DRAINS what an ended task left — the engine signals the wrapper alone and the end names the stop late (intent-late, r11118), never «signal»; (L2) pressed during the wrapper\'s OWN stop (an agent\'s SIGTERM to it first) — a later stop, refused as today (S3: «signal»)', async (ok) => {
+  if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the «during» legs: no prlimit here (the rlimit-data rung)'); return; }
+  const MCd = mutantCopies('r13200-during', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+  const OWN_AT = "const ownStopping = sjA.state === 'data' && !(sjA.value && sjA.value.by === 'drain');";
+  // L1's red: the base's form («during» from any stopping record that reads, the drain's too); L2's red: never «during» (S3 never reached)
+  const ANY_RECORD = MCd.load('src/jobs.js', anchored(JSRC, OWN_AT, "const ownStopping = sjA.state === 'data';   /* RED: the drain's record too (the base's form) */", 'r13200 red: «during» from any stopping record'), 'during-any').JobManager;
+  const NEVER = MCd.load('src/jobs.js', anchored(JSRC, OWN_AT, 'const ownStopping = false;   /* RED: never «during» */', 'r13200 red: never «during»'), 'during-never').JobManager;
+  // the job's process: notes every signal it hears, says «ready» in the job's log once it listens (ready(j) reads that word), ends 0 on the
+  // leg's word (f.release) — never on a timer
+  const PROC = (f) => `const fs=require('fs'),f=${JSON.stringify(f)};for(const s of ['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>fs.appendFileSync(f,s+'\\n'));fs.writeFileSync(f+'.up','');console.log('ready');setInterval(()=>{if(fs.existsSync(f+'.release'))process.exit(0)},10)`;
+  const scene = async (tag, how, JM = JobManager) => {
+    const dir = scratch(), f = path.join(dir, 'proc.signals'), prog = path.join(dir, 'proc.js'), drain = how === 'drain';
+    fs.writeFileSync(prog, PROC(f));
+    const E = engineIn(dir, JM)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 10000 }, stopIntentMs: 300 });
+    // the r11118 leg's stand-in writer: stop.json held until the leg's word, its bound answering «not landed» first (no wall time decides)
+    let land = null; const landing = new Promise((r) => { land = r; });
+    const W = E._writer(), late = Object.create(W), isStop = (file) => /[/\\]stop\.json$/.test(String(file));
+    late.dirty = (file, o) => { if (!isStop(file)) return W.dirty(file, o); landing.then(() => W.dirty(file, o)); };
+    late.durable = (file, o = {}) => { if (!isStop(file)) return W.durable(file, o); let said = false; const answer = (v) => { if (said) return; said = true; if (o.answer) o.answer(v); }; const tb = setTimeout(() => answer(false), o.timeoutMs); landing.then(() => W.durable(file, { timeoutMs: o.timeoutMs, answer: (v) => { clearTimeout(tb); answer(v); } })); };
+    E._writer = () => late;
+    // L1: the main ends at 0.4 s leaving the process in its group — the wrapper's drain SIGTERMs it (its stopping record: «drain»);
+    // L2: the process IS the main
+    const argv = drain ? ['sh', '-c', `(exec ${NODE} ${prog}) & sleep 0.4; exit 0`] : [NODE, prog];
+    const j = E.jobs.get(E.create({ kind: 'task', name: `during-${tag}`, cmd: { argv }, memoryMb: 1024, owner }, caller).job.id);
+    await fact(() => ready(j) && fs.existsSync(f + '.up'), `r13200 (${tag}): the job's «ready» and its process up`);
+    const st = E._readStamp(j), ctl = ctlOf(j), stopFile = path.join(ctl, 'stop.json'), b = readJson(path.join(ctl, 'bound.json')) || {};
+    const heard = () => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+    const logOf = () => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } };
+    const stoppingBy = () => (readJson(path.join(ctl, 'stopping.json')) || {}).by || null;
+    if (!drain) PI.signalIdentity(st, 'SIGTERM');   // L2: an agent's SIGTERM to the wrapper alone, by its identity (pid and start, read again at the signal) — ITS OWN stop
+    // THE SCENE STANDS: the process heard its first SIGTERM (the drain's, or the wrapper's own stop's) and the stopping record says whose
+    const stood = await fact(() => heard().length >= 1 && stoppingBy() === (drain ? 'drain' : 'signal'), `r13200 (${tag}): the wrapper's stopping record (${drain ? 'its drain' : 'its own stop'}) and the process told`);
+    E.stop(j);
+    // its bound missed (the writer holds it): the engine's own record says «not landed» — its signal to the wrapper alone left at that answer
+    await fact(() => { const si = lastRun(j)._stopIntent; return !!si && si.landed === false; }, `r13200 (${tag}): the intent's bound answered «not landed»`);
+    if (drain) await fact(() => /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(logOf()), `r13200 (${tag}): the wrapper's own stop line (the bare signal heard)`);
+    const line = (logOf().match(/\[job-wrapper\] stop: SIG[A-Z]+ — [^\n]*/) || [''])[0];
+    fs.writeFileSync(f + '.release', '');   // the process ends: the wrapper's end writes its record FIRST, then waits for a late intent (at most 3 s)
+    await fact(() => fs.existsSync(exitOf(j)), `r13200 (${tag}): the end record written (its wait begun)`);
+    const first = (readJson(exitOf(j)) || {}).stopBy || null;
+    land();   // the late intent lands INSIDE the end record's wait
+    await fact(() => fs.existsSync(stopFile), `r13200 (${tag}): the late intent on disk`);
+    const inWait = alive(st.pid);   // the wrapper still waiting when the intent stood on disk (else the scene did not form)
+    await fact(() => !alive(st.pid), `r13200 (${tag}): the wrapper's end`);
+    const ex = readJson(exitOf(j)) || {}, x = readJson(stopFile) || {}, si = lastRun(j)._stopIntent || {};
+    endRun(st, b, `the «during» leg's job (${tag})`, ok.say);
+    killScopeOf(b.unit);
+    stopEngine(E);
+    return { tag, stood, landed: si.landed, alone: x.alone === true, during: x.during === true, bare: /a signal with no stop intent of the engine on disk/.test(line), first, inWait, stopBy: ex.stopBy || null, code: ex.code, heard: heard().join(',') };
+  };
+  const [L1, L1r, L2, L2r] = await Promise.all([scene('drain', 'drain'), scene('drain-red', 'drain', ANY_RECORD), scene('own', 'own'), scene('own-red', 'own', NEVER)]);
+  // the scene FORMED: its stopping record stood, the bound missed, the engine signalled the wrapper ALONE, the wrapper heard a bare signal,
+  // its end record said «signal» first and the late intent stood on disk while the wrapper still waited — else NOT FORMED, said by name
+  const judged = (x, name, verdict, words) => {
+    const formed = x.stood && x.landed === false && x.alone && x.bare && x.first === 'signal' && x.inWait;
+    if (!formed) { skip++; ok.say(`  - NOT FORMED ${name} (r13200): ${JSON.stringify(x)} — not judged on this run`); return; }
+    ok(verdict(x), words, x);
+  };
+  judged(L1, '(L1)', (x) => !x.during && x.stopBy === 'intent-late' && x.code === 0 && x.heard === 'SIGTERM', '(L1) A STOP PRESSED WHILE THE WRAPPER DRAINS IS THE STOP: the engine read the DRAIN\'s stopping record — the wrapper signalled alone, the intent NOT marked «during»; it missed its bound and landed inside the end record\'s wait — the end names it late (intent-late, r11118), the process told ONCE (by the drain), its own end (code 0)');
+  judged(L1r, '(L1) RED', (x) => x.during && x.stopBy === 'signal', 'RED (the base\'s form, a copy: «during» from ANY stopping record, the drain\'s too): the same Stop\'s late intent refused by S3 — the end says «signal» for a stop the engine made');
+  judged(L2, '(L2)', (x) => x.during && x.stopBy === 'signal' && x.code === 0 && x.heard === 'SIGTERM', '(L2) S3 KEPT — A STOP PRESSED DURING THE WRAPPER\'s OWN STOP is a later stop: the engine read the wrapper\'s own stopping record (an agent\'s SIGTERM to it) — the intent marked «during», its late intent refused: the end keeps «signal», the process told ONCE (by the wrapper\'s own stop)');
+  judged(L2r, '(L2) RED', (x) => !x.during && x.stopBy === 'intent-late', 'RED (a copy that never marks «during»): the later stop\'s late intent names the end — «intent-late» for a stop the agent began');
 });
 
 leg('§3 REAL ㊻ THE MAIN IS THE HANDLE THE WRAPPER SPAWNED — once its main is reaped, a stop never reads its pid again: a Stop that races the job\'s own end (the intent, no signal) and a SIGTERM to the wrapper while it drains — the reaped pid made to look reused by a held process (a preload answers /proc/<pid>/stat with the holder\'s, and points a kill of that pid at it); the holder hears nothing, the record says the main had already ended (8ad58d8b: the holder SIGTERMed +0.5 s after the reap, «mainBy wrapper»)', async (ok) => {

@@ -602,6 +602,8 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     const NO_WORD = MJ.load('src/jobs.js', anchored(JSRC, "this._killGroup(job, 'SIGTERM', landed ? null : { run, intent })", "this._killGroup(job, 'SIGTERM')", 'r12417 red: the bound without its word (today)'), 'bound-no-word');
     const NO_JOIN = MJ.load('src/jobs.js', anchored(JSRC, "    if (run && !run.endedAt && run._stopIntent && (run._termPending || job._termAt) && this._runLive(job, run)) {", "    if (false) {", 'r12417 red: a second cause makes a second stop'), 'bound-no-join');
     const NO_TAKEBACK = MJ.load('src/jobs.js', anchored(JSRC, "if (!r.ok) { try { fs.unlinkSync(p.word); } catch { } log(", "if (!r.ok) { log(", 'r12417 red: a word kept after its signal was not made'), 'bound-no-takeback');
+    // 主开发 r13200 (2)'s red: the word's act marks nothing — the bound's words chosen with no road read (the base's words on every road)
+    const NO_MARK = MJ.load('src/jobs.js', anchored(JSRC, '    if (r.ok && run._stopIntent) run._stopIntent.word = true;', '    /* RED: the road never marked */', 'r13200 red: the bound\'s words with no road read'), 'bound-no-mark');
     const NO_STOPPING = MJ.load('src/jobs.js', anchored(JSRC, "    if (sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid)", "    if (false && sp && Array.isArray(sp.wrapper) && Number(sp.wrapper[0]) === Number(stamp.pid)", 'r12417 red: the wrapper\'s stopping not read at the act'), 'bound-no-stopping');
     const CLAIM = "  ...(STOP_WORD ? { hears: ['stop-word'], stopWord: STOP_WORD.word } : {}),\n";
     const OLD_STAMP = anchored(WRAP, CLAIM, '', 'r12417: an older wrapper (no capability in its stamp)');
@@ -628,7 +630,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     const stray = (st, run) => ({ sig: 'SIGTERM', at: Date.now(), id: 'stray-1', run: String(Number(run.startedAt) + 1), wrapper: [Number(st.pid), Number(st.starttime) || 0], sender: [process.pid, 0] });
     const OTHER = path.join(SHM, `vs-stop-rung-${process.pid}-other`), OTHER_RED = `${OTHER}-red`;
     for (const d of [OTHER, OTHER_RED]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });   // a spawn's memory root of the scene's own (removed with it)
-    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr, K, Kr] = await Promise.all([
+    const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr, K, Kr, Wr] = await Promise.all([
       boundScene('w-bound'),                                                 // (i) the bound: its word, then the group's signal
       boundScene('w-held', { hold: true }),                                  // (iii) the wrapper held across the signal: the word is there when it runs
       boundScene('w-held-red', { hold: true, jobsMod: NO_WORD }),            //       RED: today's bound (no word) — the held wrapper walks
@@ -653,6 +655,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
       boundScene('w-other-red', { spawnRoot: OTHER_RED, jobsMod: NO_COMPARE }),                         //        RED: the path never compared
       boundScene('w-hubrec', { outside: true, wrapper: (dd) => koHeldAt(WRAP, dd), go: true, goAt: 'ko' }),       // (xiv) r12630: the hub record's read HELD — every telling before it
       boundScene('w-hubrec-red', { outside: true, wrapper: (dd) => koHeldAt(KO_LINES, dd), go: true, goAt: 'ko' }), //      RED: the guard as it stood — read at the main door
+      boundScene('w-words-red', { jobsMod: NO_MARK }),                                                  // (xv) r13200 (2) RED: the bound's words with no road read
     ]);
     const stopLine = (x) => (/\[job-wrapper\] stop: SIG[A-Z]+ — [\d.]+ s to end \(([^)]*)/.exec(x.log || '') || [])[1] || '';
     ok(A.helper === 1 && A.groups.length === 1 && A.groups[0].only && /at its intent's bound — its word in memory said so/.test(stopLine(A)) && !!A.exit && A.exit.stopWord === true,
@@ -697,6 +700,14 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
       `(xiii) 主开发 r12574 M2: HANDED ANOTHER PLACE than the stopping hub's own (another life's): its path compared — the group as before, said and counted (1; the helper ${Q.helper}: the named limit)`, { groups: Q.groups, after: Q.after, helper: Q.helper });
     ok(Qr.groups.length === 1 && Qr.groups[0].only && Qr.after && Qr.after.limitN === 0 && Qr.helper === 2 && !/its wrapper cannot have the stop's word/.test(Qr.log),
       `(xiii) RED, the path never compared: the word written where the wrapper never reads — the helper TWICE (${Qr.helper}), nothing said, nothing counted`, { groups: Qr.groups, after: Qr.after, helper: Qr.helper });
+    // 主开发 r13200 (2): THE BOUND's WORDS ARE THE ROAD's, said once its signal is made — read in the journal's line (its run's log and the
+    // Stop's reply carry the same words)
+    const BW = (x) => (/its stop's intent [^|]*/.exec(x.said || '') || [''])[0].trim();
+    const WORD_TAIL = " — its group was signalled with the stop's word in memory: the wrapper takes the stop as the engine's", OWN_TAIL = ' — the wrapper stops by its own walk';
+    ok(BW(A).endsWith(WORD_TAIL) && BW(H).endsWith(WORD_TAIL) && BW(O).endsWith(OWN_TAIL) && BW(P).endsWith(OWN_TAIL) && BW(T).endsWith(OWN_TAIL),
+      '(xv) 主开发 r13200 (2): THE BOUND\'s WORDS SAY THE ROAD TAKEN — on the word\'s road (i, iii) «its group was signalled with the stop\'s word in memory: the wrapper takes the stop as the engine\'s»; where no word went (vi an older wrapper, viii a wrapper already stopping, v a group signal not made) «the wrapper stops by its own walk»', { A: BW(A), H: BW(H), O: BW(O), P: BW(P), T: BW(T) });
+    ok(Wr.groups.length === 1 && Wr.groups[0].only && Wr.helper === 1 && BW(Wr).endsWith(OWN_TAIL),
+      `(xv) RED (a copy whose word's act marks nothing: the words chosen with no road read, as before this unit): the word's road — its group signalled with its word, the helper told once (${Wr.helper}) — says «the wrapper stops by its own walk»`, { groups: Wr.groups, helper: Wr.helper, words: BW(Wr) });
   }
   PI.signalIdentity = realSig;
 }
