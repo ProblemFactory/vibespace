@@ -589,9 +589,9 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const ROUTE_FROM = "      if ((jump !== 'gap' || jv.outcome === 'jump') && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))";
   const routeGap = async (mods = {}) => { const w = world({ ...mods, wrap: { [D]: { backend: 'antigravity', caps: ADV } } }); w.busy(D, true); const r = await w.send('delta', 'gap'); return { r, posts: w.posts.length, frames: w.frames.length }; };
   const g = await routeGap();
-  ok(g.r.status === 403 && g.r.body.code === 'jump-reach' && g.frames === 0 && g.posts === 0 && !/a «gap» jump .* may/.test(g.r.body.error), 'A5b a GAP from outside the target\'s Task Groups to a busy target whose wrapper serves it (it stops the turn there): refused at the ROUTE, nothing posted', { status: g.r.status, body: g.r.body });
+  ok(g.r.status === 403 && g.r.body.code === 'jump-reach' && g.frames === 0 && g.posts === 0 && !/a «gap» jump or a plain wake may/.test(g.r.body.error), 'A5b a GAP from outside the target\'s Task Groups to a busy target whose wrapper serves it (it stops the turn there): refused at the ROUTE, nothing posted', { status: g.r.status, body: g.r.body });
   const x = await routeGap({ AR: red(ROUTES, ROUTE_FROM, "      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))", 'route-gap-unfenced') });
-  ok(x.r.status === 200 && x.frames === 1, 'A5b RED: a route that fences only now and kill lets the outsider\'s gap stop the turn', { status: x.r.status, frames: x.frames });
+  ok(x.r.status === 200, 'A5b RED: a route that fences only now and kill lets the outsider\'s gap through to the post (only the door then stands: A5c)', { status: x.r.status, frames: x.frames });
   const stoppedAtRoute = (d) => Object.assign(Object.create(d), { jumpVerdict: () => ({ ok: true, outcome: 'idle', stopped: true }) });
   const doorGap = async (mods = {}) => { const w = world({ ...mods, wrap: { [D]: { backend: 'antigravity', caps: ADV } }, routeDeliver: stoppedAtRoute }); w.busy(D, true); const r = await w.send('delta', 'gap'); return { r, frames: w.frames.length, auths: w.auths.length }; };
   const d = await doorGap();
