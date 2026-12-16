@@ -30,6 +30,9 @@
 // CPU» is the verdict only when the wait is the hold's larger part — else «it also waited N s for a CPU» beside its parts
 // B-1409 follow-up: (B) judges only the runs whose asks ALL landed inside the sync child's own start / end stamps (an ask
 // within JS_FAST_MS of its end counts as outside) — the rest a NAMED, COUNTED skip, with the asks and the child's stamps
+// 主开发 r13168 (lane hub-loop-stalls): a first ask ANSWERED LATE, off the CPU by its own numbers («not known», r5837's law), is the
+// third true form of legs ③ and «2 —» beside asleep and the box starved — counted, judged by its own words (firstAskForms); the
+// CONTROLS plant 2.369.445's hosted first try's row (red by name in the old two-form count) and a late ask its own numbers refute.
 // Run: node scripts/test-loop-hold-live.mjs        (VS_NODE22=/path/to/node22 for leg ⑧)
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -95,6 +98,32 @@ const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ASLEEP_IN_LINE = /(?:samples?|where it was \(\d+ samples?\)): [^;]*\basleep(?:: | at the ask)/;
 const samplesIn = (l) => { const m = /(?:(\d+) samples?|where it was \((\d+) samples?\)): /.exec(String(l || '')); return m ? Number(m[1] || m[2]) : 0; };
 const oneAsleep = (l) => new RegExp(` 1 sample: (?:${reEsc(LH.WOKE_WORDS)}|asleep: [^;×]+?) ×1(?:;|$)`).test(String(l || ''));   // a hold whose ONE sample found the thread asleep (LH read at call time: it is declared below)
+// 主开发 r13168 (lane hub-loop-stalls): A FIRST ASK ANSWERED LATE is a THIRD TRUE FORM beside «asleep» and «the box starved» — r5837's
+// own law (src/loop-hold.js lateWords, V.late): a late ask whose own run across its latency stayed under JavaScript speed says what
+// was measured, then «not known», never «native». 2.369.445's hosted first try: «1 sample: answered late (3 ms), the main thread ran
+// 0–1 ms of it, off the CPU at least 2 ms …» — the thread OFF the CPU at the ask (preempted; a vCPU not scheduled), true by its own
+// numbers; the legs counted only the two other forms and read it as an awake ask that must name busyHog
+const LATE_RAN = / 1 sample: answered late \((\d+) ms\), the main thread ran (\d+)–(\d+) ms of it, off the CPU at least (\d+) ms: JavaScript off the CPU or native code, not known ×1(?:;|$)/;
+const LATE_UNREAD = / 1 sample: (?:answered late|no answer), the main thread's own run across it unread: JavaScript off the CPU or native code, not known ×1(?:;|$)/;
+const oneLate = (l) => LATE_RAN.test(String(l || '')) || LATE_UNREAD.test(String(l || ''));
+/** a late first ask TRUE BY ITS OWN FORM: its hold says the late verdict, and (its run read) it ran less than its span, off the CPU at
+ *  least the rest (said to a ms) — or its run unread, said so (LH read at call time) */
+const lateTrue = (l) => {
+  const t = String(l || '');
+  if (!new RegExp(`^\\[loop-hold\\] the main loop was held [\\d.–]+ s — ${reEsc(LH.V.late)}${WAITED}: `).test(t)) return false;
+  const m = LATE_RAN.exec(t);
+  if (!m) return LATE_UNREAD.test(t);
+  const span = Number(m[1]), lo = Number(m[2]), hi = Number(m[3]), off = Number(m[4]);
+  return lo <= hi && hi < span && Math.abs(off - (span - hi)) <= 1;
+};
+/** THE FIRST ASKS' FORMS of a budget-0 run (legs ③ and «2 —», the planted controls): asleep, answered late, the box starved, or awake
+ *  — each judged by its own form; `late: false` = the release's two-form count (the control's OLD form). → { asleep, late, starved,
+ *  awake, red } (red: a form untrue by its own words — an awake ask naming no busyHog, an asleep or late one its own words refute) */
+const firstAskForms = (lines, starvedLines = new Set(), { late = true } = {}) => {
+  const asleep = lines.filter(oneAsleep), lt = late ? lines.filter((l) => !oneAsleep(l) && oneLate(l)) : [];
+  const starved = lines.filter((l) => !oneAsleep(l) && !lt.includes(l) && starvedLines.has(l)), awake = lines.filter((l) => !oneAsleep(l) && !lt.includes(l) && !starvedLines.has(l));
+  return { asleep, late: lt, starved, awake, red: [...awake.filter((l) => !/ 1 sample: busyHog \(src\/hogs\.js:\d+\)/.test(l)), ...asleep.filter((l) => !asleepTrue(verdictOfLine(l), l)), ...lt.filter((l) => !lateTrue(l))] };
+};
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lh-live-'));
 fs.mkdirSync(path.join(ROOT, 'src'));
 fs.writeFileSync(path.join(ROOT, 'src/hogs.js'), `'use strict';
@@ -685,13 +714,13 @@ async function legBootCapSwitch() {
   const hl = holdLines(c), named = hl.filter((l) => / \d samples?: [^;]*busyHog \(src\/hogs\.js:\d+\)/.test(l));
   ok(hl.length === 30 && named.length === 30 && !hl.some((l) => /not sampled/.test(l)), `30 holds in a row: ${named.length} of ${hl.length} named by their function (busyHog), none «not sampled»`, hl.filter((l) => !named.includes(l)).slice(0, 2));
   let c0 = await run({ plan: 'cap', budget: 0 }), h0 = holdLines(c0);
-  if (h0.length === 4 && h0.every((l) => oneAsleep(l) || (c0.starve || []).some((x) => x.outside && x.h.line === l))) { c0 = await run({ plan: 'cap', budget: 0 }); h0 = holdLines(c0); }   // (cure 3) once more when every first ask found the thread asleep
+  if (h0.length === 4 && h0.every((l) => oneAsleep(l) || oneLate(l) || (c0.starve || []).some((x) => x.outside && x.h.line === l))) { c0 = await run({ plan: 'cap', budget: 0 }); h0 = holdLines(c0); }   // (cure 3) once more when every first ask found the thread asleep (r13168: or was answered late)
   // (its readers' should 8) a hold the box starved («waiting for a CPU», the suite's own count agreeing) is outside the asks' law: counted, said
   const out0 = new Set((c0.starve || []).filter((x) => x.outside).map((x) => x.h.line));
-  const asleep0 = h0.filter(oneAsleep), starved0 = h0.filter((l) => !oneAsleep(l) && out0.has(l)), awake0 = h0.filter((l) => !oneAsleep(l) && !out0.has(l));
-  site(); if (h0.length === 4 && !awake0.length) skip('③ a budget of 0: each hold its FIRST sample only', `no sample this run: all 4 first asks found the thread asleep or the box starved them (${asleep0.length} asleep, ${starved0.length} «${LH.V.waiting}») in 2 runs (${h0.map(verdictOfLine).join(' · ')}) — a child the box starved past the suite's floor twice is ALSO red at the close («the box starved the suite»)`);
-  else ok(h0.length === 4 && gateOf(h0.filter((l) => !starved0.includes(l)).every((l) => /later samples not asked: the samples used their time budget/.test(l))) && gateOf(awake0.every((l) => / 1 sample: busyHog \(src\/hogs\.js:\d+\)/.test(l))) && verdictOf(asleep0.every((l) => asleepTrue(verdictOfLine(l), l))),
-    `a budget of 0: each of the 4 holds its FIRST sample only, the later ones said as not asked (${asleep0.length} first asks found the thread asleep — judged by their own true forms, counted; ${starved0.length} the box starved — «${LH.V.waiting}», the suite's own count agreeing, counted)`, h0);
+  const F0 = firstAskForms(h0, out0), asleep0 = F0.asleep, late0 = F0.late, starved0 = F0.starved, awake0 = F0.awake;   // r13168: the third true form counted
+  site(); if (h0.length === 4 && !awake0.length) skip('③ a budget of 0: each hold its FIRST sample only', `no sample this run: all 4 first asks found the thread asleep, were answered late or the box starved them (${asleep0.length} asleep, ${late0.length} answered late, ${starved0.length} «${LH.V.waiting}») in 2 runs (${h0.map(verdictOfLine).join(' · ')}) — a child the box starved past the suite's floor twice is ALSO red at the close («the box starved the suite»)`);
+  else ok(h0.length === 4 && gateOf(h0.filter((l) => !starved0.includes(l)).every((l) => /later samples not asked: the samples used their time budget/.test(l))) && gateOf(!F0.red.length),
+    `a budget of 0: each of the 4 holds its FIRST sample only, the later ones said as not asked (${asleep0.length} first asks found the thread asleep — judged by their own true forms, counted; ${late0.length} answered late, off the CPU — «${LH.V.late}» by their own numbers, counted (r13168); ${starved0.length} the box starved — «${LH.V.waiting}», the suite's own count agreeing, counted)`, h0);
   console.log('④ the off switch, the debugger');
   // the off switch asks NOTHING: the real evaluates that reached the main thread, counted (a session is now connected only
   // for one ask at a time, so an exit no longer shows one — the count is the evidence)
@@ -761,11 +790,11 @@ async function legAcceptance() {
     `2 — a JavaScript loop nobody sampled: the verdict says «not sampled» (the line, the table key) — never «native code or garbage collection»: ${nl}`, ns.lines);
   let cap = await run({ plan: 'cap', budget: 0 });
   const capOut = (r) => new Set((r.starve || []).filter((x) => x.outside).map((x) => x.h.line));   // (its readers' should 8) the box starved it: counted, said
-  if (holdLines(cap).length === 4 && holdLines(cap).every((l) => oneAsleep(l) || capOut(cap).has(l))) cap = await run({ plan: 'cap', budget: 0 });   // (cure 3) once more when every first ask found the thread asleep
-  const clOut = capOut(cap), cl = holdLines(cap), clAsleep = cl.filter(oneAsleep), clStarved = cl.filter((l) => !oneAsleep(l) && clOut.has(l)), clAwake = cl.filter((l) => !oneAsleep(l) && !clOut.has(l));
-  site(); if (cl.length === 4 && !clAwake.length) skip('2 — past the time budget: every JavaScript hold says «JavaScript» from its first sample', `no sample this run: all 4 first asks found the thread asleep or the box starved them (${clAsleep.length} asleep, ${clStarved.length} «${LH.V.waiting}») in 2 runs — a child the box starved past the suite's floor twice is ALSO red at the close («the box starved the suite»)`);
-  else ok(cl.length === 4 && gateOf(cl.every((l) => !/native code or garbage collection/.test(l))) && gateOf(clAwake.every((l) => /^\[loop-hold\] the main loop was held [\d.]+ s — JavaScript/.test(l))) && verdictOf(clAsleep.every((l) => asleepTrue(verdictOfLine(l), l))),
-    `2 — past the time budget: every JavaScript hold still says «JavaScript» from its first sample, none «native» (${clAsleep.length} first asks found the thread asleep — their own true forms, counted; ${clStarved.length} the box starved — «${LH.V.waiting}», the suite's own count agreeing, counted)`, cl);
+  if (holdLines(cap).length === 4 && holdLines(cap).every((l) => oneAsleep(l) || oneLate(l) || capOut(cap).has(l))) cap = await run({ plan: 'cap', budget: 0 });   // (cure 3) once more when every first ask found the thread asleep (r13168: or was answered late)
+  const clOut = capOut(cap), cl = holdLines(cap), FC = firstAskForms(cl, clOut), clAsleep = FC.asleep, clLate = FC.late, clStarved = FC.starved, clAwake = FC.awake;   // r13168: the third true form counted
+  site(); if (cl.length === 4 && !clAwake.length) skip('2 — past the time budget: every JavaScript hold says «JavaScript» from its first sample', `no sample this run: all 4 first asks found the thread asleep, were answered late or the box starved them (${clAsleep.length} asleep, ${clLate.length} answered late, ${clStarved.length} «${LH.V.waiting}») in 2 runs — a child the box starved past the suite's floor twice is ALSO red at the close («the box starved the suite»)`);
+  else ok(cl.length === 4 && gateOf(cl.every((l) => !/native code or garbage collection/.test(l))) && gateOf(clAwake.every((l) => /^\[loop-hold\] the main loop was held [\d.]+ s — JavaScript/.test(l))) && verdictOf(clAsleep.every((l) => asleepTrue(verdictOfLine(l), l))) && verdictOf(clLate.every(lateTrue)),
+    `2 — past the time budget: every JavaScript hold still says «JavaScript» from its first sample, none «native» (${clAsleep.length} first asks found the thread asleep — their own true forms, counted; ${clLate.length} answered late, off the CPU — «${LH.V.late}» by their own numbers, counted (r13168); ${clStarved.length} the box starved — «${LH.V.waiting}», the suite's own count agreeing, counted)`, cl);
   // 3. no name forges a frame; a vm script with a repo-looking name is not a repo frame
   const fg = await run({ plan: 'forge', record: true });
   const fl = holdLines(fg), sinks = JSON.stringify({ lines: fl, table: fg.out && fg.out.report.table, recs: fg.out && fg.out.checks.recs });
@@ -1517,6 +1546,18 @@ if (!process.env.VS_LH_TREE && process.argv.indexOf('--tree') < 0) {
   const c1 = agreementOf(rel433, 'planted first try'), o1 = oldAgreementOf(rel433, 'planted first try'), c2 = agreementOf(lie, 'planted lie');
   ok(!c1.red && !!c1.named && !!o1, `CONTROL r8892 — the first try's own row, planted (the suite 26 %, the product's own reading 17 %): the OLD form is red by name («${o1}»), the cured form names it («${c1.named}»)`, { c1, o1 });
   ok(!!c2.red && !oldAgreementOf({ ...lie, share: 0.15 }, 'planted lie'), `CONTROL r8892 — a product wrong by its OWN numbers, planted (its printed wait 40 % of its window, said «JavaScript»): the cured form is RED by name («${c2.red}»), where the old form, with the suite's count in its band, says nothing`, { c2 });
+  // 主开发 r13168's CONTROLS over PLANTED rows (no child, no load): leg ③'s four holds as 2.369.445's hosted first try wrote them —
+  // three named by busyHog, the fourth's ONE sample answered late, off the CPU (its words the product's own lateWords) — and a lie
+  const rest445 = '; later samples not asked: the samples used their time budget (36 s of the main thread in the hour); heap 0.0 of 4.0 GB, external 0.0 GB, rss 0.1 GB';
+  const busy445 = (t) => `[loop-hold] the main loop was held ${t} s — JavaScript: the main thread ran 0.3 s of the 0.3 s measured (user 0.3, kernel 0.0); 1 sample: busyHog (src/hogs.js:2) ← (outside the repo) ← listOnTimeout (node:internal/timers:585) ×1${rest445}`;
+  const late445 = `[loop-hold] the main loop was held 0.2 s — ${LH.V.late}: the main thread ran 0.2 s of the 0.3 s measured (user 0.2, kernel 0.0); 1 sample: ${LH.lateWords({ spanMs: 3, loMs: 0, hiMs: 1 }, true)} ×1${rest445}`;
+  const rows445 = [busy445('0.3'), busy445('0.2'), busy445('0.2'), late445];
+  const old445 = firstAskForms(rows445, new Set(), { late: false }), cur445 = firstAskForms(rows445);
+  ok(old445.red.length === 1 && old445.red[0] === late445 && !cur445.red.length && cur445.late.length === 1 && cur445.late[0] === late445,
+    `CONTROL r13168 — the first try's own row, planted: the OLD two-form count is red by name (an awake first ask naming no busyHog: «…${String(old445.red[0] || '').slice(140, 290)}…»), the cured form counts it — answered late, off the CPU, «${LH.V.late}» by its own numbers`, { old: old445.red, cured: cur445 });
+  const lie445 = `[loop-hold] the main loop was held 0.2 s — ${LH.V.late}: the main thread ran 0.2 s of the 0.3 s measured (user 0.2, kernel 0.0); 1 sample: answered late (3 ms), the main thread ran 2–3 ms of it, off the CPU at least 2 ms: JavaScript off the CPU or native code, not known ×1${rest445}`;
+  const lies445 = firstAskForms([busy445('0.3'), busy445('0.2'), busy445('0.2'), lie445]);
+  ok(lies445.red.length === 1 && lies445.red[0] === lie445, 'CONTROL r13168 — a late first ask wrong by its OWN numbers, planted (it ran 2–3 ms of its 3 ms span — no time off the CPU — and still said «off the CPU at least 2 ms» and «not known»): the cured form is RED by name', lies445.red);
   ok(!STARVE.red.length, `the box starved the suite: ${STARVE.red.length ? STARVE.red.join(', ') : 'no child under the floor after its one rerun'} (the floor: ${100 * ASKED_FLOOR} % of a child's holds judged by its asks)`, STARVE.red);
 }
 console.log(`\nthe children used ${(cpuMs / 1000).toFixed(1)} cpu seconds`);
