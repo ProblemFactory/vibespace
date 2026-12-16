@@ -16,6 +16,8 @@
 //     («The '<name>' model …») names the model. NO card: a bare word, a person's typed word that the wrapper's own line repeats
 //     («Unknown response style "…"», «/<cmd> failed: …»), a code under another key or outside the inner object, a status that is not
 //     that field, the subreason alone beside another code, WORDS CUT SHORT (a body that does not parse to its end: no card at all).
+//     The reader starts at the words' FIRST «{»: the measured prefix holds none — a prefix that held one would miss the card (not
+//     measured; named, r12869 F7).
 //     Where the message names no model, none is claimed (whose model it was is not said: the card says only what the vendor answered).
 //   CLAUDE — THE recogniser the model ask already stands on (src/server/model-ask.js noteRefusal asks this one copy): the tree's
 //     measured note at CLI 2.1.321 («There's an issue with the selected model (X)», the API's 404); its probe file is not in the tree.
