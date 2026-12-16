@@ -104,8 +104,9 @@ const FS_ACTIONS = {
   // DEVICE does them with its own fs, on its own paths (C:\Users\…); `~` is expanded by the fs-op handler below.
   home: () => ({ home: require('os').homedir() }),
   // 主开发 r12904 / r12905: the copy acts walk with src/tree-copy.js (bundled) — never Node's SYNCHRONOUS RECURSIVE copy, which on Node 24
-  // ENDS THIS AGENT on a link whose target it cannot read; a pipe, a socket or a device left out is SAID (leftOut, and one journal line)
-  copy: (m) => { const r = require('../tree-copy.js').copyTree(m.path, String(m.to), { exist: 'keep', links: 'resolved' }); if (r.leftOut) log(`[fs] ESPECIAL: a copy left out ${r.leftOut} item(s) of a kind it does not copy`); return { ok: true, ...(r.leftOut ? { leftOut: r.leftOut } : {}) }; }, // = cp -rn: an existing name is kept
+  // ENDS THIS AGENT on a link whose target it cannot read; a pipe, a socket or a device left out is SAID (leftOut in the answer; its one
+  // journal line is written on the main thread by the fs-op handler, from that count: 主开发 r13014 A2)
+  copy: (m) => { const r = require('../tree-copy.js').copyTree(m.path, String(m.to), { exist: 'keep', links: 'resolved' }); return { ok: true, ...(r.leftOut ? { leftOut: r.leftOut } : {}) }; }, // = cp -rn: an existing name is kept
   move: (m) => {
     const f = require('fs'), to = String(m.to); let leftOut = 0;
     if (f.existsSync(to)) { const e = new Error('already exists: ' + to); e.code = 'EEXIST'; throw e; } // = mv -n, said
@@ -121,7 +122,6 @@ const FS_ACTIONS = {
         throw Object.assign(new Error(`moved a full copy to ${to}, but removing ${m.path} stopped (${why(re)}) — what could not be removed is still at ${m.path}`), { code: 'move_source_kept' });
       }
     }
-    if (leftOut) log(`[fs] ESPECIAL: a move across drives left out ${leftOut} item(s) of a kind it does not copy`);   // r12904: said, never a silent fewer
     return { ok: true, ...(leftOut ? { leftOut } : {}) };
   },
   du: (m) => { // = du: the bytes under a folder, symlinks / junctions NOT followed, bounded by entries (the worker's deadline bounds time)
@@ -2538,6 +2538,9 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               // r4927: a folder MADE here drops this machine's own kept listing above it — the collector's one door (src/dir-collect.js
               // folderMade), the same the hub's make-folder route calls; only when this daemon's collector exists (nothing is kept else)
               if (msg.action === 'mkdir' && r && r.ok && dirCollector && typeof dirCollector.folderMade === 'function') { try { dirCollector.folderMade(p); } catch { /* it ages out in its 2 s */ } }
+              // 主开发 r13014 A2: WHAT A COPY OR A MOVE LEFT OUT IS SAID HERE, on the main thread, from the answer's own count (a code and a count,
+              // no name) — the acts run in the pool's worker, where the journal has neither its file nor its path (its guard swallowed the line)
+              if ((msg.action === 'copy' || msg.action === 'move') && r && r.leftOut) log(`[fs] ESPECIAL: a ${msg.action} left out ${Number(r.leftOut)} item(s) of a kind it does not copy`);
               const { data, ...rest } = r;
               mux.control({ op: 'fs-result', id: rid, ...rest });
             } else throw new Error('unknown fs action: ' + msg.action);

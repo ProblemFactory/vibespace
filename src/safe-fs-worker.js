@@ -117,7 +117,7 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
         if (!plain) testPace(s);
         if (l.isSymbolicLink()) copyLink(s, d);   // 主开发 r12885 (the hotfix): a link copied by the walk itself, never by Node's one-item copy
         else if (plain && s !== src && !l.isFile()) leftOut++;   // r12904: a pipe, a socket or a device inside a folder — left out, as the release's plain road left it
-        else { fs.cpSync(s, d); if (plain && (l.mode & 0o6000)) fs.chmodSync(d, l.mode & 0o7777 & ~0o6000); }   // r12904: the plain road gives neither bit
+        else { fs.cpSync(s, d); if (plain) { const st = fs.lstatSync(d); if (st.isFile() && (st.mode & 0o6000)) fs.chmodSync(d, st.mode & 0o7777 & ~0o6000); } }   // r12904: the plain road gives neither bit; 主开发 r13014 A1: DECIDED BY WHAT STANDS IN THE STAGE — one lstat of the staged item itself: a regular file carrying either bit gets its own mode without the two (a source that gained a bit after the walk's read too); a link there (a source swapped for one before the copy) is never touched
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
       if (leftOut) console.warn(`[safe-fs] ESPECIAL: a copy left out ${leftOut} item(s) of a kind it does not copy`);   // r12904: by its code and a count, no name
@@ -225,7 +225,8 @@ const before = (fn, src, shown) => {
 const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
 // r12885 (the hotfix): the merge's link — made beside its name, then ONE rename puts it there (a file or a link standing at the name replaced,
-// never written through), as Node's forced copy replaced it; a refusal takes the made link back
+// never written through); a refusal takes the made link back. 主开发 r13014 A4: a regular file standing where the source has a link is
+// REPLACED (what Replace asks), where the release's call answered that the name stands
 const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; copyLink(s, p); try { fs.renameSync(p, d); } catch (e) { try { fs.rmSync(p, { force: true }); } catch { } throw e; } };
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);

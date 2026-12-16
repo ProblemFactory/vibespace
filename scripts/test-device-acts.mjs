@@ -265,6 +265,22 @@ console.log('— ④ the device\'s own state/acts.log (a REAL local daemon)');
     ok((fs.statSync(log).mode & 0o777) === 0o600, 'acts.log is 0600');
     ok(lines.length === 2 && lines[0].ok === true && lines[0].code === 0 && lines[1].code === 'act_without_by' && lines[1].by === null, 'and the hub\'s lines: the act (exit 0) + the refusal (named, by nobody)', lines);
     ok(gateOf(/ACTS_LOG_MAX = 2 \* 1024 \* 1024/.test(read('src/agentd/agentd.js'))) && verdictOf(/rename\(ACTS_LOG, ACTS_LOG \+ '\.1'\)/.test(read('src/agentd/agentd.js'))), 'the device\'s log is a ring of two files at 2 MiB (acts.log → acts.log.1)');
+    // 主开发 r13014 A2: THE AGENT SAYS WHAT IT LEFT OUT, ON THE ROAD IT REALLY RUNS — a folder holding a pipe copied through this daemon's
+    // fs-op door (the act on its pool's WORKER thread): the answer carries the count, and the agent's own journal (state/agentd.log) holds ONE
+    // line by its code and that count (no name), written on the main thread; the acts hold no journal call (the inline road never says it
+    // twice). Its red (the line inside the act, 1be4eaaaa's form): never written — the worker has neither the journal's file nor its path —
+    // named, not built (a second daemon)
+    {
+      const src = path.join(tmp, 'a2-tree'), dest = path.join(tmp, 'a2-copy'), pipe = path.join(src, 'in', 'p'); fs.mkdirSync(path.join(src, 'in'), { recursive: true }); fs.writeFileSync(path.join(src, 'in', 'x'), 'x');
+      if (require('node:child_process').spawnSync('mkfifo', [pipe], { stdio: 'ignore' }).status !== 0) console.log('  - SKIP — NOT FORMED: r13014 A2 a pipe inside a folder: mkfifo could not make a pipe here');
+      else {
+        const ans = await dm.fsCopy(src, dest, { by: 'system:test-device-acts' }), jl = path.join(root, 'state', 'agentd.log'); let said = [];
+        for (let i = 0; i < 100 && said.length === 0; i++) { await sleep(20); try { said = fs.readFileSync(jl, 'utf8').split('\n').filter((l) => /\[fs\] ESPECIAL/.test(l)); } catch { } }
+        const AG = read('src/agentd/agentd.js');
+        ok(ans != null && ans.leftOut === 1 && said.length === 1 && / a copy left out 1 item\(s\) of a kind it does not copy$/.test(said[0]) && !said[0].includes(src) && fs.existsSync(path.join(dest, 'in', 'x')) && (AG.match(/\[fs\] ESPECIAL/g) || []).length === 1,
+          `r13014 A2: a folder holding a pipe copied through the daemon's fs-op door (the act on its worker thread) — the answer's count ${ans && ans.leftOut}; the agent's journal «${String(said[0] || 'nothing').replace(/^\S+ /, '')}» (${said.length} line(s), no name); the journal call once in the file, in the fs-op handler`, { ans, said });
+      }
+    }
   } catch (e) { ok(false, 'the local daemon leg ran', e && e.stack); }
   finally { try { dm.stop(); } catch { } endDaemonsAndWait(root); }
 }
