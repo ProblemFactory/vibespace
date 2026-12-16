@@ -3686,18 +3686,24 @@ export function installSidebarMounts(Sidebar) {
         if (sw) {
           if (sw.client.clientId && !sw.client.clientSecret) { err.textContent = tr('A custom OAuth client needs its client secret too'); return; }
           for (const k of ['clientPreset', 'clientId', 'clientSecret']) delete patch[k];
+          let said = null;
           if (Object.keys(patch).length) {
             try { await api(`/api/mounts/${m.id}`, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'Content-Type': 'application/json' } }); }
-            catch (e2) { err.textContent = e2.message || 'Failed'; return; }
+            catch (e2) { if (e2.code !== 'sync_point_not_removed') { err.textContent = e2.message || 'Failed'; return; } said = e2.message; }   // SAVED: closes as saved (below)
           }
           close(); this._renderMounts();
+          if (said) showToast(said, { type: 'error' });
           this._showClientSwitchReauthDialog({ ...m, name: patch.name || name }, cfg, sw, editPresets);
           return;
         }
         if (!Object.keys(patch).length) { close(); return; }
+        // item six's follow (主开发 r13011 (4)): sync_point_not_removed answers an edit that IS SAVED — the dialog closes as after a saved
+        // edit and the list is drawn again; its sentence shows where the page shows a storage's refusal (the error toast). No new control
+        let said = null;
         try { await api(`/api/mounts/${m.id}`, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'Content-Type': 'application/json' } }); }
-        catch (e2) { err.textContent = e2.message || 'Failed'; return; }
+        catch (e2) { if (e2.code !== 'sync_point_not_removed') { err.textContent = e2.message || 'Failed'; return; } said = e2.message; }
         close(); this._renderMounts();
+        if (said) showToast(said, { type: 'error' });
       };
       // lane dialog-unsaved-guard: `unsaved` above = the shell's OWN flag (an input / change in the form ⇒ ✕ / Esc / the backdrop
       // asks) and this submit as its Save — kept to one short property there: test-record-clear-census reads this method's

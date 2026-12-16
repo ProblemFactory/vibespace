@@ -1362,7 +1362,10 @@ class MountManager {
   _cursorRun(id, e) {
     const W = this._writer();
     let p;
-    try { p = typeof W.removeAfter === 'function' ? Promise.resolve(W.removeAfter(e.file)) : Promise.resolve({ removed: false }); } catch { p = Promise.resolve({ removed: false }); }
+    // its follow (主开发 r13011 (1)): M2 ON EVERY ROAD — the removal is handed with `after` naming the store's own file (the writer's key), so
+    // it waits for every owed state of mounts.json: a connect by another page (or a second reseed's entry) that hands it before the edit's
+    // record landed still removes the cursor only after that record is on disk
+    try { p = typeof W.removeAfter === 'function' ? Promise.resolve(W.removeAfter(e.file, { after: [this._file] })) : Promise.resolve({ removed: false }); } catch { p = Promise.resolve({ removed: false }); }
     const run = p.then((r) => r || { removed: false }, () => ({ removed: false }));
     // r12934 (a): GONE IS TRUE AND NOTHING ELSE — the writer's removed read as exactly true, or its own word for a file not there
     // ('absent'); (b) no why travels on: the edit and a connect read gone alone, so no error's message (it may hold a path) is kept
@@ -1452,8 +1455,12 @@ class MountManager {
       // item six (主开发 r12289 / r12293 / r12393): then REMOVED ON THE WRITER's THREAD, never on the hub's loop (_cursorOwe, _cursorWait)
       if (said === 'reseed' && row.syncStateFile) { reseeded = true; this._cursorOwe(m.id, path.join(this.pathOf(m), row.syncStateFile)); }
     }
+    const word0 = this._word?.get(id) || 0;   // its follow (r13011 (2)): the person's word (their Disconnects) as the edit begins its waits
     this._save({ now: true, why: 'a storage edited' }); await this._landed('a storage edited');   // B-574d S-mounts: awaited — its remount and bounce come after it
-    const cursor = reseeded ? await this._cursorWait(id) : { gone: true };   // item six (r12393): the old cursor's removal, handed now (the record landed), answered BEFORE any reconnect under the writer's sync bound
+    // its follow (r13011 (3)): NO WAIT WHERE NOTHING RECONNECTS — a storage that was not connected is answered saved at once; its removal is
+    // handed now (after its record lands, (1)) and the connect's own gate (mount) holds the owed mark
+    if (reseeded && !wasMounted) this._cursorWait(id);
+    const cursor = reseeded && wasMounted ? await this._cursorWait(id) : { gone: true };   // item six (r12393): the old cursor's removal, handed now (the record landed), answered BEFORE any reconnect under the writer's sync bound
     if (!this._state.mounts.some((x) => x.id === id)) throw MW.refusal('storage_removed_meanwhile');   // R2 (r12289 S2): removed (another page) while its landing waited — said by name; nothing is reconnected
     this._notify();
     this.clientSwapCheck().catch(() => { });   // B-e40d: a renamed mount, or one moved to another preset key, is said as it is now
@@ -1461,7 +1468,9 @@ class MountManager {
     // Auto-remount after an edit — a FAILED remount must reach the row (the
     // swallowed catch here was why an unwritable path change looked like a
     // successful save; no-silent-failure rule).
-    if (wasMounted) {
+    // its follow (r13011 (2)): THE PERSON's WORD READ AGAIN AFTER THE WAITS — a Disconnect pressed meanwhile (another page) stands: nothing
+    // reconnects against it (the edit's own unmount above moved the word before word0 was read)
+    if (wasMounted && (this._word?.get(id) || 0) === word0) {
       try { await this.mount(id); }
       catch (e) { if (!this._errors.get(id)) { this._errors.set(id, this._sayE(id, e)); this._notify(); } }
     }
