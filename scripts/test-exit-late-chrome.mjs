@@ -40,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
+import { jointStep } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -63,7 +64,15 @@ let pass = 0, fail = 0;
 // exactly that page during the road (a product that never goes there leaves none: its leg stays a red).
 const auxKept = []; let skipped = 0;
 const keptSince = (k0, url) => auxKept.slice(k0).some((x) => x.url === url);
-const judged = (n, x, c, e) => { if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
+// 主开发 r12016 / r12102 (scripts/joint-step.mjs): THE JOINT STEP is the helper's — read from the frame itself, pressed inside the link
+// and the frame's own size, its forming a FACT. A road whose joint step did NOT form is red BY ITS OWN NAME, the Chrome named: never
+// green, never a skip, never the product's red. jointRed says so and is true (the leg then judges nothing of the product).
+// withJoint hands a road's result the step its iframe road took (lastJoint, set there).
+let lastJoint = null;
+const withJoint = (x) => { const j = lastJoint; lastJoint = null; return x && typeof x === 'object' ? { ...x, joint: j } : x; };
+const jointRed = (n, x, e) => { if (!x || !x.joint || x.joint.formed) return false; check(`${n} — THE JOINT STEP DID NOT FORM (${x.joint.chrome}): ${x.joint.words}`, false, e); return true; };
+const jchecked = (n, x, c, e) => { if (!jointRed(n, x, e)) check(n, c, e); };
+const judged = (n, x, c, e) => { if (jointRed(n, x, e)) return; if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -132,6 +141,8 @@ const evalJs = async (expr) => {
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return await evalJs(expr); } catch { return false; } };
 /** Chrome with the back/forward cache off or on, its first page target attached (the init scripts on it). */
+let saidBrowser = false;   // 主开发 r13124 (2): the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
+const sayBrowser = async () => { if (saidBrowser) return; saidBrowser = true; try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } };
 const launch = async (cache) => {
   const dir = path.join(chromeRoot, cache); fs.mkdirSync(dir, { recursive: true });
   chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling',
@@ -141,7 +152,7 @@ const launch = async (cache) => {
   if (!target) throw new Error('chrome never exposed a CDP page target');
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => sock.on('open', r)); sock.on('message', onMessage);
-  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
+  await sayBrowser(); await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
 };
 const quit = async () => {
@@ -237,8 +248,7 @@ const iframeRoad = async (prev, tag) => {
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
   await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); await tapAt(191, 300);
-  await evalJs(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(AUX + '/link')}; f.style.cssText = 'position:fixed;left:0;top:0;width:380px;height:220px;z-index:2147483647;border:0'; document.body.appendChild(f); return true; })()`);
-  await sleep(1500); await tapAt(150, 100); await sleep(1200); // a tap on its link: a joint step
+  lastJoint = await jointStep({ cdp, evalJs, tapAt, sleep, cdpPort: CDP_PORT, linkUrl: AUX + '/link' }); // the joint step, from the frame's own numbers (scripts/joint-step.mjs)
   await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-late-${tag}'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-late-…' }); await afterBoot(); await tapAt(191, 300);
   await atHome(); await browserBack(300);
   return (await toasts()).includes(TOAST);
@@ -329,34 +339,34 @@ try {
     console.log(`${cache === 'off' ? 'I' : 'II'}  the back/forward cache ${cache.toUpperCase()} — each road on round 4's rules (RED), then the shipped ones`);
     await launch(cache);
     const R = {}, G = {};
-    if (round4) { useBundle(round4); try { R.tap = await lateTapRoad(); R.chain = await chainRoad(); R.frag = await fragRoad(); } finally { useBundle(realBundle); } }
-    if (round5) { useBundle(round5); try { R.mouse = await pressRoad('mouse'); R.pan = await pressRoad('pan'); } finally { useBundle(realBundle); } }
-    G.tap = await lateTapRoad(); G.chain = await chainRoad(); G.frag = await fragRoad(); G.mouse = await pressRoad('mouse'); G.pan = await pressRoad('pan');
+    if (round4) { useBundle(round4); try { R.tap = withJoint(await lateTapRoad()); R.chain = withJoint(await chainRoad()); R.frag = withJoint(await fragRoad()); } finally { useBundle(realBundle); } }
+    if (round5) { useBundle(round5); try { R.mouse = withJoint(await pressRoad('mouse')); R.pan = withJoint(await pressRoad('pan')); } finally { useBundle(realBundle); } }
+    G.tap = withJoint(await lateTapRoad()); G.chain = withJoint(await chainRoad()); G.frag = withJoint(await fragRoad()); G.mouse = withJoint(await pressRoad('mouse')); G.pan = withJoint(await pressRoad('pan'));
     console.log(`  · round 4/5 ${JSON.stringify(R).slice(0, 2400)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 2400)}`);
     const C = cache === 'off' ? 'I' : 'II';
-    check(`${C}⑨ RED (round 4): a tap 4 s into the exit, after the stay (the older document's HTML at 6 s) — it only dropped the intent: the older document LOADED and booted (the person yanked to it)`,
-      !!R.tap && gateOf(R.tap.armed) && R.tap.held >= 1 && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
-    check(`${C}⑨ the shipped rules: the tap's step DOWN onto the page's own entry ABORTS the suspended go() — the page stays, re-armed (rearm why input-late), the older document never loads`,
-      gateOf(G.tap.armed) && G.tap.held >= 1 && gateOf(G.tap.same) && G.tap.st?.vs === 1 && G.tap.loads === 0 && verdictOf(/cancelled rearm:cancelled rearm:input-late\b/.test(G.tap.rows)), G.tap);
+    jchecked(`${C}⑨ RED (round 4): a tap 4 s into the exit, after the stay (the older document's HTML at 6 s) — it only dropped the intent: the older document LOADED and booted (the person yanked to it)`,
+      R.tap, !!R.tap && gateOf(R.tap.armed) && R.tap.held >= 1 && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
+    jchecked(`${C}⑨ the shipped rules: the tap's step DOWN onto the page's own entry ABORTS the suspended go() — the page stays, re-armed (rearm why input-late), the older document never loads`,
+      G.tap, gateOf(G.tap.armed) && G.tap.held >= 1 && gateOf(G.tap.same) && G.tap.st?.vs === 1 && G.tap.loads === 0 && verdictOf(/cancelled rearm:cancelled rearm:input-late\b/.test(G.tap.rows)), G.tap);
     // the boot's cost row is its verdict — the capture itself is one per tab per half hour (⑨'s RED road filed one already)
     judged(`${C}⑩ RED (round 4): a chain of slow pages (the older document at 3.5 s, the page before VibeSpace at 10 s) — the older document went on, stayed at its own bound and booted: «a slow exit» FILED (its boot's cost row why slow)`,
       R.chain, !!R.chain && R.chain.armed && R.chain.held >= 2 && R.chain.outside && /hop1 hop-stay:cancelled cost:slow\b/.test(R.chain.rows) && R.chain.incidents.every((x) => /a slow exit/.test(x)), R.chain);
     judged(`${C}⑩ the shipped rules: the same chain — the tab outside, the diary tells it (hop 1, hop stay why cancelled, hop slow), NOTHING filed`,
       G.chain, G.chain.armed && G.chain.held >= 2 && G.chain.outside && G.chain.incidents.length === 0 && /slow:\d+ hop1 hop-stay:cancelled hop-slow:\d+/.test(G.chain.rows) && !/cost:/.test(G.chain.rows), G.chain);
-    check(`${C}⑪ RED (round 4): a #fragment link followed 4 s into the exit ended the late watch — no slow row, no re-key: the older document booted with no intent and filed NOTHING (the owner's silent load)`,
-      !!R.frag && gateOf(R.frag.armed) && R.frag.held >= 1 && gateOf(R.frag.onApp) && gateOf(R.frag.booted) && !/slow:/.test(R.frag.rows) && R.frag.incidents.length === 0, R.frag);
-    check(`${C}⑪ the shipped rules: the fragment link aborts nothing and ends no watch — the late commit told (leave slow), the intent re-keyed: the older document goes on, the tab outside, nothing filed`,
-      gateOf(G.frag.armed) && G.frag.held >= 1 && gateOf(G.frag.outside) && G.frag.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.frag.rows)) && G.frag.incidents.length === 0, G.frag);
+    jchecked(`${C}⑪ RED (round 4): a #fragment link followed 4 s into the exit ended the late watch — no slow row, no re-key: the older document booted with no intent and filed NOTHING (the owner's silent load)`,
+      R.frag, !!R.frag && gateOf(R.frag.armed) && R.frag.held >= 1 && gateOf(R.frag.onApp) && gateOf(R.frag.booted) && !/slow:/.test(R.frag.rows) && R.frag.incidents.length === 0, R.frag);
+    jchecked(`${C}⑪ the shipped rules: the fragment link aborts nothing and ends no watch — the late commit told (leave slow), the intent re-keyed: the older document goes on, the tab outside, nothing filed`,
+      G.frag, gateOf(G.frag.armed) && G.frag.held >= 1 && gateOf(G.frag.outside) && G.frag.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.frag.rows)) && G.frag.incidents.length === 0, G.frag);
     // round 6 — the press sent by CDP while the go() is pending, answered at once (sent → answered: the 60 ms hold)
-    check(`${C}⑫ RED (round 5, 36df506a): a mouse's back button 4 s into the exit (pointerdown and pointerup, button 3) — read as a tap: the step down ran (rearm why input-late)`,
-      !!R.mouse && gateOf(R.mouse.armed) && R.mouse.held >= 1 && gateOf(/^pointerdown:3 pointerup:3\b/.test(R.mouse.ptr)) && gateOf(/rearm:input-late\b/.test(R.mouse.rows)) && R.mouse.answered - R.mouse.sent < 1500, R.mouse);
-    check(`${C}⑫ the shipped rules: the mouse's back button is no tap — no step down; the browser's own back at the release aborts the suspended go(): the page stays, re-armed, the older document never loads`,
-      gateOf(G.mouse.armed) && G.mouse.held >= 1 && gateOf(/^pointerdown:3 pointerup:3\b/.test(G.mouse.ptr)) && gateOf(G.mouse.same) && G.mouse.st?.vs === 1 && G.mouse.loads === 0 && verdictOf(/^3\/0 cancelled rearm:cancelled$/.test(G.mouse.rows)), G.mouse);
-    check(`${C}⑬ RED (round 5, 36df506a): a pan 4 s into the exit (a pointerdown, then the pointercancel of the touch the browser took) — the pointerdown was the tap: the step down cancelled the exit (rearm why input-late), the page stays`,
-      !!R.pan && gateOf(R.pan.armed) && R.pan.held >= 1 && gateOf(/^pointerdown:0 pointercancel:/.test(R.pan.ptr)) && gateOf(R.pan.same) && R.pan.loads === 0 && verdictOf(/rearm:input-late\b/.test(R.pan.rows)), R.pan);
-    check(`${C}⑬ the shipped rules: the pan is no tap — no step; the commit at 6 s, the watch holds (leave slow, the re-key): the older document goes on, the tab outside, nothing filed`,
-      gateOf(G.pan.armed) && G.pan.held >= 1 && gateOf(/^pointerdown:0 pointercancel:/.test(G.pan.ptr)) && !/pointerup/.test(G.pan.ptr) && gateOf(G.pan.outside) && G.pan.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.pan.rows)) && !/input-late/.test(G.pan.rows) && G.pan.incidents.length === 0, G.pan);
+    jchecked(`${C}⑫ RED (round 5, 36df506a): a mouse's back button 4 s into the exit (pointerdown and pointerup, button 3) — read as a tap: the step down ran (rearm why input-late)`,
+      R.mouse, !!R.mouse && gateOf(R.mouse.armed) && R.mouse.held >= 1 && gateOf(/^pointerdown:3 pointerup:3\b/.test(R.mouse.ptr)) && gateOf(/rearm:input-late\b/.test(R.mouse.rows)) && R.mouse.answered - R.mouse.sent < 1500, R.mouse);
+    jchecked(`${C}⑫ the shipped rules: the mouse's back button is no tap — no step down; the browser's own back at the release aborts the suspended go(): the page stays, re-armed, the older document never loads`,
+      G.mouse, gateOf(G.mouse.armed) && G.mouse.held >= 1 && gateOf(/^pointerdown:3 pointerup:3\b/.test(G.mouse.ptr)) && gateOf(G.mouse.same) && G.mouse.st?.vs === 1 && G.mouse.loads === 0 && verdictOf(/^3\/0 cancelled rearm:cancelled$/.test(G.mouse.rows)), G.mouse);
+    jchecked(`${C}⑬ RED (round 5, 36df506a): a pan 4 s into the exit (a pointerdown, then the pointercancel of the touch the browser took) — the pointerdown was the tap: the step down cancelled the exit (rearm why input-late), the page stays`,
+      R.pan, !!R.pan && gateOf(R.pan.armed) && R.pan.held >= 1 && gateOf(/^pointerdown:0 pointercancel:/.test(R.pan.ptr)) && gateOf(R.pan.same) && R.pan.loads === 0 && verdictOf(/rearm:input-late\b/.test(R.pan.rows)), R.pan);
+    jchecked(`${C}⑬ the shipped rules: the pan is no tap — no step; the commit at 6 s, the watch holds (leave slow, the re-key): the older document goes on, the tab outside, nothing filed`,
+      G.pan, gateOf(G.pan.armed) && G.pan.held >= 1 && gateOf(/^pointerdown:0 pointercancel:/.test(G.pan.ptr)) && !/pointerup/.test(G.pan.ptr) && gateOf(G.pan.outside) && G.pan.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.pan.rows)) && !/input-late/.test(G.pan.rows) && G.pan.incidents.length === 0, G.pan);
     await quit();
   }
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 5));

@@ -37,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
+import { jointStep } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -60,7 +61,12 @@ let pass = 0, fail = 0;
 // exactly that page during the road (a product that never goes there leaves none: its leg stays a red).
 const auxKept = []; let skipped = 0;
 const keptSince = (k0, url) => auxKept.slice(k0).some((x) => x.url === url);
-const judged = (n, x, c, e) => { if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
+// 主开发 r12016 / r12102 (scripts/joint-step.mjs): THE JOINT STEP is the helper's — read from the frame itself, pressed inside the link
+// and the frame's own size, its forming a FACT. A road whose joint step did NOT form is red BY ITS OWN NAME, the Chrome named: never
+// green, never a skip, never the product's red. jointRed says so and is true (the leg then judges nothing of the product).
+const jointRed = (n, x, e) => { if (!x || !x.joint || x.joint.formed) return false; check(`${n} — THE JOINT STEP DID NOT FORM (${x.joint.chrome}): ${x.joint.words}`, false, e); return true; };
+const jchecked = (n, x, c, e) => { if (!jointRed(n, x, e)) check(n, c, e); };
+const judged = (n, x, c, e) => { if (jointRed(n, x, e)) return; if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -127,6 +133,8 @@ const evalJs = async (expr) => {
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return await evalJs(expr); } catch { return false; } };
 /** Chrome with the back/forward cache off or on, its first page target attached (the init scripts on it). */
+let saidBrowser = false;   // 主开发 r13124 (2): the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
+const sayBrowser = async () => { if (saidBrowser) return; saidBrowser = true; try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } };
 const launch = async (cache) => {
   const dir = path.join(chromeRoot, cache); fs.mkdirSync(dir, { recursive: true });
   chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling',
@@ -136,7 +144,7 @@ const launch = async (cache) => {
   if (!target) throw new Error('chrome never exposed a CDP page target');
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => sock.on('open', r)); sock.on('message', onMessage);
-  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
+  await sayBrowser(); await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
 };
 const quit = async () => {
@@ -227,12 +235,14 @@ const buildRound = async (swaps, tag) => {
 let nth = 0;
 /** G7's road: the page before VibeSpace (`prev`), the older document with ONE iframe link followed inside it (a joint
  *  step the Navigation API never shows), a `?` load over it; at home the exit's first back (the toast). */
+/** The joint step the last iframeRoad took (scripts/joint-step.mjs) — each road built on it hands it on in its result (joint), so a
+ *  road whose step did not form is the suite's red BY ITS OWN NAME (主开发 r12016), never the product's. */
+let lastJoint = null;
 const iframeRoad = async (prev, tag) => {
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
   await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); await tapAt(191, 300);
-  await evalJs(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(AUX + '/link')}; f.style.cssText = 'position:fixed;left:0;top:0;width:380px;height:220px;z-index:2147483647;border:0'; document.body.appendChild(f); return true; })()`);
-  await sleep(1500); await tapAt(150, 100); await sleep(1200); // a tap on its link: a joint step
+  lastJoint = await jointStep({ cdp, evalJs, tapAt, sleep, cdpPort: CDP_PORT, linkUrl: AUX + '/link' }); // the joint step, from the frame's own numbers (scripts/joint-step.mjs)
   await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-slow-${tag}'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-slow-…' }); await afterBoot(); await tapAt(191, 300);
   await atHome(); await browserBack(300);
   return (await toasts()).includes(TOAST);
@@ -253,7 +263,7 @@ const slowRoad = async (ms) => {
   const all = await incidents(), inc = all.slice(0, all.length - i0); // newest first
   const loads = appLoads - l0, restored = restores - r0; // before the diary's own read
   const rows = await diaryFrom(t0);
-  return { armed, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), booted, loads, restored, rows: told(rows),
+  return { armed, joint: lastJoint, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), booted, loads, restored, rows: told(rows),
     slow: rows.find((r) => r.k === 'leave' && r.slow)?.slow || null, incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 /** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back. */
@@ -297,7 +307,7 @@ const tapRoad = async () => {
   const st = same ? await evalJs('history.state').catch(() => null) : null;
   const loads = appLoads - l0, restored = restores - r0;
   const rows = await diaryFrom(t0);
-  return { armed, loads, restored, onApp: onApp(n), same, st, rows: told(rows) };
+  return { armed, joint: lastJoint, loads, restored, onApp: onApp(n), same, st, rows: told(rows) };
 };
 /** The page's own record of the pointer events it got from now on (the tab's sessionStorage — read after the diary). */
 const PTR = 'exit-slow.ptr';
@@ -327,7 +337,7 @@ const pendingRoad = async (kind) => {
   const all = await incidents(), inc = all.slice(0, all.length - i0); // newest first
   const loads = appLoads - l0, restored = restores - r0; // before the diary's own read
   const rows = await diaryFrom(t0);
-  return { armed, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
+  return { armed, joint: lastJoint, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 
 try {
@@ -344,31 +354,31 @@ try {
     console.log(`  · round 3/6 ${JSON.stringify(R).slice(0, 2400)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 2400)}`);
     const C = cache === 'off' ? 'I' : 'II';
-    check(`${C}⑤ RED (round 3): the exit on a slow link (the older document's HTML at 3.5 s) — the bound dropped the intent; the older document booted with none and filed NOTHING (the owner's silent load)`,
-      !!R.late && gateOf(R.late.armed) && R.late.held >= 1 && gateOf(R.late.onApp) && gateOf(R.late.booted) && R.late.incidents.length === 0 && !/slow:/.test(R.late.rows), R.late);
-    check(`${C}⑤ the shipped rules: the same road — the page stayed at the bound and re-armed, the late commit told (leave slow ≈3.5 s), and the older document WENT ON: the tab on the page before VibeSpace, nothing filed`,
-      gateOf(G.late.armed) && G.late.held >= 1 && gateOf(G.late.outside) && G.late.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.late.rows)) && G.late.slow >= 3400 && G.late.slow < 5000 && G.late.incidents.length === 0, G.late);
-    check(`${C}⑥ RED (round 3): the same at 12 s, past the intent's window — the older document booted and filed nothing`,
-      !!R.later && R.later.held >= 1 && gateOf(R.later.onApp) && gateOf(R.later.booted) && R.later.incidents.length === 0, R.later);
-    check(`${C}⑥ the shipped rules: at 12 s the older document boots and files ONE incident «a slow exit» (the diary: leave slow ≈12 s, then its cost row why slow)`,
-      G.later.held >= 1 && gateOf(G.later.onApp) && gateOf(G.later.booted) && G.later.incidents.length === 1 && gateOf(/a slow exit/.test(G.later.incidents[0])) && gateOf(/slow:\d+/.test(G.later.rows)) && gateOf(/cost:slow/.test(G.later.rows)) && G.later.slow >= 11900, G.later);
+    jchecked(`${C}⑤ RED (round 3): the exit on a slow link (the older document's HTML at 3.5 s) — the bound dropped the intent; the older document booted with none and filed NOTHING (the owner's silent load)`,
+      R.late, !!R.late && gateOf(R.late.armed) && R.late.held >= 1 && gateOf(R.late.onApp) && gateOf(R.late.booted) && R.late.incidents.length === 0 && !/slow:/.test(R.late.rows), R.late);
+    jchecked(`${C}⑤ the shipped rules: the same road — the page stayed at the bound and re-armed, the late commit told (leave slow ≈3.5 s), and the older document WENT ON: the tab on the page before VibeSpace, nothing filed`,
+      G.late, gateOf(G.late.armed) && G.late.held >= 1 && gateOf(G.late.outside) && G.late.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.late.rows)) && G.late.slow >= 3400 && G.late.slow < 5000 && G.late.incidents.length === 0, G.late);
+    jchecked(`${C}⑥ RED (round 3): the same at 12 s, past the intent's window — the older document booted and filed nothing`,
+      R.later, !!R.later && R.later.held >= 1 && gateOf(R.later.onApp) && gateOf(R.later.booted) && R.later.incidents.length === 0, R.later);
+    jchecked(`${C}⑥ the shipped rules: at 12 s the older document boots and files ONE incident «a slow exit» (the diary: leave slow ≈12 s, then its cost row why slow)`,
+      G.later, G.later.held >= 1 && gateOf(G.later.onApp) && gateOf(G.later.booted) && G.later.incidents.length === 1 && gateOf(/a slow exit/.test(G.later.incidents[0])) && gateOf(/slow:\d+/.test(G.later.rows)) && gateOf(/cost:slow/.test(G.later.rows)) && G.later.slow >= 11900, G.later);
     judged(`${C}⑦ RED (round 3): a cancelled exit (the page before VibeSpace answers 204), then a back — no sentinel above the page: the browser's own back LOADED the older document`,
       R.back, !!R.back && R.back.armed && R.back.asked === 2 && !R.back.same && R.back.loads + R.back.restored === 1, R.back);
     judged(`${C}⑦ the shipped rules: after the stay the page stands on a sentinel again (rearm why cancelled), and the next back is ours — the 「再返回一次退出」 toast on the same document, no load`,
       G.back, G.back.armed && G.back.asked === 2 && G.back.stayed?.st?.vs === 1 && G.back.same && G.back.said && G.back.loads === 0 && /cancelled rearm:cancelled/.test(G.back.rows), G.back);
-    check(`${C}⑧ RED (round 3): a tap 1 s into the exit's pending go() (the older document at 6 s) — the traversal went on: the older document LOADED and booted, the tap lost`,
-      !!R.tap && gateOf(R.tap.armed) && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
-    check(`${C}⑧ the shipped rules: the tap ABORTS the pending go() by the step onto the sentinel above — the page stays, re-armed (leave why input, rearm why input), the older document never loads`,
-      gateOf(G.tap.armed) && gateOf(G.tap.same) && G.tap.st?.vs === 1 && G.tap.loads === 0 && verdictOf(/input rearm:input/.test(G.tap.rows)), G.tap);
+    jchecked(`${C}⑧ RED (round 3): a tap 1 s into the exit's pending go() (the older document at 6 s) — the traversal went on: the older document LOADED and booted, the tap lost`,
+      R.tap, !!R.tap && gateOf(R.tap.armed) && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
+    jchecked(`${C}⑧ the shipped rules: the tap ABORTS the pending go() by the step onto the sentinel above — the page stays, re-armed (leave why input, rearm why input), the older document never loads`,
+      G.tap, gateOf(G.tap.armed) && gateOf(G.tap.same) && G.tap.st?.vs === 1 && G.tap.loads === 0 && verdictOf(/input rearm:input/.test(G.tap.rows)), G.tap);
     // round 7 — the press sent by CDP while the go() is pending, answered at once (sent → answered)
-    check(`${C}⑨ RED (round 6, cb8c0a86): a pan 1 s into the exit's pending go() (a pointerdown, then the pointercancel of the touch the browser took) — the pointerdown was the tap: the step up CANCELLED the exit (leave why input, rearm why input), the page stays`,
-      !!R.pan && gateOf(R.pan.armed) && gateOf(/^pointerdown:0 pointercancel:/.test(R.pan.ptr)) && gateOf(R.pan.same) && R.pan.loads === 0 && gateOf(/^3\/0 input rearm:input\b/.test(R.pan.rows)) && R.pan.answered - R.pan.sent < 1500, R.pan);
-    check(`${C}⑨ the shipped rules: the pan is no tap — no step; the stay at 3 s, the commit at 6 s told (leave slow): the older document goes on, the tab outside, nothing filed`,
-      gateOf(G.pan.armed) && G.pan.held >= 1 && gateOf(/^pointerdown:0 pointercancel:/.test(G.pan.ptr)) && !/pointerup/.test(G.pan.ptr) && gateOf(G.pan.outside) && G.pan.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.pan.rows)) && !/\binput/.test(G.pan.rows) && G.pan.incidents.length === 0, G.pan);
-    check(`${C}⑩ RED (round 6, cb8c0a86): a mouse's back button 1 s into the exit's pending go() (pointerdown and pointerup, button 3) — read as a tap: the step up ran (leave why input, rearm why input), the exit cancelled`,
-      !!R.mouse && gateOf(R.mouse.armed) && gateOf(/^pointerdown:3 pointerup:3\b/.test(R.mouse.ptr)) && gateOf(/^3\/0 input rearm:input\b/.test(R.mouse.rows)) && R.mouse.answered - R.mouse.sent < 1500, R.mouse);
-    check(`${C}⑩ the shipped rules: the mouse's back button is no tap — no step; the browser's own back at the release: the tab outside on the page before VibeSpace, the older document never loads, nothing filed`,
-      gateOf(G.mouse.armed) && gateOf(/^pointerdown:3 pointerup:3\b/.test(G.mouse.ptr)) && !/\binput/.test(G.mouse.rows) && gateOf(G.mouse.outside) && G.mouse.loads === 0 && G.mouse.incidents.length === 0, G.mouse);
+    jchecked(`${C}⑨ RED (round 6, cb8c0a86): a pan 1 s into the exit's pending go() (a pointerdown, then the pointercancel of the touch the browser took) — the pointerdown was the tap: the step up CANCELLED the exit (leave why input, rearm why input), the page stays`,
+      R.pan, !!R.pan && gateOf(R.pan.armed) && gateOf(/^pointerdown:0 pointercancel:/.test(R.pan.ptr)) && gateOf(R.pan.same) && R.pan.loads === 0 && gateOf(/^3\/0 input rearm:input\b/.test(R.pan.rows)) && R.pan.answered - R.pan.sent < 1500, R.pan);
+    jchecked(`${C}⑨ the shipped rules: the pan is no tap — no step; the stay at 3 s, the commit at 6 s told (leave slow): the older document goes on, the tab outside, nothing filed`,
+      G.pan, gateOf(G.pan.armed) && G.pan.held >= 1 && gateOf(/^pointerdown:0 pointercancel:/.test(G.pan.ptr)) && !/pointerup/.test(G.pan.ptr) && gateOf(G.pan.outside) && G.pan.loads === 1 && gateOf(/^3\/0 cancelled rearm:cancelled slow:\d+ hop1\b/.test(G.pan.rows)) && !/\binput/.test(G.pan.rows) && G.pan.incidents.length === 0, G.pan);
+    jchecked(`${C}⑩ RED (round 6, cb8c0a86): a mouse's back button 1 s into the exit's pending go() (pointerdown and pointerup, button 3) — read as a tap: the step up ran (leave why input, rearm why input), the exit cancelled`,
+      R.mouse, !!R.mouse && gateOf(R.mouse.armed) && gateOf(/^pointerdown:3 pointerup:3\b/.test(R.mouse.ptr)) && gateOf(/^3\/0 input rearm:input\b/.test(R.mouse.rows)) && R.mouse.answered - R.mouse.sent < 1500, R.mouse);
+    jchecked(`${C}⑩ the shipped rules: the mouse's back button is no tap — no step; the browser's own back at the release: the tab outside on the page before VibeSpace, the older document never loads, nothing filed`,
+      G.mouse, gateOf(G.mouse.armed) && gateOf(/^pointerdown:3 pointerup:3\b/.test(G.mouse.ptr)) && !/\binput/.test(G.mouse.rows) && gateOf(G.mouse.outside) && G.mouse.loads === 0 && G.mouse.incidents.length === 0, G.mouse);
     await quit();
   }
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 5));

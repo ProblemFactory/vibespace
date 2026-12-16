@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
+import { jointStep } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -57,7 +58,15 @@ let pass = 0, fail = 0;
 // exactly that page during the road (a product that never goes there leaves none: its leg stays a red).
 const auxKept = [], auxLoaded = []; let skipped = 0;
 const keptSince = (k0, url) => auxKept.slice(k0).some((x) => x.url === url);
-const judged = (n, x, c, e) => { if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
+// 主开发 r12016 / r12102 (scripts/joint-step.mjs): THE JOINT STEP is the helper's — read from the frame itself, pressed inside the link
+// and the frame's own size, its forming a FACT. A road whose joint step did NOT form is red BY ITS OWN NAME, the Chrome named: never
+// green, never a skip, never the product's red. jointRed says so and is true (the leg then judges nothing of the product).
+// withJoint hands a road's result the step its iframe road took (lastJoint, set there).
+let lastJoint = null;
+const withJoint = (x) => { const j = lastJoint; lastJoint = null; return x && typeof x === 'object' ? { ...x, joint: j } : x; };
+const jointRed = (n, x, e) => { if (!x || !x.joint || x.joint.formed) return false; check(`${n} — THE JOINT STEP DID NOT FORM (${x.joint.chrome}): ${x.joint.words}`, false, e); return true; };
+const jchecked = (n, x, c, e) => { if (!jointRed(n, x, e)) check(n, c, e); };
+const judged = (n, x, c, e) => { if (jointRed(n, x, e)) return; if (x && x.prevKept) { skipped++; console.log(`  ⊘ SKIP ${n}: PRECONDITION NOT MET (the page before VibeSpace, ${x.prevKept}, came back from the back/forward cache and was never asked again) — not judged in this run`); return; } check(n, verdictOf(c), e); };
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -130,6 +139,8 @@ const evalJs = async (expr) => {
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return await evalJs(expr); } catch { return false; } };
 /** Chrome with the back/forward cache off or on, its first page target attached (the init scripts on it). */
+let saidBrowser = false;   // 主开发 r13124 (2): the browser's version from its OWN answer (the suite hands it a fixed user agent: no other line shows it)
+const sayBrowser = async () => { if (saidBrowser) return; saidBrowser = true; try { const v = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(); console.log(`  · the browser: ${v.Browser} (its own answer, /json/version)`); } catch (e) { console.log(`  · the browser: its version unread (${e && e.message})`); } };
 const launch = async (cache) => {
   const dir = path.join(chromeRoot, cache); fs.mkdirSync(dir, { recursive: true });
   chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling',
@@ -139,7 +150,7 @@ const launch = async (cache) => {
   if (!target) throw new Error('chrome never exposed a CDP page target');
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => sock.on('open', r)); sock.on('message', onMessage);
-  await cdp('Runtime.enable'); await cdp('Page.enable');
+  await sayBrowser(); await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
 };
 const quit = async () => {
@@ -208,8 +219,7 @@ const iframeRoad = async (prev, tag) => {
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
   await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot(); await tapAt(191, 300);
-  await evalJs(`(() => { const f = document.createElement('iframe'); f.src = ${JSON.stringify(AUX + '/link')}; f.style.cssText = 'position:fixed;left:0;top:0;width:380px;height:220px;z-index:2147483647;border:0'; document.body.appendChild(f); return true; })()`);
-  await sleep(1500); await tapAt(150, 100); await sleep(1200); // a tap on its link: a joint step
+  lastJoint = await jointStep({ cdp, evalJs, tapAt, sleep, cdpPort: CDP_PORT, linkUrl: AUX + '/link' }); // the joint step, from the frame's own numbers (scripts/joint-step.mjs)
   await afterNavigation(cdp, () => evalJs(`location.href = '/?session=exit-hop-${tag}'; true`), { bootMs: 25000, what: 'after location.href = /?session=exit-hop-…' }); await afterBoot();
   await atHome(); await browserBack(300);
   return (await toasts()).includes('Press back again to exit');
@@ -299,9 +309,9 @@ try {
     await phone(); await loadPage(cdp, ORIGIN + '/', { bootMs: 25000 }); await afterBoot();
     const own = await unloadListeners(); // a booted page's own beforeunload listeners (the App's, none of the exit's)
     const R = {}, G = {};
-    if (round2) { useBundle(round2); try { R.c204 = await cancelRoad('204'); R.stop = await cancelRoad('stop'); R.fwd = await forwardRoad(); } finally { useBundle(realBundle); } }
-    G.c204 = await cancelRoad('204'); G.stop = await cancelRoad('stop'); G.fwd = await forwardRoad();
-    if (cache === 'on') { G.kept = await keptRoad(); G.keptFwd = await keptForwardRoad(); }
+    if (round2) { useBundle(round2); try { R.c204 = withJoint(await cancelRoad('204')); R.stop = withJoint(await cancelRoad('stop')); R.fwd = await forwardRoad(); } finally { useBundle(realBundle); } }
+    G.c204 = withJoint(await cancelRoad('204')); G.stop = withJoint(await cancelRoad('stop')); G.fwd = await forwardRoad();
+    if (cache === 'on') { G.kept = withJoint(await keptRoad()); G.keptFwd = withJoint(await keptForwardRoad()); }
     console.log(`  · round 2 ${JSON.stringify(R).slice(0, 900)}`);
     console.log(`  · shipped ${JSON.stringify(G).slice(0, 900)} (a booted page's own beforeunload listeners: ${own})`);
     const C = cache === 'off' ? 'I' : 'II';
@@ -314,8 +324,9 @@ try {
     judged(`${C}② the shipped rules: the same stop — the App boots within 4 s of the hop's go(), no beforeunload listener of the module left, the intent kept (round 4)`, G.stop, green(G.stop), G.stop);
     check(`${C}③ RED (round 2): navigation.activation removed (entries() kept) — the exit, then a FORWARD press inside 10 s: the person is hopped back OUT of the page they went forward onto`, !!R.fwd && R.fwd.api.activation === 'absent' && gateOf(R.fwd.api.entries) && gateOf(R.fwd.left) && !R.fwd.stays && verdictOf(R.fwd.url.startsWith(AUX)), R.fwd);
     check(`${C}③ the shipped rules: no key, no hop — the exit writes no intent there, and the page the person went forward onto boots and stays (${G.fwd.restored ? 'kept by the cache and shown again' : 'loaded'})`, G.fwd.api.activation === 'absent' && gateOf(G.fwd.left) && gateOf(G.fwd.stays) && !G.fwd.hops.some((h) => /^n/.test(h)), G.fwd);
-    if (G.kept) check(`II④ the cache ON, G7's road as shipped: the exit ends on the page before VibeSpace; the older document it went through was ${G.kept.restored ? 'KEPT by the cache and went on' : `LOADED (the cache said: ${G.kept.cache.join(' · ') || 'nothing'})`}`, gateOf(G.kept.armed) && gateOf(G.kept.outside) && G.kept.loads + G.kept.restored === 1, G.kept);
-    if (G.keptFwd && G.keptFwd.loaded) { skipped++; console.log(`  ⊘ SKIP II⑤ the person's question: PRECONDITION NOT MET (the page before VibeSpace was LOADED by the exit — ${G.keptFwd.askedAgain ? 'the other site asked again ' + G.keptFwd.askedAgain + ' time(s)' : 'a main-frame load of it, no restore'} — not shown again from the cache; the scene is a page the browser kept) — not judged in this run`); }
+    if (G.kept) jchecked(`II④ the cache ON, G7's road as shipped: the exit ends on the page before VibeSpace; the older document it went through was ${G.kept.restored ? 'KEPT by the cache and went on' : `LOADED (the cache said: ${G.kept.cache.join(' · ') || 'nothing'})`}`, G.kept, gateOf(G.kept.armed) && gateOf(G.kept.outside) && G.kept.loads + G.kept.restored === 1, G.kept);
+    if (G.keptFwd && jointRed('II⑤ THE PERSON\'S QUESTION (r5133), the cache ON', G.keptFwd, G.keptFwd)) { }
+    else if (G.keptFwd && G.keptFwd.loaded) { skipped++; console.log(`  ⊘ SKIP II⑤ the person's question: PRECONDITION NOT MET (the page before VibeSpace was LOADED by the exit — ${G.keptFwd.askedAgain ? 'the other site asked again ' + G.keptFwd.askedAgain + ' time(s)' : 'a main-frame load of it, no restore'} — not shown again from the cache; the scene is a page the browser kept) — not judged in this run`); }
     else if (G.keptFwd) check(`II⑤ THE PERSON'S QUESTION (r5133), the cache ON: the exit as shipped onto a page the browser keeps (${G.keptFwd.kept ? 'shown again from the cache' : 'its restore not seen, no load seen either'}) ends on it; a FORWARD press brings VibeSpace back with the App shown (no splash left${G.keptFwd.shownIn !== null ? ', in ' + G.keptFwd.shownIn + ' ms' : ''}), it stays past the intent's 10 s, and NOTHING is filed (no cost or capture row, no incident)`,
       gateOf(G.keptFwd.armed) && gateOf(G.keptFwd.outside) && G.keptFwd.shownIn !== null && gateOf(G.keptFwd.stays) && G.keptFwd.filed.length === 0 && G.keptFwd.incidents === 0, G.keptFwd);
     await quit();
