@@ -370,6 +370,23 @@ jobs:
       - name: Make the chrome suites' pictures folder
         run: mkdir -p /tmp/ci-ui-shots
         timeout-minutes: 1
+      # THE BROWSER AND THE IMAGE, ONE LINE EACH, BEFORE THE SUITES (主开发 r13125, lane bl-ci, 2026-12-16): the runner image moved
+      # under one job of twelve (ubuntu-26.04 20261129.15.1 → 20261214.36.1) and two chrome suites read red on that job alone;
+      # no log printed the browser's version, so the cause could only be inferred. This step prints the version the image's
+      # own browser states (its --version flag), taken from the first of the programs the chrome suites take, in their order
+      # (google-chrome, google-chrome-stable, chromium, chromium-browser under /usr/bin), and the image's own version as the
+      # job knows it (ImageOS, ImageVersion). It installs nothing, fetches nothing and reads no secret; a browser not found
+      # prints «none»; it never fails the job (continue-on-error, and every command answers).
+      - name: Name the browser and the runner image
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          b='none'
+          for p in /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chromium /usr/bin/chromium-browser; do
+            if [ -x "$p" ]; then v=$(timeout 20 "$p" --version 2>/dev/null) || v='its version flag answered nothing'; b="$p ${v%%$'\n'*}"; break; fi
+          done
+          echo "the browser the chrome suites take: ${b}"
+          echo "the runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
       - run: node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/8
         env:
           # THE CI SIGN-IN TO ONE MAJOR'S JOBS IN EACH TIER (the coordinator's law, r144): the Node 22 shards alone (no heavy suite reads
