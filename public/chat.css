@@ -1355,10 +1355,10 @@
   background: transparent; border-color: var(--border); color: var(--text-dim); cursor: default;
 }
 /* "Prompt is too long" guidance card (2.365.0) */
-.chat-ctx-full { display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
-.chat-ctx-full-title { color: var(--red); font-weight: 600; }
-.chat-ctx-full-help, .chat-ctx-full-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
-.chat-ctx-full-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chat-ctx-full, .chat-model-refused { display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+.chat-ctx-full-title, .chat-refused-title { color: var(--red); font-weight: 600; }
+.chat-ctx-full-help, .chat-ctx-full-hint, .chat-refused-help { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+.chat-ctx-full-actions, .chat-refused-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .chat-ctx-compact-btn {
   padding: 3px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--accent); border-radius: var(--radius-sm);
@@ -1375,7 +1375,8 @@
 }
 .chat-resume-cancel:hover { border-color: var(--accent); }
 .chat-resume-cancel:disabled { opacity: .5; cursor: default; }
-/* B-e243: the card of a model the vendor refused — its two doors (the raw words under «Details»: the tree's one fold, plain-words) */
+/* B-e243: the card of a model the vendor refused — its own classes (r12808 F2: the compaction's resolved style is the context-full
+   card's alone), the same layout; its two doors (the raw words under «Details»: the tree's one fold, plain-words) */
 .chat-refused-btn {
   padding: 3px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--accent); border-radius: var(--radius-sm);

@@ -29,7 +29,7 @@ function markRefusal(msg, refusal) {
 }
 /** the journal's line: the conversation and the machine by their ids, and the codes — never the vendor's words */
 function refusalLine({ sessionId, hostId = null, codes = [] } = {}) {
-  return `[models] conversation ${sessionId}${hostId ? ` on machine ${hostId}` : ' on this machine'}: the vendor refused its model for this sign-in with this CLI (${codes.join(', ')}) — said in the conversation; nothing was started`;
+  return `[models] conversation ${sessionId}${hostId ? ` on machine ${hostId}` : ' on this machine'}: the vendor refused the model it was asked for, for this sign-in with this CLI (${codes.join(', ')}) — said in the conversation; nothing was started`;
 }
 
 module.exports = { KIND, refusalBy, markRefusal, refusalLine };
