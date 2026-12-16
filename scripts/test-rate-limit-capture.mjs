@@ -536,7 +536,11 @@ fs.rmSync(dir, { recursive: true, force: true });
     ['waits behind', { ok: false, why: `${ADDR}: 2 earlier reading(s) of it are not written yet`, unread: true, behind: 2 }, /^an account: not written yet — 2 earlier reading\(s\) of it wait, this one behind them$/],
     ['unread', { ok: false, why: `refusing to write ${ADDR}: its reading file could not be read (EISDIR)`, unread: true, code: 'EISDIR' }, /^an account: not written — its reading file could not be read \(EISDIR\)$/],
     ['malformed', malformed(ADDR), /^an account: not written — the producer's limit set is malformed \(limits\[0\]\.window\.kind must be a known kind\)$/],
-    ['no folder', { ok: false, why: `no cacheDir/key for ${ADDR}` }, /^an account: not written — no cache folder or key$/],
+    ['no folder', { ok: false, why: `no cacheDir/key for ${ADDR}`, noTarget: true }, /^an account: not written — no cache folder or key$/],
+    // 主开发 r13216 (1): a kind the helper does not know is said as one — never named as another, never by its why
+    ['a kind not known', { ok: false, why: `a refusal of a new kind for ${ADDR}`, newKind: true }, /^an account: not written — a refused kind not known here$/],
+    // …and the real writer's own answer with no folder or key carries its kind by name
+    ['no folder (the writer)', UW.writeCacheObject({ key: ADDR, obj: {} }), /^an account: not written — no cache folder or key$/],
   ];
   const said = kinds.map(([k, r, want]) => ({ k, words: UW.refusalWords(r, ADDR), want }));
   ok(said.every((s) => s.want.test(s.words) && !SEEN.test(s.words)), 'r12999 refusalWords: every refusal kind of the writer, its key holding an address and its why holding it too, is said by its KIND and code with the account as «an account» — the address (or its file spelling) in none',
@@ -580,6 +584,28 @@ fs.rmSync(dir, { recursive: true, force: true });
   const Mw = require(MW.write('src/rate-limit-capture.js', anchored(SRCW, 'error: usageWrite.refusalWords(w, key) };', 'error: w.why };   /* RED r12999: the returned why */', 'the capture hands the why back'), 'words-why'));
   const cw = capErr(Mw);
   ok(!!cw && cw.ok === false && SEEN.test(String(cw.error)), 'r12999 RED CONTROL (the capture as it was at 3138bb9be: error = the returned why): the address reaches the error every journal line above prints — the leg above can fail', JSON.stringify(cw && cw.error));
+  // 主开发 r13216 (2): THE CENSUS — NO JOURNAL LINE PRINTS THIS WRITER's RETURNED WHY. Every product file is read (a fixed-string read):
+  // each name an answer of writeCacheObject( / writeReading( is bound to (`const|let X = … writeCacheObject(`), then each journal call of
+  // that file (console.log/warn/error/info, log, say, once, warn) — a line holding «X.why» is red, by file and line. A person's own page
+  // (the door's answer) and the probe log (usage-routes logProbe) are no journal call: they stay as they are (r13216, named apart)
+  const DIR_W = path.join(REPO, 'src'), JOURNAL_W = /\b(?:console\.(?:log|warn|error|info)|log|say|once|warn)\s*\(/;
+  const relsW = [...fs.readdirSync(DIR_W, { recursive: true }).filter((f) => /\.js$/.test(f)).map((f) => path.join('src', f)), 'server.js'];
+  const textsW = relsW.map((rel) => { try { return [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]; } catch { return [rel, '']; } });
+  const whyLines = (texts) => {
+    const out = []; let bound = 0;
+    for (const [rel, t] of texts) {
+      const names = [...new Set([...t.matchAll(/(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?[\w.()]*?\b(?:writeCacheObject|writeReading)\(/g)].map((m) => m[1]))];
+      if (!names.length) continue;
+      bound += names.length;
+      const res = names.map((nm) => new RegExp(`\\b${nm}\\.why\\b`));
+      t.split('\n').forEach((line, i) => { if (JOURNAL_W.test(line) && res.some((re) => re.test(line))) out.push(`${rel}:${i + 1}`); });
+    }
+    return { out, bound };
+  };
+  const cen = whyLines(textsW);
+  const planted = whyLines(textsW.map(([rel, t]) => [rel, rel === path.join('src', 'server', 'stream-wall.js') ? anchored(t, '`[stream-wall] the wall was not written — ${refusalWords(w, key)}`', '`[stream-wall] the wall was not written — ${w.why}`', 'r13216 (2) the wall line prints the why again') : t]));
+  ok(cen.out.length === 0 && cen.bound >= 8 && planted.out.length === 1 && /^src\/server\/stream-wall\.js:\d+$/.test(planted.out[0]),
+    `r13216 (2) THE CENSUS: no journal line in the files that write prints the writer's returned why (${cen.bound} answers bound, ${cen.out.length} lines) — RED (stream-wall's wall line printing the why again): ${JSON.stringify(planted.out)}`, JSON.stringify(cen.out));
 }
 
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

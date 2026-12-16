@@ -601,7 +601,8 @@ function oweBehind(key, args) {
 /** B-ae8c's law at the callers (主开发 r12994 / r12999): THIS WRITER's REFUSAL WORDED FOR A JOURNAL LINE — the account by its code word
  *  (accountWord: its kind and an opaque id, never an address), the refusal by its KIND and its code; NEVER the returned `why`, which
  *  record 4083's ruling keeps holding the raw key (a key may hold an address). Every caller that journals a refusal of this writer prints
- *  this; a person's own page keeps the `why`. PURE: it reads only the answer's kind fields. → a sentence */
+ *  this; a person's own page keeps the `why`. PURE: it reads only the answer's kind fields — each kind tested by its own name
+ *  (r13216 (1)), a kind it does not know said as one. → a sentence */
 function refusalWords(r, key) {
   const who = accountWord(key);
   if (!r || typeof r !== 'object') return `${who}: not written (no answer)`;
@@ -610,7 +611,8 @@ function refusalWords(r, key) {
   if (r.unread && r.behind != null) return `${who}: not written yet — ${Math.max(0, Number(r.behind) || 0)} earlier reading(s) of it wait, this one behind them`;
   if (r.unread) return `${who}: not written — its reading file could not be read (${String(r.code || 'unreadable')})`;
   if (Array.isArray(r.errors)) return `${who}: not written — the producer's limit set is malformed (${r.errors.join('; ').slice(0, 300)})`;
-  return `${who}: not written — no cache folder or key`;
+  if (r.noTarget) return `${who}: not written — no cache folder or key`;
+  return `${who}: not written — a refused kind not known here`;   // r13216 (1): a kind added later is never named as another — and never by its why
 }
 /** r3136 (主开发 r3146 (2)), PURE: the gating facts a file that STARTED AGAIN after torn bytes has not stated since — each reads
  *  UNKNOWN for its own consumer: 'plan:5h' / 'plan:7d' (a reading that measured the window states it), 'model:*' (an absent
@@ -712,7 +714,7 @@ function replayOwed(key) {
  *  STARTED AGAIN takes its place — every gating fact UNKNOWN until a reading states it (restartUnknowns), never «no reading» as for
  *  a new account; the readings waiting in memory are written over it at once. → { ok, state: 'none'|'pass' (set aside), setAside?, why? } */
 function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
-  if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key' };
+  if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key', noTarget: true };   // r13216 (1): the kind by its name (refusalWords)
   const k = String(key), file = cacheFileFor(cacheDir, k);
   const st = readStored(file);
   if (st.state === 'data' || st.state === 'missing') { if (_owed.has(k)) replayOwed(k); if (!_owed.has(k)) clearUnread(k); return { ok: true, state: 'none' }; }
@@ -748,7 +750,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
 function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
-  if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key' };
+  if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key', noTarget: true };   // r13216 (1): the kind by its name (refusalWords)
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
   // THE FILE IS READ FIRST, because the lift below needs it: a legacy snapshot
