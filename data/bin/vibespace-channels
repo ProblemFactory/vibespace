@@ -814,7 +814,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // never one the user already decided, is sending, or whose outcome is lost)
   // lane bl-msg B-da74: the files of a SENT proposal that did not land, proposed again (the user approves «the rest»)
   if (verb === 'resend') {
-    const no = SCAN && TX.strayRefusal({ tool: 'vibespace-channels resend', what: 'the proposal id', strays: SCAN.words.slice(1).map((w) => w.word), after: null });   // r12763 (d): a word after the id is said, by name
+    const no = SCAN && TX.strayRefusal({ tool: 'vibespace-channels resend', what: 'the proposal id', strays: SCAN.words.slice(1).map((w) => w.word), after: null, remedy: 'give ONE proposal id (resend takes no text)' });   // r12763 (d): a word after the id is said, by name; r12800: with resend's own remedy (it has no text door), as withdraw
     if (no) { console.error(no); process.exit(TX.STRAY_EXIT); }
     const id = word(1);   // r12720 (a): resend has a flag row and no text row — chText threw on every call (the release too); the scan's word
     if (!id || id.startsWith('--')) { console.error('usage: vibespace-channels resend <proposalId>'); process.exit(1); }

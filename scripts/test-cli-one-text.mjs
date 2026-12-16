@@ -718,7 +718,7 @@ console.log('§8e THE TINY FOLLOW 4 (主开发 r12763) — what the stand-in hub
   ok(c1.code === 2 && c1.calls.length === 0 && /the value of --text is «--text-file»/.test(c1.err), '(c) «--text --text-file» (the value forgotten): refused BY NAME, nothing received — the door judge counts the text doors\' own names', c1.err.slice(-200));
   // (d) a stray word after resend's id — said by name, nothing received
   const d1 = await run(CHNF, ['resend', 'pr-1', 'extra']);
-  ok(d1.code === 2 && d1.calls.length === 0 && /extra/.test(d1.err), '(d) «resend <id> extra»: the stray word refused BY NAME, nothing received', d1.err.slice(-200));
+  ok(d1.code === 2 && d1.calls.length === 0 && /extra/.test(d1.err) && /give ONE proposal id/.test(d1.err) && !/--text-file|--text -/.test(d1.err), '(d) «resend <id> extra»: the stray word refused BY NAME with resend\'s own remedy (ONE proposal id, r12800 — never the text doors\' advice: resend has none), nothing received', d1.err.slice(-200));
   // (e) an optional flag followed by a word of dashes: the word is no value (the flag law's rule) — a stray, refused, nothing received
   const e1 = await run(CHNF, ['reply', 'lark/oc_1', 'hello there', '--to', '--- x']);
   ok(e1.code === 2 && postsTo(e1, '/api/agent/channels/reply').length === 0, '(e) «reply <conv> "text" --to "--- x"»: the dashes word is no value of the optional --to (as the flag law reads it) — a stray word, refused, nothing received', { code: e1.code, err: e1.err.slice(-200) });
