@@ -611,6 +611,13 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       await ev(DOCR.replace("recent: [{ site: 'cdn.example-shop.com'", "recent: [{ site: 'new.example', code: 'not_listed' }, { site: 'cdn.example-shop.com'")); await reload(); const newKept = await kept();
       ok(sameKept === true && newKept === false, 'B-ae8c (r12722 M1): the same refused sites answered again keep THE SAME row element (not drawn again under a press); a new site draws it anew (its words changed)', { sameKept, newKept });
       ok(timeKept === false, 'CONTROL (a time in the refused field, as before the cure): every answer draws the row anew — the M1 leg is RED on it', { timeKept });
+      // 主开发 r12828 u1: OF THE USAGE SAMPLE THE ROW's SIGNATURE TAKES WHAT THE ROW DRAWS — a sample whose time and shares move while its
+      // memory text stands keeps THE SAME element; a memory text that moves draws it anew (the drawn value, the control)
+      const DOCU = (bytes, at) => DOCR.replace("p.refused = {", `p.usage = { memBytes: ${bytes}, memMetric: 'rss', over: null, at: ${at}, cpuShare: Math.random(), pids: [Math.floor(Math.random() * 1e6)] }; p.refused = {`);
+      await ev(DOCU(512 * 1048576, 1)); await reload(); await mark();
+      await ev(DOCU(512 * 1048576, 2)); await reload(); const usageKept = await kept();
+      await ev(DOCU(2048 * 1048576, 3)); await reload(); const usageMoved = await kept();
+      ok(usageKept === true && usageMoved === false, 'B-ae8c (r12828 u1): a usage sample whose time, share and numbers move while its memory text stands keeps THE SAME row element; a memory text that moves draws it anew', { usageKept, usageMoved });
       await ev(DOCR); await reload();
     }
     // CONTROLS (zh 860): the mockup's minimums; per-row grids with an `auto` acts column (the first mockup's fault)

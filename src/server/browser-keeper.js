@@ -10444,7 +10444,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const seen = new Set(), sites = [];
     for (const r of px.recent().slice().reverse()) { const site = String(r.host || ''); if (!site || seen.has(site)) continue; seen.add(site); sites.push({ site, code: String(r.code || 'not_allowed') }); }
     if (!sites.length) return null;
-    return { recent: sites.slice(0, 3), more: Math.max(0, sites.length - 3), setting: e.of && e.of.setting ? String(e.of.setting) : null, engine: e.of && e.of.engine ? { id: String(e.of.engine), label: String(e.of.label || '') } : null };
+    return { recent: sites.slice(0, 3), more: Math.max(0, sites.length - 3), setting: e.of && e.of.setting ? String(e.of.setting) : null };   // r12828 u4: no engine — no row line draws it
   }
   const installDir = path.join(dataDir, 'browser-tools');
   const hereTag = () => SW.platformTag(process.platform, process.arch);

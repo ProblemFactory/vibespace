@@ -247,7 +247,7 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
       if (TR.roadOn(r)) { if (!px && (wanted || kept().port)) await ensure(); return; }
       if (starting) { try { await starting; } catch { /* closed below */ } }
       if (px) { await close(); sayOnce('closed', 'the door closed — reaching Tailscale devices from browsers is off (the plugin stopped, or «Reach tailnet hosts from browsers» is off); it opens again once it is back on'); }
-    }).catch((e) => sayOnce('sync', `the door could not follow the road (${(e && e.code) || 'no code'})`));   // r12722 s4: an error by its code alone (the record-clear census reads no text field of an error)
+    }).catch((e) => sayOnce('sync', `the door could not follow the road (${(e && (e.code || e.name)) || 'no code'})`));   // r12722 s4 / r12828 u2: an error by its code, else its class name (a census row: an Error's own class)
     return syncing;
   }
   /** at boot: a door that ran before listens again on its kept port — only while the road is on (never with the plugin down) */
@@ -265,7 +265,7 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
       return { on: false, mode: v.mode, why: v.why, arg: null };
     }
     let p;
-    try { p = await ensure(); } catch (e) { sayOnce('listen', `the door could not listen (${(e && e.code) || 'no code'}) — browsers start without tailnet reach`); return { on: false, mode: v.mode, why: 'door', arg: null }; }
+    try { p = await ensure(); } catch (e) { sayOnce('listen', `the door could not listen (${(e && (e.code || e.name)) || 'no code'}) — browsers start without tailnet reach`); return { on: false, mode: v.mode, why: 'door', arg: null }; }
     return { on: true, mode: v.mode, why: null, arg: TR.pacArg(p, token) };
   }
   /** LAW 2 for one FAILED url (the audit route: audience 'agent' — never the device list); a browser's tunnel error is named

@@ -261,7 +261,7 @@ const childCensus = (src) => { const calls = [...src.matchAll(/\b(?:execFileImpl
   const reqs = [...pure.matchAll(/require\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]).sort();
   ok(JSON.stringify(reqs) === JSON.stringify(['./keeper-limits', './runaway-guard']) && !/\bimport\b.*from/.test(pure), `the PURE half imports only keeper-limits + runaway-guard (${reqs.join(', ')})`);
   const view = read('src/lib/browser-trace-view.js');
-  ok(gateOf(/const \{ use, ageMs, disk, \.\.\.rest \} = r \|\| \{\};/.test(view)) && verdictOf(/rowsById\.set\(r\.id, \{ row, sig \}\); \}\n\s+patchDisk\(row, r\);/.test(view)), 'the row signature leaves `disk` out and a kept row is PATCHED (patchDisk), never rebuilt for a new sample');
+  ok(gateOf(/const \{ use, ageMs, disk, usage, \.\.\.rest \} = r \|\| \{\};/.test(view))   /* r12828 u1: the usage sample leaves too (the row draws only its memory text and over mark) */ && verdictOf(/rowsById\.set\(r\.id, \{ row, sig \}\); \}\n\s+patchDisk\(row, r\);/.test(view)), 'the row signature leaves `disk` out and a kept row is PATCHED (patchDisk), never rebuilt for a new sample');
   ok(verdictOf(/r\.disk = keeper && typeof keeper\.diskOf === 'function' \? keeper\.diskOf\(r\.id\) : null;/.test(read('src/server/browser-trace.js'))), 'the housekeeping rows read the keeper\'s ONE fact');
   ok(!/\bfsp?\.(?:rm|rmdir|unlink)\b|\bunlink(?:Sync)?\(|\.stop\(|\bkill\(/.test(run), 'report only: the sampler stops no browser and deletes no file');
 }

@@ -541,6 +541,10 @@ console.log('— ⑥ the allowlisting egress proxy (§7.2.1: enforcing, not obse
     && /\(not_listed\) — 2 of this reason/.test(refusedLines[2] || ''),
     'B-ae8c: the journal\'s refusal lines say the profile\'s id, the reason\'s code and its count since when (r12523 (d)) — no site in any (the second «not on its list» counts 2)', refusedLines);
   ok(told1 === 4, `r12523 (a): its hearer was told once a refusal (${told1} for 4)`);
+  // r12828 u3: a wall clock stepped back must not silence a kind for hours — a mark in the future does not pace
+  { const realNow = Date.now, back = realNow() - 3600e3, before = jlines.length; Date.now = () => back;
+    try { await tunnel('blocked.test'); } finally { Date.now = realNow; }
+    ok(jlines.slice(before).some((l) => /refused a CONNECT \(list_empty\)/.test(l)), 'r12828 u3: with the clock stepped back an hour, the same kind is said again (its mark lies in the future and does not pace)', jlines.slice(before)); }
   // r12523 (b): THE PROFILE'S OWN PROXY's refusal joins the list with its own code, marked upstream; its line names no site
   { let told2 = 0; const jl2 = [];
     const up = E.create({ allowlist: () => 'allowed.test', upstream: () => ({ refused: { code: 'proxy_credential_unreadable', sentence: 'the vault is locked' } }), log: { log: (l) => jl2.push(String(l)) }, who: 'bp-0000abce', onRefused: () => { told2++; } });

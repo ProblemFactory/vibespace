@@ -143,7 +143,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   // r12722 s1: THE JOURNAL's PACE — one line a kind and a code a window (the tailnet door's own rule: a flood of refusals is one
   // line), the count since the proxy started carried in the line; the kinds and codes are a closed handful, the map stays small
   const saidAt = new Map();
-  const sayPaced = (key, line) => { const t = Date.now(), at = saidAt.get(key); if (at !== undefined && t - at < sayWindowMs) return; saidAt.set(key, t); log.log?.(line); };
+  const sayPaced = (key, line) => { const t = Date.now(), at = saidAt.get(key); if (at !== undefined && t >= at && t - at < sayWindowMs) return; saidAt.set(key, t); log.log?.(line); };   // r12828 u3: a mark in the future (the clock stepped back) does not pace
   const bump = (code) => (counts[code] = (counts[code] || 0) + 1);
   const verdict = (host) => (allow ? allow(host) : B.egressVerdict(host, allowlist()));
   /** lane tailnet-names r5: a verdict's `answered` — once its answer is out (or its client gone), never before */
