@@ -1797,6 +1797,7 @@ export default {
   "its name is too long for that disk": "名前がそのディスクには長すぎます",
   "too many files were open": "開いているファイルが多すぎます",
   "it could not be copied": "コピーできませんでした",
+  "it is a socket, a pipe or a device, which cannot be copied": "ソケット、パイプ、またはデバイスのため、コピーできません",
   "a link stands in its place": "そこにはリンクがあります",
   "a file stands in its place": "そこにはファイルがあります",
   "a folder stands in its place": "そこにはフォルダーがあります",

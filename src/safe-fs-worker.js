@@ -105,16 +105,20 @@ const pieceOf = (o) => { const p = o && o.piece; return p && Number(p.at) > 0 &&
  *  of `size`); the stage is removed by its owner's catch (the paste's record, never a name's looks) */
 let RENAMED = false;   // 主开发 r9783 (2): the ITEM of this move taken by ONE rename (its path): nothing was written — the row's words after a late Cancel
 let PIECED = false;   // the ITEM of this op written in pieces, its path (runOp says it in the answer of copy and move: the row's words after a late Cancel); an inner file of a folder is not the item
+// 主开发 r12427: THE STAGE NEVER CARRIES EITHER BIT — Node's copy gives the source's WHOLE mode at once (libuv's copyfile sets it on the
+// new file), so a regular file whose source carries the set-user or set-group bit is written by the loop below whatever its size, its mode
+// without them; the stage's sync walk gives them back only where the file stands owned as its source (stagePart)
+const BITS = 0o6000;
 function copyOneCarried(s, d, o, l) {
-  const pc = pieceOf(o);
-  if (!o || !o.cancel || !l || !l.isFile() || l.size <= pc.at) { fs.cpSync(s, d); return; }
-  const buf = Buffer.allocUnsafe(pc.size);
+  const pc = pieceOf(o), pieced = !!(o && o.cancel && l && l.isFile() && l.size > pc.at), bits = !!(l && l.isFile() && (l.mode & BITS));
+  if (!pieced && !bits) { fs.cpSync(s, d); return; }
+  const buf = Buffer.allocUnsafe(pieced ? pc.size : Math.max(1, Math.min(pc.size, l.size))), mode = l.mode & 0o7777 & ~BITS;
   let rfd = null, wfd = null, pos = 0, fault = null;
   try {
     rfd = fs.openSync(s, 'r');
-    wfd = fs.openSync(d, 'wx', l.mode & 0o7777);   // the stage's own new file: never one that stood
-    fs.fchmodSync(wfd, l.mode & 0o7777);   // 主开发 r9453 (a): the source's EXACT mode (the open's is cut by the hub's mask), as cpSync gives a smaller file
-    PIECED = s;
+    wfd = fs.openSync(d, 'wx', mode);   // the stage's own new file: never one that stood
+    fs.fchmodSync(wfd, mode);   // 主开发 r9453 (a): the source's EXACT mode (the open's is cut by the hub's mask), as cpSync gives a smaller file — the two bits never (r12427)
+    if (pieced) PIECED = s;   // the row's words: an item written in pieces (a small file carrying a bit is written whole)
     while (pos < l.size) {
       if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: l.size, params: { inFile: true, bytes: pos, size: l.size } });   // its parts cross the thread as parts
       const n = readExactSync(rfd, buf, 0, Math.min(pc.size, l.size - pos), pos);   // r7700: the counted reader
@@ -129,13 +133,19 @@ function copyOneCarried(s, d, o, l) {
   if (rfd != null) { try { fs.closeSync(rfd); } catch (ce) { console.warn(`[safe-fs] a copied file's source could not be closed (${(ce && ce.code) || (ce && ce.message) || ce})`); } rfd = null; }
   if (fault) throw fault;
 }
+// 主开发 r12885: THE WALK DECIDES EVERY KIND FROM ITS ONE lstat — a folder is made, a REGULAR FILE copied (Node's copy is handed regular
+// files only: what a Node version does with any other kind never decides what a person's copy holds — on Node 24 its one-item copy refuses
+// a link to a folder, ERR_FS_EISDIR, and a dangling link, ENOENT), a LINK copied by the walk itself (readlink, then symlink: a relative
+// target written resolved against the SOURCE link's folder, as Node's recursive copy writes it; a dangling link the same, its target
+// never read), anything else (a pipe, a socket, a device) refused by a code of ours, ESPECIAL, by the item's own source path (r12889: the
+// line a person meets names the item and its cause)
+const copyLink = (s, d) => { const t = fs.readlinkSync(s); fs.symlinkSync(path.isAbsolute(t) ? t : path.resolve(path.dirname(s), t), d); };
+const kindNotCopied = (s, l) => Object.assign(new Error(`${path.basename(s)} is ${l.isFIFO() ? 'a pipe' : l.isSocket() ? 'a socket' : 'a device'}, which cannot be copied`), { code: 'ESPECIAL', path: s });
 function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-partial-<tag>`, every file of it synced; → the partial's path (renamed by the caller)
   const part = `${dest}.vs-partial-${tagOf(tag)}`;
   try {
-    {   // a file alone is one step of the same walk; 主开发 r12904 (the hotfix): the plain road (no transfer row) walks too — never Node's
-      // SYNCHRONOUS RECURSIVE copy, which on Node 24 ENDS THE HUB's PROCESS on a link whose target it cannot read (a link that names itself,
-      // one under a folder with no search right). The plain road keeps the release's result: neither bit given (the mode without them),
-      // a pipe, a socket or a device inside a folder left out and counted (one journal line by its code and a count), no pace
+    const bitsAt = new Map();   // 主开发 r12427 / r12871 (1): a staged file whose source carries a bit → what the copy's OWN read said (its two bits, its owner pair)
+    {   // a file alone is one step of the same walk; with no Cancel the same walk too (r12427: never Node's recursive copy, which gives a bit)
       // 主开发 r7823 (1): A PLAIN COPY HOLDS ITS CANCEL TOO — a folder copied to a new name is staged FILE BY FILE, the Cancel's mark read
       // between files (r7516 (1)); a Cancel ends the stage and its partial is taken back below — nothing landed, so nothing is said
       // landed; a folder made here gets its source's mode back once its files are in
@@ -144,11 +154,13 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
         const [s, d] = stack.pop(), l = fs.lstatSync(s);
         if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
         if (cancelAsked(o)) throw CANCELLED();
-        if (!o.paced) testPace(s);   // a merge paced this file already (its own walk)
+        if (o.cancel && !o.paced) testPace(s);   // a merge paced this file already (its own walk); the walk with no Cancel was never paced
+        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy
+        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path
+        if (l.isFile() && (l.mode & BITS)) bitsAt.set(d, { bits: l.mode & BITS, uid: l.uid, gid: l.gid });
         copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
-      if (leftOut) console.warn(`[safe-fs] ESPECIAL: a copy left out ${leftOut} item(s) of a kind it does not copy`);   // r12904: by its code and a count, no name
     }
     // B-ddf3 (lane bl-vault, r4361): every file of the partial synced ONCE at the end of the copy (a file, or each file of a tree), here on
     // the pool's own thread (never the hub's loop); a failed sync is a failed copy, said by name (the partial removed below)
@@ -156,14 +168,13 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
       const p = stack.pop(), lst = fs.lstatSync(p);
       if (lst.isDirectory()) { for (const n of fs.readdirSync(p)) stack.push(path.join(p, n)); continue; }
       if (!lst.isFile()) continue;
-      // 主开发 r12178 F2 / r12205 (B): NO SET-USER OR SET-GROUP BIT ON A FILE THAT DOES NOT STAND OWNED AS ITS SOURCE — Node's copy (cpSync:
-      // copyFile, then the source's WHOLE mode) and the pieced copy's exact mode kept both bits whatever the owner, at the release too: a
-      // program another login owns, copied here, stood owned by this login with its set-user bit. A staged FILE carrying either bit whose
-      // owner or group is not its source's (or whose source cannot be read now) loses both (POSIX cp -p: «If the user ID or the group ID
-      // cannot be duplicated, the file permission bits S_ISUID and S_ISGID shall be cleared»); one owned as its source keeps them, as the
-      // release's copy did. FILES ONLY: a folder keeps the mode Node's copy gives it (its source's, the release's the same). Read in this
-      // one walk of the stage (its sync), never a walk of its own
-      if (lst.mode & 0o6000) { let ls = null; try { ls = fs.lstatSync(src + p.slice(part.length)); } catch { ls = null; } if (!ls || lst.uid !== ls.uid || lst.gid !== ls.gid) fs.chmodSync(p, lst.mode & 0o7777 & ~0o6000); }   // a refusal here fails the copy (never a bit left on)
+      // 主开发 r12178 F2 / r12205 (B), r12427: NO SET-USER OR SET-GROUP BIT ON A FILE THAT DOES NOT STAND OWNED AS ITS SOURCE, AND NONE ON
+      // THE STAGE AT ALL — the copy wrote every file without them (copyOneCarried); here, in this one walk of the stage (its sync, never a
+      // walk of its own), a staged FILE whose source carried either bit WHEN THE COPY READ IT (r12871 (1): that one read, never the source's path
+      // looked at again — a source changed meanwhile neither gives new bits to the old bytes nor takes them away) gets those bits only where it stands owned as its source
+      // (uid AND gid equal: POSIX cp -p, «If the user ID or the group ID cannot be duplicated, the file permission bits S_ISUID and S_ISGID
+      // shall be cleared»), as the release's copy kept them; a folder keeps its mode (its source's, the release's the same)
+      { const b = bitsAt.get(p); if (b && lst.uid === b.uid && lst.gid === b.gid) fs.chmodSync(p, (lst.mode & 0o7777) | b.bits); }   // r12427 / r12871 (1): GIVEN where owned as its source, the copy's own read (never a second look at the source; a refusal fails the copy)
       let fd = null, fault = null;
       try { fd = fs.openSync(p, 'r'); } catch (oe) { fault = oe; }   // the open its own try: only the sync's answer may read «no sync» (r4634)
       if (fd != null) { try { fs.fsyncSync(fd); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a copy across devices', (l) => console.warn(`[safe-fs] ${l}`))) fault = se; } }
@@ -192,7 +203,7 @@ function stageCopy(src, dest, tag, keep = false, o = {}) {
 // B-ddf3, the overwrite road (lane bl-vault, 主开发 r5680): copy({overwrite}) keeps the release's MERGE — what only the destination holds
 // stays — but EACH FILE lands whole through its own synced partial (stageCopy), so a crash or a power loss mid-copy leaves every file
 // either the old one or the new one, never torn or empty, and a failed sync is a failed copy said by name (the old file standing). It
-// walks the source on the pool's worker thread (never the hub's loop); a link is copied by the walk itself (r12885, the hotfix), a special file as the release copied it.
+// walks the source on the pool's worker thread (never the hub's loop); a link is copied by the walk itself and a pipe, a socket or a device refused (r12885).
 // A SYMBOLIC LINK AT THE DESTINATION IS NEVER FOLLOWED (主开发 r5732, the round w8d746f98's MUST): where the merge expects a FOLDER and
 // finds a link or a file — at the top or anywhere deeper — or puts a file where a folder stands, it REFUSES BY NAME before anything is
 // replaced (`mergeRefusal`: the whole walk read first); the folder made or found is read again by lstat before anything goes into it
@@ -232,7 +243,7 @@ const stopped = (landed, total, dest, rel, e) => Object.assign(new Error(`landed
 // landed included — «landed N of M in <the folder pasted into>: <file>: <why>» — the why from the error's CODE in plain words (these very
 // phrases are the page's keys: src/routes/files.js mergeStopped codes the sentence, the page words it in three languages), never the
 // call's own words, a source path or a partial's name
-const WHY = Object.freeze({ EACCES: 'permission denied', EPERM: 'permission denied', ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EROFS: 'the disk is read-only', EIO: 'the disk could not read or write it', ENOENT: 'it was no longer there', ENAMETOOLONG: 'its name is too long for that disk', EMFILE: 'too many files were open', ENFILE: 'too many files were open' });
+const WHY = Object.freeze({ EACCES: 'permission denied', EPERM: 'permission denied', ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EROFS: 'the disk is read-only', EIO: 'the disk could not read or write it', ENOENT: 'it was no longer there', ENAMETOOLONG: 'its name is too long for that disk', EMFILE: 'too many files were open', ENFILE: 'too many files were open', ESPECIAL: 'it is a socket, a pipe or a device, which cannot be copied' });   // ESPECIAL: the walk's own refusal (主开发 r12885 / r12889)
 // a refusal met mid-walk keeps its kind — by its FIELD (r7975 (3): a file's own name never decides the why)
 const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; if (e && e.standsWhy) return e.standsWhy; return WHY[e && e.code] || 'it could not be copied'; };
 const plainStop = (landed, total, dest, rel, e) => { const why = whyOf(e); return Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${why}`), { code: (e && e.code) || 'EIO', landed, total, params: { landed, total, dest, file: rel, why, ...(e && e.inFile ? { bytes: e.bytes, size: e.fileSize } : {}) }, ...(e && e.cancelled ? { cancelled: true } : {}) }); };   // row B-420a: a Cancel inside a large file says how much of it had landed
@@ -260,9 +271,8 @@ const before = (fn, src, shown) => {
 // r7823 (2): this machine's MOVE words a kind met midway as the copy does — the plain sentence (its «why» a kind that stands in its place)
 const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
-// r12885 (the hotfix): the merge's link — made beside its name, then ONE rename puts it there (a file or a link standing at the name replaced,
-// never written through); a refusal takes the made link back. 主开发 r13014 A4: a regular file standing where the source has a link is
-// REPLACED (what Replace asks), where the release's call answered that the name stands
+// r12885: the merge's link — made beside its name, then ONE rename puts it there (a file or a link standing at the name replaced, never
+// written through), as Node's forced copy replaced it; a refusal takes the made link back
 const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; copyLink(s, p); try { fs.renameSync(p, d); } catch (e) { try { fs.rmSync(p, { force: true }); } catch { } throw e; } };
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);
@@ -283,7 +293,8 @@ function mergeOver(src, dest, tag, o = {}) {
       }
       if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
       testPace(s);
-      if (!lst.isFile()) fs.cpSync(s, d, { force: true });
+      if (lst.isSymbolicLink()) linkAtName(s, d, tag);   // r12885: a link copied by the walk itself, put at its name by one rename (never written through)
+      else if (!lst.isFile()) throw kindNotCopied(s, lst);   // r12885: a pipe, a socket, a device — refused by a code of ours
       else if (o.cancel) stageCopy(s, d, tag, false, { cancel: o.cancel, piece: o.piece, paced: true });   // row B-420a: its own stage carries the Cancel, in pieces when large
       else stageCopy(s, d, tag);
       landed++;

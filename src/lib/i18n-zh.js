@@ -1798,6 +1798,7 @@ export default {
   "its name is too long for that disk": "它的名字对该磁盘来说太长",
   "too many files were open": "打开的文件过多",
   "it could not be copied": "无法复制它",
+  "it is a socket, a pipe or a device, which cannot be copied": "它是套接字、管道或设备，无法复制",
   "a link stands in its place": "那里是一个链接",
   "a file stands in its place": "那里是一个文件",
   "a folder stands in its place": "那里是一个文件夹",
