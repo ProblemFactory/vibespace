@@ -33,6 +33,7 @@
 // The ONE timer here is the owed read, set in onTurnEnd alone (test-vendor-whitelist 5c: a timer elsewhere, a session start, an idle
 // tick or a restart catch-up that arms it is RED).
 const doorReads = require('../door-reads.js');
+const { journalWordOf } = require('../account-pool-auto.js');   // r12999 (B-ae8c): the journal names an account by its code word, never a key that may hold an address
 
 const FLOOR_MS = 5 * 60 * 1000;   // the owner's 2026-12-01 ruling: at most one after-turn read in five minutes an account
 const OWED_MARGIN_MS = 1000;   // 主开发 r7628 (2): the owed read's timer is armed this far PAST the floor's end — a runtime timer may fire a few ms early; two automatic reads of one account are never closer than the floorling: at most ONE read in five minutes an account
@@ -91,7 +92,7 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
   /** the door's stop for every automatic read of the account (a turn the judge saw, an answer not understood), said once */
   const stopOf = (key) => {
     const stop = door && typeof door.stoppedWhy === 'function' ? door.stoppedWhy(key) : null;
-    if (stop && !(typeof door.stopSaid === 'function' && door.stopSaid(key))) once('stopped|' + key, `[after-turn-read] ${key}: the automatic reads stopped (${stop}) — no read after its turns`);   // r5799: a stop the door said itself is not said again
+    if (stop && !(typeof door.stopSaid === 'function' && door.stopSaid(key))) once('stopped|' + key, `[after-turn-read] ${journalWordOf(key)}: the automatic reads stopped (${stop}) — no read after its turns`);   // r5799: a stop the door said itself is not said again
     return stop;
   };
 
@@ -99,13 +100,13 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
   function read(key, endAt) {
     { const last = lastRunOf(key); if (last !== null && last >= endAt) return null; }   // read since the turn ended (a press, a wall — any caller's stamp): nothing owed
     return Promise.resolve().then(() => door.read(key, { afterTurn: true })).then((r) => {
-      if (r && r.ok) log(`[after-turn-read] ${key}: read ${r.limits} limit(s) after a turn`);
-      else if (r && r.code === 'turn-started') log(`[after-turn-read] ${key}: STOP — no automatic read of this account until the hub restarts: ${r.error}`);
+      if (r && r.ok) log(`[after-turn-read] ${journalWordOf(key)}: read ${r.limits} limit(s) after a turn`);
+      else if (r && r.code === 'turn-started') log(`[after-turn-read] ${journalWordOf(key)}: STOP — no automatic read of this account until the hub restarts: ${r.error}`);
       else if (r && (r.code === 'unparsed' || r.code === 'day-fence' || r.code === 'stamp-unread')) { /* the door said it, once */ }
-      else if (r && r.code === 'auto-reads-off') once('off|' + key, `[after-turn-read] ${key}: read nothing — the automatic reads are off (${r.error || ''}); said once, not at every turn's end`);   // 主开发 r7628 (if cheap)
-      else log(`[after-turn-read] ${key}: read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; the next turn's end may try`);
+      else if (r && r.code === 'auto-reads-off') once('off|' + key, `[after-turn-read] ${journalWordOf(key)}: read nothing — the automatic reads are off (${r.error || ''}); said once, not at every turn's end`);   // 主开发 r7628 (if cheap)
+      else log(`[after-turn-read] ${journalWordOf(key)}: read nothing (${(r && r.code) || '?'}: ${(r && (r.words || r.error)) || ''}) — no retry; the next turn's end may try`);   // r12999: a write refused says the door's journal words, never the writer's returned why
       return r;
-    }).catch((e) => { log(`[after-turn-read] ${key}: failed: ${e.message}`); return null; });
+    }).catch((e) => { log(`[after-turn-read] ${journalWordOf(key)}: failed: ${(e && (e.code || e.name)) || 'error'}`); return null; });   // 主开发 r13008 (3): a thrown error by its code, else its name — its message may quote a path holding the key's spelling
   }
 
   /** A TURN STARTED (prompt_start): its account is kept for the turn, and the account's owed read, if any, is DROPPED (the turn's own
@@ -124,14 +125,14 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     if (!w || w.dueAt !== dueAt) return null;
     owed.delete(key);
     const gone = goneWhy(key);
-    if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }
+    if (gone) { log(`[after-turn-read] ${journalWordOf(key)}: its owed read is dropped — the account was ${gone}`); return null; }
     // B-4373 slice 1a (主开发 r10992 Q3, r11128 M4): A MOVE YIELDS — while a move of a conversation off or onto this account RUNS no
     // usage read of it starts: this owed read is not run, and the account's NEXT turn's end arms its read again (the road keeps its ONE
     // timer — test-vendor-whitelist 5c; nothing is read across a move)
-    if (movingOf(key)) { log(`[after-turn-read] ${key}: its owed read yields to a conversation's move — the account's next turn's end arms it again`); return null; }
+    if (movingOf(key)) { log(`[after-turn-read] ${journalWordOf(key)}: its owed read yields to a conversation's move — the account's next turn's end arms it again`); return null; }
     const l = convs(key);
     if (l === null) { once('no-list', `[after-turn-read] the hub handed no conversation list — no turn can be proven over, nothing is read`); return null; }
-    if (busy(key)) { log(`[after-turn-read] ${key}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }
+    if (busy(key)) { log(`[after-turn-read] ${journalWordOf(key)}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }
     if (stopOf(key)) return null;
     // 主开发 r7659 (1): THE FLOOR AT THE FIRE, ON THE STEADY CLOCK: a run of the door for this account that the door's own steady memory
     // places INSIDE the floor (a press or a wall read since the arming) means nothing is owed, whatever the wall clock says (a step back
@@ -139,7 +140,7 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
     // floor's end, so a run from before the arming is at least floor + 1000 ms − the timer's earliness old at the fire — a timer up to
     // 999 ms early still finds it ≥ the floor.
     { const since = door && typeof door.sinceLastRunMs === 'function' ? door.sinceLastRunMs(key) : Infinity;
-      if (since < floorMs) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was read ${Math.round(since / 1000)} s ago by the door's steady clock, inside the floor of ${Math.round(floorMs / 60000)} min (read since its turn ended)`); return null; } }
+      if (since < floorMs) { log(`[after-turn-read] ${journalWordOf(key)}: its owed read is dropped — the account was read ${Math.round(since / 1000)} s ago by the door's steady clock, inside the floor of ${Math.round(floorMs / 60000)} min (read since its turn ended)`); return null; } }
     // 主开发 r7628 (1): A FIRED OWED READ IS MADE unless a named reason holds (above; and read(): a read by any caller since the turn's end) —
     // the clock's grain is never one: the timer was armed OWED_MARGIN_MS past the floor's end, so a fire a few ms early still keeps the floor
     return read(key, w.endAt);

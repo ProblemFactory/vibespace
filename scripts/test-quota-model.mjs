@@ -1412,6 +1412,24 @@ console.log('\n⑯ the round-3 defects: three ways a counting bucket stopped cou
         `⑯e MIGRATION: …and the account it describes stays USABLE with no fabricated deadline (${JSON.stringify(POOL.quotaVerdict(after, nowSec).reason)})`);
       migAfter = after;
     }
+    // r12999 (主开发 r12994 / r12999): THE BACKFILL's TWO LINES NAME NO ADDRESS — its keys are the reading files' NAMES, where an address's
+    // at sign is «_» (cacheFileName): a set that does not lift says the account by its journal word (usage-cache-write fileKeyWordOf: a dotted key by its
+    // kind), and a write the writer refuses (its own malformed answer, the why holding the raw key — record 4083) says the helper's words
+    {
+      const dir = scratch(), SEEN = /example\.test|someone[@_]|another[@_]/;
+      const legacy = { ...CODEXQ.normalizeCodexRateLimit(sparkAt(NOW), NOW), fetchedAt: NOW, source: 'codex-rate-limits' };
+      fs.writeFileSync(path.join(dir, 'someone_example.test.json'), JSON.stringify(legacy));   // the file of a key holding an address
+      fs.writeFileSync(path.join(dir, 'another_example.test.json'), JSON.stringify(legacy));
+      const { backfillLimits } = require(path.join(ROOT, 'src/quota-model-migrate.js'));
+      const QMm = require(path.join(ROOT, 'src/quota-model.js')), UWm = require(path.join(ROOT, 'src/usage-cache-write.js'));
+      const realV = QMm.validateLimitSet, realW = UWm.writeCacheObject, lines = [];
+      QMm.validateLimitSet = (set, ...rest) => (set && set.identity === 'someone_example.test' ? { ok: false, errors: ['limits[0].window.kind must be a known kind'] } : realV(set, ...rest));
+      UWm.writeCacheObject = (a) => (a && a.key === 'another_example.test' ? { ok: false, why: `refusing to write ${a.key}: the producer's limit set is malformed`, errors: ['limits[0].window.kind must be a known kind'] } : realW(a));
+      try { backfillLimits({ cacheDir: dir, archiveDir: path.join(dir, 'archive'), id: 'test-words', log: (l) => lines.push(l) }); } finally { QMm.validateLimitSet = realV; UWm.writeCacheObject = realW; }
+      ok(lines.some((l) => /^\[quota-model\] email:…: cannot lift \(limits\[0\]\.window\.kind must be a known kind\) — left untouched$/.test(l))
+        && lines.some((l) => /^\[quota-model\] write refused — an account: not written — the producer's limit set is malformed/.test(l)) && !lines.some((l) => SEEN.test(l)),
+        `r12999 the backfill over two files of keys holding an address: the set that does not lift and the write refused each name the account by its word, the refusal by its kind — the address (or its file spelling) in no line (${JSON.stringify(lines)})`);
+    }
 
     // NEGATIVE CONTROL: ask the DEADLINE predicate about the REMAINING again —
     // r3, with everything else on this branch intact.

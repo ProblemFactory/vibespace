@@ -47,6 +47,7 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const doorReads = require('../door-reads.js');
+const { refusalWords } = require('../usage-cache-write.js');   // r12999: the writer's refusal worded for a journal — handed beside the error (the person's page keeps the error; the door's journaling callers print these)
 const { readRow } = require('../harness-settings.js');
 
 const PACE_MS = 60000;
@@ -144,7 +145,7 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
     // the file names its harness (`backend`): its projected buckets must never be lifted as claude's (usage-cache-write)
     // r3285 (2): the door's reading is the CLI's whole usage panel — the vendor's whole statement: after torn bytes it ends the unknown
     const w = usageWrite.writeReading({ cacheDir, key: id, set, extras: { backend: be }, source: od.source, backend: be, wholeStatement: true });
-    if (!w || !w.ok) { noteAnswer(id, false, at, 'write-refused'); return { ok: false, status: 500, code: 'write-refused', error: (w && (w.why || (w.errors || []).join('; '))) || 'the write path refused the reading' }; }
+    if (!w || !w.ok) { noteAnswer(id, false, at, 'write-refused'); return { ok: false, status: 500, code: 'write-refused', error: (w && (w.why || (w.errors || []).join('; '))) || 'the write path refused the reading', words: refusalWords(w, id) }; }
     noteAnswer(id, true, at);   // law 3: an answer understood clears the mark
     // r5868 (1): A GOOD READ LIFTS THE STOP IT PROVES WRONG — the «not understood» stop only (a turn's stop stands), said once
     if (stopped.get(id) === UNREAD_WHY) { stopped.delete(id); saidStop.delete(id); log(`[cli-usage] ${be} ${id}: a usage answer was understood — the automatic reads of this account resume`); }

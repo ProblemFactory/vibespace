@@ -236,7 +236,7 @@ console.log('④ NEVER WHILE A TURN OF THE ACCOUNT RUNS');
   ok('the owed read comes due while another conversation of the account runs (its start never heard): NO read — «a turn runs» read from the conversations at that moment', b.r2 && b.r2.armed && b.atDue === 1);
   const rEnd = await busyScene(mutant(F, '    if (busy(key)) return null;           // another turn of the account runs: its own end arms the read\n', ''));
   ok('CONTROL ④ (a read while a turn runs, at the end): without the check, the first end reads while the second turn runs', rEnd.atEnd === 1, String(rEnd.atEnd));
-  const rDue = await busyScene(mutant(F, "    if (busy(key)) { log(`[after-turn-read] ${key}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }\n", ''));
+  const rDue = await busyScene(mutant(F, "    if (busy(key)) { log(`[after-turn-read] ${journalWordOf(key)}: its owed read is dropped — a turn of the account runs (that turn's end arms its own)`); return null; }\n", ''));
   ok('CONTROL ④ (a read while a turn runs, at the owed read\'s time): without the check, the owed read reads during the unseen turn', rDue.atDue === 2, String(rDue.atDue));
 }
 
@@ -346,7 +346,7 @@ console.log('⑧ nothing to arm; the owed read dropped for an account removed or
   const removed = await goneScene({ get: () => null });
   const signedOut = await goneScene({ get: (k) => am.get(k), signinFacts: () => ({ state: 'read', auth: { loggedIn: false } }) });
   ok('an owed read whose account was REMOVED, or SIGNED OUT, before its time: dropped, said, never read', removed.r2 && removed.r2.armed && removed.runs === 1 && removed.said && signedOut.runs === 1 && signedOut.said, JSON.stringify({ removed, signedOut }));
-  const GR = mutant(F, "    if (gone) { log(`[after-turn-read] ${key}: its owed read is dropped — the account was ${gone}`); return null; }\n", '');
+  const GR = mutant(F, "    if (gone) { log(`[after-turn-read] ${journalWordOf(key)}: its owed read is dropped — the account was ${gone}`); return null; }\n", '');
   const goneRed = await goneScene({ get: () => null }, GR);
   ok('CONTROL ⑧ (an owed read of a removed account): without the drop the owed read is READ — the door asked for an account the road was told is gone', goneRed.runs === 2 && !goneRed.said, JSON.stringify(goneRed));
   // THE HUB's STOP (server.js shutdown(), before its settle): every owed read ends with its timer — none comes due while the hub stops
@@ -907,6 +907,36 @@ console.log('⑯ A MOVE YIELDS THE READ (B-4373 slice 1a, 主开发 r10992 Q3 / 
   ok('…a person\'s read of X is refused by name while the move runs (account-moving)', !!refused && refused.code === 'account-moving', refused);
   release(); await moving;
   ok('the move ended (refused by its check): the fence lifts with it — runningWith names neither account', J.runningWith(X.id) === false && J.runningWith(Y.id) === false);
+}
+
+console.log('THE WRITER\'s RETURNED WORDS NEVER REACH A JOURNAL LINE RAW (主开发 r12994 / r12999): a turn\'s read whose write was refused');
+{
+  // a key that holds an address; the door's write refused with the writer's own malformed answer, whose why holds the RAW key (record
+  // 4083) — the door hands its journal words beside the person's error (cli-usage-door.js), and the road's line prints the words
+  const ADDR = 'someone@example.test', SEEN = /example\.test|someone[@_]/;
+  const mal = { ok: false, why: `refusing to write ${ADDR}: the producer's limit set is malformed`, errors: ['limits[0].window.kind must be a known kind'] };
+  const refusedDoor = { stoppedWhy: () => null, read: async () => ({ ok: false, status: 500, code: 'write-refused', error: mal.why, words: W.refusalWords(mal, ADDR) }) };
+  const road = mkRoad({ door: refusedDoor });
+  const s = { backend: 'antigravity', _accountId: ADDR, _isStreaming: false }; convs.add(s);
+  const n0 = logs.length;
+  const r = end(road, s);
+  const a = r && r.read ? await r.r : null;
+  convs.delete(s);
+  const l = logs.slice(n0);
+  ok('r12999 a turn\'s read of an account whose key holds an address, its write refused: the line prints the door\'s journal words and the account as its journal word — the address (or its file spelling) in no journal line',
+    !!a && a.code === 'write-refused' && l.some((x) => /^\[after-turn-read\] email:…: read nothing \(write-refused: an account: not written — the producer's limit set is malformed/.test(x)) && !l.some((x) => SEEN.test(x)), { r: r && { read: r.read, armed: r.armed }, code: a && a.code, l });
+  // 主开发 r13008 (3): THE READ THROWS a storage error quoting the reading file's path (the key's file spelling) — the «failed» line
+  // prints its code, never its message
+  const throwingDoor = { stoppedWhy: () => null, read: async () => { throw Object.assign(new Error(`ENOENT: no such file or directory, open '<the cache folder>/${W.cacheFileName(ADDR)}'`), { code: 'ENOENT' }); } };
+  const road2 = mkRoad({ door: throwingDoor });
+  const s2 = { backend: 'antigravity', _accountId: ADDR, _isStreaming: false }; convs.add(s2);
+  const n1 = logs.length;
+  const r2 = end(road2, s2);
+  const a2 = r2 && r2.read ? await r2.r : 'no read';
+  convs.delete(s2);
+  const l2 = logs.slice(n1);
+  ok('r13008 (3) a turn\'s read that THROWS a storage error quoting the file\'s path: the «failed» line prints its code (ENOENT), the account as its journal word — the file spelling in no journal line',
+    a2 === null && l2.some((x) => /^\[after-turn-read\] email:…: failed: ENOENT$/.test(x)) && !l2.some((x) => SEEN.test(x)), { r: r2 && { read: r2.read, armed: r2.armed }, l: l2 });
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

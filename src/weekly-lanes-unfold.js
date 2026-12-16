@@ -151,7 +151,8 @@ function unfoldWeeklyLanes({ dataDir, id = 'weekly-lanes-unfold', now = Date.now
   // `unreadable` = the cache dir exists but could not be listed (a missing
   // dir is a fresh instance: nothing to repair, a success).
   const report = { id, scanned: 0, candidates: 0, buffers: 0, rederived: 0, already: 0, left: 0, kept: 0, refused: 0, unreadable: null, keys: [] };
-  const say = (key, action, why, extra = {}) => { report.keys.push({ key, action, why, ...extra }); report[action]++; };
+  // r12999: the report is journaled whole (migrations.js «[migrate] weekly-lanes-unfold: <json>») — each account by its journal word, its key a file name's (usage-cache-write fileKeyWordOf)
+  const say = (key, action, why, extra = {}) => { report.keys.push({ key: usageWrite.fileKeyWordOf(key), action, why, ...extra }); report[action]++; };
   let files = [];
   try { files = usageWrite.listCacheDir(cacheDir).filter(usageWrite.isCacheFileName); } catch (e) { if (e && e.code !== 'ENOENT') report.unreadable = `${cacheDir}: ${e.message}`; return report; }   // lane lg-store-writes U6.4: through the cache module
   // ① the candidates: claude caches whose PLAN limit was last written by an event
@@ -208,7 +209,7 @@ function unfoldWeeklyLanes({ dataDir, id = 'weekly-lanes-unfold', now = Date.now
       try { m = JSON.parse(fs.readFileSync(man, 'utf8')); } catch (e) { MR.absentOr(e, man); }
       if (!m.keys.includes(key)) m.keys.push(key);
       fs.writeFileSync(man, JSON.stringify(m, null, 2));
-    } catch (e) { say(key, 'refused', `archive failed: ${e.message}`, { plan7d: c.w7.usedPct, sid: hit.sid }); continue; }
+    } catch (e) { say(key, 'refused', `archive failed: ${(e && (e.code || e.name)) || 'error'}`, { plan7d: c.w7.usedPct, sid: hit.sid }); continue; }
     // the reading's clock: the buffer's mtime, never below the file's own
     // freshness stamp or the window it replaces (see THE CLOCK above)
     const at = Math.max(Math.floor(hit.mtime), (Number(c.w7.measuredAt) || 0) + 1, (Number(c.obj.fetchedAt) || 0) + 1);

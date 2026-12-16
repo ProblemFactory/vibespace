@@ -2002,6 +2002,19 @@ console.log('TURN-WALL L1 — the take-back is the SAME request with NO move sin
   const mB = mutTW("      if (own ? r.sessionId === sid : !r.sessionId) return false;   // r8298 (A): the link moved since the wall — the reading is the new member's\n", '      if (false) return false;   // RED (b\'): the request\'s instant alone\n', 'tw-tie-no-move');
   ok('TURN-WALL (b\') RED CONTROL: the patch hit the engine', !!mB);
   if (mB) { const r = await legB(mB, { moveBetween: true }); ok('TURN-WALL (b\') RED CONTROL: tied by the request alone, the reading after the move lifts a TRUE wall', r.booked && !r.MA, J({ MA: r.MA })); }
+  // r12999 (主开发 r12994 / r12999): THE TAKE-BACK's REFUSED PUT-BACK SAYS THE HELPER's WORDS (usage-cache-write.js refusalWords) — the
+  // writer refuses the put-back with its own malformed answer, whose why holds the raw key (record 4083), here an address: the line says
+  // the account by its code word and the refusal by its kind; the address (or its file spelling) is in no journal line
+  {
+    const UW = require(path.join(REPO, 'src/usage-cache-write.js')), ADDR = 'someone@example.test', SEEN = /example\.test|someone[@_]/;
+    const realW = UW.writeCacheObject;
+    UW.writeCacheObject = (a) => (a && a.source === 'wall-take-back' ? { ok: false, why: `refusing to write ${ADDR}: the producer's limit set is malformed`, errors: ['limits[0].window.kind must be a known kind'] } : realW(a));
+    let bw; try { bw = await legB(realEng); } finally { UW.writeCacheObject = realW; }
+    const all = [...bw.ls, ...bw.end];
+    ok('TURN-WALL r12999 the take-back\'s put-back refused by the writer (its malformed answer, the why holding an address): the line says the account by its code word and the refusal by its kind — the address in no journal line',
+      all.some((l) => /\[wall\] take-back write refused — (account \S+|an account): not written — the producer's limit set is malformed/.test(l)) && !all.some((l) => SEEN.test(l)),
+      J(all.filter((l) => /\[wall\]/.test(l) || SEEN.test(l))));
+  }
   if (READING_TRUTH_TURN_WALL) {   // the rest of this law's legs: the heavy twin test-reading-truth-turn-wall (moved verbatim, never re-indented)
   // (c) a reading of an EARLIER request takes back nothing: the tie is the request, not the time
   const c = await legB(realEng, { newRequest: true });

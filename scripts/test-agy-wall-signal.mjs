@@ -727,5 +727,42 @@ console.log('⑪ AN ANSWER NOT UNDERSTOOD (主开发 r5799 law 2): the wall\'s o
   usageMode = 'file:' + ENV_FILE;
 }
 
+console.log('⑫ THE WRITER\'s RETURNED WORDS NEVER REACH A JOURNAL LINE RAW (主开发 r12994 / r12999): the account by its journal word, a refusal by its kind');
+{
+  // a key that holds an address; the writer's own malformed answer, whose why holds the RAW key (record 4083)
+  const ADDR = 'someone@example.test', SEEN = /example\.test|someone[@_]/;
+  const malformed = (k) => ({ ok: false, why: `refusing to write ${k}: the producer's limit set is malformed`, errors: ['limits[0].window.kind must be a known kind'] });
+  const CW = path.join(ROOT, 'words-cache'); fs.mkdirSync(CW, { recursive: true });
+  const s = { backend: 'antigravity', _accountId: ADDR, _spawnModel: 'gemini-4-argon-high' };
+  clock.t = T + 50;
+  // (1) the wall's write refused (stream-wall 233)
+  const n1 = logs.length;
+  const roadR = mkRoad({ door: null, cacheDir: CW, usageWrite: { ...W, writeCacheObject: (a) => malformed(a.key) } });
+  ok('the wall\'s write refused: nothing written', roadR.onRecord(s, NOTICE, { modelOf: modelOf(s) }) === null);
+  const l1 = logs.slice(n1);
+  ok('r12999 …its line says the refusal by its KIND and the account as «an account» — the address (or its file spelling) in no journal line',
+    l1.some((l) => /^\[stream-wall\] the wall was not written — an account: not written — the producer's limit set is malformed/.test(l)) && !l1.some((l) => SEEN.test(l)), JSON.stringify(l1));
+  // (2) the wall's re-check read nothing — the door's write refused (stream-wall 143): the door hands its journal words beside the
+  // person's error (cli-usage-door.js), and the line prints the words
+  const n2 = logs.length;
+  const refusedDoor = { stoppedWhy: () => null, read: async () => ({ ok: false, status: 500, code: 'write-refused', error: malformed(ADDR).why, words: W.refusalWords(malformed(ADDR), ADDR) }) };
+  const roadD = mkRoad({ door: refusedDoor, cacheDir: CW });
+  const w2 = roadD.onRecord({ ...s }, { ...NOTICE, ts: new Date(T + 1000).toISOString() }, { modelOf: modelOf(s) });
+  const a2 = await (w2 && w2.oneShot);
+  const l2 = logs.slice(n2);
+  ok('r12999 the wall written, its re-check\'s write refused: the line prints the door\'s journal words, its account as its journal word — the address (or its file spelling) in no journal line',
+    !!w2 && !!a2 && a2.code === 'write-refused' && l2.some((l) => /\[stream-wall\] email:…: the wall re-check read nothing \(write-refused: an account: not written — the producer's limit set is malformed/.test(l)) && !l2.some((l) => SEEN.test(l)), JSON.stringify({ wrote: !!w2, code: a2 && a2.code, l2 }));
+  // (3) 主开发 r13008 (3): the re-check's read THROWS a storage error quoting the reading file's path (the key's file spelling) — the
+  // «re-check failed» line prints its code, never its message (another account holding an address: its own fresh wall)
+  const ADDR2 = 'other@example.test', n3 = logs.length;
+  const throwingDoor = { stoppedWhy: () => null, read: async () => { throw Object.assign(new Error(`EACCES: permission denied, open '${path.join(CW, W.cacheFileName(ADDR2))}'`), { code: 'EACCES' }); } };
+  const roadT = mkRoad({ door: throwingDoor, cacheDir: CW });
+  const w3 = roadT.onRecord({ ...s, _accountId: ADDR2 }, { ...NOTICE, ts: new Date(T + 2000).toISOString() }, { modelOf: modelOf(s) });
+  const a3 = await (w3 && w3.oneShot);
+  const l3 = logs.slice(n3);
+  ok('r13008 (3) the wall written, its re-check\'s read THROWING a storage error that quotes the file\'s path: the line prints its code (EACCES), the account as its journal word — the file spelling in no journal line',
+    !!w3 && a3 === null && l3.some((l) => /^\[stream-wall\] email:…: the wall re-check failed: EACCES$/.test(l)) && !l3.some((l) => SEEN.test(l)), JSON.stringify({ wrote: !!w3, l3 }));
+}
+
 console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'}`);
 process.exit(fail ? 1 : 0);

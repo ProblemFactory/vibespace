@@ -69,6 +69,12 @@ function cacheFileFor(cacheDir, key) {
 }
 /** an account's reading file's NAME (no folder): what a write's notice names, matched by a listener (r3285 (7)) */
 function cacheFileName(key) { return String(key).replace(/[^\w.-]/g, '_') + '.json'; }
+/** r12999 (主开发 r12994 / r12999): THE JOURNAL's WORD FOR A KEY READ FROM A READING FILE's NAME (a migration's walk of this folder) — the name
+ *  holds an address's at sign as «_» (cacheFileName), so the journal's word for an account (account-pool-auto journalWordOf), which knows an
+ *  address by that sign, would print it: a key with a dot or an at sign (no row id, pool id or hub login has either; an address's domain
+ *  has) is said by its kind, «email:…»; every other key — a row id, the hub's logins — as itself, as journalWordOf says it (a file's name
+ *  holds no «:», so no other kind reaches here). PURE */
+function fileKeyWordOf(stem) { const s = String(stem == null ? '' : stem); return !s ? '?' : /[.@]/.test(s) ? 'email:…' : s; }
 
 /** Is this directory entry a usage-cache SNAPSHOT? (Not `__models__.json`, not
  *  a `.window-`/`.slot-` sidecar — those deliberately carry no `.json`.) */
@@ -582,7 +588,7 @@ function refuseUnread(key, code, args, replace) {
   key = String(key);
   markUnread(key, code);
   if (!replace && args) oweReading(key, args);
-  return { ok: false, why: `refusing to write ${accountWord(key)}: its reading file could not be read (${String(code || 'unreadable')}) — nothing is written over it`, unread: true };
+  return { ok: false, why: `refusing to write ${accountWord(key)}: its reading file could not be read (${String(code || 'unreadable')}) — nothing is written over it`, unread: true, code: String(code || 'unreadable') };   // r12999: its code beside the words (refusalWords)
 }
 /** F4 (主开发 r12547): the file reads, but readings of `key` still wait (their write did not land) — this one waits BEHIND them,
  *  in order, so a wall stated early is never overtaken by a later write; the account stays unknown */
@@ -590,7 +596,21 @@ function oweBehind(key, args) {
   const k = String(key);
   oweReading(k, args);
   const n = (_owed.get(k) || []).length;
-  return { ok: false, why: `${accountWord(k)}: ${Math.max(0, n - 1)} earlier reading(s) of it are not written yet — this one waits behind them, in order`, unread: true };
+  return { ok: false, why: `${accountWord(k)}: ${Math.max(0, n - 1)} earlier reading(s) of it are not written yet — this one waits behind them, in order`, unread: true, behind: Math.max(0, n - 1) };   // r12999: the count beside the words (refusalWords)
+}
+/** B-ae8c's law at the callers (主开发 r12994 / r12999): THIS WRITER's REFUSAL WORDED FOR A JOURNAL LINE — the account by its code word
+ *  (accountWord: its kind and an opaque id, never an address), the refusal by its KIND and its code; NEVER the returned `why`, which
+ *  record 4083's ruling keeps holding the raw key (a key may hold an address). Every caller that journals a refusal of this writer prints
+ *  this; a person's own page keeps the `why`. PURE: it reads only the answer's kind fields. → a sentence */
+function refusalWords(r, key) {
+  const who = accountWord(key);
+  if (!r || typeof r !== 'object') return `${who}: not written (no answer)`;
+  if (r.ok) return `${who}: written`;
+  if (r.writeFailed) return `${who}: not written — the write failed (${String(r.code || 'no code')})`;
+  if (r.unread && r.behind != null) return `${who}: not written yet — ${Math.max(0, Number(r.behind) || 0)} earlier reading(s) of it wait, this one behind them`;
+  if (r.unread) return `${who}: not written — its reading file could not be read (${String(r.code || 'unreadable')})`;
+  if (Array.isArray(r.errors)) return `${who}: not written — the producer's limit set is malformed (${r.errors.join('; ').slice(0, 300)})`;
+  return `${who}: not written — no cache folder or key`;
 }
 /** r3136 (主开发 r3146 (2)), PURE: the gating facts a file that STARTED AGAIN after torn bytes has not stated since — each reads
  *  UNKNOWN for its own consumer: 'plan:5h' / 'plan:7d' (a reading that measured the window states it), 'model:*' (an absent
@@ -1009,9 +1029,9 @@ function writeSidecar(cacheDir, name, payload) {
 }
 
 module.exports = {
-  cacheFileFor, isCacheFileName, readCacheObject, readCacheJson, listCacheDir,
+  cacheFileFor, isCacheFileName, fileKeyWordOf, readCacheObject, readCacheJson, listCacheDir,
   backendOfCacheObject, liftCacheObject, limitsOfCache,
-  writeCacheObject, writeReading, writeSidecar,
+  writeCacheObject, writeReading, writeSidecar, refusalWords,
   readingUnread, readReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
   onWritten, noteWritten,

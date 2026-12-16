@@ -2835,8 +2835,8 @@ function putBackWallWindows(key, wb) {
     const lift = (o) => usageWrite.liftCacheObject(o, { identity: key, familyOf: familyOfScopedBucket });
     const set = quotaModel.putBackLanes(lift(cur), wb.cache ? lift(wb.cache) : null, lanes);
     const w = usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: { ...cur }, set, replace: true, source: 'wall-take-back', familyOf: familyOfScopedBucket });
-    if (!w || !w.ok) { console.warn(`[wall] take-back write refused for ${journalWordOf(key)}: ${(w && w.why) || 'unknown'}`); return []; }
-  } catch (e) { console.warn('[wall] take-back write failed:', e.message); return []; }
+    if (!w || !w.ok) { console.warn(`[wall] take-back write refused — ${usageWrite.refusalWords(w, key)}`); return []; }   // r12999: the refusal worded for a journal, never the returned why
+  } catch (e) { console.warn('[wall] take-back write failed:', (e && (e.code || e.name)) || 'error'); return []; }   // r13008's law: a thrown error by its code, else its name
   return lanes;
 }
 /** THE identity a quota READING is attributed to — ONE function for every
@@ -3720,7 +3720,7 @@ function resolveTurnLane(session, verdict, why) {
     try {
       const tL = Date.now(), wo = wallWriteOpen(session, d.key), r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: d.key, identityIds: usageIdentityAccountIds(d.key), ownIds: rowOwnAccountIds(d.key), ev, now: tL });   // r5302: the row's own account (identity is never copied from another)
       if (!r.ok) console.warn(`[wall] lane write failed for ${journalWordOf(d.key)}: ${r.error || 'unknown'}`); else noteWallWrite(session, d.key, tL, wo);   // r8387 (a): the settled lane's mark is this wall's own
-    } catch (e) { console.warn('[wall] lane write failed:', e.message); }
+    } catch (e) { console.warn('[wall] lane write failed:', (e && (e.code || e.name)) || 'error'); }   // r13008's law: a thrown error by its code, else its name
     if (!given) noteUnscopedRefusal(session, d.key, fam, v, d.resetsAt);
     console.log(`[wall] ${session._webuiId}: unscoped weekly rejection on ${journalWordOf(d.key)} → ${scoped ? 'the ' + v.name + ' model cap' : 'the plan weekly lane'} (${w})`);
     global.__vsEvent?.('rate-limit-lane', `${d.key}:${scoped ? 'scoped:' + scopedName : 'sevenDay'}`);
@@ -4448,7 +4448,7 @@ function demoteWalledAccount(session, sigs0) {
     const ev = { kind: b.kind, scopedName: b.scopedName, status: 'rejected', utilization: null, resetsAt: b.resetsAtMs > now ? Math.floor(b.resetsAtMs / 1000) : null, overage: {}, ...(b.guessed ? { guessed: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) };
     const wo = wallWriteOpen(session, dest.id);   // r8421 (i)
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: dest.id, identityIds: usageIdentityAccountIds(dest.id), ownIds: rowOwnAccountIds(dest.id), ev, now, source: 'wall' });
-    if (!r.ok) { console.warn(`[wall] demotion write failed for ${dest.id}: ${r.error || 'unknown'}`); continue; }
+    if (!r.ok) { console.warn(`[wall] demotion write failed for ${journalWordOf(dest.id)}: ${r.error || 'unknown'}`); continue; }   // r12999: the account by its journal word
     noteWallWrite(session, dest.id, now, wo);   // r8387 (a): the demotion's mark is this wall's own
     // THE DEMOTION FOLLOWS THE WRITE. The incident's money half was this: the
     // pinned member was held out of the pool for three hours on somebody
@@ -4466,7 +4466,7 @@ function demoteWalledAccount(session, sigs0) {
       until = (Number(bk?.resetsAt) || 0) * 1000;
     } catch { }
     const why = b.why || (slotMatch ? 'credential slot' : walls + '-walls');
-    console.log(`[wall] demoted ${dest.id} ${bucketWord || 'window unknown'} until ${until ? new Date(until).toISOString() : 'unknown'} (${walls} walls / ${why})`);
+    console.log(`[wall] demoted ${journalWordOf(dest.id)} ${bucketWord || 'window unknown'} until ${until ? new Date(until).toISOString() : 'unknown'} (${walls} walls / ${why})`);
     global.__vsEvent?.('wall-demote', `${dest.id}:${bucketWord || 'window-unknown'}:${why}`);
     done.push({ label: bucketWord, until, ...(unknownWindow ? { unknownWindow: true } : {}), ...(b.capGuess ? { guess: b.capGuess } : {}) });   // r8321 (3): the armed line says a guess
   }
@@ -4542,7 +4542,7 @@ function onWalledTurn(session, sigs, said = null) {
       return;
     }
     const v = quotaVerdictFor(scope, { model, session });
-    console.log(`[wall] ${id}: walled turn (scope ${scope}${demoted?.demoted ? `, demoted ${demoted.key}` : ''}) → ${v.usable === true ? 'usable via ' + journalWordOf(v.viaId) : v.usable === false ? 'blocked until ' + (v.blockedUntil ? new Date(v.blockedUntil).toISOString() : 'unknown') : 'no data'}`);
+    console.log(`[wall] ${id}: walled turn (scope ${scope}${demoted?.demoted ? `, demoted ${journalWordOf(demoted.key)}` : ''}) → ${v.usable === true ? 'usable via ' + journalWordOf(v.viaId) : v.usable === false ? 'blocked until ' + (v.blockedUntil ? new Date(v.blockedUntil).toISOString() : 'unknown') : 'no data'}`);
     // WHICH WALL this arm is about (2026-09-08), for the fresh-window edge: the
     // LANE the signals named (a codex login reports several — the sibling lane
     // read 0 % through the whole 32 h stall) and the BUCKET with the FURTHEST
@@ -9159,7 +9159,7 @@ function markLimitBannerNow(session, text) {
     // landed (the wall's account, B-2c9b). Times come from quotaVerdict/probe.
     try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { }
     if (hit.narrowed) { try { const sg = session._turnWallSigs, last = sg && sg[sg.length - 1]; if (last && last.bucket === 'scoped') last.decided = { kind: 'scoped', name: hit.name, guessed: hit.narrowed }; } catch { } }   // r8321 (3): the narrowed banner's signal is the same guess
-  } catch (e) { console.warn('[usage] banner mark failed:', e.message); }
+  } catch (e) { console.warn('[usage] banner mark failed:', (e && (e.code || e.name)) || 'error'); }   // r13008's law: the writer's storage error quotes the reading file's path (the key's file spelling)
 }
 
 function maybePoolAutoSwitch(session, { stop = false, now = null, force: forced = false } = {}) {

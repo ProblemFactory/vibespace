@@ -298,10 +298,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
           roster = accounts.filter((a) => a.type === 'subscription').map((a) => a.id);
         } catch (e) { if (!(e && e.code === 'ENOENT')) throw accountsUnread(e); }   // r3060 Q3: only «not there» is nothing to do
         const rep = repairByWindow({ dataDir, roster, accounts, id: '2026-09-refile-readings-by-window-v2' });
-        const a = rep.anchors, c = rep.caches;
+        const a = rep.anchors, c = rep.caches, { fileKeyWordOf } = require('../usage-cache-write.js');
         console.log('[migrate] readings-by-window:', JSON.stringify({
           identities: rep.identities.length, receivers: rep.identities.filter((x) => x.canReceive).length,
-          anchors: a, caches: c,
+          // r13008 (1)'s law at this line too: an unresolved cache file is journaled by its file's journal word, never its name
+          anchors: a, caches: c && { ...c, unresolved: (c.unresolved || []).map((u) => ({ ...u, key: fileKeyWordOf(u.key) })) },
           // the machine login's SECOND snapshot (data/usage-cache.json, the
           // boot seed of _rateLimitCache) — not in the usage-cache directory,
           // and newer than anything the repair rebuilds there, so a foreign
@@ -363,7 +364,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       run() {
         const { backfillLimits } = require('../quota-model-migrate.js');
         const r = backfillLimits({ cacheDir: path.join(dataDir, 'usage-cache'), archiveDir, id: '2026-09-backfill-quota-limits' });
-        console.log('[migrate] quota-limits backfill:', JSON.stringify(r));
+        // 主开发 r13008 (1): THE JOURNAL gets the counts and the per-file figures as a LIST of pairs, each file by its journal word
+        // (usage-cache-write fileKeyWordOf — a file's name holds an address's at sign as «_»): two address files are two rows, a list
+        // never merges them. The result's own map stays as it is for its readers
+        const { byKey, ...counts } = r, { fileKeyWordOf } = require('../usage-cache-write.js');
+        console.log('[migrate] quota-limits backfill:', JSON.stringify({ ...counts, files: Object.entries(byKey || {}).map(([k, n]) => [fileKeyWordOf(k), n]) }));
         // Deliberately NO serverNotice: nothing changed for the user — no
         // number moved and no reading was archived away. A notice about a
         // shape change is noise, and the notices this instance already sends

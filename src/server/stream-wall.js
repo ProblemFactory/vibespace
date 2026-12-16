@@ -19,6 +19,8 @@ let HARNESSES = null;   // r6398 (b): the harnesses' own limit-signal fact, load
 const harnessesOf = () => HARNESSES || (HARNESSES = require('../harnesses'));   // r6050: the hub's sidecar reader holds it in memory (loaded once here, never inside the wall's road)
 const quotaModel = require('../quota-model.js');
 const doorReads = require('../door-reads.js');
+const { journalWordOf } = require('../account-pool-auto.js');   // r12999 (B-ae8c): the journal names an account by its code word, never a key that may hold an address
+const { refusalWords } = require('../usage-cache-write.js');   // r12999: the writer's refusal worded for a journal (never its returned why)
 
 const LIVE_MS = 5 * 60 * 1000;   // a wall stamped longer ago is history (a replayed record): written, never a trigger
 const SAME_RESET_S = 60;         // one wall said again (a retry on it, a re-attach) states its reset to within a second or two
@@ -117,11 +119,11 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
 
   /** THE ONE-SHOT: one on-demand read of account `key` for this wall (the door's own gates apply). */
   function readOnce(key, sig, say) {
-    if (disarmed.has(key)) { once('disarmed|' + key, `[stream-wall] ${key}: the wall re-check stays disarmed (${disarmed.get(key)}) — the stream's wall stands`); return null; }
+    if (disarmed.has(key)) { once('disarmed|' + key, `[stream-wall] ${journalWordOf(key)}: the wall re-check stays disarmed (${disarmed.get(key)}) — the stream's wall stands`); return null; }
     // r5799 law 2: the door stopped the account's automatic reads (an answer not understood, or a turn another road saw) — no
     // one-shot is asked; a stop the door said itself is said once, by the door
     const stop = door && typeof door.stoppedWhy === 'function' ? door.stoppedWhy(key) : null;
-    if (stop) { if (!(typeof door.stopSaid === 'function' && door.stopSaid(key))) once('stopped|' + key, `[stream-wall] ${key}: the automatic reads of this account stopped (${stop}) — the stream's wall stands`); return null; }
+    if (stop) { if (!(typeof door.stopSaid === 'function' && door.stopSaid(key))) once('stopped|' + key, `[stream-wall] ${journalWordOf(key)}: the automatic reads of this account stopped (${stop}) — the stream's wall stands`); return null; }
     if (fired.some((f) => f.key === key && f.limitId === sig.limitId && Math.abs(f.resetsAt - sig.resetsAt) <= SAME_RESET_S)) return null;
     // the ledger above is the hub's memory; a restart forgets it, and the wall replayed at attach (still live) would read the
     // account AGAIN. The rule on disk (lane usage-predict): a wall measured at or before the account's last read — its
@@ -131,16 +133,16 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     if (fired.length > 512) fired.shift();
     return Promise.resolve().then(() => door.read(key, { wall: true })).then((r) => {
       if (r && r.ok) {
-        log(`[stream-wall] ${key}: the wall's re-check read ${r.limits} limit(s) — measured numbers replace the stream's 100 %`);
+        log(`[stream-wall] ${journalWordOf(key)}: the wall's re-check read ${r.limits} limit(s) — measured numbers replace the stream's 100 %`);
         const room = say ? roomOf((usageWrite.readCacheObject(cacheDir, key) || {}).limits, sig.limitId, now()) : null;
         if (room) { try { say(roomNotice(room)); } catch { } }
       } else if (r && r.code === 'turn-started') {
         disarmed.set(key, 'the judge saw a turn');
-        log(`[stream-wall] ${key}: STOP — the wall re-check is DISARMED until the hub restarts: ${r.error}`);
+        log(`[stream-wall] ${journalWordOf(key)}: STOP — the wall re-check is DISARMED until the hub restarts: ${r.error}`);
       } else if (r && (r.code === 'unparsed' || r.code === 'stamp-unread')) { /* r5799 law 2 / r7659 (6): the door said it, once; it holds the next wall */ }
-      else log(`[stream-wall] ${key}: the wall re-check read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; a later wall may try again`);
+      else log(`[stream-wall] ${journalWordOf(key)}: the wall re-check read nothing (${(r && r.code) || '?'}: ${(r && (r.words || r.error)) || ''}) — no retry; a later wall may try again`);   // r12999: a write refused says the door's journal words, never the writer's returned why
       return r;
-    }).catch((e) => { log(`[stream-wall] ${key}: the wall re-check failed: ${e.message}`); return null; });
+    }).catch((e) => { log(`[stream-wall] ${journalWordOf(key)}: the wall re-check failed: ${(e && (e.code || e.name)) || 'error'}`); return null; });   // 主开发 r13008 (3): a thrown error by its code, else its name — its message may quote a path holding the key's spelling
   }
 
   /** THE WALL'S MODEL — the model the TURN ran on, by witness (r3): ① the wall record's own `servedModel` (the wrapper's
@@ -228,10 +230,10 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
       windows: [{ kind: sig.window, usedPct: sig.usedPct, resetsAt: sig.resetsAt, measuredAt: sig.measuredAt }] })] });
     const wallLane = quotaModel.laneOfLimit ? quotaModel.laneOfLimit(sig.limitId, sig.window) : null;   // the stream's wall is a REFUSAL of its lane (lane account-reset-door r3)
     const w = usageWrite.writeCacheObject({ cacheDir, key, obj, set, measuredAt: sig.measuredAt, source: 'stream', backend: session.backend, ...(wallLane ? { stated: [wallLane], refused: [wallLane] } : {}) });
-    if (!w || !w.ok) { log(`[stream-wall] ${key}: the wall was not written — ${(w && w.why) || 'refused'}`); return null; }
+    if (!w || !w.ok) { log(`[stream-wall] the wall was not written — ${refusalWords(w, key)}`); return null; }   // r12999: the refusal worded for a journal (the account by its code word), never the returned why
     const won = quotaModel.windowOfKind((w.limits || []).find((l) => l && l.limitId === sig.limitId), sig.window);
-    if (!won || won.measuredAt !== sig.measuredAt) { log(`[stream-wall] ${key}: a newer reading of ${sig.limitId} ${sig.window} stands — the wall changes nothing`); return null; }
-    log(`[stream-wall] ${key}: ${sig.limitId} ${sig.window} spent until ${new Date(sig.resetsAt * 1000).toISOString()} (the stream's wall)`);
+    if (!won || won.measuredAt !== sig.measuredAt) { log(`[stream-wall] ${journalWordOf(key)}: a newer reading of ${sig.limitId} ${sig.window} stands — the wall changes nothing`); return null; }
+    log(`[stream-wall] ${journalWordOf(key)}: ${sig.limitId} ${sig.window} spent until ${new Date(sig.resetsAt * 1000).toISOString()} (the stream's wall)`);
     const room = roomOf(w.limits, sig.limitId, t);
     const od = quota.onDemand;
     const oneShot = door && od && od.onWallSignal === true && Math.abs(t - sig.measuredAt) <= LIVE_MS ? readOnce(key, sig, room ? null : say) : null;

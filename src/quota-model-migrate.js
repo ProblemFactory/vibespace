@@ -48,7 +48,7 @@ function backfillLimits({ cacheDir, archiveDir, id = 'backfill', log = () => { }
     if (Array.isArray(cur.limits)) { res.already++; res.byKey[key] = cur.limits.length; res.limits += cur.limits.length; continue; }
     const set = usageWrite.liftCacheObject(cur, { identity: key, familyOf: familyOfScopedBucket });
     const v = quotaModel.validateLimitSet(set);
-    if (!v.ok) { res.skipped++; log(`[quota-model] ${key}: cannot lift (${v.errors.join('; ')}) — left untouched`); continue; }
+    if (!v.ok) { res.skipped++; log(`[quota-model] ${usageWrite.fileKeyWordOf(key)}: cannot lift (${v.errors.join('; ')}) — left untouched`); continue; }
     if (!set.limits.length) { res.skipped++; continue; } // an identity-only remnant states no reading; nothing to stamp
     archive.push({ migration: id, at: Date.now(), store: 'usage-cache', key, entry: cur });
     // REPLACE, not merge: we are stamping what this file ALREADY says. A merge
@@ -56,7 +56,7 @@ function backfillLimits({ cacheDir, archiveDir, id = 'backfill', log = () => { }
     // "this migration moves no number" true by construction rather than by
     // arithmetic that happens to cancel.
     const w = usageWrite.writeCacheObject({ cacheDir, key, obj: cur, set, replace: true, familyOf: familyOfScopedBucket, source: cur.source || null });
-    if (!w.ok) { res.skipped++; log(`[quota-model] ${key}: write refused (${w.why})`); continue; }
+    if (!w.ok) { res.skipped++; log(`[quota-model] write refused — ${usageWrite.refusalWords(w, key)}`); continue; }
     res.stamped++; res.limits += set.limits.length; res.byKey[key] = set.limits.length;
   }
   if (archive.length && archiveDir) {

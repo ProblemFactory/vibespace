@@ -416,6 +416,35 @@ function playWall(w, { banner = FABLE_BANNER, rawType = 'seven_day', member = 'w
       !!wRow && Math.abs(wRow.buckets.sevenDay.u - 0.65) < 1e-9 && (wRow.buckets.scopedWeekly || []).some((b) => /fable/i.test(b.name) && b.u === 1),
       JSON.stringify(wRow && wRow.buckets));
 
+    // r12999 (主开发 r12994 / r12999): THE WALL's REFUSED WRITES SAY THE HELPER's WORDS (usage-cache-write.js refusalWords) — the writer
+    // refuses every refusal write of the walled member with its own malformed answer, whose why holds the raw key (record 4083), here an
+    // address: the lane write (engine 3722) and the demotion (4451) say the account by its journal word and the refusal by its kind;
+    // the address (or its file spelling) is in no journal line
+    {
+      const UW = require(path.join(REPO, 'src/usage-cache-write.js')), ADDR = 'someone@example.test', SEEN = /example\.test|someone[@_]/;
+      // one wall, the walled member's refusal writes answered by `answer` (the writer's own malformed refusal, or a storage error thrown)
+      const wallWith = (answer) => {
+        const w3 = mkWorld({ sameDeadline: true });
+        w3.mkSession('sess-6', 'wmax', { _spawnModel: 'claude-fable-5-1[1m]' });
+        w3.mkSession('sess-7', 'wmax', { _spawnModel: 'claude-opus-4-8' });
+        const realW = UW.writeCacheObject;
+        UW.writeCacheObject = (a) => (a && a.key === w3.id.wmax && Array.isArray(a.refused) && a.refused.length ? answer(a) : realW(a));
+        let r3; try { r3 = playWall(w3); } finally { UW.writeCacheObject = realW; }
+        const lane = r3.lines.filter((l) => /\[wall\] lane write failed for /.test(l)), dem = r3.lines.filter((l) => /\[wall\] demotion write failed for /.test(l));
+        return { r3, lane, dem, seen: r3.lines.filter((l) => SEEN.test(l)) };
+      };
+      const said = (x) => JSON.stringify({ lane: x.lane, dem: x.dem, seen: x.seen, wall: x.r3.lines.filter((l) => /\[wall\]/.test(l)) }).slice(0, 900);
+      const words = /(account \S+|an account): not written — the producer's limit set is malformed/;
+      const mal = wallWith(() => ({ ok: false, why: `refusing to write ${ADDR}: the producer's limit set is malformed`, errors: ['limits[0].window.kind must be a known kind'] }));
+      ok('§2 r12999 the wall\'s two refused writes (the writer\'s malformed answer, its why holding an address): the lane write and the demotion each say the account by its journal word and the refusal by its kind — the address in no journal line',
+        mal.lane.some((l) => words.test(l)) && mal.dem.some((l) => words.test(l)) && !mal.seen.length, said(mal));
+      // 主开发 r13008 (2): THE CAPTURE's CATCH — the write throws a storage error quoting the reading file's path (the key's file
+      // spelling): the two lines print the error's code, never its message
+      const thr = wallWith(() => { throw Object.assign(new Error(`EIO: i/o error, open '<the cache folder>/${UW.cacheFileName(ADDR)}'`), { code: 'EIO' }); });
+      ok('§2 r13008 (2) the wall\'s two writes throwing a storage error that quotes the file\'s path: the lane write and the demotion each print its code (EIO) — the file spelling in no journal line',
+        thr.lane.some((l) => /: EIO$/.test(l)) && thr.dem.some((l) => /: EIO$/.test(l)) && !thr.seen.length, said(thr));
+    }
+
     // NEGATIVE CONTROL: the immediate write restored = master's behaviour.
     const mut = mutate('src/server/usage-pool-engine.js', 'lane', [[
       'if (laneIsProvisional(session, ev)) {',

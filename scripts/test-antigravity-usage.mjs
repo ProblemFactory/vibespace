@@ -479,13 +479,20 @@ async function causeLegs(DoorMod, tag) {
       cliCmds: { check: async (be, q) => (be === 'antigravity' && q && q.force === true && o.installed !== false ? STUB : null) },
       agentEnv: () => ({ PATH: process.env.PATH }), setting: (k) => (k === 'antigravity.autoUsageReads' ? 'on' : 'manual'),
       spawnImpl: fake, now: () => clock.t, mono: () => clock.m, log: () => { }, countWriter: writer, timeoutMs: 25,
-      ...(o.writeRefused ? { usageWrite: { writeReading: () => ({ ok: false, why: 'stand-in refusal' }) } } : {}) });
+      // r12999: the writer's own malformed answer, whose why holds the RAW key (record 4083) — here a key that holds an address
+      ...(o.writeRefused ? { usageWrite: { writeReading: () => ({ ok: false, why: 'refusing to write someone@example.test: the producer\'s limit set is malformed', errors: ['limits[0].window.kind must be a known kind'] }) } } : {}) });
     const p = await door.read(a.id, { person: true });
     const rec = DR.todayOf(DR.readDoorReads(CACHE, a.id), clock.t);
     const words = MA.readFailureWords(cause), d = drawn(cause);
     leg(`CAUSE ${cause}: the press answers it, the record keeps it (unreadCode), the cell says its own words beside the age with its sentence as the title, and the press's toast says that SAME sentence`,
       p.ok === false && p.code === cause && rec.unreadCode === cause && rec.unreadAt === AT2 && !!d && d.words === words[0] && d.title.startsWith(words[1] + ' No read has written anything since ') && MA.usageNotReadReason(p) === words[1] + (cause === 'turn-started' ? ' Its automatic usage reads stay stopped until the hub restarts.' : '') && (cause === 'turn-started') === (p.stopped === true) && words[0] !== MA.readFailureWords('unparsed')[0] && !/[{}]/.test(d.title),
       JSON.stringify({ code: p.code, rec, d, words }));
+    if (cause === 'write-refused') {   // 主开发 r12994 / r12999: the person's page keeps what it has; the journal gets the door's words
+      const SEEN = /example\.test|someone[@_]/;
+      leg('…r12999 the door\'s refused write: the person\'s answer keeps the writer\'s why (its error), and the door hands its JOURNAL words beside it — the refusal by its kind, the account by its code word, the address (or its file spelling) in none',
+        SEEN.test(String(p.error)) && typeof p.words === 'string' && /^(account \S+|an account): not written — the producer's limit set is malformed \(limits\[0\]\.window\.kind must be a known kind\)$/.test(p.words) && !SEEN.test(p.words),
+        JSON.stringify({ error: p.error, words: p.words }));
+    }
     if (cause === 'turn-started') {
       answer = 'reading'; clock.t += 61e3; clock.m += 61e3;
       const ok2 = await door.read(a.id, { person: true });

@@ -490,7 +490,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
       cacheDir, key, obj: cache, measuredAt: now,
       source: reading ? (source || 'rate-limit-event') : null, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks, ownAfter,   // L3: a reading's word is its request's instant
     });
-    if (!w.ok) return { ok: false, dead, wroteReading: false, error: w.why || 'write refused' };
+    if (!w.ok) return { ok: false, dead, wroteReading: false, error: usageWrite.refusalWords(w, key) };   // r12999: the refusal worded for a journal (its callers print it), never the returned why
     for (const id of ids) {
       if (id === key) continue;
       try {
@@ -505,7 +505,9 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
     }
     return { ok: true, dead, wroteReading: reading, lanes: lanes.map((l) => (l.kind === 'scoped' ? 'scoped:' + l.scopedName : l.kind)), modelCapLane: ev.modelCapLane || null };
   } catch (e) {
-    return { ok: false, dead, wroteReading: false, error: e.message };
+    // 主开发 r13008 (2): the try reads the account's own reading file, whose path carries the key's file spelling — a storage error's
+    // message quotes that path and the callers journal this error: its code, else its name, never its message
+    return { ok: false, dead, wroteReading: false, error: (e && (e.code || e.name)) || 'error' };
   }
 }
 

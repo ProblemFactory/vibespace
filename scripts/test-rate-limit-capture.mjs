@@ -519,5 +519,68 @@ fs.rmSync(dir, { recursive: true, force: true });
   ok(!!wy.j && !('orgUuid' in wy.j) && wy.j.email === 'mail-k-0001' && !!wy.a && wy.a.orgUuid === 'org-a-0001', 'B-6a92 (r5326) RED CONTROL (the rule as it was at af6c47b07): the org-less base takes the row\'s organisation off in a split group (a base outside the own account still kept) — the should\'s leg can fail', JSON.stringify({ j: wy.j, a: wy.a }));
 }
 
+// ── r12999 (主开发 r12994 / r12999): THE WRITER's RETURNED WORDS NEVER REACH A JOURNAL LINE RAW ──
+// refusalWords (src/usage-cache-write.js) words a refusal for a journal: the account by its code word, the refusal by its KIND and
+// its code — never the returned why (record 4083 keeps the malformed refusal's why holding the raw key, and a key may hold an
+// address). A key that holds one — and its file spelling, the at sign made «_» — is in none of its sentences; the capture's error,
+// which the engine's lane and demotion lines (3722 / 4451) and the unfold's report print, is those words.
+{
+  const UW = require(REPO + '/src/usage-cache-write.js');
+  const ADDR = 'someone@example.test', SEEN = /example\.test|someone[@_]/;
+  // the writer's own malformed answer (usage-cache-write.js `refusing(key)`): its why holds the RAW key
+  const malformed = (k) => ({ ok: false, why: `refusing to write ${k}: the producer's limit set is malformed`, errors: ['limits[0].window.kind must be a known kind'] });
+  const kinds = [
+    ['no answer', null, /^an account: not written \(no answer\)$/],
+    ['written', { ok: true }, /^an account: written$/],
+    ['write failed', { ok: false, why: `write failed: EACCES: permission denied, open '<the cache folder>/someone_example.test.json'`, code: 'EACCES', writeFailed: true }, /^an account: not written — the write failed \(EACCES\)$/],
+    ['waits behind', { ok: false, why: `${ADDR}: 2 earlier reading(s) of it are not written yet`, unread: true, behind: 2 }, /^an account: not written yet — 2 earlier reading\(s\) of it wait, this one behind them$/],
+    ['unread', { ok: false, why: `refusing to write ${ADDR}: its reading file could not be read (EISDIR)`, unread: true, code: 'EISDIR' }, /^an account: not written — its reading file could not be read \(EISDIR\)$/],
+    ['malformed', malformed(ADDR), /^an account: not written — the producer's limit set is malformed \(limits\[0\]\.window\.kind must be a known kind\)$/],
+    ['no folder', { ok: false, why: `no cacheDir/key for ${ADDR}` }, /^an account: not written — no cache folder or key$/],
+  ];
+  const said = kinds.map(([k, r, want]) => ({ k, words: UW.refusalWords(r, ADDR), want }));
+  ok(said.every((s) => s.want.test(s.words) && !SEEN.test(s.words)), 'r12999 refusalWords: every refusal kind of the writer, its key holding an address and its why holding it too, is said by its KIND and code with the account as «an account» — the address (or its file spelling) in none',
+    JSON.stringify(said.filter((s) => !s.want.test(s.words) || SEEN.test(s.words)).map((s) => [s.k, s.words])));
+  ok(UW.refusalWords(malformed('sub-abcd1234'), 'sub-abcd1234').startsWith('account sub-abcd1234: not written') && UW.refusalWords({ ok: false, unread: true, code: 'EIO' }, '__global__').startsWith("the hub's own login: not written"),
+    'r12999 refusalWords: an opaque row id is said as itself and the hub\'s own login by its word (accountWord, the writer\'s own)');
+  // THE FILE-NAME WORD (fileKeyWordOf, beside cacheFileName): a key a migration reads from a reading file's NAME holds an address's at
+  // sign as «_» — a dotted (or at-signed) key by its kind; a row id, a pool id and the hub's logins as themselves (journalWordOf's way)
+  const stem = UW.cacheFileName(ADDR).slice(0, -'.json'.length), plain = ['sub-0123456789ab', '__global__', '__global_codex__', 'pool-0123456789ab'];
+  ok(UW.fileKeyWordOf(stem) === 'email:…' && UW.fileKeyWordOf(ADDR) === 'email:…' && plain.every((v) => UW.fileKeyWordOf(v) === v) && UW.fileKeyWordOf('') === '?',
+    'r12999 fileKeyWordOf: the file spelling of a key holding an address (and the address itself) said by its kind; a row id, a pool id and the hub\'s logins as themselves', JSON.stringify([UW.fileKeyWordOf(stem), ...plain.map(UW.fileKeyWordOf)]));
+  // THE CAPTURE's ERROR: the writer refuses a key holding an address with its own malformed answer (why = the raw key) — the error is
+  // the helper's words; a capture that hands the why back (the red below) carries the address into every journal line that prints it
+  const capErr = (mod) => {
+    const real = UW.writeCacheObject, d = fs.mkdtempSync(path.join(os.tmpdir(), 'rlc-words-'));
+    UW.writeCacheObject = (a) => (a && a.key === ADDR ? malformed(a.key) : real(a));
+    try {
+      const ev = mod.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1786900000 } });
+      return mod.captureRateLimitEvent({ cacheDir: d, key: ADDR, identityIds: [ADDR], ev, now: 9000 });
+    } finally { UW.writeCacheObject = real; fs.rmSync(d, { recursive: true, force: true }); }
+  };
+  const ce = capErr({ parseRateLimitEvent, captureRateLimitEvent });
+  ok(!!ce && ce.ok === false && /^an account: not written — the producer's limit set is malformed/.test(String(ce.error)) && !SEEN.test(String(ce.error)),
+    'r12999 the capture refused for a key holding an address: its error (engine 3722 / 4451 and the unfold print it) is the helper\'s words — the address in none', JSON.stringify(ce));
+  // 主开发 r13008 (2): THE CAPTURE's CATCH — a storage error inside its try quotes the reading file's path (the key's file spelling):
+  // its error is the code, else the error's name, never its message
+  const capThrow = (err) => {
+    const real = UW.writeCacheObject, d = fs.mkdtempSync(path.join(os.tmpdir(), 'rlc-throw-'));
+    UW.writeCacheObject = (a) => { if (a && a.key === ADDR) throw err; return real(a); };
+    try {
+      const ev = parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1786900000 } });
+      return captureRateLimitEvent({ cacheDir: d, key: ADDR, identityIds: [ADDR], ev, now: 9000 });
+    } finally { UW.writeCacheObject = real; fs.rmSync(d, { recursive: true, force: true }); }
+  };
+  const quoted = `<the cache folder>/${UW.cacheFileName(ADDR)}`;
+  const t1 = capThrow(Object.assign(new Error(`EIO: i/o error, open '${quoted}'`), { code: 'EIO' })), t2 = capThrow(new TypeError(`cannot read ${quoted}`));
+  ok(!!t1 && t1.ok === false && t1.error === 'EIO' && !!t2 && t2.ok === false && t2.error === 'TypeError' && !SEEN.test(String(t1.error) + String(t2.error)),
+    'r13008 (2) the capture\'s catch: a storage error quoting the reading file\'s path is its code, an error with no code its name — the file spelling in neither', JSON.stringify({ t1: t1 && t1.error, t2: t2 && t2.error }));
+  const MW = mutantCopies('rate-limit-capture-words', REPO);
+  const SRCW = fs.readFileSync(path.join(REPO, 'src/rate-limit-capture.js'), 'utf8');
+  const Mw = require(MW.write('src/rate-limit-capture.js', anchored(SRCW, 'error: usageWrite.refusalWords(w, key) };', 'error: w.why };   /* RED r12999: the returned why */', 'the capture hands the why back'), 'words-why'));
+  const cw = capErr(Mw);
+  ok(!!cw && cw.ok === false && SEEN.test(String(cw.error)), 'r12999 RED CONTROL (the capture as it was at 3138bb9be: error = the returned why): the address reaches the error every journal line above prints — the leg above can fail', JSON.stringify(cw && cw.error));
+}
+
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -497,6 +497,45 @@ try {
       'each `left` names its reason (foreign window vs no linked buffer)');
     ok(fs.readdirSync(path.join(d6, 'archive')).filter((f) => f.startsWith('weekly-lanes-unfold-')).length === 1 && fs.readdirSync(path.join(d6, 'archive', adirs6[0])).length === 2,
       'a second run archives nothing twice');
+    // r12999 (主开发 r12994 / r12999): THE REPORT NAMES NO ADDRESS — migrations.js journals it whole (the weekly-lanes-unfold line, its
+    // json); its keys are the reading files' NAMES, where an address's at sign is «_» (cacheFileName): each is its journal word
+    // (usage-cache-write fileKeyWordOf — a dotted key by its kind), a row id as itself (the verbs above)
+    {
+      const dw = path.join(tmp, 'unfold-words'), cw = path.join(dw, 'usage-cache'), SEEN = /example\.test|someone[@_]/;
+      fs.mkdirSync(cw, { recursive: true });
+      fs.copyFileSync(path.join(cache6, 'sub-panel.json'), path.join(cw, 'someone_example.test.json'));   // a panel-sourced plan week, filed under a key holding an address
+      const repW = unfoldWeeklyLanes({ dataDir: dw, id: 'words' });
+      ok(repW.kept === 1 && repW.keys.length === 1 && repW.keys[0].key === 'email:…' && repW.keys[0].action === 'kept' && !SEEN.test(JSON.stringify(repW)),
+        'r12999 the report over a file of a key holding an address: its key is said by its kind (email:…) — the address (or its file spelling) nowhere in the report the journal prints whole', JSON.stringify(repW));
+      // 主开发 r13008 (2) at the unfold's own line: the capture's write THROWS a storage error quoting the reading file's path — the
+      // report's refusal says its code (the capture's catch), never its message (r2's scene below, its archive writable)
+      const dT = path.join(tmp, 'unfold-throw'), cT = path.join(dT, 'usage-cache');
+      for (const sub of ['usage-cache', 'session-meta', 'session-buffers', 'subs/sub-r']) fs.mkdirSync(path.join(dT, sub), { recursive: true });
+      fs.writeFileSync(path.join(cT, 'sub-r.json'), JSON.stringify(incident));
+      fs.writeFileSync(path.join(cT, '.window-sub-r'), JSON.stringify(sidecar));
+      fs.writeFileSync(path.join(dT, 'session-meta', 'cw-7-100.json'), JSON.stringify({ accountId: 'sub-r', backend: 'claude', mode: 'chat' }));
+      fs.writeFileSync(path.join(dT, 'session-buffers', 'sess-7-100.buf'), JSON.stringify(OWNER_RECORD) + '\n');
+      const UWm = require('../src/usage-cache-write.js'), realW = UWm.writeCacheObject;
+      UWm.writeCacheObject = (a) => { if (a && a.key === 'sub-r') throw Object.assign(new Error(`EIO: i/o error, open '${path.join(cT, 'someone_example.test.json')}'`), { code: 'EIO' }); return realW(a); };
+      let repT; try { repT = unfoldWeeklyLanes({ dataDir: dT, id: 'words-throw' }); } finally { UWm.writeCacheObject = realW; }
+      const kT = repT.keys.find((k) => k.key === 'sub-r');
+      ok(repT.refused === 1 && !!kT && kT.action === 'refused' && kT.why === 'write refused: EIO' && !SEEN.test(JSON.stringify(repT)),
+        'r13008 (2) the unfold\'s write throwing a storage error that quotes the file\'s path: its refusal says the code (write refused: EIO) — the file spelling nowhere in the report', JSON.stringify(repT.keys));
+      // 主开发 r13008 (1): THE BACKFILL's JOURNAL LINE, through the registry itself (the journal lines are migrations.js's): two files of
+      // keys holding an address are two LIST rows with the same word (a list never merges them); neither spelling in any line of the run
+      const rootJ = path.join(tmp, 'inst-words'), cJ = path.join(rootJ, 'data', 'usage-cache'), SEEN2 = /example\.test|someone[@_]|another[@_]/;
+      fs.mkdirSync(cJ, { recursive: true });
+      for (const n of ['someone_example.test', 'another_example.test']) fs.copyFileSync(path.join(cache6, 'sub-panel.json'), path.join(cJ, n + '.json'));
+      const heard = [], keep = { log: console.log, warn: console.warn, error: console.error };
+      console.log = (...a) => heard.push(a.join(' ')); console.warn = (...a) => heard.push(a.join(' ')); console.error = (...a) => heard.push(a.join(' '));
+      try { create({ rootDir: rootJ, homeDir: scratchHomeDir, serverNotice: () => { } }).runLocalMigrations(); } finally { Object.assign(console, keep); }
+      const lineOf = (head) => { const l = heard.find((x) => x.startsWith(head)); try { return l ? JSON.parse(l.slice(head.length)) : null; } catch { return null; } };
+      const bf = lineOf('[migrate] quota-limits backfill: '), uf = lineOf('[migrate] weekly-lanes-unfold: ');
+      ok(!!bf && Array.isArray(bf.files) && bf.files.length === 2 && bf.files.every((p) => Array.isArray(p) && p[0] === 'email:…' && typeof p[1] === 'number') && !('byKey' in bf)
+        && !!uf && Array.isArray(uf.keys) && uf.keys.length === 2 && uf.keys.every((k) => k.key === 'email:…') && !heard.some((x) => SEEN2.test(x)),
+        'r13008 (1) the registry over two files of keys holding an address: the backfill\'s journal line holds the counts and two LIST rows (email:…, n), no map; the unfold\'s line two rows of email:… — neither spelling in any journal line of the run',
+        JSON.stringify({ bf, uf: uf && uf.keys, seen: heard.filter((x) => SEEN2.test(x)) }).slice(0, 900));
+    }
     // the second run's ledger belt: the registry does not re-run it
     ok(m6.runLocalMigrations().find((r) => r.id === '2026-09-weekly-lanes-unfold')?.status === 'already', 'the ledger records the run (never re-run by content sniffing)');
     // WHAT THE TASKBAR READS: /api/usage's per-account payload over the repaired directory
