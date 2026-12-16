@@ -56,6 +56,7 @@ const RESOLVED_BY = 'system';
 const i18nKey = (s) => s;
 // a healthy device re-dials within seconds of its re-exec (the Linux box: 17 s); 5 min of silence is a dead agent
 const GONE_AFTER_MS = 5 * 60 * 1000;
+const { OPEN_CAP, codeOf } = require('./device-alerts.js');   // B-a824 law 1 (主开发 r12943): the hub's own URGENT items are never held by the agents' limit; a refusal said by its code (one helper)
 const { verOf } = require('../agentd-signature.js'); // THE version grammar (one copy: the hello's verdict judges by it too)
 const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'a machine';
 
@@ -285,12 +286,13 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     if (userTodos) {
       const w = refusedItemOf({ ...rec, code: c });
       try {
-        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines' });
+        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });
         if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
-      } catch (e) { log(`[device-upgrade] For-you item not filed for ${rec.machine}: ${e.message}`); }
+      } catch (e) { log(`[device-upgrade] ${key}: the refused update's For-you item was not filed (${codeOf(e)})`); }
     }
     ledger[key] = rec; save();
-    log(`[device-upgrade] ${rec.machine}: REFUSED the agent update ${f} → ${t} (${c}${rec.keyId ? ', key ' + rec.keyId : ''}) — told the user (For you, urgent)`);
+    // B-a824 (r12943): the journal names the machine by its KEY, never the name a person gave it; never «told» when nothing was filed
+    log(`[device-upgrade] ${key}: REFUSED the agent update ${f} → ${t} (${c}${rec.keyId ? ', key ' + rec.keyId : ''}) — ${rec.itemId ? 'told the user (For you, urgent)' : 'NOT told (no item filed)'}`);
     try { bcast(); } catch { }
     return { filed: !!rec.itemId, row: rowOf(key) };
   }
@@ -307,9 +309,9 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     let filed = false;
     if (userTodos) {
       const w = trustedItemOf({ machine, from: verOf(from) || '?', to: verOf(to) || '?', keyIds: ids, by });
-      try { const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines' }); filed = !!(it && it.id); } catch (e) { log(`[device-upgrade] For-you item not filed for ${nameOf(machine)}: ${e.message}`); }
+      try { const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP }); filed = !!(it && it.id); } catch (e) { log(`[device-upgrade] ${key}: the first trust's For-you item was not filed (${codeOf(e)})`); }
     }
-    log(`[device-upgrade] ${nameOf(machine)}: trusted release key ${ids.join(', ')} on first use (${from} → ${to}) — told the user (For you, urgent)`);
+    log(`[device-upgrade] ${key}: trusted release key ${ids.join(', ')} on first use (${verOf(from) || '?'} → ${verOf(to) || '?'}) — ${filed ? 'told the user (For you, urgent)' : 'NOT told (no item filed)'}`);
     try { bcast(); } catch { }
     return { filed };
   }
@@ -329,7 +331,10 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     return true;
   }
   /** The device answered (any hello): no deadline left, and an open never-came-back item resolves itself. */
-  function answered({ hostKey } = {}) {
+  function answered({ hostKey, version = null, machine = null } = {}) {
+    // B-a824 law 2 (主开发 r12939): the hello at the pushed version settles that machine's upgrade NOTICE — device-alerts' own store,
+    // at once (as begun's filing above); this record's hold waits for nothing of it
+    try { alerts?.settleUpgrades?.({ hostKey, version, machine }); } catch (e) { log(`[device-upgrade] the pushed-update notice was not settled (${codeOf(e)})`); }
     if (heldNow('a device that answered', () => answered(arguments[0]))) return false;
     const key = String(hostKey || '').slice(0, 160), g = gone[key];
     if (!g) return false;

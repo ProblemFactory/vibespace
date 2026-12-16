@@ -18,7 +18,19 @@
  * DOWNGRADE (`to` older than `from`) or a version we cannot compare stays URGENT (`upgradeIsNotice`).
  * FILED ONCE PER EVENT: a dedup key per event (the pairing's generation, the address, from → to + code) in a bounded ledger
  * (data/device-alerts.json, atomic tmp + rename) — a hub restart, a retried upgrade, a re-dial never file it again.
- * RESOLVED BY THE OWNER'S CLICK: never retracted by the system (an urgent item that heals itself is one nobody read).
+ * RESOLVED BY THE OWNER'S CLICK: an URGENT item is never retracted by the system (an urgent item that heals itself is one nobody read).
+ * ROW B-a824 (主开发 r12939, lane hub-loop-stalls — six upgrade notices refused «this session already has 20 open items» while the
+ * journal said «told the owner»; from then on every machine alert of this key was dropped in silence, the two urgent ones among them):
+ *   1. THE HUB's OWN ALERTS ARE NEVER REFUSED BY THE LIMIT MEANT FOR AN AGENT THAT LOOPS — every filing passes `openCap` OPEN_CAP (the
+ *      list's own door for a producer whose domain bounds its items: one item an event key, the ledger's bound).
+ *   2. AN UPGRADE NOTICE GOES BY ITSELF: ONE open a machine (itemKey `upg:<hostKey>` — a newer push takes the older one's place, in
+ *      place; a notice filed before the key, of the same machine, is settled at that filing), settled (`system`) when that machine's
+ *      agent says hello at the pushed version or a newer one (device-upgrade-watch `answered` → settleUpgrades).
+ *   3. NOT FILED IS NEVER «TOLD»: the event is marked seen only once its item is in the list; a refusal is said by its CODE and the
+ *      event stays unseen — filed at its next call, or (a held list: todos-unread) at the list's read (whenRead).
+ *   4. WHAT PILED UP IS SETTLED BY THE HUB, ONCE, AT THE LOAD: of each machine's open upgrade notices all but the newest (the newest
+ *      goes at that machine's hello at its version — no record keeps a machine's running version across a restart); off the start's
+ *      turn (schedule), by the list's own batch door (one save, one broadcast — no synchronous write), at the list's read when held.
  * The words are STRUCTURE beside the English (`i18n` — the client words them in the device's language).
  */
 const fs = require('fs');
@@ -28,6 +40,9 @@ const DA = require('../device-acts.js');
 
 const INBOX_KEY = 'machines'; // the tray's jump lands on Manage Agents → Machines (the card's 「活动…」 is one click away)
 const LEDGER_MAX = 500;
+const OPEN_CAP = LEDGER_MAX;   // B-a824 law 1: the hub's own alerts are bounded by their own domain — never by the list's twenty a key
+const RESOLVED_BY = 'system';   // B-a824 laws 2 + 4: a notice the hub settles itself (device-upgrade-watch's word for its own retracts)
+const TODOS_UNREAD = 'todos-unread';   // src/user-todos.js: its refusal while the list cannot be read (held)
 const KINDS = Object.freeze(['pairing-minted', 'new-address', 'upgrade-pushed']);
 const i18nKey = (s) => s;
 const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'a machine';
@@ -82,6 +97,18 @@ function itemOf(kind, f = {}) {
 function words(T, lines, p) {
   return { text: fill(T, p), detail: lines.map((l) => fill(l, p)).join('\n'), i18n: { text: { key: T, params: p }, detail: lines.map((l) => ({ key: l, params: p })) } };
 }
+// B-a824: an open upgrade NOTICE of this module — its words' own key (read off itemOf, one spelling), the machine and the version it names
+const UPG_NOTICE_KEY = itemOf('upgrade-pushed', { hostKey: 'h', machine: 'm', from: '1', to: '2' }).i18n.text.key;
+const paramsOf = (i) => (i && i.i18n && i.i18n.text && i.i18n.text.params) || {};
+const isUpgNotice = (i) => !!i && i.sessionKey === INBOX_KEY && i.status === 'open' && !i.clearedAt && i.kind === 'notice' && !!i.i18n && !!i.i18n.text && i.i18n.text.key === UPG_NOTICE_KEY;
+/** `v` at or past `t` — every dotted number compared (an unreadable one: never) */
+function atOrPast(v, t) {
+  const a = verParts(v), b = verParts(t);
+  if (!a || !b) return false;
+  for (let k = 0; k < Math.max(a.length, b.length); k++) { const x = a[k] || 0, y = b[k] || 0; if (x !== y) return x > y; }
+  return true;
+}
+const codeOf = (e) => String((e && (e.code || e.name)) || 'an error').slice(0, 40);   // a refusal said by its code, never its words
 
 // THE LEDGER OFF THE LOOP (lane lg-store-writes, 主开发 2026-11-20 03:10Z — its temp + rename held the owner's hub once in the
 // first hour of 2.369.412): the bytes go to the store writer by name (made at the write; mode 0600). THE HOLD (the store-read law):
@@ -92,7 +119,7 @@ function words(T, lines, p) {
 // has no other reader; the hub's stop lands it with every store (the writer's exit flush). A crash between a filing and the
 // ledger's landing files that alert once more at the next event — told twice, never missed.
 const LEDGER_VALID = (j) => !!j && typeof j === 'object' && !Array.isArray(j) && !!j.seen && typeof j.seen === 'object' && !Array.isArray(j.seen);
-function create({ userTodos = null, dataDir = null, log = () => {}, now = () => Date.now(), writer = null, unreadRetry = null } = {}) {
+function create({ userTodos = null, dataDir = null, log = () => {}, now = () => Date.now(), writer = null, unreadRetry = null, schedule = (fn) => setImmediate(fn) } = {}) {
   const ledgerFile = dataDir ? path.join(dataDir, 'device-alerts.json') : null;
   let seen = {}; // dedup key → at (filed)
   let held = null, heldSaveSaid = false, heldT = null, heldTries = 0, heldP = null;
@@ -140,25 +167,91 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     try { W().dirty(ledgerFile, { name: 'device-alerts.write', mode: 0o600, produce, onWritten: (ok, e) => { if (!ok) log(`[device-alerts] ledger not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); }
     catch (e) { log(`[device-alerts] ledger not written: ${e.message}`); }
   }
-  /** File ONE item for an event (once per its key) — urgent, or a notice for a signed forward upgrade. → {filed, key, id} | null */
+  // B-a824 law 3: WHAT WAITS FOR FOR YOU's READ — a held list refused it (todos-unread): one entry a key, all run once at the read
+  const owed = new Map();
+  let owedWaiting = false;
+  const listHeld = () => { try { return !!(userTodos && typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()); } catch { return false; } };
+  function atRead(key, fn) {
+    owed.set(key, fn);
+    if (owedWaiting || !userTodos || typeof userTodos.whenRead !== 'function') return;
+    owedWaiting = true;
+    userTodos.whenRead(() => {
+      owedWaiting = false;
+      const fns = [...owed.values()]; owed.clear();
+      for (const f of fns) { try { f(); } catch (e) { log(`[device-alerts] a step owed at For you's read failed (${codeOf(e)})`); } }
+    }, 'device-alerts');
+  }
+  /** File ONE item for an event (once per its key) — urgent, or a notice for a signed forward upgrade. → {filed, key, id, code?} | null */
   function file(kind, facts = {}) {
     if (!KINDS.includes(kind)) return null;
     const w = itemOf(kind, facts);
     if (!w) return null;
     if (seen[w.key]) return { filed: false, key: w.key, again: true };
-    seen[w.key] = now();
-    let id = null;
+    // B-a824 law 3: the event is SEEN only once its item is in the list — a refusal is said by its code, never «told», and the event
+    // stays unseen (filed at its next call; a held list's refusal at the list's read)
+    let id = null, code = 'no-list';
     if (userTodos) {
       try {
-        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: w.notice ? 'normal' : 'urgent', ...(w.notice ? { kind: 'notice' } : {}), by: 'agent', sessionName: 'Machines' });
+        const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: w.notice ? 'normal' : 'urgent', ...(w.notice ? { kind: 'notice', itemKey: `upg:${String(facts.hostKey || '').slice(0, 64)}` } : {}), by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });
         id = it && it.id ? it.id : null;
-      } catch (e) { log(`[device-alerts] ${kind} not filed: ${e.message}`); }
+        if (!id) code = 'no-id';
+      } catch (e) { code = codeOf(e); }
     }
+    if (!id) {
+      if (code === TODOS_UNREAD) atRead(w.key, () => file(kind, facts));
+      log(`[device-alerts] ${kind} NOT filed (${code}) — the owner was not told; the event stays unseen, ${code === TODOS_UNREAD ? 'filed when For you reads' : 'filed at its next call'}`);
+      return { filed: false, key: w.key, id: null, code };
+    }
+    seen[w.key] = now();
     save();
-    log(`[device-alerts] ${kind}: ${w.text} — told the owner (For you, ${w.notice ? 'a notice' : 'urgent'})`);
-    return { filed: !!id, key: w.key, id };
+    // B-a824 law 2: a notice of the same machine filed before the key (the release's, one a push) goes with this newer one
+    if (w.notice) { const m = paramsOf(w).machine; settleWhere((i) => !i.itemKey && i.id !== id && paramsOf(i).machine === m); }
+    // r12943: the journal names the machine by its KEY and the versions — never the item's words (a name a person gave the machine)
+    const vers = kind === 'upgrade-pushed' ? ` ${paramsOf(w).from} → ${paramsOf(w).to}` : '';
+    log(`[device-alerts] ${kind} ${String(facts.hostKey || facts.deviceId || '').slice(0, 64) || '?'}${vers} — told the owner (For you, ${w.notice ? 'a notice' : 'urgent'})`);
+    return { filed: true, key: w.key, id };
   }
-  return { file, seen: () => ({ ...seen }), held: () => !!held, INBOX_KEY };
+  /** B-a824 laws 2 + 4: settle the open upgrade NOTICES `pred` picks, by the list's own batch door (one save, one broadcast) → how many */
+  function settleWhere(pred) {
+    if (!userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.setStatusMany !== 'function' || listHeld()) return 0;
+    let ids = [];
+    try {
+      ids = userTodos.idsWhere((i) => isUpgNotice(i) && pred(i));
+      if (ids.length) userTodos.setStatusMany(ids, 'done', RESOLVED_BY);
+    } catch (e) { log(`[device-alerts] ${ids.length} upgrade notice(s) not settled (${codeOf(e)})`); return 0; }
+    return ids.length;
+  }
+  /** B-a824 law 2: a machine's agent said hello at `version` (device-upgrade-watch `answered`) — its upgrade notice whose pushed version
+   *  it now runs (or a newer one) is settled: the keyed one (`upg:<hostKey>`), and one filed before the key under the same machine name */
+  function settleUpgrades({ hostKey, version, machine = null } = {}) {
+    const hk = String(hostKey || '').slice(0, 64), v = verOf(version);
+    if (!hk || !verParts(v)) return 0;
+    if (listHeld()) { atRead(`hello:${hk}`, () => settleUpgrades({ hostKey, version, machine })); return 0; }
+    const name = machine ? nameOf(machine) : null;
+    const n = settleWhere((i) => (i.itemKey === `upg:${hk}` || (!i.itemKey && name !== null && paramsOf(i).machine === name)) && atOrPast(v, paramsOf(i).to));
+    if (n) log(`[device-alerts] ${n} upgrade notice(s) settled — the machine said hello at ${v}`);
+    return n;
+  }
+  /** B-a824 law 4: AT THE LOAD, ONCE — of each machine's open upgrade notices all but the newest are settled (the newest goes at that
+   *  machine's hello at its version: law 2). A second load finds one a machine and settles nothing. */
+  function settlePile() {
+    if (!userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.get !== 'function') return 0;
+    if (listHeld()) { atRead('pile', settlePile); return 0; }
+    const newest = new Map();   // machine name → the newest open notice {id, at}
+    try {
+      for (const id of userTodos.idsWhere(isUpgNotice)) {
+        const it = userTodos.get(id); if (!it) continue;
+        const m = paramsOf(it).machine, at = Number(it.createdAt) || 0, b = newest.get(m);
+        if (!b || at >= b.at) newest.set(m, { id, at });
+      }
+    } catch (e) { log(`[device-alerts] the load's upgrade notices were not read (${codeOf(e)})`); return 0; }
+    const keep = new Set([...newest.values()].map((x) => x.id));
+    const n = settleWhere((i) => !keep.has(i.id));
+    if (n) log(`[device-alerts] at the load: ${n} upgrade notice(s) superseded by a newer one of the same machine — settled; ${keep.size} machine(s) keep their newest until its hello at that version`);
+    return n;
+  }
+  if (userTodos) schedule(() => { try { settlePile(); } catch (e) { log(`[device-alerts] the load's settle failed (${codeOf(e)})`); } });   // law 4: off the start's turn
+  return { file, settleUpgrades, settlePile, seen: () => ({ ...seen }), held: () => !!held, INBOX_KEY };
 }
 
-module.exports = { create, itemOf, upgradeIsNotice, KINDS, INBOX_KEY };
+module.exports = { create, itemOf, upgradeIsNotice, atOrPast, codeOf, KINDS, INBOX_KEY, OPEN_CAP };

@@ -551,7 +551,7 @@ async function deviceForDial(deviceId, _retried = false, { probe = false } = {})
       onUpgradeBegin: (from, to) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('begun', { hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId, from, to }); },
       // B-43ba road (i): what the hub's read of the machine's unit found before an update — the machine's own row
       onUnitCure: (facts) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('cure', { ...(facts || {}), hostKey: h ? h.id : 'host-dial-' + deviceId, machine: (h && h.name) || deviceId }); },
-      onAnswer: (v) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('answered', { hostKey: h ? h.id : 'host-dial-' + deviceId, version: v }); },
+      onAnswer: (v) => { const h = hosts.findByDeviceId(deviceId); hosts.onAgentUpgrade?.('answered', { hostKey: h ? h.id : 'host-dial-' + deviceId, version: v, machine: (h && h.name) || deviceId }); },   // B-a824: + the machine's name
       // lane device-act-audit: every act sent over this dial link = one line of data/device-audit.jsonl (the row's id)
       onAct: (line) => { const h = hosts.findByDeviceId(deviceId); hosts.noteAct(h ? h.id : 'host-dial-' + deviceId, line); },
       // lane device-bundle-signing (design q-042 D2): this hub will not push an unsigned build / the device refused the signature

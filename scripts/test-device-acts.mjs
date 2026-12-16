@@ -11,6 +11,15 @@
 //   ⑥ the routes + `vibespace-remote audit`: the owner reads every line; an agent its own only (`human_only` for others')
 //   ⑦ the three URGENT For-you items: filed once per event (dedup across a restart), the hub's own daemon never; a new
 //      dial address once (IPv4 / IPv6 /64, loopback never, the pre-lane address seeded)
+//   ⑦b ROW B-a824 (主开发 r12939) — the Machines alerts through the REAL For-you list (a scratch data folder, the real store writer, the
+//      real upgrade watch for a hello): (1) twenty open upgrade notices, then a pairing minted: FILED (RED the release's add: refused
+//      by the agent's limit); (2) a second push to one machine: ONE open notice, the newer, in place; its hello below the pushed version
+//      settles nothing, at it the notice is settled (RED a copy that files a new item a push); (3) a refusal is never «told» and never
+//      seen — filed at the next call; a held list's refusal is filed at the list's read (RED the release's order: seen and «told» first);
+//      (4) the release's pile settled once at the load, off the start's turn: of each machine all but the newest, an urgent one never;
+//      a second load settles nothing; the newest goes at its machine's hello (RED a copy whose load settles nothing); (5) r12943: the
+//      watch's own urgent items (a refused bundle, a first trust) filed past twenty open (RED a copy keeping the agents' limit); every
+//      journal line of the two files names a machine by its key, never its name
 //   ⑧ the census: every act call in the hub passes `by`; MUTANT hosts.js run-cmd without it ⇒ RED
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -382,6 +391,146 @@ console.log('— ⑦ the three URGENT For-you items');
   const w1 = ALERTS.itemOf('new-address', { hostKey: 'h', machine: 'Mac', address: '198.51.100.7', addressKey: '198.51.100.7' });
   ok(verdictOf(/Mac connected from a new address: 198\.51\.100\.7/.test(w1.text)), 'the new-address words name the machine and the address');
   ok(gateOf(/hosts\.onDeviceAlert\?\.\('pairing-minted'/.test(read('src/server/dial-pairing.js'))) && verdictOf(/function agentdMintDialPair\(deviceId, \{[^}]*by = 'system:dial-pairing', from = ''/.test(read('src/server/dial-pairing.js'))), 'the ONE minter files the pairing item (by + from)');
+}
+
+console.log('— ⑦b ROW B-a824 (主开发 r12939): the Machines alerts through the REAL For-you list — never silently full');
+{
+  const UT = require('../src/user-todos.js');
+  const SWR = require('../src/store-writer.js');
+  const W8 = await import(path.join(REPO, 'src/server/device-upgrade-watch.js')); const WATCH = W8.default || W8;
+  const sw = SWR.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
+  let tc = 1_800_000_000_000;   // the list's own clock (an item's createdAt)
+  const lists = [];
+  const listAt = (dir, o = {}) => { const T = new UT.UserTodoManager({ dataDir: dir, expirySweepMs: 0, writer: sw, now: () => tc, ...o }); lists.push(T); return T; };
+  const dirOf = (name) => { const d = path.join(tmp, 'a824-' + name); fs.mkdirSync(d, { recursive: true }); return d; };
+  const alertsOf = (M, T, dir, lines, schedule = (fn) => fn()) => M.create({ userTodos: T, dataDir: dir, writer: sw, log: (l) => lines.push(String(l)), now: () => tc, schedule });
+  const watchOf = (T, dir, al) => WATCH.create({ userTodos: T, dataDir: dir, tickMs: 0, alerts: al, writer: sw, log: () => {} });
+  const copyOf = (it) => (it ? { ...it } : null);   // the list's get() hands its LIVE item: a copy as it stands now
+  const openOf = (T, pred = () => true) => T.idsWhere((i) => i.sessionKey === 'machines' && i.status === 'open').map((id) => copyOf(T.get(id))).filter(pred);
+  const UPG = (k, from, to) => ({ hostKey: 'm' + k, machine: 'Machine ' + k, from, to, by: 'system:device-upgrade' });
+  const PAIR = (generation) => ({ hostKey: 'host-dial-mac', machine: 'Mac', deviceId: 'mac', by: 'human:abcabcabcabc', from: '192.168.1.5', generation });
+  const MUT8 = mutantCopies('device-alerts-a824', REPO);
+  const SRC8 = read('src/server/device-alerts.js'), F8 = 'src/server/device-alerts.js';
+  try {
+    // (1) LAW 1: the hub's own alert is never refused by the agent's limit
+    const law1 = (M, tag) => {
+      const d = dirOf('law1-' + tag), T = listAt(d), lines = [], al = alertsOf(M, T, d, lines);
+      for (let k = 0; k < 20; k++) al.file('upgrade-pushed', UPG(k, '2.369.443', '2.369.444'));
+      const n20 = openOf(T).length, p = al.file('pairing-minted', PAIR(7));
+      return { n20, p, urgent: openOf(T, (i) => i.urgency === 'urgent').length, lines, seen: al.seen() };
+    };
+    const g1 = law1(ALERTS, 'tip');
+    ok(g1.n20 === 20 && g1.p.filed === true && g1.urgent === 1 && g1.lines.some((l) => /^\[device-alerts\] pairing-minted host-dial-mac — told the owner \(For you, urgent\)$/.test(l)),
+      `(1) law 1: twenty open upgrade notices of twenty machines (${g1.n20}), then a pairing minted — FILED, urgent (${g1.urgent}), and only then «told»`, g1.lines.slice(-2));
+    ok(g1.lines.some((l) => /^\[device-alerts\] upgrade-pushed m7 2\.369\.443 → 2\.369\.444 — told the owner \(For you, a notice\)$/.test(l)) && !g1.lines.some((l) => /Machine \d|\bMac\b/.test(l)),
+      'r12943: the journal names a machine by its KEY (the kind, the host key, the versions, notice or urgent) — never the name a person gave it, nor any word of the item', g1.lines.slice(0, 2));
+    const R1 = MUT8.load(F8, editAnchor(SRC8, ", by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });", ", by: 'agent', sessionName: 'Machines' });", F8), 'no-open-cap');
+    const r1 = law1(R1, 'red');
+    ok(r1.n20 === 20 && r1.p.filed === false && r1.p.code === 'full' && r1.urgent === 0 && !Object.keys(r1.seen).some((k) => /^pair:/.test(k)),
+      `RED (a copy with the release's add — the agent's limit of twenty): the pairing is refused (${r1.p.code}), nothing urgent stands — the leg above would go red`, r1.p);
+
+    // (2) LAW 2: one open notice a machine, the newer in place; settled at its hello at the pushed version
+    const law2 = (M, tag) => {
+      const d = dirOf('law2-' + tag), T = listAt(d), al = alertsOf(M, T, d, []);
+      const a = al.file('upgrade-pushed', UPG(1, '2.369.443', '2.369.444')), b = al.file('upgrade-pushed', UPG(1, '2.369.444', '2.369.445'));
+      const one = openOf(T), uw = watchOf(T, d, al);
+      uw.answered({ hostKey: 'm1', version: '2.369.444', machine: 'Machine 1' });
+      const afterOld = openOf(T).length;
+      uw.answered({ hostKey: 'm1', version: '2.369.445', machine: 'Machine 1' });
+      return { a, b, one, afterOld, settled: copyOf(T.get(b.id)), afterNew: openOf(T).length };
+    };
+    const g2 = law2(ALERTS, 'tip');
+    ok(g2.a.filed && g2.b.filed && g2.a.id === g2.b.id && g2.one.length === 1 && /2\.369\.444 → 2\.369\.445/.test(g2.one[0].text) && g2.afterOld === 1 && !!g2.settled && g2.settled.status === 'done' && g2.settled.resolvedBy === 'system',
+      `(2) law 2: a second push to one machine — ONE open notice, the newer words in place under the same id (${g2.one.length}: «${g2.one[0] && g2.one[0].text}»); its hello at 2.369.444 settles nothing (${g2.afterOld} open), at 2.369.445 it is settled (${g2.settled && g2.settled.status} by ${g2.settled && g2.settled.resolvedBy})`, g2);
+    const R2 = MUT8.load(F8, editAnchor(editAnchor(SRC8, "...(w.notice ? { kind: 'notice', itemKey: `upg:${String(facts.hostKey || '').slice(0, 64)}` } : {})", "...(w.notice ? { kind: 'notice' } : {})", F8),
+      "    if (w.notice) { const m = paramsOf(w).machine; settleWhere((i) => !i.itemKey && i.id !== id && paramsOf(i).machine === m); }\n", '', F8), 'one-item-a-push');
+    const r2 = law2(R2, 'red');
+    ok(r2.one.length === 2,
+      `RED (a copy that files a new item a push, as the release did, and settles no older one): ${r2.one.length} open notices of one machine — the leg above would go red`, r2.one.map((i) => i.text));
+
+    // (3) LAW 3: not filed is never «told», never seen — filed at the next call; a held list's refusal at the list's read
+    const law3 = (M, tag) => {
+      const d = dirOf('law3-' + tag), T = listAt(d, { maxItems: 2 }), lines = [], al = alertsOf(M, T, d, lines);   // a list full past its own bound (its maxItems seam): the third open item is refused
+      const ADDR = (n) => ({ hostKey: 'h1', machine: 'Box', address: `198.51.100.${n}`, addressKey: `198.51.100.${n}` });
+      const toldN = () => lines.filter((l) => /^\[device-alerts\] new-address h1 — told the owner \(For you, urgent\)$/.test(l)).length;
+      const first = al.file('new-address', ADDR(7)); al.file('new-address', ADDR(8));
+      const told2 = toldN(), third = al.file('new-address', ADDR(9));
+      const seen3 = Object.keys(al.seen()).some((k) => /198\.51\.100\.9$/.test(k)), told3 = toldN() > told2;
+      T.setStatus(first.id, 'done', 'user');   // the person answers one: room again
+      const next = al.file('new-address', ADDR(9));
+      return { third, seen3, told3, next, lines };
+    };
+    const g3 = law3(ALERTS, 'tip');
+    ok(g3.third.filed === false && g3.third.code === 'full' && !g3.seen3 && !g3.told3 && g3.lines.some((l) => /^\[device-alerts\] new-address NOT filed \(full\) — the owner was not told; the event stays unseen, filed at its next call$/.test(l)) && g3.next.filed === true,
+      `(3) law 3: a refused filing (${g3.third.code}) is never «told» and never seen — the journal says it by its code; the next call files it (${g3.next.filed})`, g3.lines.slice(-3));
+    const R3 = MUT8.load(F8, editAnchor(SRC8, "      return { filed: false, key: w.key, id: null, code };\n    }\n", "    }\n", F8), 'seen-then-told');
+    const r3 = law3(R3, 'red');
+    ok(r3.third.id === null && r3.seen3 && r3.told3 && r3.next.again === true,
+      `RED (a copy with the release's order — seen and «told» whatever the add answered): the refused event is «told», seen, and never filed again (${JSON.stringify(r3.next)})`, r3.lines.slice(-3));
+    {
+      const dh = dirOf('law3-held'); fs.mkdirSync(path.join(dh, 'user-todos.json'));   // a folder where the file is: its read FAILS — the list is HELD
+      const TH = listAt(dh, { unreadRetry: { firstMs: 60_000, maxMs: 60_000 } }), LH = [], alH = alertsOf(ALERTS, TH, dh, LH);
+      const ph = alH.file('pairing-minted', PAIR(9));
+      const before = { seen: Object.keys(alH.seen()).length, told: LH.some((l) => /told the owner/.test(l)) };
+      fs.rmdirSync(path.join(dh, 'user-todos.json')); fs.writeFileSync(path.join(dh, 'user-todos.json'), JSON.stringify({ items: [] }));
+      await TH.readAgain();
+      const back = openOf(TH, (i) => i.urgency === 'urgent');
+      ok(ph.filed === false && ph.code === 'todos-unread' && before.seen === 0 && !before.told && LH.some((l) => /^\[device-alerts\] pairing-minted NOT filed \(todos-unread\) — the owner was not told; the event stays unseen, filed when For you reads$/.test(l))
+        && back.length === 1 && /New pairing command for Mac/.test(back[0].text) && Object.keys(alH.seen()).length === 1,
+        `(3) a HELD list refuses the pairing (${ph.code}): not seen, not «told»; at the list's read it is filed (${back.length} urgent) and only then seen`, LH);
+    }
+
+    // (4) LAW 4: the release's pile — settled at the load, once, off the start's turn
+    const law4 = (M, tag) => {
+      const d = dirOf('law4-' + tag), T = listAt(d);
+      const releaseFile = (k, from, to) => { const w = ALERTS.itemOf('upgrade-pushed', UPG(k, from, to)); tc += 60_000; return T.add('machines', { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: w.notice ? 'normal' : 'urgent', ...(w.notice ? { kind: 'notice' } : {}), by: 'agent', sessionName: 'Machines' }).id; };   // the release's own filing, word for word: one item a push, no key
+      releaseFile(1, '2.369.441', '2.369.442'); releaseFile(1, '2.369.442', '2.369.443'); const newest1 = releaseFile(1, '2.369.443', '2.369.444');
+      releaseFile(2, '2.369.442', '2.369.443'); const newest2 = releaseFile(2, '2.369.443', '2.369.444');
+      const down = releaseFile(1, '2.369.444', '2.369.440');   // a downgrade: URGENT — never the hub's to settle
+      const L = []; let later = null;
+      const al = alertsOf(M, T, d, L, (fn) => { later = fn; });
+      const inTurn = openOf(T).length;
+      if (later) later();
+      const left = openOf(T).map((i) => i.id).sort();
+      const L2 = []; alertsOf(M, T, d, L2);   // a second load
+      const left2 = openOf(T).map((i) => i.id).sort();
+      watchOf(T, d, al).answered({ hostKey: 'm1', version: '2.369.444', machine: 'Machine 1' });
+      const left3 = openOf(T).map((i) => i.id).sort();
+      return { newest1, newest2, down, inTurn, left, left2, left3, L, L2 };
+    };
+    const g4 = law4(ALERTS, 'tip'), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    ok(g4.inTurn === 6 && same(g4.left, [g4.newest1, g4.newest2, g4.down].sort()) && same(g4.left2, g4.left) && same(g4.left3, [g4.newest2, g4.down].sort())
+      && g4.L.some((l) => /^\[device-alerts\] at the load: 3 upgrade notice\(s\) superseded by a newer one of the same machine — settled; 2 machine\(s\) keep their newest until its hello at that version$/.test(l)) && !g4.L2.some((l) => /at the load/.test(l)),
+      `(4) law 4: the release's pile (five notices of two machines and one urgent downgrade) — nothing settled in the start's own turn (${g4.inTurn} open), then of each machine all but the newest (${g4.left.length} left, the urgent one among them); a second load settles nothing (${g4.left2.length}); the newest of Machine 1 goes at its hello at that version (${g4.left3.length} left)`, g4);
+    const R4 = MUT8.load(F8, editAnchor(SRC8, '  if (userTodos) schedule(() => { try { settlePile(); }', '  if (false) schedule(() => { try { settlePile(); }', F8), 'no-load-settle');
+    const r4 = law4(R4, 'red');
+    ok(r4.left.length === 6,
+      `RED (a copy whose load settles nothing): the pile stays (${r4.left.length} open) — the leg above would go red`, r4.left.length);
+
+    // (5) r12943: THE WATCH's OWN URGENT ITEMS TOO — twenty open items under the key, then a refused bundle and a first trust: FILED
+    const law5 = (WM, tag) => {
+      const d = dirOf('law5-' + tag), T = listAt(d), al = alertsOf(ALERTS, T, d, []);
+      for (let k = 0; k < 20; k++) al.file('upgrade-pushed', UPG(k, '2.369.443', '2.369.444'));
+      const n20 = openOf(T).length, L = [];
+      const uw = WM.create({ userTodos: T, dataDir: d, tickMs: 0, alerts: al, writer: sw, log: (l) => L.push(String(l)) });
+      const r = uw.refused({ hostKey: 'm30', machine: 'Machine 30', from: '2.369.444', to: '2.369.445', code: 'bad-signature', keyId: '0123456789abcdef' });
+      const t = uw.trusted({ hostKey: 'm31', machine: 'Machine 31', from: '2.369.444', to: '2.369.445', keyIds: ['fedcba9876543210'] });
+      return { n20, r, t, urgent: openOf(T, (i) => i.urgency === 'urgent').length, L };
+    };
+    const g5 = law5(WATCH, 'tip');
+    ok(g5.n20 === 20 && g5.r && g5.r.filed === true && g5.t && g5.t.filed === true && g5.urgent === 2
+      && g5.L.some((l) => /^\[device-upgrade\] m30: REFUSED the agent update 2\.369\.444 → 2\.369\.445 \(bad-signature, key 0123456789abcdef\) — told the user \(For you, urgent\)$/.test(l))
+      && g5.L.some((l) => /^\[device-upgrade\] m31: trusted release key fedcba9876543210 on first use \(2\.369\.444 → 2\.369\.445\) — told the user \(For you, urgent\)$/.test(l)) && !g5.L.some((l) => /Machine \d/.test(l)),
+      `(5) r12943: twenty open items under the key (${g5.n20}), then the watch's own urgent items — a refused bundle and a first trust: both FILED (${g5.urgent} urgent); their journal lines by the host key`, g5.L);
+    const WSRC = read('src/server/device-upgrade-watch.js'), FW = 'src/server/device-upgrade-watch.js';
+    const R5 = MUT8.load(FW, editAnchor(WSRC, "urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });\n        if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }", "urgency: 'urgent', by: 'agent', sessionName: 'Machines' });\n        if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }", FW), 'refused-no-cap');
+    const r5 = law5(R5, 'red');
+    ok(!!r5.r && r5.r.filed === false && r5.L.some((l) => /^\[device-upgrade\] m30: the refused update's For-you item was not filed \(full\)$/.test(l)) && r5.L.some((l) => /^\[device-upgrade\] m30: REFUSED .* — NOT told \(no item filed\)$/.test(l)),
+      'RED (a copy of the watch whose refused bundle keeps the agents\' limit): refused «full», and its journal says NOT told — the leg above would go red', r5.L);
+  } finally {
+    for (const L of lists) { try { L.stop(); } catch { } }
+    try { sw.stop && sw.stop(); } catch { }
+  }
 }
 
 console.log('— ⑧ the census: every hub act call names who asked');
