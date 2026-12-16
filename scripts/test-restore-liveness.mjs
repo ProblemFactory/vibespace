@@ -33,6 +33,11 @@
 // NEGATIVE CONTROL: a PATCHED COPY of the real module carrying master's
 // pre-fix attach (no connected-gate, no `ready` await, no probe), asserted to
 // have taken every patch. Under the same faults it produces no bytes at all.
+// e2e ⑤ (c) (主开发 r13127 / r13128, lane hub-loop-stalls): NO MODULE IS FIRST LOADED BY A HUB THAT LISTENS — the start's age sweep
+// (30 s after «Ready.») loads its modules at a table filled before that mark and KEPT full from 25 s to 36 s (every slot the server's own
+// churn frees taken by a new connection — a table filled once does not stay full): the hub alive (a); RED the release's server.js (the
+// start steps' early loads out) dies of the first of them a start step loads at the full table (EMFILE — r13208: the retired usage
+// index's 30 s timer comes first, then the age sweep's). A fill that lands after the mark is NOT FORMED, said by name.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -787,6 +792,20 @@ e2e: {
       }
       return open;
     };
+    /** r13127: KEEP the table full around the start's age sweep (its 30 s timer after «Ready.»): a table filled once does not stay full —
+     *  the server's own churn (a failed write closing its temp file, a refused worker start, libuv's accept trick) frees a slot, and the
+     *  sweep's first load then opens its file in it (the leg raced so: the release survived its sweep at most runs). From t0+25 s to
+     *  t0+36 s every freed slot is taken by a new connection; → the sockets taken (closed by the caller) */
+    const saturateWindow = async (t0, from = 25000, to = 36000) => {
+      const extra = [];
+      while (Date.now() < t0 + from && srv.exitCode === null) await sleep(100);
+      while (Date.now() < t0 + to && srv.exitCode === null) {
+        const w = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+        const r = await new Promise((res) => { const t = setTimeout(() => res('timeout'), 400); w.once('open', () => { clearTimeout(t); res('open'); }); w.once('error', () => { clearTimeout(t); res('error'); }); w.once('close', () => { clearTimeout(t); res('close'); }); });
+        if (r === 'open' && w.readyState === 1) { w.on('error', () => { }); extra.push(w); } else { try { w.terminate(); } catch { } await sleep(10); }
+      }
+      return extra;
+    };
     const keep = new http.Agent({ keepAlive: true, maxSockets: 1 });
     const req = (method, p, body) => new Promise((res) => {
       const r = http.request({ host: '127.0.0.1', port: PORT, path: p, method, agent: keep, headers: { 'Content-Type': 'application/json' } }, (resp) => { let d = ''; resp.on('data', (c) => { d += c; }); resp.on('end', () => res({ status: resp.statusCode, body: d })); });
@@ -817,16 +836,20 @@ e2e: {
     // (a) the FIXED store under a full table
     installStale();
     srv = bootLimited(); jrn = journal(srv); await waitReady(srv);
+    const tReadyA = Date.now();   // r13127: «Ready.» is said in the listen's own turn, the one that arms the start's age sweep (its 30 s timer)
     ok(verdictOf(new RegExp(`\\[fd\\] open-files limit: soft ${LIM} / hard ${LIM}`).test(jrn())), `e2e ⑤ the boot line says the limit it really runs at (soft ${LIM} / hard ${LIM})`, (jrn().match(/\[fd\][^\n]*/) || [''])[0]);
     await req('GET', '/api/session-status');   // the keep-alive connection the status write will ride (no new accept needed)
     await req('POST', '/api/session-status', { sessionKey: 'webui:warm', state: 'done' });   // the JSON body parser loads its charset module lazily — on a full table that require() itself is refused
     const conns = await fill(srv.pid);
+    const fullAtA = Date.now();
     const held = fdCount(srv.pid);
     ok(held >= LIM - 2, `e2e ⑤ setup: the server's table is full (${held} of ${LIM} after ${conns.length} connections)`);
     const r1 = await req('POST', '/api/session-status', { sessionKey: 'webui:emfile-probe', state: 'working', reason: 'emfile' });
     // HOLD the table full for a minute: every debounced writer that fires meanwhile meets the EMFILE (measured: the
     // session-status write, the channels index, port-forwards, the usage cursors, the fd gauge itself) — none may end the server
+    const satA = saturateWindow(tReadyA);   // r13127: the table KEPT full around the age sweep's mark, beside the hold
     for (let k = 0; k < 12 && srv.exitCode === null; k++) await sleep(5000);
+    const extraA = await satA;
     // .396 seam 3 (lane hub-loop-stalls commit 2, round 2 law B): the route answers AFTER the store writer's write of the
     // person's override — at a full table that write fails, so the law's answer is 503 «not-durable» carrying the record
     // (applied, kept in memory, retried); 200 when the write got through. Either, with the server alive — never another
@@ -837,9 +860,19 @@ e2e: {
         : null;
     ok(!!r1Met && srv.exitCode === null, `FIX e2e ⑤ a minute at a FULL table, the status write included, did NOT kill the server, and the POST answered by the law (this run: ${r1Met || `POST ${r1.status} — ${String(r1.body).slice(0, 120)}`}; exit ${srv.exitCode})`,
       jrn().split('\n').filter((l) => /EMFILE|Error|\[fd\]|\[channels\]/.test(l)).slice(-12).join('\n'));
+    // 主开发 r13127 / r13128: THE START's AGE SWEEP AT A FULL TABLE — it runs 30 s after «Ready.» and loads its modules then; the release
+    // loaded handed-sweep THERE (its first load), and at a full table that load threw EMFILE where nothing held it (r13208: the retired
+    // usage index's removal, a 30 s timer armed at module scope, the same — it fires just before the sweep). The table filled
+    // before that mark and the hold above lasts past it (60 s from the fill): the sweep met the full table, the hub alive. A fill that
+    // landed after the mark is a scene that did not form — said by name (the 445 cut's first-try red was that race, the other way)
+    const sweepMarkA = Math.round((fullAtA - tReadyA) / 1000), formedA = fullAtA < tReadyA + 29000;
+    if (!formedA) console.log(`  ⊘ SKIPPED: NOT FORMED — e2e ⑤ the age sweep at a full table: the table filled ${sweepMarkA} s after «Ready.», at or after its 30 s mark`);
+    ok(srv.exitCode === null, `r13127 / r13208 e2e ⑤ the START's 30 s STEPS (the retired usage index's removal, the age sweep) met the full table (filled ${sweepMarkA} s after «Ready.», KEPT full from 25 s to 36 s — ${extraA.length} freed slot(s) taken — and held past its 30 s mark${formedA ? '' : ' — NOT FORMED, said above'}): the hub alive`,
+      jrn().split('\n').filter((l) => /EMFILE|Error/.test(l)).slice(-6).join('\n'));
     const failLine = (jrn().match(/\[fd\] a background write failed \(EMFILE[^\n]*/) || [''])[0];
     ok(gateOf(/This server ran out of file handles \(EMFILE\)/.test(failLine)) && verdictOf(new RegExp(`holds ${LIM} of ${LIM}`).test(failLine)), `FIX e2e ⑤ …and it said WHO ran out: ${JSON.stringify(failLine.slice(0, 220))}`);
     for (const w of conns) { try { w.terminate(); } catch { } }
+    for (const w of extraA) { try { w.terminate(); } catch { } }
     // seam 3: bound to THIS probe's key and its record — the same state and reason the POST carried (a 503 above is honest
     // only if this lands)
     const landed = await (async () => { const t0 = Date.now(); while (Date.now() - t0 < 70000) { try { const st = JSON.parse(fs.readFileSync(path.join(wt, 'data/session-status.json'), 'utf8')); const rec = st && st.statuses && st.statuses['webui:emfile-probe']; if (rec && rec.state === 'working' && rec.reason === 'emfile') return true; } catch { } await sleep(500); } return false; })();
@@ -900,6 +933,43 @@ e2e: {
     const sCrash = await streams('restored-after-crash');
     ok(verdictOf(sCrash.ok), 'e2e ⑤ after the EMFILE crash the restored session streams with ZERO input', JSON.stringify(sCrash));
     srv.kill('SIGKILL'); servers.delete(srv);
+
+    // (c) 主开发 r13127 / r13128 — RED: the release's form of server.js (the start steps' modules loaded at their first use, the early loads
+    // out) at the same full table, filled before the age sweep's mark: the hub DIES of that load (EMFILE on handed-sweep's own file)
+    {
+      const svFile = path.join(wt, 'server.js'), svFixed = fs.readFileSync(svFile, 'utf8');
+      const HEAD = '// 主开发 r13127 / r13128 (lane hub-loop-stalls): NO MODULE IS FIRST LOADED', TAIL = "// the start steps' early loads end here\n";
+      const h0 = svFixed.indexOf(HEAD), h1 = h0 >= 0 ? svFixed.indexOf(TAIL, h0) : -1, block = h0 >= 0 && h1 > h0 ? svFixed.slice(h0, h1 + TAIL.length) : '';
+      // r13208: the block's own modules, read off the block — the release's form dies of the FIRST of them a start step loads at the full table
+      const EARLY = [...block.matchAll(/require\('\.\/([^']+)'\)/g)].map((m) => m[1]);
+      let svPre = null; try { svPre = block ? anchored(svFixed, block, '', "the start steps' early loads (r13127 / r13208)") : null; } catch { svPre = null; }
+      ok(!!svPre && svPre !== svFixed && EARLY.length > 0, `e2e ⑤ red setup: a server.js copy without the start steps' early loads (the release's form: ${EARLY.length} loads out)`);
+      if (svPre) {
+        fs.writeFileSync(svFile, svPre);
+        try {
+          installStale();
+          srv = bootLimited(); jrn = journal(srv); await waitReady(srv);
+          const tReadyC = Date.now();
+          await req('GET', '/api/session-status');
+          const conns3 = await fill(srv.pid);
+          const fullAtC = Date.now();
+          const exitedC = new Promise((r) => srv.once('exit', (code) => r(code)));
+          const extraC = await saturateWindow(tReadyC);
+          const codeC = srv.exitCode !== null ? srv.exitCode : await Promise.race([exitedC, sleep(Math.max(0, tReadyC + 40000 - Date.now())).then(() => 'alive')]);
+          for (const w of [...conns3, ...extraC]) { try { w.terminate(); } catch { } }
+          const markC = Math.round((fullAtC - tReadyC) / 1000), formedC = fullAtC < tReadyC + 29000;
+          if (!formedC) console.log(`  ⊘ SKIPPED: NOT FORMED — e2e ⑤ red: the table filled ${markC} s after «Ready.», at or after the age sweep's 30 s mark`);
+          const died = (jrn().match(/Error: EMFILE: too many open files, open '[^']*\.js'/) || [''])[0].replace(/'[^']*\/src\//, "'…/src/");
+          const diedOf = EARLY.find((f) => died.endsWith(f.replace(/^src\//, '') + "'"));
+          ok(!formedC || (codeC !== 'alive' && !!diedOf), `RED e2e ⑤ the release's form (filled ${markC} s after «Ready.», kept full from 25 s to 36 s — ${extraC.length} freed slot(s) taken): a start step's first load at the full table ENDS the hub — exit ${codeC}, «${died}»${diedOf ? ` (${diedOf}: one of the block's ${EARLY.length} early loads)` : died ? ' — NOT one of the early loads' : ''}${formedC ? '' : ' — NOT FORMED, said above'}`,
+            jrn().split('\n').filter((l) => /EMFILE|Error/.test(l)).slice(-6).join('\n'));
+        } finally {
+          fs.writeFileSync(svFile, svFixed);
+          try { if (srv && srv.exitCode === null) srv.kill('SIGKILL'); } catch { }
+          servers.delete(srv);
+        }
+      }
+    }
   }
 }   // the worktree is removed by cleanup() — see `worktrees` above
 

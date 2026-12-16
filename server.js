@@ -1586,6 +1586,29 @@ if (METRICS_PORT > 0) {
 }
 
 require('./src/adapters/codex.js').warmCodexRolloutIndex();   // B-a60e remainder: the rollout index's one walk starts NOW (off the loop), ready before the restore's first codex read
+// 主开发 r13127 / r13128 (lane hub-loop-stalls): NO MODULE IS FIRST LOADED BY A HUB THAT ALREADY LISTENS OR IS RESTORING. A first load opens
+// the module's file; at a full table (a start that restores many conversations opens many handles) it throws EMFILE where nothing holds it —
+// the age sweep's handed-sweep in its 30 s timer ended the hub so (the 445 cut). The start steps' own modules, each loaded at every start
+// anyway, are loaded HERE: after every module above (no load order changes, only its moment), before the listen and its first handle
+// pressure. The age sweep's two; the identity repair's (its span's argument, the listen's own turn); the local device daemon's; the
+// one-shot migrations'; the local index's; the restore's model facts; the re-adoption's listener door. The rest of the class: the train's
+// guard (r13128 unit two).
+// r13208: THE CLOSURE MEASURED, NOT READ (a scratch hub with a load hook through the first two minutes of starts that restore — the
+// leg's world and production-shaped stores; lane hub-loop-stalls' probe test-zz-probe-emfile-loads, never lined). Every module it found
+// first loaded after this point at every start, or at a page's first connection, attach, create or GET /, is loaded here too: the
+// retired usage index's 30 s timer (account-usage-routes); the memory sampler's enforcement; the codex transcript pool's; the machines'
+// runtime facts (HostManager.list); the browser environment and its account material; the socket door's two (its connection listener);
+// an attach's two doors (left behind, kept rewinds); a create's effort verdict; the page's ground and launch image. The rows it found
+// HELD stay at their first use: each one-shot migration's own module and the grants step (their runner's catch, tried again at the
+// next start), the body parser's charset tables (express answers that request, the next one loads them).
+require('./src/server/handed-sweep.js'); require('./src/server/session-meta-verdict.js'); require('./src/reading-repair.js');
+require('./src/agentd/client.js'); require('./src/server/migrations.js'); require('./src/server/local-index.js');
+require('./src/server/model-ask.js'); require('./src/server/agent-listener.js');
+require('./src/server/usage-index-retire.js'); require('./src/server/memory-enforce.js'); require('./src/hub-pool.js');
+require('./src/device-runtime.js'); require('./src/server/browser-env.js'); require('./src/server/rewind-requests.js');
+require('./src/server/live-socket.js'); require('./src/server/left-behind-door.js'); require('./src/server/rewind-kept-door.js');
+require('./src/effort-verdict.js'); require('./src/launch-ground.js'); require('./src/launch-image.js');
+// the start steps' early loads end here
 probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/server/hub-port.js').wire(d, { hub, server }); }).then(() => hub.listen(PORT, HOST, () => { bootTrace.listening(); // B2b (the separation, M1 lane B): THE START DECIDES — piped (a start pipe named by VIBESPACE_START_FD) joins the interface's link and never listens; plain listens as before (src/server/hub-port.js). The same boot callback in both · B-1319: after the restore's probes (boot-restore probeSockets) — the one-port demux (src/server/tls.js) — listen errors / EADDRINUSE as before
   const ver = require('./package.json').version;
   console.log(`\n  VibeSpace v${ver} running at http://localhost:${PORT}${hub.bootSuffix()}`); hub.start(); // lane human-cli: the person's CLI index on the machine's own disk is configured in the listen step's LAST turn (below, B-cd4b: its boot write lists the restored survivors, as when the step was one turn) · + " and https://<domain>:PORT" while a certificate is live; start = the boot pass + hourly
