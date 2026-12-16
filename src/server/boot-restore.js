@@ -247,6 +247,29 @@ let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
 let liveFollowHolder = null, liveKeptRecordOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+/** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
+ *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
+ *  r13019 (3): the meta's write is SCHEDULED — a load that landed just before the hub went down can leave the word there; the
+ *  wrapper's own STREAM decides: its last `_resume_loading` record (the buffer the restore read) not «loading» ⇒ no fact. A record
+ *  written after the restore's read reaches the hub through the catch-up / the live stream (src/server/stdout/codex-events.js),
+ *  which clears the fact as for any landing. */
+function resumeLoadingOf(wrapperMeta, buffer = null) {
+  const L = wrapperMeta && wrapperMeta.resumeLoading;
+  if (!L || typeof L !== 'object' || !Number.isFinite(L.startedAt)) return null;
+  const said = lastResumeStateOf(buffer);
+  if (said && said !== 'loading') return null;
+  return { state: 'loading', bytes: Number.isFinite(L.bytes) ? L.bytes : null, startedAt: L.startedAt, fork: L.fork === true };
+}
+/** the state of the LAST `_resume_loading` record in a wrapper's buffer (bytes or text), or null when it holds none. PURE. */
+function lastResumeStateOf(buffer) {
+  if (buffer == null) return null;
+  const text = Buffer.isBuffer(buffer) ? buffer : Buffer.from(String(buffer));
+  const at = text.lastIndexOf('"_resume_loading"');
+  if (at < 0) return null;
+  const a = text.lastIndexOf(10, at) + 1, b = text.indexOf(10, at);
+  try { const r = JSON.parse(text.subarray(a, b < 0 ? text.length : b).toString('utf8')); return (r && r.payload && typeof r.payload.state === 'string') ? r.payload.state : null; } catch { return null; }
+}
+
 function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
@@ -1735,12 +1758,14 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw) {
   let wrapperObs = null; // lane conversation-facts: the wrapper's sidecar as read (its observations + its pid), judged at adoption
   let wrapperHeld = null;
   let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)
+  let wrapperLoading = null;   // r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down
   try {
     const wrapperMeta = JSON.parse(sidecarText);   // none read (null) throws here: the release's unreadable side file
     if (wrapperMeta.mode === 'chat') sessionMode = 'chat';
     if (wrapperMeta.streaming != null) wrapperStreaming = !!wrapperMeta.streaming;
     wrapperObs = wrapperMeta;
     wrapperHeld = Array.isArray(wrapperMeta.queue) ? wrapperMeta.queue.length : null; // the prompts its queue holds, as its sidecar last said
+    wrapperLoading = resumeLoadingOf(wrapperMeta, raw);   // r13019 (3): the stream's last word decides over a meta written late
     if (wrapperMeta.goal) { wrapperGoal = wrapperMeta.goal; wrapperGoalStatus = wrapperMeta.goalStatus || null; wrapperGoalElapsed = wrapperMeta.goalElapsed || 0; wrapperGoalTokens = wrapperMeta.goalTokensUsed || 0; }
     // Agent's live todo list survives the restart (2.219.0 audit — the
     // card's progress pill/Steps went blank until the next TodoWrite)
@@ -1779,7 +1804,7 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw) {
   // can land in the middle of a line. Its catch-up takes the SAFE SHAPE, whole lines: a torn tail is never fed, so a line said after
   // the connect never lands glued to its head. No fence follows (a wrapper we could not read is never asked one)
   else if (restoreBuf && !wrapperObs && sessionMode === 'chat') restoreBuf.wholeLines = true;
-  return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf };
+  return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf, wrapperLoading };
 }
 /** …and what that read gives the restored session, the same on both roads: the kept pictures' preload, the normalizer (the
  *  wrapper's facts at its adoption, the cost fold over its history), the read's end for its attach's catch-up */
@@ -2021,7 +2046,7 @@ function restoreSessionsBody() {
     const R = asked ? asked.R : wrapperReadAtRestore(id, meta, path.join(SOCKETS_DIR, sockFile));
     if (asked) restoredSidecars.set(id, R.wrapperFiles.sidecar);   // the lock capture's pid witness (the wrapper's own pid), as the release's read set it
     const seedOf = asked ? R.wrapperObs : undefined;   // unit 2 of (g): the read in hand also names the pids (the finish seeds them, no second read)
-    const { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperTodos, savedBuffer } = R;
+    const { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperTodos, savedBuffer, wrapperLoading } = R;
 
     if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile, metaAt));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
@@ -2085,6 +2110,7 @@ function restoreSessionsBody() {
       _goalStatus: wrapperGoalStatus,
       _goalElapsed: wrapperGoalElapsed,
       _goalTokensUsed: wrapperGoalTokens,
+      _resumeLoad: wrapperLoading || null,   // r12958's named cure: the line and its Cancel stand again after a restart mid-load
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     applyWrapperRead(session, id, meta, R);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
@@ -2456,7 +2482,7 @@ function reopenPipeSession(sockFile, meta) {
       const fenced = !!fence0;
       let offset = 0, caught = null, fence = null;
       if (fenced) {
-        Object.assign(session, { buffer: R.savedBuffer, ...restoredStreaming(R.savedBuffer, R.wrapperStreaming), _goal: R.wrapperGoal, _goalStatus: R.wrapperGoalStatus, _goalElapsed: R.wrapperGoalElapsed, _goalTokensUsed: R.wrapperGoalTokens, _todos: R.wrapperTodos || null, _restoreAgentTasks: R.wrapperAgentTasks });
+        Object.assign(session, { buffer: R.savedBuffer, ...restoredStreaming(R.savedBuffer, R.wrapperStreaming), _goal: R.wrapperGoal, _goalStatus: R.wrapperGoalStatus, _goalElapsed: R.wrapperGoalElapsed, _goalTokensUsed: R.wrapperGoalTokens, _resumeLoad: R.wrapperLoading || null, _todos: R.wrapperTodos || null, _restoreAgentTasks: R.wrapperAgentTasks });
         applyWrapperRead(session, id, meta, R);
         caught = caught0; fence = fence0;
       } else {
@@ -2726,7 +2752,7 @@ function restoreScript() {
     + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run "$k" "$o" --caps mayrun`;   // B-0bd4 U2 (r7574 (1)): the wrappers read the may-live sentinel
 }
 
-module.exports = { create, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
+module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),

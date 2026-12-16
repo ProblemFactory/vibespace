@@ -1566,6 +1566,11 @@ let heldMessages = 0, readySettled = false;   // r12958 (5): chat messages waiti
 function resumeLoadRecord(state, extra = {}) {
   if (!resumeLoad) return;
   record('event_msg', { type: '_resume_loading', state, fork: !!isFork, bytes: resumeLoad.bytes, startedAt: resumeLoad.startedAt, excludeTurns: !!resumeLoad.asked, ...extra });
+  // THE TRAIN FORM's cure (主开发 r12958, named): the loading fact also stands in the wrapper's META while the load does — a hub that
+  // restarts in the middle of a load reads it back (src/server/boot-restore.js) and draws the line and its Cancel again
+  if (state === 'loading') meta.resumeLoading = { bytes: resumeLoad.bytes, startedAt: resumeLoad.startedAt, fork: !!isFork };
+  else delete meta.resumeLoading;
+  scheduleMeta();
 }
 /** the resume ENDS before it landed: said once (why), its ask answered so boot ends without a raw error line */
 function endResumeLoad(why, extra = {}) {

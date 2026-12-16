@@ -70,6 +70,10 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             const st = payload.state === 'loading' ? 'loading' : payload.state === 'loaded' ? 'loaded' : 'ended';
             session._resumeLoad = st === 'loading' ? { state: st, bytes: n(payload.bytes), startedAt: n(payload.startedAt), fork: payload.fork === true } : null;
             broadcastToSession(session, id, { type: 'resume-loading', sessionId: id, state: st, bytes: n(payload.bytes), startedAt: n(payload.startedAt), fork: payload.fork === true });
+            // r13019 / r13025: LANDED — the frames the load held are answered only from here on (the wrapper's ready gate opens after
+            // this record), so their settle bound counts from now (src/server/conversation-deliver.js noteLoadLanded, found by THIS
+            // session: a fork still carries its parent's id here); an ENDED load runs none
+            if (st === 'loaded') { try { deliverRef?.noteLoadLanded?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's landing note failed (${(e && (e.code || e.name)) || 'Error'})`); } }
           }
           const nextThreadId = msg.type === 'session_meta'
             ? payload.id

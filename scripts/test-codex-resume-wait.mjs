@@ -313,6 +313,159 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
     'the wrapper\'s text: no fixed two minutes on a resume or a fork; the start keeps its deadline');
 }
 
+console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub restart mid-load draws the line again; a held frame keeps its spend hold while its conversation loads');
+{
+  // (a) the wrapper keeps the loading fact in its META while it stands; the restore's pure fold of that meta gives it back
+  const meta = await (async () => {
+    const r = runWrapper({ env: { CX_RESUME: 'hold', CX_HOLD_MS: '1200' } });
+    await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
+    const readMeta = () => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } };
+    await r.waitFor(() => !!(readMeta() || {}).resumeLoading, 4000);
+    const during = readMeta();
+    await r.waitFor(() => r.loads().some((l) => l.state === 'loaded'), 8000);
+    await r.waitFor(() => { const m = readMeta(); return !!m && !m.resumeLoading; }, 4000);
+    const after = readMeta(); r.stop(); await r.exit;
+    return { during: during && during.resumeLoading, after: after ? after.resumeLoading || null : 'unread' };
+  })();
+  const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
+  const fold = (side, buffer = null) => BR.resumeLoadingOf(side, buffer);   // the restore's fold reads the side file through it (pinned below)
+  const brSrc = read('src/server/boot-restore.js');
+  const back = fold({ mode: 'chat', resumeLoading: meta.during });
+  ok(!!meta.during && Number.isFinite(meta.during.startedAt) && meta.after === null && !!back && back.state === 'loading' && back.startedAt === meta.during.startedAt && fold({ mode: 'chat' }) === null,
+    '⑨ (a) THE HUB RESTARTED MID-LOAD: the wrapper\'s meta holds the loading fact while it loads (gone once it landed), and the restore\'s fold gives the session its line and Cancel back; RED: a meta without it gives none', { meta, back });
+  // r13019 (3): a meta written LATE (a load that landed just before the hub went down) — the wrapper's own stream decides
+  const rec = (state) => JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: '_resume_loading', state, startedAt: meta.during && meta.during.startedAt } });
+  const landedBuf = Buffer.from(`${rec('loading')}\n{"type":"x"}\n${rec('loaded')}\n`), stillBuf = Buffer.from(`${rec('loading')}\n{"type":"x"}\n`);
+  const stale = { mode: 'chat', resumeLoading: meta.during };
+  ok(fold(stale, landedBuf) === null && !!fold(stale, stillBuf) && BR.lastResumeStateOf(landedBuf) === 'loaded' && !!fold(stale, null),
+    '⑨ (a) r13019 (3): a meta that still says «loading» beside a stream whose last record says LANDED gives no fact (the stream decides); a stream still loading keeps it; RED: the meta read alone would keep the stale word', { landed: fold(stale, landedBuf), still: !!fold(stale, stillBuf) });
+  ok(gateOf(brSrc.includes('    wrapperLoading = resumeLoadingOf(wrapperMeta, raw);')) && gateOf(brSrc.includes('      _resumeLoad: wrapperLoading || null,')) && verdictOf(brSrc.includes('_resumeLoad: R.wrapperLoading || null,')),
+    '⑨ (a) …the restore\'s fold of the side file takes it through that reader, and BOTH of the restore\'s session builds carry it');
+  // (b) THE DELIVERY ROAD THROUGH ITS REAL FRAME RUNG (r13019 (2)): deliverToConversation writes a notification into a stand-in
+  // Codex session (its side file adverts the steer verbs; the hub reads a turn running — the rung that hands its HOLD to the settle
+  // queue) while the conversation's resume loads. THE REAL ORDER: the wrapper answers no frame while its load stands (every input
+  // waits on its ready gate) and says «loaded» before the gate opens — so the load lands 300 s after the write (noteLoadLanded, the
+  // call codex-events makes at that record) and the answer comes 10 s after the landing. The idle rung (no turn running) is charged
+  // at its write and keeps no hold: its entry keeps only the ORDER of the answers
+  const CD_PATH = 'src/server/conversation-deliver.js', CD_SRC = read(CD_PATH);
+  const CD = require(path.join(REPO, CD_PATH));
+  const { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
+  const LANDED = "    for (const [, q] of unsettled) for (const e of q) if (e.load === session) { e.at = now; delete e.load; }\n";
+  const CDcut = MK.load(CD_PATH, anchored(CD_SRC, LANDED, '', 'the landing note cut (the cure as first built: kept only while the load stands)'), 'no-landing');
+  const loadFact = () => ({ state: 'loading', bytes: null, startedAt: Date.now() - 1000, fork: false });
+  const standIn = async (CDm, { dataDir, active, wid, cid, loading, streaming = true, pty = null }) => {
+    fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'session-buffers', `${wid}.json`), JSON.stringify({ caps: { peerMessage: true, inputQueue: true, queueVerbs: capsOf('codex').inputModes.queueVerbs.slice() } }));
+    const frames = [];
+    const S = active.get(wid) || { backend: 'codex', mode: 'chat', name: wid, host: null };
+    Object.assign(S, { _webuiId: wid, backendSessionId: cid, _isStreaming: streaming, pty: pty || { write: (x) => frames.push(String(x)) }, ...(loading ? { _resumeLoad: loadFact() } : {}) });
+    active.set(wid, S);
+    const money = { note: 0, release: 0 };
+    const L = CDm.create({ dataDir, activeSessions: active, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) },
+      getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, emitPeerCard: () => true,
+      authorizeSpend: () => ({ ok: true, hold: { id: `hold-${wid}` }, identity: { key: 'slot-a', name: 'A' } }), noteSpend: () => { money.note++; }, releaseSpend: () => { money.release++; }, log: () => { } });
+    const t0 = Date.now();
+    const r = await L.deliverToConversation(cid, 'a notice', { kind: 'notification', spendReason: 'job-notification' });
+    return { L, S, money, frames, t0, written: !!(r && r.ok === true && frames.length === 1), steered: !!(r && r.steered === true), atWrite: money.note };
+  };
+  const roadOf = async (CDm, { loading = true, streaming = true, lands = true, loadsLater = false } = {}) => {
+    const wid = 'w-held', cid = 'th-held';
+    const R = await standIn(CDm, { dataDir: fs.mkdtempSync(path.join(TMP, 'cd-')), active: new Map(), wid, cid, loading, streaming });
+    if (loading) { R.S._resumeLoad = null; if (lands) R.L.noteLoadLanded(R.S, { now: R.t0 + 300000 }); }   // landed (or ended: the fact goes, no landing)
+    if (loadsLater) R.S._resumeLoad = loadFact();   // a LATER load: never keeps a frame it did not hold
+    const v = R.L.settleRpcDelivery(cid, { ok: true, mode: 'turn', now: R.t0 + 310000 });   // the wrapper's answer: a turn was opened
+    return { written: R.written, steered: R.steered, atWrite: R.atWrite, v, note: R.money.note, release: R.money.release };
+  };
+  const kept = await roadOf(CD), cut = await roadOf(CDcut), ended = await roadOf(CD, { lands: false }), unheld = await roadOf(CD, { loading: false, loadsLater: true });
+  ok(kept.written && kept.steered && kept.atWrite === 0 && kept.v === 'charged' && kept.note === 1 && kept.release === 0
+    && cut.written && cut.v === null && cut.note === 0 && cut.release === 1,
+    '⑨ (b) A FRAME THE LOAD HELD, THROUGH THE REAL RUNG: written while the resume loads (its hold handed to the settle queue), the load lands 300 s later and the answer «a turn» 10 s after — its entry counts the bound from the landing, so the turn is COUNTED (charged, nothing given back); RED (a copy without the landing note — the cure as first built, kept only while the load stands): the answer comes after the fact went, the entry is stranded and the hold GIVEN BACK — the turn uncounted', { kept, cut });
+  ok(ended.written && ended.v === null && ended.note === 0 && ended.release === 1 && unheld.written && unheld.v === null && unheld.release === 1 && unheld.note === 0,
+    '⑨ (b) A LOAD THAT ENDED (no landing: no turn will run) leaves the entry to the bound — its hold given back; a frame written with NO load standing is not kept by a later load', { ended, unheld });
+  const idle = await roadOf(CD, { streaming: false }), idleCut = await roadOf(CDcut, { streaming: false });
+  ok(idle.written && !idle.steered && idle.atWrite === 1 && idle.v === 'already-charged' && idle.note === 1 && idle.release === 0 && idleCut.v === null && idleCut.note === 1,
+    '⑨ (b) THE IDLE RUNG (no turn running — the road a frame written during a load takes): charged AT ITS WRITE, no hold; its entry is kept to the landing, so the answer settles ITS OWN entry («already charged»); RED (no landing note): the entry stranded, the answer meets an empty queue (a fresher frame\'s entry would take it)', { idle, idleCut });
+  // r13025 (3): THE EVENTS READER ITSELF — a stand-in session attached to the REAL codex-events reader (the delivery object as its lazy
+  // ref), a frame written through the real rung 300 s before the landing; the wrapper's own «loaded» record, then its own answer
+  // «a turn», both through the reader: the landing restarts the marked entry's clock and the answer charges it. RED: a copy of the
+  // reader without its landing call — the fact goes, the entry is stranded and its hold given back
+  const CE_PATH = 'src/server/stdout/codex-events.js', CE_SRC = read(CE_PATH);
+  const LAND_CALL = "            if (st === 'loaded') { try { deliverRef?.noteLoadLanded?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's landing note failed (${(e && (e.code || e.name)) || 'Error'})`); } }\n";
+  const CEcut = MK.load(CE_PATH, anchored(CE_SRC, LAND_CALL, '', 'the reader\'s landing call cut'), 'no-land-call');
+  const engineAny = new Proxy({}, { get: () => () => { } });
+  const readerOf = (CEm, L, S, wid) => {
+    let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
+    CEm.create({ engine: engineAny, deliverRef: L, permissionRulesRef: null }).attach(S, wid, pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+    return async (o) => { feed && feed(JSON.stringify({ timestamp: new Date().toISOString(), ...o }) + '\n'); await sleep(20); };
+  };
+  const writtenBefore = async (CDm, spec) => {   // the write, 300 s before what follows (the release's own Date.now shift, as test-queued-wake does)
+    const REAL_NOW = Date.now; Date.now = () => REAL_NOW() - 300000;
+    try { return await standIn(CDm, spec); } finally { Date.now = REAL_NOW; }
+  };
+  const eventsOf = async (CEm) => {
+    const R = await writtenBefore(CD, { dataDir: fs.mkdtempSync(path.join(TMP, 'ev-')), active: new Map(), wid: 'w-ev', cid: 'th-ev', loading: true });
+    const line = readerOf(CEm, R.L, R.S, 'w-ev');
+    await line({ type: 'event_msg', payload: { type: '_resume_loading', state: 'loaded', ms: 300000 } });
+    const landed = R.S._resumeLoad === null;
+    await line({ type: 'event_msg', payload: { type: 'peer_message_result', ok: true, mode: 'turn' } });
+    return { steered: R.steered, landed, ...R.money };
+  };
+  const evReal = await eventsOf(require(path.join(REPO, CE_PATH))), evCut = await eventsOf(CEcut);
+  ok(evReal.steered && evReal.landed && evReal.note === 1 && evReal.release === 0 && evCut.landed && evCut.note === 0 && evCut.release === 1,
+    '⑨ r13025 (3): THROUGH THE EVENTS READER ITSELF — the wrapper\'s «loaded» record restarts the clock of the entry its load held (written 300 s before), and its answer «a turn», read by the same reader, CHARGES it; RED (the reader\'s landing call cut, in a copy): stranded, the hold given back', { evReal, evCut });
+  // r13025 (1): THE KEY — the landing finds the entries BY THE SESSION. A FORK carries its parent's id until after its «loaded» (the
+  // thread's meta with its own id comes after that record), so a landing keyed by the id read there named the PARENT. The parent's
+  // frame, written while the parent's own resume loads; the fork lands (through the reader); the parent lands 200 s later, the answer
+  // 10 s after: charged. RED (a copy keyed by the id the landing session carries, as 90539862c was): the fork's landing took the
+  // parent's mark, the parent's landing found none, the answer 210 s later strands it and gives the hold back
+  const KEYED = "    for (const e of unsettled.get(session.backendSessionId || session.claudeSessionId) || []) if (e.load) { e.at = now; delete e.load; }\n";
+  const CDkeyed = MK.load(CD_PATH, anchored(CD_SRC, LANDED, KEYED, 'the landing keyed by the id the landing session carries'), 'id-keyed');
+  const forkOf = async (CDm) => {
+    const active = new Map();
+    const P = await standIn(CDm, { dataDir: fs.mkdtempSync(path.join(TMP, 'fork-')), active, wid: 'w-parent', cid: 'th-p', loading: true });
+    const F = { backend: 'codex', mode: 'chat', name: 'fork', host: null, _webuiId: 'w-fork', backendSessionId: 'th-p', _forkRequested: true, _forkSourceId: 'th-p', _resumeLoad: loadFact(), pty: { write() { } } };
+    active.set('w-fork', F);
+    const line = readerOf(require(path.join(REPO, CE_PATH)), P.L, F, 'w-fork');
+    await line({ type: 'event_msg', payload: { type: '_resume_loading', state: 'loaded', ms: 1000, fork: true } });
+    const forkLanded = F._resumeLoad === null, parentStill = !!P.S._resumeLoad;
+    const t1 = Date.now();
+    P.S._resumeLoad = null; P.L.noteLoadLanded(P.S, { now: t1 + 200000 });   // the parent lands 200 s after the fork
+    const v = P.L.settleRpcDelivery('th-p', { ok: true, mode: 'turn', now: t1 + 210000 });
+    return { forkLanded, parentStill, v, ...P.money };
+  };
+  const fkReal = await forkOf(CD), fkKeyed = await forkOf(CDkeyed);
+  ok(fkReal.forkLanded && fkReal.parentStill && fkReal.v === 'charged' && fkReal.note === 1 && fkReal.release === 0 && fkKeyed.forkLanded && fkKeyed.v === null && fkKeyed.release === 1,
+    '⑨ r13025 (1): A FORK LANDS WHILE ITS PARENT STILL LOADS — the landing finds entries by THE SESSION, so the parent\'s held frame keeps its mark until the PARENT lands, then is charged; RED (keyed by the id the landing session carries — a pending fork carries its parent\'s): the fork\'s landing takes the parent\'s mark and the hold is given back', { fkReal, fkKeyed });
+  ok(gateOf(CE_SRC.includes(LAND_CALL)) && verdictOf(CD_SRC.includes('    noteLoadLanded,   // r13019 / r13025:')) && !CD_SRC.includes('_noteFrameWrittenForTest'),
+    '⑨ (b) the delivery object exports noteLoadLanded and NO hand export for a test (r13019 (2): the legs write through the real rung); the reader\'s landing line is the one its RED cuts');
+  // r13019 (1): THE WRAPPER DIES IN THE MIDDLE OF A LOAD with no record — the REAL teardown (session-stdout's pty exit) clears the fact,
+  // so the entry the load held leaves at the bound and its hold is given back; RED: a copy of the teardown without that clear keeps it for good
+  const SS_SRC = read('src/server/session-stdout.js');
+  const CLEAR = "    session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)\n";
+  const deathOf = async (SSm) => {
+    const d = fs.mkdtempSync(path.join(TMP, 'death-')); for (const sub of ['buffers', 'meta']) fs.mkdirSync(path.join(d, sub), { recursive: true });
+    const active = new Map(), id = 'w-dead';
+    active.set(id, { backend: 'codex', mode: 'chat', name: 'dead', host: null, clients: new Map(), buffer: '', socketPath: null });
+    const eng = SSm.create({ rootDir: d, BUFFERS_DIR: path.join(d, 'buffers'), META_DIR: path.join(d, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: active, engine: {}, checkClaudeGoalStatus: () => { },
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { }, noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
+      daemonPtyShim: (x) => x, agentEnv: () => process.env, sbSeenFirst: () => { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
+      getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
+    let exitCb = null;
+    const duck = { pid: 2147483646, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+    const R = await standIn(CD, { dataDir: d, active, wid: id, cid: 'th-dead', loading: true, pty: duck });
+    const S = R.S;
+    const wasLog = console.log, wasWarn = console.warn; console.log = () => { }; console.warn = () => { };
+    try { eng.setupSessionPty(S, id, duck, { cleanupOnExit: false }); exitCb({ exitCode: 137 }); for (let w = 0; w < 3000 && S._resumeLoad; w += 20) await sleep(20); }
+    finally { console.log = wasLog; console.warn = wasWarn; }
+    const v = R.L.settleRpcDelivery('th-dead', { ok: true, mode: 'turn', now: R.t0 + 130000 });
+    return { steered: R.steered, cleared: S._resumeLoad === null, still: active.get(id) === S, v, ...R.money };
+  };
+  const real = await deathOf(require(path.join(REPO, 'src/server/session-stdout.js')));
+  const noClear = await deathOf(MK.load('src/server/session-stdout.js', anchored(SS_SRC, CLEAR, '', 'the teardown\'s clear cut (both of its roads)', { count: 2 }), 'no-clear'));
+  ok(real.steered && real.cleared === true && real.still === true && real.v === null && real.release === 1 && real.note === 0 && noClear.cleared === false && noClear.release === 0 && noClear.v === 'charged',
+    '⑨ r13019 (1): THE WRAPPER DIES MID-LOAD with no record — the frame written through the real rung while it loaded; the REAL teardown clears the fact, the entry leaves at the bound and its hold is GIVEN BACK; RED (the clear cut, in a copy): the fact stands for good and the hold is never given back', { real, noClear });
+}
+
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

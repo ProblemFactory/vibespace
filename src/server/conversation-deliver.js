@@ -2618,14 +2618,32 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!rec || !rec.hold || !releaseSpend) return;
     try { releaseSpend(rec); } catch (e) { log('[deliver] releasing the spend hold failed:', e.message); }
   }
+  /** r12958's named cure (lane lg-providers; r13019, r13025): A FRAME A LOAD HELD COUNTS ITS SETTLE BOUND FROM THE LANDING. The Codex
+   *  wrapper answers no frame while its resume loads (every input waits on its ready gate) and says «loaded» BEFORE the gate opens —
+   *  so the answer of a frame written during the load always comes AFTER the loading fact went (src/server/stdout/codex-events.js
+   *  keeps `_resumeLoad` on the session while the load stands). An entry written while its conversation's session loads carries THAT
+   *  SESSION (`load`): it lives while that session still loads (and still lives here), and at ITS landing (`noteLoadLanded(session)`,
+   *  from that record) its clock starts again — the wrapper's answer then settles ITS OWN entry: a held charge is counted when the
+   *  frame opened a turn, never given back at a bound the load used up. The entries are found BY THE SESSION, never by an id read at
+   *  the landing: a fork carries its parent's id until after its «loaded» (its own id comes with the thread's meta that follows), and
+   *  the write's id and the answer road's are spelled in two orders. A load that ENDED (no turn will run) or a wrapper that died
+   *  gives no landing: the entry leaves at the bound and its hold is given back */
+  const loadingSessionFor = (cid) => { try { const s = localSessionFor(cid); return s && s._resumeLoad ? s : null; } catch { return null; } };
+  const stillLoading = (s) => { try { if (!s || !s._resumeLoad || !activeSessions) return false; for (const [, x] of activeSessions) if (x === s) return true; } catch { } return false; };
+  const liveEntry = (e, now) => now - e.at < SETTLE_TTL_MS || stillLoading(e.load);
+  function noteLoadLanded(session, { now = Date.now() } = {}) {
+    if (!session) return;
+    for (const [, q] of unsettled) for (const e of q) if (e.load === session) { e.at = now; delete e.load; }
+  }
   function noteFrameWritten(cid, withheld, qid = null) {
     if (!cid) return;
     const now = Date.now();
-    const q = (unsettled.get(cid) || []).filter((e) => now - e.at < SETTLE_TTL_MS || (e.qid && (queued.unanswered(e.qid), false)));
-    q.push({ withheld: withheld || null, at: now, ...(qid ? { qid } : {}) });
+    const q = (unsettled.get(cid) || []).filter((e) => liveEntry(e, now) || (e.qid && (queued.unanswered(e.qid), false)));
+    const held = loadingSessionFor(cid);
+    q.push({ withheld: withheld || null, at: now, ...(qid ? { qid } : {}), ...(held ? { load: held } : {}) });
     unsettled.set(cid, q);
     if (unsettled.size > 200) {           // bounded: a wrapper that never answers must not grow this
-      for (const [k, v] of unsettled) if (!v.some((e) => now - e.at < SETTLE_TTL_MS)) unsettled.delete(k);
+      for (const [k, v] of unsettled) if (!v.some((e) => liveEntry(e, now))) unsettled.delete(k);
     }
   }
   /** THE WRAPPER'S OWN VERDICT settles one written frame.
@@ -2658,7 +2676,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // a STRANDED frame (older than one wrapper round-trip by a wide margin) may
     // not absorb this answer — drop it and keep looking
     let e = null;
-    while (q.length) { const c = q.shift(); if (now - c.at < SETTLE_TTL_MS) { e = c; break; } if (c.qid) queued.unanswered(c.qid); else giveBack(c); }
+    while (q.length) { const c = q.shift(); if (liveEntry(c, now)) { e = c; break; } if (c.qid) queued.unanswered(c.qid); else giveBack(c); }
     if (!q.length) unsettled.delete(cid);
     if (!e) return null;
     if (e.qid) { const v = queued.answer(e.qid, { ok, mode }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
@@ -3151,6 +3169,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
     deliverToConversation, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
+    noteLoadLanded,   // r13019 / r13025: a Codex resume landed (codex-events' «loaded» record, with ITS session) — the frames that session's load held count their settle bound from now
     stashEntries, stashKeptCount, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again
     stashHeld: () => { const h = heldHold(); return h ? h.held() : null; }, stashUnreadWords: () => { const h = heldHold(); return h ? h.words() : null; }, stashTorn: () => stashHold.torn(), stashTornAt: () => tornAt, stashReadAgain, stashRefusal: (what) => (heldHold() || stashHold).refusal(what),
