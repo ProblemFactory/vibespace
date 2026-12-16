@@ -502,9 +502,10 @@
  },
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.importBundle · _save()",
-  "verdict": "sync",
-  "why": "the groups land before the import writes other stores (_landNow)",
-  "branch": "if (!L.ok) throw Object.assign(new Error(`the imported Task Groups",
+  "verdict": "waits",
+  "why": "the groups land before the import writes other stores: the config route awaits importLanded (the writer's durable, its bound), never the loop's (B-574d S-groups' import doors)",
+  "at": "src/routes/persistence.js:if (T && typeof T.importLanded === 'function') { T.importLanded(guard((ok, why) => (ok ? afterTasks() : afterAll(movedOf(),",
+  "branch": "src/routes/persistence.js:(ok ? afterTasks() : afterAll(movedOf(), (bad) => { exitSafe(res); res.status(503).json({ error: `the imported Task Groups are not on disk yet",
   "stops": "the import's other stores (the import stops, said)"
  },
  {

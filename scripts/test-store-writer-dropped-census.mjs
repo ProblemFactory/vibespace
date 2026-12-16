@@ -249,7 +249,9 @@ for (const r of READERS) {
   else if (row.acts !== false) rbad.push(`${r.rel}:${r.line} ${r.fn}: takes an empty left at the exit for «on disk» and ACTS (${row.acts}) — it must read the deferred word`);
 }
 for (const k of Object.keys(READ_ROWS)) if (!READERS.some((r) => !r.unread && `${r.rel} · ${r.fn}` === k)) rbad.push(`row «${k}»: its reader is gone`);
-ok(READERS.length >= 40 && rbad.length === 0, `C2 every one of the ${READERS.length} callers of the synchronous flush: ${READERS.filter((r) => r.unread).length} read no answer, ${READERS.filter((r) => r.deferredRead).length} read the deferred word, ${Object.keys(READ_ROWS).length} rows — none takes the exit's empty left for «on disk» and acts`, rbad);
+// the floor (a census that finds next to nothing is no census) follows the tree: B-574d, S-groups' import doors (lane lg-store-writes,
+// 主开发 r13005): −2 — task-groups.js's _archiveSettle and _landNow, two readers of the deferred word, gone with their synchronous flushes
+ok(READERS.length >= 39 && rbad.length === 0, `C2 every one of the ${READERS.length} callers of the synchronous flush: ${READERS.filter((r) => r.unread).length} read no answer, ${READERS.filter((r) => r.deferredRead).length} read the deferred word, ${Object.keys(READ_ROWS).length} rows — none takes the exit's empty left for «on disk» and acts`, rbad);
 { // RED (planted in a copy's text): the channel store's durable ask on a closed store WITHOUT the deferred word — a reader that acts, red by name
   const CSS = srcOf('src/channel-store.js');
   const planted = anchored(CSS, '    if (r && r.deferred) { flushDeferred = true; return false; }', '', 'c2-planted');

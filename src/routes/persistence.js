@@ -210,6 +210,18 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   /** an answer made on the landing's road may be made INSIDE the hub's exit flush: unencoded (the store writer's identityAtExit —
    *  compression() is asynchronous and the exit comes first), as every route answering on durable()'s road does */
   const exitSafe = (res) => { try { require('../store-writer.js').identityAtExit(res); } catch { /* no writer module: nothing to mark */ } };
+  /** B-574d, the import doors (主开发 r13005 (1)): an import's TURN ends with its answer — done() ONCE, right after res.end, on that same
+   *  synchronous road (an answer made inside the exit's flush ends the turn there too: the imports still waiting are answered then) */
+  const turnEnds = (res, done) => { const end0 = res.end; let fired = false; res.end = function (...a) { const r = end0.apply(this, a); if (!fired) { fired = true; try { done(); } catch { /* the turn's own end */ } } return r; }; };
+  /** an import's step that THREW (its awaited part included): after it set a damaged store's bytes aside it says so (B-225b, the route's
+   *  wrapper's words), else its own words — never left unanswered (a throw on the writer's road reaches no wrapper) */
+  const importThrew = (req, res, e) => {
+    if (res.headersSent) return undefined;
+    exitSafe(res);
+    const aside = asideOf.get(req) || [];
+    if (!aside.length) return res.status((e && e.status) || 500).json({ error: (e && e.message) || String(e), code: (e && e.code) || 'import_failed' });
+    return res.status((e && e.status) || 500).json({ error: `the import stopped (${(e && (e.code || e.message)) || e}) — ${aside.join(', ')} had been set aside under a dated name first (kept whole, nothing deleted)`, code: (e && e.code) || 'import_failed', setAside: aside });
+  };
   /** a door's answer AFTER its store's landing: `ok200()` once on disk, else 503 not-durable by name */
   const answerAfter = (hold, res, ok200) => hold.after((ok) => { exitSafe(res); if (ok) ok200(); else notOnDisk(res, hold); });
   /** ONE answer after the landing of every hold in `holds` (an import spans stores; a hold, or any { file, after(cb) }) → answer([files not on disk]) */
@@ -2353,111 +2365,151 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object') blankCaps(file.sections.settings);   // B-0a33 cure: an imported cap of nothing is stored blank too
     if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseEngineRows(req, res, file.sections.settings)) return;
     if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseSpendRows(req, res, file.sections.settings)) return; // lane setting-doors pick 0: all or nothing, as the engine rows
-    { const held = sections.includes('tasks') && file.sections.tasks !== undefined ? getTasks?.()?.unreadRefusal?.('an import of Task Groups') : null; if (held) return res.status(503).json({ error: held, code: 'TASK_GROUPS_UNREAD' }); }   // THE STORE HELD UNREAD: refused WHOLE before any section is applied
-    { const busy = sections.includes('tasks') && file.sections.tasks !== undefined ? getTasks?.()?.archiveBusy?.() : null; if (busy) { const code = busy.code || 'EVSARCHIVEBUSY'; return res.status(code === 'EVSARCHIVEFAILING' ? 503 : 409).json({ error: String(busy.message || busy), code }); } }   // B-0248 step 3 (c) (r2104): an Activity-log append still on its way past its bound refuses the import WHOLE, before any section is applied
-    // B-ee0a (its delta read): an import that brings credentials in is the person's — refused WHOLE before any section is written
-    if (includeSensitive.length && file.sensitive && !personOnlyDoor(req, res)) return;
-    // B-225b R8 + R5: every named section's hold asked FIRST — a held store that may answer later (unreadable, not allowed) refuses
-    // the import WHOLE by name; a DAMAGED one is the person's whole replace: its bytes set aside under a dated name, then the section
-    // lands as the store's first write
-    const setAsideSaid = []; asideOf.set(req, setAsideSaid);   // (a later throw names them — the wrapper below)
-    // r3145 unit 2: an import naming the prices while they are HELD is refused WHOLE before anything is written (no half import; the save
-    // would be refused at its turn anyway)
-    if ([].concat(sections).includes('pricing') && file.sections.pricing !== undefined && getUsageHistory?.()?.pricesHeld?.()) return res.status(503).json({ error: `the import was refused: ${getUsageHistory().pricesWords()} — nothing was imported`, code: 'prices_unread' });
-    { const hs = heldSections([].concat(sections).filter((n) => file.sections[n] !== undefined)), later = hs.filter((h) => h.kind !== 'damaged');   // ([].concat: the list as read, whatever its shape — a copy that reads it two ways still fails by ITS law)
-      if (later.length) return res.status(503).json({ error: `the import was refused: ${later.map((h) => h.file).join(', ')} could not be read — nothing was imported`, code: 'store_unread', held: later });
-      for (const h of hs) { if (!damagedReplace(req, res, h.section)) return; setAsideSaid.push(h.file); } }
-    const applied = [], held = [];   // held: a section a HELD store refused by its code (the page words it in the reader's language)
-    // B-0248 (c): the sections this import wrote through the STORE WRITER — every answer below waits for their landing
-    // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
-    const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
-    // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
-    let accountsLanding = null, accountsUnlanded = null, mountsLanding = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
-    const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : [], mountsLanding ? [mountsLanding] : []);
-    const apply = (name, fn) => {
-      if (!sections.includes(name) || file.sections[name] === undefined) return;
-      fn(file.sections[name]);
-      applied.push(name);
+    // B-574d, S-groups' IMPORT DOORS (主开发 r13001 / r13005): ONE IMPORT AT A TIME — this import acts in its TURN (tasks.importTurn: a
+    // second waits behind the first, no refusal, no new words; its bounds count from its turn; a stop answers one still waiting NOT
+    // LANDED, EVSIMPORTSTOPPED). Its TWO WAITS are AWAITED, never the loop's: the archive's settle before any section, the groups'
+    // landing before the other stores. THE HOLD QUESTIONS ARE ASKED AGAIN AT THEIR USE (r13005 (2), record 4271's law): an answer taken
+    // before an await is read again right where its section acts
+    const tasksAsked = sections.includes('tasks') && file.sections.tasks !== undefined;
+    const settingsAsked = sections.includes('settings') && !!file.sections.settings && typeof file.sections.settings === 'object';
+    const tasksHeld = () => (tasksAsked ? getTasks?.()?.unreadRefusal?.('an import of Task Groups') : null);
+    const guard = (fn) => (...a) => { try { return fn(...a); } catch (e) { return importThrew(req, res, e); } };
+    const body = () => {
+      { const held = tasksHeld(); if (held) return res.status(503).json({ error: held, code: 'TASK_GROUPS_UNREAD' }); }   // THE STORE HELD UNREAD: refused BY NAME before anything moves
+      // B-0248 step 3 (c) (r2104, r2292): what the Activity log's archive owes or has on its way lands FIRST — AWAITED (B-574d); still owed or
+      // on its way at the bound, the import is refused WHOLE by name before any section is applied (409 EVSARCHIVEBUSY / 503 EVSARCHIVEFAILING)
+      const T = tasksAsked ? getTasks?.() : null;
+      if (T && typeof T.importArchiveSettled === 'function') { T.importArchiveSettled(guard((err) => { if (err) { exitSafe(res); const code = err.code || 'EVSARCHIVEBUSY'; return res.status(code === 'EVSARCHIVEFAILING' ? 503 : 409).json({ error: String(err.message || err), code }); } return afterArchive(); })); return undefined; }
+      return afterArchive();
     };
-    apply('settings', (d) => { if (d && typeof d === 'object') writeSettings(d); });
-    // B-225b (round wyzvr7567's cure 4): an import that REPLACED damaged settings ended their hold — that IS the lift: the setting
-    // holds' owed returns are judged against what was imported and land (or end), the waiting spend is judged again, every page told
-    if (setAsideSaid.includes('settings.json')) settingsAgain('a person\'s import replaced the damaged settings', { afterWrite: true });
-    apply('customThemes', (d) => { if (d && typeof d === 'object') { writeCustomThemes(d); } });
-    apply('layouts', (d) => { if (d && typeof d === 'object') writeLayouts(d); });
-    apply('userState', (d) => { if (d && typeof d === 'object') writeUserState(d, { whole: true }); });   // lane sidebar-echo-order r10: a person's import is an ACT at its time — an act made before it, re-sent after, does not land over it
-    apply('bookmarks', (d) => { if (Array.isArray(d)) writeBookmarks(d); });   // (every page told at its landing — the hold's onLanded)
-    // lane lg-store-writes, the census cure ((b)): the groups not on disk at the bound stop the import before the other stores — said
-    try { apply('tasks', (d) => { if (d && typeof d === 'object') getTasks?.()?.importBundle?.(d, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }); }); }   // lane lg-group-parents: a bearer's import brings no lineage
-    catch (e) { if (e && e.code === 'EVSNOTONDISK') return afterAll(movedOf(), (bad) => { exitSafe(res); res.status(503).json({ error: e.message, applied, notOnDisk: true, ...(bad.length ? { storesNotOnDisk: bad } : {}) }); }); if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAll(movedOf(), (bad) => { exitSafe(res); res.status(e.code === 'EVSARCHIVEFAILING' ? 503 : 409).json({ error: `${e.code === 'EVSARCHIVEFAILING' ? "the Activity log's archive write keeps failing" : "the Activity log's storage is still writing"} — the Task Groups were not imported${applied.length ? `; already applied: ${applied.join(', ')}` : ''}`, code: e.code, applied, ...(bad.length ? { storesNotOnDisk: bad } : {}) }); }); throw e; }   // (the belt behind the whole refusal above: what was applied is named)   // B-0248 (c): told once the stores written before it landed
-    let pricingSkipped = [];
-    apply('pricing', (d) => { if (d && typeof d === 'object') { const uh = getUsageHistory?.(); uh?.setPricing?.(d); pricingSkipped = uh?.lastCatalogSkips?.() || []; } });
-    // lane cli-update-needs-nothing: a row the export marked as Claude Code's own price is not imported as yours — said here, by key
-    if (pricingSkipped.length) { const i = applied.indexOf('pricing'); if (i >= 0) applied[i] = `pricing (not imported as yours — the export marked these as Claude Code's own prices: ${pricingSkipped.slice(0, 20).join(', ')}${pricingSkipped.length > 20 ? ` and ${pricingSkipped.length - 20} more` : ''}; type them in the price editor to keep them)`; }
-    // clientPrefs are applied by the CLIENT (localStorage) — echo them back
-    const clientPrefs = sections.includes('clientPrefs') ? file.sections.clientPrefs : undefined;
-    if (clientPrefs) applied.push('clientPrefs');
+    const afterArchive = () => {
+      exitSafe(res);   // an answer below may be made on the writer's road (inside the exit's flush)
+      // r13005 (2): ASKED AGAIN AT THEIR USE — the store held, and the engine and spend rows judged against the settings as they are now
+      { const held = tasksHeld(); if (held) return res.status(503).json({ error: held, code: 'TASK_GROUPS_UNREAD' }); }
+      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;
+      if (settingsAsked && refuseSpendRows(req, res, file.sections.settings)) return undefined;
+      // B-ee0a (its delta read): an import that brings credentials in is the person's — refused WHOLE before any section is written
+      if (includeSensitive.length && file.sensitive && !personOnlyDoor(req, res)) return;
+      // B-225b R8 + R5: every named section's hold asked FIRST — a held store that may answer later (unreadable, not allowed) refuses
+      // the import WHOLE by name; a DAMAGED one is the person's whole replace: its bytes set aside under a dated name, then the section
+      // lands as the store's first write
+      const setAsideSaid = []; asideOf.set(req, setAsideSaid);   // (a later throw names them — the wrapper below)
+      // r3145 unit 2: an import naming the prices while they are HELD is refused WHOLE before anything is written (no half import; the save
+      // would be refused at its turn anyway)
+      if ([].concat(sections).includes('pricing') && file.sections.pricing !== undefined && getUsageHistory?.()?.pricesHeld?.()) return res.status(503).json({ error: `the import was refused: ${getUsageHistory().pricesWords()} — nothing was imported`, code: 'prices_unread' });
+      { const hs = heldSections([].concat(sections).filter((n) => file.sections[n] !== undefined)), later = hs.filter((h) => h.kind !== 'damaged');   // ([].concat: the list as read, whatever its shape — a copy that reads it two ways still fails by ITS law)
+        if (later.length) return res.status(503).json({ error: `the import was refused: ${later.map((h) => h.file).join(', ')} could not be read — nothing was imported`, code: 'store_unread', held: later });
+        for (const h of hs) { if (!damagedReplace(req, res, h.section)) return; setAsideSaid.push(h.file); } }
+      const applied = [], held = [];   // held: a section a HELD store refused by its code (the page words it in the reader's language)
+      // B-0248 (c): the sections this import wrote through the STORE WRITER — every answer below waits for their landing
+      // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
+      const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
+      // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
+      let accountsLanding = null, accountsUnlanded = null, mountsLanding = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
+      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : [], mountsLanding ? [mountsLanding] : []);
+      const apply = (name, fn) => {
+        if (!sections.includes(name) || file.sections[name] === undefined) return;
+        fn(file.sections[name]);
+        applied.push(name);
+      };
+      apply('settings', (d) => { if (d && typeof d === 'object') writeSettings(d); });
+      // B-225b (round wyzvr7567's cure 4): an import that REPLACED damaged settings ended their hold — that IS the lift: the setting
+      // holds' owed returns are judged against what was imported and land (or end), the waiting spend is judged again, every page told
+      if (setAsideSaid.includes('settings.json')) settingsAgain('a person\'s import replaced the damaged settings', { afterWrite: true });
+      apply('customThemes', (d) => { if (d && typeof d === 'object') { writeCustomThemes(d); } });
+      apply('layouts', (d) => { if (d && typeof d === 'object') writeLayouts(d); });
+      apply('userState', (d) => { if (d && typeof d === 'object') writeUserState(d, { whole: true }); });   // lane sidebar-echo-order r10: a person's import is an ACT at its time — an act made before it, re-sent after, does not land over it
+      apply('bookmarks', (d) => { if (Array.isArray(d)) writeBookmarks(d); });   // (every page told at its landing — the hold's onLanded)
+      // lane lg-store-writes, the census cure ((b)): the groups not on disk at the bound stop the import before the other stores — said
+      let tasksN = 0;
+      try { apply('tasks', (d) => { if (d && typeof d === 'object') tasksN = getTasks?.()?.importBundle?.(d, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }); }); }   // lane lg-group-parents: a bearer's import brings no lineage
+      catch (e) { if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAll(movedOf(), (bad) => { exitSafe(res); res.status(e.code === 'EVSARCHIVEFAILING' ? 503 : 409).json({ error: `${e.code === 'EVSARCHIVEFAILING' ? "the Activity log's archive write keeps failing" : "the Activity log's storage is still writing"} — the Task Groups were not imported${applied.length ? `; already applied: ${applied.join(', ')}` : ''}`, code: e.code, applied, ...(bad.length ? { storesNotOnDisk: bad } : {}) }); }); throw e; }   // (the belt behind the whole refusal above: what was applied is named)   // B-0248 (c): told once the stores written before it landed
+      // r13005 (2): the prices' hold, asked before the groups' wait, read AGAIN at the pricing section's use — held now, the section refuses
+      // by its own code and nothing after it is applied
+      const afterTasks = () => {
+        exitSafe(res);
+        if ([].concat(sections).includes('pricing') && file.sections.pricing !== undefined && getUsageHistory?.()?.pricesHeld?.()) return afterAll(movedOf(), (bad) => { exitSafe(res); res.status(503).json({ error: `the prices were not imported: ${getUsageHistory().pricesWords()} — the import stopped there${applied.length ? `; already applied: ${applied.join(', ')}` : ''}`, code: 'prices_unread', applied, ...(bad.length ? { storesNotOnDisk: bad } : {}) }); });
+        let pricingSkipped = [];
+        apply('pricing', (d) => { if (d && typeof d === 'object') { const uh = getUsageHistory?.(); uh?.setPricing?.(d); pricingSkipped = uh?.lastCatalogSkips?.() || []; } });
+        // lane cli-update-needs-nothing: a row the export marked as Claude Code's own price is not imported as yours — said here, by key
+        if (pricingSkipped.length) { const i = applied.indexOf('pricing'); if (i >= 0) applied[i] = `pricing (not imported as yours — the export marked these as Claude Code's own prices: ${pricingSkipped.slice(0, 20).join(', ')}${pricingSkipped.length > 20 ? ` and ${pricingSkipped.length - 20} more` : ''}; type them in the price editor to keep them)`; }
+        // clientPrefs are applied by the CLIENT (localStorage) — echo them back
+        const clientPrefs = sections.includes('clientPrefs') ? file.sections.clientPrefs : undefined;
+        if (clientPrefs) applied.push('clientPrefs');
 
-    if (includeSensitive.length && file.sensitive) {   // (the person was asked above, before any section was written — B-ee0a)
-      let sens;
-      try { sens = decryptSensitive(file.sensitive, passphrase); }
-      catch { return afterAll(movedOf(), () => { exitSafe(res); res.status(400).json({ error: 'Wrong passphrase (or corrupted file)' }); }); }   // B-0248 (c): after the sections written before it landed
-      // B-574d U2 (主开发 r6673): each sign-in file through the synced door (importCredential); one that is not written stops the import
-      // there — the sections before it stay imported (as at the release, whose throw stopped it) and the person is answered BY NAME
-      for (const [key, file, what] of [['claudeCreds', CLAUDE_CREDS, 'the Claude Code sign-in'], ['codexCreds', CODEX_CREDS, 'the Codex sign-in']]) {
-        if (!includeSensitive.includes(key) || !sens[key]) continue;
-        const failed = importCredential(file, sens[key], what);
-        // (U2's follow, 主开发 r6854 (1)): the stores this import had ALREADY set aside under a dated name are said too, as the release's
-        // stop said them — a person must know a store was moved aside; `errCode` + `setAside` let the page say it in the reader's language
-        if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}${setAsideSaid.length ? `; set aside first under a dated name (kept whole, nothing deleted): ${setAsideSaid.join(', ')}` : ''}`, code: 'credential_not_written', what: key, errCode: failed, applied, ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) }); });
-        applied.push(key);
-      }
-      if (includeSensitive.includes('hosts') && sens.hosts) {
-        // a passphrase-protected key can't be unlocked unattended — importBundle
-        // skips it and says so; `applied` is the user-visible channel (same
-        // shape as 'vsPassword: skipped (SSO configured)'), never a silent drop
-        const r = getHosts?.()?.importBundle?.(sens.hosts);
-        // lane grants-unify: the machines' exit lists → the ONE grants store (the bundle's rows, or an older bundle's
-        // records mapped); a refused write is SAID (never a machine silently open to nobody / to more than it was)
-        const lists = r && r.skipped ? null : getExitProxy?.()?.importLists?.(sens.hosts, { by: 'import' });   // the B-f276 remainder: no exit lists for machines not imported
-        const warn = [...(r?.warnings || []), ...(lists && !lists.ok ? [`who can use the machines was not imported: ${lists.error || lists.code}`] : [])];
-        if (r && r.code === 'hosts-unread') held.push(r.code); else applied.push(warn.length ? 'hosts (' + warn.join('; ') + ')' : 'hosts');
-      }
-      if (includeSensitive.includes('mounts') && sens.mounts) {
-        let r = null; try { getMounts?.()?.importBundle?.(sens.mounts); } catch (e) { if (e && e.code === 'storage_unread') r = e; else throw e; }   // B-f276 family unit 1: held — not imported, said
-        if (r) held.push(r.code); else { applied.push('mounts'); const M0 = getMounts?.(); if (typeof M0?.whenSaved === 'function') mountsLanding = { file: 'mounts.json', after: (cb) => M0.whenSaved(null, (e) => cb(!e)) }; }   // B-574d S-mounts (lane nl-mounts): the storage section is answered once mounts.json landed — on the writer's answer road, as accounts.json's (r3763 required 3)
-      }
-      if (includeSensitive.includes('accounts') && sens.accounts) {
-        let r = null, rh = null; try { r = getAccounts?.()?.importBundle?.(sens.accounts); } catch (e) { if (e && e.code === 'accounts_unread') rh = e; else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }   // r3977 (1): a failed landing of the accounts section is SAID (the import goes on; the answer names it and every section applied)   // the B-f276 family (r3129 (3)): held — not imported, said by name
-        if (rh) held.push(rh.code); else if (!accountsUnlanded) applied.push(`accounts (${r?.imported ?? 0} imported, ${r?.skipped ?? 0} skipped)`);
-        const A0 = rh ? null : getAccounts?.();
-        // r3763 required 3: on the writer's OWN answer road (persisted(answer)) — an answer made there goes out inside the exit's flush too
-        if (A0 && Number(r?.imported) > 0 && typeof A0.persisted === 'function') accountsLanding = { file: 'accounts.json', after: (cb) => { let said = false; const once = (ok) => { if (said) return; said = true; cb(ok !== false); }; try { const p = A0.persisted(once); if (p && typeof p.then === 'function') p.then(once, () => once(false)); } catch { once(false); } } };
-      }
-      if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth && auth.signinInInterface) {
-        // the piped form (the separation's B3b follow): the sign-in table is the interface's — refused BY NAME, before it could throw
-        applied.push('vsPassword: skipped (signin-in-interface: set the password on the sign-in page)');
-      } else if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth && auth.ssoEnabled) {
-        // SSO configured → a local password is redundant (login goes through
-        // the IdP); ignore the imported record instead of silently applying it.
-        applied.push('vsPassword: skipped (SSO configured)');
-      } else if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth) {
-        // enables auth + revokes all tokens; keep THIS caller logged in
-        auth.importPasswordRecord(sens.vsPassword);
-        const token = auth.issueToken(req.headers['user-agent']);
-        const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? ' Secure;' : '';
-        res.setHeader('Set-Cookie', `vs_token=${token}; HttpOnly; Path=/; Max-Age=${180 * 24 * 3600}; SameSite=Lax;${secure}`);
-        applied.push('vsPassword');
-      }
+        if (includeSensitive.length && file.sensitive) {   // (the person was asked above, before any section was written — B-ee0a)
+          let sens;
+          try { sens = decryptSensitive(file.sensitive, passphrase); }
+          catch { return afterAll(movedOf(), () => { exitSafe(res); res.status(400).json({ error: 'Wrong passphrase (or corrupted file)' }); }); }   // B-0248 (c): after the sections written before it landed
+          // B-574d U2 (主开发 r6673): each sign-in file through the synced door (importCredential); one that is not written stops the import
+          // there — the sections before it stay imported (as at the release, whose throw stopped it) and the person is answered BY NAME
+          for (const [key, file, what] of [['claudeCreds', CLAUDE_CREDS, 'the Claude Code sign-in'], ['codexCreds', CODEX_CREDS, 'the Codex sign-in']]) {
+            if (!includeSensitive.includes(key) || !sens[key]) continue;
+            const failed = importCredential(file, sens[key], what);
+            // (U2's follow, 主开发 r6854 (1)): the stores this import had ALREADY set aside under a dated name are said too, as the release's
+            // stop said them — a person must know a store was moved aside; `errCode` + `setAside` let the page say it in the reader's language
+            if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}${setAsideSaid.length ? `; set aside first under a dated name (kept whole, nothing deleted): ${setAsideSaid.join(', ')}` : ''}`, code: 'credential_not_written', what: key, errCode: failed, applied, ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) }); });
+            applied.push(key);
+          }
+          if (includeSensitive.includes('hosts') && sens.hosts) {
+            // a passphrase-protected key can't be unlocked unattended — importBundle
+            // skips it and says so; `applied` is the user-visible channel (same
+            // shape as 'vsPassword: skipped (SSO configured)'), never a silent drop
+            const r = getHosts?.()?.importBundle?.(sens.hosts);
+            // lane grants-unify: the machines' exit lists → the ONE grants store (the bundle's rows, or an older bundle's
+            // records mapped); a refused write is SAID (never a machine silently open to nobody / to more than it was)
+            const lists = r && r.skipped ? null : getExitProxy?.()?.importLists?.(sens.hosts, { by: 'import' });   // the B-f276 remainder: no exit lists for machines not imported
+            const warn = [...(r?.warnings || []), ...(lists && !lists.ok ? [`who can use the machines was not imported: ${lists.error || lists.code}`] : [])];
+            if (r && r.code === 'hosts-unread') held.push(r.code); else applied.push(warn.length ? 'hosts (' + warn.join('; ') + ')' : 'hosts');
+          }
+          if (includeSensitive.includes('mounts') && sens.mounts) {
+            let r = null; try { getMounts?.()?.importBundle?.(sens.mounts); } catch (e) { if (e && e.code === 'storage_unread') r = e; else throw e; }   // B-f276 family unit 1: held — not imported, said
+            if (r) held.push(r.code); else { applied.push('mounts'); const M0 = getMounts?.(); if (typeof M0?.whenSaved === 'function') mountsLanding = { file: 'mounts.json', after: (cb) => M0.whenSaved(null, (e) => cb(!e)) }; }   // B-574d S-mounts (lane nl-mounts): the storage section is answered once mounts.json landed — on the writer's answer road, as accounts.json's (r3763 required 3)
+          }
+          if (includeSensitive.includes('accounts') && sens.accounts) {
+            let r = null, rh = null; try { r = getAccounts?.()?.importBundle?.(sens.accounts); } catch (e) { if (e && e.code === 'accounts_unread') rh = e; else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }   // r3977 (1): a failed landing of the accounts section is SAID (the import goes on; the answer names it and every section applied)   // the B-f276 family (r3129 (3)): held — not imported, said by name
+            if (rh) held.push(rh.code); else if (!accountsUnlanded) applied.push(`accounts (${r?.imported ?? 0} imported, ${r?.skipped ?? 0} skipped)`);
+            const A0 = rh ? null : getAccounts?.();
+            // r3763 required 3: on the writer's OWN answer road (persisted(answer)) — an answer made there goes out inside the exit's flush too
+            if (A0 && Number(r?.imported) > 0 && typeof A0.persisted === 'function') accountsLanding = { file: 'accounts.json', after: (cb) => { let said = false; const once = (ok) => { if (said) return; said = true; cb(ok !== false); }; try { const p = A0.persisted(once); if (p && typeof p.then === 'function') p.then(once, () => once(false)); } catch { once(false); } } };
+          }
+          if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth && auth.signinInInterface) {
+            // the piped form (the separation's B3b follow): the sign-in table is the interface's — refused BY NAME, before it could throw
+            applied.push('vsPassword: skipped (signin-in-interface: set the password on the sign-in page)');
+          } else if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth && auth.ssoEnabled) {
+            // SSO configured → a local password is redundant (login goes through
+            // the IdP); ignore the imported record instead of silently applying it.
+            applied.push('vsPassword: skipped (SSO configured)');
+          } else if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth) {
+            // enables auth + revokes all tokens; keep THIS caller logged in
+            auth.importPasswordRecord(sens.vsPassword);
+            const token = auth.issueToken(req.headers['user-agent']);
+            const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? ' Secure;' : '';
+            res.setHeader('Set-Cookie', `vs_token=${token}; HttpOnly; Path=/; Max-Age=${180 * 24 * 3600}; SameSite=Lax;${secure}`);
+            applied.push('vsPassword');
+          }
+        }
+        // B-0248 (c): the import answers once every store it wrote through the writer has LANDED — a section not on disk yet is named (503,
+        // kept and written again), never «imported»
+        afterAll(movedOf(), (bad) => {
+          exitSafe(res);
+          if (accountsUnlanded) return res.status(503).json({ error: `the accounts section was not imported: ${accountsUnlanded.message}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'not-durable', applied, notOnDisk: ['accounts.json', ...bad], notImported: ['accounts'] });   // r3977 (1): said by name, with every section that WAS applied
+          if (bad.length) return res.status(503).json({ error: `not on disk yet: ${bad.join(', ')} could not be written — the import is kept and written again`, code: 'not-durable', applied, notOnDisk: bad });
+          res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)
+        });
+      };
+      // the census cure ((b)): the groups LAND before the import writes the other stores — AWAITED (importLanded, the writer's bound); not on
+      // disk there, the import stops before the other stores and says so (the groups stay in memory and the writer lands them)
+      const T = tasksN > 0 ? getTasks?.() : null;
+      if (T && typeof T.importLanded === 'function') { T.importLanded(guard((ok, why) => (ok ? afterTasks() : afterAll(movedOf(), (bad) => { exitSafe(res); res.status(503).json({ error: `the imported Task Groups are not on disk yet (${why}) — the import stopped before the other stores; import again once the storage answers`, applied, notOnDisk: true, ...(bad.length ? { storesNotOnDisk: bad } : {}) }); })))); return undefined; }
+      return afterTasks();
+    };
+    const TG = getTasks?.();
+    if (TG && typeof TG.importTurn === 'function') {
+      TG.importTurn((done) => { turnEnds(res, done); guard(body)(); }, (err) => { exitSafe(res); res.status(503).json({ error: String(err.message || err), code: err.code || 'EVSIMPORTSTOPPED' }); });
+      return undefined;
     }
-    // B-0248 (c): the import answers once every store it wrote through the writer has LANDED — a section not on disk yet is named (503,
-    // kept and written again), never «imported»
-    afterAll(movedOf(), (bad) => {
-      exitSafe(res);
-      if (accountsUnlanded) return res.status(503).json({ error: `the accounts section was not imported: ${accountsUnlanded.message}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'not-durable', applied, notOnDisk: ['accounts.json', ...bad], notImported: ['accounts'] });   // r3977 (1): said by name, with every section that WAS applied
-      if (bad.length) return res.status(503).json({ error: `not on disk yet: ${bad.join(', ')} could not be written — the import is kept and written again`, code: 'not-durable', applied, notOnDisk: bad });
-      res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)
-    });
+    return guard(body)();
   });
 
   // B-225b: EVERY door of the desktops and the custom themes answers a held store BY NAME (503 store_unread) — its handlers wrapped

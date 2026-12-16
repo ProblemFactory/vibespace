@@ -165,6 +165,19 @@ const holdWriter = () => {
   // B-574d S-groups: a removal or a clear WAITS for a flight (the store's own word of its end, onWritten) within the writer's bound — this
   // stand-in's grace makes that bound 100 ms; and a flight may FAIL (onWritten(false), as the writer's thread answers a failed append)
   W.graceMs = 300;
+  // B-574d, S-groups' import doors (主开发 r13005): the writer's NEXT write of a file asked NOW (durable, rank 0) — this stand-in writes an
+  // owed MONTH at once (failing as its flushSync does under failOwed) and answers on its road; anything else answers true, as before
+  W.durable = (f, o = {}) => {
+    const answer = (ok) => { if (o && typeof o.answer === 'function') { try { o.answer(ok); } catch { } } return Promise.resolve(ok); };
+    if (st.holdLanding && f && !String(f).endsWith('.ndjson')) return new Promise((r) => { setTimeout(() => { st.notDurable = { file: f, why: 'queued' }; r(answer(false)); }, Number(o && o.timeoutMs) || 100); });   // the store's own file HELD: its landing runs to the bound
+    if (!f || !String(f).endsWith('.ndjson') || !st.owed.has(f)) return answer(true);
+    if (st.otherHeld) { st.notDurable = { file: f, why: 'queued' }; return answer(false); }
+    const ob = st.owed.get(f); st.owed.delete(f); const b = ob.produce();
+    if (st.failOwed && b != null) { st.notDurable = { file: f, why: 'failed', code: 'EDQUOT' }; if (ob.onWritten) ob.onWritten(false, Object.assign(new Error('a stand-in'), { code: 'EDQUOT' })); return answer(false); }
+    writeOut(f, ob, b); return answer(true);
+  };
+  W.whyNotDurable = (f) => (st.notDurable && st.notDurable.file === f ? { why: st.notDurable.why, ...(st.notDurable.code ? { code: st.notDurable.code } : {}) } : null);
+  W.exitStartedAt = () => (st.exiting ? 1 : null);   // the hub's stop begun (the writer's exitFlush)
   W.failFlying = () => { const x = st.flying; if (!x) return; st.flying = null; if (x.o.onWritten) x.o.onWritten(false, Object.assign(new Error('a stand-in'), { code: 'EDQUOT' })); };
   return W;
 };
@@ -233,8 +246,8 @@ const heldScene = async (M, act) => { const W = holdWriter(), dir = freshDir(); 
 { const r = await heldScene(REAL, 'clear'); check('a CLEAR whose month an append still flies into (past the bound) is refused BY NAME (EVSARCHIVEBUSY), nothing cleared; once it lands the entry is in the file', r.code === 'EVSARCHIVEBUSY' && !r.cleared && verdictOf(r.inFile), r); }
 { const r = await heldScene(cuts(BELT.settle, 'clear-overtakes'), 'clear'); check('CONTROL (a copy whose clear goes on over the held append): the append lands in the rewritten file\'s old copy and the entry is in NEITHER place — red', r.code === null && !r.inLive && !r.inFile, r); }
 { const r = await heldScene(REAL, 'import'); check('an IMPORT while an append still flies (past the bound) is refused BY NAME (EVSARCHIVEBUSY), nothing imported; once it lands the entry is in the file', r.code === 'EVSARCHIVEBUSY' && verdictOf(r.inFile), r); }
-{ const IMP = '    { const no = this._archiveImportSettle(); if (no) throw no; }';
-  const M = MUT.load('src/task-groups.js', anchored(SRC, IMP, '    this._archiveImportSettle();', 'import-overtakes', { count: 2 }), 'import-overtakes');
+{ const IMP = '    { const no = this._archiveImportCheck(); if (no) throw no; }';   // B-574d: the doors' check AT ITS USE (the route awaited the settle before)
+  const M = MUT.load('src/task-groups.js', anchored(SRC, IMP, '', 'import-overtakes', { count: 2 }), 'import-overtakes');
   const r = await heldScene(M, 'import'); check('CONTROL (a copy whose import goes on over the held append): the entry is in NEITHER place — red', r.code === null && !r.inLive && !r.inFile, r); }
 { const r = await heldScene(REAL, 'remove'); check('a REMOVAL while an append still flies (past the bound) is refused BY NAME (EVSARCHIVEBUSY): the group stays; once it lands the entry is in its file', r.code === 'EVSARCHIVEBUSY' && gateOf(r.group) && verdictOf(r.inFile), r); }
 { const r = await heldScene(cuts(NO_REMOVE_SETTLE, 'remove-overtakes'), 'remove'); check('CONTROL (a copy whose removal goes on over the held append): the append lands after it and makes the removed group\'s folder again (a ghost archive) — red', r.code === null && !r.group && verdictOf(r.folder), r); }
@@ -313,32 +326,43 @@ const settleScene = async (M, mode) => { const W = holdWriter(), dir = freshDir(
 // r2292: THE IMPORT DOORS WRITE WHAT IS OWED FIRST — an import REPLACES a group's live list: an entry only OWED to its month file
 // (overflowed, its append not made yet: inside the writer's pause, or after a FAILED append) would no longer be found by its append
 // after it — in NEITHER place. The doors flush it first (a flush, not a refusal); a write that keeps failing refuses the import BY NAME
-const importOwed = (M, mode) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
+const importOwed = async (M, mode) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir };
   seed(w, 3); const older = JSON.parse(JSON.stringify(tg.exportBundle()));   // an OLDER backup of the same group: its first three notes
   seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();   // 5 archived (the backup's three among them), 500 live
   tg.addProgress(g.id, { note: 'one more' });   // P-100005 overflows: OWED to its month file, its append not made yet
   const file = path.join(archDir(w), '2026-09.ndjson'), owed = !!(tg._archQ.get(file) && tg._archQ.get(file).ids.has('P-100005') && !tg._archQ.get(file).flying);
   if (mode === 'failing') W.st.failOwed = true;
-  let code = null; try { tg.importBundle(older, { log: () => {} }); } catch (e) { code = e.code || e.message; }
+  // B-574d, S-groups' import doors (主开发 r13005): the settle AWAITED (importArchiveSettled), then the import in that same turn — the routes' road;
+  // no synchronous flush on the loop meanwhile (counted)
+  let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+  const err = await new Promise((z) => { tg.importArchiveSettled((e) => z(e || null)); });
+  let code = err ? (err.code || err.message) : null;
+  if (!err) { try { tg.importBundle(older, { log: () => {} }); } catch (e) { code = e.code || e.message; } }
+  W.flushSync = f0;
   W.st.failOwed = false; const t = tg._state.tasks[g.id], liveN = t ? t.progress.length : 0, live = !!(t && t.progress.some((p) => p.id === 'P-100005'));
   W.flushSync();   // whatever is still owed is written now
-  return { code, owed, liveN, live, inFile: archLines(w).some((p) => p.id === 'P-100005') };
+  return { code, owed, liveN, live, flushes, inFile: archLines(w).some((p) => p.id === 'P-100005') };
 };
-{ const r = importOwed(REAL, 'owed'); check('an OLDER backup imported while an entry is only OWED to the archive: the import writes it first (a flush, not a refusal) — it is in its month file after the import', gateOf(r.owed) && r.code === null && r.liveN === 3 && verdictOf(r.inFile), r); }
-{ const DOOR = '    { const no = this._archiveImportSettle(); if (no) throw no; }';
-  const M = MUT.load('src/task-groups.js', anchored(SRC, DOOR, '    { const why = this._archiveSettle(); if (why) throw ARCHIVE_BUSY(why); }', 'import-flight-only', { count: 2 }), 'import-flight-only');   // the control writes the doors' settle of 62ebdb2fa back on purpose — stale-pins: kept
-  const r = importOwed(M, 'owed'); check('CONTROL (the doors\' settle of 62ebdb2fa, judging flights only): the owed entry is in NEITHER place after the import — red', gateOf(r.owed) && r.code === null && !r.live && !r.inFile, r); }
-{ const r = importOwed(REAL, 'failing'); check('an import while the owed write KEEPS FAILING is refused BY NAME (EVSARCHIVEFAILING), nothing replaced: the entry stays live and owed, and lands once the storage writes again', r.code === 'EVSARCHIVEFAILING' && r.liveN === 501 && gateOf(r.live) && verdictOf(r.inFile), r); }
-{ const r = importOwed(cuts([['    const unmade = owed ? due.filter(', '    const unmade = false ? due.filter(']], 'import-over-failing'), 'failing');
+{ const r = await importOwed(REAL, 'owed'); check('an OLDER backup imported while an entry is only OWED to the archive: the import writes it first — AWAITED, no synchronous flush (B-574d), not a refusal — it is in its month file after the import', gateOf(r.owed) && r.code === null && r.liveN === 3 && r.flushes === 0 && verdictOf(r.inFile), r); }
+// B-574d: the import doors judging FLIGHTS only (an owed month neither awaited nor checked) — as 62ebdb2fa's settle did
+const FLIGHT_ONLY = (src) => anchored(anchored(src, 'return !!(q && (q.flying || q.ids.size)); });\n    let said = false', 'return !!(q && q.flying); });\n    let said = false', 'the door judges flights only'), '    const owed = qs.find((q) => q.ids.size);', '    const owed = null;', 'the check judges flights only');
+{
+  const M = MUT.load('src/task-groups.js', FLIGHT_ONLY(SRC), 'import-flight-only');   // the control writes the doors' settle of 62ebdb2fa back on purpose — stale-pins: kept
+  const r = await importOwed(M, 'owed'); check('CONTROL (the doors judging flights only, as 62ebdb2fa\'s settle did): the owed entry is in NEITHER place after the import — red', gateOf(r.owed) && r.code === null && !r.live && !r.inFile, r); }
+{ const r = await importOwed(REAL, 'failing'); check('an import while the owed write KEEPS FAILING is refused BY NAME (EVSARCHIVEFAILING), nothing replaced: the entry stays live and owed, and lands once the storage writes again', r.code === 'EVSARCHIVEFAILING' && r.liveN === 501 && gateOf(r.live) && verdictOf(r.inFile), r); }
+{ const r = await importOwed(cuts([['      if (failed) tell(ARCHIVE_FAILING(this._archQ.get(failed).failWhy));', '      if (failed) tell(null);'], ["      if (q.failWhy || (n && n.why === 'failed')) { tell(ARCHIVE_FAILING(q.failWhy || String((n && n.code) || 'an error'))); return; }", "      if (q.failWhy || (n && n.why === 'failed')) { tell(null); return; }"], ["    return owed.failWhy ? ARCHIVE_FAILING(owed.failWhy) : ARCHIVE_BUSY('its write was not made');", "    return owed.failWhy ? null : ARCHIVE_BUSY('its write was not made');"]], 'import-over-failing'), 'failing');
   check('CONTROL (a copy whose import goes on over the failed write): the owed entry is in NEITHER place — red', r.code === null && !r.live && !r.inFile, r); }
-const taskImportOwed = (M) => { const w = mk(M); seed(w, 3); const fsrc = path.join(w.dir, 'group.md'); fs.writeFileSync(fsrc, `---\nvibespace_task: ${w.id}\ntitle: arch\n---\n\n## Objective\nthe same group, from a file\n`); const W = w.tg._writer(); const f0 = W.flushSync;
-  let asked = null; W.flushSync = (files, ...a) => { if (files && asked === null) asked = files.slice(); return f0(files, ...a); };
+const taskImportOwed = async (M) => { const w = mk(M); seed(w, 3); const fsrc = path.join(w.dir, 'group.md'); fs.writeFileSync(fsrc, `---\nvibespace_task: ${w.id}\ntitle: arch\n---\n\n## Objective\nthe same group, from a file\n`); const W = w.tg._writer(); const d0 = W.durable;
+  let asked = null; W.durable = (f, ...a) => { if (asked === null && String(f).endsWith('.ndjson')) asked = [f]; return d0(f, ...a); };   // B-574d: the door asks the writer (durable), never a synchronous flush
   const t = w.tg._state.tasks[w.id]; t.progress = Array.from({ length: 501 }, (_, i) => ({ id: 'P-' + (0x100000 + i).toString(16), at: Date.UTC(2026, 8, 30, 23, 0) + i * 60e3, note: `n ${i}` })); t.progress = w.tg._keepLive(w.id, t.progress);
-  let code = null; try { w.tg.importFromFile(fsrc); } catch (e) { code = e.code || e.message; } finally { W.flushSync = f0; } land();
+  let code = null;
+  const err = await new Promise((z) => { w.tg.importArchiveSettled((e) => z(e || null)); });
+  if (err) code = err.code || err.message; else { try { w.tg.importFromFile(fsrc); } catch (e) { code = e.code || e.message; } }
+  W.durable = d0; land();
   return { code, asked, flushed: Array.isArray(asked) && asked.some((f) => f.endsWith('2026-09.ndjson')), inFile: archLines(w).some((p) => p.id === 'P-100000') }; };
-{ const r = taskImportOwed(REAL); check('the TASK import (a group file) takes the same door: the month an entry is owed to is written before it (its flush asks for that month)', gateOf(r.flushed) && verdictOf(r.inFile), r); }
-{ const r = taskImportOwed(MUT.load('src/task-groups.js', anchored(SRC, '    { const no = this._archiveImportSettle(); if (no) throw no; }', '    { const why = this._archiveSettle(); if (why) throw ARCHIVE_BUSY(why); }', 'task-import-flight-only', { count: 2 }), 'task-import-flight-only'));   // the doors' settle of 62ebdb2fa written back on purpose — stale-pins: kept
-  check('CONTROL (the doors\' settle of 62ebdb2fa): the task import asks no flush for an owed month — red', !r.flushed, r); }
+{ const r = await taskImportOwed(REAL); check('the TASK import (a group file) takes the same door: the month an entry is owed to is written before it (the door asks the writer for that month)', gateOf(r.flushed) && verdictOf(r.inFile), r); }
+{ const r = await taskImportOwed(MUT.load('src/task-groups.js', FLIGHT_ONLY(SRC), 'task-import-flight-only'));   // the doors' settle of 62ebdb2fa written back on purpose — stale-pins: kept
+  check('CONTROL (the doors judging flights only, as 62ebdb2fa\'s settle did): the task import asks the writer nothing for an owed month — red', !r.flushed, r); }
 
 // r2104 THE MUST: THE CONFIGURATION IMPORT (Backup & migrate) is refused WHOLE before any section is applied — the ROUTE driven (src/routes/
 // persistence.js on a fake app): a bundle with settings and Task Groups, imported while an Activity-log append is held past its bound
@@ -349,29 +373,122 @@ const configImport = async (Pmod, tag, mode = 'held') => {
   seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
   Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => tg, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   const door = (p) => Pmod.router.stack.find((l) => l.route && l.route.path === p && l.route.methods.post).route.stack[0].handle;
-  const call = (p, body) => new Promise((resolve) => { const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(o) { out.body = o; resolve(out); }, send(o) { out.body = o; resolve(out); }, end() { resolve(out); } };
+  const call = (p, body) => new Promise((resolve) => { const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(o) { out.body = o; resolve(out); this.end(); }, send(o) { out.body = o; resolve(out); this.end(); }, end() { resolve(out); } };   // json/send end the answer, as express's do (an import's turn ends with it — B-574d)
     try { door(p)({ body, headers: { 'sec-fetch-site': 'same-origin' }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out)); } catch (e) { out.status = 'threw'; out.code = e && e.code; resolve(out); } });
   const ex = await call('/api/config/export', { sections: ['settings', 'tasks'] });
   const file = ex.body; if (file && file.sections && file.sections.settings) file.sections.settings = { ...file.sections.settings, language: 'ja' };
   tg.addProgress(g.id, { note: 'one more' }); if (mode === 'failing') W.st.failOwed = true; else { W.take(path.join(archDir(w), '2026-09.ndjson')); W.st.holdPast = true; }   // an append held past its bound — or (r2292) an owed one whose write keeps failing
+  let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };   // B-574d: the import's waits are AWAITED — no synchronous flush meanwhile
   const im = await call('/api/config/import', { file, sections: ['settings', 'tasks'], includeSensitive: [] });
+  W.flushSync = f0;
   land(); W.st.holdPast = false; W.st.failOwed = false; W.landFlying();
   const again = await call('/api/config/export', { sections: ['settings'] });
-  return { exported: ex.status, hadSettings: !!(ex.body && ex.body.sections && ex.body.sections.settings), status: im.status, code: (im.body && im.body.code) || im.code || null, applied: (im.body && im.body.applied) || null, language: again.body && again.body.sections && again.body.sections.settings && again.body.sections.settings.language };
+  return { exported: ex.status, hadSettings: !!(ex.body && ex.body.sections && ex.body.sections.settings), status: im.status, code: (im.body && im.body.code) || im.code || null, applied: (im.body && im.body.applied) || null, flushes, language: again.body && again.body.sections && again.body.sections.settings && again.body.sections.settings.language };
 };
 { const r = await configImport(require(path.join(repo, 'src/routes/persistence.js')), 'real');
-  check('THE MUST: a configuration import while an Activity-log append is held past its bound is refused WHOLE by name (409 EVSARCHIVEBUSY), and NO section is applied (the settings stay as they were)', r.exported === 200 && gateOf(r.hadSettings) && r.status === 409 && r.code === 'EVSARCHIVEBUSY' && !r.applied && r.language === 'en', r); }
-{ const BUSY = "    { const busy = sections.includes('tasks') && file.sections.tasks !== undefined ? getTasks?.()?.archiveBusy?.() : null;";
-  const r = await configImport(MUT.load('src/routes/persistence.js', anchored(PRS, BUSY, "    { const busy = null;", 'import-busy-cut'), 'import-busy-cut'), 'red');
+  check('THE MUST: a configuration import while an Activity-log append is held past its bound is refused WHOLE by name (409 EVSARCHIVEBUSY), and NO section is applied (the settings stay as they were) — its waits AWAITED, no synchronous flush (B-574d)', r.exported === 200 && gateOf(r.hadSettings) && r.status === 409 && r.code === 'EVSARCHIVEBUSY' && !r.applied && r.flushes === 0 && r.language === 'en', r); }
+{ const BUSY = "      if (T && typeof T.importArchiveSettled === 'function') { T.importArchiveSettled(guard((err) => {";   // B-574d: the whole refusal is the AWAITED settle
+  const r = await configImport(MUT.load('src/routes/persistence.js', anchored(PRS, BUSY, "      if (false) { T.importArchiveSettled(guard((err) => {", 'import-busy-cut'), 'import-busy-cut'), 'red');
   check('CONTROL (a copy of the route without the whole refusal): the settings are applied first and the Task Groups refused after them — the import is HALF applied (red; the tasks line\'s belt names what was applied)', r.language === 'ja' && r.code === 'EVSARCHIVEBUSY' && gateOf(Array.isArray(r.applied)) && r.applied.length > 0, r); }
 
 { const PR = path.join(repo, 'src/routes/persistence.js'); delete require.cache[require.resolve(PR)];   // a fresh module: its router is module-level — a second setup's routes would sit behind the first's
   const r = await configImport(require(PR), 'real-failing', 'failing');
   check('r2292: a configuration import while an OWED archive write keeps failing is refused WHOLE by name (503 EVSARCHIVEFAILING), and NO section is applied', r.status === 503 && r.code === 'EVSARCHIVEFAILING' && !r.applied && r.language === 'en', r); }
-{ const BUSY = "    { const busy = sections.includes('tasks') && file.sections.tasks !== undefined ? getTasks?.()?.archiveBusy?.() : null;";
+{ const BUSY = "      if (T && typeof T.importArchiveSettled === 'function') { T.importArchiveSettled(guard((err) => {";   // B-574d: the whole refusal is the AWAITED settle
   const BELT_LINE = "if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAll(";
-  const r = await configImport(MUT.load('src/routes/persistence.js', anchored(anchored(PRS, BUSY, '    { const busy = null;', 'import-busy-cut2'), BELT_LINE, 'if (false) return afterAll(', 'import-busy-belt-cut'), 'import-busy-belt-cut'), 'red2');
-  check('CONTROL (a copy without the whole refusal AND without the belt — the release): the refusal leaves the route unanswered (the server\'s bare 500; the page says only «Import failed») after the settings were applied — red', r.status === 'threw' && r.code === 'EVSARCHIVEBUSY' && !r.applied && r.language === 'ja', r); }
+  const r = await configImport(MUT.load('src/routes/persistence.js', anchored(anchored(PRS, BUSY, "      if (false) { T.importArchiveSettled(guard((err) => {", 'import-busy-cut2'), BELT_LINE, 'if (false) return afterAll(', 'import-busy-belt-cut'), 'import-busy-belt-cut'), 'red2');
+  check('CONTROL (a copy without the whole refusal AND without the belt — the release): the refusal reaches no answer of its own (the throw\'s bare 500 — the release left the route unanswered; B-574d\'s guard answers it), no list of what was applied, after the settings were applied — red', (r.status === 'threw' || r.status === 500) && r.code === 'EVSARCHIVEBUSY' && !r.applied && r.language === 'ja', r); }
+
+// ── ⑥b B-574d, S-groups' IMPORT DOORS (主开发 r13001 / r13005) — the config route driven on a fake app, the archive's append ON ITS WAY
+// (not held past its bound: the import's settle WAITS for its landing, off the loop). (A) THE HOLD ASKED AGAIN AT ITS USE: the Task Groups
+// store becomes HELD UNREAD while the import waits — once the append lands, the import refuses by the store's own code and applies NOTHING;
+// red: the route's answer taken before the wait (the settings applied over a held store). (B) ONE IMPORT AT A TIME: a second import waits
+// behind the first — its settle is asked only after the first one's answer; red: no turn (both wait at once). (C) THE STOP INSIDE THE WAIT:
+// the first import's flight fails while the hub stops — the one waiting is answered NOT LANDED (EVSIMPORTSTOPPED), nothing of it applied;
+// red: a turn that ignores the stop (it imports during the exit)
+const importRoad = async (Pmod, tag, scene) => {
+  const D = freshDir(); fs.writeFileSync(path.join(D, 'settings.json'), JSON.stringify({ language: 'en' }));
+  const W = holdWriter(); const tg = new REAL.TaskGroupManager({ dataDir: D, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir: D };
+  seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
+  Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => tg, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  const door = (p) => Pmod.router.stack.filter((l) => l.route && l.route.path === p && l.route.methods.post).pop().route.stack[0].handle;
+  let order = 0;
+  const call = (p, body) => new Promise((resolve) => { const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(o) { out.body = o; out.at = ++order; resolve(out); this.end(); }, send(o) { out.body = o; resolve(out); this.end(); }, end() { resolve(out); } };
+    try { door(p)({ body, headers: { 'sec-fetch-site': 'same-origin' }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out)); } catch (e) { out.status = 'threw'; out.code = e && e.code; resolve(out); } });
+  const ex = await call('/api/config/export', { sections: ['settings', 'tasks'] });
+  const fileOf = (language) => ({ ...ex.body, sections: { ...ex.body.sections, settings: { ...ex.body.sections.settings, language } } });
+  tg.addProgress(g.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));   // an append ON ITS WAY: the import's settle waits for it
+  const asks = []; const s0 = tg.importArchiveSettled.bind(tg); tg.importArchiveSettled = (a) => { asks.push(order); return s0(a); };   // when each import's settle is asked (by answers so far)
+  const out = await scene({ tg, W, call, fileOf, asks, settled: () => new Promise((r) => setImmediate(r)) });
+  const again = await call('/api/config/export', { sections: ['settings'] });
+  return { ...out, language: again.body && again.body.sections && again.body.sections.settings && again.body.sections.settings.language };
+};
+const PR6 = path.join(repo, 'src/routes/persistence.js');
+const freshRoute = (mod) => { if (!mod) { delete require.cache[require.resolve(PR6)]; return require(PR6); } return mod; };
+const heldMid = async ({ tg, W, call, fileOf }) => {
+  const p = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  tg._unread = { file: 'task-groups.json', code: 'EIO' };   // the store becomes HELD UNREAD while the import waits for the append
+  W.landFlying();   // the append lands: the settle answers, the import goes on to its hold read AGAIN
+  const im = await p; delete tg._unread;
+  return { status: im.status, code: (im.body && im.body.code) || im.code || null };
+};
+{ const r = await importRoad(freshRoute(), 'held-mid', heldMid);
+  check('⑥b (A) the Task Groups store held UNREAD while the import waited for its archive: once the append lands the import refuses by the store\'s own code (503 TASK_GROUPS_UNREAD) and applies NOTHING (the settings stay)', r.status === 503 && r.code === 'TASK_GROUPS_UNREAD' && verdictOf(r.language === 'en'), r); }
+{ const REASK = "      // r13005 (2): ASKED AGAIN AT THEIR USE — the store held, and the engine and spend rows judged against the settings as they are now\n      { const held = tasksHeld(); if (held) return res.status(503).json({ error: held, code: 'TASK_GROUPS_UNREAD' }); }\n";
+  const r = await importRoad(MUT.load('src/routes/persistence.js', anchored(PRS, REASK, '', 'import-hold-not-reasked'), 'import-hold-not-reasked'), 'held-mid-red', heldMid);
+  check('⑥b (A) RED (the answer taken before the wait): the settings are applied over a HELD store, the import stopped only at the Task Groups', verdictOf(r.language === 'ja'), r); }
+const twoImports = async ({ W, call, fileOf, asks, settled }) => {
+  const a = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  const b = call('/api/config/import', { file: fileOf('zh'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  await settled(); const asksBefore = asks.length;
+  W.landFlying();   // the first import's append lands
+  const A = await a, B = await b;
+  return { asksBefore, asks: asks.slice(), A: { status: A.status, at: A.at }, B: { status: B.status, at: B.at } };
+};
+{ const r = await importRoad(freshRoute(), 'two', twoImports);
+  check('⑥b (B) ONE IMPORT AT A TIME: a second import waits behind the first — only the first one\'s settle is asked while its append flies; the second\'s after the first one\'s answer; both answered, applied whole one after the other (the second\'s settings stand)', r.asksBefore === 1 && r.A.status === 200 && r.B.status === 200 && r.A.at < r.B.at && r.asks[1] >= r.A.at && verdictOf(r.language === 'zh'), r); }
+{ const r = await importRoad(MUT.load('src/routes/persistence.js', anchored(PRS, "    if (TG && typeof TG.importTurn === 'function') {", '    if (false) {', 'import-no-turn'), 'import-no-turn'), 'two-red', twoImports);
+  check('⑥b (B) RED (no turn): the second import\'s settle is asked while the first one still waits — two imports act at once', verdictOf(r.asksBefore === 2), r); }
+const stopMid = async ({ W, call, fileOf }) => {
+  const a = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  const b = call('/api/config/import', { file: fileOf('zh'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  W.st.exiting = true;   // the hub's stop begins
+  W.failFlying();   // the first import's append is not written (its flight fails): its settle refuses — its answer ends its turn
+  const A = await a, B = await b;
+  W.st.exiting = false;
+  return { A: { status: A.status, code: A.body && A.body.code }, B: { status: B.status, code: B.body && B.body.code } };
+};
+{ const r = await importRoad(freshRoute(), 'stop', stopMid);
+  check('⑥b (C) THE STOP INSIDE THE WAIT: the first import refused (its append not written), and the one waiting behind it answered NOT LANDED (503 EVSIMPORTSTOPPED) — nothing of it applied (the settings stay)', r.A.status !== 200 && r.B.status === 503 && r.B.code === 'EVSIMPORTSTOPPED' && verdictOf(r.language === 'en'), r); }
+{ const TG_SRC = fs.readFileSync(path.join(repo, 'src/task-groups.js'), 'utf8');
+  const IGNORE = MUT.load('src/task-groups.js', anchored(TG_SRC, '      if (stopping) { for (const job of q.waiting.splice(0)) { try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }', '', 'import-turn-ignores-stop'), 'import-turn-ignores-stop');
+  const r = await importRoad(freshRoute(), 'stop-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, IGNORE.TaskGroupManager.prototype); return stopMid(ctx); });
+  check('⑥b (C) RED (a turn that ignores the stop): the waiting import acts during the exit — its settings applied', verdictOf(r.language === 'zh'), r); }
+
+// ⑥b (D) A TURN ALWAYS ENDS (主开发 r13033 (1)): an import whose wait runs to its BOUND still ends its turn at its answer, and the import
+// behind it then acts — (D1) the archive's settle at its bound (the append on its way never lands): 409; (D2) the groups' landing at its
+// bound (the store's own file held): 503 not on disk; each time the second import (settings only) acts after it and lands. RED (a turn
+// that never ends — its end call taken away): the second import stays waiting behind the first after its answer, judged by the turn's
+// own state (busy, one waiting) — never by a clock
+const turnScene = (which, { judgeStuck = false } = {}) => async ({ tg, W, call, fileOf }) => {
+  if (which === 'landing') { W.landFlying(); W.st.holdLanding = true; }   // nothing owed to the archive; the groups' landing held to its bound
+  const a = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  const b = call('/api/config/import', { file: fileOf('zh'), sections: ['settings'], includeSensitive: [] });
+  const A = await a; W.st.holdLanding = false;
+  await new Promise((r) => setImmediate(r));
+  const turn = { busy: !!(tg._imports && tg._imports.busy), waiting: tg._imports ? tg._imports.waiting.length : -1 };
+  if (judgeStuck) return { A: { status: A.status, code: A.body && A.body.code, at: A.at }, turn };
+  const B = await b;
+  return { A: { status: A.status, code: A.body && A.body.code, notOnDisk: !!(A.body && A.body.notOnDisk), at: A.at }, B: { status: B.status, at: B.at }, turn };
+};
+{ const r = await importRoad(freshRoute(), 'turn-archive', turnScene('archive'));
+  check('⑥b (D1) A TURN ALWAYS ENDS: the archive\'s settle runs to its bound (409 EVSARCHIVEBUSY) — its turn ends at that answer and the import behind it acts (200, its settings stand)', r.A.status === 409 && r.A.code === 'EVSARCHIVEBUSY' && r.B.status === 200 && r.B.at > r.A.at && verdictOf(r.language === 'zh'), r); }
+{ const r = await importRoad(freshRoute(), 'turn-landing', turnScene('landing'));
+  check('⑥b (D2) A TURN ALWAYS ENDS: the groups\' landing runs to its bound (503, not on disk) — its turn ends at that answer and the import behind it acts (200, its settings stand)', r.A.status === 503 && r.A.notOnDisk === true && r.B.status === 200 && r.B.at > r.A.at && verdictOf(r.language === 'zh'), r); }
+{ const END = "if (!fired) { fired = true; try { done(); } catch { /* the turn's own end */ } }";
+  const NOEND = MUT.load('src/routes/persistence.js', anchored(PRS, END, 'if (!fired) { fired = true; }', 'import-turn-never-ends'), 'import-turn-never-ends');
+  const r = await importRoad(NOEND, 'turn-red', turnScene('archive', { judgeStuck: true }));
+  check('⑥b (D) RED (a turn that never ends — its end call taken away): after the first import\'s answer the turn stays busy and the second import waits behind it for good', r.A.status === 409 && r.turn.busy === true && verdictOf(r.turn.waiting === 1), r); }
 
 // ── ⑦ B-574d family (4), S-groups (主开发 r12116 / r12362): A REMOVAL AND A CLEAR NEVER HOLD THE HUB'S LOOP FOR AN ARCHIVE APPEND ──
 // Through the two doors — the DELETE route (src/server/task-groups-wiring.js mountRoutes on a fake app) and the record clear

@@ -325,6 +325,9 @@ const archivableId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id);
 // on its way past the writer's bound — REFUSED BY NAME, nothing changed (the person tries again; the append lands meanwhile)
 const ARCHIVE_BUSY = (why) => Object.assign(new Error(`the Activity log's storage is still writing (${why}) — nothing was changed; try again in a moment`), { code: 'EVSARCHIVEBUSY' });
 // r2292: an IMPORT whose owed archive months could not be written first (the storage keeps failing) — refused by name, nothing imported
+// B-574d, S-groups' import doors (主开发 r13005 (1)): an import still WAITING its turn when the hub stops — nothing of it applied, answered
+// on the writer's synchronous road (inside the exit's flush); the page says it in the reader's language by its code
+const IMPORT_STOPPED = () => Object.assign(new Error('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'), { code: 'EVSIMPORTSTOPPED' });
 const ARCHIVE_FAILING = (why) => Object.assign(new Error(`the Activity log's archive write keeps failing (${why}) — nothing was imported; its entries stay in the live list and the store writer retries`), { code: 'EVSARCHIVEFAILING' });
 const parseLine = (ln) => { try { const p = JSON.parse(ln); return p && typeof p === 'object' && p.id ? p : null; } catch { return null; } };
 // r7700 / r7717: the archive's window WHOLE or «not read» — a shorter answer joined bytes that do not meet (a page of the Activity
@@ -3214,19 +3217,6 @@ class TaskGroupManager {
     this._save();
     this._notify(touched.length ? [id, ...touched] : id);
   }
-  /** this store's owed write waited for (a named wait — test-store-write-census WAITS): {ok, why} — under the writer's own bound
-   *  (the moved2 cure 3: a ten-minute hold of the main thread is not taken; a held unbind stays owed, said, and the writer lands it) */
-  _landNow(what) {
-    try {
-      const W = this._writer(); if (!W.pending(this._file)) return { ok: true };
-      const r = W.flushSync([this._file]);
-      if (r.deferred) return { ok: false, why: 'the hub is stopping — its exit flush writes it next' };
-      const m = (r.left || []).find((x) => x.file === this._file);
-      if (m) { console.warn(`[tasks] ${what}: task-groups.json not on disk yet (${m.why})`); return { ok: false, why: m.why }; }
-      return { ok: true };
-    } catch (e) { return { ok: false, why: (e && e.message) || String(e) }; }
-  }
-
   // Granular tag add/remove — atomic server-side so two clients binding
   // different sessions never clobber each other's sessions array.
   bind(id, sessionKey) {
@@ -3482,44 +3472,112 @@ class TaskGroupManager {
   }
   /** an archive append's end, heard by the store (landed or failed): every wait of _whenArchiveSettled judges its files again */
   _archiveWaitsCheck() { for (const w of [...this._archWaits]) { try { w.check(); } catch { } } }
-  /** what this store still owes `files` (month files about to be rewritten or removed; all of them when null) lands first — a named
-   *  wait (test-store-write-census WAITS), under the writer's own bound. → null when nothing of them is owed or on its way any more;
-   *  else WHY (r1821 (1): A SETTLE THAT RAN OUT OF ITS BOUND IS NOT A SETTLE — an append still in flight would land in a rewritten
-   *  file's old copy, or make a removed group's folder again: the caller refuses BY NAME, ARCHIVE_BUSY, before anything moves) */
-  _archiveSettle(files, { owed = false } = {}) {
-    // r2104 (c): THE FILE'S OWN FLIGHT is judged — a month only OWED is safe (its append is made after a rewrite, into the new file), so
-    // it is neither flushed nor refused (another store's held write never refuses a person's clear)
-    // r2292: …but an IMPORT REPLACES a group's live list: an entry only owed would no longer be found by its append — in NEITHER place.
-    // The import doors pass `owed`: what is owed is WRITTEN first (a flush, not a refusal); a write not made is the door's refusal
-    const flying = (files || [...this._archQ.keys()]).filter((f) => { const q = this._archQ.get(f); return !!(q && q.flying); });
-    const due = owed ? (files || [...this._archQ.keys()]).filter((f) => { const q = this._archQ.get(f); return !!(q && (q.flying || q.ids.size)); }) : flying;
-    if (!due.length) return null;
+  /** B-574d, S-groups' IMPORT DOORS (主开发 r13001 / r13005): THE IMPORT's SETTLE, AWAITED — never the loop's. An import replaces a group's
+   *  live list, so what its archive OWES (overflowed entries not written yet: inside the writer's pause, after a failed append) or has ON
+   *  ITS WAY lands FIRST (r2292: else those entries reach NEITHER place). Every month that owes or flies is asked of the writer NOW
+   *  (durable: its next write, rank 0); the wait ends at the store's own word (_archiveLanded → _archiveWaitsCheck) or a month's durable
+   *  answer — both inside the writer's settle, the exit's flush included — or at THE BOUND (the writer's synchronous bound, a third of its
+   *  grace, counted from this call). `answer(err)` ONCE, on that road: null — nothing owed or on its way any more (the import goes on, in
+   *  that same turn); EVSARCHIVEFAILING — an owed write FAILED inside this wait (the storage keeps failing); EVSARCHIVEBUSY — an append held
+   *  at its file's last wait or older than the bound (at once), still owed or on its way at the bound, a month's landing refused otherwise
+   *  (the hub stopping). The words are the synchronous settle's they replace. → { pending } (false: answered before the return) */
+  importArchiveSettled(answer) {
     const W = this._writer(), bound = Math.round((Number.isFinite(W.graceMs) && W.graceMs > 0 ? W.graceMs : 90000) / 3);   // the writer's own synchronous bound (store-pace syncBoundMs)
-    // r2104 (a): NO HOLD A PRESS — an append already older than the bound, or held at its file's last settle, is refused AT ONCE
-    for (const f of flying) { const q = this._archQ.get(f), age = Date.now() - (q.flyingSince || Date.now()); if (q.heldAt || age >= bound) return `its write has been held by the storage for ${Math.max(1, Math.round(age / 1000))} s`; }
-    for (const f of due) this._archQ.get(f).failWhy = null;   // r2292: a failure is judged by THIS flush
-    const r = W.flushSync(due) || {};
-    if (r.deferred) return 'the hub is stopping';
-    const still = due.filter((f) => { const q = this._archQ.get(f); return !!(q && q.flying); });
-    const unmade = owed ? due.filter((f) => { const q = this._archQ.get(f); return !!(q && !q.flying && q.ids.size); }) : [];   // r2292: still only owed — its write failed, or the writer stayed held
-    if (!still.length && !unmade.length) return null;   // r2104 (b): landed, or FAILED — a failed append is no flight (nothing on its way; its entries stay owed and live): the act goes on (an import excepted: r2292)
-    for (const f of still) this._archQ.get(f).heldAt = Date.now();
-    const miss = (r.left || []).find((x) => (still.length ? still : unmade).includes(x.file));
-    return String((miss && miss.why) || (still.length ? 'its write has not landed' : 'its write was not made'));
+    const owing = () => [...this._archQ.keys()].filter((f) => { const q = this._archQ.get(f); return !!(q && (q.flying || q.ids.size)); });
+    let said = false, timer = null;
+    const wait = { check: () => judge() };
+    const tell = (err) => { if (said) return; said = true; if (timer) clearTimeout(timer); this._archWaits.delete(wait); try { answer(err || null); } catch (e) { console.warn(`[tasks] an import's answer on its archive's settle threw: ${(e && e.code) || 'an error without a code'}`); } };
+    const judge = () => {
+      if (said) return;
+      const due = owing();
+      if (!due.length) { tell(null); return; }
+      const failed = due.find((f) => { const q = this._archQ.get(f); return !q.flying && q.failWhy; });   // r2292: a failure judged by THIS wait
+      if (failed) tell(ARCHIVE_FAILING(this._archQ.get(failed).failWhy));
+    };
+    // a month's landing refused (its durable answered false): by the writer's own record — a failed write is FAILING, any other (its
+    // bound, the exit's last pass, a held writer) is BUSY in the flush's words
+    const refused = (f) => {
+      if (said) return;
+      const q = this._archQ.get(f);
+      if (!q || (!q.flying && !q.ids.size)) { judge(); return; }   // landed meanwhile after all
+      let n = null; try { n = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(f) : null; } catch { n = null; }
+      if (q.failWhy || (n && n.why === 'failed')) { tell(ARCHIVE_FAILING(q.failWhy || String((n && n.code) || 'an error'))); return; }
+      tell(ARCHIVE_BUSY(q.flying ? 'its write has not landed' : 'its write was not made'));
+    };
+    const due0 = owing();
+    if (!due0.length) { tell(null); return { pending: false }; }
+    // r2104 (a): NO HOLD A PRESS — an append already older than the bound, or held at its file's last wait, is refused AT ONCE
+    for (const f of due0) { const q = this._archQ.get(f); if (!q.flying) continue; const age = Date.now() - (q.flyingSince || Date.now()); if (age >= bound || q.heldAt) { tell(ARCHIVE_BUSY(`its write has been held by the storage for ${Math.max(1, Math.round(age / 1000))} s`)); return { pending: false }; } }
+    for (const f of due0) this._archQ.get(f).failWhy = null;   // r2292: a failure is judged by THIS wait
+    this._archWaits.add(wait);
+    timer = setTimeout(() => {   // THE BOUND: what still owes or flies is refused by name (the flush's words), a flight held from now (r2104 (a))
+      if (said) return;
+      const still = owing();
+      if (!still.length) { tell(null); return; }
+      const fly = still.filter((f) => this._archQ.get(f).flying);
+      for (const f of fly) this._archQ.get(f).heldAt = Date.now();
+      tell(ARCHIVE_BUSY(fly.length ? `its write was still held by the storage after ${(bound / 1000).toFixed(1)} s` : 'its write was not made'));
+    }, bound);
+    for (const f of due0) {
+      if (said) break;
+      try { const p = W.durable(f, { timeoutMs: bound, answer: (ok) => { if (ok) judge(); else refused(f); } }); if (p && typeof p.then === 'function') p.then((ok) => { if (ok) judge(); else refused(f); }, () => refused(f)); }
+      catch { refused(f); }
+    }
+    return { pending: !said };
   }
-  /** THE TWO IMPORT DOORS' settle (r2292): an import replaces a group's live list, so what its archive is only OWED (overflowed entries
-   *  not written yet: inside the writer's pause, or after a FAILED append) is WRITTEN first — else those entries reach NEITHER place.
-   *  → null when nothing is owed or on its way any more; else the refusal, nothing imported: EVSARCHIVEFAILING when an owed write
-   *  failed in this flush (the storage keeps failing), else EVSARCHIVEBUSY (an append held on its way, or the writer held elsewhere) */
-  _archiveImportSettle() {
-    const why = this._archiveSettle(null, { owed: true });
-    if (!why) return null;
+  /** the import doors' check AT THEIR USE (主开发 r13005 (2), record 4271's law: a fact read before an await is retold at its use): the
+   *  caller awaited the settle (importArchiveSettled) before this turn's sections; nothing owed or on its way may remain — else the refusal
+   *  by name, nothing imported. No flush here: the loop never waits */
+  _archiveImportCheck() {
     const qs = [...this._archQ.values()];
-    return !qs.some((q) => q.flying) && qs.some((q) => q.ids.size && q.failWhy) ? ARCHIVE_FAILING(why) : ARCHIVE_BUSY(why);
+    if (qs.some((q) => q.flying)) return ARCHIVE_BUSY('its write has not landed');
+    const owed = qs.find((q) => q.ids.size);
+    if (!owed) return null;
+    return owed.failWhy ? ARCHIVE_FAILING(owed.failWhy) : ARCHIVE_BUSY('its write was not made');
   }
-  /** the configuration import's question, asked BEFORE any section is applied (r2104; r2292: the import doors' own settle — what is
-   *  owed is written first) → the refusal (an Error with its code, EVSARCHIVEBUSY or EVSARCHIVEFAILING: the import is refused WHOLE); else null */
-  archiveBusy() { return this._archiveImportSettle(); }
+  /** B-574d, S-groups' import doors (主开发 r13001): the imported groups' LANDING, AWAITED (the writer's durable, its synchronous bound —
+   *  the synchronous flush's it replaces): `answer(ok, why)` ONCE, on the writer's synchronous road (inside the exit's flush at a stop) */
+  importLanded(answer) {
+    const W = this._writer(), bound = Math.round((Number.isFinite(W.graceMs) && W.graceMs > 0 ? W.graceMs : 90000) / 3);
+    let heard = false;
+    const said = (ok) => {
+      if (heard) return; heard = true;
+      let why = null;
+      if (!ok) {
+        let stopping = false; try { stopping = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { stopping = false; }
+        let n = null; try { n = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(this._file) : null; } catch { n = null; }
+        why = stopping ? 'the hub is stopping — its exit flush writes it next' : String((n && (n.code || n.why)) || 'not landed');
+        console.warn(`[tasks] a config import: task-groups.json not on disk yet (${why})`);
+      }
+      try { answer(!!ok, why); } catch (e) { console.warn(`[tasks] an import's answer on its landing threw: ${(e && e.code) || 'an error without a code'}`); }
+    };
+    try { const p = W.durable(this._file, { timeoutMs: bound, answer: said }); if (p && typeof p.then === 'function') p.then(said, () => said(false)); }
+    catch { said(false); }
+  }
+  /** B-574d, S-groups' import doors (主开发 r13005 (1)): ONE IMPORT AT A TIME — a configuration import and a task-file import each act in a
+   *  TURN: a second waits behind the first (no refusal, no new words), its bounds counted from its own turn. `run(done)` starts at its turn
+   *  and calls done() ONCE when its answer is given. A turn that ends while the hub is stopping answers every import still waiting NOT
+   *  LANDED — `stopped(err)` (EVSIMPORTSTOPPED) on that same synchronous road (inside the exit's flush), nothing of it applied.
+   *  → { waiting } — how many imports were ahead of this one (0: it acts now) */
+  importTurn(run, stopped) {
+    const q = this._imports || (this._imports = { busy: false, waiting: [] });
+    const start = (job) => {
+      q.busy = true;
+      let ended = false;
+      const done = () => { if (ended) return; ended = true; q.busy = false; next(); };
+      try { job.run(done); } catch (e) { console.warn(`[tasks] an import's turn threw: ${(e && e.code) || 'an error without a code'}`); done(); }
+    };
+    const next = () => {
+      if (q.busy || !q.waiting.length) return;
+      let stopping = false; try { const W = this._writer(); stopping = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { stopping = false; }
+      if (stopping) { for (const job of q.waiting.splice(0)) { try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }
+      start(q.waiting.shift());
+    };
+    const ahead = q.waiting.length + (q.busy ? 1 : 0);
+    if (q.busy) { q.waiting.push({ run, stopped }); return { waiting: ahead }; }
+    start({ run, stopped });
+    return { waiting: 0 };
+  }
 
   /** a group's removal: what it still owes its archive is DROPPED (never written after its folder went); an append on its way lands
    *  first (an append that lands after the removal would make the folder again — a group made again under the same id inheriting it) */
@@ -3767,7 +3825,7 @@ class TaskGroupManager {
   // after this the structured store is the truth (never re-parsed live).
   importFromFile(absPath) {
     this._refuseUnread('an import'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
-    { const no = this._archiveImportSettle(); if (no) throw no; }   // B-0248 step 3 (c), r2292: what the archive is owed is WRITTEN before a group is replaced (else NEITHER place) — or nothing moves, refused by name
+    { const no = this._archiveImportCheck(); if (no) throw no; }   // B-0248 step 3 (c), r2292: what the archive is owed is WRITTEN before a group is replaced (else NEITHER place) — its door awaited that (importArchiveSettled, B-574d); checked here at its use (r13005 (2)), or nothing moves, refused by name
     if (typeof absPath !== 'string' || !path.isAbsolute(absPath)) throw new Error('an absolute file path is required');
     let text;
     try { text = fs.readFileSync(absPath, 'utf-8'); } catch (e) { if (e && e.code === 'EVSMOUNTSYNC') throw e; throw new Error('cannot read ' + absPath); } // lane hub-fuse-sync-guard: a refusal is said by name, never as a missing file
@@ -3929,7 +3987,7 @@ class TaskGroupManager {
 
   importBundle(bundle, { bearer = false, log = (m) => console.log(m) } = {}) {
     this._refuseUnread('an import'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
-    { const no = this._archiveImportSettle(); if (no) throw no; }   // B-0248 step 3 (c), r2292: what the archive is owed is WRITTEN before a group is replaced (else NEITHER place) — or nothing moves, refused by name
+    { const no = this._archiveImportCheck(); if (no) throw no; }   // B-0248 step 3 (c), r2292: what the archive is owed is WRITTEN before a group is replaced (else NEITHER place) — its door awaited that (importArchiveSettled, B-574d); checked here at its use (r13005 (2)), or nothing moves, refused by name
     const items = Array.isArray(bundle?.tasks) ? bundle.tasks : [];
     // every group's archived months read STRICTLY first (主开发 00:41Z (e)): one that could not be read refuses the import before ANY group is applied — and what was read is what the loop merges (never a second read that could fail half-way)
     const pre = new Map();
@@ -3996,10 +4054,10 @@ class TaskGroupManager {
     // this section — the groups LAND first (bounded), as the release's synchronous save did
     if (n) {
       for (const id of late) if (this._state.tasks[id]) this._archRebound(this._state.tasks[id].sessions);   // B-0248 step 3: an imported member is a person's act — an owed archive unbind of it is not retried
-      this._save(); const L = this._landNow('a config import'); this._notify();
-      // the census cure ((b)): the groups land before the import writes the other stores — not on disk at the bound ⇒ THROWS by name
-      // (the import stops there and says so; the groups stay in memory and the writer lands them)
-      if (!L.ok) throw Object.assign(new Error(`the imported Task Groups are not on disk yet (${L.why}) — the import stopped before the other stores; import again once the storage answers`), { code: 'EVSNOTONDISK' });
+      this._save(); this._notify();
+      // the census cure ((b)) — B-574d, S-groups' import doors (主开发 r13001): the groups LAND before the import writes the other stores,
+      // AWAITED by the caller (importLanded: the writer's durable, its synchronous bound), never the loop's; not on disk in the bound,
+      // the route stops the import there and says so (EVSNOTONDISK; the groups stay in memory and the writer lands them)
     }
     return n;
   }

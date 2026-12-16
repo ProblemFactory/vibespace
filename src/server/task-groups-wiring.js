@@ -205,9 +205,24 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     try { res.json({ success: true, path: await tasks.exportToFile(req.params.id, req.body?.path) }); }
     catch (e) { res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
   });
+  /** an answer made on the writer's road may be made INSIDE the hub's exit flush: unencoded (the store writer's identityAtExit) */
+  const exitSafe = (res) => { try { require('../store-writer.js').identityAtExit(res); } catch { /* no writer module: nothing to mark */ } };
   app.post('/api/tasks/import', (req, res) => {
-    try { onDisk(res, { success: true, task: tasks.importFromFile(req.body?.path) }); }
-    catch (e) { const ar = !!e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING'); res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400).json({ error: e.message, ...(ar ? { code: e.code } : {}) }); }   // r2292: the archive's owed write first — held (409) or failing (503), refused by name
+    // r2292: the archive's owed write first — held (409) or failing (503), refused by name. B-574d, S-groups' import doors (主开发 r13001 /
+    // r13005): that settle AWAITED, never the loop's (importArchiveSettled), the file read and applied in the same turn of the loop as its
+    // answer (importFromFile checks the archive again at its use), answered once its groups landed (onDisk); ONE IMPORT AT A TIME — this
+    // import acts in its TURN, behind a configuration import still landing (a stop answers it waiting NOT LANDED, EVSIMPORTSTOPPED)
+    const refuse = (e) => { const ar = !!e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING'); exitSafe(res); res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400).json({ error: e.message, ...(ar ? { code: e.code } : {}) }); };
+    const run = (done) => {
+      const end0 = res.end; let fired = false;
+      if (done) res.end = function (...a) { const r = end0.apply(this, a); if (!fired) { fired = true; try { done(); } catch { /* the turn's own end */ } } return r; };
+      const go = () => { try { onDisk(res, { success: true, task: tasks.importFromFile(req.body?.path) }); } catch (e) { refuse(e); } };
+      if (typeof tasks.importArchiveSettled !== 'function') return go();
+      tasks.importArchiveSettled((err) => { if (err) return refuse(err); return go(); });
+      return undefined;
+    };
+    if (typeof tasks.importTurn === 'function') { tasks.importTurn(run, (err) => { exitSafe(res); res.status(503).json({ error: String(err.message || err), code: err.code || 'EVSIMPORTSTOPPED' }); }); return undefined; }
+    return run(null);
   });
   return { convOps };
 }

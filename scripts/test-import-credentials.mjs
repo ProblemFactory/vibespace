@@ -110,7 +110,7 @@ console.log('§2 a FAILED write: answered by name, the old file stands, no temp,
   ok(t.kept && t.temps.length === 0 && t.codex === false, 'the old file stands byte for byte, no temp is left, and the import stopped there (the Codex sign-in was not written)', t);
   ok(t.bytesSaid === false && t.pathSaid === false && t.said === 1, 'no credential byte and no path in the answer or the journal; the journal says the sign-in and the code, once', t);
   const rel = await run(M.load(PREL, anchored(PSRC, CALL_LINE, '        fs.writeFileSync(file, JSON.stringify(sens[key]), { mode: 0o600 }); const failed = null;   /* the plant: the release\'s step */', 'imp-release-step'), 'imp-release-step'), 'red');
-  ok(rel.threw === 'EIO' && rel.code !== 'credential_not_written', `RED (the release's step): the failed write throws out of the route (${rel.threw}) — no answer by name`, rel);
+  ok((rel.threw === 'EIO' || (rel.status === 500 && rel.code === 'EIO')) && rel.code !== 'credential_not_written', `RED (the release's step): the failed write reaches no answer of its own — it throws out of the route (${rel.threw}), or since B-574d's import doors the route's guard answers the throw bare (${rel.status} ${rel.code}) — never the answer by name`, rel);
 }
 
 console.log('§2b (主开发 r6854) a failed RENAME; the stores set aside first are SAID with the failure');
