@@ -2822,7 +2822,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
-    if (s.mode === 'chat' && s.pty && jumpLevelsOf(s).includes(level)) return { ok: true, outcome: 'jump' };   // B-60a0 U2: its running wrapper serves the level
+    // B-60a0 U2: its running wrapper serves the level — asked only on the lane whose frame carries one (the descriptor's 'rpc-queue': the
+    // rung that writes the wrapper's own frame); the advert is the process's word, never its harness's name
+    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat' && s.pty && jumpLevelsOf(s).includes(level)) return { ok: true, outcome: 'jump' };
     return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it goes the way this conversation takes any message` };
   }
 
