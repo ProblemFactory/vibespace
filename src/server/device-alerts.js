@@ -109,6 +109,22 @@ function atOrPast(v, t) {
   return true;
 }
 const codeOf = (e) => String((e && (e.code || e.name)) || 'an error').slice(0, 40);   // a refusal said by its code, never its words
+/** B-a824 law 3 (+ r12972 (a)): WHAT WAITS FOR FOR YOU's READ — a held list refused it (todos-unread): one entry a key, all run once at
+ *  the read (the list's whenRead). ONE helper for device-alerts and device-upgrade-watch. → atRead(key, fn) */
+function owedAtRead({ userTodos = null, log = () => {}, step = 'device-alerts' } = {}) {
+  const owed = new Map();
+  let waiting = false;
+  return function atRead(key, fn) {
+    owed.set(key, fn);
+    if (waiting || !userTodos || typeof userTodos.whenRead !== 'function') return;
+    waiting = true;
+    userTodos.whenRead(() => {
+      waiting = false;
+      const fns = [...owed.values()]; owed.clear();
+      for (const f of fns) { try { f(); } catch (e) { log(`[${step}] a step owed at For you's read failed (${codeOf(e)})`); } }
+    }, step);
+  };
+}
 
 // THE LEDGER OFF THE LOOP (lane lg-store-writes, 主开发 2026-11-20 03:10Z — its temp + rename held the owner's hub once in the
 // first hour of 2.369.412): the bytes go to the store writer by name (made at the write; mode 0600). THE HOLD (the store-read law):
@@ -167,20 +183,9 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     try { W().dirty(ledgerFile, { name: 'device-alerts.write', mode: 0o600, produce, onWritten: (ok, e) => { /* r12716 (2): a DROP is the writer's own line, once an episode */ if (!ok && !(e && e.code === 'EDROPPED')) log(`[device-alerts] ledger not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); }
     catch (e) { log(`[device-alerts] ledger not written: ${e.message}`); }
   }
-  // B-a824 law 3: WHAT WAITS FOR FOR YOU's READ — a held list refused it (todos-unread): one entry a key, all run once at the read
-  const owed = new Map();
-  let owedWaiting = false;
+  // B-a824 law 3: WHAT WAITS FOR FOR YOU's READ — a held list refused it (todos-unread)
   const listHeld = () => { try { return !!(userTodos && typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()); } catch { return false; } };
-  function atRead(key, fn) {
-    owed.set(key, fn);
-    if (owedWaiting || !userTodos || typeof userTodos.whenRead !== 'function') return;
-    owedWaiting = true;
-    userTodos.whenRead(() => {
-      owedWaiting = false;
-      const fns = [...owed.values()]; owed.clear();
-      for (const f of fns) { try { f(); } catch (e) { log(`[device-alerts] a step owed at For you's read failed (${codeOf(e)})`); } }
-    }, 'device-alerts');
-  }
+  const atRead = owedAtRead({ userTodos, log, step: 'device-alerts' });
   /** File ONE item for an event (once per its key) — urgent, or a notice for a signed forward upgrade. → {filed, key, id, code?} | null */
   function file(kind, facts = {}) {
     if (!KINDS.includes(kind)) return null;
@@ -197,9 +202,13 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
         if (!id) code = 'no-id';
       } catch (e) { code = codeOf(e); }
     }
+    const hkOf = String(facts.hostKey || facts.deviceId || '').slice(0, 64) || '?';
     if (!id) {
-      if (code === TODOS_UNREAD) atRead(w.key, () => file(kind, facts));
-      log(`[device-alerts] ${kind} NOT filed (${code}) — the owner was not told; the event stays unseen, ${code === TODOS_UNREAD ? 'filed when For you reads' : 'filed at its next call'}`);
+      // r12972 (b): what is TRUE — not filed, by its code; owed to the list's read where the read can cure it (a held list). No «next
+      // call» is promised: a new address is remembered before its alert, a pairing is told once a generation
+      const owed = code === TODOS_UNREAD;
+      if (owed) atRead(w.key, () => file(kind, facts));
+      log(`[device-alerts] ${kind} ${hkOf} NOT filed (${code}) — the owner was not told; the event stays unseen${owed ? ", owed to For you's read" : ''}`);
       return { filed: false, key: w.key, id: null, code };
     }
     seen[w.key] = now();
@@ -208,7 +217,7 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     if (w.notice) { const m = paramsOf(w).machine; settleWhere((i) => !i.itemKey && i.id !== id && paramsOf(i).machine === m); }
     // r12943: the journal names the machine by its KEY and the versions — never the item's words (a name a person gave the machine)
     const vers = kind === 'upgrade-pushed' ? ` ${paramsOf(w).from} → ${paramsOf(w).to}` : '';
-    log(`[device-alerts] ${kind} ${String(facts.hostKey || facts.deviceId || '').slice(0, 64) || '?'}${vers} — told the owner (For you, ${w.notice ? 'a notice' : 'urgent'})`);
+    log(`[device-alerts] ${kind} ${hkOf}${vers} — told the owner (For you, ${w.notice ? 'a notice' : 'urgent'})`);
     return { filed: true, key: w.key, id };
   }
   /** B-a824 laws 2 + 4: settle the open upgrade NOTICES `pred` picks, by the list's own batch door (one save, one broadcast) → how many */
@@ -232,16 +241,28 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     if (n) log(`[device-alerts] ${n} upgrade notice(s) settled — the machine said hello at ${v}`);
     return n;
   }
+  /** B-a824 follow (r12972 (d)): a machine UNPAIRED (hosts.remove, once its removal landed — server.js hosts.onHostRemoved): its
+   *  upgrade notice goes (the keyed one; one filed before the key, by the machine's name) — a notice that never goes is what law 2 forbids */
+  function settleRemoved(hostKey, machine = null) {
+    const hk = String(hostKey || '').slice(0, 64);
+    if (!hk) return 0;
+    if (listHeld()) { atRead(`removed:${hk}`, () => settleRemoved(hostKey, machine)); return 0; }
+    const name = machine ? nameOf(machine) : null;
+    const n = settleWhere((i) => i.itemKey === `upg:${hk}` || (!i.itemKey && name !== null && paramsOf(i).machine === name));
+    if (n) log(`[device-alerts] ${hk}: ${n} upgrade notice(s) settled — the machine was removed`);
+    return n;
+  }
   /** B-a824 law 4: AT THE LOAD, ONCE — of each machine's open upgrade notices all but the newest are settled (the newest goes at that
-   *  machine's hello at its version: law 2). A second load finds one a machine and settles nothing. */
+   *  machine's hello at its version: law 2). A second load finds one a machine and settles nothing. r12972 (c): a machine is its KEY
+   *  where the notice carries one (two machines of one name keep a notice each); the name only for the release's unkeyed notices. */
   function settlePile() {
     if (!userTodos || typeof userTodos.idsWhere !== 'function' || typeof userTodos.get !== 'function') return 0;
     if (listHeld()) { atRead('pile', settlePile); return 0; }
-    const newest = new Map();   // machine name → the newest open notice {id, at}
+    const newest = new Map();   // the machine (its key, else — the release's unkeyed notice — its name) → the newest open notice {id, at}
     try {
       for (const id of userTodos.idsWhere(isUpgNotice)) {
         const it = userTodos.get(id); if (!it) continue;
-        const m = paramsOf(it).machine, at = Number(it.createdAt) || 0, b = newest.get(m);
+        const m = it.itemKey ? `key:${it.itemKey}` : `name:${paramsOf(it).machine}`, at = Number(it.createdAt) || 0, b = newest.get(m);
         if (!b || at >= b.at) newest.set(m, { id, at });
       }
     } catch (e) { log(`[device-alerts] the load's upgrade notices were not read (${codeOf(e)})`); return 0; }
@@ -251,7 +272,7 @@ function create({ userTodos = null, dataDir = null, log = () => {}, now = () => 
     return n;
   }
   if (userTodos) schedule(() => { try { settlePile(); } catch (e) { log(`[device-alerts] the load's settle failed (${codeOf(e)})`); } });   // law 4: off the start's turn
-  return { file, settleUpgrades, settlePile, seen: () => ({ ...seen }), held: () => !!held, INBOX_KEY };
+  return { file, settleUpgrades, settleRemoved, settlePile, seen: () => ({ ...seen }), held: () => !!held, INBOX_KEY };
 }
 
-module.exports = { create, itemOf, upgradeIsNotice, atOrPast, codeOf, KINDS, INBOX_KEY, OPEN_CAP };
+module.exports = { create, itemOf, upgradeIsNotice, atOrPast, codeOf, owedAtRead, KINDS, INBOX_KEY, OPEN_CAP };

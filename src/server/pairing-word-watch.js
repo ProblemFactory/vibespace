@@ -58,8 +58,8 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     if (ours(h.id).length) { log(`[pairing-word] ${h.id}: another agent holding its spent pairing word was refused (key ${fp || 'none proved'}) — its open For-you item already says it`); return false; }
     const w = itemOf({ machine, fp, door: DF.pairingDoorOf(h) });
     w.i18n.text.params.id = String(h.id);
-    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines' }); }
-    catch (e) { log(`[pairing-word] For-you item not filed for ${h.id}: ${e.message}`); return false; }
+    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP }); }   // B-a824 follow (r12972): never held by the agents' limit
+    catch (e) { log(`[pairing-word] ${String(h.id)}: the For-you item was not filed (${codeOf(e)})`); return false; }   // the machine by its key, the error by its code
     log(`[pairing-word] ${h.id}: an agent holding its spent pairing command was refused (key ${fp || 'none proved'}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return true;

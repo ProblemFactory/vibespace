@@ -122,15 +122,15 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     const open = ours(h.id, kind);
     if (open.some((it) => it.text === w.text && it.detail === w.detail)) return false; // the same episode: said once (a restart reads the same items)
     for (const it of open) retract(it); // another key / another refusal: the old item goes, ONE new one says this one
-    if (!file(h, w, 'urgent', kind)) return false;
+    if (!file(h, w, 'urgent', kind)) return false;   // B-a824 follow (r12972): its urgent filing passes the cap (file())
     log(kind === 'device' ? `[host-key] ${h.id}: its agent did not prove the pinned device key (${fp || 'no key shown'}) — told the user (For you, urgent)` : `[host-key] ${h.id}: ssh refused the host key it showed (${fp || 'no fingerprint said'}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return true;
   }
   // ONE filing door for both items (the For-you census counts a producer's add sites)
   function file(h, w, urgency, kind) {
-    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency, by: 'agent', sessionName: 'Machines', action: { type: 'host-key', hostId: String(h.id), kind } }); return true; }
-    catch (e) { log(`[host-key] For-you item not filed for ${h.id}: ${e.message}`); return false; }
+    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency, by: 'agent', sessionName: 'Machines', action: { type: 'host-key', hostId: String(h.id), kind }, ...(urgency === 'urgent' ? { openCap: OPEN_CAP } : {}) }); return true; }
+    catch (e) { log(`[host-key] ${String(h.id)}: the For-you item was not filed (${codeOf(e)})`); return false; }   // r12972: the machine by its key, the error by its code
   }
   /** unit 3's cure: the person forgot a machine's device key and the next agent's proof was pinned — WHICH key is told (a
    *  notice, not urgent: the person opened that pin themselves). A refusal or a proof does not take it. */

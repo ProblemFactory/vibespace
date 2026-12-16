@@ -56,7 +56,7 @@ const RESOLVED_BY = 'system';
 const i18nKey = (s) => s;
 // a healthy device re-dials within seconds of its re-exec (the Linux box: 17 s); 5 min of silence is a dead agent
 const GONE_AFTER_MS = 5 * 60 * 1000;
-const { OPEN_CAP, codeOf } = require('./device-alerts.js');   // B-a824 law 1 (主开发 r12943): the hub's own URGENT items are never held by the agents' limit; a refusal said by its code (one helper)
+const { OPEN_CAP, codeOf, owedAtRead } = require('./device-alerts.js');   // B-a824 law 1 (主开发 r12943): the hub's own URGENT items are never held by the agents' limit; a refusal said by its code (one helper)
 const { verOf } = require('../agentd-signature.js'); // THE version grammar (one copy: the hello's verdict judges by it too)
 const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'a machine';
 
@@ -203,10 +203,11 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       try {
         const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: lost ? 'high' : 'normal', by: 'agent', sessionName: 'Machines' });
         if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
-      } catch (e) { log(`[device-upgrade] For-you item not filed for ${key}: ${e.message}`); }
+      } catch (e) { log(`[device-upgrade] ${key}: the stuck update's For-you item was not filed (${codeOf(e)})`); }
     }
     ledger[key] = rec; save();
-    log(`[device-upgrade] ${key}: agent stays at ${f} (expected ${t})${lost ? ' — it cannot run commands there' : ''} — told the user (For you)`);
+    // r12972 (e): the machine by its KEY; never «told» when nothing was filed
+    log(`[device-upgrade] ${key}: agent stays at ${f} (expected ${t})${lost ? ' — it cannot run commands there' : ''} — ${rec.itemId ? 'told the user (For you)' : 'NOT told (no item filed)'}`);
     try { bcast(); } catch { }
     return { filed: !!rec.itemId, row: rowOf(key) };
   }
@@ -289,7 +290,10 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
       try {
         const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP });
         if (it && it.id) { rec.itemId = it.id; rec.text = it.text; }
-      } catch (e) { log(`[device-upgrade] ${key}: the refused update's For-you item was not filed (${codeOf(e)})`); }
+      } catch (e) {
+        log(`[device-upgrade] ${key}: the refused update's For-you item was not filed (${codeOf(e)})`);
+        if (e && e.code === 'todos-unread') atListRead(`refused:${key}`, () => refused(arguments[0]));   // r12972 (a): owed to For you's read
+      }
     }
     ledger[key] = rec; save();
     // B-a824 (r12943): the journal names the machine by its KEY, never the name a person gave it; never «told» when nothing was filed
@@ -309,8 +313,13 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     let filed = false;
     if (userTodos) {
       const w = trustedItemOf({ machine, from: verOf(from) || '?', to: verOf(to) || '?', keyIds: ids, by });
-      try { const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP }); filed = !!(it && it.id); } catch (e) { log(`[device-upgrade] ${key}: the first trust's For-you item was not filed (${codeOf(e)})`); }
+      try { const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP }); filed = !!(it && it.id); }
+      catch (e) {
+        log(`[device-upgrade] ${key}: the first trust's For-you item was not filed (${codeOf(e)})`);
+        if (e && e.code === 'todos-unread') atListRead(`trusted:${seen}`, () => trusted(arguments[0]));   // r12972 (a): owed to For you's read
+      }
     }
+    if (filed) trustedSeen.add(seen);   // r12972 (a): SEEN only once its item stands — one the list refused is filed at the next call
     log(`[device-upgrade] ${key}: trusted release key ${ids.join(', ')} on first use (${verOf(from) || '?'} → ${verOf(to) || '?'}) — ${filed ? 'told the user (For you, urgent)' : 'NOT told (no item filed)'}`);
     try { bcast(); } catch { }
     return { filed };
@@ -367,9 +376,10 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
         try {
           const it = userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'high', by: 'agent', sessionName: 'Machines' });
           if (it && it.id) { g.itemId = it.id; g.text = it.text; }
-        } catch (e) { log(`[device-upgrade] For-you item not filed for ${key}: ${e.message}`); }
+        } catch (e) { log(`[device-upgrade] ${key}: the never-came-back item was not filed (${codeOf(e)})`); }
       }
-      log(`[device-upgrade] ${key}: no dial-in ${Math.round((now() - g.at) / 1000)} s after its upgrade to ${g.to} began — told the user (For you)`);
+      // r12972 (e): the machine by its KEY; never «told» when nothing was filed
+      log(`[device-upgrade] ${key}: no dial-in ${Math.round((now() - g.at) / 1000)} s after its upgrade to ${g.to} began — ${g.itemId ? 'told the user (For you)' : 'NOT told (no item filed)'}`);
     }
     if (changed) { save(); try { bcast(); } catch { } }
     return changed;
