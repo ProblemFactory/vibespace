@@ -734,7 +734,7 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const BUF = path.join(mk(), 'session-buffers'); fs.mkdirSync(BUF, { recursive: true });
   // r10701: THE CAPS FROM THE WRAPPERS' OWN BYTES — today's (data/bin) and the release 660648051's (by git, as the tree's other legs read a
   // release), each wrapper its own: the caps literal of its meta, evaluated with its verb list named
-  const capsOfSrc = (src) => { const m = String(src || '').match(/\n  caps: (\{[^\n]*\}),\n/); return m ? new Function('QUEUE_VERBS', 'ACP_QUEUE_VERBS', `return (${m[1]});`)(['remove', 'steer'], ['remove']) : null; };
+  const capsOfSrc = (src) => { const m = String(src || '').match(/\n  caps: (\{[^\n]*\}),\n/); return m ? new Function('QUEUE_VERBS', 'ACP_QUEUE_VERBS', 'JUMP_LEVELS_SERVED', `return (${m[1]});`)(['remove', 'steer'], ['remove'], ['gap', 'now', 'kill']) : null; };   // B-60a0 U2: + the jump's levels
   const relSrc = (f) => { try { return require('node:child_process').execFileSync('git', ['show', '660648051:' + f], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return ''; } };
   const NOW_AGY = capsOfSrc(fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8')), NOW_ACP = capsOfSrc(fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8'));
   const REL_AGY = capsOfSrc(relSrc('data/bin/agy-wrapper.js')), REL_ACP = capsOfSrc(relSrc('data/bin/acp-wrapper.js'));

@@ -262,7 +262,7 @@ for (const id of chatHarnessIds()) {
     const src = fs.readFileSync(path.join(REPO, 'src/server/wrapper-files.js'), 'utf8');
     const NEW = "if (c < 0 || argv[c + 1] !== sockPath || !/(chat|acp)-wrapper\\.js/.test(cmd)) continue;";
     const OLD = "if (!cmd.includes(sockPath) || !cmd.includes('dtach\\0-c\\0') || !/(chat|acp)-wrapper\\.js/.test(cmd)) continue;";
-    const mut = editAnchor(editAnchor(src, NEW, OLD, "src/server/wrapper-files.js"), "require('../backend-caps.js')", `require(${JSON.stringify(path.join(REPO, 'src/backend-caps.js'))})`, "src/server/wrapper-files.js");
+    const mut = editAnchor(editAnchor(editAnchor(src, NEW, OLD, "src/server/wrapper-files.js"), "require('../backend-caps.js')", `require(${JSON.stringify(path.join(REPO, 'src/backend-caps.js'))})`, "src/server/wrapper-files.js"), "require('../channel-groups.js')", `require(${JSON.stringify(path.join(REPO, 'src/channel-groups.js'))})`, "src/server/wrapper-files.js");   // B-60a0 U2: the jump's levels' one list
     const file = path.join(d, 'wrapper-files-substring.js');
     fs.writeFileSync(file, mut);
     const red = mut.includes(OLD) && !mut.includes(NEW) ? require(file).wrapperCaps(d, 'sess-missing', '/x', { procDir: proc }) : null;

@@ -57,7 +57,7 @@ function start(tag, { script = WRAPPER, env = {}, args = [] } = {}) {
   k.stdout.on('data', (c) => { out += c; let i; while ((i = out.indexOf('\n')) >= 0) { const l = out.slice(0, i); out = out.slice(i + 1); try { const r = JSON.parse(l); if (r && r.type === 'acp') recs.push(r); } catch { } } });
   const lines = () => { try { return fs.readFileSync(stub, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; } };
   /** the fake agy's processes in start order: { argv, stdin: [the text of each user line], sigterm, grandchild } */
-  const procs = () => { const out2 = []; for (const x of lines()) { if (Array.isArray(x.argv)) out2.push({ argv: x.argv, stdin: [], sigterm: false, grandchild: null }); else if (out2.length) { const p = out2[out2.length - 1]; if (typeof x.stdin === 'string') { try { p.stdin.push(String(JSON.parse(x.stdin).message.content)); } catch { } } if (x.sigterm) p.sigterm = true; if (x.grandchild) p.grandchild = x.grandchild; } } return out2; };
+  const procs = () => { const out2 = []; for (const x of lines()) { if (Array.isArray(x.argv) && x.argv.includes('--version')) continue; if (Array.isArray(x.argv)) out2.push({ argv: x.argv, stdin: [], sigterm: false, grandchild: null }); else if (out2.length) { const p = out2[out2.length - 1]; if (typeof x.stdin === 'string') { try { p.stdin.push(String(JSON.parse(x.stdin).message.content)); } catch { } } if (x.sigterm) p.sigterm = true; if (x.grandchild) p.grandchild = x.grandchild; } } return out2; };   // the boot's `agy --version` is no turn's process
   const w = {
     d, k, recs, meta, procs,
     send: (o) => k.stdin.write(JSON.stringify(o) + '\n'),
@@ -165,8 +165,8 @@ async function legNow(tag, script) {
   return facts;
 }
 /** «kill» on a CLI that ignores SIGTERM and has started a grandchild */
-async function legKill(tag, script) {
-  const w = start(tag, { script, env: { AGY_STUB_TERM_DEAF: '1' } }); await w.ready();
+async function legKill(tag, script, deaf = true) {
+  const w = start(tag, { script, env: deaf ? { AGY_STUB_TERM_DEAF: '1' } : {} }); await w.ready();
   const conv = () => (w.rec((r) => r.kind === 'session' && r.sessionId) || {}).sessionId || null;
   w.send({ type: 'chat-input', text: 'please descend now', msgId: 'u-1' });
   await until(() => !!w.rec((r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call') && w.procs()[0] && w.procs()[0].grandchild, 6000);
@@ -180,7 +180,7 @@ async function legKill(tag, script) {
   const ce = (recOf(w.meta) || {}).cliEnd || null;
   await until(() => !gid || PI.aliveIdentity(gid) !== true, 2000);   // a zombie or gone reads «not that running process»
   const facts = {
-    answer: pr(w) && pr(w).jump, notice: jnotice(w) && jnotice(w).jump, sigterm: w.procs()[0].sigterm,
+    answer: pr(w) && pr(w).jump, notice: jnotice(w) && jnotice(w).jump, sigterm: w.procs()[0].sigterm, eof: fs.existsSync(path.join(w.d, 'eof')),   // the press's road closes stdin first (its EOF mark); the kill road closes nothing before its signal
     oldEnd: ce && Number(ce.pid) === oldPid ? ce.signal : null,
     grandchildSame: gid ? PI.aliveIdentity(gid) === true : null,
     wrapperRuns: w.k.exitCode === null && w.k.signalCode === null, conv: conv(),
@@ -240,7 +240,7 @@ try {
     anyClose: mut('  if (!mine || !mine.dispatched || restarting || openSteps.size || subCardsOpen(mine.id)) return;', '  if (!mine || !mine.dispatched || restarting) return;', 'gap-any-close'),
     stopClear: mut('  placeJump(entry, true);\n  const served =', '  promptQueue.splice(0, promptQueue.length);\n  placeJump(entry, true);\n  const served =', 'now-clears-queue'),
     killFirst: mut('    kill.result = JK.killWithDescendants(old, { PI, log });', "    try { old.kill('SIGKILL'); } catch { }\n    kill.result = { killed: true, listed: 0, ended: 0, stale: 0, refused: 0, noList: false, cut: false };", 'kill-no-descendants'),
-    termFirst: mut('    kill.result = JK.killWithDescendants(old, { PI, log });', "    try { old.kill('SIGTERM'); } catch { }\n    kill.result = JK.killWithDescendants(old, { PI, log });", 'kill-term-first'),
+    termFirst: mut('  if (kill) {\n    kill.result = JK.killWithDescendants(old, { PI, log });', "  if (false) {\n    kill.result = JK.killWithDescendants(old, { PI, log });", 'kill-press-road'),
     rerun: mut("  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });", "  if (typeof mine.text === 'string') promptQueue.splice(1, 0, { id: 'q-rerun', ts: Date.now(), text: mine.text, opts: {} });\n  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });", 'rerun-stopped-turn'),
     idleRestart: mut('    if (!mine && !restarting && child && !shuttingDown) {   // idle: a turn now, as any peer frame — the level unused', '    if (false) {', 'idle-restarts'),
     noSubsClause: mut("  const subsOpen = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);", '  const subsOpen = 0;', 'no-subs-clause'),
@@ -254,7 +254,7 @@ try {
     legGapBetween('gap-between', WRAPPER), legGapBetween('gap-between-r', R.waitsForNothing),
     legGapOverlap('gap-overlap', WRAPPER), legGapOverlap('gap-overlap-r', R.anyClose),
     legNow('now', WRAPPER), legNow('now-r', R.stopClear),
-    legKill('kill', WRAPPER), legKill('kill-r1', R.killFirst), legKill('kill-r2', R.termFirst),
+    legKill('kill', WRAPPER), legKill('kill-r1', R.killFirst), legKill('kill-r2', R.termFirst, false),
     legGapOpen('rerun-r', 'gatetool', R.rerun),
     legIdle('idle', WRAPPER), legIdle('idle-r', R.idleRestart),
     legSubsClause('subs', WRAPPER), legSubsClause('subs-r', R.noSubsClause),
@@ -301,11 +301,11 @@ try {
   console.log('B8 «kill» — the one kill road: what the CLI started listed first, the CLI by its handle, the listed ones by identity');
   const k2 = kill.procs && kill.procs[1];
   ok(!!kill.answer && kill.answer.did === 'killed' && !!kill.answer.kill && kill.answer.kill.listed >= 1 && kill.answer.kill.ended >= 1 && kill.answer.kill.noList === false, 'B8 «kill»: the grandchild listed BEFORE the signal and ended by identity', kill.answer);
-  ok(kill.sigterm === false && kill.oldEnd === 'SIGKILL', 'B8 …the CLI that ignores SIGTERM ended by SIGKILL from its handle, no TERM first', { sigterm: kill.sigterm, oldEnd: kill.oldEnd });
+  ok(kill.sigterm === false && kill.eof === false && kill.oldEnd === 'SIGKILL', 'B8 …the CLI that ignores SIGTERM ended by SIGKILL from its handle, no TERM first', { sigterm: kill.sigterm, oldEnd: kill.oldEnd });
   ok(kill.grandchildSame === false && kill.wrapperRuns === true, 'B8 …the grandchild is gone, the wrapper itself lives on (never its own group)', kill);
   ok(!!k2 && new RegExp(`--conversation ${kill.conv}`).test(k2.argv) && String(k2.stdin[0] || '').startsWith(HEAD('kill')) && !!kill.notice && kill.notice.level === 'kill' && kill.notice.noList === false, 'B8 …agy started again on the SAME conversation, the jump first; the notice names the level', kill.procs);
   ok(killR1.grandchildSame === true, 'B8 RED: a copy that ends only the CLI leaves the grandchild running (ended here by its identity at exit)', killR1);
-  ok(killR2.sigterm === true, 'B8 RED: a copy that sends the press\'s TERM first is seen by the CLI (its log names the SIGTERM)', killR2);
+  ok(killR2.eof === true, 'B8 RED: a copy that takes the press\'s road (stdin closed, TERM after 300 ms) is seen by the CLI first as its input\'s end (its EOF mark): no last resort', killR2);
 
   console.log('B12 AN IDLE WRAPPER — the wake it is, nothing restarted');
   ok(!!idle.answer && idle.answer.did === 'ran' && idle.mode === 'turn' && idle.procs.length === 1 && /Message from alpha · crew:\na quick question/.test((idle.procs[0].stdin[0] || '')) && !String(idle.procs[0].stdin[0] || '').includes('[jump ·') && idle.notice === false, 'B12 no turn running: the message runs as a turn at once, no restart, no notice, no agent line', idle);

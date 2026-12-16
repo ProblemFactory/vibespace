@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -25,12 +26,13 @@ const SRC = fs.readFileSync(path.join(REPO, FILE), 'utf8');
 const JK0 = require(path.join(REPO, FILE));
 const M = mutantCopies('jump-kill', REPO);
 const red = (from, to, tag) => M.load(FILE, editAnchor(SRC, from, to, FILE), tag);
+const [P0, P1, P2] = [noProcessPid(0), noProcessPid(1), noProcessPid(2)];   // numbers no process can hold (the stand-ins never reach a real one)
 
 /** the stand-ins: a child handle that records its own signal, an identity module that records every ask (and `raw`, a signal by a
  *  number, which only a red copy calls) — nothing reaches a real process */
-function standIns({ hasProc = true, tree = [{ pid: 9101, starttime: 11, bootId: 'b' }, { pid: 9102, starttime: 12, bootId: 'b' }], gone = [], notOurs = [], cut = false, alive = true, throws = false } = {}) {
+function standIns({ hasProc = true, tree = [{ pid: P1, starttime: 11, bootId: 'b' }, { pid: P2, starttime: 12, bootId: 'b' }], gone = [], notOurs = [], cut = false, alive = true, throws = false } = {}) {
   const calls = [];
-  const child = { pid: 9100, exitCode: alive ? null : 0, signalCode: null, kill(sig) { calls.push(['handle', sig]); return true; } };
+  const child = { pid: P0, exitCode: alive ? null : 0, signalCode: null, kill(sig) { calls.push(['handle', sig]); return true; } };
   const PI = {
     hasProc: () => hasProc,
     treeOf: (roots) => { calls.push(['tree', roots.slice()]); if (throws) throw new Error('the listing could not be read'); return Object.assign(tree.slice(), { cut }); },
@@ -45,7 +47,7 @@ try {
   console.log('K1 THE ORDER — listed first, the CLI by its handle, the listed ones by identity');
   {
     const s = standIns(), r = run(JK0, s);
-    ok(JSON.stringify(s.calls) === JSON.stringify([['tree', [9100]], ['handle', 'SIGKILL'], ['identity', 9101, 'SIGKILL', false], ['identity', 9102, 'SIGKILL', false]]), 'K1 the tree read FIRST, then SIGKILL from the handle (no grace), then each listed process by its identity', s.calls);
+    ok(JSON.stringify(s.calls) === JSON.stringify([['tree', [P0]], ['handle', 'SIGKILL'], ['identity', P1, 'SIGKILL', false], ['identity', P2, 'SIGKILL', false]]), 'K1 the tree read FIRST, then SIGKILL from the handle (no grace), then each listed process by its identity', s.calls);
     ok(r.killed === true && r.listed === 2 && r.ended === 2 && r.stale === 0 && r.refused === 0 && r.noList === false && r.cut === false, 'K1 the answer counts what it did', r);
     const x = standIns(); run(red('  let members = [];\n', "  try { child.kill('SIGKILL'); } catch { }\n  let members = [];\n", 'kill-before-list'), x);
     ok(x.calls[0] && x.calls[0][0] === 'handle', 'K1 RED: a copy that ends the CLI before its list reads the list too late (its descendants handed to another parent by then)', x.calls);
@@ -63,13 +65,13 @@ try {
   }
   console.log('K3 A LISTED PROCESS FOUND GONE (the second branch, RUN) — judged at its signal, never signalled by its number');
   {
-    const s = standIns({ gone: [9102], notOurs: [] }), r = run(JK0, s);
-    ok(r.ended === 1 && r.stale === 1 && !s.calls.some((c) => c[0] === 'raw') && s.calls.filter((c) => c[0] === 'identity').length === 2, 'K3 9102 gone at its signal: asked through the identity (its start judged there), not signalled, counted stale', { calls: s.calls, r });
-    const o = standIns({ notOurs: [9101] }), ro = run(JK0, o);
+    const s = standIns({ gone: [P2], notOurs: [] }), r = run(JK0, s);
+    ok(r.ended === 1 && r.stale === 1 && !s.calls.some((c) => c[0] === 'raw') && s.calls.filter((c) => c[0] === 'identity').length === 2, 'K3 the second listed process gone at its signal: asked through the identity (its start judged there), not signalled, counted stale', { calls: s.calls, r });
+    const o = standIns({ notOurs: [P1] }), ro = run(JK0, o);
     ok(ro.refused === 1 && ro.ended === 1, 'K3 a process not ours to signal is counted apart (refused)', ro);
-    const x = standIns({ gone: [9102] });
+    const x = standIns({ gone: [P2] });
     run(red("PI.signalIdentity(m, 'SIGKILL', { what: 'a process the CLI started', say: log })", "(PI.raw(m.pid, 'SIGKILL'), { ok: true })", 'by-number'), x);
-    ok(x.calls.some((c) => c[0] === 'raw' && c[1] === 9102), 'K3 RED: a copy that signals each listed process by its NUMBER signals 9102 though it is gone (a number that could name another process by now)', x.calls);
+    ok(x.calls.some((c) => c[0] === 'raw' && c[1] === P2), 'K3 RED: a copy that signals each listed process by its NUMBER signals the gone one (a number that could name another process by now)', x.calls);
   }
   console.log('K4 NEVER A GROUP · K5 A LIST READ IN PART · K6 NOTHING LIVING');
   {
@@ -87,7 +89,7 @@ try {
   console.log('K7 ITS WORDS NAME NO HARNESS; SHARED; NO SIGNAL BY A NUMBER IN ITS TEXT');
   {
     const code = SRC.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
-    ok(!/antigravity|\bagy\b|claude|codex|opencode/i.test(SRC), 'K7 the module names no harness (the one kill road of every wrapper: r13004 (1))');
+    ok(!/antigravity|\bagy\b|claude|codex|opencode|\bshell\b/i.test(SRC), 'K7 the module names no harness (the one kill road of every wrapper: r13004 (1))');
     ok(!/require\(/.test(code), 'K7 SHARED: it requires nothing — the identity module is handed in (node builtins only)');
     ok(!code.includes(['process', '.kill('].join('')) && !/-\s*(child\.)?pid|-\s*root/.test(code), 'K7 no signal by a bare number and none to a group in its code: the handle, and the identity module');
   }

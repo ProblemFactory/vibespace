@@ -401,6 +401,7 @@ const CLASSIFIED = {
   resourceNoticeText: 'a keeper\'s own words (src/runaway-guard.js) to the For-you inbox — the user, not an agent',
   quickExitNoticeText: 'a keeper\'s own words (src/desktop-apps.js, lane app-launch-singleton) to the person\'s server notice — the app label, the display and who started it; never an agent\'s input',
   revertNoticeText: 'the OpenCode serve\'s own sentence (src/opencode-serve.js)',
+  jumpNoticeText: 'data/bin/agy-wrapper.js (B-60a0 U2, 主开发 r12997 / r13004): the receiver\'s notice of a peer\'s message that jumped the queue — the PERSON\'s page line (a notice record whose facts the page words in its own language, escaped: src/lib/notice-words.js jumpNoticeWords), never an agent\'s input; the sender is the frame\'s fromName (the hub\'s own name of the sender and its group), bounded on the page',
   renderRuleTree: 'the permission-rules tree for the USER (src/permission-rules.js, DOM-free renderer)',
   renderTemplate: 'src/vault-run.js (lane vault-run-model): a `--file NAME=@template` with its $VAULT{…} values filled in — the content of the 0600 file a `vibespace-vault run` CHILD reads (op inject); it never reaches an agent (the child\'s output comes back through the scrubber)',
   renderRule: 'one row of that tree',

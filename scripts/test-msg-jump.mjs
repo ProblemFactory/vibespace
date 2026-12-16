@@ -541,13 +541,13 @@ const OLDW = { peerMessage: true, notificationSteer: false, inputQueue: true, qu
 const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigravity', level = 'now') => {
   const w = world({ ...mods, wrap: { [cid]: { backend, caps } } }); w.busy(cid, true);
   const r = await w.send(name, level);
-  return { w, r, frames: w.frames.slice(), posts: w.posts.length, auths: w.auths.length, spends: w.spends.length };
+  return { w, r, frames: w.frames.slice(), posts: w.posts.length, auths: w.auths.length, spends: w.spends.length, notes: w.spends.slice() };
 };
 {
   const g = await leg51(ADV);
   ok(g.r.status === 200 && g.r.body.jump && g.r.body.jump.outcome === 'handed' && g.frames.length === 1 && g.frames[0].jump === 'now' && g.posts === 0 && g.auths === 1, 'A2 a busy Antigravity target whose RUNNING wrapper adverts «now»: served — the frame written with the level, the outcome «handed», one authorization', { status: g.r.status, jump: g.r.body.jump, frames: g.frames.map((f) => ({ jump: f.jump, jumpId: f.jumpId })) });
   ok(typeof g.frames[0].jumpId === 'string' && g.frames[0].jumpId.includes(g.r.body.group.id), 'A4 the frame carries the posted record\'s own id (jumpId)', g.frames[0] && g.frames[0].jumpId);
-  ok(g.spends === 0 && g.w.deliver.settleRpcDelivery(C, { ok: true, mode: 'queued' }) === 'queued' && g.w.spends.length === 0, 'A7 nothing charged at the write: the frame waits as a queued frame (its charge owed until a turn carries it), its «queued» answer settles as such', { spends: g.spends });
+  ok(g.notes.length === 1 && typeof g.notes[0].reservation === 'string' && g.w.deliver.settleRpcDelivery(C, { ok: true, mode: 'queued' }) === 'queued' && g.w.spends.length === 1, 'A7 nothing charged at the write: its ONE note is the frame\'s RESERVATION (owed until a turn carries it, src/server/queued-wakes.js), its «queued» answer settles as such', { notes: g.notes.map((n) => ({ reservation: n.reservation || null, reason: n.reason })) });
   const o = await leg51(OLDW);
   ok(o.r.status === 409 && o.r.body.code === 'jump-unserved' && o.frames.length === 0 && o.posts === 0, 'A2 the same target whose wrapper adverts NOTHING (every wrapper before U2): refused as before, nothing posted', { status: o.r.status, code: o.r.body.code });
   const x = await leg51(OLDW, { DELIVER: red(LADDER, "jumpLevelsOf(s).includes(level)) return { ok: true, outcome: 'jump' };", "['gap', 'now', 'kill'].includes(level)) return { ok: true, outcome: 'jump' };", 'verdict-by-harness') });
@@ -560,7 +560,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   await pxw.call('/api/agent/msg/send', { to: 'gamma', text: 'a plain wake', wake: true });
   ok(pxw.frames.length === 1 && 'jump' in pxw.frames[0], 'A4 RED: a frame that always names the level gains «jump»: null on a plain send');
   const xm = await leg51(ADV, { DELIVER: red(LADDER, '          else if (rpc.s._isStreaming === true) {', '          else if (rpc.s._isStreaming === true && !jumpServed) {', 'jump-charged-now') });
-  ok(xm.spends === 1, 'A7 RED: a copy that charges the jump\'s frame at its write charges a turn that has not run', { spends: xm.spends });
+  ok(xm.notes.length === 1 && !xm.notes[0].reservation, 'A7 RED: a copy that charges the jump\'s frame at its write charges a turn that has not run (a note with no reservation)', { notes: xm.notes.map((n) => ({ reservation: n.reservation || null })) });
 }
 // A3 NEVER BY A HARNESS's NAME: a codex wrapper adverting «now» is served the same way
 {
@@ -568,7 +568,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const ck = await leg51({ peerMessage: true, queueVerbs: ['remove', 'steer', 'steer-all'], jumpLevels: ['now'] }, {}, C, 'gamma', 'codex', 'kill');
   ok(cx.r.status === 200 && cx.r.body.jump && cx.r.body.jump.outcome === 'handed' && cx.frames.length === 1 && ck.r.status === 409 && ck.r.body.code === 'jump-unserved', 'A3 another harness\'s wrapper (codex) adverting «now» is served at now and refused at kill — by its advert, never its name', { now: cx.r.status, kill: [ck.r.status, ck.r.body.code] });
   const L = SRC(LADDER), body = L.slice(L.indexOf('  function jumpVerdict(cid, level) {'), L.indexOf('\n  }\n', L.indexOf('  function jumpVerdict(cid, level) {')));
-  ok(body.length > 200 && !/antigravity|codex|claude|\bagy\b/i.test(body), 'A3 jumpVerdict names no harness');
+  ok(body.length > 200 && !/antigravity|codex|claude|opencode|\bshell\b|\bagy\b/i.test(body), 'A3 jumpVerdict names no harness');
   const byName = await leg51({ peerMessage: true, queueVerbs: ['remove', 'steer', 'steer-all'], jumpLevels: ['now'] }, { DELIVER: red(LADDER, "    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat'", "    if (s.backend === 'antigravity' && capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat'", 'verdict-by-name') }, C, 'gamma', 'codex', 'now');
   ok(byName.r.status === 409, 'A3 RED: a verdict that asks the harness\'s name refuses the codex wrapper that adverts the level', { status: byName.r.status });
 }
