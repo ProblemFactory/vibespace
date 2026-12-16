@@ -119,12 +119,13 @@ is always said — a bare `--jump` is refused, nothing sent:
   running target is refused, nothing posted. To an idle or stopped target a level does nothing more than a plain wake.
 - When the agent took the level, the reply says «handed to beta's agent at level …»: what it does next is its own road (a
   `gap` waits for the step's close; if the turn ends first, your message simply runs right after it).
-- WHO MAY SEND THEM: `now` and `kill` only from a conversation in one of the target's Task Groups, unless the target is
-  stopped (it runs nowhere); `gap`, and a plain wake, from anyone who may message it.
+- WHO MAY SEND THEM: `now` and `kill`, and a `gap` where the target's agent stops its running turn for it, only from a
+  conversation in one of the target's Task Groups, unless the target is stopped (it runs nowhere); a `gap` the agent takes
+  into its running turn, and a plain wake, from anyone who may message it.
 - A level not served (its agent takes no such jump, or the conversation runs on another machine of this hub: one paired to it, or one it reaches by ssh) or the
   wake pace REFUSES the jump with its reason and posts NOTHING — send it again (without `--jump`, or after the pace window).
 - TWO refusals come AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`), or
-  it began on an agent you share no Task Group with, so a `now` / `kill` may not stop it (`jump-door-reach`). The message IS
+  it began on an agent you share no Task Group with, so a jump may not stop it (`jump-door-reach`). The message IS
   posted and reaches it on its next turn, nothing was billed — do NOT send it again.
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a

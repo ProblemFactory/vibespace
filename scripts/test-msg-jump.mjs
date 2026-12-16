@@ -484,7 +484,7 @@ const CLI_LIST_FROM = "      if (!JUMP_LEVELS.includes(flags.jump)) {";
   // apart; its red is the sentence as it stood at 1fa1b3a62 («to an idle or stopped target any level is posted»)
   const usageAgrees = (text, cases) => {
     const t = String(text).replace(/\s+/g, ' ');
-    const saysWho = /now and kill only from a conversation in one of the target's Task Groups, unless the target is stopped/.test(t);
+    const saysWho = /now and kill, and a gap where the target's agent stops its running turn for it, only from a conversation in one of the target's Task Groups, unless the target is stopped/.test(t);   // r13016 (1)
     const saysIdleAnyPosted = /To an idle or stopped target any level is posted/.test(t);
     return cases.busy === 'refused' && cases.idle === 'refused' && cases.stopped === 'served' && saysWho && !saysIdleAnyPosted;
   };
@@ -514,7 +514,7 @@ const CLI_LIST_FROM = "      if (!JUMP_LEVELS.includes(flags.jump)) {";
   ok(!/handed to gamma's agent/.test(hx.out), 'A8 RED: a CLI without the word says no «handed» line (U1\'s printer)', hx.out);
   reply = { posted: true, group: { id: 'g-00000004', name: 'alpha & delta', pair: true }, woke: [], refused: [], nextTurn: [], queued: [], intoTurn: [], jump: { level: 'now', outcome: 'refused', code: 'jump-door-reach' } };
   const dr = await run(['send', 'delta', 'stop it', '--jump', 'now']);
-  ok(/its turn had begun, and a now or kill stops a running turn only for a conversation in one of its Task Groups — the message IS posted and reaches delta on its next turn; nothing was billed/.test(dr.out), 'A8 U2: the door\'s fence refusal (jump-door-reach) says the message IS posted, nothing billed', dr.out);
+  ok(/its turn had begun, and a jump that stops a running turn is served only to a conversation in one of its Task Groups — the message IS posted and reaches delta on its next turn; nothing was billed/.test(dr.out), 'A8 U2: the door\'s fence refusal (jump-door-reach) says the message IS posted, nothing billed', dr.out);
   reply = msgOfDoor;
   const door = await run(['send', 'beta', 'the door', '--jump', 'now']);
   ok(/the message IS posted and reaches beta on its next turn; nothing was billed/.test(door.out) && !/nothing was sent/.test(door.out), '(18) M1: the PRINTED line of the door\'s refusal says the message IS posted — never «nothing was sent»', door.out);
@@ -582,6 +582,27 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const LINE = SRC(LADDER).split('\n').find((l) => l.includes("code: 'jump-door-reach'")) + '\n';
   const x = await scene(D, 'delta', { DELIVER: red(LADDER, LINE, '', 'door-serves') });
   ok(x.frames === 1, 'A5 RED: a door that does not ask serves a «now» to a sender whose fence was skipped', { frames: x.frames });
+}
+// A5b–d 主开发 r13016 (1): THE FENCE FOLLOWS WHAT THE LEVEL DOES AT THAT TARGET — where the running wrapper serves the level by its own road,
+// the gap too stops the running turn: asked of the shared Task Group at the route and at the door; a gap taken INTO the turn stays open
+{
+  const ROUTE_FROM = "      if ((jump !== 'gap' || jv.outcome === 'jump') && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))";
+  const routeGap = async (mods = {}) => { const w = world({ ...mods, wrap: { [D]: { backend: 'antigravity', caps: ADV } } }); w.busy(D, true); const r = await w.send('delta', 'gap'); return { r, posts: w.posts.length, frames: w.frames.length }; };
+  const g = await routeGap();
+  ok(g.r.status === 403 && g.r.body.code === 'jump-reach' && g.frames === 0 && g.posts === 0 && !/a «gap» jump .* may/.test(g.r.body.error), 'A5b a GAP from outside the target\'s Task Groups to a busy target whose wrapper serves it (it stops the turn there): refused at the ROUTE, nothing posted', { status: g.r.status, body: g.r.body });
+  const x = await routeGap({ AR: red(ROUTES, ROUTE_FROM, "      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))", 'route-gap-unfenced') });
+  ok(x.r.status === 200 && x.frames === 1, 'A5b RED: a route that fences only now and kill lets the outsider\'s gap stop the turn', { status: x.r.status, frames: x.frames });
+  const stoppedAtRoute = (d) => Object.assign(Object.create(d), { jumpVerdict: () => ({ ok: true, outcome: 'idle', stopped: true }) });
+  const doorGap = async (mods = {}) => { const w = world({ ...mods, wrap: { [D]: { backend: 'antigravity', caps: ADV } }, routeDeliver: stoppedAtRoute }); w.busy(D, true); const r = await w.send('delta', 'gap'); return { r, frames: w.frames.length, auths: w.auths.length }; };
+  const d = await doorGap();
+  ok(d.r.status === 200 && d.r.body.jump && d.r.body.jump.outcome === 'refused' && d.r.body.jump.code === 'jump-door-reach' && d.frames === 0 && d.auths === 0, 'A5c the same gap with its route fence skipped (stopped there, busy at the door): refused AT THE DOOR — posted for the next turn, nothing held', d.r.body.jump);
+  const dx = await doorGap({ DELIVER: red(LADDER, "        if (opts.jumpShared !== true) return {", "        if (String(opts.jump) !== 'gap' && opts.jumpShared !== true) return {", 'door-gap-unfenced') });
+  ok(dx.frames === 1, 'A5c RED: a door that asks only now and kill serves the outsider\'s gap', { frames: dx.frames });
+  const inTurn = async (mods = {}) => { const w = world(mods); w.busy(D, true); const r = await w.send('delta', 'gap'); return { r, posts: w.posts.length }; };
+  const it = await inTurn();
+  ok(it.r.status === 200 && it.r.body.jump && it.r.body.jump.outcome === 'into-turn' && it.posts === 1, 'A5d the same outsider\'s gap to a busy target whose harness takes it INTO its running turn (its CLI inbox): served, nothing stopped', it.r.body.jump);
+  const itx = await inTurn({ AR: red(ROUTES, ROUTE_FROM, '      if (true && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))', 'route-fences-every-gap') });
+  ok(itx.r.status === 403, 'A5d RED: a route that fences every gap refuses the one that stops nothing', { status: itx.r.status });
 }
 // A6 ANOTHER MACHINE STAYS UNSERVED (U1's S2), whatever the advert says
 {

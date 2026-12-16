@@ -2107,8 +2107,11 @@ app.post('/api/agent/msg/send', async (req, res) => {
       const jv = deliver && typeof deliver.jumpVerdict === 'function' ? deliver.jumpVerdict(tgt.cid, jump) : { ok: false, code: 'jump-no-ladder', why: 'this hub has no delivery ladder — nothing was sent' };
       if (!jv.ok) return res.status(409).json({ error: jv.why, code: jv.code });
       // «now» and «kill» stop the work of another conversation: a Task-Group act (the compaction's precedent: sharesGroup), never an
-      // opened reach's — asked where the level can act; a STOPPED target (r12158 S1: judged first) is served as the wake it is
-      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403).json({ error: `a «${jump}» jump stops another conversation's work — only a conversation in one of its Task Groups may send it; nothing was sent (a «gap» jump or a plain wake may)`, code: 'jump-reach' });
+      // opened reach's — asked where the level can act; a STOPPED target (r12158 S1: judged first) is served as the wake it is.
+      // B-60a0 U2 (主开发 r13016 (1)): THE FENCE FOLLOWS WHAT THE LEVEL DOES AT THAT TARGET — where its running wrapper serves the level by its
+      // own road (outcome 'jump': a harness that takes no message into its running turn), EVERY level stops that turn, the gap too, and asks
+      // the shared Task Group; a gap the harness takes INTO its running turn stays open to anyone who may message it
+      if ((jump !== 'gap' || jv.outcome === 'jump') && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403).json({ error: `a «${jump}» jump here stops another conversation's running work — only a conversation in one of its Task Groups may send it; nothing was sent (a plain wake may)`, code: 'jump-reach' });
       // the pace BEFORE the post (a jump is a wake in every count): the slot reserved here is the one its wake spends — a paced
       // jump is never parked as a plain wake; the sender sends it again when the window ends
       if (typeof mayWake === 'function') {

@@ -382,8 +382,8 @@ class AcpMessageManager extends MessageWindow {
       // `sub` = a SUBAGENT's own step (lane agy-subagent-cards): never the parent's card — its virtual session
       // sub-<subId> draws it (src/server/acp-subagents.js reads the same journal), so it falls to the default below
       case 'usage': return this._processUsage(record, emit);
-      // client_request / notification / peer_result / permission_rules:
-      // journal-only. `permission_rules` is named here for the same reason
+      // client_request / notification / peer_result / permission_rules /
+      // jump_result (B-60a0 U2: a waiting jump's later word — its hub reader is U5's): journal-only. `permission_rules` is named here for the same reason
       // codex's normalizer lists it in SKIPPED_EVENT_TYPES — it is the typed
       // answer to the read-only `read-permission-rules` verb, correlated by
       // requestId to one pending HTTP read, never a card and never a client

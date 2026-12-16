@@ -46,10 +46,10 @@ const env0 = (() => { const e = { ...process.env }; for (const k of Object.keys(
 const recOf = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 /** ONE WRAPPER in its own folder: its records (its stdout), the fake agy's log split by process, its gate files */
-function start(tag, { script = WRAPPER, env = {} } = {}) {
+function start(tag, { script = WRAPPER, env = {}, args = [] } = {}) {
   const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
   const id = 'sess-' + tag, meta = path.join(d, id + '.json'), buf = path.join(d, id + '.buf'), stub = path.join(d, 'stub.log');
-  const k = spawn(process.execPath, [script, buf, meta, AGY], { cwd: d, stdio: ['pipe', 'pipe', 'ignore'],
+  const k = spawn(process.execPath, [script, buf, meta, AGY, ...args], { cwd: d, stdio: ['pipe', 'pipe', 'ignore'],
     env: { ...env0, HOME: d, AGY_WEBUI_CWD: d, AGY_WEBUI_BACKEND: 'antigravity', AGY_WEBUI_AUTH_GRACE_MS: '400', AGY_WEBUI_END_KILL_MS: '1000', AGY_STUB_LOG: stub, AGY_STUB_STEP_GATE: path.join(d, 'gate'), AGY_STUB_EOF_MARK: path.join(d, 'eof'), ...env } });
   kids.push(k);
   const recs = []; let out = '';
@@ -199,6 +199,22 @@ async function legIdle(tag, script) {
   await w.end();
   return facts;
 }
+/** B11 (主开发 r13016 (4)): a jump into a person's line still in its waits — the stand-in agy silent at its start (it stalls before its
+ *  init: AGY_STUB_RESTART_STALL_MS with a --conversation), the wrapper's sign-in grace long (AGY_WEBUI_AUTH_GRACE_MS): the line waits */
+async function legWaits(tag, script) {
+  const w = start(tag, { script, env: { AGY_WEBUI_AUTH_GRACE_MS: '8000', AGY_STUB_RESTART_STALL_MS: '1500' }, args: ['--conversation', '0b11b11b-1111-4000-8000-00000000b011'] });
+  await until(() => { const m = recOf(w.meta); return !!(m && Number(m.childPid) > 1); }, 6000);
+  w.holdChild();
+  w.send({ type: 'chat-input', text: 'first line from the person', msgId: 'u-1' });
+  await until(() => !!w.rec((r) => r.kind === 'user' && r.msgId === 'u-1'), 3000);
+  const startedBefore = !!w.rec((r) => r.kind === 'prompt_start');   // the line is in its waits: nothing written yet
+  w.send(frame('now'));
+  await until(() => !!pr(w), 4000);
+  await until(() => (w.procs()[0] || { stdin: [] }).stdin.length >= 2, 5000);
+  const facts = { startedBefore, answer: pr(w) && pr(w).jump, mode: pr(w) && pr(w).mode, stdin: ((w.procs()[0] || {}).stdin || []).map((s) => s.slice(0, 160)), steeredOver: w.recs.filter((r) => r.kind === 'not_written' && r.why === 'steered-over').length, notice: !!jnotice(w) };
+  await w.end();
+  return facts;
+}
 /** «now» while a sub card of the turn is open: the notice names how many may go on */
 async function legSubsClause(tag, script) {
   const w = start(tag, { script }); await w.ready();
@@ -228,8 +244,9 @@ try {
     rerun: mut("  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });", "  if (typeof mine.text === 'string') promptQueue.splice(1, 0, { id: 'q-rerun', ts: Date.now(), text: mine.text, opts: {} });\n  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });", 'rerun-stopped-turn'),
     idleRestart: mut('    if (!mine && !restarting && child && !shuttingDown) {   // idle: a turn now, as any peer frame — the level unused', '    if (false) {', 'idle-restarts'),
     noSubsClause: mut("  const subsOpen = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);", '  const subsOpen = 0;', 'no-subs-clause'),
+    waitsDropped: mut("    if (mine && !mine.dispatched) stopRunningTurn('jump', entry.id);", "    if (mine && !mine.dispatched) markCancelled(mine, 'stop');", 'waits-dropped'),
   };
-  const [adv, advR, tool, toolR, text, textR, sub, subR, betw, betwR, over, overR, now, nowR, kill, killR1, killR2, rerunR, idle, idleR, subsC, subsCR] = await Promise.all([
+  const [adv, advR, tool, toolR, text, textR, sub, subR, betw, betwR, over, overR, now, nowR, kill, killR1, killR2, rerunR, idle, idleR, subsC, subsCR, waits, waitsR] = await Promise.all([
     legAdvert('advert', WRAPPER), legAdvert('advert-r', R.noAdvert),
     legGapOpen('gap-tool', 'gatetool', WRAPPER), legGapOpen('gap-tool-r', 'gatetool', R.atOnce, false),
     legGapOpen('gap-text', 'gatetext', WRAPPER), legGapOpen('gap-text-r', 'gatetext', R.toolsOnly, false),
@@ -241,6 +258,7 @@ try {
     legGapOpen('rerun-r', 'gatetool', R.rerun),
     legIdle('idle', WRAPPER), legIdle('idle-r', R.idleRestart),
     legSubsClause('subs', WRAPPER), legSubsClause('subs-r', R.noSubsClause),
+    legWaits('waits', WRAPPER), legWaits('waits-r', R.waitsDropped),
   ]);
 
   console.log('B1 THE ADVERT — the levels this running process serves, in its own side file');
@@ -292,6 +310,11 @@ try {
   console.log('B12 AN IDLE WRAPPER — the wake it is, nothing restarted');
   ok(!!idle.answer && idle.answer.did === 'ran' && idle.mode === 'turn' && idle.procs.length === 1 && /Message from alpha · crew:\na quick question/.test((idle.procs[0].stdin[0] || '')) && !String(idle.procs[0].stdin[0] || '').includes('[jump ·') && idle.notice === false, 'B12 no turn running: the message runs as a turn at once, no restart, no notice, no agent line', idle);
   ok(!(idleR.mode === 'turn' && idleR.procs.length === 1 && (idleR.procs[0].stdin || []).length >= 1), 'B12 RED: a copy without the idle road never runs it as the wake it is', idleR);
+
+  console.log('B11 A JUMP INTO A LINE STILL IN ITS WAITS (主开发 r13016 (4)) — the jump first, the line behind it, its words kept and said once');
+  ok(waits.startedBefore === false && !!waits.answer && waits.answer.did === 'ran' && waits.notice === false, 'B11 the person\'s line still in its waits (nothing written yet), a «now» arrives: answered «ran» — no turn was running, nothing stopped', waits);
+  ok(/^Message from alpha · crew:\nplease look at the build output/.test(waits.stdin[0] || '') && /first line from the person/.test(waits.stdin[1] || '') && waits.steeredOver === 1, 'B11 …the jump is written FIRST, the person\'s line right behind it, its leaving said ONCE (steered-over)', waits);
+  ok(!(waitsR.stdin || []).some((s) => /first line from the person/.test(s)), 'B11 RED: a copy that marks the waiting line a Stop never writes it (its words only in the box)', waitsR.stdin);
 
   console.log('B13 THE SUB-AGENTS CLAUSE (r12997 (5)) — named, not built');
   ok(!!subsC.notice && subsC.notice.subs === 1 && /1 sub-agent of the stopped turn may go on by itself\./.test(subsC.text || ''), 'B13 «now» with a sub card of the turn open: the notice says 1 sub-agent may go on by itself', subsC);

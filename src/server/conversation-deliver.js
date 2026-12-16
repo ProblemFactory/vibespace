@@ -2882,10 +2882,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const jv = jumpVerdict(cid, String(opts.jump));
       if (!jv.ok) return doorRefusal;
       if (jv.outcome === 'jump') {
-        // 主开发 r12159 (1), A LAW OF THE ROW: a level that ACTS («now», «kill») is never served to a sender whose fence was skipped (the
-        // target stopped at the route, busy here) — the engine asks the shared Task Group at the wake itself (`jumpShared`); not shared,
-        // or not asked: refused here, nothing held, the message posted for the next turn
-        if (String(opts.jump) !== 'gap' && opts.jumpShared !== true) return { ok: false, lane: 'message', kind, refused: 'jump', code: 'jump-door-reach', reason: 'by the time the jump reached it, its turn had begun, and a «now» or «kill» stops a running turn only for a conversation in one of its Task Groups — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' };
+        // 主开发 r12159 (1), A LAW OF THE ROW: a level that ACTS is never served to a sender whose fence was skipped (the target stopped at
+        // the route, busy here) — the engine asks the shared Task Group at the wake itself (`jumpShared`); not shared, or not asked: refused
+        // here, nothing held, the message posted for the next turn. r13016 (1): where the running wrapper serves the level by its own road,
+        // EVERY level stops the running turn (the gap too, at a step's close) — so every level is fenced here
+        if (opts.jumpShared !== true) return { ok: false, lane: 'message', kind, refused: 'jump', code: 'jump-door-reach', reason: 'by the time the jump reached it, its turn had begun, and a jump that stops a running turn is served only to a conversation in one of its Task Groups — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' };
         jumpServed = String(opts.jump);
       }
     }
