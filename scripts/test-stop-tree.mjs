@@ -417,6 +417,17 @@ console.log('§5 THE CONVERSATION DOOR — wiring (read before the first signal;
   ok(/live = !!\(st && this\._verifyAlive\(st\)\), hubInGroup = live && PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/.test(js) && /const tree = live \? PI\.treeOf\(\[Number\(st\.pid\)\]/.test(js) && /\.\.\.\(rows\.length \? \{ tree: rows \} : \{\}\)/.test(js) && /if \(sig === 'SIGKILL'\) this\._killTree\(job, stamp, \{ group: inGroup \}\);/.test(js) && !/treeOfAsync|_termRunTree/.test(js) && /if \(!k\) \{ const st = this\._readStamp\(job\); if \(this\._verifyAlive\(st\)\) this\._killTree\(job, st\); \}/.test(js) && !/_stopTree|PI\.endTree/.test(js), 'jobs: the engine sends NO stop SIGTERM of its own to the tree (the wrapper\'s one table does); its SIGKILLs (a force stop, the kill step) end the tree first');
 }
 
+console.log('§5b B-60a0 U2 (主开发 r13004 (4)): THE JUMP\'s ONE KILL ROAD — the CLI\'s tree read BEFORE its handle\'s signal, each listed one by identity');
+{
+  const jk = fs.readFileSync(path.join(ROOT, 'src/jump-kill.js'), 'utf8');
+  const iTree = jk.indexOf('PI.treeOf([root])'), iKill = jk.indexOf("child.kill('SIGKILL')"), iId = jk.indexOf("PI.signalIdentity(m, 'SIGKILL'");
+  ok(iTree > 0 && iKill > iTree && iId > iKill && !/group:\s*true/.test(jk), 'src/jump-kill.js killWithDescendants: the tree read FIRST, then the CLI by its handle (SIGKILL), then each listed process through PI.signalIdentity — never a group (its two branches RUN on a stand-in: test-jump-kill)', { iTree, iKill, iId });
+  const ag = fs.readFileSync(path.join(ROOT, 'data/bin/agy-wrapper.js'), 'utf8');
+  ok(ag.split('JK.killWithDescendants(').length === 2 && /kill\.result = JK\.killWithDescendants\(old, \{ PI, log \}\);/.test(ag), 'data/bin/agy-wrapper.js: a jump\'s kill goes through THE ONE kill road, once (no second copy: r13004 (1))');
+  const planted = jk.replace("  try { out.killed = child.kill('SIGKILL') === true; }", '').replace('  let members = [];', "  try { child.kill('SIGKILL'); } catch { }\n  let members = [];");
+  ok(planted.indexOf("child.kill('SIGKILL')") > 0 && planted.indexOf("child.kill('SIGKILL')") < planted.indexOf('PI.treeOf([root])'), 'CONTROL: a copy whose handle signal comes BEFORE its tree read is read so (the order pin reads the text it names)');
+}
+
 console.log('§9 B-cac2 (batch 8): a START during a stop is remembered and done when the stop ends; restart = stop, wait, start');
 // ONE real service a scene (its stop takes a moment — its own cleanup on SIGTERM: the window a second press lands in); the presses
 // run on it one after another. `press` → its answer, then a NEW live run once the stop ended (`comeback`); `settle` (the control)

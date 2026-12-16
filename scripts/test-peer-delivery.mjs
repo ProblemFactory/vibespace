@@ -246,7 +246,7 @@ ok("…routes a kind:'notification' frame to turn/steer while busy, and leaves h
   ok('the ACP wrapper accepts the same typed frame and REPORTS that it cannot steer (ACP v1 has no such method) instead of silently queueing', gateOf(/const peerKind = msg\.kind === 'notification' \? 'notification' : 'peer';/.test(acp)) && verdictOf(/steer: 'unsupported'/.test(acp)));
 }
 const cd = read('src/server/conversation-deliver.js');
-ok('the LADDER tags the frame and never decides the lane itself (only the wrapper knows whether a turn is running)', gateOf(/const kind = opts\.kind === 'notification' \? 'notification' : 'peer';/.test(cd)) && verdictOf(/type: 'peer-message', text, fromName: opts\.fromName \|\| null, cardText: opts\.cardText \|\| null, kind(?:, \.\.\.\(opts\.channel \? \{ channel: opts\.channel \} : \{\}\))?(?:, \.\.\.\(opts\.group \? \{ group: opts\.group \} : \{\}\))? \}/.test(cd)));
+ok('the LADDER tags the frame and never decides the lane itself (only the wrapper knows whether a turn is running)', gateOf(/const kind = opts\.kind === 'notification' \? 'notification' : 'peer';/.test(cd)) && verdictOf(/type: 'peer-message', text, fromName: opts\.fromName \|\| null, cardText: opts\.cardText \|\| null, kind(?:, \.\.\.\(opts\.channel \? \{ channel: opts\.channel \} : \{\}\))?(?:, \.\.\.\(opts\.group \? \{ group: opts\.group \} : \{\}\))?(?:, \.\.\.\(jumpServed \? \{ jump: jumpServed, jumpId: opts\.jumpId != null \? String\(opts\.jumpId\)\.slice\(0, 80\) : null \} : \{\}\))? \}/.test(cd)));   // B-60a0 U2: a served jump's level rides the same frame
 const jb = read('src/jobs.js');
 // Asserted by MEMBERSHIP, not verbatim: the options object gained
 // `spendReason` with the spend ceiling (design-account-hardening §4.4c), and a

@@ -190,7 +190,7 @@ try {
           `${file}: its Stop (${STOPS[file].trim()}) starts no child itself${file.endsWith('agy-wrapper.js') ? ' — only restartChild, whose spawn waits for the old child\'s exit' : ''}`, { spawns, restarts });
       }
     }
-    const rs = blockAt(read('data/bin/agy-wrapper.js'), 'function restartChild(why, now = false) {') || '';
+    const rs = blockAt(read('data/bin/agy-wrapper.js'), 'function restartChild(why, now = false, { kill = null } = {}) {') || '';   // B-60a0 U2: + the jump's kill road (no spawn of its own)
     ok(sitesOf(rs, ['startChild']).length === 2 && rs.includes("old.once('exit', () => { restarting = false; if (!shuttingDown) startChild(); });") && rs.includes("try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }"),
       'agy-wrapper.js restartChild: the old child\'s stdin closed (the forward; a Stop\'s at once — test-agy-stop-forward), its spawn only on that child\'s exit — or at once when there is no child to end');
     const planted = read('data/bin/acp-wrapper.js').replace("    case 'interrupt': {", "    case 'interrupt': { startChild();");
