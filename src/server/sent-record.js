@@ -64,9 +64,9 @@ function create({ dataDir, writer = null, readFile = null, log = () => { }, now 
       // B-a09e: the record is never written over the damaged file before its copy is ON DISK (badOwed holds persist(); the copy's
       // landing lets a held write through) — a .bad write that fails keeps the damaged file as it is, never only in memory
       badOwed = true;
-      try { storeWriter().dirty(file + '.bad', { name: STORE_NAME_BAD, debounceMs: 0, allowEmpty: true, produce: () => bad || '', onWritten: (ok) => { if (ok) { bad = null; badOwed = false; if (persistHeld) { persistHeld = false; persist(); } } } }); log(`[sent-record] ${file} is not a record (${(e && e.message) || e}) — kept as ${FILE}.bad, a fresh record starts`); }
-      catch (e2) { unread = true; log(`[sent-record] ${file} is not a record and could not be kept aside (${(e2 && e2.message) || e2}) — nothing is written over it in this run`); }
-    } else { unread = true; log(`[sent-record] ${file} could not be read (${(e && (e.code || e.message)) || e}) — nothing is written over it in this run`); }
+      try { storeWriter().dirty(file + '.bad', { name: STORE_NAME_BAD, debounceMs: 0, allowEmpty: true, produce: () => bad || '', onWritten: (ok) => { if (ok) { bad = null; badOwed = false; if (persistHeld) { persistHeld = false; persist(); } } } }); log(`[sent-record] ${file} is not a record (${(e && (e.code || e.name)) || 'error'}) — kept as ${FILE}.bad, a fresh record starts`); }
+      catch (err) { unread = true; log(`[sent-record] ${file} is not a record and could not be kept aside (${(err && (err.code || err.name)) || 'error'}) — nothing is written over it in this run`); }
+    } else { unread = true; log(`[sent-record] ${file} could not be read (${(e && (e.code || e.name)) || 'error'}) — nothing is written over it in this run`); }
   }
   raw = null;
   const encOf = (cid, list) => { let s = enc.get(cid); if (s === undefined) { s = JSON.stringify(list); enc.set(cid, s); encodes++; } return s; };

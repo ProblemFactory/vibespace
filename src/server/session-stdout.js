@@ -804,7 +804,7 @@ function metaBytes(fp, o) {
   if (t !== undefined) { try { base = JSON.parse(t); } catch { base = null; } }
   else if (o && o.sync) {   // the stop's flush (sync by nature) — r3749: never on a record whose last read off the loop never answered (a storage that may hang the exit)
     if (stalledMeta.has(fp)) { console.warn(`[session] ${sock}: the stop's flush does not read its record (its last read off the loop gave no answer in its bound) — the owed change (${keys}) is NOT written`); tellOwed(sock, fp, { atStop: true }); return plain(); }   // r3920 (2): the pages connected are told before the exit
-    try { base = JSON.parse(fs.readFileSync(fp, 'utf-8')); } catch (e) { console.warn(`[session] ${sock}: the stop's flush could not read its record (${(e && (e.code || e.message)) || e}) — the owed change (${keys}) is NOT written`); tellOwed(sock, fp, { atStop: true }); return plain(); }
+    try { base = JSON.parse(fs.readFileSync(fp, 'utf-8')); } catch (e) { console.warn(`[session] ${sock}: the stop's flush could not read its record (${(e && (e.code || e.name)) || 'error'}) — the owed change (${keys}) is NOT written`); tellOwed(sock, fp, { atStop: true }); return plain(); }
   }
   else return STORE_LATER;
   const who = owedOwner.get(fp) || null;

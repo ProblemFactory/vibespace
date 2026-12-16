@@ -1668,7 +1668,7 @@ class AccountManager {
       else fs.rmSync(fromDir, { recursive: true, force: true });
       if (moved && moved.left && facts) facts.foldKept = path.relative(this.dataDir, fromDir);
     } catch (e) {   // r3042 (6): any other failure of the fold's files (the settings file's write, a folder step) said by name — never silent
-      console.log(`[accounts] ${intoId}: the merge could not move the folded row's files (${String((e && e.code) || (e && e.message) || 'error')}) — the survivor keeps what it has; the folded row's folder ${fromId} is kept, not removed`);
+      console.log(`[accounts] ${intoId}: the merge could not move the folded row's files (${String((e && (e.code || e.name)) || 'error')}) — the survivor keeps what it has; the folded row's folder ${fromId} is kept, not removed`);
       if (facts) facts.foldKept = path.relative(this.dataDir, fromDir);
     }
     if (from.hostLogins) into.hostLogins = { ...(from.hostLogins), ...(into.hostLogins || {}) };

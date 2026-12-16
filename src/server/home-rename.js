@@ -168,7 +168,7 @@ function rewriteStores(dataDir, metaDir, old, user, log, retry = null) {
       fs.writeFileSync(f + '.pre-home-migrate', raw); // one-shot backup beside it
       renameSynced(f + '.tmp', f, fixed, { where: `[migrate] ${path.basename(f)}`, say: (l) => log.warn(l) });   // B-574d: synced before it takes the name; a failed sync is this store's failed rewrite (said below, not counted)
       rewrote++;
-    } catch (e) { if (retry) retry.failed.push({ key, name: path.basename(f), code: (e && e.code) || (e instanceof SyntaxError ? 'unparsable' : 'error') }); else log.warn(`[migrate] ${path.basename(f)}: ${e.message}`); }
+    } catch (e) { if (retry) retry.failed.push({ key, name: path.basename(f), code: (e && e.code) || (e instanceof SyntaxError ? 'unparsable' : 'error') }); else log.warn(`[migrate] ${path.basename(f)}: ${(e && (e.code || e.name)) || 'error'}`); }
   }
   return rewrote;
 }
@@ -311,7 +311,7 @@ function migrateHomeRename({ dataDir, metaDir, home = os.homedir(), hooks = null
       log.log(`[migrate] home rename ${unread ? `waits (its ${dmUnread ? 'data' : 'HOME'} marker unread)` : notMarked ? `ran (${notMarked} store(s) owed)` : 'done'}: ${moved} projdirs, ${rewrote} stores rewritten (backups *.pre-home-migrate)`);
       out.push({ old, user, moved, rewrote, home: !homeDone, data: !dataDone && !unread, whole, ...(unread ? { waits: dmUnread ? dmState.unreadable : hmState.unreadable, ...(dmUnread ? {} : { waitsOn: 'home' }) } : {}), ...(lookRefused ? { lookRefused } : {}), ...(notMarked ? { notMarked } : {}), ...(sameName ? { sameName } : {}), ...(undecided ? { undecided } : {}) });
     }
-  } catch (e) { log.warn('[migrate] home-rename check failed:', e.message); }
+  } catch (e) { log.warn('[migrate] home-rename check failed:', (e && (e.code || e.name)) || 'error'); }
   return Object.assign(out, { written: Promise.all(writes) });
 }
 

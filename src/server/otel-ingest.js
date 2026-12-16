@@ -393,7 +393,7 @@ function create({ dataDir, PORT, getUsageHistory, identityGroups, listAccounts, 
       spillRead = true;
     } catch (e) {
       if (e && e.code === 'ENOENT') spillRead = true;
-      else console.warn(`[otel] the waiting posts' file could not be read (${e && e.message}) — kept as it is; this boot's waiting posts are taken after the replay but not written beside it`);
+      else console.warn(`[otel] the waiting posts' file could not be read (${(e && (e.code || e.name)) || 'error'}) — kept as it is; this boot's waiting posts are taken after the replay but not written beside it`);
     }
     if (spillRead && spilled.length) { writeSpill(); W().durable(spill).catch(() => { }); }
     let st = null, fh = null;

@@ -247,7 +247,7 @@ class MachineMounts {
       require('./fd-close.js').renameSynced(this._file + '.tmp', this._file, json, { mode: 0o600, where: 'machine-mounts.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; this.log(w); } } });
       JSON.parse(fs.readFileSync(this._file, 'utf-8')); // verify before renaming legacy stores
       this._asked = json;
-    } catch (e) { this._state.legacyOwed = true; this.log('migration save FAILED — legacy stores kept, will re-run next boot: ' + e.message); return; }
+    } catch (e) { this._state.legacyOwed = true; this.log('migration save FAILED — legacy stores kept, will re-run next boot: ' + ((e && (e.code || e.name)) || 'error')); return; }
     try { if (nPush >= 0 && fs.existsSync(hmF)) fs.renameSync(hmF, hmF + '.migrated'); } catch { }
     try { if (nPull >= 0 && fs.existsSync(dvF)) fs.renameSync(dvF, dvF + '.migrated'); } catch { }
     // its read (MUST 2): a store ingested wholly at a start leaves no judged list behind (the file is renamed above)

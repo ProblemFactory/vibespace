@@ -58,6 +58,11 @@
 // itself assigns, proved by those assignments' literals and by every call's literal — is no address, in a part or a helper's
 // return); a CODE_NAME_CALLS row (a call printing code names). A line's address hit goes only when EVERY part carrying it is an
 // entry of its file; every other address line is a row of the table, its cut its lane's.
+// AND 主开发 r13006, THE FIRST CUT OF AN ERROR'S MESSAGE: the runtime's own words for text it could not parse quote that text (a store
+// file's or a reply's own words, a person's among them) and no door masks words. THE LAW: an error reaches the journal by its code, else
+// its own name, never its message. A journal line printing a .message from a catch whose try block parses JSON (JSON.parse read as code)
+// is UNSEEN with that reason («a parse error's message»), rows by file; the cure names the error by its code or name and the thing parsed
+// by its store's word or its kind. Its bound: a parse inside a helper the block calls, and a promise's .catch, are not read here.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -264,6 +269,7 @@ const kindPartsOf = (kinds) => { const out = {}; for (const k of Object.values(k
 const KIND_PARTS = Object.freeze(kindPartsOf(ORIGIN_KINDS));
 const addressMet = new Map();   // «file part» → how many times the class met a kept part or a kind's part (filled by judgeText)
   'src/harnesses/codex-models.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "a paired machine's registry id (hostRead's own parameter, the id remote-fs's readText takes), never its address (主开发 r13006: record 4273 carried onto pick 4's tip)" }) }),
+const JSON_SHAPE = "unseen: a parse error's message (it quotes the text)";   // 主开发 r13006
 const NO_PERSON = Object.freeze(['e', 'err', 'error', 'ex']);   // an error's own .name; and any `.constructor.name` (a class's name)
 const SEAM = /console\.(?:log|info|warn|error|debug)(?:\?\.)?\(|process\.std(?:out|err)\.write\(|(?<![\w$.])(?:say|journal|log)\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)?(?:log|logger)\.(?:log|warn|error|info)(?:\?\.)?\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)log(?:\?\.)?\(/;
 const MAYBE = /(?<![\w$.])(warn|note)\(/;
@@ -300,7 +306,7 @@ function strEnd(s, k) { const q = s[k]; let j = k + 1; while (j < s.length && s[
  *  is read as CODE (the words of a template inside it are text); and 主开发 r12314 (3) (e) call — a name-shaped CALL is read in each piece
  *  of the values alone (a part, a bare argument, a followed value), never across the join of two pieces; and 主开发 r12931 (2) (f) test —
  *  a ternary's test and a guard's left side are no printed value (a part, a followed declaration, a helper's return) */
-const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true });   // r12931 (2) test: the test-only read
+const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true, json: true });   // r12931 (2) test: the test-only read; r13006 json: a parse error's message
 let READ = READ_ALL;
 const KW_BEFORE_RE = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await']);
 /** (a1) s[k] is '/' and no comment: does a regex literal open here (never a division)? */
@@ -576,6 +582,16 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     if (IDENT.test(e)) { const d = (declAt.get(e) || []).find(([a, z]) => a >= b0 && z <= b1); if (d) e += ' ' + stmtRhs(body, d[1] - b0); }   // its first binding IN the body
     return e;
   }); };
+  // r13006: each catch body whose try block parses JSON (read as code: a word in a string is no call) → [its start, its end]
+  const jsonCatch = [];
+  if (READ.json) for (const tm of text.matchAll(/\btry\s*\{/g)) {
+    const b0 = tm.index + tm[0].length, b1 = codeEnd(text, b0);
+    if (b1 === null) continue;
+    const cm = /^\s*catch\s*(?:\([^()]*\))?\s*\{/.exec(text.slice(b1, b1 + 200));
+    if (!cm) continue;
+    const c0 = b1 + cm[0].length, c1 = codeEnd(text, c0);
+    if (c1 !== null && /\bJSON\.parse\s*\(/.test(codeOnly(text.slice(b0, b1 - 1)))) jsonCatch.push([c0, c1]);
+  }
   const helpers = new Map();
   for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\(([^()]*)\)|[A-Za-z_$][\w$]*)\s*=>\s*|\bfunction\s+([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*\{/g)) {
     const nm = m[1] || m[3], k = m.index + m[0].length;
@@ -727,6 +743,7 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         if (!hits.includes(NAME_WORD_FIELD)) hits.push(NAME_WORD_FIELD);
       }
       if (!closed) shapes.add('unseen: a call not closed');
+      if (READ.json && /\.message\b/.test(vals) && jsonCatch.some(([c0, c1]) => c0 <= op && op < c1)) shapes.add(JSON_SHAPE);   // r13006: a parse error's message
       if (!hits.length) {
         for (const mm of vals.matchAll(NAME_MEMBER)) {
           const recv = mm[1].replace(/\?/g, ''), last = recv.split('.').pop(), tail = vals.slice(mm.index, mm.index + mm[0].length);
@@ -1037,6 +1054,23 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   };
   const r12938Bad = Object.entries(r12938).filter(([, v]) => !v).map(([k]) => k);
   ok(r12938Bad.length === 0, `PLANTED (r12922 / r12931 / r12938): ${Object.keys(r12938).join('; ')}`, r12938Bad);
+  // 主开发 r13006: A PARSE ERROR'S MESSAGE — planted both ways, the cure, the bounds, and its RED (the read off)
+  const JM = {
+    parse: `function f(t, id) { try { const v = JSON.parse(t); use(v); } catch (e) { log(${W}[x] \${id}: not parsed (\${e.message})${W}); } }\n`,
+    cured: `function f(t, id) { try { const v = JSON.parse(t); use(v); } catch (e) { log(${W}[x] \${id}: not parsed (\${(e && (e.code || e.name)) || 'error'})${W}); } }\n`,
+    read: `function f(p, id) { try { const v = fs.readFileSync(p, 'utf8'); use(v); } catch (e) { log(${W}[x] \${id}: not read (\${e.message})${W}); } }\n`,
+    inString: `function f(t, id) { try { use('JSON.parse(t)'); } catch (e) { log(${W}[x] \${id}: (\${e.message})${W}); } }\n`,
+    inTry: `function f(t, id) { try { const v = JSON.parse(t); log(${W}[x] \${id}: parsed \${v.n} (\${t.message})${W}); } catch { } }\n`,
+  };
+  const r13006 = {
+    'a catch whose try block parses JSON, printing the error\'s message, is UNSEEN with that reason': same(judgeText(JM.parse), { hits: {}, unseen: { [JSON_SHAPE]: 1 }, at: [], blind: ['1'] }),
+    'RED: the reader with the read off sees nothing there': same(judgeText(JM.parse, off('json')), EMPTY),
+    'the cure (the error by its code or name) reads clean': same(judgeText(JM.cured), EMPTY),
+    'a catch whose try block parses no JSON is not this class (a path in an fs message is another, not ordered)': same(judgeText(JM.read), EMPTY),
+    'JSON.parse inside a string is no parse; a line inside the try block itself is no catch': same(judgeText(JM.inString), EMPTY) && same(judgeText(JM.inTry), EMPTY),
+  };
+  const r13006Bad = Object.entries(r13006).filter(([, v]) => !v).map(([k]) => k);
+  ok(r13006Bad.length === 0, `PLANTED (r13006): ${Object.keys(r13006).join('; ')}`, r13006Bad);
   ok(r12113Bad.length === 0, `PLANTED (r12113): ${Object.keys(r12113).join('; ')}`, r12113Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
