@@ -1176,14 +1176,77 @@ try {
     ok(fg.code === 'push_remount_goes_on' && fg.side === 'drive-left' && fg.drive === 'Z:' && /Removing drive Z: on that machine failed/.test(fg.shown) && /goes on by itself/.test(fg.shown)
       && fl.code === 'push_remount_lost' && fl.side === 'drive-left' && fl.drive === 'Z:' && /Removing drive Z: on that machine failed/.test(fl.shown),
       'r12770 (d): a re-mount whose undo left drive Z: mapped — its goes-on AND its lost answers carry what the undo left (undoSide / undoDrive), and the page says the old drive\'s fate with the words, as its success does', { fg, fl });
-    // (f) THE STAND-IN RULE HELD BY A CENSUS: every suite's stand-in root reader (`_rootRead =`) that answers timedOut has its file call the
-    // hooks (onLateExit / onLost) — else that folder stays refused for the life of its tokens. CONTROL: a planted one that never calls them
-    { const offenders = (files) => files.filter(([f, t]) => { const at = []; for (let i = t.indexOf('_rootRead ='); i >= 0; i = t.indexOf('_rootRead =', i + 1)) at.push(t.slice(i, i + 600).split(/;\n/)[0]); return at.some((x) => /timedOut:\s*true/.test(x)) && !/\.onLateExit\(\)|\.onLost\(\)/.test(t); }).map(([f]) => f);
+    // 主开发 r12823: (d)'s RED — the two throws without what the undo left: neither answer names the drive, the page says nothing of its fate
+    let fgx = null, flx = null, zfate = null;
+    try {
+      const MMnoLeft = copyOf(MM, [["        const left = undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {};", '        const left = {};']], 'fate-unsaid');
+      fgx = await dFate(MMnoLeft, 'fate-goes-on-x'); flx = await dFate(MMnoLeft, 'fate-lost-x', { fail: true });
+    } catch (e) { zfate = e.message; }
+    ok(!!fgx && !!flx && fgx.code === 'push_remount_goes_on' && flx.code === 'push_remount_lost' && !fgx.side && !flx.side && !/Removing drive Z:/.test(fgx.shown) && !/Removing drive Z:/.test(flx.shown),
+      'r12823 (d) RED CONTROL (the two throws without what the undo left): the goes-on and the lost answers name no drive, and the page says nothing of the old drive\'s fate', fgx ? { fgx, flx } : zfate);
+    // 主开发 r12823: NO KIND OUTLIVES ITS ACT — after a re-mount that THROWS (its push failed after the undo) and after a push that throws, the
+    // folder's key and its kind are gone (nothing left in either map), and a press of that folder then runs. RED: the hold freed only when
+    // its act ends well (a throwing act keeps the folder refused «a re-mount … still running» for good); the kind's own line cut (a kind left)
+    const dKindGone = async (MX, tag) => {
+      const W = heldW(), keep = setInterval(() => { }, 1000);
+      try {
+        let fail = false;
+        const P = pushWorld(MX, W, { onRung: async () => { if (fail) throw new Error('a made-up rung failure on the machine'); } }); P.w.m._online = () => true;
+        await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' });
+        const id = P.w.m._state.mounts[0].id, key = MX.MachineMounts.actKey('push', 'host-made', path.resolve(P.w.d));
+        const left = () => ({ kind: P.w.m._actKindOf(key), held: !!(P.w.m._pressActs && P.w.m._pressActs.has(key)), kindKept: !!(P.w.m._pressKinds && P.w.m._pressKinds.has(key)) });
+        fail = true;
+        const rm = await P.w.m.remount(id, { now: true }).then(() => 'remounted', (e) => e.code || 'threw'); await tick(5);
+        const afterRm = left();
+        const push = await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => 'pushed', (e) => e.code || 'threw'); await tick(5);
+        const afterPush = left();
+        fail = false;
+        const again = await P.w.m.mountPush('host-made', { folder: P.w.d, mode: 'ro' }).then(() => 'pushed', (e) => e.code || 'threw'); await tick(5);
+        return { rm, afterRm, push, afterPush, again, afterAgain: left() };
+      } finally { clearInterval(keep); try { W.stop(); } catch { } }
+    };
+    const none = (x) => !!x && x.kind === null && !x.held && !x.kindKept;
+    const kg = await dKindGone(MMm, 'kind-gone');
+    ok(kg.rm === 'push_remount_lost' && none(kg.afterRm) && !['push_running', 'push_remount_running', 'pushed'].includes(kg.push) && none(kg.afterPush) && kg.again === 'pushed' && none(kg.afterAgain),
+      'r12823: no entry and no kind outlives its act — after a re-mount that throws and after a push that throws, that folder\'s key and its kind are gone, and a push of it then runs', kg);
+    let kgx = null, zkg = null;
+    try { kgx = await dKindGone(copyOf(MM, [['    Promise.resolve(p).then(() => { }, () => { }).then(() => { if (all.get(key) === p) { all.delete(key); kinds.delete(key); } });', '    Promise.resolve(p).then(() => { if (all.get(key) === p) { all.delete(key); kinds.delete(key); } }, () => { });']], 'kind-kept-on-throw'), 'kind-kept-on-throw'); } catch (e) { zkg = e.message; }
+    ok(!!kgx && kgx.afterRm.kind === 'remount' && kgx.push === 'push_remount_running',
+      'r12823 RED CONTROL (the hold freed only when its act ends well): after a re-mount that throws, its folder stays held «a re-mount … still running» — the next push is refused', kgx || zkg);
+    let kgk = null, zkgk = null;
+    try { kgk = await dKindGone(copyOf(MM, [['all.delete(key); kinds.delete(key);', 'all.delete(key);']], 'kind-left'), 'kind-left'); } catch (e) { zkgk = e.message; }
+    ok(!!kgk && kgk.afterRm.kindKept && !kgk.afterRm.held,
+      'r12823 RED CONTROL (the kind\'s own line cut): the key is freed but its kind outlives the act', kgk || zkgk);
+    // (f) THE STAND-IN RULE HELD BY A CENSUS: every suite's stand-in root reader (`_rootRead =`) that answers timedOut calls the hooks
+    // (onLateExit / onLost) — else that folder stays refused for the life of its tokens. 主开发 r12823: the call is looked for INSIDE THE SAME
+    // CUT as its stand-in (its scene: from its line to the end of the block that holds it — the first later line indented less), never
+    // anywhere in its file (one scene's call let another's miss pass). CONTROLS: a planted one that never calls them is named; a planted
+    // file whose FIRST scene calls them and whose second never does is named too (a file-wide match passes it — shown). The planted texts
+    // are built in pieces, so this suite's own words are never read as a stand-in
+    { const SI = '_root' + 'Read =', TO = /timedOut:\s*true/, HOOK = /\.onLateExit\(\)|\.onLost\(\)/;
+      const sceneOf = (t, i) => {
+        const ls = t.lastIndexOf('\n', i) + 1, ind = t.slice(ls).match(/^ */)[0].length;
+        let end = t.indexOf('\n', i);
+        while (end >= 0) { const nx = t.indexOf('\n', end + 1), line = t.slice(end + 1, nx < 0 ? t.length : nx); if (line.trim() && line.match(/^ */)[0].length < ind) break; end = nx; }
+        return t.slice(i, end < 0 ? t.length : end);
+      };
+      const standIns = (t) => { const out = []; for (let i = t.indexOf(SI); i >= 0; i = t.indexOf(SI, i + 1)) out.push(i); return out; };
+      const offenders = (files) => files.filter(([, t]) => standIns(t).some((i) => TO.test(t.slice(i, i + 600).split(/;\n/)[0]) && !HOOK.test(sceneOf(t, i)))).map(([f]) => f);
+      const fileWide = (files) => files.filter(([, t]) => standIns(t).some((i) => TO.test(t.slice(i, i + 600).split(/;\n/)[0])) && !HOOK.test(t)).map(([f]) => f);
       const files = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs')).map((f) => [f, fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')]);
-      const bad = offenders(files), planted = offenders([['planted.mjs', "t._rootRead = async () => ({ timedOut: true, code: null });\n"]]);
-      const answering = files.filter(([, t]) => t.includes('_rootRead =')).length;
-      ok(bad.length === 0 && planted.length === 1 && answering >= 1,
-        `r12770 (f): every suite's stand-in root reader that answers timed out calls the hooks it is handed (onLateExit / onLost) — ${answering} file(s) hold stand-in readers; CONTROL: a planted one that never calls them is named`, { bad, planted }); }
+      const one = [['planted.mjs', 't.' + SI + ' async () => ({ timedOut: true, code: null });\n']];
+      const two = [['planted-two.mjs', [
+        'const a = async () => {',
+        '  t.' + SI + ' (p, ms, h) => { setTimeout(() => h.onLateExit(), 5); return Promise.resolve({ timedOut: true, code: null }); };',
+        "  await t.readRoot('/made/a');",
+        '};',
+        'const b = async () => {',
+        '  t.' + SI + ' async () => ({ timedOut: true, code: null });',
+        "  await t.readRoot('/made/b');",
+        '};', ''].join('\n')]];
+      const bad = offenders(files), answering = files.filter(([, t]) => t.includes(SI)).length, scenes = files.reduce((n, [, t]) => n + standIns(t).filter((i) => TO.test(t.slice(i, i + 600).split(/;\n/)[0])).length, 0);
+      ok(bad.length === 0 && offenders(one).length === 1 && offenders(two).length === 1 && fileWide(two).length === 0 && answering >= 1 && scenes >= 1,
+        `r12770 (f) / r12823: every suite's stand-in root reader that answers timed out calls the hooks it is handed (onLateExit / onLost) INSIDE ITS OWN SCENE — ${answering} file(s) hold stand-in readers, ${scenes} answering timed out; CONTROLS: a planted one that never calls them is named, and so is a planted file whose first scene calls them and whose second does not (a file-wide match passes it)`, { bad, one: offenders(one), two: offenders(two), twoFileWide: fileWide(two) }); }
     // s2 / s3: a late failure whose own words say the mount MAY REMAIN is never also told «nothing was added»; the journal line names the
     // machine by its id and the failure by its code — no folder path, no message where no code stands
     { const W = heldW();
@@ -1199,6 +1262,8 @@ try {
           'r12696 s2 / s3: a late failure whose words say the mount MAY REMAIN is told without «nothing was added»; the journal line names the machine by its id and the failure by its code — no folder path, no message where no code stands', { n1: n1 && n1.text, n2: n2 && n2.text, logs });
       } finally { try { W.stop(); } catch { } } }
     // s4: a read whose child could not be started (or a folder the hub cannot enter) says «could not be read», never «does not exist»
+    // (主开发 r12823, NAMED, no code: root_unread's detail is still the start's own error text, as the release put it — it goes to a code when
+    // that line is next touched)
     { const d = dirOf('root-unstarted'), t = new WDm.MountTokens({ dataDir: d, log: () => { } });
       const said = async (answer, sub) => { t._rootRead = async () => answer; try { await t.readRoot(path.join(d, sub), { ms: 50 }); return 'read'; } catch (e) { return (e.code ? e.code + '|' : '') + e.message; } };   // r12770 (c): its code with its words   // a folder each: one read in flight a folder (s5)
       const w1 = await said({ code: null, started: false, error: new Error('spawn sh ENOENT') }, 'u1'), w2 = await said({ code: 1, stdout: '' }, 'u2'), w3 = await said({ code: 3, stdout: '' }, 'u3');
@@ -1226,13 +1291,13 @@ try {
       'r12770 RED CONTROL (b67f2fce7: a read in flight refuses): the second HEALTHY ask is told the folder does not respond — untrue — and on a re-mount after its undo', one5x || zone5);
     // …and a read that TIMED OUT (its child killed but not yet gone, D-state) keeps that folder's next read refused until the starter says the
     // child ended at last (onLateExit) — one stuck child a folder at most. RED: freed at the timed-out answer (a stuck child a press, past its kill)
-    const stuckRead = async (WX) => {
-      const d = dirOf('root-stuck-read'), A = path.join(d, 'a'), t = new WX.MountTokens({ dataDir: d, log: () => { } });
+    const stuckRead = async (WX, hook = 'late') => {   // r12823: the starter's word may also be its LOSS (onLost)
+      const d = dirOf('root-stuck-read-' + hook), A = path.join(d, 'a'), t = new WX.MountTokens({ dataDir: d, log: () => { } });
       let n = 0, hooks = null;
       t._rootRead = (p, ms, h) => { n++; if (n === 1) { hooks = h; return Promise.resolve({ started: true, timedOut: true, code: null, stdout: '' }); } return Promise.resolve({ code: 0, stdout: p + '\n' }); };
       const first = await t.readRoot(A, { ms: 50 }).then(() => 'read', (e) => e.code || e.message); await tick(5);
       const second = await t.readRoot(A, { ms: 50 }).then(() => 'read', (e) => e.code || e.message); const nAt = n;
-      if (hooks) hooks.onLateExit(); await tick(5);
+      if (hooks) { if (hook === 'lost') hooks.onLost(); else hooks.onLateExit(); } await tick(5);
       const third = await t.readRoot(A, { ms: 50 }).then((r) => r.real, (e) => e.code || e.message);
       return { first, second, nAt, third, n, A };
     };
@@ -1243,6 +1308,49 @@ try {
     try { stuckx = await stuckRead(copyOf(WD, [["      mine.run.then((a) => { if (a && a.timedOut) mine.timedOut = true; else freeRead(); }, () => freeRead());\n", "      mine.run.then(() => freeRead(), () => freeRead());\n"]], 'root-stuck-freed')); } catch (e) { zstuck = e.message; }
     ok(!!stuckx && stuckx.second !== 'folder_hung' && stuckx.nAt === 2,
       'r12696 s5 RED CONTROL (freed at the timed-out answer): a press after a read that timed out starts another child while the first may still be stuck', stuckx || zstuck);
+    // 主开发 r12823: the LOST hook frees a timed-out entry as the late exit does (the starter lost its child: no word will come). RED: its free cut
+    const lostR = await stuckRead(WDm, 'lost');
+    ok(lostR.first === 'folder_hung' && lostR.second === 'folder_hung' && lostR.nAt === 1 && lostR.third === lostR.A && lostR.n === 2,
+      'r12823: a root read that timed out is freed by the starter\'s LOSS (onLost) as by its late exit — its folder refused until then, then a read starts', lostR);
+    let lostx = null, zlost = null;
+    try { lostx = await stuckRead(copyOf(WD, [['      const hooks = { onLateExit: () => freeRead(), onLost: () => freeRead() };', '      const hooks = { onLateExit: () => freeRead(), onLost: () => { } };']], 'root-lost-kept'), 'lost'); } catch (e) { zlost = e.message; }
+    ok(!!lostx && lostx.third === 'folder_hung' && lostx.n === 1,
+      'r12823 RED CONTROL (the loss frees nothing): after the starter lost a timed-out read\'s child, that folder stays refused for the life of its tokens', lostx || zlost);
+    // 主开发 r12823: TWO ASKERS JOINED on a read that REJECTS (the start threw) and on one that answers UNKNOWN — the same code to both, the
+    // entry freed once (none left in the map, the next ask starts ONE new child and reads). REDs: the rejection's free cut (the next ask
+    // joins the dead read, told root_unread again, no child); an unknown answer taken for a timed-out one (the folder refused as hung)
+    const joinedEnd = async (WX, end) => {
+      const d = dirOf('root-joined-' + end), A = path.join(d, 'a'), t = new WX.MountTokens({ dataDir: d, log: () => { } });
+      let n = 0, finish = null; const held = new Promise((res, rej) => { finish = end === 'rejects' ? () => rej(new Error('a made-up start failure')) : () => res({ unknown: true }); });
+      t._rootRead = (p) => { n++; return n === 1 ? held : Promise.resolve({ code: 0, stdout: p + '\n' }); };
+      const said = (x) => x.then((r) => r.real, (e) => (e.code || '') + '|' + e.message);
+      const one = said(t.readRoot(A, { ms: 50 })), two = said(t.readRoot(A, { ms: 50 }));
+      await tick(5); const nAt = n; finish();
+      const [a1, a2] = await Promise.all([one, two]); await tick(5);
+      const kept = !!(t._rootReading && t._rootReading.has(A));
+      const third = await said(t.readRoot(A, { ms: 50 }));
+      return { a1, a2, nAt, kept, third, n, A };
+    };
+    const jr = await joinedEnd(WDm, 'rejects'), ju = await joinedEnd(WDm, 'unknown');
+    ok(jr.a1 === 'root_unread|root could not be read: a made-up start failure' && jr.a2 === jr.a1 && jr.nAt === 1 && !jr.kept && jr.third === jr.A && jr.n === 2
+      && /^root_unread_unknown\|/.test(ju.a1) && ju.a2 === ju.a1 && ju.nAt === 1 && !ju.kept && ju.third === ju.A && ju.n === 2,
+      'r12823: two askers joined on a root read that REJECTS, and on one that answers UNKNOWN, are told the same code; the entry is freed once — the next ask starts one new child and reads', { jr, ju });
+    let jrx = null, zjr = null, jux = null, zju = null;
+    try { jrx = await joinedEnd(copyOf(WD, [["      mine.run.then((a) => { if (a && a.timedOut) mine.timedOut = true; else freeRead(); }, () => freeRead());\n", "      mine.run.then((a) => { if (a && a.timedOut) mine.timedOut = true; else freeRead(); }, () => { });\n"]], 'root-reject-kept'), 'rejects'); } catch (e) { zjr = e.message; }
+    ok(!!jrx && jrx.kept && /^root_unread\|/.test(jrx.third) && jrx.n === 1,
+      'r12823 RED CONTROL (the rejection frees nothing): the folder\'s next ask joins the dead read — told «could not be read» again, no child started', jrx || zjr);
+    try { jux = await joinedEnd(copyOf(WD, [["      mine.run.then((a) => { if (a && a.timedOut) mine.timedOut = true; else freeRead(); }, () => freeRead());\n", "      mine.run.then((a) => { if (a && (a.timedOut || a.unknown)) mine.timedOut = true; else freeRead(); }, () => freeRead());\n"]], 'root-unknown-hung'), 'unknown'); } catch (e) { zju = e.message; }
+    ok(!!jux && jux.kept && /^folder_hung\|/.test(jux.third) && jux.n === 1,
+      'r12823 RED CONTROL (an unknown answer taken for a timed-out one): the folder is then refused as not responding, though nothing hung', jux || zju);
+    // 主开发 r12823: THE NAMED LIMIT KEPT TRUE (readRoot's r12771 comment) — no product caller hands readRoot a bound of its own (a joiner with a
+    // shorter bound would mark a healthy read timed out). Every «.readRoot(» call in server.js and src/ passes the root alone. CONTROL: a
+    // planted call with its own bound is named. NAMED LIMIT of this pin: a call reached under another name (a destructured readRoot) is not seen
+    { const prod = ['server.js']; const walk = (dd) => { for (const e of fs.readdirSync(path.join(REPO, dd), { withFileTypes: true })) { const r = dd + '/' + e.name; if (e.isDirectory()) walk(r); else if (/\.(c|m)?js$/.test(r)) prod.push(r); } }; walk('src');
+      const callsOf = (t) => [...t.matchAll(/\.readRoot\(([^)]*)\)/g)].map((m) => m[1]);
+      const all = prod.flatMap((f) => callsOf(srcOf(f)).map((a) => `${f} readRoot(${a})`)), bounded = all.filter((c) => /readRoot\([^)]*,/.test(c));
+      const planted = callsOf('    const { real } = await mountTokens.readRoot(root, { ms: 60000 });').filter((a) => a.includes(','));
+      ok(all.length >= 2 && bounded.length === 0 && planted.length === 1,
+        `r12823: no product caller hands readRoot a bound of its own — ${all.length} call(s), each the root alone (the named limit of the joiner kept true); CONTROL: a planted call with its own bound is named`, { all, bounded }); }
     // THE SHARE ROUTE (POST /api/mount-tokens) pinned: its root read first, then the mint with it
     ok(srcOf('src/server/mounts-plugins-wiring.js').includes("app.post('/api/mount-tokens', async (req, res) => {\n  try {\n    const { name, root, mode } = req.body || {};\n    const { real } = await mountTokens.readRoot(root);")
       && srcOf('src/server/mounts-plugins-wiring.js').includes("const { raw, rec } = mountTokens.mint({ name, root, mode, real });"),
