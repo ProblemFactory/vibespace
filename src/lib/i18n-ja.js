@@ -11691,7 +11691,7 @@ export default {
   "the settings could not be read, so the daily limit is not known — try again once they read": "設定を読めないため、1 日の上限が分かりません——設定が読めるようになってから、もう一度お試しください",
   "the LLM plugin's record of what it spent today could not be read — nothing was spent; try again in a few minutes (it reads it again by itself)": "LLM プラグインの今日の利用額の記録を読めません——費用は発生していません。数分後にもう一度お試しください（自動で読み直します）",
   "the LLM plugin's daily limit is spent — try again tomorrow": "LLM プラグインの今日の上限に達しました — 明日もう一度どうぞ",
-  "OpenRouter refused the key — check it in Integrations & keys": "OpenRouter がキーを拒否しました — 「連携とキー」で確認してください",
+  "OpenRouter refused the call — change the key in Integrations & keys, or pick the other model in “Model that drafts” below": "OpenRouter が呼び出しを拒否しました — 「連携とキー」でキーを変えるか、下の「下書きに使うモデル」で別のモデルを選んでください",   // row B-1fa0 named limit (r12980, lane lg-vault-file)
   "OpenRouter says the plan does not allow this model": "OpenRouter によると、このプランではこのモデルを使えません",
   "the model gave no usable proposal — try again": "モデルから使える提案が返りませんでした — もう一度どうぞ",
   "OpenRouter did not answer — try again in a minute": "OpenRouter から応答がありません — 少し待ってもう一度どうぞ",

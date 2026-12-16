@@ -749,6 +749,18 @@ console.log('⑭ EVERY REFUSAL HAS WORDS (lane rule-learning-fix L5) + the regis
   ok(gateOf(eq(row.consumers, ['src/server/decision-engine.js', 'src/server/text-model-client.js'])) && gateOf(helpText.includes('/api/alpha/decisions')) && verdictOf(helpText.includes('/api/v1/chat/completions')), 'L6: the Language model row lists BOTH consumers of its key (the judge, the text client) and its help names both endpoints', { consumers: row.consumers, help: helpText.slice(0, 260) });
 }
 
+console.log('⑭b row B-1fa0\'s named limit (主开发 r12980): the drafter\'s card at its own 401 / 403 says a refused CALL and the two acts that can help — never «the key»');
+{
+  const CARD = fs.readFileSync(path.join(repo, 'src/lib/learn-card.js'), 'utf8');
+  const W = 'OpenRouter refused the call — change the key in Integrations & keys, or pick the other model in “Model that drafts” below';
+  const zh = (await import(new URL('../src/lib/i18n-zh.js', import.meta.url))).default, ja = (await import(new URL('../src/lib/i18n-ja.js', import.meta.url))).default;
+  const judge = (src) => src.includes(`  reconnect: t('${W}')`) && !/refused the key/.test(src);
+  ok(judge(CARD) && !!zh[W] && !!ja[W] && !Object.keys(zh).some((k) => /^OpenRouter refused the key/.test(k)) && !Object.keys(ja).some((k) => /^OpenRouter refused the key/.test(k)),   // stale-pins: kept — a deliberate absence check: the old «OpenRouter refused the key» rows must be gone (r12980)
+    'r12980: the drafter\'s card says OpenRouter refused the CALL and names both acts (another key, the other drafting model), in English, Chinese and Japanese; the old rows are gone');
+  const OLD = CARD.split(`  reconnect: t('${W}')`).join("  reconnect: t('OpenRouter refused the key — check it in Integrations & keys')");   // stale-pins: kept — the old sentence is this control's planted red (r12980)
+  ok(OLD !== CARD && !judge(OLD), 'CONTROL (the old sentence, a copy of the text): «OpenRouter refused the key» — the leg above is RED on it');
+}
+
 console.log('⑮ THE CARD (lane rule-learning-fix F2 / F3 / L5) — the REAL learn-card.js (zh) over a fake DOM: the long kept line, the count, the empty block, the door, the refusals');
 {
   const esbuild = require(path.join(repo, 'node_modules/esbuild'));

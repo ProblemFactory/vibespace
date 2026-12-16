@@ -11692,7 +11692,7 @@ export default {
   "the settings could not be read, so the daily limit is not known — try again once they read": "设置读不出来，所以不知道每日上限——等设置能读出后再试",
   "the LLM plugin's record of what it spent today could not be read — nothing was spent; try again in a few minutes (it reads it again by itself)": "LLM 插件今天的花费记录读不出来——没有花钱；过几分钟再试（它会自己再读）",
   "the LLM plugin's daily limit is spent — try again tomorrow": "LLM 插件今天的花费上限已用完——明天再试",
-  "OpenRouter refused the key — check it in Integrations & keys": "OpenRouter 拒绝了这个 key——到「集成与密钥」里检查",
+  "OpenRouter refused the call — change the key in Integrations & keys, or pick the other model in “Model that drafts” below": "OpenRouter 拒绝了这次调用——到「集成与密钥」里换一个 key，或在下面的「起草用的模型」里换另一档",   // row B-1fa0 named limit (r12980, lane lg-vault-file)
   "OpenRouter says the plan does not allow this model": "OpenRouter 说当前套餐不能用这个模型",
   "the model gave no usable proposal — try again": "模型没给出可用的提议——再试一次",
   "OpenRouter did not answer — try again in a minute": "OpenRouter 没有回应——过一分钟再试",

@@ -42,7 +42,7 @@ const REFUSALS = () => ({
   'spend-unread': t('the LLM plugin\'s record of what it spent today could not be read — nothing was spent; try again in a few minutes (it reads it again by itself)'),   // B-f276 family: the day's spend unknown — NOT NOW, never spent on a counter that was not read
   'daily-budget': t('the LLM plugin\'s daily limit is spent — try again tomorrow'),
   'no-examples': t('answer ✓ and ✗ on a few judged rows first'),
-  reconnect: t('OpenRouter refused the key — check it in Integrations & keys'),
+  reconnect: t('OpenRouter refused the call — change the key in Integrations & keys, or pick the other model in “Model that drafts” below'),   // row B-1fa0's named limit (主开发 r12980): the status alone cannot know the refusal is of THIS key — a refused call and the two acts that can help (as record 4265)
   plan: t('OpenRouter says the plan does not allow this model'),
   shape: t('the model gave no usable proposal — try again'),
   'bad-answer': t('the model gave no usable proposal — try again'),

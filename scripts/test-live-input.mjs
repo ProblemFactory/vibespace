@@ -764,6 +764,17 @@ console.log('§9 wiring pins: the client and the keeper\'s journal');
   ok(gateOf(hbLineOf(kp)) && verdictOf(hbNamesNoAddress(hbLineOf(kp))), 'the handback line names no address — no origin, no path, no query (B-ae8c r12148 A)');
   const hbPre = kp.replace(/(: handed back to the agent \([^\n]*? after \$\{Math\.round\(d\.heldMs \/ 1000\)\} s)/, "$1${d.state.url ? ' at ' + T.urlForLog(d.state.url) : ''}");
   ok(hbPre !== kp && !hbNamesNoAddress(hbLineOf(hbPre)), 'NEGATIVE CONTROL: the pre-cut handback line (origin + path) is caught by the pin');
+  // row B-ae8c's journal debt (主开发 r12980): the kept tabs' reopen, the resume, the sign-in sheet and the failed bind name no address, no site and
+  // no tool's words; the live-fill fence no origin; the pin line no label a person gave — each by its id or a code
+  { const lineOf = (text, needle) => text.split('\n').find((l) => l.includes(needle)) || '';
+    const DL = read('src/server/browser-dialogs.js'), WC = read('src/ws-create.js');
+    const L = { reopen: lineOf(kp, 'kept tab(s) in ${Math.round('), resume: lineOf(kp, 'RESUMED by the user'), sheet: lineOf(kp, 'asks for a sign-in — the browser shows its own sheet'),
+      bind: lineOf(kp, 'no tab bound in ${p.id} — ${(r && r.code)'), fence: lineOf(DL, 'live-fill fence on tab'), pin: lineOf(WC, 'pinned to profile ${pin.profileId}') };
+    const OLD_FORMS = [/T\.urlForLog\(/, /\bx\.url\b/, /sheet\.origin/, /row\.origin/, /"\$\{pin\.label\}"/, /\.trim\(\)\.slice\(0, 160\)\}; its next command/, /\$\{e && e\.message\}/];
+    const clean = (lines) => Object.values(lines).every((l) => l !== '') && !OLD_FORMS.some((re) => re.test(Object.values(lines).join('\n')));
+    ok(verdictOf(clean(L)), 'r12980: the reopen, resume, sign-in sheet, failed-bind, live-fill fence and pin lines name things by their id or a code — no address, no site, no tool\'s words, no label a person gave', Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.trim().slice(0, 140)])));
+    const OLD = { ...L, sheet: L.sheet.replace('the browser shows its own sheet in its window`', 'the browser shows its own sheet in its window (${String(sheet.origin || \'\').slice(0, 80)})`'), pin: L.pin.replace('${pin.profileId} (${pin.origin})', '${pin.profileId} "${pin.label}" (${pin.origin})') };   // stale-pins: kept — the old sheet site and pin label are this control's planted red (r12980)
+    ok(!clean(OLD), 'CONTROL (the sheet\'s site and the pin\'s label put back, a copy of the lines): the leg above is RED on it'); }
   ok(!/'Fit the page to this window'/.test(lw), 'the folded fit row\'s old words are gone');
   ok(verdictOf(/\.browser-live-bar > \.file-tool-btn\.browser-live-copy \{ color: var\(--accent\); border-color:/.test(read('public/style.css'))), 'the copy chip is drawn as a button to press (the accent border of an actionable fit chip)');
   const vh = kp.indexOf("const held = { ok: false, code: 'held_while_driving'"), vx = kp.indexOf('r = await rt.exec(M.mediatedNamespace(p.id, bk), argv');

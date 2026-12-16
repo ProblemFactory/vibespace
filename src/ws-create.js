@@ -1654,7 +1654,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // is the default ATTACHMENT now, carried by the keeper's record alone — no directory rides the spawn env)
                 try { require('./server/browser-keeper.js').keeper()?.copyPin(forkParentKey, bk.key); } catch (e) { console.warn(`[browser] ${id}: the fork's pin was not copied — ${e && e.message}`); }
               }
-              if (pin.profileId) console.log(`[browser] ${id}: pinned to profile ${pin.profileId} "${pin.label}" (${pin.origin})${be.pinRefused ? ' — REFUSED at the browser layer: ' + be.pinRefused.why : ''}`);
+              if (pin.profileId) console.log(`[browser] ${id}: pinned to profile ${pin.profileId} (${pin.origin})${be.pinRefused ? ' — REFUSED at the browser layer: ' + be.pinRefused.why : ''}`);
               // MULTIVIEW D4 (design-browser-multiview): the conversation's OWN browser cap — kept per conversation by the
               // keeper like the pin (a resume carries the same key ⇒ the same cap); this is the session's copy for the meta
               // lane P verify (finding 5): the Task Group's default cap is STAMPED here, when the conversation starts

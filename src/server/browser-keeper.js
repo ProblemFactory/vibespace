@@ -5968,7 +5968,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         if (!(r && r.ok)) { log.log?.(`[browser] ${p.id}: the tab that was on show could not be switched back to at ${seenBy} (${KB.stepWhyOf(r)})`); current = opened.length ? { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title } : null; }
       }
     } else if (opened.length) current = { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title };
-    log.log?.(`[browser] ${p.id}: ${seenBy} reopened ${opened.length} of ${plan.n} kept tab(s) in ${Math.round((now() - t0) / 100) / 10} s${skipped.length ? ` — not reopened: ${skipped.length} (${[...new Set(skipped.map((x) => x.why))].join('; ')})` : ''}`); // B-ae8c (r12148 A): a count and the reasons — never a tab's address (a person's browsing)
+    log.log?.(`[browser] ${p.id}: ${seenBy} reopened ${opened.length} of ${plan.n} kept tab(s) in ${Math.round((now() - t0) / 100) / 10} s${skipped.length ? ` — not reopened: ${skipped.length} kept tab(s)${skipped.some((x) => x.late) ? ` (${skipped.filter((x) => x.late).length} not reached in time)` : ''}` : ''}`); /* row B-ae8c's journal debt (r12980): a count, never a kept tab's address or its error words */
     return { opened, skipped, current };
   }
   /** lane browser-resume B: the named profile a conversation's kept directory BECAME (an adopt in place, `new --adopt`) — its
@@ -6067,7 +6067,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       } catch (e) { x = { ok: false, error: String(e && e.message) }; }
       reopened = { url, title: '', ok: !!(x && x.ok), why: x && x.ok ? null : KB.stepWhyOf(x) };
     }
-    log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: ${p.id} RESUMED by the user${reopened ? ` — its tab ${reopened.ok ? 'reopened' : 'NOT reopened (' + reopened.why + ')'}` : ''}`);
+    log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: ${p.id} RESUMED by the user${reopened ? ` — its tab ${reopened.ok ? 'reopened' : 'NOT reopened'}` : ''}`);   /* r12980 (found beside the eight): never the page's address, never a tool's words */
     return { ok: true, already: false, browser: r.browser, reopened };
   }
   /**
@@ -8461,8 +8461,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           keepRebound(p.id, browserKey, rebound); // verify r3 (F4): kept on the lease until an answer carries it
           commit();
           log.log?.(`[browser] ${browserKey}: ${how === 'switched' ? `bound to the browser's only tab ${String(pick.targetId || '').slice(0, 8)}` : 'a new tab bound'} in ${p.id} (${why === 'life' ? 'its tab went with the replaced browser' : 'its last one was closed when the user took the profile from it'})`);
-        } else log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${String((r && (r.stderr || r.error)) || 'no CDP url').trim().slice(0, 160)}; its next command may answer tab_gone`);
-      } catch (e) { log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${e && e.message}`); }
+        } else log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${(r && r.code) || (r && (r.stderr || r.error) ? 'the browser tool refused' : 'no CDP url')}; its next command may answer tab_gone`);   // r12980: by its code — a tool's words can carry an address
+      } catch (e) { log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${(e && e.code) || 'no code'}`); }
       });
       // verify r3 (#3, "its next command never lands in his tab"): the tab this session is still bound to may be one the USER
       // TOOK (adoptOrphan marked it — it is alive, and his): a failed bind would run this command IN HIS PAGE. While his holder

@@ -87,6 +87,7 @@ const DIRECTIONS_TRUE = Object.freeze([
     "Paired as \"{id}\". Pick the device’s OS and run the command on it",
     "Paste it below and press Save to vault — it goes straight into t",
     "Paste its otpauth link or type its seed below, preview it, then ",
+    "OpenRouter refused the call — change the key in Integrations & k",   // row B-1fa0's named limit (r12980): the drafter card's refused call names the model field below it
     "Paste the User OAuth Token (it starts xoxp-) here, then press Co",
     "Popup blocked — copy the link below and open it in a browser you",
     "Sign in first — press “Connect {label}” above.",
