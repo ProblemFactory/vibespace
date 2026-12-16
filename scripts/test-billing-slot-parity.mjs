@@ -27,6 +27,7 @@ export const RESOLVERS = Object.freeze(['fireIdentityFor', 'sessionBillingMember
   // wrappers, the provider models' own, and the pool's current member (the default a spawn and a fallback read)
   'heldPoolMemberFor', 'creditIdentityFor', 'wallKeyFor', 'poolMemberOfSessionFor', 'liveQuotaKeyFor', 'usageCacheKeyFor', 'linkMemberOf', 'accountOfSession', 'poolCurrent',
   'servedMemberOf',   // B-87fd (3), the readings stage's cure (主开发 r9206): the cost writer's one answer as the engine asks it
+  'liveCostKeyFor',   // B-87fd's remainder (主开发 r12929 (a)): the live cost's ONE key — the record's one answer at the request's instant
   // the census cure 2 (主开发 2026-11-19 05:27Z / 05:43Z (a)): every function whose return its callers USE as the billing account (the member,
   // slot or identity a spend, a reading or a spawn is filed under), found by THE NET below and followed up until only consumers call
   // them — a spawn's member, the default's fallback, the spend identity through the guard (its verdict) and auto-resume, the credit's
@@ -100,7 +101,15 @@ export const ROWS = Object.freeze([
   ['requestSlotFor', 'src/server/usage-pool-engine.js', 'turnAskedFamily', 'readings', 1],
   ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'probeUsageForAccountKey', 'readings', 1],
   ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'logControlProbe', 'readings', 1],
-  ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'onRecord', 'cost', 1],   // the census cure: it prices each record on that key (live cost)
+  // B-87fd's remainder (主开发 r12929 (a)): THE LIVE COST's three pricing sites ask ONE key, liveCostKeyFor (a resolver by §b's law:
+  // it reads as an answer and asks resolvers) — the record's one answer at the request's instant. Its three calls ARE the cost stage's
+  // rows that were resolveUsageKey's; its own three calls are the pile's (a resolver calling a resolver)
+  ['liveCostKeyFor', 'src/server/usage-pool-engine.js', 'onRecord', 'cost', 1],   // the workflow tailer prices each record (its own stamp the request's instant)
+  ['liveCostKeyFor', 'src/server/session-brain.js', 'claudeSideEffects', 'cost', 1],   // the live cost of each message (the device feed)
+  ['liveCostKeyFor', 'src/server/stdout/claude-stream-json.js', 'attach', 'cost', 1],   // the live cost of each message (the parse)
+  ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'liveCostKeyFor', 'pile', 1],   // a conversation that is no pool's: its own key (its account, or the machine's login)
+  ['requestSlotFor', 'src/server/usage-pool-engine.js', 'liveCostKeyFor', 'pile', 1],   // a pooled one moved after its request went out: the member it went out on (the record's first move after it)
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'liveCostKeyFor', 'pile', 1],   // …else the cost writer's one answer (the process's hold first, then the record)
   ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'probeUsageViaSession', 'readings', 2],
   ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'usageCacheKeyFor', 'readings', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'demoteWalledAccount', 'readings', 1],
@@ -111,8 +120,6 @@ export const ROWS = Object.freeze([
   ['poolMemberOfSession', 'server.js', 'poolAuth', 'routes', 1],
   ['poolMemberOfSession', 'src/routes/provider-models.js', 'accountOfSession', 'routes', 1],
   ['poolMemberOfSession', 'src/server/account-usage-routes.js', '(module)', 'routes', 1],
-  ['resolveUsageKey', 'src/server/session-brain.js', 'claudeSideEffects', 'cost', 1],   // the census cure: the live cost of each message, on that key
-  ['resolveUsageKey', 'src/server/stdout/claude-stream-json.js', 'attach', 'cost', 1],   // the census cure: the live cost of each message, on that key
   ['fireIdentityFor', 'server.js', 'fireIdentity', 'spend', 1],   // auto-resume's dependency row on server.js's wiring line
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'identityOf', 'spend', 1],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
@@ -342,6 +349,7 @@ export const HOME = Object.freeze({
   "usageCacheKeyFor": ["src/server/usage-pool-engine.js"],
   "linkMemberOf": ["src/server/usage-pool-engine.js"],
   "servedMemberOf": ["src/server/usage-pool-engine.js"],
+  "liveCostKeyFor": ["src/server/usage-pool-engine.js"],   // B-87fd's remainder (主开发 r12929 (a))
   "accountOfSession": ["src/routes/provider-models.js"],
   "poolCurrent": ["src/accounts.js"],
   "poolDefaultOf": ["src/server/usage-pool-engine.js"],
@@ -615,7 +623,7 @@ export const CONSUMERS = Object.freeze({
   "_poolLoginCandidates": {"file": "src/accounts.js", "fields": ["id", "name"], "why": "Returns the pool's login candidates [{id, name}] (members plus poolCurrent's target), a membership set for login and token checks."},
   "activeSessionsPayload": {"file": "server.js", "fields": ["accountId", "accountName", "accountTail", "auth", "poolPin"], "why": "Builds the session list rows for the page (an array); sessionAuth's billing chip rides each row's auth field as display, never a spend's account."},
   "armIfEnabled": {"file": "src/server/auto-resume.js", "fields": ["cause"], "why": "Arms an auto-resume wait; resetCreditOffer only decorates the arm card's notice, and the arm record returned echoes the caller's cause."},
-  "attach": {"file": "src/server/stdout/claude-stream-json.js", "fields": [], "why": "Stream parser: prices each assistant usage record under resolveUsageKey and notes it live; the function itself returns nothing."},
+  "attach": {"file": "src/server/stdout/claude-stream-json.js", "fields": [], "why": "Stream parser: prices each assistant usage record under liveCostKeyFor (the record's one answer at the request's instant, r12929 (a)) and notes it live — a key of nothing notes nothing; the function itself returns nothing."},
   "attemptFire": {"file": "src/server/auto-resume.js", "fields": [], "why": "Fires one auto-resume continue on identityFor's slot (check, authorize and charge happen inside); returns only a boolean fired/not."},
   "attemptRetry": {"file": "src/server/conversation-deliver.js", "fields": [], "why": "retries a held delivery through the spend authorizer; returns nothing — the identity stays inside the retry"},
   "beforeClaimFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's own gate: _wallScope names the scope of the marked account's own verdict; it returns only a boolean go/no-go."},
@@ -626,7 +634,7 @@ export const CONSUMERS = Object.freeze({
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
   "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
   "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and servedMemberOf (the one answer) only yields the lost boolean."},
-  "claudeSideEffects": {"file": "src/server/session-brain.js", "fields": [], "why": "Device-feed twin of the stream parser: prices each usage record under resolveUsageKey and notes it live; returns nothing."},
+  "claudeSideEffects": {"file": "src/server/session-brain.js", "fields": [], "why": "Device-feed twin of the stream parser: prices each usage record under liveCostKeyFor (the record's one answer at the request's instant, r12929 (a)) and notes it live — a key of nothing notes nothing; returns nothing."},
   "cliHomes": {"file": "src/accounts.js", "fields": ["key", "dir"], "why": "B-0444: returns a harness's CLI homes [{key, dir}]; poolCurrent names the home a NEW conversation of a pool would run under (its current member's) — the path a model menu reads, never a billing answer"},
   "cliDoor": {"file": "src/routes/provider-models.js", "fields": null, "why": "Builds the CLI-models door handler; cliTarget's account keys the listing request inside it, and the factory hands back only the handler.", "gap": "Returns an Express request handler (a closure); its outcome is an HTTP response, not a value any caller reads."},
   "consumeResetCreditFor": {"file": "src/server/usage-pool-engine.js", "fields": ["preview"], "why": "The manual reset-credit use: spends via writeResetCredit on resetCreditPreview's key inside; its return echoes that preview for the route."},
@@ -684,7 +692,7 @@ export const CONSUMERS = Object.freeze({
   "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member the cost writer's one answer names (servedMemberOf: marks it, may move the conversation, logs; nobody ⇒ no mark, only its own link moved — B-87fd (3) r9268); its link (poolCurrentFor) is what a move re-points; returns nothing."},
   "noteTurnAsk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Records the model family under requestSlotFor(session).key in session._turnAsks, a write; returns nothing."},
   "onMemberReadingFresh": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Member-wake pass: fireIdentityFor decides which armed continues fire; its report echoes skipped[].landsOn and the member for the journal."},
-  "onRecord": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Workflow tailer callback: prices a sub-agent usage record under resolveUsageKey(session) and notes it live; returns nothing."},
+  "onRecord": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Workflow tailer callback: prices a sub-agent usage record under liveCostKeyFor(session, its own stamp) (r12929 (a)) and notes it live — a key of nothing leaves first; returns nothing."},
   "onResetCreditHelperDone": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Helper answer: writes the post-consume reading through writeCodexReading and settles the attempt by its key; returns nothing."},
   "onResetCreditSentRecord": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "liveQuotaKeyFor finds the reset-credit attempt to mark as sent, a write that starts the cooldown; returns nothing."},
   "onWalledTurn": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Walled-turn handler: demotes the walled account, arms auto-resume from the verdict on _wallScope, runs the pool switch; returns nothing."},

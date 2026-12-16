@@ -567,7 +567,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
 console.log('THE COST STAGE (r6461): the five cost rows against the one answer, and what the process really bills');
 const COST_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'cost') COST_ROWS.push({ resolver: m[1], file: m[2], fn: m[3] });
-ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length}: resolveUsageKey's three, and the attribution writer's one: its default-member answer where the pool's default has no row, r6570 2., judged by the line it writes)`, COST_ROWS.length === 4 && COST_ROWS.filter((r) => /usage-attribution\.js$/.test(r.file)).length === 1, COST_ROWS);
+ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length}: liveCostKeyFor's three (resolveUsageKey's until r12929 (a)), and the attribution writer's one: its default-member answer where the pool's default has no row, r6570 2., judged by the line it writes)`, COST_ROWS.length === 4 && COST_ROWS.filter((r) => /usage-attribution\.js$/.test(r.file)).length === 1 && COST_ROWS.filter((r) => r.resolver === 'liveCostKeyFor').length === 3, COST_ROWS);
 const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
 const MACHINE = 'the machine\'s own login';
 // 主开发 r6511 (i): THE SCENE THE CENSUS LACKED — a PROVIDER member (the release's r1516, row B-d578): a spawn that landed on a provider
@@ -601,13 +601,14 @@ for (const sc of COST_SCENES) {
   let rk = null; await quiet(async () => { try { rk = w.eng.resolveUsageKey(s) ?? null; } catch (e) { rk = 'THREW ' + (e && e.message); } });
   await tick();   // a held process's memo row lands a turn after its first answer
   const found = await quiet(async () => lineOf(w, s, true)), lost = await quiet(async () => lineOf(w, s, false));
+  let lk = null; await quiet(async () => { try { lk = w.eng.liveCostKeyFor(s) ?? null; } catch (e) { lk = 'THREW ' + (e && e.message); } });   // B-87fd's remainder (r12929 (a)): the live cost's ONE key, as its three sites ask it
   await tick();
   const one = holdOfS(w, s) || ((w.am.slotTransitions.slotAt(s._webuiId, Date.now(), { poolId: w.P }) || {}).id ?? null);   // r6511: the process's hold first, then the record
   const b = billsOf(sc.key, w, s);
-  COST[sc.key] = { w, one, found, lost, rk, bills: b };
+  COST[sc.key] = { w, one, found, lost, rk, lk, bills: b };
 }
 const nameC = (w, x) => (x === MACHINE || x === 'no line' ? x : w.name(x));
-const costAns = { 'poolMemberOfSession': 'found', 'poolCurrentFor': 'lost', 'resolveUsageKey': 'rk' };
+const costAns = { 'poolMemberOfSession': 'found', 'poolCurrentFor': 'lost', 'resolveUsageKey': 'rk', 'liveCostKeyFor': 'lk' };   // r12929 (a): the live estimate's three rows are liveCostKeyFor's
 const costParts = new Set();
 console.log('  scene · one answer · the line (process found) · the line (not found) · resolveUsageKey · WHAT THE PROCESS REALLY BILLS (its start\'s own lines)');
 for (const sc of COST_SCENES) { const c = COST[sc.key]; console.log(`  ${sc.key} · ${c.w.name(c.one)} · ${nameC(c.w, c.found)} · ${nameC(c.w, c.lost)} · ${c.w.name(c.rk)} · ${c.w.name(c.bills.id)} — ${c.bills.how}`); }
@@ -619,7 +620,7 @@ const OWED_COST = {};
 const owedC = new Set(Object.keys(OWED_COST));
 for (const p of [...costParts].sort()) ck(`COST parting ${p}: listed as known (${OWED_COST[p] || 'NOT LISTED: a new parting'})`, owedC.has(p));
 for (const p of [...owedC].sort()) ck(`COST known ${p}: still parts`, costParts.has(p));
-ck('COST: resolveUsageKey\'s three rows (the live estimate) agree with the one answer in every scene (since (A) and (B))', COST_SCENES.every((sc) => COST[sc.key].rk === COST[sc.key].one), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, [COST[sc.key].rk, COST[sc.key].one]])));
+ck('COST: the live estimate\'s three rows (liveCostKeyFor since r12929 (a); resolveUsageKey before it) agree with the one answer in every scene — and resolveUsageKey itself still does (since (A) and (B))', COST_SCENES.every((sc) => COST[sc.key].lk === COST[sc.key].one && COST[sc.key].rk === COST[sc.key].one), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, [COST[sc.key].lk, COST[sc.key].rk, COST[sc.key].one]])));
 const BILLS = { H1: 'B', H2: 'B', H3: 'B', H4: 'B', H5: 'A', H6: 'A', H7: 'A', H8: 'A', H9: 'R (the provider)' };   // read from each start's own lines (H6: the running process's sign-in in memory)
 ck(`COST: what each process really bills, read from its start's own sign-in folder, is the table's column (${COST_SCENES.map((sc) => sc.key + ' ' + COST[sc.key].w.name(COST[sc.key].bills.id)).join(', ')})`, COST_SCENES.every((sc) => COST[sc.key].w.name(COST[sc.key].bills.id) === BILLS[sc.key]), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, COST[sc.key].w.name(COST[sc.key].bills.id)])));
 ck('COST (the cure): the line, found or not found, names what the process really bills in every scene where the record answers — and the unplaced conversation (H6) gets NO line in either form (the line in force stays: the removed member its running process still bills)',
@@ -1364,6 +1365,84 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   // would name the default's B for the process that holds A (H7, H8) and the link's A where the provider R serves (H9)
   const redParts = COST_SCENES.filter((sc) => RA[sc.key].link !== RD[sc.key].one).map((sc) => sc.key);
   ck(`ROUTES RED: a chip or a menu read from the link parts from the one answer where a hold decides (${redParts.join(', ') || 'nowhere'})`, ['H7', 'H8', 'H9'].every((x) => redParts.includes(x)), redParts);
+}
+
+// ── B-87fd's REMAINDER (主开发 r12929 (a)): THE LIVE COST IS PRICED ON THE RECORD's ONE ANSWER, as the ledger is ──────────────
+// A hot Claude pool: the conversation's own link A, its request goes OUT, the pool re-points it to B, THEN its message is priced. The
+// live estimate books it on A, the member that served it (liveCostKeyFor: the record's first move after the request, its `from`),
+// never B, the link at pricing. A request that went out AFTER the move is B's; a conversation that is no pool's keeps its own key.
+// RED: an anchored copy pricing on the link at pricing (the tip's resolveUsageKey) books the message in flight on B.
+console.log('\nB-87fd\'s remainder (r12929 (a)): the live cost is priced on the record\'s one answer at the request\'s instant');
+{
+  const LIVE_AT = '  if (req && req.movedAt && req.key) return req.key;\n';
+  const scene = async (E) => {
+    const w = world()(E);
+    const sid = 'sess-diff-live';
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+    const s = conv(w, sid); w.sessions.set(sid, s);
+    s._lastRequestOutAt = Date.now(); await tick();                      // its request goes out on A
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();   // the pool re-points it to B while the reply streams
+    const inFlight = await quiet(() => w.eng.liveCostKeyFor(s));        // the message is priced now
+    s._lastRequestOutAt = Date.now(); await tick();                      // the next request goes out on B
+    const after = await quiet(() => w.eng.liveCostKeyFor(s));
+    const own = { backend: 'claude', _webuiId: 'sess-diff-own', _accountId: w.id.A };   // a conversation that names A itself (no pool)
+    const ownKey = await quiet(() => w.eng.liveCostKeyFor(own));
+    return { inFlight: w.name(inFlight), after: w.name(after), own: w.name(ownKey) };
+  };
+  const cure = await scene(engX);
+  ck(`a message whose request went out on A and was priced after the pool re-pointed the conversation to B is booked on A, the member that served it (${cure.inFlight}); the next request's on B (${cure.after}); a conversation that is no pool's keeps its own key (${cure.own})`,
+    cure.inFlight === 'A' && cure.after === 'B' && cure.own === 'A', cure);
+  const red = engText.split(LIVE_AT).length === 2 ? M.load(ENG_REL, anchored(withExports(engText), LIVE_AT, '  return resolveUsageKey(session);   /* RED r12929 (a): the tip — the link at pricing */\n', 'r12929 (a) the live cost priced on the link'), 'live-link') : null;
+  ck('RED CONTROL: the patch hit the engine (the live cost priced on the link at pricing, as at the tip)', !!red);
+  if (red) { const r = await scene(red); ck(`RED CONTROL (the tip): the message in flight across the re-point is booked on the NEW member's figure (${r.inFlight})`, r.inFlight === 'B', r); }
+  // THE THREE PRICING SITES ask that one key (their resolveUsageKey rows moved to liveCostKeyFor in the parity census)
+  const sbText = fs.readFileSync(path.join(REPO, 'src/server/session-brain.js'), 'utf8'), csjText = fs.readFileSync(path.join(REPO, 'src/server/stdout/claude-stream-json.js'), 'utf8');
+  ck('the three live-cost sites price on liveCostKeyFor: the workflow tailer (its record\'s own stamp as the request\'s instant), session-brain\'s and the Claude stream reader\'s live notes',
+    engText.includes('const acctKey = liveCostKeyFor(session, { requestOutAt: at });') && sbText.includes('const acctKey = liveCostKeyFor?.(session);') && csjText.includes('const acctKey = liveCostKeyFor?.(session);')
+    && !/acctKey = resolveUsageKey\(/.test(engText + sbText + csjText));
+  // r12937: A KEY OF NOTHING NOTES NOTHING, AT EACH SITE — it leaves BEFORE any cost is computed, never booked as the machine's own;
+  // the ledger books that request by time (its own road, recordUsageAttribution, untouched).
+  // (i) THE ENGINE: the record HELD at pricing (the cost writer's one answer meets ELEDGERHELD) answers no key
+  const heldErr = () => Object.assign(new Error('a placed held slot ledger'), { code: 'ELEDGERHELD' });
+  const held = await (async () => {
+    const w = world()(engX); const sid = 'sess-diff-live-held';
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+    const s = conv(w, sid); w.sessions.set(sid, s); s._lastRequestOutAt = Date.now(); await tick();
+    const st = w.am.slotTransitions, keep = { latestAt: st.latestAt, slotAt: st.slotAt };
+    st.latestAt = () => { throw heldErr(); }; st.slotAt = () => { throw heldErr(); };
+    try { return await quiet(() => w.eng.liveCostKeyFor(s)); } finally { Object.assign(st, keep); }
+  })();
+  ck(`(i) the engine: the record HELD at pricing answers NO key (${held === null ? 'null' : String(held)})`, held === null, held);
+  // (ii) and (iii) THE TWO LIVE-NOTE SITES, each driven with a key of nothing and with a key (the control): no note and no price
+  const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
+  const NZ = require(path.join(REPO, 'src/normalizers.js'));
+  const rec = { type: 'assistant', requestId: 'req-live-1', uuid: 'u-live-1', message: { id: 'm-live-1', role: 'assistant', model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: 'hi' }] } };
+  const stubOf = (key, notes) => new Proxy({ _vsuPending: new Map(), liveCostKeyFor: () => key, usageEstimator: { noteLive: (x) => notes.push(x) }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null, recordIsLate: () => false },
+    { get: (t, k) => (k in t ? t[k] : () => { }) });
+  const sessOf = (id) => { const s = { mode: 'chat', backend: 'claude', name: id, cwd: '/tmp', host: null, claudeSessionId: null, backendSessionId: null, sockName: 'cw-' + id, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {}, _accountId: 'pool-live' }; s._normalizer = new MessageManager(id); return s; };
+  const streamSite = async (key) => {
+    const notes = [], costs = [], activeSessions = new Map(), id = 'sess-live-csj-' + (key ? 'k' : 'n');
+    const { attach } = require(path.join(REPO, 'src/server/stdout/claude-stream-json.js')).create({
+      activeSessions, engine: stubOf(key, notes), CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(),
+      USAGE_SCANNER_PATH: path.join(scratchDir('billing-slot-differential'), 'none'), checkClaudeGoalStatus() { }, noteModelSeen() { }, sbSeenFirst: () => true, hosts: null,
+      usageHistory: { _cost: (...a) => { costs.push(a); return 0.01; } }, pagesRef: { current: null } });
+    const s = sessOf(id); activeSessions.set(id, s);
+    const h = { data: null, onData(cb) { h.data = cb; }, onExit() { } };
+    await quiet(async () => { attach(s, id, h, { feedLive: NZ.feedLive, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { }, applyTaskToolUpdate() { }, emitTaskListTodos() { } }); h.data(JSON.stringify(rec) + '\n'); await new Promise((r) => setTimeout(r, 40)); });
+    return { notes: notes.length, costs: costs.length };
+  };
+  const brainSite = async (key) => {
+    const notes = [], costs = [], id = 'sess-live-sb-' + (key ? 'k' : 'n');
+    const SB = require(path.join(REPO, 'src/server/session-brain.js')).create({ engine: stubOf(key, notes), applyTaskToolUpdate() { }, updateSessionTodos() { }, getUsageHistory: () => ({ _cost: (...a) => { costs.push(a); return 0.01; } }) });
+    await quiet(() => SB.claudeSideEffects(sessOf(id), id, rec));
+    return { notes: notes.length, costs: costs.length };
+  };
+  const csN = await streamSite(null), csK = await streamSite('acct-live'), sbN = await brainSite(null), sbK = await brainSite('acct-live');
+  ck(`(ii) the Claude stream reader: a key of nothing makes no live note and prices nothing (${JSON.stringify(csN)}); a key notes once (${JSON.stringify(csK)})`, csN.notes === 0 && csN.costs === 0 && csK.notes === 1 && csK.costs > 0, { csN, csK });
+  ck(`(iii) session-brain: a key of nothing makes no live note and prices nothing (${JSON.stringify(sbN)}); a key notes once (${JSON.stringify(sbK)})`, sbN.notes === 0 && sbN.costs === 0 && sbK.notes === 1 && sbK.costs > 0, { sbN, sbK });
+  // (iv) THE WORKFLOW TAILER (it reads a run's folder by a watcher): its key of nothing leaves before any cost, by its own text
+  const onRec = engText.slice(engText.indexOf('      onRecord: (r) => {'), engText.indexOf('      onDrain: (n) => {'));
+  ck('(iv) the workflow tailer: a key of nothing leaves (return) BEFORE its cost is computed or noted', onRec.length > 0 && onRec.indexOf('if (acctKey == null) return;') > 0 && onRec.indexOf('if (acctKey == null) return;') < onRec.indexOf('const cost = '), onRec.length);
 }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 21, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);

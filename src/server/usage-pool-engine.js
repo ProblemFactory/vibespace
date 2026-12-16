@@ -7480,6 +7480,23 @@ function servedMemberOf(session) {
   if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }
   return linkMemberOf(session);   // a test world only: no hub wiring handed the one answer
 }
+/** B-87fd's remainder (主开发 r12929 (a)): THE LIVE COST IS PRICED ON THE RECORD's ONE ANSWER, as the ledger is — never the link at the
+ *  instant a record is priced. A pooled conversation's message is booked on the member its request WENT OUT ON: the `from` of the slot
+ *  record's first move after that request (requestSlotFor, the readings' own road), else the cost writer's one answer (servedMemberOf:
+ *  the process's hold first, then the record). So a message in flight across a pool re-point is never booked on the new member's figure.
+ *  `requestOutAt`: the instant a record that is not the live road's latest left (the workflow tailer's record, by its own stamp). A
+ *  conversation that is no pool's keeps its own key (resolveUsageKey: its account, or the machine's login). Where the record cannot say
+ *  (the list unread, the record held, no member) → null: no live note; the ledger books that request by time */
+function liveCostKeyFor(session, { requestOutAt = null } = {}) {
+  const poolId = session && session._accountId;
+  let pooled = false; try { pooled = !!poolId && accounts.get(poolId)?.type === 'pooled'; } catch { pooled = false; }
+  if (!pooled) return resolveUsageKey(session);
+  if (accountsHeld()) return null;
+  const req = requestSlotFor(session, Date.now(), { requestOutAt });
+  if (req && req.held) return null;
+  if (req && req.movedAt && req.key) return req.key;
+  return servedMemberOf(session);
+}
 /** THE STAMP SURVIVES A RESTART (主开发's ruling, r1a′): written to the session meta at a live TURN END and in the shutdown
  *  flush — never per record (a turn makes many requests; one write per turn) — and read back by boot-restore as the
  *  stamp. An unchanged stamp is not written again. Returns true when it wrote. */
@@ -9586,7 +9603,9 @@ function armWorkflowUsageWatcher(session, sessionId, runId) {
         const u = r.message?.usage;
         const rid = r.requestId || r.message?.id; if (!rid) return;
         const cc = u.cache_creation || {};
-        const acctKey = resolveUsageKey(session);
+        const at = Date.parse(r.timestamp || '') || null;   // B-87fd's remainder (r12929 (a)): the record's own stamp is its request's instant
+        const acctKey = liveCostKeyFor(session, { requestOutAt: at });
+        if (acctKey == null) return;   // r12937: a key of nothing notes nothing — it leaves BEFORE any cost is computed, never booked as the machine's own
         const acct = acctKey === '__global__' ? null : acctKey;
         const model = r.message?.model;
         const whole = (u.input_tokens || 0) + (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) + (u.cache_read_input_tokens || 0); // parts of ONE request: the long-context rule is the request's
@@ -12594,6 +12613,7 @@ function maybeStopOnFallback(session, id, from, to) {
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first
     laneIsProvisional, laneFromBanner, unscopedLaneVerdict, settleTurnLane, pendingLaneDeferrals, deferTurnLane, // the per-turn LANE decision (2026-09-13): a model-cap rejection arrives on the unscoped weekly lane (r3 exports `deferTurnLane` so its CAP — which drops a wall — can be driven; see the reachability note at LANE_DEFER_MAX)
  quotaVerdictFor, probeUsageViaSession, recordRateLimitEvent, recordCodexQuotaSignal, resolveUsageKey,
+    liveCostKeyFor, // B-87fd's remainder (主开发 r12929 (a)): the live cost's key — the record's one answer at the request's instant
     refreshCodexForPerson, // lane reset-path R4: the usage menu's codex ⟳, answered at its round trip
     settleResetCreditByRead, settleResetCreditByReading, // verify r1: the unknown consume — a reading settles an unanswered attempt; the session path's read before a press
     resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs

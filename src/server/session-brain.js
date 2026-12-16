@@ -188,7 +188,7 @@ function create({ engine, applyTaskToolUpdate, updateSessionTodos, getUsageHisto
   getServerNotice = () => null, broadcastAll = null, broadcastActiveSessions = null,
   getSessionMetaStore = () => null, getSessionStatus = () => null, sessionStatusKey = null }) {
   const { kickPoolEval, markLimitBanner, maybeStopOnFallback,
-    recordRateLimitEvent, resolveUsageKey, usageEstimator,
+    recordRateLimitEvent, liveCostKeyFor, usageEstimator,
     noteServedModel, noteModelFallback, rerouteAnnouncedBy, notePoolAuthFailure,
     noteStreamRecord, recordIsLate, noteModelRequest, noteCompacted, noteTurnStart } = engine; // + the late-record rule (lane-hot-switch) — called through `?.`: the dark-parity harness passes neither
   turnStartHook = typeof noteTurnStart === 'function' ? noteTurnStart : null;   // B-f276 r5188 (1): the turn's start (takeTurnRecord's init)
@@ -361,7 +361,7 @@ function claudeSideEffects(session, sid, msg) {
     if (msg.type === 'assistant' && msg.message?.usage && (msg.requestId || msg.message?.id) && !(session.host && !session._accountId) && !recordIsLate?.(session, msg)) {
       try {
         const u = msg.message.usage; const cc = u.cache_creation || {};
-        const acctKey = resolveUsageKey(session);
+        const acctKey = liveCostKeyFor?.(session);   // B-87fd's remainder (主开发 r12929 (a)): the record's one answer at the request's instant, as the ledger is — never the link at pricing
         const whole = (u.input_tokens || 0) + (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) + (u.cache_read_input_tokens || 0); // parts of ONE request: the long-context rule is the request's
         const mkCost = (i, o, cw5, cw1, cr) => usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i, o, cw5, cw1, cr }, whole);
         if (acctKey != null) usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: msg.message.model,

@@ -20,10 +20,15 @@ BUILT SINCE: the server-side restart for a pool whose CLI cannot re-read its cre
 open the hub restarts the conversation itself, one counted pool restart under the spend ceiling, a person's end honoured. Two
 stages of the resolver census (test-billing-slot-parity, six stages) ask the cost writer's ONE answer: the readings stage
 (2.369.436), and the pool stage's sign-in failure, wall alternative and pin (record 3303 and its follow 3304); the routes stage
-was read and no route parts from it. STILL UNBUILT: the lease and `identityOf` as a record — ONE answer to «which account is
-this conversation billing» over the transition record (the census's spend, cost and pile stages are not retired); the restart of
-a conversation in a TERMINAL window (it waits for a page that has it open; row B-87fd: a For-you item when it stays on a member
-billing paid overage, then that item's press); the repair re-runnable on a timer. NOT BUILT, BY RULING: a disputed state, the telemetry reconciler, a second
+was read and no route parts from it. The live cost asks the record's one answer at the request's instant (liveCostKeyFor, B-87fd's
+remainder, 主开发 r12929 (a): a message in flight across a re-point is booked on the member that served it, as the ledger is). BUILT: the
+repair re-runnable on a timer (the standing identity repair, every boot, hourly and at a person's press; idempotent; it archives).
+STILL UNBUILT: the lease and `identityOf` as a record — ONE answer to «which account is this conversation billing» over the
+transition record (the census's spend, cost and pile stages are not retired) — OUT OF ROW B-87fd (r12929: no bill and no ceiling
+count goes wrong for want of it); ITS REASONS TO RETURN: the live estimate booked on the link at pricing (cured since, above), and a
+turn's reading pin kept in memory alone (`_turnReadingSlot`), lost at a hub restart inside the turn — keeping it needs the turn's own
+identity kept beside it, every turn fact being in memory alone; the restart of a conversation in a TERMINAL window (it waits for a
+page that has it open; row B-87fd: a For-you item when it stays on a member billing paid overage, then that item's press). NOT BUILT, BY RULING: a disputed state, the telemetry reconciler, a second
 global switch for long-lived credentials. See docs/kb-bugfix-invariants.md, "THE CEILING ON EVERY TURN NOBODY TYPED", for what
 was measured and what the shipped ceiling does NOT do.
 **Motivation**: five money-relevant incidents shipped fixes on top of each other in three days

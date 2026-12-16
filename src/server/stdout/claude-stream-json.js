@@ -182,7 +182,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
   const { _vsuPending, armWorkflowUsageWatcher, kickPoolEval, markLimitBanner,
     maybeRepinLockedModel, maybeStopOnFallback, notePoolAuthFailure,
     noteCompacted,
-    modelsMatch, noteSessionProduced, noteModelRequest, noteTurnEnd, noteTurnError, recordRateLimitEvent, resolveUsageKey, usageEstimator,
+    modelsMatch, noteSessionProduced, noteModelRequest, noteTurnEnd, noteTurnError, recordRateLimitEvent, liveCostKeyFor, usageEstimator,
     noteServedModel, noteModelFallback, servedDefinesModel, rerouteAnnouncedBy, settleTurnLane, noteTurnStopped,
     noteStreamRecord, recordIsLate } = engine;
 
@@ -1125,12 +1125,14 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               && !(session.host && !session._accountId) && !recordIsLate?.(session, msg)) { // a backlog's spend is the ledger scan's to book, by time — never the live odometer's (lane-hot-switch)
             try {
               const u = msg.message.usage; const cc = u.cache_creation || {};
-              const acctKey = resolveUsageKey(session);
+              const acctKey = liveCostKeyFor?.(session);   // B-87fd's remainder (主开发 r12929 (a)): the member the request went out on, by the record — never the link at pricing
+              if (acctKey != null) {   // r12937: a key of nothing notes nothing — it leaves BEFORE any cost is computed, never booked as the machine's own
               const whole = (u.input_tokens || 0) + (cc.ephemeral_5m_input_tokens || 0) + (cc.ephemeral_1h_input_tokens || 0) + (u.cache_read_input_tokens || 0); // the long-context rule is the request's, not a part's
               const usd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i: u.input_tokens || 0, o: u.output_tokens || 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: u.cache_read_input_tokens || 0 });
               const cwUsd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i: 0, o: 0, cw5: cc.ephemeral_5m_input_tokens || 0, cw1: cc.ephemeral_1h_input_tokens || 0, cr: 0 }, whole);
               const crUsd = usageHistory._cost({ acct: acctKey === '__global__' ? null : acctKey, model: msg.message.model, i: 0, o: 0, cw5: 0, cw1: 0, cr: u.cache_read_input_tokens || 0 }, whole);
-              if (acctKey != null) usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: msg.message.model, usd, cwUsd, crUsd });
+              usageEstimator.noteLive({ rid: msg.requestId || msg.message.id, accountId: acctKey, model: msg.message.model, usd, cwUsd, crUsd });
+              }
               kickPoolEval();
             } catch { }
           }
