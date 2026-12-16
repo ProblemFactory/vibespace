@@ -596,7 +596,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const isLocalRec = (rec) => !!rec && !rec.external && !rec.hostId;
   // 主开发 r12474 (2): the held refusal's words for a PAIRED MACHINE's record (no End here) — and for one whose hold waits for the person's answer in For you
   // r12565 A2: «answer in For you» only where the question is filed (the doubt); another unsettled place (unread, two claims) has its own words
-  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') ? unsettledState() : false });
+  const heldWordsOf = (rec) => ({ remote: !!(rec && rec.hostId && !rec.external), pending: !!(rec && rec.held && rec.held.whose === 'pending') ? unsettledState({ tryFiling: true }) : false });   // r12781 T3: the filing tried first
   // 主开发 r12694 THE LAW: while a hub's id is not its own alone, it starts nothing, makes no record and removes nothing on a paired
   // machine. ITS ONE FACT (R3): the fact the next load's stamp verdict reads — an id of its own kind, written in its id file (L3)
   const hubOwnAlone = () => !!hub.id && HMK.ownIdKind(hub.kind) && hub.idOnDisk !== false;
@@ -1222,7 +1222,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const clearOnlyOf = (h) => { const ids = [Number.isInteger(h.pid) ? h.starttime : undefined, h.browser && Number.isInteger(h.browser.pid) ? h.browser.starttime : undefined]; const named = [Number.isInteger(h.pid), !!(h.browser && Number.isInteger(h.browser.pid))]; return named.some(Boolean) && ids.every((st, i) => !named[i] || st == null || String(st) === ''); };
   const heldViewOf = (h, { record = false, remote = false } = {}) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0, ...(record && clearOnlyOf(h) ? { clearOnly: true } : {}),
     ...(remote ? { remote: true } : {}),   /* 主开发 r12474 (2): the row's words name the act a paired machine's record has */
-    ...(h.whose === 'pending' ? { asked: hub.kind === 'doubt' && hub.doubtFiled === true, state: unsettledState() } : {}),   /* r12565 A2 / r12694 W3: «answer in For you» only where the item stands */
+    ...(h.whose === 'pending' ? ((st) => ({ asked: st === 'asked', state: st }))(unsettledState({ tryFiling: true })) : {}),   /* r12781 T3: the filing tried first, as the unsettled words do */   /* r12565 A2 / r12694 W3: «answer in For you» only where the item stands */
     endable: !remote /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive); 主开发 r12468 (A): never on a paired machine's record (Delete, the record only) */, ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
   function browserView(rec) {
     if (!rec) return null;
@@ -1794,7 +1794,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           if (!rv.own) { HMK.holdRecord(rec, { why: rv.why, whose: rv.whose, other: null, at: now() }); changedNow.push(rec.profileId); continue; }
           provenNow.push(rec.profileId);
         } else if (!rv.own) { HMK.holdRecord(rec, { why: rv.why, whose: rv.whose, other: null, at: now() }); heldNow.push(rec.profileId); continue; }
-        if (rv.stamp && hub.id && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }
+        if (rv.stamp && hubOwnAlone() && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }   // r12781 T2: never an id its file does not hold
         continue;
       }
       // r10133 MUST 3: A SET-ASIDE BROWSER ALWAYS HAS A DOOR THAT WORKS — judged again at every read of the registry: nothing of it alive
@@ -2146,7 +2146,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // next start completes it (a start's own completion wrote the id before its verdict: stagedIdFirst)
     const wroteId = writeIdDoc({ id: s.id, path: s.here, ...(s.prior ? { prior: s.prior } : {}) });
     if (!wroteId && !atLoad) return stepFail(s.token, 'this data folder\'s id file could not be written');
-    hub.idOnDisk = wroteId;   // 主开发 r12694 L3
+    hub.idOnDisk = wroteId || idFileHolds(s.id);   // 主开发 r12694 L3 / r12781 T4: the fact follows what the FILE holds (the start's first write may have landed)
     Object.assign(hub, { kind: 'mine', id: s.id, priorId: s.prior || null, oldPath: null, ...(s.answer === 'copy' ? { copiedFrom: s.from || null } : {}) });
     if (!atLoad) makeClaim();
     const released = [];
@@ -2173,6 +2173,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** (5), its first half: the id file and the claim of a staged answer, before the hub's verdict reads them — only this place's own staged
    *  answer (a copy of this folder carrying another place's is never completed here: dropped at the read below) */
   let stagedIdRead = null;   // 主开发 r11074 T5: how this start read the id file for a staged answer of this place ('data' | 'missing' | 'unreadable')
+  /** r12781 T4: does this data folder's id file hold `id` now (a small synchronous read, as stagedIdFirst's) */
+  function idFileHolds(id) { try { const cur = HMK.idDocOf(HMK.readSmallSync(HMK.idFileOf(CONFIG_DIR))); return !!(cur && id && cur.id === id); } catch { return false; } }
   function stagedIdFirst(s) {
     let here = dataDir; try { here = fs.realpathSync(dataDir); } catch { /* the path as handed */ }
     if (!s || s.here !== here) return;
@@ -3158,7 +3160,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (heldFor({ profileId: id }) && keepsFolderOf(id) !== 'held') return { ok: false, code: 'browser_held', error: B.heldRefusalText(p.label, 'removed') };
     // 主开发 r12694 D1: the same law at the Delete door — a removal that would ask a paired machine to remove a folder is refused by name
     // while this hub's id is not its own alone (a HELD record's Delete stays the record only)
-    if (unsettledPaired(p) && keepsFolderOf(id, p) !== 'held') return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };
+    if (unsettledPaired(p) && !isEph(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only; a one-time profile's retire) passes
     const held = reg.leases.filter((l) => l.profileId === id);
     if (held.length) return { ok: false, code: 'leased', error: `profile "${p.label}" is attached by ${held.length} session(s) (${held.map((l) => l.browserKey).join(', ')}) — detach them first` };
     if (B.isLiveBrowser(reg.browsers[id])) return { ok: false, code: 'running', error: `profile "${p.label}" has a running browser — stop it first` };
@@ -4728,6 +4730,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // toast, no line); every restart — a person's or an agent's — waits for this start's proof reads first, as a start does
     await pathsReady;
     { const hh = heldFor({ profileId }); if (hh && !hh.kept) throw namedError('browser_held', B.heldRefusalText(p.label, 'restarted', heldWordsOf(reg.browsers[profileId]))); }
+    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'restarted'));   // r12781 T5: refused BEFORE the stop (no browser left stopped by a half-done press)
     let admitted = null;
     if (by !== 'user') {
       // lane browser-daemon-survives-update: THE PAGE'S ANSWERS, asked now (every page, bounded) + the agent's own last answers
@@ -8554,7 +8557,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
     if (isEph(p)) throw namedError('not_editable', `"${p.label}" is a conversation's own temporary browser — stop it instead`);
-    if (unsettledPaired(p) && keepsFolderOf(profileId, p) !== 'held') throw namedError('browser_held', unsettledWords(p, 'deleted'));   // 主开发 r12694 D1: refused before any lease is released
+    if (unsettledPaired(p) && !['held', 'copy'].includes(keepsFolderOf(profileId, p))) throw namedError('browser_held', unsettledWords(p, 'deleted'));   // 主开发 r12694 D1: refused before any lease is released
     // BROWSE YOURSELF verify r1 (H4): Delete… while the USER browses it (driving, or his page kept while away) is REFUSED BY
     // NAME before anything is released — never his page stopped under him by a confirm that did not name him (a Delete from
     // his phone while his desktop window holds a half-filled form); his Close / Quit the whole browser is the way out
@@ -10831,6 +10834,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
     if (switching.has(p.id)) { const rr = SW.restartingRefusal(p); throw namedError(rr.code, rr.error); }
+    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'restarted'));   // r12781 T5: the switch's re-open is a start — refused before its stop
     const leases = reg.leases.filter((l) => l.profileId === p.id);
     // identity verify r3: an AGENT's switch is judged by THE ONE admission (a remote session is never admitted) — not
     // admitted ⇒ the PURE verdict makes it a proposal, never a direct switch of a profile the list keeps from it

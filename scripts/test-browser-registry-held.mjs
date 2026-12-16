@@ -632,10 +632,11 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   const BPR = require(path.join(ROOT, 'src/browser-profiles.js'));
   // a folder whose id file names a PRIOR id is KNOWN a copy (hub-mark's own test); the record's stamp is the prior id, none, or this hub's
   const LKEY = 'bk-0000e001';   // a conversation of THIS VibeSpace leasing it (a copy inherits the original's leases with its store)
-  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false, noRecord = false, todos = null, lines = null } = {}) => {
+  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false, noRecord = false, todos = null, lines = null, noIdFile = false, roEnv = false } = {}) => {
     const d = path.join(D, name), H = path.join(d, 'home'); fs.mkdirSync(path.join(d, 'browser-env'), { recursive: true }); fs.mkdirSync(H, { recursive: true });
     const X = HMK.mintHubId(), P = HMK.mintHubId();
-    fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: X, path: idPath || fs.realpathSync(d), ...(prior ? { prior: P } : {}) }));   // r12565: `idPath` another place (a move, or the doubt)
+    if (!noIdFile) fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: X, path: idPath || fs.realpathSync(d), ...(prior ? { prior: P } : {}) }));   // r12565: `idPath` another place (a move, or the doubt); r12781: none at all (a mint)
+    if (roEnv) fs.chmodSync(path.join(d, 'browser-env'), 0o555);   // r12781: the mark cannot be written (the mint's write fails)
     const hub = stamp === 'prior' ? P : stamp === 'own' ? X : null;
     fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PID, label: 'On the Mac', provider, host: MACHINE, dir: '/var/empty/vs-mac-profile', createdAt: 1 }],
       browsers: noRecord ? {} : { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), ...(idle ? { state: 'stopped', stoppedBy: 'idle', endedAt: 2 } : { state: 'ready' }), pid: deadPid ? noProcessPid(1) : process.pid, starttime: deadPid ? 1 : START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
@@ -845,10 +846,10 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const heldIds = ids({ remote: true, endable: false, whose: 'another' }), freeIds = ids(undefined);
     ok(!heldIds.includes('build') && heldIds.includes('delete') && !heldIds.includes('end-held') && freeIds.includes('build'), 'r12690 (2): no «Change build…» on a paired machine\'s held row — it would ask the machine its builds for a start that can never come; Delete stays its one act', { heldIds, freeIds });
     const un = BPR.heldRefusalText('On the Mac', 'started', { remote: true, pending: 'unsettled' }), as = BPR.heldRefusalText('On the Mac', 'started', { remote: true, pending: 'asked' });
-    ok(!/For you/.test(un) && /read again at the next start/.test(un) && /Delete in the Browser panel/.test(un) && /answer in For you/.test(as),
+    ok(!/For you/.test(un) && /VibeSpace reads it again only when VibeSpace itself starts again \(restart VibeSpace to read it now\)/.test(un) && /Delete in the Browser panel/.test(un) && /answer in For you/.test(as),
       'r12565 A2: «answer in For you» only where the question is filed; an unsettled place says it is read again at the next start (and the record\'s Delete)', { un, as });
     const pl = (held) => (PM.stateLines({}, { held }).find((l) => l.key === 'held') || {}).text || '';
-    ok(pl({ whose: 'pending', asked: false }) === 'Set aside until this VibeSpace can read its own place again, at its next start' && pl({ whose: 'pending', asked: true }) === 'Set aside until you answer in For you' && pl({ whose: 'pending' }) === 'Set aside until you answer in For you',
+    ok(pl({ whose: 'pending', asked: false }) === 'Set aside until VibeSpace reads its own place again — restart VibeSpace to read it now' && pl({ whose: 'pending', asked: true }) === 'Set aside until you answer in For you' && pl({ whose: 'pending' }) === 'Set aside until you answer in For you',
       'r12565 A2: the panel\'s pending line names For you only where the question was filed');
   }
   // ═══ 主开发 r12694: WHILE A HUB's ID IS NOT ITS OWN ALONE, IT STARTS NOTHING, MAKES NO RECORD AND REMOVES NOTHING ON A PAIRED MACHINE ═══
@@ -913,7 +914,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const dd = await delOf(await scene(KR, 'doubt', 'law-del-doubt', { todos: tray() })), da = await delOf(await scene(KR, 'away', 'law-del-away'));
     ok(dd.verdict === 'browser_held' && /was not deleted: it is kept on a paired machine, and nothing is removed there/.test(dd.words) && dd.asked.length === 0 && dd.stands && da.verdict === 'browser_held' && da.asked.length === 0 && da.stands,
       'r12694 (d) D1: Delete of a paired machine\'s profile with no record, in the doubt and in away — refused by name, zero calls, the profile stands', { dd, da });
-    const D1L = "    if (unsettledPaired(p) && keepsFolderOf(id, p) !== 'held') return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };\n";
+    const D1L = "    if (unsettledPaired(p) && !isEph(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only; a one-time profile's retire) passes\n";   // r12781 T6: the Delete refusal's line as it reads now
     const KND = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC2, D1L, "    /* MUTANT: the Delete's refusal removed */\n", 'r12694-no-d1'), BELT, "    if (false) throw namedError('browser_held',", 'r12694-no-d1'), 'r12694-no-d1');
     const dr = await delOf(await scene(KND, 'doubt', 'law-del-red'));
     ok(dr.asked.some((c) => / remove$/.test(c)), `CONTROL (the Delete's refusal and the belt removed, a copy): the machine is asked to remove the folder (${dr.asked.join(', ')}) — the (d) leg is RED on it`, dr);
@@ -938,12 +939,50 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
       try { const sc = await scene(Mod, 'away', name); await Promise.resolve(sc.k.boot()).catch(() => { }); return await startOf(sc); } finally { HMK.oldPlace = real; }
     };
     const tw = await thrownScene(KR, 'law-away-thrown');
-    ok(tw.code === 'browser_held' && /its own place could not be read, and it is read again at the next start/.test(tw.msg) && !/still being read/.test(tw.msg) && tw.asked.length === 0,
+    ok(tw.code === 'browser_held' && /its own place could not be read; VibeSpace reads it again only when VibeSpace itself starts again \(restart VibeSpace to read it now\)/.test(tw.msg) && !/still being read/.test(tw.msg) && tw.asked.length === 0,
       'r12697: in away, a read of the old place that THROWS still ends the reading — the refusal says the place could not be read (never «still being read» for good), zero calls', tw);
     const TRYL = "    try { r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) }); }   // r10133 (a): this folder's own id file, by device and inode\n    finally { hub.placeRead = true; }   // 主开发 r12694 W4 / r12697: «could not be read» once this read has ENDED, whatever way it ends (a read that throws too)\n";
     const KNF = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, TRYL, "    r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) });\n    hub.placeRead = true;   /* MUTANT: the mark set only after a read that returns */\n", 'r12697-no-finally'), 'r12697-no-finally');
     const twr = await thrownScene(KNF, 'law-away-thrown-red');
     ok(/still being read/.test(twr.msg), 'CONTROL (the mark set only after a read that returns, a copy): a thrown read leaves «still being read; try again in a moment» standing — the leg above is RED on it', twr);
+    // 主开发 r12781: THE MARK NOT WRITTEN (a failed write at the mint), driven — an unstamped paired record is NOT stamped with the id its
+    // file does not hold (T2), a start is refused with the true words (T1), a Restart refuses BEFORE its stop (T5)
+    const unw = async (Mod, name) => {
+      const sc = remoteKeeper(Mod, name, { prior: false, stamp: null, noIdFile: true, roEnv: true });
+      try {
+        sc.k.list(); await sc.k.boot().catch(() => { });
+        const r0 = sc.k._reg().browsers[PID] || {};
+        const st = await Promise.resolve(sc.k.start(PID, { why: 'attach' })).then(() => ({ code: 'started', msg: '' }), (e) => ({ code: (e && e.code) || 'threw', msg: String((e && e.message) || e) }));
+        const c0 = sc.calls.length;
+        const rs = await Promise.resolve(sc.k.restartProfile(PID, { by: 'user' })).then(() => 'restarted', (e) => (e && e.code) || 'threw');
+        return { stamp: r0.hub || null, held: r0.held ? r0.held.whose : null, st, rs, restartCalls: sc.calls.slice(c0), calls: sc.calls.slice() };
+      } finally { try { sc.k.shutdown(); } catch { /* none */ } try { fs.chmodSync(path.join(sc.d, 'browser-env'), 0o755); } catch { /* none */ } }
+    };
+    const uw = await unw(KR, 'law-unwritten');
+    ok(uw.stamp === null && uw.st.code === 'browser_held' && /own mark is written in its data folder — it could not be written; VibeSpace tries again only when VibeSpace itself starts again \(restart VibeSpace to try now\)/.test(uw.st.msg) && uw.rs === 'browser_held' && uw.restartCalls.length === 0,
+      'r12781 T1 T2 T5: the mark NOT written at the mint — an unstamped paired record is not stamped with the unwritten id; a start is refused naming VibeSpace\'s own restart; a Restart is refused BEFORE its stop (nothing asked of the machine)', uw);
+    const T2L = "        if (rv.stamp && hubOwnAlone() && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }";
+    const KT2 = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, T2L, "        if (rv.stamp && hub.id && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }   /* MUTANT: the stamp of an id not written */", 'r12781-t2-old'), 'r12781-t2-old');
+    const uwr = await unw(KT2, 'law-unwritten-red');
+    ok(!!uwr.stamp, `CONTROL (the old stamp, a copy): the unwritten id is stamped on the paired record (${uwr.stamp}) — the next start mints another id and holds it as another's: the T2 leg is RED on it`, uwr);
+    // NO ID FILE AT ALL: the mint, its write, and a paired start let through (the id is the hub's own alone)
+    const nf0 = remoteKeeper(KR, 'law-no-id-file', { prior: false, stamp: null, noIdFile: true, noRecord: true });
+    nf0.k.list(); await nf0.k.boot().catch(() => { });
+    const nfs = await Promise.resolve(nf0.k.start(PID, { why: 'attach' })).then(() => 'started', (e) => (e && e.code) || 'threw');
+    const nrec = nf0.k._reg().browsers[PID] || null, idDoc = (() => { try { return JSON.parse(fs.readFileSync(path.join(nf0.d, 'browser-env', HMK.ID_FILE), 'utf8')); } catch { return null; } })();
+    ok(!!idDoc && !!nrec && nrec.hub === idDoc.id && nfs !== 'browser_held' && nf0.calls.length > 0, 'r12781: no id file at all — the hub mints and writes its mark, and a paired start is let through, stamped with the id its file holds', { idDoc: idDoc && idDoc.id, stamp: nrec && nrec.hub, start: nfs, calls: nf0.calls.length });
+    try { nf0.k.shutdown(); } catch { /* none */ }
+    // THE REDRAW COUNTED (once), and T3: a dismissed item is filed again before the words send the person to For you
+    const tray2 = () => { const items = []; let redraws = 0; return { items, add: (sk, it) => { items.push({ ...it, status: 'open', sessionKey: sk }); }, forSession: () => items, redrawItem: (pred, { detail }) => { redraws++; const it = items.find((x) => x.status === 'open' && pred(x)); if (it) it.detail = detail; return { ok: true }; }, redraws: () => redraws }; };
+    const ty = tray2(); const sr2 = await scene(KR, 'doubt', 'law-redraw', { todos: ty, noRecord: false });   // a paired record HELD pending: its held words (T3)
+    const open1 = ty.items.find((i) => i.status === 'open') || null;
+    if (open1) open1.detail = 'an older detail of the doubt';   // an item filed under the old words
+    sr2.k.list(); sr2.k.list();
+    const redrawsOnce = ty.redraws();
+    for (const it of ty.items) it.status = 'dismissed';   // the person dismissed it
+    const sh = await startOf(sr2);
+    ok(!!open1 && redrawsOnce === 1 && /Answer in For you/.test(sh.msg) && ty.items.some((i) => i.status === 'open'),
+      'r12781: an open item under older words is drawn again ONCE (the next looks find it current); T3 — after the person dismisses it, the refusal files it again before it says «Answer in For you»', { redrawsOnce, msg: sh.msg.slice(0, 120), open: ty.items.filter((i) => i.status === 'open').length });
     for (const k0 of made) { try { k0.shutdown(); } catch { /* none */ } }
   }
 }

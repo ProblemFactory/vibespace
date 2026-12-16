@@ -18749,7 +18749,7 @@ export default {
   "the first prompt": "最初のプロンプト",   // B-3972 (ii-c): a start too long to send in one
   "the folder": "フォルダー",   // B-3972 (ii-c): a start too long to send in one
   "the conversation’s name": "会話の名前",   // B-3972 (ii-c): a start too long to send in one
-  "Set aside until this VibeSpace can read its own place again, at its next start": "この VibeSpace が次の起動で自分の場所を読み直せるまで保留中",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Set aside until VibeSpace reads its own place again — restart VibeSpace to read it now": "VibeSpace が自分の場所を読み直すまで保留中 — VibeSpace を再起動するとすぐに読み直します",   // row B-456e (主开发 r12781 T1, lane lg-vault-file)
   "Delete its record in this VibeSpace only — nothing on its machine is touched": "この VibeSpace の記録だけを削除します — そのマシン上のものには一切触れません",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.": "この VibeSpace に保存されたパスキーと「使える会話」の一覧も記録と一緒に削除されます。",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Refused here: {sites}": "ここで拒否されたサイト：{sites}",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)

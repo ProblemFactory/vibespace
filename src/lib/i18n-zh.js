@@ -18750,7 +18750,7 @@ export default {
   "the first prompt": "第一条提示",   // B-3972 (ii-c): a start too long to send in one
   "the folder": "文件夹",   // B-3972 (ii-c): a start too long to send in one
   "the conversation’s name": "对话名称",   // B-3972 (ii-c): a start too long to send in one
-  "Set aside until this VibeSpace can read its own place again, at its next start": "在本 VibeSpace 下次启动、能重新读到自己的位置之前被搁置",   // row B-456e (主开发 r12565, lane lg-vault-file)
+  "Set aside until VibeSpace reads its own place again — restart VibeSpace to read it now": "在 VibeSpace 重新读到自己的位置之前被搁置——重启 VibeSpace 可立即重读",   // row B-456e (主开发 r12781 T1, lane lg-vault-file)
   "Delete its record in this VibeSpace only — nothing on its machine is touched": "只删除它在本 VibeSpace 里的记录——它所在机器上的东西一概不动",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.": "它保存在本 VibeSpace 里的通行密钥和它的「谁能使用」列表会随记录一起删除。",   // row B-456e (主开发 r12565, lane lg-vault-file)
   "Refused here: {sites}": "这里拒绝过：{sites}",   // row B-ae8c (主开发 r12154 (2), lane lg-vault-file)

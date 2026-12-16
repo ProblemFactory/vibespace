@@ -509,8 +509,8 @@ function heldRefusalText(label, act = 'started', { remote = false, pending = fal
   const held2 = 'Until then it is never adopted, signalled or closed from here. From here only its record can be deleted (Delete in the Browser panel).';
   if (remote && pending === 'unfiled') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — that waits for your answer to whether this VibeSpace moved here or is a copy, and the question could not be put in For you yet; VibeSpace puts it there again by itself. ${held2}`;
   if (remote && pending === 'reading') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own place is still being read; try again in a moment. ${held2}`;
-  if (remote && pending === 'unwritten') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own mark could not be written in its data folder, and the next start tries again. ${held2}`;
-  if (remote && pending === 'unsettled') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own place could not be read, and it is read again at the next start. Until then it is never adopted, signalled or closed from here. From here only its record can be deleted (Delete in the Browser panel).`;
+  if (remote && pending === 'unwritten') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own mark could not be written in its data folder; VibeSpace tries again only when VibeSpace itself starts again (restart VibeSpace to try now). ${held2}`;
+  if (remote && pending === 'unsettled') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own place could not be read; VibeSpace reads it again only when VibeSpace itself starts again (restart VibeSpace to read it now). Until then it is never adopted, signalled or closed from here. From here only its record can be deleted (Delete in the Browser panel).`;
   if (remote && pending) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Until then it is never adopted, signalled or closed from here. Answer in For you; or delete only its record from here (Delete in the Browser panel).`;
   if (remote) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace could not prove it started it (a copy of this data folder, or another VibeSpace of this user). It is never adopted, signalled or closed from here. Stop it in the VibeSpace that started it; from here only its record can be deleted (Delete in the Browser panel).`;
   return `${who} was not ${did}: when this VibeSpace started, it found a browser of it running that this VibeSpace did not start, or could not prove its own (a copy of this data folder, another VibeSpace of this user, or a move not yet answered). It is never adopted, signalled or closed from here. The person decides on its row in the Browser panel: stop it in the VibeSpace that started it, or End it there when that VibeSpace no longer exists.`;
@@ -524,13 +524,14 @@ const HUB_DOUBT_DETAIL = 'A data folder with the same mark is still at {old}. Un
  *  place still being read) | 'unwritten' (its mark not written) | anything else: away, its own place not read. */
 function unsettledPairedText(label, act = 'started', { state = 'unsettled' } = {}) {
   const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
-  const del = act === 'deleted';
-  const open = `${who} was not ${del ? 'deleted' : 'started'}: it is kept on a paired machine, and nothing is ${del ? 'removed' : 'started'} there`;
+  const del = act === 'deleted', did = del ? 'deleted' : act === 'restarted' ? 'restarted' : 'started';
+  const open = `${who} was not ${did}: it is kept on a paired machine, and nothing is ${del ? 'removed' : 'started'} there`;
   if (state === 'asked') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Answer in For you.`;
   if (state === 'unfiled') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer, and the question could not be put in For you yet; VibeSpace puts it there again by itself.`;
   if (state === 'reading') return `${open} until this VibeSpace knows its own place — it is still being read; try again in a moment.`;
-  if (state === 'unwritten') return `${open} until this VibeSpace's own mark is written in its data folder — it could not be written, and the next start tries again.`;
-  return `${open} until this VibeSpace knows its own place — its own place could not be read, and it is read again at the next start.`;
+  // r12781 T1: «the next start» is VibeSpace's OWN — a person's next Start meets the same words; the act that helps is a restart of VibeSpace
+  if (state === 'unwritten') return `${open} until this VibeSpace's own mark is written in its data folder — it could not be written; VibeSpace tries again only when VibeSpace itself starts again (restart VibeSpace to try now).`;
+  return `${open} until this VibeSpace knows its own place — its own place could not be read; VibeSpace reads it again only when VibeSpace itself starts again (restart VibeSpace to read it now).`;
 }
 function hubDoubtItem({ oldPath = '', here = '' } = {}) {
   const old = String(oldPath || '?').slice(0, 200);
