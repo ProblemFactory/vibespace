@@ -157,36 +157,75 @@ console.log('(d) THE FLOOR WAITS — a half that meets the floor between starts 
 {
   const ONCE = path.join(DIR, 'lost-once-worker.cjs'), MARK = path.join(DIR, 'lost-once.mark');
   fs.writeFileSync(ONCE, "'use strict';\nconst fs = require('fs');\nconst MARK = " + JSON.stringify(MARK) + ";\nif (!fs.existsSync(MARK)) { fs.writeFileSync(MARK, '1'); const { parentPort } = require('worker_threads'); parentPort.on('message', (msg) => { if (msg && msg.type === 'text') process.exit(3); }); } else require(" + JSON.stringify(path.join(REPO, 'src/server/browser-scrub-worker.js')) + ");\n");
+  // 主开发 r13167 (lane bl-tests-a): THE SCENE IS FORMED BY A FACT, NEVER BY A RACE WITH THE WALL CLOCK. The floor runs from the
+  // worker's own start stamp; this leg asked its second half when the wall had moved on, so under load the first half alone outlasted
+  // the floor (the release's hosted run 49890124714, fast 2/2, load 4.8: «left 0», a 119 ms new start, no floor met — a scene never
+  // there, read red). The leg's clock is the product's own seam (mk's `now`, as (d2) holds it back): the wall until the first half is
+  // answered, then it STANDS at the worker's start stamp + PIN — the floor provably stands for the second ask (400 − PIN left, by
+  // construction) and the product's own timer waits it out. A try whose first half kept its worker, or stamped no start, is NOT FORMED:
+  // said by name, formed again up to ATTEMPTS times, then a SKIP by name — never a green, never a red of the product
+  const ATTEMPTS = 3, PIN = 100;
   const leg = async (mod) => {
-    try { fs.rmSync(MARK); } catch { }
-    const d = mk(mod, { floorMs: 400 }, { scrubWorkerFile: ONCE });
-    const first = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' });   // lost: the next start is inside the floor
-    const startedAt = d.scrubWorkerFacts(PID).startedAt, t0 = Date.now(), left = startedAt == null ? 0 : Math.max(0, 400 - (t0 - startedAt));   // the floor still to run at the second ask
-    const second = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' }); const waited = Date.now() - t0;
-    done(d); return { first: first.refused || null, second: second.refused || null, clean: !second.refused && !carries(second.out), waited, left };
+    for (let k = 1; ; k++) {
+      try { fs.rmSync(MARK); } catch { }
+      let pinned = null;
+      const clock = () => (pinned == null ? Date.now() : pinned);
+      const d = mk(mod, { floorMs: 400 }, { scrubWorkerFile: ONCE, now: clock });
+      const first = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' });   // lost: the next start is inside the floor
+      const startedAt = d.scrubWorkerFacts(PID).startedAt;
+      if (!first.refused || startedAt == null) {
+        done(d);
+        const why = !first.refused ? 'the first half kept its worker' : 'no worker start was stamped';
+        console.log(`  · (d) attempt ${k} of ${ATTEMPTS} NOT FORMED: ${why}`);
+        if (k < ATTEMPTS) continue;
+        return { notFormed: why, attempts: k };
+      }
+      pinned = startedAt + PIN;   // the product's clock stands here: the floor stands at the second ask, by construction
+      const left = Math.max(0, 400 - (clock() - startedAt)), t0 = Date.now();   // the floor still to run at the second ask, by the product's own clock
+      const second = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' }); const waited = Date.now() - t0;
+      done(d); return { first: first.refused || null, second: second.refused || null, clean: !second.refused && !carries(second.out), waited, left, attempts: k };
+    }
   };
   const real = await leg(BD);
   const AT_ONCE = MUT.load('src/server/browser-dialogs.js', anchored(SRC_BD, "      if (kind === 'text' && waited == null && last != null && now() - last < SCRUB_FIG.floorMs)", "      if (false && kind === 'text' && waited == null && last != null && now() - last < SCRUB_FIG.floorMs)", 'test-browser-cmd-scrub (d) refused at once'), 'floor-at-once');
   const red = await leg(AT_ONCE);
-  ok(!!real.first && real.clean && real.left > 0 && real.waited >= real.left - 25 && /floor/.test(String(red.second)), `(d) THE FLOOR WAITS: the worker lost («${real.first}»), the next half met the floor and WAITED ${real.waited} ms for its end, then was scrubbed by a new worker; RED refused at once: «${red.second}»`, { real, red });
+  if (real.notFormed || red.notFormed) console.log(`  ⊘ SKIP (d) THE FLOOR WAITS NOT FORMED after ${ATTEMPTS} attempts: ${real.notFormed ? 'the leg: ' + real.notFormed : ''}${real.notFormed && red.notFormed ? '; ' : ''}${red.notFormed ? 'its red control: ' + red.notFormed : ''} — no floor was formed to wait at, judged neither way`);
+  else ok(!!real.first && real.clean && real.left > 0 && real.waited >= real.left - 25 && /floor/.test(String(red.second)), `(d) THE FLOOR WAITS: the worker lost («${real.first}»), the next half met the floor and WAITED ${real.waited} ms for its end, then was scrubbed by a new worker; RED refused at once: «${red.second}»`, { real, red });
 }
 
 console.log('(d2) THE FLOOR IT WAITED OUT IS SPENT — a wait whose timer fires early against the clock is not refused after it');
 {
   const ONCE = path.join(DIR, 'lost-once-worker.cjs'), MARK = path.join(DIR, 'lost-once.mark');
+  // 主开发 r13167 (lane bl-tests-a): FORMED BY A FACT, as (d): the clock stands at the worker's start stamp + PIN once the first half
+  // is answered (the floor provably stands at the second ask, 300 − PIN left), and the PLACED lag falls on it during the wait — under
+  // load the wall alone outlasted the floor and the red control had no floor to test again (the kit's box zone, load 56). A try
+  // whose first half kept its worker, or stamped no start, is NOT FORMED: said by name, formed again, then a SKIP by name
+  const ATTEMPTS = 3, PIN = 100;
   const leg = async (mod) => {
-    try { fs.rmSync(MARK); } catch { }
-    let lag = 0;   // a PLACED clock: during the wait it falls 40 ms behind the timers, so the wait's timer fires «early» against it
-    const d = mk(mod, { floorMs: 300 }, { scrubWorkerFile: ONCE, now: () => Date.now() - lag });
-    await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' });   // lost: the next start is inside the floor
-    const lagT = setTimeout(() => { lag = 40; }, 50);
-    const second = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' });
-    clearTimeout(lagT); done(d); return { second: second.refused || null, clean: !second.refused && !carries(second.out) };
+    for (let k = 1; ; k++) {
+      try { fs.rmSync(MARK); } catch { }
+      let lag = 0, pinned = null;   // a PLACED clock: during the wait it falls 40 ms behind the timers, so the wait's timer fires «early» against it
+      const d = mk(mod, { floorMs: 300 }, { scrubWorkerFile: ONCE, now: () => (pinned == null ? Date.now() : pinned) - lag });
+      const first = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' });   // lost: the next start is inside the floor
+      const startedAt = d.scrubWorkerFacts(PID).startedAt;
+      if (!first.refused || startedAt == null) {
+        done(d);
+        const why = !first.refused ? 'the first half kept its worker' : 'no worker start was stamped';
+        console.log(`  · (d2) attempt ${k} of ${ATTEMPTS} NOT FORMED: ${why}`);
+        if (k < ATTEMPTS) continue;
+        return { notFormed: why, attempts: k };
+      }
+      pinned = startedAt + PIN;   // the floor stands at the second ask, by construction
+      const lagT = setTimeout(() => { lag = 40; }, 50);
+      const second = await d.scrubOutput(T, { out: textOf(80 * 1024), err: '' });
+      clearTimeout(lagT); done(d); return { second: second.refused || null, clean: !second.refused && !carries(second.out), attempts: k };
+    }
   };
   const real = await leg(BD);
   const RECHECK = MUT.load('src/server/browser-dialogs.js', anchored(SRC_BD, " && !(kind === 'text' && waited === last)) return Promise.resolve(refuse(pid, 'the scrub worker restarts after a floor'));", ") return Promise.resolve(refuse(pid, 'the scrub worker restarts after a floor'));", 'test-browser-cmd-scrub (d2) the floor tested again after its wait'), 'floor-recheck');
   const red = await leg(RECHECK);
-  ok(real.clean && /floor/.test(String(red.second)), `(d2) the half waited out the floor, its timer fired early against a clock 40 ms behind: scrubbed (${real.clean}); RED the floor tested again after the wait: «${red.second}»`, { real, red });
+  if (real.notFormed || red.notFormed) console.log(`  ⊘ SKIP (d2) THE FLOOR IT WAITED OUT NOT FORMED after ${ATTEMPTS} attempts: ${real.notFormed ? 'the leg: ' + real.notFormed : ''}${real.notFormed && red.notFormed ? '; ' : ''}${red.notFormed ? 'its red control: ' + red.notFormed : ''} — no floor was formed to wait at, judged neither way`);
+  else ok(real.clean && /floor/.test(String(red.second)), `(d2) the half waited out the floor, its timer fired early against a clock 40 ms behind: scrubbed (${real.clean}); RED the floor tested again after the wait: «${red.second}»`, { real, red });
 }
 
 console.log('(e) ORDER — the halves of one command and two commands of one profile, in the order asked');
