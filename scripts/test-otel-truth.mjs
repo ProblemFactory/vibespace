@@ -297,6 +297,25 @@ const PAYLOAD = (recs) => ({
   // finishReplay() at the top of the ingest (planted) ⇒ the whole stash read on the loop.
   {
     const SW = require(REPO + '/src/store-writer.js').storeWriter();
+    // 主开发 r12884 (lane bl-tests-a): A SCENE'S FOLDER GOES ONLY AFTER WHAT IT WROTE HAS LANDED. The release run 49731386751
+    // (fast 2/2, first try) removed the hold scene's folder while a write of that scene was still landing in it — an unhandled
+    // «ENOTEMPTY: directory not empty, rmdir '/tmp/vs-otel-u4-e-hold-…/usage-history'» thrown at the scene's remove, green on
+    // the retry: forget() lets a write in flight land AFTER it returns (src/store-writer.js: «a write of it in flight is let
+    // land»), so forget-then-remove raced that landing. THE FACT WAITED ON IS THE WRITER'S OWN SETTLE: whenDurable over the
+    // scene's two stores (its stash, its spill) answers true when every state owed to them is on disk, a write in flight landed
+    // first. Only then are they forgotten and the folder removed — never a sleep, never a retry of the remove. A store the
+    // writer did not land within its bound is NEVER removed under its write: the folder is left, and the block's last leg names
+    // the scene (its red: the remove before the landing)
+    const landings4 = [];
+    const landedThenRemove = async (d, scene) => {
+      const files = ['otel-truth.ndjson', 'otel-truth.pending.ndjson'].map((f) => path.join(d, 'usage-history', f));
+      const t0 = Date.now(), landed = await SW.whenDurable(files);
+      landings4.push(landed ? { scene, landed, ms: Date.now() - t0 } : { scene, landed, ms: Date.now() - t0, folder: d, why: files.map((f) => SW.whyNotDurable(f)) });
+      if (!landed) return false;
+      for (const f of files) SW.forget(f);
+      fs.rmSync(d, { recursive: true, force: true });
+      return true;
+    };
     const { parseOtlpLogs } = require(REPO + '/src/otel-truth.js');
     const mod = require(REPO + '/src/server/otel-ingest.js'), now4 = Date.now();
     const mkDir4 = (tag, extra = '') => { const d = fs.mkdtempSync(path.join(os.tmpdir(), `vs-otel-u4-${tag}-`)); fs.mkdirSync(path.join(d, 'usage-history')); const rows = []; for (let k = 0; k < 40000; k++) rows.push(JSON.stringify({ rid: `req_u4old${k}`, ts: now4 - k * 1000, acct: 'sub-true', acctKnown: true, pad: 'r'.repeat(90) })); fs.writeFileSync(path.join(d, 'usage-history', 'otel-truth.ndjson'), rows.join('\n') + '\n' + extra); return d; };
@@ -310,7 +329,7 @@ const PAYLOAD = (recs) => ({
     const settle = async (d, f, ok0) => { for (let k = 0; k < 200 && !ok0(); k++) { await new Promise((r) => setTimeout(r, 10)); await SW.durable(path.join(d, 'usage-history', f)).catch(() => false); } };
     let o4 = null; const d4 = mkDir4('a'); o4 = mk4(d4);
     const a = midPost(o4, PAYLOAD([REC({ request_id: { stringValue: 'req_u4new' } }), REC({ request_id: { stringValue: 'req_u4old39990' } })])); // a replayed rid near the stash's END: the post waits for the WHOLE replay
-    ok(a.bytes === 0 && gateOf(a.out) && typeof a.out.then === 'function' && o4.stats().rids < 40000, `U4 a post mid-replay reads ${a.bytes} stash bytes on the loop and waits behind the replay (${o4.stats().rids} rows replayed when it came)`);
+    ok(a.bytes === 0 && a.out != null && typeof a.out.then === 'function' && o4.stats().rids < 40000, `U4 a post mid-replay reads ${a.bytes} stash bytes on the loop and waits behind the replay (${o4.stats().rids} rows replayed when it came)`);
     for (let k = 0; k < 2000 && !spillBytes.length; k++) await new Promise((r) => setImmediate(r));
     SW.dirty = dirty0;
     const w0 = spillBytes[0] || { text: '', rows: -1 };
@@ -351,7 +370,7 @@ const PAYLOAD = (recs) => ({
         globalThis.__u4SliceHold = null; open();
         const out8 = await p8.out; await o8.replayed;
         const res = { reached, mid, right, bytes: p8.bytes, waits, kept: out8 && out8.kept, org: (await o8.observedOrgForRid(`req_u4mid${tag}`)) };
-        try { SW.forget(path.join(d8, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(d8, 'usage-history', 'otel-truth.pending.ndjson')); } catch { } fs.rmSync(d8, { recursive: true, force: true });
+        await landedThenRemove(d8, `the ${tag === 'hold' ? 'hold scene' : `control's twin (${tag})`}`);   // 主开发 r12884: was forget-then-remove under a write still landing
         return res;
       };
       const s8 = hold8 ? await sliced(hold8, 'hold') : null;
@@ -372,14 +391,14 @@ const PAYLOAD = (recs) => ({
       try { o9._ingest(PAYLOAD([REC({ request_id: { stringValue: 'req_u4again' } })])); } finally { SW.dirty = dz; }
       const first = prod && prod(), second = prod && prod(); // no onWritten between them: the writer never confirmed the first
       ok(gateOf(first) && gateOf(second) && countIn(String(first.append), 'req_u4again') === 1 && countIn(String(second.append), 'req_u4again') === 1 && verdictOf(String(second.append).startsWith('\n')), 'U4 a stash write the writer never confirmed is offered again (on a new line: a torn tail never glues the next row to it)');
-      try { await SW.durable(path.join(d9, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(d9, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(d9, 'usage-history', 'otel-truth.pending.ndjson')); } catch { } fs.rmSync(d9, { recursive: true, force: true });
+      await landedThenRemove(d9, 'the unconfirmed write');
     }
     { // a stop between the stash append and the spill's rewrite: the record is in BOTH — the next boot stashes it no second time
       const rec10 = parseOtlpLogs(PAYLOAD([REC({ request_id: { stringValue: 'req_u4both' } })])).records[0];
       const d10 = mkDir4('g', JSON.stringify({ ...rec10, acct: 'sub-true', acctKnown: true }) + '\n'); fs.writeFileSync(path.join(d10, 'usage-history', 'otel-truth.pending.ndjson'), JSON.stringify(rec10) + '\n');
       const o10 = mk4(d10); await o10.replayed; await settle(d10, 'otel-truth.pending.ndjson', () => (spillOf(d10) || '') === '');
       ok(countIn(stashOf(d10), 'req_u4both') === 1 && (spillOf(d10) || '') === '' && (await o10.observedOrgForRid('req_u4both')) === 'sub-true', `U4 a record in the stash AND the spill (a stop between the two writes) is stashed no second time (${countIn(stashOf(d10), 'req_u4both')} line); the spill empties`);
-      try { SW.forget(path.join(d10, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(d10, 'usage-history', 'otel-truth.pending.ndjson')); } catch { } fs.rmSync(d10, { recursive: true, force: true });
+      await landedThenRemove(d10, 'the stop between the two writes');
     }
     { // the chain's cure (as if a must): THE STASH IS ON DISK BEFORE ITS ANSWER — the post's lines by the store writer's urgent road,
       // the wait bounded; a write that did not land in time answers 503 «retry» and the resend is stashed once. RED: acad2351a's
@@ -406,7 +425,7 @@ const PAYLOAD = (recs) => ({
       try { g4 = await callLogs(oH, dH, 'req_cure_failing'); g4red = await callLogs(oS, dS, 'req_cure_failing_red'); } finally { SW.durable = realDurable; SW.whyNotDurable = realWhy; }
       ok(srcS.split(SPLIT).length === 2 && gateOf(g4) && g4.code === 200 && (await oH.observedOrgForRid('req_cure_failing')) === 'sub-true' && gateOf(g4red) && g4red.code === 503,
         `a FAILING storage (its back-off past the exporter's retries): the post answered 200, its record held (${g4 && g4.code}); RED (no split): ${g4red && g4red.code} — the exporter would drop a batch the hub already holds`, { g4, g4red });
-      try { await SW.durable(path.join(dS, 'usage-history', 'otel-truth.ndjson')).catch(() => false); SW.forget(path.join(dS, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(dS, 'usage-history', 'otel-truth.pending.ndjson')); } catch { } fs.rmSync(dS, { recursive: true, force: true });
+      await landedThenRemove(dS, 'the cure without its split');
       const srcC = fs.readFileSync(path.join(REPO, 'src/server/otel-ingest.js'), 'utf8'), WAIT = "      if (stashOwed.length || stashWriting) {\n";
       const RC = mutantCopies('otel-truth-cure', REPO).load('src/server/otel-ingest.js', editAnchor(srcC, WAIT, () => "      if (false) {\n", "src/server/otel-ingest.js"), 'answer-at-once');
       const dR = mkDir4('i'), oR = mk4(dR, RC); await oR.replayed;
@@ -414,14 +433,18 @@ const PAYLOAD = (recs) => ({
       ok(srcC.split(WAIT).length === 2 && g1.code === 200 && g1.onDisk === 1 && gateOf(g2) && g2.code === 503 && g2.retryAfter === '1' && gateOf(/again/.test(String(g2.body && g2.body.error))) && g3.code === 200 && g3.onDisk === 1,
         `the stash is on disk BEFORE the answer: a post's 200 came with its line written (${g1.onDisk}); a write past the bound answers 503 «retry» (${g2 && g2.code}), and the resend comes back 200 with the row stashed ONCE (${g3.onDisk})`, { g1, g2, g3 });
       ok(r1.code === 200 && r1.onDisk === 0, `RED CONTROL (acad2351a: the answer at once): the 200 went out with its line not on disk (${r1.onDisk}) — a kill there loses a row the exporter never sends again`, r1);
-      for (const d of [dH, dR]) { try { await SW.durable(path.join(d, 'usage-history', 'otel-truth.ndjson')).catch(() => false); SW.forget(path.join(d, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(d, 'usage-history', 'otel-truth.pending.ndjson')); } catch { } fs.rmSync(d, { recursive: true, force: true }); }
+      await landedThenRemove(dH, "the chain's cure"); await landedThenRemove(dR, "the cure's red control");
     }
     const src4 = fs.readFileSync(path.join(REPO, 'src/server/otel-ingest.js'), 'utf8');
     const rel4 = editAnchor(src4, '    if (replay.done) return take(records, seen);', () => '    if (!replay.done) { try { fs.readFileSync(file); } catch { } }\n    if (replay.done) return take(records, seen);', "src/server/otel-ingest.js");   // row B-360d: the release's road (a whole read of the stash in the post's tick) planted back
     const R4 = mutantCopies('otel-truth-u4', REPO).load('src/server/otel-ingest.js', rel4, 'sync-finish');
-    const d7 = mkDir4('c'), c7 = midPost(mk4(d7, R4), PAYLOAD([REC({ request_id: { stringValue: 'req_u4ctl' } })]));
+    const d7 = mkDir4('c'), o7 = mk4(d7, R4), c7 = midPost(o7, PAYLOAD([REC({ request_id: { stringValue: 'req_u4ctl' } })]));
     ok(rel4 !== src4 && c7.bytes > 1048576, `control (the release's whole read of the stash in a post's tick, planted back): the post read ${(c7.bytes / 1048576).toFixed(1)} MB of the stash on the loop ⇒ RED`);
-    for (const d of [d4, d5, d7]) { try { SW.forget(path.join(d, 'usage-history', 'otel-truth.ndjson')); SW.forget(path.join(d, 'usage-history', 'otel-truth.pending.ndjson')); } catch { } fs.rmSync(d, { recursive: true, force: true }); }
+    if (c7.out && typeof c7.out.then === 'function') await c7.out.catch(() => null);   // what the control started: its post…
+    await o7.replayed;                                                                    // …and its replay, before its folder goes
+    await landedThenRemove(d4, 'the post mid-replay'); await landedThenRemove(d5, 'the stopped hub'); await landedThenRemove(d7, 'the whole-read control');
+    const SCENES4 = ['the hold scene', "the control's twin (fin)", 'the unconfirmed write', 'the stop between the two writes', 'the cure without its split', "the chain's cure", "the cure's red control", 'the post mid-replay', 'the stopped hub', 'the whole-read control'];
+    ok(landings4.length === SCENES4.length && SCENES4.every((n) => landings4.some((l) => l.scene === n && l.landed)), `U4 (主开发 r12884): every scene's folder was removed only AFTER what it wrote had LANDED — the writer's own whenDurable over its stash and spill, then forget, then the remove (${landings4.map((l) => `${l.scene}: ${l.landed ? `landed, ${l.ms} ms` : 'NOT LANDED — its folder left'}`).join('; ')}); never a sleep, never a retry of the remove`, JSON.stringify(landings4.filter((l) => !l.landed)));
   }
   srv.close();
 }
