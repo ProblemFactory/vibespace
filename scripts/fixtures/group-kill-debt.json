@@ -26,7 +26,7 @@
 "scripts/test-hub-program-starts.mjs": 1,
 "scripts/test-install-follow.mjs": 1,
 "scripts/test-job-logs-sweep-heavy.mjs": 1,
-"scripts/test-jobs-memory-scopes.mjs": 15,
+"scripts/test-jobs-memory-scopes.mjs": 1,
 "scripts/test-masked-note-chrome.mjs": 1,
 "scripts/test-phone-chip-ui.mjs": 1,
 "scripts/test-refresh-note-chrome.mjs": 2,
@@ -38,6 +38,5 @@
 "scripts/test-starts-via-starter.mjs": 5,
 "scripts/test-strip-ladder-chrome.mjs": 1,
 "scripts/test-task-detail-chrome.mjs": 3,
-"scripts/test-usage-reads-off-chrome.mjs": 1,
-"scripts/test-window-target.mjs": 3
+"scripts/test-usage-reads-off-chrome.mjs": 1
 }
