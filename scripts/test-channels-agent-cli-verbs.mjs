@@ -411,11 +411,28 @@ ok(rPlain.code === 0 && calls[0].body.replyTo === undefined && calls[0].body.pla
 calls.length = 0;
 const rAll = await run(['reply', 'fake-poll/ops', 'replaced the PDU, thanks all', '--all', '--cc', 'Lee@example.com']);
 ok(rAll.code === 0 && calls.length === 1 && calls[0].body.replyAll === true && calls[0].body.cc === 'Lee@example.com' && /\n    reply all — to: desk@x\.example, ops@x\.example · cc: noc@x\.example, lee@example\.com \(you added: lee@example\.com\)\n/.test(rAll.out), 'B-a085: reply --all --cc <addr> sends replyAll + cc and prints every recipient (To, Cc, the ones it added) — the card\'s list', JSON.stringify([calls[0] && calls[0].body, rAll.out]));
+// 主开发 r12801 (the hotfix 2.369.444 candidate's hosted proof): THE LAW STANDS — a flag is a flag wherever it stands among the
+// words, and the text sent is the text written. Each run read on what the stand-in hub RECEIVED, its own count.
 calls.length = 0;
 const rAll2 = await run(['reply', 'fake-poll/ops', 'ok', '--all']);
+const gotAll2 = calls.splice(0);
 const rCcBare = await run(['reply', 'fake-poll/ops', 'ok', '--cc']);
-const rFlagText = await run(['reply', 'fake-poll/ops', '--all', 'ok']);
-ok(rAll2.code === 0 && calls.length === 1 && calls[0].body.replyAll === true && calls[0].body.cc === undefined && rCcBare.code === 1 && /--cc names the addresses the reply adds/.test(rCcBare.err) && rFlagText.code === 1 && /\[--all\] \[--cc <addr>/.test(rFlagText.err), 'B-a085: --all alone = replyAll only; a bare --cc and a flag where the text goes are usage errors — NOTHING is sent', JSON.stringify([rCcBare.err.split('\n')[0], rFlagText.err.split('\n')[0]]));
+const gotCcBare = calls.splice(0);
+const rFlagFirst = await run(['reply', 'fake-poll/ops', '--all', 'ok']);
+const gotFlagFirst = calls.splice(0);
+ok(rAll2.code === 0 && gotAll2.length === 1 && gotAll2[0].path === '/api/agent/channels/reply' && gotAll2[0].body.text === 'ok' && gotAll2[0].body.replyAll === true && gotAll2[0].body.cc === undefined, 'B-a085 (i): the text then --all — ONE send, reply-all, no added Cc', JSON.stringify([rAll2.code, gotAll2.map((c) => c.body)]));
+ok(rCcBare.code === 1 && gotCcBare.length === 0 && /--cc names the addresses the reply adds/.test(rCcBare.err), 'B-a085 (ii): a bare --cc is a usage error in its own words — NOTHING is sent', JSON.stringify([rCcBare.code, gotCcBare.length, rCcBare.err.split('\n')[0]]));
+ok(rFlagFirst.code === 0 && gotFlagFirst.length === 1 && gotFlagFirst[0].path === '/api/agent/channels/reply' && gotFlagFirst[0].body.text === 'ok' && gotFlagFirst[0].body.replyAll === true && gotFlagFirst[0].body.cc === undefined, 'B-a085 (iii) (r12801): --all BEFORE the text — ONE send, its text the word written («ok»), reply-all; never the flag as the text', JSON.stringify([rFlagFirst.code, gotFlagFirst.map((c) => c.body), rFlagFirst.err.split('\n')[0]]));
+{ // RED CONTROL: the release's read by place, in a copy (the CLI's word(k) answers args[k]): the flag stands where the text goes
+  const SRCW = fs.readFileSync(CLI, 'utf-8');
+  const PLACE = '  if (SCAN) return SCAN.words[k - 1] ? SCAN.words[k - 1].word : undefined;\n';
+  ok(SRCW.split(PLACE).length === 2, 'CONTROL anchor: the scan\'s word read stands in the CLI once (the place read below replaces it)');
+  const placeCli = mutantCopies('chan-agent-cli-place', REPO).write('data/bin/vibespace-channels', SRCW.replace(PLACE, '  return args[k];\n'), 'place-read');
+  calls.length = 0;
+  const pr = await new Promise((resolve) => execFile(process.execPath, [placeCli, 'reply', 'fake-poll/ops', '--all', 'ok'], { encoding: 'utf-8', env: { PATH: process.env.PATH, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_test' }, timeout: 15000 }, (err, so, se) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: so || '', err: se || '' })));
+  const gotPr = calls.splice(0);
+  ok(pr.code === 1 && gotPr.length === 0 && /\[--all\] \[--cc <addr>/.test(pr.err), 'RED CONTROL (the release\'s read by place, in a copy): «--all» stands where the text goes — a usage error, nothing sent: (iii) is RED on it', JSON.stringify([pr.code, gotPr.length, pr.err.split('\n')[0]]));
+}
 const stPl = await run(['status', 'p-1']);
 ok(stPl.code === 0 && /placed in a thread — answering om_t2 \(thread omt_t1\)/.test(stPl.out), 'status <id> says where a reply landed', stPl.out);
 calls.length = 0;
