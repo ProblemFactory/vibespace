@@ -483,7 +483,11 @@ try {
       //   158: ✕ −20, □ −52, ─ −84 (the same as 154 — MEASURED 2026-11-26 on 158.0.8127.36 by this suite's own print on the first test
       //        machine, the kit's heavy road, run 0f08fb3f4-20261126050619-box, both tries: the ink runs right to left at −20 / −52 / −84,
       //        10 px wide each; 主开发 r4769, lane bl-windows)
-      const CAPTIONS = { 153: { close: 23, max: 63, min: 102 }, 154: { close: 20, max: 52, min: 84 }, 158: { close: 20, max: 52, min: 84 } };
+      //   159: ✕ −20, □ −52, ─ −84 (the same as 158 — MEASURED 2026-12-16 on 159.0.8154.58 by this suite's own print on the first test
+      //        machine, the kit's heavy desktop road, run b5ebb2ada-20261216025952-box, both tries, the two prints byte for byte the same:
+      //        the ink runs right to left at −20 / −52 / −84, 10 px wide each, past the pane's own 1 px edge at −0.5 (in 158's print too);
+      //        主开发 r12845, lane bl-tests-a)
+      const CAPTIONS = { 153: { close: 23, max: 63, min: 102 }, 154: { close: 20, max: 52, min: 84 }, 158: { close: 20, max: 52, min: 84 }, 159: { close: 20, max: 52, min: 84 } };
       let chromeMajor = null;
       try { chromeMajor = Number((/(\d+)\./.exec(execFileSync(String(CHROME15.path || CHROME15.exec).split(/\s+/)[0], ['--version'], { encoding: 'utf8', timeout: 10000 })) || [])[1]) || null; } catch { chromeMajor = null; }
       const cap = CAPTIONS[chromeMajor] || null;
