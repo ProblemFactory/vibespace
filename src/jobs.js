@@ -2939,18 +2939,18 @@ class JobManager {
     // r12858 (1): ONE LISTING, NEVER TWO AT ONCE — a child asked earlier that has not ENDED yet (its pass settled at its bound: a child the
     // system cannot end at once) holds every later pass: it asks NOTHING and reads unknown at once (no child, no wait); the pass after
     // that child's own end asks a fresh one
-    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow() });
+    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow(), stuck: true });
     const askedAt = Date.now(), askedMono = monoNow(), bound = this.d.listingMs || LISTING_MS;
     let settle = null;
     const p = this._listingOut = new Promise((res) => { settle = res; });
     const done = (L) => { if (this._listingOut === p) this._listingOut = null; settle(L); };
     // r12854 R3 (a): the child is ENDED at its bound by a signal it cannot ignore (SIGKILL), and this promise SETTLES by itself at the bound
     // plus LISTING_SETTLE_MS (unknown), whatever the child does: _listingOut never stays set
-    const timer = setTimeout(() => done({ rows: null, askedAt, askedMono }), bound + LISTING_SETTLE_MS); timer.unref?.();
+    const timer = setTimeout(() => { if (this._listingChild && !this._stuckSaid) { this._stuckSaid = true; this.d.log(`[jobs] listing_stuck: this machine's process listing did not end at its bound (${bound} ms) — no new listing is asked until it ends; the runs it would judge are kept (r12907 K3)`); } done({ rows: null, askedAt, askedMono, stuck: !!this._listingChild }); }, bound + LISTING_SETTLE_MS); timer.unref?.();
     this._listingChild = true;   // from the ask to the CHILD's own end (its promise's settle), whatever the pass did meanwhile
     PI.processListing({ timeoutMs: bound, control: process.pid, killSignal: 'SIGKILL' })
       .then((rows) => ({ rows: rows instanceof Map ? rows : null, askedAt, askedMono }), () => ({ rows: null, askedAt, askedMono }))
-      .then((L) => { this._listingChild = false; clearTimeout(timer); done(L); });
+      .then((L) => { this._listingChild = false; this._stuckSaid = false; clearTimeout(timer); done(L); });
     return p;
   }
   /** 主开发 r12779 B1: A POLL ROAD's JUDGE of a run's stamp → true (that very process runs) | false (gone, another, a zombie) | null
@@ -2962,7 +2962,7 @@ class JobManager {
     if (!stamp || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);
     if (!stamp.pid || stamp.bootId !== bootId()) return false;
     const unknown = (why) => { if (run) run._unknownWhy = why; return null; };   // r12854 R6: the once-a-run words say which
-    if (!L || !L.rows) return unknown('silent');
+    if (!L || !L.rows) return unknown(L && L.stuck ? 'stuck' : 'silent');   // r12907 K3: no new look is asked while the last one has not ended
     const v = PI.judge(stamp, PI.fromListing(L.rows)).verdict;
     if (v === 'same') return true;
     if (v === 'unknown' || v === 'unknown-identity') return unknown('silent');
@@ -2975,6 +2975,9 @@ class JobManager {
     const at = Number(stamp.startedAt);
     return Number.isFinite(at) && at > 0 && at < L.askedAt - age ? false : unknown('newer');
   }
+  /** r12854 R5 / r12907 K2: A PROVEN END — its exit code, a run never spawned that the boot did NOT leave unconfirmed (that one may still
+   *  appear: one start, one child), or an end a listing judged */
+  _endProven(run) { return !!run && !!run.endedAt && (run.exit != null || (!!run.notSpawned && !run.unconfirmed) || !!run._endProven); }
   /** r12854 R1: AN ACT's three answers — true (that very process runs) | false | null (its one read did not answer: «not known», never «not
    *  alive»). On a process file system, or a stamp with no start text, it IS _verifyAlive */
   _actLive(stamp) {
@@ -2996,6 +2999,7 @@ class JobManager {
     // r12854 R6: the words true in each case — the boot's set-aside before any listing answered, a run newer than the last picture, a list that did not answer
     const what = run._unknownWhy === 'first' ? 'its process could not be judged yet: this start\'s first look at the machine\'s process list is still out — the run is kept as running, and nothing is ended or started beside it until that look answers'
       : run._unknownWhy === 'newer' ? 'its process could not be judged yet: it started after the last picture of this machine\'s process list — the run is kept as running, and the next picture judges it'
+      : run._unknownWhy === 'stuck' ? 'its process could not be judged: this machine\'s process list has not ended its last look — the run is kept as running, and no new look is asked until that one ends'
       : 'its process could not be judged just now: this machine\'s process list did not answer for it — the run is kept as running, and nothing is ended or started beside it until the list answers (VibeSpace asks it again by itself every few seconds)';
     this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
   }
@@ -4147,7 +4151,7 @@ class JobManager {
   _besideLive(job, trigger) {
     // r12854 R5: WHERE THERE IS NO PROCESS FILE SYSTEM a start nobody pressed (the boot's replay, the restart ladder, a lift) reads nothing
     // when its job's last run has a PROVEN end — its exit code, a run never spawned, or an end a listing judged; a person's press keeps its one read
-    if (trigger !== 'manual' && this._listingRoad()) { const r0 = job.runs && job.runs[job.runs.length - 1]; if (!r0 || (r0.endedAt && (r0.exit != null || r0.notSpawned || r0._endProven))) return false; }
+    if (trigger !== 'manual' && this._listingRoad()) { const r0 = job.runs && job.runs[job.runs.length - 1]; if (!r0 || this._endProven(r0)) return false; }
     const stamp = this._readStamp(job);
     if (!this._verifyAlive(stamp)) return false;
     const what = `its last run's wrapper still runs (pid ${stamp.pid}) — not started beside it (${trigger}); stop it, then start it again`;
@@ -4859,7 +4863,7 @@ class JobManager {
     }
     const st = this._ctlJson(job, run, 'pid.json');
     if (st && this._verifyAlive(st)) {   // the pipe lost its answer, the wrapper did not: the start happened — its own stamp says so
-      run.ask = 'stamped'; run._stamped = true;
+      run.ask = 'stamped'; run._stamped = true; run._spawnMono = monoNow();   // r12907 MUST: the THIRD road's monotonic stamp, at the moment its stamp is proven alive (errs only toward unknown, one margin)
       if (live) { job.proc = { pid: Number(st.pid) }; if (job.state === 'starting') job.state = 'up'; this._touch(job); }
       else { run.startFailed = 'its job was removed while its start was answered'; this._lateLook(job, run); }   // r4683's reading: a wrapper no record holds is stopped by its stamp
       return { ok: true };
@@ -4981,7 +4985,7 @@ class JobManager {
       const st = await this._lateStamp(l);
       if (!this._lateStarts.has(ctl)) continue;   // dropped while its read was out
       const lv = st ? this._liveOf(st, L, l.run) : false;
-      if (lv === null) { if (now() > l.until) this._lateStarts.delete(ctl); continue; }   // r12779 B1: UNKNOWN — neither ended nor signalled (r12854 N1: past its window the LOOK goes; the run stays kept by the sweep)
+      if (lv === null) continue;   // r12779 B1: UNKNOWN — neither ended nor signalled; r12907 K1: the LOOK STAYS (one held entry a failed start) — the run it watches was ended or removed, so nothing else would ever stop that wrapper
       if (lv) {
         if (this._hubIsMain(l.job, l.run)) { this._lateStarts.delete(ctl); continue; }   // B-2c5c's main door, as _killGroup's: never a signal to a run whose main is this hub
         const hubInGroup = PI.pgidOf(process.pid) === Number(st.pid);
@@ -7286,7 +7290,7 @@ class JobManager {
     if (unknown && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; }   // the way out first: that run ended on purpose
     if (unknown && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — its process record unread, whatever its run left abandoned`);
     // r12854 R1: A REMOVAL NEVER READS «NOT KNOWN» AS «NOT ALIVE» — an act read that did not answer takes the unknown record's roads beside it
-    const liveA = unknown ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null;
+    const liveA = unknown ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null && !this._endProven(lastRun);   // r12907 K4: a run proven ended is removed as before, whatever the one read answers
     if (unjudged && !orphan && !stop) return { error: `${job.id}'s last run could not be judged just now (this machine's process list did not answer for it) — it may still run, so its record is not removed; VibeSpace asks again by itself. A person may stop it (vibespace-job stop ${job.id}), then remove it; or remove it with --orphan (whatever it left runs on, tracked nowhere)` };
     if (unjudged && stop) {   // r12858 (2): THE STOP IS ASKED (its road, its intent kept) and THE REMOVAL REFUSED BY NAME — nothing may have been signalled
       const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s;

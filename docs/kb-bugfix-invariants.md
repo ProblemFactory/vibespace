@@ -1174,7 +1174,14 @@ The agent's run-stream close said `sendExit(code ?? 0, undefined)`. Node gives a
 - R5: where there is no procfs, a start nobody pressed reads nothing when its job's last run has a proven end: an exit code, never spawned, or a listing's verdict (`_endProven`). A person's press keeps its one read.
 - R6: the once-a-run words say «not judged YET» at the boot's set-aside before its first listing and for a run newer than the picture. They are engine event lines, drawn as written like every event line of the engine.
 NAMED:
-- N1: the late look's entry goes past its window while unknown; the run stays kept by the sweep.
+- N1 (corrected by r12907 K1): the late look's entry STAYS while its answer is unknown — one held entry a failed start; the run it watches was ended or removed, so nothing else would stop that wrapper.
+**ITS ROUND's FOLLOW (主开发 r12907, F-F).**
+- THE MUST: a run of this life reaches a state the sweep judges by four roads (the closed table, src/jobs.js): the start itself (`_spawn`, inside its answer's own bound: ask «asked»); the direct spawn (`_spawnRun`, a vault job); the starter's answer «started» (`_startAnswered`); the starter silent or lost with its stamp proven alive (`_startAnswered`'s «stamped» road). Every one now sets `_spawnMono`, or is inside the answer's bound. The «stamped» road set none, so such a run was unknown for the hub's life once its wrapper ended. The sweep's stamp-seen move (`starting` → `up`) is inside the answer's bound; the other lines that write those states only toggle a run already judged (asks, the person's answer, a clear). A leg pins the table: a fifth road is red.
+- K2: a proven end (`_endProven`) is an exit code, a run never spawned that the boot did NOT leave unconfirmed (that one may still appear), or a listing's verdict. K4: the removal's «not judged» refusal applies only where the last run's end is not proven.
+- K3: a listing child that never ends — ONE journal line, code `listing_stuck`; the kept-run words say no new look is asked until the last one ends. Still one child.
+- K5: the act's one read (psOf) ends at its bound by SIGKILL.
+- K6 (no code): the poll and timer roads that honour a stop — the sweep's pending stop and its kill step, the time limit, the until-marker timer — make the act's synchronous read (one bounded `ps -p`, 3 s). They predate this range and are outside «a person's press only».
+- K7: a run's name moved forward by a millisecond where two starts would share one; that runs on a procfs too and is harmless.
 - N2: a hub restarted between a deferred start's spawn and its wrapper's stamp. The window is now up to the drain (5 s) plus three bounded tries (3 s each), about 14 s. The boot then ends the run «not confirmed» and a replay may start a second child while the first wrapper goes on. It is the first thing to measure on a real machine of that kind.
 - N3: a Stop on a machine whose read never answers answers ok and signals nothing.
 - N4: the unknown words are said once a run for its whole life, and the act read's turn cache may be one loop phase old.

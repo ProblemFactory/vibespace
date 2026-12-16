@@ -87,7 +87,7 @@ function statOf(pid, opts) {
 /** The no-/proc rung: `ps -o stat= -o lstart= -p <pid>` → { ran, state, lstart } (lstart null = no such pid). */
 function psOf(pid, opts, ownEnv) {   // ownEnv: read the release's way (this reader's own locale and zone) — an older 'p' record (r6855)
   if (opts && typeof opts.ps === 'function') return opts.ps(Number(pid));
-  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000, env: ownEnv ? psOwnEnv() : psBirthEnv() });   // B-0bd4 U1 (L-mac): the C locale and UTC (an older 'p' record: the release's way)
+  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000, killSignal: 'SIGKILL', env: ownEnv ? psOwnEnv() : psBirthEnv() });   // r12907 K5: the act's one read ends at its bound for good (a signal it cannot ignore)   // B-0bd4 U1 (L-mac): the C locale and UTC (an older 'p' record: the release's way)
   if (r.error) return { ran: false, state: null, lstart: null };
   const out = String(r.stdout || '').trim();
   if (!out) return { ran: true, state: null, lstart: null };
