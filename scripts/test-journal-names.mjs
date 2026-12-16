@@ -48,6 +48,16 @@
 // LANE bl-windows' SURVEY'S SIGHT FIXES: a name-shaped call is read in each piece of a line's values alone (a part ending in a name
 // word beside the next part's bracket was read as `name (…)`); the code-name tables gain claude-home.js's projDirOf (a helper) and
 // usage-history.js's path.basename(file) (a call).
+// AND r12922 / r12931 / r12933 / r12938, THE ADDRESS CLASS: the closed list gains AN ADDRESS (a typed target host, a public address,
+// any .url, a bare host / hostname / address / addr / ip, an origin) — a site a person browsed, a host typed, a published address
+// leaves the machine with the journal's text; a fifth read, THE TEST-ONLY READ (READ.test): a ternary's test and a guard's left side
+// are no printed value (in a part, a followed declaration, a helper's return) — its bound: a name in ANY printed operand stays; and
+// THREE TABLES the class reads, each entry counted and pinned (met exactly as many times as it admits): ADDRESS_KEPT (a part of a
+// file kept with its reason: the hub's own loopback, a registry id in a field called host, an id out of a request's own path, the
+// refused party's origin, the hub's own published address); ORIGIN_KINDS (an origin that is A KIND — a closed set of words the code
+// itself assigns, proved by those assignments' literals and by every call's literal — is no address, in a part or a helper's
+// return); a CODE_NAME_CALLS row (a call printing code names). A line's address hit goes only when EVERY part carrying it is an
+// entry of its file; every other address line is a row of the table, its cut its lane's.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -114,6 +124,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [10, 21],   // record 4052: its files' rows as they moved in from lane bl-ci's block
     [0, 1],   // record 4052 (bl-accounts-bae8c-journal-names): the block after the pick
     [0, 0],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4065 (bl-ci-census-false-reads), the block after it at its point of the pick — the false reads learned (r12103 (3)), each block's fall by them
+    [243, 468, { measure: 'r12922 / r12938' }],   // 2026-12-16, lane bl-ci, 主开发 r12922 / r12931 / r12933 / r12938, at record 4122's tip 82e2ed89f: THE ADDRESS CLASS rose the ledger ONCE, BY MEASUREMENT (python twin work/b-ae8c/addr/measure-table.py, rule for rule): the closed list's new field AN ADDRESS (+14 lines in 5 files: browser-keeper.js 5 — four a tab's address or a sign-in sheet's site and one the census's own reach, the key egress read in a ternary's test inside an array; egress-proxy.js 3, a refused site; browser-dialogs.js 3, a tab's origin and a tab's name or site (two cured on the train by lane lg-vault-file's second cut); browser-logins.js 1, cured by record 4109; port-forward.js 2, a typed LAN target and a published address, cured on the train by B-ae8c unit 1's follow), 4 unseen lines of those now hits (the keeper's name-shaped values 2, browser-dialogs.js' name-shaped calls 2); the test-only read moved no line; the kept parts (9, admitting 11 lines), the two kinds' parts (5, admitting 7) and the code-name call (1) met exactly
   ]),
 });
 // THE MOVE's CHECK (the scrub debt's ratchetMoves, word for word in its rules): an entry's numbers, and its move when it names one
@@ -145,6 +156,10 @@ const ID_TABLE = Object.freeze({
   mount: 'the mount\'s id',
   account: 'the account ROW\'s own id',
 });
+/** r12922 / r12938: AN ADDRESS — the five word families (a typed target host; a public address; any .url; a bare host, hostname,
+ *  address, addr or ip, never an object key; an origin, never an object key) */
+const ADDRESS_FIELD = 'an address';
+const ADDRESS_RE = /\b(?:lanTarget|targetHost|typedHost|remoteHost)\b|\btarget\.(?:host|addr|address)\b|\b(?:publicUrl|publicAddress|publicHost|externalUrl|remoteAddress|clientIp|peerAddress)\b|\b(?:r|res|pub|published)\.url\b|\.url\b|(?<![\w$.])(?:host|hostname|address|addr|ip)(?![\w$])(?!\s*:)|(?<![\w$])origin(?![\w$])(?!\s*:)|\.origin\b|\bOrigin\b/;
 const FIELDS = Object.freeze([
   ['conversation name/title', /\b(?:session|sess|s|entry|conv|conversation|target)\.(?:name|title)\b|\bsessionName\b/],
   ['machine name', /\b(?:h|host|hostRec|remote|peer|machine|hostEntry)\.(?:name|label)\b|\bhostName\b/],
@@ -157,6 +172,7 @@ const FIELDS = Object.freeze([
   ['mount name', /\b(?:mount|mt)\.(?:name|label)\b|\bmountName\b|\blentName\(/],
   ['a folder a person chose', /\bcwd\b/],
   ['an id built from an address', /\b(?:emailKey|keyOfEmail|loginName|lookupName|fileOfEmail|emailFile)\b/],
+  [ADDRESS_FIELD, ADDRESS_RE],
 ]);
 const NAME_PART = '(?:name|label|title|display|displayName|nick|nickname)';
 const NAME_SHAPED = /^(?:who|name|label|title|display|displayName|nick|nickname)$/;   // a BARE name-shaped value (who too)
@@ -198,9 +214,53 @@ const codeNameMet = new Set();   // «file helper» of every table entry the cen
  *  the entry). */
 const CODE_NAME_CALLS = Object.freeze({
   'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
+  'src/server/vault-paste-door.js': Object.freeze({ 'P.intoOf(q.target)': Object.freeze({ calls: 1, why: "a field target's row and field name (P.intoOf): code names — read as an address only because another object of the file carries a login site under the key target (主开发 r12938)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
 });
 const codeCallMet = new Map();   // «file call» → how many times the census met it (filled by judgeText)
+/** 主开发 r12938: AN ADDRESS KEPT — file · a part's own text (blanks dropped when matched) · how many lines it admits · why. A line's
+ *  address hit goes when every part carrying it is an entry of its file (this table, a kind's part, a code-name call). Counted and
+ *  pinned as the call table: met exactly as many times as it admits; a line more of the same text reads as a hit, a line fewer is RED. */
+const ADDRESS_KEPT = Object.freeze({
+  'src/auth.js': Object.freeze({
+    route: Object.freeze({ lines: 1, why: "the hub's own API path of a refused cross-site request: its query cut, its first three segments — NOT bounded in characters (a segment's length is the caller's): src/auth.js's route line is its lane's to bound" }),
+    "JSON.stringify(String(v.origin || '-').slice(0, 120))": Object.freeze({ lines: 1, why: "the refused party's origin, 120 characters at most: the owner's evidence of a cross-site write (主开发 r12148)" }),
+  }),
+  'src/server/apps-engine.js': Object.freeze({ "host || 'local'": Object.freeze({ lines: 2, why: "an app's machine by its registry id (a field called host holding the machine's id), or the word local" }) }),
+  'src/server/browser-keeper.js': Object.freeze({ 'px.url()': Object.freeze({ lines: 1, why: "the egress proxy's own listener on the loopback: the hub's own address, never a site" }) }),
+  'src/server/desktop-app-keeper.js': Object.freeze({ "host || 'this machine'": Object.freeze({ lines: 1, why: "the file's machine by its registry id (a field called host), or the words this machine" }) }),
+  'src/server/desktop-handover-engine.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "the machine handed over, by its registry id (a field called host)" }) }),
+  'src/server/desktop-stream.js': Object.freeze({ viewerId: Object.freeze({ lines: 1, why: "a viewer's id read out of the request's own path (viewerOf(req.url)), never its address" }) }),
+  'src/server/instance-url.js': Object.freeze({ 'state.url': Object.freeze({ lines: 1, why: "the instance's own published address, the hub's own, in its own journal on that machine (主开发 r12938)" }) }),
+  'src/usage-hold-road.js': Object.freeze({ host: Object.freeze({ lines: 2, why: "the hold's machine by its registry id (a field called host)" }) }),
+});
+/** 主开发 r12933 / r12938: AN ORIGIN THAT IS A KIND (where a thing came from: a closed set of words the code itself assigns) is no
+ *  address — a READ of the census, declared with its set and PROVED: the literals assigned to an origin in its files (and, for a
+ *  parameter, the literal every call of its function hands) are exactly its words — a word more or gone, or a call handing a name, is
+ *  RED. Its parts (a part's own text in a file, or a helper's return there: the keeper's pinFor) are counted and pinned like the kept. */
+const ORIGIN_KINDS = Object.freeze({
+  "the pin's origin": Object.freeze({
+    why: "where a conversation's browser pin came from (the harness's default, the conversation's own, a pick in the browser, a chosen or task-group profile …): words the code assigns, never a site",
+    words: Object.freeze(['browser', 'chosen', 'conversation', 'default', 'fork', 'harness', 'instance', 'new', 'resume-unknown', 'task-group']),
+    assigned: Object.freeze(['src/browser-profiles.js', 'src/server/browser-key.js', 'src/server/browser-keeper.js', 'src/ws-create.js']),
+    parts: Object.freeze({
+      'src/server/browser-keeper.js': Object.freeze({ 'res.pin.origin': 1, 'v.origin': 2 }),
+      'src/server/browser-key.js': Object.freeze({ 'late.origin': 1 }),
+      'src/ws-create.js': Object.freeze({ 'pin.origin': 1 }),
+    }),
+  }),
+  "the typing path's caller": Object.freeze({
+    why: "who typed a frame into a conversation (the owner's socket, an inbox reply, an agent's dispatch, a group hand-over, a doc or design comment): words its callers hand, never a site",
+    words: Object.freeze(['design-comment', 'dispatch', 'doc-comment', 'group-handover', 'inbox-reply', 'ws']),
+    assigned: Object.freeze(['src/server/user-input.js']),
+    calls: 'sendUserInput',
+    parts: Object.freeze({ 'src/server/user-input.js': Object.freeze({ origin: 2 }) }),
+  }),
+});
+/** the kinds' parts by file → { file: { part: lines } } (the reader's table) */
+const kindPartsOf = (kinds) => { const out = {}; for (const k of Object.values(kinds)) for (const [f, ps] of Object.entries(k.parts)) Object.assign(out[f] = out[f] || {}, ps); return out; };
+const KIND_PARTS = Object.freeze(kindPartsOf(ORIGIN_KINDS));
+const addressMet = new Map();   // «file part» → how many times the class met a kept part or a kind's part (filled by judgeText)
 const NO_PERSON = Object.freeze(['e', 'err', 'error', 'ex']);   // an error's own .name; and any `.constructor.name` (a class's name)
 const SEAM = /console\.(?:log|info|warn|error|debug)(?:\?\.)?\(|process\.std(?:out|err)\.write\(|(?<![\w$.])(?:say|journal|log)\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)?(?:log|logger)\.(?:log|warn|error|info)(?:\?\.)?\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)log(?:\?\.)?\(/;
 const MAYBE = /(?<![\w$.])(warn|note)\(/;
@@ -235,8 +295,9 @@ function strEnd(s, k) { const q = s[k]; let j = k + 1; while (j < s.length && s[
  *  template); (a2) decl — a writer's own declaration (function journal(…) { … }) is no journal call; (b) param — a function's own
  *  parameter is the caller's value, never followed to a declaration elsewhere in the file; (c) parts — each part of a call's values
  *  is read as CODE (the words of a template inside it are text); and 主开发 r12314 (3) (e) call — a name-shaped CALL is read in each piece
- *  of the values alone (a part, a bare argument, a followed value), never across the join of two pieces */
-const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true });
+ *  of the values alone (a part, a bare argument, a followed value), never across the join of two pieces; and 主开发 r12931 (2) (f) test —
+ *  a ternary's test and a guard's left side are no printed value (a part, a followed declaration, a helper's return) */
+const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true });   // r12931 (2) test: the test-only read
 let READ = READ_ALL;
 const KW_BEFORE_RE = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await']);
 /** (a1) s[k] is '/' and no comment: does a regex literal open here (never a division)? */
@@ -394,13 +455,87 @@ function codeOnly(e) {   // ONE walk: a ${…} part is read by a call on its own
   }
   return out + e.slice(from);
 }
+/** r12938: a part's OWN code — codeOnly, but a template inside it is a string (its ${…} parts are parts of the line of their own) */
+function ownCode(e) {
+  let out = '', k = 0, from = 0;
+  while (k < e.length) {
+    const c = e[k];
+    if (c === '\'' || c === '"') { out += e.slice(from, k) + '""'; k = from = strEnd(e, k); continue; }
+    if (c === '/') {
+      const ce = commentEnd(e, k); if (ce >= 0) { out += e.slice(from, k); k = from = ce; continue; }
+      if (reStart(e, k)) { out += e.slice(from, k) + '/re/'; k = from = reEnd(e, k); continue; }
+    }
+    if (c === '`') { out += e.slice(from, k) + '""'; k = from = tplEnd(e, k); continue; }
+    k++;
+  }
+  return out + e.slice(from);
+}
+/** the top-level operator spots of an expression: [[offset, op]] for ? : || ?? && , (strings, templates, brackets, regexes skipped) */
+function topOps(e) {
+  const out = [];
+  let depth = 0, k = 0;
+  while (k < e.length) {
+    const c = e[k];
+    if (c === '\'' || c === '"') { k = strEnd(e, k); continue; }
+    if (c === '`') { k = tplEnd(e, k); continue; }
+    if (c === '/' && reStart(e, k)) { k = reEnd(e, k); continue; }
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (depth === 0) {
+      const two = e.slice(k, k + 2);
+      if (two === '||' || two === '??' || two === '&&') { out.push([k, two]); k += 2; continue; }
+      if (c === '?' && e[k + 1] !== '.') out.push([k, '?']);
+      else if (c === ':') out.push([k, ':']);
+      else if (c === ',') out.push([k, ',']);
+    }
+    k++;
+  }
+  return out;
+}
+/** e[k] is '(' → the offset after its matching ')' (strings, templates, regexes skipped); e.length if it never closes */
+function bracketEnd(e, k) {
+  let d = 0;
+  while (k < e.length) {
+    const c = e[k];
+    if (c === '\'' || c === '"') { k = strEnd(e, k); continue; }
+    if (c === '`') { k = tplEnd(e, k); continue; }
+    if (c === '/' && reStart(e, k)) { k = reEnd(e, k); continue; }
+    if ('([{'.includes(c)) d++;
+    else if (')]}'.includes(c)) { d--; if (d === 0) return k + 1; }
+    k++;
+  }
+  return e.length;
+}
+/** 主开发 r12931 (2), THE TEST-ONLY READ: an expression's PRINTED operands only — a ternary's test and a guard's left side are no printed
+ *  value (a top-level comma: each piece alone, every piece kept; a ternary: its two branches; || and ??: every operand; && : its last
+ *  operand — a falsy test prints no address). Its bound: a name in any printed operand stays (lanTarget ? lanTarget : 'none'). */
+function printedOf(e, d = 0) {
+  e = e.trim();
+  if (d > 12 || !e) return e;
+  while (e.startsWith('(') && bracketEnd(e, 0) === e.length) e = e.slice(1, -1).trim();   // a whole expression in brackets
+  const ops = topOps(e);
+  const pieces = (cuts) => { const from = [0, ...cuts.map(([k, o]) => k + o.length)], to = [...cuts.map(([k]) => k), e.length]; return from.map((a, i) => printedOf(e.slice(a, to[i]), d + 1)).join(' '); };
+  const commas = ops.filter(([, o]) => o === ',');
+  if (commas.length) return pieces(commas);
+  const q = ops.findIndex(([, o]) => o === '?');
+  if (q >= 0) {   // the first top-level ? and its own : (nested ternaries in its branches counted)
+    let depth = 0, c = null;
+    for (const [k, o] of ops.slice(q + 1)) { if (o === '?') depth++; else if (o === ':') { if (depth === 0) { c = k; break; } depth--; } }
+    if (c !== null) return printedOf(e.slice(ops[q][0] + 1, c), d + 1) + ' ' + printedOf(e.slice(c + 1), d + 1);
+  }
+  const ors = ops.filter(([, o]) => o === '||' || o === '??');
+  if (ors.length) return pieces(ors);
+  const ands = ops.filter(([, o]) => o === '&&');
+  if (ands.length) return printedOf(e.slice(ands[ands.length - 1][0] + 2), d + 1);
+  return e;
+}
 
 /** one file's text → { hits: {field: lines}, unseen: {'unseen: <shape>': lines}, at: ['field:line'], blind: ['line'] } */
 function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for this one judgement; a RED control hands one read off
   const before = READ; READ = opts.read || READ_ALL;
   try { return judgeWith(text, opts); } finally { READ = before; }
 }
-function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -443,9 +578,22 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     const nm = m[1] || m[3], k = m.index + m[0].length;
     const b1 = m[3] ? codeEnd(text, k, k - 1 + HELPER_MAX) : text[k] === '{' ? codeEnd(text, k + 1, k + HELPER_MAX) : 0;
     if (b1 === null) continue;   // a body longer than the bound is no helper (read only that far)
-    const rets = m[3] ? returnsOf(k - 1, b1) : text[k] === '{' ? returnsOf(k, b1) : [stmtRhs(text, k)];
-    const fl = FIELDS.filter(([, rx]) => rx.test(codeOnly(rets.join(' ')))).map(([f]) => f);   // its CODE: a word in a string is no field
+    const rets0 = m[3] ? returnsOf(k - 1, b1) : text[k] === '{' ? returnsOf(k, b1) : [stmtRhs(text, k)];
+    const rets = READ.test ? rets0.map((x) => printedOf(x)) : rets0;   // r12931 (2): a helper's test is no returned value
+    let fl = FIELDS.filter(([, rx]) => rx.test(codeOnly(rets.join(' ')))).map(([f]) => f);   // its CODE: a word in a string is no field
     if (fl.length && file && codeNames[file] && Object.hasOwn(codeNames[file], nm)) { codeNameMet.add(`${file} ${nm}`); continue; }   // r12027 (1): a code name
+    if (fl.includes(ADDRESS_FIELD) && file && kinds[file]) {   // r12938: a KIND in a helper's return is no address there either (the keeper's pinFor: the pin's origin)
+      let t2 = codeOnly(rets.join(' '));
+      const kn = [];
+      for (const kk of Object.keys(kinds[file])) {
+        const ks = `(?<![\\w$.])${esc(kk.replace(/\s+/g, ''))}(?![\\w$])`;
+        if (new RegExp(ks).test(t2)) { kn.push(kk); t2 = t2.replace(new RegExp(ks, 'g'), ' '); }
+      }
+      if (kn.length && !ADDRESS_RE.test(t2) && kn.every((kk) => (addressMet.get(`${file} ${kk}`) || 0) < kinds[file][kk])) {
+        for (const kk of kn) addressMet.set(`${file} ${kk}`, (addressMet.get(`${file} ${kk}`) || 0) + 1);
+        fl = fl.filter((f) => f !== ADDRESS_FIELD);
+      }
+    }
     if (fl.length) helpers.set(nm, fl);
   }
   const helperAlt = [...helpers.keys()].sort().map(esc).join('|');
@@ -521,7 +669,9 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         if (av.length && av.every((x) => ps.has(x))) continue;
       }
       let parts = tplParts(call).concat([...call.matchAll(/\+\s*([A-Za-z_$][\w$.]*(?:\([^()]{0,60}\))?)/g)].map((x) => x[1]));
+      const rawParts = parts.slice(), followed = new Map();   // r12938: each part as written, and each followed name's value (the class reads them)
       if (READ.parts) parts = parts.map(codeOnly);   // (c): a part is read as CODE — the words of a template inside it are text
+      if (READ.test) parts = parts.map((x) => printedOf(x));   // (f) r12931 (2): a value only in a part's test is not printed
       const bareArgs = splitTop(inner).map((a) => a.trim()).filter((a) => /^[A-Za-z_$][\w$.?]*$/.test(a));
       let vals = parts.concat(bareArgs).join(' ');
       const pieces = parts.concat(bareArgs);   // (e): each piece of the values, for the name-shaped call read alone
@@ -531,13 +681,40 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         const isParam = READ.param && paramHere(p, op);   // (b): a parameter is the caller's value — never followed here
         let d = isParam ? null : follow(p);
         if (d === null && !isParam) d = followAll(p);   // RULE 2
-        if (d !== null) { const dd = READ.parts ? codeOnly(d) : d; vals += ' ' + dd; pieces.push(dd); }
+        if (d !== null && READ.test) d = printedOf(d);   // (f): a declaration's own test is no value of the name
+        if (d !== null) { const dd = READ.parts ? codeOnly(d) : d; vals += ' ' + dd; pieces.push(dd); followed.set(p, dd); }
         else if (bareArgs.includes(p) && !isWrapCall) shapes.add('unseen: a variable not followed');
         else if (NAME_SHAPED.test(p)) shapes.add('unseen: a name-shaped value');
       }
       const hits = FIELDS.filter(([, rx]) => rx.test(vals)).map(([f]) => f);
       if (HELP_G) for (const hm of vals.matchAll(HELP_G)) for (const f of helpers.get(hm[1])) if (!hits.includes(f)) hits.push(f);   // RULE 1
       if (KEYS) for (const km of vals.matchAll(KEYS)) for (const f of keys.get(km[1])) if (!hits.includes(f)) hits.push(f);           // its extension
+      // r12938 THE ADDRESS CLASS — read BEFORE the name word and the blind shapes, so a line it admits reads as before: each part (and
+      // bare argument) whose OWN printed code (a template inside it is its own part) or followed value carries an address is a carrier;
+      // the hit goes when every carrier is an entry of its file — a kept part, a kind's part, a code-name call — within what it admits
+      if (file && hits.includes(ADDRESS_FIELD)) {
+        const carries = (x) => ADDRESS_RE.test(x) || (HELP_G !== null && [...x.matchAll(HELP_G)].some((hm) => helpers.get(hm[1]).includes(ADDRESS_FIELD)))
+          || (KEYS !== null && [...x.matchAll(KEYS)].some((km) => keys.get(km[1]).includes(ADDRESS_FIELD)));
+        const carriers = [];
+        for (const rp of new Set(rawParts.concat(bareArgs.filter((a) => !rawParts.includes(a))))) {
+          let own = READ.parts ? ownCode(rp) : rp;
+          if (READ.test) own = printedOf(own);
+          if (followed.has(rp.trim())) own += ' ' + followed.get(rp.trim());
+          if (carries(own)) carriers.push(rp.replace(/\s+/g, ''));
+        }
+        const admitOf = (k) => {
+          for (const [t, met, n] of [[kept[file] || {}, addressMet, (v) => v.lines], [kinds[file] || {}, addressMet, (v) => v], [codeCalls[file] || {}, codeCallMet, (v) => v.calls]]) {
+            const kk = Object.keys(t).find((x) => x.replace(/\s+/g, '') === k);
+            if (kk !== undefined) return { met, at: `${file} ${kk}`, n: n(t[kk]) || 0 };
+          }
+          return null;
+        };
+        const adm = carriers.map(admitOf);
+        if (carriers.length && adm.every((a) => a !== null && (a.met.get(a.at) || 0) < a.n)) {
+          for (const a of new Map(adm.map((x) => [x.at, x])).values()) a.met.set(a.at, (a.met.get(a.at) || 0) + 1);
+          hits.splice(hits.indexOf(ADDRESS_FIELD), 1);
+        }
+      }
       // RULE 3: a name word — a hit of its own field on a line no other field holds (a line already a hit is counted once, r11577 (2b): its
       // cut names the id for every value of it); the named code list reads nothing, the path half's words UNSEEN
       if (!hits.length) for (const cm of vals.matchAll(CAMEL_RE)) {
@@ -592,7 +769,33 @@ function censusOf(repo) {
     const j = judgeText(s, { file: f });
     if (Object.keys(j.hits).length || Object.keys(j.unseen).length) files[f] = j;
   }
-  return { files, lines, server: server.length };
+  return { files, lines, server: server.length, list: server };
+}
+/** 主开发 r12933 / r12938: A KIND'S PROOF over the tree → { found: [words], bad: [why] } — the literals assigned to an origin in its files
+ *  (comment lines out: `origin: 'x'`, `origin = 'x'`), and for a parameter the literal each call of its function hands (a call
+ *  handing a name is no proof). Its bound: an origin forwarded from another value (origin: late.origin) is the kind it forwards. */
+const ORIGIN_ASSIGN = /(?<![\w$.])origin\s*(?::|=(?![=>]))\s*'([^']*)'/g;
+function kindProof(kind, { read, files }) {
+  const found = new Set(), bad = [];
+  for (const f of kind.assigned) {
+    const s = read(f);
+    if (s == null) { bad.push(`${f}: not in the tree`); continue; }
+    for (const l of s.split('\n')) if (!/^\s*(?:\/\/|\*|\/\*)/.test(l)) for (const m of l.matchAll(ORIGIN_ASSIGN)) found.add(m[1]);
+  }
+  if (kind.calls) {
+    const callRe = new RegExp(`(?<![\\w$.])${esc(kind.calls)}\\s*\\(`, 'g');
+    for (const f of files) {
+      const s = read(f);
+      if (s == null || !s.includes(kind.calls)) continue;
+      for (const m of s.matchAll(callRe)) {
+        if (/\bfunction\s*$/.test(s.slice(Math.max(0, m.index - 12), m.index))) continue;   // its own declaration
+        const [call] = callFrom(s, m.index + m[0].length - 1), o = /(?<![\w$.])origin\s*:\s*('([^']*)'|[^,}\s)]+)/.exec(call);
+        if (o && o[2] !== undefined) found.add(o[2]);
+        else if (o) bad.push(`${f}:${s.slice(0, m.index).split('\n').length} hands origin by ${o[1]}`);
+      }
+    }
+  }
+  return { found: [...found].sort(), bad };
 }
 const countsOf = (j) => ({ ...j.hits, ...j.unseen });
 
@@ -647,6 +850,13 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const codeCallOff = Object.entries(CODE_NAME_CALLS).flatMap(([f, cs]) => Object.entries(cs).filter(([c, e]) => (codeCallMet.get(`${f} ${c}`) || 0) !== e.calls).map(([c, e]) => `${f} ${c}: admits ${e.calls}, met ${codeCallMet.get(`${f} ${c}`) || 0}`));
   ok(codeCallEntries.length > 0 && codeCallOff.length === 0, `THE CODE-NAME CALLS (r12113 / r12114), ${codeCallEntries.length} counted, each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_CALLS).map(([f, cs]) => Object.entries(cs).map(([c, e]) => `${f} ${c} (${e.calls}) — ${e.why}`).join('; ')).join('; ')}`, codeCallOff);
   ok(codeNameIdle.length === 0, `THE CODE-NAME HELPERS (r12027 (1)), ${codeNameEntries.length} counted, each met by the census as a helper returning a field: ${Object.entries(CODE_NAME_HELPERS).map(([f, hs]) => Object.entries(hs).map(([h, why]) => `${f} ${h} — ${why}`).join('; ')).join('; ')}`, codeNameIdle);
+  // 主开发 r12938: THE ADDRESS CLASS'S TABLES, each entry met exactly as many times as it admits; each kind proved by its code's literals
+  const keptOff = Object.entries(ADDRESS_KEPT).flatMap(([f, ps]) => Object.entries(ps).filter(([k, e]) => (addressMet.get(`${f} ${k}`) || 0) !== e.lines).map(([k, e]) => `${f} ${k}: admits ${e.lines}, met ${addressMet.get(`${f} ${k}`) || 0}`));
+  ok(Object.keys(ADDRESS_KEPT).length > 0 && keptOff.length === 0, `THE ADDRESSES KEPT (r12938), ${Object.values(ADDRESS_KEPT).reduce((a, ps) => a + Object.keys(ps).length, 0)} counted, each met by the class exactly as many times as it admits: ${Object.entries(ADDRESS_KEPT).map(([f, ps]) => Object.entries(ps).map(([k, e]) => `${f} ${k} (${e.lines}) — ${e.why}`).join('; ')).join('; ')}`, keptOff);
+  const readRepo = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return null; } };
+  const kindOff = Object.entries(KIND_PARTS).flatMap(([f, ps]) => Object.entries(ps).filter(([k, n]) => (addressMet.get(`${f} ${k}`) || 0) !== n).map(([k, n]) => `${f} ${k}: admits ${n}, met ${addressMet.get(`${f} ${k}`) || 0}`));
+  const proofs = Object.entries(ORIGIN_KINDS).map(([name, k]) => { const pr = kindProof(k, { read: readRepo, files: census.list }), want = [...k.words].sort(); return { name, proved: JSON.stringify(pr.found) === JSON.stringify(want) && pr.bad.length === 0, found: pr.found, want, bad: pr.bad }; });
+  ok(kindOff.length === 0 && proofs.every((x) => x.proved), `THE ORIGIN KINDS (r12933 / r12938), each PROVED by the literals its code assigns and its callers hand, each part met exactly: ${Object.entries(ORIGIN_KINDS).map(([name, k]) => `${name} ∈ {${k.words.join(', ')}} — ${k.why}`).join('; ')}`, { kindOff, unproved: proofs.filter((x) => !x.proved) });
   ok(census.server > 100 && census.lines > 1000, `the census reads the hub's server side (${census.server} files, ${census.lines} journal call lines): a census that reads nothing finds nothing`, { server: census.server, lines: census.lines });
 
   // ── PLANTED CONTROLS (a census that can find nothing is no census: each built here at run time, judged by the same reader) ──
@@ -658,6 +868,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'conversation name/title': '${s.title}', 'machine name': '${h.name}', 'profile label': '${profile.label}', 'storage (account) name': '${account.name}',
     'a name looked up by id': '${nameOf(key)}', 'a person address': '${user.email}', 'Task Group title': '${group.title}',
     'channel conversation title': '${thread.title}', 'mount name': '${mount.name}', 'a folder a person chose': '${cwd}', 'an id built from an address': '${emailKey}',
+    [ADDRESS_FIELD]: '${rec.publicUrl}',
   };
   const wrong = Object.entries(planted).filter(([field, v]) => !(one(`console.log(${W}[x] ${v}${W});\n`).hits[field] === 1));
   ok(wrong.length === 0 && Object.keys(planted).length === FIELDS.length, `PLANTED: each of the ${FIELDS.length} fields of the closed list, planted once, is counted in its field`, wrong);
@@ -780,11 +991,49 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   };
   const r12314 = {
     '(e) a part ending in a name word beside the next part\'s bracket is no call (s.sockName, then (e && e.message))': U(judgeText(SF.join), 'a name-shaped call') === 0,
-    '(e) RED: read across the join of the two pieces, «sockName (e && e.message)» is a name-shaped call': U(judgeText(SF.join, off('call')), 'a name-shaped call') === 1,
+    '(e) RED: read across the join of the two pieces (the reader as it stood: the call read off, and (f) the test-only read, which prints that part as e.message e), «sockName (e && e.message)» is a name-shaped call': U(judgeText(SF.join, { read: { ...READ_ALL, call: false, test: false } }), 'a name-shaped call') === 1,
     '(e) a name-shaped call inside one piece is still read (labelOf(s))': U(judgeText(SF.real), 'a name-shaped call') === 1,
   };
   const r12314Bad = Object.entries(r12314).filter(([, v]) => !v).map(([k]) => k);
   ok(r12314Bad.length === 0, `PLANTED (r12314 (3)): ${Object.keys(r12314).join('; ')}`, r12314Bad);
+  // 主开发 r12922 / r12931 / r12938: THE ADDRESS CLASS — each read planted both ways, each table both ways, each with its RED
+  const AD = {
+    test: `function f(rec, lanTarget) { log(${W}[x] \${rec.id} → \${lanTarget ? 'a LAN target' : rec.hostId}${W}); }\n`,
+    bound: `function f(rec, lanTarget) { log(${W}[x] \${rec.id} → \${lanTarget ? lanTarget : 'none'}${W}); }\n`,
+    guard: `function f(rec, host) { log(${W}[x] \${rec.id} on \${host && 'a machine'}${W}); }\n`,
+    helper: `const scriptOf = (u) => (u.origin ? 'a page' : 'none');\nfunction f(u) { log(${W}[x] \${scriptOf(u)}${W}); }\n`,
+    kept: `function f(px) { log(${W}[x] on \${px.url()}${W}); }\n`,
+    kept2: `function f(px) { log(${W}[x] on \${px.url()}${W}); log(${W}[x] again \${px.url()}${W}); }\n`,
+    beside: `function f(px, u) { log(${W}[x] on \${px.url()} for \${u.url}${W}); }\n`,
+    kind: `function f(pin) { log(${W}[x] \${pin.id} (\${pin.origin})${W}); }\n`,
+    kindHelper: `const pinOf = (v) => { return { id: v.id, origin: v.origin }; };\nfunction f(k) { const res = { pin: pinOf(k) };\n  log(${W}[x] \${res.pin.id}${W});\n}\n`,
+    call: `const placeOf = (u) => u.origin;\nconst a = { target: placeOf(z) };\nfunction f(q) { log(${W}[x] \${P.intoOf(q.target)}${W}); }\n`,
+  };
+  const KEPT1 = (f, k) => ({ [f]: { [k]: { lines: 1, why: 'planted' } } }), AH = (j) => j.hits[ADDRESS_FIELD] || 0;
+  judgeText(AD.kept, { file: 'z.js', kept: KEPT1('z.js', 'q.url()') });
+  const PK = { words: ['a', 'b'], assigned: ['k.js'], calls: 'sendIt', parts: {} }, kread = (m) => (f) => (Object.hasOwn(m, f) ? m[f] : null);
+  const K0 = "const x = { origin: 'a' };\nfunction g(origin = 'b') {}\n// { origin: 'z' } a comment is no assignment\n";
+  const pOk = kindProof(PK, { read: kread({ 'k.js': K0, 'c.js': "sendIt(1, { origin: 'a' });\nsendIt(2);\n" }), files: ['c.js'] });
+  const r12938 = {
+    '(f) a value only in a ternary\'s test is no printed value (lanTarget ? \'a LAN target\' : rec.hostId)': same(judgeText(AD.test), EMPTY),
+    '(f) RED: the reader with the test-only read off takes lanTarget as an address': AH(judgeText(AD.test, off('test'))) === 1,
+    '(f) its bound: a name in a printed operand stays an address (lanTarget ? lanTarget : \'none\')': AH(judgeText(AD.bound)) === 1,
+    '(f) a guard\'s left side is no printed value (host && \'a machine\'); RED with the read off': same(judgeText(AD.guard), EMPTY) && AH(judgeText(AD.guard, off('test'))) === 1,
+    '(f) a helper whose address word is only its test returns none; RED with the read off: its call is an address': same(judgeText(AD.helper), EMPTY) && AH(judgeText(AD.helper, off('test'))) === 1,
+    'a kept part reads clean in its file; the same line in a file the table does not name is an address': same(judgeText(AD.kept, { file: 'x.js', kept: KEPT1('x.js', 'px.url()') }), EMPTY) && AH(judgeText(AD.kept, { file: 'y.js', kept: {} })) === 1,
+    'RED: a SECOND line of a kept part\'s text is an address, the entry admitting one': AH(judgeText(AD.kept2, { file: 'w.js', kept: KEPT1('w.js', 'px.url()') })) === 1,
+    'RED: a kept part beside an unkept address keeps the line an address (every carrier must be an entry)': AH(judgeText(AD.beside, { file: 'v.js', kept: KEPT1('v.js', 'px.url()') })) === 1,
+    'RED: a kept entry whose part the file does not hold meets nothing (the pin reads it idle)': (addressMet.get('x.js px.url()') || 0) >= 1 && !addressMet.get('z.js q.url()'),
+    'a kind\'s part reads clean in its file; in a file the kinds do not name it is an address': same(judgeText(AD.kind, { file: 'x.js', kinds: { 'x.js': { 'pin.origin': 1 } } }), EMPTY) && AH(judgeText(AD.kind, { file: 'y.js', kinds: {} })) === 1,
+    'a kind in a helper\'s return is no address (the helper carries none to the key pin); RED without the kind: res.pin.id is an address': same(judgeText(AD.kindHelper, { file: 'x.js', kinds: { 'x.js': { 'v.origin': 1 } } }), EMPTY) && AH(judgeText(AD.kindHelper, { file: 'y.js', kinds: {} })) === 1,
+    'a code-name call carrying an address by a key reads clean in its file; RED in a file the table does not name': same(judgeText(AD.call, { file: 'x.js', codeCalls: { 'x.js': { 'P.intoOf(q.target)': { calls: 1, why: 'planted' } } } }), EMPTY) && AH(judgeText(AD.call, { file: 'y.js', codeCalls: {} })) === 1,
+    'a kind is PROVED by the literals assigned (a comment no assignment) and each call\'s literal (a call without one takes the default)': same(pOk, { found: ['a', 'b'], bad: [] }),
+    'RED: a literal outside the set assigned to an origin breaks the proof': kindProof(PK, { read: kread({ 'k.js': K0 + "const y = { origin: 'c' };\n" }), files: [] }).found.includes('c'),
+    'RED: a word of the set no longer assigned breaks the proof': same(kindProof(PK, { read: kread({ 'k.js': "const x = { origin: 'a' };\n" }), files: [] }).found, ['a']),
+    'RED: a call handing origin by a name breaks the proof': kindProof(PK, { read: kread({ 'k.js': K0, 'c.js': 'sendIt(1, { origin: where });\n' }), files: ['c.js'] }).bad.length === 1,
+  };
+  const r12938Bad = Object.entries(r12938).filter(([, v]) => !v).map(([k]) => k);
+  ok(r12938Bad.length === 0, `PLANTED (r12922 / r12931 / r12938): ${Object.keys(r12938).join('; ')}`, r12938Bad);
   ok(r12113Bad.length === 0, `PLANTED (r12113): ${Object.keys(r12113).join('; ')}`, r12113Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
