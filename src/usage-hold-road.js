@@ -1310,9 +1310,19 @@ class UsageHoldRoad {
    *  month's next episode continues it, a read-back says it again. One job of the hold's road. → Promise(ended) | null. */
   _holdEnd(h, said = true) {
     if (!h || h.none || h.ended) return null;   // B-0621: ONE retire — a hold already ended is never ended twice
+    // B-0621's follow (主开发 r12898 (1)): A FACT READ BEFORE AN AWAIT IS RETOLD AT ITS USE — each end takes the hold's NEXT ASK; after
+    // the await a landing retires only if it is still the hold's NEWEST ask (an older landing answers for a write made before a later
+    // drop: retiring on it would tell the person's dropped count short if the newer landing then fails or the hub ends first)
+    const ask = h.asks = (h.asks || 0) + 1;
     // B-0621 (主开发 r12864 (4)): the hold's retire RIDES the For-you list's landing — the notice's promise awaited, acted on TRUE alone
     // (tracked: holdsSettled waits for the landing and the end it decides, as for every job of the road)
-    if (thenable(said)) return this._track(saidOf(said).then((ok) => this._holdEnd(h, ok)));
+    if (thenable(said)) return this._track(saidOf(said).then((ok) => this._holdEndAt(h, ok, ask)));
+    return this._holdEndAt(h, said, ask);
+  }
+  /** B-0621's follow: the end of ask `ask`, decided by ITS answer — nothing when a newer end asked since (that one's answer decides)
+   *  → Promise(ended) | null. */
+  _holdEndAt(h, said, ask) {
+    if (!h || h.none || h.ended || ask !== h.asks) return null;
     if (said !== true) { h.unsaid = true; return null; } // r9: said again at its machine's every ingest (`_sayUnsaid`) and, after a restart, by its read-back (its set)
     if (h.ending) return h.ending;
     const p = h.ending = this._holdJob(h, async () => {

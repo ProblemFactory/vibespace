@@ -483,6 +483,8 @@ class UserTodoManager {
     // count it was made from, and a waiter is answered when its count is on disk: the write landed (onWritten), or the writer
     // found memory equal to the disk (produce: nothing to write). Nothing asks again and nothing raises the store's class
     this._changes = 0; this._landedAt = 0; this._writingAt = 0; this._landWaiters = [];
+    // 主开发 r13479 (C): the change count each item's CLEAR was made at, until a landing carries it (then it is on disk: forgotten here)
+    this._clearSeq = new Map();
     // r9 (THE ATOMIC-WRITE + NO-SILENT-FAILURE LAWS — the acceptance: a truncated user-todos.json started the store FRESH with
     // nothing said, and a held decision lost its card): a MISSING file is an empty store; one that exists but cannot be read,
     // parsed, or has the wrong shape is SET ASIDE beside itself exactly as the channel store's index.json is
@@ -917,6 +919,7 @@ class UserTodoManager {
   /** r5919 (1): the changes up to `n` are on disk — every waiter whose count is in answers «written» (true; never false) */
   _landTo(n) {
     if (n > this._landedAt) this._landedAt = n;
+    for (const [id, c] of this._clearSeq) if (c <= this._landedAt) this._clearSeq.delete(id);   // r13479 (C): those clears are on disk
     if (!this._landWaiters.length) return;
     const keep = [];
     for (const w of this._landWaiters) { if (w.need <= this._landedAt) { try { w.resolve(true); } catch { } } else keep.push(w); }
@@ -1567,8 +1570,12 @@ class UserTodoManager {
     // LANDING (_rideClear) — the hub's loop never waits for the disk; a press that finds its items already cleared waits for
     // the same landing (a second press, a second page, never answered «already» before the first one's words left the disk)
     if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }
-    else if (landed && out.already.length) this._rideClear(null, landed);
+    // 主开发 r13479 (C), BY THE ITEM: a press that finds its items ALREADY cleared answers at once once THEIR clear landed (r12898 (2): a
+    // stuck stranger never holds a press that changed nothing), and waits for the landing that carries their clear while it has not
+    // (S-small: «already» is never said before the first press's words landed) — _alreadyLanded
+    else if (landed && out.already.length) this._alreadyLanded(out.already, landed);
     else if (landed) landed(true);
+    for (const id of out.cleared) this._clearSeq.set(id, this._changes);   // the count this clear was made at (its _save above)
     return out;
   }
   /** B-574d family (4), S-small (主开发 r12116): a record clear's broadcast (`step`) runs ONCE, on the writer's settle, when the
@@ -1576,6 +1583,21 @@ class UserTodoManager {
    *  answer — is called ONCE after it: true at the landing; false at today's bound (the writer's synchronous bound, a third of
    *  the stop grace — the wait the clear's synchronous flush had; the broadcast still rides the later landing) or at the
    *  exit's last pass (the list not on disk: its broadcast never runs) — store-writer.js ride, the writer's afterLanding */
+  /** 主开发 r13479 (C) — AN ALREADY-CLEARED PRESS, BY THE ITEM. «Has landed» is judged by THE LIST's OWN LANDING ORDER, never by two
+   *  wall-clock times: the change count each item's clear was made at (`_clearSeq`) against `_landedAt` — the count of the last copy that
+   *  LANDED, counted when that copy was TAKEN (produce's `_writingAt`): a landing in flight whose copy was taken BEFORE the clear never
+   *  answers it. Landed (or cleared before this run: on disk) ⇒ answered at once, whatever other write of the list is owed or stuck.
+   *  Not landed ⇒ the first of: its own count landing (a list waiter), or S-small's ride (_rideClear) — whose bound and words stand
+   *  word for word (its afterLanding's bound, its exit answer); the waiter goes with the answer */
+  _alreadyLanded(ids, landed) {
+    const need = Math.max(0, ...ids.map((id) => this._clearSeq.get(id) || 0));
+    if (need <= this._landedAt) { landed(true); return; }
+    let said = false;
+    const waiter = { need, resolve: (ok) => once(ok) };
+    const once = (ok) => { if (said) return; said = true; this._landWaiters = this._landWaiters.filter((w) => w !== waiter); try { landed(!!ok); } catch { } };
+    this._landWaiters.push(waiter);
+    this._rideClear(null, once);
+  }
   _rideClear(step, landed) {
     const W = this._W();
     const bound = Number.isFinite(W.graceMs) ? require('./store-pace.js').syncBoundMs(W.graceMs) : undefined;   // r12266 (3): ONE read of the writer's grace — its synchronous bound, as the writer derives it

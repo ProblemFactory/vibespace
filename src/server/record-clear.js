@@ -151,8 +151,9 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       }
       catch (e) { if (/not found/.test(e.message)) return { error: RC.refuse('not_found') }; throw e; }
       // lane lg-store-writes U5: the answer waits until the cleared words are gone from the FILE (the store writer's write — the
-      // loop never waits) — ONCE for every store the clear touched (clearMany's whenStored, the U4/U5 cure)
-      return { ...r, store: 'tasks' };
+      // loop never waits) — ONCE for every store the clear touched (clearMany's whenStored, the U4/U5 cure). B-0621's follow (主开发
+      // r12898 (2)): A CLEAR THAT CHANGED NOTHING WAITS FOR NOTHING — the store is marked only where something was cleared
+      return r && Array.isArray(r.cleared) && r.cleared.length ? { ...r, store: 'tasks' } : r;
     }
     if (kind === 'todo') {
       if (!userTodos) return { error: RC.refuse('unavailable') };

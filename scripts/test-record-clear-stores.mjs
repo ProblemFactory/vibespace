@@ -38,6 +38,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratch, freePort, landingWriter, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // the verify-r1 controls: a store's door with its pre-fix rule, outside the checkout
 import { verdictOf, gateOf } from './lib/check.mjs';
+import * as acorn from 'acorn';   // §3d: the page's own sayNotOnDisk, taken whole from src/lib/utils.js
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RC = require(path.join(ROOT, 'src/record-clear.js'));
@@ -657,6 +658,138 @@ console.log('§3c the clear off the loop: the writer held — the loop turns, no
       }
     } finally { SWm.storeWriter = realSW; try { W2.stop(); } catch { } for (const m of made) { try { m._letGo(); } catch { } } }
   }
+}
+
+// ── §3d B-0621's follow (主开发 r12898 (2), (6)): A CLEAR THAT CHANGED NOTHING WAITS FOR NOTHING; THE WORDS OF A CLEAR NOT ON DISK ──
+console.log('§3d a clear that changed nothing waits for nothing; a For-you clear not on disk — the page\'s and the CLI\'s words, then a restart');
+{
+  const RC_REL = 'src/server/record-clear.js', RC_SRC = fs.readFileSync(path.join(ROOT, RC_REL), 'utf8');
+  const refusing = (answer) => { if (answer) answer(false); return Promise.resolve(false); };   // an unrelated stuck write: every landing asked answers false
+  const said = (lines) => lines.some((l) => /not on disk yet/.test(l));
+  const nothing = async (M, tag) => {
+    // a For-you clear of an item already cleared, and a Task Group's clear of an entry already cleared — each store's landing refusing
+    const dir = path.join(DATA, 'b0621n-' + tag); fs.mkdirSync(dir, { recursive: true });
+    const ut = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {} });
+    const it = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' }); ut.clearItems([it.id], { by: 'owner' }); ut.flush();
+    ut.persisted = refusing;
+    const tasksStand = { clearProgress: (g, ids) => ({ cleared: [], already: ids.slice(), unknown: [], refused: [] }), persisted: refusing };
+    const lines = [], rc = M.create({ userTodos: ut, tasks: tasksStand, log: (...a) => lines.push(a.join(' ')) });
+    const todo = await rc.clear({ kind: 'todo', id: it.id }, { caller: { role: 'owner' } });
+    const act = await rc.clear({ kind: 'activity', id: 'P-b06210', groupId: 'T-261216-b0621' }, { caller: { role: 'owner' } });
+    if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); }
+    return { todo, act, lines };
+  };
+  const r = await nothing(ORCH, 'real');
+  ok(r.todo.ok === true && r.todo.cleared === 0 && r.todo.already === 1 && !r.todo.notOnDisk && r.act.ok === true && r.act.cleared === 0 && r.act.already === 1 && !r.act.notOnDisk && verdictOf(!said(r.lines)),
+    'B-0621 follow (2): a For-you clear and a Task Group\'s clear that changed NOTHING (each id already cleared) wait for nothing — no «not on disk» though both stores\' landings are stuck', r);
+  // the train form (主开发 r13479): the For-you half rides the list's own landing (B-574d S-small) — its press that changed nothing is
+  // §3e's (by the item, each side with its red); this red plants the Task Group half alone
+  const MARKED = MUT.load(RC_REL, anchored(RC_SRC,
+    "      return r && Array.isArray(r.cleared) && r.cleared.length ? { ...r, store: 'tasks' } : r;", "      return { ...r, store: 'tasks' };", 'the Task Groups marked always'), 'clear-marks-unchanged');
+  const red = await nothing(MARKED, 'red');
+  ok(verdictOf(red.act.notOnDisk === true && said(red.lines)),
+    'RED (the Task Groups\' store marked touched whatever was cleared): its press that changed nothing waits for the stuck write and says «not on disk yet»', red);
+
+  // (6) THE WORDS: the storage REFUSES the list's write (the real writer on a stand-in thread); the answer's mark read through the
+  // page's own sayNotOnDisk (taken whole from src/lib/utils.js, its toast and t stood in) and the CLI's own notOnDiskLine — each names a
+  // restart; then the hub ends before the storage answers and a new list on the same folder holds the item's words again
+  const STAND = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')), SWm = require(path.join(ROOT, 'src/store-writer.js'));
+  const dir = path.join(DATA, 'b0621-words'); fs.mkdirSync(dir, { recursive: true });
+  const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path });
+  const ut = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W });
+  const it = ut.add(ME, { text: `the ${MARK} thread`, detail: `${MARK} detail`, origin: 'agent' });
+  ut.flush();   // its words on disk
+  S.failOn('user-todos.json', true);   // the storage refuses the list's writes from here
+  const lines = [], rc = ORCH.create({ userTodos: ut, log: (...a) => lines.push(a.join(' ')) });
+  const out = await rc.clear({ kind: 'todo', id: it.id }, { caller: { role: 'owner' } });
+  const UTILS = fs.readFileSync(path.join(ROOT, 'src/lib/utils.js'), 'utf8');
+  const fnNode = acorn.parse(UTILS, { ecmaVersion: 'latest', sourceType: 'module' }).body.find((n) => n.type === 'ExportNamedDeclaration' && n.declaration && n.declaration.type === 'FunctionDeclaration' && n.declaration.id.name === 'sayNotOnDisk');
+  const toasts = [];
+  const sayNotOnDisk = fnNode ? new Function('showToast', 't', `${UTILS.slice(fnNode.declaration.start, fnNode.declaration.end)}\nreturn sayNotOnDisk;`)((text) => toasts.push(String(text)), (s) => s) : null;
+  // the bodies the two routes send (src/routes/records-clear.js and src/agent-routes.js clearAsAgent, each from the clear's answer)
+  const pageBody = { ok: true, cleared: out.cleared, already: out.already, ...(out.notOnDisk ? { notOnDisk: true } : {}) };
+  const cliBody = { success: true, cleared: out.cleared, already: out.already, ...(out.notOnDisk ? { notOnDisk: true } : {}) };
+  const page = sayNotOnDisk ? sayNotOnDisk(JSON.parse(JSON.stringify(pageBody))) : null;
+  const cli = require(path.join(ROOT, 'src/cli-call.js')).notOnDiskLine(Buffer.from(JSON.stringify(cliBody)), 'vibespace-ask');
+  ut._dirty = false; ut._letGo(); W.stop();   // the hub ends before the storage answers: what it owed is gone
+  const back = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {} });
+  const again = back.get(it.id);
+  try { back.stop(); } catch { }
+  ok(out.ok === true && out.notOnDisk === true && page === true && /a restart before then loses it/.test(toasts[0] || '') && /a restart of the hub before then loses it/.test(cli) && gateOf(again) && has(again.text) && verdictOf(!again.clearedAt),
+    'B-0621 follow (6): a For-you clear whose write the storage refuses — the page\'s own words («…a restart before then loses it») and the CLI\'s own line («…a restart of the hub before then loses it»); the hub ends before the storage answers, and a new list on the same folder holds the item\'s words again — the outcome the words covered', { out, toast: toasts[0], cli, again: again && again.text });
+}
+
+// ── §3e 主开发 r13479 (C): A FOR-YOU PRESS THAT FINDS ITS ITEMS ALREADY CLEARED, BY THE ITEM — «has landed» by the list's own landing
+// order (the count each clear was made at, against the count of the copy that last landed, counted when it was TAKEN), never by two
+// wall-clock times. (2) a clear made while a landing is IN FLIGHT, after that landing took its copy: the second press waits for the NEXT
+// landing — RED: a copy answered by ANY landing that ends after the clear (what a time compare does). (3) the items' clear LANDED, a later
+// unrelated write of the list STUCK: the second press answers at once — RED: S-small's ride for it (waits for the stranger)
+console.log('§3e an already-cleared press, by the item: waits for the landing that carries its clear, never for a stranger');
+{
+  const STAND = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')), SWm = require(path.join(ROOT, 'src/store-writer.js'));
+  const UT_REL3 = 'src/user-todos.js', UT_SRC3 = fs.readFileSync(path.join(ROOT, UT_REL3), 'utf8');
+  const until3 = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await new Promise((z) => setTimeout(z, 5)); } return true; };
+  const world = (tag, Mod) => {
+    const dir = path.join(DATA, 'r13479-' + tag); fs.mkdirSync(dir, { recursive: true });
+    const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path });
+    const ut = new Mod.UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W });
+    return { dir, S, W, ut, file: path.join(dir, 'user-todos.json') };
+  };
+  // (2) THE SCENE A TIME COMPARE GETS WRONG
+  const inFlight = async (Mod, tag) => {
+    const { S, W, ut, file } = world('inflight-' + tag, Mod);
+    try {
+      const a = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' }); ut.flush();
+      S.holdUntil('user-todos.json');
+      ut.add(ME, { text: 'an unrelated item', origin: 'agent' });
+      ut.persisted();   // the writer's next write: its copy TAKEN now (before the clear), held on the thread
+      const held = await until3(() => S.applied('user-todos.json').includes('hold'));
+      const landedBefore = ut._landedAt;
+      let first, second;
+      ut.clearItems([a.id], { by: 'owner', landed: (ok) => { first = ok; } });
+      ut.clearItems([a.id], { by: 'owner', landed: (ok) => { second = ok; } });   // finds it already cleared: its clear not on disk
+      // what the second press holds AT the held landing's own end (read inside its _landTo: the next landing cannot have come between)
+      let atFirstLanding = 'no landing'; const land0 = ut._landTo.bind(ut);
+      ut._landTo = (n) => { land0(n); if (atFirstLanding === 'no landing' && n > landedBefore) atFirstLanding = second; };
+      S.unhold('user-todos.json');
+      const firstLanding = await until3(() => atFirstLanding !== 'no landing');   // the held landing (its copy taken before the clear) ends
+      await until3(() => second !== undefined);
+      await until3(() => !W.pending(file));
+      return { held, firstLanding, atFirstLanding, second, first, wordsOnDisk: fs.readFileSync(file, 'utf8').includes(MARK) };
+    } finally { if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); } try { W.stop(); } catch { } }
+  };
+  const r2 = await inFlight({ UserTodoManager }, 'real');
+  ok(r2.held && r2.firstLanding && r2.atFirstLanding === undefined && r2.second === true && r2.wordsOnDisk === false,
+    '§3e (2): a clear made while a landing is in flight (its copy taken before the clear) — the press that finds it already cleared is NOT answered when that landing ends; it is answered by the next landing, the words gone from disk', r2);
+  const TIMED = MUT.load(UT_REL3, anchored(UT_SRC3, '    const waiter = { need, resolve: (ok) => once(ok) };', '    const waiter = { need: 0, resolve: (ok) => once(ok) };', 'any landing answers'), 'r13479-any-landing');
+  const r2x = await inFlight(TIMED, 'red');
+  ok(r2x.held && r2x.firstLanding && verdictOf(r2x.atFirstLanding === true),
+    '§3e (2) RED (answered by ANY landing that ends after the clear — what a wall-clock compare does): the press is told «on disk» by the landing whose copy was taken BEFORE the clear', r2x);
+  // (3) THE OTHER SIDE: a stuck stranger never holds a press that changed nothing
+  const stranger = async (Mod, tag) => {
+    const { S, W, ut, dir } = world('stranger-' + tag, Mod);
+    try {
+      const a = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' }); ut.flush();
+      let first; ut.clearItems([a.id], { by: 'owner', landed: (ok) => { first = ok; } });
+      const cleared = await until3(() => first !== undefined);   // the items' clear LANDED
+      S.holdUntil('user-todos.json');
+      ut.add(ME, { text: 'an unrelated item', origin: 'agent' }); ut.persisted();   // a later unrelated write of the list: STUCK
+      const stuck = await until3(() => S.applied('user-todos.json').includes('hold'));
+      let second; ut.clearItems([a.id], { by: 'owner', landed: (ok) => { second = ok; } });
+      const atOnce = second;
+      S.unhold('user-todos.json');
+      await until3(() => second !== undefined);
+      await until3(() => !W.pending(path.join(dir, 'user-todos.json')));
+      return { cleared, first, stuck, atOnce, second };
+    } finally { if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); } try { W.stop(); } catch { } }
+  };
+  const r3 = await stranger({ UserTodoManager }, 'real');
+  ok(r3.cleared && r3.first === true && r3.stuck && r3.atOnce === true,
+    '§3e (3): the items\' clear LANDED and a later unrelated write of the list is STUCK — the press that finds them already cleared is answered AT ONCE (r12898 (2))', r3);
+  const SSMALL = MUT.load(UT_REL3, anchored(UT_SRC3, '    else if (landed && out.already.length) this._alreadyLanded(out.already, landed);', '    else if (landed && out.already.length) this._rideClear(null, landed);', 'S-small for every already'), 'r13479-ssmall');
+  const r3x = await stranger(SSMALL, 'red');
+  ok(r3x.stuck && verdictOf(r3x.atOnce === undefined),
+    '§3e (3) RED (S-small\'s ride for every already-cleared press): the press that changed nothing waits for the stuck stranger', r3x);
 }
 
 // ── §4 JOBS ──

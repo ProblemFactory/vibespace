@@ -295,6 +295,9 @@ function listNoticeOf({ code, since } = {}) {
   return { text: fillOf(TEXT_LIST, p), detail: lines.map((l) => fillOf(l.key, { ...p, ...(l.params || {}) })).join('\n'), i18n: { text: { key: TEXT_LIST, params: { code: p.code } }, detail: lines } };
 }
 
+/** 主开发 r12926: an error reaches the journal by its CODE, else its own NAME — never its message (a message can hold a path or a
+ *  person's word); every line of this notice that names a fault says it so */
+const errWord = (e) => String((e && e.code) || (e && e.name) || typeof e);
 function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m), reconcileAfterMs = 3000 } = {}) {
   if (!usageHistory) return null;
   const open = new Map(); // host × file → For-you item id (r4: ONE notice per paused month of a machine; r5: its identity)
@@ -316,15 +319,23 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
   // (persisted: the writer's next write, its one bound), resolved TRUE only when it landed; false at a failure, the bound, the exit's
   // deferral, a throw — and while the list is HELD UNREAD (its writes refused: nothing owed would read as landed). A PROMISE IS
   // TRUTHY: every reader awaits it and acts on true alone (src/usage-hold-road.js saidOf)
+  // B-0621's follow (主开发 r12898 (5)): SAID ONCE A CAUSE — the hold road asks again at its paced retries; the line is said when a
+  // cause BEGINS (the list held unread, its landing past the bound, a throw — each its own) and ONE line when it ENDS (a landing after
+  // it), none between
+  let notOnDisk = null, misses = 0;
+  const cause = (c, line) => { misses++; if (notOnDisk === c) return; notOnDisk = c; log(line); };
+  const landedAgain = () => { if (notOnDisk === null) return; const n = misses; notOnDisk = null; misses = 0; log(`a notice's count is on disk again — the For-you list took it after ${n} answer(s) that could not (said once, above)`); };
   const flushed = () => {
     try {
-      if (userTodos.isHeldUnread?.()) { log('a notice\'s count could not be put on disk now: the For-you list is held unread — the held usage keeps it until it can'); return Promise.resolve(false); }
+      if (userTodos.isHeldUnread?.()) { cause('unread', 'a notice\'s count could not be put on disk now: the For-you list is held unread — the held usage keeps it until it can (said once until the list takes it)'); return Promise.resolve(false); }
       if (typeof userTodos.persisted !== 'function') return Promise.resolve(false);
       return Promise.resolve(userTodos.persisted()).then((v) => {
-        if (v !== true) log('a notice\'s count is not on disk yet (the For-you list did not land within its bound) — the held usage keeps it until it can');
+        if (v === true) landedAgain();
+        else cause('bound', 'a notice\'s count is not on disk yet (the For-you list did not land within its bound) — the held usage keeps it until it can (said once until the list takes it)');
         return v === true;
       }, () => false);
-    } catch (e) { log(`a notice's count could not be put on disk now: ${(e && e.message) || e} — the held usage keeps it until it can`); return Promise.resolve(false); }
+    // 主开发 r12926: a thrown cause reaches the journal by the error's CODE, else its NAME — never its message (it can hold a path or a person's word)
+    } catch (e) { const w = errWord(e); cause(`threw\n${w}`, `a notice's count could not be put on disk now (${w}) — the held usage keeps it until it can (said once until the list takes it)`); return Promise.resolve(false); }
   };
   /** r5: THE item of (host, file) — the one this process filed, else the newest the store holds for that key (open first,
    *  read or closed after); a second OPEN one (r4 filed one per wording) is closed into it ('merged'). r6: the store's key
@@ -439,7 +450,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
           if (it.status !== 'open') { it.status = 'open'; it.resolvedAt = null; it.resolvedBy = null; it.expiresAt = null; it.createdAt = now; delete it.judged; }
           return true;
         });
-      } catch (e) { log(`the growth alarm's notice for ${ev.host} was not filed: ${e.message}`); }
+      } catch (e) { log(`the growth alarm's notice for ${ev.host} was not filed: ${errWord(e)}`); }
     } else if (ev.kind === 'resumed') {
       const it = itemOf(ev.host, ev.shard); // whatever it says (r5)
       open.delete(keyOf(ev.host, ev.shard));
@@ -470,7 +481,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
           return;
         }
         userTodos.reshapeItems((x, now) => { if (x.id !== it.id) return false; x.text = w.text; x.detail = w.detail; x.i18n = w.i18n; x.urgency = 'high'; x.status = 'open'; x.resolvedAt = null; x.resolvedBy = null; x.expiresAt = null; x.createdAt = now; delete x.judged; return true; });
-      } catch (e) { log(`the unreadable hold's notice was not filed: ${e.message}`); }
+      } catch (e) { log(`the unreadable hold's notice was not filed: ${errWord(e)}`); }
     } else if (ev.kind === 'set-aside') {
       // r12: a held set file's line set aside — ONE item per hold (host × file): filed, re-said in place by the next setting-
       // aside (a closed one reopened, never a second), closed by the owner; the reconcile leaves it (nothing waits)
@@ -487,7 +498,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
           if (x.status !== 'open') { x.status = 'open'; x.resolvedAt = null; x.resolvedBy = null; x.expiresAt = null; x.createdAt = now; delete x.judged; }
           return true;
         });
-      } catch (e) { log(`the set-aside line's notice was not filed: ${e.message}`); }
+      } catch (e) { log(`the set-aside line's notice was not filed: ${errWord(e)}`); }
     } else if (ev.kind === 'hold-list') {
       try {
         const it = listItem();
@@ -496,7 +507,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
         if (!it) { fileItem(w, LIST_KEY); return; }
         if (it.status === 'open') return; // said once
         userTodos.reshapeItems((x, now) => { if (x.id !== it.id) return false; x.text = w.text; x.detail = w.detail; x.i18n = w.i18n; x.urgency = 'high'; x.status = 'open'; x.resolvedAt = null; x.resolvedBy = null; x.expiresAt = null; x.createdAt = now; delete x.judged; return true; });
-      } catch (e) { log(`the hold folder's notice was not filed: ${e.message}`); }
+      } catch (e) { log(`the hold folder's notice was not filed: ${errWord(e)}`); }
     }
   };
   /** r14: the LIVE generation's set moved aside unread (the disk refused it) — the hold goes on with no set, so the count its
@@ -540,7 +551,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
         open.set(keyOf(ev.host, ev.shard), it.id);
       }
       return flushed();
-    } catch (e) { log(`the dropped count of ${ev.host} was not filed: ${e.message}`); return false; }
+    } catch (e) { log(`the dropped count of ${ev.host} was not filed: ${errWord(e)}`); return false; }
   }
   /** Boot: every open notice re-judged BY THE RULE THAT OPENED IT — its shard still out of shape ⇒ that month paused again
    *  (the same item re-worded in place), else closed; a notice the index opened is judged by the index (usage-history
@@ -569,8 +580,8 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
         if (p.host && p.shard) { open.set(keyOf(p.host, p.shard), it.id); try { rec = usageHistory.restorePause(p.host, nameOf(it), p.shard, rule); } catch { rec = null; } }
         if (!rec) { if (p.host && open.get(keyOf(p.host, p.shard)) === it.id) open.delete(keyOf(p.host, p.shard)); close(it.id, 'shape-ok'); n++; }
       }
-    } catch (e) { log(`the growth alarm's notices could not be reconciled: ${e.message}`); }
-    try { usageHistory.restoreHolds?.(); } catch (e) { log(`the held usage could not be read back: ${e.message}`); }
+    } catch (e) { log(`the growth alarm's notices could not be reconciled: ${errWord(e)}`); }
+    try { usageHistory.restoreHolds?.(); } catch (e) { log(`the held usage could not be read back: ${errWord(e)}`); }
     // r8: the listing's notice from before the restart — closed when this process listed the folder (a failure re-says it)
     try { const it = listItem(); if (it && it.status === 'open' && !(usageHistory.holdListFailed && usageHistory.holdListFailed())) { close(it.id, 'listed'); n++; } } catch { }
     // r9: a hold read-back's notice from before the restart — closed when its hold is no longer waiting to be read (gone from

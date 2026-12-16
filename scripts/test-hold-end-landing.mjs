@@ -12,8 +12,8 @@
 //      RED (the release's reading: anything but false is said): the end starts at once on a promise of false — its count on no disk
 //   ①b A SYNCHRONOUS ANSWER (主开发 r12877) is said only when it is TRUE or NOTHING AT ALL (a listener with nothing to land): false, a word,
 //      a number, null, an object that is no promise — the hold KEPT. RED (the «anything but false» reading): a word ends the hold
-//   ② A HOLD ENDING TWICE (a second answer in flight before the first landing): ONE retire. RED (no `ended` guard): two — its set file
-//      written again with a second retired mark after it was removed
+//   ② A HOLD ENDING TWICE: two asks in flight (the older's TRUE retires nothing, the newest's — one retire), or a second end asked after
+//      the retire: ONE retire. RED (no `ended` guard): two — its set file written again with a second retired mark after it was removed
 //   ③ DROPPED AND RESUMED AGAIN before the landing (the month out of shape again, rows held again while the answer flew): NO retire
 //      at that landing — the new episode keeps its hold; the next resume ends it, one retire in all. RED (an end that reads nothing of
 //      a hold that came back — the rows-arrived guard and the re-pause guard both gone): the hold retired under a live pause
@@ -27,12 +27,23 @@
 //      notice's answer is a promise, NO synchronous flush is made, and when the set file is removed the list's FILE already holds the
 //      count; the list held unread ⇒ false, said; not landed in its bound ⇒ false, said — the hold kept both times. RED (the base's
 //      flushed(): the writer's flushSync): a synchronous answer and a flush on the main thread
+//   ③a / ③b EACH GUARD ITS OWN RED (r12898 (3)): the month paused again with NOTHING held (re-sent rows the ledger holds) — RED the
+//      re-pause guard alone gone; rows entering the hold before the pause is recorded — RED the rows-arrived guard alone gone
+//   ③c THE NEWEST ASK ALONE RETIRES (r12898 (1)): landing 1 pending, the month paused again, more rows dropped, drained, resumed —
+//      landing 2 asked; landing 1 answers TRUE: no retire; (a) landing 2 false — kept, unsaid; (b) the hub's stop before it — the next
+//      start says the WHOLE count. RED (no newest-ask check): retired on landing 1 — the count told short
+//   ⑦b SAID ONCE A CAUSE (r12898 (5)): three answers while the list is held unread — one line; the landing — one «on disk again»; RED
+//      (a line at every answer): three
+//   ⑦c a thrown cause by its code, else its name — never its message (r12926); RED the message
+//   ⑧ THE ONE LISTENER, PINNED (r12898 (4)), a census: one shape listener in the product, and on a dropped or a resumed event it
+//      answers a VALUE on every road (its kinds' branches, sayDropped, flushed). RED a forgotten return; RED a second listener
 // Run: node scripts/test-hold-end-landing.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { checker, gateOf, verdictOf } from './lib/check.mjs';
 import { world } from './lib/store-dropped-world.mjs';
+import * as acorn from 'acorn';
 const { require, REPO, MUT, T, waitFor, srcOf, close } = world('hold-end-landing');
 const { ok, report } = checker();
 
@@ -87,7 +98,7 @@ const retires = (uh) => {
   const R = { unlinks: 0, marks: 0 };
   const unl = uh._heldUnlink, mark = uh._holdMark;
   uh._heldUnlink = function (p) { if (String(p).endsWith('.dropped')) R.unlinks++; return unl.call(this, p); };
-  uh._holdMark = function (h, m) { if (m && m.retired != null) R.marks++; return mark.call(this, h, m); };
+  uh._holdMark = function (h, m) { if (m && m.retired != null) { R.marks++; R.pausedAtRetire = uh.ingestPaused().some((p) => p.host === HOST && p.month === '2026-10'); } return mark.call(this, h, m); };
   return R;
 };
 const holdOf = (uh) => [...uh._holds.values()].find((x) => x.base === 'events-2026-10') || null;
@@ -103,10 +114,12 @@ const toTheEnd = async (uh, A) => {
   return A.holds[0];
 };
 const releaseReading = () => MUT.load(HR_REL, anchored(HR_SRC,
-  "    if (thenable(said)) return this._track(saidOf(said).then((ok) => this._holdEnd(h, ok)));\n    if (said !== true) { h.unsaid = true; return null; }",
-  '    if (!said) { h.unsaid = true; return null; }', 'the release\'s reading: anything but false is said'), 'release-reading');
+  '    if (thenable(said)) return this._track(saidOf(said).then((ok) => this._holdEndAt(h, ok, ask)));',
+  '    if (thenable(said)) return this._holdEndAt(h, true, ask);', 'the release\'s reading: a promise is truthy, anything but false is said'), 'release-reading');
+/** a mutant's whole end (its entry and its decision) on one life */
+const withRoad = (uh, M) => { for (const k of ['_holdEnd', '_holdEndAt']) uh[k] = M.UsageHoldRoad.prototype[k]; return uh; };
 let RELEASE = null;
-const withRelease = (uh) => { RELEASE = RELEASE || releaseReading(); uh._holdEnd = RELEASE.UsageHoldRoad.prototype._holdEnd; return uh; };
+const withRelease = (uh) => { RELEASE = RELEASE || releaseReading(); return withRoad(uh, RELEASE); };
 
 // ── ① THE READERS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('① the end acts on a landing answered TRUE alone');
@@ -162,33 +175,44 @@ console.log('①b a synchronous answer is said only when it is true or nothing a
 }
 
 // ── ② A HOLD ENDING TWICE ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-console.log('② a hold ending twice before the first landing: one retire');
+console.log('② a hold ending twice: one retire — two asks in flight (the newest decides), or a second end asked after the retire');
 {
-  const scene = async (tag, M) => quietly(async () => {
-    const F = folderOf('r2-' + tag), uh = life(F); if (M) uh._holdEnd = M.UsageHoldRoad.prototype._holdEnd;
+  // (in flight) two asks before any landing — the OLDER answers TRUE first (stale: nothing), then the newest TRUE: ONE retire.
+  // (after) the first landing TRUE retires the hold, then a second end is asked and answers TRUE: no second retire
+  const scene = async (tag, order, M) => quietly(async () => {
+    const F = folderOf('r2-' + tag), uh = life(F); if (M) withRoad(uh, M);
     const A = answers(uh, { armed: false }), R = retires(uh);
     const h = await toTheEnd(uh, A);
-    // a second answer in flight for the same hold (a second saying of its count before the first landing) — the real reader
-    let give2 = null; uh._holdEnd(h, new Promise((res) => { give2 = res; }));
+    let give2 = null; const second = () => uh._holdEnd(h, new Promise((res) => { give2 = res; }));   // a second saying of its count — the real reader
+    if (order === 'in-flight') {
+      second();
+      A.pend[0].res(true); await new Promise((r) => setImmediate(r)); await h.io;   // the older landing read — and any end it started over
+      const afterOlder = { ...R };
+      give2(true); await uh.holdsSettled();
+      return { afterOlder, R, ended: !!h.ended, sets: sets(F) };
+    }
     A.pend[0].res(true); await waitFor(() => h.ended === true, 8000, 'the first end');
     const afterFirst = { ...R };
-    give2(true); await uh.holdsSettled();
-    return { afterFirst, R, sets: sets(F) };
+    second(); if (give2) give2(true); await uh.holdsSettled();
+    return { afterFirst, R, ended: !!h.ended, sets: sets(F) };
   });
-  const r = await scene('real', null);
+  const f = await scene('in-flight', 'in-flight', null);
+  ok(f.afterOlder.unlinks === 0 && f.R.unlinks === 1 && f.ended === true && verdictOf(f.sets.length === 0),
+    '② two asks in flight: the OLDER landing\'s TRUE retires nothing; the newest\'s TRUE — ONE retire', f);
+  const r = await scene('after', 'after', null);
   ok(r.afterFirst.unlinks === 1 && r.R.unlinks === 1 && r.R.marks === r.afterFirst.marks && verdictOf(r.sets.length === 0),
-    '② two answers in flight, both TRUE: ONE retire — the second landing finds the hold ended (no second mark, no second removal)', r);
-  const NOGUARD = MUT.load(HR_REL, anchored(HR_SRC, '    if (!h || h.none || h.ended) return null;', '    if (!h || h.none) return null;', 'no ended guard'), 'no-ended-guard');
-  const red = await scene('red', NOGUARD);
+    '② a second end asked after the retire, its landing TRUE: no second retire (no second mark, no second removal)', r);
+  const NOGUARD = MUT.load(HR_REL, anchored(HR_SRC, 'h.none || h.ended', 'h.none', 'no ended guard (the entry\'s and the decision\'s)', { count: 2 }), 'no-ended-guard');
+  const red = await scene('red', 'after', NOGUARD);
   ok(red.R.unlinks === 2 && verdictOf(red.R.marks > red.afterFirst.marks),
-    '② RED (no `ended` guard): the second landing retires the hold AGAIN — its set file written again with a second retired mark, then removed a second time', red);
+    '② RED (no `ended` guard): the second end retires the hold AGAIN — its set file written again with a second retired mark, then removed a second time', red);
 }
 
 // ── ③ DROPPED AND RESUMED AGAIN BEFORE THE LANDING ─────────────────────────────────────────────────────────────────────────────────
 console.log('③ the month paused again while the answer flew: no retire for a hold that came back');
 {
   const scene = async (tag, M) => quietly(async () => {
-    const F = folderOf('r3-' + tag), uh = life(F); if (M) uh._holdEnd = M.UsageHoldRoad.prototype._holdEnd;
+    const F = folderOf('r3-' + tag), uh = life(F); if (M) withRoad(uh, M);
     const A = answers(uh, { armed: false }), R = retires(uh);
     const h = await toTheEnd(uh, A);
     uh.shapeMaxBytes = 64 * KiB;   // out of shape again: the machine's next October rows are held again
@@ -212,6 +236,92 @@ console.log('③ the month paused again while the answer flew: no retire for a h
   const red = await scene('red', NOBACK);
   ok(red.paused === true && verdictOf(red.atLanding.unlinks === 1),
     '③ RED (an end that reads nothing of a hold that came back — neither guard): the first landing retires the hold under a live pause, its held rows\' set file removed', red);
+}
+
+// ── ③a / ③b EACH GUARD ITS OWN RED (主开发 r12898 (3)) ───────────────────────────────────────────────────────────────────────────
+console.log('③a the re-pause guard alone: the month paused again with NOTHING held (its rows already in the ledger) — no retire');
+const drainedIds = (F) => [...fs.readFileSync(path.join(F.d, 'usage-history', SHARD), 'utf8').matchAll(new RegExp(`"rid":"h:${HOST}:req_(\\d+)"`, 'g'))].map((m) => Number(m[1]));
+{
+  const scene = async (tag, M) => quietly(async () => {
+    const F = folderOf('r3a-' + tag), uh = life(F); if (M) withRoad(uh, M);
+    const A = answers(uh, { armed: false }), R = retires(uh);
+    const h = await toTheEnd(uh, A);
+    const again = drainedIds(F);
+    uh.shapeMaxBytes = 64 * KiB;   // out of shape again; the machine re-sends rows the ledger already holds: the month PAUSES, nothing is held
+    await uh.ingestRemoteEvents(HOST, 'X', lines(again));
+    const paused = uh.ingestPaused().some((p) => p.host === HOST && p.month === '2026-10'), empty = h.segs.length === 0 && h.pending === 0;
+    A.pend[0].res(true); await uh.holdsSettled();
+    return { resent: again.length, paused, empty, R, held: holdOf(uh) === h, sets: sets(F) };
+  });
+  const r = await scene('real', null);
+  ok(r.resent === 15 && r.paused === true && r.empty === true && r.R.unlinks === 0 && r.held === true && verdictOf(r.sets.length === 1),
+    '③a its month paused again with nothing held (15 re-sent rows the ledger holds): the landing answers TRUE and the hold is NOT retired — the new pause keeps it', r);
+  const NOREPAUSE = MUT.load(HR_REL, anchored(HR_SRC, "      if (this._pausedShards.has(this._pauseKey(h.host, this._shardPath(h.base + '.ndjson')))) return false;\n", '', 'no re-pause guard'), 'no-repause-guard');
+  const red = await scene('red', NOREPAUSE);
+  ok(red.paused === true && red.empty === true && verdictOf(red.R.unlinks === 1 && red.R.pausedAtRetire === true),
+    '③a RED (the re-pause guard alone gone): the hold retired while its month is paused again', red);
+}
+console.log('③b the rows-arrived guard alone: rows enter the hold before the month\'s pause is recorded — no retire');
+{
+  const scene = async (tag, M) => quietly(async () => {
+    const F = folderOf('r3b-' + tag), uh = life(F); if (M) withRoad(uh, M);
+    const A = answers(uh, { armed: false }), R = retires(uh);
+    const h = await toTheEnd(uh, A);
+    uh.shapeMaxBytes = 64 * KiB;
+    const p = uh.ingestRemoteEvents(HOST, 'X', lines([9500, 9501, 9502, 9503]));   // its rows go on the hold's road NOW; the pause is recorded at the batch's end
+    const pendingAtAnswer = h.pending, pausedAtAnswer = uh.ingestPaused().some((x) => x.host === HOST && x.month === '2026-10');
+    A.pend[0].res(true);   // the landing answers in that same turn
+    await p; await uh.holdsSettled();
+    return { pendingAtAnswer, pausedAtAnswer, R, held: holdOf(uh) === h, segs: h.segs.length, sets: sets(F) };
+  });
+  const r = await scene('real', null);
+  ok(r.pendingAtAnswer > 0 && r.pausedAtAnswer === false && r.R.unlinks === 0 && r.held === true && r.segs > 0 && verdictOf(r.sets.length === 1),
+    '③b rows on their way into the hold when the landing answers TRUE (the pause not recorded yet): NOT retired — the rows that arrived keep it', r);
+  const NOROWS = MUT.load(HR_REL, anchored(HR_SRC, '      if (h.segs.length || h.pending > 0) return false; // rows arrived meanwhile: not over\n', '', 'no rows-arrived guard'), 'no-rows-arrived-guard');
+  const red = await scene('red', NOROWS);
+  ok(red.pendingAtAnswer > 0 && verdictOf(red.R.unlinks === 1),
+    '③b RED (the rows-arrived guard alone gone): the hold retired with rows just held in it', red);
+}
+
+// ── ③c THE NEWEST ASK ALONE RETIRES (主开发 r12898 (1)) ────────────────────────────────────────────────────────────────────────
+console.log('③c an older landing answers for a write made before a later drop: only the newest ask retires');
+{
+  // landing 1 asked and pending; the month pauses again, DROPS more rows, drains and resumes — landing 2 asked (a bigger count);
+  // landing 1 then answers TRUE. `then`: landing 2 answers false (a), or the hub stops before it answers (b)
+  const scene = async (tag, then, M) => quietly(async () => {
+    const F = folderOf('r3c-' + tag), uh = life(F); if (M) withRoad(uh, M);
+    const A = answers(uh, { armed: false }), R = retires(uh);
+    const h = await toTheEnd(uh, A);
+    uh.shapeMaxBytes = 64 * KiB;
+    await uh.ingestRemoteEvents(HOST, 'X', lines(Array.from({ length: 24 }, (_, k) => 9600 + k)));   // past the 4 KiB hold: more rows dropped
+    uh.shapeMaxBytes = 2 * GiB;
+    await uh.ingestRemoteEvents(HOST, 'X', lines([NOV + 1]));
+    await A.seen(2, 'the second end\'s answer');
+    const counts = A.evs.map((e) => e.dropped);
+    A.pend[0].res(true);   // landing 1 — for a write made before the second drop
+    await new Promise((r) => setImmediate(r)); await h.io;   // its answer read, and any end it started over
+    const afterFirst = { unlinks: R.unlinks, sets: sets(F) };
+    if (then === 'false') {
+      A.pend[1].res(false); await uh.holdsSettled();
+      return { counts, afterFirst, unsaid: !!h.unsaid, sets: sets(F), R };
+    }
+    die(uh); A.pend[1].res(true);   // the hub stops before landing 2 — its answer reaches no live hold
+    const uh2 = life(F, { inShape: true }), A2 = answers(uh2);
+    const readBack = uh2.restoreHolds();   // how many holds the next start reads back (a retired one: none)
+    let said2 = null;
+    if (readBack) { await A2.seen(1, 'the next start\'s answer'); said2 = A2.evs[0].dropped; A2.pend[0].res(true); await uh2.holdsSettled(); }
+    return { counts, afterFirst, readBack, said2, sets: sets(F) };
+  });
+  const a = await scene('false', 'false', null);
+  ok(gateOf(a.counts.length === 2 && a.counts[1] > a.counts[0]) && a.afterFirst.unlinks === 0 && a.afterFirst.sets.length === 1 && a.unsaid === true && verdictOf(a.sets.length === 1),
+    `③c (a) landing 1 TRUE for the older count (${a.counts[0]}), landing 2 (${a.counts[1]}) FALSE: no retire — the hold kept, unsaid, its set file holding the whole count`, a);
+  const b = await scene('stop', 'stop', null);
+  ok(gateOf(b.counts.length === 2 && b.counts[1] > b.counts[0]) && b.afterFirst.unlinks === 0 && verdictOf(b.said2 === b.counts[1]),
+    `③c (b) landing 1 TRUE, then the hub's stop before landing 2: nothing retired — the next start reads the hold back and says the WHOLE count (${b.said2} of ${b.counts[1]})`, b);
+  const NOASK = MUT.load(HR_REL, anchored(HR_SRC, ' || ask !== h.asks) return null;', ') return null;', 'no newest-ask check'), 'no-newest-ask');
+  const ra = await scene('false-red', 'false', NOASK), rb = await scene('stop-red', 'stop', NOASK);
+  ok(ra.afterFirst.unlinks === 1 && ra.sets.length === 0 && verdictOf(rb.afterFirst.unlinks === 1 && rb.said2 !== rb.counts[1]),
+    `③c RED (no newest-ask check): landing 1 retires the hold — (a) its set file gone though landing 2 failed, (b) the next start says ${rb.said2 === null ? 'NOTHING' : rb.said2} of ${rb.counts[1]}: the dropped count told short`, { ra, rb });
 }
 
 // ── ④ THE HUB's STOP INSIDE THE WAIT ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -335,5 +445,102 @@ console.log('⑦ the real notice: a promise of the list\'s landing, no synchrono
     '⑦ RED (the base\'s flushed()): a SYNCHRONOUS answer, and a flush made on the main thread while the hub serves', red);
 }
 
-close(ok, { minCopies: 6 });
+// ── ⑦b SAID ONCE A CAUSE ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+console.log('⑦b the notice\'s line once a cause: when it begins and when it ends, none between (主开发 r12898 (5))');
+{
+  const scene = async (tag, NM) => quietly(async () => {
+    const F = folderOf('r7b-' + tag), uh = life(F);
+    const todos = new UserTodoManager({ dataDir: F.d, expirySweepMs: 0 });
+    let unread = true; todos.isHeldUnread = () => unread;
+    const said = [];
+    NM.wire({ usageHistory: uh, userTodos: todos, log: (m) => said.push(String(m)), reconcileAfterMs: null });
+    const ev = { kind: 'dropped', host: HOST, hostName: 'X', shard: SHARD, month: '2026-10', dropped: 33, gen: 0, unchecked: false, holdMax: 4 * KiB };
+    const got = [];
+    for (let k = 0; k < 3; k++) got.push(await uh.onShape({ ...ev }));   // three retries while the list is held unread
+    unread = false;
+    got.push(await uh.onShape({ ...ev }), await uh.onShape({ ...ev }));   // the list reads again: the count lands — then nothing to say
+    todos._dirty = false; todos._letGo();
+    return { got, not: said.filter((l) => /could not be put on disk now|is not on disk yet/.test(l)).length, again: said.filter((l) => /is on disk again/.test(l)).length, said };
+  });
+  const r = await scene('real', LSN);
+  ok(r.got.join() === 'false,false,false,true,true' && r.not === 1 && verdictOf(r.again === 1 && /after 3 answer\(s\)/.test(r.said.find((l) => /on disk again/.test(l)) || '')),
+    '⑦b three answers while the list is held unread: ONE line; its landing: ONE «on disk again … after 3 answer(s)»; then nothing more', r);
+  const EVERY = MUT.load(N_REL, anchored(N_SRC, 'const cause = (c, line) => { misses++; if (notOnDisk === c) return; notOnDisk = c; log(line); };', 'const cause = (c, line) => { misses++; notOnDisk = c; log(line); };', 'a line at every answer'), 'notice-line-every-answer');
+  const red = await scene('red', EVERY);
+  ok(verdictOf(red.not === 3), '⑦b RED (a line at every answer, as the release): three lines for one cause', red);
+}
+
+// ── ⑦c A THROWN CAUSE BY ITS CODE, ELSE ITS NAME ─────────────────────────────────────────────────────────────────────────────────
+console.log('⑦c a thrown cause is journaled by its code, else its name — never its message (主开发 r12926)');
+{
+  const scene = async (tag, NM) => quietly(async () => {
+    const F = folderOf('r7c-' + tag), uh = life(F);
+    const todos = new UserTodoManager({ dataDir: F.d, expirySweepMs: 0 });
+    const said = [];
+    NM.wire({ usageHistory: uh, userTodos: todos, log: (m) => said.push(String(m)), reconcileAfterMs: null });
+    const ev = { kind: 'dropped', host: HOST, hostName: 'X', shard: SHARD, month: '2026-10', dropped: 33, gen: 0, unchecked: false, holdMax: 4 * KiB };
+    todos.persisted = () => { throw Object.assign(new Error('open /srv/userL-notes/user-todos.json refused'), { code: 'EACCES' }); };
+    const a1 = await uh.onShape({ ...ev });
+    todos.persisted = () => { throw new RangeError('the private words of userW'); };
+    const a2 = await uh.onShape({ ...ev });
+    todos._dirty = false; todos._letGo();
+    return { got: [a1, a2], lines: said.filter((l) => /could not be put on disk now/.test(l)) };
+  });
+  const r = await scene('real', LSN);
+  const byMessage = (src) => (src.match(/\be(rr)?\.message\b/g) || []).length;   // every line of the notice names a fault by errWord (r12926; seven older lines ALSO CURED)
+  ok(byMessage(N_SRC) === 0 && /const errWord = \(e\) => String\(\(e && e\.code\) \|\| \(e && e\.name\) \|\| typeof e\);/.test(N_SRC), '⑦c no line of the notice names an error by its message — one errWord (its code, else its name)', { byMessage: byMessage(N_SRC) });
+  ok(r.got.join() === 'false,false' && r.lines.length === 2 && /\(EACCES\)/.test(r.lines[0]) && /\(RangeError\)/.test(r.lines[1]) && verdictOf(!r.lines.some((l) => /userL-notes|private words/.test(l))),
+    '⑦c a throw with a code is said by its code (EACCES), one without by its name (RangeError) — never its message (no path, no person\'s words); each its own cause, said once', r);
+  const WORDS = MUT.load(N_REL, anchored(N_SRC, 'const errWord = (e) => String((e && e.code) || (e && e.name) || typeof e);', 'const errWord = (e) => String((e && e.message) || e);', 'the error by its message'), 'notice-cause-message');
+  const red = await scene('red', WORDS);
+  ok(verdictOf(red.lines.some((l) => /userL-notes/.test(l)) && red.lines.some((l) => /private words/.test(l))), '⑦c RED (the error by its message, as the base): the path and the person\'s words reach the journal', red);
+}
+
+// ── ⑧ THE ONE LISTENER, PINNED (a census) ────────────────────────────────────────────────────────────────────────────────────
+console.log('⑧ one shape listener in the product; a value on every road of a dropped or a resumed event (主开发 r12898 (4))');
+{
+  const srcFiles = () => {
+    const out = new Map();
+    const walk = (rel) => { for (const e of fs.readdirSync(path.join(REPO, rel), { withFileTypes: true })) { const r = `${rel}/${e.name}`; if (e.isDirectory()) walk(r); else if (e.name.endsWith('.js')) out.set(r, fs.readFileSync(path.join(REPO, r), 'utf8')); } };
+    walk('src'); out.set('server.js', fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'));
+    return out;
+  };
+  const LISTEN_RE = /\bonShape\s*=\s*(?:async\s*)?(?:\(|function\b|[A-Za-z_$][\w$]*\s*=>)/g;
+  const kids = (n) => Object.values(n).flatMap((v) => (Array.isArray(v) ? v : [v])).filter((v) => v && typeof v === 'object' && typeof v.type === 'string');
+  const isFn = (n) => /Function/.test(n.type);
+  const bare = (n) => (n.type === 'ReturnStatement' && !n.argument ? 1 : 0) + kids(n).filter((k) => !isFn(k)).reduce((a, k) => a + bare(k), 0);
+  const returns = (n) => { switch (n && n.type) {   // every path through it ends in «return <value>» (or a throw: the hold road answers false)
+    case 'ReturnStatement': return !!n.argument; case 'ThrowStatement': return true; case 'BlockStatement': return n.body.some(returns);
+    case 'IfStatement': return !!n.alternate && returns(n.consequent) && returns(n.alternate);
+    case 'TryStatement': return (!!n.finalizer && returns(n.finalizer)) || (returns(n.block) && (!n.handler || returns(n.handler.body)));
+    default: return false; } };
+  const all = (n, pred, out = []) => { if (pred(n)) out.push(n); for (const k of kids(n)) all(k, pred, out); return out; };
+  const census = (files) => {
+    const problems = [];
+    const listeners = [];
+    for (const [f, text] of files) for (const [i, l] of text.split('\n').entries()) { if (/^\s*(\/\/|\*)/.test(l)) continue; for (const _ of l.matchAll(LISTEN_RE)) listeners.push(`${f}:${i + 1}`); }
+    if (listeners.length !== 1 || !listeners[0].startsWith(N_REL + ':')) problems.push(`THE SHAPE LISTENERS are ${listeners.length} (${listeners.join(' ')}) — the product has ONE, in ${N_REL}`);
+    const ast = acorn.parse(files.get(N_REL), { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true });
+    const wire = all(ast, (n) => n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && n.left.property && n.left.property.name === 'onShape' && isFn(n.right))[0];
+    const kindIf = (k) => wire && all(wire.right.body, (n) => n.type === 'IfStatement' && n.test.type === 'BinaryExpression' && n.test.operator === '===' && n.test.left.type === 'MemberExpression' && n.test.left.property && n.test.left.property.name === 'kind' && n.test.right.value === k)[0];
+    const fnOf = (name) => all(ast, (n) => (n.type === 'FunctionDeclaration' && n.id && n.id.name === name) || (n.type === 'VariableDeclarator' && n.id && n.id.name === name && n.init && isFn(n.init)))[0];
+    const roads = [['the resumed branch', kindIf('resumed') && kindIf('resumed').consequent], ['the dropped branch', kindIf('dropped') && kindIf('dropped').consequent],
+      ['sayDropped', (fnOf('sayDropped') || {}).body], ['flushed', ((fnOf('flushed') || {}).init || {}).body]];
+    for (const [what, body] of roads) {
+      if (!body) { problems.push(`${what}: not found in ${N_REL}`); continue; }
+      if (!returns(body) || bare(body)) problems.push(`${what}: a road answers NOTHING (${bare(body)} bare return(s); every path ends in a value: ${returns(body)}) — nothing is read as «said»`);
+    }
+    return { problems, listeners, roads: roads.filter(([, b]) => b).length };
+  };
+  const files = srcFiles(), real = census(files);
+  ok(real.problems.length === 0 && real.roads === 4 && verdictOf(real.listeners.length === 1), `⑧ ONE shape listener (${real.listeners.join(' ')}); its resumed and dropped branches, sayDropped and flushed answer a value on every road`, real);
+  const forgot = new Map(files); forgot.set(N_REL, anchored(files.get(N_REL), "      return flushed();\n    } else if (ev.kind === 'dropped') {", "      flushed();\n    } else if (ev.kind === 'dropped') {", 'a forgotten return'));
+  const f1 = census(forgot);
+  ok(verdictOf(f1.problems.some((p) => /^the resumed branch: a road answers NOTHING/.test(p))), '⑧ RED a forgotten return in the resumed branch: red by name', f1.problems);
+  const two = new Map(files); two.set('src/zz-second-listener.js', 'module.exports = (usageHistory) => { usageHistory.onShape = (ev) => true; };\n');
+  const f2 = census(two);
+  ok(verdictOf(f2.problems.some((p) => /^THE SHAPE LISTENERS are 2/.test(p))), '⑧ RED a second listener: red by name', f2.problems);
+}
+
+close(ok, { minCopies: 11 });
 report();
