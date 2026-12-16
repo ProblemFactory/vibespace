@@ -209,7 +209,7 @@ function unfoldWeeklyLanes({ dataDir, id = 'weekly-lanes-unfold', now = Date.now
       try { m = JSON.parse(fs.readFileSync(man, 'utf8')); } catch (e) { MR.absentOr(e, man); }
       if (!m.keys.includes(key)) m.keys.push(key);
       fs.writeFileSync(man, JSON.stringify(m, null, 2));
-    } catch (e) { say(key, 'refused', `archive failed: ${(e && (e.code || e.name)) || 'error'}`, { plan7d: c.w7.usedPct, sid: hit.sid }); continue; }
+    } catch (e) { say(key, 'refused', `archive failed: ${e && e.code === MR.CODE ? e.message : `${(e && (e.code || e.name)) || 'error'} in data/${path.relative(dataDir, archiveDir)}`}`, { plan7d: c.w7.usedPct, sid: hit.sid }); continue; }
     // the reading's clock: the buffer's mtime, never below the file's own
     // freshness stamp or the window it replaces (see THE CLOCK above)
     const at = Math.max(Math.floor(hit.mtime), (Number(c.w7.measuredAt) || 0) + 1, (Number(c.obj.fetchedAt) || 0) + 1);
