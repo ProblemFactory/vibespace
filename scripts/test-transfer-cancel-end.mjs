@@ -11,7 +11,9 @@
 //   ⑤ a cancelled copy to a NEW name across the real worker thread, pressed through the real cancel route
 //   ⑥ a press on a row that ENDED failed or cancelled closes it; ⑦ a cancelled Cut keeps the items not tried; ⑧ the stop before the
 //      first file; ⑨ the copy's deadline words; ⑩ the upload's coded stop; ⑪ the move's kind met midway; ⑫ the test pace; ⑬ the cancel
-//      purpose's sweep; ⑭ the cancelled row's class and words
+//      purpose's sweep; ⑭ the cancelled row's class and words; ⑮ the page's bounded wait
+//   ⑯ 主开发 r12885 (the hotfix on 2.369.444): a pasted folder's links copied by the walk itself — to a new name and with Replace, through
+//      the real route with its transfer row; its red (the release's walk and merge) bound to the Node version, NOT FORMED by name where it lands
 // Run: node scripts/test-transfer-cancel-end.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -195,7 +197,7 @@ try {
     const left = (x) => fs.readdirSync(x.dir).filter((n) => n.startsWith('many-copy'));
     ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && left(a).length === 0 && a.d1.success === true && a.d1.ended === undefined,
       `«${a.res.body && a.res.body.error}» — the press carried across the thread, its stage taken back (${left(a).length} left)`);
-    const DEAF = MC.write(SFW_REL, anchored(SFW, '        if (cancelAsked(o)) throw CANCELLED();\n        testPace(s);\n        fs.cpSync(s, d);', '        testPace(s);\n        fs.cpSync(s, d);', 'the stage\'s mark read'), 'w-deaf');
+    const DEAF = MC.write(SFW_REL, anchored(SFW, '        if (cancelAsked(o)) throw CANCELLED();\n        if (!plain) testPace(s);\n', '        if (!plain) testPace(s);\n', 'the stage\'s mark read'), 'w-deaf');
     const r = await pressMid(SafeFs, { overwrite: false, srcName: 'many', destName: 'many-copy', workerPath: DEAF });
     ok(r.res.code === 200 && r.landed === 30, `RED (the stage reads no mark, in a copy): the press is never read — the whole copy lands (${r.landed} files)`);
   }
@@ -323,6 +325,159 @@ try {
     ok(v === null && how === 'unknown' && quick && quick.ended === 'done' && /replyWithin\(upload\.cancelReply\)\.then/.test(PAGE),
       `a door that never answers is read as none at the wait's own bound, the paste's end said «${speak('en', () => P.en.cancelEndWords(how, 'big.bin'))}»; an answer in time is read`);
     ok(redSettled === false, 'RED (the wait unbounded, in a copy): when the bounded wait has ended, the unbounded one is still waiting — the paste\'s toast and the items after it held');
+  }
+  console.log('⑯ 主开发 r12885 (the hotfix on 2.369.444): a link in a pasted folder is copied by the walk itself — Node 24\'s one-item copy refused a link to a folder and a dangling link');
+  {
+    // THE REAL DOOR (the copy route, its transfer row): a folder holding a relative link to a folder, an absolute one, a link to a file, a
+    // dangling link and a link that names itself, pasted to a NEW name and with REPLACE onto a folder that stands — each lands as a link with
+    // the target Node's recursive copy writes (a relative one resolved against the source link's folder), the folder's file as before, what
+    // only the standing folder held stays — RED (the release's walk and merge, a copy: Node's one-item copy of a link): refused on a Node whose
+    // one-item copy refuses a link to a folder or a dangling link; on a Node where it lands, that red cannot show and is said NOT FORMED by
+    // name, never a silent pass (the version printed in every line)
+    const NODE = process.version, notFormedHere = (tag, why) => console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`);
+    const W_REL16 = worker(anchored(anchored(SFW, "        if (l.isSymbolicLink()) copyLink(s, d);   // 主开发 r12885 (the hotfix): a link copied by the walk itself, never by Node's one-item copy\n        else if (plain && s !== src && !l.isFile()) leftOut++;   // r12904: a pipe, a socket or a device inside a folder — left out, as the release's plain road left it\n        else { fs.cpSync(s, d); if (plain && (l.mode & 0o6000)) fs.chmodSync(d, l.mode & 0o7777 & ~0o6000); }   // r12904: the plain road gives neither bit\n", "        fs.cpSync(s, d);\n", 'the release\'s walk'), "      if (lst.isSymbolicLink()) linkAtName(s, d, tag);   // 主开发 r12885 (the hotfix): a link copied by the walk itself, put at its name by one rename (never written through)\n      else if (!lst.isFile()) fs.cpSync(s, d, { force: true });\n", "      if (!lst.isFile()) fs.cpSync(s, d, { force: true });\n", 'the release\'s merge'), 'w-rel16');   // stale-pins: kept — the release's walk and merge, the red
+    const LINKS = ['rl-d', 'al-d', 'rl-f', 'dangling', 'self'];
+    const linkTree = (top, self = true) => { fs.mkdirSync(path.join(top, 'd'), { recursive: true }); fs.writeFileSync(path.join(top, 'd', 'x'), 'x'); fs.writeFileSync(path.join(top, 'f'), 'f');
+      fs.symlinkSync('d', path.join(top, 'rl-d')); fs.symlinkSync(path.join(top, 'd'), path.join(top, 'al-d')); fs.symlinkSync('f', path.join(top, 'rl-f')); fs.symlinkSync('nowhere', path.join(top, 'dangling')); if (self) fs.symlinkSync('self', path.join(top, 'self')); };
+    const want = (top, n) => { const t = fs.readlinkSync(path.join(top, n)); return path.isAbsolute(t) ? t : path.resolve(top, t); };   // the target Node's recursive copy writes
+    const landedOf = (src, dest) => LINKS.filter((n) => { try { fs.lstatSync(path.join(src, n)); return true; } catch { return false; } }).map((n) => { let st = null; try { st = fs.lstatSync(path.join(dest, n)); } catch { } return `${n} ${!st ? 'missing' : !st.isSymbolicLink() ? 'not a link' : fs.readlinkSync(path.join(dest, n)) === want(src, n) ? 'right' : 'another target'}`; });
+    const paste = async (W, replace) => {
+      const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, replace ? 'stands' : 'tree-copy'); linkTree(src, W !== W_REL16);   // the release's own copy never meets the link that names itself here: Node 24 ABORTS the process on it (measured below, in a child)
+      if (replace) { fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'kept'), 'k'); }
+      const rc = await call(LIVE.__doCopy, { src, dest, overwrite: replace }, { W, op: running(dest) });
+      let file = false; try { file = fs.readFileSync(path.join(dest, 'd', 'x'), 'utf8') === 'x'; } catch { }
+      return { code: rc.code, error: (rc.body && rc.body.error) || rc.threw || null, landed: rc.code === 200 ? landedOf(src, dest) : null, file, kept: replace ? fs.existsSync(path.join(dest, 'kept')) : null };
+    };
+    const [nw, rp, nwr, rpr] = await Promise.all([paste(W_LIVE, false), paste(W_LIVE, true), paste(W_REL16, false), paste(W_REL16, true)]);
+    const lands = (x) => x.code === 200 && !!x.landed && x.landed.every((l) => l.endsWith(' right')) && x.file;
+    const said = (x) => (x.landed ? x.landed.join(', ') : `${x.code} «${x.error}»`);
+    ok(lands(nw) && lands(rp) && rp.kept === true, `⑯ on Node ${NODE}: a pasted folder's links land as links, each with the target Node's recursive copy writes — to a new name: ${said(nw)}; with Replace onto a folder that stands: ${said(rp)} (what only it held stays: ${rp.kept})`, JSON.stringify({ nw, rp }));
+    for (const [x, road] of [[nwr, 'to a new name'], [rpr, 'with Replace']]) {
+      if (lands(x)) notFormedHere(`⑯ RED (the release's ${road === 'with Replace' ? 'merge' : 'walk'}, ${road})`, `on Node ${NODE} Node's one-item copy lands every link: that red cannot show on this Node`);
+      else ok(x.code === 400, `⑯ RED (the release's ${road === 'with Replace' ? 'merge' : 'walk'}, a copy: Node's one-item copy of a link), on Node ${NODE}, ${road}: ${said(x)}`, JSON.stringify(x));
+    }
+  }
+  console.log('⑰ 主开发 r12904 / r12905 (the hotfix): NO PRODUCT ROAD HANDS A TREE TO NODE\'s SYNCHRONOUS RECURSIVE COPY — the worker\'s plain road, the device agent\'s copy acts, the plugin\'s move');
+  {
+    // (a) PARITY: THE SHARED WALK (src/tree-copy.js copyTree) against Node's PROMISE recursive copy (the form that never ends the process),
+    // tree by tree: folders and their modes, files, links of every kind, a hard-link pair; a top that is ONE file and ONE link; a name that
+    // stands at the target under each exist rule — kept (cp -rn), refused before anything is written over it, replaced (never written
+    // through a link standing there). (b) THE HAZARD TREES (a link that names itself; a link to a target under a folder with no search
+    // right) land through every cured act, the links as links. (c) THE RELEASE's THREE CALLS (the worker's plain road, the agent's two
+    // copy acts, the plugin's move: Node's synchronous recursive copy) each END a CHILD process on each hazard tree on a Node with the
+    // fault — said NOT FORMED by name where it does not end, never a silent pass. The Node version in every line
+    const NODE = process.version, TC = require(path.join(REPO, 'src/tree-copy.js')), CPX = require('node:child_process');
+    const AGENTD = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8'), PLUGINS = fs.readFileSync(path.join(REPO, 'src/server/plugin-install.js'), 'utf8');
+    const notFormed17 = (tag, why) => console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`);
+    const listOf = (top, marks = {}) => { const out = []; const norm = (t) => Object.entries(marks).reduce((x, [k, m]) => x.split(m).join(`<${k}>`), t);
+      const walk = (p, rel) => { let st; try { st = fs.lstatSync(p); } catch { out.push(`${rel || '.'} nothing`); return; } const kind = st.isSymbolicLink() ? 'link' : st.isDirectory() ? 'folder' : st.isFile() ? 'file' : 'other';
+        out.push(`${rel || '.'} ${kind}${kind === 'link' ? ` → ${norm(fs.readlinkSync(p))}` : ` ${(st.mode & 0o7777).toString(8)}`}${kind === 'file' ? ` ${fs.readFileSync(p, 'utf8').slice(0, 16)}` : ''}`);
+        if (kind === 'folder') for (const n of fs.readdirSync(p).sort()) walk(path.join(p, n), rel ? `${rel}/${n}` : n); };
+      walk(top, ''); return out; };
+    const kinds = (top) => { fs.mkdirSync(path.join(top, 'd', 'e'), { recursive: true }); fs.writeFileSync(path.join(top, 'f'), 'f-bytes'); fs.chmodSync(path.join(top, 'f'), 0o640); fs.writeFileSync(path.join(top, 'd', 'x'), 'x-bytes');
+      fs.chmodSync(path.join(top, 'd'), 0o750); fs.symlinkSync('d', path.join(top, 'rl-d')); fs.symlinkSync(path.join(top, 'd'), path.join(top, 'al-d')); fs.symlinkSync('f', path.join(top, 'rl-f'));
+      fs.symlinkSync('nowhere', path.join(top, 'dangling')); fs.symlinkSync(path.join('..', 'out.txt'), path.join(top, 'leaves')); fs.writeFileSync(path.join(top, 'h1'), 'h'); fs.linkSync(path.join(top, 'h1'), path.join(top, 'h2')); };
+    const standing = (dest, exist) => { fs.mkdirSync(path.join(dest, 'd'), { recursive: true }); fs.writeFileSync(path.join(dest, 'f'), 'STOOD'); fs.writeFileSync(path.join(dest, 'only'), 'only'); fs.writeFileSync(path.join(path.dirname(dest), 'aside.txt'), 'aside');
+      if (exist === 'replace') fs.symlinkSync(path.join(path.dirname(dest), 'aside.txt'), path.join(dest, 'rl-f')); };   // a LINK standing at a name: only under 'replace' (Node's own copy keeps or replaces a standing link by its version)
+    // (a) r12910 T3: PARITY WITH THE RELEASE's OWN CALL — Node's synchronous recursive copy with each user's options, run in a CHILD on
+    // trees WITHOUT the hazard links (there it returns), against the shared walk under the same exist rule, kind by kind: folders and their
+    // modes, files, links of every kind, a hard-link pair, a top that is one file or one link, a name that stands (kept, refused, replaced);
+    // THE BITS TREE (set-user, set-group with and without group execute, an empty set-user file) and a LINK TO A FOLDER standing where the
+    // source has a folder are NAMED rows, printed beside each other — where the walk differs from the release's call, the line says so
+    const RULES = { keep: ['{ recursive: true, force: false, errorOnExist: false }', 'resolved'], refuse: ['{ recursive: true, force: false, errorOnExist: true }', 'resolved'], replace: ['{ recursive: true, verbatimSymlinks: true }', 'written'] };
+    const bitsTree = (top) => { fs.mkdirSync(top); for (const [n, m] of [['u4755', 0o4755], ['g2755', 0o2755], ['g2644', 0o2644]]) { fs.writeFileSync(path.join(top, n), n); fs.chmodSync(path.join(top, n), m); } fs.writeFileSync(path.join(top, 'e4755'), ''); fs.chmodSync(path.join(top, 'e4755'), 0o4755); };
+    const linkDirStands = (dest) => { const away = path.join(path.dirname(dest), 'elsewhere'); fs.mkdirSync(away); fs.mkdirSync(dest); fs.symlinkSync(away, path.join(dest, 'd')); };
+    const releaseCall = (opts, src, dest, d) => { const js = path.join(d, 'release.cjs'); fs.writeFileSync(js, `const fs = require('fs'); try { fs.cpSync(process.argv[2], process.argv[3], ${opts}); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n`);
+      const r = CPX.spawnSync('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, js, src, dest], { cwd: d, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
+      const said = r.signal ? `ENDED by ${r.signal}` : r.status === 134 ? 'ENDED, exit 134' : String(r.stdout || '').trim(); return said === 'landed' ? null : said.replace(/^refused /, ''); };
+    const build = (shape, exist, d) => { const src = path.join(d, 'tree'); fs.writeFileSync(path.join(d, 'out.txt'), 'o');
+      if (shape === 'file') fs.writeFileSync(src, 'one-file'); else if (shape === 'link') { fs.writeFileSync(path.join(d, 'target'), 't'); fs.symlinkSync('target', src); } else if (shape === 'bits') bitsTree(src); else kinds(src);
+      const dest = path.join(d, 'copy'); if (shape === 'standing') standing(dest, exist); if (shape === 'link-dir-stands') linkDirStands(dest); return { src, dest }; };
+    const runOne = (shape, exist, how) => { const d = scene(), { src, dest } = build(shape, exist, d); let err = null;
+      if (how === 'walk') { try { TC.copyTree(src, dest, { exist, links: RULES[exist][1] }); } catch (e) { err = (e && e.code) || 'failed'; } } else err = releaseCall(RULES[exist][0], src, dest, d);
+      const list = err && exist === 'refuse' && shape === 'standing' ? listOf(path.join(dest, 'f'), { src, scene: d }) : listOf(dest, { src, scene: d });
+      const through = shape === 'link-dir-stands' ? listOf(path.join(d, 'elsewhere'), { src, scene: d }) : null;   // what the folder a standing link names holds after the copy (written through it?)
+      return { err, list, through, aside: !fs.existsSync(path.join(d, 'aside.txt')) || fs.readFileSync(path.join(d, 'aside.txt'), 'utf8') === 'aside' }; };
+    const SHAPES = ['tree', 'file', 'link', 'standing', 'bits', 'link-dir-stands'], NAMED = new Set(['bits', 'link-dir-stands']), P17 = [];
+    for (const shape of SHAPES) for (const exist of Object.keys(RULES)) { const w = runOne(shape, exist, 'walk'), r = runOne(shape, exist, 'release'); P17.push({ shape, exist, w, r, same: w.err === r.err && JSON.stringify(w.list) === JSON.stringify(r.list) }); }
+    const isNamed = (x) => NAMED.has(x.shape) || (x.shape === 'standing' && x.exist === 'replace');   // a LINK standing at a replaced name: Node 24's synchronous copy answers EEXIST where the walk replaces it (the plugin's move goes into a fresh path, never a standing name)
+    const judged = P17.filter((x) => !isNamed(x)), named = P17.filter(isNamed);
+    ok(judged.every((x) => x.same) && P17.every((x) => x.w.aside), `⑰ (a) r12910 T3, on Node ${NODE}: the shared walk lands what the release's own call lands (in a child) — ${judged.map((x) => `${x.shape}/${x.exist}: ${x.same ? 'the same' : `DIFFERS (the walk ${x.w.err || 'landed'} · the release ${x.r.err || 'landed'})`}`).join(' · ')}; a link standing at a replaced name is never written through`, JSON.stringify(judged.filter((x) => !x.same)));
+    for (const x of named) console.log(`    NAMED ${NODE} ${x.shape}/${x.exist}: the walk ${x.w.err ? `refused ${x.w.err}` : JSON.stringify(x.w.list)} · the release's call ${x.r.err ? `refused ${x.r.err}` : JSON.stringify(x.r.list)}${x.through ? ` · the folder the standing link names, after the walk ${JSON.stringify(x.w.through)}, after the release's call ${JSON.stringify(x.r.through)}` : ''}${x.same ? ' — the same' : ' — DIFFERS'}`);
+    ok(named.length === 7, `⑰ (a) the NAMED rows, printed whole above (the bits tree, a link to a folder standing where the source has a folder, a link standing at a replaced name): ${named.map((x) => `${x.shape}/${x.exist} ${x.same ? 'the same' : 'differs'}`).join(' · ')}`);
+    const keptStood = P17.find((x) => x.shape === 'standing' && x.exist === 'keep'), refusedStood = P17.find((x) => x.shape === 'standing' && x.exist === 'refuse'), replacedStood = P17.find((x) => x.shape === 'standing' && x.exist === 'replace');
+    const has = (list, re) => list.some((l) => re.test(l));
+    ok(has(keptStood.w.list, /^f file \d+ STOOD$/) && has(keptStood.w.list, /^only file \d+ only$/) && refusedStood.w.err === 'ERR_FS_CP_EEXIST' && refusedStood.w.list.length === 1 && /^\. file \d+ STOOD$/.test(refusedStood.w.list[0]) && has(replacedStood.w.list, /^only file \d+ only$/) && has(replacedStood.w.list, /^f file 640 f-bytes/) && replacedStood.w.list.includes('rl-f link → f'),
+      `⑰ (a) the three exist rules on a name that stands: kept (${keptStood.w.list.filter((l) => /^(f|only) /.test(l)).join(', ')}), refused before anything is written over it (${refusedStood.w.err}: ${refusedStood.w.list.join(', ')}), replaced (${replacedStood.w.list.filter((l) => /^(f|rl-f|only) /.test(l)).join(', ')}) — what stood beside it stays under every rule`);
+    // r12910 T1: A TARGET UNDER A LINK THAT NAMES THE SOURCE — refused by identity before anything is made — RED (the text check alone, a
+    // copy): the walk reads the folder it has just made and nests folders inside the source until the name is too long
+    const TCSRC = fs.readFileSync(path.join(REPO, 'src/tree-copy.js'), 'utf8');
+    const TC_TEXT = require(MC.write('src/tree-copy.js', anchored(TCSRC, "  if (top.isDirectory() && top.ino !== 0n) {", "  if (false) {", 'the identity check cut'), 'tc-text'));   // stale-pins: kept — the RED: the path's text alone
+    const intoSelf = (T) => { const d = scene(), src = path.join(d, 'src'); fs.mkdirSync(path.join(src, 'inner'), { recursive: true }); fs.writeFileSync(path.join(src, 'f'), 'f'); fs.symlinkSync(src, path.join(d, 'ln'));
+      let err = null; try { T.copyTree(src, path.join(d, 'ln', 'inner', 'copy'), { exist: 'keep' }); } catch (e) { err = (e && e.code) || 'failed'; }
+      const nest = fs.existsSync(path.join(src, 'inner', 'copy', 'inner')); CPX.spawnSync('rm', ['-rf', '--', path.join(src, 'inner', 'copy')], { stdio: 'ignore' });   // the red's nest: a deep tree, removed by rm (no name too long for it)
+      return { err, nest, made: fs.readdirSync(path.join(src, 'inner')).length }; };
+    const t1 = intoSelf(TC), t1r = intoSelf(TC_TEXT);
+    ok(t1.err === 'ERR_FS_CP_EINVAL' && !t1.nest && t1r.nest, `⑰ r12910 T1: a target under a link that names the source is refused by identity (${t1.err}), nothing made — RED (the text check alone, a copy): a nest of folders inside the source (${t1r.err})`, JSON.stringify({ t1, t1r }));
+    // r12910 T2: THE TOP ITEM A PIPE OR A SOCKET is refused by its code, nothing made — RED (no such refusal, a copy): «ok», nothing copied
+    const TC_OK = require(MC.write('src/tree-copy.js', anchored(TCSRC, "  if (top.isFIFO() || top.isSocket() || top.isBlockDevice() || top.isCharacterDevice()) throw", "  if (false) throw", 'the top refusal cut'), 'tc-ok'));   // stale-pins: kept — the RED: a copy that copies nothing answers ok
+    const topSpecial = async (T, kind) => { const d = scene(), src = path.join(d, kind === 'pipe' ? 'p' : 's.sock'), dest = path.join(d, 'copy'); let srv = null;
+      if (kind === 'pipe') { const r = CPX.spawnSync('mkfifo', [src], { stdio: 'ignore' }); if (r.status !== 0) return { formed: false }; }
+      else { srv = require('node:net').createServer(); try { await new Promise((res, rej) => { srv.once('error', rej); srv.listen(src, res); }); } catch { return { formed: false }; } }
+      try { let err = null, out = null; try { out = T.copyTree(src, dest, { exist: 'keep' }); } catch (e) { err = (e && e.code) || 'failed'; } return { formed: true, err, out, made: fs.existsSync(dest) }; }
+      finally { if (srv) await new Promise((r) => srv.close(() => r())); } };
+    const t2 = [await topSpecial(TC, 'pipe'), await topSpecial(TC, 'socket')], t2r = await topSpecial(TC_OK, 'pipe');
+    if (!t2.every((x) => x.formed) || !t2r.formed) notFormed17('⑰ r12910 T2 a top pipe or socket', 'mkfifo or a socket could not be made here');
+    else ok(t2[0].err === 'ERR_FS_CP_FIFO_PIPE' && t2[1].err === 'ERR_FS_CP_SOCKET' && t2.every((x) => !x.made) && !t2r.err && t2r.out && t2r.out.leftOut === 1, `⑰ r12910 T2: a top pipe is refused (${t2[0].err}), a top socket (${t2[1].err}), nothing made — RED (no such refusal, a copy): «ok», ${t2r.out && t2r.out.leftOut} left out, nothing copied`);
+    ok(/copy: \(m\) => \{ const r = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, String\(m\.to\), \{ exist: 'keep', links: 'resolved' \}\);/.test(AGENTD) && /leftOut = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, to, \{ exist: 'refuse', links: 'resolved' \}\)\.leftOut;/.test(AGENTD)
+      && /const r = copyTree\(from, to, \{ exist: 'replace', links: 'written' \}\);/.test(PLUGINS) && !/fs\.cpSync\(/.test(AGENTD.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')) && !/fs\.cpSync\(/.test(PLUGINS.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')),
+      '⑰ the device agent\'s copy (exist keep: cp -rn) and its move across drives (exist refuse) and the plugin\'s move (exist replace, links as written) call the shared walk — no fs.cpSync is left in either file');
+    // r12932 (3): THE WORKER's PLAIN ROAD (it walks now) against THE RELEASE's RECURSIVE CALL, in a CHILD, on a tree without links (srcdir 2775
+    // holding su-dir 4775 and files 4755, 2755, 2644, 664, an empty 4755): each FOLDER's mode with its two bits EQUAL the release's; each
+    // FILE's mode without its two bits, never wider — narrower, named, where the release's call kept a bit (r12904 (a): a set-group bit
+    // without group execute, an empty file)
+    { const tree32 = (from) => { fs.mkdirSync(path.join(from, 'su-dir'), { recursive: true }); for (const [n, m] of [['su.bin', 0o4755], ['sg.bin', 0o2755], ['g.bin', 0o2644], ['a.txt', 0o664]]) { fs.writeFileSync(path.join(from, n), n); fs.chmodSync(path.join(from, n), m); } fs.writeFileSync(path.join(from, 'e.bin'), ''); fs.chmodSync(path.join(from, 'e.bin'), 0o4755); fs.writeFileSync(path.join(from, 'su-dir', 'x.txt'), 'x'); fs.chmodSync(path.join(from, 'su-dir'), 0o4775); fs.chmodSync(from, 0o2775); };
+      const modes32 = (top) => { const out = {}; const walk = (q, rel) => { const st = fs.lstatSync(q); out[rel || '.'] = `${st.isDirectory() ? 'd' : 'f'} ${(st.mode & 0o7777).toString(8)}`; if (st.isDirectory()) for (const n of fs.readdirSync(q).sort()) walk(path.join(q, n), rel ? `${rel}/${n}` : n); }; try { walk(top, ''); } catch { return null; } return out; };
+      const dRel = scene(), fromR = path.join(dRel, 'srcdir'), toR = path.join(dRel, 'dest'); tree32(fromR);
+      const relSaid = releaseCall('{ recursive: true }', fromR, toR, dRel), rel32 = modes32(toR);
+      const dTip = scene(), fromT = path.join(dTip, 'srcdir'), toT = path.join(dTip, 'dest'); tree32(fromT);
+      let tipSaid = null; try { W_LIVE.runOp('copy', { src: fromT, dest: toT, overwrite: false, tag: 'tplain32' }); } catch (e) { tipSaid = (e && e.code) || 'failed'; }
+      const tip32 = modes32(toT), keys = rel32 && tip32 ? [...new Set([...Object.keys(rel32), ...Object.keys(tip32)])].sort() : [];
+      const folders = keys.filter((k) => (rel32[k] || '').startsWith('d ')), files = keys.filter((k) => (rel32[k] || '').startsWith('f '));
+      const num = (v) => parseInt(String(v || 'x 0').slice(2), 8);
+      const narrower = files.filter((k) => num(tip32[k]) !== num(rel32[k]));
+      ok(!relSaid && !tipSaid && folders.every((k) => tip32[k] === rel32[k]) && files.every((k) => (num(tip32[k]) & 0o6000) === 0 && (num(tip32[k]) & 0o1777) === (num(rel32[k]) & 0o1777)),
+        `⑰ r12932 (3), on Node ${NODE}: the worker's plain road (it walks) against the release's recursive call (in a child) on a tree without links — every folder's mode with its two bits the same (${folders.map((k) => `${k} ${tip32[k].slice(2)}`).join(', ')}); every file's mode without its two bits, never wider; NARROWER, named, where the release's call kept a bit: ${narrower.map((k) => `${k} ${tip32[k].slice(2)} (the release's ${rel32[k].slice(2)})`).join(', ') || 'none'}`, JSON.stringify({ relSaid, tipSaid, rel32, tip32 }));
+    }
+    // (b) THE HAZARD TREES through every cured act, in THIS process (no act hands a link to Node)
+    const hazard = (top, which) => { fs.mkdirSync(top); fs.writeFileSync(path.join(top, 'f'), 'f'); if (which === 'self') fs.symlinkSync('self', path.join(top, 'self'));
+      else { const blocked = path.join(path.dirname(top), 'blocked'); fs.mkdirSync(blocked); fs.writeFileSync(path.join(blocked, 'x'), 'x'); fs.chmodSync(blocked, 0o000); fs.symlinkSync(path.join('..', 'blocked', 'x'), path.join(top, 'under')); } };
+    const reopen = (d) => { try { fs.chmodSync(path.join(d, 'blocked'), 0o700); } catch { } };
+    const lands = (dest, which) => { try { const st = fs.lstatSync(path.join(dest, which === 'self' ? 'self' : 'under')); return st.isSymbolicLink() && fs.readFileSync(path.join(dest, 'f'), 'utf8') === 'f'; } catch { return false; } };
+    const cured = [];
+    for (const which of ['self', 'blocked']) {
+      for (const [act, go] of [
+        ['the worker\'s plain road', async (src, dest) => { W_LIVE.runOp('copy', { src, dest, overwrite: false, tag: 'tplain17' }); }],
+        ['the worker\'s walk with a transfer row', async (src, dest, d) => { W_LIVE.runOp('copy', { src, dest, overwrite: false, tag: 'twalk17', cancel: path.join(d, 'mark17') }); }],
+        ['the merge with Replace', async (src, dest) => { fs.mkdirSync(dest); W_LIVE.runOp('copy', { src, dest, overwrite: true, tag: 'tmerge17' }); }],
+        ['the agent\'s copy (exist keep)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'keep', links: 'resolved' }); }],
+        ['the agent\'s move across drives (exist refuse)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'refuse', links: 'resolved' }); }],
+        ['the plugin\'s move (links as written)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'replace', links: 'written' }); }],
+      ]) { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'copy'); hazard(src, which); let err = null; try { await go(src, dest, d); } catch (e) { err = (e && e.code) || (e && e.message) || 'failed'; } cured.push({ which, act, ok: !err && lands(dest, which), err }); reopen(d); }
+    }
+    ok(cured.every((x) => x.ok), `⑰ (b) on Node ${NODE}: the hazard trees (a link that names itself; a link under a folder with no search right) land through every cured act, the link a link — ${cured.filter((x) => !x.ok).map((x) => `${x.which} by ${x.act}: ${x.err || 'not landed'}`).join(' · ') || `${cured.length} of ${cured.length}`}`, JSON.stringify(cured.filter((x) => !x.ok)));
+    // (c) THE RELEASE's THREE CALLS, each in a CHILD of its own (no core file), on each hazard tree
+    const RELEASE_CALLS = [['the worker\'s plain road', '{ recursive: true }'], ['the agent\'s copy', '{ recursive: true, force: false, errorOnExist: false }'], ['the agent\'s move across drives', '{ recursive: true, force: false, errorOnExist: true }'], ['the plugin\'s move', '{ recursive: true, verbatimSymlinks: true }']];
+    const inChild = (opts, which) => { const d = scene(), src = path.join(d, 'tree'); hazard(src, which); const js = path.join(d, 'call.cjs');
+      fs.writeFileSync(js, `const fs = require('fs'); try { fs.cpSync(process.argv[2], process.argv[3], ${opts}); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n`);
+      const r = CPX.spawnSync('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, js, src, path.join(d, 'copy')], { cwd: d, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }); reopen(d);
+      return { ended: !!r.signal || r.status === 134, said: r.signal ? `ENDED by ${r.signal}` : r.status === 134 ? 'ENDED, exit 134' : r.error ? `not run: ${r.error.code}` : String(r.stdout || '').trim() || `exit ${r.status}`, why: String(r.stderr || '').split('\n').find((l) => /filesystem error/.test(l)) || '' };
+    };
+    for (const which of ['self', 'blocked']) for (const [call, opts] of RELEASE_CALLS) {
+      const r = inChild(opts, which);
+      if (!r.ended) notFormed17(`⑰ (c) RED: the release's ${call} on the ${which === 'self' ? 'link that names itself' : 'link under a folder with no search right'}`, `on Node ${NODE} the child did not end (${r.said}): that red cannot show on this Node`);
+      else ok(r.ended, `⑰ (c) RED, on Node ${NODE}: the release's ${call} (fs.cpSync ${opts}) on the ${which === 'self' ? 'link that names itself' : 'link under a folder with no search right'} — the child ${r.said}${r.why ? ` («${r.why.slice(0, 120)}»)` : ''}`);
+    }
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

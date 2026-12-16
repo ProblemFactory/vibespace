@@ -46,6 +46,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { validateManifest } = require('../plugin-manifest');
+const { copyTree } = require('../tree-copy');   // 主开发 r12904: a folder moved across disks by the shared walk
 const { serviceEnv } = require('../agent-env.js');
 const { shredFile } = require('../secret-file.js');
 const IR = require('../integration-registry.js'); // PURE: the credential's `why` in words (a locked vault, none set)
@@ -367,7 +368,10 @@ function moveDir(from, to) {
   try { fs.renameSync(from, to); }
   catch (e) {
     if (e.code !== 'EXDEV') throw e;
-    fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+    // 主开发 r12904 / r12905: the shared walk (links as written, as verbatimSymlinks gave) — never Node's SYNCHRONOUS RECURSIVE copy,
+    // which on Node 24 ENDS THE HUB's PROCESS on a link whose target it cannot read; a pipe, a socket or a device left out is said
+    const r = copyTree(from, to, { exist: 'replace', links: 'written' });
+    if (r.leftOut) console.warn(`[plugins] ESPECIAL: a folder move left out ${r.leftOut} item(s) of a kind it does not copy`);
     fs.rmSync(from, { recursive: true, force: true }); // only after the copy succeeded — a move, never a delete
   }
 }

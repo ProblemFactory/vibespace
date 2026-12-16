@@ -94,23 +94,34 @@ function readCapped(p, capBytes) {
 // never put each other's partial in place, and nothing that stands is removed first (a person's own `<name>.vs-partial` stays theirs)
 let partSeq = 0;
 const tagOf = (tag) => (typeof tag === 'string' && /^[A-Za-z0-9-]{1,48}$/.test(tag) ? tag : `${process.pid}-${threadId}-${Date.now().toString(36)}-${++partSeq}`);
+// 主开发 r12885 (THE HOTFIX on 2.369.444): A LINK IS COPIED BY THE WALK ITSELF — readlink, then symlink, a relative target resolved against
+// the SOURCE link's folder, as Node's recursive copy (the release's other road) writes it, so no result changes but that the copy no longer
+// fails: on Node 24 Node's one-item copy refuses a link to a folder (ERR_FS_EISDIR) and a dangling link (ENOENT), and a paste of a folder
+// holding either failed. A dangling link is copied the same way, its target never read
+const copyLink = (s, d) => { const t = fs.readlinkSync(s); fs.symlinkSync(path.isAbsolute(t) ? t : path.resolve(path.dirname(s), t), d); };
 function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-partial-<tag>`, every file of it synced; → the partial's path (renamed by the caller)
   const part = `${dest}.vs-partial-${tagOf(tag)}`;
   try {
-    if (o.cancel) {   // a file alone is one step of the same walk
+    {   // a file alone is one step of the same walk; 主开发 r12904 (the hotfix): the plain road (no transfer row) walks too — never Node's
+      // SYNCHRONOUS RECURSIVE copy, which on Node 24 ENDS THE HUB's PROCESS on a link whose target it cannot read (a link that names itself,
+      // one under a folder with no search right). The plain road keeps the release's result: neither bit given (the mode without them),
+      // a pipe, a socket or a device inside a folder left out and counted (one journal line by its code and a count), no pace
       // 主开发 r7823 (1): A PLAIN COPY HOLDS ITS CANCEL TOO — a folder copied to a new name is staged FILE BY FILE, the Cancel's mark read
       // between files (r7516 (1)); a Cancel ends the stage and its partial is taken back below — nothing landed, so nothing is said
       // landed; a folder made here gets its source's mode back once its files are in
-      const modes = [];
+      const modes = [], plain = !o.cancel; let leftOut = 0;
       for (const stack = [[src, part]]; stack.length;) {
         const [s, d] = stack.pop(), l = fs.lstatSync(s);
         if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
         if (cancelAsked(o)) throw CANCELLED();
-        testPace(s);
-        fs.cpSync(s, d);
+        if (!plain) testPace(s);
+        if (l.isSymbolicLink()) copyLink(s, d);   // 主开发 r12885 (the hotfix): a link copied by the walk itself, never by Node's one-item copy
+        else if (plain && s !== src && !l.isFile()) leftOut++;   // r12904: a pipe, a socket or a device inside a folder — left out, as the release's plain road left it
+        else { fs.cpSync(s, d); if (plain && (l.mode & 0o6000)) fs.chmodSync(d, l.mode & 0o7777 & ~0o6000); }   // r12904: the plain road gives neither bit
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
-    } else fs.cpSync(src, part, { recursive: true });
+      if (leftOut) console.warn(`[safe-fs] ESPECIAL: a copy left out ${leftOut} item(s) of a kind it does not copy`);   // r12904: by its code and a count, no name
+    }
     // B-ddf3 (lane bl-vault, r4361): every file of the partial synced ONCE at the end of the copy (a file, or each file of a tree), here on
     // the pool's own thread (never the hub's loop); a failed sync is a failed copy, said by name (the partial removed below)
     for (const stack = [part]; stack.length;) {
@@ -145,7 +156,7 @@ function stageCopy(src, dest, tag, keep = false, o = {}) {
 // B-ddf3, the overwrite road (lane bl-vault, 主开发 r5680): copy({overwrite}) keeps the release's MERGE — what only the destination holds
 // stays — but EACH FILE lands whole through its own synced partial (stageCopy), so a crash or a power loss mid-copy leaves every file
 // either the old one or the new one, never torn or empty, and a failed sync is a failed copy said by name (the old file standing). It
-// walks the source on the pool's worker thread (never the hub's loop); a link or a special file is copied as the release copied it.
+// walks the source on the pool's worker thread (never the hub's loop); a link is copied by the walk itself (r12885, the hotfix), a special file as the release copied it.
 // A SYMBOLIC LINK AT THE DESTINATION IS NEVER FOLLOWED (主开发 r5732, the round w8d746f98's MUST): where the merge expects a FOLDER and
 // finds a link or a file — at the top or anywhere deeper — or puts a file where a folder stands, it REFUSES BY NAME before anything is
 // replaced (`mergeRefusal`: the whole walk read first); the folder made or found is read again by lstat before anything goes into it
@@ -213,6 +224,9 @@ const before = (fn, src, shown) => {
 // r7823 (2): this machine's MOVE words a kind met midway as the copy does — the plain sentence (its «why» a kind that stands in its place)
 const metMidwayPlain = (landed, total, shown, d, dest, what) => (landed ? plainStop(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED', cancelled: true });
+// r12885 (the hotfix): the merge's link — made beside its name, then ONE rename puts it there (a file or a link standing at the name replaced,
+// never written through), as Node's forced copy replaced it; a refusal takes the made link back
+const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; copyLink(s, p); try { fs.renameSync(p, d); } catch (e) { try { fs.rmSync(p, { force: true }); } catch { } throw e; } };
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);
   if (no) throw no;
@@ -232,7 +246,8 @@ function mergeOver(src, dest, tag, o = {}) {
       }
       if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
       testPace(s);
-      if (!lst.isFile()) fs.cpSync(s, d, { force: true });
+      if (lst.isSymbolicLink()) linkAtName(s, d, tag);   // 主开发 r12885 (the hotfix): a link copied by the walk itself, put at its name by one rename (never written through)
+      else if (!lst.isFile()) fs.cpSync(s, d, { force: true });
       else stageCopy(s, d, tag);
       landed++;
     }
