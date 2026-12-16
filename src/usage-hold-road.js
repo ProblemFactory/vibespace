@@ -152,6 +152,14 @@ const holdHostKey = (host) => Array.from(Buffer.from(String(host), 'utf8')).map(
 const holdHostOf = (key) => { const out = []; for (let i = 0; i < key.length; i++) { if (key[i] === '_') { out.push(parseInt(key.slice(i + 1, i + 3), 16)); i += 2; } else out.push(key.charCodeAt(i)); } return Buffer.from(out).toString('utf8'); };
 const NO_HOLD = Object.freeze({ segs: Object.freeze([]), gone: new Set(), none: true }); // a month with nothing held (no record kept)
 
+/** B-0621 (主开发 r12864 (4)): THE NOTICE's ANSWER — a PROMISE of «on disk» (the For-you list's own landing), or a synchronous one. A
+ *  PROMISE IS TRUTHY: every reader here awaits it and acts on TRUE AND NOTHING ELSE (false, the bound, the exit's deferral, a rejection:
+ *  the hold is kept, as before). A SYNCHRONOUS answer is said only when it is TRUE or NOTHING AT ALL (主开发 r12877: a listener that
+ *  answers nothing has nothing to land — the release's contract for it); every other synchronous value — false, a word, a number, null,
+ *  an object that is no promise — is NOT said (a word is truthy, and this answer lets a hold's record go). The notice's own synchronous
+ *  answers are true (nothing to say), false (a throw) and nothing (no For-you list). → a promise of a boolean */
+const thenable = (a) => { try { return !!a && typeof a.then === 'function'; } catch { return false; } };
+const saidOf = (a) => (thenable(a) ? Promise.resolve(a).then((v) => v === true, () => false) : Promise.resolve(a === true || a === undefined));
 class UsageHoldRoad {
   /** The parsed batch (its rows by month) → the answer — r8: a promise when a month of it goes to a hold (its jobs run on the
    *  hold's async road and are awaited, ≤ HOLD_ANSWER_MS) or waits for a hold being read back; the answer itself otherwise.
@@ -709,7 +717,8 @@ class UsageHoldRoad {
       if (this._marked(df)) await this._unmark(df); // r14: read — its mark of a failed read goes
       if (st.torn) console.warn(`[usage] the hold ${key}: the set of its generation ${g} ends in a torn line (a write a crash cut — the rows it named were still held then) — read as no line`);
       const n = st.retired ? 0 : st.gone.size;
-      if (n && this._emitShape({ kind: 'dropped', host: h.host, hostName: h.hostName || h.host, shard: base, month: base.slice(7, 14), dropped: n, gen: g, unchecked: !st.checked, holdMax: this._holdMax() }) === false) continue;
+      // B-0621: the count said — awaited, TRUE only (its file goes below only once the notice carrying it is on disk)
+      if (n && !(await saidOf(this._emitShape({ kind: 'dropped', host: h.host, hostName: h.hostName || h.host, shard: base, month: base.slice(7, 14), dropped: n, gen: g, unchecked: !st.checked, holdMax: this._holdMax() })))) continue;
       // r12: lines that are no record — the file SET ASIDE (moved whole, its bytes intact; the count said above is its
       // records'), said once; past the bound it goes as a readable one does, its lines' first bytes said; one that
       // cannot be moved stays (read past again at the next start — never a throw). r14: said as what was DONE — past the
@@ -1300,16 +1309,23 @@ class UsageHoldRoad {
    *  nothing back and said nothing — 33 drops never said). A count not said keeps the hold, empty, its set on disk: the
    *  month's next episode continues it, a read-back says it again. One job of the hold's road. → Promise(ended) | null. */
   _holdEnd(h, said = true) {
-    if (!h || h.none) return null;
-    if (!said) { h.unsaid = true; return null; } // r9: said again at its machine's every ingest (`_sayUnsaid`) and, after a restart, by its read-back (its set)
+    if (!h || h.none || h.ended) return null;   // B-0621: ONE retire — a hold already ended is never ended twice
+    // B-0621 (主开发 r12864 (4)): the hold's retire RIDES the For-you list's landing — the notice's promise awaited, acted on TRUE alone
+    // (tracked: holdsSettled waits for the landing and the end it decides, as for every job of the road)
+    if (thenable(said)) return this._track(saidOf(said).then((ok) => this._holdEnd(h, ok)));
+    if (said !== true) { h.unsaid = true; return null; } // r9: said again at its machine's every ingest (`_sayUnsaid`) and, after a restart, by its read-back (its set)
     if (h.ending) return h.ending;
     const p = h.ending = this._holdJob(h, async () => {
       if (h.segs.length || h.pending > 0) return false; // rows arrived meanwhile: not over
+      // B-0621 (主开发 r12864 (5)): its month PAUSED AGAIN while the notice's landing was awaited (a hold that came back) — not over: the
+      // new episode goes on with it (a resume deletes the pause before it says its count, so an end that is real finds none)
+      if (this._pausedShards.has(this._pauseKey(h.host, this._shardPath(h.base + '.ndjson')))) return false;
       // r12671 (LANDED IS NEVER A DEFAULT, lane lg-providers): memory lets go of the hold only once its end LANDED — its set's unlink, or
       // (a stale hold, whose set stays) its retired record; one that did not land keeps the hold (not ended), its end tried again later
       const marked = (h.goneBytes || h.stale || h.goneTorn) ? await this._holdMark(h, { retired: h.gen }) : true;
       if (!(h.stale ? marked : await this._heldUnlink(this._dropFile(h.key, h.gen)))) { this._endAgain(h); return false; }
       if (this._holds.get(h.key) === h) this._holds.delete(h.key);
+      h.ended = true;
       return true;
     }).finally(() => { if (h.ending === p) h.ending = null; });
     return p;
@@ -1323,11 +1339,12 @@ class UsageHoldRoad {
     h.endAgain.unref?.();
   }
   /** r8: a count said where no pause carries it (a hold drained at boot with no open notice; one read back with nothing
-   *  live) — the notice files one when it holds none that says it (`dropped`) → whether it is said (on disk). */
+   *  live) — the notice files one when it holds none that says it (`dropped`) → true (nothing to say) | a promise of whether it is
+   *  said ON DISK (B-0621: true only). */
   _sayDropped(h, dropped) {
     if (!dropped) return true;
     const base = h.base + '.ndjson';
-    return this._emitShape({ kind: 'dropped', host: h.host, hostName: h.hostName || h.host, shard: base, month: base.slice(7, 14), dropped, gen: h.gen, unchecked: !!h.unchecked, holdMax: this._holdMax() }) !== false;
+    return saidOf(this._emitShape({ kind: 'dropped', host: h.host, hostName: h.hostName || h.host, shard: base, month: base.slice(7, 14), dropped, gen: h.gen, unchecked: !!h.unchecked, holdMax: this._holdMax() }));   // B-0621: TRUE only, awaited by its reader
   }
   /** r7: ONE unlink of a hold's file → whether it is gone (an error — EBUSY on the NFS data dir — leaves it: `stale`). */
   async _heldUnlink(p) { return (await this._heldUnlinkCode(p)) === null; }
@@ -1615,14 +1632,15 @@ class UsageHoldRoad {
     this._holdEnd(h, this._resumed(hostId, shard, rec, { drained: 0, dropped, gen: h.none ? null : h.gen }));
   }
   /** The pause of a month that is back in shape with nothing held: gone, said once, its notice closed ('resumed') → r8:
-   *  whether its count is said (the notice store has it on disk — the hold's end waits for that). */
+   *  whether its count is said (the notice store has it on disk — the hold's end waits for that): true (not this pause) | a promise
+   *  (B-0621: true only). */
   _resumed(hostId, shard, rec, { drained = 0, dropped = 0, gen = null } = {}) {
     const key = this._pauseKey(hostId, shard);
     if (this._pausedShards.get(key) !== rec) return true;
     this._pausedShards.delete(key);
     if (![...this._pausedShards.values()].some((x) => x.shard === rec.shard)) { this._remedies.delete(this._shardPath(rec.shard)); this._judging.delete(this._shardPath(rec.shard)); }
     console.log(`[usage] ${rec.shard} is back in shape — the usage of ${rec.host} for ${rec.month} is recorded again${drained ? `; its ${drained} held event(s) are in the ledger, in order` : ''}${dropped ? ` (${dropped} older held event(s) had been dropped past the hold's bound)` : ''}`);
-    return this._emitShape({ kind: 'resumed', ...rec, held: 0, drained, dropped, gen, at: Date.now() }) !== false;
+    return saidOf(this._emitShape({ kind: 'resumed', ...rec, held: 0, drained, dropped, gen, at: Date.now() }));   // B-0621: TRUE only, awaited by _holdEnd
   }
   /** One event to `onShape` → what it answered (r8: false = a count it could not put on disk). */
   _emitShape(ev) { try { return this.onShape?.(ev); } catch { return false; } }

@@ -1574,8 +1574,8 @@ await leg('⑳', async () => {
     let L = L1;
     if (v === 'c3') { W.reboot(); die(L1.uh); L = W.life(true); } else L.uh.shapeMaxBytes = 2 * GiB;
     const T = W.todos(); let refused = 0;
-    T._flush = () => { refused++; throw fail('ENOSPC'); };
-    W.refuse(true);   // B-0248: the list's own debounced write is the store writer's: the storage refuses it on that thread too
+    const landing = T.persisted.bind(T); T.persisted = (a) => landing(a).then((v) => { if (v !== true) refused++; return v; });   // B-0621: the notice reads the list's LANDING — each one refused counted
+    W.refuse(true);   // B-0248: the list's own debounced write is the store writer's: the storage refuses it on that thread too (B-0621: and so the notice's landing — persisted() answers false)
     if (v === 'c3') await quiet(() => L.wired.reconcile()); else await quiet(() => L.uh.ingestRemoteEvents(host, 'X', batchOf(NOV, 1)));
     const kept = W.heldFiles(host);
     die(L.uh); W.reboot(); W.refuse(false);
@@ -1627,7 +1627,7 @@ await leg('⑳', async () => {
   // the SAME generation continued ──
   {
     const W = world('w20d'), host = 'host-x', ids = Array.from({ length: 48 }, (_, k) => 9300 + k);
-    W.todos()._flush = () => { throw fail('ENOSPC'); }; W.refuse(true);   // B-0248: and its debounced write, on the writer's thread
+    W.todos()._flush = () => { throw fail('ENOSPC'); }; W.refuse(true);   // B-0248: and its debounced write, on the writer's thread (B-0621: so the notice's landing — persisted() — answers false)
     const L1 = W.life();
     await quiet(() => L1.uh.ingestRemoteEvents(host, 'X', lines(ids)));
     L1.uh.shapeMaxBytes = 2 * GiB;
@@ -1887,8 +1887,8 @@ await leg('㉑', async () => {
   {
     const W = world('w21f'), host = 'host-x', L1 = W.life(), ids = Array.from({ length: 48 }, (_, k) => 9300 + k);
     await quiet(() => L1.uh.ingestRemoteEvents(host, 'X', lines(ids)));
-    const t = W.todos(), realFlush = t.flush, realSave = t._save;
-    t.flush = () => { throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' }); }; t._save = () => { };
+    const t = W.todos(), realPersisted = t.persisted, realSave = t._save;
+    t.persisted = () => Promise.resolve(false); t._save = () => { };   // B-0621: the storage refusing — the list's landing (persisted(), what the notice reads) answers false
     const evs = []; const on = L1.uh.onShape; L1.uh.onShape = (ev) => { if (ev && (ev.kind === 'dropped' || ev.kind === 'resumed')) evs.push(ev.kind); return on(ev); };
     L1.uh.shapeMaxBytes = 2 * GiB; L1.uh.sayAgainMs = 800;
     let all = [];
@@ -1905,7 +1905,7 @@ await leg('㉑', async () => {
       ok(first === 1 && again === 1 && atEnd === 1 && flushLine.length === 2 && gateOf(/— tried again now;/.test(flushLine[0] || '')) && verdictOf(/\(3 ingest\(s\) since the last try did not try\)/.test(flushLine[1] || '')),
         `㉑ (6) the store refusing every write: the end's count sent ${first}×, then ${again}× over 4 more ingests (once a window), ${atEnd}× at the window's end; its lines: ${flushLine.length} — «…${(flushLine[1] || '—').slice(-56)}» (7f4df6a9: sent at every ingest — 4 more, a wire line each; 3c8c0501: 0× at the window's end, its line claiming a try)`,
         { first, again, atEnd, evs, flushLine });
-    } finally { t.flush = realFlush; t._save = realSave; die(L1.uh); }
+    } finally { t.persisted = realPersisted; t._save = realSave; die(L1.uh); }
   }
 
   // ── 7. A COUNT IS SAID EVEN WHEN ITS KEY NEVER COMES BACK (claim 1 (b)): 7 batches of a machine whose hold's appends hang,
@@ -1934,10 +1934,10 @@ await leg('㉑', async () => {
     fs.mkdirSync(W.heldDir, { recursive: true });
     const set = (gen, ids) => fs.writeFileSync(path.join(W.heldDir, `events-2026-10~${host}.${gen}.dropped`), JSON.stringify({ gone: ids.map((i) => hidOf(i, host)) }) + '\n');
     set(0, Array.from({ length: 33 }, (_, k) => 9000 + k)); set(2, Array.from({ length: 5 }, (_, k) => 9100 + k));
-    const t = W.todos(), realFlush = t.flush, realSave = t._save;
-    if (refuse) { t.flush = () => { throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' }); }; t._save = () => { }; }
+    const t = W.todos(), realPersisted = t.persisted, realSave = t._save;
+    if (refuse) { t.persisted = () => Promise.resolve(false); t._save = () => { }; }   // B-0621: the list's landing refused (what the notice reads)
     const L = W.life(true);
-    try { await quiet(() => L.wired.reconcile()); await quiet(() => sleep(50)); } finally { t.flush = realFlush; t._save = realSave; }
+    try { await quiet(() => L.wired.reconcile()); await quiet(() => sleep(50)); } finally { t.persisted = realPersisted; t._save = realSave; }
     const n = said(W, host), left = W.heldFiles(host), items = W.notices().length;
     die(L.uh);
     if (!refuse) ok(gateOf(n) && n.dropped === 5 && n.earlier === 33 && items === 1 && !left.includes(`events-2026-10~${host}.0.dropped`),
@@ -2009,18 +2009,18 @@ await leg('㉒', async () => {
   // ── 1. A RETRY IS A RETRY (MAJOR, skep10-unsaid-starve): 15 held + 33 dropped, back in shape, the store refusing writes —
   // the end cannot put its count on disk; then the store works again and the machine sends every 100 ms (the window 300 ms) ──
   {
-    const W = world('w22a'), host = 'host-x', L1 = W.life(), t = W.todos(), realFlush = t.flush, realSave = t._save;
+    const W = world('w22a'), host = 'host-x', L1 = W.life(), t = W.todos(), realPersisted = t.persisted, realSave = t._save;
     const evs = [];
     let ended = null, tRecover = 0, out = [], sends = 0, unsaid = true, files = [];
     try {
       await quiet(() => L1.uh.ingestRemoteEvents(host, 'X', lines(Array.from({ length: 48 }, (_, k) => 9300 + k))));
-      t.flush = () => { throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' }); }; t._save = () => { };
+      t.persisted = () => Promise.resolve(false); t._save = () => { };   // B-0621: the list's landing refused (what the notice reads)
       const on = L1.uh.onShape; L1.uh.onShape = (ev) => { if (ev && (ev.kind === 'dropped' || ev.kind === 'resumed')) evs.push({ kind: ev.kind, at: Date.now() }); return on(ev); };
       L1.uh.shapeMaxBytes = 2 * GiB; L1.uh.sayAgainMs = 300;
       [, out] = await watch(async () => {
         await L1.uh.ingestRemoteEvents(host, 'X', batchOf(NOV, 1)); await settle(); // the drain's end: the store refuses ⇒ unsaid
         await L1.uh.ingestRemoteEvents(host, 'X', batchOf(NOV + 1, 1)); await settle(); // the first try again: refused again
-        t.flush = realFlush; t._save = realSave; tRecover = Date.now(); // the store works again
+        t.persisted = realPersisted; t._save = realSave; tRecover = Date.now(); // the store works again
         const before = evs.length;
         for (let k = 0; k < 20; k++) {
           await L1.uh.ingestRemoteEvents(host, 'X', batchOf(NOV + 2 + k, 1)); await sleep(100);
@@ -2032,7 +2032,7 @@ await leg('㉒', async () => {
         const h = [...L1.uh._holds.values()].find((x) => x.base === 'events-2026-10'); unsaid = !!(h && h.unsaid);
         files = W.heldFiles(host);
       });
-    } finally { t.flush = realFlush; t._save = realSave; die(L1.uh); }
+    } finally { t.persisted = realPersisted; t._save = realSave; die(L1.uh); }
     const tries = out.filter((l) => /not on disk in their notice yet/.test(l));
     ok(sends >= 1 && !unsaid && files.length === 0 && ended !== null && ended <= 300 + 250 && tries.length >= 1 && verdictOf(tries.every((l) => /— tried again now;/.test(l))),
       `㉒ (1) the store back while the machine sends every 100 ms (window 300 ms): the count sent ${sends}× during the ingests, the hold ended ${ended} ms after the store came back, its set file ${files.length ? 'KEPT' : 'gone'}; ${tries.length} «tried again» line(s), each said by a try (3c8c0501: sent 0×, the hold unsaid for as long as the machine sends, «tried again at most once a minute (3 more ingest(s) since the last try)» 7× with no try)`,

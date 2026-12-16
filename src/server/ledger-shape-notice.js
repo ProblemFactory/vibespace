@@ -311,8 +311,21 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
   const dropLineOf = (it) => ((it && it.i18n && Array.isArray(it.i18n.detail)) ? it.i18n.detail.find((l) => l && isDropKey(l.key)) : null) || null;
   /** r8: the store on disk NOW — a count the hold forgets once it is said (→ whether it landed; a store that refuses its
    *  write keeps it dirty and retries by itself — then the hold keeps its count too). */
-  // 主开发 r12670: a flush the exit DEFERRED is not «on disk» — the held usage keeps its count
-  const flushed = () => { try { return userTodos.flush?.() !== false; } catch (e) { try { userTodos._save?.(); } catch { } log(`a notice's count could not be put on disk now: ${(e && e.message) || e} — the held usage keeps it until it can`); return false; } };
+  // 主开发 r12670: a flush the exit DEFERRED is not «on disk» — the held usage keeps its count.
+  // B-0621 (主开发 r12125 / r12864): NO SYNCHRONOUS WRITE while the hub serves — a PROMISE of «on disk»: the list's own landing
+  // (persisted: the writer's next write, its one bound), resolved TRUE only when it landed; false at a failure, the bound, the exit's
+  // deferral, a throw — and while the list is HELD UNREAD (its writes refused: nothing owed would read as landed). A PROMISE IS
+  // TRUTHY: every reader awaits it and acts on true alone (src/usage-hold-road.js saidOf)
+  const flushed = () => {
+    try {
+      if (userTodos.isHeldUnread?.()) { log('a notice\'s count could not be put on disk now: the For-you list is held unread — the held usage keeps it until it can'); return Promise.resolve(false); }
+      if (typeof userTodos.persisted !== 'function') return Promise.resolve(false);
+      return Promise.resolve(userTodos.persisted()).then((v) => {
+        if (v !== true) log('a notice\'s count is not on disk yet (the For-you list did not land within its bound) — the held usage keeps it until it can');
+        return v === true;
+      }, () => false);
+    } catch (e) { log(`a notice's count could not be put on disk now: ${(e && e.message) || e} — the held usage keeps it until it can`); return Promise.resolve(false); }
+  };
   /** r5: THE item of (host, file) — the one this process filed, else the newest the store holds for that key (open first,
    *  read or closed after); a second OPEN one (r4 filed one per wording) is closed into it ('merged'). r6: the store's key
    *  first (`itemKey`), its words' params for a notice filed before it. */
