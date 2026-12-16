@@ -20,6 +20,17 @@
 //   ⑧ THE WORDS IN THREE LANGUAGES: every key the PURE module files is in src/lib/i18n-zh.js and src/lib/i18n-ja.js.
 //   ⑨ THE WIRING (server.js / the sampler): the census hands onReading; boot after the sampler starts; stop before the clean
 //      shutdown's beginExit; crash before the crash road's beginExit.
+//   主开发 r12896 — the neighbours the train moves, each through the REAL module (the heavy leg of law (a) is test-boot-loop-hold's ④b):
+//   ⑩ THROUGH THE REAL FOR-YOU LIST (src/user-todos.js on a scratch data folder, the real store writer): ONE item at the open, the
+//      nine-tenths words in place under its id, retired at the close (so on disk); a HELD list (a folder where the file is: its read
+//      fails) refuses both filings and the engine keeps no id; an item a previous run left open, read back by the next start's list,
+//      is retired at the boot. (5) a later start's episode 1 has the same key: it reopens the settled item IN PLACE (same id, open,
+//      created now, the new words) whether the hub or the person settled it; an item the person CLEARED is never reopened — a new item.
+//   ⑪ THE RELEASE's WIRING AS server.js WRITES IT: its text read from server.js and run with the real src/server/history-release.js
+//      over an activeSessions map — the fields the engine reads (on, envHeld, budget, resident), and the act's words through the
+//      engine. REDS: a copy with a renamed export (the act falls to the setting's words); a copy whose census names its weight otherwise.
+//   ⑫ A REAL READING: src/server/memory-sampler.js's own reading object, handed on as server.js hands it — the engine reads its
+//      heapUsed, heapLimit and rss (its mark). RED: a copy that names the bound otherwise — the engine reads nothing.
 // Run: node scripts/test-hub-memory.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -124,10 +135,10 @@ try {
     return { items, add(key, o) { const ex = items.find((i) => i.sessionKey === key && i.itemKey === o.itemKey && !i.clearedAt); if (ex) { if (ex.status !== 'open') { ex.status = 'open'; ex.reopened = (ex.reopened || 0) + 1; } ex.text = o.text; ex.detail = o.detail; ex.edits = (ex.edits || 0) + 1; return { id: ex.id }; } const it = { id: `ut-${items.length + 1}`, sessionKey: key, status: 'open', ...o, edits: 0 }; items.push(it); return { id: it.id }; },
       get(id) { return items.find((i) => i.id === id) || null; }, setStatus(id, st) { const i = items.find((x) => x.id === id); if (i) i.status = st; }, idsWhere(p) { return items.filter((i) => p(i)).map((i) => i.id); } };
   }
-  function hubOf({ store = storeOf(), prev = null, self = { pid: 41, starttime: 900, bootId: 'boot-A' }, throwaway = false, fileHeapItem = HM.FILE_HEAP_ITEM, fileEndItem = HM.FILE_END_ITEM, sess = sessions, proc = null } = {}) {
+  function hubOf({ store = storeOf(), prev = null, self = { pid: 41, starttime: 900, bootId: 'boot-A' }, throwaway = false, fileHeapItem = HM.FILE_HEAP_ITEM, fileEndItem = HM.FILE_END_ITEM, sess = sessions, proc = null, wire = null } = {}) {
     const lines = [], writes = []; let clock = 1_000_000;
     const writer = () => ({ dirty: (f, o) => { writes.push({ rank: o.rank, doc: JSON.parse(o.produce()) }); if (o.onWritten) o.onWritten(true); } });
-    const h = ORCH.create({ dataDir: '/nowhere', getUserTodos: () => store, sessions: () => sess, weightOf, releaseState: () => ({ on: true, budget: 100, resident: 150 }), writer,
+    const h = ORCH.create({ dataDir: '/nowhere', getUserTodos: () => store, sessions: () => sess, weightOf, releaseState: () => ({ on: true, budget: 100, resident: 150 }), ...(wire || {}), writer,   // wire (⑪): server.js's own sessions / weightOf / barOf / freeOf / releaseState
       log: { log: (l) => lines.push(l), warn: (l) => lines.push(l) }, now: () => clock, readText: async () => { if (prev == null) throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); return JSON.stringify(prev); },
       procFacts: proc || (async () => self), throwaway, fileHeapItem, fileEndItem, schedule: (fn) => setImmediate(fn) });
     return { h, store, lines, writes, tick: (frac, ms = MIN) => { clock += ms; return h.onReading(at(frac)); }, setClock: (t) => { clock = t; }, now: () => clock };
@@ -272,6 +283,155 @@ try {
     ok(stopAt > 0 && beginAt > stopAt && beginAt - stopAt < 400 && crashAt > 0 && crashBegin > crashAt && crashBegin - crashAt < 400, 'stop just before the clean shutdown\'s beginExit; crash just before the crash road\'s');
     ok(/memSampler\.start\(\); try \{ hubMemory\.boot\(\); \} catch \{\}/.test(S) && /onReading: \(m\) => hubMemory\.onReading\(m\)/.test(S) && /if \(typeof onReading === 'function'\) \{ try \{ onReading\(main\); \} catch \{ \} \}/.test(samp),
       'the census hands each reading on (outside its timed part); the boot right after the sampler starts');
+  }
+
+  // ═══ ⑩ through the real For-you list (主开发 r12896 (1), and (5) answered by the same list) ═══
+  console.log('⑩ THROUGH THE REAL FOR-YOU LIST — the real manager on a scratch data folder: one item, the edit in place, the close; a held list; the boot\'s retire; a later start\'s episode');
+  {
+    const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+    const SWR = require(path.join(REPO, 'src/store-writer.js'));
+    const w = SWR.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
+    let tc = 5_000_000;   // the list's own clock (an item's createdAt)
+    const listAt = (dir) => new UserTodoManager({ dataDir: dir, expirySweepMs: 0, writer: w, now: () => tc });
+    const onDisk = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'user-todos.json'), 'utf8')).items; } catch { return null; } };
+    const heapItems = (T) => T.idsWhere((i) => i.sessionKey === HM.ITEM_KEY).map((id) => ({ ...T.get(id) }));   // a COPY as it stands now: get() hands the list's live item, which the edit and the close change in place
+    const lists = [];
+    try {
+      // (1) ONE item at the open, the nine-tenths words in place, retired at the close
+      const d = scratch('hub-memory-real-list'); fs.mkdirSync(d, { recursive: true });
+      const T = listAt(d); lists.push(T);
+      const X = hubOf({ store: T }); await X.h.boot();
+      for (const f of [0.5, 0.85, 0.86]) X.tick(f);
+      const a = heapItems(T), id = a.length === 1 ? a[0].id : null, w86 = a.length ? a[0].text : null;
+      X.tick(0.92);
+      const b = heapItems(T), w92 = b.length ? b[0].text : null;
+      X.tick(0.6); X.tick(0.6);
+      const c = id ? T.get(id) : null;
+      T.flush();
+      const disk = (onDisk(d) || []).filter((i) => i.sessionKey === HM.ITEM_KEY);
+      ok(a.length === 1 && a[0].status === 'open' && a[0].itemKey === `${HM.ITEM_KEY}:1` && /is at 86% of its bound/.test(String(w86))
+        && b.length === 1 && b[0].id === id && /close to its bound: 92%/.test(String(w92))
+        && !!c && c.status === 'done' && c.resolvedBy === 'agent' && disk.length === 1 && disk[0].id === id && disk[0].status === 'done',
+        `the real list: ONE item at the open (${a.length}: «${w86}»), the nine-tenths words IN PLACE under the same id (${b.length}: «${w92}»), retired at the close (${c && c.status} by ${c && c.resolvedBy}) — and so in data/user-todos.json (${disk.length})`, { a, b, c, disk });
+
+      // a HELD list: a folder where the file is — its read FAILS (EISDIR), the list is held, never read as empty
+      const dh = scratch('hub-memory-held-list'); fs.mkdirSync(path.join(dh, 'user-todos.json'), { recursive: true });
+      const TH = listAt(dh); lists.push(TH);
+      const H = hubOf({ store: TH }); await H.h.boot();
+      H.tick(0.85); H.tick(0.85); const idOpen = H.h.state().itemId;
+      H.tick(0.93); const idUrgent = H.h.state().itemId;
+      H.tick(0.6); H.tick(0.6);
+      const refusals = H.lines.filter((l) => /^\[memory\] the For-you item hub-memory was not filed: /.test(l)).length;
+      let folderStays = false; try { folderStays = fs.statSync(path.join(dh, 'user-todos.json')).isDirectory(); } catch { folderStays = false; }
+      const notFiled = H.lines.filter((l) => /episode 1; .* — For-you item NOT filed$/.test(l)).length;
+      ok(TH.isHeldUnread() && idOpen === null && idUrgent === null && TH.idsWhere(() => true).length === 0 && refusals === 2 && notFiled === 2 && folderStays,
+        `a held list refuses the open's filing and nine tenths' (${refusals} refusals in the journal), the engine keeps no id (${idOpen} / ${idUrgent}), nothing is written over the file (still a folder: ${folderStays})`, H.lines);
+
+      // an item a previous run left open: the run ends with its episode open (its list flushed at its stop, as the hub's exit does);
+      // the next start's list reads it back from the file, and that start's boot retires it
+      const dr = scratch('hub-memory-left-open'); fs.mkdirSync(dr, { recursive: true });
+      const T1 = listAt(dr);
+      const A = hubOf({ store: T1 }); await A.h.boot();
+      A.tick(0.85); A.tick(0.85); const leftId = A.h.state().itemId;
+      T1.stop();
+      const T2 = listAt(dr); lists.push(T2);
+      const readBack = leftId && T2.get(leftId) ? T2.get(leftId).status : null;
+      const B = hubOf({ store: T2 }); await B.h.boot();
+      const retired = leftId ? T2.get(leftId) : null;
+      ok(!!leftId && readBack === 'open' && !!retired && retired.status === 'done' && retired.resolvedBy === 'agent',
+        `an item a previous run left open (read back from the file by the next start's list: ${readBack}) is retired at the boot (${retired && retired.status} by ${retired && retired.resolvedBy})`, retired);
+
+      // (5) THE KEY ACROSS STARTS: each start counts its episodes from 1, so a later start's episode 1 files under the key the earlier
+      // run's item holds. Settled by the hub (B's boot above) or by the person's ✓, it is REOPENED in place — the same id, open again,
+      // created now, the new words; a CLEARED item is never matched — a new item under the next derived id, the cleared one untouched
+      tc += 3_600_000;
+      B.tick(0.85); B.tick(0.85);
+      const re1 = T2.get(leftId);
+      const reopenedByHub = B.h.state().itemId === leftId && !!re1 && re1.status === 'open' && re1.createdAt === tc && re1.resolvedBy === null;
+      T2.setStatus(leftId, 'done', 'user');   // the person's ✓ («done»): no decision of theirs is kept on a notice
+      tc += 3_600_000;
+      const C = hubOf({ store: T2 }); await C.h.boot();
+      C.tick(0.85); C.tick(0.93);
+      const re2 = T2.get(leftId);
+      const reopenedAfterPerson = C.h.state().itemId === leftId && !!re2 && re2.status === 'open' && re2.createdAt === tc && /close to its bound: 93%/.test(re2.text) && heapItems(T2).length === 1;
+      const cl = T2.clearItems([leftId], { by: 'owner' });
+      tc += 3_600_000;
+      const D = hubOf({ store: T2 }); await D.h.boot();
+      D.tick(0.85); D.tick(0.85);
+      const newId = D.h.state().itemId, cleared = T2.get(leftId), fresh = newId ? T2.get(newId) : null;
+      const newAfterClear = cl.cleared.length === 1 && !!newId && newId !== leftId && !!cleared && !!cleared.clearedAt && !!fresh && fresh.status === 'open' && fresh.itemKey === `${HM.ITEM_KEY}:1` && fresh.createdAt === tc;
+      ok(reopenedByHub && reopenedAfterPerson && newAfterClear,
+        `(5) a later start's episode 1 has the earlier run's key: settled by the hub's boot, it is reopened in place (${reopenedByHub}); after the person's ✓, reopened in place again, created now, the new words (${reopenedAfterPerson}); after the person CLEARED it, never reopened — a new item, the cleared one kept as cleared (${newAfterClear})`,
+        { re1, re2, cleared, fresh });
+    } finally {
+      for (const L of lists) { try { L.stop(); } catch { } }
+      try { w.stop && w.stop(); } catch { }
+    }
+  }
+
+  // ═══ ⑪ the release's wiring as server.js writes it (主开发 r12896 (2)) ═══
+  console.log('⑪ THE RELEASE\'s WIRING AS server.js WRITES IT — its calls on the real history-release give the fields the engine reads; a changed name or shape there is red');
+  {
+    const S = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
+    const HEAD = "const hubMemory = require('./src/server/hub-memory.js').create({ ";
+    const FROM = 'sessions: () => activeSessions.entries(), ', TO = ", version: require('./package.json').version";
+    const at0 = S.indexOf(HEAD), line = at0 < 0 ? '' : S.slice(at0, S.indexOf('\n', at0));
+    const a = line.indexOf(FROM), b = line.indexOf(TO);
+    const text = a > 0 && b > a ? line.slice(a, b) : null;
+    ok(!!text && text.includes('releaseState: () => {') && text.includes('barOf: (s) =>') && text.includes('freeOf: (s) =>') && text.includes('weightOf: (s) =>'),
+      `server.js's own wiring of the engine found (${text ? `${text.length} characters, «sessions» to «version»` : 'NOT FOUND — the legs below read no wiring'})`);
+    const serverRequire = createRequire(path.join(REPO, 'server.js'));
+    const active = new Map([['w-1', { name: 'Wired A', _normalizer: { fedChars: 30_000 }, _historyLoaded: true }], ['w-2', { name: 'Wired B', _normalizer: { fedChars: 12_000 }, _historyLoaded: true }]]);
+    const wiringOf = (HRmod) => new Function('require', 'activeSessions', `return ({ ${text} });`)((p) => (p === './src/server/history-release.js' ? HRmod : serverRequire(p)), active);
+    const fieldsOf = (HRmod) => { try { return wiringOf(HRmod).releaseState(); } catch (e) { return { threw: (e && e.constructor && e.constructor.name) || 'an error' }; } };
+    const fieldsOk = (r) => !!r && typeof r.on === 'boolean' && typeof r.envHeld === 'boolean' && Number.isFinite(r.budget) && r.resident === 42_000;
+    const wordsVia = async (HRmod) => {
+      let W = null; try { W = wiringOf(HRmod); } catch { W = null; }
+      if (!W) return null;
+      const E = hubOf({ wire: { sessions: W.sessions, weightOf: W.weightOf, barOf: W.barOf, freeOf: W.freeOf, releaseState: W.releaseState } }); await E.h.boot();
+      E.tick(0.85); E.tick(0.85);
+      const it = E.store.items.find((i) => i.sessionKey === HM.ITEM_KEY);
+      return it ? it.detail : null;
+    };
+    const HR = require(path.join(REPO, 'src/server/history-release.js'));
+    const real = text ? fieldsOf(HR) : null;
+    ok(fieldsOk(real) && real.on === HR.isOn() && real.envHeld === HR.envHolds() && real.budget === HR.budgetNow(),
+      `the wiring's calls on the real module: on ${real && real.on}, envHeld ${real && real.envHeld}, budget ${real && real.budget}, resident ${real && real.resident} (its census of the activeSessions map: 30000 + 12000)`, real);
+    const actWords = !real || real.threw ? null : real.on ? /ending a conversation you are done with/ : real.envHeld ? /service's own environment keeps the release/ : /Let go of chat histories off screen/;
+    const dReal = text ? await wordsVia(HR) : null;
+    ok(!!actWords && actWords.test(String(dReal)) && /weigh most: Wired A, Wired B\./.test(String(dReal)),
+      `…through the engine, with server.js's sessions / weightOf / barOf / freeOf too: the act the real release makes true, and the conversations by name — «${String(dReal).split('\n').slice(1, 3).join(' / ')}»`, dReal);
+    const HRSRC = fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8');
+    const RN = built(() => M.load('src/server/history-release.js', anchored(HRSRC, 'attachStamps, budgetNow, isOn, stats,', 'attachStamps, budgetAt: budgetNow, isOn, stats,', 'a renamed export'), 'renamed-export'), 'a renamed export');
+    const rn = RN && text ? fieldsOf(RN) : null, dRn = RN && text ? await wordsVia(RN) : null;
+    ok(!!rn && !fieldsOk(rn) && rn.threw === 'TypeError' && /Let go of chat histories off screen/.test(String(dRn)) && !/Let go of chat histories off screen/.test(String(dReal)),
+      `RED (a copy of history-release whose budgetNow is exported under another name): the wiring throws (${rn && rn.threw}) — and the engine, catching it, says the release's SETTING to a person whose release is on`, { rn, dRn });
+    const RS = built(() => M.load('src/server/history-release.js', anchored(HRSRC, '  const row = HW.historyCensus(sessions);', '  const { chars: weight, ...rest } = HW.historyCensus(sessions); const row = { ...rest, weight };', 'the census names its weight otherwise'), 'census-shape'), 'the census names its weight otherwise');
+    const rs = RS && text ? fieldsOf(RS) : null;
+    ok(!!rs && !rs.threw && !fieldsOk(rs) && rs.resident === 0,
+      `RED (a copy whose census answers its weight under another name): resident reads ${rs && rs.resident} — never the map's 42000`, rs);
+  }
+
+  // ═══ ⑫ a real reading (主开发 r12896 (3)) ═══
+  console.log('⑫ A REAL READING — the sampler\'s own reading object, handed on as server.js hands it; the engine reads its heapUsed, heapLimit and rss');
+  {
+    const SAMP = fs.readFileSync(path.join(REPO, 'src/server/memory-sampler.js'), 'utf8');
+    const readingThrough = async (MS) => {
+      const X = hubOf(); await X.h.boot();
+      const w0 = X.writes.length; let got = null;
+      const s = MS.create({ log: { log() {}, warn() {} }, ask: async () => [], readSmapsText: async () => null, onReading: (m) => { got = m; X.h.onReading(m); } });   // server.js: onReading: (m) => hubMemory.onReading(m)
+      try { await s.sample(); } finally { s.stop(); }
+      const marks = X.writes.slice(w0).map((x) => x.doc.last).filter(Boolean);
+      return { got, mark: marks.length ? marks[marks.length - 1] : null };
+    };
+    const MSR = require(path.join(REPO, 'src/server/memory-sampler.js'));
+    const r = await readingThrough(MSR), g = r.got || {}, m = r.mark;
+    ok(Number(g.heapUsed) > 0 && Number(g.heapLimit) > 0 && Number(g.rss) > 0 && !!m && m.heapUsed === g.heapUsed && m.heapLimit === g.heapLimit && m.rss === g.rss,
+      `the real sampler's reading (heapUsed ${g.heapUsed}, heapLimit ${g.heapLimit}, rss ${g.rss}) read by the engine: its mark keeps the same three (${m ? `${m.heapUsed} / ${m.heapLimit} / ${m.rss}` : 'NO MARK'})`, { got: r.got, mark: m });
+    const RL = built(() => M.load('src/server/memory-sampler.js', anchored(SAMP, 'heapLimit: hs.heap_size_limit };', 'limit: hs.heap_size_limit };', 'the bound named otherwise'), 'bound-renamed'), 'the bound named otherwise');
+    const rl = RL ? await readingThrough(RL) : null;
+    ok(!!rl && !!rl.got && rl.mark === null,
+      `RED (a copy of the sampler that names the heap's bound otherwise): the engine reads nothing — no mark (${rl && rl.mark})`, rl && rl.mark);
   }
 } catch (e) {
   ok(false, 'the suite threw: ' + ((e && e.stack) || e));

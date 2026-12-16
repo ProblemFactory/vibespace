@@ -32,6 +32,12 @@
 //     Lane ledger-dedup-law r15: THE FILL IS THE RAW TIME — 600 calls of 0.4 ms at 600 sites in a 300 ms hold name it (f3027952
 //     summed the sites' rounded ms: 0 — `faint`); THE DIAGNOSTICS ROW — ⚙ Diagnostics' own row expression lists a hold's
 //     `faint` sites, greyed, under its named ones (f3027952 rendered `sites` only: they vanished from the table).
+//   ④b THE HUB's OWN MEMORY ACROSS A SIGNAL (主开发 r12896 (4), lane hub-loop-stalls; src/server/hub-memory.js): the boots above on ONE data
+//     folder, each ended through its handle — the setup hub by SIGKILL, the measured one and the control by SIGTERM. The kill leaves
+//     no clean stop in data/hub-run.json and the next start says that end ONCE, by the run's id; a SIGTERM's stop lands in the mark
+//     (stoppedAt) and the start after it — the third since the kill — says nothing. These hubs are throwaway (the kit's
+//     VIBESPACE_SKIP_AGENT_HOOKS), so the verdict is read by its journal line («not filed (a throwaway hub)»); the item a verdict
+//     files is test-hub-memory's ⑩, through the real For-you list.
 //   ⑤ A PROBE THAT CANNOT BE REAPED IS AN ANSWER (B-92a4, lane boot-probes-unkillable): the same boot with a fake `fuser`
 //     + `pgrep` on PATH that ignore TERM and never answer about a restore socket (the NFS D-state stand-in) ⇒ the listener
 //     opens within the probe cap + 5 s of the probes' start, the span names the N unanswered, every session is restored
@@ -209,6 +215,7 @@ const ready = () => until(async () => { const b = await getJson('/api/boot'); re
 const warmDone = () => until(async () => { const r = await getJson('/api/boot-trace'); const w = r && (r.spans || []).find((s) => s.name === 'usage-ledger-warm' && s.ms != null); return w ? r : null; }, 150000);
 const readClock = (tag) => { try { return JSON.parse(fs.readFileSync(path.join(OUT, `clock-${tag}.json`), 'utf8')); } catch { return null; } };
 const logOf = (tag) => { const all = fs.readFileSync(path.join(OUT, 'server.log'), 'utf8'); const i = all.lastIndexOf(`==== boot ${tag} ====`); return i < 0 ? '' : all.slice(i).split('\n==== boot ')[0]; };
+const hubMark = () => { try { const m = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'hub-run.json'), 'utf8')); return { runId: m.runId, stoppedAt: m.stoppedAt }; } catch { return null; } };   // r12896 (4): the hub's own mark, read after each stop — its run and its stop only (no machine's fact printed)
 
 // ── boot 0: N real sessions to restore, then the server dies the way a restart kills it ──
 console.log(`② ${SESSIONS} real sessions (a first boot creates them, then SIGKILL)`);
@@ -227,6 +234,7 @@ check('the setup boot answers ready', !!(await ready()));
   ws.close();
 }
 await stop('SIGKILL');
+const mk0 = hubMark();   // r12896 (4): ended by SIGKILL — no clean stop in its mark
 
 // ── boot 1: THE MEASURED BOOT ──
 console.log('③ the measured boot: production-shaped stores + the restore');
@@ -239,6 +247,7 @@ const c1 = readClock('measured'); // r12: the clock read BEFORE the sampler's on
 const rep1 = await getJson('/api/boot-trace?cpu=1'), log1 = logOf('measured'); // r12: ?cpu=1 — the samples folded, once
 const k1 = await ctlStop('measured');
 await stop();
+const mk1 = hubMark();   // r12896 (4): ended by SIGTERM — its stop in its mark
 const j1 = judge(c1, LAW_MS, k1), names1 = (rep1 && rep1.holds) || [];
 const ctlMax1 = ((k1 && k1.gaps) || []).reduce((m, x) => Math.max(m, x.ms), 0);
 console.log(`  the gaps ≥ 100 ms: ${j1.gaps.filter((g) => g.ms >= 100).map((g) => gapWords(g, names1)).join(' · ') || 'none'}; the control's own longest stall ${ctlMax1} ms (monitorEventLoopDelay ${k1 && k1.eldMax} ms)`);
@@ -276,6 +285,7 @@ await sleep(600);
 const rep2 = await getJson('/api/boot-trace?cpu=1'); // r12: the sampler's samples folded (once)
 const c2 = readClock('control'), k2 = await ctlStop('control'), j2 = judge(c2, LAW_MS, k2);
 await stop();
+const mk2 = hubMark();   // r12896 (4): ended by SIGTERM
 check(`the same judge (law + the same-box control) is RED on the old warm: ${gapWords(j2.top, (rep2 && rep2.holds) || [])}`, !j2.ok && j2.over.length > 0, j2);
 const named = rep2 && (rep2.holds || []).find((h) => h.name === 'usage-ledger-warm');
 const warmBy = (k) => ((named && named.sites) || []).filter((x) => /usage-history\.js/.test(x.what) && (k === 'cpu') === /^cpu /.test(x.what)).length;
@@ -356,6 +366,18 @@ process.stdout.write('ready\\n');`;
   try { row = new Function('bt', 'esc', expr)({ holds: [{ at: 215, ms: 309, name: 'listen', sites: [{ ms: 160, what: 'cpu named-site (src/x.js:1)' }], faint: [{ ms: 43, what: 'fs.readFileSync faint-site src/y.js:2' }] }] }, esc); } catch (e) { row = `THREW ${e.message}`; }
   const faint = /<div class="dim faint">43 ms · fs\.readFileSync faint-site/.test(row), named = /<div class="dim">160 ms · cpu named-site/.test(row);
   check(`…the Diagnostics row: a hold's named site ${named ? 'listed' : 'MISSING'}, its faint one ${faint ? 'listed, greyed' : 'MISSING'} — ${row.replace(/<[^>]+>/g, ' | ').replace(/( \| )+/g, ' | ').slice(0, 200)}`, gateOf(named) && verdictOf(faint), row);
+}
+
+// ── r12896 (4): THE HUB's OWN MEMORY ACROSS A SIGNAL — the boots above on one data folder: setup ended by SIGKILL, measured and control by SIGTERM ──
+console.log('④b the hub\'s own memory across a signal (r12896 (4)): SIGKILL ⇒ said ONCE at the next start; SIGTERM ⇒ nothing; the start after that says nothing again');
+{
+  const ends = (tag) => logOf(tag).split('\n').filter((l) => /\[memory\] the previous run /.test(l));
+  const e1 = ends('measured'), e2 = ends('control');
+  check(`SIGKILL through its handle: the setup hub's mark keeps no clean stop (run ${mk0 && mk0.runId}, stoppedAt ${mk0 && mk0.stoppedAt})`, !!mk0 && typeof mk0.runId === 'string' && mk0.runId.length > 0 && !mk0.stoppedAt, mk0);
+  check(`…and the next start says that end ONCE, by the run's id (${e1.length}: «${e1[0] || ''}»)`, e1.length === 1 && !!mk0 && e1[0].includes(`the previous run ${mk0.runId} ended without a clean stop`) && e1[0].includes(' — For-you item not filed (a throwaway hub)'), e1);
+  check(`SIGTERM through its handle: the measured hub's stop landed in its own mark (run ${mk1 && mk1.runId}, stoppedAt ${mk1 && mk1.stoppedAt ? 'set' : 'NOT set'})`, !!mk1 && !!mk0 && mk1.runId !== mk0.runId && Number(mk1.stoppedAt) > 0, mk1);
+  check(`…and the start after it, the third on this data folder since the kill, says nothing (${e2.length} line(s))`, e2.length === 0, e2);
+  check(`the control hub, stopped by SIGTERM too: its stop in its own mark (run ${mk2 && mk2.runId})`, !!mk2 && !!mk1 && mk2.runId !== mk1.runId && Number(mk2.stoppedAt) > 0, mk2);
 }
 
 // ── boots 3 + 4: THE RESTORE'S PROBES CANNOT BE REAPED (B-92a4) ──
