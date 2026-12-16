@@ -1610,8 +1610,7 @@ module.exports = {
   INJECTIONS, injectionOf, ENV_HIJACK, ENV_CONFIG, envRefusedOf,
   TOOL_ROWS, SHELLS, INTERPRETERS, KNOWN_TOOLS, TOOL_HOME_SEAL, SEAL_HOME_ENV, SEAL_PATH_ENV, SEAL_HUB_VARS_ALL, homeSealOf, toolNameOf, knownToolOf, refusedTool, toolKindOf, targetOf, conninfoHosts, urlHosts, urlParse, configNestedFile,
   RUN_FLAGS, parseRunArgs, timeoutOf, planOf, materialize,
-  shapeOf, shapeKeyOf, commandCandidateOf, PIN_GRAMMAR, PIN_WHY, PIN_ENV, pinOf, wildcardToolOf, destinationsOf, routeTargetsOf, sshTargetHost, readSshOpt, targetOf, urlParse, splitAuthority, normHost, SSH_OPT_TABLE, SSH_LOCAL_O, SSH_LOCAL_PROGRAM_KW, SSH_KW_ALIAS, SSH_HOST_OPTS, cardFactsOf, CARD_STRING_MAX, ALWAYS_WHY, HOSTS_WHY, MASKING, CARD_SHAPES, WHY_AGAIN, CARD_FACTS_CODES, OWN_DOORS, RUNNABLE_STORES, ownDoorOf, awayOf, runVerdict,
+  shapeOf, shapeKeyOf, commandCandidateOf, PIN_GRAMMAR, PIN_WHY, PIN_ENV, pinOf, wildcardToolOf, destinationsOf, routeTargetsOf, sshTargetHost, readSshOpt, splitAuthority,   /* r13035: targetOf and urlParse are named once, above */ normHost, SSH_OPT_TABLE, SSH_LOCAL_O, SSH_LOCAL_PROGRAM_KW, SSH_KW_ALIAS, SSH_HOST_OPTS, cardFactsOf, CARD_STRING_MAX, ALWAYS_WHY, HOSTS_WHY, MASKING, CARD_SHAPES, WHY_AGAIN, CARD_FACTS_CODES, OWN_DOORS, RUNNABLE_STORES, ownDoorOf, awayOf, runVerdict,
   FORMS: VS.FORMS, FORM_ROWS: VS.FORM_ROWS, VIEWS: VS.VIEWS, formsOf: VS.formsOf, compileForms: VS.compileForms, isCompiledForms: VS.isCompiledForms, createMasker: VS.createMasker, createRunMasker: VS.createRunMasker, maskText: VS.maskText, compileTextScrubber: VS.compileTextScrubber,   // THE SCRUBBER (src/vault-scrubber.js)
   settleCuts: VS.settleCuts, SCRUB_STEPS_PUSH: VS.SCRUB_STEPS_PUSH, SCRUB_STEPS_RUN: VS.SCRUB_STEPS_RUN,   // 主开发 r1068: the cuts settled in one sweep (the suite's equivalence leg reads it against the fixpoint), the scan's two figures
-  isKeyFile,   // lane lg-vault-file (B-0830): the owner's FILE entry (`keyfile:<id>`, field `file`)
-};
+};   // r13035: isKeyFile is named once, above (lane lg-vault-file, B-0830: the owner's FILE entry)

@@ -240,7 +240,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   // P3 (§4.3): the user drives ⇒ the agent's command is refused typed; the control verbs' own refusals
   browser_paused: 409, held: 409, not_taken: 409, no_confirmation: 404, 'no-browser': 409, refused: 409,
   // lane browser-takeover-queue: a request for a person — its refusals by name (human_asked = a page verb while it waits)
-  human_asked: 409, no_browser: 409, no_request: 409, closed: 409, empty: 400, too_many: 409, job_ask: 409, bad_how: 400, not_found: 404,
+  human_asked: 409, no_browser: 409, no_request: 409, closed: 409, empty: 400, job_ask: 409,   /* row B-ae8c r13035: «too_many» 409 went — the request road never answers it; the Who list's 400 (below) is its one meaning */ bad_how: 400, not_found: 404,
   // r6 A-F8 / A-F9: a Confirm must name the card it was pressed on; a card that is not what runs; a Hand back whose count moved
   shown_required: 400, confirmation_changed: 409, wake_count_changed: 409,
   // the owner's ruling (2026-09-27): a command the takeover caught in flight (the audit's answer names it; never a route refusal of its own)
@@ -298,7 +298,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   // lane browser-propose (2026-09-30): a proposal's Approve / Reject — not in a state to decide, a card that is not the proposal as it stands, nothing to approve here
   proposal_state: 409, proposal_changed: 409, proposal_unavailable: 409,
   // lane site-reset: a tab that is not this conversation's; a stop the tab did not answer; the site-reset refusals
-  not_your_tab: 403, stop_failed: 502, close_failed: 502, no_loop: 409, tab_answers: 409, close_pending: 409 /* lane browser-shared-profile-freeze */, no_picture: 409, host_not_current: 409, 'bad-host': 400, shared_profile: 409, clear_failed: 502,
+  close_failed: 502,   /* r13035: not_your_tab (403) and stop_failed (502) are rows above, one value each */ no_loop: 409, tab_answers: 409, close_pending: 409 /* lane browser-shared-profile-freeze */, no_picture: 409, host_not_current: 409, 'bad-host': 400, shared_profile: 409, clear_failed: 502,
   // lane browser-resume (§3.9): a Forget of nothing kept / of a browser that runs / that could not remove its directory
   not_kept: 404, kept_live: 409, kept_held: 409, kept_released: 409, forget_failed: 500,
   kept_unconfirmed: 503, // B-7a30 r2: an act's fresh check of its kept folder got no answer within its bound (nothing was done)

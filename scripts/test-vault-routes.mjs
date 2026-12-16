@@ -556,7 +556,7 @@ const hit0 = hit, PAGE0 = PAGE;
     const ja1 = await hit(VJA, { body: { answer: 'allow', page, rev: 2 } });
     const jaD = await hit(VJA, { body: { answer: 'deny', rev: 1 } });
     const cs = jobAsks.calls;
-    ok(cs.length === 3 && cs[0].rev === null && cs[1].rev === 2 && cs[2].rev === 1, 'stage L3\'s F1: the press carries the card\'s revision it drew to the door (`rev`; none ⇒ null — the door refuses it ask_changed, nothing written)', cs.map((c) => c.rev));
+    ok(cs.length === 3 && cs[0].rev === null && cs[1].rev === 2 && cs[2].rev === 1, 'stage L3\'s F1: the press carries the card\'s revision it drew to the door (`rev`; none ⇒ null — the door refuses it job_card_changed, nothing written)', cs.map((c) => c.rev));
     ok(jaB.status === 403 && jaB.json.code === 'human_only' && jaJ.status === 403 && jaJ.json.code === 'human_only' && n0 === 0, 'a Background job\'s approval card: a session bearer and a job token are refused human_only — its door is never asked', [jaB.json.code, jaJ.json.code, n0]);
     ok(ja0.status === 200 && ja1.status === 200 && jaD.status === 200 && cs.length === 3 && cs[0].reauthed === false && cs[1].reauthed === true && cs[2].answer === 'deny' && cs[2].reauthed === false && verdictOf(cs.every((c) => c.person === true && c.by === 'user' && c.id === 'vj-' + '0'.repeat(16))),
       'a PERSON\'s 允许 reaches the door with reauthed = this page\'s 验证是你 window (none on the page ⇒ false — the door refuses it); 拒绝 never needs it; every answer is the person\'s', cs);

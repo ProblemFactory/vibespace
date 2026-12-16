@@ -59,7 +59,7 @@ const STATUS = Object.freeze({
   bad_scope: 400, bad_length: 400, bad_charset: 400, value_required: 400, value_in_argv: 400, // lane vault-mint-put
   value_and_file: 400, file_empty: 400, file_too_small: 400, file_too_large: 413, file_name_bad: 400, bytes_bad: 400, is_a_file: 409, not_a_file: 409, file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409, file_not_stored: 500, file_in_flight: 409 /* B-0830 U2 (r5813): a second Save while the card's file is sealed */, not_encrypted: 409, passphrase_required: 400, passphrase_bad: 400, wrong_passphrase: 400, decrypt_busy: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_helper_blocked: 501, decrypt_timeout: 504, decrypt_failed: 500, holders_changed: 409 /* B-0830 U3a (b) */,   // lane lg-vault-file: a FILE entry (src/vault-file.js)
   bad_grant_answer: 400, // lane vault-manual-and-lock: the answer to an agent's request
-  bad_job_answer: 400, ask_over: 410, too_many_jobs: 409, bad_revoke: 400, not_approved: 404, ask_changed: 409, // lane vault-job-approval: the answer to a Background job's approval card · its ✕ · stage L3's F1: a press of the card's earlier set
+  bad_job_answer: 400, ask_over: 410, too_many_jobs: 409, bad_revoke: 400, not_approved: 404, job_card_changed: 409 /* row B-ae8c r13035: the job card's own code (ask_changed is the run card's) */, // lane vault-job-approval: the answer to a Background job's approval card · its ✕ · stage L3's F1: a press of the card's earlier set
   // lane vault-paste-request: a paste request's answer / a free entry (src/server/vault-paste-door.js)
   invalid_value: 400, store_failed: 500, value_too_long: 400, unfiled: 503, request_quiet: 429, too_many_requests: 429, value_in_request: 400, job_no_use: 403,
   name_required: 400, name_too_long: 400, note_too_long: 400, bad_kind: 400, hidden_chars: 400, entry_unknown_id: 404,
@@ -136,7 +136,7 @@ const WORDS = Object.freeze({
   value_in_argv: 'the value must not ride the URL (it is logged like a command line) — put it in the request body via --from-file or --stdin',
   bad_grant_answer: 'the answer is once, 8h or deny',
   bad_job_answer: 'the answer is allow or deny', ask_over: 'the job that asked is gone — nothing was written', too_many_jobs: 'that conversation already has 64 approved jobs on this secret — remove one of them, then allow this one', bad_revoke: 'name the entry (secrets:…#secret) and the job (jb-…) to take back', not_approved: 'that job holds no approval on that entry — nothing to take back',   // lane vault-job-approval
-  ask_changed: 'the card changed since you saw it (another of the job\'s secrets waits too) — nothing was written; read it again and answer it',   // stage L3's F1 (主开发 r2528 (e))
+  job_card_changed: 'the card changed since you saw it (another of the job\'s secrets waits too) — nothing was written; read it again and answer it',   // stage L3's F1 (主开发 r2528 (e)); row B-ae8c r13035: its own code — under ask_changed this sentence had replaced the run card's
   // lane vault-paste-request
   invalid_value: 'that value is not accepted by the field — nothing was saved',
   store_failed: 'the value could not be saved — nothing changed',

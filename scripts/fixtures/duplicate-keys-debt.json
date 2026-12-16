@@ -2,18 +2,10 @@
  "why": "主开发 r12144 (4) / r12148 / r12149, lane bl-ci, 2026-12-14: what stands at the picked tip in scripts/test-undeclared-names.mjs's walk — ONE OBJECT LITERAL HOLDING THE SAME KEY TWICE (the language keeps the last; the earlier value is lost without a word) — file → key → how many times a key is met again in its own literal, each row with its «said» line. It only falls: a new key twice, or one more, is red; a row above its file is red (lower it in the commit that cures it). Its founding rows are the seven of lane bl-ci's count at the train tip edf050acd.",
  "rows": {
   "src/lib/browser-live-window.js": { "tabs": 1 },
-  "src/mounts.js": { "sshPath": 1 },
-  "src/routes/browser.js": { "not_your_tab": 1, "stop_failed": 1, "too_many": 1 },
-  "src/routes/vault.js": { "ask_changed": 2 },
-  "src/server/vault-run-door.js": { "facts": 1 },
-  "src/vault-run.js": { "isKeyFile": 1, "targetOf": 1, "urlParse": 1 }
+  "src/mounts.js": { "sshPath": 1 }
  },
  "said": {
   "src/lib/browser-live-window.js": "one object of the suite-facing state holds tabs twice: the chain of record 4129 (lane bl-tests-chrome) added the first to an object that already held the second; the later value stands at run time and holds every field the first gave — ONE row by measure at pick 4's tip (主开发 r13021); falls with lane bl-tests-chrome's one-line follow after the pick",
-  "src/mounts.js": "the same value twice (sshPath: m.sshPath at two places of one record) — falls when lane nl-mounts next touches the file (r12148)",
-  "src/routes/browser.js": "A VALUE LOST: the status table answers too_many with 400 where its first row says 409 (train only); not_your_tab and stop_failed twice with one value — lane lg-vault-file's small unit cures it (r12148)",
-  "src/routes/vault.js": "A VALUE LOST, IN THE RELEASE: the words table keeps the last of two ask_changed sentences, so a person whose ordinary request changed is told the background job card's sentence; the status map holds ask_changed twice with one value — lane lg-vault-file's small unit cures it (r12148)",
-  "src/server/vault-run-door.js": "the shorthand facts twice in one ask record (one value) — lane lg-vault-file, with the two above (r12148)",
-  "src/vault-run.js": "an exports list naming isKeyFile, targetOf and urlParse twice (one value) — lane lg-vault-file, with the two above (r12148)"
+  "src/mounts.js": "the same value twice (sshPath: m.sshPath at two places of one record) — falls when lane nl-mounts next touches the file (r12148)"
  }
 }

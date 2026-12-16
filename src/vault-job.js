@@ -27,7 +27,7 @@
  *     since when). 允许 (a person, the second password — once a card) adds the job to the owner conversation's member of EVERY
  *     entry's `vault-job` row, all or nothing (`memberWith` — through the grants store's ONE writer: the I/O is
  *     src/server/vault-job-door.js); 拒绝 refuses the job (`vault_denied`). A card whose set grows while it is open is the SAME
- *     card redrawn (what is new marked); a press carrying its earlier set is refused (`ask_changed`), nothing written. TAKEN
+ *     card redrawn (what is new marked); a press carrying its earlier set is refused (`job_card_changed`), nothing written. TAKEN
  *     BACK (decision ④): one entry's ✕ on its Vault row — `memberWithout` — takes back that entry and stops the job; the job
  *     card's ✕ takes back all of them; an entry deleted STOPS the job (`stopWords` say it to its owner once); a job removed or
  *     cleared leaves the rows too; a lock stops nothing that runs (decision ③ — no lock road exists).
@@ -91,7 +91,7 @@ const WORDS = Object.freeze({
   ask_unfiled: 'the approval card for the job\'s vault values could not be filed in the user\'s For-you tray — the job was not started',
   ask_closed: 'the approval card for the job\'s vault values was closed without an answer — the job was not started; `vibespace-job start` asks again',
   // stage L3's F1 (主开发 r2528): the person's press — refused by name, never a greyed button; the recipe in the same sentence
-  ask_changed: 'the approval card changed since it was drawn (another of the job\'s vault secrets now waits too) — nothing was written; read the card again and answer it',
+  job_card_changed: 'the approval card changed since it was drawn (another of the job\'s vault secrets now waits too) — nothing was written; read the card again and answer it',
 });
 /** stage L3's F1 (b): an Allow that a full row refuses — the entry named and what to do, in one sentence (the recipe, not only the
  *  refusal) */

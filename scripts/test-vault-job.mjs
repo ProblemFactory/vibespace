@@ -651,8 +651,8 @@ async function legRedraw() {
   const staleDeny = W.door.answer(a1.askId, { answer: 'deny', by: 'user', person: true, rev: 1 });
   const none = W.door.answer(a1.askId, { answer: 'allow', reauthed: true, by: 'user', person: true, rev: null });   // a press that carries no revision at all
   rows.stale = { stale, staleDeny, none };
-  row(!stale.ok && stale.code === 'ask_changed' && !staleDeny.ok && staleDeny.code === 'ask_changed' && !none.ok && none.code === 'ask_changed' && W.grants.rowsFor('vault-job', E_TOK).length === 0 && W.grants.rowsFor('vault-job', E_T2).length === 0 && cards(W).filter((i) => i.action.jobId === job.id).length === 1 && job.state === 'waiting',
-    'F1 (e) — a press carrying the EARLIER set (revision 1) — or none — is refused by name (ask_changed), Allow or Deny — NOTHING written, the card open, the job waiting', rows.stale);
+  row(!stale.ok && stale.code === 'job_card_changed' && !staleDeny.ok && staleDeny.code === 'job_card_changed' && !none.ok && none.code === 'job_card_changed' && W.grants.rowsFor('vault-job', E_TOK).length === 0 && W.grants.rowsFor('vault-job', E_T2).length === 0 && cards(W).filter((i) => i.action.jobId === job.id).length === 1 && job.state === 'waiting',
+    'F1 (e) — a press carrying the EARLIER set (revision 1) — or none — is refused by name (job_card_changed — its own code since row B-ae8c r13035), Allow or Deny — NOTHING written, the card open, the job waiting', rows.stale);
   const yes = W.door.answer(a1.askId, { answer: 'allow', reauthed: true, by: 'user', person: true, rev: 2 });
   await W.until(() => W.got().length === 1);
   row(yes.ok && JSON.stringify(memberOf(W, E_TOK).jobs) === JSON.stringify([job.id]) && JSON.stringify(memberOf(W, E_T2).jobs) === JSON.stringify([job.id]) && W.got().length === 1,
@@ -767,10 +767,10 @@ async function legSetMoves(doorSrc = null) {
   const swapStale = W.door.answer(s1.askId, { answer: 'allow', reauthed: true, by: 'user', person: true, rev: s2.rev });
   rows.swap.staleWrote = W.grants.rowsFor('vault-job', E_T2).length;
   if (doorSrc) { W.end(); return rows; }
-  row(JSON.stringify(entriesOf(g1).sort()) === JSON.stringify([E_TOK, E_T2].sort()) && g2.askId === g1.askId && g2.rev === 2 && JSON.stringify(entriesOf(g2)) === JSON.stringify([E_TOK]) && !goneStale.ok && goneStale.code === 'ask_changed' && rows.gone.staleWrote === 0,
+  row(JSON.stringify(entriesOf(g1).sort()) === JSON.stringify([E_TOK, E_T2].sort()) && g2.askId === g1.askId && g2.rev === 2 && JSON.stringify(entriesOf(g2)) === JSON.stringify([E_TOK]) && !goneStale.ok && goneStale.code === 'job_card_changed' && rows.gone.staleWrote === 0,
     'r2666 (1) «B GONE» — the job no longer waits for an entry its card names: the SAME card drawn again without it (rev 2), and a press of the earlier set writes NOTHING', rows.gone);
   row(JSON.stringify(entriesOf(s1).sort()) === JSON.stringify([E_TOK, E_T2].sort()) && JSON.stringify(entriesOf(s3).sort()) === JSON.stringify([E_TOK, E_T3].sort()) && s3.askId === s1.askId && s3.rev === 3 && (f3.entries || []).length === 2
-    && !swapStale.ok && swapStale.code === 'ask_changed' && rows.swap.staleWrote === 0,
+    && !swapStale.ok && swapStale.code === 'job_card_changed' && rows.swap.staleWrote === 0,
     'r2666 (1) «C INSTEAD OF B» — the set grows (C) then shrinks (B leaves): the same card drawn again each time (rev 3) naming exactly C and A, and a press of an earlier revision writes nothing', rows.swap);
   W.end();
   return rows;
@@ -1153,8 +1153,13 @@ async function legHeldSaid() {
 // and says who else starts a job with its values (F8)
 async function legWords() {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
-  const ROAD = ['wait_vault', 'wait_approval', 'vault_denied', 'ask_quiet', 'too_many_asks', 'too_many_asks_hub', 'ask_unfiled', 'ask_closed', 'ask_changed', 'no_owner_conversation'];
+  const ROAD = ['wait_vault', 'wait_approval', 'vault_denied', 'ask_quiet', 'too_many_asks', 'too_many_asks_hub', 'ask_unfiled', 'ask_closed', 'job_card_changed', 'no_owner_conversation'];
   const silent = ROAD.filter((c) => !/vault/i.test(String(VJ.WORDS[c] || '')));
+  // row B-ae8c r13035: ONE CODE, ONE SENTENCE — the route's words table held ask_changed twice and kept the job card's sentence, so an
+  // ordinary run request that changed was told «another of the job's secrets waits too». The job card answers its own code now
+  { const VR = fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8'), count = (re) => (VR.match(re) || []).length;
+    row(count(/\bask_changed:/g) === 2 && /ask_changed: 'the request changed after it was shown — nothing ran'/.test(VR) && count(/\bjob_card_changed:/g) === 2 && /job_card_changed: 'the card changed since you saw it \(another of the job/.test(VR),
+      'r13035: the route\'s two tables name ask_changed once each (the run card\'s «nothing ran», 409) and job_card_changed once each (the job card\'s «another of the job\'s secrets waits too», 409)', { ask: count(/\bask_changed:/g), job: count(/\bjob_card_changed:/g) }); }
   row(silent.length === 0 && /vault/i.test(VJ.fullRowWords('k1')), 'F4 — every refusal and waiting sentence of the road names the vault (the asks\' caps, the unfiled card, the changed card, the full row)', silent);
   const W = await world('words');
   W.vault.agentMint('agent:conv-a/tok', { length: 32 }); W.release();

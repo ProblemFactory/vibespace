@@ -756,7 +756,7 @@ export function inboxModel(app) {
       const code = r && r.code;
       if (code === 'reveal_needs_password') forgetReveal();
       // stage L3's F1 (主开发 r2528 (e)): the card was drawn again since this page drew it — nothing written, the person reads it again
-      showToast(code === 'ask_settled' ? t('Already answered') : code === 'ask_unknown' ? t('That request is gone') : code === 'ask_over' ? t('The job that asked is gone — nothing was written') : code === 'ask_changed' ? t('The card changed since you saw it — nothing was written; read it again and answer it') : (r && r.error) || t('server unreachable'), { type: 'error' });
+      showToast(code === 'ask_settled' ? t('Already answered') : code === 'ask_unknown' ? t('That request is gone') : code === 'ask_over' ? t('The job that asked is gone — nothing was written') : code === 'job_card_changed' ? t('The card changed since you saw it — nothing was written; read it again and answer it') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
     if (rec && rec.action && rec.action.type === 'vault-grant-ask') {

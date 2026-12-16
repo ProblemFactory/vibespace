@@ -30,7 +30,7 @@
  *     SAME card redrawn (what is new marked, `rev` + 1); ≤ 4 open per conversation and 64 on the hub, a Deny quiets that
  *     conversation × each of its entries 10 minutes — each a refusal by name the engine says (never a silent wait). The item IS the ask: `index` re-reads the open ones from the store, so a
  *     card filed before a restart is answered after it. `answer(askId, …)` — a PERSON only (src/routes/vault.js `person`, a
- *     bearer is refused human_only) carrying the `rev` it drew (an earlier one ⇒ `ask_changed`, nothing written): 允许 needs this
+ *     bearer is refused human_only) carrying the `rev` it drew (an earlier one ⇒ `job_card_changed`, nothing written): 允许 needs this
  *     page's 验证是你 (`reauthed`, once a card) and adds the job to the owner conversation's member of EVERY entry's `vault-job`
  *     row through the grants store's ONE writer, all or nothing (a full row refuses the press naming its entry and what to do;
  *     a write that fails takes back what the press wrote) — the last row's change starts the job (onChange);
@@ -471,7 +471,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   }
 
   /** THE PERSON ANSWERS a card (src/routes/vault.js — `person`: a bearer never reaches here), carrying the card's revision it
-   *  drew (`rev` — an earlier one ⇒ `ask_changed`, nothing written: no one approves a secret they did not see). allow ⇒
+   *  drew (`rev` — an earlier one ⇒ `job_card_changed`, nothing written: no one approves a secret they did not see). allow ⇒
    *  `reauthed` (this page's 验证是你 — once a card) or nothing; the job's id joins the owner conversation's member of EVERY
    *  entry's row (the ONE writer), all or nothing, and the card closes `allowed` · deny ⇒ the card closes `denied`, the
    *  conversation × each entry is quiet 10 minutes, the job is refused. → { ok: true, outcome, job } | a refusal by name. */
@@ -488,7 +488,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     const it = userTodos && typeof userTodos.get === 'function' ? userTodos.get(q.todoId) : null;
     if (!it || it.status !== 'open' || !it.action || it.action.type !== VJ.ASK_TYPE || it.action.askId !== id) { forget(q); return named('ask_settled'); }   // the belt: still open, still this card's
     if (a !== 'allow' && a !== 'deny') return named('bad_job_answer');
-    if (Number(rev) !== q.rev && !(q.legacy && rev == null)) return named('ask_changed', { rev: q.rev });   // 主开发 r2528 (e): the card drawn again since — nothing written (a legacy card carries no revision: it was never drawn again)
+    if (Number(rev) !== q.rev && !(q.legacy && rev == null)) return named('job_card_changed', { rev: q.rev });   // row B-ae8c r13035: the job card's own code; 主开发 r2528 (e): the card drawn again since — nothing written (a legacy card carries no revision: it was never drawn again)
     const job = jm ? jm.jobs.get(q.jobId) : null;
     const lines = (op, extra = {}) => { for (const e of q.entries) audit({ op, job: q.jobId, entry: refOf(q.jobId, e).ref, ...extra, askId: id }); };   // ONE line an entry, the card's one askId
     const over = (code) => { const keys = keysOf(q); settle(q, 'ask-over'); lines('over'); return named(code, keys ? { key: keys } : {}); };
