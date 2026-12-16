@@ -487,10 +487,7 @@ function settleUsd({ status = 0, usage = null, reservedUsd = 0, pricePerMtok = P
   return microUsd(Math.max(Number(reservedUsd) || 0, estimateUsd(usage && usage.inputTokens, pricePerMtok))) / 1e8;
 }
 /** row B-1fa0 (主开发 r12914): A REFUSED ANSWER IS READ BOUNDED — at most `max` bytes of its stream, the rest cancelled (an answer of
- *  any size is never read whole for one short line). No stream (a stand-in answer without one): ''. The caller words what it read.
- *  ITS WAIT is bounded by the caller's own timer: the judge's request timer (its AbortController, armed before the request) is cleared
- *  only after this read, so a body that stalls is cut by the same bound as the answer. It stands in this PURE module because it reads an
- *  answer it is HANDED — it makes no request and builds no body (the vendor census of the caller's file). */
+ *  any size is never read whole for one short line). No stream (a stand-in answer without one): ''. The caller words what it read. */
 const REFUSED_READ_MAX = 4096;
 async function readHead(res, max = REFUSED_READ_MAX) {
   const reader = res && res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
@@ -1175,7 +1172,7 @@ module.exports = {
   ATTENTION_THRESHOLD_RANGE, USER_BLOCK_MAX, EXAMPLES_KEPT, EXAMPLES_SENT, EXAMPLE_DIGEST_MAX, VERDICTS,   // lane decision-attention
   attentionThreshold, attentionHits, userBlockOf, attentionRecord, judgedOf, exampleOf, addExample, examplesForInput, criteriaQuestions,
   UNREAD_SENT, TAIL_SENT, INBOX_DUP_MS, IMPLICIT_MS, ADDRESSED, attentionFacts, ageWords, automatedOf, inboxKey, inboxCount, trimMailBody, implicitLabel, needsNowP, rubricClauses,   // lane decision-attention-facts
-  QUESTION_TYPES, PROVIDERS, PROVIDER_LABEL, DEFAULT_MODEL, PRICE_PER_MTOK_USD, REFUSED_READ_MAX, readHead, saidCostOf, DAILY_BUDGET_CENTS_DEFAULT, THRESHOLD_DEFAULT, THRESHOLD_RANGE,
+  QUESTION_TYPES, PROVIDERS, PROVIDER_LABEL, DEFAULT_MODEL, PRICE_PER_MTOK_USD, REFUSED_READ_MAX, readHead, DAILY_BUDGET_CENTS_DEFAULT, THRESHOLD_DEFAULT, THRESHOLD_RANGE,
   BACKOFF_MS, RETRY_AFTER_MAX_MS, RATE_MIN_CALLS, MEMO_MAX, FEATURES, WHY, DIALECTS, USES, PLANS, NEVER, JOURNAL_FIELDS, RUBRIC, GOLDEN, CRITERIA_CATALOGUE,
   dialectOf, urlOf, questionError, buildRequest, normalizeAnswers, usageOf, estimateUsd, usdOf, estTokens, questionTokens,
   cutHeadTail, fitTokens, maskAddresses, eraseSecrets, scrub, cleanPart, scrubQuestions, inputPlan, buildInput, memoMaterial, memoKey, batchQuestions, unbatchAnswers,

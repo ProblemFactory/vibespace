@@ -102,7 +102,7 @@ function providerWords(raw) {
   let s = String(raw || '').slice(0, M.REFUSED_READ_MAX);
   try { const j = JSON.parse(s); const e = j && typeof j === 'object' && 'error' in j ? j.error : j; s = typeof e === 'string' ? e : e && typeof e === 'object' && typeof e.message === 'string' ? e.message : ''; }
   catch { const m = s.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/); if (m) { try { s = JSON.parse(`"${m[1]}"`); } catch { s = m[1]; } } }   // a head cut by the bound: its message, else the text as it came
-  const words = SS.redactSecrets(s, { runs: true }).text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]+/g, ' ')   /* r12959 (b): + the direction and zero-width format characters (a line never reads reversed) */.split(/\s+/).filter(Boolean).map((w) => (KEYISH.test(w) ? '[…]' : w));
+  const words = SS.redactSecrets(s, { runs: true }).text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').split(/\s+/).filter(Boolean).map((w) => (KEYISH.test(w) ? '[…]' : w));
   const out = words.join(' ');
   return out.length > PROVIDER_WORDS_MAX ? out.slice(0, PROVIDER_WORDS_MAX - 1) + '…' : out;
 }
