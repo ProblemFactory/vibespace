@@ -456,7 +456,7 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     const R = await standIn(CDm, { dataDir: d, active, wid: id, cid: 'th-dead', loading: true, pty: duck });
     const S = R.S;
     const wasLog = console.log, wasWarn = console.warn; console.log = () => { }; console.warn = () => { };
-    try { eng.setupSessionPty(S, id, duck, { cleanupOnExit: false }); exitCb({ exitCode: 137 }); for (let w = 0; w < 3000 && S._resumeLoad; w += 20) await sleep(20); }
+    try { eng.setupSessionPty(S, id, duck, { cleanupOnExit: false }); exitCb({ exitCode: 137 }); for (let w = 0; w < 3000 && active.get(id) === S; w += 20) await sleep(20); }   // the teardown's END (its removal, right after the clear — a copy with the clear cut still removes), never the clear itself: a cut clear would wait the whole bound
     finally { console.log = wasLog; console.warn = wasWarn; }
     const v = R.L.settleRpcDelivery('th-dead', { ok: true, mode: 'turn', now: R.t0 + 130000 });
     return { steered: R.steered, cleared: S._resumeLoad === null, still: active.get(id) === S, v, ...R.money };
