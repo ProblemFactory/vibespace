@@ -4097,6 +4097,7 @@ export default {
   "You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.": "你在 {elapsed} 后取消了加载此对话的历史。历史未受影响——「恢复」会重新加载它。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.": "加载此对话的历史时，Codex 的回答太大，无法读取（{size}）。历史未受影响。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.": "加载此对话的历史时，Codex 的回答太大，无法读取（{size}）。历史未受影响——在那台机器上更新 Codex 后，VibeSpace 就能加载它。",   // r12916 R3 (lane lg-providers): the too-large notice where excludeTurns was not asked
+  "{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.": "加载期间发送的 {n} 条消息没有送达 Codex——加载完成后请重新发送。",   // r12958 (5) (lane lg-providers): the messages a load that ended dropped
   "An answer from Codex was too large to read ({size}) and was dropped.": "Codex 的一条回答太大，无法读取（{size}），已丢弃。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "加载此对话的历史在 {elapsed} 后停止：Codex 程序已结束。历史未受影响——「恢复」会重新加载它。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Pause": "暂停",

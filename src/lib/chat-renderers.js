@@ -448,6 +448,11 @@ export function resumeLoadingWords({ bytes = null, startedAt = null, now = Date.
 /** r12881: a resume that ENDED before it landed (src/codex-message-manager.js's one notice) — what ended, after how long, and what a
  *  person can do; never the bare English of a timed-out call */
 export function resumeEndedWords(c = {}) {
+  const said = resumeEndedSentence(c), n = Number(c.unsent) || 0;
+  // r12958 (5): the messages that waited for the load and were dropped with it are said where there were any
+  return n > 0 ? `${said} ${t('{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.', { n })}` : said;
+}
+function resumeEndedSentence(c) {
   const elapsed = fmtElapsed(Number(c.ms) || 0);
   switch (c.why) {
     case 'cancelled': return t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
@@ -828,7 +833,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null }) {
+  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, resumeCancelWords = null }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -856,6 +861,7 @@ class ChatRenderers {
     this._canRewind = canRewind || null; // …and is the conversation live here (a read-only / history view draws none)
     this._onMsgMenu = onMsgMenu || null; // the touch message menu (the … button, lane mobile-select); absent = no button
     this._getSessionCtx = getSessionCtx || null;
+    this._resumeCancelWords = typeof resumeCancelWords === 'function' ? resumeCancelWords : null;   // r12958 (6): the page that pressed Cancel says «You cancelled»
     this._getPublishedFiles = getPublishedFiles || null; // toolCallId → published SendUserFile rows (owner ruling 8(c))
     this._getWorkflowVerdict = getWorkflowVerdict || null; // runId → the server's stalled verdict (the view keeps it; absent = none)
     this._getPermissionPromptCount = getPermissionPromptCount || null; // lane door-healthy-chat: the conversation's permission prompts so far (the third offers the folder)
@@ -2180,7 +2186,10 @@ class ChatRenderers {
     // renderer (renderMarkdown = marked + sanitizeHtml), never raw.
     // r12881: a Codex resume that ended before it landed — its ONE notice, in the page's words (three languages)
     if (msg.noticeKind === 'resume-ended' && msg.content?.[0]?.type === 'resume_ended') {
-      const c = msg.content[0], el = this.appendSystem(resumeEndedWords(c));
+      const c = msg.content[0];
+      // r12958 (6): on the page whose Cancel ended it, the program's end arriving before «exited» reads «You cancelled» — never «ended»
+      const mine = c.why === 'exit' && this._resumeCancelWords ? this._resumeCancelWords(c) : null;
+      const el = this.appendSystem(mine || resumeEndedWords(c));
       el.classList.add('chat-resume-ended');
       // r12916 R3: «updating Codex on that machine» has its door — Manage agents AT THAT MACHINE (where its CLI's own Update is)
       const app = this.app;
