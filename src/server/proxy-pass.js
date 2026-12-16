@@ -329,9 +329,12 @@ const PUBLIC_WORDS = Object.freeze({
  *      FRONT: the hub LEARNS it and never passes it on this road, named by a preflight or allowed by a site or not. r12842: A NAME SEEN
  *      WHERE NO PAGE CAN SET ONE NEVER PASSES AGAIN WHILE THIS HUB RUNS — no ageing (an ageing let a page that waited out its bound with
  *      unsigned preflights alone make a front's header its own). ITS COST: a name a front or an extension once added stays dropped on
- *      this road until the hub starts again. r12839 M: A REQUEST A PAGE'S SCRIPT CAN SHAPE NEVER TEACHES — a load known ONLY by its
- *      Accept (no fetch mark: see (3)) does not teach the names this address's memory holds as the page's own (freshly asked, allowed,
- *      or under a star); every other name it carries it teaches; it passes nothing. A marked load teaches every name it carries.
+ *      this road until the hub starts again. r12880 M2: A REQUEST A PAGE'S SCRIPT CAN SHAPE NEVER TEACHES — where a request carries no
+ *      fetch mark (see (3)), ONLY THE PASS'S FIRST REQUEST teaches as a load: by construction the frame's own navigation (the hub's own
+ *      page mints the pass and sets the frame's address to it; no script of that page exists yet); every later load known only by its
+ *      Accept teaches nothing and passes nothing. A marked load, a preflight and a socket teach every name each carries. A pass does not
+ *      outlive a hub start (the passes live in this create; a request with a pass the hub does not know is answered as gone before the
+ *      law runs, on both doors).
  *      r12542 F1: EVERY name a learning request carries is learned BY THAT REQUEST (a front's names all at its first navigation); the kept
  *      set (LEARNED_MAX) drops older names first, never one the request in hand carried (no page can push a name out: no page teaches); a
  *      request that ALONE carries more than the kept
@@ -339,7 +342,7 @@ const PUBLIC_WORDS = Object.freeze({
  *      A sealed page's document passes the hub before any of its scripts can fetch, so the name is learned before it can be asked for.
  *  (3) A SCRIPT's OWN FETCH (Sec-Fetch-Dest «empty») AND A REQUEST WITH NO FETCH MARK (r12535 A1: a hub reached over plain http gets
  *      none; r12786 B4: one that asks for a document, Accept text/html, is a navigation's — a load, as in (2); a script's fetch over
- *      plain http that asks for text/html is judged so too: it passes nothing, and teaches none of the page's own names, r12839 M): a header beyond the browser's own passes WHERE THE
+ *      plain http that asks for text/html is judged so too: it passes nothing, and teaches nothing unless it is the pass's first request, r12880 M2): a header beyond the browser's own passes WHERE THE
  *      BROWSER MAY SEND IT WITHOUT A NEW PREFLIGHT (r12535 M1) — the pass keeps ONE MEMORY AN ADDRESS, holding the methods and names the
  *      page's preflight ASKED and those the SITE's answer ALLOWED (the star too). r12786 B1: an ask joins it only WITH THE SITE's ANSWER
  *      TO IT (a page's ask alone writes and renews nothing); each name, method and star is kept PREFLIGHT_MS from the answer that named
@@ -350,7 +353,9 @@ const PUBLIC_WORDS = Object.freeze({
  *  (4) The site's preflight answer reaches the page (Access-Control-Allow-Headers / -Methods / -Expose-Headers, and -Max-Age CAPPED at
  *      PREFLIGHT_MS, so the browser asks again before the hub forgets): PASSED_HEADERS.
  *  WHAT IT CANNOT COVER: a proxy that adds a header only on SOME requests (only on a script's fetch, a method, a path) is never seen where
- *  it can be learned — the first fence (IDENTITY_*) stays for the families it knows. */
+ *  it can be learned — the first fence (IDENTITY_*) stays for the families it knows. r12880 M2's cost: over plain http a front's name
+ *  that first appears AFTER a pass's first request is learned only at a preflight, a socket or the next pass's first request; until then
+ *  a page that asks for that very name could pass it (over https the marked loads still teach it at once). */
 const BROWSER_HEADERS = Object.freeze(new Set([
   'accept', 'accept-language', 'accept-encoding', 'user-agent', 'upgrade-insecure-requests', 'dnt', 'priority', 'range',
   'if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range', 'cache-control', 'pragma',
@@ -377,6 +382,9 @@ const HUB_NAMED = Object.freeze(['alt-used']);
 const namesOf = (v) => new Set(String(v == null ? '' : v).toLowerCase().split(',').map((x) => x.trim()).filter(Boolean));
 const PREFLIGHT_CAP_S = PREFLIGHT_MS / 1000 - 10;   // r12269: the max-age passed back, BELOW the hub's memory (the browser's cache starts at the answer's arrival, after the hub's record): it asks again before the hub forgets
 const LEARNED_MAX = 256;
+/** r12882 s1: the ONE journal line of a hub's run when the sealed road drops a learned name a page asked for and its site allowed — by
+ *  its code, never the name (a front's word stays off the journal, as the failure sayer keeps a site's words off) */
+const LEARNED_DROP_LINE = '[proxy] sealed-learned-drop: the sealed road dropped a header a page asked for and its site allowed, because that name was seen where no page can set one (added in front); such a name stays dropped on this road until VibeSpace starts again (said once a run)';
 const LAW_NAMES_MAX = 64;   // r12786 B1: the names (and the methods) one memory entry holds, each list: a constant no page moves, the oldest dropped first
 const SCRIPT_NEVER = Object.freeze(['sec-', 'proxy-']);   // r12786 B2: the families of names a script can never set (the Fetch standard's forbidden prefixes): never passed by the memory
 /** which kind of request this is, by the browser's own marks: «preflight», «load» (a navigation or a tag's), «fetch» (a script's), «unmarked» */
@@ -449,6 +457,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   const sayFailure = failureSayer({ log, now });   // r12108: a failure with no code, one journal line per window
   const learnedNames = new Map();   // r12263: a header name seen where no page can set one → its last sighting (added in front): the order the cap drops by
   const learned = (n) => learnedNames.has(n);   // r12842: a name seen where no page can set one never passes again while this hub runs (no ageing; the cap kept)
+  let saidLearnedDrop = false;   // r12882 s1: one flag, no set — the drop of a learned name is said once a hub run
   /** a memory entry inside its age, else null; the pass's memory swept of the old (bounded by AGE: r12535 A2) */
   const freshOf = (e, key) => { if (!key) return null; const r = e.law && e.law.get(key); return r && mono() - r.at <= PREFLIGHT_MS ? r : null; };   // r12542 F2: no key, no memory
   const sweepLaw = (e) => { if (!e.law) return; const t0 = mono(); for (const [k, r] of e.law) if (t0 - r.at > PREFLIGHT_MS) e.law.delete(k); while (e.law.size > PREFLIGHT_KEEP_MAX) { let old = null; for (const [k, r] of e.law) if (!old || r.at < e.law.get(old).at) old = k; e.law.delete(old); } };
@@ -457,7 +466,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   const keepIn = (m, xs, t) => { for (const x of xs) { m.delete(x); m.set(x, t); } while (m.size > LAW_NAMES_MAX) m.delete(m.keys().next().value); };
   /** THE PAGE's OWN NAMES at this address: asked or allowed (the star too) and fresh — never one of the families a script cannot set
    *  (r12786 B2). r12786 B5: an asked name counts even where the site's answer refused it — harmless: the browser's preflight then
-   *  failed, so the browser sends no such request. covers reads it; so does the teaching of a load known only by its Accept (r12839 M) */
+   *  failed, so the browser sends no such request. covers reads it: it judges PASSING alone (r12880 M2: never what a load teaches) */
   const pageOwn = (r, n) => !!r && !SCRIPT_NEVER.some((p) => n.startsWith(p)) && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));
   /** WHAT THE BROWSER MAY SEND WITHOUT A NEW PREFLIGHT (r12535 M1): a method safelisted, asked or allowed; a name of the page's own */
   const covers = (r, method, n) => !!r && (SAFE_METHODS.has(method) || freshIn(r.methods, '*') || freshIn(r.methods, method)) && pageOwn(r, n);
@@ -476,10 +485,11 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   /** → false where the request is REFUSED (r12542 F1: alone it carries more names than the kept set holds); the door answers it */
   function headerLaw(req, e, key, kind) {
     const h = req.headers || {};
+    const first = !e.seen; e.seen = true;   // r12880 M2: the pass's FIRST request (by construction the frame's own navigation, before any script of that page) — one fact of the pass
     if (kind === 'load' || kind === 'preflight' || kind === 'socket') {   // r12542 F1: EVERY name a learning request carries is learned BY IT
       const carried = [...new Set(Object.keys(h).map((k) => k.toLowerCase()).filter((n) => !browserOwn(n)))];
       if (carried.length > LEARNED_MAX) return false;
-      const own = kind === 'load' && h['sec-fetch-dest'] == null ? freshOf(e, key) : null, teach = own ? carried.filter((n) => !pageOwn(own, n)) : carried;   // r12839 M: a load known only by its Accept (a script can shape it) never teaches the page's own names
+      const teach = kind === 'load' && h['sec-fetch-dest'] == null && !first ? [] : carried;   // r12880 M2: where no fetch mark stands, only the pass's first request teaches as a load; a later load known only by its Accept teaches nothing
       for (const n of teach) { learnedNames.delete(n); learnedNames.set(n, mono()); }   // seen again moves to the newest end (the cap drops the oldest first; r12842: never aged)
       if (learnedNames.size > LEARNED_MAX) { const inHand = new Set(carried); for (const n of [...learnedNames.keys()]) { if (learnedNames.size <= LEARNED_MAX) break; if (!inHand.has(n)) learnedNames.delete(n); } }   // older ones first, never one in hand
     }
@@ -491,6 +501,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
       if (browserOwn(n)) continue;
       const pass = page && !learned(n) && covers(r, method, n);   // the page's own, inside what the browser may send with no new preflight
       if (!pass) delete h[k];
+      if (!pass && !saidLearnedDrop && page && learned(n) && covers(r, method, n)) { saidLearnedDrop = true; try { (log.warn || log.log).call(log, LEARNED_DROP_LINE); } catch { /* none */ } }   // r12882 s1: said once, by its code
     }
     return true;
   }
@@ -625,4 +636,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
