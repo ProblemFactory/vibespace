@@ -448,13 +448,12 @@ function subresourceResponse(data) {
   h['x-content-type-options'] = 'nosniff';
   h['cache-control'] = 'no-store';
 }
-/** THE NO-MARK RULE's response step: the marked road's, then the bare sandbox over any policy the site said (the package's own csp step
- *  runs before this one and drops the site's; this one is the last before the length) */
+/** THE NO-MARK RULE's response step: the marked road's, then the bare sandbox. The site's own policy never passes the marked road's
+ *  step: the hub's own allowlist (PASSED_HEADERS) names no policy header, pinned in test-proxy-follows (15) (r13112 S3). This one is
+ *  the last step before the length. */
 function noMarkResponse(data) {
   subresourceResponse(data);
-  const h = data.headers;
-  for (const name of Object.keys(h)) if (/^content-security-policy/i.test(name)) delete h[name];
-  h['content-security-policy'] = NO_MARK_SEAL;
+  data.headers['content-security-policy'] = NO_MARK_SEAL;
 }
 /** the package's cookie-copy step (lib/cookies.js: a __proxy_cookies_to query) runs BEFORE the hub's request step and answers a redirect
  *  ITSELF, its Set-Cookie made from the request's cookie header: a road that sends no cookie on hands the package none */
