@@ -257,6 +257,21 @@ function pinStands(pin, read) {
   return null;
 }
 
+// 主开发 r13177 (lane bl-ci, a speed unit): THE PURE JUDGE, MEMOISED BY TEXT — sitesOf and pinStands are pure over the file, its EXACT text
+// and the openers (the pin); judge() still reads EVERY file in every pass, and only a text it has judged already is answered from the memo
+// (a RED control's replaced file is a new text: judged fresh). Nothing judged is mutated after.
+const SITES_MEMO = new Map(), PIN_MEMO = new Map();   // file → Map(text → [openers, sites]) · pin → Map(text → verdict)
+const sitesOfMemo = (file, src, openers = OPENERS) => {
+  let byText = SITES_MEMO.get(file); if (!byText) SITES_MEMO.set(file, (byText = new Map()));
+  const hit = byText.get(src); if (hit && hit[0] === openers) return hit[1];
+  const res = sitesOf(file, src, openers); byText.set(src, [openers, res]); return res;
+};
+const pinStandsMemo = (pin, read) => {
+  let t; try { t = read(pin.file); } catch { return pinStands(pin, read); }
+  let byText = PIN_MEMO.get(pin); if (!byText) PIN_MEMO.set(pin, (byText = new Map()));
+  if (!byText.has(t)) byText.set(t, pinStands(pin, () => t));
+  return byText.get(t);
+};
 /** the whole judgement over a tree: { sites, faults, dead } */
 function judge(files, read, rows = ROWS, other = OTHER, takers = TAKERS, openers = OPENERS) {
   const sites = [], faults = [], used = new Set(), otherSeen = new Set(), takerSeen = new Set(), openerSeen = new Set();
@@ -264,7 +279,7 @@ function judge(files, read, rows = ROWS, other = OTHER, takers = TAKERS, openers
     const o = other.find(([p]) => f === p);
     const text = read(f);
     if (!MAY_HOLD.test(text)) { if (o) continue; continue; }   // no name of the library's kind, no require of it, no raw hand-off: nothing to judge
-    const { sites: ss, takes } = sitesOf(f, text, openers);
+    const { sites: ss, takes } = sitesOfMemo(f, text, openers);
     if (o) { if (ss.length) otherSeen.add(o); continue; }
     if (takes && !ss.length && takers.some(([p]) => p === f)) takerSeen.add(f);
     else if (takes && !ss.length && !rows.some((r) => r.file === f)) faults.push(`${f}: it takes the socket library (or a seam for it) and makes no socket the census can judge — red until its row`);
@@ -276,7 +291,7 @@ function judge(files, read, rows = ROWS, other = OTHER, takers = TAKERS, openers
       const r = rows.find((x) => x.file === f && s.code && s.code.includes(x.key)) || rows.find((x) => x.file === f && s.line.includes(x.key));
       if (!r) { faults.push(`${s.at} ${s.kind}${s.name ? ` [${s.name}]` : ''}: ${s.text} — not held in its own run (a listener on its name, before any wait or return), and no row names it`); continue; }
       used.add(r);
-      const why = r.pin ? pinStands(r.pin, read) : r.to ? (sitesOf(r.to, read(r.to)).sites.some((x) => x.kind === 'accept' && x.held) ? null : `${r.to} accepts nothing it holds`) : null;
+      const why = r.pin ? pinStandsMemo(r.pin, read) : r.to ? (sitesOfMemo(r.to, read(r.to)).sites.some((x) => x.kind === 'accept' && x.held) ? null : `${r.to} accepts nothing it holds`) : null;
       if (why) faults.push(`${s.at}: its row («${r.key}») — ${why}`);
     }
   }
@@ -290,8 +305,83 @@ const treeFiles = () => {
   walk('src');
   return out;
 };
-const readTree = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const TREE_TEXT = new Map(), readTree = (f) => { if (!TREE_TEXT.has(f)) TREE_TEXT.set(f, fs.readFileSync(path.join(REPO, f), 'utf8')); return TREE_TEXT.get(f); };   // r13177: the tree does not change under the run
 const WSH_SRC = readTree('src/ws-handler.js'), HOLD_LINE = WSH_SRC.split('\n').find((l) => l.startsWith(ROWS[0].pin.text)) || ROWS[0].pin.text;   // the page socket's holding line, whole (its comment too)
+
+// 主开发 r13177 (lane bl-ci, a speed unit): THE FOUR CHILDREN (③'s page socket, good and deaf; ③b's proxy road, held and not) START HERE,
+// before the census, each in a fresh process of its own (its own script, its own ports), and each is AWAITED where it is judged below
+const MR = mutantCopies('live-socket-legs', REPO), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-live-socket-'));
+const CHILD = path.join(tmp, 'page-socket.cjs');
+fs.writeFileSync(CHILD, [
+  "'use strict';",
+  '// the page socket\'s leg (test-live-socket-census, row B-e351): a real client over a SMALL bound (this leg\'s own server: the hub\'s default',
+  '// is not touched), and a text frame that is not valid UTF-8 — each on its own socket, to a server wired by the hub\'s own handler',
+  'const [mod, repo, bound] = process.argv.slice(2);',
+  "const rq = require('module').createRequire(repo + '/package.json');",
+  "const { WebSocketServer, WebSocket } = rq('ws');",
+  'const WSH = require(mod);',
+  "const said = []; const warn0 = console.warn; console.warn = (...a) => { said.push(a.join(' ')); warn0(...a); };",
+  "const wss = new WebSocketServer({ host: '127.0.0.1', port: 0, maxPayload: Number(bound) });",
+  'wss._heartbeatTimer = true;   // no heartbeat in a leg (test-caps-held\'s own form)',
+  "const ctx = new Proxy({ activeSessions: new Map(), WS_OPEN: 1, fs: require('fs'), path: require('path'), os: require('os'), telemetry: { record() { } }, serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });",
+  'WSH.registerWsHandler(wss, ctx);',
+  'const one = (port, send) => new Promise((resolve) => {',
+  "  const c = new WebSocket('ws://127.0.0.1:' + port + '/');",
+  "  c.on('error', () => { });",
+  "  c.on('open', () => send(c));",
+  "  c.on('close', (code) => resolve(code));",
+  '});',
+  "wss.on('listening', async () => {",
+  '  const port = wss.address().port;',
+  "  const big = await one(port, (c) => c.send('x'.repeat(Number(bound) * 4)));",
+  '  const bad = await one(port, (c) => c.send(Buffer.from([0x68, 0xff, 0xfe, 0x69]), { binary: false }));',
+  '  setTimeout(() => {   // a turn later: a late throw would have ended this process by now',
+  "    process.stdout.write(JSON.stringify({ alive: true, big, bad, said: said.filter((l) => l.includes('[live-socket]')) }) + '\\n');",
+  '    process.exit(0);',
+  '  }, 300);',
+  '});',
+  "setTimeout(() => { process.stdout.write(JSON.stringify({ alive: true, hung: true }) + '\\n'); process.exit(3); }, 15000);",
+  '',
+].join('\n'));
+const DEAF = MR.write('src/ws-handler.js', anchored(WSH_SRC, HOLD_LINE + '\n', '', 'the page socket held'), 'page-socket-deaf');
+const inChild = (mod) => new Promise((resolve) => {
+  const c = spawn(process.execPath, [CHILD, mod, REPO, '1024'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
+  let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 25000);
+  c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/WS_ERR_[A-Z0-9_]+/) || [''])[0], tail: se.slice(-400) }); });
+});
+const CHILD_P = path.join(tmp, 'proxy-reset.cjs');
+fs.writeFileSync(CHILD_P, [
+  "'use strict';",
+  '// the proxy road\'s leg (test-live-socket-census, 主开发 r10190 MUST one): unblocker (its installed version) handed a raw upgrade socket; its',
+  '// upstream is dialled and never answers; the client resets meanwhile — with the hub\'s holder before the hand-off, or (the red) without it',
+  'const [repo, hold] = process.argv.slice(2);',
+  "const rq = require('module').createRequire(repo + '/package.json');",
+  "const http = require('http'), net = require('net');",
+  "const Unblocker = rq('unblocker');",
+  "const { holdRawSocket } = require(repo + '/src/server/live-socket.js');",
+  "const said = []; const warn0 = console.warn; console.warn = (...a) => { said.push(a.join(' ')); warn0(...a); };",
+  "const unblocker = new Unblocker({ prefix: '/proxy/' });",
+  'let client = null, dialled = false;',
+  'const upstream = net.createServer(() => { dialled = true; if (client) setTimeout(() => client.resetAndDestroy(), 30); });   // dialled — and never answers',
+  "upstream.listen(0, '127.0.0.1', () => {",
+  '  const hub = http.createServer((q, s) => s.end());',
+  "  hub.on('upgrade', (req, socket, head) => { if (hold === 'hold') holdRawSocket(socket, 'the embedded browser\\'s proxy'); unblocker.onUpgrade(req, socket, head); });",
+  "  hub.listen(0, '127.0.0.1', () => {",
+  "    client = net.connect(hub.address().port, '127.0.0.1', () => client.write('GET /proxy/http://127.0.0.1:' + upstream.address().port + '/ HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: Upgrade\\r\\nUpgrade: websocket\\r\\nSec-WebSocket-Version: 13\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n\\r\\n'));",
+  "    client.on('error', () => { });",
+  '  });',
+  '});',
+  "setTimeout(() => { process.stdout.write(JSON.stringify({ alive: true, dialled, said: said.filter((l) => l.includes('[live-socket]')) }) + '\\n'); process.exit(0); }, 1500);",
+  '',
+].join('\n'));
+const inChildP = (hold) => new Promise((resolve) => {
+  const c = spawn(process.execPath, [CHILD_P, REPO, hold], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
+  let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 20000);
+  c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/ECONNRESET|EPIPE/) || [''])[0], tail: se.slice(-400) }); });
+});
+const KIDS = { g: inChild(path.join(REPO, 'src/ws-handler.js')), r: inChild(DEAF), pg: inChildP('hold'), pr: inChildP('none') };
 
 console.log('① every live socket the hub\'s process accepts or dials holds its error from its creation (row B-e351) — on the syntax tree');
 const FILES = treeFiles(), J = judge(FILES, readTree);
@@ -372,47 +462,7 @@ ok(red("wss.handleUpgrade(q, sock, hd, (c) => route(c));\n") && green("wss.handl
 }
 
 console.log('③ the page socket\'s leg — a server wired by the hub\'s own handler, in a child');
-const MR = mutantCopies('live-socket-legs', REPO), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-live-socket-'));
-const CHILD = path.join(tmp, 'page-socket.cjs');
-fs.writeFileSync(CHILD, [
-  "'use strict';",
-  '// the page socket\'s leg (test-live-socket-census, row B-e351): a real client over a SMALL bound (this leg\'s own server: the hub\'s default',
-  '// is not touched), and a text frame that is not valid UTF-8 — each on its own socket, to a server wired by the hub\'s own handler',
-  'const [mod, repo, bound] = process.argv.slice(2);',
-  "const rq = require('module').createRequire(repo + '/package.json');",
-  "const { WebSocketServer, WebSocket } = rq('ws');",
-  'const WSH = require(mod);',
-  "const said = []; const warn0 = console.warn; console.warn = (...a) => { said.push(a.join(' ')); warn0(...a); };",
-  "const wss = new WebSocketServer({ host: '127.0.0.1', port: 0, maxPayload: Number(bound) });",
-  'wss._heartbeatTimer = true;   // no heartbeat in a leg (test-caps-held\'s own form)',
-  "const ctx = new Proxy({ activeSessions: new Map(), WS_OPEN: 1, fs: require('fs'), path: require('path'), os: require('os'), telemetry: { record() { } }, serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });",
-  'WSH.registerWsHandler(wss, ctx);',
-  'const one = (port, send) => new Promise((resolve) => {',
-  "  const c = new WebSocket('ws://127.0.0.1:' + port + '/');",
-  "  c.on('error', () => { });",
-  "  c.on('open', () => send(c));",
-  "  c.on('close', (code) => resolve(code));",
-  '});',
-  "wss.on('listening', async () => {",
-  '  const port = wss.address().port;',
-  "  const big = await one(port, (c) => c.send('x'.repeat(Number(bound) * 4)));",
-  '  const bad = await one(port, (c) => c.send(Buffer.from([0x68, 0xff, 0xfe, 0x69]), { binary: false }));',
-  '  setTimeout(() => {   // a turn later: a late throw would have ended this process by now',
-  "    process.stdout.write(JSON.stringify({ alive: true, big, bad, said: said.filter((l) => l.includes('[live-socket]')) }) + '\\n');",
-  '    process.exit(0);',
-  '  }, 300);',
-  '});',
-  "setTimeout(() => { process.stdout.write(JSON.stringify({ alive: true, hung: true }) + '\\n'); process.exit(3); }, 15000);",
-  '',
-].join('\n'));
-const DEAF = MR.write('src/ws-handler.js', anchored(WSH_SRC, HOLD_LINE + '\n', '', 'the page socket held'), 'page-socket-deaf');
-const inChild = (mod) => new Promise((resolve) => {
-  const c = spawn(process.execPath, [CHILD, mod, REPO, '1024'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
-  let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 25000);
-  c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/WS_ERR_[A-Z0-9_]+/) || [''])[0], tail: se.slice(-400) }); });
-});
-const g = await inChild(path.join(REPO, 'src/ws-handler.js')), r = await inChild(DEAF);
+const g = await KIDS.g, r = await KIDS.r;   // started above the census (r13177)
 const lines = (g.v && Array.isArray(g.v.said)) ? g.v.said : [];
 ok(g.code === 0 && !!g.v && g.v.alive === true && g.v.big === 1009 && g.v.bad === 1007,
   `a message over the bound and a frame that is not valid UTF-8 each end THAT socket (closed ${g.v && g.v.big} and ${g.v && g.v.bad}); the hub lives`, JSON.stringify({ code: g.code, v: g.v, tail: g.tail }));
@@ -422,39 +472,8 @@ ok(!r.hung && r.code !== 0 && r.why === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH',
   `RED (the holding line cut): the child dies by the uncaught throw (${r.hung ? 'HUNG' : `${r.why || 'no code'}, exit ${r.code}`})`, JSON.stringify({ code: r.code, why: r.why, tail: r.tail }));
 
 console.log('③b the embedded browser\'s proxy road — a client that resets while the upstream is still being dialled, in a child');
-const CHILD_P = path.join(tmp, 'proxy-reset.cjs');
-fs.writeFileSync(CHILD_P, [
-  "'use strict';",
-  '// the proxy road\'s leg (test-live-socket-census, 主开发 r10190 MUST one): unblocker (its installed version) handed a raw upgrade socket; its',
-  '// upstream is dialled and never answers; the client resets meanwhile — with the hub\'s holder before the hand-off, or (the red) without it',
-  'const [repo, hold] = process.argv.slice(2);',
-  "const rq = require('module').createRequire(repo + '/package.json');",
-  "const http = require('http'), net = require('net');",
-  "const Unblocker = rq('unblocker');",
-  "const { holdRawSocket } = require(repo + '/src/server/live-socket.js');",
-  "const said = []; const warn0 = console.warn; console.warn = (...a) => { said.push(a.join(' ')); warn0(...a); };",
-  "const unblocker = new Unblocker({ prefix: '/proxy/' });",
-  'let client = null, dialled = false;',
-  'const upstream = net.createServer(() => { dialled = true; if (client) setTimeout(() => client.resetAndDestroy(), 30); });   // dialled — and never answers',
-  "upstream.listen(0, '127.0.0.1', () => {",
-  '  const hub = http.createServer((q, s) => s.end());',
-  "  hub.on('upgrade', (req, socket, head) => { if (hold === 'hold') holdRawSocket(socket, 'the embedded browser\\'s proxy'); unblocker.onUpgrade(req, socket, head); });",
-  "  hub.listen(0, '127.0.0.1', () => {",
-  "    client = net.connect(hub.address().port, '127.0.0.1', () => client.write('GET /proxy/http://127.0.0.1:' + upstream.address().port + '/ HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: Upgrade\\r\\nUpgrade: websocket\\r\\nSec-WebSocket-Version: 13\\r\\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\\r\\n\\r\\n'));",
-  "    client.on('error', () => { });",
-  '  });',
-  '});',
-  "setTimeout(() => { process.stdout.write(JSON.stringify({ alive: true, dialled, said: said.filter((l) => l.includes('[live-socket]')) }) + '\\n'); process.exit(0); }, 1500);",
-  '',
-].join('\n'));
-const inChildP = (hold) => new Promise((resolve) => {
-  const c = spawn(process.execPath, [CHILD_P, REPO, hold], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
-  let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 20000);
-  c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/ECONNRESET|EPIPE/) || [''])[0], tail: se.slice(-400) }); });
-});
 {
-  const pg = await inChildP('hold'), pr = await inChildP('none');
+  const pg = await KIDS.pg, pr = await KIDS.pr;   // started above the census (r13177)
   ok(pg.code === 0 && !!pg.v && pg.v.alive === true && pg.v.dialled === true && pg.v.said.length === 1 && /ECONNRESET|EPIPE/.test(pg.v.said[0]),
     `the proxy road, HELD before the hand-off: a client that resets while its upstream is dialled ends THAT socket, said once (${pg.v && pg.v.said[0]}); the hub alive`, JSON.stringify({ code: pg.code, v: pg.v, tail: pg.tail }));
   ok(!pr.hung && pr.code !== 0 && pr.why === 'ECONNRESET', `RED (no holder — unblocker 2.3.1 alone): the child DIES by the uncaught reset (${pr.hung ? 'HUNG' : `${pr.why || 'no code'}, exit ${pr.code}`}) — the hub could die there`, JSON.stringify({ code: pr.code, v: pr.v, tail: pr.tail }));
