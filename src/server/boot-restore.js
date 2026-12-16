@@ -890,12 +890,15 @@ function keepCopy(file, change, failed) {
   // 主开发 r12757: THE ACT's OWN HANDLE — a change REFUSED BY NAME (EKEPTNONE) answers its caller false, and a step riding it never runs,
   // whatever the writer answers for the file (a removal's forget answers every waiter of the file true; a settle runs every due step).
   // 主开发 r12785 (h2), SAID HERE: the writer runs a landing's STEPS before the store's own hearing (keptLanded) — a step reads the refusal
-  // as it stands then. It holds: a landing's hearing refuses only on the write-again road, with NO record under what the bytes held, and
-  // the one apply that carries a step (the carry, dropLoser's) is laid over its winner's record (the map's before its carry is asked)
-  return { durable: (f, o) => W.durable(f, o).then((v) => v === true && !c.refused), afterLanding: (f, step, o) => W.afterLanding(f, () => (c.refused ? undefined : step()), o) };
+  // as it stands then. A landing's hearing refuses only on the write-again road, with NO record under what the bytes held — never the one
+  // apply that carries a step (the carry, dropLoser's: laid over its winner's record, the map's before its carry is asked). On the REMOVAL
+  // road the carry CAN be refused (its winner removed before it landed) — and its step STILL RUNS (主开发 r12821 T1, as at the base: the
+  // owner removed the record, so what the step removes — the loser — is equally stale); only a change refused with NOTHING under it
+  // skips its step. The caller of a change refused either way hears false.
+  return { durable: (f, o) => W.durable(f, o).then((v) => v === true && !c.refused), afterLanding: (f, step, o) => W.afterLanding(f, () => (c.refused && !c.gone ? undefined : step()), o) };
 }
 /** a change REFUSED BY NAME (no record under it): its owner told once, its caller's own answer false (keepCopy's handle) */
-function keptRefuse(c, code = 'EKEPTNONE') { c.refused = true; if (!c.said) { c.said = true; try { c.failed(code); } catch { } } }
+function keptRefuse(c, code = 'EKEPTNONE') { c.refused = true; if (code === 'EKEPTGONE') c.gone = true; if (!c.said) { c.said = true; try { c.failed(code); } catch { } } }
 /** THE ONE PRODUCER of a kept record's file: what last landed (or memory's record), every change not yet landed laid over it in order */
 function keptBytesOf(file) {
   const q = keptOwed.get(file);
@@ -905,7 +908,9 @@ function keptBytesOf(file) {
   // refused by name BEFORE anything is laid (an apply laid over nothing answers an object of its own fields: a stub over the file)
   if (!isKeptRecord(q.base) && !q.changes[0].whole) {
     // 主开发 r12785 (h3): THE REFUSAL IS FINAL FOR THE WRITER — nothing made (null: no failure counted, no «retrying» line for a queue
-    // that is gone, no backoff for the file's next real act); every change told by name, each act's own handle false, its steps never run
+    // that is gone, no backoff for the file's next real act); every change told by name, each act's own handle false, its steps never run.
+    // SAID (r12821 T2): the writer's OWN waiters of the file then hear TRUE (a settle of nothing to make) — so every caller of a kept file
+    // goes through its act's handle; a later DIRECT waiter of the writer would hear true for a refused change
     for (const c of q.changes) keptRefuse(c);
     keptOwed.delete(file); keptMaking.delete(file);
     console.warn(`[boot-restore] ${keptSockOf(file)}: its kept record's changes were refused — no record under them (EKEPTNONE): nothing written`);
@@ -1175,7 +1180,10 @@ async function markAfterErrorStart(key, on = true) {
   // r12547 F5 (主开发 r12639): the mark is a CHANGE laid over the record the bytes start from — a move's account owed beside it is in the
   // same bytes; landed ⇒ the mark IS in the file (its version's landing), and memory is the landed record (keptLanded)
   try { landed = (await keepCopy(file, { apply: (m) => afterErrorMarked(m, on, at), memoryFirst: !on }, (w) => { why = w; }).durable(file)) === true; } catch (err) { why = keptWhy(err); }
-  if (!landed) { console.warn(`[exit] ${e.sockFile}: its record's start mark could not be ${on ? 'written' : 'taken back'} (${why || 'not on disk within its bound'})`); return false; }
+  // r12821 T2 / 主开发 r12822: a TAKE-BACK whose RECORD WAS REMOVED before it landed (EKEPTGONE) answers 'gone' — its caller says the record
+  // is gone, not what a later start would read of it; a MARK answers FALSE (the answer that permits a start is true or false and nothing
+  // else: a word would pass a plain truth test in a later caller), its line saying the record was removed meanwhile
+  if (!landed) { console.warn(`[exit] ${e.sockFile}: its record's start mark could not be ${on ? 'written' : 'taken back'} (${why || 'not on disk within its bound'})${why === 'EKEPTGONE' ? ' — its record was removed meanwhile' : ''}`); return !on && why === 'EKEPTGONE' ? 'gone' : false; }
   return true;   // memory already holds the landed record — the mark and any other act's change in its bytes (keptLanded)
 }
 /** B-4373 slice 1a (主开发 r10995 (b)): THE KEPT RECORD FOLLOWS A MOVE — a conversation the person moved to another account of the

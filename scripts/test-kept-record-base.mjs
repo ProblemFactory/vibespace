@@ -136,10 +136,15 @@ console.log('R4 an apply handed over nothing: refused by name at its hand-in');
 partSaid('the part before');
 console.log('R5 the producer judges the base: a chain with no record under it refused before anything is laid');
 { const NO_HAND = MUT.load(BR_REL, cutHand(cutMeet(BR_SRC)), 'base-no-hand');
-  const r = await start(NO_HAND, 'r5', ROAD_B, [B_LOSE, B_WIN], { between: async () => { await waitFor(() => heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)), 5000, 'the producer\'s refusal'); return null; } });
+  const r = await start(NO_HAND, 'r5', ROAD_B, [B_LOSE, B_WIN], { between: async (ctx, h, fileOf) => { await waitFor(() => heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)), 5000, 'the producer\'s refusal'); await sleep(30); return { pendingAfter: ctx.W.pending(fileOf(B_WIN)) }; } });
   const f = r.files[B_WIN], q = r.queue(B_WIN);
-  ok(JSON.stringify(f) === JSON.stringify(ROAD_B[B_WIN]) && !r.said.some((l) => /kept-copy\.write not written/.test(l)) && r.heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)) && r.heard.some((l) => /is not written yet \(EKEPTNONE\)/.test(l)) && q.owed === 0,
-    'R5 with the hand-in refusal cut as well, the PRODUCER refuses the chain BEFORE anything is laid (no record under it, no whole at its head): the module\'s line names it, the carry\'s owner told once, NOTHING WRITTEN (the newer\'s file as on disk), the queue ENDED — and the refusal is FINAL for the writer (主开发 r12785 (h3)): no failure line, no «retrying» for a queue that is gone, no backoff left for the file', { file: f && f.afterError, said: r.said.filter((l) => /EKEPTNONE/.test(l)).length, heard: r.heard.filter((l) => /EKEPTNONE/.test(l)), q, earlierAfter: !!r.files[B_LOSE] }); }
+  ok(JSON.stringify(f) === JSON.stringify(ROAD_B[B_WIN]) && !r.said.some((l) => /kept-copy\.write not written/.test(l)) && r.mid.pendingAfter === false && r.heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)) && r.heard.some((l) => /is not written yet \(EKEPTNONE\)/.test(l)) && q.owed === 0,
+    'R5 with the hand-in refusal cut as well, the PRODUCER refuses the chain BEFORE anything is laid (no record under it, no whole at its head): the module\'s line names it, the carry\'s owner told once, NOTHING WRITTEN (the newer\'s file as on disk), the queue ENDED — and the refusal is FINAL for the writer (主开发 r12785 (h3)): no failure line, no «retrying» for a queue that is gone, no backoff left for the file', { file: f && f.afterError, said: r.said.filter((l) => /EKEPTNONE/.test(l)).length, heard: r.heard.filter((l) => /EKEPTNONE/.test(l)), q, earlierAfter: !!r.files[B_LOSE] });
+  // r12821 T3 (2): its RED — the producer's refusal through the writer's FAILURE road (as at 0a054fd20): «not written … retrying» for a
+  // queue that is gone, the file still owed after the refusal (a failure counted; the file's next act would wait a backoff)
+  const THROWS = MUT.load(BR_REL, anchored(cutHand(cutMeet(BR_SRC)), JUDGE, "  if (!isKeptRecord(q.base) && !q.changes[0].whole) throw keptNone('no record under the chain and no whole at its head');\n  if (false) {", 'base-h3-throws'), 'base-h3-throws');
+  const p = await start(THROWS, 'r5-red', ROAD_B, [B_LOSE, B_WIN], { between: async (ctx, h, fileOf) => { await waitFor(() => ctx.said.some((l) => /kept-copy\.write not written \(EKEPTNONE/.test(l)), 5000, 'the writer\'s failure line'); return { pendingAfter: ctx.W.pending(fileOf(B_WIN)) }; } });
+  ok(p.said.some((l) => /kept-copy\.write not written \(EKEPTNONE; attempt 1\) — kept in memory, retrying/.test(l)) && p.mid.pendingAfter === true, 'R5 RED — the refusal through the writer\'s failure road (0a054fd20\'s): «not written (EKEPTNONE) — kept in memory, retrying» for a queue that is gone, the file still owed after it', { said: p.said.filter((l) => /EKEPTNONE/.test(l)), pendingAfter: p.mid.pendingAfter }); }
 
 // ── R6 · a drop of a carry's bytes: an act that PRINTS ───────────────────────────────────────────────────────────────────────────
 partSaid('the part before');
@@ -259,5 +264,5 @@ const TEXTS = new Map([...listJs(path.join(REPO, 'src')), path.join(REPO, 'serve
   ok(a.bad.some((b) => /an owed\(\) asked of a kept file/.test(b)), '⑥ RED (r12750 s2, planted): a NEW asker of the owed() door on a kept file is red by name', a.bad); }
 
 partSaid('⑥');
-close(ok, { minCopies: 7 });
+close(ok, { minCopies: 8 });
 report();
