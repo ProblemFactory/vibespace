@@ -5307,7 +5307,10 @@ export function affectedSuites({ range, suites, root = repo, gitRoot = root, cha
   const tables = ch.files === null || global.length ? new Map() : sharedTableRules({ range, files: ch.files, suites: suites.filter((s) => !s.always), root, gitRoot, memo, env });
   // STATIC REACH (reachContext): a dependency that is only the BOOT (the boot prefixes, or the graph behind a boot
   // entry) selects a suite iff its reach meets the file's attribution — AFTER the table rules, never adding a suite
-  const rc = ch.files === null || global.length || !useReach ? null : reachContext({ suites, root, memo });
+  // BUILT ON ITS FIRST ASK (主开发 r13177, lane bl-ci): with no changed file nothing asks it — `reachOn` alone says the rule is on (the
+  // --why lines keep their ✓/✗ form); a range WITH changed files builds the same context at its first file, the listing line for line
+  const reachOn = !(ch.files === null || global.length || !useReach);
+  let rcBuilt = null; const rcOf = () => (rcBuilt || (rcBuilt = reachContext({ suites, root, memo })));
   const dropped = new Map(); // name → why the reach rule dropped a suite the old rule selects (the ✗ lines)
   if (ch.files === null) for (const s of suites) pick(s, `the changed files could not be listed (${ch.error}) — everything runs`, 'unlisted');
   else {
@@ -5322,8 +5325,8 @@ export function affectedSuites({ range, suites, root = repo, gitRoot = root, cha
         if (t && t.attributable) { if (!(t.picks.has(s.name) && oldHow(s, f))) continue; how = t.picks.get(s.name); rule = 'table'; }
         else if (!(how = oldHow(s, f))) continue;
         else rule = viaOf(s, f);
-        if (rc && !rc.own(s, f)) {
-          const v = rc.verdict(s, f);
+        if (reachOn && !rcOf().own(s, f)) {
+          const v = rcOf().verdict(s, f);
           if (!v.hit) { if (!dropped.has(s.name)) dropped.set(s.name, v.why); continue; }
           how += ` — ${v.why}`;
         }
@@ -5350,17 +5353,18 @@ export function affectedSuites({ range, suites, root = repo, gitRoot = root, cha
   // THE REACH, said (--why): one ◇ line per changed product file — its attribution and the booting suites it reaches
   // alone — then one line per suite: ✓ selected (and why), ✗ dropped by the reach rule (the reach it lacks)
   const reachLines = [];
-  if (rc && whyNames) {
-    const booting = suites.filter((s) => !s.always && rc.suite(s).boots);
-    for (const f of ch.files.filter((x) => BOOT_INPUTS.some((p) => (p.endsWith('/') ? x.startsWith(p) : x === p)))) {
-      const a = rc.attr(f);
-      const n = booting.filter((s) => !rc.own(s, f) && oldHow(s, f) && rc.verdict(s, f).hit).length;
+  if (reachOn && whyNames) {
+    const bootFiles = ch.files.filter((x) => BOOT_INPUTS.some((p) => (p.endsWith('/') ? x.startsWith(p) : x === p)));
+    const booting = bootFiles.length ? suites.filter((s) => !s.always && rcOf().suite(s).boots) : [];
+    for (const f of bootFiles) {
+      const a = rcOf().attr(f);
+      const n = booting.filter((s) => !rcOf().own(s, f) && oldHow(s, f) && rcOf().verdict(s, f).hit).length;
       reachLines.push(`    ◇ ${f} — reach: ${a.all ? `${a.all} (${a.why})` : `{${RM.reachCore(a.tokens).slice(0, 8).join(', ')}${RM.reachCore(a.tokens).length > 8 ? ', …' : ''}} ${a.why}`} ⇒ ${n} of ${booting.length} booting suites`);
     }
   }
-  const lines = whyNames && rc ? [...selected.map((s) => `    ✓ ${s.name} ← ${why.get(s.name)}`), ...[...dropped].map(([n, w]) => `    ✗ ${n} — ${w}`)]
+  const lines = whyNames && reachOn ? [...selected.map((s) => `    ✓ ${s.name} ← ${why.get(s.name)}`), ...[...dropped].map(([n, w]) => `    ✗ ${n} — ${w}`)]
     : selected.map((s) => `    · ${s.name} ← ${why.get(s.name)}`);
-  const reachHead = rc && dropped.size ? [`[ci:heavy] static reach: ${dropped.size} booting suite(s) the old rule selects are outside every changed file's attribution (not run — --why lists them)`] : [];
+  const reachHead = reachOn && dropped.size ? [`[ci:heavy] static reach: ${dropped.size} booting suite(s) the old rule selects are outside every changed file's attribution (not run — --why lists them)`] : [];
   const summary = [head, ...reachHead, ...tableLines, ...kept, ...reachLines, ...lines].join('\n');
   return { selected, why, ruleOf, changed: ch.files, error: ch.error || null, summary, rules, dropped };
 }

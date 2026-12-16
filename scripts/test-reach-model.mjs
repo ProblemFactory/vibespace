@@ -225,6 +225,21 @@ console.log('\n§5 the rails (ci.mjs affectedSuites over a stub repository)');
   const D = [{ name: 'test-foo-ui', reach: ['win:doc'] }];
   const rcd = reachContext({ suites: D, root: repo });
   ok(verdictOf(RM.declarationFindings(D[0].reach, rcd.suite(D[0]).derived).some((p) => /win:foo is not declared/.test(p))), 'CONTROL: a declaration that misses a derived token (win:foo) is RED in the census');
+  // 主开发 r13177 (lane bl-ci): THE REACH CONTEXT BUILT ON ITS FIRST ASK — a listing over a range WITH changed files is the eager form's,
+  // line for line (--why too), and a range with NONE builds no context at all (the speed unit of test-ci-gate-hosts: its push-road child)
+  const CIT = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), LAZY = '  let rcBuilt = null; const rcOf = ', BUILD = '(rcBuilt = reachContext({ suites, root, memo }))';
+  const MCL = mutantCopies('reach-lazy', REPO), lazyOk = CIT.split(LAZY).length === 2 && CIT.split(BUILD).length === 2;
+  const EAGER = lazyOk ? await import(pathToFileURL(MCL.write('scripts/ci.mjs', CIT.replace(LAZY, '  let rcBuilt = reachOn ? reachContext({ suites, root, memo }) : null; const rcOf = '), 'eager', { esm: true })).href) : null;
+  const COUNTED = lazyOk ? await import(pathToFileURL(MCL.write('scripts/ci.mjs', CIT.replace(BUILD, '(globalThis.__vsReachBuilt = (globalThis.__vsReachBuilt || 0) + 1, rcBuilt = reachContext({ suites, root, memo }))'), 'counted', { esm: true })).href) : null;
+  const viaMod = (mod, changed, extra = {}) => mod.affectedSuites({ range: 'x..y', suites: S, root: repo, changed, ...extra });
+  const lazyEq = (changed, extra = {}) => { const a = run(changed, S, extra), b = viaMod(EAGER, changed, extra); return a.summary === b.summary && sel(a) === sel(b); };
+  ok(!!EAGER && ['src/lib/foo-window.js', 'src/routes/foo.js', 'src/foo-model.js', 'docs/x.md'].every((f) => lazyEq([f], { why: true }) && lazyEq([f]))
+    && lazyEq(['src/lib/foo-window.js', 'src/foo-model.js'], { why: true }) && lazyEq([], { why: true }) && lazyEq([]),
+    'the reach context built on its first ask: every listing — a range WITH changed files, with --why and without, and a range with none — is the eager form\'s, line for line');
+  globalThis.__vsReachBuilt = 0; if (COUNTED) viaMod(COUNTED, [], { why: true });
+  const builtNone = globalThis.__vsReachBuilt || 0; if (COUNTED) viaMod(COUNTED, ['src/lib/foo-window.js'], { why: true });
+  const builtOne = (globalThis.__vsReachBuilt || 0) - builtNone;
+  ok(!!COUNTED && builtNone === 0 && builtOne === 1, `a range with no changed file builds no reach context (${builtNone}); one with a changed file builds it once (${builtOne})`);
 }
 
 // ── §6 THE SENTINEL'S CENSUS AND JUDGES ─────────────────────────────────
