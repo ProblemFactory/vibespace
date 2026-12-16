@@ -200,6 +200,9 @@ const waitWordsOf = (why) => (why === 'identity' ? IDENTITY_WAIT_WORDS : why ===
 // listing's ask by to be judged «gone» from it (C2: the wrapper's clock and the hub's are this machine's one wall clock — a step's margin);
 // a probe that FAILED is asked again at most this often (t3: never kept for the engine's life)
 const LISTING_MS = 3000, LISTING_AGE_MS = 2000, ID_RETRY_MS = 60000;
+// r12854 R3: a pass's listing SETTLES by itself this long after its bound, whatever its child does (the child itself ends at the bound: SIGKILL)
+const LISTING_SETTLE_MS = 500;
+const monoNow = () => performance.now();   // r12854 R4: the hub's own monotonic clock (no wall-clock step turns an order read on it)
 const WRAPPER_NO_IDENTITY_WORDS = 'this machine did not tell when its wrapper started, and without that VibeSpace could not stop this job safely — nothing was started';
 const IDENTITY_RETRY_WORDS = 'waiting: VibeSpace could not yet check that this machine tells it when a program started (the check did not answer) — it checks again by itself about once a minute, and the job starts once it can';
 const START_PART = Symbol('the start part of a reply');   // 主开发 r12779 s5: the keys of a reply's start part, recorded by its ONE maker (_startReply) on the part itself — never a second list
@@ -1288,7 +1291,7 @@ class JobManager {
       if (!v.archive) continue;
       // the pid stamp is read only for a record the clock already released —
       // never a per-record /proc read for the whole store every tick
-      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too)
+      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too)
       const rec = JSON.parse(JSON.stringify(job, (k, val) => (k.startsWith('_') ? undefined : val))); // runtime-only keys never persist
       rec.archivedAt = at; rec.archivedWhy = v.why;
       { const lr = Array.isArray(rec.runs) ? rec.runs[rec.runs.length - 1] : null; if (lr && lr.endedAt && lr.lastLine == null && !lr.lastLineNot && !coveredByClear(rec, lr)) lr.lastLineNot = 'its last line was not read before the job was archived'; }   // 主开发 r11096 R3: a line never read is said, never an empty line for good
@@ -2933,10 +2936,21 @@ class JobManager {
    *  its answer, asks none. → { rows: Map | null (no answer), askedAt: the wall clock at the ask (C2: the picture's moment) } */
   _passListing() {
     if (this._listingOut) return this._listingOut;
-    const askedAt = Date.now();
-    const p = this._listingOut = PI.processListing({ timeoutMs: this.d.listingMs || LISTING_MS, control: process.pid })
-      .then((rows) => ({ rows: rows instanceof Map ? rows : null, askedAt }), () => ({ rows: null, askedAt }))
-      .then((L) => { if (this._listingOut === p) this._listingOut = null; return L; });
+    // r12858 (1): ONE LISTING, NEVER TWO AT ONCE — a child asked earlier that has not ENDED yet (its pass settled at its bound: a child the
+    // system cannot end at once) holds every later pass: it asks NOTHING and reads unknown at once (no child, no wait); the pass after
+    // that child's own end asks a fresh one
+    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow() });
+    const askedAt = Date.now(), askedMono = monoNow(), bound = this.d.listingMs || LISTING_MS;
+    let settle = null;
+    const p = this._listingOut = new Promise((res) => { settle = res; });
+    const done = (L) => { if (this._listingOut === p) this._listingOut = null; settle(L); };
+    // r12854 R3 (a): the child is ENDED at its bound by a signal it cannot ignore (SIGKILL), and this promise SETTLES by itself at the bound
+    // plus LISTING_SETTLE_MS (unknown), whatever the child does: _listingOut never stays set
+    const timer = setTimeout(() => done({ rows: null, askedAt, askedMono }), bound + LISTING_SETTLE_MS); timer.unref?.();
+    this._listingChild = true;   // from the ask to the CHILD's own end (its promise's settle), whatever the pass did meanwhile
+    PI.processListing({ timeoutMs: bound, control: process.pid, killSignal: 'SIGKILL' })
+      .then((rows) => ({ rows: rows instanceof Map ? rows : null, askedAt, askedMono }), () => ({ rows: null, askedAt, askedMono }))
+      .then((L) => { this._listingChild = false; clearTimeout(timer); done(L); });
     return p;
   }
   /** 主开发 r12779 B1: A POLL ROAD's JUDGE of a run's stamp → true (that very process runs) | false (gone, another, a zombie) | null
@@ -2944,15 +2958,30 @@ class JobManager {
    *  it IS _verifyAlive (no child, no await). Else from the pass's ONE listing `L` alone: no answer ⇒ null; and C2 — the listing is a
    *  picture of its ask's moment: a verdict other than «the same process» for a stamp NOT recorded before that moment (its wrapper's
    *  own clock at its stamp, `startedAt`, at least LISTING_AGE_MS older than the ask — a clock step's margin) ⇒ null for this pass */
-  _liveOf(stamp, L) {
+  _liveOf(stamp, L, run = null) {
     if (!stamp || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);
     if (!stamp.pid || stamp.bootId !== bootId()) return false;
-    if (!L || !L.rows) return null;
+    const unknown = (why) => { if (run) run._unknownWhy = why; return null; };   // r12854 R6: the once-a-run words say which
+    if (!L || !L.rows) return unknown('silent');
     const v = PI.judge(stamp, PI.fromListing(L.rows)).verdict;
     if (v === 'same') return true;
-    if (v === 'unknown' || v === 'unknown-identity') return null;
+    if (v === 'unknown' || v === 'unknown-identity') return unknown('silent');
+    const age = this.d.listingAgeMs ?? LISTING_AGE_MS;
+    // r12854 R4: A RUN OF THIS LIFE (its start made by this hub: the runtime mark _waitsHere, set beside the start's mark and never written)
+    // is ordered against the picture by the hub's own MONOTONIC clock — its spawn proven (the direct spawn returned, or the starter answered)
+    // at least the margin before the ask; none proven yet ⇒ unknown. A run READ FROM DISK carries no runtime mark (the store drops every
+    // underscore name: a run loaded or adopted at the boot) — its wrapper began before this hub's life — and keeps the stamp's wall clock
+    if (run && run._waitsHere) return Number.isFinite(run._spawnMono) && Number.isFinite(L.askedMono) && run._spawnMono < L.askedMono - age ? false : unknown('newer');
     const at = Number(stamp.startedAt);
-    return Number.isFinite(at) && at > 0 && at < L.askedAt - (this.d.listingAgeMs ?? LISTING_AGE_MS) ? false : null;
+    return Number.isFinite(at) && at > 0 && at < L.askedAt - age ? false : unknown('newer');
+  }
+  /** r12854 R1: AN ACT's three answers — true (that very process runs) | false | null (its one read did not answer: «not known», never «not
+   *  alive»). On a process file system, or a stamp with no start text, it IS _verifyAlive */
+  _actLive(stamp) {
+    if (!stamp || !stamp.pid || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);
+    if (stamp.bootId !== bootId()) return false;
+    const v = PI.judge(stamp, this._actRead(stamp)).verdict;
+    return v === 'same' ? true : v === 'unknown' || v === 'unknown-identity' ? null : false;
   }
   /** 主开发 r12779 t4: THE WRAPPER's OWN REFUSAL said on the run BY NAME (no start of its own to read): it started nothing */
   _wrapperRefused(job, run) {
@@ -2964,7 +2993,10 @@ class JobManager {
   _keptUnknown(job, run) {
     if (!run || run._unknownSaid) return;
     run._unknownSaid = true;
-    const what = 'its process could not be judged just now: this machine\'s process list did not answer for it — the run is kept as running, and nothing is ended or started beside it until the list answers (VibeSpace asks it again by itself every few seconds)';
+    // r12854 R6: the words true in each case — the boot's set-aside before any listing answered, a run newer than the last picture, a list that did not answer
+    const what = run._unknownWhy === 'first' ? 'its process could not be judged yet: this start\'s first look at the machine\'s process list is still out — the run is kept as running, and nothing is ended or started beside it until that look answers'
+      : run._unknownWhy === 'newer' ? 'its process could not be judged yet: it started after the last picture of this machine\'s process list — the run is kept as running, and the next picture judges it'
+      : 'its process could not be judged just now: this machine\'s process list did not answer for it — the run is kept as running, and nothing is ended or started beside it until the list answers (VibeSpace asks it again by itself every few seconds)';
     this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
   }
   /** 主开发 r12779 B2: THE BOOT's ADOPTION WHERE THERE IS NO PROCESS FILE SYSTEM — a record whose stamp carries a start text is SET ASIDE
@@ -4113,6 +4145,9 @@ class JobManager {
   /** round 7: its last run's wrapper STILL RUNS (a boot that could not read its pid.json judged that run ended) — never a run
    *  beside it: said once, nothing started (`stop` reaches it by its stamp) */
   _besideLive(job, trigger) {
+    // r12854 R5: WHERE THERE IS NO PROCESS FILE SYSTEM a start nobody pressed (the boot's replay, the restart ladder, a lift) reads nothing
+    // when its job's last run has a PROVEN end — its exit code, a run never spawned, or an end a listing judged; a person's press keeps its one read
+    if (trigger !== 'manual' && this._listingRoad()) { const r0 = job.runs && job.runs[job.runs.length - 1]; if (!r0 || (r0.endedAt && (r0.exit != null || r0.notSpawned || r0._endProven))) return false; }
     const stamp = this._readStamp(job);
     if (!this._verifyAlive(stamp)) return false;
     const what = `its last run's wrapper still runs (pid ${stamp.pid}) — not started beside it (${trigger}); stop it, then start it again`;
@@ -4518,7 +4553,9 @@ class JobManager {
     const vj = VJ.refsOf(job).length ? this._vaultGate(job, trigger) : null;
     if (vj === false) return;
     { const prev = job.runs && job.runs[job.runs.length - 1]; if (this._waitsForDisk(prev)) this._waitedNotStarted(job, prev, 'a newer start replaced it while it waited for the disk'); }   // 主开发 r10007 (m2): never a run left with no end
-    const runTs = now();
+    // r12858 (3): THE RUN's OWN FOLDER — its stamp is read only from there (_ctlAnswer: _ctlDir(job, run.startedAt)); two starts of one job in
+    // one millisecond would share it, so a run's name is strictly after the last run's: a new run never reads the previous run's stamp
+    const runTs = Math.max(now(), Number(((job.runs || [])[(job.runs || []).length - 1] || {}).startedAt || 0) + 1);
     const ctl = this._ctlDir(job, runTs);   // 主开发 r9665 (B-574d unit 2, line 1a): the run's folder is made by the store writer's thread with its spec — EXACTLY 0700 (feature one, dirMode), never on the loop
     const stateBefore = job.state;   // the U4/U5 cure: what a refused start (its run not on disk) gives back
     job.state = 'starting';
@@ -4772,6 +4809,7 @@ class JobManager {
       if (!vj) { this._askStart(job, argv, specPath, trigger); return; }   // B-91aa's remainder: THE STARTER starts it (below) — a VAULT job alone keeps this road (its values ride fd 3: r4591 (A))
       { const r0 = job.runs[job.runs.length - 1]; r0.spawnedAt = now(); delete r0.diskWait; }   // 主开发 r9665 (line 5): a vault job's clock starts at its own spawn
       child = spawn(argv[0], argv.slice(1), { detached: true, stdio: vj ? ['ignore', 'ignore', 'ignore', 'pipe'] : 'ignore', env: wrapperEnv(job.id) });
+      run._spawnMono = monoNow();   // r12854 R4: its process exists from here (never written)
       // an exec that fails late (the nice program gone since the one look) is an 'error' event: never the hub's crash —
       // the run's wrapper never appears, and the engine's supervision judges a start that wrote no pid
       child.once('error', (e) => { try { this.d.log && this.d.log(`[jobs] ${job.id}: its wrapper did not start (${argv[0]}): ${e && e.message}`); } catch { } });
@@ -4814,7 +4852,7 @@ class JobManager {
   _startAnswered(job, run, specPath, trigger, r) {
     const live = this.jobs.get(job.id) === job && job.runs && job.runs[job.runs.length - 1] === run;
     if (r && r.started && Number(r.pid) > 1) {
-      run.ask = 'started'; run.startPid = Number(r.pid); if (r.starttime != null && Number.isFinite(Number(r.starttime))) run.startStarttime = Number(r.starttime);
+      run.ask = 'started'; run.startPid = Number(r.pid); run._spawnMono = monoNow();   /* r12854 R4: the starter answered: its process exists (never written) */ if (r.starttime != null && Number.isFinite(Number(r.starttime))) run.startStarttime = Number(r.starttime);
       if (!live) { run.startFailed = 'its job was removed while its start was answered'; this._lateLook(job, run); this._dirty = true; return { ok: true }; }   // a wrapper no record holds: stopped by its stamp
       job.proc = { pid: run.startPid }; if (job.state === 'starting') { job.state = 'up'; if (job.kind === 'service' && job.publish && (job.ports || []).length) this._ensurePublish(job); } this._touch(job);
       return { ok: true };
@@ -4942,8 +4980,8 @@ class JobManager {
     for (const [ctl, l] of [...this._lateStarts]) {
       const st = await this._lateStamp(l);
       if (!this._lateStarts.has(ctl)) continue;   // dropped while its read was out
-      const lv = st ? this._liveOf(st, L) : false;
-      if (lv === null) continue;   // r12779 B1: UNKNOWN — neither ended nor signalled: looked at again by the next pass
+      const lv = st ? this._liveOf(st, L, l.run) : false;
+      if (lv === null) { if (now() > l.until) this._lateStarts.delete(ctl); continue; }   // r12779 B1: UNKNOWN — neither ended nor signalled (r12854 N1: past its window the LOOK goes; the run stays kept by the sweep)
       if (lv) {
         if (this._hubIsMain(l.job, l.run)) { this._lateStarts.delete(ctl); continue; }   // B-2c5c's main door, as _killGroup's: never a signal to a run whose main is this hub
         const hubInGroup = PI.pgidOf(process.pid) === Number(st.pid);
@@ -5464,7 +5502,8 @@ class JobManager {
     const stamp = sa.stamp;
     // 主开发 r12779 B2: where there is no process file system a stamp with a start text is judged by ONE listing alone — none in hand, or
     // a verdict it cannot give (C2), and the record is SET ASIDE: not adopted, not judged, not replayed (no child a record at the boot)
-    const live = listing === undefined && stamp && stamp.lstart && this._listingRoad() ? null : this._liveOf(stamp, listing);
+    const runB = job.runs && job.runs[job.runs.length - 1];
+    const live = listing === undefined && stamp && stamp.lstart && this._listingRoad() ? ((runB && (runB._unknownWhy = 'first')), null) : this._liveOf(stamp, listing, runB);   // r12854 R6: «not judged YET» before the first listing
     if (live === null) { (this._setAside || (this._setAside = new Set())).add(job); this._keptUnknown(job, job.runs && job.runs[job.runs.length - 1]); return; }
     if (live) {
       this.d.log(`[jobs] adopted ${job.id} pid=${stamp.pid}`);
@@ -6109,15 +6148,16 @@ class JobManager {
       // in a job's first few hundred ms silently no-opped (2.350.0 gate catch).
       // Round 5: honored AS the stop — its SIGTERM first, the kill step a grace later (a forced stop: at once); a stop whose
       // SIGTERM landed keeps its own clock — the tick killed a graceful job 0–5 s after the stop and the end said «in 10 s»
-      if (stamp && job._stopRequested && this._liveOf(stamp, L) === true) {   // r12779 B1: unknown waits (the act road signals with its own read)
+      if (stamp && job._stopRequested && this._liveOf(stamp, L, run) === true) {   // r12779 B1: unknown waits (the act road signals with its own read)
         if (job._stopForce) this._escalate(job, this._runScope(job, run), undefined, run); // round 4: on the cgroup rung, the scope
         else if (!job._termAt) { if (this._termRun(job, run)) job._termAt = now(); } // its kill step: THE LADDER below
       }
       // B-2c5c unit 2: a run whose MAIN IS THIS HUB (proven at this boot) whose wrapper was killed has NOT ended — its main is this
       // process, which runs: never judged ended, never restarted beside itself (said once)
-      const live = stamp ? this._liveOf(stamp, L) : false;   // r12779 B1: from this pass's listing where there is no procfs (null: UNKNOWN)
+      const live = stamp ? this._liveOf(stamp, L, run) : false;   // r12779 B1: from this pass's listing where there is no procfs (null: UNKNOWN)
       if (live === null) this._keptUnknown(job, run);   // KEPT: never finalized, never started again beside itself — said once a run
       const gone = !!stamp && live === false;   // B-f276 (s1126): asked ONCE a tick (the release asked it twice, below)
+      if (gone && L && L.rows && run) run._endProven = true;   // r12854 R5: an end a listing judged is PROVEN (the restart ladder reads nothing again)
       const exA = gone && run ? this._exitAnswer(job, run, 'sweep') : null;   // a gone wrapper's record — HELD judges nothing
       if (exA && exA.state === 'held') continue;
       if (gone && !(exA && exA.value) && this._hubIsMain(job, run)) {
@@ -6262,8 +6302,16 @@ class JobManager {
     let owedLanding = false;   // B-8228: a catch-up fired this tick, its slot not yet landed (one flush after the loop)
     // r12779 B1: where there is no procfs, a tick that may fire asks ONE listing first (the fire's check of the previous run reads it)
     const mayFire = (j) => j.kind === 'cron' && j.desiredUp && j.nextFireAt != null && (now() >= j.nextFireAt || (j.missedSlot && this._catchUpOwed && this._catchUpOwed.has(j.id)));
-    const PL = this._listingRoad() && [...this.jobs.values()].some(mayFire) ? await this._passListing() : undefined;   // (PL: the loop below has an L of its own, the slot's landing)
-    if (PL && (this.readOnly || this._unreadStopped)) return;
+    let PL;   // (PL: the loop below has an L of its own, the slot's landing)
+    if (this._listingRoad() && [...this.jobs.values()].some(mayFire)) {
+      // r12854 R3 (b): AT MOST ONE TICK WAITS ON A LISTING — a tick that finds one waited on does nothing (the next comes in thirty seconds);
+      // after the await the guards read before it are read AGAIN (the engine, the held slot); each slot's due state is read in the loop
+      if (this._tickWaits) return;
+      this._tickWaits = true;
+      try { PL = await this._passListing(); } finally { this._tickWaits = false; }
+      if (this.readOnly || this._unreadStopped) return;
+      if (this._cronHeld) { const L1 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L1.ok) { this._heldDue(L1.why); return; } this._cronHeld = null; }
+    }
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp) continue;
       const slot0 = job.nextFireAt;   // B-8228: the slot this tick is about (a throw after it moved still names this one)
@@ -6434,7 +6482,7 @@ class JobManager {
       if (child && job.singleRun !== false && ['up', 'starting', 'awaiting-user'].includes(child.state)) {
         const sa = this._stampAnswer(child);   // B-f276, the stamp unit (c): an UNKNOWN record is «may still run» — never a second run beside it
         if (sa.state === 'unknown') { this._fireSkipUnread(job, child, sa); return; }
-        const prevLive = this._liveOf(sa.stamp, L);
+        const prevLive = this._liveOf(sa.stamp, L, child.runs && child.runs[child.runs.length - 1]);
         if (prevLive === null) { this._fireSkipUnread(job, child, { unjudged: true }); return; }   // r12779 B1: «may still run» — never a second run beside it
         if (prevLive) {   // maxConcurrent:1 — its previous run still alive: B-8228, the skip is SAID (the release's was silent)
           const c = job._catchingUp, at = c ? c.at : job.nextFireAt;
@@ -6493,7 +6541,9 @@ class JobManager {
   }
   async _gc({ now: at = now() } = {}) {
     if (this.readOnly) return;
-    const L = this._listingRoad() ? await this._passListing() : undefined;   // r12779 B1: ONE listing this pass where there is no procfs
+    if (this._listingRoad() && this._gcWaits) return;   // r12854 R3 (b): one collection waits on a listing at most
+    let L;
+    if (this._listingRoad()) { this._gcWaits = true; try { L = await this._passListing(); } finally { this._gcWaits = false; } }   // r12779 B1: ONE listing this pass where there is no procfs
     if (L && (this.readOnly || this._unreadStopped)) return;
     const cutoff = at - 14 * 86400e3, whole = [], gone = [];
     // B-360d: NO SYNCHRONOUS FILE CALL OF THIS PASS ON THE LOOP — each ask is off it (_gcAsk: one at a time), the pass bounded by
@@ -6531,7 +6581,7 @@ class JobManager {
       if (!answered(got)) { unknown++; continue; }   // UNKNOWN: its stamp did not answer, or failed — nothing of it is collected this pass
       let stamp = null;
       if (typeof got.v === 'string') { try { stamp = JSON.parse(got.v); } catch { stamp = null; } }
-      if (this._liveOf(stamp, L) !== false) continue; // NEVER gc live work, regardless of record state (r12779: nor work not judged)
+      if (this._liveOf(stamp, L, run) !== false) continue; // NEVER gc live work, regardless of record state (r12779: nor work not judged)
       if (this.jobs.get(id) !== job || !collectable(job)) continue;   // the record moved while its stamp was read (a restart, a removal)
       this.jobs.delete(id); this._dirty = true;
       (this._removalOwed || (this._removalOwed = new Map())).set(id, job);   // the moved2 census: its logs kept until the removal lands
@@ -7235,7 +7285,15 @@ class JobManager {
     if (unknown && !orphan && !stop) return { error: `${job.id}'s last run's process record could not be read (${sa.code}) — it may still run, so its record is not removed; VibeSpace reads it again by itself. A person may stop it (vibespace-job stop ${job.id}: ends that run on purpose, nothing signalled from the record), then remove it; or remove it with --orphan (whatever it left runs on, tracked nowhere)` };
     if (unknown && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; }   // the way out first: that run ended on purpose
     if (unknown && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — its process record unread, whatever its run left abandoned`);
-    const alive = !unknown && this._verifyAlive(sa.stamp);
+    // r12854 R1: A REMOVAL NEVER READS «NOT KNOWN» AS «NOT ALIVE» — an act read that did not answer takes the unknown record's roads beside it
+    const liveA = unknown ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null;
+    if (unjudged && !orphan && !stop) return { error: `${job.id}'s last run could not be judged just now (this machine's process list did not answer for it) — it may still run, so its record is not removed; VibeSpace asks again by itself. A person may stop it (vibespace-job stop ${job.id}), then remove it; or remove it with --orphan (whatever it left runs on, tracked nowhere)` };
+    if (unjudged && stop) {   // r12858 (2): THE STOP IS ASKED (its road, its intent kept) and THE REMOVAL REFUSED BY NAME — nothing may have been signalled
+      const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s;
+      return { error: `${job.id}: a stop was asked; its process could not be judged just now, so nothing may have been signalled and its record is kept — remove it once it is seen stopped, or remove it with --orphan (whatever it left runs on, tracked nowhere)`, code: 'not_judged', ...(s && s.ok && s.hadProc ? { stopped: true } : {}) };   // «stopped» only where the stop happened
+    }
+    if (unjudged && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — its process not judged, whatever its run left abandoned`);
+    const alive = liveA === true;
     if (alive && !stop && !orphan) return { error: `${job.id} is still running — vibespace-job rm ${job.id} --stop (kill then remove), or --orphan to abandon the live process (tracked nowhere after that)` };
     if (alive && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; }   // B-2c5c: never removed while it runs as this hub
     if (alive && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — live pid abandoned`);

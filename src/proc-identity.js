@@ -718,10 +718,10 @@ async function tokenVerdicts(list, { procfs = process.platform === 'linux' && ha
 // 主开发 r12779 C1 (F-B): `control` — a number the answer MUST hold, its start in the one form (the hub's own): an answer is a listing
 // that ran to its end with exit nought, read whole (one cut by its bound, its buffer's limit or a signal is an error: null), AND holds
 // that row — else it is no answer (null: unknown, never «gone»). Without `control` (the chat wrapper's tokenVerdicts) it reads as before
-function processListing({ timeoutMs = 3000, own = false, control = 0 } = {}) {   // own: the release's way (this reader's own env) — r6855
+function processListing({ timeoutMs = 3000, own = false, control = 0, killSignal = 'SIGTERM' } = {}) {   // r12854 R3: the jobs engine hands SIGKILL (a child that ignores its first signal still ends at the bound)   // own: the release's way (this reader's own env) — r6855
   return new Promise((resolve) => {
     try {
-      execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: own ? psOwnEnv() : psBirthEnv() }, (err, stdout) => {   // B-0bd4 U1: the birth's own reading (C, UTC); an older 'p' birth the release's way
+      execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, killSignal, maxBuffer: 8 * 1024 * 1024, env: own ? psOwnEnv() : psBirthEnv() }, (err, stdout) => {   // B-0bd4 U1: the birth's own reading (C, UTC); an older 'p' birth the release's way
         if (err) { resolve(null); return; }
         const m = new Map();
         for (const line of String(stdout || '').split('\n')) { const r = /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (r) m.set(Number(r[1]), { stat: r[2], lstart: r[3] }); }

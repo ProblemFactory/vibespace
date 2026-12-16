@@ -78,7 +78,8 @@ fs.writeFileSync(path.join(SB, 'ps'), [
   "  fs.writeFileSync(path.join(dir, 'askedAt.A'), String(Date.now()));",
   "  const pids = Object.keys(t).filter((k) => /^\\d+$/.test(k) && !(A.lack || []).includes(Number(k)));",
   "  const answer = () => { const r = pids.length ? spawnSync('ps', ['-o', 'pid=,stat=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } }) : { stdout: '' }; const out = String(r.stdout || ''); if (A.cut) { process.stdout.write(out.split('\\n')[0] + '\\n'); setTimeout(() => process.exit(0), 60000); return; } process.stdout.write(out); process.exit(0); };",
-  "  if (A.hangWhile && fs.existsSync(A.hangWhile)) { setTimeout(() => process.exit(0), 60000); return; }",
+  "  if (A.ignoreTerm) process.on('SIGTERM', () => { });   // r12854 R3: a listing that ignores its first signal",
+  "  if (A.hangWhile && fs.existsSync(A.hangWhile)) { const t = () => (fs.existsSync(A.hangWhile) ? setTimeout(t, 20) : process.exit(0)); t(); return; }   // ends by itself once the scene's file goes (never a signal of the suite's)",
   "  if (A.holdWhile) { const tick = () => (fs.existsSync(A.holdWhile) ? setTimeout(tick, 20) : answer()); tick(); return; }",
   "  answer(); return;",
   "}",
@@ -408,7 +409,7 @@ async function c2Scene(JM, tag) {
   fs.rmSync(HOLDA, { force: true });
   await p.catch(() => { });
   setA(null);
-  const D0 = w.jm.jobs.get(idD), out = { formed, stamped: !!wd.stamp, d: !!D0.runs[0].endedAt, first: !!w.run(0).endedAt, said: w.logs.some((l) => l.includes(idD) && KEPT.test(l)) };
+  const D0 = w.jm.jobs.get(idD), out = { formed, stamped: !!wd.stamp, d: !!D0.runs[0].endedAt, first: !!w.run(0).endedAt, said: w.logs.some((l) => l.includes(idD) && /could not be judged yet: it started after the last picture/.test(l)) };   // r12854 R6: «not judged YET», the run newer than the picture
   try { w.jm.shutdown(); } catch { }
   if (wd.w.exitCode == null && wd.w.signalCode == null) { endChild(wd.w, 'SIGKILL', { group: true }); await ended(wd.w, 3000); }
   await w.end();
@@ -466,14 +467,14 @@ async function t4Scene(JM, tag) {
 // t1 THE OWN-START READ COMES AFTER THE FRAME's DRAIN AND CLOSE: a vault job's wrapper (its values on OUR fd 3, a frame this suite writes
 // and ends) reads its own start only after it gave the frame's ACK — the stand-in listing records what it was handed and whether the ACK
 // came first. RED: the tip's order (the read at the wrapper's load, the frame's descriptor still open)
-async function frameScene(text, tag) {
+async function frameScene(text, tag, { vault = null } = {}) {
   const VJ = require(path.join(ROOT, 'src/vault-job.js'));
   const dir = path.join(D, 'frame-' + tag), bin = path.join(dir, 'data', 'bin'), c = path.join(dir, 'ctl'), ackFile = path.join(dir, 'acked'), marker = path.join(dir, 'ran');
   fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(c, { recursive: true, mode: 0o700 });
   fs.symlinkSync(path.join(ROOT, 'src'), path.join(dir, 'src'));   // the wrapper's reach of src/ (its masker, the frame's reader), as from its install
   const wrapper = path.join(bin, 'job-wrapper.js'); fs.writeFileSync(wrapper, text);
   const specPath = path.join(c, 'spec.1.json'), go = path.join(dir, 'go');
-  fs.writeFileSync(specPath, JSON.stringify({ argv: ['sh', '-c', `echo ran > '${marker}'`], env: { PATH: process.env.PATH }, cwd: dir, kind: 'task', logCapBytes: 1 << 20, vault: [{ name: 'FB_VALUE', fd: VJ.FD_BASE }] }), { mode: 0o600 });
+  fs.writeFileSync(specPath, JSON.stringify({ argv: ['sh', '-c', `echo ran > '${marker}'`], env: { PATH: process.env.PATH }, cwd: dir, kind: 'task', logCapBytes: 1 << 20, vault: vault || [{ name: 'FB_VALUE', fd: VJ.FD_BASE }] }), { mode: 0o600 });
   const w = spawn('sh', ['-c', 'while [ ! -e "$1" ]; do sleep 0.01; done; shift; exec "$@"', 'sh', go, process.execPath, wrapper, c, specPath, '--proto=3'], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME || D, LANG: 'C' } });
   held.push(w);
   setRow(w.pid, { ackFile });
@@ -485,7 +486,8 @@ async function frameScene(text, tag) {
   if (w.exitCode == null && w.signalCode == null) { endChild(w, 'SIGKILL', { group: true }); await ended(w, 3000); }
   let stamp = null; try { stamp = JSON.parse(fs.readFileSync(path.join(c, 'pid.json'), 'utf8')); } catch { }
   const asks = chanOf(w.pid);
-  return { ran: fs.existsSync(marker), first: asks[0] || null, asks: asks.length, stamp };
+  let exit = null; try { exit = JSON.parse(fs.readFileSync(path.join(c, 'exit.json'), 'utf8')); } catch { }
+  return { ran: fs.existsSync(marker), first: asks[0] || null, asks: asks.length, stamp, exit, pidAsks: asksOf(w.pid) };
 }
 
 const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, fr, frR]] = await Promise.all([
@@ -495,7 +497,7 @@ const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, f
     await lateScene(REAL, 'late'),
     await c1Scene(REAL, 'cut', { cut: true }),
     await c1Scene(REAL, 'lack', (w) => ({ lack: [process.pid, w.ws[0].w.pid] })),
-    await c1Scene(FBJ([["PI.processListing({ timeoutMs: this.d.listingMs || LISTING_MS, control: process.pid })", "PI.processListing({ timeoutMs: this.d.listingMs || LISTING_MS })", 'the positive control']], 'fb-no-control'), 'lack-red', (w) => ({ lack: [process.pid, w.ws[0].w.pid] })),
+    await c1Scene(FBJ([["PI.processListing({ timeoutMs: bound, control: process.pid, killSignal: 'SIGKILL' })", "PI.processListing({ timeoutMs: bound, killSignal: 'SIGKILL' })", 'the positive control']], 'fb-no-control'), 'lack-red', (w) => ({ lack: [process.pid, w.ws[0].w.pid] })),
   ])(),
   (async () => {   // CHAIN B — no placed listing: the acts, the refusals, the frame side by side; then the hub's row in turn (t2's probe, t3)
     const side = await Promise.all([
@@ -514,7 +516,7 @@ const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, f
 ]);
 
 // r12875: C2's two scenes run ALONE, after both chains — its picture is its own engine's ask, counted (a red that did not form never passes as seen)
-const f2 = await c2Scene(REAL, 'c2'), f2R = await c2Scene(FBJ([["    return Number.isFinite(at) && at > 0 && at < L.askedAt - (this.d.listingAgeMs ?? LISTING_AGE_MS) ? false : null;", "    return false;   /* RED: C2 cut — any stamp judged by any picture */", 'C2\'s age test']], 'fb-no-c2'), 'c2-red');
+const f2 = await c2Scene(REAL, 'c2'), f2R = await c2Scene(FBJ([["    return Number.isFinite(at) && at > 0 && at < L.askedAt - age ? false : unknown('newer');", "    return false;   /* RED: C2 cut — any stamp judged by any picture */", 'C2\'s age test']], 'fb-no-c2'), 'c2-red');
 console.log('§7 r12779 F-B — one listing a pass, off the loop; C1; C2; the boot; an act\'s one read; t1 to t4');
 ok(fh.turnAt > 0 && fh.turnAt < HANG_LISTING_MS / 2 && fh.passMs >= 900 && !fh.ended && fh.spawns === 0 && fh.said, `F-B B6 A LISTING THAT HANGS: the loop turns (a 100 ms timer fired at ${fh.turnAt} ms, inside the listing's 1.2 s bound; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT and said`, fh);
 ok((fhR.turnAt === 0 || fhR.turnAt >= HANG_LISTING_MS / 2) && fhR.ended, `RED (the tip's synchronous judge, in a copy): no timer turned while the pass ran (${fhR.passMs} ms on the loop), and the live run was ENDED (a listing past its bound read as gone) — the law above bites`, fhR);
@@ -522,7 +524,7 @@ ok(!fl.mid.b && !fl.mid.c && !fl.b && fl.c, 'F-B B6 THE LISTING ANSWERS LATE: no
 ok(!fc.a && !fc.b && !fc.c && fc.said, 'F-B C1 A LISTING CUT SHORT (one row, then its bound): NO answer — no run finalized (not even the one whose wrapper ended), each kept and said', fc);
 ok(!fk.a && !fk.b && !fk.c, 'F-B C1 A LISTING THAT LACKS THE HUB\'s OWN ROW: NO answer — no run finalized', fk);
 ok(fkR.a, 'RED (the positive control cut, in a copy): the answer lacking the hub\'s row and the live run\'s ENDS that live run — the law above bites', fkR);
-ok(f2.formed && f2.stamped && !f2.d && f2.said && !f2.first, 'F-B C2 A WRAPPER THAT STAMPS WHILE A HELD LISTING FLIES (not in its picture) is KEPT for that pass, said; the run recorded before the ask judged alive', f2);
+ok(f2.formed && f2.stamped && !f2.d && f2.said && !f2.first, 'F-B C2 A WRAPPER THAT STAMPS WHILE A HELD LISTING FLIES (not in its picture) is KEPT for that pass, said «not judged YET: it started after the last picture» (r12854 R6); the run recorded before the ask judged alive', f2);
 ok(f2R.formed && f2R.stamped && f2R.d, 'RED (C2 cut, in a copy): that run, absent from a picture taken before it stamped, is FINALIZED — the law above bites', f2R);
 ok(fa.ok1 && fa.ok2 && fa.reads === 2, `F-B B3 AN ACT's ONE READ: two acts in two loop turns read the process ${fa.reads} times — one each, shared by its judge and its signal`, fa);
 ok(faR.ok1 && faR.ok2 && faR.reads === 4, `RED (the tip's act, in a copy): the same two acts read ${faR.reads} times — the judge and the signal each`, faR);
@@ -560,6 +562,189 @@ ok(h.bootAsksP === 1 && h.sweepAsksP === 1, 'F-B B2 / B1 the boot and three swee
   ok(road === false && passed === 2 && sig === true && counts.listing === 0 && counts.readOnce === 0 && !!wp.stamp && Number(wp.stamp.starttime) > 0, 'F-B B1 ON A PROCESS FILE SYSTEM NOTHING CHANGES: the engine\'s road reads «procfs», two sweeps and an act ask NO listing and hand NO act read (its stamp\'s /proc start, as before)', { road, passed, sig, counts, starttime: wp.stamp && wp.stamp.starttime });
   PI.setProcRoot(NOWHERE);
 }
+
+// ════════ §8 主开发 r12854 F-D (R1–R6, N1, N5): THE SHORT ROUND's SMALL REQUIRED THINGS ════════
+const IGNORE_LISTING_MS = 800;   // R3: the listing bound handed to the engine (listingMs) in the scene whose child ignores its first signal
+const H1 = path.join(D, 'act-read-hangs'), HOLDE = path.join(D, 'listing-e-held'), HANGE = path.join(D, 'listing-e-hangs');
+const cronRec = (dd, id) => ({ id, kind: 'cron', name: 'fd cron ' + id, state: 'scheduled', desiredUp: true, owner: {}, access: { view: 'all', control: 'all' }, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['/bin/true'], cwd: dd } } }, nextFireAt: Date.now() - 1000, createdAt: Date.now() - 7200e3 });
+// R1: a removal over an act read that does not answer (the stand-in's row for its number hangs past the read's bound) is REFUSED, the record kept. RED: today's line (null read as «not alive»: the record deleted)
+async function rmScene(JM, tag, opts = {}) {
+  const w = await fbWorld(JM, tag), pid = w.ws[0].w.pid, hang = H1 + '-' + tag;
+  fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang });
+  const r = w.jm.rm(w.job(0), opts) || {};
+  fs.rmSync(hang, { force: true }); setRow(pid, {});
+  const out = { error: r.error || '', code: r.code || null, stopped: r.stopped === true, kept: w.jm.jobs.has(w.ids[0]), stopAsked: !!w.job(0) && !!w.job(0)._stopRequested };
+  await w.end();
+  return out;
+}
+// r12858 (1): NEVER TWO CHILDREN — a listing child that has not ENDED (its pass settled at its bound) holds the next passes: they ask nothing
+// and read unknown at once; once it ends, the next pass asks one. RED: today's second ask. (The listing itself stands in: a promise that
+// settles only when the scene says so — the system's own child that cannot be ended at once)
+async function childScene(JM, tag) {
+  const dd = path.join(D, 'fd-child-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
+  const e = fbEngine(JM, dd, { listingMs: 300 });
+  const L0 = PI.processListing; let asks = 0, endIt = null;
+  PI.processListing = () => { asks++; return asks === 1 ? new Promise((r) => { endIt = () => r(null); }) : Promise.resolve(null); };
+  const out = {};
+  try {
+    e.jm.init();
+    const a = await e.jm._passListing();   // settles by itself at its bound + the margin (unknown); its child has not ended
+    const b = await e.jm._passListing(), c = await e.jm._passListing();
+    out.first = !a.rows; out.during = { asks, b: !b.rows, c: !c.rows };
+    if (endIt) endIt(); await sleep(50);
+    await e.jm._passListing();
+    out.after = asks;
+  } finally { PI.processListing = L0; if (endIt) endIt(); try { e.jm.shutdown(); } catch { } }
+  return out;
+}
+// r12858 (3): THE RUN's OWN FOLDER — a new run spawned (this life, its spawn older than the ask) while its wrapper has not stamped yet, the
+// PREVIOUS run's stamp still in the previous run's folder and a listing without its number: the new run is KEPT (it has no stamp of its own)
+async function folderScene(JM, tag) {
+  const w = await fbWorld(JM, tag, { extra: { listingMs: 1500 } });
+  endChild(w.ws[0].w, 'SIGKILL', { group: true }); await ended(w.ws[0].w, 3000);   // the previous run's wrapper is gone; its stamp stays in its folder
+  await sleep(STAMP_OLD);
+  const job = w.job(0), prev = job.runs[0]; prev.endedAt = Date.now(); prev.exit = 0;
+  const T1 = prev.startedAt + 1, run = { startedAt: T1, trigger: 'restart-policy', ask: 'started', spawnedAt: Date.now(), _waitsHere: true, _spawnMono: performance.now() - 60000 };
+  job.runs.push(run); job.state = 'up';
+  await w.jm._sweep().catch(() => { });
+  const out = { ended: !!run.endedAt, prevStampThere: fs.existsSync(path.join(w.ws[0].ctl, 'pid.json')), ownStamp: fs.existsSync(path.join(w.jm._ctlDir(job, T1), 'pid.json')) };
+  await w.end();
+  return out;
+}
+// R3 (a): a listing child that IGNORES its first signal: the pass's promise settles by itself, the next pass asks a FRESH listing. RED: today's (SIGTERM, no settle: the promise waits for the child)
+async function ignoreScene(JM, tag) {
+  const w = await fbWorld(JM, tag, { extra: { listingMs: IGNORE_LISTING_MS } });
+  fs.writeFileSync(HANGE, ''); setA({ hangWhile: HANGE, ignoreTerm: true });
+  const a0 = asksA(), t0 = Date.now();
+  const p = w.jm._passListing();
+  const settled = await Promise.race([p.then(() => true), sleep(IGNORE_LISTING_MS * 3).then(() => false)]);
+  const settledIn = Date.now() - t0, outAfter = !!w.jm._listingOut;
+  setA(null); fs.rmSync(HANGE, { force: true });
+  const p2 = settled ? w.jm._passListing() : null; const fresh = !!p2 && !!w.jm._listingOut;   // a REAL ask of its own engine sets _listingOut (the child's mark would answer without one)
+  if (p2) await p2.catch(() => { });
+  const out = { settled, settledIn, outAfter, fresh, asks: asksA() - a0 };
+  await w.end();
+  return out;
+}
+// R3 (b): THREE TICKS during one slow listing — ONE waits (the others do nothing); and a tick resumed after its schedule was HELD fires nothing. REDs: today's (every tick waits; the hold not read again)
+async function ticksScene(JM, tag, { hold = false } = {}) {
+  const dd = path.join(D, 'fd-ticks-' + tag); fs.mkdirSync(dd, { recursive: true });
+  fs.writeFileSync(path.join(dd, 'jobs.json'), JSON.stringify([cronRec(dd, `jb-fdtick${tag}`)]));
+  const e = fbEngine(JM, dd, { listingMs: 4000 });
+  let waiters = 0; const pl0 = e.jm._passListing.bind(e.jm); e.jm._passListing = () => { waiters++; return pl0(); };
+  const out = {};
+  try {
+    e.jm.init();
+    fs.writeFileSync(HOLDE, ''); setA({ holdWhile: HOLDE });
+    const ticks = hold ? [e.jm._cronTick()] : [e.jm._cronTick(), e.jm._cronTick(), e.jm._cronTick()];
+    await sleep(200);
+    if (hold) { e.jm._cronHeld = 'placed'; e.jm._onDisk = () => ({ ok: false, why: 'placed' }); }   // PLACED: the schedule held while the tick waits
+    fs.rmSync(HOLDE, { force: true });
+    await Promise.all(ticks.map((t) => t.catch(() => { })));
+    setA(null);
+    await sleep(300);
+    out.waiters = waiters; out.spawns = e.spawns();
+  } finally { try { e.jm.shutdown(); } catch { } setA(null); fs.rmSync(HOLDE, { force: true }); }
+  return out;
+}
+// R4: a run of THIS life whose stamp's wall clock reads older than the ask though its spawn is newer on the hub's monotonic clock is KEPT. RED: today's wall-clock compare (finalized)
+async function monoScene(JM, tag) {
+  const w = await fbWorld(JM, tag, { extra: { listingMs: 1500 } });
+  const run = w.run(0), pid = w.ws[0].w.pid, ctl = w.ws[0].ctl;
+  run._waitsHere = true; run._spawnMono = performance.now() + 60000;   // PLACED: a start of this life, proven spawned AFTER any ask now
+  const st = JSON.parse(fs.readFileSync(path.join(ctl, 'pid.json'), 'utf8')); st.startedAt = Date.now() - 60000;   // its wall clock, stepped: reads a minute old
+  fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(st));
+  setA({ lack: [pid] });   // the picture lacks it
+  await w.jm._sweep().catch(() => { });
+  setA(null);
+  const out = { ended: !!run.endedAt };
+  await w.end();
+  return out;
+}
+// R5: a boot that replays three services whose last runs ENDED with an exit code asks no `ps -p` of them (nobody pressed). RED: today's (one each)
+async function replayScene(JM, tag) {
+  const dd = path.join(D, 'fd-replay-' + tag); fs.mkdirSync(dd, { recursive: true });
+  const T0 = Date.now() - 5000, ids = [0, 1, 2].map((i) => `jb-fdrep${tag}${i}`), ctlOf = (id) => path.join(dd, 'job-logs', id, String(T0));
+  const ws = await Promise.all(ids.map((id) => wrapperScene(`fd-rep-${tag}-${id}`, NOPROC, {}, { ctl: ctlOf(id) })));   // each ran and ended: its stamp names a number in the table
+  const recs = ids.map((id) => ({ ...fbRec(dd, id, T0, ctlOf(id)), state: 'down', desiredUp: true, runs: [{ startedAt: T0, trigger: 'manual', ask: 'started', spawnedAt: T0, endedAt: T0 + 1000, exit: 0, log: path.join(ctlOf(id), 'current.log') }] }));
+  fs.writeFileSync(path.join(dd, 'jobs.json'), JSON.stringify(recs));
+  const before = ws.map((x) => asksOf(x.w.pid));
+  const e = fbEngine(JM, dd);
+  try { e.jm.init(); await until(() => e.spawns() >= 3, 5000); await sleep(200); } finally { try { e.jm.shutdown(); } catch { } }
+  return { spawns: e.spawns(), reads: ws.reduce((n, x, i) => n + asksOf(x.w.pid) - before[i], 0) };
+}
+// R6 + N5: THE BOOT's SET-ASIDE before its first listing answered says «not judged YET» (its first look still out); a Stop of that run before
+// its lift SIGNALS it (the act road); the lift run twice adopts once. RED: the tip's one sentence («did not answer») where no list was asked yet
+async function firstScene(JM, tag) {
+  const dd = path.join(D, 'fd-first-' + tag); fs.mkdirSync(dd, { recursive: true });
+  const T0 = Date.now() - 500, id = `jb-fdfirst${tag}`, ctl = path.join(dd, 'job-logs', id, String(T0));
+  const ww = await wrapperScene(`fd-first-${tag}`, NOPROC, {}, { argv: ['sleep', '30'], ctl, waitEnd: false });
+  fs.writeFileSync(path.join(dd, 'jobs.json'), JSON.stringify([fbRec(dd, id, T0, ctl)]));
+  fs.writeFileSync(HOLDE, ''); setA({ holdWhile: HOLDE });
+  const e = fbEngine(JM, dd, { listingMs: 4000 });
+  const out = {};
+  try {
+    e.jm.init();
+    out.setAside = !!(e.jm._setAside && e.jm._setAside.size);
+    out.first = e.logs.some((l) => /could not be judged yet: this start's first look/.test(l));
+    const stop = e.jm.stop(e.jm.jobs.get(id)) || {};
+    out.stopped = !!stop.ok && await ended(ww.w, 8000);
+    fs.rmSync(HOLDE, { force: true }); setA(null);
+    await sleep(300);
+    const L = await e.jm._passListing(); e.jm._liftSetAside(L); e.jm._liftSetAside(L);
+    out.adoptions = e.logs.filter((l) => l.includes(`adopted ${id}`)).length;
+  } finally { try { e.jm.shutdown(); } catch { } setA(null); fs.rmSync(HOLDE, { force: true }); }
+  if (ww.w.exitCode == null && ww.w.signalCode == null) { endChild(ww.w, 'SIGKILL', { group: true }); await ended(ww.w, 3000); }
+  return out;
+}
+setRow(process.pid, {});
+const [[eI, eIR, eT, eTR, eH, eHR, eM, eMR, eF, eFR], [eO, eW, eWR, eP, ePR]] = await Promise.all([
+  (async () => [   // CHAIN A — the whole listing's placed behaviour: one scene at a time
+    await ignoreScene(REAL, 'ign'),
+    await ignoreScene(FBJ([["    PI.processListing({ timeoutMs: bound, control: process.pid, killSignal: 'SIGKILL' })", "    PI.processListing({ timeoutMs: bound, control: process.pid })", 'R3 the hard kill'], ["    const timer = setTimeout(() => done({ rows: null, askedAt, askedMono }), bound + LISTING_SETTLE_MS); timer.unref?.();", "    const timer = null;   /* RED: no settle of its own */", 'R3 the settle']], 'fd-ign-red'), 'ign-red'),
+    await ticksScene(REAL, 'three'),
+    await ticksScene(FBJ([["      if (this._tickWaits) return;\n", '', 'R3 one waiter']], 'fd-ticks-red'), 'three-red'),
+    await ticksScene(REAL, 'held', { hold: true }),
+    await ticksScene(FBJ([["      if (this._cronHeld) { const L1 = this._onDisk(this.file, 'a held schedule\\'s slot'); if (!L1.ok) { this._heldDue(L1.why); return; } this._cronHeld = null; }\n", '', 'R3 the hold read again']], 'fd-held-red'), 'held-red', { hold: true }),
+    await monoScene(REAL, 'mono'),
+    await monoScene(FBJ([["    if (run && run._waitsHere) return Number.isFinite(run._spawnMono)", "    if (false) return Number.isFinite(run._spawnMono)", 'R4 the monotonic order']], 'fd-mono-red'), 'mono-red'),
+    await firstScene(REAL, 'first'),
+    await firstScene(FBJ([["((runB && (runB._unknownWhy = 'first')), null)", "null", 'R6 the first look']], 'fd-first-red'), 'first-red'),
+  ])(),
+  Promise.all([   // CHAIN B — no placed listing
+    folderScene(REAL, 'folder'),
+    frameScene(NOPROC, 'refused', { vault: [{ name: 'FB_VALUE', fd: 9 }] }),
+    frameScene(anchored(NOPROC, "let own = own0 || (ownDeferred ? null : refusal ? { starttime: null } : ownStartListed());", "let own = own0 || (ownDeferred ? null : ownStartListed());   /* RED: today's order */", 'R2 the refusal road'), 'refused-red', { vault: [{ name: 'FB_VALUE', fd: 9 }] }),
+    replayScene(REAL, 'rep'), replayScene(FBJ([["    if (trigger !== 'manual' && this._listingRoad()) {", "    if (false) {   /* RED: today's read */", 'R5 the proven end']], 'fd-rep-red'), 'rep-red'),
+  ]),
+]);
+
+// the removals: each act read is SYNCHRONOUS (its bound blocks this suite's one thread) — alone, after both chains, so no timing leg runs beside them
+const eR = await rmScene(REAL, 'rm'), eRR = await rmScene(FBJ([["    const liveA = unknown ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null;", "    const liveA = unknown ? null : this._verifyAlive(sa.stamp), unjudged = false;   /* RED: today's line */", 'R1 the removal']], 'fd-rm-red'), 'rm-red');
+const eS = await rmScene(REAL, 'rm-stop', { stop: true }), eSR = await rmScene(FBJ([["      return { error: `${job.id}: a stop was asked; its process could not be judged just now", "      if (false) return { error: `${job.id}: a stop was asked; its process could not be judged just now", 'r12858 (2) the refusal after the stop']], 'fd-rmstop-red'), 'rm-stop-red', { stop: true });
+const eC = await childScene(REAL, 'child'), eCR = await childScene(FBJ([["    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow() });\n", '', 'r12858 (1) the child\'s mark']], 'fd-child-red'), 'child-red');   // after both chains: it stands in for the one listing call
+console.log('§8 r12854 F-D — R1 to R6, N1, N5');
+ok(/could not be judged just now/.test(eR.error) && eR.kept, 'F-D R1 A REMOVAL over an act read that did not answer is REFUSED («it may still run») and the record KEPT — never «not known» read as «not alive»', eR);
+ok(!eRR.error && !eRR.kept, 'RED (today\'s line, in a copy): the record is deleted over a process nobody proved gone — the law above bites', eRR);
+ok(/a stop was asked; its process could not be judged just now/.test(eS.error) && eS.code === 'not_judged' && eS.kept && eS.stopAsked && !eS.stopped, 'r12858 (2) A REMOVAL WITH --stop over a read that gave nothing: the stop is ASKED (its intent kept), the removal REFUSED by name, the record KEPT, never «stopped» where nothing was signalled', eS);
+ok(!eSR.kept, 'RED (the F-D form before r12858, in a copy): the stop asked and the record DELETED anyway — a child no record names — the law above bites', eSR);
+ok(!eO.ended && eO.prevStampThere && !eO.ownStamp, 'r12858 (3) THE RUN\'s OWN FOLDER: a new run of this life with no stamp yet, the previous run\'s stamp still in ITS folder, a listing without that number — the new run is KEPT (its stamp is read from its own folder only)', eO);
+ok(eC.first && eC.during.asks === 1 && eC.during.b && eC.during.c && eC.after === 2, 'r12858 (1) ONE LISTING, NEVER TWO AT ONCE: a child not yet ended holds the next two passes (no ask, unknown at once); after its end the next pass asks one', eC);
+ok(eCR.during.asks >= 2, 'RED (today\'s, in a copy): the pass after the settle asks a SECOND listing while the first child still runs — the law above bites', eCR);
+ok(!!eW.exit && eW.exit.refused === 'vault_shape' && eW.pidAsks === 0 && eW.asks === 0, 'F-D R2 THE REFUSAL ROAD asks no own start: refused (vault_shape), no listing asked while the frame\'s descriptor was open', { exit: eW.exit, pidAsks: eW.pidAsks });
+ok(!!eWR.exit && eWR.exit.refused === 'vault_shape' && eWR.pidAsks >= 1, 'RED (today\'s order, in a copy): the refused wrapper asked the listing at its load — the law above bites', { exit: eWR.exit, pidAsks: eWR.pidAsks });
+ok(eI.settled && eI.settledIn < IGNORE_LISTING_MS * 3 && !eI.outAfter && eI.fresh, `F-D R3 (a) A LISTING CHILD THAT IGNORES ITS FIRST SIGNAL: the pass's promise settled by itself (${eI.settledIn} ms against a ${IGNORE_LISTING_MS} ms bound), nothing left out, the next pass asked a FRESH listing`, eI);
+ok(!eIR.settled && eIR.outAfter, 'RED (today\'s, in a copy: SIGTERM and no settle of its own): the pass stays out while the child ignores its signal — every later pass would join it for good — the law above bites', eIR);
+ok(eT.waiters === 1 && eT.spawns === 1, 'F-D R3 (b) THREE TICKS during one slow listing: ONE waited, ONE fire', eT);
+ok(eTR.waiters >= 3, 'RED (today\'s, in a copy): every tick waited on the one listing (the engine\'s own boot tick too; each would resume with what it read before) — the law above bites', eTR);
+ok(eH.spawns === 0, 'F-D R3 (b) A TICK RESUMED AFTER ITS SCHEDULE WAS HELD fires NOTHING (its guard read again after the wait)', eH);
+ok(eHR.spawns === 1, 'RED (today\'s, in a copy): the resumed tick fired over the hold it read before its wait — the law above bites', eHR);
+ok(!eM.ended, 'F-D R4 A RUN OF THIS LIFE whose stamp\'s wall clock reads a minute older than the ask, its spawn newer on the hub\'s monotonic clock: KEPT', eM);
+ok(eMR.ended, 'RED (today\'s wall-clock compare, in a copy): that live run is FINALIZED by a clock step — the law above bites', eMR);
+ok(eP.spawns === 3 && eP.reads === 0, 'F-D R5 THE BOOT\'s REPLAY of three services whose last runs ended with an exit code asks NO `ps -p` (nobody pressed)', eP);
+ok(ePR.spawns === 3 && ePR.reads === 3, 'RED (today\'s, in a copy): one synchronous read a replayed service — the law above bites', ePR);
+ok(eF.setAside && eF.first && eF.stopped && eF.adoptions <= 1, 'F-D R6 the boot\'s set-aside before its first listing says «not judged YET» (its first look still out); N5: a Stop before the lift SIGNALS the run; the lift run twice adopts at most once', eF);
+ok(eFR.setAside && !eFR.first, 'RED (the tip\'s one sentence, in a copy): «the list did not answer» said where no list was asked yet — the law above bites', eFR);
 
 // ════════ §6 r11763 (3): THE SEAM IS A SUITE's ALONE ════════
 {

@@ -234,7 +234,9 @@ function ownStartListed() {
 // frame is drained and the fd CLOSED (below, at the drain's end) — no child of ours is started while that descriptor is open — and our
 // stamp waits for it, still before anything of the job is started. Everywhere else: read here, the stamp our first act, as before
 const own0 = ownStartProc(), ownDeferred = own0 === null && !!VPLAN && !refusal;
-let own = own0 || (ownDeferred ? null : ownStartListed());
+// r12854 R2: NO OWN-START READ ON THE REFUSAL ROAD — a refusal already set (the masker not loadable, a frame of another shape, a protocol of
+// another release, a spec it cannot read) means the run is refused and exits: no listing is asked (the frame's descriptor may be open)
+let own = own0 || (ownDeferred ? null : refusal ? { starttime: null } : ownStartListed());
 const NO_ID_WHY = 'this machine did not tell when this job\'s wrapper started (no /proc, and ps -o lstart= answered nothing in its one form three times) — a job it could never stop by its identity is not started';
 if (own && own.unread && !refusal) { refusal = NO_ID_WHY; refusedAs = 'no_identity'; }
 
