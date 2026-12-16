@@ -11,8 +11,11 @@
 // person's typed word that the wrapper's own line repeats is no card (the wrapper's REAL lines, read from it); the no-model sentence
 // says no more than the vendor did. F4 the Claude journal line is session-brain's ONE consumer (the parse and the
 // device feed), a backlog's record not said — by behaviour. F5 a RED for the Claude mark; the model ask's refusal driven on its real road.
+// F6 (r12869): ONE refusal through BOTH feeds, in BOTH orders (the REAL parse over a fake pty, the REAL device gate) — exactly one line;
+// its RED: the parse's first-seen guard cut in a copy says it twice.
 import './scratch.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -180,8 +183,54 @@ console.log('⑤ THE CORE — a reader is kept to its shape; the journal names c
   const lines = warned.filter((l) => /^\[models\] conversation /.test(l));
   ok(live === true && late === false && plain === false && lines.length === 2 && /conversation w-mr on machine h-dev7/.test(lines[0]) && /\(http-404\)/.test(lines[0]) && !/selected model/.test(lines.join('\n')) && viaDevice.length === 1 && /conversation w-dev/.test(viaDevice[0]),
     'F4: the Claude line is said by session-brain\'s ONE consumer — a live 404 naming the model once, a backlog\'s record (late) NOT, another 404 not; the device feed (claudeSideEffects) says it through the SAME consumer; never the vendor\'s words', warned);
-  ok(gateOf(cs.includes("if (msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(session, id, msg); }")) && !/refusalBy\(|refusalLine\(/.test(cs) && verdictOf(read('src/server/session-brain.js').includes("if (msg.type === 'result' && msg.is_error === true) { try { noteModelRefusal(session, sid, msg); } catch { } }")),
-    'F4: the parse hands an ERROR result to the consumer (no inline journal line left in the parse block; a plain turn end handed to nothing); claudeSideEffects calls the SAME one');
+  ok(gateOf(cs.includes("if (firstSeen && msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(session, id, msg); }")) && !/refusalBy\(|refusalLine\(/.test(cs) && verdictOf(read('src/server/session-brain.js').includes("if (msg.type === 'result' && msg.is_error === true) { try { noteModelRefusal(session, sid, msg); } catch { } }")),
+    'F4: the parse hands an ERROR result it saw FIRST to the consumer (no inline journal line left in the parse block; a plain turn end handed to nothing); claudeSideEffects calls the SAME one');
+}
+
+console.log('⑤b F6 (r12869) — ONE refusal through BOTH feeds, in BOTH orders: exactly ONE journal line (the first-seen guard)');
+{
+  // the REAL parse (src/server/stdout/claude-stream-json.js attach over a fake pty) and the REAL device door (server.js: a record goes to
+  // claudeSideEffects only where sbSeenFirst says it is first) on ONE session; the same refusal (one uuid) delivered by both feeds
+  const { createMessageManager } = require(REPO + '/src/normalizers.js');
+  const SB = require(REPO + '/src/server/session-brain.js');
+  const SID = 'e2e00000-0000-4000-8000-0000000000e3';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const csSrc = read('src/server/stdout/claude-stream-json.js');
+  const linesOf = async (consumer, order) => {
+    const brain = SB.create({ engine: {}, applyTaskToolUpdate() {}, updateSessionTodos() {}, getUsageHistory: () => null });
+    const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() {} }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
+    for (const part of (/const \{([^}]*)\} = engine;/.exec(csSrc) || ['', ''])[1].split(',')) {
+      const name = part.split(':')[0].replace(/\/\/.*$/, '').trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = () => {};
+    }
+    const activeSessions = new Map();
+    const { attach } = consumer.create({ activeSessions, engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(),
+      USAGE_SCANNER_PATH: path.join(os.tmpdir(), 'vs-mr-none'), checkClaudeGoalStatus() {}, noteModelSeen() {}, sbSeenFirst: brain.sbSeenFirst, hosts: null, usageHistory: null, pagesRef: { current: null }, brainRef: brain });
+    const helpers = { feedLive: (x, m) => { x._normalizer?.processLive(m); }, broadcastToSession() {}, broadcastActiveSessions() {}, readSessionMeta: () => ({}), writeSessionMeta() {},
+      updateSessionTodos() {}, applyTaskToolUpdate() {}, emitTaskListTodos() {} };
+    const s = { mode: 'chat', backend: 'claude', name: 'mr2', cwd: os.tmpdir(), host: null, claudeSessionId: SID, backendSessionId: SID, sockName: 'cw-mr2', buffer: '', createdAt: Date.now() };
+    s._normalizer = createMessageManager('claude', 'w-mr2');
+    activeSessions.set('w-mr2', s);
+    const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} };
+    const said = [], warn = console.warn, log = console.log; console.warn = (...a) => { said.push(a.join(' ')); }; console.log = () => {};
+    try {
+      attach(s, 'w-mr2', h, helpers);
+      h.data(JSON.stringify({ session_id: SID, type: 'system', subtype: 'init', cwd: os.tmpdir(), model: 'claude-nope-9', tools: [], claude_code_version: '2.1.321', uuid: 'u-init' }) + '\n'); await sleep(20);
+      const refused = result("There's an issue with the selected model (claude-nope-9). It may not exist or you may not have access to it.", { session_id: SID, uuid: 'u-refused-1' });
+      const device = () => { const m = { ...refused }; if (brain.sbSeenFirst(s, m)) brain.claudeSideEffects(s, 'w-mr2', m); };
+      const parse = async () => { h.data(JSON.stringify(refused) + '\n'); await sleep(20); };
+      if (order === 'device-first') { device(); await parse(); } else { await parse(); device(); }
+    } finally { console.warn = warn; console.log = log; }
+    return said.filter((l) => /^\[models\] conversation /.test(l));
+  };
+  const CS = require(REPO + '/src/server/stdout/claude-stream-json.js');
+  const devFirst = await linesOf(CS, 'device-first'), parseFirst = await linesOf(CS, 'parse-first');
+  ok(devFirst.length === 1 && parseFirst.length === 1 && /\(http-404\)/.test(devFirst[0] || '') && /\(http-404\)/.test(parseFirst[0] || ''),
+    'F6: the same refusal through BOTH feeds — the device feed ahead, or the parse ahead — says exactly ONE journal line', { devFirst, parseFirst });
+  const GUARD = "          if (firstSeen && msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(";
+  const Off = MK.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, GUARD, "          if (msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(", 'the first-seen guard off'), 'no-first-seen');
+  const redDev = await linesOf(Off, 'device-first');
+  ok(redDev.length === 2, 'F6 RED (the parse\'s first-seen guard cut, in a copy): the device feed ahead and the parse after say ONE refusal TWICE', redDev);
 }
 
 console.log('⑥ THE CARD — one sentence, two existing doors, the raw words under «Details»; three languages (its drawing: test-turn-truth-ui)');
