@@ -227,10 +227,8 @@ function noteWritesLost(session, sid, msg) {
 }
 // B-e243 (lane lg-providers, 主开发 r12733; r12808 F4): the vendor REFUSED a model this conversation asked for — said ONCE in the journal
 // by its codes and the machine's id, never the vendor's words (the conversation's card says it to the person). ONE consumer fed by the
-// parse AND the device stream (claudeSideEffects below). SAID ONCE BY TWO GUARDS (r12869 F6, F7): a backlog's record (recordIsLate, a
-// record's clock) is not said — its Codex twin's rule (src/server/stdout/codex-events.js); and EACH CALLER hands it a record only where
-// that feed saw it first (sbSeenFirst: the device feed at its door, the parse by its firstSeen) — a journal line is not idempotent, so a
-// caller that does not ask first says one refusal twice
+// parse AND the device stream (claudeSideEffects below); a backlog's record (recordIsLate) is not said — its Codex twin's rule
+// (src/server/stdout/codex-events.js)
 function noteModelRefusal(session, sid, msg) {
   if (!session || !msg || msg.type !== 'result' || recordIsLate?.(session, msg)) return false;
   const r = MODEL_REFUSAL.refusalBy(claudeRefusalOf, msg);
@@ -398,6 +396,7 @@ function claudeSideEffects(session, sid, msg) {
     if (msg.type === 'system' && msg.subtype === 'code_change_published') notePublishedChange(session, sid, msg);
     if (msg.type === 'system' && msg.subtype === 'session_title_changed') noteSessionTitle(session, sid, msg); // lane session-title-record
     if (msg.type === 'system' && msg.subtype === 'session_writes_lost') noteWritesLost(session, sid, msg); // lane cli-2-1-319-records r2
+    if (msg.type === 'result' && msg.is_error === true) { try { noteModelRefusal(session, sid, msg); } catch { } }   // B-e243 (r12808 F4): the parse calls the SAME consumer (an error result only)
     if (msg.type === 'result') { try { require('./card-lines.js').turnEnded(session); } catch { } }   // E7 step three: the parse's twin — the turn's cards learn their file lines (src/server/card-lines.js)
     openerFed = true; try { noteTurnOpener(session, msg, 'device'); } catch { }   // B-d868: who started the turn — the ONE opener, fed the records the parse has not seen
     // lane artifacts-model: the deliverable rows — the parse makes the SAME call (the row moves once per call id)

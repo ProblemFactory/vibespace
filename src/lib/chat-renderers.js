@@ -3241,7 +3241,9 @@ class ChatRenderers {
    *  this machine's on Accounts — where the CLI's own Update door is; nothing brings that row into view, and the words promise no more)
    *  and «Choose a model» opens the conversation's own model picker. The raw words sit under «Details», never alone. Nothing is
    *  started from here: no retry, no model chosen for the person. The sentence says what the vendor answered — never that it gates a
-   *  model by the CLI's version. */
+   *  model by the CLI's version.
+   *  ITS OWN CLASSES (主开发 r12808 F2): never the context-full card's — a later compaction's resolver (resolveContextFullCards) dims
+   *  and strikes every .chat-ctx-full; a refusal no compaction answers stays as said. */
   appendModelRefusedCard(text, refusal = null) {
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system';
@@ -3253,20 +3255,20 @@ class ChatRenderers {
     const model = refusal && typeof refusal.model === 'string' && refusal.model ? refusal.model : null;
     const sayFor = (machine) => (model
       ? t('On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.', { machine, model })
-      : t('On {machine}, the vendor answered that this conversation’s model is not available to this sign-in with this CLI.', { machine }));
+      : t('On {machine}, the vendor answered that the model it was asked for is not available to this sign-in with this CLI.', { machine }));
     const updTitleFor = (machine) => (hostId ? t('Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card', { machine }) : t('Opens Manage agents — this machine’s CLI and its Update door are there'));
     const said = sayFor(machineOf());
-    el.innerHTML = `<div class="chat-system chat-ctx-full chat-model-refused">`
-      + `<div class="chat-ctx-full-title">${escHtml(said)}</div>`
-      + `<div class="chat-ctx-full-help">${escHtml(t('Update the CLI on that machine, or choose a model this sign-in lists.'))}</div>`
-      + `<div class="chat-ctx-full-actions"><button class="chat-refused-btn chat-refused-update">${escHtml(t('Update the CLI'))}</button>`
+    el.innerHTML = `<div class="chat-system chat-model-refused">`
+      + `<div class="chat-refused-title">${escHtml(said)}</div>`
+      + `<div class="chat-refused-help">${escHtml(t('Update the CLI on that machine, or choose a model this sign-in lists.'))}</div>`
+      + `<div class="chat-refused-actions"><button class="chat-refused-btn chat-refused-update">${escHtml(t('Update the CLI'))}</button>`
       + `<button class="chat-refused-btn chat-refused-model">${escHtml(t('Choose a model'))}</button></div>`
       + techFoldHtml([String(text || '')], { summary: 'details', mono: true, className: 'chat-refused-raw' })   // the vendor's words as they came, escaped — never alone
       + `</div>`;
     const upd = el.querySelector('.chat-refused-update');
     upd.title = updTitleFor(machineOf());
     if (hostId && app && typeof app._ensureHostNames === 'function') {   // App's names may not be loaded yet: said again once they are
-      Promise.resolve(app._ensureHostNames()).then(() => { const m = machineOf(); el.querySelector('.chat-ctx-full-title').textContent = sayFor(m); upd.title = updTitleFor(m); }).catch(() => { /* the id stays: true, if plain */ });
+      Promise.resolve(app._ensureHostNames()).then(() => { const m = machineOf(); el.querySelector('.chat-refused-title').textContent = sayFor(m); upd.title = updTitleFor(m); }).catch(() => { /* the id stays: true, if plain */ });
     }
     if (app && (typeof app._showAgentsFor === 'function' || typeof app._showAgentsDialog === 'function')) {
       upd.onclick = () => { try { if (typeof app._showAgentsFor === 'function') app._showAgentsFor(hostId); else app._showAgentsDialog(); } catch { /* the dialog says its own failure */ } };
@@ -3279,7 +3281,7 @@ class ChatRenderers {
         let opened = false;
         try { opened = this._onOpenModelPicker() === true; } catch { opened = false; }
         if (opened || el.querySelector('.chat-refused-nopicker')) return;
-        const line = document.createElement('div'); line.className = 'chat-ctx-full-help chat-refused-nopicker';
+        const line = document.createElement('div'); line.className = 'chat-refused-help chat-refused-nopicker';
         line.textContent = t('There is no model picker in this window — nothing opened.');
         pick.parentElement.after(line);
       };

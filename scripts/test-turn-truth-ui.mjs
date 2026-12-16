@@ -1070,6 +1070,9 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
 // turn draws (the measured case: a remote COMPACT task's failure words carrying the codes): ONE sentence naming the machine by the name
 // the page shows, the two doors (Manage agents at that machine; the conversation's own model picker), the raw words under «Details» as
 // TEXT — and nothing pressed by itself. Checked by its structure and names, in whatever language the page speaks.
+// THE FOLLOW (主开发 r12808): F5 the card is drawn from a MARKED MESSAGE through the renderer's error branch (renderSystemMsg — the road
+// every failed turn takes), never the card's function called by hand, and the machine's name is WAITED FOR as a fact (bounded), never a
+// sleep; F2 a later compaction's resolver dims and strikes the context-full card beside it and passes the refused card by.
 {
   const m = await evaljs(`(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1083,20 +1086,32 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     let named = false;   // App's names arrive after the card is drawn: the sentence is said again with the machine's name
     app.hostName = (id) => (named && id === 'h-dev7' ? 'build box' : id);
     app._ensureHostNames = async () => { named = true; };
-    const words = '/compact failed: unexpected status 400 Bad Request: {"error":{"code":"model_not_found"}} <b>x</b>';
-    const card = R.appendModelRefusedCard('Error: ' + words, { codes: ['model_not_found'] });
-    await sleep(40);
-    const title = card.querySelector('.chat-ctx-full-title')?.textContent || '';
+    // the measured record's words (the incident's window, read by 主开发 r12813), and a tag after them: the raw words are TEXT
+    const words = 'Error running remote compact task: {"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The \\x27gpt-6.3-astra\\x27 model is not supported when using Codex with a ChatGPT account.","code":"model_not_found","subreason":"model_not_in_accessible_catalog"}} <b>x</b>';
+    const marked = (id, text, refusal) => ({ id, role: 'system', status: 'error', errorKind: 'model-refused', refusal, content: [{ type: 'text', text }] });
+    const drawn = R.renderSystemMsg(marked('mr-e243-1', 'Error: ' + words, { codes: ['model_not_found', 'model_not_in_accessible_catalog'], model: 'gpt-6.3-astra' }));
+    const card = drawn && drawn.el;
+    const titleOf = (c) => c?.querySelector('.chat-refused-title')?.textContent || '';
+    let waited = 0;   // THE FACT waited for: App's names arrive, the sentence is said again with the machine's name (bounded)
+    while (!/build box/.test(titleOf(card)) && waited < 3000) { await sleep(20); waited += 20; }
+    const title = titleOf(card);
     const raw = card.querySelector('.chat-refused-raw .tech-fold-body');
     const btns = [...card.querySelectorAll('.chat-refused-btn')].map((b) => b.className);
     const pressedBefore = agents.length + picks.length;
     card.querySelector('.chat-refused-update')?.click(); card.querySelector('.chat-refused-model')?.click();
-    const out = { title, rawText: raw ? raw.textContent : null, rawHasMarkup: !!(raw && raw.querySelector('b')), inDetails: !!(raw && raw.closest('details')), btns, pressedBefore, agents: agents.slice(), picks: picks.length };
+    const out = { viaBranch: !!card && card.parentElement === v._messageList && !!card.querySelector('.chat-model-refused'), waited, title, rawText: raw ? raw.textContent : null, rawHasMarkup: !!(raw && raw.querySelector('b')), inDetails: !!(raw && raw.closest('details')), btns, pressedBefore, agents: agents.slice(), picks: picks.length };
+    // F2: A LATER COMPACTION's RESOLVER — the context-full card beside it is dimmed and struck (the control); the refused card is passed by
+    const ctx = R.appendContextFullCard('Prompt is too long');
+    const resolvedN = R.resolveContextFullCards({});
+    const rTitle = card.querySelector('.chat-refused-title'), rBox = card.querySelector('.chat-model-refused');
+    out.resolver = { n: resolvedN, ctxResolved: !!ctx.querySelector('.chat-ctx-full-resolved'), refusedResolved: !!card.querySelector('.chat-ctx-full-resolved, .chat-ctx-full'),
+      strike: rTitle ? getComputedStyle(rTitle).textDecorationLine : null, opacity: rBox ? getComputedStyle(rBox).opacity : null, doors: card.querySelectorAll('.chat-refused-btn').length };
+    ctx.remove();
     R._onOpenModelPicker = null;   // a window with no picker drawn: its door is absent, never a dead button
-    const card2 = R.appendModelRefusedCard('Error: x', { codes: ['model_not_found'], model: 'gpt-x' });
-    out.noPicker = !card2.querySelector('.chat-refused-model'); out.title2 = card2.querySelector('.chat-ctx-full-title')?.textContent || '';
+    const card2 = R.renderSystemMsg(marked('mr-e243-2', 'Error: x', { codes: ['model_not_found'], model: 'gpt-x' })).el;
+    out.noPicker = !card2.querySelector('.chat-refused-model'); out.title2 = titleOf(card2);
     R._onOpenModelPicker = () => false;   // r12743 THE FALSE ROAD: the bar holds no model chip — a press that opens nothing says so, once
-    const card3 = R.appendModelRefusedCard('Error: y', { codes: ['model_not_found'] });
+    const card3 = R.renderSystemMsg(marked('mr-e243-3', 'Error: y', { codes: ['model_not_found'] })).el;
     card3.querySelector('.chat-refused-model')?.click(); card3.querySelector('.chat-refused-model')?.click();
     const nop = [...card3.querySelectorAll('.chat-refused-nopicker')];
     out.falseRoad = { lines: nop.length, text: nop[0] ? nop[0].textContent : '' };
@@ -1104,7 +1119,10 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     app._showAgentsFor = wasAgents; app.hostName = wasName; app._ensureHostNames = wasEnsure; R.app = wasApp; R._onOpenModelPicker = wasPick; R._getSessionCtx = wasCtx;
     return out;
   })()`);
-  check('B-e243: the refused model\'s card says ONE sentence naming the machine by the page\'s name, never the vendor\'s words in it', verdictOf(/build box/.test(m?.title || '')) && !/model_not_found|400/.test(m?.title || ''), m?.title);
+  check('B-e243 (r12808 F5): a MARKED message through the renderer\'s error branch draws the card, and the machine\'s name is waited for as a fact', m?.viaBranch === true && typeof m?.waited === 'number' && m.waited < 3000, JSON.stringify({ viaBranch: m?.viaBranch, waited: m?.waited }));
+  check('B-e243: the refused model\'s card says ONE sentence naming the machine by the page\'s name and the model the vendor named, never the vendor\'s other words', verdictOf(/build box/.test(m?.title || '')) && verdictOf(/gpt-6\.3-astra/.test(m?.title || '')) && !/model_not_found|400|ChatGPT account/.test(m?.title || ''), m?.title);
+  check('…r12808 F2: a later compaction\'s resolver dims and strikes the context-full card beside it (the control) and passes the refused card by — its sentence not struck, not dimmed, its doors kept',
+    m?.resolver?.ctxResolved === true && m?.resolver?.n >= 1 && m?.resolver?.refusedResolved === false && m?.resolver?.strike === 'none' && m?.resolver?.opacity === '1' && m?.resolver?.doors === 2, JSON.stringify(m?.resolver));
   check('…the raw words sit under «Details», as TEXT (a tag in them is no markup)', m?.inDetails === true && m?.rawHasMarkup === false && verdictOf(/model_not_found/.test(m?.rawText || '')) && verdictOf(/<b>x<\/b>/.test(m?.rawText || '')), JSON.stringify(m));
   check('…its two doors, nothing pressed by itself: «Update the CLI» opens Manage agents AT THAT MACHINE, «Choose a model» the conversation\'s own picker', m?.btns?.length === 2 && m?.pressedBefore === 0 && JSON.stringify(m?.agents) === '["h-dev7"]' && m?.picks === 1, JSON.stringify(m));
   check('…a model its words name is said; where no picker is drawn that door is absent (never a dead button)', m?.noPicker === true && verdictOf(/gpt-x/.test(m?.title2 || '')), JSON.stringify({ noPicker: m?.noPicker, title2: m?.title2 }));

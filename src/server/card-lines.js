@@ -158,6 +158,7 @@ const REKEY_HOLDERS = [
   row('mm', '_lastServedModel', 'cannot', 'a model name'),
   row('mm', 'listeners', 'cannot', 'functions'),
   row('mm', 'recordTable', 'cannot', 'the record table\'s functions'),
+  row('mm', '_refusalOf', 'cannot', 'the reader its harness\'s descriptor handed in (B-e243, src/normalizers.js createMessageManager): a function, no card id'),
   row('mm', 'sessionId', 'cannot', 'the conversation\'s own id (every card\'s prefix)'),
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),

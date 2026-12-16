@@ -1375,7 +1375,8 @@
 }
 .chat-ctx-compact-btn:hover { filter: brightness(1.1); }
 .chat-ctx-compact-btn:disabled { opacity: .5; cursor: default; }
-/* B-e243: the card of a model the vendor refused — its two doors (the raw words under «Details»: the tree's one fold, plain-words) */
+/* B-e243: the card of a model the vendor refused — its own classes (r12808 F2: the compaction's resolved style is the context-full
+   card's alone), the same layout; its two doors (the raw words under «Details»: the tree's one fold, plain-words) */
 .chat-refused-btn {
   padding: 3px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--accent); border-radius: var(--radius-sm);

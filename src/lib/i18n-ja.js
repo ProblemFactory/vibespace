@@ -4327,8 +4327,8 @@ export default {
   'Stopping…': '停止中…',
   'Stopping the current turn…': '現在のターンを停止しています…',
   'Compact now': '今すぐ圧縮',
+  "On {machine}, the vendor answered that the model it was asked for is not available to this sign-in with this CLI.": "{machine} で、ベンダーは要求されたモデルがこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers, r12808 F3): the refused model's card — no model named, whose is not said
   "On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.": "{machine} で、ベンダーはモデル {model} がこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers): the refused model's card
-  "On {machine}, the vendor answered that this conversation’s model is not available to this sign-in with this CLI.": "{machine} で、ベンダーはこの会話のモデルがこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers): the refused model's card
   "Update the CLI on that machine, or choose a model this sign-in lists.": "そのマシンで CLI を更新するか、このサインインが一覧に示すモデルを選んでください。",   // B-e243 (lane lg-providers): the refused model's card
   "Update the CLI": "CLI を更新",   // B-e243 (lane lg-providers): the refused model's card
   "There is no model picker in this window — nothing opened.": "このウィンドウにはモデルの選択がありません — 何も開いていません。",   // B-e243 (lane lg-providers, r12743): a press that opened nothing says so

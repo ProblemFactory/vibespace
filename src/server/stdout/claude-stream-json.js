@@ -1602,9 +1602,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // B-02a3: the wrapper's word on a group hand-over's frame — the only frame written with no message id, so its record names none
           if (msg.type === 'input_handover' && Array.isArray(msg.msg_ids) && !msg.msg_ids.length && typeof msg.state === 'string' && session._groupHandover && typeof session._groupHandover.said === 'function') { try { session._groupHandover.said(msg.state); } catch { } }
           if (msg.type === 'result') { try { require('../model-ask.js').noteRefusal(session, msg, { readSessionMeta, writeSessionMeta }); } catch { } }   // the API's 404 naming the ask: the pressing page says it once (round 15: it writes nothing a person set)
-          // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model — said ONCE in the journal by its code and the
-          // machine's id, never the vendor's words (the conversation's card says it to the person)
-          if (msg.type === 'result') { try { const MR = require('../../model-refusal.js'), r = MR.refusalBy(require('../../harnesses/model-refusals.js').claudeRefusalOf, msg); if (r) console.warn(MR.refusalLine({ sessionId: id, hostId: session.host || null, codes: r.codes })); } catch { } }
+          // B-e243 (lane lg-providers, 主开发 r12733; r12808 F4): the vendor REFUSED a model this conversation asked for — said ONCE in the
+          // journal by its codes and the machine's id, never the vendor's words: session-brain's ONE consumer (the device feed calls it too,
+          // through claudeSideEffects), which says no backlog's record
+          if (msg.type === 'result' && msg.is_error === true) { try { brainRef?.noteModelRefusal?.(session, id, msg); } catch (e) { console.warn('[claude] model-refusal consumer failed:', e.message); } }   // an ERROR result only: the one shape the reader can mark (a turn's plain end is handed to nothing — test-peer-command-card)
           if (msg.type === 'result') { try { noteTurnEnd?.(session, msg); } catch { } }
           if (msg.type === 'result') { try { require('../card-lines.js').turnEnded(session); } catch { } }   // E7 step three (主开发 r10702 (a)): the turn's cards learn their file lines — in the fold worker, fire-and-forget; the device feed's twin: session-brain claudeSideEffects
           // THE LIVE LOGIN WALL (lane signin-card-real-screen, real 2.1.308): the CLI no longer DIES not-logged-in —
