@@ -878,12 +878,15 @@ export async function runR28LoginNails({ repoDir, ok, MUT = null }) {
       ),
     };
 
-    dialogs = Dm.create({
+    // r13198 (1): R28-1a's hold rests on the fill's pre-insert bound, so its watch is its own (that bound at the product's 1500 ms
+    // cap, well above the scene's burst); the world swaps once after it to the 120 ms watch every later leg runs on
+    const R1A_CALL_MS = 1500, WORLD_CALL_MS = 120;
+    const mkDialogs = (callTimeoutMs) => Dm.create({
       keeper,
       logins,
       now: () => clock,
       enableTimeoutMs: 250,
-      callTimeoutMs: 120,
+      callTimeoutMs,
       interceptTimeoutMs: 85,
       rearmMs: 40,
       holdersOf: () => [
@@ -897,6 +900,7 @@ export async function runR28LoginNails({ repoDir, ok, MUT = null }) {
       isVaultLocked: () => vault.state() !== 'unlocked',
       log: quiet,
     });
+    dialogs = mkDialogs(R1A_CALL_MS);
     vault.onLock(() => { try { dialogs.onVaultLock?.(); } catch { /* optional */ } });
 
     const sessions = new Map([[SID, {
@@ -985,6 +989,8 @@ export async function runR28LoginNails({ repoDir, ok, MUT = null }) {
         spec: 'shop.example.test#alice/otp',
         targetId: mainTid,
       });
+      let fillEnded = false;
+      fillFlight.then(() => { fillEnded = true; }, () => { fillEnded = true; });   // r13198 (1): the hold's own fact
       await entered; // Paused BEFORE `onBeforeInsert` / `Input.insertText`!
 
       const rVsst = await post('/api/agent/browser/resolve', { wrapper: true, argv: ['eval', 'document.querySelector("#otp").value'], targetId: mainTid }, VSST_TOKEN);
@@ -994,13 +1000,15 @@ export async function runR28LoginNails({ repoDir, ok, MUT = null }) {
       const cdpEval = await medPre.call('Runtime.evaluate', { expression: '1+1', returnByValue: true }, medPre.sid);
       const cdpShot = await medPre.call('Page.captureScreenshot', {}, medPre.sid);
       const cdpNested = await medPre.call('Target.sendMessageToTarget', { sessionId: medPre.sid, message: JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: '1' } }) });
+      const holdStood = !fillEnded;   // r13198 (1): THE PLACED CONTROL — the fill still in flight at the burst's end (the scene's hold, never the guard's fence)
 
       releaseFrameTree();
       const fillDone = await fillFlight;
       relay.state.hook = null;
       medPre.close();
 
-      ok(
+      if (!holdStood) ok(false, `HARNESS (R28-1a): the scene's hold ran out — the fill had ended (${fillDone.status} ${fillDone.json?.code || ''}) before its burst was asked — never read as the guard's verdict`, { fillDone: fillDone.status, fillCode: fillDone.json?.code || null });
+      else ok(
         rVsst.status === 409 && rVsst.json?.code === 'login_fill_live' && /submit|navigation|finish/i.test(String(rVsst.json?.error || ''))
           && rJbt.status === 409 && rJbt.json?.code === 'login_fill_live'
           && (rVsak.status === 401 || rVsak.status === 403 || (rVsak.status === 409 && rVsak.json?.code === 'login_fill_live'))
@@ -1010,10 +1018,20 @@ export async function runR28LoginNails({ repoDir, ok, MUT = null }) {
           && Boolean(cdpNested.error)
           && fillDone.status === 200,
         'R28-1a (Rule 1 + Rule 3): pre-insert active fill refuses vsst_/jbt_ /resolve, vsak_, /direct screenshot, and inbound mediated CDP (Runtime.evaluate, Page.captureScreenshot, Target.sendMessageToTarget) with 409 login_fill_live and wait-for-submit guidance',
-        { rVsst: rVsst.status, rVsstErr: rVsst.json?.error, rJbt: rJbt.status, rVsak: rVsak.status, rDirect: rDirect.status, cdpEvalErr: cdpEval.error, cdpShotErr: cdpShot.error, cdpNestedErr: cdpNested.error, fillDone: fillDone.status },
+        { fillDone: fillDone.status, fillCode: fillDone.json?.code || null, rVsst: rVsst.status, rVsstErr: String(rVsst.json?.error || '').slice(0, 80), rJbt: rJbt.status, rVsak: rVsak.status, rDirect: rDirect.status, cdpEvalErr: cdpEval.error, cdpShotErr: cdpShot.error, cdpNestedErr: cdpNested.error && cdpNested.error.code },
       );
       await clearTabFenceByNav();
     }
+
+    // r13198 (1): every later leg on the watch's 120 ms bound, as before — the world's watch swapped once (the restart leg's form)
+    dialogs.shutdown();
+    dialogs = mkDialogs(WORLD_CALL_MS);
+    Rm.setup({ keeper, activeSessions: sessions, dialogs, logins, getJobs: () => jobsEngine, tasksForSession: () => [] });
+    await dialogs.arm(PID);
+    dialogs.bindTab?.({ profileId: PID, browserKey: KEY }, mainTid);
+    dialogs.bindTab?.({ profileId: PID, browserKey: JOB_HANDLE }, mainTid);
+    dialogs.noteActiveTab?.({ profileId: PID, browserKey: KEY }, mainTid);
+    dialogs.noteActiveTab?.({ profileId: PID, browserKey: JOB_HANDLE }, mainTid);
 
     // ── R28-1b: Point 1 clean recovery — Failed fill with no value on page clears fence immediately ──
     {
