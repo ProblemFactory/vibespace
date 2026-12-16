@@ -4,6 +4,100 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.444 — 2026-12-15
+
+### The hotfix: nine lines and two tests-only cures on 2.369.443 (主开发 r12749, r12762, r12764, r12803, r12814)
+- THE RECORDS, on the release 4f1724ccb, picked commit by commit (rerere off, -x), in the coordinator's order, 9 commits: record
+  4060 (the Task log's Backlog tab: the × beside a claim called rowGone and tookRow, declared inside a sibling function, so the
+  press threw a ReferenceError and wrote nothing since 2026-11-21; the two helpers now stand in mountTaskLog's scope — the
+  release form of record 4054's first commit, found on the train by lane bl-ci's undeclared-names suite); records 4099 and 4100
+  (the hub's own memory said to a person: src/hub-memory.js (pure) and src/server/hub-memory.js open an episode at two census
+  samples at or past 80 % of the heap's bound and close it at two under 70 %, ONE For-you item an episode, naming the
+  conversations whose loaded histories weigh most and only an act that frees weight for them, at most once in six hours; the
+  mark data/hub-run.json, through the store writer only, lets the next start say ONE item when the hub did not end by a clean
+  stop, never «out of memory» as a fact, another boot id read as maybe another machine; each item behind its own constant, the
+  journal lines kept; test-hub-memory, fast); record 4115 (nl-mounts unit A: the sweep's reply carries the few facts of each
+  row and the sessions route keeps them, so What it may use reads a stopped conversation's stored row with no window and no
+  rescan, «not found» only when no row holds it); record 4174 (row B-1534: the Ctrl+K palette keeps the row a person selected
+  by its identity; rows patched in place, the pointer takes the selection only when it moved, the discovery timer never moves
+  it; src/lib/palette-rows.js, test-session-palette-rows, fast); records 4182, 4183, 4184 and 4203 (row B-dedd: vibespace-ask,
+  vibespace-channels and vibespace-vault print no card address after a filing, and one flag, --card-address, prints it when an
+  agent asks; met inside VibeSpace, the address opens its item in place; vibespace-channels reads every word of a verb through
+  the scan, so a flag is never a verb's words — a flag written before a reply's text is now sent, not refused — and a missing
+  text refuses by the verb's usage, nothing filed; follow 3: «vibespace-channels resend» threw at every call at the release and
+  now reads its id through the scan, and a text door that spells a flag is refused).
+- THE MEETINGS: none. Every pick clean, no standing class ran; the three files two lanes touch (docs/kb-file-structure.md,
+  scripts/ci.mjs, scripts/test-architecture.mjs) merged without a conflict; the picked tree equals the scout chain's end by its
+  tree hash (106fc1148). Each picked commit carries its source's patch.
+- THE FAST TIER'S CAP: 3117878 ms at the release; no record moves its line. The table: 1124 rows, 3117351 ms → 1126 rows,
+  3118612 ms, +1261 ms in three rows (test-hub-memory new 1000, test-may-use 400 → 600, test-session-palette-rows new 61). The
+  cap commit 31413c1fb: the release's 3117878 + 1261 = 3119139 ms, with its pin (work/road444h/capset444.py, adopted r12764).
+  The two cures below are heavy rows: the cap stands.
+- THE READINGS AT THE FIRST CANDIDATE 31413c1fb: the eight gate suites alone, both zones, all green on their first try
+  (31413c1fb-20261215233345-both to -235628-both; the build checks green in the first of them); the tree's own fast list over
+  the range, 1083 of 1126 suites, in both zones with the kit's census and build checks beside: 2178 at nought
+  (31413c1fb-20261215235807-both; the 43 unaffected are read at the release commit); the three deep on machine 1, green
+  (31413c1fb-20261216002125-box); the first class's heavy suite test-global-search-ui alone, ALL PASS (66) in both zones
+  (31413c1fb-20261215234252-box, -235656-UTC).
+- THE MOUNT ROW 3208 (records 4099 and 4100): test-store-slow-storage alone at the first candidate (blob 94c3b81607be, row 3135's),
+  GREEN AND WHOLE, ALL PASS (39), 1113.1 s, nothing standing after it; the box's mount counts read by the coordinator before and
+  after it, equal (94 mount lines, 14 of the fuse kind, 8 of the pinned program's). Not repeated at the second candidate: no
+  product byte differs.
+- THE FIRST CANDIDATE'S HOSTED PROOF, run 49683134323 on ci/hotfix444-1216, never repeated: ten jobs green, two red, each red on
+  both tries and new against the release's own run 49189896434: test-channels-agent-cli-verbs's leg B-a085 (its third line
+  wrote a flag before a reply's text and expected a usage error; the card-address chain makes that flag a flag, so the text is
+  sent, once — the law stands, the leg was restated) and test-feed-miss-ui (the card's feed line not found on the page; the
+  range does not touch the suite; its fragility, a fake account drawn a source after a digest on the page's socket, was cured
+  on the train as records 4110 and 4111). Each cured in tests only, one file each, on the release line: record 4220 (lane
+  card-door-in-chat, test-channels-agent-cli-verbs) and record 4218 (lane bl-tests-chrome, test-feed-miss-ui).
+- THE SECOND CANDIDATE b5ebb2ada (the first and the two cures, picked clean; its tree the scout's 2385fb597; two files differ from
+  the first): the eight gate suites alone, both zones, all green on their first try (b5ebb2ada-20261216020602-both to
+  -022840-both); the tree's own fast list over the delta from the first candidate, 117 suites, in both zones: 896 at nought
+  (b5ebb2ada-20261216023004-both); the three deep on machine 1, green (b5ebb2ada-20261216024139-box); the two cured suites
+  alone in both zones on the kit — test-feed-miss-ui 11 passed, 0 failed (b5ebb2ada-20261216021616-box, -023356-UTC) and
+  test-channels-agent-cli-verbs ALL PASS (200) (b5ebb2ada-20261216022917-box, -023753-UTC). Its hosted proof, run 49704437928 on ci/hotfix444-1216b, attempt 1:
+  twelve jobs green; the verdict tool of the commit's own tree green for b5ebb2ada (the hosted half: 483 heavy suites); red on a
+  first try only, one: test-channels-panel-redraw in heavy 1 of 7, its leg ⑤d (the ⋯ click across an unread-changing broadcast;
+  42 passed and 1 failed, then ALL PASS 43 on its retry), a recurring leg of a suite the range does not touch. Beside it, at the
+  second candidate: the whole fast tier in both zones, 4503 at nought (b5ebb2ada-20261216025831-both), with the kit's
+  whole-fast marker; the four always, green (b5ebb2ada-20261216031712-box); the fourteen box rows 3213 to 3226 at their release
+  blobs, every one green with nothing standing after it and the same as its 2.369.443 row (five green and whole, five partial
+  by law, four partial by a named skip); the desktop run of 42 pairs (b5ebb2ada-20261216025952-box): the two placed rows as
+  before and two placed by name at this cut — test-window-target and test-desktop-xpra-window-scale, each refusing Chrome
+  159, which the test machine moved to by itself, for want of its measured row (the window-target row is on the train as
+  record 4204, the caption row owed as a tests-only unit); test-desktop-app-keeper red on its first try only (an uncaught 404
+  right after the leg that kills a ready session's display), green on its second.
+- THE HEAVY READS: the four classes over the range name 77 heavy suites (a suite's own body changed 1, test-global-search-ui; a
+  changed product file named in its code 76; changed words 0; the last proof's reds 0 — the 2.369.443 release run 49189896434
+  had none); the 71 hosted heavies by the hosted proof; the box rows at the release commit: the four box-only rows of the classes (test-acp-harness, test-harness-honesty, test-queue-steer, test-init-frame) and the ten other box rows of 2.369.443's set, each at its release blob (test-sync-fs-guard-server, test-harness-settings, test-codex-sandbox-net, test-opencode-s9, test-permission-rules, test-vendor-whitelist-live, test-claude-wrapper-queue, test-claude-steer-chrome, test-vault-focus-pin-kernel, test-app-install); the mount row is the one read at the first candidate (row 3208) and is not read again at the release commit: said so in the coordinator's no-road file with its byte check. NOT READ, named: the 26 driver-handed browser rows (the
+  release line lacks record 3461's socket-folder refusal; test-browser-profiles-ui and test-browser-x-picture are among the 77);
+  test-opencode-remote at the release's blob d762491cdc27, by the coordinator's word (r12734: its fence lacks — it can start a
+  real program from PATH on a red road and ends processes by numbers read from a file); test-agy-cli-probe (no agy on the test
+  machine: its probe skips whole, no reading).
+- THE DEVICE BUNDLE: at the first candidate 5596681 bytes, sha256 ac5391eb…, the release's signed bundle byte for byte (689 inputs
+  at both; none of the range's 51 files is one); the two cures are test files. At the version step
+  b568239c3 the same 5596681 bytes (only src/agentd/version.js's text moves: one byte, the version string). Signed for
+  2.369.444 at R0 891d55948: 5596681 bytes, sha256 6bc4386e…, key 634fa9b38a807bd4; its manifest names those bytes;
+  section 107's base restated to the signed size (5596681, unchanged), its margin 0.02.
+- SAID HERE BECAUSE 2.369.443's OWN SECTION COULD NOT SAY IT (its release commit came after its notes): (1) the measured protocol table of
+  codex-cli 0.177.3 (scripts/fixtures/codex-app-server/0.177.3-methods.json; measured 2026-12-13 offline, in an empty network namespace
+  with an empty home and no login; no wrapper change) entered the tree as 2.369.443's release commit, one tests-only commit on its notes
+  commit, after the box's own gate set read the installed CLI unmeasured; (2) 2.369.443's sixteen box rows and its desktop run were READ at
+  that cut, none carried: six rows at its notes commit c7acd58fe (3137, 3138, 3139, 3141, 3144, 3146), ten at its release commit 4f1724ccb
+  (3157 to 3161, 3163 to 3167), the desktop run at c7acd58fe (42 rows: forty at nought, the two placed ones not); (3) test-chat-first-hold at
+  4f1724ccb: «ALL PASS (78; §4i formed 5, not formed 1)», one skip line (a scene not formed after four attempts): PARTIAL by name; it also
+  ran on that release's hosted run.
+- NAMED LIMITS OF THE RELEASE LINE THAT 2.369.444 STILL HAS (their cures ride the train): (1) under load, a compaction of the channels
+  journal made before an index write landed, and landed after it, clears the compaction that landing owed; the journal file then keeps lines
+  the index already holds (at most one compaction, at most 8 MB) until the next index landing's compaction or the next start; nothing is
+  lost or replayed wrong: a start skips those lines; (2) a share link's press and a push still read the folder's root on the hub's own loop:
+  on a folder of a storage that does not answer, that read holds the whole hub until the kernel answers; the read in a bounded child is on
+  the train (records 4169, 4205, 4224).
+- AT THE RELEASE COMMIT: the rows of this cut were read at the second candidate, the tree that ships; the release commit adds
+  the version step and these notes and is read after this text by its own readers (its fast readers, the whole fast tier
+  and the four always there), as the coordinator's word names them; the door row test-stdout-registry is read at R0; no
+  hosted run at the release commit.
+
 ## 2.369.443 — 2026-12-13
 
 ### The hotfix: eleven lines and three tests-only units on 2.369.442 (主开发 r11716, r11723, r11732, r11792, r11804)

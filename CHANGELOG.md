@@ -2,6 +2,20 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.444 — 2026-12-15
+
+### Added
+- When VibeSpace itself runs short of memory, For you says so once and tells you what you can do; the item goes away by itself when the pressure eases.
+- After VibeSpace stopped while its memory was high, For you says what it last read; an ordinary restart or update says nothing.
+
+### Fixed
+- Agents no longer paste a standalone For you card link into the chat: they get it only when they ask, and one met in VibeSpace opens its item in place.
+- Ctrl+K: the list no longer reorders and jumps back to the first row while it is open; the row you selected stays selected.
+- Channels: an agent can again propose the files of a sent message that did not arrive; that command failed every time.
+- Channels and For you: an agent command whose text was left out is refused by name; it no longer files an option name as the text.
+- Task log: the × beside a claim in the Backlog tab works again; pressing it did nothing.
+- Session properties: What it may use now answers for a stopped conversation with no window open, at once; it used to say not found.
+
 ## 2.369.443 — 2026-12-13
 
 ### Fixed
