@@ -47,6 +47,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const S = require('../src/browser-stream.js');

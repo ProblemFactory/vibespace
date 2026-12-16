@@ -51,6 +51,7 @@ import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDe
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
 // private, removed with the suite (never the machine's shared temp folder)
 const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
