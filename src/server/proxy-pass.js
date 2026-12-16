@@ -485,7 +485,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   /** → false where the request is REFUSED (r12542 F1: alone it carries more names than the kept set holds); the door answers it */
   function headerLaw(req, e, key, kind) {
     const h = req.headers || {};
-    const first = !e.seen; e.seen = true;   // r12880 M2: the pass's FIRST request (by construction the frame's own navigation, before any script of that page) — one fact of the pass
+    const first = !e.seen; e.seen = true;   // r12880 M2: the pass's FIRST request (by construction the frame's own navigation, before any script of that page) — one fact of the pass; r12912: spent HERE even where the law then refuses the request, and nothing after this line may move it
     if (kind === 'load' || kind === 'preflight' || kind === 'socket') {   // r12542 F1: EVERY name a learning request carries is learned BY IT
       const carried = [...new Set(Object.keys(h).map((k) => k.toLowerCase()).filter((n) => !browserOwn(n)))];
       if (carried.length > LEARNED_MAX) return false;
@@ -501,7 +501,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
       if (browserOwn(n)) continue;
       const pass = page && !learned(n) && covers(r, method, n);   // the page's own, inside what the browser may send with no new preflight
       if (!pass) delete h[k];
-      if (!pass && !saidLearnedDrop && page && learned(n) && covers(r, method, n)) { saidLearnedDrop = true; try { (log.warn || log.log).call(log, LEARNED_DROP_LINE); } catch { /* none */ } }   // r12882 s1: said once, by its code
+      if (!pass && !saidLearnedDrop && page && learned(n) && covers(r, method, n) && (freshIn(r.asked, n) || freshIn(r.names, n))) { saidLearnedDrop = true; try { (log.warn || log.log).call(log, LEARNED_DROP_LINE); } catch { /* none */ } }   // r12882 s1: said once, by its code; r12912: only where the page ASKED for the name or the site LISTED it by name (under a bare star a front's own name, dropped rightly, would spend the run's one line)
     }
     return true;
   }

@@ -241,6 +241,50 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
     const lines = said.filter((l) => l.includes('sealed-learned-drop'));
     await closedIn(s);
     ok('B-9d93 law follow (r12882 s1): the first drop of a learned name a page asked for and its site allowed is said ONCE in the journal, by its code and never the name; a second drop says nothing', lines.length === 1 && lines[0] === PPM.LEARNED_DROP_LINE && !lines[0].includes('x-made-in-front') && !got.filter((x) => x.url === '/wide-said' && x.method === 'GET').some((x) => has(x, 'x-made-in-front')), JSON.stringify({ lines, said: said.length })); }
+  // r12912 (the readers' shoulds): the one journal line is said only where the page ASKED for the dropped name or the site LISTED it by
+  // name — under a bare star a front's own name, dropped rightly, would spend the run's one line and a healthy site's own drop would go
+  // unsaid. RED: the tip's line (said wherever covers held), in a copy.
+  const SRCT = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
+  const starSaid = async (M) => {
+    const said = []; const sink = { warn: (m) => said.push(String(m)), log: (m) => said.push(String(m)), error: (m) => said.push(String(m)), info: () => {} };
+    const Pq = M.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: sink }); const { s, ask } = await lawRoad(Pq); got.length = 0;
+    await ask('/t-doc', { headers: { ...NAV, 'x-front-star': 'the person', 'x-made-in-front': 'the person' } });   // both learned where no page can set one
+    await ask('/star-t', { method: 'OPTIONS', headers: { ...XHR, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-page-own' } });   // a bare star; nobody asks x-front-star
+    await ask('/star-t', { headers: { ...XHR, 'x-front-star': 'the person' } });   // a front's own name under the star, dropped rightly
+    const afterStar = said.filter((l) => l.includes('sealed-learned-drop')).length;
+    await ask('/wide-t', { method: 'OPTIONS', headers: { ...XHR, 'access-control-request-method': 'GET', 'access-control-request-headers': 'x-made-in-front' } });
+    await ask('/wide-t', { headers: { ...XHR, 'x-made-in-front': 'asked' } });   // the page asked for it and the site listed it: the drop is said
+    const afterAsked = said.filter((l) => l.includes('sealed-learned-drop')).length;
+    await closedIn(s); return { afterStar, afterAsked };
+  };
+  const st = await starSaid(PPM);
+  ok('B-9d93 law follow (r12912): under a bare star, the drop of a learned name nobody asked and the site did not list by name says nothing; the drop of a learned name the page asked for is then said, once', st.afterStar === 0 && st.afterAsked === 1, JSON.stringify(st));
+  const tipSaid = MUP.load('src/server/proxy-pass.js', anchored(SRCT, "      if (!pass && !saidLearnedDrop && page && learned(n) && covers(r, method, n) && (freshIn(r.asked, n) || freshIn(r.names, n))) { saidLearnedDrop = true; try { (log.warn || log.log).call(log, LEARNED_DROP_LINE); } catch { /* none */ } }   // r12882 s1: said once, by its code; r12912: only where the page ASKED for the name or the site LISTED it by name (under a bare star a front's own name, dropped rightly, would spend the run's one line)\n", "      if (!pass && !saidLearnedDrop && page && learned(n) && covers(r, method, n)) { saidLearnedDrop = true; try { (log.warn || log.log).call(log, LEARNED_DROP_LINE); } catch { /* none */ } }   // r12882 s1: said once, by its code\n", 'the journal line wherever covers held'), 'law-tipsaid');
+  const stRed = await starSaid(tipSaid);
+  ok('RED CONTROL (the tip\'s line, in a copy: said wherever covers held): the front\'s own name under the star spends the run\'s one line, and the healthy drop after it goes unsaid', stRed.afterStar === 1 && stRed.afterAsked === 1, JSON.stringify(stRed));
+  // r12912: what holds only by construction, read — two passes in one hub (the second pass's first request teaches again, a later
+  // request on the first does not); a request under a pass the hub does not know (gone, or never minted) is answered gone before the
+  // law: it teaches nothing and the site is not asked; the view minted again gets a new pass whose first request teaches
+  { let nowc = clock; const Pm = PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => nowc }); const { s, ask, pp } = await lawRoad(Pm); got.length = 0;
+    const port = s.address().port;
+    const raw = (pass, u, headers) => timed(fetch(`http://127.0.0.1:${port}/sealed/${pass}/http://site.test:${SP}${u}`, { redirect: 'manual', headers }), 6000).then(async (r) => { await r.text().catch(() => ''); return r.status; }).catch(() => 0);
+    const doc = (name) => ({ accept: 'text/html', [name]: 'the person' });
+    await ask('/a1', { headers: doc('x-a1') });   // pass A's first request
+    await ask('/a2', { headers: doc('x-a2') });   // pass A's second
+    const pB = Pm.mint('view-two', '127.0.0.1');
+    await raw(pB, '/b1', doc('x-b1'));   // pass B's first request
+    await ask('/a3', { headers: doc('x-a3') });   // a later request on A
+    const L6 = Pm.learned();
+    nowc += PPM.DIES_AFTER_MS + 1;   // no pass kept: gone
+    const goneStatus = await raw(pp, '/g1', doc('x-g1'));
+    const unknownStatus = await raw('Z'.repeat(24), '/u1', doc('x-u1'));
+    const pC = Pm.mint('view-law', '127.0.0.1');   // the view's page mints again
+    await raw(pC, '/c1', doc('x-c1'));
+    const L7 = Pm.learned();
+    await closedIn(s);
+    const out = { a1: L6.includes('x-a1'), a2: L6.includes('x-a2'), b1: L6.includes('x-b1'), a3: L6.includes('x-a3'), goneStatus, unknownStatus, g1: L7.includes('x-g1'), u1: L7.includes('x-u1'), siteAsked: got.some((x) => x.url === '/g1' || x.url === '/u1'), newPass: !!pC && pC !== pp, c1: L7.includes('x-c1') };
+    ok('B-9d93 law follow (r12912): two passes in one hub — the second pass\'s first request teaches again; a later request on the first teaches nothing', out.a1 && !out.a2 && out.b1 && !out.a3, JSON.stringify(out));
+    ok('B-9d93 law follow (r12912): a request under a pass gone, or never minted, is answered gone (410) before the law — it teaches nothing and the site is not asked; the view minted again gets a new pass whose first request teaches', out.goneStatus === 410 && out.unknownStatus === 410 && !out.g1 && !out.u1 && !out.siteAsked && out.newPass && out.c1, JSON.stringify(out)); }
   await new Promise((r) => site.close(r));
 }
 
