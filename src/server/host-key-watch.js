@@ -18,6 +18,7 @@ const INBOX_KEY = 'machines'; // the Machines group of For you (its key alone wo
 const RESOLVED_BY = 'system';
 const i18nKey = (s) => s;
 const DF = require('../dial-facts.js'); // pairingDoorOf: the door a machine's row draws (PURE)
+const { OPEN_CAP, codeOf } = require('./device-alerts.js');   // B-a824 follow (主开发 r12972): an URGENT item of the hub's own is never held by the agents' limit; a refusal said by its code
 const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'a machine';
 
 /** The item's words — English text + the same sentences as STRUCTURE (the client words them per device). `kind` 'device'
@@ -121,15 +122,15 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     const open = ours(h.id, kind);
     if (open.some((it) => it.text === w.text && it.detail === w.detail)) return false; // the same episode: said once (a restart reads the same items)
     for (const it of open) retract(it); // another key / another refusal: the old item goes, ONE new one says this one
-    if (!file(h, w, 'urgent', kind)) return false;
+    if (!file(h, w, 'urgent', kind)) return false;   // B-a824 follow (r12972): its urgent filing passes the cap (file())
     log(kind === 'device' ? `[host-key] ${machine}: its agent did not prove the pinned device key (${fp || 'no key shown'}) — told the user (For you, urgent)` : `[host-key] ${machine}: ssh refused the host key it showed (${fp || 'no fingerprint said'}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return true;
   }
   // ONE filing door for both items (the For-you census counts a producer's add sites)
   function file(h, w, urgency, kind) {
-    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency, by: 'agent', sessionName: 'Machines', action: { type: 'host-key', hostId: String(h.id), kind } }); return true; }
-    catch (e) { const machine = nameOf(h.name); log(`[host-key] For-you item not filed for ${machine}: ${e.message}`); return false; }
+    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency, by: 'agent', sessionName: 'Machines', action: { type: 'host-key', hostId: String(h.id), kind }, ...(urgency === 'urgent' ? { openCap: OPEN_CAP } : {}) }); return true; }
+    catch (e) { log(`[host-key] ${String(h.id)}: the For-you item was not filed (${codeOf(e)})`); return false; }   // r12972: the machine by its key, the error by its code
   }
   /** unit 3's cure: the person forgot a machine's device key and the next agent's proof was pinned — WHICH key is told (a
    *  notice, not urgent: the person opened that pin themselves). A refusal or a proof does not take it. */

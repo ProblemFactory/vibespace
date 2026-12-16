@@ -14,6 +14,7 @@
  */
 const INBOX_KEY = 'machines';
 const DF = require('../dial-facts.js'); // pairingDoorOf: the door the machine's ROW draws (PURE; r5822)
+const { OPEN_CAP, codeOf } = require('./device-alerts.js');   // B-a824 follow (主开发 r12972): an URGENT item of the hub's own is never held by the agents' limit; a refusal said by its code
 const RESOLVED_BY = 'system';
 const i18nKey = (s) => s;
 const nameOf = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'a machine';
@@ -57,8 +58,8 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     if (ours(h.id).length) { log(`[pairing-word] ${machine}: another agent holding its spent pairing word was refused (key ${fp || 'none proved'}) — its open For-you item already says it`); return false; }
     const w = itemOf({ machine, fp, door: DF.pairingDoorOf(h) });
     w.i18n.text.params.id = String(h.id);
-    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines' }); }
-    catch (e) { log(`[pairing-word] For-you item not filed for ${machine}: ${e.message}`); return false; }
+    try { userTodos.add(INBOX_KEY, { origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP }); }   // B-a824 follow (r12972): never held by the agents' limit
+    catch (e) { log(`[pairing-word] ${String(h.id)}: the For-you item was not filed (${codeOf(e)})`); return false; }   // the machine by its key, the error by its code
     log(`[pairing-word] ${machine}: an agent holding its spent pairing command was refused (key ${fp || 'none proved'}) — told the user (For you, urgent)`);
     try { bcast(); } catch { }
     return true;

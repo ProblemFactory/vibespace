@@ -1186,6 +1186,7 @@ class HostManager {
       if (uploadedKey) { try { fs.unlinkSync(uploadedKey); } catch {} }
       try { HK.writePinFile(this._sshDir, { id }); } catch { } // lane lg-remote-hardening: its host-key pin goes (an unpinned record has no file)
       try { this.onHostKeyPinned?.(h); this.onHostKeyPinned?.(h, 'device', { notice: true }); } catch { } // …and its host-key items (never an urgent item about a machine that is gone)
+      try { this.onHostRemoved?.(h); } catch { }   // B-a824 follow (主开发 r12972 (d)): its upgrade notice goes with it (src/server/device-alerts.js settleRemoved)
       // The host's remote-transcript cache is dead weight once the host is gone
       // (files up to 64MB each accumulated forever — audit round-3).
       // r4006 law E: the machine's owed copies and records leave the writer first (forget: one not in flight is dropped, one IN FLIGHT
