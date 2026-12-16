@@ -1632,8 +1632,8 @@ require('./src/adapters/codex.js').warmCodexRolloutIndex();   // B-a60e remainde
 // 主开发 r13127 / r13128 (lane hub-loop-stalls): NO MODULE IS FIRST LOADED BY A HUB THAT ALREADY LISTENS OR IS RESTORING. A first load opens
 // the module's file; at a full table (a start that restores many conversations opens many handles) it throws EMFILE where nothing holds it —
 // the age sweep's handed-sweep in its 30 s timer ended the hub so (the 445 cut). The start steps' own modules, each loaded at every start
-// anyway, are loaded HERE: after every module above (no module-scope load before the block changes order — only these loads' moment),
-// before the listen and its first handle pressure. The age sweep's two; the identity repair's (its span's argument, the listen's own turn); the local device daemon's; the
+// anyway, are loaded HERE: after every module above (no load order changes, only its moment), before the listen and its first handle
+// pressure. The age sweep's two; the identity repair's (its span's argument, the listen's own turn); the local device daemon's; the
 // one-shot migrations'; the local index's; the restore's model facts; the re-adoption's listener door. The rest of the class: the train's
 // guard (r13128 unit two).
 // r13208: THE CLOSURE MEASURED, NOT READ (a scratch hub with a load hook through the first two minutes of starts that restore — the
@@ -1644,11 +1644,6 @@ require('./src/adapters/codex.js').warmCodexRolloutIndex();   // B-a60e remainde
 // an attach's two doors (left behind, kept rewinds); a create's effort verdict; the page's ground and launch image. The rows it found
 // HELD stay at their first use: each one-shot migration's own module and the grants step (their runner's catch, tried again at the
 // next start), the body parser's charset tables (express answers that request, the next one loads them).
-// r13249 (round 287's class hunt, about 1600 lazy loads read by place): seven more, each doing no work at load — the stop's settle (its
-// listener has no try: at a full table the settle is skipped and a frame delivered again), the held settings' strict view (a failed
-// load read every row at its default), a job's listening read (a failed load left its busy mark set), an upload's plan, the desktop's
-// WebRTC stream and the machine app (each first loaded before the try of an async route: a request never answered), the usage index's
-// model (a person's first usage ask).
 require('./src/server/handed-sweep.js'); require('./src/server/session-meta-verdict.js'); require('./src/reading-repair.js');
 require('./src/agentd/client.js'); require('./src/server/migrations.js'); require('./src/server/local-index.js');
 require('./src/server/model-ask.js'); require('./src/server/agent-listener.js');
@@ -1656,9 +1651,6 @@ require('./src/server/usage-index-retire.js'); require('./src/server/memory-enfo
 require('./src/device-runtime.js'); require('./src/server/browser-env.js'); require('./src/server/rewind-requests.js');
 require('./src/server/live-socket.js'); require('./src/server/left-behind-door.js'); require('./src/server/rewind-kept-door.js');
 require('./src/effort-verdict.js'); require('./src/launch-ground.js'); require('./src/launch-image.js');
-require('./src/server/exit-settle.js'); require('./src/settings-held-strict.js'); require('./src/proc-listen.js');
-require('./src/upload-plan.js'); require('./src/server/desktop-webrtc.js'); require('./src/server/machine-app.js');
-require('./src/usage-index-model.js');
 // the start steps' early loads end here
 probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/server/hub-port.js').wire(d, { hub, server }); }).then(() => hub.listen(PORT, HOST, () => { bootTrace.listening(); // B2b (the separation, M1 lane B): THE START DECIDES — piped (a start pipe named by VIBESPACE_START_FD) joins the interface's link and never listens; plain listens as before (src/server/hub-port.js). The same boot callback in both · B-1319: after the restore's probes (boot-restore probeSockets) — the one-port demux (src/server/tls.js) — listen errors / EADDRINUSE as before
   const ver = require('./package.json').version;
