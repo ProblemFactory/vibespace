@@ -105,6 +105,43 @@ console.log('① LAW 1: the roads that run the tools wait for their landings');
   }
 }
 
+console.log('① (r13213 e) a start over a stop that left the tools owed: a road waits, and runs the NEW bytes, never yesterday\'s');
+{
+  // 主开发 r13213 (e): a stop leaves the tools owed (a store made again — test-store-writer-lanes ⑫ (r13213 a)), their files holding
+  // yesterday's whole bytes. THE NEXT START lands every one again (the bytes compared), and a conversation started right after it waits
+  // for those landings — its road answers only once every tool on disk is the NEW bytes. While it waits, a tool's write is URGENT (the
+  // road's moment) and never rank 0 (made again)
+  const r = root(), bin = path.join(r, 'data', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const h = holdLandings(within(r));
+  const G = make(GEN, r);
+  const all = allTools(G);
+  for (const f of all) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'OLD — yesterday\'s bytes, left by the stop\n'); }
+  const handed = await until(() => h.count() >= 12);
+  let answered = null; const road = G.toolsLanded({ why: 'a conversation right after the start', boundMs: 8000 }).then((x) => { answered = x; return x; });
+  await new Promise((res) => setImmediate(res));
+  const waitedWhileHeld = answered === null && all.every((f) => /^OLD/.test(fs.readFileSync(f, 'utf8')));
+  h.release();   // the landings reach the writer now (the gate held their dirty()) — as at a real start, BEFORE a road asks them
+  const road2 = G.toolsLanded({ why: 'a second conversation', boundMs: 8000 });   // a road that begins to wait NOW asks every owed tool (hurryTools)
+  const rows = all.map((f) => SW.stats().find((x) => x.file === f)).filter(Boolean);   // read in the same turn: nothing written yet
+  const urgentNotRank0 = rows.length > 0 && rows.every((x) => x.rederived === true && x.rank !== 0) && rows.some((x) => x.urgent === true);
+  const res = await road; await road2;
+  const newBytes = all.filter((f) => !/^OLD/.test(fs.readFileSync(f, 'utf8'))).length;
+  ok(handed && waitedWhileHeld && res.ok === true && newBytes === all.length && urgentNotRank0,
+    `① (r13213 e) the road waited while the landings were held, then answered with every tool the NEW bytes (${newBytes} of ${all.length}); their writes urgent at the road's moment, never rank 0`, { handed, waitedWhileHeld, res, newBytes, of: all.length, rows: rows.slice(0, 3) });
+  if (REDS) {   // the red copies ride the heavy twin
+    const NOWAIT = MC.load(GEN_REL, anchored(GEN_SRC, '    if (!toolLandings.size) return Promise.resolve({ ok: true, waited: 0 });\n', '    return Promise.resolve({ ok: true, waited: 0 });\n', 'atland-e-no-wait'), 'atland-e-no-wait');
+    const r2 = root(), h2 = holdLandings(within(r2)), G2 = make(NOWAIT, r2), all2 = allTools(G2);
+    for (const f of all2) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'OLD — yesterday\'s bytes, left by the stop\n'); }
+    await until(() => h2.count() >= 12);
+    const t2 = await G2.toolsLanded({ why: 'a conversation right after the start' });
+    const oldRun = all2.filter((f) => /^OLD/.test(fs.readFileSync(f, 'utf8'))).length;
+    h2.release();
+    await until(() => all2.every((f) => !/^OLD/.test(fs.readFileSync(f, 'utf8'))));
+    ok(t2.ok === true && oldRun === all2.length, `① (r13213 e) RED (the road does not wait): the conversation would run yesterday's bytes (${oldRun} of ${all2.length} old)`, { t2, oldRun });
+  }
+}
+
 console.log('① S2: the bound is on NO PROGRESS, not on the whole — a slow, healthy disk never refuses a start');
 {
   // the disk lands the twelve one after another, one every 80 ms (each well within the 800 ms bound, the whole ~1 s past it)

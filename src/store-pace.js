@@ -154,7 +154,7 @@ const exitOrder = (rows) => [...(rows || [])].sort((a, b) => (a.rank ?? 1) - (b.
  *  the write failed (1 attempt)»): nothing is left by a bound of ours (round 6, E1) — only a write that failed or bytes
  *  that could not be made. Said once, in the journal. `crash`: the crash road's words (never «the signal», never «the
  *  shutdown's»). */
-function exitLine({ written = [], left = [], ms = 0, debtMs = null, rank0 = 0, crash = false } = {}) {
+function exitLine({ written = [], left = [], ms = 0, debtMs = null, rank0 = 0, crash = false, madeAgain = [] } = {}) {
   // a store written more than once in the exit (its own callback changed it again) is named once, with its count
   const times = new Map(); for (const x of written) times.set(x, (times.get(x) || 0) + 1);
   const names = [...times].map(([x, n]) => (n > 1 ? `${x} ×${n}` : x));
@@ -162,8 +162,11 @@ function exitLine({ written = [], left = [], ms = 0, debtMs = null, rank0 = 0, c
   // round 3 (law 2): what cannot be re-derived went BEFORE the road's own unmoved stores (census debt), whose time is said
   const own = crash ? 'the crash road\'s own unmoved stores (census debt)' : 'the shutdown\'s unmoved stores (census debt)';
   const debt = Number.isFinite(debtMs) ? `; ${rank0 ? `the first ${rank0} before ` : ''}${own}, which took ${Math.round(debtMs)} ms` : '';
-  if (!left.length) return head + debt;
-  return `${head}${debt}; NOT written: ${left.map((x) => `${x.name} — ${x.why}`).join('; ')} — their last changes are lost; the files hold their previous whole version`;
+  // 主开发 r13213: a store MADE AGAIN at the next start (the agent tools) is not written at a stop — named, with its count, never «lost»
+  const again = new Map(); for (const x of madeAgain || []) again.set(x, (again.get(x) || 0) + 1);
+  const later = again.size ? `; left for the next start, which makes them again: ${[...again].map(([x, n]) => (n > 1 ? `${x} ×${n}` : x)).join(', ')}` : '';
+  if (!left.length) return head + debt + later;
+  return `${head}${debt}${later}; NOT written: ${left.map((x) => `${x.name} — ${x.why}`).join('; ')} — their last changes are lost; the files hold their previous whole version`;
 }
 
 // ── ROUND 6 (主开发's law, 11:58Z + 12:03Z): NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING ──────────────────────

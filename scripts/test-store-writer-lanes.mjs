@@ -788,6 +788,98 @@ parentPort.on('message', (m) => {
       ok(names.length >= 29 && unnamed(names).length === 0, `⑫ (q7) every one of the ${names.length} names of the answer lane is a store's own name in src (${JSON.stringify(unnamed(names))})`);
       ok(unnamed([...names, 'accounts.wirte']).join() === 'accounts.wirte', '⑫ (q7) RED: a planted misspelt name is caught');
     }
+    // (r13213) 主开发 r13209 / r13213 — A STORE MADE AGAIN IS NEVER RANK 0: rank 0 is what cannot be made again, urgent is someone
+    // waiting now. The tools' shape (rederived, on the answer lane) beside a person's act (rank 0, urgent, the same lane). No clock: an
+    // exit begun BEFORE the stores are marked keeps them owed (its timer starts nothing); a held job keeps the answer lane busy while a
+    // queue stands behind it. Each RED is the tools' call as a7174d501 made it (urgent at every write), on this same writer.
+    {
+      const TOOL = 'x'.repeat(100), ACT = 'y'.repeat(4000);
+      const toolOpts = (today) => (today ? { name: 'agent-tools.write', produce: () => TOOL, urgent: true, answers: true } : { name: 'agent-tools.write', produce: () => TOOL, rederived: true, answers: true });
+      const actOpts = { name: 'acts.write', produce: () => ACT, rank: 0, urgent: true, answers: true, debounceMs: 0 };
+      const toolsIn = (dir) => Array.from({ length: 8 }, (_, i) => path.join(dir, `tool-${i}.sh`));
+      // (a) THE STOP — eight tool writes owed and one person's act owed
+      const stopScene = (today) => {
+        const dir = scene(`r13213a-${today ? 'red' : 'ok'}`, {}), said = [];
+        const w = SW.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+        try {
+          const tools = toolsIn(dir), act = path.join(dir, 'acts.json');
+          fs.writeFileSync(tools[0], 'OLD');   // yesterday's bytes of one tool
+          w.beginExit();
+          for (const f of tools) w.dirty(f, { ...toolOpts(today), debounceMs: 0 });
+          w.dirty(act, actOpts);
+          const r0 = w.exitFlush({ only: 'rank0' }), rest = w.exitFlush({ debtMs: 0 });
+          return { first: r0.written[0] || null, r0: r0.written.length, actAt: [...r0.written, ...rest.written].indexOf('acts.write'),
+            toolsOnDisk: tools.filter((f) => fs.existsSync(f) && fs.readFileSync(f, 'utf8') === TOOL).length, old: fs.readFileSync(tools[0], 'utf8'),
+            tmps: fs.readdirSync(dir).filter((f) => /\.tmp/.test(f)).length, line: said.find((l) => /^\[store-write\] exit/.test(l)) || '' };
+        } finally { try { w.stop(); } catch { } }
+      };
+      // (b) SERVING — the first tool's write held on the answer lane, seven more queued, then a person's act on that lane
+      const serveScene = async (today) => {
+        const dir = scene(`r13213b-${today ? 'red' : 'ok'}`, { hold: 'whole', holdName: 'tool-0.sh' });
+        const w = SW.create({ log: quiet, workerPath: STAND });
+        try {
+          const tools = toolsIn(dir), act = path.join(dir, 'acts.json');
+          w.dirty(tools[0], { ...toolOpts(today), debounceMs: 0 });
+          await until(() => fs.existsSync(path.join(dir, 'held')), 'the first tool write held');
+          for (const f of tools.slice(1)) w.dirty(f, { ...toolOpts(today), debounceMs: 0 });
+          w.dirty(act, actOpts);
+          const d = w.durable(act, { timeoutMs: 8000 });
+          fs.writeFileSync(path.join(dir, 'release'), '1');
+          const landed = await d;
+          await until(() => tools.every((f) => !w.pending(f)), 'every tool landed');
+          const begins = evs(dir).filter((e) => e.ev === 'begin').map((e) => e.name);
+          return { landed, actAt: begins.indexOf('acts.json'), begins: begins.join(' ') };
+        } finally { try { w.stop(); } catch { } }
+      };
+      // (c) A ROAD THAT WAITS — the tool asked by it (durable: toolsLanded's hurryTools) is urgent from that moment, never rank 0
+      const roadScene = () => {
+        const dir = scene('r13213c', {}), w = SW.create({ log: quiet, workerPath: STAND });
+        try {
+          const f = path.join(dir, 'tool-0.sh');
+          w.beginExit();   // nothing starts: the row is read as the road leaves it
+          w.dirty(f, { ...toolOpts(false), debounceMs: 0 });
+          const row = () => { const x = w.stats().find((y) => y.file === f) || {}; return { urgent: x.urgent, rank: x.rank, rederived: x.rederived }; };
+          const before = row();
+          w.durable(f, { timeoutMs: 8000 }).catch(() => { });
+          const after = row(), r0 = w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
+          return { before, after, inRank0: r0.written.includes('agent-tools.write') };
+        } finally { try { w.stop(); } catch { } }
+      };
+      // (d) THE RANK REFUSED, NEVER THE WRITE (主开发 r13218): a rank 0 asked of a store made again — with the mark, or after it — is
+      // refused and SAID by its code once a store; nothing is thrown, and the write lands at its kept rank
+      const refusal = async (SWx, tag) => {
+        const dir = scene(`r13213d-${tag}`, {}), said = [], w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+        try {
+          const f = path.join(dir, 'tool.sh'), g = path.join(dir, 'tool2.sh'); let thrown = null;
+          try {
+            w.dirty(f, { name: 'agent-tools.write', produce: () => TOOL, rederived: true, rank: 0, debounceMs: 60000 });
+            w.dirty(f, { name: 'agent-tools.write', produce: () => TOOL, rederived: true, rank: 0, debounceMs: 60000 });   // asked again: said once a store
+            w.dirty(g, { ...toolOpts(false), debounceMs: 60000 });
+            w.dirty(g, { name: 'agent-tools.write', produce: () => TOOL, rank: 0, debounceMs: 60000 });   // rank 0 after the mark
+          } catch (e) { thrown = e; }
+          const rankOf = (x) => (w.stats().find((y) => y.file === x) || {}).rank;
+          const fRank = rankOf(f), gRank = rankOf(g);   // read while owed (a landed store goes back to its kept rank)
+          const landed = [await w.durable(f, { timeoutMs: 8000 }), await w.durable(g, { timeoutMs: 8000 })];
+          const lines = said.filter((l) => /EREDERIVEDRANK/.test(l));
+          return { thrown: thrown && (thrown.code || thrown.message), fRank, gRank, landed, onDisk: [f, g].every((x) => fs.existsSync(x) && fs.readFileSync(x, 'utf8') === TOOL), lines: lines.length, words: lines[0] || null };
+        } finally { try { w.stop(); } catch { } }
+      };
+      const ra1 = stopScene(false), ra0 = stopScene(true);
+      ok(ra1.first === 'acts.write' && ra1.r0 === 1 && ra1.toolsOnDisk === 0 && ra1.old === 'OLD' && ra1.tmps === 0 && /left for the next start, which makes them again: agent-tools\.write ×8/.test(ra1.line) && !/NOT written|bound/.test(ra1.line),
+        `⑫ (r13213 a) THE STOP: the person's act is the rank-0 pass's first and only write, no tool in it; the rest pass leaves the eight tools owed and names them, the old tool whole (${ra1.line})`, ra1);
+      ok(ra0.actAt === 8 && ra0.toolsOnDisk === 8, `⑫ (r13213 a) RED (the tools urgent at every write, a7174d501's call): the person's act is the stop's NINTH write (at ${ra0.actAt})`, ra0);
+      const [rb1, rb0] = await Promise.all([serveScene(false), serveScene(true)]);
+      ok(rb1.landed === true && rb1.actAt >= 1 && rb1.actAt <= 2, `⑫ (r13213 b) SERVING: a person's act on the answer lane waits for the ONE tool write in flight (and at most one overdue paced turn), never the queue of eight (its write began at ${rb1.actAt}: ${rb1.begins})`, rb1);
+      ok(rb0.landed === true && rb0.actAt === 8, `⑫ (r13213 b) RED (the tools urgent at every write): the act waits behind all eight (its write began at ${rb0.actAt})`, rb0);
+      const rc = roadScene();
+      ok(rc.before.urgent === false && rc.before.rank !== 0 && rc.after.urgent === true && rc.after.rank !== 0 && rc.after.rederived === true && rc.inRank0 === false,
+        '⑫ (r13213 c) a road that waits makes the tool URGENT from its own moment, never rank 0 — the stop after it still leaves it out of the rank-0 pass', rc);
+      const NO_REFUSE = M12.load('src/store-writer.js', anchored(srcW, "    if (rank === 0) { if (s.rederived) { if (!s.rankRefusedSaid) {", '    if (rank === 0) { s.rank = 0; if (false) { if (!s.rankRefusedSaid) {', 'r13213 the rank refused'), 'r13213-no-refuse');
+      const rd1 = await refusal(SW, 'ok'), rd0 = await refusal(NO_REFUSE, 'red');
+      ok(rd1.thrown === null && rd1.fRank !== 0 && rd1.gRank !== 0 && rd1.landed.every((x) => x === true) && rd1.onDisk && rd1.lines === 2 && /refused \(EREDERIVEDRANK\)/.test(rd1.words || ''),
+        `⑫ (r13213 d) a rank 0 asked of a store made again is REFUSED, never the write: nothing thrown, both written at their kept rank, said by its code once a store (${rd1.lines} lines)`, rd1);
+      ok(rd0.thrown === null && (rd0.fRank === 0 || rd0.gRank === 0) && rd0.lines === 0, '⑫ (r13213 d) RED (the rank not refused): the made-again store takes rank 0, nothing said', rd0);
+    }
   } finally { fs.rmSync(T12, { recursive: true, force: true }); }
 })();
 

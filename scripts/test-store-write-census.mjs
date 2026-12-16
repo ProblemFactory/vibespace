@@ -2623,5 +2623,96 @@ console.log('⑮ the synced rename\'s hub callers, by name');
   ok(!missed.length, `RED CONTROL — a third hub caller of renameSynced, in a new file, is red by name in every shape (${SHAPES.map(([s]) => s).join(', ')})`, missed);
 }
 
+console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r13213): rank 0 is what cannot be made again; urgent is someone waiting now');
+{
+  // EVERY dirty() site that asks urgent or rank 0 is a row with its CLASS — act (rank 0 lawful: a person's act, a binding, a decision or
+  // billing record), housekeeping (urgent, never rank 0), start-time (a start's own write that is rank 0 as it stands — the next to move,
+  // by the coordinator's ruling) or made-again (rederived: never rank 0, urgent only while a road waits). A new site with no row is red
+  const URGENT_WRITERS = [
+  ["src/channel-cold-store.js", "channels-cold-manifest.write", "act", "the cold store's manifest: a move's order, never made again"],
+  ["src/channel-cold-store.js", "channels-cold-segment.write", "act", "a moved segment of messages: the only copy once moved"],
+  ["src/channel-store.js", "channels-acts.write", "act", "the index's journal: a person's mark, a decision"],
+  ["src/channel-store.js", "channels-index.write", "act", "a whole-map change asked durable"],
+  ["src/channel-store.js", "(name passed in)", "act", "owe(act): a door's act (adapters, outbox, groups) — channels-adapters.write at a start rides it too"],
+  ["src/desktop-serve.js", "desktop-apps.write", "start-time", "rank 0 for every write, a start's own included; urgent only on an act"],
+  ["src/door-reads.js", "door-reads.write", "act", "a person's read mark"],
+  ["src/hosts.js", "remote-jsonl.write", "housekeeping", "a cached copy of a machine's file: urgent, never rank 0"],
+  ["src/hosts.js", "remote-jsonl-meta.write", "housekeeping", "that copy's record: urgent, never rank 0"],
+  ["src/jobs.js", "jobs-lock.write", "housekeeping", "the jobs engine's lock at its start: urgent, never rank 0"],
+  ["src/jobs.js", "jobs.write", "act", "a job's record changed by an act"],
+  ["src/jobs.js", "jobs-notifs.write", "act", "a notification owed to a conversation"],
+  ["src/jobs.js", "jobs-archive.write", "act", "an archived run: the only record of it"],
+  ["src/jobs.js", "jobs-answers.write", "act", "an answer to an agent's ask"],
+  ["src/jobs.js", "jobs-spill.write", "act", "a job's spilled output"],
+  ["src/jobs.js", "jobs-stop.write", "act", "a stop's intent"],
+  ["src/jobs.js", "jobs-spec.write", "act", "the spec a person made"],
+  ["src/old-mail-files.js", "channels-old-mail.write", "act", "an old mail file kept"],
+  ["src/old-mail-files.js", "channels-old-mail-owner.write", "act", "its owner record"],
+  ["src/routes/persistence.js", "layout-points.write", "act", "a desktop's rollback point a person asked"],
+  ["src/server/agent-tool-generators.js", "agent-tools.write", "made-again", "made again from the tree at every start (主开发 r13213): urgent only while a road waits"],
+  ["src/server/agent-tool-generators.js", "agent-hooks-optout.write", "act", "a person's press on the hooks"],
+  ["src/server/auto-resume.js", "auto-resume.write", "act", "an armed continue"],
+  ["src/server/boot-restore.js", "kept-copy.write", "act", "a kept copy of a conversation"],
+  ["src/server/browser-bindings.js", "browser-bindings.write", "act", "a binding"],
+  ["src/server/browser-env.js", "browser-env-cwd.write", "act", "a profile's folder record"],
+  ["src/server/browser-keeper.js", "browser-keeper-records.write", "act", "the keeper's records"],
+  ["src/server/browser-keeper.js", "browser-profiles.write", "act", "a profile a person made"],
+  ["src/server/browser-keeper.js", "browser-lineage-ledger.write", "act", "the lineage ledger"],
+  ["src/server/connections-store.js", "connections.write", "act", "a connection a person made"],
+  ["src/server/conversation-deliver.js", "msg-stash.write", "act", "a message held for a conversation"],
+  ["src/server/conversation-deliver.js", "msg-retry.write", "act", "a delivery owed again"],
+  ["src/server/decision-engine.js", "decision-usage.write", "act", "a billing record"],
+  ["src/server/decision-engine.js", "decision-journal.write", "act", "a decision record"],
+  ["src/server/host-tokens.js", "host-token.write", "act", "a machine's sign-in record"],
+  ["src/server/hub-memory.js", "hub-run.write", "start-time", "the hub's memory mark: rank 0 at every write — its clean-stop mark lawfully, its boot's too"],
+  ["src/server/job-secrets-door.js", "job-secrets-leftover.write", "act", "a secret left to remove"],
+  ["src/server/otel-ingest.js", "otel-token.write", "act", "the ingest's record"],
+  ["src/server/otel-ingest.js", "otel-truth-pending.write", "act", "a reading owed"],
+  ["src/server/otel-ingest.js", "otel-truth.write", "act", "a reading kept: urgent, at once"],
+  ["src/server/pod-update-engine.js", "(name passed in)", "act", "a press's update flag"],
+  ["src/server/provider-store.js", "providers.write", "act", "a provider a person set"],
+  ["src/server/session-stdout.js", "session-meta.write", "act", "a binding or a person's act on a conversation"],
+  ["src/server/window-targets-engine.js", "window-targets.write", "start-time", "rank 0 for every write, a start's own included"],
+  ["src/session-status.js", "session-status.write", "act", "a status a person or an agent set"],
+  ["src/store-hold.js", "(name passed in)", "start-time", "every hold's write rank 0 and urgent (bookmarks, themes, user state, login-expiry …), a start's own included"],
+  ["src/sync-store.js", "sync-store.write", "act", "a synced setting"],
+  ["src/task-groups.js", "task-groups.write", "act", "a Task Groups act"],
+  ["src/telemetry.js", "telemetry-id.write", "act", "the install's id"],
+  ["src/turn-carry.js", "turn-carry-outstanding.write", "act", "a turn's carried record"],
+  ["src/usage-reset-claim.js", "reset-claims.write", "act", "a reset claim"],
+  ["src/user-todos.js", "user-todos.write", "act", "a For-you item"],
+  ["src/vnc.js", "vnc.write", "housekeeping", "the display's record: urgent, never rank 0"]
+  ];
+  const sitesIn = (text) => { const out = []; const re = /\.dirty\(/g; let m; while ((m = re.exec(text))) { const seg0 = text.slice(m.index, m.index + 700), e = seg0.indexOf('});'), seg = e < 0 ? seg0 : seg0.slice(0, e + 3);
+    const urgent = /urgent\s*:/.test(seg), r0 = /rank\s*:\s*0\b/.test(seg); if (!urgent && !r0) continue; const nm = /name\s*:\s*'([^']+)'/.exec(seg);
+    out.push({ name: nm ? nm[1] : '(name passed in)', urgent, r0, uncond: /urgent\s*:\s*true\b/.test(seg.replace(/\?\s*\{\s*urgent\s*:\s*true\s*\}/g, '')), rederived: /rederived\s*:\s*true\b/.test(seg) }); } return out; };
+  const judge = (texts) => {
+    const bad = [], seen = new Set();
+    for (const [f, text] of texts) for (const s of sitesIn(text)) {
+      const k = `${f} ${s.name}`; seen.add(k); const row = URGENT_WRITERS.find(([rf, rn]) => rf === f && rn === s.name);
+      if (!row) { bad.push(`${k}: asks ${[s.urgent && 'urgent', s.r0 && 'rank 0'].filter(Boolean).join(' and ')} with no row — name its class`); continue; }
+      const cls = row[2];
+      if (cls === 'made-again' && (!s.rederived || s.r0 || s.uncond)) bad.push(`${k}: a store made again must say rederived, never rank 0 nor an unconditional urgent (${JSON.stringify(s)})`);
+      if (cls === 'housekeeping' && s.r0) bad.push(`${k}: housekeeping asks rank 0 — rank 0 is what cannot be made again`);
+      if (s.rederived && cls !== 'made-again') bad.push(`${k}: says rederived but its row is ${cls}`);
+    }
+    for (const [rf, rn] of URGENT_WRITERS) if (!seen.has(`${rf} ${rn}`)) bad.push(`${rf} ${rn}: named, and asks neither urgent nor rank 0 any more — drop its row`);
+    return bad;
+  };
+  const texts = new Map(censusFiles(REPO).filter((f) => f === 'server.js' || f.startsWith('src/')).map((f) => [f, repoText(f)]));
+  const bad = judge(texts);
+  ok(!bad.length, `⑯ every urgent or rank-0 writer is a row with its class (${URGENT_WRITERS.length} rows: ${['act', 'housekeeping', 'start-time', 'made-again'].map((c) => `${URGENT_WRITERS.filter((r) => r[2] === c).length} ${c}`).join(', ')})`, bad);
+  console.log(`  the start-time writers that are rank 0 as they stand (the next to move is the coordinator's ruling): ${URGENT_WRITERS.filter((r) => r[2] === 'start-time').map((r) => `${r[1] === '(name passed in)' ? r[0] : r[1]} — ${r[3]}`).join('; ')}`);
+  const ag = 'src/server/agent-tool-generators.js', agT = texts.get(ag) || '';
+  ok(gateOf(/name: 'agent-tools\.write', produce: \(\) => b, mode: keep, makeDir: true, rederived: true, answers: true, \.\.\.\(roadsWaiting > 0 \? \{ urgent: true \} : \{\}\)/.test(agT)), '⑯ the agent tools: made again (rederived), on the answer lane, urgent only while a road that runs them waits');
+  // RED CONTROLS: a new urgent site with no row; the tools back to urgent-always (today's road before r13213); the tools asked rank 0
+  const plant = (f, from, to) => new Map([...texts].map(([k, v]) => [k, k === f ? v.replace(from, to) : v]));
+  const r1 = judge(new Map([...texts, ['src/zz-new.js', "W().dirty(f, { name: 'zz-new.write', urgent: true, produce: () => '' });\n"]]));
+  const r2 = judge(plant(ag, '...(roadsWaiting > 0 ? { urgent: true } : {}), onWritten: done', 'urgent: true, onWritten: done'));
+  const r3 = judge(plant(ag, 'rederived: true, answers: true,', 'rank: 0, rederived: true, answers: true,'));
+  ok(r1.length === 1 && r1[0].startsWith('src/zz-new.js zz-new.write: ') && r2.some((x) => x.startsWith(`${ag} agent-tools.write: a store made again`)) && r3.some((x) => x.startsWith(`${ag} agent-tools.write: a store made again`)),
+    'RED CONTROL ⑯ — a new urgent writer with no row, the tools urgent at every write (the road before r13213), and the tools asked rank 0 are each red by name', { r1, r2, r3 });
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

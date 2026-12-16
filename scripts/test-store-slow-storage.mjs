@@ -352,6 +352,12 @@ if (r5) {
 }
 
 // ── (d) + (e) at 1.1 s per call ──
+// 主开发 r13213 (A): pick 4 reads the channels index IN STEPS AFTER THE PORT OPENS (57e8dee49) — every reader is refused by name, 503
+// «being read», until it lands (20–45 s after Ready at 1.1–2.6 s a call). A scene's marks wait for that landing first, in (i)'s warm-loop
+// form: a mark on a seed conversation of its own until one answers 200. What the suite NO LONGER reads: a mark made before the landing
+const indexLanded = async (h, boundMs = 180000) => { const t0 = Date.now(); let code = 0, tries = 0;
+  while (code !== 200 && Date.now() - t0 < boundMs) { tries++; code = await req('POST', `/api/channels/agents/${h.seed.ids[31]}/read`, { at: Date.now() }); if (code !== 200) await sleep(500); }
+  return { code, tries, ms: Date.now() - t0 }; };
 if (!OTHER && leg('d')) {
   console.log(`— (d) (e) ${DELAY_KILL} ms per call: SIGKILL with a journal append in flight (the index's changes' road); the witness's words for a bindfs data dir`);
   if (guard()) { ok(false, `thermal stop: ${guard()}`); process.exit(1); }
@@ -363,6 +369,7 @@ if (!OTHER && leg('d')) {
     // mark's line seen in the file (it grew) while the mark's POST is still unanswered (a durable act answers when the append
     // carrying it lands; the stand-in holds that append's fsync 1.1 s). Three marks land first, one at a time (each answered).
     // The law the leg guards, NOTHING LOST AT A KILL: after it the family parses whole and every answered mark is on disk
+    const landedD = await indexLanded(h); info(`(d) the index landed before the marks: ${JSON.stringify(landedD)}`);
     const dir = path.join(h.wtB, 'data/channels'), actsF = path.join(dir, 'index-acts.ndjson'); const before = fs.readFileSync(path.join(dir, 'index.json'));
     const size = () => { try { return fs.statSync(actsF).size; } catch { return 0; } };
     const lineIn = (from, at) => { try { return fs.readFileSync(actsF).subarray(from).toString('utf8').includes(`"readAt":${at}`); } catch { return false; } };   // THIS mark's line, never any growth
@@ -403,6 +410,7 @@ if (!OTHER && leg('d')) {
     const h2 = await boot('tree1100b', TREE, DELAY_KILL, {}, { reuseOf: 'tree1100' });
     if (!h2.readyAt || !h2.hub) ok(false, '(d2) the hub restarted over the killed family at 1.1 s per call', fs.readFileSync(h2.logf, 'utf8').slice(-1500));
     else {
+      const landedD2 = await indexLanded(h2); info(`(d2) the index landed before the mark: ${JSON.stringify(landedD2)}`);
       const m2 = { id: h.seed.ids[2000], at: Date.now() }; m2.code = await req('POST', `/api/channels/agents/${m2.id}/read`, { at: m2.at });
       const before2 = fs.readFileSync(path.join(dir, 'index.json'));
       try { process.kill(h2.hub, 'SIGTERM'); } catch { }
@@ -437,6 +445,7 @@ if (!OTHER && leg('g')) {
       loadNow(`exit${delayMs}`);
       if (!h.readyAt || !h.hub) { ok(false, `(g) the hub became ready at ${delayMs} ms per call`, fs.readFileSync(h.logf, 'utf8').slice(-800)); await stopHub(h, 'SIGKILL', 2000); continue; }
       await sleep(3000);
+      const landedG = await indexLanded(h); info(`(g) ${delayMs} ms per call: the index landed before the mark: ${JSON.stringify(landedG)}`);
       const id = h.seed.ids[23], at = Date.now() + 3;
       const c1 = await req('POST', `/api/channels/agents/${id}/read`, { at });
       await req('GET', '/api/usage-stats');

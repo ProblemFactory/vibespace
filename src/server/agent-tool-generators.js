@@ -82,7 +82,9 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
           if (!toolSaid.has(dst)) { toolSaid.add(dst); console.warn(`[tools] ${what} did not land (${(err && err.code) || (err && err.message) || 'an error'}) — ${st ? 'an agent runs the one standing there until a landing does' : 'none stands yet: an agent finds no such tool until a landing does'}`); }
           resolve(false);
         };
-        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }
+        // 主开发 r13213: a tool is MADE AGAIN at every start (these bytes, compared above) — a start's housekeeping, never rank 0, never a
+        // person's act at the stop; URGENT only while a road that runs the tools waits for them (toolsLanded asks the rest at its moment)
+        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, rederived: true, answers: true, ...(roadsWaiting > 0 ? { urgent: true } : {}), onWritten: done }); }
         catch (e) { done(false, e); }
       });
     })());
@@ -101,14 +103,18 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
   // r11208 S2: the roads waiting, IN THE ORDER THEY ASKED — at each landing that settles every one is told at once, in that order (the
   // bound starts again; the last landing answers them all), so a road that asked later never overtakes an earlier one
   const landWaiters = new Set();
+  let roadsWaiting = 0;   // 主开发 r13213: the roads that RUN the tools waiting now (toolsLanded) — while one waits, a tool's write is urgent
   function landingProgress() { for (const w of [...landWaiters]) w.progress(); }
+  /** 主开发 r13213: a road begins to wait — every tool file still owed is asked of the writer NOW (durable: urgent from this moment, first-come
+   *  with the acts by it — never by the boot's; a store made again stays out of rank 0). A file the writer holds no change of answers at once */
+  function hurryTools() { for (const f of toolLandings.keys()) { if (!path.isAbsolute(f) || path.basename(f).includes('(')) continue; /* a source's read, a crash's temps: no file of the writer's */ try { const p = SWr().durable(f); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch { } } }
   function toolsLanded({ why = 'a new agent', boundMs = TOOLS_LAND_MS } = {}) {
     if (!toolLandings.size) return Promise.resolve({ ok: true, waited: 0 });
     const t0 = Date.now();
     return new Promise((resolve) => {
       let timer = null;
       const w = {};
-      const finish = (r) => { if (!landWaiters.delete(w)) return; clearTimeout(timer); resolve(r); };
+      const finish = (r) => { if (!landWaiters.delete(w)) return; roadsWaiting--; clearTimeout(timer); resolve(r); };
       const refuse = () => {
         const now = Date.now(), names = [...toolLandings.keys()].map((f) => path.basename(f)).slice(0, 6).join(', ');
         const oldest = Math.min(now, ...landingSince.values()), held = now - oldest >= TOOLS_HELD_MS;
@@ -124,7 +130,7 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
       };
       const arm = () => { clearTimeout(timer); timer = setTimeout(refuse, boundMs); };   // a ref'd bound (the writer's worker is unref'd: the wait keeps the process, as its durable() does)
       w.progress = () => { if (!toolLandings.size) { const ms = Date.now() - t0; if (ms >= 50) console.log(`[tools] ${why} waited ${ms} ms for the agent tools to land`); finish({ ok: true, waited: ms }); } else arm(); };   // progress: the bound starts again
-      landWaiters.add(w); arm();
+      landWaiters.add(w); roadsWaiting++; hurryTools(); arm();
     });
   }
   /** r11208 S2: resolves once no landing is in flight (unbounded) — what the boot was refused at the bound runs then */

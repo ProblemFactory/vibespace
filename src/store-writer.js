@@ -184,6 +184,12 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s || s.onS) return;
     s.onS = true;
   }
+  /** 主开发 r13213 — RANK 0 IS WHAT CANNOT BE MADE AGAIN (a person's act, a binding, a decision or billing record); URGENT IS SOMEONE
+   *  WAITING NOW. A store MADE AGAIN (`dirty(file, {rederived: true})` — a start's housekeeping its owner writes again from the tree at
+   *  the next start: the agent tools) may become urgent when a road waits for it, but NEVER rank 0 — by none of the four doors that
+   *  mark an act (dirty's urgent, durable(), afterLanding(), the urgentNext carry) nor the re-made write after a drop: the exit's
+   *  rank-0 pass never spends the manager's grace on it, and the rest pass leaves it owed (said in the exit's one line) */
+  function actRank(s) { if (!s.rederived) s.rank = 0; }
   /** r7888: the job takes its store's lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */
   function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append keeps the append lane; a rewrite (a copy of ranges) goes to the writer thread (r11404 E3: laneOf)
   /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,
@@ -461,7 +467,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -480,11 +486,15 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s.forgotten) s.forgotten = false;   // a new owner of the file: the pending unlink after the write in flight is off
     if (name) s.name = name;
     if (answers || ANSWERING.has(s.name)) answering(s);   // r7888: its doors answer «stored» at once — the answer lane from its first write
-    if (rank === 0) s.rank = 0;   // a person's act / a binding is pending: it goes first at the exit (until written)
+    // 主开发 r13213 / r13218: a store MADE AGAIN is never rank 0 — a rank 0 asked of it (with the mark, or after it) is REFUSED, never the
+    // write and never the process: dirty() throws nothing (its callers are timers and start steps); the store is written at its kept
+    // rank and the refusal is said by its code ONCE a store in the journal (the census makes the misuse red at the gate)
+    if (rederived === true && !s.rederived) { s.rederived = true; if (s.rank === 0) s.rank = s.keepRank; }
+    if (rank === 0) { if (s.rederived) { if (!s.rankRefusedSaid) { s.rankRefusedSaid = true; say(`[store-write] ${storeWordOf(s)}: rank 0 asked of a store made again at the next start — refused (EREDERIVEDRANK): rank 0 is what cannot be made again; it is written at its kept rank`); } } else s.rank = 0; }   // a person's act / a binding is pending: it goes first at the exit (until written)
     if (allowEmpty !== undefined) s.allowEmpty = !!allowEmpty;
     s.version++;
     s.later = false;   // B-dfa4 cut 3: its store asks again — due once more
-    if (s.urgentNext) { s.urgentNext = false; if (!s.urgent) s.urgentSince = s.urgentNextSince != null ? s.urgentNextSince : now(); s.urgentNextSince = null; s.urgent = true; s.rank = 0; }   // B-dfa4 cut 3: a write answered LATER while a durable() waited stays urgent
+    if (s.urgentNext) { s.urgentNext = false; if (!s.urgent) s.urgentSince = s.urgentNextSince != null ? s.urgentNextSince : now(); s.urgentNextSince = null; s.urgent = true; actRank(s); }   // B-dfa4 cut 3: a write answered LATER while a durable() waited stays urgent
     if (typeof produce === 'function') s.produce = produce;
     if (Number.isFinite(debounceMs)) s.debounceMs = debounceMs;
     if (mode !== undefined) s.mode = mode;
@@ -497,7 +507,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s.dirty) { s.dirty = true; s.dirtySince = now(); }
     // `urgent`: an act nobody waits on here (its answer waits through durable() elsewhere, or none does) — the writer's next
     // writes, as durable() asks, without a waiter or its timer (lane lg-store-writes, the U4/U5 cure)
-    if (urgent) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }   // r5851 (2): its place among the acts = the moment it became urgent
+    if (urgent) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }   // r5851 (2): its place among the acts = the moment it became urgent
     schedule();
   }
   const backoffEnd = (s) => (s.failures > 0 && Number.isFinite(s.failedAt) ? s.failedAt + P.retryMs(s.failures) : -Infinity);
@@ -796,7 +806,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (s.noCopy && s.droppedRoad && !s.dirty && !holder(file)) { s.notDurable = { why: 'not-kept', dropped: s.droppedRoad }; return now1(false); }   // r12547 F1 (r12608): its dropped bytes were given up — nothing writes that version again: false at once, «not kept»
     if (exitAnswered) return now1(false);   // the exit's last pass is over: owed now = not on disk, and nothing writes it
     const want = s.version;
-    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }
+    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }
     return new Promise((resolve) => {
       let said = false;
       // NOT unref'd: an answer awaiting the disk keeps the process up until the write lands, fails, or the timeout
@@ -850,7 +860,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) { go(); return p; }
     if (exitAnswered) { reply(false); return p; }   // the exit's last pass is over: owed now is not on disk and nothing writes it
     (s.afterLanded || (s.afterLanded = [])).push({ version: s.version, go, end: () => reply(false) });
-    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }   // as durable(): the writer's next writes, its pace set aside
+    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }   // as durable(): the writer's next writes, its pace set aside
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
       // NOT unref'd (as durable()'s): a reply waiting on the disk keeps the process up until the landing or the bound
       t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null, ...(s.droppedRoad ? { dropped: s.droppedRoad } : {}) }; reply(false); }, timeoutMs);
@@ -906,7 +916,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s.droppedSaid) s.droppedSaid = new Set();
     if (!s.droppedSaid.has(road)) { s.droppedSaid.add(road); say(`[store-write] ${storeWordOf(s)}: ${what} — ${after}`); }
     // r12667 R4: A PERSON's ACT ACROSS A DROP IS NOT SLOWED — where waiters stand, the re-made write is the next one (its urgency back)
-    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }
+    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }
     if (s.onWritten) { try { s.onWritten(false, Object.assign(new Error(`${what} — ${after}`), { code: 'EDROPPED', road, posted: !!posted, noCopy: !!s.noCopy })); } catch { } }
   }
   function fail(s, since, err) {
@@ -1200,7 +1210,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // stores; then (no `only`) everything else, once
     const rank0 = only === 'rank0';
     if (!rank0) exited = true;
-    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });
+    // 主开发 r13213: a store MADE AGAIN (rederived) is in neither pass — a stop never owes a start's housekeeping ahead of a person's
+    // last act, nor spends the manager's grace on it after them: it is left owed, named in the exit's one line, and its file keeps its
+    // previous whole bytes (tmp and rename) until the next start writes the difference
+    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 && !s.rederived : (s) => !s.rederived, waitedBy: 'the exit' });
     if (!rank0) {
       // THE ANSWERS GO OUT BEFORE THE PROCESS LEAVES (lane lg-store-writes, the U4/U5 cure): the caller ends the process in
       // this same synchronous run — every waiter still here is answered NOW on durable()'s synchronous road: true when its
@@ -1221,8 +1234,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (rank0) { exitR0 = r; return r; }
     // ONE line for the whole exit: what cannot be re-derived first (before the unmoved stores), then the rest
     const leftNames = new Set(r.left.map((x) => x.file || x.name));   // a store left twice is named once (the later reason)
-    const all = { written: [...(exitR0 ? exitR0.written : []), ...r.written], left: [...(exitR0 ? exitR0.left.filter((x) => !r.written.includes(x.name) && !leftNames.has(x.file || x.name)) : []), ...r.left], ms: r.fromStartMs, debtMs, rank0: exitR0 ? exitR0.written.length : 0, crash: crashAt != null };
-    if (all.left.length || all.ms >= 250 || all.written.length) say(P.exitLine(all));
+    const madeAgain = [...stores.values()].filter((s) => s.rederived && s.dirty).map((s) => s.name);   // r13213: owed, left for the next start
+    const all = { written: [...(exitR0 ? exitR0.written : []), ...r.written], left: [...(exitR0 ? exitR0.left.filter((x) => !r.written.includes(x.name) && !leftNames.has(x.file || x.name)) : []), ...r.left], ms: r.fromStartMs, debtMs, rank0: exitR0 ? exitR0.written.length : 0, crash: crashAt != null, madeAgain };
+    if (all.left.length || all.ms >= 250 || all.written.length || all.madeAgain.length) say(P.exitLine(all));
     r.all = all;
     return r;
   }
@@ -1264,7 +1278,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       // round 3: maxAgeMs is MEASURED (the oldest change's age when a write of it landed, or the one still owed now) —
       // never the designed bound; the bound the queue keeps is store-pace.js's, in writes
       gapMs: Math.max(P.minGapMs(s.bytes, pace), Math.round(s.lastMs)), maxAgeMs: Math.round(Math.max(s.ageMaxMs || 0, s.dirty ? t - s.dirtySince : 0)), urgent: !!s.urgent,
-      later: !!s.later, lane: s.lane || null, appends: !!s.appends }));   // r5897: the order's own facts of a store (a «later» answer, the lane it is the store of, an append in this life) — the slow-storage series reads them
+      later: !!s.later, lane: s.lane || null, appends: !!s.appends, rank: s.rank, rederived: !!s.rederived }));   // r13213: its rank and whether it is made again · r5897: the order's own facts of a store (a «later» answer, the lane it is the store of, an append in this life) — the slow-storage series reads them
   }
   const modeOf = (l) => (l.mainOnly ? 'main' : l.worker ? 'thread' : 'idle');
   const mode = () => modeOf(LW);   // the whole-write lane's (every store's but the appends)
