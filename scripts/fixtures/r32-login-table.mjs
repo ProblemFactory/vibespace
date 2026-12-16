@@ -62,6 +62,15 @@ const SELF_PATH = fileURLToPath(import.meta.url);
 // lane lg-store-writes U5b (B-0248): browser-profiles.json is the STORE WRITER's — a direct read or plant of the FILE (or a walk of
 // the data folder) lands what the writer owes first; each runner points this at ITS tree's writer (a mutant tree has its own)
 let landU5b = () => { };
+/** r13198 (2): a leg's folder goes only after the store writer's owed landings (a module just shut down may still be landing a write
+ *  in it: ENOTEMPTY on a slow runner), with the remover's own retries. A cleanup that still fails is RECORDED and said by the runner
+ *  as its own named check (CLEANUP), never inside a leg's verdict (a mutant run's silent check included). */
+const CLEANUP_FAILS = [];
+function removeLegRoot(root, label) {
+  try { landU5b(); } catch { /* the writer's flush, where the runner set it */ }
+  try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch (e) { CLEANUP_FAILS.push({ label, code: (e && (e.code || e.message)) || String(e) }); }
+}
+const saidCleanups = (ok) => { if (CLEANUP_FAILS.length) ok(false, `CLEANUP: ${CLEANUP_FAILS.length} leg folder(s) could not be removed after the store writer's flush and ten tries — a cleanup's own line, never a leg's verdict`, CLEANUP_FAILS.splice(0)); };
 const quiet = { log() {}, warn() {}, error() {} };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // lane chrome-157 (the round-32 take-over): NO PLANTED VALUE IN A FAILURE TEXT. Every value this file types is `Xx6!y1`-shaped (or the
@@ -807,7 +816,7 @@ export async function executeCellSet(cellsToRun, mods, { liftRecheckInWindow = f
     try { LF.clearAllFilledSecrets?.(); } catch { /* */ }
     await relay.close();
     await fk.close();
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    removeLegRoot(tmpRoot, 'R32 table cells');
   }
   return results;
 }
@@ -978,7 +987,7 @@ export async function runR32Q3Leg({ mods, ok }) {
       try { LF.clearAllFilledSecrets?.(); } catch { /* */ }
       await relay.close();
       await fk.close();
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      removeLegRoot(tmpRoot, 'R32-Q3');
     }
   } catch (e) {
     ok(false, 'R32-Q3 (an admitted verb returns nothing the fenced document controls)', String(e && e.stack || e));
@@ -1157,7 +1166,7 @@ export async function runR32NavSeqLeg({ mods, ok }) {
       try { LF.clearAllFilledSecrets?.(); } catch { /* */ }
       await relay.close();
       await fk.close();
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      removeLegRoot(tmpRoot, 'R32-NavSeq');
     }
   } catch (e) {
     ok(false, 'R32-NavSeq (Law 5 postLiftCheckingNavSeq)', String(e && e.stack || e));
@@ -1452,7 +1461,7 @@ export async function runR32LoginTable({ repoDir, ok: okRaw }) {
       try { LF.clearAllFilledSecrets?.(); } catch { /* */ }
       await relay.close();
       await fk.close();
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      removeLegRoot(tmpRoot, 'R32-Stash');
     }
   } catch (e) {
     ok(false, 'R32-Stash (RAM stash & browser identity laws)', String(e && e.stack || e));
@@ -1574,7 +1583,7 @@ export async function runR32LoginTable({ repoDir, ok: okRaw }) {
       await med.shutdown();
       await relay.close();
       await fk.close();
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      removeLegRoot(tmpRoot, 'R32-Doors');
     }
   } catch (e) {
     ok(false, 'R32-Doors (Both exit doors & cross-origin block)', String(e && e.stack || e));
@@ -1654,6 +1663,7 @@ export async function runR32LoginTable({ repoDir, ok: okRaw }) {
     ok(false, 'R32-Compat (Disk compatibility & door catch)', String(e && e.stack || e));
   }
 
+  saidCleanups(ok);   // r13198 (2): a leg's cleanup that failed, said by name
   return tableSummary;
 }
 
@@ -1799,7 +1809,7 @@ export async function cureScene(mods, label, KEY, { tabs = 1, unknownDoc = [] } 
     raw.close();
     await relay.close();
     await fk.close();
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    removeLegRoot(tmpRoot, `cure scene ${label}`);
   };
   const verdictOf = (r) => ({ status: r.status, code: (r.json && r.json.code) || null, doors: TWO_DOORS_RE.test(String((r.json && r.json.error) || '')), shown: /own address or title/.test(String((r.json && r.json.error) || '')), awaits: AWAIT_VAULT_RE.test(String((r.json && r.json.error) || '')), gone: /no longer in the vault/.test(String((r.json && r.json.error) || '')) });
   return { ORIGIN, U0, KEY, tid, tids, fk, relay, raw, notices, tray, ctl, wipeMode, clk, dataDir, start, stop, bind, fill, read, medRead, nav, closeTab, close, verdictOf, get pid() { return pid; } };
@@ -2767,6 +2777,7 @@ export async function runR32Mutants({ repoDir, ok: okRaw, MUT }) {
   await cureMutant('VAULT-ALIAS (a restore reads the logins through an alias)', 'src/server/browser-dialogs.js',
     once(bdSrc, '    const prevStash = stashedTabFencesByProfile.get(w.profileId) || null;\n', "    { const L = logins; try { if (L && typeof L.resolveFill === 'function') L.resolveFill({ origin: '', spec: '' }); } catch { /* */ } }   /* MUTANT VAULT-ALIAS */\n    const prevStash = stashedTabFencesByProfile.get(w.profileId) || null;\n"),
     'r32-cure-vault-alias', 'vaultReads', (r) => r.ok === false && Array.isArray(r.outside) && r.outside.includes('resolveFill'));
+  saidCleanups(ok);   // r13198 (2): a mutant run's cleanup that failed, said by name (never a mutant's verdict)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(SELF_PATH)) {
