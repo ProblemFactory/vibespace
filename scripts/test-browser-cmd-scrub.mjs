@@ -36,7 +36,11 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';   // THE ONE ASSERTION HELPER (B-1747): a swapped call throws, never a green leg
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { ok, report } = checker();
+const { ok, report, counts } = checker();
+// 主开发 r13327: A NAMED, COUNTED SKIP — a leg whose scene did not form after its tries is said by name (its ⊘ SKIP line) and
+// counted here; a run with one and no cross closes PARTIAL by name (the train's own form, test-vault-window-chrome r5604), never a
+// plain ALL PASS one line short
+const SKIPPED = [];
 const DIR = scratchDir('browser-cmd-scrub');
 const MUT = mutantCopies('browser-cmd-scrub', REPO);
 const KEEP = setInterval(() => { }, 1 << 30);   // the worker and its timers are unref'd: this suite's own loop is held alive while it waits
@@ -189,6 +193,7 @@ console.log('(d) THE FLOOR WAITS — a half that meets the floor between starts 
   const real = await leg(BD);
   const AT_ONCE = MUT.load('src/server/browser-dialogs.js', anchored(SRC_BD, "      if (kind === 'text' && waited == null && last != null && now() - last < SCRUB_FIG.floorMs)", "      if (false && kind === 'text' && waited == null && last != null && now() - last < SCRUB_FIG.floorMs)", 'test-browser-cmd-scrub (d) refused at once'), 'floor-at-once');
   const red = await leg(AT_ONCE);
+  if (real.notFormed || red.notFormed) SKIPPED.push('(d) THE FLOOR WAITS: not formed');
   if (real.notFormed || red.notFormed) console.log(`  ⊘ SKIP (d) THE FLOOR WAITS NOT FORMED after ${ATTEMPTS} attempts: ${real.notFormed ? 'the leg: ' + real.notFormed : ''}${real.notFormed && red.notFormed ? '; ' : ''}${red.notFormed ? 'its red control: ' + red.notFormed : ''} — no floor was formed to wait at, judged neither way`);
   else ok(!!real.first && real.clean && real.left > 0 && real.waited >= real.left - 25 && /floor/.test(String(red.second)), `(d) THE FLOOR WAITS: the worker lost («${real.first}»), the next half met the floor and WAITED ${real.waited} ms for its end, then was scrubbed by a new worker; RED refused at once: «${red.second}»`, { real, red });
 }
@@ -224,6 +229,7 @@ console.log('(d2) THE FLOOR IT WAITED OUT IS SPENT — a wait whose timer fires 
   const real = await leg(BD);
   const RECHECK = MUT.load('src/server/browser-dialogs.js', anchored(SRC_BD, " && !(kind === 'text' && waited === last)) return Promise.resolve(refuse(pid, 'the scrub worker restarts after a floor'));", ") return Promise.resolve(refuse(pid, 'the scrub worker restarts after a floor'));", 'test-browser-cmd-scrub (d2) the floor tested again after its wait'), 'floor-recheck');
   const red = await leg(RECHECK);
+  if (real.notFormed || red.notFormed) SKIPPED.push('(d2) THE FLOOR IT WAITED OUT IS SPENT: not formed');
   if (real.notFormed || red.notFormed) console.log(`  ⊘ SKIP (d2) THE FLOOR IT WAITED OUT NOT FORMED after ${ATTEMPTS} attempts: ${real.notFormed ? 'the leg: ' + real.notFormed : ''}${real.notFormed && red.notFormed ? '; ' : ''}${red.notFormed ? 'its red control: ' + red.notFormed : ''} — no floor was formed to wait at, judged neither way`);
   else ok(real.clean && /floor/.test(String(red.second)), `(d2) the half waited out the floor, its timer fired early against a clock 40 ms behind: scrubbed (${real.clean}); RED the floor tested again after the wait: «${red.second}»`, { real, red });
 }
@@ -522,4 +528,5 @@ console.log('(j) THE ROUTE — the word when it checked, 409 scrub_unchecked by 
 
 for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 11, label: 'B-360d command scrub ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 clearInterval(KEEP);
+if (SKIPPED.length && !counts.fail) { console.log(`\nPARTIAL (${counts.pass} passed; ${SKIPPED.length} named skip(s), each said above: ${SKIPPED.join('; ')})`); process.exit(0); }
 report();
