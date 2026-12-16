@@ -947,9 +947,13 @@ try {
     check(`RED (today's end, 364a58abb's rule — the record's start alone — over the same planted record): it SIGNALS that master, which does not carry the socket (stood before: ${stands}; ended: ${ended}, ${decoy.signalCode || decoy.exitCode})`, stands && ended, { signal: decoy.signalCode, code: decoy.exitCode });
     decoy.kill('SIGKILL');
   }
-  { // B-1279 / B-442c (主开发 r12768, slice B1): what the hub started, ended by identity while the hub lives, judged
-    const hubPid = srv ? srv.pid : null, first = endsOf([wt, home]), again = endsOf([wt, home]);
-    check(`B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing`, hubPid != null && first.includes(hubPid) && again.length === 0, JSON.stringify({ first, again }));
+  { // B-1279 / B-442c (主开发 r12768, slice B1 follow): HERE BOTH HUBS ARE ALREADY ENDED BY THE SUITE'S OWN LEGS — the section above SIGTERMs
+    // the hub (its own shutdown of its display session is the subject) and then the control copy — so «the hub among the first end»
+    // cannot hold at the run's end, and an earlier place would end the hub before that subject. Judged here instead: both hubs'
+    // exits are read (their own SIGTERM legs), the shared end over the roots ends by identity what they left, and a second end finds none
+    const gone = (c) => !c || c.exitCode !== null || c.signalCode !== null;
+    const first = endsOf([wt, home]), again = endsOf([wt, home]);
+    check(`B-1279: both hubs ended by their own legs (the hub ${srv ? srv.pid : null}: ${gone(srv) ? 'exited' : 'STILL ALIVE'}; the control copy ${ctlSrv ? ctlSrv.pid : 'never started'}: ${gone(ctlSrv) ? 'exited or none' : 'STILL ALIVE'}) — the shared end over their roots ended by identity what they left (${first.length}), and a second end finds ${again.length} standing`, gone(srv) && gone(ctlSrv) && again.length === 0, JSON.stringify({ first, again }));
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
