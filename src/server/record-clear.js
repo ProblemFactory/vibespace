@@ -175,7 +175,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       if (userTodos && userTodos.isHeldUnread?.()) return { error: RC.refuse('todos_unread') };
       const r = jm.clearJobs(ids, { by, at, allow: verdictFor('job', caller) });
       if (r.error) { log(`[clear] job ${ids.join(', ')} — FAILED: ${r.error}`); return { error: RC.refuse('failed') }; }
-      r.store = 'jobs';   // lane lg-store-writes U4/U5: the cleared job's words gone from the FILE before the answer — ONCE, at the end (clearMany's whenStored)
+      if (r.cleared.length) r.store = 'jobs';   // lane lg-store-writes U4/U5: the cleared job's words gone from the FILE before the answer — ONCE, at the end (clearMany's whenStored); B-0621's second follow (r12949 (a)): marked only where something was cleared, as the other two branches
       // THE CASCADE: a job's For-you items carry its name ("<name> needs your input", "· via <name>",
       // the job's name in their label) — cleared through the For-you door under the same caller
       if (r.cleared.length && userTodos) {

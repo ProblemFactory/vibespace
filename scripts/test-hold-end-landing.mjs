@@ -32,6 +32,10 @@
 //   ③c THE NEWEST ASK ALONE RETIRES (r12898 (1)): landing 1 pending, the month paused again, more rows dropped, drained, resumed —
 //      landing 2 asked; landing 1 answers TRUE: no retire; (a) landing 2 false — kept, unsaid; (b) the hub's stop before it — the next
 //      start says the WHOLE count. RED (no newest-ask check): retired on landing 1 — the count told short
+//   ③d THE ASK RETOLD INSIDE THE END JOB (r12949): landing 1 TRUE while the last drain step runs; its job, queued behind the step,
+//      finds the second episode's newer ask and does nothing — (a) landing 2 false: the whole count kept; (b) the hub's stop: the next
+//      start tells it. RED (the ask read at the entry alone, 96297a776): the queued job retires — the count told short
+//   ③e an older FALSE after a newer TRUE retired the hold: nothing brought back (r12949 (c))
 //   ⑦b SAID ONCE A CAUSE (r12898 (5)): three answers while the list is held unread — one line; the landing — one «on disk again»; RED
 //      (a line at every answer): three
 //   ⑦c a thrown cause by its code, else its name — never its message (r12926); RED the message
@@ -318,10 +322,67 @@ console.log('③c an older landing answers for a write made before a later drop:
   const b = await scene('stop', 'stop', null);
   ok(gateOf(b.counts.length === 2 && b.counts[1] > b.counts[0]) && b.afterFirst.unlinks === 0 && verdictOf(b.said2 === b.counts[1]),
     `③c (b) landing 1 TRUE, then the hub's stop before landing 2: nothing retired — the next start reads the hold back and says the WHOLE count (${b.said2} of ${b.counts[1]})`, b);
-  const NOASK = MUT.load(HR_REL, anchored(HR_SRC, ' || ask !== h.asks) return null;', ') return null;', 'no newest-ask check'), 'no-newest-ask');
+  const NOASK = MUT.load(HR_REL, anchored(anchored(HR_SRC, ' || ask !== h.asks) return null;', ') return null;', 'no newest-ask check at the entry'), '      if (ask !== h.asks) return false;\n', '', 'nor inside the job (r12949)', { count: 2 }), 'no-newest-ask');
   const ra = await scene('false-red', 'false', NOASK), rb = await scene('stop-red', 'stop', NOASK);
   ok(ra.afterFirst.unlinks === 1 && ra.sets.length === 0 && verdictOf(rb.afterFirst.unlinks === 1 && rb.said2 !== rb.counts[1]),
-    `③c RED (no newest-ask check): landing 1 retires the hold — (a) its set file gone though landing 2 failed, (b) the next start says ${rb.said2 === null ? 'NOTHING' : rb.said2} of ${rb.counts[1]}: the dropped count told short`, { ra, rb });
+    `③c RED (no newest-ask check at all — neither at the entry nor inside the job): landing 1 retires the hold — (a) its set file gone though landing 2 failed, (b) the next start says ${rb.said2 === null ? 'NOTHING' : rb.said2} of ${rb.counts[1]}: the dropped count told short`, { ra, rb });
+}
+
+// ── ③d THE ASK RETOLD INSIDE THE END JOB (主开发 r12949) ───────────────────────────────────────────────────────────────────────────
+console.log('③d landing 1 answers TRUE while the LAST drain step runs: its job, queued behind the step, finds a newer ask and does nothing');
+{
+  // ask 1 pending; a second episode (paused again, held past the bound — more dropped); back in shape: its drain's LAST step runs and
+  // landing 1 answers TRUE inside it (the end job of ask 1 queued on the hold's road behind that step); the step's continuation ends the
+  // episode and takes ask 2; then `then`: landing 2 FALSE (a), or the hub's stop (b)
+  const scene = async (tag, then, M) => quietly(async () => {
+    const F = folderOf('r3d-' + tag), uh = life(F); if (M) withRoad(uh, M);
+    const A = answers(uh, { armed: false }), R = retires(uh);
+    const h = await toTheEnd(uh, A);
+    uh.shapeMaxBytes = 64 * KiB;
+    await uh.ingestRemoteEvents(HOST, 'X', lines(Array.from({ length: 24 }, (_, k) => 9700 + k)));
+    let fired = false; const step = uh._drainStep;
+    uh._drainStep = function (h2, shard, sum) { if (!fired && h2 === h && h2.segs.length === 1 && !h2.pending) { fired = true; A.pend[0].res(true); } return step.call(this, h2, shard, sum); };
+    uh.shapeMaxBytes = 2 * GiB;
+    await uh.ingestRemoteEvents(HOST, 'X', lines([NOV + 1]));
+    await A.seen(2, 'the second episode\'s ask');
+    await new Promise((r) => setImmediate(r)); await h.io;   // ask 1's queued job has run
+    const counts = A.evs.map((e) => e.dropped), afterFirst = { unlinks: R.unlinks, marks: R.marks, sets: sets(F), asks: h.asks };
+    if (then === 'false') { A.pend[1].res(false); await uh.holdsSettled(); return { fired, counts, afterFirst, unsaid: !!h.unsaid, held: holdOf(uh) === h, sets: sets(F), dropped: uh._droppedOf(h) }; }
+    die(uh); A.pend[1].res(true);   // the hub stops before landing 2
+    const uh2 = life(F, { inShape: true }), A2 = answers(uh2);
+    const readBack = uh2.restoreHolds(); let said2 = null;
+    if (readBack) { await A2.seen(1, 'the next start\'s answer'); said2 = A2.evs[0].dropped; A2.pend[0].res(true); await uh2.holdsSettled(); }
+    return { fired, counts, afterFirst, readBack, said2 };
+  });
+  const a = await scene('false', 'false', null);
+  ok(a.fired === true && gateOf(a.counts.length === 2 && a.counts[1] > a.counts[0]) && a.afterFirst.unlinks === 0 && a.afterFirst.marks === 0 && a.unsaid === true && a.held === true && a.sets.length === 1 && verdictOf(a.dropped === a.counts[1]),
+    `③d (a) ask 1's job, queued behind the last drain step, finds ask ${a.afterFirst.asks} newer: no mark, no removal; landing 2 FALSE — the hold kept, unsaid, the WHOLE count (${a.dropped} of ${a.counts[1]}) on disk`, a);
+  const b = await scene('stop', 'stop', null);
+  ok(b.fired === true && gateOf(b.counts.length === 2 && b.counts[1] > b.counts[0]) && b.afterFirst.unlinks === 0 && b.readBack === 1 && verdictOf(b.said2 === b.counts[1]),
+    `③d (b) the same, then the hub's stop before landing 2: the set file stands and the next start tells the WHOLE count (${b.said2} of ${b.counts[1]})`, b);
+  const NOJOBASK = MUT.load(HR_REL, anchored(HR_SRC, '      if (ask !== h.asks) return false;\n', '', 'the ask read at the entry alone (96297a776)', { count: 2 }), 'no-job-ask');
+  const ra = await scene('false-red', 'false', NOJOBASK), rb = await scene('stop-red', 'stop', NOJOBASK);
+  ok(ra.fired === true && ra.afterFirst.unlinks === 1 && ra.sets.length === 0 && verdictOf(rb.afterFirst.unlinks === 1 && rb.said2 !== rb.counts[1]),
+    `③d RED (the ask read at the entry alone, as 96297a776): ask 1's queued job retires the hold — (a) its set file gone though landing 2 failed, (b) the next start says ${rb.said2 === null ? 'NOTHING' : rb.said2} of ${rb.counts[1]}: the count told short`, { ra, rb });
+}
+console.log('③e an older FALSE after a newer TRUE retired the hold: nothing brought back (r12949 (c))');
+{
+  const F = folderOf('r3e'), uh = life(F);
+  const r = await quietly(async () => {
+    const A = answers(uh, { armed: false }), R = retires(uh);
+    const h = await toTheEnd(uh, A);
+    uh.shapeMaxBytes = 64 * KiB;
+    await uh.ingestRemoteEvents(HOST, 'X', lines(Array.from({ length: 24 }, (_, k) => 9800 + k)));
+    uh.shapeMaxBytes = 2 * GiB;
+    await uh.ingestRemoteEvents(HOST, 'X', lines([NOV + 1]));
+    await A.seen(2, 'the second episode\'s ask');
+    A.pend[1].res(true); await new Promise((x) => setImmediate(x)); await h.io;   // the newer TRUE: the retire
+    const atRetire = { ended: !!h.ended, unlinks: R.unlinks };
+    A.pend[0].res(false); await uh.holdsSettled();   // the older FALSE, after
+    return { atRetire, unsaid: !!h.unsaid, held: !!holdOf(uh), unlinks: R.unlinks, sets: sets(F) };
+  });
+  ok(r.atRetire.ended === true && r.atRetire.unlinks === 1 && r.unsaid === false && r.held === false && r.unlinks === 1 && verdictOf(r.sets.length === 0),
+    '③e the newer landing TRUE retired the hold; the older FALSE arriving after leaves it so — no unsaid mark, nothing brought back', r);
 }
 
 // ── ④ THE HUB's STOP INSIDE THE WAIT ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -483,14 +544,19 @@ console.log('⑦c a thrown cause is journaled by its code, else its name — nev
     const a1 = await uh.onShape({ ...ev });
     todos.persisted = () => { throw new RangeError('the private words of userW'); };
     const a2 = await uh.onShape({ ...ev });
+    todos.persisted = () => Promise.reject(Object.assign(new Error('read /srv/userN-box/user-todos.json failed'), { code: 'EIO' }));   // r12949 (b): a REJECTED landing
+    const a3 = await uh.onShape({ ...ev });
     todos._dirty = false; todos._letGo();
-    return { got: [a1, a2], lines: said.filter((l) => /could not be put on disk now/.test(l)) };
+    return { got: [a1, a2, a3], lines: said.filter((l) => /could not be put on disk now/.test(l)) };
   });
   const r = await scene('real', LSN);
   const byMessage = (src) => (src.match(/\be(rr)?\.message\b/g) || []).length;   // every line of the notice names a fault by errWord (r12926; seven older lines ALSO CURED)
   ok(byMessage(N_SRC) === 0 && /const errWord = \(e\) => String\(\(e && e\.code\) \|\| \(e && e\.name\) \|\| typeof e\);/.test(N_SRC), '⑦c no line of the notice names an error by its message — one errWord (its code, else its name)', { byMessage: byMessage(N_SRC) });
-  ok(r.got.join() === 'false,false' && r.lines.length === 2 && /\(EACCES\)/.test(r.lines[0]) && /\(RangeError\)/.test(r.lines[1]) && verdictOf(!r.lines.some((l) => /userL-notes|private words/.test(l))),
-    '⑦c a throw with a code is said by its code (EACCES), one without by its name (RangeError) — never its message (no path, no person\'s words); each its own cause, said once', r);
+  ok(r.got.join() === 'false,false,false' && r.lines.length === 3 && /\(EACCES\)/.test(r.lines[0]) && /\(RangeError\)/.test(r.lines[1]) && /\(EIO\)/.test(r.lines[2]) && verdictOf(!r.lines.some((l) => /userL-notes|private words|userN-box/.test(l))),
+    '⑦c a throw with a code is said by its code (EACCES), one without by its name (RangeError), a REJECTED landing by its code (EIO) — never a message (no path, no person\'s words); each its own cause, said once', r);
+  const BARE = MUT.load(N_REL, anchored(N_SRC, /      \}, \(e\) => \{ const w = errWord\(e\); cause\(`threw\\n\$\{w\}`, [^\n]*?\); return false; \}\);/, '      }, () => false);', 'a rejected landing a bare false'), 'notice-reject-bare');
+  const rb = await scene('red-bare', BARE);
+  ok(rb.got.join() === 'false,false,false' && verdictOf(rb.lines.length === 2), '⑦c RED (a rejected landing answered a bare false, as 96297a776): no line for it — two lines, its cause never said', rb);
   const WORDS = MUT.load(N_REL, anchored(N_SRC, 'const errWord = (e) => String((e && e.code) || (e && e.name) || typeof e);', 'const errWord = (e) => String((e && e.message) || e);', 'the error by its message'), 'notice-cause-message');
   const red = await scene('red', WORDS);
   ok(verdictOf(red.lines.some((l) => /userL-notes/.test(l)) && red.lines.some((l) => /private words/.test(l))), '⑦c RED (the error by its message, as the base): the path and the person\'s words reach the journal', red);
@@ -542,5 +608,5 @@ console.log('⑧ one shape listener in the product; a value on every road of a d
   ok(verdictOf(f2.problems.some((p) => /^THE SHAPE LISTENERS are 2/.test(p))), '⑧ RED a second listener: red by name', f2.problems);
 }
 
-close(ok, { minCopies: 11 });
+close(ok, { minCopies: 13 });
 report();

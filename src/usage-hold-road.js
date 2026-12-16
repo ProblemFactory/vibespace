@@ -1326,6 +1326,10 @@ class UsageHoldRoad {
     if (said !== true) { h.unsaid = true; return null; } // r9: said again at its machine's every ingest (`_sayUnsaid`) and, after a restart, by its read-back (its set)
     if (h.ending) return h.ending;
     const p = h.ending = this._holdJob(h, async () => {
+      // B-0621's second follow (主开发 r12949): A FACT READ BEFORE AN AWAIT IS RETOLD AT ITS USE, AND AGAIN INSIDE A JOB QUEUED AFTER
+      // IT — the entry's check above ran when the landing answered; this job runs later on the hold's queue (a drain step ahead of it,
+      // whose continuation can end a SECOND episode and take the next ask): a job whose ask is no longer the newest does NOTHING
+      if (ask !== h.asks) return false;
       if (h.segs.length || h.pending > 0) return false; // rows arrived meanwhile: not over
       // B-0621 (主开发 r12864 (5)): its month PAUSED AGAIN while the notice's landing was awaited (a hold that came back) — not over: the
       // new episode goes on with it (a resume deletes the pause before it says its count, so an end that is real finds none)
@@ -1333,6 +1337,10 @@ class UsageHoldRoad {
       // r12671 (LANDED IS NEVER A DEFAULT, lane lg-providers): memory lets go of the hold only once its end LANDED — its set's unlink, or
       // (a stale hold, whose set stays) its retired record; one that did not land keeps the hold (not ended), its end tried again later
       const marked = (h.goneBytes || h.stale || h.goneTorn) ? await this._holdMark(h, { retired: h.gen }) : true;
+      // and again after the mark's await: no removal, no end for an ask no longer the newest (a new ask meanwhile could only come from
+      // an end with no drop between — a drop needs the hold's road, which this job holds — so the mark written covers the count this
+      // ask's landing put on disk)
+      if (ask !== h.asks) return false;
       if (!(h.stale ? marked : await this._heldUnlink(this._dropFile(h.key, h.gen)))) { this._endAgain(h); return false; }
       if (this._holds.get(h.key) === h) this._holds.delete(h.key);
       h.ended = true;

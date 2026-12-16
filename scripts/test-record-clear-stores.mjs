@@ -673,22 +673,24 @@ console.log('§3d a clear that changed nothing waits for nothing; a For-you clea
     const it = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' }); ut.clearItems([it.id], { by: 'owner' }); ut.flush();
     ut.persisted = refusing;
     const tasksStand = { clearProgress: (g, ids) => ({ cleared: [], already: ids.slice(), unknown: [], refused: [] }), persisted: refusing };
-    const lines = [], rc = M.create({ userTodos: ut, tasks: tasksStand, log: (...a) => lines.push(a.join(' ')) });
+    const jobsStand = { ready: true, clearJobs: (ids) => ({ cleared: [], already: ids.slice(), unknown: [], refused: [] }), persisted: refusing };   // r12949 (a): the job branch too
+    const lines = [], rc = M.create({ userTodos: ut, tasks: tasksStand, getJobs: () => jobsStand, log: (...a) => lines.push(a.join(' ')) });
     const todo = await rc.clear({ kind: 'todo', id: it.id }, { caller: { role: 'owner' } });
     const act = await rc.clear({ kind: 'activity', id: 'P-b06210', groupId: 'T-261216-b0621' }, { caller: { role: 'owner' } });
+    const job = await rc.clear({ kind: 'job', id: 'jb-0000b6210' }, { caller: { role: 'owner' } });
     if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); }
-    return { todo, act, lines };
+    return { todo, act, job, lines };
   };
   const r = await nothing(ORCH, 'real');
-  ok(r.todo.ok === true && r.todo.cleared === 0 && r.todo.already === 1 && !r.todo.notOnDisk && r.act.ok === true && r.act.cleared === 0 && r.act.already === 1 && !r.act.notOnDisk && verdictOf(!said(r.lines)),
-    'B-0621 follow (2): a For-you clear and a Task Group\'s clear that changed NOTHING (each id already cleared) wait for nothing — no «not on disk» though both stores\' landings are stuck', r);
+  ok(r.todo.ok === true && r.todo.cleared === 0 && r.todo.already === 1 && !r.todo.notOnDisk && r.act.ok === true && r.act.cleared === 0 && r.act.already === 1 && !r.act.notOnDisk && r.job.ok === true && r.job.cleared === 0 && r.job.already === 1 && !r.job.notOnDisk && verdictOf(!said(r.lines)),
+    'B-0621 follow (2) and its second follow (r12949 (a)): a For-you clear, a Task Group\'s clear and a job\'s clear that changed NOTHING (each id already cleared) wait for nothing — no «not on disk» though every store\'s landing is stuck', r);
   // the train form (主开发 r13479): the For-you half rides the list's own landing (B-574d S-small) — its press that changed nothing is
-  // §3e's (by the item, each side with its red); this red plants the Task Group half alone
+  // §3e's (by the item, each side with its red); this red plants the Task Group and the job halves
   const MARKED = MUT.load(RC_REL, anchored(RC_SRC,
-    "      return r && Array.isArray(r.cleared) && r.cleared.length ? { ...r, store: 'tasks' } : r;", "      return { ...r, store: 'tasks' };", 'the Task Groups marked always'), 'clear-marks-unchanged');
+    "      return r && Array.isArray(r.cleared) && r.cleared.length ? { ...r, store: 'tasks' } : r;", "      return { ...r, store: 'tasks' };", 'the Task Groups marked always').replace("      if (r.cleared.length) r.store = 'jobs';", "      r.store = 'jobs';"), 'clear-marks-unchanged');
   const red = await nothing(MARKED, 'red');
-  ok(verdictOf(red.act.notOnDisk === true && said(red.lines)),
-    'RED (the Task Groups\' store marked touched whatever was cleared): its press that changed nothing waits for the stuck write and says «not on disk yet»', red);
+  ok(red.act.notOnDisk === true && verdictOf(red.job.notOnDisk === true && said(red.lines)),
+    'RED (a store marked touched whatever was cleared): the Task Group\'s and the job\'s presses that changed nothing wait for the stuck writes and say «not on disk yet»', red);
 
   // (6) THE WORDS: the storage REFUSES the list's write (the real writer on a stand-in thread); the answer's mark read through the
   // page's own sayNotOnDisk (taken whole from src/lib/utils.js, its toast and t stood in) and the CLI's own notOnDiskLine — each names a

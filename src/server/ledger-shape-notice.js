@@ -333,7 +333,7 @@ function wire({ usageHistory, userTodos, log = (m) => console.log('[usage]', m),
         if (v === true) landedAgain();
         else cause('bound', 'a notice\'s count is not on disk yet (the For-you list did not land within its bound) — the held usage keeps it until it can (said once until the list takes it)');
         return v === true;
-      }, () => false);
+      }, (e) => { const w = errWord(e); cause(`threw\n${w}`, `a notice's count could not be put on disk now (${w}) — the held usage keeps it until it can (said once until the list takes it)`); return false; });   // r12949 (b): a rejected landing is a cause too — counted, said once
     // 主开发 r12926: a thrown cause reaches the journal by the error's CODE, else its NAME — never its message (it can hold a path or a person's word)
     } catch (e) { const w = errWord(e); cause(`threw\n${w}`, `a notice's count could not be put on disk now (${w}) — the held usage keeps it until it can (said once until the list takes it)`); return Promise.resolve(false); }
   };
