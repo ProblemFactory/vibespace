@@ -23,7 +23,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
 // r6779: a process's END awaited as a fact — true once it no longer runs as that identity (gone, recycled or a zombie), within `ms`
 const endedWithin = (identity, ms) => until(() => PI.aliveIdentity(identity) !== true, ms);
-const END_BOUND_MS = 10000, LATE_MS = 600;   // the bound can be true (a landed SIGKILL ends a process in ms); the placed stall's first kill delay
 const D = scratch('job-start-landing'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
 const mine = [];   // every identity this suite made (a wrapper: its group) — ended at exit, by identity
 const endMine = () => { for (const m of mine) { try { PI.signalIdentity(m, 'SIGKILL', { group: !!m.group }); } catch { } } };
@@ -39,13 +38,10 @@ let starts = 0;
 const realSpawn = CP.ChildProcess.prototype.spawn;
 CP.ChildProcess.prototype.spawn = function (...a) { starts++; return realSpawn.apply(this, a); };
 for (const k of ['spawnSync', 'execFileSync', 'execSync']) { const real = CP[k]; CP[k] = function (...a) { starts++; return real.apply(this, a); }; }
-const counting = async (fn) => { const s0 = starts; const r = await fn(); return { n: starts - s0, r }; };
 
 const CS = require(path.join(ROOT, 'src/server/child-starter.js'));
 const JM = require(path.join(ROOT, 'src/jobs.js'));
 const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-const CSRC = fs.readFileSync(path.join(ROOT, 'src/server/child-starter.js'), 'utf8');
-const PSRC = fs.readFileSync(path.join(ROOT, 'src/server/child-starter-proc.js'), 'utf8');
 const WRAP = fs.readFileSync(path.join(ROOT, 'data/bin/job-wrapper.js'), 'utf8');
 const MJ = mutantCopies('job-start-landing', ROOT);
 const OWNER = { conversation: { backend: 'claude', id: 'conv-jss' }, sessionId: 'sess-jss', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
@@ -55,7 +51,6 @@ const folder = (tag, wrapperText = WRAP) => { const dd = path.join(D, tag); fs.m
 const depsOf = (dd, extra = {}) => ({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => LOGS.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], ...extra });
 const engines = [];
 const engine = (Mod, dd, extra) => { const jm = new Mod.JobManager(depsOf(dd, extra)); jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = []; engines.push(jm); return jm; };
-const lastRun = (job) => job && job.runs && job.runs[job.runs.length - 1];
 /** a job made and started, its press answered as a route answers it (startAnswer since the press) */
 async function made(jm, spec) {
   const t0 = Date.now();
@@ -71,11 +66,9 @@ async function stampOf(jm, job, ms = 8000) {
   if (st && jm._verifyAlive(st)) mine.push({ ...PI.identityOf(Number(st.pid)), group: true });
   return st && jm._verifyAlive(st) ? st : null;
 }
-const NICE = String(spawnSync('sh', ['-c', 'command -v nice']).stdout || '').trim();
 /** the job's OWN command under its wrapper (the wrapper's children), by identity: what a red copy that kills the wrapper ALONE leaves
  *  orphaned — its group's leader gone, the exit's group kill (by the wrapper's identity) refuses it. Recorded here, each is this suite's
  *  to end at its exit one by one (the kit read a `sleep` of this suite alive after it: scene ②'s red, 11-26) */
-const childIdsOf = (pid) => { try { return fs.readFileSync(`/proc/${Number(pid)}/task/${Number(pid)}/children`, 'utf8').split(/\s+/).filter((c) => /^\d+$/.test(c)).map((c) => PI.identityOf(Number(c))).filter(Boolean); } catch { return []; } };
 
 const S = CS.createChildStarter(); CS.setChildStarter(S);
 await S.run(process.execPath, ['-e', '0'], { timeoutMs: 10000 });   // the starter's own start (one, made once) — before any window
@@ -154,7 +147,8 @@ T('§F4 r12779 A4 the adopted run (and c4)');
       const adopted = !!st && !!jb && ['up', 'starting'].includes(jb.state) && !!rb && !rb.endedAt, mark = !!(rb && rb.diskWait);
       // 主开发 r12818 c4: THE LAW's SECOND HALF, ON DISK — the adopting engine's save let through (its writer is not the held one; no paced
       // timer runs in this engine), the store file read: the run WITHOUT the mark, WITH its spawned time
-      const onDisk = await until4(() => { try { const r = JSON.parse(fs.readFileSync(path.join(w.d, 'jobs.json'), 'utf8')).find((x) => x.id === id); const run = r && r.runs[r.runs.length - 1]; return !!run && !run.diskWait && Number(run.spawnedAt) > 0; } catch { return false; } }, 600);   // r12879 (b): the cure's write lands in ms; a red's negative seen within 0.6 s
+      const onDisk = mark ? false : await until4(() => {   // r13120 (1): 1.5 s where memory lost the mark (the green returns at its fact); none where memory keeps it
+         try { const r = JSON.parse(fs.readFileSync(path.join(w.d, 'jobs.json'), 'utf8')).find((x) => x.id === id); const run = r && r.runs[r.runs.length - 1]; return !!run && !run.diskWait && Number(run.spawnedAt) > 0; } catch { return false; } }, 1500);   // r12879 (b) / r13120 (1): the cure's write lands in ms; a red's negative (A1's save cut) seen within 1.5 s
       const press = jb ? B.start(jb) : {};
       if (jb) B._waitingStartsEnd();   // the hub's stop's road (the exit's hand-over)
       const kept = !!jb && jb.runs.includes(rb) && !rb.endedAt;

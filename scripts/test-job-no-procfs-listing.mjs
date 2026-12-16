@@ -110,14 +110,6 @@ async function wrapperScene(tag, text, row, { argv = null, startReadMs = 0, ctl 
 }
 
 const { JobManager: REAL } = require(path.join(ROOT, 'src/jobs.js'));
-const PROBE_MS = 1000;   // the probe's bound, handed to the engine (identityProbeMs): the listing hangs past it in §3
-const copyOf = (anchor, to, why, tag) => MJ.load('src/jobs.js', anchored(JSRC, anchor, to, why), tag).JobManager;
-const WAKE = "        this._identityRead();\n";
-const VWORDS = "const waitWordsOf = (why) => (why === 'identity' ? IDENTITY_WAIT_WORDS : why === 'storage' ? STORAGE_WAIT_WORDS : VJ.waitWords(why));";
-const GATE = "    if (this._identityGate(job, trigger) === false) return;\n";
-const BOOTWAIT = "    else if (job.state === 'waiting') { if (this._waitLive(job)) this._startAfter(job, 'boot',";
-const SYNC = "      this._idProbe = PI.startReadable({ probeMs: this.d.identityProbeMs })";
-const TIPSTAMP = anchored(NOPROC, "  if (code !== 'ENOENT' || fs.existsSync(`${PROC}/self`)) return { starttime: 0 };", "  return { starttime: 0 };   /* RED: the tip's stamp */", 'the tip\'s stamp');
 // r12875 (a): WHERE THE SECONDS GO — each section's own milliseconds, printed in the suite's output (the quiet reading's list)
 const SEC = []; let secAt = Date.now(), secName = 'setup';
 const T = (name) => { const t = Date.now(); SEC.push([secName, t - secAt]); secAt = t; secName = name; };
@@ -155,7 +147,7 @@ async function fbWorld(JM, tag, { n = 1, extra = {} } = {}) {
 }
 const AGE_MS = 150, STAMP_OLD = 250;   // C2: the margin handed to these engines (listingAgeMs) — a stamp this much older than the ask is judged by its picture
 const HANGA = path.join(D, 'listing-a-hangs'), HOLDA = path.join(D, 'listing-a-held');
-const HANG_LISTING_MS = 800;   // B6: the hanging listing's bound, handed to the engine (listingMs) — the loop must turn well inside it
+const HANG_LISTING_MS = 1200;   // B6: the hanging listing's bound, handed to the engine (listingMs) — the loop must turn well inside it (r13120 (1): 1.2 s again: the 100 ms timer has 500 ms of loop slack inside a half of it; only the green waits the bound)
 const OTHER = 'yesterday at noon';   // t2: a start text of another shape
 
 // B6 (a) A SWEEP OVER A LISTING THAT HANGS: the loop turns (a 100 ms timer fires well inside the listing's bound), no run is
@@ -196,10 +188,13 @@ async function c1Scene(JM, tag, A) {
   const w = await fbWorld(JM, tag, { n: 3, extra: { listingMs: 600 } });
   endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w, 3000);
   await sleep(STAMP_OLD);
+  // r13120 (2): THE SCENE FORMED — its own engine asked a listing and that pass's answer held no rows (the cut, or the hub's row lacking): a pass
+  // that asked none would keep every run too, and read green with nothing formed
+  const a0 = asksA(); let got; const pl0 = w.jm._passListing.bind(w.jm); w.jm._passListing = () => pl0().then((L) => { got = L; return L; });
   setA(typeof A === 'function' ? A(w) : A);
   await w.jm._sweep().catch(() => { });
   setA(null);
-  const out = { a: !!w.run(0).endedAt, b: !!w.run(1).endedAt, c: !!w.run(2).endedAt, said: w.logs.some((l) => KEPT.test(l)) };
+  const out = { formed: asksA() - a0 >= 1 && !!got && !got.rows, a: !!w.run(0).endedAt, b: !!w.run(1).endedAt, c: !!w.run(2).endedAt, said: w.logs.some((l) => KEPT.test(l)) };
   await w.end();
   return out;
 }
@@ -332,8 +327,8 @@ console.log('§7 r12779 F-B — one listing a pass, off the loop; C1; C2; the bo
 ok(fh.turnAt > 0 && fh.turnAt < HANG_LISTING_MS / 2 && fh.passMs >= HANG_LISTING_MS / 2 && !fh.ended && fh.spawns === 0 && fh.said, `F-B B6 A LISTING THAT HANGS: the loop turns (a 100 ms timer fired at ${fh.turnAt} ms, inside the listing's bound; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT and said`, fh);
 ok((fhR.turnAt === 0 || fhR.turnAt >= HANG_LISTING_MS / 2) && fhR.ended, `RED (the tip's synchronous judge, in a copy): no timer turned while the pass ran (${fhR.passMs} ms on the loop), and the live run was ENDED (a listing past its bound read as gone) — the law above bites`, fhR);
 ok(!fl.mid.b && !fl.mid.c && !fl.b && fl.c, 'F-B B6 THE LISTING ANSWERS LATE: nothing judged while it is out; at its answer the live run is kept and the run whose wrapper ended is finalized', fl);
-ok(!fc.a && !fc.b && !fc.c && fc.said, 'F-B C1 A LISTING CUT SHORT (one row, then its bound): NO answer — no run finalized (not even the one whose wrapper ended), each kept and said', fc);
-ok(!fk.a && !fk.b && !fk.c, 'F-B C1 A LISTING THAT LACKS THE HUB\'s OWN ROW: NO answer — no run finalized', fk);
+ok(fc.formed && !fc.a && !fc.b && !fc.c && fc.said, 'F-B C1 A LISTING CUT SHORT (one row, then its bound): NO answer — no run finalized (not even the one whose wrapper ended), each kept and said', fc);
+ok(fk.formed && !fk.a && !fk.b && !fk.c, 'F-B C1 A LISTING THAT LACKS THE HUB\'s OWN ROW: NO answer — no run finalized', fk);
 ok(fkR.a, 'RED (the positive control cut, in a copy): the answer lacking the hub\'s row and the live run\'s ENDS that live run — the law above bites', fkR);
 ok(f2.formed && f2.stamped && !f2.d && f2.said && !f2.first, 'F-B C2 A WRAPPER THAT STAMPS WHILE A HELD LISTING FLIES (not in its picture) is KEPT for that pass, said «not judged YET: it started after the last picture» (r12854 R6); the run recorded before the ask judged alive', f2);
 ok(f2R.formed && f2R.stamped && f2R.d, 'RED (C2 cut, in a copy): that run, absent from a picture taken before it stamped, is FINALIZED — the law above bites', f2R);

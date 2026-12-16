@@ -20,10 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PI = require(path.join(ROOT, 'src/proc-identity.js'));
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (fn, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
 // r6779: a process's END awaited as a fact — true once it no longer runs as that identity (gone, recycled or a zombie), within `ms`
-const endedWithin = (identity, ms) => until(() => PI.aliveIdentity(identity) !== true, ms);
-const END_BOUND_MS = 10000, LATE_MS = 600;   // the bound can be true (a landed SIGKILL ends a process in ms); the placed stall's first kill delay
 const D = scratch('job-start-door'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
 const mine = [];   // every identity this suite made (a wrapper: its group) — ended at exit, by identity
 const endMine = () => { for (const m of mine) { try { PI.signalIdentity(m, 'SIGKILL', { group: !!m.group }); } catch { } } };
@@ -39,13 +36,10 @@ let starts = 0;
 const realSpawn = CP.ChildProcess.prototype.spawn;
 CP.ChildProcess.prototype.spawn = function (...a) { starts++; return realSpawn.apply(this, a); };
 for (const k of ['spawnSync', 'execFileSync', 'execSync']) { const real = CP[k]; CP[k] = function (...a) { starts++; return real.apply(this, a); }; }
-const counting = async (fn) => { const s0 = starts; const r = await fn(); return { n: starts - s0, r }; };
 
 const CS = require(path.join(ROOT, 'src/server/child-starter.js'));
 const JM = require(path.join(ROOT, 'src/jobs.js'));
 const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-const CSRC = fs.readFileSync(path.join(ROOT, 'src/server/child-starter.js'), 'utf8');
-const PSRC = fs.readFileSync(path.join(ROOT, 'src/server/child-starter-proc.js'), 'utf8');
 const WRAP = fs.readFileSync(path.join(ROOT, 'data/bin/job-wrapper.js'), 'utf8');
 const MJ = mutantCopies('job-start-door', ROOT);
 const OWNER = { conversation: { backend: 'claude', id: 'conv-jss' }, sessionId: 'sess-jss', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
@@ -55,7 +49,6 @@ const folder = (tag, wrapperText = WRAP) => { const dd = path.join(D, tag); fs.m
 const depsOf = (dd, extra = {}) => ({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => LOGS.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], ...extra });
 const engines = [];
 const engine = (Mod, dd, extra) => { const jm = new Mod.JobManager(depsOf(dd, extra)); jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = []; engines.push(jm); return jm; };
-const lastRun = (job) => job && job.runs && job.runs[job.runs.length - 1];
 /** a job made and started, its press answered as a route answers it (startAnswer since the press) */
 async function made(jm, spec) {
   const t0 = Date.now();
@@ -65,17 +58,9 @@ async function made(jm, spec) {
   return { r, job, a };
 }
 /** its wrapper's own stamp, alive — then the wrapper (its group) is this suite's to end */
-async function stampOf(jm, job, ms = 8000) {
-  let st = null;
-  await until(() => { st = jm._readStamp(job); return !!st && jm._verifyAlive(st); }, ms);
-  if (st && jm._verifyAlive(st)) mine.push({ ...PI.identityOf(Number(st.pid)), group: true });
-  return st && jm._verifyAlive(st) ? st : null;
-}
-const NICE = String(spawnSync('sh', ['-c', 'command -v nice']).stdout || '').trim();
 /** the job's OWN command under its wrapper (the wrapper's children), by identity: what a red copy that kills the wrapper ALONE leaves
  *  orphaned — its group's leader gone, the exit's group kill (by the wrapper's identity) refuses it. Recorded here, each is this suite's
  *  to end at its exit one by one (the kit read a `sleep` of this suite alive after it: scene ②'s red, 11-26) */
-const childIdsOf = (pid) => { try { return fs.readFileSync(`/proc/${Number(pid)}/task/${Number(pid)}/children`, 'utf8').split(/\s+/).filter((c) => /^\d+$/.test(c)).map((c) => PI.identityOf(Number(c))).filter(Boolean); } catch { return []; } };
 
 const S = CS.createChildStarter(); CS.setChildStarter(S);
 await S.run(process.execPath, ['-e', '0'], { timeoutMs: 10000 });   // the starter's own start (one, made once) — before any window

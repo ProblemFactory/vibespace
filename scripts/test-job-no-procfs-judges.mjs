@@ -27,8 +27,6 @@ const NOWHERE = path.join(D, 'no-proc');   // never made: a process root that ho
 const WRAP = fs.readFileSync(path.join(ROOT, 'data/bin/job-wrapper.js'), 'utf8');
 const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
 const MJ = mutantCopies('test-job-no-procfs-judges', ROOT);
-const CALLER = { conversationId: 'conv-np', sessionId: 'sess-np', sessionCreatedAt: 1, groups: new Set() };
-const OWNER = { conversation: { backend: 'claude', id: 'conv-np' }, sessionId: 'sess-np', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
 
 // ── what this suite started, held by handle (r11752 M3): ended by those handles alone, at its exit ──
 const held = [];
@@ -109,28 +107,13 @@ async function wrapperScene(tag, text, row, { argv = null, startReadMs = 0, ctl 
 }
 
 const { JobManager: REAL } = require(path.join(ROOT, 'src/jobs.js'));
-const PROBE_MS = 1000;   // the probe's bound, handed to the engine (identityProbeMs): the listing hangs past it in §3
-const copyOf = (anchor, to, why, tag) => MJ.load('src/jobs.js', anchored(JSRC, anchor, to, why), tag).JobManager;
-const WAKE = "        this._identityRead();\n";
-const VWORDS = "const waitWordsOf = (why) => (why === 'identity' ? IDENTITY_WAIT_WORDS : why === 'storage' ? STORAGE_WAIT_WORDS : VJ.waitWords(why));";
-const GATE = "    if (this._identityGate(job, trigger) === false) return;\n";
-const BOOTWAIT = "    else if (job.state === 'waiting') { if (this._waitLive(job)) this._startAfter(job, 'boot',";
-const SYNC = "      this._idProbe = PI.startReadable({ probeMs: this.d.identityProbeMs })";
-const TIPSTAMP = anchored(NOPROC, "  if (code !== 'ENOENT' || fs.existsSync(`${PROC}/self`)) return { starttime: 0 };", "  return { starttime: 0 };   /* RED: the tip's stamp */", 'the tip\'s stamp');
 // r12875 (a): WHERE THE SECONDS GO — each section's own milliseconds, printed in the suite's output (the quiet reading's list)
 const SEC = []; let secAt = Date.now(), secName = 'setup';
 const T = (name) => { const t = Date.now(); SEC.push([secName, t - secAt]); secAt = t; secName = name; };
-const U1_FORM = (s) => !!s && s.starttime === null && s.lform === 'u' && typeof s.lstart === 'string' && /^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d \d{4}$/.test(s.lstart) && s.bootId === '';
-const REFUSED = /\[job-wrapper\] refused: this machine did not tell when this job's wrapper started/;
 // ════════ §7 主开发 r12779 F-B (M-B, r12790): NO PASS OF THE HUB STARTS A SYNCHRONOUS CHILD A RECORD ════════
-T('§7 phase D (the two chains)');
 // PHASE D — alone, one scene after another (the whole listing's placed behaviour is the table's one `__A`); the hub's own row stands
 setRow(process.pid, {});
-const asksA = () => { try { return Number(fs.readFileSync(path.join(SB, 'asks.A'), 'utf8')) || 0; } catch { return 0; } };
 const FBJ = (edits, tag) => MJ.load('src/jobs.js', edits.reduce((t, [a, b, why]) => anchored(t, a, b, why), JSRC), tag).JobManager;
-const LIVEOF_HEAD = "    if (!stamp || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);\n";
-const ACTREAD_HEAD = "    if (!stamp || !stamp.pid || !stamp.lstart || !this._listingRoad()) return undefined;\n";
-const NOACTREAD = [ACTREAD_HEAD, "    return undefined;   /* RED: the tip's act — its judge and its signal each read */\n", 'the tip\'s act reads'];
 const KEPT = /could not be judged just now/;
 function fbEngine(JM, dd, extra = {}, { probed = true } = {}) {
   const logs = []; let spawns = 0;
@@ -153,126 +136,7 @@ async function fbWorld(JM, tag, { n = 1, extra = {} } = {}) {
   return { ...e, dd, ws, ids, job: (i) => e.jm.jobs.get(ids[i]), run: (i) => e.jm.jobs.get(ids[i]).runs[0], end };
 }
 const AGE_MS = 150, STAMP_OLD = 250;   // C2: the margin handed to these engines (listingAgeMs) — a stamp this much older than the ask is judged by its picture
-const HANGA = path.join(D, 'listing-a-hangs'), HOLDA = path.join(D, 'listing-a-held');
-const HANG_LISTING_MS = 800;   // B6: the hanging listing's bound, handed to the engine (listingMs) — the loop must turn well inside it
-const OTHER = 'yesterday at noon';   // t2: a start text of another shape
 
-// B6 (a) A SWEEP OVER A LISTING THAT HANGS: the loop turns (a 100 ms timer fires well inside the listing's bound), no run is
-// finalized, none started again; said once. RED: the tip's synchronous judge (a `ps -p` a run, on the loop: it hangs too)
-async function hangScene(JM, tag, red) {
-  const w = await fbWorld(JM, tag, { extra: { listingMs: HANG_LISTING_MS } });
-  await sleep(STAMP_OLD);
-  fs.writeFileSync(HANGA, ''); setA({ hangWhile: HANGA });
-  if (red) setRow(w.ws[0].w.pid, { hangWhile: HANGA });   // the tip asks this number itself: the same hang, on the loop
-  const t0 = Date.now(); let turnAt = 0; const tm = setTimeout(() => { turnAt = Date.now() - t0; }, 100);
-  await w.jm._sweep().catch(() => { });
-  const passMs = Date.now() - t0;
-  clearTimeout(tm); fs.rmSync(HANGA, { force: true }); setA(null); setRow(w.ws[0].w.pid, {});
-  const out = { turnAt, passMs, ended: !!w.run(0).endedAt, spawns: w.spawns(), said: w.logs.some((l) => KEPT.test(l)) };
-  await w.end();
-  return out;
-}
-// B6 (b) THE LISTING ANSWERS LATE: the runs are judged then — the live one kept, the one whose wrapper ended finalized
-async function lateScene(JM, tag) {
-  const w = await fbWorld(JM, tag, { n: 2, extra: { listingMs: 4000 } });
-  endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w, 3000);   // the second run's wrapper ended, by its handle
-  await sleep(STAMP_OLD);
-  fs.writeFileSync(HOLDA, ''); setA({ holdWhile: HOLDA });
-  const p = w.jm._sweep();
-  await sleep(400);
-  const mid = { b: !!w.run(0).endedAt, c: !!w.run(1).endedAt };
-  fs.rmSync(HOLDA, { force: true });
-  await p.catch(() => { });
-  setA(null);
-  const out = { mid, b: !!w.run(0).endedAt, c: !!w.run(1).endedAt };
-  await w.end();
-  return out;
-}
-// C1 «GONE» ONLY ON A WHOLE ANSWER WITH ITS POSITIVE CONTROL: three runs — [0] alive, [1] its wrapper ended, [2] alive; a listing cut
-// short (one row, then cut by its bound) and one that lacks the hub's own row (and [0]'s) finalize NOTHING. RED: the control cut — the
-// answer lacking [0] ends a LIVE run
-async function c1Scene(JM, tag, A) {
-  const w = await fbWorld(JM, tag, { n: 3, extra: { listingMs: 600 } });
-  endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w, 3000);
-  await sleep(STAMP_OLD);
-  setA(typeof A === 'function' ? A(w) : A);
-  await w.jm._sweep().catch(() => { });
-  setA(null);
-  const out = { a: !!w.run(0).endedAt, b: !!w.run(1).endedAt, c: !!w.run(2).endedAt, said: w.logs.some((l) => KEPT.test(l)) };
-  await w.end();
-  return out;
-}
-// C2 A LISTING JUDGES ONLY WHAT WAS RECORDED BEFORE ITS ASK: a run whose wrapper STAMPS while a held listing flies (not in its picture)
-// is KEPT for that pass. RED: C2's age test cut — that run finalized
-async function c2Scene(JM, tag) {
-  const w = await fbWorld(JM, tag, { extra: { listingMs: 4000 } });
-  await sleep(STAMP_OLD);
-  const a0 = asksA(); let own = 0; const pl0 = w.jm._passListing.bind(w.jm); w.jm._passListing = () => { own++; return pl0(); };
-  fs.writeFileSync(HOLDA, ''); setA({ holdWhile: HOLDA });
-  const p = w.jm._sweep();
-  await until(() => own >= 1 && asksA() > a0, 2000);   // the picture taken by ITS OWN engine's ask (this scene runs alone: no other engine asks)
-  const formed = own === 1 && asksA() - a0 === 1;   // r12875: the one fact that forms it — exactly one picture, its own engine's
-  const T1 = Date.now() - 100, idD = `jb-fb${tag}d`, ctlD = path.join(w.dd, 'job-logs', idD, String(T1));
-  const wd = await wrapperScene(`fb-${tag}-d`, NOPROC, {}, { argv: ['sleep', '30'], ctl: ctlD, waitEnd: false });
-  w.jm.jobs.set(idD, fbRec(w.dd, idD, T1, ctlD));
-  fs.rmSync(HOLDA, { force: true });
-  await p.catch(() => { });
-  setA(null);
-  const D0 = w.jm.jobs.get(idD), out = { formed, stamped: !!wd.stamp, d: !!D0.runs[0].endedAt, first: !!w.run(0).endedAt, said: w.logs.some((l) => l.includes(idD) && /could not be judged yet: it started after the last picture/.test(l)) };   // r12854 R6: «not judged YET», the run newer than the picture
-  try { w.jm.shutdown(); } catch { }
-  if (wd.w.exitCode == null && wd.w.signalCode == null) { endChild(wd.w, 'SIGKILL', { group: true }); await ended(wd.w, 3000); }
-  await w.end();
-  return out;
-}
-// B3 AN ACT's ONE READ: two acts on a live run in two loop turns (signal 0 — an existence ask: nothing is delivered), each ONE `ps -p`
-// shared by its judge and its signal. RED: the tip's act (the judge and the signal each read)
-async function actScene(JM, tag) {
-  const w = await fbWorld(JM, tag);
-  const pid = w.ws[0].w.pid, a0 = asksOf(pid);
-  const ok1 = w.jm._signalWrapper(w.job(0), 0);
-  await new Promise((r) => setImmediate(r));
-  await new Promise((r) => setImmediate(r));
-  const ok2 = w.jm._signalWrapper(w.job(0), 0);
-  const out = { ok1, ok2, reads: asksOf(pid) - a0 };
-  await w.end();
-  return out;
-}
-// t3 A PROBE THAT FAILED IS ASKED AGAIN — no press: its three asks hang past its bound (a failure), the job WAITS (said: it checks again
-// by itself), the sweep's pass asks it again after the retry's bound, it answers, the job starts. RED: the tip's — the failure kept for
-// the engine's life (the job refused, never started)
-async function retryScene(JM, tag) {
-  setRow(process.pid, { hang: 3 });
-  const dd = path.join(D, 'retry-' + tag); fs.mkdirSync(dd, { recursive: true });
-  const e = fbEngine(JM, dd, { identityProbeMs: 200, identityRetryMs: 500 }, { probed: false });
-  const out = {};
-  try {
-    e.jm.init();
-    const r = e.jm.create({ kind: 'task', name: 'retry ' + tag, cmd: { argv: ['true'], cwd: dd }, owner: OWNER }, CALLER);
-    const job = r && r.job ? e.jm.jobs.get(r.job.id) : null;
-    out.failed = await until(() => !!e.jm._idFailedAt || !!e.jm._idAnswer, 4000);
-    out.mid = job ? { state: job.state, waitFor: job.waitFor || null, words: e.jm.snapshot(job, { author: true }).waitWords || '', kept: !!e.jm._idAnswer } : null;
-    for (let i = 0; i < 40 && !(job && (e.spawns() > 0 || job.state === 'failed')); i++) { await sleep(150); try { await e.jm._sweep(); } catch { } }
-    out.after = job ? { state: job.state, runs: job.runs.length, spawns: e.spawns() } : null;
-  } finally { try { e.jm.shutdown(); } catch { } setRow(process.pid, {}); }
-  return out;
-}
-// t4 THE WRAPPER's OWN REFUSAL SAID BY NAME: a wrapper that read no start of its own three times exits refused no_identity; the hub's
-// sweep finalizes its run with those words (never an ordinary failed exit). RED: the hub's read of it cut
-async function t4Scene(JM, tag) {
-  const dd = path.join(D, 't4-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
-  const T0 = Date.now() - 500, id = `jb-fbt4${tag}`, ctl = path.join(dd, 'job-logs', id, String(T0));
-  const ww = await wrapperScene(`t4-${tag}`, NOPROC, { fail: 3 }, { ctl });
-  const e = fbEngine(JM, dd, { listingMs: 1000 });
-  const out = { refused: ww.exit && ww.exit.refused };
-  try {
-    e.jm.init();
-    e.jm.jobs.set(id, fbRec(dd, id, T0, ctl, 'task'));
-    await e.jm._sweep().catch(() => { });
-    const run = e.jm.jobs.get(id).runs[0];
-    out.ended = !!run.endedAt; out.words = run.startFailed || '';
-  } finally { try { e.jm.shutdown(); } catch { } }
-  return out;
-}
 // t1 THE OWN-START READ COMES AFTER THE FRAME's DRAIN AND CLOSE: a vault job's wrapper (its values on OUR fd 3, a frame this suite writes
 // and ends) reads its own start only after it gave the frame's ACK — the stand-in listing records what it was handed and whether the ACK
 // came first. RED: the tip's order (the read at the wrapper's load, the frame's descriptor still open)
@@ -300,7 +164,7 @@ async function frameScene(text, tag, { vault = null } = {}) {
 }
 
 // ════════ §8 主开发 r12854 F-D (R1–R6, N1, N5): THE SHORT ROUND's SMALL REQUIRED THINGS ════════
-const H1 = path.join(D, 'act-read-hangs'), HOLDE = path.join(D, 'listing-e-held'), HANGE = path.join(D, 'listing-e-hangs');
+const HOLDE = path.join(D, 'listing-e-held');
 // r12858 (3): THE RUN's OWN FOLDER — a new run spawned (this life, its spawn older than the ask) while its wrapper has not stamped yet, the
 // PREVIOUS run's stamp still in the previous run's folder and a listing without its number: the new run is KEPT (it has no stamp of its own)
 async function folderScene(JM, tag) {
