@@ -12,7 +12,7 @@ import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays, formatSize } from './utils.js';
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
-import { poolMarkUnsavedWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
+import { poolMarkUnsavedWords, jumpNoticeWords } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
 import { stepErrorWords } from './notice-words.js'; // B-f3d9 U3 (主开发 r10543 line 2): an error step Antigravity gave no words for, in the reader's language
 import { waitChipTitle } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age and the starts the stream showed
@@ -2334,6 +2334,14 @@ class ChatRenderers {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice chat-harness-notice-high';
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(poolMarkUnsavedWords(msg.content[0].poolMark, t))}</span>`;
+      return { el, sideEffect: null };
+    }
+    // B-60a0 U2 (主开发 r12997 / r13004): A PEER's MESSAGE JUMPED THE QUEUE — worded HERE, in the reader's language, from the wrapper's facts
+    // (src/lib/notice-words.js jumpNoticeWords; the record's English text is the same): one plain line of the conversation, as a steer's is
+    if (msg.noticeKind === 'jump' && msg.content?.[0]?.jump) {
+      const el = document.createElement('div');
+      el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice';
+      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(jumpNoticeWords(msg.content[0].jump, t))}</span>`;
       return { el, sideEffect: null };
     }
     // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now

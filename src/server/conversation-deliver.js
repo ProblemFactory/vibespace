@@ -2802,7 +2802,17 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  running (idle, stopped, or not yet known busy) is SERVED as the wake it is, its level unused; a busy target whose harness
    *  takes a message into its running turn (the descriptor's 'cli-inbox': the CLI reads it at its next step) is served at
    *  the gap that way; every other level on a busy target waits for a wrapper that serves it — refused with its words, never
-   *  a plain message in its place. → { ok: true, outcome: 'idle'|'into-turn' } | { ok: false, code, why } */
+   *  a plain message in its place.
+   *  B-60a0 U2 (主开发 r12997): a busy target whose RUNNING wrapper adverts the level (its side file's jumpLevels: the process's own
+   *  word, never its harness's name or a version) is served by that wrapper — the rpc rung writes the frame with the level (outcome
+   *  'jump'); a wrapper that adverts none (every one before U2) is refused as before.
+   *  → { ok: true, outcome: 'idle'|'into-turn'|'jump' } | { ok: false, code, why } */
+  function jumpLevelsOf(s) {
+    try {
+      for (const [wid, x] of activeSessions || []) if (x === s) return wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath).jumpLevels || [];
+    } catch { }
+    return [];
+  }
   function jumpVerdict(cid, level) {
     if (!JUMP_LEVELS.includes(level)) return { ok: false, code: 'bad-jump', why: `a jump's level is one of ${JUMP_LEVELS.join(', ')}` };
     const s = localSessionFor(cid);
@@ -2812,6 +2822,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!s) return { ok: true, outcome: 'idle', stopped: true };   // r12158 S1: not running here nor there — its resume owed: the level never acts
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
+    if (s.mode === 'chat' && s.pty && jumpLevelsOf(s).includes(level)) return { ok: true, outcome: 'jump' };   // B-60a0 U2: its running wrapper serves the level
     return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it goes the way this conversation takes any message` };
   }
 
@@ -2863,7 +2874,19 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // charged — the posted message rides the target's next turn, and the sender is told so
     // r12158 M1: HERE the message is already POSTED (it rides the target's next turn) — the door's refusal has its OWN words, never the
     // route's «nothing was sent; send it without --jump» (an agent that obeyed would send it twice)
-    if (opts.jump != null) { const jv = jumpVerdict(cid, String(opts.jump)); if (!jv.ok) return { ok: false, lane: 'message', kind, refused: 'jump', code: 'jump-door', reason: 'by the time the jump reached it, it could not take that level (its turn had begun, or it runs elsewhere now) — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' }; }
+    const doorRefusal = { ok: false, lane: 'message', kind, refused: 'jump', code: 'jump-door', reason: 'by the time the jump reached it, it could not take that level (its turn had begun, or it runs elsewhere now) — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' };
+    let jumpServed = null;   // B-60a0 U2: the level THIS delivery hands the target's running wrapper (its advert names it; the target busy here)
+    if (opts.jump != null) {
+      const jv = jumpVerdict(cid, String(opts.jump));
+      if (!jv.ok) return doorRefusal;
+      if (jv.outcome === 'jump') {
+        // 主开发 r12159 (1), A LAW OF THE ROW: a level that ACTS («now», «kill») is never served to a sender whose fence was skipped (the
+        // target stopped at the route, busy here) — the engine asks the shared Task Group at the wake itself (`jumpShared`); not shared,
+        // or not asked: refused here, nothing held, the message posted for the next turn
+        if (String(opts.jump) !== 'gap' && opts.jumpShared !== true) return { ok: false, lane: 'message', kind, refused: 'jump', code: 'jump-door-reach', reason: 'by the time the jump reached it, its turn had begun, and a «now» or «kill» stops a running turn only for a conversation in one of its Task Groups — the message is posted and reaches it on its next turn; nothing was billed and the level was not used' };
+        jumpServed = String(opts.jump);
+      }
+    }
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same
@@ -2989,7 +3012,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // rung 1: this machine's CLI inbox registry
       let undo1 = null;
       try {
-        const look = noWake ? null : lookPeer(cid);
+        const look = noWake || jumpServed ? null : lookPeer(cid);   // B-60a0 U2: a served jump goes only to the wrapper that serves it
         const peer = look && look.peer;
         if (!peer && look && look.stale > 0) log(`[deliver] ${cid}: no live inbox on this machine — ${staleOnly(look)}`);
         if (peer) {
@@ -3066,7 +3089,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         const queuedFull = !steersIntoRunningTurn && rpc.s._isStreaming === true ? queued.full(cid) : null;
         if (queuedFull) return { ok: false, lane: 'rpc-queue', kind, refused: 'queued-full', reason: queuedFull };
         try {
-          rpc.s.pty.write(JSON.stringify({ type: 'peer-message', text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.channel ? { channel: opts.channel } : {}), ...(opts.group ? { group: opts.group } : {}) }) + '\n');
+          rpc.s.pty.write(JSON.stringify({ type: 'peer-message', text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.channel ? { channel: opts.channel } : {}), ...(opts.group ? { group: opts.group } : {}), ...(jumpServed ? { jump: jumpServed, jumpId: opts.jumpId != null ? String(opts.jumpId).slice(0, 80) : null } : {}) }) + '\n');   // B-60a0 U2: the level and the posted message's own id, only where its wrapper serves it
           require('./sent-record.js').noteFor(rpc.s, { text, kind: kind === 'notification' ? 'notice' : 'peer' });   // B-9a2e: the rpc-queue road's own record (a codex rollout keeps no peer mark) — VibeSpace's own notice is a notice, never a peer's frame   // `group`: the wrapper's marker carries it (lane group-report-card) — an older wrapper ignores it and draws the fromName card
           // EVERY frame joins the settle queue, charged or not — the wrapper
           // answers in write order, so a queue holding only the predicted-free
@@ -3082,12 +3105,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)
             const qe = queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}` });   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
             noteFrameWritten(cid, null, qe.id);
-            return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null };
+            return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
           }
           else { spent(); noteFrameWritten(cid, null); }
-          return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null };
+          return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
         } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }
       }
+      // B-60a0 U2: a jump its wrapper serves that the rpc rung did not take (its frame not written) is refused here by the door's own
+      // words — never handed on as a plain message in its place (the message is posted and rides the next turn)
+      if (jumpServed) return doorRefusal;
       // rung 2: the owning machine's daemon posts to ITS local registry
       if (noWake) return { ok: false, reason: 'no free lane for this conversation — a delivery now would open a billed turn', refused: 'no-wake' };
       const hid = ownerHostOf(cid);

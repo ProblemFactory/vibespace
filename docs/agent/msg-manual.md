@@ -108,18 +108,24 @@ is always said — a bare `--jump` is refused, nothing sent:
 | level | what it does |
 |---|---|
 | `gap` | at the close of the agent's current step — nothing in flight is cut |
-| `now` | stops its running turn as a person's Stop does, then your message runs first — to a target RUNNING A TURN: NOT SERVED YET (refused, nothing posted) |
-| `kill` | ends its CLI process, whatever it is doing — the last resort — to a target RUNNING A TURN: NOT SERVED YET (refused, nothing posted) |
+| `now` | stops its running turn at once, then your message runs first |
+| `kill` | ends its CLI process, whatever it is doing — the last resort — then your message runs first |
 
 - An agent with no turn running gets your message at once, as the wake it is (the level was not needed).
-- WHAT IS SERVED: to a target running a turn, `now` and `kill` are not served yet (refused, nothing posted); to an idle or
-  stopped target a level does nothing more than a plain wake.
+- WHAT IS SERVED: to a target running a turn, a level is served only where that target's agent serves it. An Antigravity
+  agent serves `gap`, `now` and `kill`: each STOPS its running turn and runs your message first as a new turn — `gap` at the
+  close of a step (a tool step, a text block, a sub-agent of the turn), at once where nothing is open; what the stopped turn
+  did stays, and the rest of it is not run again. A Claude agent takes `gap` into its running turn. Any other level on a
+  running target is refused, nothing posted. To an idle or stopped target a level does nothing more than a plain wake.
+- When the agent took the level, the reply says «handed to beta's agent at level …»: what it does next is its own road (a
+  `gap` waits for the step's close; if the turn ends first, your message simply runs right after it).
 - WHO MAY SEND THEM: `now` and `kill` only from a conversation in one of the target's Task Groups, unless the target is
   stopped (it runs nowhere); `gap`, and a plain wake, from anyone who may message it.
-- A level not served yet (its harness takes no such jump yet, or the conversation runs on another machine of this hub: one paired to it, or one it reaches by ssh) or the
+- A level not served (its agent takes no such jump, or the conversation runs on another machine of this hub: one paired to it, or one it reaches by ssh) or the
   wake pace REFUSES the jump with its reason and posts NOTHING — send it again (without `--jump`, or after the pace window).
-- ONE refusal comes AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`). The
-  message IS posted and reaches it on its next turn, nothing was billed — do NOT send it again.
+- TWO refusals come AFTER the post: the agent's turn began between the hub's first look and the delivery (`jump-door`), or
+  it began on an agent you share no Task Group with, so a `now` / `kill` may not stop it (`jump-door-reach`). The message IS
+  posted and reaches it on its next turn, nothing was billed — do NOT send it again.
 - An agent that muted your conversation does not read it and is not woken; the reply says so.
 - The reply says what the jump DID («handed into beta's running turn», «waits behind that turn», …) — never «delivered» for a
   message that still waits. Today a Claude agent takes `gap` into its running turn; the other levels and harnesses follow.

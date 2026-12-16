@@ -738,13 +738,14 @@ function create({
         // literals spelled (the spend census reads them); ONE ladder site. r2: and only with its door's PRESS (`pressed`,
         // write-origin isPress) — an owner record woken later by nobody's press (a timer) is peer-message
         const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' } : { spendReason: 'peer-message' };
-        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump } : {}), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
+        r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : {}), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
     try { store.audit({ kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) }); } catch { }   // B-60a0 (r12134): who jumped whom at which level is read here
     // B-60a0 (主开发 r12131): a jump's outcome is the ladder's OWN answer — ran (a new turn), into-turn (the harness took it into
     // its running turn), waits (queued behind a turn that began first: its level unused), refused (the ladder's verdict, its code)
-    const jumped = jump ? { level: jump, outcome: r && r.ok ? (r.queued ? 'waits' : r.intoTurn ? 'into-turn' : 'ran') : 'refused', ...(r && !r.ok ? { code: r.code || r.refused || null } : {}) } : null;
+    // B-60a0 U2: handed (the target's running wrapper took the level: it acts by its own road, and says what it did on its own record)
+    const jumped = jump ? { level: jump, outcome: r && r.ok ? (r.jumpHanded ? 'handed' : r.queued ? 'waits' : r.intoTurn ? 'into-turn' : 'ran') : 'refused', ...(r && !r.ok ? { code: r.code || r.refused || null } : {}) } : null;
     const withJump = jumped ? { jump: jumped } : {};
     if (r && r.ok && r.queued) { await markQueued(gid, member, rep.upTo, { since: r.since }); return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null, ...withJump }; }   // law 1: waiting, not woke
     if (r && r.ok) { await markReported(gid, member, rep.upTo); return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}), ...withJump }; }

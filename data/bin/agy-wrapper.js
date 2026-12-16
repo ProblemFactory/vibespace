@@ -67,6 +67,12 @@ const EFFORTS = Object.freeze(['', 'low', 'medium', 'high', 'xhigh', 'max']);
 // lane agy-harness-fixes (bug 4): + 'steer' — agy takes no input mid-turn, so a steer stops the running turn (a restart on
 // the same conversation; what it did stays) and runs the steered message first. 'steer-all' stays refused.
 const QUEUE_VERBS = ['remove', 'steer', 'reorder', 'edit'];
+// B-60a0 U2 (主开发 r12985 / r12997): THE LEVELS THIS PROCESS SERVES for a peer's message that jumps the queue — «gap» (the running
+// turn stopped at a step's close, the message first), «now» (stopped at once by the press's own road, the queue KEPT), «kill» (the CLI
+// ended by its handle, what it started by identity: src/jump-kill.js, the one kill road). The hub serves a level on a busy conversation
+// only where THIS advert names it (src/server/conversation-deliver.js jumpVerdict); an older wrapper names none and is served as before
+const JUMP_LEVELS_SERVED = Object.freeze(['gap', 'now', 'kill']);
+const JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js'));
 // THE AUTH GATE: an unauthenticated agy prints its OAuth URL at once and then reads a pasted code on its STDIN, so a
 // user line written before that URL shows would be swallowed as the code. The first line waits until agy has said
 // anything on stdout (init) or AUTH_GRACE_MS passed with no sign-in request on stderr.
@@ -117,7 +123,7 @@ const meta = {
   // receipts (lane human-cli r4): the receipts road below — the person's CLI sends here only while it can be told a torn line
   // peerAsk (主开发 r10175 (4)): this wrapper makes the PEER ASK (B-ea39 — a turn it did not get typed asks the hub for what waits:
   // fetchContextPrefix('peer')), so its conversation's notices ride the next turn of any origin; an older wrapper (no word) — typed turns only
-  caps: { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true },
+  caps: { frameFile: true, peerMessage: true, notificationSteer: false, inputQueue: true, queueVerbs: QUEUE_VERBS, permissionRules: true, queueResync: true, receipts: true, peerAsk: true, jumpLevels: JUMP_LEVELS_SERVED },
   queue: [],
 };
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
@@ -402,7 +408,7 @@ function startChild() {
 /** Restart agy on the same conversation with the current flags (a model / effort / mode switch, or Stop). `now`: a person's
  *  Stop (law 6, 主开发 r5494) — the old process's stdin is CLOSED at once: end() reaches the kernel only at the loop's next
  *  turn, so a disk call held after it (this wrapper's log append is synchronous) would hold the EOF too. */
-function restartChild(why, now = false) {
+function restartChild(why, now = false, { kill = null } = {}) {
   if (restarting) return;   // the restart in flight reads the flags when it starts the next process
   if (!child) { if (!childEnding) startChild(); return; }   // B-bba6: a process still saying its last words ends this wrapper
   restarting = true;
@@ -410,6 +416,15 @@ function restartChild(why, now = false) {
   if (!turnOpenOn.has(old)) lateErrorOf.set(old, servedModel());   // B-bba6: replaced after its own turn ended — its late error is said once, under ITS model
   if (!turnOpenOn.has(old)) lateSkipOf.set(old, { said: new Set(), allApproved: !!allApprovedOf.get(old), turn: lastTurn });   // r11401: …and its late SKIP, once a line
   old.once('exit', () => { restarting = false; if (!shuttingDown) startChild(); });
+  // B-60a0 U2: A JUMP's «kill» — THE ONE KILL ROAD (src/jump-kill.js): what the CLI started listed first, the CLI ended by this handle with
+  // no grace, the listed ones by identity; never a group, never a bare number. No stdin close, no TERM first: the last resort waits for nothing
+  if (kill) {
+    kill.result = JK.killWithDescendants(old, { PI, log });
+    try { old.stdin.destroy(); } catch { }
+    const k = kill.result;
+    log(`restart (${why}) on conversation ${meta.sessionId || '(new)'} — the CLI ended by its handle (${k.killed ? 'signalled' : 'had already ended'}); ${k.noList ? 'no process list on this machine: only the CLI process' : `${k.listed} it started listed, ${k.ended} ended by identity, ${k.stale} no longer theirs, ${k.refused} not ours${k.cut ? ', the list read only in part' : ''}`}`);
+    return;
+  }
   try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }
   setTimeout(() => { try { old.kill('SIGTERM'); } catch { } }, 300).unref();
   setTimeout(() => { try { old.kill('SIGKILL'); } catch { } }, 5000).unref();
@@ -571,6 +586,7 @@ function subTick() {
   const looking = [...spawns.values()].some((s) => (!s.subId && Date.now() - s.at < SPAWN_LOOK_MS) || (s.said && !s.subId && !s.lineSaid));   // B-2063: a line still owed keeps the tick
   if (!looking && ![...subs.values()].some((s) => !s.done)) stopSubTail();
   noteSubsOpen();
+  jumpCheck('sub');   // B-60a0 U2: a waiting gap acts once the running turn's last sub card has ended (its end is read only from the store)
 }
 /** r11718 U2 (L1): THE SUB-AGENTS' FACT the move's «no turn» reading reads off the side file — how many of this conversation's
  *  sub-agents the tail still follows (a spawn still looked for, a sub not done); 0 when none. Written at boot (a reader then knows
@@ -602,7 +618,7 @@ function subsAtExit() {
 }
 /** The stream's invoke_subagent row: remember it, link it now when the stream names the sub, else let the tail look. */
 function noteSpawn(key, step, ti) {
-  if (!spawns.has(key)) spawns.set(key, { step: Number(step), at: Date.now(), subId: null });
+  if (!spawns.has(key)) spawns.set(key, { step: Number(step), at: Date.now(), subId: null, turn: activePrompt && activePrompt.dispatched ? activePrompt.id : null });   // B-60a0 U2: the turn it was started in
   const named = AS.createdSubagentOf(typeof ti?.output === 'string' ? ti.output : '');
   if (named) adoptSub(key, named);
   armSubTail();
@@ -712,6 +728,7 @@ function handleEvent(line, from = null) {
     if (s.conversation_id && !sessionRecorded) adoptConversation(s.conversation_id, resumeId ? 'load' : 'new');
     const sid = meta.sessionId;
     const key = `${s.conversation_id || sid}:${s.step_index}`;
+    const closes = !stoppedChild(from) && noteStep(s, key);   // B-60a0 U2: the open-step ledger (a stopped process's steps are no turn's)
     if (s.step_type === 'agent_response') {
       if (typeof s.text_delta === 'string' && s.text_delta) record('update', { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text: s.text_delta } } });
     } else if (s.step_type === 'tool') {
@@ -778,6 +795,7 @@ function handleEvent(line, from = null) {
       log(`agy step type not drawn: ${clip(String(s.step_type), 60)} (step ${s.step_index}, state ${clip(String(s.state || ''), 20)}) — said once a process`);   // B-2063 (r9724 (6)): never silent, never on the page
     }
     if (s.usage && typeof s.usage === 'object') { meta.usage = { ...s.usage, at: Date.now() }; scheduleMeta(); }
+    if (closes) jumpCheck('close', { kind: closes, step: Number.isInteger(s.step_index) ? s.step_index : null });   // B-60a0 U2: a waiting gap acts AT this close, after the step's own records
     return;
   }
   if (ev.event === 'result') {
@@ -1103,6 +1121,7 @@ function leave(entry, why, { promptId = null } = {}) {
   if (!NOT_WRITTEN.includes(why)) { log(`BUG: not_written «${why}» is not in the closed list — said as it is`); }
   entry.left = why;
   record('not_written', { queueId: (promptId ? entry.opts?.qid : entry.id) || null, msgId: entry.opts?.msgId || null, promptId, why });
+  jumpLeft(entry, why);   // B-60a0 U2: a waiting gap that leaves unwritten is said once
 }
 /** W1's follow (主开发 r9985 (2)): THE LAW FOR A PERSON's LINE that leaves unwritten. «removed»: the person took it out — nothing owed.
  *  «stop»: Stop's own put-back (queue_dropped, the input box), as before. «exit»: the exit's own put-back (queue_dropped by 'exit'), as
@@ -1184,19 +1203,164 @@ function drainPromptQueue() {
 function peerBack(q, reason) {
   if (q && q.opts?.peer && q.opts.peerText) record('peer_result', { ok: false, reason: String(reason || 'not delivered'), text: q.opts.peerText, fromName: q.opts.peerFrom || null, peerKind: q.opts.peerKind || null });
 }
+// ── B-60a0 U2 (主开发 r12985 / r12997 / r13004): A PEER's MESSAGE THAT JUMPS THE QUEUE ──
+// Antigravity takes no message into a running turn (steerJoinsTurn:false), so every level that acts STOPS the running turn and runs
+// the message first, as a new turn — what that turn already did stays, and the rest of it is not run again (the steer's own road):
+//   gap   at a step's CLOSE — the first close after which no step of the turn and no sub card of the turn is open; at once where
+//         nothing is open (the stream shows no thinking: what runs between one close and the next step is not seen)
+//   now   at once, by the press's own close (stdin destroyed at once, TERM at 300 ms, KILL at 5 s, by the handle «old»); the queue KEPT
+//   kill  at once, by the one kill road (src/jump-kill.js: what the CLI started listed first, the CLI ended by its handle, the listed
+//         ones by identity — never a group, never a bare number); agy then starts again on the same conversation, the message first
+// An idle wrapper (no turn running) runs the message as the wake it is, its level unused.
+// THE OPEN-STEP LEDGER: the running turn's steps the stream opened (ACTIVE) and has not closed (DONE / ERROR). Every kind the one
+// recorded 1.5.25 turn shows — user_input, agent_response (a text block: ACTIVE with its deltas, then DONE), tool, subagent,
+// system_message, error_message — closes with a DONE (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson). NOT MARKED by the
+// stream: thinking (it has no kind for it) and a sub-agent's END (its start step closes at once — it runs on by itself — and its end
+// is read only from agy's store: the cards above). A spawn row still looked for in the store holds a gap at most SPAWN_LOOK_MS; one
+// the store never shows is unmarked and not waited for.
+const openSteps = new Map();     // key → { kind, since }
+const closedSteps = new Set();   // a key the stream closed in this turn (a late ACTIVE never opens it again)
+const STEP_KINDS = new Set(['user_input', 'agent_response', 'tool', 'subagent', 'system_message', 'error_message', 'checkpoint']);
+/** → the kind of the step this update CLOSES (DONE / ERROR), else null; an ACTIVE opens its step once. */
+function noteStep(s, key) {
+  const st = String(s.state || ''), kind = STEP_KINDS.has(String(s.step_type)) ? String(s.step_type) : 'step';
+  if (st === 'ACTIVE') { if (!openSteps.has(key) && !closedSteps.has(key)) openSteps.set(key, { kind, since: Date.now() }); return null; }
+  if (st === 'DONE' || st === 'ERROR') { openSteps.delete(key); closedSteps.add(key); return kind; }
+  return null;
+}
+/** How many sub cards of turn `turnId` are still open: a linked sub not done, or a spawn row still looked for in the store. */
+function subCardsOpen(turnId) {
+  if (!turnId) return 0;
+  let n = 0;
+  for (const sp of spawns.values()) {
+    if (sp.turn !== turnId) continue;
+    if (sp.subId) { const sub = subs.get(sp.subId); if (sub && !sub.done) n++; } else if (Date.now() - sp.at < SPAWN_LOOK_MS) n++;
+  }
+  return n;
+}
+let waitingGaps = [];   // the «gap» jumps waiting for the running turn's close: { entry, level, jumpId, sender, since }
+/** the agent's line before the message (English: what an agent reads, r12997 (4)) */
+const jumpHead = (level, sender) => `[jump · ${level} · from ${sender}: your running turn was stopped; what it did stays]`;
+/** THE RECEIVER's NOTICE (主开发 r12997 / r13004 — the owner's eyes at U2's line): the sentence of its level, then the clauses that are
+ *  true. The page words the same facts in its own language (`jump` on the record: src/lib/notice-words.js jumpNoticeWords); this
+ *  English text is the same sentence. */
+function jumpNoticeText(j) {
+  const s = j.sender;
+  const head = j.level === 'gap' ? `Jumped — ${s} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.`
+    : j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`
+      : `Jumped — ${s} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`;
+  const parts = [head];
+  if (j.once) parts.push('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.');
+  if (j.subs > 0) parts.push(j.subs === 1 ? '1 sub-agent of the stopped turn may go on by itself.' : `${j.subs} sub-agents of the stopped turn may go on by themselves.`);
+  if (j.noList) parts.push('Its child processes could not be listed on this machine — only the Antigravity process was ended.');
+  return parts.join(' ');
+}
+/** a jump waits in the queue's head part: behind the jumps already there (`first`: before them — the one that acts runs first) */
+function placeJump(entry, first = false) {
+  let at = 0;
+  if (!first) while (at < promptQueue.length && promptQueue[at].opts?.jump) at++;
+  promptQueue.splice(at, 0, entry);
+  publishQueue(); writeMetaNow();   // r11875: a line queued is in the side file at once
+}
+/** THE ACT: the running turn stopped by the level's road, the acting message FIRST with the agent's line, the receiver's notice.
+ *  `served`: the waiting gaps this stop also serves (each said once by its own jump_result). → { did, kill? } | null (nothing to stop) */
+function actJump(pj, how, { closed = null, served = [] } = {}) {
+  const mine = activePrompt;
+  if (!mine || !mine.dispatched || restarting || !promptQueue.includes(pj.entry)) return null;
+  const subsOpen = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);   // a gap waited for every sub card of the turn: none is open at its act
+  const i = promptQueue.indexOf(pj.entry);
+  if (i > 0) { promptQueue.splice(i, 1); promptQueue.unshift(pj.entry); }
+  pj.entry.text = `${jumpHead(pj.level, pj.sender)}\n${pj.entry.text}`;
+  publishQueue();
+  const kill = pj.level === 'kill' ? {} : null;
+  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });
+  const k = kill && kill.result ? kill.result : null;
+  const j = { level: pj.level, sender: pj.sender, once: how === 'once', subs: subsOpen, noList: !!(k && k.noList) };
+  notice('info', jumpNoticeText(j), 'jump', { jump: j });
+  const did = pj.level === 'kill' ? 'killed' : 'stopped';
+  for (const g of how === 'close' || how === 'sub' ? [pj, ...served] : served) record('jump_result', { jumpId: g.jumpId, level: g.level, did, at: Date.now(), ...(closed ? { step: closed } : {}) });
+  return { did, ...(k ? { kill: k } : {}) };
+}
+/** A waiting gap acts at the first close (or sub card's end) after which nothing of the running turn is open. */
+function jumpCheck(how, closed = null) {
+  if (!waitingGaps.length) return;
+  const mine = activePrompt;
+  if (!mine || !mine.dispatched || restarting || openSteps.size || subCardsOpen(mine.id)) return;
+  const live = waitingGaps.filter((g) => promptQueue.includes(g.entry));
+  waitingGaps = [];
+  if (live.length) actJump(live[0], how, { closed, served: live.slice(1) });
+}
+/** The running turn ENDED with gaps still waiting (its own result, an error, a person's Steer): they run right after it, nothing more
+ *  stopped — each said once. (A Stop's clear and the exit say theirs through `leave`, first.) */
+function gapsRanAfter() {
+  const live = waitingGaps.filter((g) => promptQueue.includes(g.entry));
+  waitingGaps = [];
+  for (const g of live) record('jump_result', { jumpId: g.jumpId, level: g.level, did: 'ran-after', at: Date.now() });
+}
+/** A waiting gap's entry left the queue unwritten (a Stop, a person's remove, the exit): its message did not jump — said once. */
+function jumpLeft(entry, why) {
+  const i = waitingGaps.findIndex((g) => g.entry === entry);
+  if (i < 0) return;
+  const [g] = waitingGaps.splice(i, 1);
+  record('jump_result', { jumpId: g.jumpId, level: g.level, did: 'lost', why: String(why), at: Date.now() });
+}
+/** THE JUMP FRAME (the hub's rpc rung: a 'peer-message' with `jump` and `jumpId`, only to a wrapper whose advert names the level).
+ *  Answers on `peer_result` as every peer frame does (its mode settles the money) with what it did: ran (no turn was running: the
+ *  level unused) · waits (a gap, its open step named) · stopped · killed. */
+async function takeJump(level, { text, fromName, peerKind, frameId, jumpId }) {
+  const sender = fromName || 'another session';
+  const body = `Message from ${sender}:\n${text}`;
+  const opts = { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, msgId: frameId, jump: level, jumpId };
+  const answer = (mode, jump) => record('peer_result', { ok: true, mode, jump: { level, ...jump } });
+  const mine = activePrompt;
+  if (!mine || !mine.dispatched || restarting || !child) {
+    if (!mine && !restarting && child && !shuttingDown) {   // idle: a turn now, as any peer frame — the level unused
+      const ran = await runPrompt(body, opts);
+      if (ran.mode) answer(ran.mode, { did: 'ran' });
+      else if (!ran.handed) record('peer_result', { ok: false, mode: 'undelivered', reason: ran.reason, text, fromName, peerKind });
+      return;
+    }
+    // no turn of its own is running (a restart in flight, a prompt still in its waits, no process): the message runs FIRST once one can
+    const entry = { id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), text: body, opts };
+    placeJump(entry, true);
+    if (mine && !mine.dispatched) stopRunningTurn('jump', entry.id);   // a prompt in its waits goes back BEHIND it, its words kept (requeuePerson)
+    else if (!child && !restarting && !shuttingDown && !childEnding) startChild();
+    answer('queued', { did: 'ran' });
+    return;
+  }
+  const entry = { id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), text: body, opts };
+  const pj = { entry, level, jumpId, sender, since: Date.now() };
+  if (level === 'gap') {
+    placeJump(entry);
+    const open = [...openSteps.values()].sort((a, b) => a.since - b.since), subsN = subCardsOpen(mine.id);
+    if (waitingGaps.length || open.length || subsN) {
+      waitingGaps.push(pj);
+      answer('queued', { did: 'waits', step: open[0] ? { kind: open[0].kind, since: open[0].since } : { kind: 'sub-agent', since: null } });
+      return;
+    }
+    actJump(pj, 'once');
+    answer('queued', { did: 'stopped' });
+    return;
+  }
+  placeJump(entry, true);
+  const served = waitingGaps.filter((g) => promptQueue.includes(g.entry));   // a waiting gap is served by this stop too
+  waitingGaps = [];
+  const r = actJump(pj, level, { served });
+  answer('queued', { did: level === 'kill' ? 'killed' : 'stopped', ...(r && r.kill ? { kill: { listed: r.kill.listed, ended: r.kill.ended, noList: r.kill.noList, cut: r.kill.cut } } : {}) });
+}
 /** THE STEER's stop (lane agy-harness-fixes, bug 4): ends the RUNNING turn and KEEPS the queue (the steered message at
  *  its head) — agy's stream has no cancel, so a dispatched turn's process is restarted on the same conversation (what
  *  the turn did stays) and the new process drains the queue first (startChild); a turn not yet dispatched is dropped by
  *  runPrompt itself and the queue drains after it. The restart starts BEFORE the turn ends: `restarting` holds
  *  endPrompt's own drain, so nothing queued is written to the old process. → true when a dispatched turn was stopped
  *  (the caller says so); an idle wrapper just drains. (Stop is another verb: it clears the queue — the owner's law.) */
-function stopRunningTurn(why, steeredBy = null) {
+function stopRunningTurn(why, steeredBy = null, { now = false, kill = null } = {}) {
   const mine = activePrompt;
   if (!mine) { drainPromptQueue(); return false; }
-  markCancelled(mine, why === 'steer' ? 'steer' : 'stop');   // r10015 (a): through the ONE setter — a Stop already there stays
+  markCancelled(mine, why === 'steer' || why === 'jump' ? 'steer' : 'stop');   // r10015 (a): through the ONE setter — a Stop already there stays. B-60a0 U2: a jump keeps the queue as a steer does
   if (steeredBy && !mine.steeredBy) mine.steeredBy = steeredBy;
   if (!mine.dispatched) return false;
-  restartChild(why);
+  restartChild(why, now, { kill });   // B-60a0 U2: «now» = the press's own close (stdin destroyed at once); «kill» = the one kill road
   endPrompt(mine, 'cancelled', null, mine.opts || {});
   return true;
 }
@@ -1205,6 +1369,8 @@ function endPrompt(mine, stopReason, error, opts) {
   turnErrorEnd = null;   // B-882d: any end clears it — only agy's own ERROR result sets it again (the result road, after this)
   if (activePrompt === mine) activePrompt = null;
   meta.streaming = false; meta.activePromptId = null; scheduleMeta();
+  openSteps.clear(); closedSteps.clear();   // B-60a0 U2: no turn, no open step
+  if (waitingGaps.length && !childEnding && !shuttingDown) gapsRanAfter();   // B-60a0 U2: the turn ended before its gap came
   if (opts.retry && retryBypass) { retryBypass = false; if (!pendingRestart) pendingRestart = 'retry done: back to the mode'; }
   if (nudgeTurnActive && opts.nudge) nudgeTurnActive = false;
   else if (stopReason === 'end_turn' && !opts.nudge && !nudgeTurnActive) maybeStopNudge().catch(() => { });
@@ -1285,6 +1451,7 @@ async function runPrompt(text, opts = {}) {
   record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId });
   mine.dispatched = true;
   mine.tools = new Map(); lastTurn = mine;
+  openSteps.clear(); closedSteps.clear();   // B-60a0 U2: the ledger is THIS turn's
   turnOpenOn.add(child);
   mine.writtenOn = child;   // W2: the process its result must come from
   child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\n');
@@ -1455,9 +1622,14 @@ async function handleInput(msg) {
       if (!text.trim()) return;
       const fromName = msg.fromName ? String(msg.fromName) : null;
       const peerKind = msg.kind === 'notification' ? 'notification' : 'peer';
+      // B-60a0 U2: a JUMP rides only a peer's frame, at a level this process serves — any other is refused (its words go back, never
+      // a plain message in its place)
+      const jump = msg.jump == null ? null : String(msg.jump);
+      if (jump !== null && (peerKind !== 'peer' || !JUMP_LEVELS_SERVED.includes(jump))) { record('peer_result', { ok: false, mode: 'undelivered', reason: `this wrapper serves no «${jump.slice(0, 12)}» jump`, text, fromName, peerKind }); return; }
       try {
         const frameId = `${FRAME_ID.PEER_FRAME_ID_PREFIX}${process.pid}-${++frameSeq}`;   // W2 (r10251): ONE id — its user record, its queue item, its «written» / «not_written»
         record('user', { msgId: frameId, content: [{ type: 'text', text }], peer: { name: fromName, body: typeof msg.cardText === 'string' && msg.cardText.trim() ? msg.cardText : null, kind: peerKind } });
+        if (jump) { await takeJump(jump, { text, fromName, peerKind, frameId, jumpId: typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null }); return; }
         const ran = await runPrompt(`Message from ${fromName || 'another session'}:\n${text}`, { peer: true, silentQueue: true, peerText: text, peerFrom: fromName, peerKind, msgId: frameId });
         if (ran.mode) record('peer_result', { ok: true, mode: ran.mode, ...(peerKind === 'notification' && ran.mode === 'queued' ? { steer: 'unsupported' } : {}) });
         else if (!ran.handed) record('peer_result', { ok: false, mode: 'undelivered', reason: ran.reason, text, fromName, peerKind });   // r10015: never a second hand-back (its exit may have handed it back already)

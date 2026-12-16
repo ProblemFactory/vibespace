@@ -124,6 +124,7 @@ async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_F
 // to a verb-less in-band publication, and two hand-kept copies of "what an old
 // wrapper serves" is how the two ends came to disagree (round-2 verifier).
 const { LEGACY_QUEUE_VERBS } = require('../backend-caps.js');
+const { JUMP_LEVELS } = require('../channel-groups.js');   // B-60a0 U2: the hub's ONE list of a jump's levels
 
 /** The longest text a queue `edit` may carry. The WRAPPER's own limit (it
  *  publishes `text` — i.e. offers the edit control at all — only for items at
@@ -159,7 +160,7 @@ const QUEUE_OP_MAX_BYTES = 64 * 1024;
  *  build) keeps the derived rule above. */
 /** THE CAPS a wrapper's side file states (its meta object, or null: no side file) — the one parse both roads below answer by */
 function capsOfMeta(m) {
-  if (!m) return { frameFile: false, peerMessage: false, peerAsk: null, inputQueue: false, queueVerbs: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
+  if (!m) return { frameFile: false, peerMessage: false, peerAsk: null, inputQueue: false, queueVerbs: [], jumpLevels: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
   const caps = (m && m.caps && typeof m.caps === 'object') ? m.caps : null;
   const inputQueue = !!(caps && caps.inputQueue);
   const queueVerbs = Array.isArray(caps && caps.queueVerbs)
@@ -167,8 +168,11 @@ function capsOfMeta(m) {
     : (inputQueue ? LEGACY_QUEUE_VERBS.slice() : []);
   const notificationSteer = caps && typeof caps.notificationSteer === 'boolean' ? caps.notificationSteer
     : !!(caps && Array.isArray(caps.queueVerbs) && caps.queueVerbs.map((v) => String(v)).includes('steer'));
+  // B-60a0 U2 (主开发 r12997): THE LEVELS of a peer's jump THIS running wrapper serves — stated by the process itself, never derived from
+  // its harness or a version: absent (every wrapper before U2) = none, so the hub serves it as before; a word the hub's list lacks is dropped
+  const jumpLevels = Array.isArray(caps && caps.jumpLevels) ? [...new Set(caps.jumpLevels.map((v) => String(v)).filter((v) => JUMP_LEVELS.includes(v)))] : [];
   // r10645: the peer ask's word is STATED (true | false) or not (null) — a word a wrapper never had says nothing about what it does
-  return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), peerAsk: caps && typeof caps.peerAsk === 'boolean' ? caps.peerAsk : null, inputQueue, queueVerbs, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
+  return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), peerAsk: caps && typeof caps.peerAsk === 'boolean' ? caps.peerAsk : null, inputQueue, queueVerbs, jumpLevels, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
 }
 
 /** (f) (lane hub-loop-stalls, 主开发 r6052 / r6367 / r6410): A WRAPPER's CAPS, HELD IN MEMORY, ANSWER WHAT THE RELEASE's READ OF ITS SIDE
@@ -199,7 +203,7 @@ const capsPrimeArgs = new Map();   // session id → the last prime's arguments 
 const capsRetired = new Map();   // session id → the identity a new wrapper's birth refuses (the previous process)
 const capsGap = { reads: 0, said: new WeakSet() };   // said: once per BIRTH (a renewal keeps its birth)
 const capsBirth = new Map();   // session id → the birth its prime belongs to (the gap's journal line, once)
-const copyOfCaps = (c) => ({ ...c, queueVerbs: c.queueVerbs.slice(), caps: c.caps == null ? c.caps : structuredClone(c.caps) });   // r6444 (4): each ask its OWN copy, the caps object too
+const copyOfCaps = (c) => ({ ...c, queueVerbs: c.queueVerbs.slice(), jumpLevels: (c.jumpLevels || []).slice(), caps: c.caps == null ? c.caps : structuredClone(c.caps) });   // r6444 (4): each ask its OWN copy, the caps object too
 /** r6410 (a): THE SIDE FILE's PROCESS, LIVE, BY ITS PID AND ITS START — /proc/<pid>/stat's start (field 22) equals the file's pidStart
  *  ('l' + it, src/proc-identity.js startToken's form), not a zombie, the same boot (pidBoot), its command line a *-wrapper.js. A file with
  *  no start of its own (an older wrapper, a box with no procfs) is never taken: each ask reads it, as the release did. → { pid, start } | null */

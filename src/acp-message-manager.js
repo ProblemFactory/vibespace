@@ -213,6 +213,15 @@ function poolMarkOfNotice(rec) {
   const p = rec && rec.noticeKind === 'pool-mark-unsaved' && rec.poolMark && typeof rec.poolMark === 'object' ? rec.poolMark : null;
   return p ? { why: String(p.why || '').slice(0, 80) } : null;
 }
+/** B-60a0 U2 (主开发 r12997 / r13004): THE RECEIVER's NOTICE of a peer's message that jumped the queue (noticeKind 'jump') carries its facts —
+ *  the level, the sender's name (another party's text, bounded), whether nothing was open (gap at once), how many sub cards of the stopped
+ *  turn were open, whether no process list was given — so the page words it in its own language (src/lib/notice-words.js jumpNoticeWords). */
+const JUMP_NOTICE_LEVELS = new Set(['gap', 'now', 'kill']);
+function jumpOfNotice(rec) {
+  const j = rec && rec.noticeKind === 'jump' && rec.jump && typeof rec.jump === 'object' ? rec.jump : null;
+  if (!j || !JUMP_NOTICE_LEVELS.has(String(j.level))) return null;
+  return { level: String(j.level), sender: String(j.sender || '').slice(0, 120), once: !!j.once, subs: Math.max(0, Math.min(999, Math.floor(Number(j.subs) || 0))), noList: !!j.noList };
+}
 /** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
  *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the
  *  sentence in the UI's language. Anything malformed ⇒ null. */
@@ -768,7 +777,8 @@ class AcpMessageManager extends MessageWindow {
     const sandbox = sandboxOfNotice(rec);   // lane lg-providers (r6384): the sandbox card's structure, worded by the page in its own language
     const afterError = afterErrorOfNotice(rec);   // B-882d: the «stopped after the vendor's error» facts, worded by the page
     const poolMark = poolMarkOfNotice(rec);   // B-4373 unit C: a pool mark not saved, worded by the page in its own language
-    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}) }], noticeKind: rec.noticeKind || 'notice' });
+    const jump = jumpOfNotice(rec);   // B-60a0 U2: a peer's message that jumped the queue, worded by the page in its own language
+    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}), ...(afterError ? { afterError } : {}), ...(poolMark ? { poolMark } : {}), ...(jump ? { jump } : {}) }], noticeKind: rec.noticeKind || 'notice' });
     // B-f3d9 U2a (主开发 r10243 (3)): an AGY_ERROR line read INSIDE a live turn is drawn as it was; the turn's next record decides its words
     if (isErr && rec.noticeKind === 'agy-error' && this._turnLive) this._agyErrorOpen.push({ id: msg.id, words: text.replace(/^Antigravity:\s*/, '').slice(0, 300) });   // r10403 (5): a second one never takes the first's place
     if (emit) this._emit({ op: 'create', message: msg });

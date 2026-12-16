@@ -108,6 +108,22 @@ export function stepErrorWords(stepError, t) {
   return stepError && stepError.wentOn ? t('{words} — the turn went on', { words: said }) : said;
 }
 
+/** B-60a0 U2 (主开发 r12997 / r13004): THE RECEIVER's NOTICE of a peer's message that jumped the queue, in the reader's language from the
+ *  wrapper's facts (data/bin/agy-wrapper.js jumpNoticeText writes the same sentences in English into the record's text): the sentence of
+ *  its level, then each clause that is true — nothing was open (a gap at once), the sub-agents of the stopped turn that may go on, no
+ *  process list. `sender` is another party's name: shown, never obeyed. Sentences join with a space, none after 。！？. PURE */
+export function jumpNoticeWords(jump, t) {
+  const j = jump || {}, sender = String(j.sender || '').slice(0, 120), n = Math.max(0, Math.floor(Number(j.subs) || 0));
+  const parts = [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
+    : j.level === 'now' ? t('Jumped — {sender} stopped the running turn: what it already did stays, and the message runs now.', { sender })
+      : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
+  if (j.once) parts.push(t('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.'));
+  if (n === 1) parts.push(t('1 sub-agent of the stopped turn may go on by itself.'));
+  else if (n > 1) parts.push(t('{n} sub-agents of the stopped turn may go on by themselves.', { n }));
+  if (j.noList) parts.push(t('Its child processes could not be listed on this machine — only the Antigravity process was ended.'));
+  return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
+}
+
 /** B-4373 unit C (主开发 r7362 — left by unit B): A CONVERSATION's POOL MARK NOT SAVED at its CLI's first frame, in the reader's language
  *  from the record's own fact (its why; the hub's English text is the same — src/server/stdout/acp-events.js poolMarkUnsavedNotice). PURE */
 export function poolMarkUnsavedWords(mark, t) {

@@ -158,13 +158,14 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
   vibespace-msg group list                        ← the groups you are in (id · members · unread · your notify mode; also: groups)
   vibespace-msg send <name|id|group> "text" [--at <member>]… [--wake] [--await] [--yes] [--artifact <path>…] [--jump gap|now|kill]
         ← --jump <level> (one agent only; always a wake): put this message AHEAD of what it is doing — gap: at the close of
-          its current step (nothing in flight cut; served today where its harness takes a message into its turn) · now: stop
-          its running turn as a Stop does · kill: end its CLI process, the last resort. WHAT IS SERVED: to a target running a
-          turn, now and kill are NOT SERVED YET (refused, nothing posted); to an idle or stopped target a level does nothing
-          more than a plain wake. WHO MAY SEND THEM: now and kill only from a conversation in one of the target's Task Groups,
-          unless the target is stopped; gap (and a plain wake) from anyone who may message it. A level not served yet (its
-          harness, or a conversation on another machine of this hub) or the wake pace REFUSES the jump and posts nothing; you
-          are told what it did.
+          its current step (nothing in flight cut) · now: stop its running turn at once · kill: end its CLI process, the last
+          resort. WHAT IS SERVED: to a target running a turn, a level is served only where that target's agent serves it — an
+          Antigravity agent serves gap, now and kill (each stops the running turn and runs the message first, as a new turn;
+          gap at the close of a step), a Claude agent takes gap into its running turn; any other level on a running target is
+          refused, nothing posted. To an idle or stopped target a level does nothing more than a plain wake. WHO MAY SEND
+          THEM: now and kill only from a conversation in one of the target's Task Groups, unless the target is stopped; gap
+          (and a plain wake) from anyone who may message it. A level not served (its agent, or a conversation on another
+          machine of this hub) or the wake pace REFUSES the jump and posts nothing; you are told what it did.
         ← --await: the FIRST reply (by anyone else, within 2 h) wakes YOU once (one billed turn) — vibespace-docs msg "Being woken by a reply"
         ← an agent: your direct (two-member) group with it · a group: everyone in it.
           Default: it reaches them on THEIR next turn (free). @name in the text, --at <name|id>, or --wake, wakes them NOW (a billed turn each).
@@ -201,11 +202,16 @@ const JUMP_LEVELS = ['gap', 'now', 'kill'];
 // r12158 M2: an outcome is said BY ITS CODE — «on its next turn» only where the member is really handed it
 const JUMP_DID = {
   ran: (n) => `${n} had no turn running — it runs now as the wake it is (the level was not needed)`,
+  // B-60a0 U2: the target's running agent took the level — what it does, by the level's own road (it says what it did on its own record)
+  handed: (n, j) => (j.level === 'gap' ? `handed to ${n}'s agent at level gap — its running turn stops at the close of its current step (nothing in flight cut) and the message runs first; if the turn ends before that, the message runs right after it`
+    : j.level === 'kill' ? `handed to ${n}'s agent at level kill, the last resort — its CLI process is ended now (what the turn did stays) and the message runs first on a new process`
+      : `handed to ${n}'s agent at level now — its running turn is stopped now (what it did stays) and the message runs first`),
   'into-turn': (n) => `handed into ${n}'s running turn — read at its next step, nothing it was doing cut`,
   waits: (n) => `${n}'s turn began first — it waits behind that turn (the level was not used)`,
   owed: (n) => `${n} is stopped — it runs when ${n} is resumed (the level was not needed)`,
   'not-woken': (n, j) => (j.code === 'mute' ? `${n} has muted this conversation and does not read it — no wake was sent` : `${n} was not woken${j.code ? ` (${j.code})` : ''} — ${j.handed ? `it reaches ${n} on its next turn` : 'no wake was sent, and it is not handed this message'}`),   // r12327 (3): no «(null)»
   refused: (n, j) => (j.code === 'jump-door' ? `by the time the jump reached ${n} it could not take that level — the message IS posted and reaches ${n} on its next turn; nothing was billed`
+    : j.code === 'jump-door-reach' ? `by the time the jump reached ${n} its turn had begun, and a now or kill stops a running turn only for a conversation in one of its Task Groups — the message IS posted and reaches ${n} on its next turn; nothing was billed`   // B-60a0 U2: the door's own fence (r12159 (1))
     : j.code === 'group-gone' ? `its group is gone — the message reaches nobody there, and no next turn carries it` : `not woken (${j.code || 'refused'}) — the message is posted and reaches ${n} on its next turn`),   // r12327 (2): a gone group promises no next turn
 };
 const jumpLine = (j, to) => `jump (${j.level}): ${(JUMP_DID[j.outcome] || JUMP_DID.refused)(String(to), j)}`;
