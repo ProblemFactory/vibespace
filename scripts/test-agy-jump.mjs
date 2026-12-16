@@ -97,6 +97,8 @@ async function legGapOpen(tag, knob, script, full = true) {
   w.holdChild();
   w.gate();
   await until(() => w.procs().length >= 2 && w.procs()[1].stdin.length >= 1, 8000);
+  // B10's read waits for what could follow: the jump's own turn ended and nothing left queued (a re-run would be written before that)
+  await until(() => { const m = recOf(w.meta) || {}; return w.recs.filter((r) => r.kind === 'prompt_end').length >= 2 && m.streaming === false && !(m.queue || []).length; }, 8000);
   const closed = knob === 'gatetool' ? (r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call_update' && r.update.status === 'completed'
     : (r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'agent_message_chunk' && /done\./.test(JSON.stringify(r.update.content));
   const facts = { answer, procsAtAnswer, closeAt: w.idx(closed), noticeAt: w.idx((r) => r.kind === 'notice' && r.noticeKind === 'jump'), notice: jnotice(w) && jnotice(w).jump, result: w.rec((r) => r.kind === 'jump_result'), procs: w.procs().map((p) => ({ argv: p.argv.join(' '), stdin: p.stdin.map((s) => s.slice(0, 200)) })) };
