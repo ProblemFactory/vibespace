@@ -2168,6 +2168,20 @@ class CodexMessageManager extends MessageWindow {
 
   _routeEvent(event, emit) {
     const type = event.type;
+    // r12881 (lane lg-providers, 主开发 r12883): THE WRAPPER's WORD ON A RESUME THAT LOADS. «loading» / «loaded» are the hub's live line
+    // (src/server/stdout/codex-events.js — never a card); a resume that ENDED before it landed (the app-server's exit, the person's
+    // cancel, an answer too large to read) and an answer too large to read outside a resume are ONE notice each, its words the page's
+    // (src/lib/chat-renderers.js, three languages) — the facts only here: why, how long, how large
+    if (type === '_resume_loading' || type === '_line_too_large') {
+      if (type === '_line_too_large' || event.state === 'ended') {
+        const num = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+        const why = type === '_line_too_large' ? 'too-large-line' : ['exit', 'cancelled', 'too-large'].includes(event.why) ? event.why : 'exit';
+        const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'resume-ended',
+          content: [{ type: 'resume_ended', why, ms: num(event.ms), bytes: num(event.bytes), lineBytes: num(type === '_line_too_large' ? event.bytes : event.lineBytes), fork: event.fork === true, asked: event.excludeTurns === true }] });
+        if (emit) this._emit({ op: 'create', message: msg });
+      }
+      return;
+    }
     if (type === 'web_search_begin' || type === 'web_search_end') return this._processWebSearchEvent(event, emit);
     // the ≤0.130 engine's own image-view record (the only trace when the
     // function_call pair is absent) — routed, not skipped, since 2.369.48

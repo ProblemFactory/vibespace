@@ -7,7 +7,7 @@ import { metric, track } from './telemetry-client.js';
 import { stripAnsi } from './highlight.js';
 import { ChatMinimap } from './chat-minimap.js';
 import { ChatSearch } from './chat-search.js';
-import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText } from './chat-renderers.js';
+import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
 import { ChatInput } from './chat-input.js';
 import { ChatStatusBar } from './chat-status-bar.js';
@@ -1431,6 +1431,8 @@ class ChatView {
       } else if (msg.type === 'remote-state' && msg.sessionId === sessionId) {
         // remote transport: ssh pipe reconnecting to the host-side keeper
         this._statusBar?.setRemoteState(msg);
+      } else if (msg.type === 'resume-loading' && msg.sessionId === sessionId) {
+        this._resumeLoadingSay(msg);   // r12881: a Codex resume still loading — its one status line (and its end)
       } else if (msg.type === 'permission-mode-ack' && msg.sessionId === sessionId) {
         this._onPermissionModeAck(msg);
       } else if (msg.type === 'subagent-message' && msg.sessionId === sessionId) {
@@ -1458,6 +1460,7 @@ class ChatView {
       } else if (msg.type === 'exited' && msg.sessionId === sessionId) {
         this._hideTyping();
         try { sessionStorage.removeItem('vs-rewind:' + sessionId); } catch { } // B-437e: the process that held the tab's waiting presses ended
+        this._resumeLoadingEnded();   // r12897 B3: a resume's loading line never counts on over an ended conversation
         this._signinLive = false; // the wall's CLI is gone: a re-send resumes at once
         // THE THIRD EXIT of every "right now" claim this view holds — the
         // compaction stage, the harness's turn-state chip, the executing-tool
@@ -1520,6 +1523,7 @@ class ChatView {
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
+        this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });   // r12881: a page opened while a resume loads draws the same line
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
         else this._historyLoadedNow(msg);   // B-a60e (r2439 (2)): a rollout found absent ends in its final word
@@ -3966,6 +3970,57 @@ class ChatView {
    *  the door that refused (r1243 item 1), ONE line: a later answer changes its words in place (a re-ask that changes nothing moves no
    *  row — r1461 (3)), a rebuild that removed it says it again after the slab, the history that loads removes it. And (r1243 item 2)
    *  the page ASKS AGAIN BY ITSELF — the decision is src/lib/history-reask.js's (PURE: the back-off, the cheap ask, the reload) */
+  /** r12881 (lane lg-providers, 主开发 r12883 / r12897): A CODEX RESUME STILL LOADING — ONE status line that updates (its words: the
+   *  history's size where the hub named one, and how long; the seconds counted HERE from the hub's start time, never a record a tick)
+   *  with its Cancel — the CONVERSATION's OWN END (App.killSession: the hub's kill road, here and on a paired machine alike; r12897 B2),
+   *  so the press that pressed it says «You cancelled…» once the conversation has ended (B1: only a person's press says it). The line
+   *  STANDS AGAIN after a rebuild of the messages while the fact stands (B4: the tick draws it back); «loaded» / «ended» / the
+   *  session's «exited» take it away (B3; an ended resume is the conversation's own notice, src/codex-message-manager.js). */
+  _resumeLoadingSay(f) {
+    if (!f || f.state !== 'loading') {
+      if (this._resumeLoadingTimer) { clearInterval(this._resumeLoadingTimer); this._resumeLoadingTimer = null; }
+      const el = this._resumeLoadingEl;
+      if (el && el.isConnected) el.remove();
+      this._resumeLoadingEl = null; this._resumeLoadingFact = null;
+      return;
+    }
+    this._resumeLoadingFact = { bytes: Number.isFinite(f.bytes) ? f.bytes : null, startedAt: Number.isFinite(f.startedAt) ? f.startedAt : Date.now() };
+    this._resumeLoadingTick();
+    if (!this._resumeLoadingTimer) this._resumeLoadingTimer = setInterval(() => this._resumeLoadingTick(), 1000);
+  }
+  /** one tick: the line drawn (again, after a rebuild took it) and its words said for now */
+  _resumeLoadingTick() {
+    const fact = this._resumeLoadingFact;
+    if (!fact) { if (this._resumeLoadingTimer) { clearInterval(this._resumeLoadingTimer); this._resumeLoadingTimer = null; } return; }
+    let line = this._resumeLoadingEl && this._resumeLoadingEl.isConnected ? this._resumeLoadingEl : null;
+    if (!line) {
+      line = this._renderers.appendSystem(resumeLoadingWords(fact));
+      line.classList.add('chat-resume-loading');
+      const inner = line.querySelector('.chat-system');
+      const cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.className = 'chat-resume-cancel'; cancel.textContent = t('Cancel');
+      if (this._resumeCancelPressedAt) cancel.disabled = true;   // a press already made stays made across a rebuild
+      cancel.onclick = () => {
+        if (this._resumeCancelPressedAt) return;
+        this._resumeCancelPressedAt = Date.now(); cancel.disabled = true;
+        const ids = (typeof this._getSessionIds === 'function' ? this._getSessionIds() : null) || {};
+        try { this.app.killSession(this.sessionId, ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId); } catch { this._resumeCancelPressedAt = 0; cancel.disabled = false; }
+      };
+      const words = document.createElement('span'); words.className = 'chat-resume-words'; words.textContent = inner.textContent; inner.textContent = '';
+      inner.append(words, cancel);
+      this._resumeLoadingEl = line;
+    }
+    const w = line.querySelector('.chat-resume-words'); if (w) w.textContent = resumeLoadingWords(fact);
+  }
+  /** the session ended (its «exited»): the line goes; where THIS page's Cancel was pressed, its end is said once in the page's words */
+  _resumeLoadingEnded() {
+    const fact = this._resumeLoadingFact, pressed = this._resumeCancelPressedAt;
+    this._resumeCancelPressedAt = 0;
+    if (!fact) return;
+    this._resumeLoadingSay({ state: 'none' });
+    if (pressed) { const el = this._renderers.appendSystem(resumeEndedWords({ why: 'cancelled', ms: Date.now() - fact.startedAt })); el.classList.add('chat-resume-ended'); }
+  }
+
   _sayHistoryNotLoaded(code, { info = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)
     if (!code) return;
     if (code === 'not_shown') {   // STAGE B (r7043): the hub kept the history back for a window not on screen — no line, no re-ask while hidden

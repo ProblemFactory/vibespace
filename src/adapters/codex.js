@@ -421,6 +421,15 @@ function requestRolloutWalk() {
   codexTranscriptIndex({ boundMs: CODEX_ASK_BOUND_MS, onDone: end }).then((r) => { if (r && r.late) end(null); }, () => end(null));   // late: a walk of this root out past the bound — none of ours ran
   return p;
 }
+/** r12881 (lane lg-providers): the history file of a thread THIS hub already knows — the kept path or the last walk's name, NO disk read
+ *  (it is asked on the spawn's road): a resume's wrapper stats it itself, off this loop, to say the size it loads. A copy fetched from a
+ *  paired machine is not named (that conversation's file is the machine's; its size is said as not known). → a path or null */
+function knownCodexRolloutPath(threadId) {
+  if (!threadId) return null;
+  const k = CODEX_PATH_KEPT.get(String(threadId));
+  const fp = (k && k.fp) || (ROLLOUT_INDEX.last && typeof ROLLOUT_INDEX.last.pathOf === 'function' ? ROLLOUT_INDEX.last.pathOf(String(threadId)) : null) || null;
+  return fp && !isRemoteCachePath(fp) ? fp : null;
+}
 /** A thread's rollout, never walked on this thread: → { fp, known } (fp null + known = «none»; known false = «not known yet») */
 function codexRolloutLookup(threadId) {
   if (!threadId) return { fp: null, known: true };
@@ -2183,6 +2192,7 @@ class CodexAdapter extends BackendAdapter {
           CODEX_WEBUI_MODEL: model || '',
           CODEX_WEBUI_EFFORT: effort || '',
           CODEX_WEBUI_RESUME_ID: resumeId || '',
+          CODEX_WEBUI_RESUME_FILE: (resumeId && knownCodexRolloutPath(resumeId)) || '',   // r12881: the history file this hub knows (the wrapper says its size while it loads)
           CODEX_WEBUI_FORK: fork ? '1' : '',
           CODEX_WEBUI_PERMISSION_MODE: resolvedPermission.permissionMode,
           CODEX_WEBUI_REQUESTED_PERMISSION_MODE: resolvedPermission.requestedPermissionMode || '',
@@ -2385,7 +2395,7 @@ class CodexAdapter extends BackendAdapter {
 }
 
 // transcriptPool: the pool itself (test-codex-attach-off-loop ⑤ reads its routing)
-module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
+module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, knownCodexRolloutPath,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
   transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,

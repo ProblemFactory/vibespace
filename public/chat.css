@@ -1366,6 +1366,15 @@
 }
 .chat-ctx-compact-btn:hover { filter: brightness(1.1); }
 .chat-ctx-compact-btn:disabled { opacity: .5; cursor: default; }
+/* r12881: a Codex resume still loading — its one status line and its Cancel (the conversation's own Stop) */
+.chat-resume-loading .chat-system { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chat-resume-cancel {
+  padding: 2px 10px; font-size: 11px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-hover); color: var(--text); transition: all var(--transition);
+}
+.chat-resume-cancel:hover { border-color: var(--accent); }
+.chat-resume-cancel:disabled { opacity: .5; cursor: default; }
 /* a card a later compaction answered (inc-mu6btbfr-uaxg): no action, muted title, the outcome in the hint slot */
 .chat-ctx-full-resolved { opacity: .72; }
 .chat-ctx-full-resolved .chat-ctx-full-title { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--border); }

@@ -4092,6 +4092,13 @@ export default {
   "paused": "一時停止中",
   "Force kill": "強制終了",
   "Resume": "再開",
+  "Loading this conversation’s history ({size}) — {elapsed} so far": "この会話の履歴を読み込んでいます（{size}）— 経過 {elapsed}",   // r12881 (lane lg-providers): a Codex resume that loads
+  "Loading this conversation’s history — {elapsed} so far": "この会話の履歴を読み込んでいます — 経過 {elapsed}",   // r12881 (lane lg-providers): a Codex resume that loads
+  "You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.": "{elapsed} 後にこの会話の履歴の読み込みを取り消しました。履歴はそのままです — 「再開」でもう一度読み込みます。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.": "この会話の履歴を読み込む際の Codex の応答が大きすぎて読み取れませんでした（{size}）。履歴はそのままです。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.": "この会話の履歴を読み込む際の Codex の応答が大きすぎて読み取れませんでした（{size}）。履歴はそのままです — そのマシンの Codex を更新すると VibeSpace が読み込めます。",   // r12916 R3 (lane lg-providers): the too-large notice where excludeTurns was not asked
+  "An answer from Codex was too large to read ({size}) and was dropped.": "Codex の応答が大きすぎて読み取れず（{size}）、破棄されました。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです — 「再開」でもう一度読み込みます。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Pause": "一時停止",
   "Copy cmd": "コマンドをコピー",
   "Process terminated": "プロセスを終了しました",

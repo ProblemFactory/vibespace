@@ -697,6 +697,51 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
   check(`…and the restored guidance still fits the 375px viewport (${m?.w}px)`, m?.inViewport === true && m?.w > 0 && m.w <= 375, m);
 }
 
+// ── r12881 (lane lg-providers, 主开发 r12883 / r12897): A CODEX RESUME STILL LOADING — the hub's word drawn as ONE status line that
+// updates (the history's size and how long, the page's own seconds) with its Cancel — the CONVERSATION's OWN END (App.killSession,
+// caught here: nothing reaches a hub); the line STANDS AGAIN after a rebuild of the messages took it (B4); the session's «exited» takes
+// it away and, where this page pressed Cancel, says «You cancelled…» once; an ended resume's notice drawn through the renderer's system
+// branch in the page's words. Checked by structure and numbers in whatever language the page speaks; every wait is on a fact, bounded.
+{
+  const m = await evaljs(`(async () => {
+    const v = window.__v, kills = [], wasKill = v.app.killSession;
+    v.app.killSession = (id, bsid) => { kills.push(id); };
+    const until = async (pred, ms) => { let w = 0; while (!pred() && w < ms) { await new Promise((r) => setTimeout(r, 50)); w += 50; } return w; };
+    const lineEl = () => v._messageList.querySelector('.chat-resume-loading');
+    const wordsOf = () => (lineEl() && lineEl().querySelector('.chat-resume-words') ? lineEl().querySelector('.chat-resume-words').textContent : '');
+    v._resumeLoadingSay({ state: 'loading', bytes: 865075200, startedAt: Date.now() - 190000 });
+    const words1 = wordsOf();
+    const waited = await until(() => wordsOf() !== words1, 3000);
+    const words2 = wordsOf();
+    v._resumeLoadingSay({ state: 'loading', bytes: 865075200, startedAt: Date.now() - 190000 });
+    const lines = v._messageList.querySelectorAll('.chat-resume-loading').length;
+    lineEl().remove();   // a rebuild of the messages takes the line
+    const restoodIn = await until(() => !!lineEl(), 2500);
+    const restood = !!lineEl() && v._messageList.querySelectorAll('.chat-resume-loading').length === 1;
+    const cancel = lineEl() ? lineEl().querySelector('.chat-resume-cancel') : null;
+    if (cancel) { cancel.click(); cancel.click(); }
+    const disabled = !!(cancel && cancel.disabled);
+    v._resumeLoadingEnded();   // the session's «exited» after the press
+    const gone = !lineEl();
+    const saidEls = [...v._messageList.querySelectorAll('.chat-resume-ended')];
+    const said = saidEls.map((e) => e.textContent);
+    for (const e of saidEls) e.remove();
+    v._resumeLoadingSay({ state: 'loading', bytes: null, startedAt: Date.now() - 5000 });
+    v._resumeLoadingEnded();   // an «exited» with NO press of this page: the line goes, nothing is said
+    const quietEnd = !lineEl() && !v._messageList.querySelector('.chat-resume-ended');
+    const notice = v._renderers.renderSystemMsg({ id: 'rw-end-1', role: 'system', status: 'complete', noticeKind: 'resume-ended', content: [{ type: 'resume_ended', why: 'exit', ms: 190000, bytes: 865075200, lineBytes: null }] });
+    const noticeText = notice && notice.el ? notice.el.textContent : '';
+    if (notice && notice.el) notice.el.remove();
+    v.app.killSession = wasKill;
+    return { words1, words2, waited, lines, restoodIn, restood, kills, sid: v.sessionId, disabled, gone, said, quietEnd, noticeText };
+  })()`);
+  check('r12881: a Codex resume still loading is ONE status line naming the history\'s size and how long (825.0 MB, 3:1x), its seconds counted on by the page', verdictOf(/825\.0 MB/.test(m?.words1 || '')) && verdictOf(/3:1\d/.test(m?.words1 || '')) && (m?.words2 || '') !== (m?.words1 || '') && m?.lines === 1, JSON.stringify(m));
+  check('…r12897 B4: a rebuild of the messages that takes the line finds it standing again (one line, within its tick)', m?.restood === true && typeof m?.restoodIn === 'number' && m.restoodIn < 2500, JSON.stringify({ restood: m?.restood, restoodIn: m?.restoodIn }));
+  check('…r12897 B1/B2: its Cancel is the CONVERSATION\'s OWN END (App.killSession), pressed ONCE however often clicked; the session\'s «exited» takes the line and says «You cancelled…» where it was pressed', Array.isArray(m?.kills) && m.kills.length === 1 && m.kills[0] === m?.sid && m?.disabled === true && m?.gone === true && Array.isArray(m?.said) && m.said.length === 1 && verdictOf(/3:1\d/.test(m.said[0] || '')), JSON.stringify(m));
+  check('…an «exited» this page did not cancel takes the line and says nothing (only a person\'s press is «You cancelled»)', m?.quietEnd === true, JSON.stringify(m));
+  check('…an ended resume is said in the page\'s words — how long, and never the bare English of a timed-out call', verdictOf(/3:10/.test(m?.noticeText || '')) && !/timed out|120000|thread\/resume/.test(m?.noticeText || ''), m?.noticeText);
+}
+
 // ── ③ retraction: two kinds, two treatments ─────────────────────────────────
 {
   const m = await evaljs(`(async () => {

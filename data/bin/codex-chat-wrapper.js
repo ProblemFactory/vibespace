@@ -600,11 +600,12 @@ const RESET_CREDIT_CONSUME_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPAC
 // (`reset_credit_result {skipped, why:'no-verdict'}`) — a press nobody judged never spends; a suite shortens it
 const RESET_CREDIT_GO_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS) || 25000);
 const resetCreditGoWaiters = new Map(); // idempotencyKey → resolve({go, why})
+// timeoutMs null (r12881 law 1): NO DEADLINE OF OURS — the ask is answered by the app-server, or ended by its exit / a person's cancel
 function request(method, params, timeoutMs = 30000) {
   const id = nextId++;
   send({ id, method, params });
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
+    const timeout = timeoutMs == null ? null : setTimeout(() => {
       pendingRequests.delete(id);
       reject(new Error(`${method} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
@@ -1549,6 +1550,52 @@ async function readAccountLimits(onDemand = false) {
   } catch (e) { if (onDemand) emitTaskEvent('rate_limits_updated', { error: String(e.message || e), onDemand: true }); }
 }
 
+// A RESUME THAT LOADS (r12881 / 主开发 r12883): thread/resume and thread/fork load the conversation's whole history inside the
+// app-server, which says nothing while it does (no progress notification in any measured protocol table). So:
+//   · NO DEADLINE OF OURS for them while the app-server lives — the ask ends by its reply, by the app-server's exit, or by a person's
+//     cancel, which is the CONVERSATION's OWN END (the page's line presses the hub's kill road: here and on a paired machine alike —
+//     主开发 r12897 B1/B2); every frame that arrives while it loads, an interrupt included, waits at the ready gate as before;
+//     thread/start keeps its two minutes;
+//   · the person is TOLD: one `_resume_loading` record when it begins (the history file's bytes — the hub names the file it knows,
+//     CODEX_WEBUI_RESUME_FILE, read here with one stat; none ⇒ unknown — and the start time; the page counts the seconds), one when
+//     it lands, one when it ends (why: the app-server's exit / an answer too large to read) — never a bare timed-out line;
+//   · NOTHING IS STARTED by it: the frames a person sent meanwhile wait at the ready gate as before.
+const THREAD_START_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_START_TIMEOUT_MS) || 120000);   // a suite shortens it
+let resumeLoad = null;   // { startedAt, bytes, done, reject } while a resume / fork loads
+function resumeLoadRecord(state, extra = {}) {
+  if (!resumeLoad) return;
+  record('event_msg', { type: '_resume_loading', state, fork: !!isFork, bytes: resumeLoad.bytes, startedAt: resumeLoad.startedAt, excludeTurns: !!resumeLoad.asked, ...extra });
+}
+/** the resume ENDS before it landed: said once (why), its ask answered so boot ends without a raw error line */
+function endResumeLoad(why, extra = {}) {
+  if (!resumeLoad || resumeLoad.done) return false;
+  resumeLoad.done = true;
+  resumeLoadRecord('ended', { why, ms: Date.now() - resumeLoad.startedAt, ...extra });
+  const err = new Error(`resume ended: ${why}`); err.resumeEnded = why;
+  try { resumeLoad.reject && resumeLoad.reject(err); } catch { }
+  return true;
+}
+/** a line of the app-server's that the runtime cannot decode: named with its size; a resume loading ends there (that try) */
+function lineTooLarge(bytes) {
+  log(`an app-server line of ${bytes} bytes is too large to decode — dropped`);
+  if (resumeLoad && !resumeLoad.done) { endResumeLoad('too-large', { lineBytes: bytes }); return; }
+  record('event_msg', { type: '_line_too_large', bytes });
+}
+/** excludeTurns (主开发 r12883: BUILT IN, ITS USE RESTS ON THE MEASURE): the resume asks the reply WITHOUT the thread's turns (the
+ *  wrapper reads none of them) only from the oldest version the offline resume measure proved it on. MEASURED (主开发 r12916, the
+ *  coordinator's run of scripts/measure-codex-resume.mjs, 2026-12-16, codex 0.177.3): accepted; every field the wrapper reads kept;
+ *  the reply 1946 bytes at every size (361 MB without it, for an 825 MB history whose bulk is in the messages). R1: that version and
+ *  nothing older (a param LISTED in an older table is not proven there). A CLI whose initialize reply states no version is never asked. */
+const EXCLUDE_TURNS_FROM = '0.177.3';
+let cliVersion = null;   // the app-server's own version, from its initialize reply's userAgent («…/0.177.3 …»), or null
+const versionAtLeast = (v, floor) => { const a = String(v).split('.').map(Number), b = String(floor).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return true; };
+function asksExcludeTurns(from = EXCLUDE_TURNS_FROM) { return !!from && !!cliVersion && versionAtLeast(cliVersion, from); }
+async function resumeFileBytes() {
+  const fp = process.env.CODEX_WEBUI_RESUME_FILE || '';
+  if (!fp || fp.endsWith('.zst')) return null;   // no file named, or a compressed one (its size is not what is loaded)
+  try { const st = await fs.promises.stat(fp); return st.isFile() ? st.size : null; } catch { return null; }
+}
+
 async function startThread() {
   const params = {
     cwd: baseCwd,
@@ -1563,7 +1610,19 @@ async function startThread() {
   if (sessionName) params.config = { 'thread.name': sessionName };
   const method = resumeId ? (isFork ? 'thread/fork' : 'thread/resume') : 'thread/start';
   if (resumeId) params.threadId = resumeId;
-  const resp = await request(method, params, 120000);
+  let resp;
+  if (resumeId) {
+    if (asksExcludeTurns()) params.excludeTurns = true;
+    resumeLoad = { startedAt: Date.now(), bytes: await resumeFileBytes(), done: false, reject: null, asked: params.excludeTurns === true };
+    resumeLoadRecord('loading');
+  }
+  // ONE ask (the vendor-whitelist's shape census: startThread's closed ternary is the wrapper's one non-literal method): a resume / fork
+  // with NO deadline of ours, a start with its own
+  const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);
+  if (resumeId) {
+    resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; asked.then(resolve, reject); });
+    if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('loaded', { ms: Date.now() - resumeLoad.startedAt }); }
+  } else resp = await asked;
   updateMetaFromThread(resp || {});
 
   // Query goal state from app-server (authoritative source)
@@ -3561,6 +3620,7 @@ function handleStdoutLine(line) {
     // writer on the host) records null — never invented, never the transport's.
     remoteExitSignal = (typeof msg.signal === 'string' && msg.signal) || null;
     log(`remote session ended (code ${remoteExited} signal ${remoteExitSignal}${msg.crashed ? ', crashed' : ''}${msg.missing ? ', missing' : ''})`);
+    endResumeLoad('exit', { code: remoteExited, signal: remoteExitSignal });   // r12881: it ended while a resume loaded — said once
     finalizeExit(remoteExited, remoteExitSignal);
     return;
   }
@@ -3572,6 +3632,7 @@ function handleStdoutLine(line) {
     log(`remote session may still run on the host (pid ${remoteMayRun.pid}, ${remoteMayRun.why}) — not ended; not attached again`);
     meta.remote = { state: 'may-run', pid: remoteMayRun.pid, why: remoteMayRun.why, at: Date.now() };
     record('event_msg', { type: '_remote_state', state: 'may-run', pid: remoteMayRun.pid, why: remoteMayRun.why });
+    endResumeLoad('exit', { code: null, signal: null, mayRun: true });   // r12881: this wrapper ends while a resume loaded — said once (the may-run state says the rest)
     finalizeExit(null, null);
     return;
   }
@@ -3601,6 +3662,21 @@ function handleStdoutLine(line) {
 // chat-wrapper.js/pty-wrapper.js (this wrapper wrote neither, so every codex
 // exit read `wrapper=unfinalized`, the SIGKILL/crash fate). The exit status is
 // unchanged: `process.exit(code ?? 0)`.
+/** THE WRAPPER's ONE END ROAD FOR ITS CHILD before it exits by itself (r12897 B2): a LOCAL app-server is never left alive over a wrapper
+ *  that ends — its stdin ended (the polite end), SIGTERM, its exit awaited (bounded), then SIGKILL and its exit awaited again; then
+ *  `then()`. A paired machine's child is the TRANSPORT: the program there is its keeper's, and the next Resume's writer sweep ends a
+ *  program still holding the thread's history open (src/harnesses/codex.js codexWriterSweep) — so `then()` at once. */
+let childEnding = false;
+function endChildThen(then) {
+  if (REMOTE_SID || !child || childExit || childEnding) { then(); return; }
+  childEnding = true;
+  let done = false; const finish = () => { if (done) return; done = true; then(); };
+  child.once('exit', () => finish());
+  try { child.stdin.end(); } catch { }
+  try { child.kill('SIGTERM'); } catch { }
+  setTimeout(() => { if (!childExit) { try { child.kill('SIGKILL'); } catch { } setTimeout(finish, 2000).unref?.(); } }, 5000).unref?.();
+}
+
 function finalizeExit(code, signal) {
   shuttingDown = true;
   meta.streaming = false;
@@ -3670,7 +3746,32 @@ function onWrapperSignal(sig) {
 }
 for (const sig of Object.keys(WRAPPER_SIGNO)) process.on(sig, () => onWrapperSignal(sig));
 
-let lineBufB = Buffer.alloc(0); // Buffer-based: byte-exact offsets + no multibyte splits
+// THE APP-SERVER's LINES (r12881 / 主开发 r12883): Buffer-based (byte-exact offsets + no multibyte splits), and JOINED ONCE at the
+// line's end — the parts of a line still open are kept as a list, never re-concatenated at each chunk (a resume's reply of hundreds
+// of MB was copied again at every 64 KB: quadratic), and each chunk is searched for its own newlines only. A line the runtime cannot
+// decode (over its string limit) is NAMED to the person with its size and ends that try — never a silent hang.
+let lineParts = [], lineLen = 0;
+// the decode bound: the runtime's string limit on a 64-bit build (V8's 2^29 − 24 characters; UTF-8 bytes ≥ characters) — the decode's
+// own throw stays the last word; a suite lowers it to reach the road without 512 MB (builtins only here: no require of 'buffer')
+const LINE_MAX_BYTES = Math.max(1024, Number(process.env.VIBESPACE_CODEX_LINE_MAX_BYTES) || (2 ** 29 - 24));
+function takeChildBytes(chunk) {
+  let start = 0, idx;
+  while ((idx = chunk.indexOf(10, start)) !== -1) {
+    const piece = chunk.subarray(start, idx);
+    const whole = lineParts.length ? Buffer.concat([...lineParts, piece], lineLen + piece.length) : piece;
+    lineParts = []; lineLen = 0; start = idx + 1;
+    takeChildLine(whole);
+  }
+  if (start < chunk.length) { const rest = chunk.subarray(start); lineParts.push(rest); lineLen += rest.length; }
+}
+function takeChildLine(buf) {
+  let line;
+  if (buf.length > LINE_MAX_BYTES) line = null;
+  else { try { line = buf.toString('utf8').trim(); } catch { line = null; } }
+  if (line === null) { lineTooLarge(buf.length); return; }
+  if (!line) return;
+  handleStdoutLine(line);
+}
 
 function startChild() {
   reconnectTimer = null;
@@ -3713,14 +3814,7 @@ function startChild() {
         record('event_msg', { type: '_remote_state', state: 'connected' });
       }
     }
-    lineBufB = lineBufB.length ? Buffer.concat([lineBufB, chunk]) : chunk;
-    let idx;
-    while ((idx = lineBufB.indexOf(10)) !== -1) {
-      const line = lineBufB.subarray(0, idx).toString('utf8').trim();
-      lineBufB = lineBufB.subarray(idx + 1);
-      if (!line) continue;
-      handleStdoutLine(line);
-    }
+    takeChildBytes(chunk);
   });
 
   child.stderr.setEncoding('utf8');
@@ -3734,6 +3828,7 @@ function startChild() {
   child.on('exit', (code, signal) => {
     childExit = { code: code ?? null, signal: signal || null };
     log(`Child exited with code ${code} signal ${signal || null}`);
+    if (childEnding) return;   // r12897 B2: the wrapper's own end road (endChildThen) owns this exit and its code
     // remote + no sentinel + not told to die = TRANSPORT death → reconnect
     if (REMOTE_SID && remoteExited === null && !shuttingDown) {
       meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now() };
@@ -3743,6 +3838,8 @@ function startChild() {
     }
     // On the sentinel path the code AND signal come from the host; the
     // transport's own (code, signal) describe only the ssh/attach process.
+    // r12881: the app-server ended while a resume loaded — said once (a transport's death above reconnects: the app-server lives on)
+    endResumeLoad('exit', { code: remoteExited !== null ? remoteExited : (code ?? null), signal: (remoteExited !== null ? remoteExitSignal : signal) || null });
     finalizeExit(remoteExited !== null ? remoteExited : code, remoteExited !== null ? remoteExitSignal : signal);
   });
 
@@ -3815,12 +3912,13 @@ async function boot() {
       if (msg.type === '_frame_file') { msg = loadFrameFile(msg); if (!msg) continue; }
       handleInput(msg).catch((err) => {
         log(`stdin handler error: ${err.message}`);
-        record('event_msg', { type: 'task_failed', error: err.message });
+        if (!err.resumeEnded) record('event_msg', { type: 'task_failed', error: err.message });   // a frame held while a resume loaded: its end is said once, by its own record (r12881)
       });
     }
   });
 
-  await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
+  const init = await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
+  { const m = /\/(\d+\.\d+\.\d+)/.exec(String((init && (init.userAgent || init.user_agent)) || '')); cliVersion = m ? m[1] : null; }   // excludeTurns' floor
   notify('initialized');
   await startThread();
   readAccountLimits(false); // surface reset-credit count without user action (fire-and-forget)
@@ -3834,12 +3932,13 @@ async function boot() {
 boot().catch((err) => {
   markReadyFailed?.(err);
   log(`boot failed: ${err.message}\n${err.stack || ''}`);
-  record('event_msg', { type: 'task_failed', error: err.message });
+  if (!err.resumeEnded) record('event_msg', { type: 'task_failed', error: err.message });   // a resume's end is said by its own record (r12881)
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
   persistBuffer();
   persistMeta();
-  process.exit(1);
+  // r12897 B2: a boot that failed (an answer too large to read, a refused resume, …) never leaves a local app-server alive behind it
+  endChildThen(() => process.exit(1));
 });
 
 readyPromise.catch(() => {});

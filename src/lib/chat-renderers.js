@@ -9,7 +9,7 @@ import { sanitizeHtml } from './safe-html.js'; // THE one sanitizer for agent / 
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE one door that draws a ```mermaid fence (self-hosted, sanitized)
 import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
-import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
+import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays, formatSize } from './utils.js';
 import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id under older mail not read is said by its own code
 import { sandboxCardWords, afterErrorWords, noticeWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { track } from './telemetry-client.js';
@@ -21,7 +21,7 @@ import { describeAgentCommand, agentCommandText, vendorBypassOf, alwaysOfferFor,
 import { rewindPointOf } from '../rewind-door.js'; // PURE (B-437e): where «Rewind to here» is drawn
 import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy-chat): a request in a person's words — «install python-docx · read 3 files» // lane L: VibeSpace's own tools in plain words + the widened (or narrowed / withheld) Always Allow; r6: the ONE offer the server also sends (F6) + every update in words (F5)
 import { isAgentMemoryPath, backendFeatureCaps, initHealthIssues, initHealthLabel, initFrameOf, subagentView } from './agent-meta.js';
-import { subagentCardHtml, isSubagentToolRow, markConversationLinks, conversationLinksHtml } from './subagent-card.js'; // lane agy-subagent-cards: the card an Antigravity subagent shows + conversation:// links (PURE)
+import { subagentCardHtml, isSubagentToolRow, markConversationLinks, conversationLinksHtml, fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: the card an Antigravity subagent shows + conversation:// links (PURE)
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { t, tc } from './i18n.js';
 import { fsErrorText, ATTENDED_HEADERS } from './file-explorer-ops.js'; // lane file-preview-mount: a refusal the hub sent as a CODE (storage_sync_refused …) in the reader's words
@@ -437,6 +437,30 @@ export { isCompactSummaryText } from '../assistant-note.js'; // THE rule (PURE) 
 /** PURE: which cards to resolve. `cards` = [{ts, resolved}] in DOM order; a
  *  card with no ts (a legacy element) resolves only when NO bound is given
  *  (the live frame) — time-bounding a card whose time is unknown would guess. */
+/** r12881 (lane lg-providers, 主开发 r12883): A CODEX RESUME STILL LOADING — the status line's words: the history file's size where the
+ *  hub named one, and how long it has been (the page counts it from the hub's start time: no record a tick). */
+export function resumeLoadingWords({ bytes = null, startedAt = null, now = Date.now() } = {}) {
+  const elapsed = fmtElapsed(Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : 0);
+  return Number.isFinite(bytes) && bytes > 0
+    ? t('Loading this conversation’s history ({size}) — {elapsed} so far', { size: formatSize(bytes), elapsed })
+    : t('Loading this conversation’s history — {elapsed} so far', { elapsed });
+}
+/** r12881: a resume that ENDED before it landed (src/codex-message-manager.js's one notice) — what ended, after how long, and what a
+ *  person can do; never the bare English of a timed-out call */
+export function resumeEndedWords(c = {}) {
+  const elapsed = fmtElapsed(Number(c.ms) || 0);
+  switch (c.why) {
+    case 'cancelled': return t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
+    case 'too-large': return c.asked === false
+      // r12916 R3: the reply WITHOUT its turns was not asked (this CLI's version is below the measured floor, or not stated) — the act
+      // that helps is named where it is true
+      ? t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.', { size: formatSize(Number(c.lineBytes) || 0) })
+      : t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.', { size: formatSize(Number(c.lineBytes) || 0) });
+    case 'too-large-line': return t('An answer from Codex was too large to read ({size}) and was dropped.', { size: formatSize(Number(c.lineBytes) || 0) });
+    default: return t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.', { elapsed });
+  }
+}
+
 export function ctxFullCardsToResolve(cards, { upToTs = null } = {}) {
   const toMs = (v) => (v == null || v === '' ? NaN : typeof v === 'number' ? v : (Number(v) || Date.parse(v)));
   const bound = toMs(upToTs);
@@ -2154,6 +2178,21 @@ class ChatRenderers {
     // RECAP (claude system/away_summary, history-only): "what happened while
     // you were away" — model text, so markdown through the ONE sanitizing
     // renderer (renderMarkdown = marked + sanitizeHtml), never raw.
+    // r12881: a Codex resume that ended before it landed — its ONE notice, in the page's words (three languages)
+    if (msg.noticeKind === 'resume-ended' && msg.content?.[0]?.type === 'resume_ended') {
+      const c = msg.content[0], el = this.appendSystem(resumeEndedWords(c));
+      el.classList.add('chat-resume-ended');
+      // r12916 R3: «updating Codex on that machine» has its door — Manage agents AT THAT MACHINE (where its CLI's own Update is)
+      const app = this.app;
+      if (c.why === 'too-large' && c.asked === false && app && typeof app._showAgentsFor === 'function') {
+        let hostId = null; try { const ctx = this._getSessionCtx ? this._getSessionCtx() : null; hostId = ctx && ctx.host ? String(ctx.host) : null; } catch { hostId = null; }
+        const door = document.createElement('button');
+        door.type = 'button'; door.className = 'chat-resume-cancel chat-resume-update'; door.textContent = t('Open Manage agents');
+        door.onclick = () => { try { app._showAgentsFor(hostId); } catch { /* the dialog says its own failure */ } };
+        el.querySelector('.chat-system')?.append(' ', door);
+      }
+      return { el, sideEffect: null };
+    }
     if (msg.noticeKind === 'away-summary' && typeof msg.content?.[0]?.text === 'string') {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-away-summary';

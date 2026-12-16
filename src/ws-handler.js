@@ -903,6 +903,7 @@ function registerWsHandler(wss, ctx) {
               try { if (session.socketPath) fs.unlink(session.socketPath, () => { }); } catch (e) { broke.push(e); }   // MUST 1: the socket and the record only now (off the loop: a timer's turn)
               try { if (session.sockName) deleteSessionMeta(session.sockName); } catch (e) { broke.push(e); }
               try { dropFiles(); } catch (e) { broke.push(e); }
+              session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
               try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }
               try { finish(); } catch (e) { broke.push(e); }
               if (broke.length) {
@@ -933,6 +934,7 @@ function registerWsHandler(wss, ctx) {
         return;
       }
       // 'exited' silently broke terminate-from-sidebar.
+      session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
       try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }   // 主开发 r9058 (5): a throw here never reads «may still be running» — all of it is gone
       try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: true }); } catch {}
       if (endSettle) endSettle({ type: 'killed', resolvedId: data.sessionId, ok: true });   // B-318f: a kill that joined is answered the same
@@ -2429,6 +2431,7 @@ function registerWsHandler(wss, ctx) {
                 recordKinds: (() => { try { return session._normalizer?.addedKinds?.() || []; } catch { return []; } })(),
                 normEpoch: settleSaid ? 0 : (session._normEpoch || 0),   // r8028: rounds spent — no epoch (the next attach takes a whole slab)
                 remoteState: session._vaultWait ? { state: 'vault-locked', at: session._vaultWait } : session._remoteState || (session._bareRemote ? { state: 'unprotected' } : null),   // lane vault-e2e-password-fix-r2: waiting for the vault
+                resumeLoad: session._resumeLoad || null,   // r12881: a Codex resume still loading — a page opened meanwhile draws the same line
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then

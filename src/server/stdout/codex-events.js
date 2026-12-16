@@ -59,6 +59,16 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             broadcastToSession(session, id, { type: 'remote-state', sessionId: id, state: payload.state, attempts: payload.attempts || 0 });
             continue;
           }
+          // r12881 (lane lg-providers, 主开发 r12883): A RESUME THAT LOADS — the wrapper's word kept on the session (the attach status
+          // carries it: a page opened meanwhile draws the same line) and said to every page; the record ALSO goes on to the normalizer
+          // (an ended resume is one notice in the conversation). Only the facts: the history file's bytes (or none), the start, why it
+          // ended; the page counts the seconds
+          if (msg.type === 'event_msg' && payload.type === '_resume_loading') {
+            const n = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+            const st = payload.state === 'loading' ? 'loading' : payload.state === 'loaded' ? 'loaded' : 'ended';
+            session._resumeLoad = st === 'loading' ? { state: st, bytes: n(payload.bytes), startedAt: n(payload.startedAt), fork: payload.fork === true } : null;
+            broadcastToSession(session, id, { type: 'resume-loading', sessionId: id, state: st, bytes: n(payload.bytes), startedAt: n(payload.startedAt), fork: payload.fork === true });
+          }
           const nextThreadId = msg.type === 'session_meta'
             ? payload.id
             : msg.type === 'wrapper_meta'
