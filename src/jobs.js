@@ -4755,6 +4755,9 @@ class JobManager {
    *  answer — ONCE (run._spawned). A run taken back, stopped, ended or no longer its job's last is never spawned: its spec removed */
   _spawnRun(job, run, { trigger, ctl, specPath, vj, pri }) {
     if (run._spawned) return;
+    // 主开发 r12818 c1: a run that is STILL its job's live last run, refused here only because its job left «starting», is ENDED BY NAME as
+    // the record's landing ends it (_landedNotStarting) — the one test (_waitsForDisk) never stays true for good. No producer does it today
+    if (!this._specLive(job, run) && this._specLive(job, run, true)) { this._landedNotStarting(job, run, specPath); return; }
     if (!this._specLive(job, run)) { this._removeSpec(specPath); this._answerEnd(run, { error: 'not started: it was no longer its job\'s start when its spec landed — no process was started', code: 'not-started' }); return; }
     run._spawned = true;
     const wrapper = path.join(this.d.dataDir, 'bin', 'job-wrapper.js');
@@ -5491,7 +5494,7 @@ class JobManager {
     if (run && run.diskWait && stamp) { delete run.diskWait; if (run.spawnedAt == null) run.spawnedAt = Number(stamp.startedAt) || Number(run.startedAt) || now(); }   // r9737 (c): STARTED ONCE — its own stamp; its clock from the stamp's own start (the hub died before it kept its spawn)
     // 主开发 r9737 (B-574d unit 2, (c)): a start that WAITED FOR THE DISK when the hub stopped (its record's mark) — judged by the facts on
     // disk: its own stamp means it started (adopted above, once); none ⇒ said NOT STARTED, its spec removed, never started twice
-    if (run && (run.ask === 'asked' || run.diskWait) && !stamp && !this.readOnly) { this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`)); run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started' : 'the hub restarted before its start was answered';   /* r12779 s3: only what is known (its starter may have been asked in the spawn's one write) */ if (run.diskWait) run.notSpawned = true; delete run.diskWait; this._lateLook(job, run); }
+    if (run && (run.ask === 'asked' || run.diskWait) && !stamp && !this.readOnly) { this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`)); if (run.diskWait) run.unconfirmed = true;   /* 主开发 r12818 c5: NOT CONFIRMED started — no door says «not started» for it (the panel's history row and the command show a dash) */ run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started' : 'the hub restarted before its start was answered';   /* r12779 s3: only what is known (its starter may have been asked in the spawn's one write) */ if (run.diskWait) run.notSpawned = true; delete run.diskWait; this._lateLook(job, run); }
     else if (run && run.ask === 'direct' && !stamp && !run.endedAt && !this.readOnly) this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));   // line 7: a vault start's spec beside a run with no stamp goes too (its token)
     if (exit) { this._finalizeRun(job, run, exit, 'boot'); return; }
     if (stamp && !stamp.bootId) { job.state = 'unverified'; this._touch(job, { what: 'unverified after restart — resolve in the panel' }); return; }
@@ -6293,16 +6296,7 @@ class JobManager {
             continue;
           }
         }
-        try { this._fireCron(job, isCatchUp ? 'boot' : 'cron', PL); }
-        catch (e) {
-          if (!e || e.code !== 'EVSNOTONDISK') throw e;
-          // A REFUSED FIRE (the U4/U5 cure: its run could not be recorded on disk first — the child said why, with an alarm): a
-          // recurring schedule moves to its NEXT slot (never a re-fire at every 30 s tick); a one-shot is parked, said
-          if (job.schedule.at) { job.state = 'failed'; job.desiredUp = false; job.nextFireAt = null; this._touch(job, { what: `its scheduled run was refused — ${e.message}`, alarm: true }); continue; }   // the child's words name the door (schedule it again)
-          job.nextFireAt = M.nextFire(job.schedule, now(), undefined, job.nextFireAt);
-          this._touch(job);
-          continue;
-        }
+        this._fireCron(job, isCatchUp ? 'boot' : 'cron', PL);   // 主开发 r12818 c3: no fire throws «not on disk» since the jobs door (a start waits on nothing) — its dead catch went, as the wiring's 503 branch did (s4)
         job.nextFireAt = job.schedule.at ? null : M.nextFire(job.schedule, now(), undefined, job.nextFireAt); // lane int361: the slot it fired for — a fall-back's repeated time never fires twice
         if (job.schedule.at) { job.state = 'done'; }
         this._touch(job);
@@ -6375,7 +6369,7 @@ class JobManager {
     let fired = false;
     try { this._fireCron(job, 'boot', L); fired = job._caughtUp === true; }
     catch (e) {
-      if (!e || e.code !== 'EVSNOTONDISK') this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at, alarm: true, belt: true });   // a refused run said its own
+      this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at, alarm: true, belt: true });   // 主开发 r12818 c3: the «not on disk» exception went (nothing throws it since the jobs door)
     } finally { delete job._catchingUp; delete job._caughtUp; }
     return fired ? 'fired' : 'said';
   }
@@ -7440,7 +7434,7 @@ class JobManager {
       parkedFor: (job.supervise && job.supervise.parkedAt && job.supervise.parkedFor) || null,
       // r1263: what the card says of a hub-main job — a service not restarted by itself, and (4c) a hub that runs under this job's bound
       hubMainDown: !!job.hubMainDown, runsHub: !!(run && !run.endedAt && this._hubMainOf(run, null)),
-      run: run ? { startedAt: run.startedAt, ...(run.spawnedAt ? { spawnedAt: run.spawnedAt } : {}), ...(this._waitsForDisk(run) ? { diskWait: true } : {}), ranFrom: spawnOf(run),   /* r10129 (R6): the run's clock, the one rule — null: no spawn, no time */ endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.lastLineNot ? { lastLineNot: String(run.lastLineNot) } : {}), ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(run.reach ? { reach: { unseen: run.reach.unseen || 0, walkCut: !!run.reach.walkCut, lookCut: !!run.reach.lookCut } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
+      run: run ? { startedAt: run.startedAt, ...(run.spawnedAt ? { spawnedAt: run.spawnedAt } : {}), ...(this._waitsForDisk(run) ? { diskWait: true } : {}), ranFrom: spawnOf(run), ...(run.unconfirmed ? { unconfirmed: true } : {}),   /* r10129 (R6): the run's clock, the one rule — null: no spawn, no time */ endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.lastLineNot ? { lastLineNot: String(run.lastLineNot) } : {}), ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(run.reach ? { reach: { unseen: run.reach.unseen || 0, walkCut: !!run.reach.walkCut, lookCut: !!run.reach.lookCut } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
       runsCount: (job.runs || []).length,
       // triage (§13): the server computes the acknowledgement over the FULL
       // record (the journal above is truncated to 8) — clients read, never derive

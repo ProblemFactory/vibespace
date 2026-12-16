@@ -84,7 +84,7 @@ async function call(method, p, body, cc = {}) {
 const atWords = (o, k, ms) => { const v = ms != null ? ms : o && o[k]; return (o && o.when && o.when[k]) || (Number(v) ? new Date(Number(v)).toISOString() : ''); };
 // 主开发 r10206 (R6 at the command): a run's clock is the HUB's words (when.runStartedAt, made from the run's one clock — its spawn), or
 // its absence said — a run waiting for the disk, a run that ended without a spawn; never an instant this file formats itself
-const runClockWords = (o) => { const r = (o && o.run) || {}, w = o && o.when && o.when.runStartedAt; return w || (r.diskWait && !r.endedAt ? 'waiting for the disk' : r.endedAt && !r.ranFrom ? 'not started' : '—'); };
+const runClockWords = (o) => { const r = (o && o.run) || {}, w = o && o.when && o.when.runStartedAt; return w || (r.diskWait && !r.endedAt ? 'waiting for the disk' : r.endedAt && !r.ranFrom ? (r.unconfirmed ? '—' : 'not started') : '—'); };
 const hum = (ms) => { const m = Math.round(Math.abs(ms) / 60000); return m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; };
 // a published service's public URL (lane job-publish-stable — the agent could not find it from the CLI): the live URL,
 // "publishing…" while the service starts, or why there is none. PUBLIC = anyone holding the link reaches it.

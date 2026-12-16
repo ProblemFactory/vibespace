@@ -416,7 +416,6 @@ const CLASS = {
   '_hubMainRefusal#1': 'event',   // B-2c5c (THE MAIN DOOR): a stop, a time limit or an until-marker REFUSED because the job's main is this hub — said on the row, once a run and a road
   // lane lg-store-writes (the U4/U5 cure and cure 2, met at the move): a start REFUSED because its run could not be recorded on disk
   // (the alarm the refusal raises), and a one-shot schedule whose fire was refused for that (parked failed, said)
-  '_cronTick#2': 'alarm',
   // B-574d family (4) (主开发 r11620): a start waits on nothing — one REFUSED within its bound is taken back by name (_takenBack: the alarm the
   // refusal raises, as _spawn's was), a schedule's fire refused so parks its one-shot (_fireRefused: an alarm)
   '_takenBack#1': 'alarm', '_fireRefused#1': 'alarm',
@@ -542,7 +541,6 @@ const DRIVERS = {
   '_wrapperRefused#1': async () => { const j = task('drv-wrapper-refused'); const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', spawnedAt: Date.now() }; j.runs = [run]; jm._wrapperRefused(j, run); return j; },
   '_landedNotStarting#1': async () => { const j = task('drv-landed-not-starting'); j.state = 'up'; const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true, _waitsHere: true }; j.runs = [run]; jm._landedNotStarting(j, run, path.join(jm._ctlDir(j, run.startedAt), `spec.${run.startedAt}.json`)); return j; },
   '_waitingStartsEnd#1': async () => { const j = task('drv-waited-hub-stop'); j.state = 'starting'; j.runs = [{ startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true, _waitsHere: true }]; const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); try { jm._waitingStartsEnd(); } finally { for (const [k, v] of keep) jm.jobs.set(k, v); } return j; },
-  '_cronTick#2': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-refused', schedule: { at: Date.now() + 3600e3 }, action: { type: 'notify', text: 'drv' } }); j.nextFireAt = Date.now() - 1000; const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); const un = stub(jm, { _fireCron: () => { throw Object.assign(new Error('not started (cron): its run could not be recorded on disk first (a stand-in)'), { code: 'EVSNOTONDISK' }); } }); try { await jm._cronTick(); } catch { } un(); for (const [k, v] of keep) jm.jobs.set(k, v); return j; },
   'ask#1': async () => { const j = task('drv-ask'); j.state = 'up'; jm.ask(j, PANEL); return j; },
   'answerPanel#1': async () => { const j = task('drv-answer'); j.state = 'up'; const r = jm.ask(j, PANEL); jm.answerPanel(j, { version: r.version, c: 'a', button: 'OK' }); return j; },
   'answerPanel#2': async () => { const j = task('drv-answer-folder-gone'); j.state = 'up'; j.stdinOpen = true; run0(j); const r = jm.ask(j, PANEL); const un = stub(jm, { _answersStore: () => ({ queue: (line, landed, dropped) => dropped() }) }); try { jm.answerPanel(j, { version: r.version, c: 'a', button: 'OK' }); } finally { un(); } return j; },   // 主开发 r9488: an answer whose run folder is gone — told on the row

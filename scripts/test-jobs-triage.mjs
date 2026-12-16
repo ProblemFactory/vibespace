@@ -1662,7 +1662,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       fs.mkdirSync(path.dirname(specPath), { recursive: true }); fs.writeFileSync(specPath, '{"a made-up spec":true}');
       for (const t of A._timers || []) { clearInterval(t); clearTimeout(t); }
       const rec2 = standIn(), B = u2engine(JMod, d, rec2), jb = B.jobs.get('jb-0574d204'), rb = jb.runs[jb.runs.length - 1];
-      const out = { startFailed: rb.startFailed || null, diskWait: !!rb.diskWait, spawned: (jb.runs || []).some((r) => r.spawnedAt), runs: jb.runs.length, removed: rec2.removals.some((x) => x.f === path.basename(specPath) && !x.after.length) };
+      const out = { startFailed: rb.startFailed || null, diskWait: !!rb.diskWait, spawned: (jb.runs || []).some((r) => r.spawnedAt), runs: jb.runs.length, removed: rec2.removals.some((x) => x.f === path.basename(specPath) && !x.after.length), unconfirmed: rb.unconfirmed === true, snapUnconfirmed: !!(B.snapshot(jb).run || {}).unconfirmed };
       B.shutdown();
       return out;
     };
@@ -1671,6 +1671,13 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       'r9737 (c): A HARD KILL between the bound and the landing — the next boot judges the start by its record\'s mark: NOT STARTED by name, its spec removed on the writer\'s thread, nothing started (never twice)', k1);
     const k2 = await killScene(u2copy("run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started' : 'the hub restarted before its start was answered';   /* r12779 s3: only what is known (its starter may have been asked in the spawn's one write) */ if (run.diskWait) run.notSpawned = true; delete run.diskWait;", "run.startFailed = 'the hub restarted before its start was answered';", 'the boot\'s judge of a waited start', 'release-boot'), 'red');
     ok(k2.startFailed !== 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started', 'RED (the release\'s boot): the start said «restarted before its start was answered» — never that it waited for the disk (the law above bites)', k2);
+    // 主开发 r12818 c5: NO DOOR SAYS «not started» FOR A RUN THE BOOT COULD NOT CONFIRM — the judge marks it (unconfirmed), the snapshot
+    // carries it, and its slot in the panel's history row and in the command's clock words stays a DASH (no new word). RED: the mark cut
+    const kp = fs.readFileSync(path.join(ROOT, 'src/lib/jobs-panel.js'), 'utf8'), kc = fs.readFileSync(path.join(ROOT, 'data/bin/vibespace-job'), 'utf8');
+    const rowDash = kp.includes("(run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : run.unconfirmed ? '—' : t('not started'))"), cliDash = kc.includes("r.endedAt && !r.ranFrom ? (r.unconfirmed ? '—' : 'not started') : '—'");
+    ok(k1.unconfirmed && k1.snapUnconfirmed && rowDash && cliDash, 'r12818 c5: a run the boot ended NOT CONFIRMED is marked so; the snapshot carries it; the panel\'s history row and the command\'s clock words show a dash for it, never «not started»', { unconfirmed: k1.unconfirmed, snap: k1.snapUnconfirmed, rowDash, cliDash });
+    const k3 = await killScene(u2copy("if (run.diskWait) run.unconfirmed = true;   /* 主开发 r12818 c5:", "/* RED: the mark cut */ if (false) run.unconfirmed = true;   /* 主开发 r12818 c5:", 'r12818 c5: the not-confirmed mark', 'unconfirmed-cut'), 'c5-red');
+    ok(!k3.unconfirmed && !k3.snapUnconfirmed && /not confirmed started/.test(k3.startFailed || ''), 'RED (the mark cut, in a copy): the run\'s own words say «not confirmed started» while its history row would say «not started» — the law above bites', k3);
   }
   {
     // (4) THE BOOT's LOCK at its bound HOLDS read-only — nothing loaded, every door by name — and loads at the lock's landing. RED: the
@@ -2075,7 +2082,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       ['src/server/jobs-wiring.js', 'ranFrom: M.ranFromOf(r), endedAt:', 'the panel\'s run list'],
       ['src/server/jobs-wiring.js', '.map((r) => Object.assign({}, r, { ranFrom: M.ranFromOf(r) }))', 'the panel\'s whole runs'],
       ['src/lib/jobs-panel.js', 'else if (run.ranFrom && !run.endedAt) bits.push(durationMark(Date.now() - run.ranFrom));', 'the card'],
-      ['src/lib/jobs-panel.js', "(run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : t('not started'))", 'the history row'],
+      ['src/lib/jobs-panel.js', "(run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : run.unconfirmed ? '—' : t('not started'))", 'the history row'],   // r12818 c5: a run not confirmed shows a dash
       ['data/bin/vibespace-job', 'const t0 = run.ranFrom;', 'the command'],
       ['src/agent-routes.js', 'runStartedAt: v.run && v.run.ranFrom }', 'the agent\'s words'],
     ];

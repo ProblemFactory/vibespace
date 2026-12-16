@@ -397,17 +397,18 @@ async function c1Scene(JM, tag, A) {
 async function c2Scene(JM, tag) {
   const w = await fbWorld(JM, tag, { extra: { listingMs: 4000 } });
   await sleep(STAMP_OLD);
-  const a0 = asksA();
+  const a0 = asksA(); let own = 0; const pl0 = w.jm._passListing.bind(w.jm); w.jm._passListing = () => { own++; return pl0(); };
   fs.writeFileSync(HOLDA, ''); setA({ holdWhile: HOLDA });
   const p = w.jm._sweep();
-  await until(() => asksA() > a0, 2000);   // the listing's picture is taken
+  await until(() => own >= 1 && asksA() > a0, 2000);   // the picture taken by ITS OWN engine's ask (this scene runs alone: no other engine asks)
+  const formed = own === 1 && asksA() - a0 === 1;   // r12875: the one fact that forms it — exactly one picture, its own engine's
   const T1 = Date.now() - 100, idD = `jb-fb${tag}d`, ctlD = path.join(w.dd, 'job-logs', idD, String(T1));
   const wd = await wrapperScene(`fb-${tag}-d`, NOPROC, {}, { argv: ['sleep', '30'], ctl: ctlD, waitEnd: false });
   w.jm.jobs.set(idD, fbRec(w.dd, idD, T1, ctlD));
   fs.rmSync(HOLDA, { force: true });
   await p.catch(() => { });
   setA(null);
-  const D0 = w.jm.jobs.get(idD), out = { stamped: !!wd.stamp, d: !!D0.runs[0].endedAt, first: !!w.run(0).endedAt, said: w.logs.some((l) => l.includes(idD) && KEPT.test(l)) };
+  const D0 = w.jm.jobs.get(idD), out = { formed, stamped: !!wd.stamp, d: !!D0.runs[0].endedAt, first: !!w.run(0).endedAt, said: w.logs.some((l) => l.includes(idD) && KEPT.test(l)) };
   try { w.jm.shutdown(); } catch { }
   if (wd.w.exitCode == null && wd.w.signalCode == null) { endChild(wd.w, 'SIGKILL', { group: true }); await ended(wd.w, 3000); }
   await w.end();
@@ -487,7 +488,7 @@ async function frameScene(text, tag) {
   return { ran: fs.existsSync(marker), first: asks[0] || null, asks: asks.length, stamp };
 }
 
-const [[fh, fhR, fl, fc, fk, fkR, f2, f2R], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, fr, frR]] = await Promise.all([
+const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, fr, frR]] = await Promise.all([
   (async () => [   // CHAIN A — the whole listing's placed behaviour (`__A`): one scene at a time
     await hangScene(REAL, 'hang'),
     await hangScene(FBJ([[LIVEOF_HEAD, "    return this._verifyAlive(stamp);   /* RED: the tip's judge — a synchronous read a run */\n", 'the tip\'s poll judge'], NOACTREAD, ["const L = this._listingRoad() && (archiveDue ||", "const L = false && (archiveDue ||", 'no listing (the tip)']], 'fb-tip-judge'), 'hang-red', true),
@@ -495,8 +496,6 @@ const [[fh, fhR, fl, fc, fk, fkR, f2, f2R], [fa, faR, f4, f4R, f2t, f2tR, ff, ff
     await c1Scene(REAL, 'cut', { cut: true }),
     await c1Scene(REAL, 'lack', (w) => ({ lack: [process.pid, w.ws[0].w.pid] })),
     await c1Scene(FBJ([["PI.processListing({ timeoutMs: this.d.listingMs || LISTING_MS, control: process.pid })", "PI.processListing({ timeoutMs: this.d.listingMs || LISTING_MS })", 'the positive control']], 'fb-no-control'), 'lack-red', (w) => ({ lack: [process.pid, w.ws[0].w.pid] })),
-    await c2Scene(REAL, 'c2'),
-    await c2Scene(FBJ([["    return Number.isFinite(at) && at > 0 && at < L.askedAt - (this.d.listingAgeMs ?? LISTING_AGE_MS) ? false : null;", "    return false;   /* RED: C2 cut — any stamp judged by any picture */", 'C2\'s age test']], 'fb-no-c2'), 'c2-red'),
   ])(),
   (async () => {   // CHAIN B — no placed listing: the acts, the refusals, the frame side by side; then the hub's row in turn (t2's probe, t3)
     const side = await Promise.all([
@@ -514,6 +513,8 @@ const [[fh, fhR, fl, fc, fk, fkR, f2, f2R], [fa, faR, f4, f4R, f2t, f2tR, ff, ff
   })(),
 ]);
 
+// r12875: C2's two scenes run ALONE, after both chains — its picture is its own engine's ask, counted (a red that did not form never passes as seen)
+const f2 = await c2Scene(REAL, 'c2'), f2R = await c2Scene(FBJ([["    return Number.isFinite(at) && at > 0 && at < L.askedAt - (this.d.listingAgeMs ?? LISTING_AGE_MS) ? false : null;", "    return false;   /* RED: C2 cut — any stamp judged by any picture */", 'C2\'s age test']], 'fb-no-c2'), 'c2-red');
 console.log('§7 r12779 F-B — one listing a pass, off the loop; C1; C2; the boot; an act\'s one read; t1 to t4');
 ok(fh.turnAt > 0 && fh.turnAt < HANG_LISTING_MS / 2 && fh.passMs >= 900 && !fh.ended && fh.spawns === 0 && fh.said, `F-B B6 A LISTING THAT HANGS: the loop turns (a 100 ms timer fired at ${fh.turnAt} ms, inside the listing's 1.2 s bound; the pass took ${fh.passMs} ms), no run finalized, none started again, the run KEPT and said`, fh);
 ok((fhR.turnAt === 0 || fhR.turnAt >= HANG_LISTING_MS / 2) && fhR.ended, `RED (the tip's synchronous judge, in a copy): no timer turned while the pass ran (${fhR.passMs} ms on the loop), and the live run was ENDED (a listing past its bound read as gone) — the law above bites`, fhR);
@@ -521,8 +522,8 @@ ok(!fl.mid.b && !fl.mid.c && !fl.b && fl.c, 'F-B B6 THE LISTING ANSWERS LATE: no
 ok(!fc.a && !fc.b && !fc.c && fc.said, 'F-B C1 A LISTING CUT SHORT (one row, then its bound): NO answer — no run finalized (not even the one whose wrapper ended), each kept and said', fc);
 ok(!fk.a && !fk.b && !fk.c, 'F-B C1 A LISTING THAT LACKS THE HUB\'s OWN ROW: NO answer — no run finalized', fk);
 ok(fkR.a, 'RED (the positive control cut, in a copy): the answer lacking the hub\'s row and the live run\'s ENDS that live run — the law above bites', fkR);
-ok(f2.stamped && !f2.d && f2.said && !f2.first, 'F-B C2 A WRAPPER THAT STAMPS WHILE A HELD LISTING FLIES (not in its picture) is KEPT for that pass, said; the run recorded before the ask judged alive', f2);
-ok(f2R.stamped && f2R.d, 'RED (C2 cut, in a copy): that run, absent from a picture taken before it stamped, is FINALIZED — the law above bites', f2R);
+ok(f2.formed && f2.stamped && !f2.d && f2.said && !f2.first, 'F-B C2 A WRAPPER THAT STAMPS WHILE A HELD LISTING FLIES (not in its picture) is KEPT for that pass, said; the run recorded before the ask judged alive', f2);
+ok(f2R.formed && f2R.stamped && f2R.d, 'RED (C2 cut, in a copy): that run, absent from a picture taken before it stamped, is FINALIZED — the law above bites', f2R);
 ok(fa.ok1 && fa.ok2 && fa.reads === 2, `F-B B3 AN ACT's ONE READ: two acts in two loop turns read the process ${fa.reads} times — one each, shared by its judge and its signal`, fa);
 ok(faR.ok1 && faR.ok2 && faR.reads === 4, `RED (the tip's act, in a copy): the same two acts read ${faR.reads} times — the judge and the signal each`, faR);
 ok(fr.failed && fr.mid && fr.mid.state === 'waiting' && fr.mid.waitFor === 'identity' && !fr.mid.kept && /checks again by itself/.test(fr.mid.words) && fr.after && fr.after.spawns === 1, 'F-B t3 A PROBE THAT FAILED IS NOT KEPT: the job waits, told it checks again by itself; with no press the sweep\'s pass asks again after the retry\'s bound, it answers, the job STARTS', fr);

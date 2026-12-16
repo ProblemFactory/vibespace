@@ -588,7 +588,7 @@ async function expandDetail(app, el, j, refresh) {
   for (const run of (job.runs || []).slice(-6).reverse()) {
     const rr = document.createElement('div'); rr.className = 'jobs-run';
     const left = [runLeftWords(run, t, (ms) => stampAt(ms)), runReachWords(run, t)].filter(Boolean).join(' · '); // round 5: what it left running; B-1217: what its stop could not look at
-    rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? (run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : t('not started')) : run.diskWait ? t('waiting for the disk') : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
+    rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? (run.ranFrom ? durationMark(run.endedAt - run.ranFrom) : run.unconfirmed ? '—' : t('not started')) : run.diskWait ? t('waiting for the disk') : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
     d.appendChild(rr);
   }
   if (job.logTail) { const lt = document.createElement('pre'); lt.className = 'jobs-log'; lt.textContent = job.logTail; d.appendChild(lt); }
