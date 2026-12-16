@@ -1751,7 +1751,7 @@ console.log('⑭ outbox-attachment-preview: a draft\'s picture opens the overlay
     // lane chrome-156-followups: the collector names it — the bundle's code at its position IS DOMPurify's parse
     // (src/app-csp.js purifyParseSites) ⇒ kind `sanitizer-parse`: its own count, no For-you notice (the hub's count says so)
     const cspCount = await p1.evaljs(`fetch('/api/csp-reports').then((r) => r.json())`);
-    // 主开发 r12849 / r12851 (B-1279 slice K1's follow, lane bl-tests-a; carried to the release line by r13170): JUDGED BY WHAT IT SAW, never by the Chrome's major — this
+    // 主开发 r12849 / r12851 (B-1279 slice K1's follow, lane bl-tests-a): JUDGED BY WHAT IT SAW, never by the Chrome's major — this
     // suite runs on the hosted runner too, whose image brings a Chrome nobody here measured, so no major is a row that fails by name.
     // Two forms, the SAFE HALF whole on each (nothing ran, at most one report taken, every one taken of the sanitizer's own kind, no
     // For-you notice, none on the app page's count):
