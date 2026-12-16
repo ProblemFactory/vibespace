@@ -259,6 +259,7 @@ async function survivorLeg({ authMod, pmMod }) {
 const EXEMPT = {
   "pathname.startsWith('/svc/')": "a mount: path-mounts keeps a PRIVATE one after its own judge (its callback), never a public one",
   "pathname === '/api/device-dial' || pathname === '/api/agentd-dial'": "a device's dial: no cookie, never kept (L5)",
+  "pathname.startsWith('/sealed/')": "a sealed page's socket (B-9d93; 主开发 r12957): the pass is the credential, never the cookie, so no login names this socket; nothing of the hub's or the person's rides it (the sealed road relays a public site's own bytes); a NEW handshake ends with the pass, within a minute of sign-out; an OPEN socket lives until one of its ends closes it or the hub stops",
   else: 'no road: the socket is destroyed',
 };
 function dispatcherCensus(serverText, authText, pmText) {
@@ -280,7 +281,7 @@ function dispatcherCensus(serverText, authText, pmText) {
 {
   const S = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), A = fs.readFileSync(path.join(REPO, 'src/auth.js'), 'utf8'), P = fs.readFileSync(path.join(REPO, 'src/server/path-mounts.js'), 'utf8');
   const c = dispatcherCensus(S, A, P);
-  ok(c.branches.length >= 7 && c.missing.length === 0 && c.exemptKeeping.length === 0 && c.svcWired && c.pmOnce && c.noSecondRead, `CENSUS (L1 / L5, r10036 (a)): every one of the dispatcher's ${c.branches.length} branches keeps its socket in its judge's turn or is exempt by name (the mount, the device's dial, the last else), and the exempt ones keep nothing there; a private mount kept through path-mounts' one callback after its judge; the keep reads no login a second time`, c);
+  ok(c.branches.length >= 7 && c.missing.length === 0 && c.exemptKeeping.length === 0 && c.svcWired && c.pmOnce && c.noSecondRead, `CENSUS (L1 / L5, r10036 (a)): every one of the dispatcher's ${c.branches.length} branches keeps its socket in its judge's turn or is exempt by name (the mount, the device's dial, the sealed page's socket, the last else), and the exempt ones keep nothing there; a private mount kept through path-mounts' one callback after its judge; the keep reads no login a second time`, c);
   const sub = (from, to) => { const n = S.split(from).length - 1; if (n !== 1) ok(false, `ANCHOR (server.js): ${JSON.stringify(from).slice(0, 80)} found ${n} times, one meant — the census red is not the control it says`); return S.replace(from, to); };
   const r1 = dispatcherCensus(sub("  } else if (pathname.startsWith('/svc/')) {", "  } else if (pathname === '/api/a-new-road') {\n    newRoad.handleUpgrade(req, socket, head);\n  } else if (pathname.startsWith('/svc/')) {"), A, P);
   const r2 = dispatcherCensus(sub("    auth.holdSocket(req, socket);\n    desktopStream.handleUpgrade(", '    desktopStream.handleUpgrade('), A, P);

@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, anchored, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { startChrome } from './cdp-page-target.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (the train's census, test-start-scrub-debt; 主开发 r12957): THE ONE SCRUB of this suite's browser start
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 
@@ -34,8 +35,8 @@ const closedIn = async (s, ms = 3000, name = 'a server') => {   // a server's cl
 };
 
 const root = scratch('proxy-seal-chrome');
-const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });
-const prof = path.join(root, 'profile'); fs.mkdirSync(prof, { recursive: true });
+const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true, mode: 0o700 });   // the one scrub takes a home only where it stands under a root it is handed
+const prof = path.join(root, 'profile'); fs.mkdirSync(prof, { recursive: true, mode: 0o700 });
 const [STAND_PORT, CDP_PORT] = await freePorts(2);
 
 // ── the stand-in: the top page, the sealed page, and the cookie doors it reads ──
@@ -75,7 +76,7 @@ await new Promise((r) => stand.listen(STAND_PORT, '127.0.0.1', r));
 
 // THE BROWSER DOOR (test-architecture §47h): started through scripts/cdp-page-target.mjs startChrome, its waiter the door's own
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  `--user-data-dir=${prof}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, polls: 40, everyMs: 250, suite: 'test-proxy-seal-chrome' });
+  `--user-data-dir=${prof}`, 'about:blank'], { env: driverEnv(process.env, { roots: [prof, chromeHome], tmp: chromeHome, home: chromeHome, runnerNames: false }), polls: 40, everyMs: 250, suite: 'test-proxy-seal-chrome' });   // B-1279 (the train's census, test-start-scrub-debt; 主开发 r12957): THE ONE SCRUB of this suite's browser start, its home and temp folder the run's own
 const cleanup = () => { try { chrome.kill('SIGKILL'); } catch { } try { stand.close(); } catch { } try { fs.rmSync(root, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
 
