@@ -30,6 +30,7 @@ import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -439,10 +440,10 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
   ok(gateOf(CE_SRC.includes(LAND_CALL)) && verdictOf(CD_SRC.includes('    noteLoadLanded,   // r13019 / r13025:')) && !CD_SRC.includes('_noteFrameWrittenForTest'),
     '⑨ (b) the delivery object exports noteLoadLanded and NO hand export for a test (r13019 (2): the legs write through the real rung); the reader\'s landing line is the one its RED cuts');
   // r13019 (1): THE WRAPPER DIES IN THE MIDDLE OF A LOAD with no record — the REAL teardown (session-stdout's pty exit) clears the fact,
-  // so the entry the load held leaves at the bound and its hold is given back; RED: a copy of the teardown without that clear keeps it for good
+  // and takes the session from the live ones, so the entry the load held leaves at the bound and its hold is given back (the RED below)
   const SS_SRC = read('src/server/session-stdout.js');
   const CLEAR = "    session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)\n";
-  const deathOf = async (SSm) => {
+  const deathOf = async (SSm, CDm = CD) => {
     const d = fs.mkdtempSync(path.join(TMP, 'death-')); for (const sub of ['buffers', 'meta']) fs.mkdirSync(path.join(d, sub), { recursive: true });
     const active = new Map(), id = 'w-dead';
     active.set(id, { backend: 'codex', mode: 'chat', name: 'dead', host: null, clients: new Map(), buffer: '', socketPath: null });
@@ -451,8 +452,8 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
       daemonPtyShim: (x) => x, agentEnv: () => process.env, sbSeenFirst: () => { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
       getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
     let exitCb = null;
-    const duck = { pid: 2147483646, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
-    const R = await standIn(CD, { dataDir: d, active, wid: id, cid: 'th-dead', loading: true, pty: duck });
+    const duck = { pid: noProcessPid(), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
+    const R = await standIn(CDm, { dataDir: d, active, wid: id, cid: 'th-dead', loading: true, pty: duck });
     const S = R.S;
     const wasLog = console.log, wasWarn = console.warn; console.log = () => { }; console.warn = () => { };
     try { eng.setupSessionPty(S, id, duck, { cleanupOnExit: false }); exitCb({ exitCode: 137 }); for (let w = 0; w < 3000 && S._resumeLoad; w += 20) await sleep(20); }
@@ -460,10 +461,17 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     const v = R.L.settleRpcDelivery('th-dead', { ok: true, mode: 'turn', now: R.t0 + 130000 });
     return { steered: R.steered, cleared: S._resumeLoad === null, still: active.get(id) === S, v, ...R.money };
   };
-  const real = await deathOf(require(path.join(REPO, 'src/server/session-stdout.js')));
-  const noClear = await deathOf(MK.load('src/server/session-stdout.js', anchored(SS_SRC, CLEAR, '', 'the teardown\'s clear cut (both of its roads)', { count: 2 }), 'no-clear'));
-  ok(real.steered && real.cleared === true && real.still === true && real.v === null && real.release === 1 && real.note === 0 && noClear.cleared === false && noClear.release === 0 && noClear.v === 'charged',
-    '⑨ r13019 (1): THE WRAPPER DIES MID-LOAD with no record — the frame written through the real rung while it loaded; the REAL teardown clears the fact, the entry leaves at the bound and its hold is GIVEN BACK; RED (the clear cut, in a copy): the fact stands for good and the hold is never given back', { real, noClear });
+  // TWO ROADS give the hold back at a death: the teardown CLEARS the fact, and the teardown REMOVES the session from the live ones
+  // (an entry lives only while ITS session still loads AND still lives). Each alone gives it back; the RED cuts both
+  const STILL = "  const stillLoading = (s) => { try { if (!s || !s._resumeLoad || !activeSessions) return false; for (const [, x] of activeSessions) if (x === s) return true; } catch { } return false; };\n";
+  const CDfact = MK.load(CD_PATH, anchored(CD_SRC, STILL, "  const stillLoading = (s) => !!(s && s._resumeLoad);\n", 'the live-session read cut (the fact alone)'), 'fact-alone');
+  const SSnoClear = MK.load('src/server/session-stdout.js', anchored(SS_SRC, CLEAR, '', 'the teardown\'s clear cut (both of its roads)', { count: 2 }), 'no-clear');
+  const SSreal = require(path.join(REPO, 'src/server/session-stdout.js'));
+  const real = await deathOf(SSreal), noClear = await deathOf(SSnoClear), factAlone = await deathOf(SSreal, CDfact), both = await deathOf(SSnoClear, CDfact);
+  ok(real.steered && real.cleared === true && real.still === false && real.v === null && real.release === 1 && real.note === 0
+    && noClear.cleared === false && noClear.release === 1 && factAlone.cleared === true && factAlone.release === 1
+    && both.cleared === false && both.release === 0 && both.v === 'charged',
+    '⑨ r13019 (1): THE WRAPPER DIES MID-LOAD with no record — the frame written through the real rung while it loaded; the REAL teardown clears the fact AND takes the session from the live ones, so the entry leaves at the bound and its hold is GIVEN BACK; each road alone gives it back (the clear cut; the live-session read cut); RED (both cut, in copies): the entry stands and its hold is never given back', { real, noClear, factAlone, both });
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
