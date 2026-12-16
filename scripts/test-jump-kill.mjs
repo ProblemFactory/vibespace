@@ -89,7 +89,7 @@ try {
   console.log('K7 ITS WORDS NAME NO HARNESS; SHARED; NO SIGNAL BY A NUMBER IN ITS TEXT');
   {
     const code = SRC.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
-    ok(!/antigravity|\bagy\b|claude|codex|opencode|\bshell\b/i.test(SRC), 'K7 the module names no harness (the one kill road of every wrapper: r13004 (1))');
+    ok(!/antigravity|\bagy\b|claude|codex|opencode|shell/i.test(SRC), 'K7 the module names no harness (the one kill road of every wrapper: r13004 (1))');
     ok(!/require\(/.test(code), 'K7 SHARED: it requires nothing — the identity module is handed in (node builtins only)');
     ok(!code.includes(['process', '.kill('].join('')) && !/-\s*(child\.)?pid|-\s*root/.test(code), 'K7 no signal by a bare number and none to a group in its code: the handle, and the identity module');
   }

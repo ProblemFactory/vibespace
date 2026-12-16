@@ -770,7 +770,7 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const wRed = SM.stashSummaryWords(sum(true), tw, { reachable: true });
   ok(/next turn$/.test(wRed.head) && !/typed turn/.test(wRed.head), 'RED CONTROL (the release\'s head): a conversation whose wrapper states no peer ask is told «next turn» — untrue: a turn it did not get typed carries nothing', wRed.head);
   const agy = fs.readFileSync(path.join(REPO, 'data/bin/agy-wrapper.js'), 'utf8'), acp = fs.readFileSync(path.join(REPO, 'data/bin/acp-wrapper.js'), 'utf8');
-  ok([agy, acp].every((s) => /\n  caps: \{ frameFile: true, peerMessage: (true|false), [^\n]*receipts: true, peerAsk: true \},\n/.test(s)), 'r10175 (4) THE ADVERT: both wrappers that make the peer ask (agy, acp) say so in their caps (`peerAsk: true`)');
+  ok([agy, acp].every((s) => /\n  caps: \{ frameFile: true, peerMessage: (true|false), [^\n]*receipts: true, peerAsk: true(?:, jumpLevels: JUMP_LEVELS_SERVED)? \},\n/.test(s)), 'r10175 (4) THE ADVERT: both wrappers that make the peer ask (agy, acp) say so in their caps (`peerAsk: true`)');
   ok(/WF\.heldWrapperCaps\(buffersDir, s\._webuiId\)/.test(shsrc) && !/WF\.wrapperCaps\(/.test(shsrc.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n')), 'r10645 R6: the verdict (asked at every list broadcast) reads the HELD copy only — no synchronous read of a side file on the loop');
 }
 

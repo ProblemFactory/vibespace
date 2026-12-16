@@ -145,7 +145,7 @@ const leg2 = async (w) => {
   ok(x.r.status === 200, '(2) RED: without the fence the group post goes out (its level silently dropped)', x);
 }
 // (3) who may: now / kill ask a shared Task Group; gap the wake's reach
-const REACH_FROM = "if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403)";
+const REACH_FROM = "if ((jump !== 'gap' || jv.outcome === 'jump') && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid)) return res.status(403)";   // r13016 (1): the fence follows what the level does
 const leg3 = async (w) => ({ now: await w.send('delta', 'now'), gap: await w.send('delta', 'gap'), job: await w.send('delta', 'kill', 'jbt_owned') });
 {
   const g = await leg3(world());
@@ -303,13 +303,13 @@ let mutedAnswer = null;
   ok(r.status === 200 && r.body.jump && r.body.jump.outcome === 'not-woken' && r.body.jump.code === 'mute' && r.body.jump.handed === false, '(19) M2: a MUTED target — not-woken, its code «mute», NOT handed the message', r.body.jump);
 }
 // (20) S1 — a STOPPED target is judged before the Task-Group fence: served as the wake it is (its resume owed), never refused with untrue words
-const ORDER_FROM = "      if (jump !== 'gap' && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))";
+const ORDER_FROM = "      if ((jump !== 'gap' || jv.outcome === 'jump') && !jv.stopped && !ge.sharesGroup(myCid, tgt.cid))";
 const leg20 = async (w) => { const a = await w.send('zeta', 'now'); const b = await w.send('zeta', 'gap'); return { a, b }; };
 {
   const g = await leg20(world());
   ok(g.a.status === 200 && g.a.body.jump && g.a.body.jump.outcome === 'owed' && !/only a conversation in one of its Task Groups/.test(JSON.stringify(g.a.body)), '(20) S1 (r12327 (6): its resume OWED, pinned): «now» to a STOPPED target whose Task Groups the roster has not read — served as the wake it is, never «only a conversation in one of its Task Groups»', g.a.body);
   ok(g.b.status === 429, '(25c) THE SLOT: a stopped target\'s owed resume KEEPS its slot — the next jump to it is paced', g.b);
-  const x = await leg20(world({ AR: red(ROUTES, ORDER_FROM, "      if (jump !== 'gap' && !ge.sharesGroup(myCid, tgt.cid))", 'fence-first') }));
+  const x = await leg20(world({ AR: red(ROUTES, ORDER_FROM, "      if ((jump !== 'gap' || jv.outcome === 'jump') && !ge.sharesGroup(myCid, tgt.cid))", 'fence-first') }));
   ok(x.a.status === 403, '(20) RED: the fence asked before the stopped case refuses it with untrue words', x.a);
 }
 // (21) S4 as ruled cannot arise: the await's road never wakes a MUTED asker (channel-groups awaitVerdict answers «muted»), so a muted
@@ -568,7 +568,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const ck = await leg51({ peerMessage: true, queueVerbs: ['remove', 'steer', 'steer-all'], jumpLevels: ['now'] }, {}, C, 'gamma', 'codex', 'kill');
   ok(cx.r.status === 200 && cx.r.body.jump && cx.r.body.jump.outcome === 'handed' && cx.frames.length === 1 && ck.r.status === 409 && ck.r.body.code === 'jump-unserved', 'A3 another harness\'s wrapper (codex) adverting «now» is served at now and refused at kill — by its advert, never its name', { now: cx.r.status, kill: [ck.r.status, ck.r.body.code] });
   const L = SRC(LADDER), body = L.slice(L.indexOf('  function jumpVerdict(cid, level) {'), L.indexOf('\n  }\n', L.indexOf('  function jumpVerdict(cid, level) {')));
-  ok(body.length > 200 && !/antigravity|codex|claude|opencode|\bshell\b|\bagy\b/i.test(body), 'A3 jumpVerdict names no harness');
+  ok(body.length > 200 && !/antigravity|codex|claude|opencode|shell|\bagy\b/i.test(body), 'A3 jumpVerdict names no harness');
   const byName = await leg51({ peerMessage: true, queueVerbs: ['remove', 'steer', 'steer-all'], jumpLevels: ['now'] }, { DELIVER: red(LADDER, "    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat'", "    if (s.backend === 'antigravity' && capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat'", 'verdict-by-name') }, C, 'gamma', 'codex', 'now');
   ok(byName.r.status === 409, 'A3 RED: a verdict that asks the harness\'s name refuses the codex wrapper that adverts the level', { status: byName.r.status });
 }
