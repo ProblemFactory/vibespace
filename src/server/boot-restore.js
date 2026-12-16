@@ -885,14 +885,17 @@ function keepCopy(file, change, failed) {
   const c = { apply: whole ? () => change.whole : change.apply, whole, failed, src: change, said: false, refused: false, memoryFirst: change.memoryFirst === true };
   q.changes.push(c);
   // r12750 s2: the producer KEEPS MEMORY (what its bytes in flight hold: their count, their record) — the writer's owed() door never runs it
-  // (a second make without a landing would corrupt that count); no owed() is asked of a kept file here (test-kept-record-acts ⑥ pins it)
+  // (a second make without a landing would corrupt that count); no owed() is asked of a kept file here (test-kept-record-base ⑥ pins it)
   W.dirty(file, { name: 'kept-copy.write', debounceMs: 0, rank: 0, memory: true, produce: () => keptBytesOf(file), onWritten: (ok, err) => keptLanded(file, ok, err) });
   // 主开发 r12757: THE ACT's OWN HANDLE — a change REFUSED BY NAME (EKEPTNONE) answers its caller false, and a step riding it never runs,
-  // whatever the writer answers for the file (a removal's forget answers every waiter of the file true; a settle runs every due step)
+  // whatever the writer answers for the file (a removal's forget answers every waiter of the file true; a settle runs every due step).
+  // 主开发 r12785 (h2), SAID HERE: the writer runs a landing's STEPS before the store's own hearing (keptLanded) — a step reads the refusal
+  // as it stands then. It holds: a landing's hearing refuses only on the write-again road, with NO record under what the bytes held, and
+  // the one apply that carries a step (the carry, dropLoser's) is laid over its winner's record (the map's before its carry is asked)
   return { durable: (f, o) => W.durable(f, o).then((v) => v === true && !c.refused), afterLanding: (f, step, o) => W.afterLanding(f, () => (c.refused ? undefined : step()), o) };
 }
 /** a change REFUSED BY NAME (no record under it): its owner told once, its caller's own answer false (keepCopy's handle) */
-function keptRefuse(c) { c.refused = true; if (!c.said) { c.said = true; try { c.failed('EKEPTNONE'); } catch { } } }
+function keptRefuse(c, code = 'EKEPTNONE') { c.refused = true; if (!c.said) { c.said = true; try { c.failed(code); } catch { } } }
 /** THE ONE PRODUCER of a kept record's file: what last landed (or memory's record), every change not yet landed laid over it in order */
 function keptBytesOf(file) {
   const q = keptOwed.get(file);
@@ -900,7 +903,14 @@ function keptBytesOf(file) {
   keptMaking.set(file, q);   // r12750 s1: these bytes are THIS queue's (its landing, its failure, its refusal)
   // 主开发 r12750 M1 (ii): THE PRODUCER JUDGES THE BASE, NOT THE RESULT — a chain with no record under it and no whole at its head is
   // refused by name BEFORE anything is laid (an apply laid over nothing answers an object of its own fields: a stub over the file)
-  if (!isKeptRecord(q.base) && !q.changes[0].whole) throw keptNone('no record under the chain and no whole at its head');
+  if (!isKeptRecord(q.base) && !q.changes[0].whole) {
+    // 主开发 r12785 (h3): THE REFUSAL IS FINAL FOR THE WRITER — nothing made (null: no failure counted, no «retrying» line for a queue
+    // that is gone, no backoff for the file's next real act); every change told by name, each act's own handle false, its steps never run
+    for (const c of q.changes) keptRefuse(c);
+    keptOwed.delete(file); keptMaking.delete(file);
+    console.warn(`[boot-restore] ${keptSockOf(file)}: its kept record's changes were refused — no record under them (EKEPTNONE): nothing written`);
+    return null;
+  }
   let rec = q.base;
   for (const c of q.changes) rec = c.apply(rec);
   // 主开发 r12659 (5): a change is laid over a RECORD — the walk finds none laid over nothing (a withdraw with nothing else owed forgets the
@@ -931,21 +941,27 @@ function keptLanded(file, ok, err) {
     // bytes' start and written again (the base forgot the file whole: «a write in flight is removed again once it lands»)
     const again = q.stale;
     if (again && !isKeptRecord(q.prev) && !(made.length && made[0].whole)) {
-      // r12750 M1 (ii) ON THE WRITE-AGAIN ROAD: the withdrawn record taken out leaves NO RECORD under what these bytes held — nothing is
-      // laid: a change they held is refused by name; with nothing else owed the file (a record its caller was told was not kept) is
-      // REMOVED, as the base removed a forgotten record's landing; another change owed writes over it (its producer judges its base)
-      let refused = made.length;
-      for (const c of made) keptRefuse(c);
-      q.changes.splice(0, q.made); q.made = 0; q.rec = null; q.stale = false; keptOnDisk.delete(file);
-      // 主开发 r12757 (p1): WHAT REMAINS writes over the withdrawn record's file only where something stands under it — a record (what
-      // this life knows of the file's socket: its next make lays over it) or a whole; the applies ahead of the first whole with no record
-      // under them are refused HERE, and where nothing remains the file is REMOVED in the same step: the next start never reads a
-      // record its caller was told was not kept
-      if (!isKeptRecord(q.base)) { const w = q.changes.findIndex((x) => x.whole); for (const x of (w < 0 ? q.changes.splice(0) : q.changes.splice(0, w))) { keptRefuse(x); refused++; } }
-      const gone = !q.changes.length;
-      if (gone) unlinkKept(keptSockOf(file), file);
-      if (refused) console.warn(`[boot-restore] ${keptSockOf(file)}: ${refused} change(s) of its kept record refused — no record under them once the withdrawn record was taken out (EKEPTNONE)${gone ? ': its file removed' : ''}`);
-      return;
+      // r12750 M1 (ii) ON THE WRITE-AGAIN ROAD: the withdrawn record taken out leaves NO RECORD under what these bytes held — what stands
+      // AHEAD OF THE FIRST WHOLE among them is refused by name (主开发 r12785 (h4): a whole and what follows it are written again, laid
+      // from the whole — the normal road below)
+      const w0 = made.findIndex((x) => x.whole), lead = w0 < 0 ? made.length : w0;
+      for (const c of made.slice(0, lead)) keptRefuse(c);
+      if (w0 >= 0) {
+        made.splice(0, w0);
+        console.warn(`[boot-restore] ${keptSockOf(file)}: ${lead} change(s) of its kept record refused — no record under them once the withdrawn record was taken out (EKEPTNONE); the whole among what its bytes held is written again`);
+      } else {
+        let refused = lead;
+        q.changes.splice(0, q.made); q.made = 0; q.rec = null; q.stale = false; keptOnDisk.delete(file);
+        // 主开发 r12757 (p1): WHAT REMAINS writes over the withdrawn record's file only where something stands under it — a record (what
+        // this life knows of the file's socket: its next make lays over it) or a whole; the applies ahead of the first whole with no record
+        // under them are refused HERE, and where nothing remains the file is REMOVED in the same step: the next start never reads a
+        // record its caller was told was not kept
+        if (!isKeptRecord(q.base)) { const w = q.changes.findIndex((x) => x.whole); for (const x of (w < 0 ? q.changes.splice(0) : q.changes.splice(0, w))) { keptRefuse(x); refused++; } }
+        const gone = !q.changes.length;
+        if (gone) unlinkKept(keptSockOf(file), file);
+        if (refused) console.warn(`[boot-restore] ${keptSockOf(file)}: ${refused} change(s) of its kept record refused — no record under them once the withdrawn record was taken out (EKEPTNONE)${gone ? ': its file removed' : ''}`);
+        return;
+      }
     }
     if (again) { let r = q.prev; for (const c of made) r = c.apply(r); q.rec = r; }
     q.base = q.rec; q.changes.splice(0, q.made); q.made = 0; q.rec = null; q.stale = false;
@@ -972,6 +988,10 @@ function keptLanded(file, ok, err) {
  *  waiting on that file's landing (retireDeadSocket's: the dead socket and the live meta go now — the copy that stands for the
  *  conversation is another one, or none is needed) */
 function unlinkKept(sockFile, file, done = null) {
+  // 主开发 r12785 (h1, THE MONEY LAW): a change that has NOT LANDED when its record is removed is REFUSED BY NAME — its caller hears false
+  // (a resume forgone, said; never a start whose mark is on no disk), whatever the removal's forget answers the file's waiters; a WHOLE
+  // (a stop, an end) keeps the release's road: the forget runs the steps riding it (the copy that stands is another one, or none is needed)
+  const q = keptOwed.get(file); if (q) for (const c of q.changes) if (!c.whole) keptRefuse(c, 'EKEPTGONE');
   keptOwed.delete(file); keptOnDisk.delete(file);   // r12547 F5: nothing owed of it is made again, and what landed of it is gone
   try { storeWriter().forget(file); } catch { }
   fs.unlink(file, (err) => { saidUnlinkFailure(sockFile, err); if (done) done(); });

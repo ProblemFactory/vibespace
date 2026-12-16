@@ -14,8 +14,8 @@
 //   R4 an apply handed over NOTHING (the meeting's order cut back to the tip's): refused BY NAME at its hand-in — nothing reaches the
 //      writer, nothing written (the file as on disk), the earlier record stays (no step rode a refused carry).
 //   R5 THE PRODUCER JUDGES THE BASE (the hand-in refusal cut too): a chain with no record under it is refused by name before anything is
-//      laid — the writer's line and the module's, every waiter false, nothing written, the queue ends (the writer owes nothing after its
-//      retry). RED: the producer's judge cut as well — the tip: the stub written.
+//      laid — the module's line, every act's own answer false, nothing written, the queue ends, FINAL for the writer (r12785 (h3): no
+//      failure line, no backoff). RED: the producer's judge cut as well — the tip: the stub written.
 //   R6 (主开发 r12750 s5, the ⑦ of test-kept-record-acts made red-able) a DROP of a carry's bytes (made by a flush at its bound, not posted)
 //      — an act whose failure PRINTS: no «not written yet» for a drop; the bytes made again land. RED: the hook's early return at
 //      EDROPPED cut — the line printed.
@@ -88,10 +88,10 @@ const memEq = (r, sock) => !!r.mem && JSON.stringify(r.mem) === JSON.stringify(r
 const MEET_NEW = '    keptStopped.set(k, won);\n    dropLoser(carryAfterError(won, was.meta), sockFile, was.sockFile);\n';
 const MEET_TIP = '    dropLoser(carryAfterError(won, was.meta), sockFile, was.sockFile);\n    keptStopped.set(k, won);\n';
 const HAND = '  if (!whole && !isKeptRecord(q.base) && !q.changes.some((c) => c.whole)) {';
-const JUDGE = '  if (!isKeptRecord(q.base) && !q.changes[0].whole) throw keptNone(';
+const JUDGE = '  if (!isKeptRecord(q.base) && !q.changes[0].whole) {';
 const cutMeet = (src) => anchored(src, MEET_NEW, MEET_TIP, 'base-meet-tip');
 const cutHand = (src) => anchored(src, HAND, '  if (false) {', 'base-hand-cut');
-const cutJudge = (src) => anchored(src, JUDGE, '  if (false) throw keptNone(', 'base-judge-cut');
+const cutJudge = (src) => anchored(src, JUDGE, '  if (false) {', 'base-judge-cut');
 const TIP = MUT.load(BR_REL, cutJudge(cutHand(cutMeet(BR_SRC))), 'base-tip');
 
 // ── R1 · road (a) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -136,10 +136,10 @@ console.log('R4 an apply handed over nothing: refused by name at its hand-in');
 partSaid('the part before');
 console.log('R5 the producer judges the base: a chain with no record under it refused before anything is laid');
 { const NO_HAND = MUT.load(BR_REL, cutHand(cutMeet(BR_SRC)), 'base-no-hand');
-  const r = await start(NO_HAND, 'r5', ROAD_B, [B_LOSE, B_WIN], { between: async (ctx, h, fileOf) => { await waitFor(() => ctx.said.some((l) => /kept-copy\.write not written \(.*EKEPTNONE/.test(l)), 5000, 'the producer\'s refusal'); await waitFor(() => !ctx.W.pending(fileOf(B_WIN)), 4000, 'the queue ended (the writer\'s retry found nothing to make)'); return null; } });
+  const r = await start(NO_HAND, 'r5', ROAD_B, [B_LOSE, B_WIN], { between: async () => { await waitFor(() => heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)), 5000, 'the producer\'s refusal'); return null; } });
   const f = r.files[B_WIN], q = r.queue(B_WIN);
-  ok(JSON.stringify(f) === JSON.stringify(ROAD_B[B_WIN]) && r.said.some((l) => /EKEPTNONE/.test(l)) && r.heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)) && r.heard.some((l) => /is not written yet \(EKEPTNONE\)/.test(l)) && q.owed === 0,
-    'R5 with the hand-in refusal cut as well, the PRODUCER refuses the chain BEFORE anything is laid (no record under it, no whole at its head): the writer\'s line and the module\'s name it, the carry\'s owner told once, NOTHING WRITTEN (the newer\'s file as on disk), the queue ENDED (the writer\'s retry found nothing to make)', { file: f && f.afterError, said: r.said.filter((l) => /EKEPTNONE/.test(l)).length, heard: r.heard.filter((l) => /EKEPTNONE/.test(l)), q, earlierAfter: !!r.files[B_LOSE] }); }
+  ok(JSON.stringify(f) === JSON.stringify(ROAD_B[B_WIN]) && !r.said.some((l) => /kept-copy\.write not written/.test(l)) && r.heard.some((l) => /refused — no record under them \(EKEPTNONE\): nothing written/.test(l)) && r.heard.some((l) => /is not written yet \(EKEPTNONE\)/.test(l)) && q.owed === 0,
+    'R5 with the hand-in refusal cut as well, the PRODUCER refuses the chain BEFORE anything is laid (no record under it, no whole at its head): the module\'s line names it, the carry\'s owner told once, NOTHING WRITTEN (the newer\'s file as on disk), the queue ENDED — and the refusal is FINAL for the writer (主开发 r12785 (h3)): no failure line, no «retrying» for a queue that is gone, no backoff left for the file', { file: f && f.afterError, said: r.said.filter((l) => /EKEPTNONE/.test(l)).length, heard: r.heard.filter((l) => /EKEPTNONE/.test(l)), q, earlierAfter: !!r.files[B_LOSE] }); }
 
 // ── R6 · a drop of a carry's bytes: an act that PRINTS ───────────────────────────────────────────────────────────────────────────
 partSaid('the part before');
@@ -192,7 +192,7 @@ const sceneWithdrawn = (BRm, tag) => { const ctx = shortWriter(tag); return asSh
   const q = await sceneWithdrawn(B_ONCE, 'p1b');
   ok(q.ended && q.moved === false && q.present === false && q.refused >= 1,
     'P1b the queue\'s base taken ONCE at its start (as the tip took it): nothing stood under the move — refused THERE by name (its caller heard false) and the file REMOVED in the same step: the folder holds no record its caller was told was not kept', q);
-  const B_REST = MUT.load(BR_REL, anchored(ONCE(BR_SRC), '      if (!isKeptRecord(q.base)) { const w = q.changes.findIndex((x) => x.whole); for (const x of (w < 0 ? q.changes.splice(0) : q.changes.splice(0, w))) { keptRefuse(x); refused++; } }\n', '', 'base-rest-cut'), 'base-rest-cut');
+  const B_REST = MUT.load(BR_REL, anchored(ONCE(BR_SRC), '        if (!isKeptRecord(q.base)) { const w = q.changes.findIndex((x) => x.whole); for (const x of (w < 0 ? q.changes.splice(0) : q.changes.splice(0, w))) { keptRefuse(x); refused++; } }\n', '', 'base-rest-cut'), 'base-rest-cut');
   const p = await sceneWithdrawn(B_REST, 'p1b-red');
   ok(p.ended && p.present === true && p.stopReason === 'ended', 'P1b RED — the rest left to its next make (47d0c2ed4\'s road): refused there, the queue ends — and the WITHDRAWN ended record stays on disk for the next start to read', p); }
 
