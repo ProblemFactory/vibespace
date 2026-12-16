@@ -472,6 +472,8 @@ export default {
   "The channels are starting: the list of conversations is being read — access can be given once it is read": "频道正在启动 —— 正在读取会话列表 —— 读完后才能授予访问权限",
   "The channels are starting: the list of conversations is being read — {n} account(s) not listed yet; they appear here once it is read": "频道正在启动 —— 正在读取会话列表 —— 还有 {n} 个账号未列出；读完后会显示在这里",
   "The channels are starting — {n} account(s) not listed yet": "频道正在启动 —— 还有 {n} 个账号未列出",
+  "{n} account(s) could not be read just now — not listed here": "{n} 个账号刚才无法读取 —— 未在此列出",
+  "The channel accounts could not be read": "频道账号无法读取",
   "The channels are starting: this start has not reached the read of the list of conversations since {time}; nothing is fetched or sent until it is read": "频道正在启动 —— 本次启动自 {time} 起还没有到达读取会话列表的步骤；读完之前，不获取也不发送任何内容",
   "Channels are starting: this start has not reached the read of the list of conversations since {time} — nothing is fetched or sent until it is read": "频道正在启动 —— 本次启动自 {time} 起还没有到达读取会话列表的步骤；读完之前，不获取也不发送任何内容",
   "The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again": "智能体群已暂停——它们的一个文件无法读取，所以这个列表不完整；能再次读取前不会发送任何内容",   // B-f276 1c

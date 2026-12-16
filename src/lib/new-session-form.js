@@ -44,7 +44,7 @@ import * as GM from '../grant-model.js'; // THE grant model (admits) — the key
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
-import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, unknownAccounts, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
+import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -453,17 +453,19 @@ export function installNewSessionForm(App) {
     const seq = (this._nsAccSeq = (this._nsAccSeq || 0) + 1);
     const d = await fetchJson('/api/channels?scope=accounts');
     if (seq !== this._nsAccSeq) return;
-    const adapters = d && Array.isArray(d.adapters) ? d.adapters.filter((a) => a && !a.builtin && a.listed !== false) : [];
-    const grains = {}, excepts = {};
+    const listRead = !!(d && !d.error && Array.isArray(d.adapters));   // r12793 (b): a list that could not be read is UNKNOWN, never «no account»
+    const adapters = listRead ? d.adapters.filter((a) => a && !a.builtin && a.listed !== false) : [];
+    const grains = {}, excepts = {}, cardsUnread = {};
     await Promise.all(adapters.map(async (a) => {
       const v = await fetchJson(`/api/channels/adapters/${encodeURIComponent(a.id)}/view`);
       const g = v && v.adapter && v.adapter.accountGrain;
       if (v && v.adapter && v.adapter.indexReading) { grains[a.id] = null; return; }   // r12738 t5: unknown while the index reads — the form draws nothing for it
+      if (!v || v.error || !v.adapter) { grains[a.id] = null; cardsUnread[a.id] = true; return; }   // r12793 (a): its card could not be read — unknown, never an empty list
       grains[a.id] = g && Array.isArray(g.access) ? g.access : [];
       excepts[a.id] = g && Array.isArray(g.except) ? g.except : [];   // lane grants-unify's 「除了」: the members its group / everyone rows leave out
     }));
     if (seq !== this._nsAccSeq || !this._ns) return;
-    this._ns.adapters = adapters; this._ns.grains = grains; this._ns.excepts = excepts;
+    this._ns.adapters = adapters; this._ns.grains = grains; this._ns.excepts = excepts; this._ns.cardsUnread = cardsUnread; this._ns.listUnread = !listRead;
     this._nsPaintRight();
   };
   /** r5746 unit two — 「自动化密钥」 READ: the store's own list (GET /api/automation/keys — the records and their grants, never a
@@ -544,6 +546,7 @@ export function installNewSessionForm(App) {
     const tog = e.target.closest('[data-res-tog]');
     if (tog) { const k = tog.dataset.resTog; this._ns.open[k] = !this._ns.open[k]; this._nsPaintRight(); return; }
     if (e.target.closest('[data-goto-groups]')) { this._nsReveal('groups'); return; }
+    if (e.target.closest('[data-ns-reread]')) { e.preventDefault(); this._nsLoadAccounts(); return; }   // r12793: the form's own read again of its accounts
     const door = e.target.closest('[data-door]');
     if (door) { e.preventDefault(); this._nsDoor(door.dataset.door, door.dataset); }
   };
@@ -656,9 +659,13 @@ export function installNewSessionForm(App) {
     // r12774 F1: NOT READ IS NEVER EMPTY — accounts whose grants are unknown while the channels index reads are said in ONE dim line (never
     // «No account connected yet» and its Integrations door: they are connected); the engine's loaded word re-reads this form (a
     // channels-updated naming no conversation), so they appear here by themselves once the list is read
-    const unknownN = unknownAccounts(this._ns.adapters || [], this._ns.grains || {});
-    const chanReading = unknownN ? `<div class="ns-pv-via dim" data-fact="chan-reading">${escHtml(t('The channels are starting: the list of conversations is being read — {n} account(s) not listed yet; they appear here once it is read', { n: unknownN }))}</div>` : '';
-    const cardShape = chanCardShape({ adaptersRead: !!this._ns.adapters, rows: rows.length, unknown: unknownN });
+    // r12793 (a) / r12794: of the unknown accounts, those whose own card could not be read are said so (never «the channels are starting») —
+    // both counted over the ONE filter the card lists by (unknownSplit), so the reading count is never below nought
+    const { unknown: unknownN, failed: failedN, reading: readingN } = unknownSplit(this._ns.adapters || [], this._ns.grains || {}, this._ns.cardsUnread || {});
+    const rereadBtn = `<button type="button" class="ns-link" data-ns-reread="1">${escHtml(t('Read again'))}</button>`;
+    const chanReading = (readingN ? `<div class="ns-pv-via dim" data-fact="chan-reading">${escHtml(t('The channels are starting: the list of conversations is being read — {n} account(s) not listed yet; they appear here once it is read', { n: readingN }))}</div>` : '')
+      + (failedN ? `<div class="ns-pv-via dim" data-fact="chan-unread">${escHtml(t('{n} account(s) could not be read just now — not listed here', { n: failedN }))} ${rereadBtn}</div>` : '');
+    const cardShape = chanCardShape({ adaptersRead: !!this._ns.adapters, listUnread: !!this._ns.listUnread, rows: rows.length, unknown: unknownN });
     const rowsHtml = rows.map((r) => {
       if (r.granted) return grantedAccountHtml(r, { groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), quoted });
       const ticked = !!this._ns.ticks[r.id];
@@ -666,11 +673,12 @@ export function installNewSessionForm(App) {
     }).join('');
     const accRows = cardShape.shape === 'rows' ? rowsHtml + (cardShape.withReading ? chanReading : '')
       : cardShape.shape === 'reading' ? chanReading
+      : cardShape.shape === 'unread' ? `<div class="ns-pv-via dim" data-fact="chan-list-unread">${escHtml(t('The channel accounts could not be read'))} ${rereadBtn}</div>`
       : `<div class="ns-pv-via dim" data-fact="noacc">${escHtml(cardShape.shape === 'noacc' ? t('No account connected yet') : t('Reading the accounts…'))}${cardShape.shape === 'noacc' ? ' ' + doorBtn('integrations', t('Integrations')) : ''}</div>`;
     const sm = resourceSummary({ rows, ticks: this._ns.ticks });
     const chanSum = [t('{n} account(s) through Task Groups', { n: sm.granted }), sm.ticked ? t('{n} ticked here', { n: sm.ticked }) : '', sm.todo ? t('{n} more to tick', { n: sm.todo }) : ''].filter(Boolean).join(' · ');
     const chan = { key: 'chan', data: 'data-row="chan"', icon: ic('chat'), name: t('Channels'), what: t('Inbox: read, search, draft — one tick per account'), end: doorBtn('chan', t('Channels window')),
-      sub: accRows, body: accRows + `<div class="ns-res-door">${doorBtn('chan', t('Channels window'))}</div>`, sum: this._ns.adapters ? (unknownN ? t('The channels are starting — {n} account(s) not listed yet', { n: unknownN }) : chanSum) : t('Reading the accounts…'),   // r12774 F1: no count while any account is unknown
+      sub: accRows, body: accRows + `<div class="ns-res-door">${doorBtn('chan', t('Channels window'))}</div>`, sum: this._ns.adapters ? (this._ns.listUnread ? t('The channel accounts could not be read') : unknownN ? (readingN ? t('The channels are starting — {n} account(s) not listed yet', { n: unknownN }) : t('{n} account(s) could not be read just now — not listed here', { n: failedN })) : chanSum) : t('Reading the accounts…'),   // r12774 F1: no count while any account is unknown
       badge: sm.todo ? `<span class="ns-badge todo">${escHtml(t('{n} to tick', { n: sm.todo }))}</span>` : '' };
     // 浏览器 — only the profiles the picked groups admit
     const hostSel = $('input-host');

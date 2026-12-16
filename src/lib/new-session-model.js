@@ -138,11 +138,26 @@ export function unknownAccounts(adapters = [], grains = {}) {
   }
   return n;
 }
-/** r12774 F1: WHAT THE 「频道」 CARD DRAWS — 'loading' (the accounts not read yet), 'noacc' (none connected: the no-account words and the
+/** r12794: the card's unknown accounts SPLIT over the ONE filter the card lists by — `unknown` (grants null), of them `failed` (their own
+ *  card's fetch failed: the form's marks) and `reading` (the index still reads them). The failed marks of an account the card never lists
+ *  are not counted, so `reading` = unknown − failed is never below nought. */
+export function unknownSplit(adapters = [], grains = {}, failed = {}) {
+  let unknown = 0, bad = 0;
+  for (const a of Array.isArray(adapters) ? adapters : []) {
+    if (!a || !a.id || a.builtin || a.listed === false || (a.reach && a.reach !== 'grants')) continue;   // the ONE filter: the accounts the card lists
+    if (!(grains && grains[a.id] === null)) continue;
+    unknown++;
+    if (failed && failed[a.id]) bad++;
+  }
+  return { unknown, failed: bad, reading: unknown - bad };
+}
+/** r12774 F1 / r12793: WHAT THE 「频道」 CARD DRAWS — 'loading' (the accounts not read yet), 'unread' (the accounts list could not be read: its
+ *  own words and the form's read again), 'noacc' (none connected: the no-account words and the
  *  Integrations door), 'reading' (every account reached is unknown: the reading line alone, NO door), 'rows' (the rows, with the reading
  *  line when some are unknown). Never «no account» for accounts that are connected and not read yet. */
-export function chanCardShape({ adaptersRead = false, rows = 0, unknown = 0 } = {}) {
+export function chanCardShape({ adaptersRead = false, rows = 0, unknown = 0, listUnread = false } = {}) {
   if (!adaptersRead) return { shape: 'loading', withReading: false };
+  if (listUnread) return { shape: 'unread', withReading: false };   // r12793 (b): the accounts list could NOT be read — its own words and a read again, never «no account»
   if (rows > 0) return { shape: 'rows', withReading: unknown > 0 };
   if (unknown > 0) return { shape: 'reading', withReading: true };
   return { shape: 'noacc', withReading: false };

@@ -24,8 +24,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -139,11 +141,33 @@ console.log('③ the form\'s facts (src/lib/new-session-model.js)');
   ok(nSome === 1 && rowsSome.length === 2 && shapeSome.shape === 'rows' && shapeSome.withReading === true, `r12774 F1: SOME unknown — the known rows (${rowsSome.length}) AND the reading line (${nSome} not listed yet)`, { nSome, shapeSome });
   ok(M.chanCardShape({ adaptersRead: true, rows: 0, unknown: 0 }).shape === 'noacc' && M.chanCardShape({ adaptersRead: false, rows: 0, unknown: 0 }).shape === 'loading' && M.chanCardShape({ adaptersRead: true, rows: 2, unknown: 0 }).withReading === false, 'r12774 F1: with nothing unknown the card is as before — no account connected (its words and door), the accounts being read, or the rows alone');
   { const fs2 = rd('src/lib/new-session-form.js'), at = fs2.indexOf('const cardShape = chanCardShape(');
-    const noacc = fs2.indexOf("cardShape.shape === 'noacc' ? t('No account connected yet')", at), door = fs2.indexOf("cardShape.shape === 'noacc' ? ' ' + doorBtn('integrations'", at), sum = fs2.indexOf("unknownN ? t('The channels are starting — {n} account(s) not listed yet', { n: unknownN }) : chanSum", at);
+    const noacc = fs2.indexOf("cardShape.shape === 'noacc' ? t('No account connected yet')", at), door = fs2.indexOf("cardShape.shape === 'noacc' ? ' ' + doorBtn('integrations'", at), sum = fs2.indexOf("this._ns.listUnread ? t('The channel accounts could not be read') : unknownN ? (readingN ? t('The channels are starting — {n} account(s) not listed yet', { n: unknownN }) : t('{n} account(s) could not be read just now — not listed here', { n: failedN })) : chanSum", at);
     ok(at > 0 && noacc > at && door > at && sum > at, 'r12774 F1: the form draws its channels card BY that shape — the no-account words and the Integrations door only for «noacc», and its summary counts nothing while any account is unknown', { at, noacc, door, sum }); }
-  // its red: a card that ignores the unknown accounts (the shape of 49d31e49b) — every account unknown falls to «No account connected yet»
-  const oldShape = ({ adaptersRead, rows }) => (!adaptersRead ? 'loading' : rows > 0 ? 'rows' : 'noacc');
-  ok(oldShape({ adaptersRead: true, rows: rowsAll.length }) === 'noacc' && shapeAll.shape !== 'noacc', 'RED (the card of 49d31e49b, which ignored unknown accounts): every account unknown falls to «No account connected yet» with its Integrations door — the leg above is red on it', { old: oldShape({ adaptersRead: true, rows: rowsAll.length }) });
+  // r12793: the REDS are changed copies of the product (src/lib/new-session-model.js), never a lambda in the test
+  const MC = mutantCopies('new-session-form', REPO), MSRC = rd('src/lib/new-session-model.js');
+  const copyOf = async (from, to, what, tag) => { try { return await import(pathToFileURL(MC.write('src/lib/new-session-model.js', anchored(MSRC, from, to, what), tag)).href); } catch (e) { return { error: String((e && e.message) || e).split('\n')[0] }; } };
+  const NO_UNKNOWN = await copyOf("  if (unknown > 0) return { shape: 'reading', withReading: true };\n", '', 'the card ignoring unknown accounts', 'card-no-unknown');
+  ok(!NO_UNKNOWN.error && NO_UNKNOWN.chanCardShape({ adaptersRead: true, rows: rowsAll.length, unknown: nAll }).shape === 'noacc', `RED (a copy of the model whose card ignores unknown accounts — 49d31e49b's card): every account unknown falls to «No account connected yet» with its Integrations door — the leg above is red on it`, NO_UNKNOWN.error || NO_UNKNOWN.chanCardShape({ adaptersRead: true, rows: 0, unknown: nAll }));
+  // r12793 (b): an accounts list that could NOT be read is its own shape — its words and a read again, never «no account»
+  ok(M.chanCardShape({ adaptersRead: true, listUnread: true, rows: 0, unknown: 0 }).shape === 'unread' && M.chanCardShape({ adaptersRead: false, listUnread: true }).shape === 'loading', 'r12793 (b): a failed accounts list draws the «could not be read» shape (never «noacc»)');
+  const NO_UNREAD = await copyOf("  if (listUnread) return { shape: 'unread', withReading: false };", '  void 0;', 'a failed list read as no account', 'card-no-unread');
+  ok(!NO_UNREAD.error && NO_UNREAD.chanCardShape({ adaptersRead: true, listUnread: true, rows: 0, unknown: 0 }).shape === 'noacc', 'RED (a copy without the unread shape — the release\'s): a failed accounts list says «No account connected yet» with its Integrations door', NO_UNREAD.error || NO_UNREAD.chanCardShape({ adaptersRead: true, listUnread: true, rows: 0, unknown: 0 }));
+  // r12794: the failed cards and the unknown accounts are counted over the ONE filter the card lists by — an account reached ANOTHER way
+  // whose card fetch failed is in neither; one grants account still being read is one reading, nought failed (never a negative count)
+  { const two = [{ id: 'g1', kind: 'gmail', label: 'g1' }, { id: 'o1', kind: 'x', label: 'o1', reach: 'other' }];
+    const sp = M.unknownSplit(two, { g1: null, o1: null }, { o1: true });
+    ok(sp.unknown === 1 && sp.failed === 0 && sp.reading === 1, `r12794: an account reached another way with a failed card and one grants account being read — one reading, nought failed (${JSON.stringify(sp)})`, sp);
+    const FILTER = "    if (!a || !a.id || a.builtin || a.listed === false || (a.reach && a.reach !== 'grants')) continue;   // the ONE filter: the accounts the card lists\n";
+    const EARLY = await copyOf(FILTER, "    if (a && failed && failed[a.id]) bad++;\n" + FILTER, 'the failed marks counted over every adapter', 'split-early');
+    const three = two.concat([{ id: 'o2', kind: 'x', label: 'o2', reach: 'other' }]);
+    const spr = EARLY.error ? null : EARLY.unknownSplit(two, { g1: null, o1: null }, { o1: true }), spr3 = EARLY.error ? null : EARLY.unknownSplit(three, { g1: null, o1: null, o2: null }, { o1: true, o2: true });
+    ok(!!spr && !!spr3 && !(spr.reading === 1 && spr.failed === 0) && spr3.reading < 0, `RED (a copy that counts the failed marks over EVERY adapter — f5f64d505's form): the grants account being read goes unsaid (${JSON.stringify(spr)}), and with two such accounts the reading count is below nought (${JSON.stringify(spr3)})`, EARLY.error || { spr, spr3 }); }
+  // r12793 (a)/(b) in the form: a card whose fetch FAILED is unknown (counted not listed, its own words); a failed list sets the unread shape
+  { const fs3 = rd('src/lib/new-session-form.js');
+    ok(gateOf(/if \(!v \|\| v\.error \|\| !v\.adapter\) \{ grains\[a\.id\] = null; cardsUnread\[a\.id\] = true; return; \}/.test(fs3)) && gateOf(/const listRead = !!\(d && !d\.error && Array\.isArray\(d\.adapters\)\);/.test(fs3)) && gateOf(fs3.includes("this._ns.listUnread = !listRead;")),
+      'r12793: the form\'s loader marks a card whose fetch FAILED as unknown (never an empty grant list) and a failed accounts list as unread (never an empty list)');
+    ok(gateOf(fs3.includes("t('{n} account(s) could not be read just now — not listed here', { n: failedN })")) && gateOf(fs3.includes("cardShape.shape === 'unread' ? `<div class=\"ns-pv-via dim\" data-fact=\"chan-list-unread\">${escHtml(t('The channel accounts could not be read'))} ${rereadBtn}</div>`")) && gateOf(fs3.includes("if (e.target.closest('[data-ns-reread]')) { e.preventDefault(); this._nsLoadAccounts(); return; }")),
+      'r12793: a failed card says it could not be read (not «the channels are starting»), a failed list draws its own line, each with the form\'s own read again (it reads the accounts again in place)'); }
   const sm = M.resourceSummary({ rows, ticks: { sl: true } });
   ok(gateOf(eq(sm, { granted: 2, ticked: 1, todo: 0 })) && verdictOf(eq(M.resourceSummary({ rows, ticks: {} }), { granted: 2, ticked: 0, todo: 1 })), 'v3 phone: the 频道 accordion line — through the groups / ticked here / left to tick (the yellow mark)', sm);
   ok(gateOf(eq(M.toggleGroup(['T-a'], 'T-b'), ['T-a', 'T-b'])) && verdictOf(eq(M.toggleGroup(['T-a', 'T-b'], 'T-a'), ['T-b'])), 'the group chips keep the order picked (unpick removes one)');

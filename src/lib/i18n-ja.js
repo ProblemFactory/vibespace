@@ -472,6 +472,8 @@ export default {
   "The channels are starting: the list of conversations is being read — access can be given once it is read": "チャンネルを起動中です — 会話の一覧を読み込んでいます — 読み終わるとアクセスを許可できます",
   "The channels are starting: the list of conversations is being read — {n} account(s) not listed yet; they appear here once it is read": "チャンネルを起動中です — 会話の一覧を読み込んでいます — まだ {n} 件のアカウントが表示されていません。読み終わるとここに表示されます",
   "The channels are starting — {n} account(s) not listed yet": "チャンネルを起動中です — まだ {n} 件のアカウントが表示されていません",
+  "{n} account(s) could not be read just now — not listed here": "{n} 件のアカウントを今は読み取れませんでした — ここには表示されていません",
+  "The channel accounts could not be read": "チャンネルのアカウントを読み取れませんでした",
   "The channels are starting: this start has not reached the read of the list of conversations since {time}; nothing is fetched or sent until it is read": "チャンネルを起動中です — 今回の起動は {time} から会話の一覧を読む手順にまだ達していません。読み終わるまで取得も送信もしません",
   "Channels are starting: this start has not reached the read of the list of conversations since {time} — nothing is fetched or sent until it is read": "チャンネルを起動中です — 今回の起動は {time} から会話の一覧を読む手順にまだ達していません。読み終わるまで取得も送信もしません",
   "The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again": "エージェントのグループは一時停止中です — そのファイルの一つを読めないため、この一覧はすべてではありません。再び読めるまで何も送信しません",   // B-f276 1c
