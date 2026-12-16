@@ -1488,7 +1488,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
   const jsrcSp = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
   const MCsp = mutantCopies('jobs-triage-u4-spawn', ROOT);
   // the release's code: a start whose record misses the bound is REFUSED (never run by itself later: a person's start fails)
-  const Release = MCsp.load('src/jobs.js', anchored(jsrcSp, "    run.diskWait = true;\n", "    job.runs.pop(); job.state = trigger === 'manual' || !stateBefore || stateBefore === 'starting' ? 'failed' : stateBefore; this._touch(job, { what: `not started (${trigger}): its run could not be recorded on disk first — no process was started`, alarm: true }); this._save(); throw Object.assign(new Error(`not started (${trigger}): its run could not be recorded on disk first — no process was started`), { code: 'EVSNOTONDISK' });\n", 'the release: a start refused at the bound'), 'release-refuses');
+  const Release = MCsp.load('src/jobs.js', anchored(jsrcSp, "    run.diskWait = true; run._waitsHere = true;", "    job.runs.pop(); job.state = trigger === 'manual' || !stateBefore || stateBefore === 'starting' ? 'failed' : stateBefore; this._touch(job, { what: `not started (${trigger}): its run could not be recorded on disk first — no process was started`, alarm: true }); this._save(); throw Object.assign(new Error(`not started (${trigger}): its run could not be recorded on disk first — no process was started`), { code: 'EVSNOTONDISK' });\n", 'the release: a start refused at the bound'), 'release-refuses');
   // a copy spawning BEFORE the landing (the check gone: a child over a record and a spec the disk does not hold)
   const First = MCsp.load('src/jobs.js', anchored(jsrcSp, "    const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); };\n", "    const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); }; go();   /* RED: the child before the landing */\n", 'the landing before the child'), 'spawned-first');
   const heldLeg = async (JMod, tag) => {
@@ -1667,10 +1667,10 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       return out;
     };
     const k1 = await killScene({ JobManager }, 'cure');
-    ok(k1.startFailed === 'the hub stopped while its start waited for the disk — it was not started' && !k1.diskWait && !k1.spawned && k1.runs === 2 && k1.removed,
+    ok(k1.startFailed === 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started' && !k1.diskWait && !k1.spawned && k1.runs === 2 && k1.removed,
       'r9737 (c): A HARD KILL between the bound and the landing — the next boot judges the start by its record\'s mark: NOT STARTED by name, its spec removed on the writer\'s thread, nothing started (never twice)', k1);
-    const k2 = await killScene(u2copy("run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — it was not started' : 'the hub restarted before its start was answered'; if (run.diskWait) run.notSpawned = true; delete run.diskWait;", "run.startFailed = 'the hub restarted before its start was answered';", 'the boot\'s judge of a waited start', 'release-boot'), 'red');
-    ok(k2.startFailed !== 'the hub stopped while its start waited for the disk — it was not started', 'RED (the release\'s boot): the start said «restarted before its start was answered» — never that it waited for the disk (the law above bites)', k2);
+    const k2 = await killScene(u2copy("run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started' : 'the hub restarted before its start was answered';   /* r12779 s3: only what is known (its starter may have been asked in the spawn's one write) */ if (run.diskWait) run.notSpawned = true; delete run.diskWait;", "run.startFailed = 'the hub restarted before its start was answered';", 'the boot\'s judge of a waited start', 'release-boot'), 'red');
+    ok(k2.startFailed !== 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started', 'RED (the release\'s boot): the start said «restarted before its start was answered» — never that it waited for the disk (the law above bites)', k2);
   }
   {
     // (4) THE BOOT's LOCK at its bound HOLDS read-only — nothing loaded, every door by name — and loads at the lock's landing. RED: the
@@ -1784,7 +1784,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const a1 = await restartScene({ JobManager }, 'cure');
     ok(a1.answer.code === 'waiting-disk' && a1.answer.pending && /^waiting for the disk: /.test(a1.answer.words) && a1.spawned === 1, 'r10007 MUST ONE: A RESTART of a start that waits for the disk is told the wait («waiting for the disk», the start it asked for already on its way) — and the start runs ONCE at the landing', a1);
-    const a2 = await restartScene(u2copy("    if (run && run.diskWait && !run._spawned && !run.endedAt) return this.start(job, { caller });\n    if (!this._runLive(job, run)) return this.start(job, { caller });", "    if (!this._runLive(job, run)) return this.start(job, { caller });", 'the restart of a waiting start', 'release-restart'), 'red');
+    const a2 = await restartScene(u2copy("    if (this._waitsForDisk(run)) return this.start(job, { caller });\n    if (!this._runLive(job, run)) return this.start(job, { caller });", "    if (!this._runLive(job, run)) return this.start(job, { caller });", 'the restart of a waiting start', 'release-restart'), 'red');
     ok(a2.spawned === 0 && /starts again when the stop ends/.test(a2.answer.words), 'RED (the tip\'s code): the restart stops the waiting start, says it starts again when the stop ends — and nothing starts (the law above bites)', a2);
   }
   {
@@ -1833,7 +1833,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       const c = await childOf(J, job); killKid(job); J.shutdown();
       return { waited, spawned: c.spawned, state: c.state, gone: !J.jobs.has('jb-0574d212'), words };
     };
-    const NO_STOP_BRANCH = u2copy("    if (run && run.diskWait && !run._spawned && !run.endedAt) { this._waitedNotStarted(job, run, 'stopped while it waited for the disk'); this._touch(job); this._save(); return { ok: true, hadProc: false }; }", '', 'the Stop of a waiting start', 'release-stop');
+    const NO_STOP_BRANCH = u2copy("    if (this._waitsForDisk(run)) { this._waitedNotStarted(job, run, 'stopped while it waited for the disk'); this._touch(job); this._save(); return { ok: true, hadProc: false }; }", '', 'the Stop of a waiting start', 'release-stop');
     const NO_GUARDS = MCu2.load('src/jobs.js', anchored(anchored(JSU2, "    if (!this._specLive(job, run)) { this._removeSpec(specPath); this._answerEnd(run, { error: 'not started: it was no longer its job\\'s start when its spec landed — no process was started', code: 'not-started' }); return; }\n    run._spawned = true;", '    run._spawned = true;', 'the landing\'s last-run check'), "    const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); };", '    const landed = () => { this._spawnLanded(job, run, go, trigger); };', 'the landing\'s cancel'), 'landing-unguarded');
     const s1 = await stopLandScene({ JobManager }, 'stop', 'stop');
     ok(s1.waited && s1.spawned === 0 && s1.state !== 'starting' && /^not started: stopped while it waited for the disk — no process was started$/.test(s1.words), 'r10007 R1: a STOP of a start waiting on its spec, the storage answering after it (every step riding the spec run, as the writer\'s forget runs them) — NO child, never twice, said «not started»', s1);
@@ -1918,7 +1918,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     ok(m1r.spawned === 1, 'RED (the schedule removed, its waiting child not cancelled): a child at the landing — a turn nobody keeps (the law above bites)', m1r);
     const m2 = await cronWait({ JobManager }, 'again', 'again');
     ok(m2.waited && !m2.threw && m2.runs === 2 && m2.first.ended && m2.first.cause === 'not-started' && !m2.first.diskWait, 'r10007 m2: A NEWER FIRE while the child\'s earlier run waits for the disk — the earlier run ENDED not started (never a run with no end)', m2);
-    const m2r = await cronWait(u2copy("    { const prev = job.runs && job.runs[job.runs.length - 1]; if (prev && prev.diskWait && !prev._spawned && !prev.endedAt) this._waitedNotStarted(job, prev, 'a newer start replaced it while it waited for the disk'); }", '', 'the replaced waiting run', 'no-m2'), 'again-red', 'again');
+    const m2r = await cronWait(u2copy("    { const prev = job.runs && job.runs[job.runs.length - 1]; if (this._waitsForDisk(prev)) this._waitedNotStarted(job, prev, 'a newer start replaced it while it waited for the disk'); }", '', 'the replaced waiting run', 'no-m2'), 'again-red', 'again');
     ok(m2r.runs === 2 && !m2r.first.ended, 'RED (the replaced run left): a waiting run with no end in the history (the law above bites)', m2r);
   }
   {
@@ -1938,7 +1938,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const b1 = await budgetScene({ JobManager }, 'cure');
     ok(b1.waited && b1.judged && b1.holders.some((h) => h.startsWith('jb-0574d216:')), 'r10007 m3: A START WAITING FOR THE DISK holds its ask in the memory budget — a second start is judged beside it', b1);
-    const b2 = await budgetScene(u2copy('    if (run.diskWait && !run._spawned) {\n', '    if (false) {\n', 'a waiting start\'s use', 'no-m3'), 'red');
+    const b2 = await budgetScene(u2copy('    if (this._waitsForDisk(run)) {\n', '    if (false) {\n', 'a waiting start\'s use', 'no-m3'), 'red');
     ok(b2.waited && !b2.judged, 'RED (the tip\'s code): the waiting start unmeasured — the verdict not judged, every waiting start passes (the law above bites)', b2);
   }
   {
@@ -1949,7 +1949,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       const asked = Date.now() - 600e3, spawned = Date.now() - 5000;
       job.state = 'up'; job.runs = [{ startedAt: asked, spawnedAt: spawned, trigger: 'manual', ask: 'started' }];
       const sn = J.snapshot(job), age = J._ageHint(job), graceFrom = J._runStartOf(job);
-      job.runs = [{ startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true }]; job.state = 'starting';
+      job.runs = [{ startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true, _waitsHere: true }]; job.state = 'starting';   // r12779 A3: a start of THIS life (its runtime flag)
       const sw = J.snapshot(job);
       J.shutdown();
       return { snapSpawn: sn.run.spawnedAt === spawned, age, graceFromSpawn: graceFrom === spawned, waitSaid: sw.run.diskWait === true };
@@ -2012,7 +2012,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const g1 = await measuredScene({ JobManager }, 'cure');
     ok(g1.waited && g1.judged && g1.holders.some((h) => h === 'jb-0574d222:1500') && g1.facts && !g1.facts.unmeasured && g1.facts.usedMb === 1500, 'r10129 MUST B: a job MEASURED IN AN EARLIER RUN whose start now waits for the disk counts its ASK (the one accessor): a second start is judged beside it; the status line shows the ask, never «unmeasured»', g1);
-    const g2 = await measuredScene(u2copy('    if (run.diskWait && !run._spawned) {\n', '    if (j._use) return j._use;   // the tip\'s order: an old reading first\n    if (run.diskWait && !run._spawned) {\n', 'the accessor\'s order', 'tip-order'), 'red');
+    const g2 = await measuredScene(u2copy('    if (this._waitsForDisk(run)) {\n', '    if (j._use) return j._use;   // the tip\'s order: an old reading first\n    if (this._waitsForDisk(run)) {\n', 'the accessor\'s order', 'tip-order'), 'red');
     ok(g2.waited && !g2.judged && g2.why === 'unmeasured', 'RED (the tip\'s order: the old reading first): the verdict «unmeasured» — the second start passes unjudged (the law above bites)', g2);
     // (s1) A BOOT REPLAY is never refused by a guess: the waiting asks beside it are left out of its verdict (a slow disk refuses no
     // replay a fast one would start); a person's start is judged beside them. RED: the waiting asks counted for a boot replay
@@ -2067,7 +2067,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     };
     const n1 = await noTimeScene({ JobManager }, 'cure');
     ok(n1.waitingFrom === null && n1.endedFrom === null && n1.cause === 'not-started' && n1.notSpawned, 'r10129 R6: a run waiting for the disk, then stopped — its snapshot carries NO clock while it waits and none once it ended not started', n1);
-    const n2 = await noTimeScene(u2copy('    delete run.diskWait; run.notSpawned = true; run.endedAt = now();', '    delete run.diskWait; run.endedAt = now();', 'the never-spawned mark', 'no-mark'), 'red');
+    const n2 = await noTimeScene(u2copy("    delete run.diskWait; run.notSpawned = true; run.endedAt = now(); run.cause = 'not-started'; run.startFailed = why;   // r10129 (R6)", "    delete run.diskWait; run.endedAt = now(); run.cause = 'not-started'; run.startFailed = why;   // r10129 (R6)", 'the never-spawned mark', 'no-mark'), 'red');
     ok(n2.endedFrom === n2.startedAt, 'RED (the ended run left unmarked): its wait reads as running time — the clock from the ask (the law above bites)', n2);
     const CLOCKS = [
       ['src/jobs.js', 'const spawnOf = (run) => M.ranFromOf(run);', 'the engine\'s clocks'],

@@ -196,7 +196,7 @@ const IDENTITY_WAIT_WORDS = 'waiting: VibeSpace is still checking that this mach
 // VJ.waitWords knows the vault's two alone: a job waiting for its storage (or for the identity) was told to unlock the vault
 const STORAGE_WAIT_WORDS = 'the job waits for its folder\'s storage (a wait, never a failure) and starts by itself once the storage is back';
 const waitWordsOf = (why) => (why === 'identity' ? IDENTITY_WAIT_WORDS : why === 'storage' ? STORAGE_WAIT_WORDS : VJ.waitWords(why));
-const START_REPLY_KEYS = ['ok', 'pending', 'code', 'words', 'state', 'waitFor', 'after', 'vaultWait'];   // the start part of a reply (_startReply's keys)
+const START_PART = Symbol('the start part of a reply');   // 主开发 r12779 s5: the keys of a reply's start part, recorded by its ONE maker (_startReply) on the part itself — never a second list
 const boundWords = (ms) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);   // a bound in a person's words (a suite's placed one is under a second)
 const START_LOOK_MS = 60000;
 const SPEC_REFUSED = new Set(['EEXIST', 'EFOLDER', 'EFOLDERMODE']);   // 主开发 r9665: a spec's write the store writer refuses FOR GOOD — the start refused by name
@@ -4390,8 +4390,14 @@ class JobManager {
    *  storage (state waiting); a start remembered behind a stop (pending, the stop's words); a schedule resumed (its fires' vault wait);
    *  a start deferred behind its last run (`after`, and its values' wait if they would wait now); else started */
   _startReply(job, { stopWords = null, after = null } = {}) {
+    const part = this._startReplyPart(job, stopWords, after);
+    part[START_PART] = Object.keys(part);   // r12779 s5: what this part holds, carried with it (a spread or an assign copies it; JSON never)
+    return part;
+  }
+  /** the start part itself (_startReply's one body) */
+  _startReplyPart(job, stopWords, after) {
     const run = job.runs && job.runs[job.runs.length - 1];
-    if (run && run.diskWait && !run._spawned && !run.endedAt) return { ok: true, pending: true, code: 'waiting-disk', words: run._waitWords || 'waiting for the disk — it starts once, when the storage answers' };
+    if (this._waitsForDisk(run)) return { ok: true, pending: true, code: 'waiting-disk', words: run._waitWords || 'waiting for the disk — it starts once, when the storage answers' };
     if (job.state === 'waiting') return this._waitAnswer(job);   // its values or its storage: the wait said as one (lane vault-job-road r2)
     if (stopWords) return { ok: true, pending: true, words: stopWords };
     if (job.kind === 'cron') { const vaultWait = this._cronVaultWait(job); return { ok: true, ...(vaultWait ? { vaultWait } : {}) }; }   // its fires would wait: said, never a bare «ok»
@@ -4429,7 +4435,7 @@ class JobManager {
     // unapproved ⇒ it WAITS (no run, no counted failure; an unlock or an approval starts it — vaultChanged); an entry gone ⇒ refused
     const vj = VJ.refsOf(job).length ? this._vaultGate(job, trigger) : null;
     if (vj === false) return;
-    { const prev = job.runs && job.runs[job.runs.length - 1]; if (prev && prev.diskWait && !prev._spawned && !prev.endedAt) this._waitedNotStarted(job, prev, 'a newer start replaced it while it waited for the disk'); }   // 主开发 r10007 (m2): never a run left with no end
+    { const prev = job.runs && job.runs[job.runs.length - 1]; if (this._waitsForDisk(prev)) this._waitedNotStarted(job, prev, 'a newer start replaced it while it waited for the disk'); }   // 主开发 r10007 (m2): never a run left with no end
     const runTs = now();
     const ctl = this._ctlDir(job, runTs);   // 主开发 r9665 (B-574d unit 2, line 1a): the run's folder is made by the store writer's thread with its spec — EXACTLY 0700 (feature one, dirMode), never on the loop
     const stateBefore = job.state;   // the U4/U5 cure: what a refused start (its run not on disk) gives back
@@ -4498,14 +4504,14 @@ class JobManager {
     delete job._stopRequested; delete job._termAt; delete job._stopForce; delete job._forced; // round 5: a stop said to an ENDED run never stops the next
     for (const t of job._killSteps || []) clearTimeout(t); // round 6: …nor does its kill timer — a new run disarms every timer of the last
     delete job._killSteps;
-    run.diskWait = true;
+    run.diskWait = true; run._waitsHere = true;   // 主开发 r12779 A3: the mark of a start made in THIS life (runtime-only) — a mark read from disk is the boot's to judge
     run._specPath = specPath;   // the run's own spec, for its enders (runtime-only)
     this._runAnswer(job, run, this.d.startBoundMs != null ? this.d.startBoundMs : Number.isFinite(syncMs) && syncMs >= 0 ? syncMs : START_BOUND_MS);   // a suite's seam, else the writer's own bound
     // the oldest run's entry goes only when this one spawns (a start taken back never costs it)
     const go = () => { if (this._specLive(job, run) && job.runs.length > 20) job.runs.splice(0, job.runs.length - 20); this._spawnRun(job, run, { trigger, ctl, specPath, vj, pri }); };
     const landed = () => { if (!run.cancelled) this._spawnLanded(job, run, go, trigger); };
     if (held) this._atBound(job, run, `the storage still holds ${path.basename(held.file)}'s write (${Math.round((now() - this._intentHeld.at) / 1000)} s since a start waited behind it)`);
-    this._ride(this.file, 'the run\'s intent', () => { run._recordLanded = true; if (run.cancelled || !this._specLive(job, run)) return; this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });
+    this._ride(this.file, 'the run\'s intent', () => { run._recordLanded = true; if (run.cancelled || !this._specLive(job, run, true)) return; if (job.state !== 'starting') { this._landedNotStarting(job, run, specPath); return; } this._specStore(job, run, specPath, specBytes); specBytes = null; this._ride(specPath, 'its spec', landed); });
     this._save();
   }
   /** B-8e39 (主开发 r11752 M1): CAN THIS MACHINE SAY WHEN A PROCESS STARTED — answered at once on a procfs (no exec: the Linux road
@@ -4557,6 +4563,10 @@ class JobManager {
   }
   /** an ender's words for a start that waits: its press answered with them (nothing when it was answered already) */
   _answerEnd(run, v) { const a = run && run._answer; if (a && !a.done) a.settle(v); }
+  /** 主开发 r12779 A3 (M-A): A START WAITING FOR THE DISK — the ONE test every reader of the mark asks: a start made in THIS life (its
+   *  runtime flag), not spawned, not ended. A mark read from disk is never «waiting»: the boot judges it — its stamp alive, the run is
+   *  ADOPTED and its mark goes (A1); no stamp, it is not confirmed started; its process record unread, it is HELD (a Stop is its way out) */
+  _waitsForDisk(run) { return !!(run && run.diskWait && run._waitsHere && !run._spawned && !run.endedAt); }
   /** AT THE BOUND (主开发 r9737 (b), its words kept: R1): THE START IS TOLD THE TRUTH — «waiting for the disk» — its child spawned once at
    *  the landing; the writer's flight kept, so a start behind that same write is told at once */
   _atBound(job, run, heldWhy = null) {
@@ -4611,8 +4621,18 @@ class JobManager {
     for (const k of this.jobs.values()) {
       if (k.cronParent !== cron.id) continue;
       const kr = k.runs && k.runs[k.runs.length - 1];
-      if (kr && kr.diskWait && !kr._spawned && !kr.endedAt) this._waitedNotStarted(k, kr, `its schedule was ${how} while it waited for the disk`);
+      if (this._waitsForDisk(kr)) this._waitedNotStarted(k, kr, `its schedule was ${how} while it waited for the disk`);
     }
+  }
+  /** 主开发 r12779 s2: ONE TEST OF «LIVE», the bound's (not cancelled, not ended, its job's last run): a record that lands for a run its
+   *  job has meanwhile moved out of «starting» (no producer does that today: kept so by construction) ENDS that run BY NAME here — never a
+   *  silent return the bound would then read as «waiting» — the job's state left as its producer set it */
+  _landedNotStarting(job, run, specPath) {
+    const why = `its job left its start (now ${job.state}) before its run was on disk`;
+    this._forgetSpec(run, specPath);
+    delete run.diskWait; run.notSpawned = true; run.endedAt = now(); run.cause = 'not-started'; run.startFailed = why;
+    this._touch(job, { what: `not started: ${why} — no process was started` });
+    this._answerEnd(run, { error: `not started: ${why} — no process was started`, code: 'not-started' });
   }
   /** 主开发 r9737 (B-574d unit 2): a start that WAITED FOR THE DISK ends NOT STARTED — a Stop, the hub's stop, its job removed: the run
    *  ends (no process of it ever existed), its spec forgotten or removed, the job back to its state before the start, said */
@@ -4632,7 +4652,7 @@ class JobManager {
     if (this.readOnly) return;
     for (const job of this.jobs.values()) {
       const run = (job.runs || [])[(job.runs || []).length - 1];
-      if (!run || !run.diskWait || run._spawned || run.endedAt) continue;
+      if (!this._waitsForDisk(run)) continue;   // r12779 A3: an ADOPTED run (a mark read from disk) is a started run — the hub's stop keeps it
       if (run._answer && !run._answer.done) { this._takenBack(job, run, 'its run could not be recorded on disk first (the hub is stopping)'); continue; }   // r11620: within its bound — refused by name, as before the cure
       this._forgetSpec(run, path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));
       job.runs.pop();
@@ -4742,7 +4762,7 @@ class JobManager {
     // B-574d family (4) (主开发 r11620, interleaving (1)): a run whose start still waits within its bound — every press that finds it
     // (a second start, a restart) waits for ITS one answer: one run, one answer, never a second run
     const run = job && job.runs && job.runs[job.runs.length - 1];
-    if (run && run._answer && !run._answer.done && run.diskWait && !run._spawned && !run.endedAt) return run._answer.p;
+    if (run && run._answer && !run._answer.done && this._waitsForDisk(run)) return run._answer.p;
     return job && job._startAnswer && (job._startAnswerAt || 0) >= since ? job._startAnswer : Promise.resolve(null);
   }
   /** B-574d family (4) (主开发 r11620, route change (i)): A PRESS's REPLY, its start part MADE AT ITS START's ANSWER by the ONE maker
@@ -4750,7 +4770,7 @@ class JobManager {
    *  answer came (a start was asked at or after the press); the reply's other fields (the job, its name) stay */
   startReplied(r, job) {
     if (!r || !job) return r;
-    for (const k of START_REPLY_KEYS) delete r[k];
+    for (const k of r[START_PART] || []) delete r[k];   // r12779 s5: the press's start part, by the keys ITS maker recorded
     return Object.assign(r, this._startReply(job));
   }
   /** a run whose start FAILED is looked at for LATE_LOOK_MS: a wrapper of it that shows up (its own stamp in its own run folder, proven
@@ -4812,7 +4832,7 @@ class JobManager {
   _specLive(job, run, anyState = false) { return !run.cancelled && !run.endedAt && this.jobs.get(job.id) === job && (job.runs || [])[job.runs.length - 1] === run && (anyState || job.state === 'starting'); }
   /** the spec LANDED for a start that waited: its child spawned once — a spawn that throws at the landing is a failed start, said */
   _spawnLanded(job, run, go, trigger) {
-    try { go(); this._dirty = true; }   // its spawn's stamp (spawnedAt, the mark gone) rides the next paced save
+    try { go(); this._save({ storeOnly: true }); }   // 主开发 r12779 A2: its spawn's stamp (spawnedAt, the mark gone) is the NEXT write, not the paced save — a hard kill finds the mark on disk for one write, not two seconds
     catch (e) {
       const why = `its start at the disk's landing failed (${(e && e.message) || e})`;
       if (!run.endedAt && this._specLive(job, run, true)) this._failedStart(job, run, trigger, why);
@@ -5350,6 +5370,10 @@ class JobManager {
       // B-2c5c unit 2: IS THIS HUB THAT RUN'S MAIN? asked once here, while our parent chain still reaches its wrapper (a run started
       // after this boot can never be its main) — the answer is kept on the run (a wrapper killed later moves our parent, not the fact)
       { const run0 = job.runs && job.runs[job.runs.length - 1]; if (this._hubIsMain(job, run0)) this.d.log(`[jobs] ${job.id}: its main process is this VibeSpace hub (started as this job)`); }
+      // 主开发 r12779 A1 (M-A): A RUN THE BOOT ADOPTS IS A STARTED RUN — its start's mark goes NOW, before this return, in memory and on disk
+      // (the record handed to the writer), with the spawned-at fill the judge below makes for a stamped run: a Stop then signals it, the
+      // hub's stop keeps it, a press is answered as for a running job (a hard kill in the spawn's one write left the mark on disk)
+      { const run0 = job.runs && job.runs[job.runs.length - 1]; if (run0 && run0.diskWait) { delete run0.diskWait; if (run0.spawnedAt == null) run0.spawnedAt = Number(stamp.startedAt) || Number(run0.startedAt) || now(); this._save({ storeOnly: true }); } }
       // r3228: its publish is the forwards' ONE reconcile after the Ports list's own replay (src/port-forward.js restore → forwardsReconcile)
       return;
     }
@@ -5369,7 +5393,7 @@ class JobManager {
     if (run && run.diskWait && stamp) { delete run.diskWait; if (run.spawnedAt == null) run.spawnedAt = Number(stamp.startedAt) || Number(run.startedAt) || now(); }   // r9737 (c): STARTED ONCE — its own stamp; its clock from the stamp's own start (the hub died before it kept its spawn)
     // 主开发 r9737 (B-574d unit 2, (c)): a start that WAITED FOR THE DISK when the hub stopped (its record's mark) — judged by the facts on
     // disk: its own stamp means it started (adopted above, once); none ⇒ said NOT STARTED, its spec removed, never started twice
-    if (run && (run.ask === 'asked' || run.diskWait) && !stamp && !this.readOnly) { this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`)); run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — it was not started' : 'the hub restarted before its start was answered'; if (run.diskWait) run.notSpawned = true; delete run.diskWait; this._lateLook(job, run); }
+    if (run && (run.ask === 'asked' || run.diskWait) && !stamp && !this.readOnly) { this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`)); run.startFailed = run.diskWait ? 'the hub stopped while its start waited for the disk — no process record of it was found: it was not confirmed started' : 'the hub restarted before its start was answered';   /* r12779 s3: only what is known (its starter may have been asked in the spawn's one write) */ if (run.diskWait) run.notSpawned = true; delete run.diskWait; this._lateLook(job, run); }
     else if (run && run.ask === 'direct' && !stamp && !run.endedAt && !this.readOnly) this._dropSpec(path.join(this._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`));   // line 7: a vault start's spec beside a run with no stamp goes too (its token)
     if (exit) { this._finalizeRun(job, run, exit, 'boot'); return; }
     if (stamp && !stamp.bootId) { job.state = 'unverified'; this._touch(job, { what: 'unverified after restart — resolve in the panel' }); return; }
@@ -5620,7 +5644,7 @@ class JobManager {
   _budgetUseOf(j, lim = this._instanceLimit()) {
     const run = j && j.runs && j.runs[j.runs.length - 1];
     if (!run || run.endedAt) return null;
-    if (run.diskWait && !run._spawned) {
+    if (this._waitsForDisk(run)) {
       if (run._answer && !run._answer.done) return null;   // B-574d family (4): within its bound — as at the base, where it was spawned at once and not measured yet
       return { mb: M.budgetAskOf(M.memoryMbOf(j, this._memoryCtx({ hub: true })), M.budgetMbOf(lim && lim.mb)).mb, at: now(), waiting: true };
     }
@@ -6791,7 +6815,7 @@ class JobManager {
     const run = job.runs && job.runs[job.runs.length - 1];
     // 主开发 r10007 (MUST ONE): a start WAITING FOR THE DISK has nothing to stop — the start this restart asks for is the one already on
     // its way: answered as start answers it («waiting for the disk», once), never «it starts again when the stop ends» over nothing
-    if (run && run.diskWait && !run._spawned && !run.endedAt) return this.start(job, { caller });
+    if (this._waitsForDisk(run)) return this.start(job, { caller });
     if (!this._runLive(job, run)) return this.start(job, { caller });
     const s = this.stop(job);
     if (s && s.error) return s;
@@ -6816,7 +6840,7 @@ class JobManager {
     const run = job.runs && job.runs[job.runs.length - 1];
     // 主开发 r9737 (B-574d unit 2): a start WAITING FOR THE DISK has no process — its Stop ends it NOT STARTED, its spec forgotten
     // (never written, or removed when it landed): it never runs at the landing
-    if (run && run.diskWait && !run._spawned && !run.endedAt) { this._waitedNotStarted(job, run, 'stopped while it waited for the disk'); this._touch(job); this._save(); return { ok: true, hadProc: false }; }
+    if (this._waitsForDisk(run)) { this._waitedNotStarted(job, run, 'stopped while it waited for the disk'); this._touch(job); this._save(); return { ok: true, hadProc: false }; }
     // B-f276, the stamp unit (主开发 r5015 (b)/(d)): its run NOT ended and its PROCESS RECORD UNKNOWN — a person's Stop is the WAY OUT:
     // the run is ended ON PURPOSE (nothing is signalled from that record), then the doubt's own stop (round 8) stops what can be named
     // r5238 LAW 6: this is the unit's ONE read of the record on a Stop's road — the signal below takes its answer (no second read before it)
@@ -6884,7 +6908,7 @@ class JobManager {
     // a refusal names the job by ID (lane-redact verify r7): the panel toasts it and the device's toast history (the For-you
     // Notifications tab) keeps every toast — `<name> is already running` outlived the job's "Clear content…" there
     // 主开发 r9737 (b): a start WAITING FOR THE DISK is told so again — never «already running» (no process exists), never a second run
-    if (run0 && run0.diskWait && !run0._spawned && !run0.endedAt) return this._startReply(job);
+    if (this._waitsForDisk(run0)) return this._startReply(job);
     if (['up', 'starting'].includes(job.state)) {   // a live process is never re-judged into 'failed'
       // the stamp unit (r5291's should, word (b)): a live run whose process record is unknown — the refusal names the way out too.
       // r5305's should: this is ONE small synchronous read of pid.json on a person's refused Start of a live job (any live job, healthy too)
@@ -7101,7 +7125,7 @@ class JobManager {
     const last = job.runs && job.runs[job.runs.length - 1];
     if (job.kind === 'cron') for (const k of this.jobs.values()) if (k.cronParent === job.id) this._settleWait(k, 'its schedule was removed'); // lane vault-job-road: a removed cron's waiting run never starts
     if (job.kind === 'cron') this._endDiskWaits(job, 'removed');   // 主开发 r10007 (m1) / r10129 (R5): …nor a child's start that waits for the disk (a turn nobody keeps)
-    if (last && last.diskWait && !last._spawned && !last.endedAt) this._waitedNotStarted(job, last, 'removed while it waited for the disk');   // B-574d family (4) (r11620, interleaving (3)): its spec forgotten, its press answered
+    if (this._waitsForDisk(last)) this._waitedNotStarted(job, last, 'removed while it waited for the disk');   // B-574d family (4) (r11620, interleaving (3)): its spec forgotten, its press answered
     this.jobs.delete(job.id); this._dirty = true; this._save();
     try { this.d.onRunEnded?.(job, null); } catch { }   // round wxzvih2as's MUST (1): A PERSON's REMOVAL BEATS THE COPIES: the person's removal releases the job's browser handle BY ID (a kept copy never keeps it)
     // B-0248 step 3: a stale archived copy of this live record (a crash between an archive's landing and jobs.json's) goes with it
@@ -7292,7 +7316,7 @@ class JobManager {
       parkedFor: (job.supervise && job.supervise.parkedAt && job.supervise.parkedFor) || null,
       // r1263: what the card says of a hub-main job — a service not restarted by itself, and (4c) a hub that runs under this job's bound
       hubMainDown: !!job.hubMainDown, runsHub: !!(run && !run.endedAt && this._hubMainOf(run, null)),
-      run: run ? { startedAt: run.startedAt, ...(run.spawnedAt ? { spawnedAt: run.spawnedAt } : {}), ...(run.diskWait && !run.endedAt ? { diskWait: true } : {}), ranFrom: spawnOf(run),   /* r10129 (R6): the run's clock, the one rule — null: no spawn, no time */ endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.lastLineNot ? { lastLineNot: String(run.lastLineNot) } : {}), ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(run.reach ? { reach: { unseen: run.reach.unseen || 0, walkCut: !!run.reach.walkCut, lookCut: !!run.reach.lookCut } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
+      run: run ? { startedAt: run.startedAt, ...(run.spawnedAt ? { spawnedAt: run.spawnedAt } : {}), ...(this._waitsForDisk(run) ? { diskWait: true } : {}), ranFrom: spawnOf(run),   /* r10129 (R6): the run's clock, the one rule — null: no spawn, no time */ endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.lastLineNot ? { lastLineNot: String(run.lastLineNot) } : {}), ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(run.reach ? { reach: { unseen: run.reach.unseen || 0, walkCut: !!run.reach.walkCut, lookCut: !!run.reach.lookCut } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
       runsCount: (job.runs || []).length,
       // triage (§13): the server computes the acknowledgement over the FULL
       // record (the journal above is truncated to 8) — clients read, never derive

@@ -281,9 +281,13 @@
   "readers": "none before its landing: no child, no spec"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager._spawnLanded · _dirty = true",
+  "key": "jobs · src/jobs.js · JobManager._spawnLanded · _save()",
   "verdict": "none",
-  "why": "its stamp rides the next save"
+  "why": "its stamp: the next write"
+ }, {
+  "key": "jobs · src/jobs.js · JobManager._bootAdoptOne · _save()",
+  "verdict": "none",
+  "why": "an adopted run's mark cleared"
  }, {
   "key": "jobs · src/jobs.js · JobManager._startAnswered · _dirty = true",
   "verdict": "none",

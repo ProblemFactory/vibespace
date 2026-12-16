@@ -1365,10 +1365,15 @@ async function legCronStopped(jobs = null) {
   const child = [...W.jm.jobs.values()].find((j) => j.cronParent === (cron && cron.id));
   row(!!child && child.state === 'waiting' && child.waitFor === 'vault' && child.runs.length === 0, 'a scheduled run fired while locked waits (its cron\'s task carried the reference)', r.error || (child && child.state));
   W.jm.stop(cron);
+  // 主开发 r12779 s6: THE FACT, NEVER A TIME — the engine's unlock pass has run (its re-judge of every waiting job): a start it made would
+  // have pushed its run at once (a start pushes its run synchronously), so «nothing started» is read on the record, after that pass
+  let judged = false; const vc0 = W.jm.vaultChanged.bind(W.jm); W.jm.vaultChanged = (why) => { const r0 = vc0(why); if (why === 'vault-unlocked') judged = true; return r0; };
   await W.vault.unlock(PW);
-  await W.until(() => W.got().length > 0, 80);   // B-574d family (4): a start at the unlock rides its landing — the fact awaited, bounded
-  rows.started = W.got().length > 0;
-  row(child && child.state === 'interrupted' && child.runs.length === 0 && W.got().length === 0, 'its cron stopped while it waited ⇒ the unlock starts NOTHING (the run never got its value)', child && { state: child.state, runs: child.runs.length });
+  await W.until(() => judged, 400);
+  W.jm.vaultChanged = vc0;
+  rows.judged = judged;
+  rows.started = W.got().length > 0 || !!(child && child.runs.length > 0);   // r12779 s6: a start made by the pass pushed its run then (its ask rides the landing)
+  row(judged && child && child.state === 'interrupted' && child.runs.length === 0 && W.got().length === 0, 'its cron stopped while it waited ⇒ the unlock starts NOTHING (the run never got its value) — read after the engine\'s unlock pass ran (r12779: a fact, never a time)', child && { judged, state: child.state, runs: child.runs.length });
   W.end();
   return rows;
 }

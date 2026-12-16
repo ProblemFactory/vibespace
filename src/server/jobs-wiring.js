@@ -474,7 +474,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       if (act === 'start') return void jm.startAnswer(job, pressedAt).then((sa) => (sa && sa.error ? res.status(sa.code === 'not-on-disk' ? 503 : 400).json({ error: sa.error, ...(sa.code === 'not-on-disk' ? { code: 'not-on-disk' } : {}) }) : (sa && jm.startReplied(r, job), reply())));   // B-574d family (4) (r11620): the reply made at the start's answer; a start refused within its bound answered as before (503, not-on-disk)   // a failed start in today's words (never a silent «starting»)
       if (act === 'stop') return void jm.stopIntentAnswer(job, r, reply);   // 主开发 r9287 (B-574d unit 1 (d)): the Stop's reply waits its intent at most the intent's bound, and says it where it did not land
       reply();
-    } catch (e) { res.status(e && e.code === 'EVSNOTONDISK' ? 503 : 400).json({ error: e.message, ...(e && e.code === 'EVSNOTONDISK' ? { code: 'not-on-disk' } : {}) }); }   // a person's start refused because its run could not be saved first: worded on the page by its code (the moved2 cure 2)
+    } catch (e) { res.status(400).json({ error: e.message }); }   // 主开发 r12779 s4: no act of the engine throws «not on disk» any more — a start refused because its run could not be saved first is its ANSWER's not-on-disk code (the start's branch above): the old 503 branch for a throw went
   });
   // B-e3fe follow-up (主开发 04:02Z: THE HOLD IS NOT SILENT): an unreadable data/msg-queued.json is said in For you, with the person's
   // «Set it aside» — the ladder (deliver) holds the record, this wiring holds the For-you store and the app (server.js gains no line)
