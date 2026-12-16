@@ -693,7 +693,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
   judged(d8br.hit > 0, !!(!d8br.kept), 'RED — the tip\'s removal (a copy): the record goes at once, its live process tracked nowhere', d8br);
   // (e) the collapse of old cron children and (f) the archive: an unknown record KEEPS the record (pins: both read through _stampAnswer)
   const J8 = realRead.call(fs, path.join(ROOT, 'src/jobs.js'), 'utf8');
-  ok(J8.includes("        { const sa = this._stampAnswer(old); if (sa.state === 'unknown' || this._verifyAlive(sa.stamp)) continue; }") && J8.includes("      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._verifyAlive(sa.stamp)) continue; }"),
+  ok(J8.includes("        { const sa = this._stampAnswer(old); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }") && J8.includes("      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing) !== false) continue; }"),
     '⑧ (e)(f) PINS: the collapse of old cron children and the archive keep a record whose run\'s process record cannot be read');
 }
 

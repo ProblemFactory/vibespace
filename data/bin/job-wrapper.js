@@ -211,24 +211,35 @@ function bootId() { try { return fs.readFileSync(`${PROC}/sys/kernel/random/boot
  *  read»), asked twice more 10 ms apart; still nothing ⇒ { unread }: the job is NOT started (below), never a run no stop could name.
  *  Its grain (M2): the text counts whole seconds — a number given again within the same second reads «same» */
 const OWN_START_MS = spec && Number(spec.startReadMs) > 0 ? Number(spec.startReadMs) : 3000;
-function ownStart() {
+function ownStartProc() {   // r12779 t1: the procfs road alone (a file read, no child) — null where the start is read by a listing
   let code = '';
   try { const s = fs.readFileSync(`${PROC}/${process.pid}/stat`, 'utf-8'); return { starttime: Number(s.slice(s.lastIndexOf(')') + 2).split(' ')[19]) }; } catch (e) { code = (e && e.code) || ''; }
   if (code !== 'ENOENT' || fs.existsSync(`${PROC}/self`)) return { starttime: 0 };   // a procfs that did not answer: the record as before
+  return null;
+}
+// 主开发 r12779 t2: THE ONE FORM of the start text (src/proc-identity.js LSTART_FORM — the same pattern, pinned equal by a leg): a text of any
+// other shape (another listing program first on the job's PATH, another locale) is NOT READ — asked again, then the refusal below
+const LSTART_FORM = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d\d:\d\d:\d\d \d{4}$/;
+function ownStartListed() {
   const env = { PATH: (spec && spec.env && typeof spec.env.PATH === 'string' && spec.env.PATH) || '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' };   // the job's own PATH (never this process's env)
   for (let i = 0; i < 3; i++) {
     let r = null; try { r = spawnSync('ps', ['-p', String(process.pid), '-o', 'lstart='], { encoding: 'utf-8', timeout: OWN_START_MS, env, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { r = null; }
     const t = String((r && r.stdout) || '').trim().replace(/\s+/g, ' ');
-    if (t && !(r && r.error)) return { starttime: null, lstart: t, lform: 'u' };
+    if (t && !(r && r.error) && LSTART_FORM.test(t)) return { starttime: null, lstart: t, lform: 'u' };
     if (i < 2) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); } catch { } }
   }
   return { starttime: null, unread: true };
 }
-const own = ownStart();
-if (own.unread && !refusal) { refusal = 'this machine did not tell when this job\'s wrapper started (no /proc, and ps -o lstart= answered nothing three times) — a job it could never stop by its identity is not started'; refusedAs = 'no_identity'; }
+// 主开发 r12779 t1: WHERE THE START IS READ BY A LISTING (a child) AND THE HUB HANDS VALUES ON OUR fd 3, the listing is asked only AFTER the
+// frame is drained and the fd CLOSED (below, at the drain's end) — no child of ours is started while that descriptor is open — and our
+// stamp waits for it, still before anything of the job is started. Everywhere else: read here, the stamp our first act, as before
+const own0 = ownStartProc(), ownDeferred = own0 === null && !!VPLAN && !refusal;
+let own = own0 || (ownDeferred ? null : ownStartListed());
+const NO_ID_WHY = 'this machine did not tell when this job\'s wrapper started (no /proc, and ps -o lstart= answered nothing in its one form three times) — a job it could never stop by its identity is not started';
+if (own && own.unread && !refusal) { refusal = NO_ID_WHY; refusedAs = 'no_identity'; }
 
-// ── first act: identity stamp (atomic tmp+rename) ──
-const stamp = {
+// ── first act: identity stamp (atomic tmp+rename) — r12779 t1: on the deferred road, at the drain's end (writeStamp below) ──
+const stampOf = () => ({
   pid: process.pid,
   starttime: own.starttime,
   ...(own.lstart ? { lstart: own.lstart, lform: own.lform } : {}),
@@ -238,13 +249,18 @@ const stamp = {
   // 主开发 r12417 R6 / r12574 M2: this wrapper reads the engine's stop word — CLAIMED only where a place was handed, and with the very path it
   // was handed (written by the wrapper itself, before the job's process exists): the engine takes the word's road only for that path
   ...(STOP_WORD ? { hears: ['stop-word'], stopWord: STOP_WORD.word } : {}),
-};
+});
+// on the deferred road a placeholder until the drain's end: the readers' since-0 (a stop during the drain walks from the start of time)
+let stamp = ownDeferred ? { pid: process.pid, starttime: 0 } : stampOf();
 fs.mkdirSync(ctlDir, { recursive: true });
 // B-bcb8 unit B: the wrapper's own records (pid / exit / bound) take their name only after ONE sync of the temp; a sync that FAILS is a failed
 // write (r4474: thrown, the temp removed, the old record stands); a sync the file system does not do is said in the job's log (before the own
 // lines' road exists: appended — the job has not started; after it: on that road) and the record still lands
 let recordSay = (l) => { try { fs.appendFileSync(logPath, `[job-wrapper] ${l}\n`); } catch { } };
-renameSynced(path.join(ctlDir, 'pid.json.tmp'), path.join(ctlDir, 'pid.json'), JSON.stringify(stamp), { where: "the job's pid record", say: (l) => recordSay(l) });
+function writeStamp() {
+  renameSynced(path.join(ctlDir, 'pid.json.tmp'), path.join(ctlDir, 'pid.json'), JSON.stringify(stamp), { where: "the job's pid record", say: (l) => recordSay(l) });
+}
+if (!ownDeferred) writeStamp();
 function writeExit(exit) {
   try {
     renameSynced(path.join(ctlDir, 'exit.json.tmp'), path.join(ctlDir, 'exit.json'), JSON.stringify(exit), { where: "the job's exit record", say: (l) => recordSay(l) });   // B-bcb8 unit B
@@ -1756,5 +1772,11 @@ function begin() {
   plan = rungPlan();
   launch();
 }
-if (VPLAN) drainValues().then((r) => { VAL = r.values; begin(); }, () => notStarted('the vault values could not be read'));
+if (VPLAN) drainValues().then((r) => {
+  VAL = r.values;
+  // 主开发 r12779 t1: the frame drained, the fd CLOSED — only now the deferred listing of our own start, then our stamp; nothing of the job
+  // is started before either (no start text in the one form ⇒ not started, by name: no_identity)
+  if (ownDeferred) { own = ownStartListed(); if (own.unread) notStarted(NO_ID_WHY, 'no_identity'); stamp = stampOf(); writeStamp(); }
+  begin();
+}, () => notStarted('the vault values could not be read'));
 else begin();

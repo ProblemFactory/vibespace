@@ -94,6 +94,19 @@ function psOf(pid, opts, ownEnv) {   // ownEnv: read the release's way (this rea
   const sp = out.indexOf(' ');
   return { ran: true, state: out.slice(0, sp), lstart: out.slice(sp + 1).trim().replace(/\s+/g, ' ') };
 }
+/** 主开发 r12779 t2 (row B-8e39's follow F-B): THE ONE FORM of a start text read in the C locale and UTC (`ps -o lstart=`, whitespace
+ *  folded): «Tue Dec 15 23:01:05 2026». A text of any other shape (another listing program first on a PATH, another locale) is NOT
+ *  READ — never compared, never «another process». The wrapper holds the same pattern inline (its copy is pinned equal by a leg) */
+const LSTART_FORM = /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d\d:\d\d:\d\d \d{4}$/;
+const lstartOk = (t) => LSTART_FORM.test(String(t || '').trim().replace(/\s+/g, ' '));
+/** 主开发 r12779 F-B (M-B): THE JUDGE's READER FROM ONE ANSWERED LISTING (rows: processListing's Map) — a recorded number's row read as
+ *  `ps -p` reads it (its state, its start), a number the listing does not hold: none. The judge reads the rows of recorded numbers only */
+function fromListing(rows) {
+  return { ps: (pid) => { const r = rows.get(Number(pid)); return r ? { ran: true, state: r.stat, lstart: String(r.lstart).trim().replace(/\s+/g, ' ') } : { ran: true, state: null, lstart: null }; } };
+}
+/** 主开发 r12779 F-B B3: AN ACT's ONE READ — the recorded identity's process read ONCE now (its record's way: an older 'p' text in this
+ *  reader's own locale and zone), handed to the act's judge AND its signal alike (opts.ps): one bounded read right before the signal */
+function readOnce(identity, opts) { if (hasProc(opts)) return {}; const p = psOf(Number(identity && identity.pid), undefined, !!identity && identity.lform === 'p'); return { ps: () => p }; }   // on a procfs: nothing handed (the judge's own reads, as before)
 /** B-8e39 (主开发 r11620 (3) / r11752 M1): CAN THIS MACHINE SAY WHEN A PROCESS STARTED? — the hub's ONE probe, kept for its boot. A procfs
  *  answers at once, with no exec (the Linux road: nothing changes there) → { ok: true, how: 'proc' }, else null (the probe is owed). */
 function startReadableNow(opts) { return hasProc(opts) ? { ok: true, how: 'proc' } : null; }
@@ -109,8 +122,12 @@ function startReadable(opts = {}) {
     try {
       execFile('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8', timeout: bound, env: psBirthEnv() }, (err, stdout) => {
         const out = String(stdout || '').trim(), sp = out.indexOf(' ');
-        if (!err && sp > 0 && out.slice(sp + 1).trim()) res({ ok: true, how: 'ps' });
-        else res({ ok: false, how: 'ps', why: err ? (err.killed ? 'no answer within its bound' : String(err.code || 'it failed')) : 'it answered nothing' });
+        if (!err && sp > 0 && lstartOk(out.slice(sp + 1))) res({ ok: true, how: 'ps' });   // r12779 t2: the one form, else «not read»
+        // r12779 t3: ANSWERED (the listing ran to its end — no start text in the one form, an exit of its own — or there is no listing
+        // program) is a «no» kept for the engine's life; a FAILURE (cut by its bound or a signal, a start that failed otherwise) is not
+        else if (!err) res({ ok: false, answered: true, how: 'ps', why: out ? 'its start text is not in the one form' : 'it answered nothing' });
+        else if (err.code === 'ENOENT' || (typeof err.code === 'number' && !err.killed && !err.signal)) res({ ok: false, answered: true, how: 'ps', why: err.code === 'ENOENT' ? 'no ps program' : `it ended ${err.code}` });
+        else res({ ok: false, how: 'ps', why: err.killed ? 'no answer within its bound' : String(err.signal || err.code || 'it failed') });
       });
     } catch (e) { res({ ok: false, how: 'ps', why: String((e && e.code) || 'it could not start') }); }
   });
@@ -698,13 +715,17 @@ async function tokenVerdicts(list, { procfs = process.platform === 'linux' && ha
 }
 /** ONE `ps` listing of every process — pid, state, start (startToken's off-procfs rung, the same env: the same words) → Map, or null
  *  when it failed, passed its bound or listed nothing */
-function processListing({ timeoutMs = 3000, own = false } = {}) {   // own: the release's way (this reader's own env) — r6855
+// 主开发 r12779 C1 (F-B): `control` — a number the answer MUST hold, its start in the one form (the hub's own): an answer is a listing
+// that ran to its end with exit nought, read whole (one cut by its bound, its buffer's limit or a signal is an error: null), AND holds
+// that row — else it is no answer (null: unknown, never «gone»). Without `control` (the chat wrapper's tokenVerdicts) it reads as before
+function processListing({ timeoutMs = 3000, own = false, control = 0 } = {}) {   // own: the release's way (this reader's own env) — r6855
   return new Promise((resolve) => {
     try {
       execFile('ps', ['-A', '-o', 'pid=,stat=,lstart='], { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, env: own ? psOwnEnv() : psBirthEnv() }, (err, stdout) => {   // B-0bd4 U1: the birth's own reading (C, UTC); an older 'p' birth the release's way
         if (err) { resolve(null); return; }
         const m = new Map();
         for (const line of String(stdout || '').split('\n')) { const r = /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (r) m.set(Number(r[1]), { stat: r[2], lstart: r[3] }); }
+        if (control && !(m.has(Number(control)) && lstartOk(m.get(Number(control)).lstart))) { resolve(null); return; }   // r12779 C1: the positive control
         resolve(m.size ? m : null);
       });
     } catch { resolve(null); }
@@ -881,7 +902,7 @@ function hubShapedIn(pid, checkout, popts) {
 module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
-  hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
+  hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, LSTART_FORM, fromListing, readOnce, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },

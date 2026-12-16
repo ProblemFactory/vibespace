@@ -629,7 +629,7 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
   const F = (...a) => new Function(...a);   // eslint-disable-line no-new-func
   const RECORDS = [
     { f: 'data/bin/job-wrapper.js', name: 'pid.json', where: "the job's pid record", road: 'threw', code: (t) => between(t, 'fs.mkdirSync(ctlDir, { recursive: true });\n', 'function writeExit(exit) {'),
-      run: (code, rs, say, d) => { const lp = path.join(d, 'current.log'); try { F('fs', 'path', 'ctlDir', 'stamp', 'renameSynced', 'logPath', code)(fs, path, d, { pid: 1 }, rs, lp); } finally { try { for (const l of fs.readFileSync(lp, 'utf8').split('\n').filter(Boolean)) say(l.replace(/^\[job-wrapper\] /, '')); } catch { } } },
+      run: (code, rs, say, d) => { const lp = path.join(d, 'current.log'); try { F('fs', 'path', 'ctlDir', 'stamp', 'renameSynced', 'logPath', 'ownDeferred', code)(fs, path, d, { pid: 1 }, rs, lp, false); }   /* r12779 t1: the stamp's write is its first act where nothing is deferred */ finally { try { for (const l of fs.readFileSync(lp, 'utf8').split('\n').filter(Boolean)) say(l.replace(/^\[job-wrapper\] /, '')); } catch { } } },
       tip: `renameSynced(path.join(ctlDir, 'pid.json.tmp'), path.join(ctlDir, 'pid.json'), JSON.stringify(stamp), { where: "the job's pid record", say: (l) => recordSay(l) });`,
       rel: "fs.writeFileSync(path.join(ctlDir, 'pid.json.tmp'), JSON.stringify(stamp)); fs.renameSync(path.join(ctlDir, 'pid.json.tmp'), path.join(ctlDir, 'pid.json'));" },
     { f: 'data/bin/job-wrapper.js', name: 'exit.json', where: "the job's exit record", road: 'swallowed', code: (t) => fnText(t, 'function writeExit(exit) {'),

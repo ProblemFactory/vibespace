@@ -645,7 +645,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const groupOf = async (src, inGroup) => {
     const calls = [], stamp = { pid: 4321, starttime: 9 };
     const PIs = { pgidOf: () => (inGroup ? 4321 : 999), signalIdentity: (st, sig, o) => { calls.push(`${sig} group=${!!(o && o.group)}`); return { ok: true }; } };
-    const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _killTree: (j, st, o) => { calls.push(`tree group=${!!(o && o.group)}`); return Promise.resolve({ n: 0, hubInGroup: false, held: 0, unjudged: 0 }); }, d: { log: () => calls.push('said') },
+    const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _actRead: () => undefined,   /* r12779 B3: the act's one read — nothing handed on a procfs (as here) */ _killTree: (j, st, o) => { calls.push(`tree group=${!!(o && o.group)}`); return Promise.resolve({ n: 0, hubInGroup: false, held: 0, unjudged: 0 }); }, d: { log: () => calls.push('said') },
       // B-6eab's follow (主开发 r11626 K4/K6): the act hands its words to its presses and wakes a waiting reply — the engine's own two
       _actSay: require(path.join(ROOT, 'src/jobs.js')).JobManager.prototype._actSay, _actWake: require(path.join(ROOT, 'src/jobs.js')).JobManager.prototype._actWake, _actMarked: () => { } };
     const f = new Function('PI', 'now', `return function ${fnOf(src, '  _killGroup(job, sig, word = null, { onDone = null } = {}) {').trim()};`)(PIs, Date.now);   // eslint-disable-line no-new-func
@@ -656,7 +656,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
     return calls;
   };
   const gIn = await groupOf(JS, true), gOut = await groupOf(JS, false);
-  const GS = '    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;';
+  const GS = '    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}`, ...this._actRead(stamp) }).ok;';
   const gx = await groupOf(anchored(JS, GS, '    return PI.signalIdentity(stamp, sig, { group: true, what: `job ${job.id}` }).ok;', 'group-signal-hub-cut'), true);   // stale-pins: kept — the control plants the older group signal in a copy
   ok(gIn.join() === 'said,SIGTERM group=false,tree group=true,SIGKILL group=false' && gOut.join() === 'SIGTERM group=true,tree group=false,SIGKILL group=true',
     'the engine\'s stop of a job whose process group holds this hub: the wrapper ALONE hears it (said once), a SIGKILL ends the whole tree by identity (the group\'s members too, the hub\'s pruned); otherwise the group as before', { gIn, gOut });
@@ -800,7 +800,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   // stamp's; the REAL road (no stand-in): this process's own parent chain — the suite's parent stamped as the wrapper (the hub IS the
   // main) and its grandparent (the hub runs UNDER the main: `./run.sh`, `npm start`) are proven, a child of ours is not; once proven,
   // it holds for the run (a wrapper killed later moves our parent, not the fact). Nothing here signals: _hubIsMain only reads
-  const mainOf = (Mod, stamp, seam) => { const self = { d: { hubParentPid: seam }, _readStamp: () => stamp(), _verifyAlive: (st) => Mod.JobManager.prototype._verifyAlive.call({}, st) }; const run = { startedAt: 1 }; return () => Mod.JobManager.prototype._hubIsMain.call(self, {}, run); };
+  const mainOf = (Mod, stamp, seam) => { const self = { d: { hubParentPid: seam }, _readStamp: () => stamp(), _verifyAlive: (st) => Mod.JobManager.prototype._verifyAlive.call({ _actRead: () => undefined }, st) };   /* r12779 B3: the act's one read — nothing handed on a procfs */ const run = { startedAt: 1 }; return () => Mod.JobManager.prototype._hubIsMain.call(self, {}, run); };
   const ppid10 = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[1]); } catch { return 0; } };
   const parentId = PI10.identityOf(process.ppid), gp = ppid10(process.ppid), grandId = gp > 1 ? PI10.identityOf(gp) : null;
   const wrongStart = mainOf(JM10, () => ({ ...wid, starttime: wid.starttime + 1 }), wid.pid)(), otherParent = mainOf(JM10, () => wid, process.pid)();

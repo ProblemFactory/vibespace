@@ -200,7 +200,7 @@ console.log('③ a stop signals the job\'s own pid by its stamp — never the pi
   };
   const good = await scene(JM, 'now');
   ok(good.wrapperEnded && good.decoyAlive, '③ the stop reached the wrapper BY ITS STAMP; the decoy under the answered pid lives', good);
-  const KG = "    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok; // the group, else its leader\n";
+  const KG = "    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}`, ...this._actRead(stamp) }).ok; // the group, else its leader\n";
   const Bad = MJ.load('src/jobs.js', anchored(JSRC, KG, "    return PI.signalIdentity(PI.identityOf(Number(job.proc && job.proc.pid)) || stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;   /* MUTANT: the answered pid */\n", 'red-answered-pid'), 'answered-pid');
   const red = await scene(Bad, 'red');
   ok(!red.decoyAlive, 'RED (a stop that signals the pid the answer named): the decoy — a process the job did not start — is killed', red);
@@ -253,7 +253,7 @@ const failScene = async (Mod, tag, answer) => {
   const lt = await lateScene(unk.jm, unk.job, unk.run);
   ok(lt.stopped && lt.said === 1, '⑤ the late wrapper is stopped by its own stamp, said once', lt);
   unk.jm.shutdown();
-  const LATE = "    try { await this._lateSweep(); } catch (e) { this.d.log('[jobs] the late-start look failed:', e.message); }   // B-91aa's remainder\n";
+  const LATE = "    try { await this._lateSweep(L); } catch (e) { this.d.log('[jobs] the late-start look failed:', e.message); }   // B-91aa's remainder\n";
   const NoLate = MJ.load('src/jobs.js', anchored(JSRC, LATE, '', 'red-no-late-look'), 'no-late');
   const unk2 = await failScene(NoLate, 'unknown-red', { unknown: true });
   const lt2 = await lateScene(unk2.jm, unk2.job, unk2.run, 400);

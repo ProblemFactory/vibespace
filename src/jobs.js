@@ -196,6 +196,12 @@ const IDENTITY_WAIT_WORDS = 'waiting: VibeSpace is still checking that this mach
 // VJ.waitWords knows the vault's two alone: a job waiting for its storage (or for the identity) was told to unlock the vault
 const STORAGE_WAIT_WORDS = 'the job waits for its folder\'s storage (a wait, never a failure) and starts by itself once the storage is back';
 const waitWordsOf = (why) => (why === 'identity' ? IDENTITY_WAIT_WORDS : why === 'storage' ? STORAGE_WAIT_WORDS : VJ.waitWords(why));
+// 主开发 r12779 F-B: where there is no process file system — the pass's ONE listing's bound; the margin a stamp must be older than its
+// listing's ask by to be judged «gone» from it (C2: the wrapper's clock and the hub's are this machine's one wall clock — a step's margin);
+// a probe that FAILED is asked again at most this often (t3: never kept for the engine's life)
+const LISTING_MS = 3000, LISTING_AGE_MS = 2000, ID_RETRY_MS = 60000;
+const WRAPPER_NO_IDENTITY_WORDS = 'this machine did not tell when its wrapper started, and without that VibeSpace could not stop this job safely — nothing was started';
+const IDENTITY_RETRY_WORDS = 'waiting: VibeSpace could not yet check that this machine tells it when a program started (the check did not answer) — it checks again by itself about once a minute, and the job starts once it can';
 const START_PART = Symbol('the start part of a reply');   // 主开发 r12779 s5: the keys of a reply's start part, recorded by its ONE maker (_startReply) on the part itself — never a second list
 const boundWords = (ms) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);   // a bound in a person's words (a suite's placed one is under a second)
 const START_LOOK_MS = 60000;
@@ -1269,7 +1275,7 @@ class JobManager {
    *  read-modify-write to lose. ONE archive write, ONE store flush and ONE
    *  broadcast per sweep, never per record — IN THAT ORDER: the store is
    *  flushed only after the archive copy is durable. `now` is injectable. */
-  archiveSweep({ now: at = now(), why = 'tick', answer = null } = {}) {
+  archiveSweep({ now: at = now(), why = 'tick', answer = null, listing } = {}) {   // listing: the sweep pass's ONE (r12779 B1; none: unknown where there is no procfs)
     // r1908 (4): `answer` hears EVERY end — at the landing when records were handed, at once on each early return (nothing moved, all
     // handed already, a refusal)
     const early = (x) => { if (answer) { try { answer(x); } catch (e) { this.d.log('[jobs] a sweep answer failed:', (e && e.message) || e); } } return x; };
@@ -1282,7 +1288,7 @@ class JobManager {
       if (!v.archive) continue;
       // the pid stamp is read only for a record the clock already released —
       // never a per-record /proc read for the whole store every tick
-      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._verifyAlive(sa.stamp)) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT
+      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too)
       const rec = JSON.parse(JSON.stringify(job, (k, val) => (k.startsWith('_') ? undefined : val))); // runtime-only keys never persist
       rec.archivedAt = at; rec.archivedWhy = v.why;
       { const lr = Array.isArray(rec.runs) ? rec.runs[rec.runs.length - 1] : null; if (lr && lr.endedAt && lr.lastLine == null && !lr.lastLineNot && !coveredByClear(rec, lr)) lr.lastLineNot = 'its last line was not read before the job was archived'; }   // 主开发 r11096 R3: a line never read is said, never an empty line for good
@@ -2897,14 +2903,86 @@ class JobManager {
     this._slotMissed(job, job.nextFireAt, 'unread');   // B-8228: a slot skipped while the hub runs — owed the next start's catch-up
     if (!run || run._fireSkipSaid) return;
     run._fireSkipSaid = true;
-    const what = `a fire skipped: its run ${child.id}'s process record could not be read (${sa.code}) — it may still run; VibeSpace reads it again by itself and the next fire tries again (a Stop of ${child.id} ends that run on purpose)`;
+    const what = sa.unjudged   // r12779 B1: its record read, its process not judged (this machine's process list did not answer for it)
+      ? `a fire skipped: its run ${child.id}'s process could not be judged (this machine's process list did not answer for it) — it may still run; VibeSpace asks again by itself and the next fire tries again (a Stop of ${child.id} ends that run on purpose)`
+      : `a fire skipped: its run ${child.id}'s process record could not be read (${sa.code}) — it may still run; VibeSpace reads it again by itself and the next fire tries again (a Stop of ${child.id} ends that run on purpose)`;
     this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
   }
   /** the stamp unit: a person's word ended the run (its Stop) — its process record's hold ends with it */
   _dropStampHold(job, run) { const f = run ? path.join(this._ctlDir(job, run.startedAt), 'pid.json') : null, e = f && this._stampHolds && this._stampHolds.get(f); if (e) { this._stampHolds.delete(f); e.hold.stop(); } }
   _verifyAlive(stamp) {
     if (!stamp || !stamp.pid) return false;
-    return stamp.bootId === bootId() && PI.aliveIdentity(stamp) === true; // pid+starttime+bootId, and not a zombie
+    return stamp.bootId === bootId() && PI.aliveIdentity(stamp, this._actRead(stamp)) === true; // pid+starttime+bootId, and not a zombie
+  }
+  /** 主开发 r12779 F-B (M-B): DOES THIS MACHINE HAVE A PROCESS FILE SYSTEM? — read once for the engine's life. Where it has, nothing
+   *  of the follow is in effect: no listing asked, no await added, no read handed (the same lines as before) */
+  _listingRoad() { if (this._noProcfs === undefined) this._noProcfs = !PI.hasProc(); return this._noProcfs; }
+  /** 主开发 r12779 B3: AN ACT's ONE READ — where there is no process file system and the stamp carries a start text, its process is read
+   *  ONCE a loop turn (PI.readOnce: one bounded `ps -p`) and handed to every judge and signal of that turn (the turn's end forgets it):
+   *  the read right before the signal, never two for one act. On a process file system: undefined (the judge's own reads, as before) */
+  _actRead(stamp) {
+    if (!stamp || !stamp.pid || !stamp.lstart || !this._listingRoad()) return undefined;
+    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;
+    if (!this._turnReads) { const m = this._turnReads = new Map(); setImmediate(() => { if (this._turnReads === m) this._turnReads = null; }); }
+    if (!this._turnReads.has(k)) this._turnReads.set(k, PI.readOnce(stamp));
+    return this._turnReads.get(k);
+  }
+  /** 主开发 r12779 B1 (C1): ONE LISTING A PASS where there is no process file system — PI.processListing, the shipped whole listing: the
+   *  number, the state and the start of every process and nothing else (no command line, no environment), asked as a CHILD, bounded,
+   *  awaited; an answer holds the hub's own row (the positive control) or is none. NEVER TWO AT ONCE: a pass that finds one out takes
+   *  its answer, asks none. → { rows: Map | null (no answer), askedAt: the wall clock at the ask (C2: the picture's moment) } */
+  _passListing() {
+    if (this._listingOut) return this._listingOut;
+    const askedAt = Date.now();
+    const p = this._listingOut = PI.processListing({ timeoutMs: this.d.listingMs || LISTING_MS, control: process.pid })
+      .then((rows) => ({ rows: rows instanceof Map ? rows : null, askedAt }), () => ({ rows: null, askedAt }))
+      .then((L) => { if (this._listingOut === p) this._listingOut = null; return L; });
+    return p;
+  }
+  /** 主开发 r12779 B1: A POLL ROAD's JUDGE of a run's stamp → true (that very process runs) | false (gone, another, a zombie) | null
+   *  (UNKNOWN: KEPT — never finalized, never started again beside itself). On a process file system, or for a stamp with no start text,
+   *  it IS _verifyAlive (no child, no await). Else from the pass's ONE listing `L` alone: no answer ⇒ null; and C2 — the listing is a
+   *  picture of its ask's moment: a verdict other than «the same process» for a stamp NOT recorded before that moment (its wrapper's
+   *  own clock at its stamp, `startedAt`, at least LISTING_AGE_MS older than the ask — a clock step's margin) ⇒ null for this pass */
+  _liveOf(stamp, L) {
+    if (!stamp || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);
+    if (!stamp.pid || stamp.bootId !== bootId()) return false;
+    if (!L || !L.rows) return null;
+    const v = PI.judge(stamp, PI.fromListing(L.rows)).verdict;
+    if (v === 'same') return true;
+    if (v === 'unknown' || v === 'unknown-identity') return null;
+    const at = Number(stamp.startedAt);
+    return Number.isFinite(at) && at > 0 && at < L.askedAt - (this.d.listingAgeMs ?? LISTING_AGE_MS) ? false : null;
+  }
+  /** 主开发 r12779 t4: THE WRAPPER's OWN REFUSAL said on the run BY NAME (no start of its own to read): it started nothing */
+  _wrapperRefused(job, run) {
+    run.startFailed = WRAPPER_NO_IDENTITY_WORDS;
+    this._touch(job, { what: `not started: ${WRAPPER_NO_IDENTITY_WORDS}` });
+  }
+  /** 主开发 r12779 B1: a run KEPT because its process could not be judged (no listing answered, or its stamp is newer than the listing)
+   *  — said ONCE a run, plainly */
+  _keptUnknown(job, run) {
+    if (!run || run._unknownSaid) return;
+    run._unknownSaid = true;
+    const what = 'its process could not be judged just now: this machine\'s process list did not answer for it — the run is kept as running, and nothing is ended or started beside it until the list answers (VibeSpace asks it again by itself every few seconds)';
+    this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
+  }
+  /** 主开发 r12779 B2: THE BOOT's ADOPTION WHERE THERE IS NO PROCESS FILE SYSTEM — a record whose stamp carries a start text is SET ASIDE
+   *  by _bootAdoptOne (not adopted, not judged, not replayed; the sweep skips it; its job keeps its state); ONE listing for all of them
+   *  is asked at the boot, off the loop (its answer comes after the first loop turn at the earliest); at an answer each goes through the
+   *  boot's own door once (_bootAdoptOne, then _bootReplayOne — a held record's lift's door); no answer: they stay set aside, and the
+   *  next sweep's listing lifts them. A person's act on one takes the act road (one bounded read, then its signal) */
+  _liftSetAside(L) {
+    if (!L || !L.rows || !this._setAside || !this._setAside.size || this._unreadStopped || this.readOnly) return;
+    const jobs = [...this._setAside]; this._setAside.clear();
+    for (const job of jobs) {
+      const run = job.runs && job.runs[job.runs.length - 1];
+      if (this.jobs.get(job.id) !== job || !run || run.endedAt) continue;
+      try { this._bootAdoptOne(job, { listing: L }); } catch (e) { this.d.log(`[jobs] the adoption of ${job.id} at its listing failed:`, e.message); continue; }
+      if (this._setAside.has(job)) continue;   // still not judged (C2): the next listing
+      try { this._bootReplayOne(job); }
+      catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the replay of ${job.id} at its listing failed:`, e.message); }
+    }
   }
   _killGroup(job, sig, word = null, { onDone = null } = {}) { // handle-kill with act-time re-verification (B-16d9 law); word: the stop's at its bound (r12417)
     const run0 = job.runs && job.runs[job.runs.length - 1];
@@ -2917,7 +2995,8 @@ class JobManager {
     if (inGroup && !this._hubGroupSaid) { this._hubGroupSaid = true; this.d.log(`[jobs] ${job.id}: this VibeSpace hub runs in the job's process group (started inside it) — the job is stopped process by process, never by its group`); }
     if (sig === 'SIGKILL') return this._killAct(job, run0, stamp, inGroup, onDone);   // B-6eab: THE ACT — its judge waits for shapes read off the loop
     if (word && sig === 'SIGTERM' && !inGroup) return this._groupWithWord(job, stamp, word);   // r12417 R4: the group branch, at the act
-    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok; // the group, else its leader
+    // r12779 B3: the act's one read (the gate's above, this turn) handed to the signal
+    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}`, ...this._actRead(stamp) }).ok; // the group, else its leader
   }
   /** B-6eab (主开发 r11363): A SIGKILL OF A JOB IS AN ACT, never a read of a job process on the hub's loop. B-c134: a SIGKILL ends the
    *  wrapper before it can end its tree — the engine does, first: the tree read now (stat lines), the SHAPES its judge needs asked off
@@ -2933,7 +3012,7 @@ class JobManager {
     act.marked = (k) => this._actMarked(job, act, k);   // K4: what the run's mark walk could not judge — the row and the reply hear it
     act.p = this._killTree(job, stamp, { group: inGroup, at: act.at, run, act }).then((t) => {   // K6: the act's OWN run (never re-read after an await)
       const leaderAlone = !!(inGroup || t.hubInGroup);   // never the group's signal over a hub, or over a process not judged (K3: nor one born during the judge)
-      const ok = this._verifyAlive(stamp) && PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}` }).ok;
+      const ok = this._verifyAlive(stamp) && PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}`, ...this._actRead(stamp) }).ok;   // r12779 B3: ONE read, right before the signal (the proof and the signal share it)
       return { ...t, ok: !!ok, leaderAlone };
     }).catch((e) => { if (!act.walkSent) act.walkDone = true; return { ok: false, error: (e && e.message) || String(e) }; }).then((r) => {   // r11921 (S5): no walk was started — none is waited for
       if (r && r.ok && act.markHeld) r = { ...r, unjudged: (r.unjudged || 0) + act.markHeld };   // the walk answered first (a suite's instant stand-in)
@@ -3434,7 +3513,7 @@ class JobManager {
       // and carries an id of its own: the wrapper takes it once, by that identity, never by the age of a file
       const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), sender: this._senderIdentity(), ...(alone ? { alone: true } : {}), ...(ownStopping || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
       // cure r2 (its own read F6): said only of a wrapper PROVEN gone — a stamp of this boot whose process is not there, no end record — once a run
-      if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st) === false && !this._ctlJson(job, run, 'exit.json') && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
+      if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st, this._actRead(st)) === false && !this._ctlJson(job, run, 'exit.json') && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
       if (tree.pruned) this._runLogLine(this._runLogFile(job), `[jobs] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another conversation's or another job's)`);
       // 主开发 r11165 (unit A): THE DELIVERY IS THE BASE's — the group at the intent's landing AND at its bound (the wrapper alone only where
       // it already stops itself, or the hub stands in its group): the kernel tells the job at the engine's signal, whatever the wrapper does
@@ -3492,7 +3571,7 @@ class JobManager {
    *  which the wrapper reads as «cannot be read» (the safe side) */
   _senderIdentity() { if (this._sender) return this._sender; const st = Number(PI.starttimeOf(process.pid)) || 0, id = [process.pid, st]; if (st > 0) this._sender = id; return id; }   // r11345 (a): a FAILED read is never kept — read again at the next stop
   /** the SIGTERM (or `sig`) to a run's WRAPPER ALONE, its identity proven at the act (A5: never a kept record taken for proof) */
-  _signalWrapper(job, sig) { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, sig, { what: `job ${job.id}'s wrapper` }).ok; }
+  _signalWrapper(job, sig) { const stamp = this._readStamp(job); return this._verifyAlive(stamp) && PI.signalIdentity(stamp, sig, { what: `job ${job.id}'s wrapper`, ...this._actRead(stamp) }).ok; }   // r12779 B3: one read an act
   /** 主开发 r12417 R2 / r12425 (1): THE STOP's WORD's PLACE — a folder of THIS hub's own under a MEMORY file system, judged ONCE a hub
    *  life (its first spawn or its boot's sweep): the root's kind PROVEN memory by its own statfs before anything is made; the folder
    *  (vibespace-<uid>-<12 hex of this hub's data folder>: two hubs, two users never meet) judged by lstat — never through a link: a
@@ -4362,7 +4441,7 @@ class JobManager {
     const again = job.state === 'waiting' && job.waitFor === why;
     job.state = 'waiting'; job.waitFor = why; job.proc = null;
     if (why === 'vault' && door) { door.blocked(this.labelOf(job));   /* B-627b: the job's label — the door's line says «Background job “<label>” waits to start» */ if (!again && typeof door.waited === 'function') door.waited(job, why); }   // stage L3's F3: the wait's ONE audit line — at its start, never a sweep
-    this._touch(job, again ? undefined : { what: words || waitWordsOf(why) });   // r7317 (5): a storage wait says the door's own sentence
+    this._touch(job, again ? undefined : { what: words || this._waitWordsOf(why) });   // r7317 (5): a storage wait says the door's own sentence
     this._save();
   }
   /** the frame to the wrapper's fd 3 — written, ended, zeroed (on its write, an error or the close). ONE use line per value,
@@ -4383,7 +4462,10 @@ class JobManager {
   }
   /** round 2 — A WAIT IS ANSWERED AS ONE: a start that ended `waiting` says what it waits for (the hub's words: the door that
    *  exists NOW), never «started» nor another start's reason */
-  _waitAnswer(job) { return { ok: true, state: 'waiting', waitFor: job.waitFor || null, after: waitWordsOf(job.waitFor) }; }
+  _waitAnswer(job) { return { ok: true, state: 'waiting', waitFor: job.waitFor || null, after: this._waitWordsOf(job.waitFor) }; }
+  /** a wait's sentence by what it waits for — r12779 t3: a wait for a probe that FAILED says that it asks again by itself (true: the
+   *  sweep's pass asks it), never «still checking» */
+  _waitWordsOf(why) { return why === 'identity' && this._idFailedAt ? IDENTITY_RETRY_WORDS : waitWordsOf(why); }
   /** 主开发 r10129 (MUST A): THE ONE ANSWER OF A START — made from the job as it stands after the act, never by hand at a return of
    *  start, restart or create (test-jobs-triage's census reads the three: no answer built there): its last run WAITING FOR THE DISK
    *  (pending, its code and words — the person, the agent, the command and the panel read the code); a wait for its values or its
@@ -4521,9 +4603,17 @@ class JobManager {
     if (this._idAnswer) return this._idAnswer;
     const now0 = PI.startReadableNow();
     if (now0) return (this._idAnswer = now0);
-    if (!this._idProbe) {
+    // 主开发 r12779 t3: A FAILED PROBE IS NOT KEPT — asked again by a later press, a replay or the sweep's pass (while a job waits for it), at
+    // most once in ID_RETRY_MS, one out at a time; only an ANSWERED «no» (the listing ran to its end, or there is none) is kept and refuses
+    if (!this._idProbe && !(this._idFailedAt && now() - this._idFailedAt < (this.d.identityRetryMs || ID_RETRY_MS))) {
       this._idProbe = PI.startReadable({ probeMs: this.d.identityProbeMs }).then((a) => a, () => ({ ok: false, how: 'ps', why: 'it could not start' })).then((a) => {
-        this._idAnswer = a;
+        this._idProbe = null;   // r12779 t3: one probe out at a time (a new one starts only once this is cleared)
+        if (!a.ok && !a.answered) {
+          this._idFailedAt = now();
+          if (!this._idFailSaid) { this._idFailSaid = true; this.d.log(`[jobs] the check that this machine tells when a program started did not answer (no /proc; ps -o lstart= of its own pid: ${a.why || 'nothing'}) — a start waits for it, asked again by itself at most once a minute (B-8e39, r12779 t3)`); }
+          return;
+        }
+        this._idAnswer = a; this._idFailedAt = 0;
         if (!a.ok) this.d.log(`[jobs] this machine gives the hub no process start to read (no /proc; ps -o lstart= of its own pid: ${a.why || 'nothing'}) — every job's start is refused by name (B-8e39)`);
         this._identityRead();
       });
@@ -4534,7 +4624,7 @@ class JobManager {
   _identityGate(job, trigger) {
     const a = this._identityAnswer();
     if (a && a.ok) return null;
-    if (!a) { this._waitFor(job, 'identity', null, IDENTITY_WAIT_WORDS); return false; }
+    if (!a) { this._waitFor(job, 'identity', null, this._waitWordsOf('identity')); return false; }
     this._refuseRun(job, { error: NO_IDENTITY_WORDS, code: 'no-identity' }, trigger);
     throw Object.assign(new Error(NO_IDENTITY_WORDS), { code: 'no-identity' });
   }
@@ -4844,15 +4934,17 @@ class JobManager {
   async _lateStamp(l) { try { return JSON.parse(await fs.promises.readFile(path.join(this._ctlDir(l.job, l.run.startedAt), 'pid.json'), 'utf-8')); } catch { return null; } }
   /** the bounded look's fact: the run's pid record is ABSENT (ENOENT) — a read that fails any other way is no «never wrote» */
   _noPidFile(job, run) { try { fs.statSync(path.join(this._ctlDir(job, run.startedAt), 'pid.json')); return false; } catch (e) { return !!(e && e.code === 'ENOENT'); } }
-  async _lateSweep() {
+  async _lateSweep(L) {   // L: the sweep pass's ONE listing (r12779 B1)
     if (!this._lateStarts || !this._lateStarts.size) return;
     for (const [ctl, l] of [...this._lateStarts]) {
       const st = await this._lateStamp(l);
       if (!this._lateStarts.has(ctl)) continue;   // dropped while its read was out
-      if (st && this._verifyAlive(st)) {
+      const lv = st ? this._liveOf(st, L) : false;
+      if (lv === null) continue;   // r12779 B1: UNKNOWN — neither ended nor signalled: looked at again by the next pass
+      if (lv) {
         if (this._hubIsMain(l.job, l.run)) { this._lateStarts.delete(ctl); continue; }   // B-2c5c's main door, as _killGroup's: never a signal to a run whose main is this hub
         const hubInGroup = PI.pgidOf(process.pid) === Number(st.pid);
-        const r = PI.signalIdentity(st, 'SIGTERM', { group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` });
+        const r = PI.signalIdentity(st, 'SIGTERM', { group: !hubInGroup, what: `job ${l.job.id}'s late wrapper`, ...this._actRead(st) });   // r12779 B3: the act's one read
         const what = `its wrapper started after its start was failed (${l.run.startFailed || 'its start was not confirmed'}) — stopped by its own stamp${r && r.ok ? '' : ` (the signal was refused: ${(r && r.why) || '?'})`}`;
         this.d.log(`[jobs] ${l.job.id}: ${what}`);
         try { this._touch(l.job, { what, alarm: true }); } catch { }
@@ -5347,7 +5439,7 @@ class JobManager {
       kids.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
       for (const old of kids.slice(1)) {
         if (!['done', 'interrupted', 'failed', 'missed'].includes(old.state)) continue;
-        { const sa = this._stampAnswer(old); if (sa.state === 'unknown' || this._verifyAlive(sa.stamp)) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT
+        { const sa = this._stampAnswer(old); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT (r12779: a process not judged at the boot too)
         this.jobs.delete(old.id); this._dirty = true;
         (this._collapsed = this._collapsed || new Map()).set(old.id, kids[0].id); // poll of a stale id names the survivor
         collapsed.push(old.id);
@@ -5357,15 +5449,21 @@ class JobManager {
     for (const job of this.jobs.values()) {
       try { this._bootReplayOne(job); } catch (e) { this.d.log(`[jobs] replay failed for ${job.id}:`, e.message); }
     }
+    // 主开发 r12779 B2: ONE listing for every record set aside above, asked now, off the loop; judged at its answer (_liftSetAside)
+    if (this._setAside && this._setAside.size) this._passListing().then((L) => this._liftSetAside(L));
   }
   /** THE BOOT'S ADOPTION of ONE job — the boot's loop, and (B-f276, the stamp unit) a run whose process record was held at the boot, at
    *  its lift (_stampLift): the same door, once. `stampA` = the lift's answer (no second read) */
-  _bootAdoptOne(job, { stampA = null } = {}) {
+  _bootAdoptOne(job, { stampA = null, listing } = {}) {   // listing: the ONE listing a set-aside record is judged by (r12779 B2)
     if (!['up', 'starting', 'awaiting-user'].includes(job.state)) return;
     const sa = stampA || this._stampAnswer(job, 'boot');   // B-f276, the stamp unit: an UNKNOWN process record is HELD here — the boot judges nothing (its lift runs this again)
     if (sa.state === 'unknown') return;
     const stamp = sa.stamp;
-    if (this._verifyAlive(stamp)) {
+    // 主开发 r12779 B2: where there is no process file system a stamp with a start text is judged by ONE listing alone — none in hand, or
+    // a verdict it cannot give (C2), and the record is SET ASIDE: not adopted, not judged, not replayed (no child a record at the boot)
+    const live = listing === undefined && stamp && stamp.lstart && this._listingRoad() ? null : this._liveOf(stamp, listing);
+    if (live === null) { (this._setAside || (this._setAside = new Set())).add(job); this._keptUnknown(job, job.runs && job.runs[job.runs.length - 1]); return; }
+    if (live) {
       this.d.log(`[jobs] adopted ${job.id} pid=${stamp.pid}`);
       // B-2c5c unit 2: IS THIS HUB THAT RUN'S MAIN? asked once here, while our parent chain still reaches its wrapper (a run started
       // after this boot can never be its main) — the answer is kept on the run (a wrapper killed later moves our parent, not the fact)
@@ -5824,6 +5922,10 @@ class JobManager {
     // let go first; test-jobs-browser pins that order), before every road out below
     const startAsked = !!job._startAfterStop; delete job._startAfterStop;
     run.exit = exit.code;
+    // 主开发 r12779 t4 (row B-8e39): THE WRAPPER's OWN REFUSAL — this machine told it no start of its own (no /proc, its listing silent
+    // three times): it started NOTHING. Said on the run BY NAME, never as an ordinary failed exit (a service's restarts of it stay on
+    // its ladder, bounded — the kb)
+    if (exit.refused === 'no_identity' && !job._stopRequested) this._wrapperRefused(job, run);
     const untilHit = job._untilHit;
     // AN UPDATE'S WINDOW IS NOT A FAILURE (lane job-wrapper-update-window, fb-7f7be1e24e): the wrapper on disk spoke another
     // protocol than the server that started the run, so the job never started (exit.json reason update_window) — said as
@@ -5963,14 +6065,26 @@ class JobManager {
   }
   async _sweepPass() {
     if (this.readOnly) return;
-    // the archive cadence rides THIS tick (rule 5: no second timer)
-    if (now() - this._lastArchiveSweep >= ARCHIVE_SWEEP_MS) {
-      try { this.archiveSweep({ why: 'tick' }); } catch (e) { this.d.log('[jobs] archive sweep failed:', e.message); }
+    // 主开发 r12779 B1: WHERE THERE IS NO PROCESS FILE SYSTEM, ONE LISTING THIS PASS, asked as a child and awaited, FIRST — the archive
+    // sweep, the late look and every run's judge below read it alone (no child a record); on a procfs nothing is asked, nothing awaited
+    // (asked only when the pass has a process to judge: a run in a live state, a record set aside, a late look, the archive's turn)
+    const archiveDue = now() - this._lastArchiveSweep >= ARCHIVE_SWEEP_MS;
+    const L = this._listingRoad() && (archiveDue || (this._setAside && this._setAside.size) || (this._lateStarts && this._lateStarts.size) || [...this.jobs.values()].some((j) => ['up', 'starting', 'awaiting-user'].includes(j.state))) ? await this._passListing() : undefined;
+    if (L) {
+      if (this.readOnly || this._unreadStopped) return;
+      this._liftSetAside(L);   // B2: the boot's set-aside records, judged at an answer through the boot's own door
     }
-    try { await this._lateSweep(); } catch (e) { this.d.log('[jobs] the late-start look failed:', e.message); }   // B-91aa's remainder
+    // t3 (C3): a probe that FAILED is asked again by this pass while a job waits for it (at most once a minute, one out at a time)
+    if (this._listingRoad() && this._idFailedAt && !this._idProbe && now() - this._idFailedAt >= (this.d.identityRetryMs || ID_RETRY_MS) && [...this.jobs.values()].some((j) => j.state === 'waiting' && j.waitFor === 'identity')) this._identityAnswer();
+    // the archive cadence rides THIS tick (rule 5: no second timer)
+    if (archiveDue) {
+      try { this.archiveSweep({ why: 'tick', listing: L }); } catch (e) { this.d.log('[jobs] archive sweep failed:', e.message); }
+    }
+    try { await this._lateSweep(L); } catch (e) { this.d.log('[jobs] the late-start look failed:', e.message); }   // B-91aa's remainder
     try { this._lastLinesOwed(); } catch (e) { this.d.log('[jobs] the owed last lines\' look failed:', e.message); }   // 主开发 r11096 R3: a last line never read is asked again (it never waits: the pass goes on)
     for (const job of this.jobs.values()) {
       if (!['up', 'starting', 'awaiting-user'].includes(job.state)) continue;
+      if (this._setAside && this._setAside.has(job)) continue;   // r12779 B2: set aside at the boot — judged at a listing's answer alone
       const run = job.runs && job.runs[job.runs.length - 1];
       // the stamp unit (r5291's should): a run the boot HOLDS is judged at the hold's lift alone — the tick reads nothing of it on the
       // loop beside the hold's own off-loop read (it read the record at the base: a tick that won ended the run by its own road)
@@ -5992,13 +6106,15 @@ class JobManager {
       // in a job's first few hundred ms silently no-opped (2.350.0 gate catch).
       // Round 5: honored AS the stop — its SIGTERM first, the kill step a grace later (a forced stop: at once); a stop whose
       // SIGTERM landed keeps its own clock — the tick killed a graceful job 0–5 s after the stop and the end said «in 10 s»
-      if (stamp && job._stopRequested && this._verifyAlive(stamp)) {
+      if (stamp && job._stopRequested && this._liveOf(stamp, L) === true) {   // r12779 B1: unknown waits (the act road signals with its own read)
         if (job._stopForce) this._escalate(job, this._runScope(job, run), undefined, run); // round 4: on the cgroup rung, the scope
         else if (!job._termAt) { if (this._termRun(job, run)) job._termAt = now(); } // its kill step: THE LADDER below
       }
       // B-2c5c unit 2: a run whose MAIN IS THIS HUB (proven at this boot) whose wrapper was killed has NOT ended — its main is this
       // process, which runs: never judged ended, never restarted beside itself (said once)
-      const gone = !!stamp && !this._verifyAlive(stamp);   // B-f276 (s1126): asked ONCE a tick (the release asked it twice, below)
+      const live = stamp ? this._liveOf(stamp, L) : false;   // r12779 B1: from this pass's listing where there is no procfs (null: UNKNOWN)
+      if (live === null) this._keptUnknown(job, run);   // KEPT: never finalized, never started again beside itself — said once a run
+      const gone = !!stamp && live === false;   // B-f276 (s1126): asked ONCE a tick (the release asked it twice, below)
       const exA = gone && run ? this._exitAnswer(job, run, 'sweep') : null;   // a gone wrapper's record — HELD judges nothing
       if (exA && exA.state === 'held') continue;
       if (gone && !(exA && exA.value) && this._hubIsMain(job, run)) {
@@ -6141,6 +6257,10 @@ class JobManager {
     // and fires nothing while the disk does not hold it (a kill would re-fire every slot fired over a store that never landed)
     if (this._cronHeld) { const L0 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L0.ok) { this._heldDue(L0.why); return; } this._cronHeld = null; }   // B-8228: a due fire's wait is SAID
     let owedLanding = false;   // B-8228: a catch-up fired this tick, its slot not yet landed (one flush after the loop)
+    // r12779 B1: where there is no procfs, a tick that may fire asks ONE listing first (the fire's check of the previous run reads it)
+    const mayFire = (j) => j.kind === 'cron' && j.desiredUp && j.nextFireAt != null && (now() >= j.nextFireAt || (j.missedSlot && this._catchUpOwed && this._catchUpOwed.has(j.id)));
+    const PL = this._listingRoad() && [...this.jobs.values()].some(mayFire) ? await this._passListing() : undefined;   // (PL: the loop below has an L of its own, the slot's landing)
+    if (PL && (this.readOnly || this._unreadStopped)) return;
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp) continue;
       const slot0 = job.nextFireAt;   // B-8228: the slot this tick is about (a throw after it moved still names this one)
@@ -6150,7 +6270,7 @@ class JobManager {
         // lands with the start's ONE flush after the loop (the census cure (b): a slot fired twice is money; a spawn lands its own
         // intent first, with the slot's drop in the same file), and a regular slot due now or within minutes is this start's one fire
         if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id)) {
-          const c = this._catchUpSkipped(job);
+          const c = this._catchUpSkipped(job, PL);
           if (c === 'fired') owedLanding = true;
           if (c !== 'due') continue;
         }
@@ -6173,7 +6293,7 @@ class JobManager {
             continue;
           }
         }
-        try { this._fireCron(job, isCatchUp ? 'boot' : 'cron'); }
+        try { this._fireCron(job, isCatchUp ? 'boot' : 'cron', PL); }
         catch (e) {
           if (!e || e.code !== 'EVSNOTONDISK') throw e;
           // A REFUSED FIRE (the U4/U5 cure: its run could not be recorded on disk first — the child said why, with an alarm): a
@@ -6245,7 +6365,7 @@ class JobManager {
   /** B-8228: THE CATCH-UP OF A SKIPPED SLOT, once at a start → 'fired' (delivered: its slot lands with the start's one flush) | 'said'
    *  (not caught up, or not delivered — said by its own road) | 'due' (the regular slot is due now or within CATCH_UP_NEAR_MS: ITS
    *  fire is this start's one) */
-  _catchUpSkipped(job) {
+  _catchUpSkipped(job, L) {
     const ms = job.missedSlot; delete job.missedSlot;
     if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) { this._touch(job); return 'due'; }
     const why = SKIP_WHY[ms.cause] || ms.cause;
@@ -6253,7 +6373,7 @@ class JobManager {
     this._touch(job, { what: `catching up its fire skipped at ${clockOf(ms.at)} (${why}) — once, at this start` });
     job._catchingUp = ms;
     let fired = false;
-    try { this._fireCron(job, 'boot'); fired = job._caughtUp === true; }
+    try { this._fireCron(job, 'boot', L); fired = job._caughtUp === true; }
     catch (e) {
       if (!e || e.code !== 'EVSNOTONDISK') this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at, alarm: true, belt: true });   // a refused run said its own
     } finally { delete job._catchingUp; delete job._caughtUp; }
@@ -6279,7 +6399,7 @@ class JobManager {
       } catch { }
     }
   }
-  _fireCron(job, trigger) {
+  _fireCron(job, trigger, L) {   // L: the tick's ONE listing (r12779 B1; none where there is no procfs: the previous run unknown)
     const a = job.action || {};
     if (a.type === 'notify') {
       const key = (a.text || '').slice(0, 200);
@@ -6320,7 +6440,9 @@ class JobManager {
       if (child && job.singleRun !== false && ['up', 'starting', 'awaiting-user'].includes(child.state)) {
         const sa = this._stampAnswer(child);   // B-f276, the stamp unit (c): an UNKNOWN record is «may still run» — never a second run beside it
         if (sa.state === 'unknown') { this._fireSkipUnread(job, child, sa); return; }
-        if (this._verifyAlive(sa.stamp)) {   // maxConcurrent:1 — its previous run still alive: B-8228, the skip is SAID (the release's was silent)
+        const prevLive = this._liveOf(sa.stamp, L);
+        if (prevLive === null) { this._fireSkipUnread(job, child, { unjudged: true }); return; }   // r12779 B1: «may still run» — never a second run beside it
+        if (prevLive) {   // maxConcurrent:1 — its previous run still alive: B-8228, the skip is SAID (the release's was silent)
           const c = job._catchingUp, at = c ? c.at : job.nextFireAt;
           const after = c ? 'the next fire tries again' : job.schedule && job.schedule.at ? 'a one-time schedule does not come back by itself: schedule it again if it still matters' : (job.catchUp || 'once') === 'none' ? 'the next fire tries again' : 'the next fire tries again; a VibeSpace restart before it catches this one up once';
           this._cronNotDelivered(job, 'alive', `its ${c ? 'catch-up of the fire skipped' : 'fire due'} at ${clockOf(at)} was not delivered — its previous run (${child.id}) is still running (one run at a time); ${after}`, { slotAt: at, catchUp: true });
@@ -6377,6 +6499,8 @@ class JobManager {
   }
   async _gc({ now: at = now() } = {}) {
     if (this.readOnly) return;
+    const L = this._listingRoad() ? await this._passListing() : undefined;   // r12779 B1: ONE listing this pass where there is no procfs
+    if (L && (this.readOnly || this._unreadStopped)) return;
     const cutoff = at - 14 * 86400e3, whole = [], gone = [];
     // B-360d: NO SYNCHRONOUS FILE CALL OF THIS PASS ON THE LOOP — each ask is off it (_gcAsk: one at a time), the pass bounded by
     // GC_FILES_MS; an ask that does not answer in time is UNKNOWN, and nothing is collected on an unknown (never a guess)
@@ -6413,7 +6537,7 @@ class JobManager {
       if (!answered(got)) { unknown++; continue; }   // UNKNOWN: its stamp did not answer, or failed — nothing of it is collected this pass
       let stamp = null;
       if (typeof got.v === 'string') { try { stamp = JSON.parse(got.v); } catch { stamp = null; } }
-      if (this._verifyAlive(stamp)) continue; // NEVER gc live work, regardless of record state
+      if (this._liveOf(stamp, L) !== false) continue; // NEVER gc live work, regardless of record state (r12779: nor work not judged)
       if (this.jobs.get(id) !== job || !collectable(job)) continue;   // the record moved while its stamp was read (a restart, a removal)
       this.jobs.delete(id); this._dirty = true;
       (this._removalOwed || (this._removalOwed = new Map())).set(id, job);   // the moved2 census: its logs kept until the removal lands
@@ -7294,7 +7418,7 @@ class JobManager {
       cmd: job.cmd ? { argv: job.cmd.argv, cwd: job.cmd.cwd || null, envKeys: Object.keys(job.cmd.env || {}) } : null,
       ...((b) => (b ? { memoryBudget: { ...b, ...this._askFacts(job, b) } } : {}))(this._budgetFacts()),   // B-b14a: the instance's budget for running jobs — numbers only ({budgetMb, running, usedMb} or {…, unmeasured}); NO field without a limit
       mayRead: M.mayReadOf(job),   // B-3992: the jobs this job's token may READ beside itself (null: only itself)
-      vault: VJ.refsOf(job).map((r) => ({ name: r.name, ref: r.ref })), waitFor: job.state === 'waiting' ? job.waitFor || null : null, waitWords: job.state === 'waiting' ? waitWordsOf(job.waitFor) : null, // lane vault-job-road: REFERENCES only, never a value
+      vault: VJ.refsOf(job).map((r) => ({ name: r.name, ref: r.ref })), waitFor: job.state === 'waiting' ? job.waitFor || null : null, waitWords: job.state === 'waiting' ? this._waitWordsOf(job.waitFor) : null, // lane vault-job-road: REFERENCES only, never a value
       // a cron's action TYPE (an enum: 'notify' | 'spawn-task' | null) — the panel words what --notify-user does per kind
       // (lane job-notify-user r2: the snapshot carried no action, so a notify cron read «when each run ends»)
       actionType: (job.action && typeof job.action.type === 'string' && job.action.type) || null,

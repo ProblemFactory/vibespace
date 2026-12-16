@@ -1905,7 +1905,7 @@ if (fs.existsSync('/proc/self')) {
     { file: 'scripts/vibespace-agentd-install.sh', needle: `case "$(ps -p "$SP" -o command=`,
       why: 'ARGV READ (lane mac-repair-retires-stale: an older install of the same hub retired at a re-pair) gated by `kill -0 "$SP"` one line above; ONLY a command line naming vibespace-device is stopped — an empty or unreadable answer matches nothing and the pid is left alone (never a recycled pid).' },
     { file: 'data/bin/job-wrapper.js', needle: "spawnSync('ps', ['-p', String(process.pid), '-o', 'lstart=']",
-      why: 'OWN START READ (ownStart, row B-8e39, 主开发 r12209: the no-/proc rung of the wrapper\'s own identity record). It asks for a VALUE — its own number\'s start, never another process\'s and never existence (the number is this process\'s own, alive by asking); three bounded asks (OWN_START_MS each, 10 ms apart), and a `ps` that answers nothing three times means «not started», never a guess: the job is refused by name.' },
+      why: 'OWN START READ (ownStartListed, row B-8e39, 主开发 r12209 — r12779 t1: after a vault frame\'s drain and close: the no-/proc rung of the wrapper\'s own identity record). It asks for a VALUE — its own number\'s start, never another process\'s and never existence (the number is this process\'s own, alive by asking); three bounded asks (OWN_START_MS each, 10 ms apart), and a `ps` that answers nothing three times means «not started», never a guess: the job is refused by name.' },
   ];
   const isComment = (l) => /^\s*(\/\/|\*|\/\*|#)/.test(l);
   // `ps -p` HAS TWO SPELLINGS AND ONLY ONE OF THEM IS A STRING (B-eac2 residual
