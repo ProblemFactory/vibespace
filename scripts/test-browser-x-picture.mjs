@@ -49,6 +49,7 @@ import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-targe
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
 // step seven is READ by its lines at the cut — every console line is also appended there
@@ -293,7 +294,7 @@ fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(INST, 'node_modules'))
 const SID = crypto.randomUUID();
 const hook = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' });
 const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: CWD, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) env > "${ENVS}/$$.env"; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) ${envWriteLine(ENVS)}; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
 const PORT = await freePort();
 const env = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY'].includes(k))), { roots: [ROOT], tmp: RUN_TMP });
 fs.symlinkSync(process.execPath, path.join(BIN, 'node'));
@@ -321,8 +322,13 @@ async function createSession(sname) {
   wsMain.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, cols: 80, rows: 24, reqId: 'r-' + sname, name: sname }));
   await until(() => msgs.filter((m) => m.type === 'created').length > n0, 20000);
   const created = msgs.filter((m) => m.type === 'created').at(-1);
-  const envFile = await until(() => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; }, 20000, 100);
-  const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
+  // 主开发 r13186 (pick 4's box row 3300, the same stand-in): the file that holds THIS conversation's own id and names — the two
+  // names alone took a half-written file (VIBESPACE_API may come last in env's order). A file without them is said, never taken.
+  const ownLook = () => ownEnvLook(ENVS, created.sessionId, { before: envBefore, names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'] });
+  await until(() => ownLook().file !== null, 20000, 100);
+  const look = ownLook();
+  if (!ok(look.file !== null, `the conversation's own environment (${sname}): written whole by its stand-in, taken by its own id and names`, lookWords(look))) await done();
+  const senv = look.env;
   const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
   const vb = (args, timeout = 120000, cli = path.join(INST, 'data/bin/vibespace-browser')) => new Promise((resolve) => execFile(process.execPath, [cli, ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); resolve({ ok: !err, code: err ? err.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') }); }));   // B-1279: held after every command
   holdHub();   // B-1279: the session's wrapper and keeper, held while they live

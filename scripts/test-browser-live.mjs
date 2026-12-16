@@ -113,6 +113,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -1574,7 +1575,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
   // the fake claude: the real CLI's first two lines, its ENV to a file (the suite runs the agent's CLI with it),
   // then every emit-<pid>-* file the suite writes is printed as the CLI's own stdout (a tool card, its result)
   // (a probe — `--version` — answers and exits; a session lives at most 600 s like ③'s `exec sleep 600`: never a loop that outlives the suite)
-  fs.writeFileSync(path.join(BIN2, 'claude'), `#!/bin/sh\ncase " $* " in *" --version "*) echo '2.1.281 (Claude Code)'; exit 0;; esac\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hook2}' '${init2}';; esac\nenv > "$FAKE_AB_STATE/claude-env-$$"\ni=0; while [ $i -lt 3000 ]; do for f in "$FAKE_AB_STATE"/emit-$$-*; do [ -f "$f" ] || continue; cat "$f"; rm -f "$f"; done; sleep 0.2; i=$((i+1)); done\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN2, 'claude'), `#!/bin/sh\ncase " $* " in *" --version "*) echo '2.1.281 (Claude Code)'; exit 0;; esac\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hook2}' '${init2}';; esac\n${envWriteLine('$FAKE_AB_STATE', 'claude-env-$$')}\ni=0; while [ $i -lt 3000 ]; do for f in "$FAKE_AB_STATE"/emit-$$-*; do [ -f "$f" ] || continue; cat "$f"; rm -f "$f"; done; sleep 0.2; i=$((i+1)); done\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN2, 'agent-browser'), FAKE_AB_SOURCE(), { mode: 0o755 });
   fs.writeFileSync(path.join(AB2, 'ports.json'), '{}');
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt2, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt2);
@@ -1623,16 +1624,15 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     const sid = created2.sessionId;
     obs.sessionId = sid;
     // the agent's environment, off the fake claude (its AGENT_BROWSER_SESSION names this conversation's browser key)
-    let agentEnv = null, claudePid = null;
-    await until(() => {
-      for (const n of fs.readdirSync(AB2).filter((x) => x.startsWith('claude-env-'))) {
-        const t = fs.readFileSync(path.join(AB2, n), 'utf8');
-        if (/^AGENT_BROWSER_SESSION=vs-bk-/m.test(t) && t.includes('VIBESPACE_SESSION_TOKEN=')) { agentEnv = {}; for (const line of t.split('\n')) { const i = line.indexOf('='); if (i > 0) agentEnv[line.slice(0, i)] = line.slice(i + 1); } claudePid = n.slice('claude-env-'.length); return true; }
-      }
-      return false;
-    }, 15000, 100);
+    // 主开发 r13186 (pick 4's box row 3300, the same stand-in): the file that holds THIS conversation's own id and names — the old
+    // take read the first file holding two names, so a half-written one (VIBESPACE_API may come last in env's order) or a file
+    // mid-read could be taken. The stand-in writes whole (a temporary name, then a rename). A file without them is said.
+    const ownLook = () => ownEnvLook(AB2, sid, { match: (f) => f.startsWith('claude-env-'), names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'], also: (e) => (/^vs-bk-/.test(e.AGENT_BROWSER_SESSION) ? null : 'its AGENT_BROWSER_SESSION not a browser key (vs-bk-…)') });
+    await until(() => ownLook().file !== null, 15000, 100);
+    const look = ownLook();
+    let agentEnv = look.env, claudePid = look.file ? look.file.slice('claude-env-'.length) : null;
     obs.agentEnv = !!agentEnv;
-    if (!agentEnv) { obs.journal = journal2.slice(-800); return obs; }
+    if (!agentEnv) { obs.envSaid = lookWords(look); obs.journal = journal2.slice(-800); return obs; }
     const bk = agentEnv.AGENT_BROWSER_SESSION.slice(3);
     obs.browserKey = bk;
     fs.writeFileSync(path.join(AB2, 'ports.json'), JSON.stringify({ ['vs-' + bk]: up.port }));
@@ -2095,7 +2095,7 @@ await (async () => {
   // (the stale deny) is kept as evidence in <pid>.stdin
   const toolUse5 = JSON.stringify({ type: 'assistant', message: { id: 'msg_lj2_click', type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_lj2_click', name: 'Bash', input: { command: 'vibespace-browser click @e3', description: 'Press the button' } }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: SID5 });
   const ctlReq5 = JSON.stringify({ type: 'control_request', request_id: 'req_lj2_click', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'vibespace-browser click @e3', description: 'Press the button' }, permission_suggestions: [], tool_use_id: 'toolu_lj2_click' } });
-  fs.writeFileSync(path.join(BIN5, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) env > "${ENVS}/$$.env"; sleep 1; printf '%s\\n%s\\n%s\\n%s\\n' '${hook5}' '${init5}' '${toolUse5}' '${ctlReq5}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN5, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) ${envWriteLine(ENVS)}; sleep 1; printf '%s\\n%s\\n%s\\n%s\\n' '${hook5}' '${init5}' '${toolUse5}' '${ctlReq5}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
   // the grid page + the collector: the page reports its own viewport and every mousedown, same-origin (loopback)
   const vps = new Map(), clicks = [], kbds = new Map();
   // B-b122 (the .189 heavy red "the page held 'tomsmit'", 'h' long landed): every report is its OWN fetch, so two in
@@ -2368,15 +2368,18 @@ await (async () => {
       const created = msgs.filter((m) => m.type === 'created').length > nCreated ? msgs.filter((m) => m.type === 'created').at(-1) : null;
       if (!ok(gateOf(created) && verdictOf(created.sessionId), `⑤ ${shape.name}: a chat session was created`, journal.slice(-500))) continue;
       createdIds.push(created.sessionId);
-      // verify r5 (B-b122 class): the fake `claude` writes its env with a shell `env > $$.env` — the file EXISTS
-      // (truncated, empty) before env finishes writing it; wait for the SETTLE marker (the pair the assert reads), not
-      // the file's mere existence, or a mid-write read is `[]` (once seen under load 11). `envReady` picks the new .env
-      // that already holds AGENT_BROWSER_SESSION= AND VIBESPACE_SESSION_TOKEN=.
-      const envReady = () => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; };
-      await until(() => envReady() !== null, 15000, 100);
-      const envFile = envReady() || fs.readdirSync(ENVS).find((f) => !envBefore.has(f) && f.endsWith('.env'));
+      // verify r5 (B-b122 class) and 主开发 r13186 (pick 4's box row 3300): the fake `claude` wrote its env with a shell `env > $$.env`,
+      // so the file EXISTED (truncated, empty) before env finished writing it; a mid-write read was `[]` (once seen under load 11).
+      // r5's wait for two names could still take a file without VIBESPACE_API, and then fell back to the first new file. Now the
+      // stand-in writes whole (a temporary name, then a rename) and the take is the file that holds THIS conversation's own id and
+      // names (scripts/lib/stand-in-env.mjs). A file without them is said, never taken.
+      const ownLook = () => ownEnvLook(ENVS, created.sessionId, { before: envBefore, names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'] });
+      await until(() => ownLook().file !== null, 15000, 100);
+      const look = ownLook();
+      if (!ok(look.file !== null, `⑤ ${shape.name}: the conversation's own environment, written whole by its stand-in, taken by its own id and names`, lookWords(look))) continue;
+      const envFile = look.file;
       const stdinFile = path.join(ENVS, envFile.replace(/\.env$/, '.stdin')); // lane J r2: what the server wrote to the fake CLI
-      const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
+      const senv = look.env;
       const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
       if (pairs.AGENT_BROWSER_SESSION) sess5.push(Object.fromEntries(['AGENT_BROWSER_SESSION', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_SOCKET_DIR'].filter((x) => pairs[x]).map((x) => [x, pairs[x]])));
       if (!ok(gateOf(pairs.AGENT_BROWSER_SESSION) && gateOf(senv.VIBESPACE_SESSION_TOKEN) && verdictOf(senv.VIBESPACE_API), `⑤ ${shape.name}: the session was spawned with its own browser pairs (rung ${senv.VIBESPACE_BROWSER_VARIANT || '?'})`, JSON.stringify(Object.keys(pairs)))) continue;

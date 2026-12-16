@@ -50,6 +50,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, relayBroadcastJs } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const VNC_ENV = await vncEnv(); // never the machine-global :7/5901 (test-architecture §57)
 const require = createRequire(import.meta.url);
 const { WebSocket, WebSocketServer } = require('ws');
@@ -161,7 +162,7 @@ else await (async () => {
   const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SIDC, hook_name: 'SessionStart' });
   const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: SIDC, cwd: ROOT, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
   // the fake claude: the real CLI's first two lines, then its ENV to a file (the suite runs the agent's CLI with it)
-  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --version "*) echo '2.1.281 (Claude Code)'; exit 0;; esac\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\nenv > "$FAKE_AB_STATE/claude-env-$$"\nexec sleep 600\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --version "*) echo '2.1.281 (Claude Code)'; exit 0;; esac\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\n${envWriteLine('$FAKE_AB_STATE', 'claude-env-$$')}\nexec sleep 600\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'agent-browser'), FAKE_AB(), { mode: 0o755 });
   const PORT = await freePort(), CDP = await freePort();
   execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
@@ -183,15 +184,14 @@ else await (async () => {
   try {
     if (!ok(!!SID, 'a chat session was created on the fake claude', journal.slice(-600))) return;
     // the agent's environment, off the fake claude (its AGENT_BROWSER_SESSION names this conversation's browser key)
-    let agentEnv = null;
-    await until(() => {
-      for (const n of fs.readdirSync(AB).filter((x) => x.startsWith('claude-env-'))) {
-        const t = fs.readFileSync(path.join(AB, n), 'utf8');
-        if (/^AGENT_BROWSER_SESSION=vs-bk-/m.test(t) && t.includes('VIBESPACE_SESSION_TOKEN=')) { agentEnv = {}; for (const line of t.split('\n')) { const i = line.indexOf('='); if (i > 0) agentEnv[line.slice(0, i)] = line.slice(i + 1); } return true; }
-      }
-      return false;
-    }, 15000, 100);
-    if (!ok(!!agentEnv, 'the session was spawned with its own browser pairs and token (the agent\'s environment)')) return;
+    // 主开发 r13186 (pick 4's box row 3300, the same stand-in): the file that holds THIS conversation's own id and names — the old
+    // take read the first file holding two names, so a half-written one (VIBESPACE_API may come last in env's order) or a file
+    // mid-read could be taken. The stand-in writes whole (a temporary name, then a rename). A file without them is said.
+    const ownLook = () => ownEnvLook(AB, SID, { match: (f) => f.startsWith('claude-env-'), names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'], also: (e) => (/^vs-bk-/.test(e.AGENT_BROWSER_SESSION) ? null : 'its AGENT_BROWSER_SESSION not a browser key (vs-bk-…)') });
+    await until(() => ownLook().file !== null, 15000, 100);
+    const look = ownLook();
+    let agentEnv = look.env;
+    if (!ok(agentEnv !== null, 'the session was spawned with its own browser pairs and token (the agent\'s environment), its file written whole and taken by its own id and names', lookWords(look))) return;
     const bk = agentEnv.AGENT_BROWSER_SESSION.slice(3), ns = agentEnv.AGENT_BROWSER_NAMESPACE || ('vs-' + bk);
     const up = await fakeUpstream(AB, ns); ups.push(up);
     fs.writeFileSync(path.join(AB, 'ports.json'), JSON.stringify({ [ns]: up.port }));

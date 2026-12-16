@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -67,7 +68,7 @@ fs.writeFileSync(path.join(INST, 'data', 'feedback.json'), JSON.stringify({ v: 1
 const SID = '00000000-0000-4000-8000-0000000fb001';
 const hook = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' });
 const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: CWD, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) env > "${ENVS}/$$.env"; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) ${envWriteLine(ENVS)}; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
 fs.symlinkSync(process.execPath, path.join(BIN, 'node'));
 
 const [PORT, CDP] = await freePorts(2);
@@ -186,9 +187,15 @@ try {
   const msgs = []; wsMain.on('message', (d) => { try { msgs.push(JSON.parse(d)); } catch { } });
   await new Promise((r, e) => { wsMain.on('open', r); wsMain.on('error', e); });
   wsMain.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, cols: 80, rows: 24, reqId: 'r-fb', sessionName: 'fb-agent' }));
-  const envFile = await until(() => fs.readdirSync(ENVS).find((f) => f.endsWith('.env') && /^VIBESPACE_SESSION_TOKEN=vsst_/m.test(fs.readFileSync(path.join(ENVS, f), 'utf8'))), 30000, 100);
-  ok(!!envFile, '(setup) a chat session was created; its spawn env carries VIBESPACE_API + a vsst_ token');
-  const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
+  // 主开发 r13186 (pick 4's box row 3300, the same stand-in): the file that holds THIS conversation's own id and names — a token
+  // alone took a half-written file (VIBESPACE_API may come last in env's order), or another start's. A file without them is said.
+  await until(() => msgs.some((m) => m.type === 'created' && m.reqId === 'r-fb'), 30000, 100);
+  const fbSid = (msgs.find((m) => m.type === 'created' && m.reqId === 'r-fb') || {}).sessionId || null;
+  const ownLook = () => ownEnvLook(ENVS, fbSid, { names: OWN_NAMES, also: (e) => (/^vsst_/.test(e.VIBESPACE_SESSION_TOKEN) ? null : 'its VIBESPACE_SESSION_TOKEN not a session credential (vsst_)') });
+  await until(() => ownLook().file !== null, 30000, 100);
+  const look = ownLook();
+  if (!ok(fbSid !== null && look.file !== null, '(setup) a chat session was created; its spawn env, written whole and taken by its own id, carries VIBESPACE_API + a vsst_ token', fbSid === null ? 'no created answer for r-fb' : lookWords(look))) throw new Error('the conversation\'s own environment was not taken');
+  const senv = look.env;
   const NEW = 'vibespace-feedback itself: the For you tray is called the inbox in one manual line';
   const cli = await new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-feedback'), NEW, '--about', 'vibespace-ask', '--kind', 'docs'], { env: { PATH: env.PATH, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN }, timeout: 20000 }, (err, out, e) => resolve({ code: err ? err.code : 0, out, err: e })));
   ok(cli.code === 0 && verdictOf(/sent to the maintainers \(fb-[0-9a-f]{10}\)/.test(cli.out)), `the REAL CLI with that session's token files it (${cli.out.trim().split('\n')[0]})`, cli);

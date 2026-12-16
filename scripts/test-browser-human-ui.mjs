@@ -54,6 +54,7 @@ import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a 
 import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, driverSocketRoot, sameProcess, tiedUnder, SESSION_NAMES, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const F = require('../src/browser-facts.js');
@@ -229,7 +230,7 @@ fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringif
 const SID = crypto.randomUUID();
 const hook = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' });
 const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: CWD, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) env > "${ENVS}/$$.env"; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) ${envWriteLine(ENVS)}; sleep 1; printf '%s\\n%s\\n' '${hook}' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
 const reports = new Map();
 // lane passkey-browse-yourself: a page that starts a passkey ceremony at load (rpId localhost — loopback only) and reports its outcome
 const PK_PAGE = `<!doctype html><meta charset=utf-8><title>pk</title><p>Verifying it's you — use your passkey</p><script>let st='pending';const ch=new Uint8Array(32);crypto.getRandomValues(ch);navigator.credentials.get({publicKey:{challenge:ch,rpId:'localhost',userVerification:'preferred',timeout:120000}}).then(()=>{st='ok'},(e)=>{st=e.name});setInterval(()=>fetch('/st',{method:'POST',body:JSON.stringify({n:'pk',a:st,b:'',act:''}),keepalive:true}).catch(()=>{}),150);</script>`;
@@ -303,8 +304,13 @@ async function createSession(sname) {
   wsMain.send(JSON.stringify({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, cols: 80, rows: 24, reqId: 'r-' + sname, name: sname }));
   await until(() => msgs.filter((m) => m.type === 'created').length > n0, 20000);
   const created = msgs.filter((m) => m.type === 'created').at(-1);
-  const envFile = await until(() => { for (const f of fs.readdirSync(ENVS)) { if (envBefore.has(f) || !f.endsWith('.env')) continue; let t = ''; try { t = fs.readFileSync(path.join(ENVS, f), 'utf8'); } catch { continue; } if (/^AGENT_BROWSER_SESSION=/m.test(t) && /^VIBESPACE_SESSION_TOKEN=/m.test(t)) return f; } return null; }, 15000, 100);
-  const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
+  // 主开发 r13186 (pick 4's box row 3300, the same stand-in): the file that holds THIS conversation's own id and names — the two
+  // names alone took a half-written file (VIBESPACE_API may come last in env's order). A file without them is said, never taken.
+  const ownLook = () => ownEnvLook(ENVS, created.sessionId, { before: envBefore, names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'] });
+  await until(() => ownLook().file !== null, 15000, 100);
+  const look = ownLook();
+  if (!ok(look.file !== null, `the conversation's own environment (${sname}): written whole by its stand-in, taken by its own id and names`, lookWords(look))) return null;
+  const senv = look.env;
   const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
   const vb = (args, timeout = 120000) => new Promise((resolve) => execFile(process.execPath, [path.join(INST, 'data/bin/vibespace-browser'), ...args], { env: { ...env, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); try { holdLeases(); } catch { /* the next command asks again */ } resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') }); }));   // B-1279: held after every command, the conversation's own daemon with it (主开发 r8677)
   holdHub();   // B-1279: the session's wrapper and keeper, held while they live
@@ -375,6 +381,7 @@ const targetsOf = async (port) => { try { return (await (await fetch(`http://127
 // ═══ (a) BROWSE YOURSELF FROM THE PANEL ROW ═══════════════════════════════════
 console.log('— (a) the panel row → Browse yourself: his window drives, the address row loads a page, his typing lands');
 const S1 = await createSession('agent-chat');
+if (!S1) await done();
 const newRes = await S1.vb(['new', 'work']); await S1.vb(['use', 'work']);
 const PID = (/\((bp-[0-9a-f]{8})\)/.exec(newRes.stdout + newRes.stderr) || [])[1] || null;
 await S1.vb(['open', innerUrl('agent')]);

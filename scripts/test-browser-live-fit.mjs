@@ -51,6 +51,7 @@ import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDe
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const S = require('../src/browser-stream.js');
@@ -188,7 +189,7 @@ const PAGE = (n) => `http://127.0.0.1:${CP}/page?n=${n}`;
 const D = path.join(ROOT, 'd'); const BIN = path.join(D, 'bin'); const ENVS = path.join(D, 'envs'); fs.mkdirSync(BIN, { recursive: true }); fs.mkdirSync(ENVS, { recursive: true });
 const SID = crypto.randomUUID();
 const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, cwd: D, model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
-fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) env > "${ENVS}/$$.env"; sleep 1; printf '%s\\n' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) ${envWriteLine(ENVS)}; sleep 1; printf '%s\\n' '${init}'; exec cat > "${ENVS}/$$.stdin";; esac\necho '2.1.281 (Claude Code)'\n`, { mode: 0o755 });
 
 await (async () => {
   wt = path.join(ROOT, 'wt');
@@ -218,9 +219,13 @@ await (async () => {
     await until(() => msgs.filter((m) => m.type === 'created').length > n0, 20000);
     const c = msgs.filter((m) => m.type === 'created').at(-1);
     created.push(c.sessionId);
-    await until(() => fs.readdirSync(ENVS).some((f) => !envBefore.has(f) && f.endsWith('.env')), 15000);
-    const envFile = fs.readdirSync(ENVS).find((f) => !envBefore.has(f) && f.endsWith('.env'));
-    const senv = {}; for (const line of fs.readFileSync(path.join(ENVS, envFile), 'utf8').split('\n')) { const i = line.indexOf('='); if (i > 0) senv[line.slice(0, i)] = line.slice(i + 1); }
+    // 主开发 r13186 (pick 4's box row 3300): the file that holds THIS conversation's own id and names, never the first new file the
+    // moment it exists (the stand-in wrote by a redirection: the file stood EMPTY before env filled it). A file without them is said.
+    const ownLook = () => ownEnvLook(ENVS, c.sessionId, { before: envBefore, names: [...OWN_NAMES, 'AGENT_BROWSER_SESSION'] });
+    await until(() => ownLook().file !== null, 15000);
+    const look = ownLook();
+    if (!ok(look.file !== null, `the conversation's own environment (${tag}): written whole by its stand-in, taken by its own id and names`, lookWords(look))) return null;
+    const senv = look.env;
     const pairs = Object.fromEntries(Object.entries(senv).filter(([k]) => k.startsWith('AGENT_BROWSER_')));
     const vb = (args, timeout = 120000) => new Promise((resolve) => { execFile(process.execPath, [path.join(wt, 'data/bin/vibespace-browser'), ...args], { env: { ...baseEnv, ...pairs, VIBESPACE_API: senv.VIBESPACE_API, VIBESPACE_SESSION_TOKEN: senv.VIBESPACE_SESSION_TOKEN }, timeout, encoding: 'utf8' }, (err, stdout, stderr) => { holdHub(); resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') }); }); });   // B-1279: held after every command
     return { sessionId: c.sessionId, name, pairs, vb };
@@ -266,6 +271,7 @@ await (async () => {
   const Dk = await attachCdp(first);
   if (!ok(verdictOf(await bootApp(Dk, { width: 1920, height: 1080, dsf: 1 })), 'the desktop client booted (1920×1080)')) return;
   const s1 = await newSession('d', 'fit-desktop');
+  if (!s1) return;
   await Dk.evaluate(`(() => { window.app.attachSession(${JSON.stringify(s1.sessionId)}, 'fit-desktop', ${JSON.stringify(D)}, { mode: 'chat', backend: 'claude' }); return true; })()`);
   ok(verdictOf(await until(() => Dk.evaluate(`[...window.app.wm.windows.values()].some((x) => x.type === 'chat' && window.app.sessions.get(x.id) && window.app.sessions.get(x.id).sessionId === ${JSON.stringify(s1.sessionId)})`), 15000)), 'the conversation\'s chat window is open on the desktop');
   // the chat window 1406×962 inside the workspace (so the split's live pane — its canvas — is ~700×900)
@@ -409,6 +415,7 @@ await (async () => {
   if (!ok(verdictOf(await bootApp(Ph, { width: 390, height: 844, dsf: 3, mobile: true })), 'the phone client booted (390×844, DPR 3, touch)')) return;
   ok(verdictOf(await Ph.evaluate('window.app.isMobile === true')), 'the phone client is the ≤768 px layout (app.isMobile)');
   const s2 = await newSession('p', 'fit-phone a conversation with a long enough name to crowd the bar');
+  if (!s2) return;
   await Ph.evaluate(`(() => { window.app.attachSession(${JSON.stringify(s2.sessionId)}, ${JSON.stringify(s2.name)}, ${JSON.stringify(D)}, { mode: 'chat', backend: 'claude' }); return true; })()`);
   const chatUp = await until(() => Ph.evaluate(`(() => { const cw = [...window.app.wm.windows.values()].find((x) => x.type === 'chat' && window.app.sessions.get(x.id) && window.app.sessions.get(x.id).sessionId === ${JSON.stringify(s2.sessionId)}); return !!cw && window.app.wm.activeWindowId === cw.id; })()`), 15000);
   ok(verdictOf(chatUp), 'the conversation\'s chat is the window on the phone\'s screen');
