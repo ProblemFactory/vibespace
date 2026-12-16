@@ -391,13 +391,23 @@ const peerLane = (async () => {
   // THE CENSUS of the answers (the settle's rule is the PRODUCER's — test-spend-paths §5b's twin): an answer ABOUT the
   // frame just written carries a mode (ok:true 'turn'|'queued', ok:false 'undelivered'); one about an EARLIER frame (Stop,
   // remove, a drain that failed, the exit) is the one peerBack emitter, mode-less
+  // B-60a0 U2 (主开发 r13145): seven emitters — the jump adds its own answer (ok:true with its mode), its failure and its «not served»
+  // answer (each ok:false 'undelivered' with text). Each record's capture ends at its own «})» (a template's brace inside the jump's
+  // words cut the old [^}]* short). RED: the jump's own answer stripped of its mode, in the text, fails the same census.
   const src = fs.readFileSync(WRAPPER, 'utf8');
-  const em = [...src.matchAll(/record\('peer_result', \{([^}]*)\}/g)].map((m) => m[1]);
-  const back = em.filter((e) => /q\.opts\.peerText/.test(e));
-  ck('THE CENSUS: four peer_result emitters — ok:true carries mode, the two own-frame ok:false carry mode \'undelivered\' + text, and ONE mode-less peerBack (every earlier-frame site calls it)',
-    em.length === 4 && em.filter((e) => /ok: true/.test(e)).length === 1 && em.filter((e) => /ok: true/.test(e)).every((e) => /mode: ran\.mode/.test(e))
-    && em.filter((e) => /ok: false, mode: 'undelivered'/.test(e) && /\btext\b/.test(e)).length === 2 && back.length === 1 && !/mode:/.test(back[0])
-    && (src.match(/peerBack\(/g) || []).length === 7, em);   // its definition + Stop, remove, the drain (then / catch), agy's exit, the wrapper's exit
+  const census = (s) => {
+    const em = [...s.matchAll(/record\('peer_result', \{([^\n]*?)\}\)/g)].map((m) => m[1]);
+    const back = em.filter((e) => /q\.opts\.peerText/.test(e)), oks = em.filter((e) => /ok: true/.test(e));
+    return { em, ok: em.length === 7 && oks.length === 2 && oks.every((e) => /mode: ran\.mode|ok: true, mode,/.test(e))
+      && em.filter((e) => /ok: false, mode: 'undelivered'/.test(e) && /\btext\b/.test(e)).length === 4 && back.length === 1 && !/mode:/.test(back[0])
+      && (s.match(/peerBack\(/g) || []).length === 7 };   // its definition + Stop, remove, the drain (then / catch), agy's exit, the wrapper's exit
+  };
+  const JUMP_ANSWER = "record('peer_result', { ok: true, mode, jump: { level, ...jump } })";
+  const redSrc = src.includes(JUMP_ANSWER) ? src.replace(JUMP_ANSWER, "record('peer_result', { ok: true, jump: { level, ...jump } })") : null;
+  ck('THE CENSUS: seven peer_result emitters — the two ok:true carry a mode (the frame\'s; the jump\'s own answer, B-60a0 U2), the four own-frame ok:false carry mode \'undelivered\' + text (the frame\'s and the drain\'s catch; the jump\'s «not served» and its own failure), and ONE mode-less peerBack (every earlier-frame site calls it)',
+    census(src).ok, census(src).em);
+  ck('RED CONTROL (the census over the text with the jump\'s own answer stripped of its mode): it fails — an answer about its own frame must carry a mode',
+    redSrc !== null && !census(redSrc).ok, redSrc === null ? 'the jump\'s answer was not found as written' : census(redSrc).em.filter((e) => /ok: true/.test(e)));
   return R;
 })();
 
