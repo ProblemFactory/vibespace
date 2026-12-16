@@ -132,6 +132,24 @@ const landed = async (w, decided, label, from = 0) => {
   console.log(`  · ${label}: ${want.length} continue(s) decided${want.length ? ' — ' + want.map((id) => `${id} ${tookMs[id] === undefined ? 'NOT delivered' : 'delivered after ' + tookMs[id] + ' ms'}`).join(', ') : ''}${missing.length ? ` — ${missing.length} MISSING at the bound (400 looks of 20 ms)` : ''}`);
   return { missing, tookMs };
 };
+// THE TIMING UNIT (主开发 r12974 / r12990): THE SETTLE EVENT of this line — the engine's one queue drained (its own mark, _offerIdle:
+// no entry, no walk, no offer in flight), no conversation's continue in flight (auto-resume's _arFiring: held from its gate to its
+// delivery) and every continue whose record was out SETTLED (auto-resume's whenSettled, r11645: delivered, or its wait put back). A negative control («nothing continued», «exactly N, never a duplicate») is judged THERE, never after a fixed handful of
+// ms (a stall past one judged before the delivery it was there to catch: a green that read nothing). One turn of the loop first, so
+// what the call queued at once is in the queue; the guard (400 looks of 20 ms) only ends a wait that never comes
+// 主开发 r13032 (3): a seam that never quieted is NEVER judged as if it had — its guard's end is a red BY NAME where it is called (`label`),
+// so a negative control can never read green on a scene still in flight
+const quiet = async (eng, convs, ar, label) => {
+  const still = () => !(eng._offerIdle() && convs.every((c) => !c._arFiring));
+  await new Promise((r) => setImmediate(r));
+  for (let round = 0; round < 3; round++) {   // a settled record can hand a continue to the queue again: the three marks read together once more
+    for (let k = 0; k < 400 && still(); k++) await tick(20);
+    await ar.whenSettled();
+    if (!still()) return true;
+  }
+  ok(`THE SEAM NEVER QUIETED (${label}): its guard ended with the scene still in flight — what follows is judged on nothing`, false, JSON.stringify({ offerIdle: eng._offerIdle(), inFlight: convs.filter((c) => c._arFiring).map((c) => c._webuiId) }));
+  return false;
+};
 
 /** THE INCIDENT'S WORLD. Two exhausted members, a pool that holds both, two
  *  conversations parked and ARMED for a reset eight hours out — and a THIRD
@@ -298,7 +316,7 @@ console.log('\n§1 the incident: a member becomes usable while two conversations
     // the per-session pass runs again and CANNOT help: they are already there
     const before = w.fired.length;
     w.eng.maybePoolAutoSwitchForPool(w.P);
-    await tick(10);
+    await quiet(w.eng, [w.A, w.B], w.ar, 'the incident\'s own shape, the pool run again');   // the timing unit: judged at the delivery seam, never after 10 ms
     ok('NEGATIVE CONTROL (the incident\'s own shape): re-running the pool changes nothing and continues nobody — they are already on it, so the switch-driven nudge is structurally unreachable',
       w.fired.length === before && w.linkOf(w.A._webuiId) === w.NEW, `fired=${w.fired.length - before}`);
   }
@@ -310,13 +328,13 @@ console.log('\n§1 the incident: a member becomes usable while two conversations
     await park(w);
     w.login(w.NEW);                       // 02:24:42 — the device-auth login finishes
     w.setProbeAnswer(() => w.healthy());
-    await w.ticks(3);
+    await w.ticks(3); await quiet(w.eng, [w.A, w.B], w.ar, 'master, three ticks');   // the timing unit: judged at the delivery seam
     ok('NEGATIVE CONTROL (master): credentials land and three auto-resume ticks pass — the conversations are STILL waiting for the reset eight hours away',
       w.fired.length === 0 && w.ar._armed.get(w.A._webuiId)?.resetsAt === w.R5 * 1000, `fired=${w.fired.length}`);
     ok('…and nothing has read the new member either (the auto-cli loop is in its backoff)', w.probes.length === 0 && w.readCache(w.NEW) === null);
 
     const r = await w.eng.onMemberLoginSuccess(w.NEW, 'login success');
-    await settle(); await delivered(w, (r.wake && r.wake.fired.length) || 0);
+    await delivered(w, (r.wake && r.wake.fired.length) || 0); await quiet(w.eng, [w.A, w.B], w.ar, 'the login edge, both continued');   // the timing unit: «exactly once each» judged at the delivery seam
     // Every read on this path goes through the ONE caps-routed dispatcher and
     // names this member. The FIRST is the login edge's own; the later ones are
     // the pre-fire gate re-verdicting the target before it spends, which is
@@ -345,7 +363,7 @@ console.log('\n§1 the incident: a member becomes usable while two conversations
     const linksBefore = [w.linkOf(w.A._webuiId), w.linkOf(w.B._webuiId)];
     w.setProbeAnswer(() => w.healthy());
     const r = await w.eng.onMemberLoginSuccess(w.NEW, 'login success');
-    await settle();
+    await quiet(w.eng, [w.A, w.B], w.ar, 'half two off');   // the timing unit: «nobody continued» judged at the delivery seam, never after settle()'s 60 ms
     ok('HALF ② OFF: the pool half still runs and the reading still lands…',
       r.wake.acted === true && gateOf(r.wake.pools.includes(w.P)) && (w.readCache(w.NEW) || {}).fiveHour?.utilization === 0.04);
     ok('…the pool re-decide moves NOBODY (they were already parked on the newcomer — the incident\'s own shape)',
@@ -1087,7 +1105,11 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
      *  waiter settles at once instead of racing the wake — measured: without
      *  it the wall probe re-arms mid-gate and the continue is dropped for an
      *  UNRELATED reason, i.e. a leg that would go green on the wrong fact. */
-    async function codexWalled(engineModule = engMod) {
+    // the timing unit (主开发 r12974 / r12990): `gateMs` holds each pre-fire gate's answer (a planted stall) — the red of the wake's wait;
+    // (the setup's wait on its rung has no red of its own: with it cut, the order of the rung's 0 ms timer against the wake's own turns is
+    // the loop's — the timing unit's gates read the raw-flag continue dropped at 40c5c1de7 and delivered at 865023ebd; the old 300 ms
+    // held by that timer's order, as this wait holds by the rung's own mark)
+    async function codexWalled(engineModule = engMod, { gateMs = 0 } = {}) {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-wake-cx-'));
       cleanup.push(root);
       const dataDir = path.join(root, 'data');
@@ -1114,7 +1136,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
         dataDir, activeSessions: sessions, serverSetting: () => true, log: () => { },
         notify: (id, s2, text) => notes.push({ id, text }),
         sendToSession: (id, s2, text, carried) => { fired.push({ id, text, note: carried && carried.note || null }); return true; },   // 2.369.97: the cause rides the prompt (one card per continue)
-        beforeFire: (id, s2) => { try { return eng.beforeAutoResumeFire(id, s2); } catch { return true; } },
+        beforeFire: (id, s2) => { let g; try { g = eng.beforeAutoResumeFire(id, s2); } catch { g = true; } return gateMs ? Promise.resolve(g).then((v) => tick(gateMs).then(() => v)) : g; },
         fireIdentity: (id, s2) => { try { return eng.fireIdentityFor(s2); } catch { return null; } },
       });
       const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
@@ -1125,17 +1147,36 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
         getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null,
         recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
         getAutoResume: () => ar,         getQuotaProbe: () => async () => false,   // the CLAUDE rung; never routed to for a codex identity
+        // 主开发 r13032: THE OFFER's PACE short here too, as mkWorld hands it (the engine's own seam) — no leg judges the pace; the
+        // delivery seam above waits on the queue, and the product's 2500 ms between two offers cost each codex world its wait
+        offerTiming: { paceMs: 5, pollMs: 2 },
       });
       const s = { backend: 'codex', mode: 'chat', _webuiId: 'sess-9-1788764799999', claudeSessionId: 'cid-9', backendSessionId: 'cid-9', _accountId: P, _autoResume: true, name: 'sess-9' };
-      s.pty = { write(line) { if (/codex-read-limits/.test(String(line))) setImmediate(() => { try { eng.recordCodexQuotaSignal(s, { type: 'rate_limits_updated', error: 'no app-server in this harness' }); } catch { } }); } };
+      const probe = { asked: 0, answered: 0 };   // the wall probe's reads, as the session sees them: each asked, each answered (its reply recorded)
+      const answer = () => { try { eng.recordCodexQuotaSignal(s, { type: 'rate_limits_updated', error: 'no app-server in this harness' }); } catch { } probe.answered++; };
+      s.pty = { write(line) { if (/codex-read-limits/.test(String(line))) { probe.asked++; setImmediate(answer); } } };
       sessions.set(s._webuiId, s);
       eng.recordCodexQuotaSignal(s, { type: 'task_failed', codexErrorInfo: 'usage_limit_reached' });
-      await tick(300);   // let the wall probe the rejection scheduled settle first
+      // the timing unit: the setup goes on once WHAT IT NEEDS HAPPENED — never a fixed 300 ms: the WALL PROBE's RUNG the rejection scheduled
+      // HAS RUN (the conversation's own mark of its pending rung, _wallProbeTimer, is no longer that rung's: cleared when it runs, or the
+      // next rung's), every probe read asked answered, the arm, the move onto the newcomer and its cold restart. The rung re-verdicts the
+      // conversation: run AFTER the newcomer's reading is written below, it re-arms it («usable again») and the wake's queued continue,
+      // asked for the old arm, is dropped — the timing unit's second gate read that (setup on its facts alone: decided 1, delivered 0)
+      const pendingRung = s._wallProbeTimer || null;
+      const setupDone = () => (!pendingRung || s._wallProbeTimer !== pendingRung) && probe.answered === probe.asked && !!ar._armed.get(s._webuiId) && am.poolCurrentFor(P, s._webuiId) === NEW && wsSent.some((p2) => /"type":"pool-auto-switched"/.test(String(p2)));
+      for (let k = 0; k < 400 && !setupDone(); k++) await tick(20);
       eng._poolAutoLast.clear(); eng._poolSwitchAt.clear(); eng._memberWakeAt.clear(); eng._loginReadAt.clear();
       writeCache(NEW, { fetchedAt: Date.now(), source: 'codex-rate-limits', fiveHour: { utilization: 0.04, resetsAt: R5 }, sevenDay: { utilization: 0.10, resetsAt: R7 } });
-      const wake = async (why) => { const x = eng.onMemberReadingFresh(NEW, why); await tick(400); return x; };
+      // the timing unit: a wake is read at THE DELIVERY SEAM — every continue it decided delivered (landed), the queue drained, no
+      // continue in flight, every probe read the gate asked answered — never after a fixed 400 ms (a gate answering past it read 0)
+      const wake = async (why) => {
+        const from = fired.length, x = eng.onMemberReadingFresh(NEW, why);
+        await landed({ fired }, x.fired, `codex: ${why}`, from); await quiet(eng, [s], ar, `codex: ${why}`);
+        for (let k = 0; k < 400 && probe.answered !== probe.asked; k++) await tick(20);
+        return x;
+      };
       return {
-        am, eng, ar, s, P, OLD, NEW, notes, fired, wake,
+        am, eng, ar, s, P, OLD, NEW, notes, fired, wake, probe, setupDone, rungPending: !!pendingRung,
         armed: () => !!ar._armed.get(s._webuiId),
         linkOf: () => am.poolCurrentFor(P, s._webuiId),
         coldRestarts: () => wsSent.filter((p2) => /"type":"pool-auto-switched"/.test(String(p2))).length,
@@ -1145,8 +1186,8 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
 
     const w = await codexWalled();
     ok('control setup (codex): the REAL codex rejection producer armed it, and the pool COLD-restarted it onto the newcomer',
-      gateOf(w.armed()) && w.linkOf() === w.NEW && w.coldRestarts() >= 1,
-      `armed=${w.armed()} onNew=${w.linkOf() === w.NEW} restarts=${w.coldRestarts()}`);
+      gateOf(w.armed()) && w.linkOf() === w.NEW && w.coldRestarts() >= 1 && w.probe.answered === w.probe.asked,
+      `armed=${w.armed()} onNew=${w.linkOf() === w.NEW} restarts=${w.coldRestarts()} rung ${w.rungPending ? 'scheduled, run' : 'none scheduled'}; probe asked ${w.probe.asked}, answered ${w.probe.answered}`);
     const restarts = w.coldRestarts();
     const r = await w.wake('manual refresh (cli-panel)');
     ok('CODEX pool with hot:true: the wake continues NOBODY — hotness is the caps-gated verdict the engine acts on, never the raw flag',
@@ -1166,6 +1207,13 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     ok('NEGATIVE CONTROL (raw flag): the same world DELIVERS a continue into a codex CLI that cannot re-read credentials, while the pool was restarting that very conversation',
       r2.fired.length === 1 && w2.fired.length === 1 && w2.coldRestarts() >= 1 && verdictOf(/ChatGPT New 已恢复可用/.test(w2.cards())),
       JSON.stringify({ fired: w2.fired.length, restarts: w2.coldRestarts(), cards: w2.cards() }));
+    // THE TIMING UNIT's reds (主开发 r12974 / r12990): each wait above against its old fixed form, a stall planted past it
+    const w4 = await codexWalled(mutC.mod, { gateMs: 500 });
+    const from4 = w4.fired.length, x4 = w4.eng.onMemberReadingFresh(w4.NEW, 'manual refresh (cli-panel)');
+    await tick(400); const old4 = w4.fired.length - from4;   // the old form, read where it read
+    await landed({ fired: w4.fired }, x4.fired, 'codex raw flag, its gate held 500 ms', from4); await quiet(w4.eng, [w4.s], w4.ar, 'codex raw flag, its gate held 500 ms');
+    ok('RED (the wake\'s old 400 ms, the raw-flag copy\'s pre-fire gate answering 500 ms late): the old form read 0 delivered — its NEGATIVE CONTROL red, as 4f7e8241a — the delivery seam reads the one continue',
+      x4.fired.length === 1 && old4 === 0 && w4.fired.length - from4 === 1, JSON.stringify({ decided: x4.fired.length, at400: old4, delivered: w4.fired.length - from4 }));
   }
 
   // (d) THE INCIDENT ITSELF still works — this gate must not close the door it opened
@@ -1176,7 +1224,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     w.unthrottle();
     w.writeCache(w.NEW, w.healthy());
     const r = w.eng.onMemberReadingFresh(w.NEW, 'manual refresh (cli-panel)');
-    await settle(); await delivered(w, r.fired.length);
+    await delivered(w, r.fired.length); await quiet(w.eng, [w.A, w.B], w.ar, 'the incident');   // the timing unit: the count judged at the delivery seam
     ok('THE INCIDENT: both conversations were ALREADY parked on the newcomer, so the continue lands on the member that became usable — both released',
       r.fired.length === 2 && w.fired.length === 2 && r.skipped.length === 0, JSON.stringify({ fired: r.fired.length, sent: w.fired.length, skipped: r.skipped }));
     ok('…and the card names the account that recovered', verdictOf(/UCI Max 已恢复可用/.test(cardsOf(w))), cardsOf(w));
@@ -1194,7 +1242,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     await settle(); const oldLeg = r.fired.length === 2 && w.fired.length === 2; // THE OLD LEG, read where it read: after settle()
     const atFirst = await delivered(w, 1);
     release();
-    await delivered(w, r.fired.length); await settle(); // …and a settle more: a duplicate continue would land in it
+    await delivered(w, r.fired.length); await quiet(w.eng, [w.A, w.B], w.ar, 'B-2e0b placed'); // …and the delivery seam: a duplicate continue would be in flight or queued there (the timing unit: never settle()'s 60 ms)
     ok('B-2e0b PLACED: one continue\'s pre-fire gate answers late — the incident leg waits for BOTH deliveries by their count and both are released, exactly once each',
       r.fired.length === 2 && w.fired.length === 2 && new Set(w.fired.map((f) => f.id)).size === 2 && w.fired[1].id === w.B._webuiId, JSON.stringify({ fired: r.fired.length, sent: w.fired.map((f) => f.id) }));
     ok('CONTROL: the OLD leg (its read after settle()\'s 60 ms) is RED under the same placement — {fired 2, sent 1}, the .385 runner\'s red — while the first delivery has landed; only the wait on the count passes', oldLeg === false && atFirst === 1, JSON.stringify({ oldLeg, atFirst }));
@@ -1419,22 +1467,33 @@ console.log('\n§9 the /usage panel refresher answers for a record that no longe
     const capture = () => { const routes = {}; return { routes, app: { get(p, h) { routes['GET ' + p] = h; }, post(p, h) { routes['POST ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} } }; };
     const mkRes = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
     const spyToken = (am) => { let n = 0; const orig = am.usageToken.bind(am); am.usageToken = (...a) => { n++; return orig(...a); }; return () => n; };
-    const c1 = capture(); const w = mkUsage({ app: c1.app });
+    // the timing unit (主开发 r12974 / r12990): the record is removed WHILE ITS PANEL RUNS by state — the held fake CLI marks that it runs
+    // and prints once released (B-3dbd's seam) — never by a 120 ms sleep against its 0.40 s (a stall past 280 ms removed it after the
+    // panel answered: the 404 red, the control green on the wrong fact)
+    const removedWhileRunning = async (w0, call) => { const p0 = call(); const running = await w0.panelRunning(); w0.am.remove(w0.id); w0.releasePanel(); await p0; return running; };
+    const c1 = capture(); const w = mkUsage({ app: c1.app, held: true });
     const handler = c1.routes['POST /api/usage/refresh'];
     ok('§9b the refresh route is mounted and captured', typeof handler === 'function');
     const asked = spyToken(w.am); const res = mkRes();
-    const p = handler({ body: { account: w.id } }, res); await tick(120); w.am.remove(w.id); await p;
+    const ran = await removedWhileRunning(w, () => handler({ body: { account: w.id } }, res));
     ok('§9b a record removed while its panel ran ⇒ the route answers 404, NEVER consults the token ladder (zero vendor requests) and writes no cache file',
-      res.code === 404 && asked() === 0 && w.files().length === 0, JSON.stringify({ code: res.code, body: res.body, tokenAsked: asked(), files: w.files() }));
+      ran && res.code === 404 && asked() === 0 && w.files().length === 0, JSON.stringify({ ran, code: res.code, body: res.body, tokenAsked: asked(), files: w.files() }));
+    {   // RED (the timing unit): the stall the old 120 ms could not see, placed by state — the record removed only AFTER its panel answered
+      // (what a stall past the window did): the route answers as for a live record, the cache written — the leg's verdict red on that read
+      const c3 = capture(), w3 = mkUsage({ app: c3.app, held: true }), res3 = mkRes();
+      const p3 = c3.routes['POST /api/usage/refresh']({ body: { account: w3.id } }, res3); const ran3 = await w3.panelRunning(); w3.releasePanel(); await p3; w3.am.remove(w3.id);
+      ok('§9b RED (the record removed after its panel answered — the old window under a stall): no 404, the reading written',
+        ran3 && res3.code !== 404 && w3.files().length >= 1, JSON.stringify({ ran: ran3, code: res3.code, files: w3.files() }));
+    }
     const mut = mutantUsage([[
       "  if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read', code: 'account-removed' });",
       "  // PRE-FIX: no roster re-check between the panel rung and the token ladder"]]);
     ok('control setup: the pre-fix route copy applied its replacement', mut.hits === 1, JSON.stringify(mut));
-    const c2 = capture(); const w2 = mkUsage({ app: c2.app, usageModule: mut.mod });
+    const c2 = capture(); const w2 = mkUsage({ app: c2.app, usageModule: mut.mod, held: true });
     const asked2 = spyToken(w2.am); const res2 = mkRes();
-    const p2 = c2.routes['POST /api/usage/refresh']({ body: { account: w2.id } }, res2); await tick(120); w2.am.remove(w2.id); await p2;
+    const ran2 = await removedWhileRunning(w2, () => c2.routes['POST /api/usage/refresh']({ body: { account: w2.id } }, res2));
     ok('§9b NEGATIVE CONTROL: the pre-fix route falls through to the token ladder for the removed record (usageToken consulted, no 404)',
-      asked2() >= 1 && res2.code !== 404, JSON.stringify({ code: res2.code, body: res2.body, tokenAsked: asked2() }));
+      ran2 && asked2() >= 1 && res2.code !== 404, JSON.stringify({ ran: ran2, code: res2.code, body: res2.body, tokenAsked: asked2() }));
   }
 
   // §9c THE ANSWER IS THE WRITE (quota r3, the r3 verifier's low): a panel
