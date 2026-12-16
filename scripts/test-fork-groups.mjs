@@ -457,6 +457,11 @@ const killKids = () => { for (const k of kids) { try { process.kill(-k.pid, 'SIG
 process.on('exit', killKids);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, ms = 6000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(40); } return false; }
+// 主开发 r13156 (lane bl-tests-a): A FILE A CHILD WRITES IS READ WHOLE. The stand-ins below write their sidecar and the tree file by
+// a plain writeFileSync — the file exists, empty, before its bytes land — so «it exists» is not «it is whole»: the hosted proof
+// of 2.369.445 (heavy 3/7) parsed w.tree.json in that instant («Unexpected end of JSON input», green on its retry). The product
+// writes neither file. Each file this suite parses is waited for as a PARSE, tried again inside its leg's own bound (waitFor's)
+const wholeJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 function processTrees() {
   const dir = path.join(SCR, `procs-${++runSeq}`), lockDir = path.join(dir, 'sessions');
   fs.mkdirSync(lockDir, { recursive: true });
@@ -537,9 +542,9 @@ async function writerLegs(lc) {
   const createdAt = Date.now();
   const side = P.tree('w', SW, 2500, false, true);
   const treeFile = path.join(P.dir, 'w.tree.json');
-  out.treeUp = await waitFor(() => fs.existsSync(treeFile) && fs.existsSync(side));
-  const t = JSON.parse(fs.readFileSync(treeFile, 'utf8'));
-  const wrapperPid = JSON.parse(fs.readFileSync(side, 'utf8')).pid;
+  out.treeUp = await waitFor(() => wholeJson(treeFile) !== null && wholeJson(side) !== null);   // r13156: each file WHOLE, not only there
+  const t = wholeJson(treeFile) || {};
+  const wrapperPid = (wholeJson(side) || {}).pid;
   out.childDepth = lc.wrapperDepthOf(wrapperPid, readPpid)(t.child);
   out.childComm = (() => { try { return fs.readFileSync(`/proc/${t.child}/comm`, 'utf8').trim(); } catch { return null; } })();
   const s = { mode: 'terminal', backend: 'claude', host: null, cwd: CWD, createdAt, claudeSessionId: null };
@@ -585,8 +590,8 @@ async function nestedLegs(lc) {
   const sideA = P.tree('own', SOWN, 0, false, false, SNEST2);
   const sideF = P.tree('pf', SPF, 0, false, false, SNEST3);
   const has = (sid) => lc.readClaudeLocks(P.lockDir).find((l) => l.sessionId === sid);
-  out.up = await waitFor(() => has(SOWN) && has(SNEST2) && has(SPF) && has(SNEST3) && fs.existsSync(sideA) && fs.existsSync(sideF));
-  const wA = JSON.parse(fs.readFileSync(sideA, 'utf8')).pid;
+  out.up = await waitFor(() => has(SOWN) && has(SNEST2) && has(SPF) && has(SNEST3) && wholeJson(sideA) !== null && fs.existsSync(sideF));   // r13156: the sidecar this leg parses, WHOLE
+  const wA = (wholeJson(sideA) || {}).pid;
   out.depths = [has(SOWN), has(SNEST2)].map((l) => l && lc.wrapperDepthOf(wA, readPpid)(l.pid));
   const oldShape = { forkRequested: true, claudeSessionId: SOWN, backendSessionId: SOWN }; // the verifier's repro shape: no source, no trace
   const a = { mode: 'chat', backend: 'claude', host: null, cwd: CWD, createdAt: Date.now() - 3 * 86400e3, claudeSessionId: SOWN, backendSessionId: SOWN, _forkRequested: lc.restoredForkPending(oldShape) };
