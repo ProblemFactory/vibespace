@@ -110,9 +110,9 @@ const FS_ACTIONS = {
   // DEVICE does them with its own fs, on its own paths (C:\Users\…); `~` is expanded by the fs-op handler below.
   home: () => ({ home: require('os').homedir() }),
   // 主开发 r12904 / r12905: the copy acts walk with src/tree-copy.js (bundled) — never Node's SYNCHRONOUS RECURSIVE copy, which on Node 24
-  // ENDS THIS AGENT on a link whose target it cannot read; a pipe, a socket or a device left out is SAID (leftOut in the answer; its one
-  // journal line is written on the main thread by the fs-op handler, from that count: 主开发 r13014 A2)
-  copy: (m) => { const r = require('../tree-copy.js').copyTree(m.path, String(m.to), { exist: 'keep', links: 'resolved' }); return { ok: true, ...(r.leftOut ? { leftOut: r.leftOut } : {}) }; }, // = cp -rn: an existing name is kept
+  // ENDS THIS AGENT on a link whose target it cannot read; a pipe, a socket or a device left out is SAID (leftOut, and one journal line);
+  // r12900: a link copied AS WRITTEN, as the paired machine's own copy writes it (one result whatever the machine)
+  copy: (m) => { const r = require('../tree-copy.js').copyTree(m.path, String(m.to), { exist: 'keep', links: 'written' }); if (r.leftOut) log(`[fs] ESPECIAL: a copy left out ${r.leftOut} item(s) of a kind it does not copy`); return { ok: true, ...(r.leftOut ? { leftOut: r.leftOut } : {}) }; }, // = cp -rn: an existing name is kept
   move: (m) => {
     const f = require('fs'), to = String(m.to); let leftOut = 0;
     if (f.existsSync(to)) { const e = new Error('already exists: ' + to); e.code = 'EEXIST'; throw e; } // = mv -n, said
@@ -120,7 +120,7 @@ const FS_ACTIONS = {
       if (e.code !== 'EXDEV') throw e; // another volume (C: → D:): copy, then remove the source
       // verify-r2: a failure on the way SAYS what is left where — never a raw errno (the destination did not exist a moment ago)
       const why = (x) => FS_WHY[x && x.code] || 'the device refused it';
-      try { leftOut = require('../tree-copy.js').copyTree(m.path, to, { exist: 'refuse', links: 'resolved' }).leftOut; } catch (ce) {   // r12904: the shared walk, an existing name refused
+      try { leftOut = require('../tree-copy.js').copyTree(m.path, to, { exist: 'refuse', links: 'written' }).leftOut; } catch (ce) {   // r12904: the shared walk, an existing name refused
         let left = 'nothing was moved'; try { f.rmSync(to, { recursive: true, force: true }); } catch { left = `a partial copy is left at ${to}`; }
         throw Object.assign(new Error(`could not copy to the other drive (${why(ce)}) — ${left}; ${m.path} is unchanged`), { code: 'move_copy_failed' });
       }
@@ -128,6 +128,7 @@ const FS_ACTIONS = {
         throw Object.assign(new Error(`moved a full copy to ${to}, but removing ${m.path} stopped (${why(re)}) — what could not be removed is still at ${m.path}`), { code: 'move_source_kept' });
       }
     }
+    if (leftOut) log(`[fs] ESPECIAL: a move across drives left out ${leftOut} item(s) of a kind it does not copy`);   // r12904: said, never a silent fewer
     return { ok: true, ...(leftOut ? { leftOut } : {}) };
   },
   du: (m) => { // = du: the bytes under a folder, symlinks / junctions NOT followed, bounded by entries (the worker's deadline bounds time)

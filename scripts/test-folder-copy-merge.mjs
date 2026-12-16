@@ -316,7 +316,7 @@ try {
     const plant = (sc) => { const site = path.join(sc.P, 'site'); tree(site, { 'x.txt': 'old x\n', 'ln.txt': 'a file the person keeps\n', 'keep.txt': 'k\n' }); fs.symlinkSync('x.txt', path.join(sc.src, 'ln.txt')); return site; };
     const a = sceneOf(), site = plant(a);
     const res = await transfer(LIVE, a.s, { src: a.src, dest: site, local: true, W: worker(EXDEV, 'w-exdev') });
-    const OLD_CP = anchored(EXDEV, /          if \(sl\.isFile\(\)\) \{ const part = stagePart\(sp, dp, t\);[\s\S]*?it is not moved across disks'\), \{ code: 'ENOTSUP' \}\);\n/, '          fs.cpSync(sp, dp, { force: true, verbatimSymlinks: true });\n', 'the earlier cross-device road (cp over the name)');
+    const OLD_CP = anchored(EXDEV, /          if \(sl\.isFile\(\)\) \{ const part = stagePart\(sp, dp, t\);[\s\S]*?else throw kindNotCopied\(sp, sl\);[^\n]*\n/, '          fs.cpSync(sp, dp, { force: true, verbatimSymlinks: true });\n', 'the earlier cross-device road (cp over the name)');
     const b = sceneOf(), site0 = plant(b);
     const red = await transfer(LIVE, b.s, { src: b.src, dest: site0, local: true, W: worker(OLD_CP, 'w-exdev-cp') });
     ok(res.code === 200 && read(path.join(site, 'x.txt')) === 'new x\n' && read(path.join(site, 'sub/y.txt')) === 'new y\n' && fs.lstatSync(path.join(site, 'ln.txt')).isSymbolicLink() && read(path.join(site, 'keep.txt')) === 'k\n' && !stages(site).length

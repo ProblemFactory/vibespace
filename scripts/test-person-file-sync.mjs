@@ -471,7 +471,7 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
     // restated by B-1db4's last round (r6726 1, law 9) and the 427 form: the move tests the destination by lstat (`held`) and says a set-aside
     // left (r6651 (7)) in the same line; the red keeps its meaning (the release: a move with overwrite removes the destination first)
     // B-e0df round 3 (r7001): a folder onto a folder is routed to its merge one line above the move-over road — the red cuts both lines
-    const relMove = anchored(SFW, /    if \(held && !fs\.lstatSync\(dest\)\.isSymbolicLink\(\)[^\n]*\n    if \(held\) \{ const kept = moveOver\(src, dest, tag\);[^\n]*\n/, "    if (held) { try { fs.rmSync(dest, { recursive: true, force: true }); } catch {} }\n", 'the release: a move with overwrite removes the destination first');
+    const relMove = anchored(SFW, /    if \(held && !fs\.lstatSync\(dest\)\.isSymbolicLink\(\)[^\n]*\n    if \(held\) \{ const kept = moveOver\(src, dest, tag, shown\);[^\n]*\n/, "    if (held) { try { fs.rmSync(dest, { recursive: true, force: true }); } catch {} }\n", 'the release: a move with overwrite removes the destination first');
   const r2 = await owRun(MC.write(SFW_REL, withOps(relMove), 'sfw-ow-move-release'), 'move', atPartial, { exdev: true });
   ok(!!r2.err && r2.at === null, 'RED (the release\'s move with overwrite): the destination REMOVED FIRST — after the failed copy across devices the person\'s file is GONE', r2.err ? r2.err.message : 'NO ERROR');
   // ④c THE ROUND's MUST AND SHOULDS (主开发 r5732, round w8d746f98). THE LAW: A SYMBOLIC LINK AT THE DESTINATION IS NEVER FOLLOWED — a

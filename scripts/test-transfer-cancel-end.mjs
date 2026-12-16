@@ -15,6 +15,9 @@
 //   ⑮ row B-420a (主开发 r9362 / r9363): a Cancel INSIDE one large file — THIS MACHINE's legs: its pieces over the real thread ((a), (a2),
 //      (a3), (l), (l2), (q); the stage's two bits (l3), their one read (l4), the walk's kinds by its one lstat (l5), its refusal's words (l6), the link targets measured (m)), the route's and the page's words ((b), (c)), a device's copy and move held and said ((d)), a move's mark handed
 //      to the worker ((t)), a folder landing after a press said as a folder ((z4 c)), this machine's move said as one rename ((z5 2b), r9783)
+//   ⑰ 主开发 r12904 / r12905 / r12910 / r12900: the shared walk src/tree-copy.js (the device agent's copy acts, the plugin's move) against the
+//      release's own call in a child, the hazard trees, the release's calls ending a child; (m) each link as written on every road (the
+//      paired machine's copy of a special kind is MEASURED in the heavy walk suite, (m4))
 //   主开发 r10871 / r10887 (THE SPLIT, AS MEASURED): every leg that runs the far script under a real sh moved VERBATIM to the heavy tier —
 //      test-transfer-cancel-far (the far-script legs (e) to (i)) and test-transfer-cancel-walk (the walk of cut points and its oracles,
 //      (u) to (z4)). This part starts NO shell and so NO whole-file-system sync (its closing check counts every child it starts); its
@@ -234,7 +237,7 @@ try {
     if (!a.formed) notFormed('the stage reads the mark', 'a copy ended before two of its files landed');
     else ok(a.res.code === 400 && a.res.body.cancelled === true && a.res.body.error === 'cancelled before anything was copied' && left(a).length === 0 && a.d1.success === true && a.d1.ended === undefined,
       `«${a.res.body && a.res.body.error}» — the press carried across the thread, its stage taken back (${left(a).length} left)`);
-    const DEAF = MC.write(SFW_REL, anchored(SFW, "        if (cancelAsked(o)) throw CANCELLED();\n        if (o.cancel && !o.paced) testPace(s);   // a merge paced this file already (its own walk); the walk with no Cancel was never paced\n        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy\n        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path\n        if (l.isFile() && (l.mode & BITS)) bitsAt.set(d, { bits: l.mode & BITS, uid: l.uid, gid: l.gid });\n        copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them", "        if (o.cancel && !o.paced) testPace(s);   // a merge paced this file already (its own walk); the walk with no Cancel was never paced\n        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy\n        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path\n        if (l.isFile() && (l.mode & BITS)) bitsAt.set(d, { bits: l.mode & BITS, uid: l.uid, gid: l.gid });\n        copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them", 'the stage\'s mark read'), 'w-deaf');
+    const DEAF = MC.write(SFW_REL, anchored(SFW, "        if (cancelAsked(o)) throw CANCELLED();\n        if (o.cancel && !o.paced) testPace(s);   // a merge paced this file already (its own walk); the walk with no Cancel was never paced\n        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy\n        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path\n        { const got = copyOneCarried(s, d, o, l); if (got && got.bits) bitsAt.set(d, got); }   // row B-420a: a large file in pieces, the mark read between them; r13007 (B): the map entry from the OPEN DESCRIPTOR's own stat", "        if (o.cancel && !o.paced) testPace(s);   // a merge paced this file already (its own walk); the walk with no Cancel was never paced\n        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy\n        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path\n        { const got = copyOneCarried(s, d, o, l); if (got && got.bits) bitsAt.set(d, got); }   // row B-420a: a large file in pieces, the mark read between them; r13007 (B): the map entry from the OPEN DESCRIPTOR's own stat", 'the stage\'s mark read'), 'w-deaf');
     const r = await pressMid(SafeFs, { overwrite: false, srcName: 'many', destName: 'many-copy', workerPath: DEAF });
     if (!r.formed) notFormed('its red (the stage reads no mark)', 'a copy ended before two of its files landed');
     else ok(r.res.code === 200 && r.landed === 30, `RED (the stage reads no mark, in a copy): the press is never read — the whole copy lands (${r.landed} files)`);
@@ -272,7 +275,7 @@ try {
     const words = Object.fromEntries(['en', 'zh', 'ja'].map((l) => [l, speak(l, () => P[l].fsErrorText(a.res.body))]));
     ok(a.res.body && a.res.body.code === 'merge_stopped' && q.landed === 0 && q.total === null && q.file === 'sub' && words.en.startsWith('nothing landed in ') && !words.en.includes(a.src) && words.zh !== words.en && words.ja !== words.en,
       `«${words.en}» · «${words.zh}» · «${words.ja}»`);
-    const RAW = worker(anchored(SFW, '  const total = before(() => filesIn(src), src, o.shown || dest);', '  const total = filesIn(src);', 'the count\'s look coded'), 'w-raw-look');
+    const RAW = worker(anchored(SFW, "  const total = before(() => { const found = {}, n = filesIn(src, found); if (found.at) throw kindNotCopied(found.at[0], found.at[1]); return n; }, src, o.shown || dest);", '  const total = filesIn(src);', 'the count\'s look coded'), 'w-raw-look');
     const r = await run(RAW);
     ok(String(r.res.body && r.res.body.error).includes(r.src), `RED (the first look uncoded, in a copy): the system's words with the source's path — «${String(r.res.body && r.res.body.error).slice(0, 80)}»`);
   }
@@ -386,7 +389,7 @@ try {
       return { formed: seen && atWrite < body.length - PIECE.size, e, d, dest, body, stages: stageOf(d, 'big-copy.bin') };
     };
     const a = await pieceCopy(null, 'a'), q = (a.e && a.e.params) || {};
-    const NOPIECE = MC.write(SFW_REL, anchored(SFW, "      if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: l.size, params: { inFile: true, bytes: pos, size: l.size } });   // its parts cross the thread as parts\n", '', 'the mark read between pieces'), 'w-nopiece');
+    const NOPIECE = MC.write(SFW_REL, anchored(SFW, "      if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: f.size, params: { inFile: true, bytes: pos, size: f.size } });   // its parts cross the thread as parts\n", '', 'the mark read between pieces'), 'w-nopiece');
     const ar = await pieceCopy(NOPIECE, 'ar');
     if (!a.formed || !ar.formed) notFormed('(a) a 4 MiB file stopped inside it', 'the mark could not be written before the copy\'s last piece');
     else ok(!!a.e && a.e.code === 'ECANCELED' && q.inFile === true && q.bytes > 0 && q.bytes < 4 * 1024 * 1024 && q.size === 4 * 1024 * 1024 && a.stages.length === 0 && !fs.existsSync(a.dest)
@@ -403,7 +406,7 @@ try {
       let e = null; try { Wx.runOp('move', { src, dest, overwrite: false, tag: 'tmv', cancel: mark, shown: dest, piece: PIECE }); } catch (x) { e = x; } finally { fs.renameSync = realR; fs.existsSync = realE; }
       return { e, src, dest, body, stages: stageOf(d, 'moved.bin') };
     };
-    const MOVEDEAF = worker(anchored(SFW, "      if (cancel) { stageCopy(src, dest, tag, !overwrite, { cancel, piece }); fs.rmSync(src, { recursive: true, force: true }); return { result: { success: true } }; }   // row B-420a: the Cancel carried — its stage removed, the source never touched\n", '', 'the move fallback carries the Cancel'), 'w-movedeaf');
+    const MOVEDEAF = worker(anchored(SFW, "      if (cancel) { specialSaid(() => stageCopy(src, dest, tag, !overwrite, { cancel, piece }), src, shown || path.dirname(dest)); fs.rmSync(src, { recursive: true, force: true }); return { result: { success: true } }; }   // row B-420a: the Cancel carried — its stage removed, the source never touched\n", '', 'the move fallback carries the Cancel'), 'w-movedeaf');
     const mv = crossMoveCut(W_LIVE), mvr = crossMoveCut(MOVEDEAF), mq = (mv.e && mv.e.params) || {};
     ok(!!mv.e && mv.e.code === 'ECANCELED' && mq.inFile === true && mq.bytes > 0 && mq.bytes < 4 * 1024 * 1024 && fs.existsSync(mv.src) && Buffer.compare(fs.readFileSync(mv.src), mv.body) === 0 && !fs.existsSync(mv.dest) && mv.stages.length === 0
       && mvr.e === null && !fs.existsSync(mvr.src) && fs.existsSync(mvr.dest),
@@ -476,7 +479,7 @@ try {
       let st = null; try { st = fs.lstatSync(dest); } catch { }
       return { e, link: !!st && st.isSymbolicLink() && path.resolve(d, fs.readlinkSync(dest)) === target, file: !!st && st.isFile(), stages: stageOf(d, 'big-link-copy') };
     };
-    const FOLLOWED = MC.write(SFW_REL, anchored(SFW, "const [s, d] = stack.pop(), l = fs.lstatSync(s);", "const [s, d] = stack.pop(), l = fs.statSync(s);", 'the walk reads the link itself'), 'w-followed');
+    const FOLLOWED = MC.write(SFW_REL, anchored(anchored(SFW, "const [s, d] = stack.pop(), l = fs.lstatSync(s);", "const [s, d] = stack.pop(), l = fs.statSync(s);", 'the walk reads the link itself'), "    try { rfd = fs.openSync(s, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)); }   // r12956 (a): no-follow (a link swapped in is refused by the open) and non-blocking (a pipe swapped in never holds the worker)\n    catch (oe) { if (oe && oe.code === 'ELOOP') throw noLonger(s); throw oe; }\n", "    rfd = fs.openSync(s, 'r');\n", 'the open as the release had it (r12956 (a) cut too)'), 'w-followed');
     const lh = await linkHere(null, 'lh'), lhr = await linkHere(FOLLOWED, 'lhr');
     ok(lh.e === null && lh.link && lh.stages.length === 0 && lhr.e === null && lhr.file,
       `(a3) this machine: a top-level link to a 4 MiB file (pieces from 1 MiB, a mark handed) copied as the link, never in pieces — RED (the walk follows it, in a copy): a regular file`, JSON.stringify({ e: lh.e && lh.e.message }));
@@ -499,7 +502,7 @@ try {
     // copied in pieces: its stage, read while the pieces are written, carries neither bit; the landed file, owned as its source, has its 2644
     // back (the stage's sync walk gives it), a small one the same — RED (the stage given the source's whole mode, a copy: the mode and Node's
     // copy as they were): the stage carries the bit mid-write
-    const NOBITSTAGE = MC.write(SFW_REL, anchored(anchored(SFW, "mode = l.mode & 0o7777 & ~BITS;", "mode = l.mode & 0o7777;", 'the stage given the whole mode'), "bits = !!(l && l.isFile() && (l.mode & BITS));", "bits = false;", 'a small file carrying a bit by Node\'s copy'), 'w-bitstage');
+    const NOBITSTAGE = MC.write(SFW_REL, anchored(anchored(SFW, "mode = f.mode & 0o7777 & ~BITS;", "mode = f.mode & 0o7777;", 'the stage given the whole mode'), "bits = !!(l && l.isFile() && (l.mode & BITS));", "bits = false;", 'a small file carrying a bit by Node\'s copy'), 'w-bitstage');
     const stageBits = async (workerPath, tag, size) => {
       const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
       const d = scene(), src = path.join(d, 's.bin'), dest = path.join(d, 's-copy.bin'), stage = `${dest}.vs-partial-t${tag}`; big(src, size); fs.chmodSync(src, 0o2644);
@@ -517,7 +520,7 @@ try {
     // seam's hold after that piece) lands 4755, what the copy read; (1b) a source with no bit REPLACED in that window by one carrying the
     // set-user bit lands with none — RED (the sync walk looking at the source's path again, a copy: the rule as this unit first had it, over
     // every file): (1a) lands 0755, (1b) 4755
-    const TWOLOOK = MC.write(SFW_REL, anchored(SFW, "{ const b = bitsAt.get(p); if (b && lst.uid === b.uid && lst.gid === b.gid) fs.chmodSync(p, (lst.mode & 0o7777) | b.bits); }", "{ let ls = null; try { ls = fs.lstatSync(src + p.slice(part.length)); } catch { ls = null; } if (ls && (ls.mode & BITS) && lst.uid === ls.uid && lst.gid === ls.gid) fs.chmodSync(p, (lst.mode & 0o7777) | (ls.mode & BITS)); }", 'a second look at the source'), 'w-twolook');   // stale-pins: kept — the RED: a second look at the source's path
+    const TWOLOOK = MC.write(SFW_REL, anchored(SFW, "{ const b = bitsAt.get(p), allowed = b && lst.uid === b.uid && lst.gid === b.gid ? b.bits : 0; if ((lst.mode & BITS) !== allowed) fs.chmodSync(p, (lst.mode & 0o7777 & ~BITS) | allowed); }", "{ let ls = null; try { ls = fs.lstatSync(src + p.slice(part.length)); } catch { ls = null; } if (ls && (ls.mode & BITS) && lst.uid === ls.uid && lst.gid === ls.gid) fs.chmodSync(p, (lst.mode & 0o7777) | (ls.mode & BITS)); }", 'a second look at the source'), 'w-twolook');   // stale-pins: kept — the RED: a second look at the source's path
     const PIECE_HOLD = { at: 1024 * 1024, size: 1024 * 1024, holdMs: 300 };   // two 1 MiB pieces, a 300 ms hold after each: the last one's is the window before the sync
     const oneRead = async (workerPath, tag, from, change) => {
       const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
@@ -535,7 +538,93 @@ try {
     if (![o1a, o1b, o1ar, o1br].every((x) => x.acted)) notFormed('(l4) the source changed between the copy and the sync', `the stage was never seen whole before the copy ended (${[o1a, o1b, o1ar, o1br].map((x) => x.acted).join(' / ')})`);
     else ok(o1a.mode === 0o4755 && o1a.srcMode === 0o755 && o1b.mode === 0o755 && o1b.srcMode === 0o4755 && o1ar.mode === 0o755 && o1br.mode === 0o4755,
       `(l4) 主开发 r12871 (1): the bits are the copy's one read — (1a) a set-user source whose bit went off before the sync lands ${m8(o1a)}; (1b) a source with no bit replaced by a set-user one lands ${m8(o1b)} — RED (a second look at the source's path, a copy): ${m8(o1ar)} and ${m8(o1br)}`, JSON.stringify({ o1a: o1a.res, o1b: o1b.res, o1ar: o1ar.res, o1br: o1br.res }));
-    // (l5) 主开发 r12885: THE WALK DECIDES EVERY KIND FROM ITS ONE lstat — MEASURED kind by kind on this machine's Node (its version in every
+    // (l7) 主开发 r12955 (1): AFTER THE SYNC WALK A STAGED FILE HOLDS EXACTLY THE BITS THE ONE READ ALLOWS — a source with no bit at the walk's
+    // read gains the set-user bit before its copy (the suite's own seam, afterRead: never a race); Node's one-item copy reads its mode again
+    // and gives it; the sync walk takes it away (no entry: none allowed) — RED (45ec1f612's sync that only gives, a copy): the bit lands.
+    // 主开发 r13007 (B): ON THE CARRIED ROAD EVERYTHING COMES FROM THE ONE OPEN DESCRIPTOR — a set-user source (4755) whose name is swapped
+    // after the walk's read (by rename) for another regular file lands AS THAT FILE: its bytes, its mode, its bits only where it stands owned
+    // as its owner pair (one with no bit: none; one with 4755 owned as the stage: its bit with its bytes); a delete and make (the disk may
+    // give the same file number) the same; a LINK swapped in refused by the open «it was no longer there»; a file that grows after the open
+    // lands at the descriptor's size, one that shrinks is refused by its code — RED (the mode and the bits from the walk's read, a copy): the
+    // first file's 4755 over the other file's bytes
+    const SEAM = (text) => text + '\nmodule.exports.__stageCopy = stageCopy;   // the suite\'s handle on the stage (this copy only)\n', W_SEAMED = worker(SEAM(SFW), 'w-seamed');
+    const W_GIVEONLY = worker(SEAM(anchored(SFW, "{ const b = bitsAt.get(p), allowed = b && lst.uid === b.uid && lst.gid === b.gid ? b.bits : 0; if ((lst.mode & BITS) !== allowed) fs.chmodSync(p, (lst.mode & 0o7777 & ~BITS) | allowed); }", "{ const b = bitsAt.get(p); if (b && lst.uid === b.uid && lst.gid === b.gid) fs.chmodSync(p, (lst.mode & 0o7777) | b.bits); }", 'the sync that only gives (45ec1f612)')), 'w-giveonly');   // stale-pins: kept — the RED: the train unit's tip
+    const gains = (W, tag) => { const d = scene(), src = path.join(d, 'x.bin'), dest = path.join(d, 'x-copy.bin'); fs.writeFileSync(src, 'x'); fs.chmodSync(src, 0o755);
+      let err = null; try { W.__stageCopy(src, dest, tag, true, { afterRead: (s) => { if (s === src) fs.chmodSync(src, 0o4755); } }); } catch (e) { err = (e && e.code) || 'failed'; }
+      return { err, mode: fs.existsSync(dest) ? modeOf(dest) : null, srcMode: modeOf(src) }; };
+    const g1 = gains(W_SEAMED, 'tl7a'), g1r = gains(W_GIVEONLY, 'tl7b');
+    ok(!g1.err && g1.srcMode === 0o4755 && g1.mode === 0o755 && g1r.mode === 0o4755, `(l7) 主开发 r12955 (1): a source with no bit at the walk's read that gains 4755 before its copy lands ${g1.mode && g1.mode.toString(8)} (none allowed: no entry) — RED (the sync that only gives, a copy): ${g1r.mode && g1r.mode.toString(8)}`, JSON.stringify({ g1, g1r }));
+    const W_FROMREAD = worker(SEAM(anchored(anchored(SFW, "mode = f.mode & 0o7777 & ~BITS;", "mode = l.mode & 0o7777 & ~BITS;", 'the mode from the walk\'s read'), "return { bits: f.mode & BITS, uid: f.uid, gid: f.gid };", "return { bits: l.mode & BITS, uid: l.uid, gid: l.gid };", 'the bits from the walk\'s read')), 'w-fromread');   // stale-pins: kept — the RED: the walk's read over another file's bytes
+    const swapIn = (W, tag, how, otherMode) => { const d = scene(), src = path.join(d, 'p.bin'), dest = path.join(d, 'p-copy.bin'), other = path.join(d, 'other.bin'); fs.writeFileSync(src, 'MINE'); fs.chmodSync(src, 0o4755); fs.writeFileSync(other, 'OTHER'); fs.chmodSync(other, otherMode);
+      const seam = (s) => { if (s !== src) return;
+        if (how === 'remake') { fs.rmSync(src); fs.writeFileSync(src, 'OTHER'); fs.chmodSync(src, otherMode); return; }   // a delete and make: the disk may give the same file number
+        const nw = `${src}.new`; if (how === 'link') fs.symlinkSync(other, nw); else fs.copyFileSync(other, nw); fs.chmodSync(nw, otherMode); fs.renameSync(nw, src); };
+      let err = null; try { W.__stageCopy(src, dest, tag, true, { afterRead: seam }); } catch (e) { err = (e && e.code) || 'failed'; }
+      return { err, landed: fs.existsSync(dest) ? `${modeOf(dest).toString(8)} ${fs.readFileSync(dest, 'utf8')}` : null }; };
+    const b1a = swapIn(W_SEAMED, 'tb1a', 'file', 0o640), b1ar = swapIn(W_FROMREAD, 'tb1ar', 'file', 0o640), b1b = swapIn(W_SEAMED, 'tb1b', 'file', 0o4755), b2 = swapIn(W_SEAMED, 'tb2', 'remake', 0o640), b3 = swapIn(W_SEAMED, 'tb3', 'link', 0o640);
+    ok(!b1a.err && b1a.landed === '640 OTHER' && !b1b.err && b1b.landed === '4755 OTHER' && !b2.err && b2.landed === '640 OTHER' && b3.err === 'ENOENT' && b3.landed === null && b1ar.landed === '4755 OTHER',
+      `(l7) 主开发 r13007 (B): everything from the one open descriptor — another regular file swapped in lands as itself: «${b1a.landed}» (it had no bit), «${b1b.landed}» (its own 4755, owned as the stage); a delete and make «${b2.landed}»; a link swapped in refused ${b3.err} («it was no longer there») — RED (the mode and the bits from the walk's read, a copy): «${b1ar.landed}»`, JSON.stringify({ b1a, b1ar, b1b, b2, b3 }));
+    // (B) (4): a file that GROWS after the open lands at the descriptor's size; one that SHRINKS fails by its code — the real thread, two
+    // 1 MiB pieces with a hold after each: the source changed during the first hold (after the open)
+    const sizeRun = async (tag, change) => {
+      const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end' }); pools.push(Pl);
+      const d = scene(), src = path.join(d, 'g.bin'), dest = path.join(d, 'g-copy.bin'), stage = `${dest}.vs-partial-t${tag}`, n = 2 * 1024 * 1024; big(src, n);
+      let acted = false, done = false;
+      const pr = Pl.call('copy', { src, dest, overwrite: false, tag: `t${tag}`, cancel: path.join(d, `mark-${tag}`), shown: dest, piece: PIECE_HOLD }).then((x) => x, (e) => ({ failed: (e && e.params && e.params.why) || (e && e.message) })).finally(() => { done = true; });
+      while (!done && !acted) { let sz = -1; try { sz = fs.statSync(stage).size; } catch { } if (sz >= 1024 * 1024) { change(src); acted = true; } else await new Promise((r) => setTimeout(r, 2)); }
+      const res = await pr; return { acted, res, size: fs.existsSync(dest) ? fs.statSync(dest).size : null }; };
+    const grew = await sizeRun('bg', (src) => fs.appendFileSync(src, Buffer.alloc(1024 * 1024))), shrank = await sizeRun('bs', (src) => fs.truncateSync(src, 1536 * 1024));
+    if (!grew.acted || !shrank.acted) notFormed('(l7) (B) (4) a source that grows or shrinks after the open', 'the first piece was never seen before the copy ended');
+    else ok(!grew.res.failed && grew.size === 2 * 1024 * 1024 && !!shrank.res.failed && shrank.size === null, `(l7) 主开发 r13007 (B) (4): a file that grew after the open lands at the descriptor's size (${grew.size} bytes, no refusal); one that shrank is refused («${shrank.res.failed}»), nothing landed`, JSON.stringify({ grew, shrank }));
+    // (l8) 主开发 r12956: (a) THE OPEN ITSELF — a set-user source swapped after the walk's read for a PIPE: the carried road opens no-follow and
+    // non-blocking, so the identity check refuses it at once «it was no longer there» — RED (the open blocking, a copy): the worker is HELD on
+    // the pipe (each in a CHILD, the red ended by its bound). (b) THE TWO MOVE ROADS SAY THE CODED SENTENCE — a move across devices to a new
+    // name of a folder holding a socket two levels down (with its row), and a socket moved with Replace onto a file across devices (moveOver's
+    // stage): the person reads «nothing landed in …: <the item's path>: it is a socket, a pipe or a device, which cannot be copied» — RED (the
+    // two roads unwrapped, copies): the raw line with a base name. (c) ONE SENTENCE FOR ONE KIND — a folder holding a socket moved with
+    // Replace onto a standing folder across devices (moveMerge): the same why — RED (its old refusal, a copy): «it could not be copied». (d)
+    // THE MERGE REFUSES A SPECIAL ITEM BEFORE ANYTHING IS REPLACED — a copy with Replace onto a standing folder of a source holding a socket
+    // and a file that stands there: nothing landed, the item named, the standing file UNCHANGED — RED (no such refusal in the first pass, a
+    // copy): the walk meets the socket only after the count, a stop «landed N of M» (files replaced where the walk reached them first)
+    { const CPA = require('node:child_process'), NODE8 = process.version;
+      const tipFile = MC.write(SFW_REL, SEAM(SFW), 'w-l8-tip');
+      const blockFile = MC.write(SFW_REL, SEAM(anchored(SFW, " | (fs.constants.O_NONBLOCK || 0)); }", "); }", 'the open blocking')), 'w-l8-block');   // stale-pins: kept — the RED: an open that waits on a pipe
+      const pipeSwap = (file) => { const d = scene(), src = path.join(d, 'p.bin'), dest = path.join(d, 'p-copy.bin'); fs.writeFileSync(src, 'MINE'); fs.chmodSync(src, 0o4755); const js = path.join(d, 'swap.cjs');
+        fs.writeFileSync(js, `const fs = require('fs'), cp = require('child_process'); const W = require(process.argv[2]); const src = process.argv[3]; try { W.__stageCopy(src, process.argv[4], 'tl8', true, { afterRead: (s) => { if (s !== src) return; fs.rmSync(src); cp.spawnSync('mkfifo', [src]); } }); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n`);
+        const r = CPA.spawnSync(process.execPath, [js, file, src, dest], { cwd: d, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'] });
+        return r.signal ? `HELD — ended by its bound (${r.signal})` : String(r.stdout || '').trim() || `exit ${r.status}`; };
+      const a8 = pipeSwap(tipFile), a8r = pipeSwap(blockFile);
+      ok(a8 === 'refused ENOENT' && /^HELD/.test(a8r), `(l8) (a) r12956, on Node ${NODE8}: a set-user source swapped for a pipe after the read is refused at once, ${a8.replace(/^refused /, '')} («it was no longer there») (the open no-follow and non-blocking, then the identity check) — RED (the open blocking, a copy, in a child): ${a8r}`);
+      const wordsOf = (body) => speak('en', () => P.en.fsErrorText(body || {}));
+      const listenAt = async (p) => { const srv = require('node:net').createServer(); await new Promise((res, rej) => { srv.once('error', rej); srv.listen(p, res); }); return srv; };
+      const close = (srv) => new Promise((r) => srv.close(() => r()));
+      let shm8 = null; try { if (fs.statSync('/dev/shm').dev !== fs.statSync(ROOT).dev) shm8 = fs.mkdtempSync('/dev/shm/vs-tce8-'); } catch { shm8 = null; }
+      const W_UNWRAPPED = worker(anchored(anchored(SFW, "      if (cancel) { specialSaid(() => stageCopy(src, dest, tag, !overwrite, { cancel, piece }), src, shown || path.dirname(dest)); fs.rmSync(src", "      if (cancel) { stageCopy(src, dest, tag, !overwrite, { cancel, piece }); fs.rmSync(src", 'the move across devices unwrapped'), "  const part = specialSaid(() => stagePart(src, dest, t), src, shown || path.dirname(dest));", "  const part = stagePart(src, dest, t);", 'moveOver\'s stage unwrapped'), 'w-unwrapped');   // stale-pins: kept — the RED: the two move roads as they were
+      const W_OLDKIND = worker(anchored(SFW, "          else throw kindNotCopied(sp, sl);", "          else throw Object.assign(new Error('not a file or a link: it is not moved across disks'), { code: 'ENOTSUP' });", 'moveMerge\'s old refusal'), 'w-oldkind');   // stale-pins: kept — the RED: another code for the same kind
+      if (!shm8) notFormed('(l8) (b) and (c) the move roads across devices', '/dev/shm is absent here or not another file system than the scene\'s');
+      else try {
+        const moveNew = async (W, i) => { const top = path.join(shm8, `b${i}`), src = path.join(top, 'tree'); fs.mkdirSync(path.join(src, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(src, 'f.txt'), 'f'); const srv = await listenAt(path.join(src, 'a', 'b', 's.sock'));
+          try { const d = scene(), dest = path.join(d, 'moved'); const rc = await call(LIVE.__doMove, { src, dest }, { W, op: running(dest) }); return { code: rc.code, words: wordsOf(rc.body).split(d).join('<scene>') }; } finally { await close(srv); } };
+        const moveOverSock = async (W, i) => { const top = path.join(shm8, `o${i}`); fs.mkdirSync(top); const src = path.join(top, 's.sock'); const srv = await listenAt(src);
+          try { const d = scene(), dest = path.join(d, 'stands.txt'); fs.writeFileSync(dest, 'stood'); const rc = await call(LIVE.__doMove, { src, dest, overwrite: true }, { W, op: running(dest) }); return { code: rc.code, words: wordsOf(rc.body).split(d).join('<scene>'), stood: fs.readFileSync(dest, 'utf8') }; } finally { await close(srv); } };
+        const moveMergeSock = async (W, i) => { const top = path.join(shm8, `m${i}`), src = path.join(top, 'tree'); fs.mkdirSync(path.join(src, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(src, 'a.txt'), 'a'); const srv = await listenAt(path.join(src, 'a', 'b', 's.sock'));
+          try { const d = scene(), dest = path.join(d, 'stands'); fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'kept.txt'), 'k'); const rc = await call(LIVE.__doMove, { src, dest, overwrite: true }, { W, op: running(dest) }); return { code: rc.code, words: wordsOf(rc.body).split(d).join('<scene>') }; } finally { await close(srv); } };
+        const WHY8 = 'it is a socket, a pipe or a device, which cannot be copied';
+        const b1 = await moveNew(W_LIVE, 0), b1r = await moveNew(W_UNWRAPPED, 1), b2 = await moveOverSock(W_LIVE, 2), b2r = await moveOverSock(W_UNWRAPPED, 3);
+        ok(b1.code === 400 && b1.words.includes(path.join('a', 'b', 's.sock')) && b1.words.includes(WHY8) && b2.code === 400 && b2.words.includes('s.sock') && b2.words.includes(WHY8) && b2.stood === 'stood' && !b1r.words.includes(WHY8) && !b2r.words.includes(WHY8),
+          `(l8) (b) r12956, on Node ${NODE8}: the move across devices to a new name says «${b1.words}»; moveOver's stage says «${b2.words}» (the standing file stays: ${b2.stood}) — RED (the two roads unwrapped, copies): «${b1r.words}» · «${b2r.words}»`, JSON.stringify({ b1, b1r, b2, b2r }));
+        const c1 = await moveMergeSock(W_LIVE, 4), c1r = await moveMergeSock(W_OLDKIND, 5);
+        ok(c1.code === 400 && c1.words.includes(WHY8) && c1.words.includes(path.join('a', 'b', 's.sock')) && /it could not be copied/.test(c1r.words), `(l8) (c) r12956, on Node ${NODE8}: a folder holding a socket moved with Replace onto a standing folder across devices says «${c1.words}» — RED (moveMerge's old refusal, a copy): «${c1r.words}»`, JSON.stringify({ c1, c1r }));
+      } finally { try { fs.rmSync(shm8, { recursive: true, force: true }); } catch { } }
+      const W_LATE = worker(anchored(SFW, "if (found.at) throw kindNotCopied(found.at[0], found.at[1]); ", "", 'the first pass\'s refusal'), 'w-late');   // stale-pins: kept — the RED: the walk meets the item only after files were replaced
+      const mergeSock = async (W) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'stands'); fs.mkdirSync(path.join(src, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(src, 'f.txt'), 'NEW'); fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'f.txt'), 'OLD');
+        const srv = await listenAt(path.join(src, 'a', 'b', 's.sock'));
+        try { const rc = await call(LIVE.__doCopy, { src, dest, overwrite: true }, { W, op: running(dest) }); return { code: rc.code, words: wordsOf(rc.body).split(d).join('<scene>'), standing: fs.readFileSync(path.join(dest, 'f.txt'), 'utf8') }; } finally { await close(srv); } };
+      const d1 = await mergeSock(W_LIVE), d1r = await mergeSock(W_LATE);
+      ok(d1.code === 400 && /^nothing landed in /.test(d1.words) && d1.words.includes(path.join('a', 'b', 's.sock')) && d1.standing === 'OLD' && /^landed \d+ of \d+ in /.test(d1r.words),
+        `(l8) (d) r12956, on Node ${NODE8}: a copy with Replace of a source holding a socket refuses before anything is replaced — «${d1.words}», the standing f.txt «${d1.standing}» — RED (no refusal in the first pass, a copy): the walk meets it only after the count, as a stop «${d1r.words}» (f.txt «${d1r.standing}»: replaced where the walk reached it first)`, JSON.stringify({ d1, d1r }));
+    }
+    // (l5) 主开发 r12885 / r12900: THE WALK DECIDES EVERY KIND FROM ITS ONE lstat, EACH LINK AS WRITTEN — MEASURED kind by kind on this machine's Node (its version in every
     // line) against the release's two roads: its plain road (Node's recursive copy) and its walk (a paste with its transfer row: Node's
     // one-item copy of every item that is not a folder). Trees: files (0640, 0755, a set-user one owned as its source), an empty folder,
     // folders 0750 and 2775, links relative and absolute to a file and to a folder, a dangling link, a hard-link pair; a link that names
@@ -546,7 +635,7 @@ try {
     // RELEASE's WALK on the whole tree (the shipped bug, r12885): refused where Node's one-item copy refuses a link to a folder or a dangling
     // link — on a Node where it lands, that red cannot show and is said NOT FORMED by name, never a silent pass
     const PLAIN_REL = MC.write(SFW_REL, anchored(anchored(SFW, "    {   // a file alone is one step of the same walk; with no Cancel the same walk too (r12427: never Node's recursive copy, which gives a bit)\n", "    if (o.cancel) {   // a file alone is one step of the same walk\n", 'the walk only with a Cancel'), "      for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);\n    }\n", "      for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);\n    } else fs.cpSync(src, part, { recursive: true });\n", 'the release\'s recursive copy'), 'w-plainrel');   // stale-pins: kept — the release's plain road, the table's oracle
-    const REL_WALK_TEXT = anchored(SFW, "        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy\n        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path\n", '', 'the release\'s walk: Node\'s one-item copy of every item that is not a folder');
+    const REL_WALK_TEXT = anchored(anchored(SFW, "        if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy\n        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path\n", '', 'the release\'s walk: Node\'s one-item copy of every item that is not a folder'), "        { const got = copyOneCarried(s, d, o, l); if (got && got.bits) bitsAt.set(d, got); }   // row B-420a: a large file in pieces, the mark read between them; r13007 (B): the map entry from the OPEN DESCRIPTOR's own stat\n", "        fs.cpSync(s, d);\n", 'the release\'s walk: Node\'s one-item copy of every file, no bits of ours');   // the FOLLOW (r12904's truth table): the release's walk WHOLE — its files by Node's one-item copy, no bits of ours (the train unit's oracle kept the tip's own piece loop and sync)
     const REL_WALK = MC.write(SFW_REL, REL_WALK_TEXT, 'w-relwalk');   // stale-pins: kept — the release's walk, the table's oracle and the bug's red
     const FOLLOW = MC.write(SFW_REL, anchored(SFW, "const [s, d] = stack.pop(), l = fs.lstatSync(s);", "const [s, d] = stack.pop(), l = fs.statSync(s);", 'a walk following links'), 'w-follow');
     const kindTree = async (top, what) => {
@@ -593,8 +682,9 @@ try {
     for (const t of kindRows) if (!t.tip.formed || !t.rel.formed || !t.walk.formed) notFormed(`(l5) the ${t.what} tree`, t.tip.why || t.rel.why || t.walk.why);
     const whole = rowOf('all'), self = rowOf('self'), unread = rowOf('unreadable'), specials = ['pipe', 'socket'].map(rowOf), bitsRow = rowOf('bits');
     const BITS_WANT = ['u4755 file 4755 ', 'g2755 file 2755 ', 'g2644 file 2644 ', 'e4755 file 4755 '], bitsOf = (g) => (Array.isArray(g) ? BITS_WANT.map((w) => g.find((x) => x.startsWith(w.split(' ')[0] + ' ')) || `${w.split(' ')[0]} (none)`).join(', ') : g);
-    ok(whole.tip.formed && whole.rel.formed && Array.isArray(whole.tip.got) && Array.isArray(whole.rel.got) && whole.rel.got.length === 16 && JSON.stringify(noFsu(whole.tip.got)) === JSON.stringify(noFsu(whole.rel.got)) && /^fsu file 4755 /.test(fsuOf(whole.tip.got))
-      && self.tip.formed && Array.isArray(self.tip.got) && self.tip.got.includes('self link → <src>/self') && bitsRow.tip.formed && Array.isArray(bitsRow.tip.got) && BITS_WANT.every((w) => bitsRow.tip.got.some((x) => x.startsWith(w))) && specials.every((t) => !t.tip.formed || t.tip.got === 'refused ESPECIAL')
+    const WRITTEN = ['al-d link → <src>/d750', 'al-f link → <src>/f640', 'dangling link → nowhere', 'rl-d link → d750', 'rl-f link → f640'], noLink = (g) => (Array.isArray(g) ? noFsu(g).filter((x) => !/ link → /.test(x)) : g);   // r12900: each link AS WRITTEN (the release's roads wrote a relative one resolved into the source: printed)
+    ok(whole.tip.formed && whole.rel.formed && Array.isArray(whole.tip.got) && Array.isArray(whole.rel.got) && whole.rel.got.length === 16 && JSON.stringify(noLink(whole.tip.got)) === JSON.stringify(noLink(whole.rel.got)) && WRITTEN.every((x) => whole.tip.got.includes(x)) && /^fsu file 4755 /.test(fsuOf(whole.tip.got))
+      && self.tip.formed && Array.isArray(self.tip.got) && self.tip.got.includes('self link → self') && bitsRow.tip.formed && Array.isArray(bitsRow.tip.got) && BITS_WANT.every((w) => bitsRow.tip.got.some((x) => x.startsWith(w))) && specials.every((t) => !t.tip.formed || t.tip.got === 'refused ESPECIAL')
       && (!unread.tip.formed || !unread.rel.formed || JSON.stringify(unread.tip.got) === JSON.stringify(unread.rel.got)) && fol.formed && JSON.stringify(fol.got) !== JSON.stringify(whole.tip.got),
       `(l5) 主开发 r12885, on Node ${NODE}: the walk decides every kind from its one lstat — ${kindRows.map((t) => `${t.what}: this tip ${saidOf(t.tip.got)} · the release's plain road ${saidOf(t.rel.got)} · its walk ${saidOf(t.walk.got)}`).join(' | ')}; the set-user file: this tip «${fsuOf(whole.tip.got)}», the release's plain road «${fsuOf(whole.rel.got)}», its walk «${fsuOf(whole.walk.got)}»; the bits tree (each file owned as its source): this tip «${bitsOf(bitsRow.tip.got)}», the release's plain road «${bitsOf(bitsRow.rel.got)}», its walk «${bitsOf(bitsRow.walk.got)}» — RED (a walk following links, a copy): ${saidOf(fol.got)}`, JSON.stringify({ node: NODE, kindRows, fol }));
     if (whole.walk.formed && Array.isArray(whole.walk.got)) notFormed('(l5) the release\'s walk refusing the whole tree (the shipped bug\'s red)', `on Node ${NODE} its one-item copy landed every link (${whole.walk.got.length} entries): that red cannot show on this Node`);
@@ -617,28 +707,34 @@ try {
     if (!sw.formed || !swr.formed) notFormed('(l6) a socket two levels down, its words', sw.why || swr.why);
     else ok(sw.code === 400 && !sw.landed && !!sw.params && sw.params.file === path.join('a', 'b', 's.sock') && sw.words.en.includes('s.sock') && sw.words.en.includes('it is a socket, a pipe or a device, which cannot be copied') && sw.words.zh.includes('它是套接字、管道或设备，无法复制') && sw.words.ja.includes('ソケット、パイプ、またはデバイスのため、コピーできません') && !swr.words.en.includes('it is a socket'),
       `(l6) 主开发 r12889, on Node ${NODE}: a socket two levels down — en «${sw.words.en}» · zh «${sw.words.zh}» · ja «${sw.words.ja}» — RED (the release's walk, a copy): «${swr.words.en}»`, JSON.stringify({ sw, swr }));
-    // (m) 主开发 r12885, NOT RULED YET (how a link's target is written on the train): THREE MEASURED LINES, judged only by their forming and by
-    // this tip writing what the release's plain road writes — a tree with an inner relative link (in → d/x) and one that leaves it (out →
-    // ../outside.txt): (m1) a copy to a new name: where each copy's link points; (m2) a MOVE ACROSS DEVICES (from the memory file system,
-    // /dev/shm, to this scene's disk — both standing, no mount made): what the moved tree's links point at once its source is removed;
-    // (m3) the link that leaves the tree, on both
-    const linkTree = (top) => { fs.mkdirSync(path.join(top, 'd'), { recursive: true }); fs.writeFileSync(path.join(top, 'd', 'x'), 'x'); fs.writeFileSync(path.join(path.dirname(top), 'outside.txt'), 'o'); fs.symlinkSync(path.join('d', 'x'), path.join(top, 'in')); fs.symlinkSync(path.join('..', 'outside.txt'), path.join(top, 'out')); };
-    const pointsOf = (top, marks) => { const real = Object.fromEntries(Object.entries(marks).map(([k, m]) => { try { return [k, fs.realpathSync(m)]; } catch { return [k, m]; } }));
-      return Object.fromEntries(['in', 'out'].map((n) => { const p = path.join(top, n); let t = '?', to = 'dangling'; try { t = fs.readlinkSync(p); } catch { } try { const r = fs.realpathSync(p); to = Object.keys(real).find((k) => r === real[k] || r.startsWith(real[k] + path.sep)) || 'elsewhere'; } catch { }
-        return [n, `${Object.entries(marks).reduce((x, [k, m]) => x.split(m).join(`<${k}>`), t)} (${to === 'dangling' ? 'dangling' : `in ${to}`})`]; })); };
-    const linkRun = async (workerPath, op, from, to, marks) => {
-      const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
-      const r = await Pl.call(op, { src: from, dest: to, overwrite: false, tag: 'tlink' }).then(() => null, (e) => (e && e.code) || 'failed');
-      return r ? { failed: r } : pointsOf(to, marks);
-    };
-    const m1 = await Promise.all([null, PLAIN_REL].map(async (w) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'tree-copy'); linkTree(src); return linkRun(w, 'copy', src, dest, { copy: dest, source: src, outside: path.join(d, 'outside.txt'), scene: d }); }));
-    ok(!m1[0].failed && JSON.stringify(m1[0]) === JSON.stringify(m1[1]), `(m1) MEASURED on Node ${NODE}, a copy to a new name: this tip ${JSON.stringify(m1[0])} · the release's plain road ${JSON.stringify(m1[1])}`);
+    // (m) 主开发 r12900: A LINK IS COPIED AS WRITTEN ON EVERY ROAD OF THIS MACHINE — through the REAL route on each road: the walk with its
+    // transfer row (a paste with its row), the plain road (no row), the merge with Replace (onto a folder that stands). (m1) a tree with an
+    // inner relative link (in → d/x): the copy's link resolves INSIDE THE COPY; (m3) a relative link that leaves the tree (out →
+    // ../outside.txt), an absolute one (abs → the source's d/x) and a dangling one (gone → nowhere): each AS WRITTEN; (m2) a MOVE ACROSS
+    // DEVICES of the same tree (from /dev/shm, the memory file system, to this scene's disk — both standing, no mount made), with its row
+    // and without: the moved tree's inner link resolves inside the moved tree once its source is gone — RED (the train unit's tip, a copy:
+    // the target resolved into the SOURCE): the copy's inner link resolves into the source, the moved one dangles
+    const W_RESOLVED = worker(anchored(SFW, "const copyLink = (s, d) => { fs.symlinkSync(fs.readlinkSync(s), d); };", "const copyLink = (s, d) => { const t = fs.readlinkSync(s); fs.symlinkSync(path.isAbsolute(t) ? t : path.resolve(path.dirname(s), t), d); };", 'the target resolved into the source'), 'w-resolved');   // stale-pins: kept — the RED: the train unit's tip
+    const linkTree = (top) => { fs.mkdirSync(path.join(top, 'd'), { recursive: true }); fs.writeFileSync(path.join(top, 'd', 'x'), 'x'); fs.writeFileSync(path.join(path.dirname(top), 'outside.txt'), 'o');
+      fs.symlinkSync(path.join('d', 'x'), path.join(top, 'in')); fs.symlinkSync(path.join('..', 'outside.txt'), path.join(top, 'out')); fs.symlinkSync(path.join(top, 'd', 'x'), path.join(top, 'abs')); fs.symlinkSync('nowhere', path.join(top, 'gone')); };
+    const linksOf = (dest, src) => { const rl = (n) => { try { return fs.readlinkSync(path.join(dest, n)); } catch { return null; } }; let inner = 'dangling'; try { const r = fs.realpathSync(path.join(dest, 'in')); inner = r === fs.realpathSync(path.join(dest, 'd', 'x')) ? 'inside' : r.startsWith(fs.realpathSync(path.dirname(dest))) ? 'into the source' : 'elsewhere'; } catch { }
+      return { inner, out: rl('out'), abs: rl('abs') === path.join(src, 'd', 'x') ? 'as written' : rl('abs'), gone: rl('gone') }; };
+    const lawOf = (x) => !!x && x.inner === 'inside' && x.out === path.join('..', 'outside.txt') && x.abs === 'as written' && x.gone === 'nowhere';
+    const road = async (W, how) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, how === 'merge' ? 'stands' : 'copy'); linkTree(src); if (how === 'merge') fs.mkdirSync(dest);
+      const rc = await call(LIVE.__doCopy, { src, dest, ...(how === 'merge' ? { overwrite: true } : {}) }, { W, op: how === 'plain' ? null : running(dest) });
+      return rc.code === 200 ? linksOf(dest, src) : { failed: `${rc.code} ${(rc.body && rc.body.error) || rc.threw}` }; };
+    const ROADS = ['row', 'plain', 'merge'], m1 = {}, m1r = {};
+    for (const how of ROADS) { m1[how] = await road(W_LIVE, how); m1r[how] = await road(W_RESOLVED, how); }
+    ok(ROADS.every((h) => lawOf(m1[h])) && ROADS.every((h) => m1r[h].inner === 'into the source'), `(m1) / (m3) 主开发 r12900, on Node ${NODE}: on each road (the walk with its row, the plain road, the merge with Replace) the copy's inner link resolves inside the copy, the leaving, absolute and dangling links as written — ${ROADS.map((h) => `${h}: ${JSON.stringify(m1[h])}`).join(' · ')} — RED (the train unit's tip, a copy: resolved into the source): ${ROADS.map((h) => `${h} ${m1r[h].inner}`).join(', ')}`, JSON.stringify({ m1, m1r }));
     let shm = null; try { if (fs.statSync('/dev/shm').dev !== fs.statSync(ROOT).dev) shm = fs.mkdtempSync('/dev/shm/vs-tce-'); } catch { shm = null; }
-    if (!shm) notFormed('(m2) / (m3) a move across devices', '/dev/shm is absent here or not another file system than the scene\'s');
+    if (!shm) notFormed('(m2) a move across devices', '/dev/shm is absent here or not another file system than the scene\'s');
     else try {
-      const m2 = await Promise.all([null, PLAIN_REL].map(async (w, i) => { const top = path.join(shm, `r${i}`), src = path.join(top, 'tree'), d = scene(), dest = path.join(d, 'tree-moved'); linkTree(src); const got = await linkRun(w, 'move', src, dest, { moved: dest, source: src, outside: path.join(top, 'outside.txt'), shm: top, scene: d }); return { got, sourceGone: !fs.existsSync(src) }; }));
-      ok(!m2[0].got.failed && m2[0].sourceGone && JSON.stringify(m2[0].got) === JSON.stringify(m2[1].got), `(m2) MEASURED on Node ${NODE}, a move across devices (the source removed): this tip ${JSON.stringify(m2[0].got)} · the release's plain road ${JSON.stringify(m2[1].got)}`);
-      ok(!m2[0].got.failed, `(m3) MEASURED on Node ${NODE}, the link that leaves the tree: copied ${m1[0].out} (the release's ${m1[1].out}); moved across devices ${m2[0].got.out} (the release's ${m2[1].got.out})`);
+      const moved = async (W, row, i) => { const top = path.join(shm, `m${i}`), src = path.join(top, 'tree'), d = scene(), dest = path.join(d, 'moved'); fs.mkdirSync(top); linkTree(src);
+        const rc = await call(LIVE.__doMove, { src, dest }, { W, op: row ? running(dest) : null });
+        return rc.code === 200 ? { ...linksOf(dest, src), sourceGone: !fs.existsSync(src) } : { failed: `${rc.code} ${(rc.body && rc.body.error) || rc.threw}` }; };
+      const m2 = [await moved(W_LIVE, true, 0), await moved(W_LIVE, false, 1)], m2r = await moved(W_RESOLVED, true, 2);
+      ok(m2.every((x) => x.sourceGone && x.inner === 'inside' && x.out === path.join('..', 'outside.txt') && x.gone === 'nowhere') && m2r.sourceGone && m2r.inner === 'dangling',
+        `(m2) 主开发 r12900, on Node ${NODE}: a tree moved across devices (with its row, and without) keeps its inner link inside the moved tree once its source is gone — ${JSON.stringify(m2)} — RED (the train unit's tip, a copy): the moved inner link ${m2r.inner}`, JSON.stringify({ m2, m2r }));
     } finally { try { fs.rmSync(shm, { recursive: true, force: true }); } catch { } }
     // (l2) 主开发 r9578 (the round's should): «written in pieces» is said of the ITEM only — a folder holding a large file written in pieces is not said so
     // (its words would name the folder) — RED (any file of the op, in a copy): the folder said «pieces»
@@ -751,6 +847,112 @@ try {
       `(z5 2c) THIS MACHINE's move with Replace over a file on one disk, pressed late, says a RENAME («${ov.words}») — RED (the worker's mark cut in moveOver, a copy): «${ovr.words}»`, JSON.stringify({ ov, ovr }));
     const shells = started.filter((x) => x.shell), sayKid = (x) => `${x.k} ${x.prog}${x.args.length ? ` ${x.args.join(' ')}` : ''} (${x.where})`;
     ok(shells.length === 0, `the fast part started ${shells.length} shell(s) or sync(s)${shells.length ? `: ${shells.map(sayKid).join(' · ')}` : ''} — no far script, no whole-file-system sync; its per-file syncs are the worker's own. Every other child, said: ${started.filter((x) => !x.shell).map(sayKid).join(' · ') || 'none'}`);
+  }
+  console.log('⑰ 主开发 r12904 / r12905 / r12910, the train form (links as written, r12900): NO PRODUCT ROAD HANDS A TREE TO NODE\'s SYNCHRONOUS RECURSIVE COPY — the worker\'s plain road, the device agent\'s copy acts, the plugin\'s move');
+  {
+    // (a) PARITY: THE SHARED WALK (src/tree-copy.js copyTree) against Node's PROMISE recursive copy (the form that never ends the process),
+    // tree by tree: folders and their modes, files, links of every kind, a hard-link pair; a top that is ONE file and ONE link; a name that
+    // stands at the target under each exist rule — kept (cp -rn), refused before anything is written over it, replaced (never written
+    // through a link standing there). (b) THE HAZARD TREES (a link that names itself; a link to a target under a folder with no search
+    // right) land through every cured act, the links as links. (c) THE RELEASE's THREE CALLS (the worker's plain road, the agent's two
+    // copy acts, the plugin's move: Node's synchronous recursive copy) each END a CHILD process on each hazard tree on a Node with the
+    // fault — said NOT FORMED by name where it does not end, never a silent pass. The Node version in every line
+    const NODE = process.version, TC = require(path.join(REPO, 'src/tree-copy.js')), CPX = require('node:child_process');
+    const AGENTD = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8'), PLUGINS = fs.readFileSync(path.join(REPO, 'src/server/plugin-install.js'), 'utf8');
+    const notFormed17 = (tag, why) => console.log(`  - SKIP — NOT FORMED: ${tag}: ${why}`);
+    const listOf = (top, marks = {}) => { const out = []; const norm = (t) => Object.entries(marks).reduce((x, [k, m]) => x.split(m).join(`<${k}>`), t);
+      const walk = (p, rel) => { let st; try { st = fs.lstatSync(p); } catch { out.push(`${rel || '.'} nothing`); return; } const kind = st.isSymbolicLink() ? 'link' : st.isDirectory() ? 'folder' : st.isFile() ? 'file' : 'other';
+        out.push(`${rel || '.'} ${kind}${kind === 'link' ? ` → ${norm(fs.readlinkSync(p))}` : ` ${(st.mode & 0o7777).toString(8)}`}${kind === 'file' ? ` ${fs.readFileSync(p, 'utf8').slice(0, 16)}` : ''}`);
+        if (kind === 'folder') for (const n of fs.readdirSync(p).sort()) walk(path.join(p, n), rel ? `${rel}/${n}` : n); };
+      walk(top, ''); return out; };
+    const kinds = (top) => { fs.mkdirSync(path.join(top, 'd', 'e'), { recursive: true }); fs.writeFileSync(path.join(top, 'f'), 'f-bytes'); fs.chmodSync(path.join(top, 'f'), 0o640); fs.writeFileSync(path.join(top, 'd', 'x'), 'x-bytes');
+      fs.chmodSync(path.join(top, 'd'), 0o750); fs.symlinkSync('d', path.join(top, 'rl-d')); fs.symlinkSync(path.join(top, 'd'), path.join(top, 'al-d')); fs.symlinkSync('f', path.join(top, 'rl-f'));
+      fs.symlinkSync('nowhere', path.join(top, 'dangling')); fs.symlinkSync(path.join('..', 'out.txt'), path.join(top, 'leaves')); fs.writeFileSync(path.join(top, 'h1'), 'h'); fs.linkSync(path.join(top, 'h1'), path.join(top, 'h2')); };
+    const standing = (dest, exist) => { fs.mkdirSync(path.join(dest, 'd'), { recursive: true }); fs.writeFileSync(path.join(dest, 'f'), 'STOOD'); fs.writeFileSync(path.join(dest, 'only'), 'only'); fs.writeFileSync(path.join(path.dirname(dest), 'aside.txt'), 'aside');
+      if (exist === 'replace') fs.symlinkSync(path.join(path.dirname(dest), 'aside.txt'), path.join(dest, 'rl-f')); };   // a LINK standing at a name: only under 'replace' (Node's own copy keeps or replaces a standing link by its version)
+    // (a) r12910 T3: PARITY WITH THE RELEASE's OWN CALL — Node's synchronous recursive copy with each user's options, run in a CHILD on
+    // trees WITHOUT the hazard links (there it returns), against the shared walk under the same exist rule, kind by kind: folders and their
+    // modes, files, links of every kind, a hard-link pair, a top that is one file or one link, a name that stands (kept, refused, replaced);
+    // THE BITS TREE (set-user, set-group with and without group execute, an empty set-user file) and a LINK TO A FOLDER standing where the
+    // source has a folder are NAMED rows, printed beside each other — where the walk differs from the release's call, the line says so
+    const RULES = { keep: ['{ recursive: true, force: false, errorOnExist: false }', 'written'], refuse: ['{ recursive: true, force: false, errorOnExist: true }', 'written'], replace: ['{ recursive: true, verbatimSymlinks: true }', 'written'] };   // the train: every link as written (r12900); the release's call wrote keep's and refuse's resolved
+    const bitsTree = (top) => { fs.mkdirSync(top); for (const [n, m] of [['u4755', 0o4755], ['g2755', 0o2755], ['g2644', 0o2644]]) { fs.writeFileSync(path.join(top, n), n); fs.chmodSync(path.join(top, n), m); } fs.writeFileSync(path.join(top, 'e4755'), ''); fs.chmodSync(path.join(top, 'e4755'), 0o4755); };
+    const linkDirStands = (dest) => { const away = path.join(path.dirname(dest), 'elsewhere'); fs.mkdirSync(away); fs.mkdirSync(dest); fs.symlinkSync(away, path.join(dest, 'd')); };
+    const releaseCall = (opts, src, dest, d) => { const js = path.join(d, 'release.cjs'); fs.writeFileSync(js, `const fs = require('fs'); try { fs.cpSync(process.argv[2], process.argv[3], ${opts}); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n`);
+      const r = CPX.spawnSync('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, js, src, dest], { cwd: d, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
+      const said = r.signal ? `ENDED by ${r.signal}` : r.status === 134 ? 'ENDED, exit 134' : String(r.stdout || '').trim(); return said === 'landed' ? null : said.replace(/^refused /, ''); };
+    const build = (shape, exist, d) => { const src = path.join(d, 'tree'); fs.writeFileSync(path.join(d, 'out.txt'), 'o');
+      if (shape === 'file') fs.writeFileSync(src, 'one-file'); else if (shape === 'link') { fs.writeFileSync(path.join(d, 'target'), 't'); fs.symlinkSync('target', src); } else if (shape === 'bits') bitsTree(src); else kinds(src);
+      const dest = path.join(d, 'copy'); if (shape === 'standing') standing(dest, exist); if (shape === 'link-dir-stands') linkDirStands(dest); return { src, dest }; };
+    const runOne = (shape, exist, how) => { const d = scene(), { src, dest } = build(shape, exist, d); let err = null;
+      if (how === 'walk') { try { TC.copyTree(src, dest, { exist, links: RULES[exist][1] }); } catch (e) { err = (e && e.code) || 'failed'; } } else err = releaseCall(RULES[exist][0], src, dest, d);
+      const list = err && exist === 'refuse' && shape === 'standing' ? listOf(path.join(dest, 'f'), { src, scene: d }) : listOf(dest, { src, scene: d });
+      const through = shape === 'link-dir-stands' ? listOf(path.join(d, 'elsewhere'), { src, scene: d }) : null;   // what the folder a standing link names holds after the copy (written through it?)
+      return { err, list, through, aside: !fs.existsSync(path.join(d, 'aside.txt')) || fs.readFileSync(path.join(d, 'aside.txt'), 'utf8') === 'aside' }; };
+    const SHAPES = ['tree', 'file', 'link', 'standing', 'bits', 'link-dir-stands'], NAMED = new Set(['bits', 'link-dir-stands']), P17 = [];
+    for (const shape of SHAPES) for (const exist of Object.keys(RULES)) { const w = runOne(shape, exist, 'walk'), r = runOne(shape, exist, 'release'); const nl = (l) => l.filter((x) => !/ link → /.test(x)); P17.push({ shape, exist, w, r, same: w.err === r.err && JSON.stringify(nl(w.list)) === JSON.stringify(nl(r.list)), links: { walk: w.list.filter((x) => / link → /.test(x)), release: r.list.filter((x) => / link → /.test(x)) } }); }
+    const isNamed = (x) => NAMED.has(x.shape) || (x.shape === 'standing' && x.exist === 'replace');   // a LINK standing at a replaced name: Node 24's synchronous copy answers EEXIST where the walk replaces it (the plugin's move goes into a fresh path, never a standing name)
+    const judged = P17.filter((x) => !isNamed(x)), named = P17.filter(isNamed);
+    ok(judged.every((x) => x.same) && P17.every((x) => x.w.aside), `⑰ (a) r12910 T3, on Node ${NODE}: the shared walk lands what the release's own call lands (in a child), every line but the links (as written here, r12900 — the release's links printed) — ${judged.map((x) => `${x.shape}/${x.exist}: ${x.same ? 'the same' : `DIFFERS (the walk ${x.w.err || 'landed'} · the release ${x.r.err || 'landed'})`}`).join(' · ')}; a link standing at a replaced name is never written through`, JSON.stringify(judged.filter((x) => !x.same)));
+    for (const x of judged.filter((y) => y.links.walk.length && JSON.stringify(y.links.walk) !== JSON.stringify(y.links.release))) console.log(`    LINKS ${NODE} ${x.shape}/${x.exist}: the walk ${JSON.stringify(x.links.walk)} · the release's call ${JSON.stringify(x.links.release)}`);
+    for (const x of named) console.log(`    NAMED ${NODE} ${x.shape}/${x.exist}: the walk ${x.w.err ? `refused ${x.w.err}` : JSON.stringify(x.w.list)} · the release's call ${x.r.err ? `refused ${x.r.err}` : JSON.stringify(x.r.list)}${x.through ? ` · the folder the standing link names, after the walk ${JSON.stringify(x.w.through)}, after the release's call ${JSON.stringify(x.r.through)}` : ''}${x.same ? ' — the same' : ' — DIFFERS'}`);
+    ok(named.length === 7, `⑰ (a) the NAMED rows, printed whole above (the bits tree, a link to a folder standing where the source has a folder, a link standing at a replaced name): ${named.map((x) => `${x.shape}/${x.exist} ${x.same ? 'the same' : 'differs'}`).join(' · ')}`);
+    const keptStood = P17.find((x) => x.shape === 'standing' && x.exist === 'keep'), refusedStood = P17.find((x) => x.shape === 'standing' && x.exist === 'refuse'), replacedStood = P17.find((x) => x.shape === 'standing' && x.exist === 'replace');
+    const has = (list, re) => list.some((l) => re.test(l));
+    ok(has(keptStood.w.list, /^f file \d+ STOOD$/) && has(keptStood.w.list, /^only file \d+ only$/) && refusedStood.w.err === 'ERR_FS_CP_EEXIST' && refusedStood.w.list.length === 1 && /^\. file \d+ STOOD$/.test(refusedStood.w.list[0]) && has(replacedStood.w.list, /^only file \d+ only$/) && has(replacedStood.w.list, /^f file 640 f-bytes/) && replacedStood.w.list.includes('rl-f link → f'),
+      `⑰ (a) the three exist rules on a name that stands: kept (${keptStood.w.list.filter((l) => /^(f|only) /.test(l)).join(', ')}), refused before anything is written over it (${refusedStood.w.err}: ${refusedStood.w.list.join(', ')}), replaced (${replacedStood.w.list.filter((l) => /^(f|rl-f|only) /.test(l)).join(', ')}) — what stood beside it stays under every rule`);
+    // r12910 T1: A TARGET UNDER A LINK THAT NAMES THE SOURCE — refused by identity before anything is made — RED (the text check alone, a
+    // copy): the walk reads the folder it has just made and nests folders inside the source until the name is too long
+    const TCSRC = fs.readFileSync(path.join(REPO, 'src/tree-copy.js'), 'utf8');
+    const TC_TEXT = require(MC.write('src/tree-copy.js', anchored(TCSRC, "  if (top.isDirectory() && top.ino !== 0n) {", "  if (false) {", 'the identity check cut'), 'tc-text'));   // stale-pins: kept — the RED: the path's text alone
+    const intoSelf = (T) => { const d = scene(), src = path.join(d, 'src'); fs.mkdirSync(path.join(src, 'inner'), { recursive: true }); fs.writeFileSync(path.join(src, 'f'), 'f'); fs.symlinkSync(src, path.join(d, 'ln'));
+      let err = null; try { T.copyTree(src, path.join(d, 'ln', 'inner', 'copy'), { exist: 'keep' }); } catch (e) { err = (e && e.code) || 'failed'; }
+      const nest = fs.existsSync(path.join(src, 'inner', 'copy', 'inner')); CPX.spawnSync('rm', ['-rf', '--', path.join(src, 'inner', 'copy')], { stdio: 'ignore' });   // the red's nest: a deep tree, removed by rm (no name too long for it)
+      return { err, nest, made: fs.readdirSync(path.join(src, 'inner')).length }; };
+    const t1 = intoSelf(TC), t1r = intoSelf(TC_TEXT);
+    ok(t1.err === 'ERR_FS_CP_EINVAL' && !t1.nest && t1r.nest, `⑰ r12910 T1: a target under a link that names the source is refused by identity (${t1.err}), nothing made — RED (the text check alone, a copy): a nest of folders inside the source (${t1r.err})`, JSON.stringify({ t1, t1r }));
+    // r12910 T2: THE TOP ITEM A PIPE OR A SOCKET is refused by its code, nothing made — RED (no such refusal, a copy): «ok», nothing copied
+    const TC_OK = require(MC.write('src/tree-copy.js', anchored(TCSRC, "  if (top.isFIFO() || top.isSocket() || top.isBlockDevice() || top.isCharacterDevice()) throw", "  if (false) throw", 'the top refusal cut'), 'tc-ok'));   // stale-pins: kept — the RED: a copy that copies nothing answers ok
+    const topSpecial = async (T, kind) => { const d = scene(), src = path.join(d, kind === 'pipe' ? 'p' : 's.sock'), dest = path.join(d, 'copy'); let srv = null;
+      if (kind === 'pipe') { const r = CPX.spawnSync('mkfifo', [src], { stdio: 'ignore' }); if (r.status !== 0) return { formed: false }; }
+      else { srv = require('node:net').createServer(); try { await new Promise((res, rej) => { srv.once('error', rej); srv.listen(src, res); }); } catch { return { formed: false }; } }
+      try { let err = null, out = null; try { out = T.copyTree(src, dest, { exist: 'keep' }); } catch (e) { err = (e && e.code) || 'failed'; } return { formed: true, err, out, made: fs.existsSync(dest) }; }
+      finally { if (srv) await new Promise((r) => srv.close(() => r())); } };
+    const t2 = [await topSpecial(TC, 'pipe'), await topSpecial(TC, 'socket')], t2r = await topSpecial(TC_OK, 'pipe');
+    if (!t2.every((x) => x.formed) || !t2r.formed) notFormed17('⑰ r12910 T2 a top pipe or socket', 'mkfifo or a socket could not be made here');
+    else ok(t2[0].err === 'ERR_FS_CP_FIFO_PIPE' && t2[1].err === 'ERR_FS_CP_SOCKET' && t2.every((x) => !x.made) && !t2r.err && t2r.out && t2r.out.leftOut === 1, `⑰ r12910 T2: a top pipe is refused (${t2[0].err}), a top socket (${t2[1].err}), nothing made — RED (no such refusal, a copy): «ok», ${t2r.out && t2r.out.leftOut} left out, nothing copied`);
+    ok(/copy: \(m\) => \{ const r = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, String\(m\.to\), \{ exist: 'keep', links: 'written' \}\);/.test(AGENTD) && /leftOut = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, to, \{ exist: 'refuse', links: 'written' \}\)\.leftOut;/.test(AGENTD)
+      && /const r = copyTree\(from, to, \{ exist: 'replace', links: 'written' \}\);/.test(PLUGINS) && !/fs\.cpSync\(/.test(AGENTD.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')) && !/fs\.cpSync\(/.test(PLUGINS.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')),
+      '⑰ the device agent\'s copy (exist keep: cp -rn) and its move across drives (exist refuse), each link as written, and the plugin\'s move (exist replace, links as written) call the shared walk — no fs.cpSync is left in either file');
+    // (b) THE HAZARD TREES through every cured act, in THIS process (no act hands a link to Node)
+    const hazard = (top, which) => { fs.mkdirSync(top); fs.writeFileSync(path.join(top, 'f'), 'f'); if (which === 'self') fs.symlinkSync('self', path.join(top, 'self'));
+      else { const blocked = path.join(path.dirname(top), 'blocked'); fs.mkdirSync(blocked); fs.writeFileSync(path.join(blocked, 'x'), 'x'); fs.chmodSync(blocked, 0o000); fs.symlinkSync(path.join('..', 'blocked', 'x'), path.join(top, 'under')); } };
+    const reopen = (d) => { try { fs.chmodSync(path.join(d, 'blocked'), 0o700); } catch { } };
+    const lands = (dest, which) => { try { const st = fs.lstatSync(path.join(dest, which === 'self' ? 'self' : 'under')); return st.isSymbolicLink() && fs.readFileSync(path.join(dest, 'f'), 'utf8') === 'f'; } catch { return false; } };
+    const cured = [];
+    for (const which of ['self', 'blocked']) {
+      for (const [act, go] of [
+        ['the worker\'s plain road', async (src, dest) => { W_LIVE.runOp('copy', { src, dest, overwrite: false, tag: 'tplain17' }); }],
+        ['the worker\'s walk with a transfer row', async (src, dest, d) => { W_LIVE.runOp('copy', { src, dest, overwrite: false, tag: 'twalk17', cancel: path.join(d, 'mark17') }); }],
+        ['the merge with Replace', async (src, dest) => { fs.mkdirSync(dest); W_LIVE.runOp('copy', { src, dest, overwrite: true, tag: 'tmerge17' }); }],
+        ['the agent\'s copy (exist keep)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'keep', links: 'written' }); }],
+        ['the agent\'s move across drives (exist refuse)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'refuse', links: 'written' }); }],
+        ['the plugin\'s move (links as written)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'replace', links: 'written' }); }],
+      ]) { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'copy'); hazard(src, which); let err = null; try { await go(src, dest, d); } catch (e) { err = (e && e.code) || (e && e.message) || 'failed'; } cured.push({ which, act, ok: !err && lands(dest, which), err }); reopen(d); }
+    }
+    ok(cured.every((x) => x.ok), `⑰ (b) on Node ${NODE}: the hazard trees (a link that names itself; a link under a folder with no search right) land through every cured act, the link a link — ${cured.filter((x) => !x.ok).map((x) => `${x.which} by ${x.act}: ${x.err || 'not landed'}`).join(' · ') || `${cured.length} of ${cured.length}`}`, JSON.stringify(cured.filter((x) => !x.ok)));
+    // (c) THE RELEASE's THREE CALLS, each in a CHILD of its own (no core file), on each hazard tree
+    const RELEASE_CALLS = [['the worker\'s plain road', '{ recursive: true }'], ['the agent\'s copy', '{ recursive: true, force: false, errorOnExist: false }'], ['the agent\'s move across drives', '{ recursive: true, force: false, errorOnExist: true }'], ['the plugin\'s move', '{ recursive: true, verbatimSymlinks: true }']];
+    const inChild = (opts, which) => { const d = scene(), src = path.join(d, 'tree'); hazard(src, which); const js = path.join(d, 'call.cjs');
+      fs.writeFileSync(js, `const fs = require('fs'); try { fs.cpSync(process.argv[2], process.argv[3], ${opts}); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n`);
+      const r = CPX.spawnSync('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, js, src, path.join(d, 'copy')], { cwd: d, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }); reopen(d);
+      return { ended: !!r.signal || r.status === 134, said: r.signal ? `ENDED by ${r.signal}` : r.status === 134 ? 'ENDED, exit 134' : r.error ? `not run: ${r.error.code}` : String(r.stdout || '').trim() || `exit ${r.status}`, why: String(r.stderr || '').split('\n').find((l) => /filesystem error/.test(l)) || '' };
+    };
+    for (const which of ['self', 'blocked']) for (const [call, opts] of RELEASE_CALLS) {
+      const r = inChild(opts, which);
+      if (!r.ended) notFormed17(`⑰ (c) RED: the release's ${call} on the ${which === 'self' ? 'link that names itself' : 'link under a folder with no search right'}`, `on Node ${NODE} the child did not end (${r.said}): that red cannot show on this Node`);
+      else ok(r.ended, `⑰ (c) RED, on Node ${NODE}: the release's ${call} (fs.cpSync ${opts}) on the ${which === 'self' ? 'link that names itself' : 'link under a folder with no search right'} — the child ${r.said}${r.why ? ` («${r.why.slice(0, 120)}»)` : ''}`);
+    }
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
