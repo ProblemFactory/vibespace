@@ -1562,7 +1562,6 @@ async function readAccountLimits(onDemand = false) {
 //   · NOTHING IS STARTED by it: the frames a person sent meanwhile wait at the ready gate as before.
 const THREAD_START_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_START_TIMEOUT_MS) || 120000);   // a suite shortens it
 let resumeLoad = null;   // { startedAt, bytes, done, reject } while a resume / fork loads
-let heldMessages = 0, readySettled = false;   // r12958 (5): chat messages waiting at the ready gate; the gate's own settling
 function resumeLoadRecord(state, extra = {}) {
   if (!resumeLoad) return;
   record('event_msg', { type: '_resume_loading', state, fork: !!isFork, bytes: resumeLoad.bytes, startedAt: resumeLoad.startedAt, excludeTurns: !!resumeLoad.asked, ...extra });
@@ -1571,7 +1570,7 @@ function resumeLoadRecord(state, extra = {}) {
 function endResumeLoad(why, extra = {}) {
   if (!resumeLoad || resumeLoad.done) return false;
   resumeLoad.done = true;
-  resumeLoadRecord('ended', { why, ms: Date.now() - resumeLoad.startedAt, unsent: heldMessages, ...extra });
+  resumeLoadRecord('ended', { why, ms: Date.now() - resumeLoad.startedAt, ...extra });
   const err = new Error(`resume ended: ${why}`); err.resumeEnded = why;
   try { resumeLoad.reject && resumeLoad.reject(err); } catch { }
   return true;
@@ -1593,8 +1592,6 @@ const versionAtLeast = (v, floor) => { const a = String(v).split('.').map(Number
 function asksExcludeTurns(from = EXCLUDE_TURNS_FROM) { return !!from && !!cliVersion && versionAtLeast(cliVersion, from); }
 async function resumeFileBytes() {
   const fp = process.env.CODEX_WEBUI_RESUME_FILE || '';
-  const hold = Number(process.env.VIBESPACE_CODEX_SIZE_READ_HOLD_MS) || 0;   // a suite's stand-in for a stalled mount (r12958 (3)'s leg)
-  if (hold > 0) await new Promise((r) => setTimeout(r, hold));
   if (!fp || fp.endsWith('.zst')) return null;   // no file named, or a compressed one (its size is not what is loaded)
   try { const st = await fs.promises.stat(fp); return st.isFile() ? st.size : null; } catch { return null; }
 }
@@ -1615,13 +1612,9 @@ async function startThread() {
   if (resumeId) params.threadId = resumeId;
   let resp;
   if (resumeId) {
-    if (!isFork && asksExcludeTurns()) params.excludeTurns = true;   // r12958 (2): measured for thread/resume alone — never asked of a fork
-    // r12958 (3): THE LOADING RECORD FIRST, the size unknown; the size follows in a second record when its read settles — a history
-    // file on a stalled mount never means no line, no Cancel and no ask
-    resumeLoad = { startedAt: Date.now(), bytes: null, done: false, reject: null, asked: params.excludeTurns === true };
+    if (asksExcludeTurns()) params.excludeTurns = true;
+    resumeLoad = { startedAt: Date.now(), bytes: await resumeFileBytes(), done: false, reject: null, asked: params.excludeTurns === true };
     resumeLoadRecord('loading');
-    const loadOf = resumeLoad;
-    resumeFileBytes().then((b) => { if (loadOf === resumeLoad && !loadOf.done && Number.isFinite(b)) { loadOf.bytes = b; resumeLoadRecord('loading'); } }, () => { });
   }
   // ONE ask (the vendor-whitelist's shape census: startThread's closed ternary is the wrapper's one non-literal method): a resume / fork
   // with NO deadline of ours, a start with its own
@@ -3781,38 +3774,28 @@ for (const sig of Object.keys(WRAPPER_SIGNO)) process.on(sig, () => onWrapperSig
 // line's end — the parts of a line still open are kept as a list, never re-concatenated at each chunk (a resume's reply of hundreds
 // of MB was copied again at every 64 KB: quadratic), and each chunk is searched for its own newlines only. A line the runtime cannot
 // decode (over its string limit) is NAMED to the person with its size and ends that try — never a silent hang.
+let lineParts = [], lineLen = 0;
 // the decode bound: the runtime's string limit on a 64-bit build (V8's 2^29 − 24 characters; UTF-8 bytes ≥ characters) — the decode's
 // own throw stays the last word; a suite lowers it to reach the road without 512 MB (builtins only here: no require of 'buffer')
 const LINE_MAX_BYTES = Math.max(1024, Number(process.env.VIBESPACE_CODEX_LINE_MAX_BYTES) || (2 ** 29 - 24));
-// ── THE LINE READER (r12881; r12958 (1)): BEGIN — one join a line; past the bound NOTHING is held (the open line's parts dropped as they
-// come and only counted; at its newline it is named too large with its count, no join): the reader never holds more than the bound
-// plus one chunk. test-codex-resume-wait reads this block by its two markers and feeds it hand-cut chunks in process.
-let lineParts = [], lineLen = 0, lineOver = false;
 function takeChildBytes(chunk) {
   let start = 0, idx;
   while ((idx = chunk.indexOf(10, start)) !== -1) {
-    const piece = chunk.subarray(start, idx), len = lineLen + piece.length;
-    start = idx + 1;
-    if (lineOver || len > LINE_MAX_BYTES) { lineParts = []; lineLen = 0; lineOver = false; lineTooLarge(len); continue; }
-    const whole = lineParts.length ? Buffer.concat([...lineParts, piece], len) : piece;
-    lineParts = []; lineLen = 0;
+    const piece = chunk.subarray(start, idx);
+    const whole = lineParts.length ? Buffer.concat([...lineParts, piece], lineLen + piece.length) : piece;
+    lineParts = []; lineLen = 0; start = idx + 1;
     takeChildLine(whole);
   }
-  if (start < chunk.length) {
-    const rest = chunk.subarray(start);
-    lineLen += rest.length;
-    if (lineOver || lineLen > LINE_MAX_BYTES) { lineOver = true; lineParts = []; }   // past the bound: counted, never held
-    else lineParts.push(rest);
-  }
+  if (start < chunk.length) { const rest = chunk.subarray(start); lineParts.push(rest); lineLen += rest.length; }
 }
 function takeChildLine(buf) {
   let line;
-  try { line = buf.toString('utf8').trim(); } catch { line = null; }
+  if (buf.length > LINE_MAX_BYTES) line = null;
+  else { try { line = buf.toString('utf8').trim(); } catch { line = null; } }
   if (line === null) { lineTooLarge(buf.length); return; }
   if (!line) return;
   handleStdoutLine(line);
 }
-// ── THE LINE READER: END
 
 function startChild() {
   reconnectTimer = null;
@@ -3953,18 +3936,13 @@ async function boot() {
       if (msg.type === '_frame_file') { msg = loadFrameFile(msg); if (!msg) continue; }
       handleInput(msg).catch((err) => {
         log(`stdin handler error: ${err.message}`);
-        // a frame held while a resume loaded: its end is said once, by its own record (r12881); a boot that failed for another reason is
-        // ONE notice (boot's own), never one error card a held frame (r12958 (5))
-        if (!err.resumeEnded && !err.bootFailed) record('event_msg', { type: 'task_failed', error: err.message });
+        if (!err.resumeEnded) record('event_msg', { type: 'task_failed', error: err.message });   // a frame held while a resume loaded: its end is said once, by its own record (r12881)
       });
     }
   });
 
   const init = await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
-  // excludeTurns' floor: read at the START of the stated agent ALONE (r12969) — its first token, «name/x.y.z», three numeric parts and
-  // nothing after them but a space, a paren or the end; no match THERE is unknown (never a later token of that shape). A pre-release tag
-  // («0.177.3-alpha.1») orders BEFORE its release, so it is unknown (never asked; r12958 (4)); two parts or garbage: unknown
-  { const m = /^[^\s\/]+\/(\d+\.\d+\.\d+)(?=[\s(]|$)/.exec(String((init && (init.userAgent || init.user_agent)) || '')); cliVersion = m ? m[1] : null; }
+  { const m = /\/(\d+\.\d+\.\d+)/.exec(String((init && (init.userAgent || init.user_agent)) || '')); cliVersion = m ? m[1] : null; }   // excludeTurns' floor
   notify('initialized');
   await startThread();
   readAccountLimits(false); // surface reset-credit count without user action (fire-and-forget)

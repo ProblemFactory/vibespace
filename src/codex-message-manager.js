@@ -2181,7 +2181,7 @@ class CodexMessageManager extends MessageWindow {
         const num = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
         const why = type === '_line_too_large' ? 'too-large-line' : ['exit', 'cancelled', 'too-large'].includes(event.why) ? event.why : 'exit';
         const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'resume-ended',
-          content: [{ type: 'resume_ended', why, ms: num(event.ms), bytes: num(event.bytes), lineBytes: num(type === '_line_too_large' ? event.bytes : event.lineBytes), fork: event.fork === true, asked: event.excludeTurns === true, unsent: num(event.unsent) || 0 }] });
+          content: [{ type: 'resume_ended', why, ms: num(event.ms), bytes: num(event.bytes), lineBytes: num(type === '_line_too_large' ? event.bytes : event.lineBytes), fork: event.fork === true, asked: event.excludeTurns === true }] });
         if (emit) this._emit({ op: 'create', message: msg });
       }
       return;

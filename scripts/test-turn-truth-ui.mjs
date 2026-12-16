@@ -738,25 +738,6 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     const saidEls = [...v._messageList.querySelectorAll('.chat-resume-ended')];
     const said = saidEls.map((e) => e.textContent);
     for (const e of saidEls) e.remove();
-    // r12958 (6): the program's END RECORD arriving BEFORE «exited» on the page that pressed reads «You cancelled», never «ended», once
-    v._resumeLoadingSay({ state: 'loading', bytes: 865075200, startedAt: Date.now() - 190000 });
-    await until(() => !!lineEl(), 2500);
-    lineEl().querySelector('.chat-resume-cancel').click();
-    v._resumeLoadingSay({ state: 'ended' });   // the hub's word: the load ended
-    const early = v._renderers.renderSystemMsg({ id: 'rw-end-early', role: 'system', status: 'complete', noticeKind: 'resume-ended', content: [{ type: 'resume_ended', why: 'exit', ms: 190000, bytes: 865075200, lineBytes: null, unsent: 0 }] });
-    const earlyText = early && early.el ? early.el.textContent : '';
-    v._resumeLoadingEnded();   // then «exited»
-    const afterExit = [...v._messageList.querySelectorAll('.chat-resume-ended')];
-    const earlyCount = afterExit.length;
-    for (const e of afterExit) e.remove();
-    // r12958 (6): a kill that answers a FAILURE gives the Cancel back — no control stays greyed for good
-    v._resumeLoadingSay({ state: 'loading', bytes: null, startedAt: Date.now() - 5000 });
-    await until(() => !!lineEl(), 2500);
-    const c2 = lineEl().querySelector('.chat-resume-cancel'); c2.click();
-    const greyed = c2.disabled === true;
-    v._resumeCancelGiveBack();   // the view's «killed» with ok false
-    const givenBack = c2.disabled === false;
-    v._resumeLoadingSay({ state: 'none' });
     v._resumeLoadingSay({ state: 'loading', bytes: null, startedAt: Date.now() - 5000 });
     v._resumeLoadingEnded();   // an «exited» with NO press of this page: the line goes, nothing is said
     const quietEnd = !lineEl() && !v._messageList.querySelector('.chat-resume-ended');
@@ -764,13 +745,11 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     const noticeText = notice && notice.el ? notice.el.textContent : '';
     if (notice && notice.el) notice.el.remove();
     v.app.killSession = wasKill;
-    return { words1, words2, waited, lines, restoodIn, restood, kills, sid: v.sessionId, disabled, gone, said, quietEnd, noticeText, earlyText, earlyCount, greyed, givenBack };
+    return { words1, words2, waited, lines, restoodIn, restood, kills, sid: v.sessionId, disabled, gone, said, quietEnd, noticeText };
   })()`);
   check('r12881: a Codex resume still loading is ONE status line naming the history\'s size and how long (825.0 MB, 3:1x), its seconds counted on by the page', verdictOf(/825\.0 MB/.test(m?.words1 || '')) && verdictOf(/3:1\d/.test(m?.words1 || '')) && (m?.words2 || '') !== (m?.words1 || '') && m?.lines === 1, JSON.stringify(m));
   check('…r12897 B4: a rebuild of the messages that takes the line finds it standing again (one line, within its tick)', m?.restood === true && typeof m?.restoodIn === 'number' && m.restoodIn < 2500, JSON.stringify({ restood: m?.restood, restoodIn: m?.restoodIn }));
-  check('…r12897 B1/B2: its Cancel is the CONVERSATION\'s OWN END (App.killSession), pressed ONCE however often clicked; the session\'s «exited» takes the line and says «You cancelled…» where it was pressed', Array.isArray(m?.kills) && m.kills.length >= 1 && m.kills[0] === m?.sid && m?.disabled === true && m?.gone === true && Array.isArray(m?.said) && m.said.length === 1 && verdictOf(/3:1\d/.test(m.said[0] || '')), JSON.stringify(m));
-  check('…r12958 (6): on the page that pressed, the program\'s end record arriving BEFORE «exited» reads «You cancelled» (as the press\'s own words) — said ONCE, never «the program ended»', (m?.earlyText || '').length > 0 && (m?.earlyText || '').replace(/\d/g, '#') === (m?.said?.[0] || '').replace(/\d/g, '#') && m?.earlyCount === 1 && !/Codex program ended|程序已结束|プログラムが終了/.test(m?.earlyText || ''), JSON.stringify({ earlyText: m?.earlyText, earlyCount: m?.earlyCount }));
-  check('…r12958 (6): a kill that answers a failure gives the Cancel back (greyed while it is asked, pressable again after)', m?.greyed === true && m?.givenBack === true, JSON.stringify({ greyed: m?.greyed, givenBack: m?.givenBack }));
+  check('…r12897 B1/B2: its Cancel is the CONVERSATION\'s OWN END (App.killSession), pressed ONCE however often clicked; the session\'s «exited» takes the line and says «You cancelled…» where it was pressed', Array.isArray(m?.kills) && m.kills.length === 1 && m.kills[0] === m?.sid && m?.disabled === true && m?.gone === true && Array.isArray(m?.said) && m.said.length === 1 && verdictOf(/3:1\d/.test(m.said[0] || '')), JSON.stringify(m));
   check('…an «exited» this page did not cancel takes the line and says nothing (only a person\'s press is «You cancelled»)', m?.quietEnd === true, JSON.stringify(m));
   check('…an ended resume is said in the page\'s words — how long, and never the bare English of a timed-out call', verdictOf(/3:10/.test(m?.noticeText || '')) && !/timed out|120000|thread\/resume/.test(m?.noticeText || ''), m?.noticeText);
 }

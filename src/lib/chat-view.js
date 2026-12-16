@@ -1526,8 +1526,6 @@ class ChatView {
       } else if (msg.type === 'remote-state' && msg.sessionId === sessionId) {
         // remote transport: ssh pipe reconnecting to the host-side keeper
         this._statusBar?.setRemoteState(msg);
-      } else if (msg.type === 'killed' && msg.sessionId === sessionId) {
-        if (msg.ok === false) this._resumeCancelGiveBack();   // r12958 (6): a kill that answers a failure gives the Cancel back
       } else if (msg.type === 'resume-loading' && msg.sessionId === sessionId) {
         this._resumeLoadingSay(msg);   // r12881: a Codex resume still loading — its one status line (and its end)
       } else if (msg.type === 'permission-mode-ack' && msg.sessionId === sessionId) {
@@ -4280,11 +4278,10 @@ class ChatView {
       if (this._resumeLoadingTimer) { clearInterval(this._resumeLoadingTimer); this._resumeLoadingTimer = null; }
       const el = this._resumeLoadingEl;
       if (el && el.isConnected) el.remove();
-      this._resumeLoadingEl = null; this._resumeLoadingFact = null;   // the pressed mark stays until «exited» or a give-back (r12958 (6))
+      this._resumeLoadingEl = null; this._resumeLoadingFact = null;
       return;
     }
     this._resumeLoadingFact = { bytes: Number.isFinite(f.bytes) ? f.bytes : null, startedAt: Number.isFinite(f.startedAt) ? f.startedAt : Date.now() };
-    this._resumeLoadFork = f.fork === true;   // 主开发 r13386: kept past the line's end — the page that pressed words a FORK's cancel as a fork's
     this._resumeLoadingTick();
     if (!this._resumeLoadingTimer) this._resumeLoadingTimer = setInterval(() => this._resumeLoadingTick(), 1000);
   }
@@ -4302,11 +4299,9 @@ class ChatView {
       if (this._resumeCancelPressedAt) cancel.disabled = true;   // a press already made stays made across a rebuild
       cancel.onclick = () => {
         if (this._resumeCancelPressedAt) return;
-        this._resumeCancelPressedAt = Date.now(); this._resumeCancelStartedAt = fact.startedAt; this._resumeCancelSaid = false; cancel.disabled = true;
-        // r12958 (6): a kill that never answers gives the Cancel back too — no control stays greyed for good
-        clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = setTimeout(() => this._resumeCancelGiveBack(), 30000);
+        this._resumeCancelPressedAt = Date.now(); cancel.disabled = true;
         const ids = (typeof this._getSessionIds === 'function' ? this._getSessionIds() : null) || {};
-        try { this.app.killSession(this.sessionId, ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId); } catch { this._resumeCancelGiveBack(); }
+        try { this.app.killSession(this.sessionId, ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId); } catch { this._resumeCancelPressedAt = 0; cancel.disabled = false; }
       };
       const words = document.createElement('span'); words.className = 'chat-resume-words'; words.textContent = inner.textContent; inner.textContent = '';
       inner.append(words, cancel);
@@ -4314,26 +4309,13 @@ class ChatView {
     }
     const w = line.querySelector('.chat-resume-words'); if (w) w.textContent = resumeLoadingWords(fact);
   }
-  /** the session ended (its «exited»): the line goes; where THIS page's Cancel was pressed, its end is said once in the page's words —
-   *  unless the program's end record already said it there (r12958 (6)) */
+  /** the session ended (its «exited»): the line goes; where THIS page's Cancel was pressed, its end is said once in the page's words */
   _resumeLoadingEnded() {
-    const pressed = this._resumeCancelPressedAt, said = this._resumeCancelSaid, startedAt = this._resumeCancelStartedAt;
-    this._resumeCancelPressedAt = 0; this._resumeCancelSaid = false; clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = null;
-    if (this._resumeLoadingFact) this._resumeLoadingSay({ state: 'none' });
-    if (pressed && !said) { const el = this._renderers.appendSystem(resumeEndedWords({ why: 'cancelled', ms: Date.now() - (startedAt || pressed), fork: this._resumeLoadFork === true })); el.classList.add('chat-resume-ended'); }
-  }
-  /** the renderer asks, for an ended resume's notice: did THIS page's Cancel end it? → «You cancelled…» once, else null */
-  _resumeCancelSay(c) {
-    if (!this._resumeCancelPressedAt || this._resumeCancelSaid) return null;
-    this._resumeCancelSaid = true;
-    return resumeEndedWords({ why: 'cancelled', ms: Number.isFinite(c && c.ms) ? c.ms : Date.now() - (this._resumeCancelStartedAt || this._resumeCancelPressedAt), unsent: c && c.unsent, fork: !!(c && c.fork === true) });
-  }
-  /** the Cancel given back: a kill that answered a failure, or never answered (r12958 (6)) */
-  _resumeCancelGiveBack() {
-    if (!this._resumeCancelPressedAt) return;
-    this._resumeCancelPressedAt = 0; this._resumeCancelSaid = false; clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = null;
-    const btn = this._resumeLoadingEl && this._resumeLoadingEl.isConnected ? this._resumeLoadingEl.querySelector('.chat-resume-cancel') : null;
-    if (btn) btn.disabled = false;
+    const fact = this._resumeLoadingFact, pressed = this._resumeCancelPressedAt;
+    this._resumeCancelPressedAt = 0;
+    if (!fact) return;
+    this._resumeLoadingSay({ state: 'none' });
+    if (pressed) { const el = this._renderers.appendSystem(resumeEndedWords({ why: 'cancelled', ms: Date.now() - fact.startedAt })); el.classList.add('chat-resume-ended'); }
   }
 
   _sayHistoryNotLoaded(code, { info = null } = {}) {   // (a caller's `again` — a reset that removed the line — needs nothing now: the line's place decides)

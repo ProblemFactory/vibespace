@@ -453,29 +453,16 @@ export function resumeLoadingWords({ bytes = null, startedAt = null, now = Date.
 /** r12881: a resume that ENDED before it landed (src/codex-message-manager.js's one notice) — what ended, after how long, and what a
  *  person can do; never the bare English of a timed-out call */
 export function resumeEndedWords(c = {}) {
-  const said = resumeEndedSentence(c), n = Number(c.unsent) || 0;
-  // r12958 (5): the messages that waited for the load and were dropped with it are said where there were any
-  if (!(n > 0)) return said;
-  // 主开发 r13382 (lane lg-providers): a FORK's end has no later load — its tail says how many messages did not reach Codex, nothing
-  // about loading again (every sentence of an ended notice true of the end it names)
-  return `${said} ${c.fork === true ? t('{n} message(s) sent while it loaded did not reach Codex.', { n }) : t('{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.', { n })}`;
-}
-function resumeEndedSentence(c) {
   const elapsed = fmtElapsed(Number(c.ms) || 0);
   switch (c.why) {
-    // 主开发 r13386 (lane lg-providers): a FORK's window offers no Resume (r13382), so a fork's sentence ends at «untouched»
-    case 'cancelled': return c.fork === true ? t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched.', { elapsed }) : t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
-    case 'too-large': return c.fork === true
-      // 主开发 r13153 (the owed follow, lane lg-providers): a FORK copies the whole history in one answer and is never asked for it
-      // without its turns (r12958 (2)) — updating Codex does not help it, so neither that sentence nor its door is said for a fork
-      ? t('Codex’s answer while forking this conversation was too large to read ({size}). Its history is untouched — a conversation this large cannot be forked here.', { size: formatSize(Number(c.lineBytes) || 0) })
-      : c.asked === false
+    case 'cancelled': return t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
+    case 'too-large': return c.asked === false
       // r12916 R3: the reply WITHOUT its turns was not asked (this CLI's version is below the measured floor, or not stated) — the act
       // that helps is named where it is true
       ? t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.', { size: formatSize(Number(c.lineBytes) || 0) })
       : t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.', { size: formatSize(Number(c.lineBytes) || 0) });
     case 'too-large-line': return t('An answer from Codex was too large to read ({size}) and was dropped.', { size: formatSize(Number(c.lineBytes) || 0) });
-    default: return c.fork === true ? t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.', { elapsed }) : t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.', { elapsed });
+    default: return t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.', { elapsed });
   }
 }
 
@@ -2253,14 +2240,11 @@ class ChatRenderers {
     // renderer (renderMarkdown = marked + sanitizeHtml), never raw.
     // r12881: a Codex resume that ended before it landed — its ONE notice, in the page's words (three languages)
     if (msg.noticeKind === 'resume-ended' && msg.content?.[0]?.type === 'resume_ended') {
-      const c = msg.content[0];
-      // r12958 (6): on the page whose Cancel ended it, the program's end arriving before «exited» reads «You cancelled» — never «ended»
-      const mine = c.why === 'exit' && this._resumeCancelWords ? this._resumeCancelWords(c) : null;
-      const el = this.appendSystem(mine || resumeEndedWords(c));
+      const c = msg.content[0], el = this.appendSystem(resumeEndedWords(c));
       el.classList.add('chat-resume-ended');
       // r12916 R3: «updating Codex on that machine» has its door — Manage agents AT THAT MACHINE (where its CLI's own Update is)
       const app = this.app;
-      if (c.why === 'too-large' && c.asked === false && c.fork !== true && app && typeof app._showAgentsFor === 'function') {   // r13153: no update door for a fork
+      if (c.why === 'too-large' && c.asked === false && app && typeof app._showAgentsFor === 'function') {
         let hostId = null; try { const ctx = this._getSessionCtx ? this._getSessionCtx() : null; hostId = ctx && ctx.host ? String(ctx.host) : null; } catch { hostId = null; }
         const door = document.createElement('button');
         door.type = 'button'; door.className = 'chat-resume-cancel chat-resume-update'; door.textContent = t('Open Manage agents');

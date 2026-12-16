@@ -1376,8 +1376,8 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
       const NONLIT = /(?<!function )\brequest\(\s*(?!['"`])([^,)]+)/g; // a CALL whose first argument is not a string literal (the `function request(method, …)` definition is not a call)
       const nonLit = (t) => [...strip8(t).matchAll(NONLIT)].map((m) => m[1].trim());
       // r12881 (主开发 r12883): the ternary's ONE ask carries no fixed two minutes for a resume / fork (no deadline of ours while the
-      // app-server lives), the start keeps its own — still the wrapper's one non-literal method (r12958: the loading record and its size read stand between them)
-      const ternaryOk = /const method = resumeId \? \(isFork \? 'thread\/fork' : 'thread\/resume'\) : 'thread\/start';\n  if \(resumeId\) params\.threadId = resumeId;\n[\s\S]{0,1600}?\n  const asked = request\(method, params, resumeId \? null : THREAD_START_TIMEOUT_MS\);/.test(wrapperRaw);
+      // app-server lives), the start keeps its own — still the wrapper's one non-literal method
+      const ternaryOk = /const method = resumeId \? \(isFork \? 'thread\/fork' : 'thread\/resume'\) : 'thread\/start';\n  if \(resumeId\) params\.threadId = resumeId;\n[\s\S]{0,900}?\n  const asked = request\(method, params, resumeId \? null : THREAD_START_TIMEOUT_MS\);/.test(wrapperRaw);
       ok(gateOf(ternaryOk) && JSON.stringify(nonLit(wrapperRaw)) === JSON.stringify(['method']), '§10 SHAPE CENSUS (verify r10 ⑥): every request() in the wrapper names a literal method except startThread\'s closed ternary (thread/start | resume | fork) — a method spelled through a variable elsewhere is RED by shape', JSON.stringify(nonLit(wrapperRaw)));
       ok(nonLit(helperRaw).length === 0, '§10 SHAPE CENSUS: every request() in the helper names a literal method', JSON.stringify(nonLit(helperRaw)));
       const planted = "\nconst m2 = 'account/rateLimits/' + 'read'; const r9 = await request(m2, {}, 20000);\n";
