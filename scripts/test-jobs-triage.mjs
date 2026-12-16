@@ -187,6 +187,30 @@ policy.doneAfterHours = 0;
   policy.doneAfterHours = 24;
   ok(verdictOf(sweepNow(jm, { now: T0 + 400 * D }).archived.includes(j.id)), '…and the default policy archives it');
 }
+// 主开发 r13029: A VALUE THAT IS NOTHING TAKES THE DEFAULT — the archive policy's reader (src/jobs.js _archivePolicy, read alone): null,
+// undefined, an empty and a blank text (a cleared settings field) read as the defaults (24 h, 7 d); an explicit nought, the number or its
+// text, stays off (a person's choice); a number reads as itself, garbage as the default. RED: the reader before it (each nothing read as
+// nought: archiving off, with no word)
+{
+  const readerOf = (JMC) => (v) => JMC.prototype._archivePolicy.call({ d: { archivePolicy: () => ({ doneAfterHours: v, failedAfterDays: v }) } });
+  const CASES = [[null, 24, 7], [undefined, 24, 7], ['', 24, 7], ['  ', 24, 7], [0, 0, 0], ['0', 0, 0], [12, 12, 12], ['12', 12, 12], ['x', 24, 7]];
+  const missOf = (read) => CASES.filter(([v, h, d]) => { const p = read(v); return p.doneAfterHours !== h || p.failedAfterDays !== d; }).map(([v]) => (v === undefined ? 'undefined' : JSON.stringify(v)));
+  const real = missOf(readerOf(JobManager));
+  ok(verdictOf(real.length === 0), `r13029 A VALUE THAT IS NOTHING TAKES THE DEFAULT: the archive policy's reader reads null, undefined, an empty and a blank text as the defaults (24 h, 7 d); an explicit nought, the number or its text, stays off; a number reads as itself, garbage as the default (${CASES.length} cases)${real.length ? ' — missed: ' + real.join(', ') : ''}`);
+  const MJN = mutantCopies('jobs-archive-nothing', ROOT);
+  const NEW_NUM = "    const num = (v, dflt) => (v == null || (typeof v === 'string' && !v.trim()) ? dflt : v === 0 || v === '0' ? 0 : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : dflt);";
+  const OLD_NUM = "    const num = (v, dflt) => (v === 0 || v === '0' ? 0 : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : dflt);   /* RED: the reader before r13029 */";
+  const BEFORE = MJN.load('src/jobs.js', editAnchor(fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8'), NEW_NUM, OLD_NUM, 'src/jobs.js'), 'archive-nothing-red').JobManager;
+  const red = missOf(readerOf(BEFORE));
+  ok(verdictOf(red.includes('null') && red.includes('""')), `RED (the reader before it, in a copy): a null and an empty text read as nought — archiving off with no word — the law above bites (missed: ${red.join(', ')})`);
+  for (const r of copiesCensus(MJN.files, MJN.dir, ROOT, { minCopies: 1, label: 'r13029 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+  // …through the engine: a cleared field (an empty text) archives a done record by the default
+  policy.doneAfterHours = '';
+  const j = { ...strip(fx.jobs[0]), id: 'jb-empty0', name: 'export-empty' };
+  jm.jobs.set(j.id, j);
+  ok(verdictOf(sweepNow(jm, { now: T0 + 400 * D }).archived.includes(j.id)), 'r13029 …through the engine: a cleared field (an empty text) archives a done record by the default (24 h)');
+  policy.doneAfterHours = 24;
+}
 // live pid / open interaction never archive (the pure verdict, pinned through the engine)
 ok(gateOf(jm.jobs.has(fx.ids.awaiting)) && sweepNow(jm, { now: T0 + 400 * D }).archived.length === 0, 'an awaiting-user job with an open panel is never archived');
 

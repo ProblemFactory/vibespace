@@ -1264,11 +1264,13 @@ class JobManager {
   /** the hub's stop has begun (the writer's exit): a reply that waits on a later promise would never go out (the ✕ answers at once) */
   exiting() { try { const W = this._writer(); return typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { return false; } }
   /** the settings-fed policy (jobs.archiveDoneAfterHours / jobs.archiveFailedAfterDays;
-   *  an explicit 0 = never; garbage falls back to the defaults 24 h / 7 d) */
+   *  an explicit 0 = never; nothing (no value, an empty text) and garbage fall back to the defaults 24 h / 7 d) */
   _archivePolicy() {
     let p = null;
     try { p = this.d.archivePolicy ? this.d.archivePolicy() : null; } catch { p = null; }
-    const num = (v, dflt) => (v === 0 || v === '0' ? 0 : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : dflt);
+    // 主开发 r13029: A VALUE THAT IS NOTHING TAKES THE DEFAULT — null, undefined, an empty or a blank text (a cleared settings field) read as
+    // Number() nought, which turned archiving OFF with no word; an explicit nought (the number or its text) stays off: a person's choice
+    const num = (v, dflt) => (v == null || (typeof v === 'string' && !v.trim()) ? dflt : v === 0 || v === '0' ? 0 : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : dflt);
     const doneAfterHours = num(p && p.doneAfterHours, 24);
     const failedAfterDays = num(p && p.failedAfterDays, 7);
     return { doneAfterHours, failedAfterDays, doneAfterMs: doneAfterHours * 3600e3, failedAfterMs: failedAfterDays * 86400e3 };
