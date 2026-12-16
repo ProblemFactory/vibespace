@@ -37,6 +37,19 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   const fxMemo = new Map(), fxOf = (src) => { if (!fxMemo.has(src)) fxMemo.set(src, machineGlobalFixtures(src)); return fxMemo.get(src); };   // …and each one's fixtures are judged once
   const readR = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { return ''; } };
   const names = (l) => l.map((s) => s.name);
+  // THE FIVE ci.mjs CHILDREN, STARTED TOGETHER (主开发 r13177, the speed units, lane bl-ci): each asks the CLI its one real question in a
+  // fresh child of its own — the same argv, cwd and env as when they ran one after another — and is AWAITED where its answer is judged
+  // below, so they overlap each other and the in-process plans; they share no state (each only reads the tree)
+  const cliAsync = (args) => new Promise((resolve) => {
+    let stdout = '', stderr = '';
+    const c = spawn(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...args], { cwd: REPO, env: { ...process.env, ...GIT_ENV }, stdio: ['ignore', 'pipe', 'pipe'] });
+    c.stdout.setEncoding('utf-8'); c.stderr.setEncoding('utf-8'); c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
+    c.on('error', (e) => resolve({ status: null, stdout, stderr: `${stderr}${e && e.message}` }));
+    c.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+  const N0 = (C.workflowShardsAt(readR('.github/workflows/ci.yml')) || {}).n || 0;   // the slice-4 child's shard count (the same read as N below)
+  const KIDS = { askOk: cliAsync(['--list-affected', '--range=HEAD..HEAD', '--host=handed:driver']), askBy: cliAsync(['--list-affected', '--range=HEAD..HEAD', '--host=by-word:cli-fence']),
+    hosts: cliAsync(['--hosts']), laptop: cliAsync(['--heavy', '--host=laptop', '--shard', '1/6', '--dry-run']), d4: cliAsync(['--heavy', '--host=hosted', '--shard', `4/${N0}`, '--dry-run']) };
   const plan = C.hostPlan(heavy, { sourceOf: srcOf });
   const three = [...names(plan.desktop), ...names(plan.binary), ...names(plan.hosted)];
   ok(three.length === heavy.length && new Set(three).size === heavy.length && heavy.every((s) => three.includes(s.name)) && plan.self.length === plan.desktop.length + plan.binary.length,
@@ -184,8 +197,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
     const R = { byWord: refusedBy('by-word:cli-fence'), never: refusedBy('never:vendor-turn'), noDoor: refusedBy('handed:nosuch'), notBox: refusedBy('handed:kernel'), empty: refusedBy('handed:'), malformed: refusedBy('handed:driver+'), noRunner: refusedBy('laptop') };
     ok(/coordinator's word/.test(R.byWord || '') && /partial by law/.test(R.never || '') && /no door of the table/.test(R.noDoor || '') && /not the box/.test(R.notBox || '') && /handed:<door>/.test(R.empty || '') && /handed:<door>/.test(R.malformed || '') && /--host wants/.test(R.noRunner || ''),
       'still REFUSED, each by its words: by-word:… (the coordinator\'s word only), never:… (partial by law), a door outside the table, a door whose road is not the box, an empty class, a malformed one, a name that is no runner', R);
-    const cliR = (args) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...args], { cwd: REPO, encoding: 'utf-8', env: { ...process.env, ...GIT_ENV } });
-    const askOk = cliR(['--list-affected', '--range=HEAD..HEAD', '--host=handed:driver']), askBy = cliR(['--list-affected', '--range=HEAD..HEAD', '--host=by-word:cli-fence']);
+    const askOk = await KIDS.askOk, askBy = await KIDS.askBy;   // started at the block's head (r13177)
     ok(askOk.status === 0 && askBy.status === 2 && /coordinator's word/.test(askBy.stderr || ''),
       `the road's own question at the CLI: --list-affected --host=handed:driver answers (exit ${askOk.status}); --host=by-word:cli-fence exits ${askBy.status} with its words`, { ok: (askOk.stderr || '').slice(-300), by: (askBy.stderr || '').slice(-300) });
     // RED: a copy of ci.mjs without the new branch — today's refusal of every handed class (the eighteen rows of .436's cut worded by hand)
@@ -296,14 +308,13 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
       '…its own bus once up; with no lane root the env is the caller\'s, untouched');
   } finally { fs.rmSync(LR, { recursive: true, force: true }); }
   // the CLI: --hosts prints the partition + the diff; a bad --host is a loud exit 2 (never a run of nothing)
-  const cli = (args) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...args], { cwd: REPO, encoding: 'utf-8', env: { ...process.env, ...GIT_ENV } });
-  const hr = cli(['--hosts']);
+  const hr = await KIDS.hosts;   // the five children: started at the block's head (r13177), each judged here as before
   ok(hr.status === 0 && new RegExp(`hosts: ${heavy.length} heavy suites = ${plan.desktop.length} desktop \\+ ${plan.binary.length} binary`).test(hr.stdout) && /the design's census \(q-038, 67 names\)/.test(hr.stdout)
     && /\ndoors: driver \d+ \(box\) · cli-fence \d+ \(by-word\) · vendor-turn \d+ \(never\) · kernel \d+ \(by-word\) · docker \d+ \(box\) · ssh-machine \d+ \(box\)/.test(hr.stdout),
     '`ci.mjs --hosts` prints the partition, the design diff and the doors with their roads (exit 0)');
-  ok(cli(['--heavy', '--host=laptop', '--shard', '1/6', '--dry-run']).status === 2, '--host=laptop is a loud exit 2');
+  ok((await KIDS.laptop).status === 2, '--host=laptop is a loud exit 2');
   // ONE slice through the CLI is enough to hold it to the in-process split above (the partition is asserted there)
-  const d4 = cli(['--heavy', '--host=hosted', '--shard', `4/${N}`, '--dry-run']);
+  const d4 = N0 === N ? await KIDS.d4 : { status: null, stdout: `the child asked 4/${N0}, this read says ${N}` };
   const listed4 = d4.status === 0 ? d4.stdout.split('\n').filter((l) => /^  test-/.test(l)).map((l) => l.trim()) : [];
   ok(listed4.length > 20 && listed4.slice().sort().join() === names(lp.shards[3]).sort().join() && /\(--host=hosted\) — the shard law: need \d+\.\d min/.test(d4.stdout),
     `--heavy --host=hosted --shard 4/${N} --dry-run lists exactly slice 4 of the need-packing (${listed4.length} suites), its need said — the matrix job and this gate cut the same split`);
