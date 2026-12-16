@@ -129,9 +129,16 @@ const realBefore = snapshot(realPlace);
 const up0 = await bootHub({ HOME: REAL_HOME });
 ok('setup: the throwaway hub is up (its own worktree, data/, port — the real HOME env)', !!up0, srvOut.slice(-800));
 const TW = path.join(wt, 'data', 'local-index', OWN_NAME);
-const tw = await until(() => { try { return JSON.parse(fs.readFileSync(TW, 'utf8')); } catch { return null; } }, 15000);
+// 主开发 r13156 (lane bl-tests-a): THE TWO FACTS WAITED FOR TOGETHER. The hub says its throwaway line BEFORE it writes the index
+// (src/server/local-index.js boot: say, then the boot's write), but this suite's copy of the hub's output fills from the pipe's data
+// events: a read in the same turn the file first parses can find the line still in the pipe — the hosted proof of 2.369.445 (heavy
+// 1/7) read the index whole, under its root, marked throwaway, and its copy without the line (green on its retry). The wait is for
+// BOTH inside the same 15 s bound — the index whole AND the line in the copy; a line never said leaves the index read, the leg red
+const SAID = /\[local-index\] a throwaway hub \(\w+\): its sessions index is /;
+const indexOf = () => { try { return JSON.parse(fs.readFileSync(TW, 'utf8')); } catch { return null; } };
+const tw = (await until(() => { const j = indexOf(); return j && SAID.test(srvOut) ? j : null; }, 15000)) || indexOf();
 ok('its index is under ITS OWN root (<root>/data/local-index/sessions.<rootDigest>.json), marked throwaway by the root verdict, said in its log',
-  !!tw && gateOf(tw.hub) && gateOf(tw.hub.throwaway) && tw.hub.root === fs.realpathSync(wt) && verdictOf(/\[local-index\] a throwaway hub \(\w+\): its sessions index is /.test(srvOut)), (tw ? JSON.stringify(tw.hub) : 'no own-root index') + ' | ' + srvOut.split('\n').filter((l) => /local-index/.test(l)).join(' | '));
+  !!tw && gateOf(tw.hub) && gateOf(tw.hub.throwaway) && tw.hub.root === fs.realpathSync(wt) && SAID.test(srvOut), (tw ? JSON.stringify(tw.hub) : 'no own-root index') + ' | ' + srvOut.split('\n').filter((l) => /local-index/.test(l)).join(' | '));
 ok('…and the REAL HOME\'s ~/.vibespace/local is untouched — no file of this hub, no CLI installed (37 server-booting suites set no HOME of their own)',
   snapshot(realPlace) === realBefore && !fs.existsSync(path.join(realPlace, OWN_NAME)), `${realBefore} → ${snapshot(realPlace)}`);
 const twLs = spawnSync(process.execPath, [path.join(wt, 'data', 'bin', 'vibespace'), 'ls', '--json'], { env: { HOME: EMPTY_HOME, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' }, encoding: 'utf8', timeout: 20000 });
