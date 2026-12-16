@@ -463,12 +463,19 @@ try {
 if ((failed || process.env.S1_KEEP_ALWAYS) && process.env.S1_KEEP_LOG) { try { fs.copyFileSync(SRV_LOG, process.env.S1_KEEP_LOG); fs.copyFileSync(STDIN_LOG, process.env.S1_KEEP_LOG + '.stdin'); } catch {} }
 { // B-1279 / B-442c (主开发 r12761, follow r12944): what the hub started, ended by identity while the hub lives, judged
   const key = (id) => `${id.pid}:${id.starttime}`;
-  // THE RED, read in this run before the holds are acted on: which held identities the shared end ALONE would end — its own listing
-  // over the roots (pure: nothing signalled). A stopped hub's agent it cannot tie is what it said «left … alone» before this follow
+  // THE RED, read in this run before the holds are acted on (r12944, restated after the kit's first read at 49931d728). A held agent the
+  // birth record STILL names at the end is one the shared end ties by that record: the next hub adopted it and nothing was written
+  // over (that read's case: ONE agent, pid the same at both stops, tied — no gap that run). A held agent the record no longer names was
+  // WRITTEN OVER, and the shared end's own listing over the roots (pure: nothing signalled) must leave every such one standing — what it
+  // said «left … alone» before this follow (36 times in the kit's reading of K5 at 77ac3f83c, box zone)
   const tied = new Set(); if (RUN_SINCE != null) for (const r of ROOTS) { try { for (const id of rootedIdsOf(r, { since: RUN_SINCE })) tied.add(key(id)); } catch { } }
-  const heldIds = [...agentsHeld.ids.values()], standingHeld = heldIds.filter((id) => sameProcess(id)), untiedHeld = standingHeld.filter((id) => !tied.has(key(id)));
-  console.log(`  · B-1279 (r12944): the agents of the hubs the scene stopped hard, held before each stop: ${stoppedAgents.length} (${stoppedAgents.map((a) => `${a.at}: pid ${a.id.pid}`).join(', ') || 'none'}), ${heldIds.length} held with their children; standing at the end ${standingHeld.length}, of them the shared end alone ties ${standingHeld.length - untiedHeld.length} and leaves ${untiedHeld.length}`);
-  check(`B-1279 (r12944) THE RED, read here: the shared end ALONE leaves every standing held agent of a stopped hub (${untiedHeld.length} of ${standingHeld.length}: no lineage, its birth record written over) — what the holds answer`, untiedHeld.length === standingHeld.length);
+  let named = null; { const now = createHeld({ say: () => { } }); try { named = holdAgentBirth(now, { env: { HOME: fakeHome }, roots: [fakeHome], what: 'the agent the birth record names at the end' }); } catch { named = null; } }   // read only: nothing of `now` is ended
+  const heldIds = [...agentsHeld.ids.values()], standingHeld = heldIds.filter((id) => sameProcess(id));
+  const isNamed = (id) => !!named && key(named) === key(id);
+  const overAgents = [...new Map(stoppedAgents.map((a) => [key(a.id), a.id])).values()].filter((id) => sameProcess(id) && !isNamed(id));
+  const untiedOver = overAgents.filter((id) => !tied.has(key(id)));
+  console.log(`  · B-1279 (r12944): the agents of the hubs the scene stopped hard, held before each stop: ${stoppedAgents.length} (${stoppedAgents.map((a) => `${a.at}: pid ${a.id.pid}`).join(', ') || 'none'}), ${heldIds.length} held with their children, ${standingHeld.length} standing at the end; the birth record at the end names ${named ? `pid ${named.pid}` : 'none'} — ${stoppedAgents.some((a) => isNamed(a.id)) ? 'a held agent (adopted by the next hub: nothing written over)' : 'no held agent'}; held agents WRITTEN OVER and standing ${overAgents.length}, of them the shared end alone ties ${overAgents.length - untiedOver.length} and leaves ${untiedOver.length}`);
+  check(`B-1279 (r12944) THE RED, read here: the shared end ALONE leaves every standing agent whose birth record was written over (${untiedOver.length} of ${overAgents.length}; an agent the record still names is tied by it) — what the holds answer`, untiedOver.length === overAgents.length);
   const heldEnd = endHeld(agentsHeld);   // each held identity by its number AND its start, a soft signal then the hard one
   const said = []; const w0 = process.stderr.write.bind(process.stderr);
   process.stderr.write = (c, ...a) => { said.push(String(c)); return w0(c, ...a); };   // what the shared end SAYS («left pid … alone»), kept to be read
