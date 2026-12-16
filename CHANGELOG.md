@@ -2,6 +2,29 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.445 — 2026-12-16
+
+### Added
+- Integrations & keys: when the provider refuses the Language model card's Test connection (HTTP 401/403), it shows the provider's words, key-like parts removed.
+
+### Changed
+- LLM plugin: with an OpenRouter key and the Judging model left empty, it now uses google/gemini-decision-2; a model you typed or your cluster chose stays.
+- LLM plugin: a call the provider reports as costing nothing now counts toward «Spend at most per day» by its input tokens; it used to count as free.
+- For you: an agent update pushed to a machine is now one notice per machine; a newer push replaces it, and it is marked done once the machine runs that version.
+
+### Fixed
+- Codex: resuming or forking a chat conversation with a very large history now waits for it to load; it used to stop after two minutes with a bare error.
+- While a Codex history loads, a line shows the time so far (and its size when known) with Cancel, which ends the conversation; Resume this session reloads it.
+- If the Codex program ends during the load, or its answer is too large to read, the chat says so and that the history is untouched.
+- Messages sent while a Codex history loads run once it loads; if Codex ends or its answer is too large, the chat says how many were not sent; Cancel drops them.
+- With Codex below 0.177.3 or of unknown version, or on a fork, a history too large to read still cannot load; the chat says so and offers Open Manage agents.
+- For you: VibeSpace's urgent alerts about a machine, such as a changed ssh host key or a refused agent update, now get in when Machines has 20 open items.
+- At the first start after updating, piled-up agent update notices are marked done, all but each machine's newest; urgent items stay.
+- Unpairing a machine, or removing an ssh machine, now also marks its agent update notice in For you as done.
+- LLM plugin: a call the provider refuses (HTTP 401/403) now shows as «stopped — call refused» in the Plugins list, suggesting another key or judging model.
+- Files: moving a folder to another disk, or Duplicate on it, no longer stops VibeSpace if a link inside points to itself or into a folder that can't be opened.
+- Files: pasting a folder that holds a link to a folder, or a link whose target is gone, now completes, also with Overwrite; links are copied as links.
+
 ## 2.369.444 — 2026-12-15
 
 ### Added
