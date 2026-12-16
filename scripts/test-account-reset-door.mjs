@@ -182,11 +182,13 @@ const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b
 // again). A stop comes in a turn of its own (a signal), never inside a delivery. The hub's other stops between its two flushes are not
 // this scene's; a hub then exits — the scene goes on only to read what its queue did after the stop
 const hubStop = (W) => { W.beginExit(); W.exitFlush({ only: 'rank0' }); W.exitFlush({ debtMs: 0 }); };
+// r13188: the statement is found by WHAT IT SAYS, wherever it stands in the body (a lawful line above it — the hub's memory mark,
+// hubMemory.stop(), a synchronous rank-0 dirty the exit flush lands — once read as a red by its position); it comes before the last flush
 const hubStopPinned = (src) => {
   const i = src.indexOf('\nfunction shutdownNow() {\n'); if (i < 0) return false;
-  const body = src.slice(i, src.indexOf('\n}\n', i)), lines = body.split('\n');
-  return /SW0\.beginExit\(\); SW0\.exitFlush\(\{ only: 'rank0' \}\);/.test(lines[2] || '') && /\.exitFlush\(\{ debtMs: [^\n]{0,60}?\}\); \} catch \{\} process\.exit\(/.test(body)
-    && !/\bawait\b|\.then\(|setTimeout\(|setImmediate\(|queueMicrotask\(/.test(body);
+  const body = src.slice(i, src.indexOf('\n}\n', i));
+  const begun = body.search(/SW0\.beginExit\(\); SW0\.exitFlush\(\{ only: 'rank0' \}\);/), last = body.search(/\.exitFlush\(\{ debtMs: [^\n]{0,60}?\}\); \} catch \{\} process\.exit\(/);
+  return begun >= 0 && last > begun && !/\bawait\b|\.then\(|setTimeout\(|setImmediate\(|queueMicrotask\(/.test(body);
 };
 async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false, road = 'offer', paceMs = 5, spendCap = null, during = null, exitAfter = 0, rejectPending = false, breakerSplit = null, claimGate = null, backToA = null, followDefault = false, remote = null } = {}) {
   const r = reqOf(tree), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
@@ -1248,7 +1250,11 @@ const LEGS = {
     // copy whose rank-0 flush yields a turn after the exit begins, is not that run
     const SJ = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
     const pin = hubStopPinned(SJ), pinRed = hubStopPinned(editAnchor(SJ, "SW0.beginExit(); SW0.exitFlush({ only: 'rank0' });", "SW0.beginExit(); setImmediate(() => SW0.exitFlush({ only: 'rank0' }));", 'server.js'));
-    if (!pin || pinRed) return { ok: false, detail: `${detail} || THE PIN: server.js shutdownNow runs the exit and its flush in one synchronous run: ${pin}; its red (the flush a turn later) read as that run: ${pinRed}` };
+    // r13188: two controls beside it — a line put ABOVE the statement is still that run (its position is not read); a yielding statement
+    // put BETWEEN the exit begun and its flush is not
+    const pinAbove = hubStopPinned(editAnchor(SJ, '\nfunction shutdownNow() {\n', '\nfunction shutdownNow() {\n  try { void 0; } catch {} // a line above\n', 'server.js'));
+    const pinBetween = hubStopPinned(editAnchor(SJ, "SW0.beginExit(); SW0.exitFlush({ only: 'rank0' });", "SW0.beginExit(); queueMicrotask(() => {}); SW0.exitFlush({ only: 'rank0' });", 'server.js'));
+    if (!pin || pinRed || !pinAbove || pinBetween) return { ok: false, detail: `${detail} || THE PIN: server.js shutdownNow runs the exit and its flush in one synchronous run: ${pin}; its red (the flush a turn later) read as that run: ${pinRed}; a line put above the statement still that run: ${pinAbove}; a yielding statement between the exit begun and its flush read as that run: ${pinBetween}` };
     // r6476: ITS OWN RED, the holder of «nothing late»: a copy of auto-resume whose continue is delivered though its record did not land
     // r11645: the holders now — the reply road's no (a record not landed) AND the re-check of the hub's stop right before the delivery
     const cr = fileCopyOf(T, 'src/server/auto-resume.js', [["      if (!landed) { if (flying.get(id) === token) { const left = offList(); flying.delete(id); if (left) unnote(); else { back(); save(); } } then(null, why); return; }\n", "      // the plant: a record not landed still delivers\n"], ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", "            // the plant: the hub's stop is not asked again\n"]], 'stop-unlanded');
