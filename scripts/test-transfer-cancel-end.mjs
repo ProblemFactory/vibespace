@@ -19,7 +19,8 @@
 //      release's own call in a child, the hazard trees, the release's calls ending a child; (m) each link as written on every road (the
 //      paired machine's copy of a special kind is MEASURED in the heavy walk suite, (m4)). Its (b) runs the cured roads in THIS process: a
 //      revert of any of them to the recursive call ENDS this suite on a hazard tree with no assert line — no «ALL PASS» and no «FAILED» line
-//      is that red (r13014 C5)
+//      is that red (r13014 C5). r13079: its parity leg PROBES the runtime's class in a child — Node 22's own recursive copy makes
+//      every folder with the default mode, Node 24's carries the source's, the walk carries it on every runtime — and judges by it
 //   主开发 r10871 / r10887 (THE SPLIT, AS MEASURED): every leg that runs the far script under a real sh moved VERBATIM to the heavy tier —
 //      test-transfer-cancel-far (the far-script legs (e) to (i)) and test-transfer-cancel-walk (the walk of cut points and its oracles,
 //      (u) to (z4)). This part starts NO shell and so NO whole-file-system sync (its closing check counts every child it starts); its
@@ -80,6 +81,19 @@ const ask = (R, m, id) => { const res = answer(); routeOf(R, m)({ query: { id },
 const running = (dest) => ({ done: 0, total: 0, status: 'running', error: null, dest, cancel: null });
 let seq = 0;
 const scene = () => { const d = path.join(ROOT, `s-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
+// 主开发 r13079 / r13259: THE RUNTIME's CLASS, PROBED ONCE IN A CHILD, never read from a version number — the runtime's own synchronous recursive
+// copy of a 0750 and a 0700 folder lands them 750 and 700 (the CARRYING class: Node 24, measured) or with the default mode a fresh folder gets
+// here (the DEFAULT class: Node 22, measured by r13079 — its recursive copy makes every folder with the default mode); a third answer is red
+// by name (⑰). (l5) and ⑰'s T3 judge their release oracles by it; the walk keeps a folder's source mode on every runtime (the law)
+const RUNTIME = (() => {
+  const DEF = (() => { const p = path.join(scene(), 'fresh'); fs.mkdirSync(p); return (fs.statSync(p).mode & 0o7777).toString(8); })();
+  const d = scene(), src = path.join(d, 'probe'), dest = path.join(d, 'probe-copy'); fs.mkdirSync(path.join(src, 'p750'), { recursive: true }); fs.mkdirSync(path.join(src, 'p700')); fs.chmodSync(path.join(src, 'p750'), 0o750); fs.chmodSync(path.join(src, 'p700'), 0o700);
+  const js = path.join(d, 'probe.cjs'); fs.writeFileSync(js, "const fs = require('fs'); try { fs.cpSync(process.argv[2], process.argv[3], { recursive: true }); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n");
+  const r = require('node:child_process').spawnSync(process.execPath, [js, src, dest], { cwd: d, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }), out = String(r.stdout || '').trim();
+  const said = out === 'landed' ? null : r.signal ? `ENDED by ${r.signal}` : out || `exit ${r.status}`;
+  let m = null; try { m = ['p750', 'p700'].map((n) => (fs.statSync(path.join(dest, n)).mode & 0o7777).toString(8)); } catch { }
+  return { DEF, cls: !said && m && m[0] === '750' && m[1] === '700' ? 'carrying' : !said && m && m[0] === DEF && m[1] === DEF ? 'default' : 'unknown', said, m };
+})();
 const filesOf = (dir, n, name = (i) => `f${String(i).padStart(2, '0')}.txt`) => { fs.mkdirSync(dir, { recursive: true }); for (let i = 0; i < n; i++) fs.writeFileSync(path.join(dir, name(i)), `f${i}\n`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 主开发 r11121: A RED CONTROL FORMS BY ITS SCENE, NEVER BY THE MACHINE's SPEED — every wait ends on the FACT it needs (or the run's own end),
@@ -673,7 +687,7 @@ try {
       if (!made.ok) return { formed: false, why: made.why };
       try {
         const res = await Pl.call('copy', { src, dest, overwrite: false, tag: 'tplain', ...(cancel ? { cancel: path.join(d, 'mark-plain'), shown: dest } : {}) }).then((x) => x, (e) => ({ failed: (e && e.code) || '(no code)' }));
-        return { formed: true, got: res && res.failed ? `refused ${res.failed}` : fs.existsSync(dest) ? listOf(dest, src) : 'nothing landed' };
+        return { formed: true, got: res && res.failed ? `refused ${res.failed}` : fs.existsSync(dest) ? listOf(dest, src) : 'nothing landed', srcList: listOf(src, src) };   // r13259: the source's own listing (its folders' modes)
       } finally { if (made.close) await made.close(); }
     };
     const NODE = process.version, KIND_TREES = ['all', 'self', 'bits', 'pipe', 'socket', 'unreadable'];
@@ -685,13 +699,27 @@ try {
     const whole = rowOf('all'), self = rowOf('self'), unread = rowOf('unreadable'), specials = ['pipe', 'socket'].map(rowOf), bitsRow = rowOf('bits');
     const BITS_WANT = ['u4755 file 4755 ', 'g2755 file 2755 ', 'g2644 file 2644 ', 'e4755 file 4755 '], bitsOf = (g) => (Array.isArray(g) ? BITS_WANT.map((w) => g.find((x) => x.startsWith(w.split(' ')[0] + ' ')) || `${w.split(' ')[0]} (none)`).join(', ') : g);
     const WRITTEN = ['al-d link → <src>/d750', 'al-f link → <src>/f640', 'dangling link → nowhere', 'rl-d link → d750', 'rl-f link → f640'], noLink = (g) => (Array.isArray(g) ? noFsu(g).filter((x) => !/ link → /.test(x)) : g);   // r12900: each link AS WRITTEN (the release's roads wrote a relative one resolved into the source: printed)
-    ok(whole.tip.formed && whole.rel.formed && Array.isArray(whole.tip.got) && Array.isArray(whole.rel.got) && whole.rel.got.length === 16 && JSON.stringify(noLink(whole.tip.got)) === JSON.stringify(noLink(whole.rel.got)) && WRITTEN.every((x) => whole.tip.got.includes(x)) && /^fsu file 4755 /.test(fsuOf(whole.tip.got))
+    // 主开发 r13259 (1): THE WHOLE TREE JUDGED BY THE RUNTIME's CLASS — on the DEFAULT class (Node 22: its plain road makes every folder with the
+    // default mode) every line that is not a folder equals the plain road's, every folder of the walk holds its SOURCE's mode, every folder of the
+    // plain road holds the default, the rows printed NAMED; on the carrying class the leg as it was (every line but the links the same)
+    const FOLDER_RE = /^(.*) folder (\d+)$/, foldersOf = (g) => Object.fromEntries((Array.isArray(g) ? g : []).map((l) => l.match(FOLDER_RE)).filter(Boolean).map((m) => [m[1], m[2]])), noFolder = (g) => (Array.isArray(g) ? noLink(g).filter((x) => !FOLDER_RE.test(x)) : g);
+    const L5_DEFAULT = RUNTIME.cls === 'default';
+    const wholeSame = (tipGot, relGot, srcList) => (!L5_DEFAULT ? JSON.stringify(noLink(tipGot)) === JSON.stringify(noLink(relGot))
+      : JSON.stringify(noFolder(tipGot)) === JSON.stringify(noFolder(relGot)) && (() => { const tf = foldersOf(tipGot), rf = foldersOf(relGot), sf = foldersOf(srcList); return Object.keys(tf).length > 0 && JSON.stringify(Object.keys(tf).sort()) === JSON.stringify(Object.keys(rf).sort()) && Object.keys(tf).every((k) => tf[k] === sf[k] && rf[k] === RUNTIME.DEF); })());
+    ok(whole.tip.formed && whole.rel.formed && Array.isArray(whole.tip.got) && Array.isArray(whole.rel.got) && whole.rel.got.length === 16 && wholeSame(whole.tip.got, whole.rel.got, whole.tip.srcList) && WRITTEN.every((x) => whole.tip.got.includes(x)) && /^fsu file 4755 /.test(fsuOf(whole.tip.got))
       && self.tip.formed && Array.isArray(self.tip.got) && self.tip.got.includes('self link → self') && bitsRow.tip.formed && Array.isArray(bitsRow.tip.got) && BITS_WANT.every((w) => bitsRow.tip.got.some((x) => x.startsWith(w))) && specials.every((t) => !t.tip.formed || t.tip.got === 'refused ESPECIAL')
       && (!unread.tip.formed || !unread.rel.formed || JSON.stringify(unread.tip.got) === JSON.stringify(unread.rel.got)) && fol.formed && JSON.stringify(fol.got) !== JSON.stringify(whole.tip.got),
-      `(l5) 主开发 r12885, on Node ${NODE}: the walk decides every kind from its one lstat — ${kindRows.map((t) => `${t.what}: this tip ${saidOf(t.tip.got)} · the release's plain road ${saidOf(t.rel.got)} · its walk ${saidOf(t.walk.got)}`).join(' | ')}; the set-user file: this tip «${fsuOf(whole.tip.got)}», the release's plain road «${fsuOf(whole.rel.got)}», its walk «${fsuOf(whole.walk.got)}»; the bits tree (each file owned as its source): this tip «${bitsOf(bitsRow.tip.got)}», the release's plain road «${bitsOf(bitsRow.rel.got)}», its walk «${bitsOf(bitsRow.walk.got)}» — RED (a walk following links, a copy): ${saidOf(fol.got)}`, JSON.stringify({ node: NODE, kindRows, fol }));
+      `(l5) 主开发 r12885, on Node ${NODE} (the ${RUNTIME.cls} class${L5_DEFAULT ? ': the whole tree by r13259 — every line but a folder the same, the walk\'s folders their source\'s, the plain road\'s the default ' + RUNTIME.DEF : ''}): the walk decides every kind from its one lstat — ${kindRows.map((t) => `${t.what}: this tip ${saidOf(t.tip.got)} · the release's plain road ${saidOf(t.rel.got)} · its walk ${saidOf(t.walk.got)}`).join(' | ')}; the set-user file: this tip «${fsuOf(whole.tip.got)}», the release's plain road «${fsuOf(whole.rel.got)}», its walk «${fsuOf(whole.walk.got)}»; the bits tree (each file owned as its source): this tip «${bitsOf(bitsRow.tip.got)}», the release's plain road «${bitsOf(bitsRow.rel.got)}», its walk «${bitsOf(bitsRow.walk.got)}» — RED (a walk following links, a copy): ${saidOf(fol.got)}`, JSON.stringify({ node: NODE, kindRows, fol }));
     if (whole.walk.formed && Array.isArray(whole.walk.got)) notFormed('(l5) the release\'s walk refusing the whole tree (the shipped bug\'s red)', `on Node ${NODE} its one-item copy landed every link (${whole.walk.got.length} entries): that red cannot show on this Node`);
     else if (whole.walk.formed) ok(/^refused (ERR_FS_EISDIR|ENOENT)$/.test(whole.walk.got), `(l5) the release's walk, on Node ${NODE}, refuses the whole tree: ${whole.walk.got} (a link to a folder or a dangling link handed to Node's one-item copy, r12885) — this tip lands it`);
     for (const t of kindRows) console.log(`    TABLE ${NODE} ${t.what}: this tip ${JSON.stringify(t.tip.got)} · the release's plain road ${JSON.stringify(t.rel.got)} · its walk ${JSON.stringify(t.walk.got)}`);   // the measured table, whole
+    if (L5_DEFAULT) console.log(`    NAMED ${NODE} (l5) the whole tree (r13259: the default class): the walk ${JSON.stringify(whole.tip.got)} · the release's plain road ${JSON.stringify(whole.rel.got)} · the source's folders ${JSON.stringify(foldersOf(whole.tip.srcList))}`);
+    // r13259: THE RED CONTROL of the whole tree's judgment — a copy of the walk that makes its folders with the default mode (no mode given after
+    // its items) fails it on BOTH classes: on the carrying class its folders differ from the plain road's, on the default class from their source's
+    const L5_RED = MC.write(SFW_REL, anchored(SFW, "        if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for", "        if (l.isDirectory()) { fs.mkdirSync(d); for", 'folders made with the default mode'), 'w-l5-defmode');   // stale-pins: kept — the RED
+    const l5r = await plainRun(L5_RED, 'all');
+    if (!l5r.formed || !whole.rel.formed) notFormed('(l5) r13259 the red control', l5r.why || whole.rel.why || 'the tree did not form');
+    else ok(Array.isArray(l5r.got) && Array.isArray(whole.rel.got) && !wholeSame(l5r.got, whole.rel.got, l5r.srcList), `(l5) r13259 RED CONTROL, on Node ${NODE} (the ${RUNTIME.cls} class): a walk that makes its folders with the default mode fails the whole tree's judgment — its folders ${JSON.stringify(foldersOf(l5r.got))}, the source's ${JSON.stringify(foldersOf(l5r.srcList))}, the plain road's ${JSON.stringify(foldersOf(whole.rel.got))}`, JSON.stringify(l5r));
     // (l6) 主开发 r12885 / r12889: THE LINE A PERSON MEETS NAMES THE ITEM AND ITS CAUSE — a paste to a new name through the REAL route, its
     // transfer row, of a folder holding a socket two levels down (a/b/s.sock): the stop names the socket itself (its path in the folder: the
     // walk's refusal carries the item's source path) and «it is a socket, a pipe or a device, which cannot be copied», in three languages;
@@ -887,19 +915,42 @@ try {
     const releaseCall = (opts, src, dest, d) => { const js = path.join(d, 'release.cjs'); fs.writeFileSync(js, `const fs = require('fs'); try { fs.cpSync(process.argv[2], process.argv[3], ${opts}); console.log('landed'); } catch (e) { console.log('refused ' + (e && e.code)); }\n`);
       const r = CPX.spawnSync('sh', ['-c', 'ulimit -c 0; exec "$0" "$@"', process.execPath, js, src, dest], { cwd: d, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
       const said = r.signal ? `ENDED by ${r.signal}` : r.status === 134 ? 'ENDED, exit 134' : String(r.stdout || '').trim(); return said === 'landed' ? null : said.replace(/^refused /, ''); };
+    // 主开发 r13079 (a): THE RUNTIME's CLASS, PROBED IN A CHILD, never read from a version number — the runtime's own synchronous recursive
+    // copy of a tree holding a 0750 folder and a 0700 folder lands them 750 and 700 (the CARRYING class: Node 24, measured) or with the
+    // default mode a fresh folder gets here (the DEFAULT class: Node 22, measured by r13079 — its recursive copy makes every folder with the
+    // default mode, whatever its source's); a third answer is red by name. The walk carries a folder's source mode on every runtime (the
+    // law: one result whatever the runtime); on a hub with Node 22 that is a change from the release, for the better (r13079 1: a private
+    // folder no longer widened to the default, a group-writable one keeps its right)
+    const DEF = RUNTIME.DEF, CLASS = RUNTIME;   // r13259: the one probe, made at the suite's start (its line said here, as before)
+    ok(CLASS.cls !== 'unknown', `⑰ r13079 (a), on Node ${NODE}: the runtime's class, PROBED in a child (its own recursive copy of a 0750 and a 0700 folder) — ${CLASS.cls === 'unknown' ? `A THIRD ANSWER: ${CLASS.said || 'landed'} ${JSON.stringify(CLASS.m)}` : `the ${CLASS.cls.toUpperCase()} class: they landed ${CLASS.m.join(' and ')}`} (a fresh folder here: ${DEF})`, JSON.stringify(CLASS));
+    const DEFCLASS = CLASS.cls === 'default';
     const build = (shape, exist, d) => { const src = path.join(d, 'tree'); fs.writeFileSync(path.join(d, 'out.txt'), 'o');
       if (shape === 'file') fs.writeFileSync(src, 'one-file'); else if (shape === 'link') { fs.writeFileSync(path.join(d, 'target'), 't'); fs.symlinkSync('target', src); } else if (shape === 'bits') bitsTree(src); else kinds(src);
       const dest = path.join(d, 'copy'); if (shape === 'standing') standing(dest, exist); if (shape === 'link-dir-stands') linkDirStands(dest); return { src, dest }; };
-    const runOne = (shape, exist, how) => { const d = scene(), { src, dest } = build(shape, exist, d); let err = null;
-      if (how === 'walk') { try { TC.copyTree(src, dest, { exist, links: RULES[exist][1] }); } catch (e) { err = (e && e.code) || 'failed'; } } else err = releaseCall(RULES[exist][0], src, dest, d);
+    const runOne = (shape, exist, how, T = TC) => { const d = scene(), { src, dest } = build(shape, exist, d); let err = null;
+      if (how === 'walk') { try { T.copyTree(src, dest, { exist, links: RULES[exist][1] }); } catch (e) { err = (e && e.code) || 'failed'; } } else err = releaseCall(RULES[exist][0], src, dest, d);
       const list = err && exist === 'refuse' && shape === 'standing' ? listOf(path.join(dest, 'f'), { src, scene: d }) : listOf(dest, { src, scene: d });
       const through = shape === 'link-dir-stands' ? listOf(path.join(d, 'elsewhere'), { src, scene: d }) : null;   // what the folder a standing link names holds after the copy (written through it?)
-      return { err, list, through, aside: !fs.existsSync(path.join(d, 'aside.txt')) || fs.readFileSync(path.join(d, 'aside.txt'), 'utf8') === 'aside' }; };
+      return { err, list, through, src: listOf(src, { src, scene: d }), aside: !fs.existsSync(path.join(d, 'aside.txt')) || fs.readFileSync(path.join(d, 'aside.txt'), 'utf8') === 'aside' }; };
     const SHAPES = ['tree', 'file', 'link', 'standing', 'bits', 'link-dir-stands'], NAMED = new Set(['bits', 'link-dir-stands']), P17 = [];
     for (const shape of SHAPES) for (const exist of Object.keys(RULES)) { const w = runOne(shape, exist, 'walk'), r = runOne(shape, exist, 'release'); const nl = (l) => l.filter((x) => !/ link → /.test(x)); P17.push({ shape, exist, w, r, same: w.err === r.err && JSON.stringify(nl(w.list)) === JSON.stringify(nl(r.list)), links: { walk: w.list.filter((x) => / link → /.test(x)), release: r.list.filter((x) => / link → /.test(x)) } }); }
     const isNamed = (x) => NAMED.has(x.shape) || (x.shape === 'standing' && x.exist === 'replace');   // a LINK standing at a replaced name: Node 24's synchronous copy answers EEXIST where the walk replaces it (the plugin's move goes into a fresh path, never a standing name)
-    const judged = P17.filter((x) => !isNamed(x)), named = P17.filter(isNamed);
-    ok(judged.every((x) => x.same) && P17.every((x) => x.w.aside), `⑰ (a) r12910 T3, on Node ${NODE}: the shared walk lands what the release's own call lands (in a child), every line but the links (as written here, r12900 — the release's links printed) — ${judged.map((x) => `${x.shape}/${x.exist}: ${x.same ? 'the same' : `DIFFERS (the walk ${x.w.err || 'landed'} · the release ${x.r.err || 'landed'})`}`).join(' · ')}; a link standing at a replaced name is never written through`, JSON.stringify(judged.filter((x) => !x.same)));
+    // r13079 (b): ON A RUNTIME OF THE DEFAULT CLASS THE TREE ROWS are judged with BOTH facts asserted (never skipped): every line but a
+    // folder's mode the release's call's line; every folder of the walk its SOURCE's mode; every folder of the release's call the default
+    // mode — and they are printed as NAMED, both sides whole. On the carrying class the leg is what it was (the same, line for line)
+    const isTreeRow = (x) => DEFCLASS && x.shape === 'tree';
+    const judged = P17.filter((x) => !isNamed(x) && !isTreeRow(x)), named = P17.filter(isNamed), treeRows = P17.filter(isTreeRow);
+    const folderOf = (list) => Object.fromEntries((list || []).map((l) => l.match(/^(.*) folder (\d+)$/)).filter(Boolean).map((m) => [m[1], m[2]])), nonFolder = (list) => (list || []).filter((l) => !/ folder \d+$/.test(l) && !/ link → /.test(l));   // the train: link lines are judged by (m) and printed as LINKS (as written here, r12900)
+    const treeRowRight = (x) => { const wf = folderOf(x.w.list), rf = folderOf(x.r.list), sf = folderOf(x.w.src);
+      return !x.w.err && !x.r.err && JSON.stringify(nonFolder(x.w.list)) === JSON.stringify(nonFolder(x.r.list)) && JSON.stringify(Object.keys(wf).sort()) === JSON.stringify(Object.keys(rf).sort()) && Object.keys(wf).length > 0 && Object.keys(wf).every((k) => wf[k] === sf[k] && rf[k] === DEF); };
+    const treeJudge = (x) => (DEFCLASS ? treeRowRight(x) : x.same);
+    ok(judged.every((x) => x.same) && treeRows.length === (DEFCLASS ? 3 : 0) && treeRows.every(treeRowRight) && P17.every((x) => x.w.aside), `⑰ (a) r12910 T3, on Node ${NODE} (the ${CLASS.cls} class): the shared walk lands what the release's own call lands (in a child), every line but the links (as written here, r12900 — the release's links printed) — ${judged.map((x) => `${x.shape}/${x.exist}: ${x.same ? 'the same' : `DIFFERS (the walk ${x.w.err || 'landed'} · the release ${x.r.err || 'landed'})`}`).join(' · ')}${DEFCLASS ? ` · THE TREE ROWS by r13079 (b), printed NAMED below: every line but a folder's mode (and a link's target) the same, every folder of the walk its SOURCE's mode, every folder of the release's call the default ${DEF} — ${treeRows.map((x) => `${x.shape}/${x.exist}: ${treeRowRight(x) ? 'so' : 'NOT SO'}`).join(' · ')}` : ''}; a link standing at a replaced name is never written through`, JSON.stringify(judged.filter((x) => !x.same).concat(treeRows.filter((x) => !treeRowRight(x)))));
+    for (const x of treeRows) console.log(`    NAMED ${NODE} ${x.shape}/${x.exist} (r13079: the default class): the walk ${JSON.stringify(x.w.list)} · the release's call ${JSON.stringify(x.r.list)} · the source's folders ${JSON.stringify(folderOf(x.w.src))}`);
+    // r13079 (d): A RED CONTROL for the tree rows' judgment — a copy of the walk that makes its folders with the default mode (no mode given
+    // after its items) fails it on BOTH classes: on the carrying class a folder differs from the release's, on the default class from its source's
+    const TC_DEFMODE = require(MC.write('src/tree-copy.js', anchored(fs.readFileSync(path.join(REPO, 'src/tree-copy.js'), 'utf8'), "if (!at) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); out.folders++; }", "if (!at) { fs.mkdirSync(d); out.folders++; }", 'folders made with the default mode'), 'tc-defmode'));   // stale-pins: kept — the RED
+    const ctl = Object.keys(RULES).map((exist) => { const r = P17.find((y) => y.shape === 'tree' && y.exist === exist).r, w = runOne('tree', exist, 'walk', TC_DEFMODE); const nlx = (l) => l.filter((y) => !/ link → /.test(y)); return { shape: 'tree', exist, w, r, same: w.err === r.err && JSON.stringify(nlx(w.list)) === JSON.stringify(nlx(r.list)) }; });
+    ok(ctl.every((x) => !treeJudge(x)), `⑰ r13079 (d) RED CONTROL, on Node ${NODE} (the ${CLASS.cls} class): a copy of the walk that makes its folders with the default mode fails the tree rows' judgment — ${ctl.map((x) => `tree/${x.exist}: ${treeJudge(x) ? 'PASSES (no red)' : 'fails'}`).join(' · ')}`, JSON.stringify(ctl.map((x) => x.w.list)));
     for (const x of judged.filter((y) => y.links.walk.length && JSON.stringify(y.links.walk) !== JSON.stringify(y.links.release))) console.log(`    LINKS ${NODE} ${x.shape}/${x.exist}: the walk ${JSON.stringify(x.links.walk)} · the release's call ${JSON.stringify(x.links.release)}`);
     for (const x of named) console.log(`    NAMED ${NODE} ${x.shape}/${x.exist}: the walk ${x.w.err ? `refused ${x.w.err}` : JSON.stringify(x.w.list)} · the release's call ${x.r.err ? `refused ${x.r.err}` : JSON.stringify(x.r.list)}${x.through ? ` · the folder the standing link names, after the walk ${JSON.stringify(x.w.through)}, after the release's call ${JSON.stringify(x.r.through)}` : ''}${x.same ? ' — the same' : ' — DIFFERS'}`);
     // r13014 C2: THE WALK's SIDE OF EACH NAMED ROW, asserted (its count alone could not go red) — the bits tree: each file's mode as the copy
