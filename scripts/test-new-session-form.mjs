@@ -128,6 +128,22 @@ console.log('③ the form\'s facts (src/lib/new-session-model.js)');
   ok(gateOf(/if \(v && v\.adapter && v\.adapter\.indexReading\) \{ grains\[a\.id\] = null; return; \}/.test(nsSrc)), 'r12738 t5: the form\'s loader marks an account view that says the index reads as UNKNOWN (null), never as an empty list');
   const RED_ROWS = M.accountRows(adapters, { ...grains, gm: [] }, ['T-ir'], {}, CF.rowNames);
   ok(RED_ROWS.some((r) => r.id === 'gm' && !r.granted), 'CONTROL: the same account read as an EMPTY list (the loader before r12738) draws a row that says it is not granted — the leg above tells the two apart', RED_ROWS.map((r) => r.id));
+  // r12774 F1 (the must): NOT READ IS NEVER EMPTY on the card — every account reached unknown: the reading line ALONE, never «No account
+  // connected yet», never the Integrations door; some unknown: the known rows AND the line; the summary counts nothing while any is unknown
+  const allUnknown = { gm: null, lk: null, sl: null };
+  const nAll = M.unknownAccounts(adapters, allUnknown), rowsAll = M.accountRows(adapters, allUnknown, ['T-ir'], {}, CF.rowNames);
+  const shapeAll = M.chanCardShape({ adaptersRead: true, rows: rowsAll.length, unknown: nAll });
+  ok(nAll === 3 && rowsAll.length === 0 && shapeAll.shape === 'reading', `r12774 F1: EVERY account unknown while the index reads — no row, and the card draws the READING line (${shapeAll.shape}, ${nAll} not listed yet), never the no-account words`, { nAll, shapeAll });
+  const someUnknown = { ...grains, gm: null }, nSome = M.unknownAccounts(adapters, someUnknown), rowsSome = M.accountRows(adapters, someUnknown, ['T-ir'], {}, CF.rowNames);
+  const shapeSome = M.chanCardShape({ adaptersRead: true, rows: rowsSome.length, unknown: nSome });
+  ok(nSome === 1 && rowsSome.length === 2 && shapeSome.shape === 'rows' && shapeSome.withReading === true, `r12774 F1: SOME unknown — the known rows (${rowsSome.length}) AND the reading line (${nSome} not listed yet)`, { nSome, shapeSome });
+  ok(M.chanCardShape({ adaptersRead: true, rows: 0, unknown: 0 }).shape === 'noacc' && M.chanCardShape({ adaptersRead: false, rows: 0, unknown: 0 }).shape === 'loading' && M.chanCardShape({ adaptersRead: true, rows: 2, unknown: 0 }).withReading === false, 'r12774 F1: with nothing unknown the card is as before — no account connected (its words and door), the accounts being read, or the rows alone');
+  { const fs2 = rd('src/lib/new-session-form.js'), at = fs2.indexOf('const cardShape = chanCardShape(');
+    const noacc = fs2.indexOf("cardShape.shape === 'noacc' ? t('No account connected yet')", at), door = fs2.indexOf("cardShape.shape === 'noacc' ? ' ' + doorBtn('integrations'", at), sum = fs2.indexOf("unknownN ? t('The channels are starting — {n} account(s) not listed yet', { n: unknownN }) : chanSum", at);
+    ok(at > 0 && noacc > at && door > at && sum > at, 'r12774 F1: the form draws its channels card BY that shape — the no-account words and the Integrations door only for «noacc», and its summary counts nothing while any account is unknown', { at, noacc, door, sum }); }
+  // its red: a card that ignores the unknown accounts (the shape of 49d31e49b) — every account unknown falls to «No account connected yet»
+  const oldShape = ({ adaptersRead, rows }) => (!adaptersRead ? 'loading' : rows > 0 ? 'rows' : 'noacc');
+  ok(oldShape({ adaptersRead: true, rows: rowsAll.length }) === 'noacc' && shapeAll.shape !== 'noacc', 'RED (the card of 49d31e49b, which ignored unknown accounts): every account unknown falls to «No account connected yet» with its Integrations door — the leg above is red on it', { old: oldShape({ adaptersRead: true, rows: rowsAll.length }) });
   const sm = M.resourceSummary({ rows, ticks: { sl: true } });
   ok(gateOf(eq(sm, { granted: 2, ticked: 1, todo: 0 })) && verdictOf(eq(M.resourceSummary({ rows, ticks: {} }), { granted: 2, ticked: 0, todo: 1 })), 'v3 phone: the 频道 accordion line — through the groups / ticked here / left to tick (the yellow mark)', sm);
   ok(gateOf(eq(M.toggleGroup(['T-a'], 'T-b'), ['T-a', 'T-b'])) && verdictOf(eq(M.toggleGroup(['T-a', 'T-b'], 'T-a'), ['T-b'])), 'the group chips keep the order picked (unpick removes one)');

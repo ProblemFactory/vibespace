@@ -370,12 +370,15 @@ try {
       seen.asyncUpdate = st.index.update(async () => { seen.syncPart = codeOf(() => st.index.has('acct/c1')); await null; seen.afterAwait = codeOf(() => st.index.has('acct/c1')); }).then((v) => ({ v }), (e) => ({ code: e && e.code }));
       // r12738 t4: a reader asked to wait for the index INSIDE the pass runs at the loaded word (turn B), never inside turn A
       st.whenRead(['index.json'], () => { seen.passWaiterAt = seen.yield ? 'turn B' : 'turn A'; });
+      // r12774 F2: an update made INSIDE the body of an update the pass made (called after passOpen is cleared) keeps the pass's mark
+      seen.nestOuter = st.index.update(() => { seen.nestCall = codeOfAsync(st.index.update(() => { seen.nested = codeOf(() => st.index.has('acct/c1')); })); }).then(() => true, (e) => e && e.code);
       setImmediate(() => { seen.yield = { has: codeOf(() => st.index.has('acct/c1')), live: codeOf(() => st.index.live()), update: null, reading: st.index.reading(), held: st.heldOf(['index.json']) }; seen.yieldUpdate = codeOfAsync(st.index.update(() => {})); });   // its refusal handled at once (never an unhandled rejection)
     });
     const f = await st.index.read();
     if (seen.yieldUpdate) seen.yield.update = await seen.yieldUpdate;
     if (seen.passUpdate) seen.passUpdate = await seen.passUpdate;
     if (seen.asyncUpdate) seen.asyncUpdate = await seen.asyncUpdate;
+    if (seen.nestOuter) { seen.nestOuter = await seen.nestOuter; if (seen.nestCall) seen.nestCall = await seen.nestCall; }
     seen.passMark = codeOf(() => st.index.snapshot().passMark);
     const after = { has: codeOf(() => st.index.has('acct/c1')), reading: st.index.reading(), held: st.heldOf(['index.json']) };
     try { st.close(); } catch { } try { wH.stop(); } catch { }
@@ -390,6 +393,10 @@ try {
   ok(h0.seen.inUpdate && h0.seen.inUpdate.v === true && h0.seen.passUpdate && h0.seen.passUpdate.v === true && h0.seen.passMark.v && h0.seen.passMark.v.at === 1, `⑥c (r12668 b) an update the pass made runs its body after the pass returned, inside the hold — it reads (has → ${h0.seen.inUpdate && JSON.stringify(h0.seen.inUpdate.v)}), lands, and its durable answer is not refused`, { inUpdate: h0.seen.inUpdate, passUpdate: h0.seen.passUpdate });
   ok(h0.seen.syncPart && h0.seen.syncPart.v === true && h0.seen.afterAwait && h0.seen.afterAwait.code === 'store-blocked', `⑥c (r12738 t4) the hold opens to the pass's own update for its SYNCHRONOUS run alone — past an await in its body a read meets the reading's answer (${h0.seen.afterAwait && h0.seen.afterAwait.code})`, { syncPart: h0.seen.syncPart, afterAwait: h0.seen.afterAwait });
   ok(h0.seen.passWaiterAt === 'turn B' && h0.seen.preWaiterAt === 'turn B', `⑥c (r12738 t4) a reader waiting for the index — asked inside the pass, or before the landing — runs at the loaded word (${h0.seen.passWaiterAt}, ${h0.seen.preWaiterAt}), never inside turn A`, { pass: h0.seen.passWaiterAt, pre: h0.seen.preWaiterAt });
+  ok(h0.seen.nestOuter === true && h0.seen.nested && h0.seen.nested.v === true && h0.seen.nestCall && !h0.seen.nestCall.code, `⑥c (r12774 F2) an update made inside the body of the pass's own update keeps its mark — its body reads inside the hold (has → ${h0.seen.nested && JSON.stringify(h0.seen.nested.v)}) and lands`, { nested: h0.seen.nested, call: h0.seen.nestCall });
+  const CS_NESTCLOSED = red('src/channel-store.js', '    const fromPass = passOpen || passBody;', '    const fromPass = passOpen;', 'a nested update loses the pass mark', 'nest-closed');
+  if (!CS_NESTCLOSED) ok(false, 'RED (a nested update loses the pass mark): the copy is built');
+  else { const hX = await holdOver(CS_NESTCLOSED); ok(hX.seen.nested && hX.seen.nested.code === 'store-blocked', `RED (the mark read from passOpen alone — bcd5ebace's): the nested update's body is refused by the hold (${hX.seen.nested && hX.seen.nested.code})`, hX.seen.nested); }
   const CS_AWAITOPEN = red('src/channel-store.js', '    if (holding() && !passBody) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', '    if (holding() && !curTouch) { const e = blockedError(`${what} was refused: ${landingHold.words}`);', 'the hold open to an update body through its awaits', 'await-open');
   if (!CS_AWAITOPEN) ok(false, 'RED (the hold open through an awaiting body): the copy is built');
   else { const hW = await holdOver(CS_AWAITOPEN); ok(hW.seen.afterAwait && hW.seen.afterAwait.v === true, `RED (the hold open to an update body through its awaits — 236900afd's): a read past the await is served inside the hold (${JSON.stringify(hW.seen.afterAwait && hW.seen.afterAwait.v)})`, hW.seen.afterAwait); }
@@ -561,6 +568,19 @@ try {
     const dg = digestOf(CE), card = dg.v && Array.isArray(dg.v.adapters) ? dg.v.adapters[0] : null;
     ok(!dg.code && !!card && card.scheduler === null && card.accountGrain === null && card.assignment === null && card.patterns === null && card.indexReading === true && !!(dg.v.paused && dg.v.paused.reading), `⑨ (s4's find) the digest with an account while the index reads ANSWERS — the card's census, grains and rules null (unknown), the reading said (${dg.code || 'answered'})`, dg.code ? dg : { scheduler: card && card.scheduler, accountGrain: card && card.accountGrain, patterns: card && card.patterns, paused: dg.v.paused });
     const CE_UNG = built(() => M.load('src/server/channels-engine.js', anchored(SRC('src/server/channels-engine.js'), '    const reading = indexReading();\n    const c = registry.capsOf(rec.kind);', '    const reading = false;\n    const c = registry.capsOf(rec.kind);', 'the card\'s census read while the index reads'), 'digest-unguarded'), 'the card\'s census read while the index reads');
+    // r12774 F1's promise: at the loaded word the engine broadcasts an ACCOUNT-level channels-updated (no changed key, not partial) — the
+    // shape an open New conversation form re-reads its accounts on (test-new-session-form's live block)
+    { const HB = path.join(ROOT, `hb-${++r4n}`); standIn(path.join(HB, 'channels'), { rows: 5 }); fs.writeFileSync(path.join(HB, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [ACCT] }));
+      const sent = []; let eB = null;
+      eB = CE.create({ dataDir: HB, env: {}, broadcast(m) { sent.push({ m, reading: !!(eB && eB.store.index.reading()) }); }, userTodos: { add: () => ({ id: 't1' }), get: () => null, setStatus() {}, openItems: () => [], redrawItem() {} }, deliver: null, serverSetting: () => undefined, log: quiet, indexSteps: true });
+      eB.start();
+      await eB.store.index.read();
+      const accountLevel = () => sent.filter((x) => !x.reading && x.m && x.m.type === 'channels-updated' && x.m.partial === false && Array.isArray(x.m.changedKeys) && x.m.changedKeys.length === 0);
+      for (let i = 0; i < 200 && !accountLevel().length; i++) await new Promise((r) => setTimeout(r, 10));   // a first digest's warm-up may hold it a moment
+      const after = accountLevel();
+      const card = after.length && after[0].m.digest && Array.isArray(after[0].m.digest.adapters) ? after[0].m.digest.adapters[0] : null;
+      ok(after.length >= 1 && !!card && card.indexReading === undefined, `⑨ (r12774 F1's promise) at the loaded word the engine broadcasts an account-level channels-updated with the account's card read (${after.length}) — the shape an open form re-reads its accounts on`, sent.map((x) => ({ type: x.m && x.m.type, partial: x.m && x.m.partial, keys: x.m && x.m.changedKeys && x.m.changedKeys.length, reading: x.reading })));
+      try { eB.stop(); } catch { } try { eB.store.close(); } catch { } }
     if (!CE_UNG) ok(false, 'RED (the card\'s census read while the index reads): the copy is built');
     else { const dr = digestOf(CE_UNG); ok(dr.code === 'store-blocked', `RED (the card's census read while the index reads — item 14 as taken): the digest THROWS (${dr.code})`, dr); }
   }

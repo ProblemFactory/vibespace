@@ -1712,7 +1712,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // succeeded on screen and vanished at the next restart
     if (ixLoad.blocked) return Promise.reject(blockedError(ixLoad.blocked));
     if (holding() && !passBody) return Promise.reject(blockedError(landingHold.words));   // r12642: the landing's hold — a change waits for the loaded word, as it waited for the read
-    const fromPass = passOpen;   // r12738 t4: an update the landing pass made — its body's SYNCHRONOUS run is the pass's own
+    const fromPass = passOpen || passBody;   // r12738 t4: an update the landing pass made — its body's SYNCHRONOUS run is the pass's own; r12774 F2: so is one made INSIDE such a body (called after passOpen is cleared)
     let whole = false, none = false;   // this act reached the whole map (the index itself is written durable) / changed nothing
     const run = chain.then(() => {
       const t = curTouch = new Set();   // B-360d unit 1: no «before» kept — the end compares each touched row with its PERSISTED line (rowFp)
@@ -5034,7 +5034,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function heldOf(names) { return (Array.isArray(names) ? names : Object.keys(FAMILIES)).filter((n) => { const f = FAMILIES[n] && FAMILIES[n](); return !!(f && f.blocked) || (n === 'index.json' && holding()); }); }   // r12642: the landing's hold keeps the engine paused to the loaded word
   const readWaiters = [];
   // r12738 t4: a reader of the index waits through the landing's hold too — a held word said inside the pass (turn A) never runs the
-  // read waiters (the engine's start) there; they run at turn B's loaded word
+  // read waiters (the engine's start) there; they run at turn B's loaded word. r12774 F3: a STOP between the two turns (the hub stopping)
+  // says no loaded word — these waiters never run (the store and its engine stop with it), while the landing's waiters (`landing()`) are
+  // answered with the read's facts
   const waitsLanding = (names) => !!landingHold && (!Array.isArray(names) || names.includes('index.json'));
   function whenRead(names, fn) {
     if (typeof fn !== 'function') return;

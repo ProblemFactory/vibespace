@@ -44,7 +44,7 @@ import * as GM from '../grant-model.js'; // THE grant model (admits) — the key
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
-import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
+import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, unknownAccounts, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -653,15 +653,24 @@ export function installNewSessionForm(App) {
     const builtinRows = BUILTIN.map(([k, n, w]) => prov({ cls: 'locked', data: `data-builtin="${k}"`, icon: ic('lock'), name: n, what: w, end: on })).join('');
     // 频道 — one tick per account (the same assignment record the Channels window writes); a group grant ticked + locked, its 除了
     const rows = this._nsAccountRows();   // THE account model over THE channel door's verdict (unit what-it-may-use)
-    const accRows = rows.map((r) => {
+    // r12774 F1: NOT READ IS NEVER EMPTY — accounts whose grants are unknown while the channels index reads are said in ONE dim line (never
+    // «No account connected yet» and its Integrations door: they are connected); the engine's loaded word re-reads this form (a
+    // channels-updated naming no conversation), so they appear here by themselves once the list is read
+    const unknownN = unknownAccounts(this._ns.adapters || [], this._ns.grains || {});
+    const chanReading = unknownN ? `<div class="ns-pv-via dim" data-fact="chan-reading">${escHtml(t('The channels are starting: the list of conversations is being read — {n} account(s) not listed yet; they appear here once it is read', { n: unknownN }))}</div>` : '';
+    const cardShape = chanCardShape({ adaptersRead: !!this._ns.adapters, rows: rows.length, unknown: unknownN });
+    const rowsHtml = rows.map((r) => {
       if (r.granted) return grantedAccountHtml(r, { groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), quoted });
       const ticked = !!this._ns.ticks[r.id];
       return tickAccountHtml(r, { ticked, words: [t('Written into the channel assignment at create: this conversation · draft only'), t('Not assigned to the picked Task Groups — tick to give this conversation (draft only)')] });
-    }).join('') || `<div class="ns-pv-via dim" data-fact="noacc">${escHtml(this._ns.adapters ? t('No account connected yet') : t('Reading the accounts…'))}${this._ns.adapters ? ' ' + doorBtn('integrations', t('Integrations')) : ''}</div>`;
+    }).join('');
+    const accRows = cardShape.shape === 'rows' ? rowsHtml + (cardShape.withReading ? chanReading : '')
+      : cardShape.shape === 'reading' ? chanReading
+      : `<div class="ns-pv-via dim" data-fact="noacc">${escHtml(cardShape.shape === 'noacc' ? t('No account connected yet') : t('Reading the accounts…'))}${cardShape.shape === 'noacc' ? ' ' + doorBtn('integrations', t('Integrations')) : ''}</div>`;
     const sm = resourceSummary({ rows, ticks: this._ns.ticks });
     const chanSum = [t('{n} account(s) through Task Groups', { n: sm.granted }), sm.ticked ? t('{n} ticked here', { n: sm.ticked }) : '', sm.todo ? t('{n} more to tick', { n: sm.todo }) : ''].filter(Boolean).join(' · ');
     const chan = { key: 'chan', data: 'data-row="chan"', icon: ic('chat'), name: t('Channels'), what: t('Inbox: read, search, draft — one tick per account'), end: doorBtn('chan', t('Channels window')),
-      sub: accRows, body: accRows + `<div class="ns-res-door">${doorBtn('chan', t('Channels window'))}</div>`, sum: this._ns.adapters ? chanSum : t('Reading the accounts…'),
+      sub: accRows, body: accRows + `<div class="ns-res-door">${doorBtn('chan', t('Channels window'))}</div>`, sum: this._ns.adapters ? (unknownN ? t('The channels are starting — {n} account(s) not listed yet', { n: unknownN }) : chanSum) : t('Reading the accounts…'),   // r12774 F1: no count while any account is unknown
       badge: sm.todo ? `<span class="ns-badge todo">${escHtml(t('{n} to tick', { n: sm.todo }))}</span>` : '' };
     // 浏览器 — only the profiles the picked groups admit
     const hostSel = $('input-host');

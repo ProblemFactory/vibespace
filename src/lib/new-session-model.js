@@ -128,6 +128,25 @@ export function toolChipText(row, pick) {
  *  conversation NOT CREATED YET (on no list by itself — NEW_CONVERSATION) in the picked groups; none given ⇒ nothing is
  *  granted (fail closed). */
 export const NEW_CONVERSATION = 'webui:new-session-form';
+/** r12774 F1: how many accounts the 「频道」 card cannot list yet — reached by grants, their grants UNKNOWN (null: the channels index still
+ *  reads). The card says so in its own line (never «no account»), and its summary counts nothing while any is unknown. */
+export function unknownAccounts(adapters = [], grains = {}) {
+  let n = 0;
+  for (const a of Array.isArray(adapters) ? adapters : []) {
+    if (!a || !a.id || a.builtin || a.listed === false || (a.reach && a.reach !== 'grants')) continue;
+    if (grains && grains[a.id] === null) n++;
+  }
+  return n;
+}
+/** r12774 F1: WHAT THE 「频道」 CARD DRAWS — 'loading' (the accounts not read yet), 'noacc' (none connected: the no-account words and the
+ *  Integrations door), 'reading' (every account reached is unknown: the reading line alone, NO door), 'rows' (the rows, with the reading
+ *  line when some are unknown). Never «no account» for accounts that are connected and not read yet. */
+export function chanCardShape({ adaptersRead = false, rows = 0, unknown = 0 } = {}) {
+  if (!adaptersRead) return { shape: 'loading', withReading: false };
+  if (rows > 0) return { shape: 'rows', withReading: unknown > 0 };
+  if (unknown > 0) return { shape: 'reading', withReading: true };
+  return { shape: 'noacc', withReading: false };
+}
 export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = {}, names = null) {
   const ctx = { kind: 'agent', id: NEW_CONVERSATION, groups: (Array.isArray(taskIds) ? taskIds : []).map(String) };
   const out = [];

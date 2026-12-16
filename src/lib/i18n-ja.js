@@ -470,6 +470,8 @@ export default {
   "Channels are starting: the read of the list of conversations has not moved since {time} — check the storage that holds VibeSpace's data; the read goes on by itself once it answers": "チャンネルを起動中です — 会話の一覧の読み込みが {time} から進んでいません — VibeSpace のデータを置いているストレージを確認してください。応答すれば読み込みは自動で続きます",
   "The channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace": "チャンネルが起動しませんでした — 今回の起動で会話の一覧を読む前の手順が失敗しました — VibeSpace を再起動してください",
   "The channels are starting: the list of conversations is being read — access can be given once it is read": "チャンネルを起動中です — 会話の一覧を読み込んでいます — 読み終わるとアクセスを許可できます",
+  "The channels are starting: the list of conversations is being read — {n} account(s) not listed yet; they appear here once it is read": "チャンネルを起動中です — 会話の一覧を読み込んでいます — まだ {n} 件のアカウントが表示されていません。読み終わるとここに表示されます",
+  "The channels are starting — {n} account(s) not listed yet": "チャンネルを起動中です — まだ {n} 件のアカウントが表示されていません",
   "The channels are starting: this start has not reached the read of the list of conversations since {time}; nothing is fetched or sent until it is read": "チャンネルを起動中です — 今回の起動は {time} から会話の一覧を読む手順にまだ達していません。読み終わるまで取得も送信もしません",
   "Channels are starting: this start has not reached the read of the list of conversations since {time} — nothing is fetched or sent until it is read": "チャンネルを起動中です — 今回の起動は {time} から会話の一覧を読む手順にまだ達していません。読み終わるまで取得も送信もしません",
   "The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again": "エージェントのグループは一時停止中です — そのファイルの一つを読めないため、この一覧はすべてではありません。再び読めるまで何も送信しません",   // B-f276 1c
