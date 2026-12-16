@@ -1,11 +1,9 @@
 {
  "why": "主开发 r12144 (4) / r12148 / r12149, lane bl-ci, 2026-12-14: what stands at the picked tip in scripts/test-undeclared-names.mjs's walk — ONE OBJECT LITERAL HOLDING THE SAME KEY TWICE (the language keeps the last; the earlier value is lost without a word) — file → key → how many times a key is met again in its own literal, each row with its «said» line. It only falls: a new key twice, or one more, is red; a row above its file is red (lower it in the commit that cures it). Its founding rows are the seven of lane bl-ci's count at the train tip edf050acd.",
  "rows": {
-  "src/lib/browser-live-window.js": { "tabs": 1 },
   "src/mounts.js": { "sshPath": 1 }
  },
  "said": {
-  "src/lib/browser-live-window.js": "one object of the suite-facing state holds tabs twice: the chain of record 4129 (lane bl-tests-chrome) added the first to an object that already held the second; the later value stands at run time and holds every field the first gave — ONE row by measure at pick 4's tip (主开发 r13021); falls with lane bl-tests-chrome's one-line follow after the pick",
   "src/mounts.js": "the same value twice (sshPath: m.sshPath at two places of one record) — falls when lane nl-mounts next touches the file (r12148)"
  }
 }
