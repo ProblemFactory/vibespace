@@ -1589,15 +1589,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // create OWES its pin to the registry's read (its read r2, M3: keyed by the conversation's browser key in the keeper,
                 // carried by the conversation's record for a restart — never a live session's closure), judged by the same verdict
                 if (pin.held) {
-                  console.warn(`[browser] ${id}: ${pin.refused} — its pin is judged once the registry reads`);
+                  console.warn(`[browser] ${id}: its pin waits (${pin.refusedCode || 'refused'}) — it is judged once the registry reads`);   // r13013 (1): never the refusal's words (a typed label can ride them)
                   // its read r3 (S8): the defaults AT THE START ride the facts — the instance default's raw setting and the Task Group's cap
                   // (both readable without the registry), judged with them later (a default reaches a conversation only at its start)
                   const gf = { cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups };
                   pinOwed = { facts: { ...pinFacts, instanceRef: typeof kp.instanceDefaultRef === 'function' ? kp.instanceDefaultRef() : undefined }, hint: hint || null, formGroups, remote: !!data.hostId, groupFacts: gf, cap: typeof kp.taskGroupCapFor === 'function' ? kp.taskGroupCapFor(gf) : null, at: Date.now() };
                   pin = { profileId: '', dir: null, origin: 'harness', held: true };
                 }
-                else if (pin.formRefused) console.warn(`[browser] ${id}: the New Session pick ${pin.formRefused} is not open to this conversation (${pin.refused}) — starting without it`);
-                else if (pin.refused) console.warn(`[browser] ${id}: ${pin.refused} — starting ephemeral`);
+                else if (pin.formRefused) console.warn(`[browser] ${id}: the New Session pick ${pin.formRefused} is not open to this conversation (${pin.refusedCode || 'refused'}) — starting without it`);
+                else if (pin.refused) console.warn(`[browser] ${id}: its pin was refused (${pin.refusedCode || 'refused'}) — starting ephemeral`);   // r13013 (1): found beside the two: never the refusal's words
               }
             } catch (e) { console.warn('[browser] pin ladder unavailable — ' + (e && e.message)); }
             // OWNER RULING A (2026-09-26): the pin is the conversation's DEFAULT ATTACHMENT, opened through the keeper by
@@ -1654,7 +1654,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // is the default ATTACHMENT now, carried by the keeper's record alone — no directory rides the spawn env)
                 try { require('./server/browser-keeper.js').keeper()?.copyPin(forkParentKey, bk.key); } catch (e) { console.warn(`[browser] ${id}: the fork's pin was not copied — ${e && e.message}`); }
               }
-              if (pin.profileId) console.log(`[browser] ${id}: pinned to profile ${pin.profileId} (${pin.origin})${be.pinRefused ? ' — REFUSED at the browser layer: ' + be.pinRefused.why : ''}`);
+              if (pin.profileId) console.log(`[browser] ${id}: pinned to profile ${pin.profileId} (${pin.origin})${be.pinRefused ? ' — REFUSED at the browser layer (its fence ' + be.pinRefused.key + ')' : ''}`);
               // MULTIVIEW D4 (design-browser-multiview): the conversation's OWN browser cap — kept per conversation by the
               // keeper like the pin (a resume carries the same key ⇒ the same cap); this is the session's copy for the meta
               // lane P verify (finding 5): the Task Group's default cap is STAMPED here, when the conversation starts

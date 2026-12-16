@@ -222,7 +222,7 @@ function lateDefaultPin({ witness = null, ladder = null } = {}) {
   if (pick.origin === 'conversation' && pick.profileId) return { profileId: String(pick.profileId), origin: 'conversation', at: null, by: null, source: 'conversation' };
   if (isPinWitness(witness)) return { profileId: witness.profileId, origin: witness.origin, at: witness.at, by: witness.by, source: 'witness' };
   if (isEmptyPinWitness(witness)) return { profileId: '', origin: 'harness', at: null, by: null, source: 'witness' };
-  if (witness !== null && witness !== undefined) return { profileId: '', origin: 'harness', at: null, by: null, source: 'none', refused: 'the start-time pin record is not a pin witness' };
+  if (witness !== null && witness !== undefined) return { profileId: '', origin: 'harness', at: null, by: null, source: 'none', refused: 'the start-time pin record is not a pin witness', refusedCode: 'not-a-witness' };
   if (pick.profileId && (pick.origin === 'task-group' || pick.origin === 'instance')) return { profileId: String(pick.profileId), origin: pick.origin, at: null, by: 'user', source: 'landing' };
   return { profileId: '', origin: 'harness', at: null, by: null, source: 'none' };
 }

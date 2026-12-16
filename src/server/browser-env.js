@@ -604,7 +604,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       try { telemetry?.event?.('browser-config-key-dropped', k); } catch { }
     }
     if (res.pinRefused) {
-      journalOnce(`pin-refused:${res.pinRefused.key}`, `${key}: the profile pin was NOT applied — ${res.pinRefused.why}`);
+      journalOnce(`pin-refused:${res.pinRefused.key}`, `${key}: the profile pin was NOT applied — its fence ${res.pinRefused.key} refuses it`);   // r13013 (3): the fence's KEY alone — its words hold the sites a person configured
       try { telemetry?.event?.('browser-pin-refused', res.pinRefused.key); } catch { }
     }
     // lane browser-resume (§3.9): a conversation whose browser keeps its TABS only (fenced / the setting off / its

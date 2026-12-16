@@ -612,6 +612,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return 'unsettled';
   }
   const unsettledWords = (p, act) => B.unsettledPairedText(p.label, act, { state: unsettledState({ tryFiling: true }) });
+  // row B-ae8c's journal debt (主开发 r12980 / r13013): A BROWSER TOOL's FAILED STEP IN THE JOURNAL is the product's word and its code — the
+  // tool's own words can carry an address, a site or a label; a bare exit number is said as one («the browser tool refused (exit 1)»)
+  const toolRefusalWord = (r, none = 'no answer') => { const c = r ? r.code : undefined; if (c === undefined || c === null || c === '') return r && (r.stderr || r.error) ? 'the browser tool refused' : none; return `the browser tool refused (${/^\d+$/.test(String(c)) ? 'exit ' + c : String(c).slice(0, 40)})`; };
+  /** …and a thrown error by its code, else its name (an Error's class — never its message) */
+  const errWord = (e) => String((e && (e.code || e.name)) || 'no code').slice(0, 40);
   // P6: is a mediating proxy available in THIS process (the §6.2 verdict's
   // `mediation` fact), and is this record's attachment mediated?
   const mediationOn = () => !!(mediator && (typeof mediator.available !== 'function' || mediator.available()));
@@ -3816,12 +3821,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     ensureLoaded();
     // the B-f276 remainder: a held registry names no profile — never «no longer exists» (the ladder wrote a null pin into the session):
     // the create keeps the session's pin fields untouched and its first browser command refuses by name
-    if (heldReg) return { profileId: '', dir: null, origin: 'harness', held: true, refused: `the profile registry is held — ${heldWords()}` };
+    if (heldReg) return { profileId: '', dir: null, origin: 'harness', held: true, refused: `the profile registry is held — ${heldWords()}`, refusedCode: 'registry-held' };   // r13013 (1): the journal prints the code
     const prior = priorKey ? (pinFor(priorKey)?.profileId || '') : '';
     const forkParent = forkParentKey ? (pinFor(forkParentKey)?.profileId || '') : '';
     const pick = B.pinForCreate({ explicit, prior, forkParent, taskGroup: taskGroupDefault, instanceDefault: instanceRef === undefined ? instanceDefault() : instanceDefaultOf(instanceRef), resume, fork });   // r3 S8: an owed create judges the instance default it had AT ITS START
     const p = pick.value ? profile(pick.value) || (profileByRef(pick.value) && !profileByRef(pick.value).ambiguous ? profileByRef(pick.value) : null) : null;
-    if (pick.value && !p) return { profileId: '', dir: null, origin: 'harness', refused: `pinned profile ${pick.value} no longer exists` };
+    if (pick.value && !p) return { profileId: '', dir: null, origin: 'harness', refused: `pinned profile ${pick.value} no longer exists`, refusedCode: 'profile-gone' };   // r13013 (1): the ref can be a label a person typed — the journal prints the code
     // OWNER RULING A: a pin names a profile, NEVER a directory (`dir` stays in the answer for display only — ws-create
     // hands the spawn no pinned directory any more); a mediated profile is pinned like any other (P6's skip is gone)
     return { profileId: p ? p.id : '', dir: p ? p.dir : null, origin: p ? pick.origin : 'harness', label: p ? p.label : null };
@@ -3840,7 +3845,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     }
     if (pin.origin === 'chosen' && pin.profileId && Array.isArray(formGroups)) {
       const may = mayAttachAtCreate(pin.profileId, { taskIds: formGroups });
-      if (!may.ok) pin = { profileId: '', dir: null, origin: 'harness', refused: may.code, formRefused: pin.profileId };
+      if (!may.ok) pin = { profileId: '', dir: null, origin: 'harness', refused: may.code, formRefused: pin.profileId, refusedCode: may.code };
     }
     return pin;
   }
@@ -3885,10 +3890,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // its read r4 (S13): a verdict that finds the registry HELD judged nothing — the facts are owed again (never a «none» told to the
     // session, which would clear its record: the pick lost for good)
     if (pin.held) { owedPins.set(browserKey, owed); return { owed: true, kept: owed }; }
-    const res = { pin: out, refused: out ? null : (pin.refused || null), formRefused: pin.formRefused || null };
+    const res = { pin: out, refused: out ? null : (pin.refused || null), refusedCode: out ? null : (pin.refusedCode || (pin.refused ? 'refused' : null)), formRefused: pin.formRefused || null };
     try { if (owed && owed.groupFacts && typeof owed.groupFacts === 'object') stampGroupCap(browserKey, owed.groupFacts, owed.cap !== undefined ? { value: owed.cap } : {}); } catch (e) { log.warn?.(`[browser] ${browserKey}: the Task Group's cap after the read was not stamped — ${e && e.message}`); }   // S4
     res.cap = capOf(browserKey);
-    log.log?.(`[browser] ${browserKey}: the pin its create owed to the registry's read — ${res.pin ? `${res.pin.profileId} (${res.pin.origin})` : `none${res.refused ? ` (${res.refused})` : ''}`}`);
+    log.log?.(`[browser] ${browserKey}: the pin its create owed to the registry's read — ${res.pin ? `${res.pin.profileId} (${res.pin.origin})` : `none${res.refusedCode ? ` (${res.refusedCode})` : ''}`}`);
     for (const fn of owedHooks) { try { fn(browserKey, res); } catch (e) { log.warn?.(`[browser] a session's copy of its owed pin was not updated — ${e && e.message}`); } }
     return res;
   }
@@ -5965,10 +5970,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // a `tab new` makes the new tab the active one — the tab that was on show is switched back to by its target id
       if (opened.length > 1 && plan.current !== plan.n - 1) {
         let r = null; try { r = await rt.exec(null, ['tab', ids[cs.i], '--json'], { extraEnv: env, timeout: KB.RESUME_STEP_MS }); } catch (e) { r = { ok: false, error: String(e && e.message) }; }
-        if (!(r && r.ok)) { log.log?.(`[browser] ${p.id}: the tab that was on show could not be switched back to at ${seenBy} (${KB.stepWhyOf(r)})`); current = opened.length ? { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title } : null; }
+        if (!(r && r.ok)) { log.log?.(`[browser] ${p.id}: the tab that was on show could not be switched back to at ${seenBy} (${toolRefusalWord(r)})`);   /* r13013 (1): the binary's step words never printed */ current = opened.length ? { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title } : null; }
       }
     } else if (opened.length) current = { url: opened[opened.length - 1].url, title: opened[opened.length - 1].title };
-    log.log?.(`[browser] ${p.id}: ${seenBy} reopened ${opened.length} of ${plan.n} kept tab(s) in ${Math.round((now() - t0) / 100) / 10} s${skipped.length ? ` — not reopened: ${skipped.length} kept tab(s)${skipped.some((x) => x.late) ? ` (${skipped.filter((x) => x.late).length} not reached in time)` : ''}` : ''}`); /* row B-ae8c's journal debt (r12980): a count, never a kept tab's address or its error words */
+    log.log?.(`[browser] ${p.id}: ${seenBy} reopened ${opened.length} of ${plan.n} kept tab(s) in ${Math.round((now() - t0) / 100) / 10} s${skipped.length ? ` — not reopened: ${skipped.length} kept tab(s) (${((late) => [late ? `${late} not reached in time` : '', skipped.length - late ? `${skipped.length - late} refused by the browser tool` : ''].filter(Boolean).join(', '))(skipped.filter((x) => x.late).length)})` : ''}`); /* row B-ae8c's journal debt (r12980 / r13013 (4)): counts by the product's own kinds, never a kept tab's address or its error words */
     return { opened, skipped, current };
   }
   /** lane browser-resume B: the named profile a conversation's kept directory BECAME (an adopt in place, `new --adopt`) — its
@@ -8461,8 +8466,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           keepRebound(p.id, browserKey, rebound); // verify r3 (F4): kept on the lease until an answer carries it
           commit();
           log.log?.(`[browser] ${browserKey}: ${how === 'switched' ? `bound to the browser's only tab ${String(pick.targetId || '').slice(0, 8)}` : 'a new tab bound'} in ${p.id} (${why === 'life' ? 'its tab went with the replaced browser' : 'its last one was closed when the user took the profile from it'})`);
-        } else log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${(r && r.code) || (r && (r.stderr || r.error) ? 'the browser tool refused' : 'no CDP url')}; its next command may answer tab_gone`);   // r12980: by its code — a tool's words can carry an address
-      } catch (e) { log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${(e && e.code) || 'no code'}`); }
+        } else log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${toolRefusalWord(r, 'no CDP url')}; its next command may answer tab_gone`);   // r12980 / r13013 (2): the product's word and its code
+      } catch (e) { log.warn?.(`[browser] ${browserKey}: no tab bound in ${p.id} — ${errWord(e)}`); }
       });
       // verify r3 (#3, "its next command never lands in his tab"): the tab this session is still bound to may be one the USER
       // TOOK (adoptOrphan marked it — it is alive, and his): a failed bind would run this command IN HIS PAGE. While his holder
@@ -8499,8 +8504,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           const env = require('../browser-stream.js').pairsToEnv(M.mediatedEnvFor({ browserKey, profileId: p.id, url: g.url, idleMs: idleMs() }));
           const r = await rt.exec(M.mediatedNamespace(p.id, browserKey), [...(pinTab ? ['--pin-tab'] : []), 'tab', 'new'], { session: B.sessionNameFor(browserKey), extraEnv: env });   // row B-a2fc (r11495's should): its namespace and session — the plain file, as its other calls
           if (r && r.ok) { clearTabLost(p.id, browserKey); rebound = { how: 'new', targetId: KB.targetIdOf(r.stdout) || null, url: 'about:blank', why, text: TBS.reboundNoteText({ how: 'new', why }) }; keepRebound(p.id, browserKey, rebound); commit(); log.log?.(`[browser] ${browserKey}: a new tab bound in ${p.id} through its mediated grant (${why === 'life' ? 'its tab went with the replaced browser' : 'its last one went with the stopped browser'})`); }
-          else log.warn?.(`[browser] ${browserKey}: no new tab bound in ${p.id} through its grant — ${String((r && (r.stderr || r.error)) || 'no answer').trim().slice(0, 160)}; its next command may answer tab_gone`);
-        } catch (e) { log.warn?.(`[browser] ${browserKey}: no new tab bound in ${p.id} through its grant — ${e && e.message}`); }
+          else log.warn?.(`[browser] ${browserKey}: no new tab bound in ${p.id} through its grant — ${toolRefusalWord(r)}; its next command may answer tab_gone`);   // r13013 (1): the twin of the failed bind, by its code
+        } catch (e) { log.warn?.(`[browser] ${browserKey}: no new tab bound in ${p.id} through its grant — ${errWord(e)}`); }
       }
       const noteOut = takeRebound(p.id, browserKey, rebound); // verify r3 (F4): this answer carries the note (its own, or one an abandoned answer left)
       return { lease: leaseView(d.lease), created: d.created, resumed: d.resumed, others: d.others, profile: pview(p), browser, mediated: true, env: M.mediatedEnvFor({ browserKey, profileId: p.id, url: g.url, idleMs: idleMs() }), cdpUrl: g.url, pinTab, note: M.mediationSentence({ profileLabel: p.label, others: d.others }), ...(added ? { added } : {}), ...(noteOut ? { rebound: noteOut } : {}) };
@@ -8899,7 +8904,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // own `Default` answer is what lets Chrome go on) makes it no failure: said as the sheet, the tab kept
       let sheet = null; if (stuckSource) { try { sheet = HM.openSignInVerdict({ why, stuck: stuckSource(key) }); } catch { sheet = null; } }
       if (sheet) { log.log?.(`[browser] ${h.profileId}: the user's ${v.act} asks for a sign-in — the browser shows its own sheet in its window`); return { ok: true, act: v.act, url: v.url || null, signIn: sheet, ...(tv && tv.adopt ? { adopted: true } : {}) }; }
-      log.log?.(`[browser] ${h.profileId}: the user's ${v.act} did not go through — ${why}`);
+      log.log?.(`[browser] ${h.profileId}: the user's ${v.act} did not go through — ${toolRefusalWord(r, 'the browser did not answer')}`);   // r13013 (1): the navigate's own error text carries the address — never printed
       unadopt();
       throw namedError('nav_failed', why);
     }

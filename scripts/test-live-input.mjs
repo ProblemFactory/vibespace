@@ -764,17 +764,58 @@ console.log('§9 wiring pins: the client and the keeper\'s journal');
   ok(gateOf(hbLineOf(kp)) && verdictOf(hbNamesNoAddress(hbLineOf(kp))), 'the handback line names no address — no origin, no path, no query (B-ae8c r12148 A)');
   const hbPre = kp.replace(/(: handed back to the agent \([^\n]*? after \$\{Math\.round\(d\.heldMs \/ 1000\)\} s)/, "$1${d.state.url ? ' at ' + T.urlForLog(d.state.url) : ''}");
   ok(hbPre !== kp && !hbNamesNoAddress(hbLineOf(hbPre)), 'NEGATIVE CONTROL: the pre-cut handback line (origin + path) is caught by the pin');
-  // row B-ae8c's journal debt (主开发 r12980): the kept tabs' reopen, the resume, the sign-in sheet and the failed bind name no address, no site and
-  // no tool's words; the live-fill fence no origin; the pin line no label a person gave — each by its id or a code
-  { const lineOf = (text, needle) => text.split('\n').find((l) => l.includes(needle)) || '';
-    const DL = read('src/server/browser-dialogs.js'), WC = read('src/ws-create.js');
-    const L = { reopen: lineOf(kp, 'kept tab(s) in ${Math.round('), resume: lineOf(kp, 'RESUMED by the user'), sheet: lineOf(kp, 'asks for a sign-in — the browser shows its own sheet'),
-      bind: lineOf(kp, 'no tab bound in ${p.id} — ${(r && r.code)'), fence: lineOf(DL, 'live-fill fence on tab'), pin: lineOf(WC, 'pinned to profile ${pin.profileId}') };
-    const OLD_FORMS = [/T\.urlForLog\(/, /\bx\.url\b/, /sheet\.origin/, /row\.origin/, /"\$\{pin\.label\}"/, /\.trim\(\)\.slice\(0, 160\)\}; its next command/, /\$\{e && e\.message\}/];
-    const clean = (lines) => Object.values(lines).every((l) => l !== '') && !OLD_FORMS.some((re) => re.test(Object.values(lines).join('\n')));
-    ok(verdictOf(clean(L)), 'r12980: the reopen, resume, sign-in sheet, failed-bind, live-fill fence and pin lines name things by their id or a code — no address, no site, no tool\'s words, no label a person gave', Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.trim().slice(0, 140)])));
-    const OLD = { ...L, sheet: L.sheet.replace('the browser shows its own sheet in its window`', 'the browser shows its own sheet in its window (${String(sheet.origin || \'\').slice(0, 80)})`'), pin: L.pin.replace('${pin.profileId} (${pin.origin})', '${pin.profileId} "${pin.label}" (${pin.origin})') };   // stale-pins: kept — the old sheet site and pin label are this control's planted red (r12980)
-    ok(!clean(OLD), 'CONTROL (the sheet\'s site and the pin\'s label put back, a copy of the lines): the leg above is RED on it'); }
+  // row B-ae8c's journal debt (主开发 r12980 / r13013 (6)): THE JOURNAL LINES BY A WHITELIST — each cured line may interpolate ONLY the names on
+  // its own list, read off the code by acorn (an identifier, or a plain member chain such as p.id; a call's property by its name): an address
+  // put back under any spelling (pick.url, v.url, a new helper) fails by name. The binds' catches are pinned too.
+  { const acorn = require('acorn'), trees = new Map(), texts = new Map();
+    const parsed = (text) => { if (!trees.has(text)) trees.set(text, acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true })); return trees.get(text); };   // each text parsed once
+    const readOnce = (rel) => { if (!texts.has(rel)) texts.set(rel, read(rel)); return texts.get(rel); };
+    const pure = (n) => n.type === 'Identifier' || (n.type === 'MemberExpression' && !n.computed && !n.optional && pure(n.object));
+    const namesIn = (text, needle) => {
+      const at = text.indexOf(needle); if (at < 0 || text.indexOf(needle, at + 1) >= 0) return null;   // the line, found once
+      const ast = parsed(text);
+      let tpl = null;
+      const find = (n) => { if (tpl || !n || typeof n.type !== 'string' || n.start > at || n.end <= at) return; if (n.type === 'TemplateLiteral') { tpl = n; return; } for (const k in n) { const v = n[k]; if (Array.isArray(v)) v.forEach(find); else if (v && typeof v.type === 'string') find(v); } };
+      find(ast); if (!tpl) return null;
+      const out = new Set();
+      const collect = (n) => { if (!n || typeof n.type !== 'string') return;
+        if (n.type === 'Identifier') { out.add(n.name); return; }
+        if (n.type === 'MemberExpression' && pure(n)) { out.add(text.slice(n.start, n.end)); return; }
+        if (n.type === 'MemberExpression' && !n.computed) { collect(n.object); out.add(n.property.name); return; }
+        if (n.type === 'Literal' || n.type === 'TemplateElement') return;
+        for (const k in n) { if (k === 'type' || k === 'start' || k === 'end') continue; const v = n[k]; if (Array.isArray(v)) v.forEach(collect); else if (v && typeof v.type === 'string') collect(v); } };
+      tpl.expressions.forEach(collect);
+      return [...out].sort();
+    };
+    const K = 'src/server/browser-keeper.js', WC = 'src/ws-create.js';
+    const WL = {
+      'kept tabs not reopened': [K, 'kept tab(s) in ${Math.round(', ['Boolean', 'Math.round', 'filter', 'join', 'late', 'length', 'now', 'opened.length', 'p.id', 'plan.n', 'seenBy', 'skipped.filter', 'skipped.length', 't0', 'x', 'x.late']],
+      'the resume': [K, 'RESUMED by the user', ['bk', 'p.id', 'reopened', 'reopened.ok', 'sessionId']],
+      'the sign-in sheet': [K, 'asks for a sign-in — the browser shows its own sheet', ['h.profileId', 'v.act']],
+      'the act that did not go through': [K, 'did not go through — ${toolRefusalWord(', ['h.profileId', 'r', 'toolRefusalWord', 'v.act']],
+      'the failed bind': [K, "no tab bound in ${p.id} — ${toolRefusalWord(r, 'no CDP url')}", ['browserKey', 'p.id', 'r', 'toolRefusalWord']],
+      'the failed bind\'s catch': [K, 'no tab bound in ${p.id} — ${errWord(e)}', ['browserKey', 'e', 'errWord', 'p.id']],
+      'the bind through its grant': [K, 'through its grant — ${toolRefusalWord(r)}', ['browserKey', 'p.id', 'r', 'toolRefusalWord']],
+      'the bind through its grant\'s catch': [K, 'through its grant — ${errWord(e)}', ['browserKey', 'e', 'errWord', 'p.id']],
+      'the switch back': [K, 'could not be switched back to at ${seenBy}', ['p.id', 'r', 'seenBy', 'toolRefusalWord']],
+      'the hand-back': [K, 'handed back to the agent (${d.cause}', ['Math.round', 'a', 'a.kind', 'browserKey', 'd.byHolder', 'd.cause', 'd.heldMs', 'join', 'profileId', 'rerun.join', 'rerun.length', 'userActs.length', 'userActs.map']],
+      'the owed pin': [K, 'the pin its create owed to the registry', ['browserKey', 'res.pin', 'res.pin.origin', 'res.pin.profileId', 'res.refusedCode']],
+      'the live-fill fence': ['src/server/browser-dialogs.js', 'live-fill fence on tab', ['String', 'pid', 'row.targetId', 'row.why', 'slice']],
+      'the pin': [WC, 'pinned to profile ${pin.profileId}', ['be.pinRefused', 'be.pinRefused.key', 'id', 'pin.origin', 'pin.profileId']],
+      'the pin that waits': [WC, 'its pin waits (', ['id', 'pin.refusedCode']],
+      'the New Session pick refused': [WC, 'the New Session pick ${pin.formRefused}', ['id', 'pin.formRefused', 'pin.refusedCode']],
+      'the pin refused, ephemeral': [WC, 'its pin was refused (', ['id', 'pin.refusedCode']],
+      'the fence\'s refusal': ['src/server/browser-env.js', 'the profile pin was NOT applied — its fence', ['key', 'res.pinRefused.key']],
+    };
+    const judge = (textOf) => { const bad = []; for (const [k, [rel, needle, allowed]] of Object.entries(WL)) { const got = namesIn(textOf(rel), needle); if (!got) { bad.push(`${k}: its line is not found once`); continue; } const extra = got.filter((x) => !allowed.includes(x)); if (extra.length) bad.push(`${k}: interpolates ${extra.join(', ')} — not on its list`); } return bad; };
+    const bad = judge(readOnce);
+    ok(verdictOf(bad.length === 0), `r13013 (6): each of the ${Object.keys(WL).length} cured journal lines interpolates only the names on its own list — no address, site, tool's words or label under any spelling`, bad);
+    // RED (a copy of the text): the sign-in sheet's line given back an address (v.url) — the reader names it
+    const SHEET = 'the browser shows its own sheet in its window`);';
+    const plantedK = readOnce(K).split(SHEET).join('the browser shows its own sheet in its window at ${v.url}`);'), planted = (rel) => (rel === K ? plantedK : readOnce(rel));
+    const red = judge(planted);
+    ok(red.length === 1 && /the sign-in sheet: interpolates v\.url/.test(red[0]), `CONTROL (an address put back under a new spelling, a copy of the text): the reader names it — the leg above is RED on it (${red.join(' | ')})`);
+  }
   ok(!/'Fit the page to this window'/.test(lw), 'the folded fit row\'s old words are gone');
   ok(verdictOf(/\.browser-live-bar > \.file-tool-btn\.browser-live-copy \{ color: var\(--accent\); border-color:/.test(read('public/style.css'))), 'the copy chip is drawn as a button to press (the accent border of an actionable fit chip)');
   const vh = kp.indexOf("const held = { ok: false, code: 'held_while_driving'"), vx = kp.indexOf('r = await rt.exec(M.mediatedNamespace(p.id, bk), argv');
