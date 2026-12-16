@@ -21,7 +21,11 @@ open the hub restarts the conversation itself, one counted pool restart under th
 stages of the resolver census (test-billing-slot-parity, six stages) ask the cost writer's ONE answer: the readings stage
 (2.369.436), and the pool stage's sign-in failure, wall alternative and pin (record 3303 and its follow 3304); the routes stage
 was read and no route parts from it. The live cost asks the record's one answer at the request's instant (liveCostKeyFor, B-87fd's
-remainder, 主开发 r12929 (a): a message in flight across a re-point is booked on the member that served it, as the ledger is). BUILT: the
+remainder, 主开发 r12929 (a): a message in flight across a re-point is booked on the member that served it, as the ledger is). The
+workflow tailer's instant is its record's own write time, at or after its request: it can miss a move, never invent one; a record with
+no stamp asks the one answer as it stands (r12966). NAMED: the requests the hub never stamps (the CLI's own retries) are priced from the
+conversation's last stamped request — their cost can sit on the member before a move until the ledger's scan takes the request. A live
+cost dropped for a key of nothing is counted by its cause and said once a cause. BUILT: the
 repair re-runnable on a timer (the standing identity repair, every boot, hourly and at a person's press; idempotent; it archives).
 STILL UNBUILT: the lease and `identityOf` as a record — ONE answer to «which account is this conversation billing» over the
 transition record (the census's spend, cost and pile stages are not retired) — OUT OF ROW B-87fd (r12929: no bill and no ceiling

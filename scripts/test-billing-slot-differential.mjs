@@ -80,7 +80,7 @@ function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThr
       memberAnswerFor: answerThrows ? () => { throw new Error('a stand-in for a wire that throws'); } : (s0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0),
     });
     const name = (x) => (x === P ? 'the pool P' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
-    return { am, eng, P, id, backend, sessions, name, dataDir };
+    return { am, eng, P, id, backend, sessions, name, dataDir, app };   // app: the engine's own slot record (app.locals.slotTransitions), for r12966 (2)
   };
 }
 const conv = (w, sid, extra = {}) => ({ backend: w.backend, mode: 'chat', host: null, _webuiId: sid, _accountId: w.P, pty: { write() { } }, name: sid, createdAt: Date.now(), ...extra });
@@ -1443,6 +1443,81 @@ console.log('\nB-87fd\'s remainder (r12929 (a)): the live cost is priced on the 
   // (iv) THE WORKFLOW TAILER (it reads a run's folder by a watcher): its key of nothing leaves before any cost, by its own text
   const onRec = engText.slice(engText.indexOf('      onRecord: (r) => {'), engText.indexOf('      onDrain: (n) => {'));
   ck('(iv) the workflow tailer: a key of nothing leaves (return) BEFORE its cost is computed or noted', onRec.length > 0 && onRec.indexOf('if (acctKey == null) return;') > 0 && onRec.indexOf('if (acctKey == null) return;') < onRec.indexOf('const cost = '), onRec.length);
+  // ── r12966, THE FOLLOW: the legs the readers name, each by name (the WIRING of both engine literals is held by test-fable-cap-pool-storm
+  // §10: every name a consumer destructures from `engine` — liveCostKeyFor at session-brain and the stream reader — is in the literal
+  // server.js hands it, red without) ──
+  let liveN = 0;
+  const liveWorld = async (E = engX) => { const w = world()(E); const sid = 'sess-diff-lf-' + (++liveN); w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); const s = conv(w, sid); w.sessions.set(sid, s); return { w, s, sid }; };
+  const capture = async (fn) => { const lines = [], o = console.log, wn = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = () => { }; try { return { v: await fn(), lines }; } finally { console.log = o; console.warn = wn; } };
+  // (2a) THE HELD ANSWER OF requestSlotFor ITSELF: the engine's own slot record held when the request's account is read — no key,
+  // the drop counted under its cause, and said ONCE a cause however many records drop
+  {
+    const { w, s } = await liveWorld();
+    s._lastRequestOutAt = Date.now(); await tick();
+    const st = w.app.locals.slotTransitions, keepAll = st.all;
+    st.all = () => { throw heldErr(); };
+    let r;
+    try { r = await capture(async () => [w.eng.liveCostKeyFor(s), w.eng.liveCostKeyFor(s)]); } finally { st.all = keepAll; }
+    const said = r.lines.filter((l) => /a live cost was not noted \(the slot record held\)/.test(l)).length, n = (w.eng.liveCostDropCounts() || {})['the slot record held'];
+    ck(`(2a) requestSlotFor's own HELD answer (the engine's slot record held at the request's read): no key twice (${JSON.stringify(r.v)}), counted by its cause (${n}) and said ONCE a cause (${said} line)`, r.v[0] === null && r.v[1] === null && n === 2 && said === 1, { v: r.v, n, said });
+  }
+  // (2b) THE UNREAD LIST, by name: the accounts list unread at pricing — no key, counted under its own cause
+  {
+    const { w, s } = await liveWorld();
+    s._lastRequestOutAt = Date.now(); await tick();
+    w.am.held = () => ({ code: 'EIO', why: 'a placed unread list', at: 1 });
+    let r; try { r = await capture(async () => w.eng.liveCostKeyFor(s)); } finally { delete w.am.held; }
+    const n = (w.eng.liveCostDropCounts() || {})['the accounts list unread'];
+    ck(`(2b) the accounts list UNREAD at pricing: no key (${r.v}), counted under its own cause (${n})`, r.v === null && n === 1, { v: r.v, n });
+  }
+  // (2c) TWO MOVES IN FLIGHT, A → B → C after the request went out on A: booked on A (the first move's «from»)
+  {
+    const { w, s, sid } = await liveWorld();
+    const C = w.am.createSubscription({ name: 'acct-c' }).id; fs.writeFileSync(path.join(w.am.subDir(C), '.credentials.json'), CREDS(C), { mode: 0o600 });
+    w.am.updatePool(w.P, { members: [w.id.A, w.id.B, C] }); await tick();
+    s._lastRequestOutAt = Date.now(); await tick();
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();
+    w.am.ensureSessionPoolLink(w.P, sid, C, { why: 'auto-switch' }); await tick();
+    const k = await quiet(() => w.eng.liveCostKeyFor(s));
+    ck(`(2c) two moves in flight (A → B → C after the request went out on A): booked on A, the member it went out on (${w.name(k) === String(k) && k === C ? 'C' : w.name(k)})`, k === w.id.A, { k });
+  }
+  // (2d) AN UNKNOWN INSTANT: no request-out of this hub's life known (a restore before its first request) — the one answer as it stands
+  {
+    const { w, s, sid } = await liveWorld();
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();
+    const k = await quiet(() => w.eng.liveCostKeyFor(s));
+    ck(`(2d) an UNKNOWN request instant: the one answer as it stands (${w.name(k)}) — no move is read without an instant`, k === w.id.B, { k: w.name(k) });
+  }
+  // (1) THE TAILER's MISSING STAMP (r12966 (1)): the main conversation's last request went out on A; the pool moves it to B; a WORKFLOW
+  // record arrives. With its own stamp before the move it is A's, after the move B's; with NO stamp (or one that does not read) it asks
+  // WITHOUT the move branch — the one answer as it stands (B), never the main conversation's earlier instant. RED: the tip (a record with
+  // no stamp took the main conversation's latest request-out) books it on A
+  const STAMPLESS_AT = '  const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null });\n';
+  const tailScene = async (E) => {
+    const { w, s, sid } = await liveWorld(E);
+    s._lastRequestOutAt = Date.now(); await tick();
+    const before = Date.now(); await tick();
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();
+    const after = Date.now(); await tick();
+    const ask = (o) => quiet(() => w.eng.liveCostKeyFor(s, o));
+    return { before: w.name(await ask({ requestOutAt: before })), after: w.name(await ask({ requestOutAt: after })), none: w.name(await ask({ requestOutAt: null })), torn: w.name(await ask({ requestOutAt: Date.parse('not a stamp') || null })) };
+  };
+  const ts = await tailScene(engX);
+  ck(`(1) the workflow tailer's record: its own stamp before the move is A's (${ts.before}), after it B's (${ts.after}); with NO stamp (${ts.none}) or one that does not read (${ts.torn}) the one answer as it stands — never the main conversation's earlier request`,
+    ts.before === 'A' && ts.after === 'B' && ts.none === 'B' && ts.torn === 'B', ts);
+  const redT = engText.split(STAMPLESS_AT).length === 2 ? M.load(ENG_REL, anchored(withExports(engText), STAMPLESS_AT, '  const req = requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null });   /* RED r12966 (1): the tip — a record with no stamp takes the main conversation\'s latest request */\n', 'r12966 (1) the stampless record asks the move branch'), 'live-stampless') : null;
+  ck('RED CONTROL: the patch hit the engine (a record with no stamp asks the move branch from the main conversation\'s instant, as at the tip)', !!redT);
+  if (redT) { const tr = await tailScene(redT); ck(`RED CONTROL (the tip): the workflow record with no stamp is booked on the OLD member (${tr.none}) by the main conversation's earlier request`, tr.none === 'A', tr); }
+  // (2e) THE SAME MILLISECOND: a move stamped at the very millisecond its request went out reads as BEFORE it (the record's rule: a row at
+  // the request's own instant is no move after it) — the request is the new member's
+  {
+    const { w, s, sid } = await liveWorld();
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();
+    const row = (w.app.locals.slotTransitions.all() || []).filter((x) => x.sessionId === sid).slice(-1)[0];
+    s._lastRequestOutAt = row ? Number(row.at) : 0;
+    const k = await quiet(() => w.eng.liveCostKeyFor(s));
+    ck(`(2e) the SAME MILLISECOND (a move stamped at the request's own instant): read as before it — booked on the new member (${w.name(k)})`, !!row && k === w.id.B, { at: row && row.at, k: w.name(k) });
+  }
 }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 21, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);

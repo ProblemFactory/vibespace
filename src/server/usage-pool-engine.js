@@ -7484,18 +7484,31 @@ function servedMemberOf(session) {
  *  instant a record is priced. A pooled conversation's message is booked on the member its request WENT OUT ON: the `from` of the slot
  *  record's first move after that request (requestSlotFor, the readings' own road), else the cost writer's one answer (servedMemberOf:
  *  the process's hold first, then the record). So a message in flight across a pool re-point is never booked on the new member's figure.
- *  `requestOutAt`: the instant a record that is not the live road's latest left (the workflow tailer's record, by its own stamp). A
- *  conversation that is no pool's keeps its own key (resolveUsageKey: its account, or the machine's login). Where the record cannot say
- *  (the list unread, the record held, no member) → null: no live note; the ledger books that request by time */
-function liveCostKeyFor(session, { requestOutAt = null } = {}) {
+ *  `requestOutAt` (r12966 (1)): a record handed WITH an instant of its own (the workflow tailer's: its write time, at or after its request
+ *  — it can miss a move, never invent one) asks the move branch from THAT instant; a record handed with NONE (no stamp, or a stamp that
+ *  does not read) asks WITHOUT the move branch — the one answer as it stands, never the main conversation's latest request (which can be
+ *  earlier than its own); the live road (nothing handed) asks from the conversation's latest request-out. A conversation that is no
+ *  pool's keeps its own key (resolveUsageKey: its account, or the machine's login). Where the record cannot say (the list unread, the
+ *  record held, no member) → null: no live note — the drop COUNTED by its cause and said once a cause (r12966 (3)); the ledger books that
+ *  request by time */
+const liveCostDrops = new Map();   // r12966 (3): cause → the live costs dropped for a key of nothing (beside the readings filed nowhere)
+function liveCostDropped(cause) {
+  const n = (liveCostDrops.get(cause) || 0) + 1;
+  liveCostDrops.set(cause, n);
+  if (n === 1) { try { console.log(`[pool] a live cost was not noted (${cause}) — the ledger books that request by time; counted, said once a cause`); } catch { } }
+  return null;
+}
+function liveCostKeyFor(session, opts = {}) {
   const poolId = session && session._accountId;
   let pooled = false; try { pooled = !!poolId && accounts.get(poolId)?.type === 'pooled'; } catch { pooled = false; }
-  if (!pooled) return resolveUsageKey(session);
-  if (accountsHeld()) return null;
-  const req = requestSlotFor(session, Date.now(), { requestOutAt });
-  if (req && req.held) return null;
+  if (!pooled) { const own = resolveUsageKey(session); return own != null ? own : liveCostDropped(accountsHeld() ? 'the accounts list unread' : 'no key of its own'); }
+  if (accountsHeld()) return liveCostDropped('the accounts list unread');
+  const handed = !!opts && Object.prototype.hasOwnProperty.call(opts, 'requestOutAt');
+  const req = handed && !(Number(opts.requestOutAt) > 0) ? null : requestSlotFor(session, Date.now(), { requestOutAt: handed ? opts.requestOutAt : null });
+  if (req && req.held) return liveCostDropped('the slot record held');
   if (req && req.movedAt && req.key) return req.key;
-  return servedMemberOf(session);
+  const one = servedMemberOf(session);
+  return one != null ? one : liveCostDropped('no member the record can name');
 }
 /** THE STAMP SURVIVES A RESTART (主开发's ruling, r1a′): written to the session meta at a live TURN END and in the shutdown
  *  flush — never per record (a turn makes many requests; one write per turn) — and read back by boot-restore as the
@@ -12614,6 +12627,7 @@ function maybeStopOnFallback(session, id, from, to) {
     laneIsProvisional, laneFromBanner, unscopedLaneVerdict, settleTurnLane, pendingLaneDeferrals, deferTurnLane, // the per-turn LANE decision (2026-09-13): a model-cap rejection arrives on the unscoped weekly lane (r3 exports `deferTurnLane` so its CAP — which drops a wall — can be driven; see the reachability note at LANE_DEFER_MAX)
  quotaVerdictFor, probeUsageViaSession, recordRateLimitEvent, recordCodexQuotaSignal, resolveUsageKey,
     liveCostKeyFor, // B-87fd's remainder (主开发 r12929 (a)): the live cost's key — the record's one answer at the request's instant
+    liveCostDropCounts: () => Object.fromEntries(liveCostDrops), // r12966 (3): the live costs dropped for a key of nothing, by cause
     refreshCodexForPerson, // lane reset-path R4: the usage menu's codex ⟳, answered at its round trip
     settleResetCreditByRead, settleResetCreditByReading, // verify r1: the unknown consume — a reading settles an unanswered attempt; the session path's read before a press
     resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs
