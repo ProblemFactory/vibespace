@@ -1,1 +1,1 @@
-module.exports = { VERSION: "2.369.443" };
+module.exports = { VERSION: "2.369.444" };
