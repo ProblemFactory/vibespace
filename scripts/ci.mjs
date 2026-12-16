@@ -6357,6 +6357,15 @@ export function hostedReadingSaid(rd) {
   if (rerun.length) lines.push(`[ci]   re-run after a red attempt (${rerun.length}): ${rerun.map((x) => `${x.name} (${x.earlier.map((e) => `attempt ${e.attempt}: ${e.conclusion}`).join(', ')})`).join(', ')} — their red runs' words are read above`);
   const plain = ran.filter((x) => !x.suite), skipped = rd.jobs.filter((x) => x.skipped);
   if (plain.length || skipped.length) lines.push(`[ci]   ${[plain.length ? `read for their colour alone (${plain.length}): ${plain.map((x) => x.name).join(', ')}` : '', skipped.length ? `skipped (${skipped.length}): ${skipped.map((x) => x.name).join(', ')}` : ''].filter(Boolean).join(' · ')}`);
+  // r13138: the browser and the runner image each suite job named (its own two notices) — the jobs that say the same grouped, so the
+  // one job on another image stands out; a job whose notes were not read is in NOT READ above, never here
+  const machines = new Map(), keyOf = (m) => (m.browser === 'not printed' && m.image === 'not printed' ? 'not printed' : `${m.browser} · ${m.image}`);
+  for (const x of ran) {
+    if (!x.suite) continue;
+    if (x.machine) add(machines, keyOf(x.machine), x.name);
+    for (const e of x.earlier || []) if (e.machine) add(machines, keyOf(e.machine), `${x.name} at attempt ${e.attempt}`);
+  }
+  if (machines.size) lines.push(`[ci]   the browser · the runner image, by each suite job's own notices (${machines.size}): ${list(machines)}`);
   return { lines, code: notRead.length || outOfTime.length ? 3 : 0 };
 }
 
