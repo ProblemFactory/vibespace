@@ -348,19 +348,20 @@ console.log('⑥ r8348: the removal counts them for EVERY retention; a stop stop
   const sr = await stopLeg(RedStop);
   ok(sr.kept === 1 && sr.sent === 8 * MB, `RED CONTROL: a door that does not hear the asking call's end pulls all ${sr.sent} bytes and keeps a file nobody waits for — the leg above would go red`, { sent: sr.sent, kept: sr.kept });
   // (b) NO ANSWER WITHOUT A DEADLINE: a vendor's ERROR status whose body stalls (the transport ends a body when its signal aborts)
-  const stallLeg = async (Orch) => {
+  const stallLeg = async (Orch, raceMs = 3000) => {   // r13181: the race's length its own — the cure run ends at its 300 ms head deadline under a long one
     const w = await world({ autoMB: 64, Orch });
     w.W.next = (url, init) => new Response(new ReadableStream({ pull() { return new Promise((_, rej) => { const sg = init && init.signal; if (sg) sg.addEventListener('abort', () => rej(sg.reason || new Error('aborted')), { once: true }); }); } }), { status: 500, headers: { 'content-type': 'text/plain' } });
     let tm = null;
-    const r = await Promise.race([ask(w.api, AG), new Promise((z) => { tm = setTimeout(() => z({ code: 'still-waiting' }), 3000); })]);
+    const r = await Promise.race([ask(w.api, AG), new Promise((z) => { tm = setTimeout(() => z({ code: 'still-waiting' }), raceMs); })]);
     clearTimeout(tm);
     return r;
   };
   const da = await stallLeg(ORCH);
   ok(da.ok === false && da.code === 'api_vendor_unreachable' && /stopped coming/.test(da.error || ''), `a streamed ask answered 500 with a stalling body ends at its head deadline, by name: «${da.code}» — ${da.error}`, da);
   const RedHead = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '    if (stream && res.status >= 200 && res.status < 300) { if (headT) clearTimeout(headT); return streamOut(', '    if (headT) clearTimeout(headT); if (stream && res.status >= 200 && res.status < 300) { return streamOut(', 'error-body-no-deadline'), 'error-body-no-deadline');
-  const dr = await stallLeg(RedHead);
-  ok(dr.code === 'still-waiting', `RED CONTROL: a door that drops the deadline before it knows the body is kept is still waiting on the error answer after 3 s («${dr.code}») — the leg above would go red`, dr);
+  const STALL_RED_MS = 1000;   // the red's own wait: over three times the world's 300 ms head deadline
+  const dr = await stallLeg(RedHead, STALL_RED_MS);
+  ok(dr.code === 'still-waiting', `RED CONTROL: a door that drops the deadline before it knows the body is kept is still waiting on the error answer after ${STALL_RED_MS} ms, over three times its 300 ms head deadline («${dr.code}») — the leg above would go red`, dr);
   // (c) A BODY LONGER THAN IT DECLARED: cut, nothing kept (its own length binds an unencoded body; a gzip body's stated length is the compressed one)
   const longLeg = async (Orch, enc) => {
     const w = await world({ autoMB: 64, Orch });
@@ -532,15 +533,17 @@ console.log('⑩ the full round of the pick (主开发 r9037): the removal says 
 
   // fold (a): two reads in flight share the floor — the first (2 MB stated) still coming, the second (2 MB stated) asks 4 MB of a 3 MB room
   const twoAtOnce = async (Eng) => {
-    const w = await world({ autoMB: 64, Eng });
+    const w = await world({ autoMB: 64, Eng, orchOpts: { streamIdleMs: 20000 } });   // r13181: the first body HELD by a gate (its idle bound raised for this world only)
     const asked = [];
     w.W.floorFn = async ({ need = 0 } = {}) => { asked.push(need); return need > 3 * MB ? { why: 'floor', free: 3 * MB, floor: 0 } : null; };
     let n = 0;
-    const trickle = () => { let sent = 0; return new ReadableStream({ async pull(ctl) { if (sent >= 2 * MB) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 40)); const k = Math.min(65536, 2 * MB - sent); sent += k; ctl.enqueue(new Uint8Array(k).fill(3)); } }); };
+    let release = null; const gate = new Promise((z) => { release = z; });
+    const trickle = () => { let sent = 0; return new ReadableStream({ async pull(ctl) { if (sent >= 2 * MB) { ctl.close(); return; } if (sent >= 65536) await gate; const k = Math.min(65536, 2 * MB - sent); sent += k; ctl.enqueue(new Uint8Array(k).fill(3)); } }); };   // its first chunk, then HELD: «still coming» is a fact
     w.W.next = () => (++n === 1 ? answer(trickle(), { stated: 2 * MB }) : answer(bodyOf({ total: 2 * MB }, { sent: 0 }), { stated: 2 * MB }));
     const pa = ask(w.api, AG);
     await waitFor(() => asked.length >= 1, 'the first read in flight (its room asked)');
     const rb = await ask(w.api, AG2);
+    release();   // the second read answered: the first goes on to its end
     const ra = await pa;
     return { ra, rb, kept: filesUnder(w.apiDir()).length, asked };
   };
@@ -601,10 +604,10 @@ console.log('⑩ the full round of the pick (主开发 r9037): the removal says 
   const lr2 = await lateStop(RedLate);
   ok(lr2.r.ok === true && lr2.kept === 1, `RED CONTROL: a door that does not read the stop after the keep keeps the file (${lr2.kept}) for a caller that is gone — the leg above would go red`);
 
-  // MUST 1, the hub's half: the read's WHOLE time is bounded (a suite's 400 ms; a body that never stalls past its idle bound)
+  // MUST 1, the hub's half: the read's WHOLE time is bounded (a suite's 200 ms against a 600 ms body, three times it, r13181; each pull 60 ms, under its 150 ms idle bound)
   const tooSlow = async (Orch) => {
-    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 400 } });
-    w.W.next = () => { let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 20) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 100)); i++; ctl.enqueue(new Uint8Array(1024).fill(5)); } })); };
+    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 200 } });
+    w.W.next = () => { let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 10) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 60)); i++; ctl.enqueue(new Uint8Array(1024).fill(5)); } })); };
     const r = await ask(w.api, AG);
     return { r, kept: filesUnder(w.apiDir()).length };
   };
@@ -742,20 +745,23 @@ console.log('⑪ B-574d family 2\'s train form (lane card-door-in-chat, 主开�
 {
   // a stand-in of THE STORE WRITER that HOLDS the audit rings' appends (its ask carries rotateAt); every other file written at once (landingWriter)
   const holdingWriter = () => { const LWd = landingWriter(), held = new Map(); return { ...LWd, held, dirty: (f, o = {}) => { if (o.rotateAt !== undefined) { held.set(f, o); return; } return LWd.dirty(f, o); }, durable: (f, x) => (held.has(f) ? new Promise(() => { }) : LWd.durable(f, x)) }; };
-  const streamedHeld = async (Orch) => {
+  const streamedHeld = async (Orch, { heldFirst = false, graceMs = 3000 } = {}) => {   // r13181: the red waits on the FACT that the writer holds the line, then a short real grace
     const HW = holdingWriter(); const w = await world({ autoMB: 64, Orch, orchOpts: { writer: HW } });
     const ring = path.join(w.dataDir, 'channels', String(A).replace(/[^A-Za-z0-9._-]/g, '_'), 'api.ndjson');
     w.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
-    const r = await Promise.race([ask(w.api, AG), new Promise((res) => setTimeout(() => res('held'), 3000))]);
+    const pr = ask(w.api, AG);
+    if (heldFirst) await waitFor(() => HW.held.size >= 1, 'the streamed read\'s line held at the writer');
+    const r = await Promise.race([pr, new Promise((res) => setTimeout(() => res('held'), graceMs))]);
     const own = (w.api.logFor(AG, A).lines || []).filter((l) => l.verdict === 'ok');
     let onDisk = false; try { onDisk = fs.readFileSync(ring, 'utf8').includes('"verdict":"ok"'); } catch { /* not written: held */ }
     return { r, own: own.length, onDisk, held: HW.held.size };
   };
   const s0 = await streamedHeld(ORCH);
   ok(s0.r !== 'held' && s0.r.ok === true && !!s0.r.kept && s0.held === 1 && !s0.onDisk && s0.own === 1, 'a streamed READ is answered at once (its file kept) while its line is HELD at the writer — the pace, never a wait; right after, the caller\'s own log shows it from the pending part', { r: s0.r === 'held' ? 'held' : s0.r.ok, held: s0.held, onDisk: s0.onDisk, own: s0.own });
+  const HELD_GRACE_MS = 300;   // the red's grace AFTER its line is held: the mutant awaits a durable() that never resolves, so any real grace proves the hold
   const READWAIT11 = "    const owed = awaited && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;";
-  const s1 = await streamedHeld(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, READWAIT11, "    const owed = sent && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;   // MUTANT: a read waits too", 'stream-read-waits'), 'stream-read-waits'));
-  ok(s1.r === 'held', 'RED CONTROL (a read that waits for its line, in a copy): the streamed read\'s answer is HELD while the storage does not answer', { r: s1.r === 'held' ? 'held' : 'answered' });
+  const s1 = await streamedHeld(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, READWAIT11, "    const owed = sent && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;   // MUTANT: a read waits too", 'stream-read-waits'), 'stream-read-waits'), { heldFirst: true, graceMs: HELD_GRACE_MS });
+  ok(s1.r === 'held', `RED CONTROL (a read that waits for its line, in a copy): its line held at the writer, the streamed read\'s answer is still HELD ${HELD_GRACE_MS} ms after — while the storage does not answer`, { r: s1.r === 'held' ? 'held' : 'answered' });
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }
