@@ -179,17 +179,17 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   };
   const W = () => require('./store-writer-worker.js');   // writeJob (the main thread's own road uses the SAME code)
 
-  /** r7888: a store whose door answers at once joins the answer lane — r11371: whatever its size, and it never leaves it */
-  function answering(s) {
-    if (!s || s.onS) return;
-    s.onS = true;
-  }
   /** 主开发 r13213 — RANK 0 IS WHAT CANNOT BE MADE AGAIN (a person's act, a binding, a decision or billing record); URGENT IS SOMEONE
    *  WAITING NOW. A store MADE AGAIN (`dirty(file, {rederived: true})` — a start's housekeeping its owner writes again from the tree at
    *  the next start: the agent tools) may become urgent when a road waits for it, but NEVER rank 0 — by none of the four doors that
    *  mark an act (dirty's urgent, durable(), afterLanding(), the urgentNext carry) nor the re-made write after a drop: the exit's
    *  rank-0 pass never spends the manager's grace on it, and the rest pass leaves it owed (said in the exit's one line) */
   function actRank(s) { if (!s.rederived) s.rank = 0; }
+  /** r7888: a store whose door answers at once joins the answer lane — r11371: whatever its size, and it never leaves it */
+  function answering(s) {
+    if (!s || s.onS) return;
+    s.onS = true;
+  }
   /** r7888: the job takes its store's lane, marked where its bytes are made (r11371: no size takes a store off the answer lane) */
   function laneMark(s, p) { if (s.onS && p && !p.append && !p.rewrite) p.onS = true; return p; }   // r8169 (a should): an append keeps the append lane; a rewrite (a copy of ranges) goes to the writer thread (r11404 E3: laneOf)
   /** 主开发 r8104 (U3b's find) — WHAT BOUNDS ONE STORE's FAILING WRITE FROM HOLDING ANOTHER's. A write that FAILS (a folder gone, a full disk,

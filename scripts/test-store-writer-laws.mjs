@@ -615,7 +615,7 @@ console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on t
     };
     const g3 = await three(SW, 'f3');
     ok(!!g3.body && g3.body.lockStood === true && g3.lockGone && g3.answers.length === 1 && g3.answers[0].removed === true, '⑩ FEATURE TWO AT THE EXIT: the last pass lands the store first (its bytes made with the lock still standing), then the removal runs on the thread in the same synchronous run; answer once { removed: true }', g3);
-    const SWr3 = writerCopy('exit-first', [["    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });", "    if (!rank0) { startWorker(LW); for (const r0 of removals.slice()) { if (!r0.done) exitRemoval(r0); } }\n    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });"]]);
+    const SWr3 = writerCopy('exit-first', [["    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 && !s.rederived : (s) => !s.rederived, waitedBy: 'the exit' });", "    if (!rank0) { startWorker(LW); for (const r0 of removals.slice()) { if (!r0.done) exitRemoval(r0); } }\n    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 && !s.rederived : (s) => !s.rederived, waitedBy: 'the exit' });"]]);
     if (REDS) {
     const r3 = SWr3 ? await three(SWr3, 'f3r') : null;
     ok(gateOf(r3) && !!r3.body && r3.body.lockStood === false, '⑩ FEATURE TWO AT THE EXIT RED CONTROL (the removal before the flush): the store\'s last bytes were made with the lock already gone', r3);

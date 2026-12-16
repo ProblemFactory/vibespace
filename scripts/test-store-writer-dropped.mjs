@@ -297,7 +297,7 @@ const sceneUrgent = async (SWmod, tag) => { const ctx = writerOf(SWmod, tag); co
 };
 { const r = await sceneUrgent(SWm, 'a11');
   ok(r.landed === true && r.disk === '{"y":1}\n', 'A11 a paced store (60 s debounce) whose waiter stands across a drop: the re-made write is the NEXT one — landed within the waiter\'s short bound', r);
-  const RED = redCopy('a11-red', "    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }", '    void 0;');
+  const RED = redCopy('a11-red', "    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }", '    void 0;');
   const q = await sceneUrgent(RED, 'a11r');
   ok(q.landed === false, 'A11 RED — dropped() without the urgency line: the re-made write waits its pace and the waiter\'s bound passes («queued»)', q); }
 

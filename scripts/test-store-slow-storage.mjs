@@ -43,7 +43,8 @@
 //   (o) channel-store-off-loop (commit 1): THE FAKE ADAPTER ON A SLOW MOUNT at 500 ms per call — its passes' stamps and
 //       the channel store's moved doors (adapters, groups, the outbox, the aliases, people, the poll-stamps snapshot) are
 //       the writer thread's: none of their files is written, made or opened for write on the main thread;
-//   STORE_SLOW_LEGS=k,i   a maintainer's subset (b a d g D i k j h o control) — the gate runs every leg
+//   STORE_SLOW_LEGS=k,i   a maintainer's subset (b a d g D i k j h o control); =all every leg. 主开发 r13228 — THE ROW IS SPLIT: this file's
+//   row runs b, a, d, g and D; its twin scripts/test-store-slow-storage-crash.mjs runs i, k, j, h, o and the base controls
 // Out: STORE_SLOW_OUT (default a scratch dir, kept on failure): table.json, hub-*.log, strace-*.log.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,8 +60,11 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const argv = process.argv.slice(2);
 const ti = argv.indexOf('--tree'), OTHER = ti >= 0 ? path.resolve(argv[ti + 1]) : null;
 const CONTROL = !OTHER && !argv.includes('--no-control');
-// a maintainer's subset (STORE_SLOW_LEGS=k,i — b a d g D i k j h o control); the gate runs every leg
-const LEGS = String(process.env.STORE_SLOW_LEGS || '').split(',').filter(Boolean), leg = (x) => !LEGS.length || LEGS.includes(x);
+// 主开发 r13228 — THE ROW IS SPLIT by the suite's own leg names, each half its own 1200 s budget (the whole ran 1202.9 s at 155c7c78c):
+// THIS row (no STORE_SLOW_LEGS) runs b, a, d, g and D; the twin test-store-slow-storage-crash.mjs sets i, k, j, h, o and the base
+// controls. STORE_SLOW_LEGS=all runs every leg; STORE_SLOW_LEGS=k,i a maintainer's subset
+const HALF = ['b', 'a', 'd', 'g', 'D'];
+const LEGS0 = String(process.env.STORE_SLOW_LEGS || '').split(',').filter(Boolean), LEGS = LEGS0.length ? LEGS0 : HALF, leg = (x) => LEGS.includes('all') || LEGS.includes(x);
 const DELAY = 500, DELAY_KILL = 1100, BUSY_MS = +(process.env.STORE_SLOW_BUSY_MS || 30000), CONVS = 2032, RECENT = 40;
 const CALLS = 'rename,renameat,renameat2,fsync,fdatasync';
 const MOVED = /(^|\/)channels\/index\.json$|(^|\/)session-meta\/|_cursors\.json$|(^|\/)rates\.json$/;
@@ -355,9 +359,15 @@ if (r5) {
 // 主开发 r13213 (A): pick 4 reads the channels index IN STEPS AFTER THE PORT OPENS (57e8dee49) — every reader is refused by name, 503
 // «being read», until it lands (20–45 s after Ready at 1.1–2.6 s a call). A scene's marks wait for that landing first, in (i)'s warm-loop
 // form: a mark on a seed conversation of its own until one answers 200. What the suite NO LONGER reads: a mark made before the landing
-const indexLanded = async (h, boundMs = 180000) => { const t0 = Date.now(); let code = 0, tries = 0;
-  while (code !== 200 && Date.now() - t0 < boundMs) { tries++; code = await req('POST', `/api/channels/agents/${h.seed.ids[31]}/read`, { at: Date.now() }); if (code !== 200) await sleep(500); }
-  return { code, tries, ms: Date.now() - t0 }; };
+// 主开发 r13279: a hub booted AGAIN over another's data folder (reuseOf) holds no seed of its own — its conversations are the first hub's:
+// `from` names that hub. A helper that cannot name a conversation says NOT FORMED by name (a cross follows only from the scene's own
+// checks), never a throw that ends the suite
+const indexLanded = async (h, { from = null, boundMs = 180000 } = {}) => {
+  const ids = (h && h.seed && h.seed.ids) || (from && from.seed && from.seed.ids) || null;
+  if (!ids || ids.length < 32) return { code: null, notFormed: 'NOT FORMED — no seed conversation to mark (this hub reuses a data folder and no first hub was named)' };
+  const t0 = Date.now(); let code = 0, tries = 0;
+  while (code !== 200 && Date.now() - t0 < boundMs) { tries++; code = await req('POST', `/api/channels/agents/${ids[31]}/read`, { at: Date.now() }); if (code !== 200) await sleep(500); }
+  return code === 200 ? { code, tries, ms: Date.now() - t0 } : { code, tries, ms: Date.now() - t0, notFormed: `NOT FORMED — the index did not land in ${Math.round(boundMs / 1000)} s (the last mark answered ${code})` }; };
 if (!OTHER && leg('d')) {
   console.log(`— (d) (e) ${DELAY_KILL} ms per call: SIGKILL with a journal append in flight (the index's changes' road); the witness's words for a bindfs data dir`);
   if (guard()) { ok(false, `thermal stop: ${guard()}`); process.exit(1); }
@@ -410,7 +420,7 @@ if (!OTHER && leg('d')) {
     const h2 = await boot('tree1100b', TREE, DELAY_KILL, {}, { reuseOf: 'tree1100' });
     if (!h2.readyAt || !h2.hub) ok(false, '(d2) the hub restarted over the killed family at 1.1 s per call', fs.readFileSync(h2.logf, 'utf8').slice(-1500));
     else {
-      const landedD2 = await indexLanded(h2); info(`(d2) the index landed before the mark: ${JSON.stringify(landedD2)}`);
+      const landedD2 = await indexLanded(h2, { from: h }); info(`(d2) the index landed before the mark: ${JSON.stringify(landedD2)}`);
       const m2 = { id: h.seed.ids[2000], at: Date.now() }; m2.code = await req('POST', `/api/channels/agents/${m2.id}/read`, { at: m2.at });
       const before2 = fs.readFileSync(path.join(dir, 'index.json'));
       try { process.kill(h2.hub, 'SIGTERM'); } catch { }
@@ -551,7 +561,9 @@ if (!OTHER && leg('i')) {
     let row = null; try { row = ixFamily(path.join(h.wtB, 'data/channels')).conversations[`agents/${id}`]; } catch { }
     const onDisk = acts.includes(`"readAt":${at}`) || !!(row && row.readAt === at);
     const m = /written in (\d+) ms \(([^)]*)\)(?:; the first (\d+) before the crash road's own unmoved stores \(census debt\), which took (\d+) ms)?/.exec(line) || [];
-    const first = m[3] ? +m[3] : 0, debtMs = m[4] ? +m[4] : null, names = (m[2] || '').split(', ');
+    // 主开发 r13228 (2): the exit line names a store written N times ONCE («x ×N») — expanded to N names before a slice by the COUNT of
+    // rank-0 writes (else a store written seven times makes the slice swallow six later names)
+    const first = m[3] ? +m[3] : 0, debtMs = m[4] ? +m[4] : null, names = (m[2] || '').split(', ').filter(Boolean).flatMap((x) => { const k = /^(.*) ×(\d+)$/.exec(x); return k ? Array(+k[2]).fill(k[1]) : [x]; });
     const markCode = await Promise.race([pm, sleep(100).then(() => 'no answer (the process ended)')]);
     table.runs[tag] = { crashMs, line, onDisk, first, debtMs, warm, markCode, prime }; save();
     info(`(i) ${patch ? 'RED scene (no rank-0 pass), ' : prime ? '' : 'CONTROL scene, '}crashed ${crashMs != null ? `→ gone in ${(crashMs / 1000).toFixed(1)} s` : '(never ended in 60 s)'}; ${line || '(no exit line)'}; the act ${onDisk ? 'ON disk' : 'NOT on disk'}`);

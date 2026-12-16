@@ -200,7 +200,9 @@ console.log('① S2 (r11264 R3): every landing that settles is progress — a ch
     await A.toolsLanded();
     fs.rmSync(A.HOOK_CMD);
     const held = [], prev = SW.dirty;
-    SW.dirty = function (f, o, ...a) { if (f === A.HOOK_CMD && o && typeof o.onWritten === 'function') { const ow = o.onWritten; held.push(() => prev.call(this, f, { ...o, onWritten: (ok2, err) => { try { fs.rmSync(f, { force: true }); } catch { /* gone */ } ow(ok2, err); } }, ...a)); return undefined; } return prev.call(this, f, o, ...a); };
+    // 主开发 r13213: a SLOW LANDING is its ANSWER held, never its dirty() — a tool's write is paced unless a road waits (made again at
+    // every start), and a dirty() held past the road's ask would reach the writer with the options of before it (no real caller can)
+    SW.dirty = function (f, o, ...a) { if (f === A.HOOK_CMD && o && typeof o.onWritten === 'function') { const ow = o.onWritten; return prev.call(this, f, { ...o, onWritten: (ok2, err) => { held.push(() => { try { fs.rmSync(f, { force: true }); } catch { /* gone */ } ow(ok2, err); }); } }, ...a); } return prev.call(this, f, o, ...a); };
     let res = null;
     try {
       A.createHookHelper(); A.createHookHelper(); A.createHookHelper();
@@ -329,7 +331,7 @@ console.log('② LAW 2: a running tool never changes under it; unchanged bytes a
   const g = await scene(GEN, 'cured');
   ok(g.changed && g.runningKept, '② a changed tool lands by a NEW FILE and a rename: the running script (its descriptor) keeps its own bytes', g);
   if (REDS) {   // r11007's split: the red copies ride the heavy twin (scripts/test-agent-tools-landing-reds.mjs)
-    const INPLACE = MC.load(GEN_REL, anchored(GEN_SRC, "        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, urgent: true, answers: true, onWritten: done }); }\n", "        try { fs.mkdirSync(path.dirname(dst), { recursive: true }); const fdw = fs.openSync(dst, fs.existsSync(dst) ? 'r+' : 'w', keep); fs.writeSync(fdw, b, 0, b.length, 0); fs.ftruncateSync(fdw, b.length); fs.closeSync(fdw); done(true); }\n", 'atland-in-place'), 'atland-in-place');
+    const INPLACE = MC.load(GEN_REL, anchored(GEN_SRC, "        try { SWr().dirty(dst, { name: 'agent-tools.write', produce: () => b, mode: keep, makeDir: true, rederived: true, answers: true, ...(roadsWaiting > 0 ? { urgent: true } : {}), onWritten: done }); }\n", "        try { fs.mkdirSync(path.dirname(dst), { recursive: true }); const fdw = fs.openSync(dst, fs.existsSync(dst) ? 'r+' : 'w', keep); fs.writeSync(fdw, b, 0, b.length, 0); fs.ftruncateSync(fdw, b.length); fs.closeSync(fdw); done(true); }\n", 'atland-in-place'), 'atland-in-place');
     const x = await scene(INPLACE, 'in-place');
     ok(x.changed && !x.runningKept, '② RED (the write in place, the release\'s): the running script\'s bytes change under it', x);
   }
