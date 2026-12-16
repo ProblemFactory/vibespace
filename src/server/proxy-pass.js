@@ -333,10 +333,15 @@ const PUBLIC_WORDS = Object.freeze({
  *      set holds is refused by name (431, LAW_REFUSED_WORDS), the package never handed it.
  *      A sealed page's document passes the hub before any of its scripts can fetch, so the name is learned before it can be asked for.
  *  (3) A SCRIPT's OWN FETCH (Sec-Fetch-Dest «empty») AND A REQUEST WITH NO FETCH MARK (r12535 A1: a hub reached over plain http gets
- *      none): a header beyond the browser's own passes WHERE THE BROWSER MAY SEND IT WITHOUT A NEW PREFLIGHT (r12535 M1) — the pass keeps
- *      ONE MEMORY AN ADDRESS, holding the methods and names the page's preflight ASKED and those the SITE's answer ALLOWED (the star
- *      too), for PREFLIGHT_MS from the answer on a clock that cannot jump; a request inside it (a safelisted method, or one asked or
- *      allowed) passes a name asked or allowed that the hub never learned; any other is dropped THERE and never learned.
+ *      none; r12786 B4: one that asks for a document, Accept text/html, is a navigation's — a load, as in (2); a script's fetch over
+ *      plain http that asks for text/html is judged so too, the stricter side): a header beyond the browser's own passes WHERE THE
+ *      BROWSER MAY SEND IT WITHOUT A NEW PREFLIGHT (r12535 M1) — the pass keeps ONE MEMORY AN ADDRESS, holding the methods and names the
+ *      page's preflight ASKED and those the SITE's answer ALLOWED (the star too). r12786 B1: an ask joins it only WITH THE SITE's ANSWER
+ *      TO IT (a page's ask alone writes and renews nothing); each name, method and star is kept PREFLIGHT_MS from the answer that named
+ *      it, on a clock that cannot jump; each list holds LAW_NAMES_MAX, the oldest dropped first — a constant no page moves. A request
+ *      inside it (a safelisted method, or one asked or allowed) passes a name asked or allowed that the hub never learned; any other is
+ *      dropped THERE and never learned. r12786 B2: A PAGE's OWN HEADER IS ONE A SCRIPT CAN SET — a name of the families a script never
+ *      sets (SCRIPT_NEVER: the sec- and proxy- prefixes) never passes by the memory, whatever a site's star says.
  *  (4) The site's preflight answer reaches the page (Access-Control-Allow-Headers / -Methods / -Expose-Headers, and -Max-Age CAPPED at
  *      PREFLIGHT_MS, so the browser asks again before the hub forgets): PASSED_HEADERS.
  *  WHAT IT CANNOT COVER: a proxy that adds a header only on SOME requests (only on a script's fetch, a method, a path) is never seen where
@@ -368,12 +373,14 @@ const HUB_NAMED = Object.freeze(['alt-used']);
 const namesOf = (v) => new Set(String(v == null ? '' : v).toLowerCase().split(',').map((x) => x.trim()).filter(Boolean));
 const PREFLIGHT_CAP_S = PREFLIGHT_MS / 1000 - 10;   // r12269: the max-age passed back, BELOW the hub's memory (the browser's cache starts at the answer's arrival, after the hub's record): it asks again before the hub forgets
 const LEARNED_MAX = 256;
+const LAW_NAMES_MAX = 64;   // r12786 B1: the names (and the methods) one memory entry holds, each list: a constant no page moves, the oldest dropped first
+const SCRIPT_NEVER = Object.freeze(['sec-', 'proxy-']);   // r12786 B2: the families of names a script can never set (the Fetch standard's forbidden prefixes): never passed by the memory
 /** which kind of request this is, by the browser's own marks: «preflight», «load» (a navigation or a tag's), «fetch» (a script's), «unmarked» */
 function requestKind(req) {
   const h = req.headers || {};
   if (String(req.method || '').toUpperCase() === 'OPTIONS' && h['access-control-request-method'] != null) return 'preflight';
   const d = h['sec-fetch-dest'];
-  if (d == null) return 'unmarked';
+  if (d == null) return /text\/html/i.test(String(h.accept || '')) ? 'load' : 'unmarked';   // r12786 B4: an unmarked request that asks for a document is a navigation's: a load
   return String(d).toLowerCase() === 'empty' ? 'fetch' : 'load';
 }
 /** r12270 M2 (1): A PUBLIC DOCUMENT NEVER RIDES THE SIGN-IN ROAD, refused WITH TRUE WORDS, chosen by the browser's own mark AND the
@@ -441,16 +448,22 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   /** a memory entry inside its age, else null; the pass's memory swept of the old (bounded by AGE: r12535 A2) */
   const freshOf = (e, key) => { if (!key) return null; const r = e.law && e.law.get(key); return r && mono() - r.at <= PREFLIGHT_MS ? r : null; };   // r12542 F2: no key, no memory
   const sweepLaw = (e) => { if (!e.law) return; const t0 = mono(); for (const [k, r] of e.law) if (t0 - r.at > PREFLIGHT_MS) e.law.delete(k); while (e.law.size > PREFLIGHT_KEEP_MAX) { let old = null; for (const [k, r] of e.law) if (!old || r.at < e.law.get(old).at) old = k; e.law.delete(old); } };
-  /** WHAT THE BROWSER MAY SEND WITHOUT A NEW PREFLIGHT (r12535 M1): a method safelisted, asked or allowed; a name asked or allowed */
-  const covers = (r, method, n) => !!r && (SAFE_METHODS.has(method) || r.methods === '*' || r.methods.has(method)) && (r.asked.has(n) || r.names === '*' || r.names.has(n));
-  /** the site's answer to a preflight, read in the response step of the pass's own instance: what it ALLOWED joins the memory */
+  /** r12786 B1: each name, method and star of an entry keeps the time of the answer that named it; each list holds LAW_NAMES_MAX, the oldest dropped first */
+  const freshIn = (m, x) => { const t = m.get(x); return t !== undefined && mono() - t <= PREFLIGHT_MS; };
+  const keepIn = (m, xs, t) => { for (const x of xs) { m.delete(x); m.set(x, t); } while (m.size > LAW_NAMES_MAX) m.delete(m.keys().next().value); };
+  /** WHAT THE BROWSER MAY SEND WITHOUT A NEW PREFLIGHT (r12535 M1): a method safelisted, asked or allowed; a name asked or allowed — never
+   *  one of the families a script cannot set (r12786 B2). r12786 B5: an asked name passes even where the site's answer refused it —
+   *  harmless: the browser's preflight then failed, so the browser sends no such request */
+  const covers = (r, method, n) => !!r && !SCRIPT_NEVER.some((p) => n.startsWith(p)) && (SAFE_METHODS.has(method) || freshIn(r.methods, '*') || freshIn(r.methods, method)) && (freshIn(r.asked, n) || freshIn(r.names, '*') || freshIn(r.names, n));
+  /** r12786 B1: an ask and the site's answer to it join the address's memory together, at the answer (a page's ask alone renews nothing) */
+  const remember = (e, a, methods, names) => { e.law = e.law || new Map(); sweepLaw(e); const t = mono(), r = freshOf(e, a.key) || { at: 0, asked: new Map(), methods: new Map(), names: new Map() }; keepIn(r.asked, a.asked, t); keepIn(r.methods, [...methods, a.method], t); keepIn(r.names, names, t); r.at = t; e.law.set(a.key, r); sweepLaw(e); };
+  const asks = new WeakMap();   // r12786 B1: a preflight's ask, held on its own request until the site's answer to it
+  /** the site's answer to a preflight, read in the response step of the pass's own instance: the ask and what it ALLOWED join the memory */
   function lawAnswer(e, data) {
-    if (String((data.clientRequest && data.clientRequest.method) || '').toUpperCase() !== 'OPTIONS') return;
-    const k = keyOf(data.url); if (!k) return; const r = e.law && e.law.get(k); if (!r) return;   // r12542 F2
+    const a = data.clientRequest && asks.get(data.clientRequest); if (!a) return;   // r12786 B1: only the answer to a preflight the law read (r12542 F2: an address unread asked nothing)
+    asks.delete(data.clientRequest);
     const h = data.headers || {}, m = namesOf(h['access-control-allow-methods']), nm = namesOf(h['access-control-allow-headers']);
-    if (m.has('*')) r.methods = '*'; else if (r.methods !== '*') for (const x of m) r.methods.add(x.toUpperCase());
-    if (nm.has('*')) r.names = '*'; else if (r.names !== '*') for (const x of nm) r.names.add(x);
-    r.at = mono();   // the browser's cache starts at the answer
+    remember(e, a, [...m].map((x) => x.toUpperCase()), nm);   // the browser's cache starts at the answer
   }
   /** THE LAW at the door (r12151 step two), on req.headers before the package reads them */
   /** → false where the request is REFUSED (r12542 F1: alone it carries more names than the kept set holds); the door answers it */
@@ -463,13 +476,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
       for (const n of teach) { learnedNames.delete(n); learnedNames.set(n, mono()); }   // seen again refreshes (r12535 A3: the ageing)
       if (learnedNames.size > LEARNED_MAX) { const inHand = new Set(carried); for (const n of [...learnedNames.keys()]) { if (learnedNames.size <= LEARNED_MAX) break; if (!inHand.has(n)) learnedNames.delete(n); } }   // older ones first, never one in hand
     }
-    if (kind === 'preflight' && key) {   // r12535 M1 / A2: ONE MEMORY AN ADDRESS, the page's asked method and names joined (r12542 F2: an address unread has none)
-      e.law = e.law || new Map(); sweepLaw(e);
-      const r = freshOf(e, key) || { at: 0, asked: new Set(), methods: new Set(), names: new Set() };
-      for (const x of namesOf(h['access-control-request-headers'])) r.asked.add(x);
-      if (r.methods !== '*') r.methods.add(String(h['access-control-request-method']).toUpperCase());
-      r.at = mono(); e.law.set(key, r); sweepLaw(e);
-    }
+    if (kind === 'preflight' && key) asks.set(req, { key, asked: namesOf(h['access-control-request-headers']), method: String(h['access-control-request-method']).toUpperCase() });   // r12535 M1: ONE MEMORY AN ADDRESS (r12542 F2: an address unread has none); r12786 B1: the ask waits on its own request for the site's answer
     const page = kind === 'fetch' || kind === 'unmarked';   // r12535 A1: a request with no fetch mark may be the page's own
     const r = page ? freshOf(e, key) : null, method = String(req.method || 'GET').toUpperCase();
     for (const k of Object.keys(h)) {
@@ -611,4 +618,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LEARNED_MS, LAW_REFUSED_WORDS, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LEARNED_MS, LAW_REFUSED_WORDS, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS };
