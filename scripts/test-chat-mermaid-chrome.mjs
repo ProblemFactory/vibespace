@@ -36,7 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, REPORTS_DROPPED_HANDLER, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -516,13 +516,30 @@ try {
   // sanitizer's — kind sanitizer-parse, no notice, no page-security notice in For you, Diagnostics' sanitizer count +1
   // and the app page's +0 (scratch.mjs probeVerdictFault); a browser that reports none counts none.
   const browser = await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`).then((r) => r.json()).then((v) => v.Browser, () => 'this browser');
-  const major = Number((/\/(\d+)\./.exec(browser) || [])[1]) || 0;
-  const cspAfter = await ev("fetch('/api/csp-reports').then((r) => r.json())");
+  const major = Number((/\/(\d+)\./.exec(browser) || [])[1]) || 0;   // printed only: the leg judges what it SAW (r13170)
+  let cspAfter = await ev("fetch('/api/csp-reports').then((r) => r.json())");
   const forYou = await ev("fetch('/api/user-todos').then((r) => r.json()).then((j) => ((j.todos && j.todos.open) || []).filter((x) => x.sessionKey === 'csp-report').map((x) => ({ text: x.text, status: x.status })))"); // the sink's NOTICE_KEY
-  const probe = await takeProbeCspReport({ directive: 'script-src-attr', blocked: 'inline', sample: PROBE_HANDLER.slice(0, 40), source: `${ORIGIN}/mermaid.js`, document: `${ORIGIN}/` });
-  const p0 = probe.taken[0];
-  const fault = probeVerdictFault(probe, { major, forYou: Array.isArray(forYou) ? forYou : [{ text: `For you unread: ${JSON.stringify(forYou).slice(0, 200)}` }], count: { before: cspBefore, after: cspAfter } });
-  check(`⑦'s own probe: ${browser} ${p0 ? `reported its dropped handler — EXPECTED, taken (script-src-attr inline «${p0.sample}», set by ${p0.source} at ${p0.line}:${p0.column}); THE HUB'S VERDICT: ${probe.kind ? `kind ${probe.kind}` : 'the app page\'s'}, ${probe.noticed ? 'filed as a notice' : 'no notice'}, For you ${forYou && forYou.length ? `${forYou.length} page-security notice(s)` : 'empty'}, Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}` : `reported nothing for it (it reports no dropped handler; Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)})`}`, gateOf(probe.ok) && !fault, fault || probe.taken);
+  // 主开发 r13170 (lane bl-tests-a; the K1 follow's form, r12849 / r12851): JUDGED BY WHAT IT SAW, never by the browser's major — Chrome
+  // 159.0.8154.58 on the kit's first machine sends no report for the dropped handler (run fab9b46e5-20261216202224-box, both tries),
+  // and the hosted runner's image moves by itself. A report SEEN is judged as the sanitizer's (exactly one, kind sanitizer-parse, no
+  // notice, Diagnostics' sanitizer +1 / app page +0); NONE SEEN in the first look ⇒ ONE further bounded wait (6 s), a MEASURE print
+  // of what it saw then, and the none form (no line, no notice, +0 / +0) — the hub's naming of that report NOT READ here (read with no
+  // browser by test-csp-report §③d, a made report through the sink). The shared helper keeps its two forms; the form is chosen by
+  // what was seen. WHAT WAS MEASURED: 154 none (the comment above); 156 a report (lane ci-mirror-hygiene, the mirror); 159.0.8154.58
+  // none (that run). Nothing is claimed for another major
+  const PROBE_KEY = { directive: 'script-src-attr', blocked: 'inline', sample: PROBE_HANDLER.slice(0, 40), source: `${ORIGIN}/mermaid.js`, document: `${ORIGIN}/` };
+  let probe = await takeProbeCspReport(PROBE_KEY), late7 = null;
+  if (!probe.taken.length) {
+    const t7 = Date.now();
+    const again = await takeProbeCspReport(PROBE_KEY, { ms: 6000 });
+    cspAfter = await ev("fetch('/api/csp-reports').then((r) => r.json())");
+    late7 = { taken: again.taken.length, after: Date.now() - t7, sanitizer: (cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN) };
+    console.log(`  · ⑦ MEASURE: ${browser} — the probe's report after one further wait of 6 s (none in the first look): ${again.taken.length ? `it CAME LATE — ${again.taken.length} taken, ${late7.after} ms into the wait` : `none within ${late7.after} ms`}; Diagnostics' sanitizer count +${late7.sanitizer}`);
+    probe = again;
+  }
+  const p0 = probe.taken[0], seen7 = probe.taken.length > 0;
+  const fault = probeVerdictFault(probe, { major: seen7 ? REPORTS_DROPPED_HANDLER : REPORTS_DROPPED_HANDLER - 1, forYou: Array.isArray(forYou) ? forYou : [{ text: `For you unread: ${JSON.stringify(forYou).slice(0, 200)}` }], count: { before: cspBefore, after: cspAfter } });   // the helper's form by what was SEEN
+  check(`⑦'s own probe: ${browser} ${p0 ? `reported its dropped handler — EXPECTED, taken (script-src-attr inline «${p0.sample}», set by ${p0.source} at ${p0.line}:${p0.column}); THE HUB'S VERDICT: ${probe.kind ? `kind ${probe.kind}` : 'the app page\'s'}, ${probe.noticed ? 'filed as a notice' : 'no notice'}, For you ${forYou && forYou.length ? `${forYou.length} page-security notice(s)` : 'empty'}, Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}` : `sent none (NONE SEEN, its first look and ${late7 ? late7.after : 0} ms more): this Chrome sent none — the hub's naming of it NOT READ here (read with no browser by test-csp-report §③d); Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}`}`, gateOf(probe.ok) && !fault, fault || probe.taken);
   const csp = cspReportLines(); // this suite's report lines less what it took (scratch.mjs — the take never rewrites the hub's file, B-c327)
   check('the app page reported nothing ELSE to its CSP (script-src \'self\': every script came from this origin)', csp.length === 0, csp.slice(0, 4));
   check('no uncaught page error', pageErrors.length === 0, pageErrors.slice(0, 3));
