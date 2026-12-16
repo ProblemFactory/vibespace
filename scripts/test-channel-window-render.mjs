@@ -1699,12 +1699,49 @@ console.log('⑭ outbox-attachment-preview: a draft\'s picture opens the overlay
     // before it drops it, and Chrome 156 reports a handler when its attribute is SET (measured: source the bundle, DOMPurify's
     // parse call; ≤ 155 reports none). Nothing ran (above). Taken by its OWN sample — the attachment's handler — and the
     // bundle as its source, so a product report with other code, or this handler compiled on the page, is never taken
-    const parse = await takeCspReports((r) => r.directive === 'script-src-attr' && r.blocked === 'inline' && r.sample === 'window.__pwned=14' && /\/bundle\.js$/.test(r.source), { ms: 1500, want: 1 });
+    const PARSE14 = (r) => r.directive === 'script-src-attr' && r.blocked === 'inline' && r.sample === 'window.__pwned=14' && /\/bundle\.js$/.test(r.source);
+    const t14 = Date.now();   // 主开发 r12851: the first look's start — a late report is timed from here
+    const parse = await takeCspReports(PARSE14, { ms: 1500, want: 1 });
     const major = Number((/Chrome\/(\d+)/.exec(await p1.evaljs('navigator.userAgent')) || [])[1]);
     // lane chrome-156-followups: the collector names it — the bundle's code at its position IS DOMPurify's parse
     // (src/app-csp.js purifyParseSites) ⇒ kind `sanitizer-parse`: its own count, no For-you notice (the hub's count says so)
     const cspCount = await p1.evaljs(`fetch('/api/csp-reports').then((r) => r.json())`);
-    ok(major >= 156 ? parse.length <= 1 && gateOf(parse.every((r) => r.kind === 'sanitizer-parse')) && cspCount.sanitizer.reports >= 1 && cspCount.noticed === 0 && cspCount.app.reports === 0 : parse.length === 0 && cspCount.sanitizer.reports === 0, `⑭ ${tag}: the sanitizer's own parse of the attachment is the only report it caused — ${parse.length} on Chrome ${major} (156 reports a handler when DOMPurify's inert parse SETS it; nothing ran), named \`sanitizer-parse\` by the collector: ${cspCount.sanitizer.reports} in the sanitizer's count, ${cspCount.noticed} For-you notice(s), ${cspCount.app.reports} on the app page's`, J({ parse, cspCount }));
+    // 主开发 r12849 / r12851 (B-1279 slice K1's follow, lane bl-tests-a; carried to the release line by r13170): JUDGED BY WHAT IT SAW, never by the Chrome's major — this
+    // suite runs on the hosted runner too, whose image brings a Chrome nobody here measured, so no major is a row that fails by name.
+    // Two forms, the SAFE HALF whole on each (nothing ran, at most one report taken, every one taken of the sanitizer's own kind, no
+    // For-you notice, none on the app page's count):
+    //   a report SEEN — of the sanitizer's own kind and in the sanitizer's count (on the phone pass the desk's report counts too, as
+    //     read on 158); the line says so;
+    //   NONE SEEN — the leg waits ONE further bounded time (6 s, no more), on this road only, reads the reports and the hub's count
+    //     again and PRINTS one MEASURE line with what it saw then. A report that came in that wait is judged by the seen form (late is
+    //     not a red); none ⇒ the sanitizer's count is nought, and the line says this Chrome sent none: the collector's naming is NOT
+    //     READ here (it is read with no browser by test-csp-report §③d, a made report through the sink ⇒ one sanitizer-parse line).
+    // WHAT WAS MEASURED (the line prints the major it met; nothing is claimed for 155 and below):
+    //   156: a report — lane chrome-156-drift's own measure (above: the bundle as the source, DOMPurify's parse call)
+    //   158: a report — the first test machine, runs 71b1852cd-20261212083328-box and c294c1d49-20261212122314-box (each ALL PASS
+    //        (215); this leg green desk and phone, its own line naming Chrome 158)
+    //   159.0.8154.58: none within the 1.5 s look — the first test machine, run 1ca655de1-20261216030006-box, both tries, desk and
+    //        phone (0 taken, 0 in the sanitizer's count; the build named by the same machine's print in run
+    //        b5ebb2ada-20261216025952-box); then the further 6 s wait's own print, desk and phone, in run
+    //        328e550d2-20261216062716-box (this leg's code, the kit's row on the same machine): «none within 7550 ms» (0 taken, 0 in the
+    //        sanitizer's count). Whether Chrome 159 changed for good is not said
+    const seen14 = parse.length > 0 || cspCount.sanitizer.reports > 0;
+    let late14 = null;   // the none-seen road only: what ONE further bounded wait (6 s) saw
+    if (!seen14) {
+      const parse2 = await takeCspReports(PARSE14, { ms: 6000, want: 1 });
+      const after = Date.now() - t14;
+      const cspCount2 = await p1.evaljs(`fetch('/api/csp-reports').then((r) => r.json())`);
+      late14 = { parse: parse2, cspCount: cspCount2, after };
+      console.log(`  · ⑭ ${tag} MEASURE: Chrome ${major} — the sanitizer's parse report after one further wait of 6 s (none in the 1.5 s look): ${parse2.length || cspCount2.sanitizer.reports ? `it CAME LATE — ${parse2.length} taken, ${cspCount2.sanitizer.reports} in the sanitizer's count, ${after} ms after the first look began` : `none within ${after} ms`}: ${J(late14)}`);
+    }
+    const parse14 = late14 ? late14.parse : parse, count14 = late14 ? late14.cspCount : cspCount;
+    const seenAt14 = parse14.length > 0 || count14.sanitizer.reports > 0;
+    const safeHalf14 = !(view && view.pwned) && parse14.length <= 1 && gateOf(parse14.every((r) => r.kind === 'sanitizer-parse')) && count14.noticed === 0 && count14.app.reports === 0;
+    const saw14 = `${parse14.length} taken, ${count14.sanitizer.reports} in the sanitizer's count, ${count14.noticed} For-you notice(s), ${count14.app.reports} on the app page's`;
+    ok(seenAt14 ? safeHalf14 && count14.sanitizer.reports >= 1 : safeHalf14 && parse14.length === 0 && count14.sanitizer.reports === 0,
+      seenAt14 ? `⑭ ${tag}: the sanitizer's own parse of the attachment is the only report it caused — a report SEEN on Chrome ${major}${late14 ? ` (LATE: in the further wait, ${late14.after} ms after the first look began)` : ''}, of the sanitizer's own kind (named \`sanitizer-parse\` by the collector) and in the sanitizer's count; nothing ran: ${saw14}`
+        : `⑭ ${tag}: the sanitizer's own parse of the attachment caused no report — NONE SEEN on Chrome ${major} within ${late14.after} ms: this Chrome sent none: the collector's naming NOT READ here (read with no browser by test-csp-report §③d); nothing ran: ${saw14}`,
+      J({ parse, cspCount, late: late14 }));
     if (tag === 'desk') {
       await sleep(400); await p1.shot('oap-desk.png');
       await p1.evaljs(`(() => { for (const x of window.__oapWins) if (x.id) window.app.wm.closeWindow(x.id); window.__oapWins = []; return 1; })()`);
