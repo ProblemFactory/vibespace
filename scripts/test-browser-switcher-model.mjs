@@ -23,7 +23,7 @@
 //   NEGATIVE CONTROLS (scripts/mutant-copy.mjs, never src/): (a) a model that shows the server's sentence ⇒ §1 + §2
 //      red; (b) a switch module missing 'older-browser' ⇒ §2 red; (c) switchChoices ignoring the control ⇒ §4 red;
 //      (d) rowState without its key rule ⇒ §1 red on needs-key; (e) switchOutcomeWords
-//      reading the code before `restored` ⇒ §2 red; the copies census.
+//      reading the code before `restored` ⇒ §2 red; (h) the held refusal's branch removed ⇒ §2 red (r12862 W2); the copies census.
 // Run: node scripts/test-browser-switcher-model.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -180,6 +180,14 @@ function judgeClosed(Mm, SWm) {
   const prop = (filed) => Mm.switchOutcomeWords({ ok: true, mode: 'proposal', filed, reason: 'somebody is driving this browser (bk-1) — a proposal' }, { t: tEn });
   if (prop(true).tone !== 'warn' || !/A reminder is in For you/.test(prop(true).text) || !/Hand it back, then switch again/.test(prop(false).text)) bad.push('proposal words');
   if (Mm.switchOutcomeWords(err('browser_restarting'), { t: tEn }).text !== 'The browser is already restarting; try again in a moment.') bad.push('restarting words');
+  // 主开发 r12862 W2: browser_held — the ONE code whose sentence is the keeper's own person words (r12694 R4: every page door prints it):
+  // the switch's refusal reaches the toast whole, says it was not switched (nothing was changed), and carries no developer word
+  for (const st of ['asked', 'unfiled', 'reading', 'unwritten', 'unsettled']) {
+    const s = B.unsettledPairedText('shopping', 'switched', { state: st }), w = Mm.switchOutcomeWords({ error: s, code: 'browser_held' }, { t: tEn, label: 'shopping' });
+    if (!w || w.text !== s || w.tone !== 'error') bad.push(`browser_held (${st}): the keeper's sentence did not reach the toast ("${w && w.text}")`);
+    if (!/^"shopping" was not switched to another browser \(nothing was changed\): it is kept on a paired machine, and nothing is started there/.test(s)) bad.push(`browser_held (${st}): the switch's words do not say it was not switched ("${s}")`);
+    if (DEV_WORDS.test(s)) bad.push(`browser_held (${st}): a developer word in "${s}"`);
+  }
   // the other answers' words (§4.5–§4.7) through the same census
   const other = [];
   for (const r of [{ removed: false }, { error: 'x', code: 'y' }, null]) other.push(Mm.dismissOutcomeWords(r, tEn).text);
@@ -193,7 +201,7 @@ function judgeClosed(Mm, SWm) {
 }
 {
   const bad = judgeClosed(M, SW);
-  ok(bad.length === 0, `ROW_STATES equal on both sides (${M.ROW_STATES.length}); every state worded; every switch answer worded (the rollback facts before the code), never r.error, never a developer word — nor any other answer or fixture sentence`, bad.slice(0, 12).join('\n    '));
+  ok(bad.length === 0, `ROW_STATES equal on both sides (${M.ROW_STATES.length}); every state worded; every switch answer worded (the rollback facts before the code), never r.error (the held refusal alone carries the keeper's own person words, r12862 W2), never a developer word — nor any other answer or fixture sentence`, bad.slice(0, 12).join('\n    '));
 }
 // the answers' words
 {
@@ -396,6 +404,11 @@ console.log('NEGATIVE CONTROLS (patched copies in the scratch dir)');
   ok(gateOf(f.some((x) => /^needs-key-no-preset/.test(x))) && verdictOf(f.some((x) => /^needs-key-own-missing/.test(x))), `NEGATIVE CONTROL (f): the pre-fix needs-key filter explains "nothing configured" as a saved key that can't be used — §1 red (${f.find((x) => /no-preset/.test(x))})`);
   const Mg = await import(pathToFileURL(MUT.write('src/lib/browser-switcher-model.js', gSrc, 'liveview', { esm: true })).href);
   ok(!drivenActs(Mg), 'NEGATIVE CONTROL (g): the pre-fix driven card (a trip to the live view, behind the modal) fails the §1 handback pin');
+  // (h) 主开发 r12862 W2: the held refusal's branch removed — the page's general «The switch didn't go through.» again
+  const hSrc = editAnchor(msrc, "  if (code === 'browser_held' && typeof r.error === 'string' && r.error) return { tone: 'error', text: r.error, refresh: true };\n", '', 'src/lib/browser-switcher-model.js');
+  const Mh = await import(pathToFileURL(MUT.write('src/lib/browser-switcher-model.js', hSrc, 'heldgeneral', { esm: true })).href);
+  const h = judgeClosed(Mh, SW);
+  ok(hSrc !== msrc && verdictOf(h.some((x) => /^browser_held \(asked\): the keeper's sentence did not reach the toast \("The switch didn't go through\."\)/.test(x))), `NEGATIVE CONTROL (h): without the held refusal's branch the switch toasts the general line — §2 red (${h.find((x) => /^browser_held/.test(x))})`);
 }
 for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 7 })) ok(verdictOf(r.pass), 'tree: ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 console.log(`\n${pass} passed, ${fail} failed`);

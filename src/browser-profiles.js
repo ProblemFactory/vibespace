@@ -524,7 +524,8 @@ const HUB_DOUBT_DETAIL = 'A data folder with the same mark is still at {old}. Un
  *  place still being read) | 'unwritten' (its mark not written) | anything else: away, its own place not read. */
 function unsettledPairedText(label, act = 'started', { state = 'unsettled' } = {}) {
   const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
-  const del = act === 'deleted', did = del ? 'deleted' : act === 'restarted' ? 'restarted' : 'started';
+  // r12862 W2: a SWITCH refused says what the press asked and what stands: it still runs the browser it had (nothing was changed)
+  const del = act === 'deleted', did = del ? 'deleted' : act === 'restarted' ? 'restarted' : act === 'switched' ? 'switched to another browser (nothing was changed)' : 'started';
   const open = `${who} was not ${did}: it is kept on a paired machine, and nothing is ${del ? 'removed' : 'started'} there`;
   if (state === 'asked') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Answer in For you.`;
   if (state === 'unfiled') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer, and the question could not be put in For you yet; VibeSpace puts it there again by itself.`;

@@ -604,7 +604,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const unsettledPaired = (p) => !!(p && p.host && (B.providerRow(p.provider) || {}).starts) && !hubOwnAlone();
   // the state's words (W1, W3, W4): the doubt with its item standing (the filing tried first) or not; away while its read runs; away read
   function unsettledState({ tryFiling = false } = {}) {
-    if (hub.kind === 'doubt') { if (tryFiling) { try { fileDoubt(); } catch { /* its own line */ } } return hub.doubtFiled === true ? 'asked' : 'unfiled'; }
+    // r12862 W3: A READ OF A LIST IS NO PRESS — only a refused press (tryFiling) or a person's own look (personLook) files; a view reads
+    // the tray and says «asked» only while the open item stands (a dismissed one reads as not filed until the next look or press)
+    if (hub.kind === 'doubt') { if (tryFiling) { try { fileDoubt(); } catch { /* its own line */ } } return hub.doubtFiled === true && (tryFiling || doubtOpenNow() !== false) ? 'asked' : 'unfiled'; }
     if (hub.kind === 'away' && hub.oldPath && !hub.placeRead) return 'reading';
     if (HMK.ownIdKind(hub.kind) && hub.idOnDisk === false) return 'unwritten';
     return 'unsettled';
@@ -1222,7 +1224,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const clearOnlyOf = (h) => { const ids = [Number.isInteger(h.pid) ? h.starttime : undefined, h.browser && Number.isInteger(h.browser.pid) ? h.browser.starttime : undefined]; const named = [Number.isInteger(h.pid), !!(h.browser && Number.isInteger(h.browser.pid))]; return named.some(Boolean) && ids.every((st, i) => !named[i] || st == null || String(st) === ''); };
   const heldViewOf = (h, { record = false, remote = false } = {}) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0, ...(record && clearOnlyOf(h) ? { clearOnly: true } : {}),
     ...(remote ? { remote: true } : {}),   /* 主开发 r12474 (2): the row's words name the act a paired machine's record has */
-    ...(h.whose === 'pending' ? ((st) => ({ asked: st === 'asked', state: st }))(unsettledState({ tryFiling: true })) : {}),   /* r12781 T3: the filing tried first, as the unsettled words do */   /* r12565 A2 / r12694 W3: «answer in For you» only where the item stands */
+    ...(h.whose === 'pending' ? ((st) => ({ asked: st === 'asked', state: st }))(unsettledState()) : {}),   /* r12862 W3: a view files nothing (it reads the tray: unsettledState) */   /* r12565 A2 / r12694 W3: «answer in For you» only where the item stands */
     endable: !remote /* 主开发 r11540 A5: a held row ALWAYS offers its End — with no identity it ends the hold (nothing it names can be shown alive); 主开发 r12468 (A): never on a paired machine's record (Delete, the record only) */, ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
   function browserView(rec) {
     if (!rec) return null;
@@ -1383,7 +1385,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function ephemeralFor(browserKey) { ensureLoaded(); const k = String(browserKey || ''); const p = reg.profiles.find((x) => isEph(x) && x.owner && String(x.owner.id) === k); return p ? ephRow(p) : null; } // B-7a30: one key's lookup computes one key
   function list() {
     ensureLoaded();
-    if (hub.kind === 'doubt') fileDoubt();   // r10133 (b): a person's view finds the doubt's door standing
+    // r12862 W3: a list files nothing — it is read for an agent's request and for every broadcast too; a person's own look files (personLook)
     const browsers = {};
     for (const [id, r] of Object.entries(reg.browsers)) browsers[id] = browserView(r);
     for (const id of lockKept.keys()) { const b = browsers[id]; if (!b) browsers[id] = { profileId: id, held: keptHolderView(id) }; else if (!b.held) browsers[id] = { ...b, held: keptHolderView(id) }; }   // r10002 (1)
@@ -1975,6 +1977,20 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return hub.kind;
   }
   /** THE DOUBT's ONE door for the person's word (r9826 U1): ONE For-you item, filed once (its key), standing across restarts */
+  /** r12862 W3: does the doubt's open item stand NOW — a READ of the tray (true / false), undefined where the tray cannot be read (the
+   *  filing's own fact, hub.doubtFiled, then stands alone). Never files. */
+  function doubtOpenNow() {
+    if (!userTodos || typeof userTodos.forSession !== 'function') return undefined;
+    try { return (userTodos.forSession('browser') || []).some((i) => i && i.status === 'open' && i.itemKey === `browser-hub-doubt:${hub.id}`); } catch { return undefined; }
+  }
+  /** r12862 W3 (r10133 (b)): A PERSON's OWN LOOK at the list or the panel (the routes call it for a request with no agent's or automation
+   *  key's bearer) — the doubt's item is filed again if the person dismissed it while the doubt stands. A list read for an agent files nothing. */
+  function personLook() {
+    ensureLoaded(); if (hub.kind !== 'doubt') return;
+    const before = doubtOpenNow();
+    try { fileDoubt(); } catch { /* its own line */ }
+    if (before === false && doubtOpenNow() === true) notify();   // filed again: the held rows the page draws say «answer in For you» once more
+  }
   function fileDoubt() {
     // 主开发 r12694 W3: ONE FACT — an open item stands (hub.doubtFiled), read by every sentence that sends the person to For you
     if (!userTodos || typeof userTodos.add !== 'function') { hub.doubtFiled = false; hubSay('doubt-no-tray', 'the doubt could not be filed in For you (no tray in this process) — its browsers stay held'); return false; }
@@ -2020,8 +2036,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     unfinishedNewer: (what) => `Not finished: a newer answer was given after this one, and its step into force did not finish (${what}). Part of it stands in this run; the next start completes it from what was written.`,
     failedNewer: (what) => `Not taken: a newer answer was given after this one; it is written, but its step into force failed (${what}). It is not in force in this run; the next start completes it from what was written, or answer again.`,
     // 主开发 r11074 T4: a press during «away» — the question stays open; what could not be read is said
-    unreadMark: 'Not taken: this data folder\'s own mark could not be read, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.',
-    unreadPlace: 'Not taken: this data folder\'s old place could not be read yet, so the question about it cannot be answered now. It is read again at the next start; the question stays open until then.',
+    unreadMark: 'Not taken: this data folder\'s own mark could not be read, so the question about it cannot be answered now. VibeSpace reads it again only when VibeSpace itself starts again (restart VibeSpace to read it now); the question stays open until then.',
+    unreadPlace: 'Not taken: this data folder\'s old place could not be read yet, so the question about it cannot be answered now. VibeSpace reads it again only when VibeSpace itself starts again (restart VibeSpace to read it now); the question stays open until then.',
     // 主开发 r11479 (1): a press that names a doubt which is not the one standing — nothing answered, nothing moved
     changed: 'Not taken: this question is not the one standing now — nothing was answered and nothing moved. Open For you again to see the question that stands.',
   });
@@ -3160,7 +3176,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (heldFor({ profileId: id }) && keepsFolderOf(id) !== 'held') return { ok: false, code: 'browser_held', error: B.heldRefusalText(p.label, 'removed') };
     // 主开发 r12694 D1: the same law at the Delete door — a removal that would ask a paired machine to remove a folder is refused by name
     // while this hub's id is not its own alone (a HELD record's Delete stays the record only)
-    if (unsettledPaired(p) && !isEph(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only; a one-time profile's retire) passes
+    if (unsettledPaired(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only) passes; r12862 W4: a one-time profile is never paired (B.newProfileRecord's ephemeral branch: host null; updateProfileNow refuses it) — unsettledPaired is false for it by construction
     const held = reg.leases.filter((l) => l.profileId === id);
     if (held.length) return { ok: false, code: 'leased', error: `profile "${p.label}" is attached by ${held.length} session(s) (${held.map((l) => l.browserKey).join(', ')}) — detach them first` };
     if (B.isLiveBrowser(reg.browsers[id])) return { ok: false, code: 'running', error: `profile "${p.label}" has a running browser — stop it first` };
@@ -10834,7 +10850,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
     if (switching.has(p.id)) { const rr = SW.restartingRefusal(p); throw namedError(rr.code, rr.error); }
-    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'restarted'));   // r12781 T5: the switch's re-open is a start — refused before its stop
+    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'switched'));   // r12781 T5: the switch's re-open is a start — refused before its stop; r12862 W2: its words say it was not switched (nothing was changed)
     const leases = reg.leases.filter((l) => l.profileId === p.id);
     // identity verify r3: an AGENT's switch is judged by THE ONE admission (a remote session is never admitted) — not
     // admitted ⇒ the PURE verdict makes it a proposal, never a direct switch of a profile the list keeps from it
@@ -12073,7 +12089,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   const api = {
     hubSwitch, unprovenBrowsers, endUnproven, scanAtStart,   // row B-456e U3 + 主开发 r10248: the switch's id (settled only), THE LIST, its End, the start's scan
-    hubMark: () => ({ kind: hub.kind, id: hub.id, why: hub.why, oldPath: hub.oldPath, claimed: !!hub.claimFile }), answerHubDoubt, endHeld, heldFor, folderDoor, ready: () => pathsReady,   // row B-456e U1; 主开发 r11524: the one judge of «is this held» (the trace's Forget asks it); r11540 A1: the proof's reads, which every press waits for; r11585 (c): the Delete… door's folder read
+    hubMark: () => ({ kind: hub.kind, id: hub.id, why: hub.why, oldPath: hub.oldPath, claimed: !!hub.claimFile }), answerHubDoubt, personLook, endHeld, heldFor, folderDoor, ready: () => pathsReady,   // row B-456e U1; 主开发 r11524: the one judge of «is this held» (the trace's Forget asks it); r11540 A1: the proof's reads, which every press waits for; r11585 (c): the Delete… door's folder read
     // row B-456e U1 (r9829 (8)): a folder's lineage for the orphan door — marked at all, and by THIS registry's own token
     // row B-456e U1 (r9829 (8)): does a live process hold this folder (its SingletonLock's holder alive and naming it)? — the orphan door's question
     folderHeld: (dir) => { let h = null; try { const lk = F.lockHolderFacts(dir); h = lk && lk.holder; } catch { h = null; } return h && h.alive && (h.dirs || []).some((d) => B.sameDir(d, dir)) ? { pid: h.pid } : null; },

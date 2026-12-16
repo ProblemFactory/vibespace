@@ -323,6 +323,7 @@ function usedByOf(profileId, convs) {
 router.get('/api/browser/housekeeping', async (req, res) => {
   if (refuseHost(req, res)) return;
   const tr = traceOr503(res); if (!tr) return;
+  if (!isAgentBearer(req) && !require('../write-origin.js').pressBearer(req.headers) && ctx?.keeper && typeof ctx.keeper.personLook === 'function') { try { ctx.keeper.personLook(); } catch { /* its own line */ } }   // r12862 W3: the person's own look at the panel files the doubt again; an agent's read files nothing
   try {
     const h = await tr.housekeeping();
     const convs = conversationRows();

@@ -263,6 +263,22 @@ const childCensus = (src) => { const calls = [...src.matchAll(/\b(?:execFileImpl
   const view = read('src/lib/browser-trace-view.js');
   ok(gateOf(/const \{ use, ageMs, disk, usage, \.\.\.rest \} = r \|\| \{\};/.test(view))   /* r12828 u1: the usage sample leaves too (the row draws only its memory text and over mark) */ && verdictOf(/rowsById\.set\(r\.id, \{ row, sig \}\); \}\n\s+patchDisk\(row, r\);/.test(view)), 'the row signature leaves `disk` out and a kept row is PATCHED (patchDisk), never rebuilt for a new sample');
   ok(verdictOf(/r\.disk = keeper && typeof keeper\.diskOf === 'function' \? keeper\.diskOf\(r\.id\) : null;/.test(read('src/server/browser-trace.js'))), 'the housekeeping rows read the keeper\'s ONE fact');
+  // 主开发 r12862 W5: u1's ANCHORED red, DRIVEN — the view's OWN signature line, run over stand-ins for its helpers (the row's other facts
+  // held still): two usage samples that differ only in time, share and numbers give ONE signature; a moved memory text gives another;
+  // the line before r12828 u1 (the sample taken whole) gives two — the row was rebuilt at every minute's sample
+  {
+    const sigOf = (src) => {
+      const a = src.indexOf('const rowSig = '), b = a < 0 ? -1 : src.indexOf(']); };', a); if (a < 0 || b < 0) return null;
+      const mk = new Function('memoryText', 'rowWhyText', 'agoText', 'app', 'st', 'pageStuckOf', 'autoDialogsOf', 'openLeftOf', 'runningBuildOf', `return (${src.slice(a + 'const rowSig = '.length, b + ']); }'.length)});`);
+      return mk(RG.memoryText, () => 'a minute old', () => '', {}, { busy: false }, () => null, () => false, () => null, () => null);
+    };
+    const row = (bytes, at, share, pid) => ({ id: 'bp-0000d15c', label: 'Shop', state: 'running', usage: { memBytes: bytes, memMetric: 'pss', over: null, at, cpuShare: share, rssBytes: bytes * 2, pids: [pid], gpu: { pid: pid + 1, cpuPct: share } } });
+    const judge = (src) => { const f = sigOf(src); return f ? { same: f(row(512 * 1048576, 1, 0.1, 101), null) === f(row(512 * 1048576, 2, 0.7, 202), null), moved: f(row(512 * 1048576, 1, 0.1, 101), null) !== f(row(2048 * 1048576, 1, 0.1, 101), null) } : null; };
+    const now = judge(view);
+    const old = judge(anchored(view, 'const { use, ageMs, disk, usage, ...rest } = r || {};', 'const { use, ageMs, disk, ...rest } = r || {}; const usage = null; /* MUTANT: the sample taken whole (the line before r12828 u1) */', 'r12862-u1-whole'));
+    ok(!!now && now.same && now.moved, 'r12862 W5 (u1, driven): the view\'s own signature line — two usage samples differing only in time, share and numbers give ONE signature; a moved memory text gives another', now);
+    ok(!!old && !old.same, 'CONTROL (the usage sample taken whole, as before r12828 u1, a copy of the line): the two samples give two signatures — the u1 legs are RED on it', old);
+  }
   ok(!/\bfsp?\.(?:rm|rmdir|unlink)\b|\bunlink(?:Sync)?\(|\.stop\(|\bkill\(/.test(run), 'report only: the sampler stops no browser and deletes no file');
 }
 

@@ -239,6 +239,8 @@ export function switchOutcomeWords(r, { t, name = null, from = null, to = null, 
   if (STALE_CODES.has(code)) return { tone: 'warn', text: t(i18nKey('Not switched; something changed — see the reason below.')), refresh: true };
   if (code === 'not-found') return { tone: 'error', text: t(i18nKey('This profile no longer exists.')) };
   if (code === 'unavailable') return { tone: 'error', text: t(i18nKey("Browser profiles aren't available on this server.")) };
+  // r12862 W2: a browser HELD (this VibeSpace's place unsettled, or set aside) — the keeper's own sentence (why, and the act that helps), never the general line
+  if (code === 'browser_held' && typeof r.error === 'string' && r.error) return { tone: 'error', text: r.error, refresh: true };
   return { tone: 'error', text: t(i18nKey("The switch didn't go through.")), refresh: true };
 }
 /** `DELETE /api/browser/blocked/:id` → `{tone, text, refresh?}` | null (a removal is quiet: the broadcast removes the row). */

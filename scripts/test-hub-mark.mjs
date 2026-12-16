@@ -661,11 +661,11 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
     forSession: () => items.map((x) => ({ ...x })), filedEver: (k, key) => items.some((x) => x.itemKey === key) };
   const run = async (Kmod) => {
     items.length = 0; const kB = mk(Kmod, DB, { userTodos: ut });
-    try { await kB.boot(); const m = kB.hubMark(); const first = items.length; if (items[0]) items[0].status = 'dismissed'; kB.list(); return { kind: m.kind, first, open: items.filter((x) => x.status === 'open').length, by: items[0] ? items[0].by : null }; }
+    try { await kB.boot(); const m = kB.hubMark(); const first = items.length; if (items[0]) items[0].status = 'dismissed'; kB.personLook(); /* r12862 W3: a person's own look (a list read for an agent files nothing) */ return { kind: m.kind, first, open: items.filter((x) => x.status === 'open').length, by: items[0] ? items[0].by : null }; }
     finally { kB.shutdown(); flush(); }
   };
   const Lb = await run(K);
-  ok(Lb.kind === 'doubt' && Lb.first === 1 && Lb.open === 1 && Lb.by === 'system', '(b) THE DOUBT NEVER LOSES ITS ONLY DOOR: dismissed, its For-you item stands again at the next view while the doubt stands — filed by the hub itself, never as an agent\'s', Lb);
+  ok(Lb.kind === 'doubt' && Lb.first === 1 && Lb.open === 1 && Lb.by === 'system', '(b) THE DOUBT NEVER LOSES ITS ONLY DOOR: dismissed, its For-you item stands again at the person\'s next look while the doubt stands — filed by the hub itself, never as an agent\'s', Lb);
   const once = keeperWith({ k: anchored(kSrc, "    try { if (typeof userTodos.forSession === 'function') open = (userTodos.forSession('browser') || []).find((i) => i && i.status === 'open' && i.itemKey === itemKey) || null; } catch { open = null; /* file it */ }", "    try { if (typeof userTodos.filedEver === 'function' && userTodos.filedEver('browser', itemKey)) return true; } catch { /* file it */ }   /* RED: filed once ever */", 'the doubt filed again while it stands')   /* r12694: the filing's line as it reads now (it keeps the open item to draw it again) */ }, 'filedonce');
   const Rb = await run(once);
   ok(Rb.open === 0, 'RED (the doubt filed once ever) — dismissed, the doubt has no door left; the (b) leg is red on it', Rb);
@@ -1867,7 +1867,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const legLN = async (Kmod, end) => {
     const items = [], S = await answerScene(Kmod, { userTodos: trayOf(items) }); let o = { end, kind0: S.kind0 }, k2 = null;
     try {
-      S.k.list(); o.filed = doubtQs(items);   // the person's view: the doubt's ONE question stands (r10133 (b))
+      S.k.personLook(); o.filed = doubtQs(items);   // the person's own look (r12862 W3): the doubt's ONE question stands (r10133 (b))
       try { S.k.shutdown(); } catch { } flush();
       const id0 = S.id0, here = fs.realpathSync(S.W.Dh), old = S.W.O ? fs.realpathSync(S.W.O) : null, me = { pid: process.pid, start: PI.starttimeOf(process.pid) };
       // a move that left a folder with ANOTHER id at the old place (a start there minting its own: writeIdDoc) — the product's id-file writer
@@ -2013,7 +2013,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   };
   const greenQ = (o) => o.reply === 'question_unread' && o.unread === 'old-place' && o.words === KW.unreadPlace && !o.staged && o.item === 'open' && o.kind2 === 'away' && o.item2 === 'open';
   const Q0 = await legQ(K);
-  if (formedOr('(q)', Q0)) ok(greenQ(Q0), '主开发 r11074 T4 (q) A PRESS DURING «AWAY» IS TOLD THE TRUTH — «Not taken: this data folder\'s old place could not be read yet … read again at the next start; the question stays open»: nothing staged, the question open, a restart reads away again', Q0);
+  if (formedOr('(q)', Q0)) ok(greenQ(Q0), '主开发 r11074 T4 (q) A PRESS DURING «AWAY» IS TOLD THE TRUTH — «Not taken: this data folder\'s old place could not be read yet … VibeSpace reads it again only when VibeSpace itself starts again (restart VibeSpace to read it now); the question stays open»: nothing staged, the question open, a restart reads away again', Q0);
   LEG['q-away'] = !!Q0.formed && greenQ(Q0);
   const awayNoQuestion = MU.load('src/server/browser-keeper.js', anchored(kSrc, "    if (hub.kind === 'away') return answerReply(T.unread, answer);   // 主开发 r11074 T4: away|press — the question stays open; its old place (or its mark) is read at the next start" + '\n', '', 'the away told what is so'), 'answer-away-no-question');
   const Q1 = await legQ(awayNoQuestion);

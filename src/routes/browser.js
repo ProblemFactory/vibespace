@@ -612,6 +612,7 @@ router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
 router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
+  if (!isAgentBearer(req) && !pressBearer(req.headers) && typeof k.personLook === 'function') k.personLook();   // r12862 W3: a person's own look files the doubt again; an agent's or an automation key's read files nothing
   try { res.json(k.list()); } catch (e) { fail(res, e); }
 });
 /** lane new-session-form: THE NEW SESSION FORM'S 浏览器 ROW — which profiles a conversation that does not exist yet may use

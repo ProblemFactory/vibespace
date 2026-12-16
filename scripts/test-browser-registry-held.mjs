@@ -632,13 +632,13 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   const BPR = require(path.join(ROOT, 'src/browser-profiles.js'));
   // a folder whose id file names a PRIOR id is KNOWN a copy (hub-mark's own test); the record's stamp is the prior id, none, or this hub's
   const LKEY = 'bk-0000e001';   // a conversation of THIS VibeSpace leasing it (a copy inherits the original's leases with its store)
-  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false, noRecord = false, todos = null, lines = null, noIdFile = false, roEnv = false } = {}) => {
+  const remoteKeeper = (Mod, name, { prior = true, stamp = 'prior', lease = false, idle = false, idPath = null, provider = 'chromium', deadPid = false, noRecord = false, todos = null, lines = null, noIdFile = false, roEnv = false, extraProfiles = [] } = {}) => {
     const d = path.join(D, name), H = path.join(d, 'home'); fs.mkdirSync(path.join(d, 'browser-env'), { recursive: true }); fs.mkdirSync(H, { recursive: true });
     const X = HMK.mintHubId(), P = HMK.mintHubId();
     if (!noIdFile) fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify({ id: X, path: idPath || fs.realpathSync(d), ...(prior ? { prior: P } : {}) }));   // r12565: `idPath` another place (a move, or the doubt); r12781: none at all (a mint)
     if (roEnv) fs.chmodSync(path.join(d, 'browser-env'), 0o555);   // r12781: the mark cannot be written (the mint's write fails)
     const hub = stamp === 'prior' ? P : stamp === 'own' ? X : null;
-    fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PID, label: 'On the Mac', provider, host: MACHINE, dir: '/var/empty/vs-mac-profile', createdAt: 1 }],
+    fs.writeFileSync(path.join(d, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: PID, label: 'On the Mac', provider, host: MACHINE, dir: '/var/empty/vs-mac-profile', createdAt: 1 }, ...extraProfiles],
       browsers: noRecord ? {} : { [PID]: { profileId: PID, hostId: MACHINE, ...(hub ? { hub } : {}), ...(idle ? { state: 'stopped', stoppedBy: 'idle', endedAt: 2 } : { state: 'ready' }), pid: deadPid ? noProcessPid(1) : process.pid, starttime: deadPid ? 1 : START, startedAt: 1 } }, ...(lease ? { leases: [{ profileId: PID, browserKey: LKEY, at: 1 }] } : {}) }));
     const calls = [];
     const access = { call: async (h, action) => { calls.push(`${h} ${action}`); return action === 'status' ? { running: false } : { ok: true, removed: true, dir: '~/.agent-browser/x' }; }, hostKnown: () => true,
@@ -914,7 +914,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const dd = await delOf(await scene(KR, 'doubt', 'law-del-doubt', { todos: tray() })), da = await delOf(await scene(KR, 'away', 'law-del-away'));
     ok(dd.verdict === 'browser_held' && /was not deleted: it is kept on a paired machine, and nothing is removed there/.test(dd.words) && dd.asked.length === 0 && dd.stands && da.verdict === 'browser_held' && da.asked.length === 0 && da.stands,
       'r12694 (d) D1: Delete of a paired machine\'s profile with no record, in the doubt and in away — refused by name, zero calls, the profile stands', { dd, da });
-    const D1L = "    if (unsettledPaired(p) && !isEph(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only; a one-time profile's retire) passes\n";   // r12781 T6: the Delete refusal's line as it reads now
+    const D1L = "    if (unsettledPaired(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only) passes; r12862 W4: a one-time profile is never paired (B.newProfileRecord's ephemeral branch: host null; updateProfileNow refuses it) — unsettledPaired is false for it by construction\n";   // r12862 W4: the Delete refusal's line as it reads now
     const KND = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC2, D1L, "    /* MUTANT: the Delete's refusal removed */\n", 'r12694-no-d1'), BELT, "    if (false) throw namedError('browser_held',", 'r12694-no-d1'), 'r12694-no-d1');
     const dr = await delOf(await scene(KND, 'doubt', 'law-del-red'));
     ok(dr.asked.some((c) => / remove$/.test(c)), `CONTROL (the Delete's refusal and the belt removed, a copy): the machine is asked to remove the folder (${dr.asked.join(', ')}) — the (d) leg is RED on it`, dr);
@@ -947,24 +947,39 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     ok(/still being read/.test(twr.msg), 'CONTROL (the mark set only after a read that returns, a copy): a thrown read leaves «still being read; try again in a moment» standing — the leg above is RED on it', twr);
     // 主开发 r12781: THE MARK NOT WRITTEN (a failed write at the mint), driven — an unstamped paired record is NOT stamped with the id its
     // file does not hold (T2), a start is refused with the true words (T1), a Restart refuses BEFORE its stop (T5)
-    const unw = async (Mod, name) => {
+    const unw = async (Mod, name, { live = false } = {}) => {
       const sc = remoteKeeper(Mod, name, { prior: false, stamp: null, noIdFile: true, roEnv: true });
       try {
         sc.k.list(); await sc.k.boot().catch(() => { });
         const r0 = sc.k._reg().browsers[PID] || {};
         const st = await Promise.resolve(sc.k.start(PID, { why: 'attach' })).then(() => ({ code: 'started', msg: '' }), (e) => ({ code: (e && e.code) || 'threw', msg: String((e && e.message) || e) }));
+        if (live && sc.k._reg().browsers[PID]) sc.k._reg().browsers[PID].state = 'ready';   // r12862 W5: as a boot's adoption leaves it (the machine reported it running) — the stand-in's status says «not running», so the boot ended it
         const c0 = sc.calls.length;
         const rs = await Promise.resolve(sc.k.restartProfile(PID, { by: 'user' })).then(() => 'restarted', (e) => (e && e.code) || 'threw');
-        return { stamp: r0.hub || null, held: r0.held ? r0.held.whose : null, st, rs, restartCalls: sc.calls.slice(c0), calls: sc.calls.slice() };
+        const restartCalls = sc.calls.slice(c0), c1 = sc.calls.length;   // r12862 W2: a switch pressed while unsettled
+        const sw = await Promise.resolve(sc.k.switchBackend({ profileId: PID, target: 'lightpanda' })).then(() => ({ code: 'switched', msg: '' }), (e) => ({ code: (e && e.code) || 'threw', msg: String((e && e.message) || e) }));
+        return { stamp: r0.hub || null, held: r0.held ? r0.held.whose : null, st, rs, restartCalls, sw: { ...sw, calls: sc.calls.slice(c1), provider: (sc.k.profile(PID) || {}).provider || null }, calls: sc.calls.slice() };
       } finally { try { sc.k.shutdown(); } catch { /* none */ } try { fs.chmodSync(path.join(sc.d, 'browser-env'), 0o755); } catch { /* none */ } }
     };
-    const uw = await unw(KR, 'law-unwritten');
-    ok(uw.stamp === null && uw.st.code === 'browser_held' && /own mark is written in its data folder — it could not be written; VibeSpace tries again only when VibeSpace itself starts again \(restart VibeSpace to try now\)/.test(uw.st.msg) && uw.rs === 'browser_held' && uw.restartCalls.length === 0,
-      'r12781 T1 T2 T5: the mark NOT written at the mint — an unstamped paired record is not stamped with the unwritten id; a start is refused naming VibeSpace\'s own restart; a Restart is refused BEFORE its stop (nothing asked of the machine)', uw);
-    const T2L = "        if (rv.stamp && hubOwnAlone() && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }";
-    const KT2 = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, T2L, "        if (rv.stamp && hub.id && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }   /* MUTANT: the stamp of an id not written */", 'r12781-t2-old'), 'r12781-t2-old');
-    const uwr = await unw(KT2, 'law-unwritten-red');
-    ok(!!uwr.stamp, `CONTROL (the old stamp, a copy): the unwritten id is stamped on the paired record (${uwr.stamp}) — the next start mints another id and holds it as another's: the T2 leg is RED on it`, uwr);
+    // r12862 W5: as the system's administrator a read-only folder does not stop the mint's write — the scene is not formed: SKIPPED BY NAME
+    if (asRoot) console.log('  ○ SKIPPED under root (by name, never a green): r12781 T1 T2 T5 and r12862 W2 — the mark NOT written: root writes into a read-only folder, so the mint\'s write would land and the scene is not formed');
+    else {
+      const uw = await unw(KR, 'law-unwritten');
+      ok(uw.stamp === null && uw.st.code === 'browser_held' && /own mark is written in its data folder — it could not be written; VibeSpace tries again only when VibeSpace itself starts again \(restart VibeSpace to try now\)/.test(uw.st.msg) && uw.rs === 'browser_held' && uw.restartCalls.length === 0,
+        'r12781 T1 T2 T5: the mark NOT written at the mint — an unstamped paired record is not stamped with the unwritten id; a start is refused naming VibeSpace\'s own restart; a Restart is refused BEFORE its stop (nothing asked of the machine)', uw);
+      const T2L = "        if (rv.stamp && hubOwnAlone() && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }";
+      const KT2 = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, T2L, "        if (rv.stamp && hub.id && rec.hub !== hub.id) { rec.hub = hub.id; stamped = true; }   /* MUTANT: the stamp of an id not written */", 'r12781-t2-old'), 'r12781-t2-old');
+      const uwr = await unw(KT2, 'law-unwritten-red');
+      ok(!!uwr.stamp, `CONTROL (the old stamp, a copy): the unwritten id is stamped on the paired record (${uwr.stamp}) — the next start mints another id and holds it as another's: the T2 leg is RED on it`, uwr);
+      ok(uw.sw.code === 'browser_held' && /^"On the Mac" was not switched to another browser \(nothing was changed\): it is kept on a paired machine, and nothing is started there/.test(uw.sw.msg) && uw.sw.calls.length === 0 && uw.sw.provider === 'chromium',
+        'r12862 W2: a SWITCH pressed while the hub is unsettled is refused before its stop with its own words — not switched, nothing changed (the profile keeps its browser), zero calls', uw.sw);
+      // r12862 W5: T5's anchored red — the Restart's refusal before its stop removed
+      const T5L = "    if (unsettledPaired(p)) throw namedError('browser_held', unsettledWords(p, 'restarted'));   // r12781 T5: refused BEFORE the stop (no browser left stopped by a half-done press)\n";
+      const KT5 = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, T5L, "    /* MUTANT: the Restart's refusal before its stop removed */\n", 'r12862-t5-old'), 'r12862-t5-old');
+      const uwl = await unw(KR, 'law-unwritten-live', { live: true }), uw5 = await unw(KT5, 'law-unwritten-t5-red', { live: true });
+      ok(uwl.rs === 'browser_held' && uwl.restartCalls.length === 0, 'r12862 W5 (T5, anchored): its paired browser LIVE (as a boot\'s adoption leaves it), a Restart while the mark is not written is refused BEFORE its stop — the machine asked nothing', { rs: uwl.rs, restartCalls: uwl.restartCalls });
+      ok(uw5.restartCalls.some((c) => / stop$/.test(c)), `CONTROL (the Restart's refusal before its stop removed, a copy): the machine is asked to STOP the live browser before the start is refused (${uw5.restartCalls.join(', ')}) — the T5 leg is RED on it`, { rs: uw5.rs, restartCalls: uw5.restartCalls });
+    }
     // NO ID FILE AT ALL: the mint, its write, and a paired start let through (the id is the hub's own alone)
     const nf0 = remoteKeeper(KR, 'law-no-id-file', { prior: false, stamp: null, noIdFile: true, noRecord: true });
     nf0.k.list(); await nf0.k.boot().catch(() => { });
@@ -977,12 +992,50 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const ty = tray2(); const sr2 = await scene(KR, 'doubt', 'law-redraw', { todos: ty, noRecord: false });   // a paired record HELD pending: its held words (T3)
     const open1 = ty.items.find((i) => i.status === 'open') || null;
     if (open1) open1.detail = 'an older detail of the doubt';   // an item filed under the old words
-    sr2.k.list(); sr2.k.list();
+    sr2.k.personLook(); sr2.k.personLook();   // r12862 W3: a person's own looks (a list read files nothing)
     const redrawsOnce = ty.redraws();
     for (const it of ty.items) it.status = 'dismissed';   // the person dismissed it
     const sh = await startOf(sr2);
     ok(!!open1 && redrawsOnce === 1 && /Answer in For you/.test(sh.msg) && ty.items.some((i) => i.status === 'open'),
-      'r12781: an open item under older words is drawn again ONCE (the next looks find it current); T3 — after the person dismisses it, the refusal files it again before it says «Answer in For you»', { redrawsOnce, msg: sh.msg.slice(0, 120), open: ty.items.filter((i) => i.status === 'open').length });
+      'r12781: an open item under older words is drawn again ONCE (a person\'s next looks find it current); T3 — after the person dismisses it, the refusal files it again before it says «Answer in For you»', { redrawsOnce, msg: sh.msg.slice(0, 120), open: ty.items.filter((i) => i.status === 'open').length });
+    // r12862 W5: T3's anchored red — the held words that file nothing (as before r12781 T3)
+    const T3L = "pending: !!(rec && rec.held && rec.held.whose === 'pending') ? unsettledState({ tryFiling: true }) : false });   // r12781 T3: the filing tried first";
+    const KT3 = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, T3L, "pending: !!(rec && rec.held && rec.held.whose === 'pending') ? unsettledState() : false });   /* MUTANT: the held words file nothing */", 'r12862-t3-old'), 'r12862-t3-old');
+    const ty3r = tray2(); const s3r = await scene(KT3, 'doubt', 'law-t3-red', { todos: ty3r, noRecord: false });
+    for (const it of ty3r.items) it.status = 'dismissed';   // the person dismissed it
+    const sh3r = await startOf(s3r);
+    ok(!/Answer in For you/.test(sh3r.msg) && !ty3r.items.some((i) => i.status === 'open'), `CONTROL (the held words file nothing, a copy): after the dismissal the refusal files nothing and so cannot send the person to For you — the T3 clause above is RED on it (${sh3r.msg.slice(0, 120)})`, { open: ty3r.items.filter((i) => i.status === 'open').length });
+    // 主开发 r12862 W3: A READ OF A LIST IS NO PRESS — dismissed, then an agent's views (its digest, its status and its stream read the list;
+    // so does every broadcast): no item, and the row sends nobody to For you; a refused press (anyone's) files it; a person's own look files it
+    const w3Of = async (Mod, name) => {
+      const tyw = tray2(); const sw = await scene(Mod, 'doubt', name, { todos: tyw, noRecord: false });
+      const openN = () => tyw.items.filter((i) => i.status === 'open').length;
+      for (const it of tyw.items) it.status = 'dismissed';
+      sw.k.list(); sw.k.list(); const view = ((sw.k.list().browsers || {})[PID] || {}).held || null;
+      const o = { afterViews: openN(), viewState: view ? view.state || null : null, viewAsked: view ? view.asked : null };
+      const pr = await startOf(sw); o.afterPress = openN(); o.pressSays = /Answer in For you/.test(pr.msg);
+      for (const it of tyw.items) it.status = 'dismissed';
+      sw.k.personLook(); o.afterLook = openN();
+      const v2 = ((sw.k.list().browsers || {})[PID] || {}).held || null; o.lookState = v2 ? v2.state || null : null;
+      return o;
+    };
+    const w3 = await w3Of(KR, 'law-w3');
+    ok(w3.afterViews === 0 && w3.viewState === 'unfiled' && w3.viewAsked === false && w3.afterPress === 1 && w3.pressSays && w3.afterLook === 1 && w3.lookState === 'asked',
+      'r12862 W3: a read of a list is no press — after the dismissal an agent\'s views file nothing (and the row sends nobody to For you); a refused press files it again and says «Answer in For you»; a person\'s own look files it again', w3);
+    const W3L = "    // r12862 W3: a list files nothing — it is read for an agent's request and for every broadcast too; a person's own look files (personLook)\n";
+    const KW3 = MJ.load('src/server/browser-keeper.js', anchored(KSRC2, W3L, "    if (hub.kind === 'doubt') fileDoubt();   /* MUTANT: every list files (the base) */\n", 'r12862-w3-base'), 'r12862-w3-base');
+    const w3r = await w3Of(KW3, 'law-w3-red');
+    ok(w3r.afterViews >= 1, `CONTROL (every list files, as at the base, a copy): an agent's view puts the dismissed item back (${w3r.afterViews} open) — the W3 leg is RED on it`, w3r);
+    // 主开发 r12862 W5: THE THREE REMOVALS THE DELETE DOOR LETS THROUGH while the hub is unsettled — each asks the machine NOTHING
+    const rh = await delOf(await scene(KR, 'doubt', 'law-del-held', { todos: tray(), noRecord: false }));   // a paired record held here: the record only (its folder kept)
+    const scp = await scene(KR, 'doubt', 'law-del-copy', { prior: true });   // a folder KNOWN a copy (its prior id kept): the record only
+    const kfc = ((scp.k.list().profiles || []).find((x) => x.id === PID) || {}).keepsFolder || null; const rc = await delOf(scp);
+    const EPID = 'bp-0000e0e1';   // a one-time profile (a conversation's own; no road makes one with a host: W4)
+    const se1 = await scene(KR, 'doubt', 'law-del-eph', { extraProfiles: [{ id: EPID, label: '(ephemeral) a chat', provider: 'chromium', host: null, dir: path.join(D, 'law-del-eph-folder'), ephemeral: true, owner: { kind: 'conversation', id: 'bk-0000e0e1' }, sharing: 'owner', record: false, createdAt: 1 }] });
+    const re1 = await Promise.resolve(se1.k.retireEphemeral(EPID, 'user')).catch((e) => ({ threw: (e && e.code) || 'threw' }));
+    const reo = { retired: !!(re1 && re1.removed) || !se1.k.profile(EPID), threw: (re1 && re1.threw) || null, askedInScene: se1.calls.slice() };   // retired by this call (or by the boot's own sweep): zero calls in the whole scene
+    ok(rh.verdict === 'ok' && rh.asked.length === 0 && !rh.stands && kfc === 'copy' && rc.verdict === 'ok' && rc.asked.length === 0 && !rc.stands && reo.retired && !reo.threw && reo.askedInScene.length === 0,
+      'r12862 W5: in the doubt, the three removals the Delete door lets through ask the machine NOTHING — a held record (its folder kept), a known copy\'s record-only Delete, a one-time profile\'s retire', { rh, kfc, rc, reo });
     for (const k0 of made) { try { k0.shutdown(); } catch { /* none */ } }
   }
 }
