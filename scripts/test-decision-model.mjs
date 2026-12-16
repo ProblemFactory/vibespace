@@ -35,7 +35,25 @@ const Q = [
   ok(r.model === 'typesafe/jev-router' && r.state === 'hello' && !('input' in r) && !Array.isArray(r.questions), 'openrouter: state (not input), questions keyed by name', r);
   ok(r.questions.asks_me.type === 'noul' && typeof r.questions.asks_me.criteria.true === 'string' && typeof r.questions.asks_me.criteria.false === 'string', 'openrouter: predicate → noul {criteria:{true,false}}', r.questions.asks_me);
   ok(gateOf(eq(r.questions.dept.criteria, { billing: 'Payments', tech: 'Product problems' })) && verdictOf(eq(r.questions.sev.criteria, ['Cosmetic — Looks only', 'Blocked — No workaround'])), 'openrouter: choice → {value: description}, score → [levels]', r.questions);
-  ok(M.buildRequest('openrouter', { input: 'x', questions: [Q[0]] }).model === 'openai/gpt-6-luna-decisions' && M.DEFAULT_MODEL.openai === 'gpt-6-luna', 'THE PIN (probe 2026-10-12): openrouter defaults to openai/gpt-6-luna-decisions (the only model its alpha route answered), openai to gpt-6-luna');
+  ok(M.buildRequest('openrouter', { input: 'x', questions: [Q[0]] }).model === 'google/gemini-decision-2' && M.DEFAULT_MODEL.openai === 'gpt-6-luna', 'THE PIN (row B-1fa0, the owner\'s decision of 2026-12-16): the request built for an EMPTY model names google/gemini-decision-2 on OpenRouter; OpenAI stays gpt-6-luna. (Before: openai/gpt-6-luna-decisions, pinned by the probe of 2026-10-12, the only model its alpha route answered then.)');
+  // row B-1fa0 RED (a copy of the module): the earlier default constant — the pin above is red on it
+  { const { mutantCopies } = await import('./mutant-copy.mjs'); const { anchored } = await import('./scratch.mjs');
+    const MD = mutantCopies('dmdefault', new URL('..', import.meta.url).pathname), msrc = fs.readFileSync(new URL('../src/decision-model.js', import.meta.url), 'utf8');
+    const old = MD.load('src/decision-model.js', anchored(msrc, "openrouter: 'google/gemini-decision-2' });", "openrouter: 'openai/gpt-6-luna-decisions' });   /* MUTANT: the earlier default */", 'b1fa0-old-default'), 'olddefault');
+    ok(old.buildRequest('openrouter', { input: 'x', questions: [Q[0]] }).model === 'openai/gpt-6-luna-decisions', 'CONTROL (the earlier default constant, a copy): the request for an empty model names openai/gpt-6-luna-decisions — the pin above is RED on it'); }
+  // row B-1fa0: THE SENTENCE A PERSON READS names the default — the Judging model row's description (its example and the provider's
+  // default) in English, Chinese and Japanese follows the constant; the probe tool asks the default FIRST among its OpenRouter candidates
+  { const KEY = Object.keys((await import('../src/lib/i18n-zh.js')).default).filter((k) => k.startsWith('The model behind this card\'s four switches.'));
+    const zh = (await import('../src/lib/i18n-zh.js')).default, ja = (await import('../src/lib/i18n-ja.js')).default, k = KEY[0] || '';
+    const ps = fs.readFileSync(new URL('../src/plugin-settings.js', import.meta.url), 'utf8').replace(/\\'/g, "'");
+    const names = (s) => String(s || '').split(M.DEFAULT_MODEL.openrouter).length - 1;
+    ok(KEY.length === 1 && k.includes(`Example: ${M.DEFAULT_MODEL.openrouter} on OpenRouter.`) && k.includes(`(${M.DEFAULT_MODEL.openai} on OpenAI, ${M.DEFAULT_MODEL.openrouter} on OpenRouter)`) && ps.includes(`t('${k}')`)
+      && names(zh[k]) === 2 && names(ja[k]) === 2 && ![k, zh[k], ja[k]].some((s) => /gpt-6-luna-decisions/.test(String(s))),
+      'row B-1fa0: the Judging model row names the module\'s default as its example and as the provider\'s default — in English, Chinese and Japanese (the earlier name nowhere in them)', { key: k.slice(0, 120), zh: String(zh[k] || '').slice(0, 80), ja: String(ja[k] || '').slice(0, 80) });
+    const probe = fs.readFileSync(new URL('./decision-probe.mjs', import.meta.url), 'utf8').match(/const CANDIDATES = \{ openrouter: \[([^\]]*)\]/);   // read, never run (it calls a provider)
+    const firstC = probe ? (probe[1].match(/'([^']+)'/) || [])[1] : null;
+    ok(firstC === M.DEFAULT_MODEL.openrouter, `row B-1fa0: the probe tool asks the default FIRST among its OpenRouter candidates (${firstC})`); }
+
   let threw = 0;
   for (const bad of [{ ...Q[0], name: 'Bad Name' }, { ...Q[1], choices: [{ value: 'one' }] }, { ...Q[2], levels: [] }, { type: 'essay', name: 'x', instructions: 'x' }]) { try { M.buildRequest('openai', { input: 'x', questions: [bad] }); } catch { threw++; } }
   ok(threw === 4, 'a malformed question is refused by name before any body exists (4/4)');

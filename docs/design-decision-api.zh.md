@@ -165,6 +165,7 @@ owner 2026-10-12 提出；设计台（Fable）2026-10-12，**修订 r1**（同�
 - 登记行字段 = `provider (openai | openrouter) · model · apiKey`（简报范围；`other-decisions` + `baseUrl` 留给模拟档）；引擎的 `baseUrlFor` 只给测试的假服务用。「去哪拿钥匙」写进 apiKey 的 help（没有回调地址时卡不画 callbackNote）。
 - 日预算默认 **100 美分**（owner 2026-10-12 裁定，不是 5）；单位 = 输入 tokens（100 美分 ÷ 0.10 USD/M = 1 000 万）；计数文件名 `data/decision-usage.json`（简报名，非 decision-budget.json）；备忘 `data/decision-memo.json`；journal `data/decision-journal.jsonl`（5 000 行 / 30 天）。
 - 默认模型（r2，探针 2026-10-12 用 owner 的钥匙，probe-20261012T060934Z）：OpenRouter alpha 路由上**只有** `openai/gpt-6-luna-decisions` 回答（200，211 ms，194 输入 tokens，cost 0.000020564 USD ≈ 0.106 USD/1M）；`typesafe/jev-router` 与 `openai/gpt-6-luna` 都 400 ⇒ 钉入 `DEFAULT_MODEL.openrouter`；OpenAI 仍为 `gpt-6-luna`（没有 OpenAI 钥匙可测）。价格常量保持 0.10/1M（有 `usage.cost` 时按 cost 记账，常量只用于调用前的预算估计）。
+- 默认模型（行 B-1fa0，2026-12-16 起，owner 的决定；上一条是那时的历史）：OpenRouter 改为 `google/gemini-decision-2`。2026-12-16 经保险库的运行门实测（本模块构造每个请求、读每个回答，49 次小调用）：每次都回答（200），每次约 160 ms（中位数）；三种问题（判断、选择、打分）都回答；一次问 8 个问题与分开问 8 次判定相同（分数到小数点后两位相同）；树里的「需关注」问题（按树中的 rubric）对 20 条黄金文本都有回答。**未测**：价格、能否看图、判定对标注答案的准确度、与旧默认的并排对比。价格只取提供方自己的页面（https://openrouter.ai/google/gemini-decision-2，2026-12-16 读，标准变体）：输入 $0.10/M tokens、输出 $0/M tokens——等于 openrouter 行的 0.10，价格表不变。人自己填的模型、集群为它的钥匙选的模型都不跟着变；只有留空的才用新默认；不做迁移。
 - 批（r2）：「需关注」= **1 条记录/次**（见 §2.10 表）；`buildInput` / `judge` 对超过计划批量的请求按名拒绝（从不悄悄丢记录）；探针用显式 `{batch: 5}` 继续量。
 - `estTokens`：ASCII 按 3 字符 ≈ 1（比厂商的 ≈ 4 保守），CJK 与其它非 ASCII 每字 1。
 - 截法：句末优先；一个比窗口还长的句子退到空白，再没有才硬切（仍带省略标记）。

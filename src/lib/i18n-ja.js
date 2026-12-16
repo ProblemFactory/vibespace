@@ -11298,9 +11298,10 @@ export default {
   "Rules": "ルール",
   "Routing": "振り分け",
   "Webhooks": "Webhook",
-  "Reconnect: the provider refused this key (HTTP {status}).": "再接続が必要：プロバイダーがこのキーを拒否しました（HTTP {status}）。",
+  "The LLM plugin stopped: the provider refused the call (HTTP {status}). Change the key on its Integrations card, or the judging model in the plugin’s settings.": "LLM プラグインを停止しました：プロバイダーが呼び出しを拒否しました（HTTP {status}）。連携カードでキーを、またはプラグインの設定で判定モデルを変えてください。",   // row B-1fa0 (r12908, lane lg-vault-file)
   // lane decision-vendor-hygiene: the row stops (402 the plan, 400 the request shape) — the chip and the server notice
-  "stopped — key refused": "停止中 — キー拒否",
+  "The provider’s own words: «{words}»": "プロバイダーの言葉：«{words}»",   // row B-1fa0 (r12908): shown at the Test alone, a key-shaped piece taken out
+  "stopped — call refused": "停止中 — 呼び出し拒否",   // row B-1fa0 (r12908)
   "stopped — plan refused": "停止中 — プラン非対応",
   "stopped — model refused": "停止中 — モデル拒否",
   "Turn {name} on or off": "{name} をオン/オフ",
@@ -11387,7 +11388,7 @@ export default {
   "Judging model": "判定モデル",
   "Language model (OpenAI / OpenRouter)": "言語モデル（OpenAI / OpenRouter）",
   "Needs-attention threshold": "要対応のしきい値",
-  "The model behind this card's four switches. Example: openai/gpt-6-luna-decisions on OpenRouter. Empty = the model the cluster chose when you use the cluster's key, otherwise the provider's default (gpt-6-luna on OpenAI, openai/gpt-6-luna-decisions on OpenRouter). The Test on the Language model card asks this model.": "このカードの 4 つのスイッチが使うモデル。例：OpenRouter の openai/gpt-6-luna-decisions。空欄 = クラスターのキーを使うときはクラスターが選んだモデル、それ以外はプロバイダーの既定（OpenAI は gpt-6-luna、OpenRouter は openai/gpt-6-luna-decisions）。言語モデルのカードのテストはこのモデルに尋ねます。",
+  "The model behind this card's four switches. Example: google/gemini-decision-2 on OpenRouter. Empty = the model the cluster chose when you use the cluster's key, otherwise the provider's default (gpt-6-luna on OpenAI, google/gemini-decision-2 on OpenRouter). The Test on the Language model card asks this model.": "このカードの 4 つのスイッチが使うモデル。例：OpenRouter の google/gemini-decision-2。空欄 = クラスターのキーを使うときはクラスターが選んだモデル、それ以外はプロバイダーの既定（OpenAI は gpt-6-luna、OpenRouter は google/gemini-decision-2）。言語モデルのカードのテストはこのモデルに尋ねます。",
   "The model “Draft from my verdicts” asks to rewrite your block from your ✓ / ✗ answers. Example: Sonnet 5.5 words the lines better for about $0.02 a draft. It is sent only the short digests the judging model already saw and your block, through OpenRouter's zero-data-retention endpoints; the draft card names the model. At most $0.10 a day, inside the daily limit.": "「判定から下書き」が ✓ / ✗ の回答をもとにあなたの文を書き直すときに使うモデル。例：Sonnet 5.5 はより良い文になり、1 回約 $0.02。送るのは判定モデルがすでに見た短い要約とあなたの文だけで、OpenRouter のゼロデータ保持エンドポイントを通ります。下書きカードにモデル名が出ます。1 日最大 $0.10、1 日の上限の内側です。",
   "Uses a language model through your OpenAI or OpenRouter key for the features you turn on in its settings: picking out the messages that need you, notification rules written as a sentence, handing messages out by what they say, the For-you order, and drafting “What matters to me”. It never spends more per day than the limit you set.": "OpenAI か OpenRouter のキーで言語モデルを使い、設定でオンにした機能だけを行います：対応が必要なメッセージの選び出し、一文で書く通知ルール、内容に応じたメッセージの振り分け、For-you トレイの並べ替え、「私にとって大事なこと」の下書き。1 日の上限を超えて使うことはありません。",
   "What matters to me": "私にとって大事なこと",

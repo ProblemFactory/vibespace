@@ -58,6 +58,7 @@ const SHOTS = process.env.DECISION_PNG_DIR || '';
 const got = [];
 let walls = 0;
 let refuseWith = 0;   // lane decision-vendor-hygiene: the fake answers this status (402 / 400 / 401 / 422) while set
+let refuseMsg = '';   // row B-1fa0 (r12908): the refusal's own words, while set
 const chat = { status: 200, message: '', cost: 0.0041, content: JSON.stringify({ lines: [{ text: 'Invoices matter', kind: 'add', line: null, from: [1], evidence: 'e' }], removed: [], note: '' }) };   // lane rule-learning
 const fake = http.createServer((req, res) => {
   let b = ''; req.on('data', (c) => { b += c; });
@@ -66,7 +67,7 @@ const fake = http.createServer((req, res) => {
     got.push({ path: req.url, auth: req.headers.authorization || '', raw: b, body, cl: req.headers['content-length'] });   // + the length the request declared (lane judge-one-shot-body)
     const json = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (walls > 0) { walls--; return json(429, { error: { message: 'rate limited' } }); }
-    if (refuseWith) return json(refuseWith, { error: { message: refuseWith === 402 ? 'payment required' : 'refused' } });
+    if (refuseWith) return json(refuseWith, { error: { message: refuseMsg || (refuseWith === 402 ? 'payment required' : 'refused') } });
     const inTok = Math.ceil(b.length / 4);
     if (req.url === '/v1/decisions') {
       return json(200, { answers: body.questions.map((q) => q.type === 'predicate' ? { type: 'predicate', name: q.name, probability: 0.8 } : q.type === 'choice' ? { type: 'choice', name: q.name, choice: q.choices[0].value, probabilities: [{ value: q.choices[0].value, probability: 0.9 }], confidence: 0.9 } : { type: 'score', name: q.name, score: 1, probabilities: [] }), usage: { input_tokens: inTok } });
@@ -143,7 +144,7 @@ console.log('C one call per dialect — the body, the accounting, the journal');
   const recs = [{ title: 'Conv 0', sender: 'Ann', body: 'Please approve invoice 0.' }];
   const r2 = await eng.judge('attention', { rubric: M.rubricText({ hasBlock: true }), userBlock: 'invoices', records: recs }, { questions: M.rubricQuestions({ hasBlock: true }), memo: { id: 'att-1', lastAt: 1 } });   // a block ⇒ `matters` too (rubric v2)
   const q2 = got[got.length - 1];
-  ok(gateOf(r2.ok) && got.length === 2 && q2.path === '/api/alpha/decisions' && q2.body.model === 'openai/gpt-6-luna-decisions' && typeof q2.body.state === 'string' && Object.keys(q2.body.questions).length === 8 && q2.body.questions.needs_now.type === 'noul', 'openrouter: ONE request for ONE record (the 8 rubric questions, noul) on the PINNED model, state = the text', Object.keys((q2.body && q2.body.questions) || {}).slice(0, 4));
+  ok(gateOf(r2.ok) && got.length === 2 && q2.path === '/api/alpha/decisions' && q2.body.model === M.DEFAULT_MODEL.openrouter /* row B-1fa0: the default read from the module, never a second literal (openai/gpt-6-luna-decisions until 2026-12-16) */ && typeof q2.body.state === 'string' && Object.keys(q2.body.questions).length === 8 && q2.body.questions.needs_now.type === 'noul', 'openrouter: ONE request for ONE record (the 8 rubric questions, noul) on the PINNED model, state = the text', Object.keys((q2.body && q2.body.questions) || {}).slice(0, 4));
   ok(r2.answers.length === 8 && r2.answers[0].name === 'needs_now' && r2.answers[0].probability === 0.3, 'the answers in the one shape, per question');
   const st = eng.status().today;
   ok(st.byUse.attention.calls === 1 && st.byUse.attention.usd === 0.000123 && st.byUse.attention.outputTokens === 2 && st.byUse.rule.calls === 1 && st.total.calls === 2, 'OpenRouter is counted at ITS cost (0.000123), per use apart from rule; output tokens kept', st);
@@ -281,6 +282,44 @@ let eng3 = null;
   ok(e1.calls === 5 && gateOf(e1.rs.every((r) => r.why === 'vendor-error')) && eng3.status().stop === null, 'NEGATIVE: a 422 stays a per-call error (5 records = 5 calls) — only 400 / 401 / 402 / 403 stop the row', e1.rs.map((r) => r.why));
   refuseWith = 0;
   console.log(`    calls for a pass of 5 records — 402: before ${before[402].calls} → after ${a.calls}; 400: before ${before[400].calls} → after ${sh.calls}`);
+}
+
+console.log('I2 row B-1fa0 (主开发 r12908): A 401 WHOSE WORDS SPEAK OF A KEY THE PROVIDER HOLDS — the CALL was refused, both acts named; the Test shows its own short words, the key-shaped piece gone; nothing of them stored or journaled');
+{
+  const HELDKEY = 'sk-or-v1-ab12***9f', WORDS = `Upstream provider key ${HELDKEY} is invalid for this model; contact support`;
+  const refusedScene = async (Mod, tag) => {
+    const dir4 = path.join(root, 'refused-call-' + tag); fs.mkdirSync(dir4, { recursive: true });
+    const store4 = S.create({ dataDir: dir4, env: {}, log: { warn() {}, log() {} } });
+    const lines4 = [];
+    const eng4 = Mod.create({ dataDir: dir4, integrations: store4, baseUrlFor: BASE, now: () => T, tzOffset: () => 0, serverNotice: () => 1, log: { warn: (l) => lines4.push(String(l)), log: (l) => lines4.push(String(l)) } });
+    const pm4 = new PluginManager({ dataDir: dir4, plugins: [DP], decisionEngine: eng4 });
+    pm4.setEnabled('llm', true); pm4.setConfig('llm', { rules: true });
+    store4.setIntegration('llm', { provider: 'openrouter', apiKey: SECRET + '-' + tag });
+    refuseMsg = WORDS; refuseWith = 401;
+    let v = null; try { v = await eng4.testRunner(); } finally { refuseWith = 0; refuseMsg = ''; }   // the runner the card's Test calls (the store keeps its `error` alone)
+    const kept = fs.readdirSync(dir4).map((f) => { try { return fs.readFileSync(path.join(dir4, f), 'utf8'); } catch { return ''; } }).join('\n') + '\n' + String((v && v.error) || '');   // every file the scene wrote + what the store would keep (the error)
+    return { v, kept, lines: lines4, status: JSON.stringify(eng4.status()) };
+  };
+  const rc = await refusedScene(E, 'now');
+  const said = rc.v && rc.v.detail ? String(rc.v.detail.said || '') : '';
+  ok(rc.v && rc.v.ok === false && rc.v.error === 'the provider answered HTTP 401' && /^Upstream provider key \S+ is invalid for this model; contact support$/.test(said) && !/sk-or|\*\*|ab12/.test(said) && said.length <= 160,
+    `r12908 (2): the Test shows the provider's own short words beside the status, the key-shaped piece taken out («${said}»)`, rc.v);
+  ok(!/Upstream provider key|invalid for this model|ab12/.test(rc.kept) && !/Upstream/.test(rc.status) && !rc.lines.some((l) => /Upstream|ab12/.test(l)),
+    'r12908 (2) (3): nothing of the refusal\'s words in any file of the scene nor in the error the store keeps (the journal keeps the code and the status), nor in the status or the log', { kept: rc.kept.length });
+  ok(rc.lines.some((l) => /the provider refused the call \(HTTP 401\): no call until the key or the judging model changes/.test(l)) && !rc.lines.some((l) => /refused the key|this key|saved key/.test(l)),
+    'r12908 (1): the stop\'s line says the provider refused the CALL and names both acts — never «this key»', rc.lines);
+  const UI = fs.readFileSync(path.join(repo, 'src/lib/plugins-ui.js'), 'utf8'), zh = (await import(new URL('../src/lib/i18n-zh.js', import.meta.url))).default, ja = (await import(new URL('../src/lib/i18n-ja.js', import.meta.url))).default;
+  const ROW = 'The LLM plugin stopped: the provider refused the call (HTTP {status}). Change the key on its Integrations card, or the judging model in the plugin’s settings.';
+  ok(UI.includes(`reconnect: (s) => [t('stopped — call refused'), t('${ROW}'`) && !/refused this key/.test(UI) && !!zh[ROW] && !!ja[ROW] && !!zh['stopped — call refused'] && !!ja['stopped — call refused'] && !/this key|saved key/.test(M.ROAD_WORDS.reconnect.join(' ')),
+    'r12908 (1): the card\'s row and the agent\'s road words say the call was refused and name both acts, in English, Chinese and Japanese — never «this key»');
+  // RED CONTROLS (copies of the engine): the scrub's word map cut — the masked key reaches the Test; the words put into the error — the store keeps them
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const MR = mutantCopies('decision-refused', repo), esrc = fs.readFileSync(path.join(repo, 'src/server/decision-engine.js'), 'utf8');
+  const noScrub = MR.load('src/server/decision-engine.js', editAnchor(esrc, ".map((w) => (KEYISH.test(w) ? '[…]' : w))", ".map((w) => w)   /* MUTANT: no key-shaped piece taken out */", 'src/server/decision-engine.js'), 'noscrub');
+  const stored = MR.load('src/server/decision-engine.js', editAnchor(esrc, "r.status ? `the provider answered HTTP ${r.status}` :", "r.status ? `the provider answered HTTP ${r.status}${r.said ? ' — ' + r.said : ''}` /* MUTANT: the words in the stored error */ :", 'src/server/decision-engine.js'), 'stored');
+  const rn = await refusedScene(noScrub, 'noscrub'), rs = await refusedScene(stored, 'stored');
+  ok(/sk-or-v1-ab12\*\*\*9f/.test(String((rn.v && rn.v.detail && rn.v.detail.said) || '')), 'CONTROL (the scrub\'s word map cut, a copy): the masked key reaches the Test\'s line — the (2) leg is RED on it', rn.v);
+  ok(/Upstream provider key/.test(String((rs.v && rs.v.error) || '')), 'CONTROL (the words put into the error, a copy): the error the store keeps carries them — the (2) (3) leg is RED on it');
 }
 
 console.log('J the owner\'s words in the QUESTIONS reach the vendor scrubbed (lane decision-vendor-hygiene, B-d375) + a RED control');

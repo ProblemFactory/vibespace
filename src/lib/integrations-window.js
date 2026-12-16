@@ -351,7 +351,7 @@ function renderCard(app, v, { refresh, focus, setupBase = '' }) {
   // B-0248's next part (r2581 (3)): the decision Test's own sentence for a reservation that did not land (src/server/decision-engine.js TEST_RESERVATION_WORDS)
   const TEST_WORDS = () => ({ 'the LLM plugin\'s record of what it spent today could not be read — nothing was spent; try again in a few minutes (it reads it again by itself)': t('the LLM plugin\'s record of what it spent today could not be read — nothing was spent; try again in a few minutes (it reads it again by itself)'), 'the LLM plugin\'s saved answers could not be read — nothing was spent; try again in a few minutes (it reads them again by itself)': t('the LLM plugin\'s saved answers could not be read — nothing was spent; try again in a few minutes (it reads them again by itself)'),   // B-f276 family (r4121 (b)): the judge's held stores, the drafter card's sentence
     'the call was not sent: its spending line could not be written to the data folder — nothing was charged; test again once the storage writes': t('the call was not sent: its spending line could not be written to the data folder — nothing was charged; test again once the storage writes') });
-  const drawVerdict = (ok, testedAt, error) => {
+  const drawVerdict = (ok, testedAt, error, said = null) => {   // `said` (row B-1fa0, r12908): the provider's own short words, at the Test's press alone — never stored
     result.textContent = '';
     if (ok === null || ok === undefined) { result.appendChild(el('span', 'plugin-detail', t('Not tested yet'))); }
     else {
@@ -359,6 +359,7 @@ function renderCard(app, v, { refresh, focus, setupBase = '' }) {
       line.appendChild(el('span', 'integ-verdict ' + (ok ? 'integ-ok' : 'integ-bad'), ok ? t('Passed') : t('Failed')));
       if (testedAt) line.appendChild(el('span', 'plugin-detail', '· ' + ago(Date.now() - testedAt)));
       if (!ok && error) line.appendChild(el('span', 'plugin-detail plugin-cfg-warn integ-test-error', '— ' + (TEST_WORDS()[error] || error)));   // OUR sentences in the person's language; a vendor's words verbatim
+      if (!ok && typeof said === 'string' && said) line.appendChild(el('span', 'plugin-detail integ-test-said', t('The provider’s own words: «{words}»', { words: said.slice(0, 200) })));   // as text (el: textContent)
       result.appendChild(line);
     }
     if (v.testCaveat) result.appendChild(el('div', 'plugin-detail integ-caveat', t(v.testCaveat)));
@@ -379,7 +380,7 @@ function renderCard(app, v, { refresh, focus, setupBase = '' }) {
         if (v.testCaveat) result.appendChild(el('div', 'plugin-detail integ-caveat', t(v.testCaveat)));
         return;
       }
-      drawVerdict(!!r.ok, r.testedAt || Date.now(), r.error || null);
+      drawVerdict(!!r.ok, r.testedAt || Date.now(), r.error || null, r.detail && typeof r.detail.said === 'string' ? r.detail.said : null);
     } finally { testBtn.disabled = false; testBtn.textContent = was; }
   };
   // B-3b8e (4b — the coordinator's ruling: no door that can only refuse): a Test its consumer says cannot run yet is not drawn;

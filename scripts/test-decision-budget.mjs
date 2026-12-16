@@ -249,6 +249,34 @@ console.log('⑨ THE JUDGING MODEL ON THE WIRE (lane llm-plugin-rename): the LLM
   ok(a.seen.join() === 'openai/gpt-6-luna' && a.eng.status().model === 'openai/gpt-6-luna', `the plugin's judgeModel row is the model on the wire, over the preset's (${a.seen})`);
   ok(b.seen.join() === 'typesafe/jev-router', `no row ⇒ the cluster preset's model while the cluster's key is in use (${b.seen})`);
   ok(c.seen.join() === M.DEFAULT_MODEL.openrouter && d.seen.join() === M.DEFAULT_MODEL.openrouter, `the person's OWN key never borrows a model from its values (a card's old field) — the provider's default; a blank row is the default too (${c.seen} · ${d.seen})`);
+  // row B-1fa0 (2026-12-16): the new default moves only an EMPTY model — the earlier default's name TYPED by a person, and CHOSEN by a
+  // cluster for its key, stay on the wire (no migration)
+  const e = wire('typed-old', { settings: { judgeModel: 'openai/gpt-6-luna-decisions' } }); await e.judge();
+  const f = wire('cluster-old', { values: { model: 'openai/gpt-6-luna-decisions' }, source: 'cluster' }); await f.judge();
+  ok(e.seen.join() === 'openai/gpt-6-luna-decisions' && e.eng.status().model === 'openai/gpt-6-luna-decisions' && f.seen.join() === 'openai/gpt-6-luna-decisions' && M.DEFAULT_MODEL.openrouter !== 'openai/gpt-6-luna-decisions',
+    `row B-1fa0: only an EMPTY model follows the default (${M.DEFAULT_MODEL.openrouter}); the earlier default's name typed by a person (${e.seen}) and chosen by a cluster for its key (${f.seen}) stay`);
+}
+
+console.log('⑨b row B-1fa0 (主开发 r12914): A REFUSED ANSWER IS READ BOUNDED — at most 4096 bytes of its stream, the rest cancelled; its line is the short answer\'s');
+{
+  const WORDS = 'Upstream provider key sk-or-v1-ab12***9f is invalid for this model; contact support';
+  const refusedOf = (tag, body) => {
+    const dataDir = path.join(ROOT, 'refused-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const meter = { pulled: 0, cancelled: false };
+    const bytes = new TextEncoder().encode(body); let at = 0;
+    const eng = DE.create({ dataDir, now: () => Date.UTC(2026, 9, 14, 12, 0), tzOffset: () => 0, log: quiet,
+      fetchImpl: async () => ({ status: 401, ok: false, headers: { get: () => null },
+        body: new ReadableStream({ pull(c) { if (at >= bytes.length) { c.close(); return; } const chunk = bytes.subarray(at, at + 65536); at += chunk.length; meter.pulled += chunk.length; c.enqueue(chunk); }, cancel() { meter.cancelled = true; } }, { highWaterMark: 0 }) }),
+      integrations: { resolveIntegration: () => ({ values: { provider: 'openrouter', apiKey: 'sk-dummy-KEY-' + tag }, source: 'user' }) } });
+    eng.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ rules: true, dailyBudgetCents: 100 }) });
+    return { eng, meter };
+  };
+  const short = refusedOf('short', JSON.stringify({ error: { message: WORDS, code: 401 } }));
+  const long = refusedOf('long', JSON.stringify({ error: { message: WORDS, code: 401, metadata: { raw: 'x'.repeat(4 * 1024 * 1024) } } }));
+  const ts = await short.eng.testRunner(), tl = await long.eng.testRunner();
+  const ss = String((ts.detail && ts.detail.said) || ''), sl = String((tl.detail && tl.detail.said) || '');
+  ok(ss !== '' && sl === ss && !/sk-or|\*\*/.test(sl) && long.meter.pulled <= 65536 && long.meter.cancelled === true,
+    `r12914: a refused answer of 4 MB gives the line a short one gives («${sl}»), its stream read to one chunk (${long.meter.pulled} bytes of ${4 * 1024 * 1024}) and cancelled`, { ss, sl, meter: long.meter });
 }
 
 console.log('⑩ the loop never waits on the decision files — the memo PACED, the day\'s counter an ACT whose call waits for it, both through the store writer (lane lg-store-writes, B-0248 U1)');

@@ -70,6 +70,7 @@ const crypto = require('crypto');
 const M = require('../decision-model.js');
 const SR = require('../store-read.js');        // B-f276 family (r3175): one read's answer — data / missing / unreadable / corrupt
 const HOLD = require('../store-read-hold.js');  // …and the family's hold: held, read again off the loop, torn bytes kept aside once
+const SS = require('../secret-shapes.js');     // row B-1fa0 (r12908): a refused call's own words lose every key-shaped piece before the Test shows them
 const A = require('../attention-model.js'); // PURE: THE attention list (lane foryou-folds) — the judge scores only a band-5 tie
 
 const ROW_ID = 'llm';   // lane llm-plugin-rename: the Language model row (the key) — its data files keep their decision-* names
@@ -92,6 +93,19 @@ const HELD_READ_MS = 60_000;   // B-f276 family (r4121 must 2): the journal's re
 // r2581 (3): the Test's words for that refusal — the storage, not the provider (the Integrations window shows them in the person's language)
 const TEST_RESERVATION_WORDS = 'the call was not sent: its spending line could not be written to the data folder — nothing was charged; test again once the storage writes';
 const QUIET_MS = 5 * 60 * 1000;
+// row B-1fa0 (主开发 r12908): A REFUSED CALL's OWN WORDS (a 401 / 403) — the provider may speak of a key IT holds upstream, not the
+// person's, so the stop never says «this key»; its short words are shown at the Test alone: one line, bounded, every key-shaped piece
+// (a whole key, a provider's masked form of one: «sk-or-v1-ab12***9f», «…», a long run) taken out — NEVER stored, NEVER journaled.
+const PROVIDER_WORDS_MAX = 160;
+const KEYISH = /(?:^|[^A-Za-z])(?:sk|rk|pk|or|xai|key)[-_]|AIza|[*•]{2,}|…|\.{3}|[A-Za-z0-9_-]{24,}/i;
+function providerWords(raw) {
+  let s = String(raw || '').slice(0, M.REFUSED_READ_MAX);
+  try { const j = JSON.parse(s); const e = j && typeof j === 'object' && 'error' in j ? j.error : j; s = typeof e === 'string' ? e : e && typeof e === 'object' && typeof e.message === 'string' ? e.message : ''; }
+  catch { const m = s.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/); if (m) { try { s = JSON.parse(`"${m[1]}"`); } catch { s = m[1]; } } }   // a head cut by the bound: its message, else the text as it came
+  const words = SS.redactSecrets(s, { runs: true }).text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').split(/\s+/).filter(Boolean).map((w) => (KEYISH.test(w) ? '[…]' : w));
+  const out = words.join(' ');
+  return out.length > PROVIDER_WORDS_MAX ? out.slice(0, PROVIDER_WORDS_MAX - 1) + '…' : out;
+}
 const TEST_SENTENCE = 'The invoice for the March order is due tomorrow — please confirm you will pay it.';
 const TEST_QUESTION = Object.freeze({ type: 'predicate', name: 'deadline_or_money', instructions: 'Does the text mention a deadline or money the reader owes?' });
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -599,7 +613,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     const body = Object.freeze(M.buildRequest(cred.provider, { model: cred.model, input: input.text, questions: sent }));
     const bytes = new TextEncoder().encode(JSON.stringify(body));   // serialized ONCE — the bytes the one-shot stream sends (never a string body: lane judge-one-shot-body)
     const url = M.urlOf(cred.provider, baseUrlFor && baseUrlFor[cred.provider]);
-    let status = 0, json = null, retryAfter = null, failed = null, sending = null;
+    let status = 0, json = null, retryAfter = null, failed = null, sending = null, refusedWords = '';
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), timeoutMs);
     try {
@@ -609,6 +623,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
       status = res.status;
       if (status === 429 && res.headers && typeof res.headers.get === 'function') retryAfter = M.retryAfterMs(res.headers.get('retry-after'), now());
       if (res.ok) json = await res.json();
+      else if (M.rowStopOf(status) === 'reconnect') { try { refusedWords = providerWords(await M.readHead(res)); } catch { refusedWords = ''; } }   // r12908: for the Test's line alone; r12914: read bounded from the stream
     } catch (e) { failed = sending ? M.fetchFailOf(e) : 'unsent'; } finally { clearTimeout(timer); }   // a body that never parsed keeps its 2xx status (and its reservation); nothing sent / a refused redirect releases it (L3)
     const u = json ? M.usageOf(cred.provider, json) : { inputTokens: 0, outputTokens: 0, costUsd: null };
     const usd = M.settleUsd({ status, usage: json ? u : null, reservedUsd: estUsd, pricePerMtok: M.PRICE_PER_MTOK_USD[cred.provider], failed });
@@ -617,12 +632,12 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     const halt = M.rowStopOf(status);   // B-2979: 401 / 403 the key, 402 the plan, 400 the shape — the ROW stops, not this record
     if (halt) {
       stop = { sig: credSig(cred), why: halt, status, at: now() };
-      say(halt, halt === 'reconnect' ? `the provider refused the key (HTTP ${status}): no call until a new key is saved`
+      say(halt, halt === 'reconnect' ? `the provider refused the call (HTTP ${status}): no call until the key or the judging model changes`   // r12908: never «the key» — only the status is read
         : `${halt === 'plan' ? 'the provider says the plan does not allow' : 'the model refused the request shape of'} ${cred.model} (HTTP ${status}): no call until the key or the model changes`);
       stopNotice(halt);
       lastOutcome = { at: now(), use, outcome: halt, status };
       journal({ ...base, ...spent, outcome: halt, status });
-      return { ok: false, why: halt, status };
+      return { ok: false, why: halt, status, ...(refusedWords ? { said: refusedWords } : {}) };   // r12908: `said` rides THIS answer alone (no journal, no store)
     }
     if (failed === 'redirect') {   // lane rule-learning-fix L2: the provider's URL answered a 3xx — refused by name, never followed; paced like a wall
       backoff = M.nextBackoff(backoff, now(), 'wall');
@@ -667,7 +682,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
   /** The registry row's Test (human-triggered, one fixed sentence, one predicate) — it counts like any call. */
   async function testRunner({ resolved } = {}) {
     const r = await judge('test', { body: TEST_SENTENCE }, { questions: [TEST_QUESTION], resolved });
-    if (!r.ok) return { ok: false, error: r.why === 'no-key' ? 'no provider + key saved (or the provider is not openai / openrouter)' : r.why === 'reservation-unwritten' ? TEST_RESERVATION_WORDS : r.status ? `the provider answered HTTP ${r.status}` : HELD_TEST_WORDS[r.why] || r.why };   // r4121 (b): a held store's sentence, never its bare code
+    if (!r.ok) return { ok: false, error: r.why === 'no-key' ? 'no provider + key saved (or the provider is not openai / openrouter)' : r.why === 'reservation-unwritten' ? TEST_RESERVATION_WORDS : r.status ? `the provider answered HTTP ${r.status}` : HELD_TEST_WORDS[r.why] || r.why, ...(typeof r.said === 'string' && r.said ? { detail: { said: r.said } } : {}) };   // r4121 (b): a held store's sentence, never its bare code; r12908: the provider's own words in `detail` (the store keeps only `error`)
     const [first] = r.answers;
     const refused = !!first.refused;
     return { ok: !refused, error: refused ? 'the judge refused the question' : null, detail: { p: refused ? null : first.probability, inputTokens: r.usage.inputTokens, usd: r.usd } };

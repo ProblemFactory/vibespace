@@ -47,13 +47,22 @@ const A = require('./attention-model.js'); // PURE: THE attention list (lane for
 const QUESTION_TYPES = Object.freeze(['predicate', 'choice', 'score']);
 const PROVIDERS = Object.freeze(['openai', 'openrouter']);
 const PROVIDER_LABEL = Object.freeze({ openai: 'OpenAI', openrouter: 'OpenRouter' });
-// The model a row without one uses. OpenRouter: PINNED BY PROBE ON 2026-10-12 (scripts/decision-probe.mjs with the
-// owner's key, probe-20261012T060934Z): on the alpha route ONLY openai/gpt-6-luna-decisions answered (200, 211 ms);
-// typesafe/jev-router and openai/gpt-6-luna were refused 400. OpenAI: its one decisions model (no key probed yet).
-const DEFAULT_MODEL = Object.freeze({ openai: 'gpt-6-luna', openrouter: 'openai/gpt-6-luna-decisions' });
-// INPUT price per 1M tokens (USD) — OpenAI's decisions price; OpenRouter's chat row for openai/gpt-6-luna (the probe
-// MEASURED 0.106 / 1M on the alpha route: 194 input tokens cost 0.000020564 USD). A response that carries `usage.cost`
-// (OpenRouter) is counted at that cost instead, so the estimate only sizes the budget check before the call.
+// The model a row without one uses (row B-1fa0, 2026-12-16 — the owner's decision). OpenRouter: google/gemini-decision-2,
+// MEASURED on 2026-12-16 through the vault's run door, this module building every request and reading every answer, in 49
+// small calls: every call answered (200), about 160 ms a call (median); the three question kinds (predicate, choice, score)
+// answered; eight questions in ONE call gave the same verdicts as the same eight asked singly (the scores equal to the
+// second decimal); the attention question (the rubric as this tree holds it) answered for each of the twenty golden texts.
+// NOT MEASURED: its price (its provider's page is quoted at PRICE_PER_MTOK_USD), whether it takes pictures, how right its
+// verdicts are against labelled answers, a side-by-side with the earlier default (openai/gpt-6-luna-decisions, pinned by
+// the probe of 2026-10-12, when typesafe/jev-router and openai/gpt-6-luna were refused 400). OpenAI: its one decisions model (no key probed yet). A model a person typed, or the one a
+// cluster chose for its key, is never moved by this default (src/server/decision-engine.js credential).
+const DEFAULT_MODEL = Object.freeze({ openai: 'gpt-6-luna', openrouter: 'google/gemini-decision-2' });
+// INPUT price per 1M tokens (USD), BY PROVIDER: every model of a provider is reserved at its row until its own said costs
+// price it (rateOf) — OpenAI's decisions price; OpenRouter's row. The OpenRouter default google/gemini-decision-2: its
+// provider's own page (https://openrouter.ai/google/gemini-decision-2, read 2026-12-16, standard variant) names
+// «$0.10/M tokens input, $0/M tokens output» for Google Vertex and for Google AI Studio — this row's 0.10. (2026-10-12: the
+// probe MEASURED 0.106 / 1M for openai/gpt-6-luna on the alpha route.) A response that carries `usage.cost` (OpenRouter) is
+// counted at that cost instead, so the estimate only sizes the budget check before the call.
 const PRICE_PER_MTOK_USD = Object.freeze({ openai: 0.10, openrouter: 0.10 });
 const DAILY_BUDGET_CENTS_DEFAULT = 100;
 const THRESHOLD_DEFAULT = 0.70;
@@ -400,7 +409,7 @@ const ROAD_WORDS = Object.freeze({
   'budget-spent': Object.freeze(['today\'s LLM budget is spent', 'with tomorrow\'s budget (or when the user raises the daily budget in Settings › Plugins › LLM plugin)']),
   'hour-cap': Object.freeze(['the rule used its judgments for this hour', 'in the next hour (the rule\'s own --per-hour cap)']),
   backoff: Object.freeze(['the LLM provider answered an error and is being given a pause', 'when the pause ends (a few minutes)']),
-  reconnect: Object.freeze(['the LLM provider refused the saved key', 'when the user saves a new key (⚙ → System → Integrations & keys)']),
+  reconnect: Object.freeze(['the LLM provider refused the call (HTTP 401 / 403: its key, or the judging model)', 'when the user saves another key (⚙ → System → Integrations & keys) or chooses another judging model (Settings › Plugins › LLM plugin)']),   // row B-1fa0 (r12908): never «the saved key» — only the status is read
   plan: Object.freeze(['the LLM provider refused the judging model (its plan)', 'when the user changes the judging model or the key (Settings › Plugins › LLM plugin)']),
   shape: Object.freeze(['the judging model refused the request', 'when the user changes the judging model (Settings › Plugins › LLM plugin)']),
   'account-never': Object.freeze(['the user set this account to never be judged by the LLM plugin', 'when the user lifts “never judge” on the account']),
@@ -470,6 +479,19 @@ function settleUsd({ status = 0, usage = null, reservedUsd = 0, pricePerMtok = P
   if (failed === 'unsent' || failed === 'redirect') return 0;
   if (usage && usage.costUsd !== null && usage.costUsd !== undefined) return usage.costUsd;
   return microUsd(Math.max(Number(reservedUsd) || 0, estimateUsd(usage && usage.inputTokens, pricePerMtok))) / 1e8;
+}
+/** row B-1fa0 (主开发 r12914): A REFUSED ANSWER IS READ BOUNDED — at most `max` bytes of its stream, the rest cancelled (an answer of
+ *  any size is never read whole for one short line). No stream (a stand-in answer without one): ''. The caller words what it read. */
+const REFUSED_READ_MAX = 4096;
+async function readHead(res, max = REFUSED_READ_MAX) {
+  const reader = res && res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
+  if (!reader) return '';
+  const parts = []; let n = 0;
+  try {
+    while (n < max) { const { done, value } = await reader.read(); if (done || !value) break; const b = new Uint8Array(value.buffer || value, value.byteOffset || 0, value.byteLength).subarray(0, max - n); parts.push(b); n += b.length; }
+  } finally { try { await reader.cancel(); } catch { /* ended already */ } }
+  const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
+  return new TextDecoder('utf-8', { fatal: false }).decode(all);
 }
 /** THE request primitive's failure, by name (lane rule-learning-fix L2 / L3 — the judge's fetch and the text client's
  *  share it): 'redirect' = the vendor's URL answered a 3xx and `redirect: 'error'` refused to follow it (nothing goes to
@@ -1144,7 +1166,7 @@ module.exports = {
   ATTENTION_THRESHOLD_RANGE, USER_BLOCK_MAX, EXAMPLES_KEPT, EXAMPLES_SENT, EXAMPLE_DIGEST_MAX, VERDICTS,   // lane decision-attention
   attentionThreshold, attentionHits, userBlockOf, attentionRecord, judgedOf, exampleOf, addExample, examplesForInput, criteriaQuestions,
   UNREAD_SENT, TAIL_SENT, INBOX_DUP_MS, IMPLICIT_MS, ADDRESSED, attentionFacts, ageWords, automatedOf, inboxKey, inboxCount, trimMailBody, implicitLabel, needsNowP, rubricClauses,   // lane decision-attention-facts
-  QUESTION_TYPES, PROVIDERS, PROVIDER_LABEL, DEFAULT_MODEL, PRICE_PER_MTOK_USD, DAILY_BUDGET_CENTS_DEFAULT, THRESHOLD_DEFAULT, THRESHOLD_RANGE,
+  QUESTION_TYPES, PROVIDERS, PROVIDER_LABEL, DEFAULT_MODEL, PRICE_PER_MTOK_USD, REFUSED_READ_MAX, readHead, DAILY_BUDGET_CENTS_DEFAULT, THRESHOLD_DEFAULT, THRESHOLD_RANGE,
   BACKOFF_MS, RETRY_AFTER_MAX_MS, RATE_MIN_CALLS, MEMO_MAX, FEATURES, WHY, DIALECTS, USES, PLANS, NEVER, JOURNAL_FIELDS, RUBRIC, GOLDEN, CRITERIA_CATALOGUE,
   dialectOf, urlOf, questionError, buildRequest, normalizeAnswers, usageOf, estimateUsd, usdOf, estTokens, questionTokens,
   cutHeadTail, fitTokens, maskAddresses, eraseSecrets, scrub, cleanPart, scrubQuestions, inputPlan, buildInput, memoMaterial, memoKey, batchQuestions, unbatchAnswers,

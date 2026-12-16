@@ -20,7 +20,7 @@ const S = require(path.join(repo, 'src/server/integration-store.js'));
 const CP = require(path.join(repo, 'src/server/cluster-presets.js'));
 const quiet = { log() {}, warn() {}, error() {} };
 
-const CANDIDATES = { openrouter: ['typesafe/jev-router', 'openai/gpt-6-luna', 'openai/gpt-6-luna-decisions'], openai: ['gpt-6-luna'] };
+const CANDIDATES = { openrouter: ['google/gemini-decision-2', 'typesafe/jev-router', 'openai/gpt-6-luna', 'openai/gpt-6-luna-decisions'], openai: ['gpt-6-luna'] };   // row B-1fa0 (2026-12-16): the default first
 const FIXTURES = [
   ...M.GOLDEN.map((g) => g.text),
   'Can you send me the slides before tomorrow\'s 9am review?', 'Lunch is on the 3rd floor today.', 'Your invoice #8812 for $4,200 is overdue by 14 days.',

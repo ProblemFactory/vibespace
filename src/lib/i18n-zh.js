@@ -11299,9 +11299,10 @@ export default {
   "Rules": "规则",
   "Routing": "分派",
   "Webhooks": "Webhook",
-  "Reconnect: the provider refused this key (HTTP {status}).": "需要重新连接：提供方拒绝了这把钥匙（HTTP {status}）。",
+  "The LLM plugin stopped: the provider refused the call (HTTP {status}). Change the key on its Integrations card, or the judging model in the plugin’s settings.": "LLM 插件已停：提供方拒绝了这次调用（HTTP {status}）。请在它的集成卡片上更换钥匙，或在插件设置里更换判断模型。",   // row B-1fa0 (r12908, lane lg-vault-file)
   // lane decision-vendor-hygiene: the row stops (402 the plan, 400 the request shape) — the chip and the server notice
-  "stopped — key refused": "已停 — 钥匙被拒",
+  "The provider’s own words: «{words}»": "提供方的原话：«{words}»",   // row B-1fa0 (r12908): shown at the Test alone, a key-shaped piece taken out
+  "stopped — call refused": "已停 — 调用被拒",   // row B-1fa0 (r12908)
   "stopped — plan refused": "已停 — 套餐不支持",
   "stopped — model refused": "已停 — 模型拒绝",
   "Turn {name} on or off": "打开或关闭 {name}",
@@ -11388,7 +11389,7 @@ export default {
   "Judging model": "判断模型",
   "Language model (OpenAI / OpenRouter)": "语言模型（OpenAI / OpenRouter）",
   "Needs-attention threshold": "需关注阈值",
-  "The model behind this card's four switches. Example: openai/gpt-6-luna-decisions on OpenRouter. Empty = the model the cluster chose when you use the cluster's key, otherwise the provider's default (gpt-6-luna on OpenAI, openai/gpt-6-luna-decisions on OpenRouter). The Test on the Language model card asks this model.": "这张卡片四个开关背后的模型。例如 OpenRouter 上的 openai/gpt-6-luna-decisions。留空 = 用集群的钥匙时用集群选的模型，否则用提供方的默认模型（OpenAI 为 gpt-6-luna，OpenRouter 为 openai/gpt-6-luna-decisions）。「语言模型」卡片上的测试问的就是这个模型。",
+  "The model behind this card's four switches. Example: google/gemini-decision-2 on OpenRouter. Empty = the model the cluster chose when you use the cluster's key, otherwise the provider's default (gpt-6-luna on OpenAI, google/gemini-decision-2 on OpenRouter). The Test on the Language model card asks this model.": "这张卡片四个开关背后的模型。例如 OpenRouter 上的 google/gemini-decision-2。留空 = 用集群的钥匙时用集群选的模型，否则用提供方的默认模型（OpenAI 为 gpt-6-luna，OpenRouter 为 google/gemini-decision-2）。「语言模型」卡片上的测试问的就是这个模型。",
   "The model “Draft from my verdicts” asks to rewrite your block from your ✓ / ✗ answers. Example: Sonnet 5.5 words the lines better for about $0.02 a draft. It is sent only the short digests the judging model already saw and your block, through OpenRouter's zero-data-retention endpoints; the draft card names the model. At most $0.10 a day, inside the daily limit.": "“从我的判定起草”用来根据你的 ✓ / ✗ 改写你那段话的模型。例如 Sonnet 5.5 写得更好，每次约 $0.02。只发送判断模型已经看过的简短摘要和你那段话，经由 OpenRouter 的零数据保留端点；草稿卡片上会写出模型名。每天最多 $0.10，算在每日上限之内。",
   "Uses a language model through your OpenAI or OpenRouter key for the features you turn on in its settings: picking out the messages that need you, notification rules written as a sentence, handing messages out by what they say, the For-you order, and drafting “What matters to me”. It never spends more per day than the limit you set.": "通过你的 OpenAI 或 OpenRouter 钥匙使用语言模型，只做你在它的设置里打开的功能：挑出需要你的消息、用一句话写的通知规则、按内容分派消息、For-you 托盘的排序、起草「我在乎什么」。每天花费不会超过你设的上限。",
   "What matters to me": "我在乎什么",

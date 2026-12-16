@@ -35,7 +35,9 @@ const JSON_HDR = { 'Content-Type': 'application/json' };   // 2.369.359: a JSON 
 // lane decision-vendor-hygiene: the LLM plugin row's STOPS (decision-model rowStopOf — no call until the key or the
 // model changes): the chip says which, its title says what to do. `s` = the engine's status().stop {why, status, at}.
 const DECISION_STOP_WORDS = Object.freeze({
-  reconnect: (s) => [t('stopped — key refused'), t('Reconnect: the provider refused this key (HTTP {status}).', { status: s.status })],
+  // row B-1fa0 (r12908): a 401 / 403 is a refused CALL — the judge reads only the status, so the words never say «this key»; they name
+  // the two acts that can help (another key, another judging model)
+  reconnect: (s) => [t('stopped — call refused'), t('The LLM plugin stopped: the provider refused the call (HTTP {status}). Change the key on its Integrations card, or the judging model in the plugin’s settings.', { status: s.status })],
   plan: () => [t('stopped — plan refused'), t('The LLM plugin stopped: the provider says the plan does not allow this model (HTTP 402). Change the judging model in the plugin’s settings, or the key on its Integrations card.')],
   shape: () => [t('stopped — model refused'), t('The LLM plugin stopped: the model refused the request shape (HTTP 400). Change the judging model in the plugin’s settings, or the key on its Integrations card.')],
 });
