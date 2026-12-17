@@ -1049,7 +1049,7 @@ const tabGroupMethods = {
     if (!tab) return;
     const win = this.windows.get(tab.dataset.winId);
     const name = win ? String(win.title == null ? '' : win.title) : '';
-    const lines = [name, tab.getAttribute('data-mark-words') || '', tab.getAttribute('data-warmth-words') || '', tab.classList.contains('tab-pane') ? t('Shown side by side') : ''].filter(Boolean);
+    const lines = [name, tab.getAttribute('data-warmth-words') || '', tab.classList.contains('tab-pane') ? t('Shown side by side') : ''].filter(Boolean);
     if (lines.length) tab.title = lines.join('\n'); else tab.removeAttribute('title');
   },
 
