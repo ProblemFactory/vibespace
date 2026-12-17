@@ -32,8 +32,11 @@
 //   (m)–(o) r13404 / r13413: the kind mark, the billing chip and the For-you badge each at its centre; a real shell titling itself in
 //       a tab not shown while the tab keeps the session's name (r13453; its RED control the (e) form); a tab drag in a wrapped strip of more than three rows reaching a row out of view by the wheel.
 //   (p)–(t) r13466 / r13472: rows out of view marked by a thin shade; a hand's scroll kept across a redraw; the narrow half's ✕; the
-//       wheel on a one-row strip; the narrow mark settling across its bound twice — each read again at RECORD 4337's form by RED
-//       CONTROL (4337); (q′) a wheel over a wrapped strip stays the browser's own scroll.
+//       wheel on a one-row strip (and (l′) the phone's); the narrow mark settling across its bound twice — each read again at RECORD
+//       4337's form by RED CONTROL (4337); (q′) a wheel over a wrapped strip still moves it up and down.
+//   (u)–(x) r13487: a window added to a group keeps its row in view (M1); two redraws in one task keep a hand's scroll (M2) — both
+//       read red at 081a65f3b's form by RED CONTROL (081a65f3b); (w) no wrapped strip or half has sideways overflow; (x) in a row of
+//       ordinary width a tab's extras are not shrunk.
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -424,17 +427,19 @@ try {
       const r = b.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const e = document.elementFromPoint(x, y);
       return { btn: [...b.classList].filter((c) => c === 'tab-split-btn' || /^win-(?!btn$)/.test(c))[0] || b.className, x: Math.round(x), y: Math.round(y), own: !!e && b.contains(e), got: nameOf(e) };
     });
-    return { hostW: Math.round(host.element.getBoundingClientRect().width), wrap: !!tb.querySelector('.tab-bar-tabs.tab-wrap'), split: host._tabChain.layout === 'split', ratio: host._tabChain.split ? host._tabChain.split.ratio : null, badgeHidden: tb.classList.contains('split-btn-hidden'), tabs, btns };
+    const sb = tb.querySelector('.tab-bar-tabs'); const sideways = sb ? Math.max(0, ...[sb, ...sb.querySelectorAll(':scope > .tab-strip-half')].map((b) => b.scrollWidth - b.clientWidth)) : 0;
+    return { sideways, hostW: Math.round(host.element.getBoundingClientRect().width), wrap: !!tb.querySelector('.tab-bar-tabs.tab-wrap'), split: host._tabChain.layout === 'split', ratio: host._tabChain.split ? host._tabChain.split.ratio : null, badgeHidden: tb.classList.contains('split-btn-hidden'), tabs, btns };
   })()`;
   const overOf = (g) => Math.max(0, ...g.tabs.map((x) => x.over));
   const lawHolds = (g) => g.tabs.length > 0 && g.tabs.every((x) => x.over <= 0.5) && ['win-minimize', 'win-maximize', 'win-close'].every((c) => g.btns.some((b) => b.btn === c)) && g.btns.every((b) => b.own);
   const answers = (g) => g.btns.map((b) => `${b.btn}→${b.own ? 'itself' : b.got}`).join(', ');
+  const READS = {};   // r13487: the (i), (j1), (j2) readings, for (w)
   const leg = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: the leg ran to its end`, false, String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ')); } };
 
   console.log('(i) r13377 leg 1: «Multi-row tabs» ON in a window at its floor width; a conversation tab with a billing chip and a For-you badge');
   await leg('(i)', async () => {
     await evalJs(SETUP_CHATS({ wrap: true, n: 3, width: 320 })); await settle();
-    const g = await evalJs(GEOM);
+    const g = READS.i = await evalJs(GEOM);
     const formed = g.hostW <= 330 && g.wrap && g.tabs.some((x) => x.chip && x.inbox);
     if (!formed) { check(`(i) NOT FORMED: a window at its floor (${g.hostW} px), ON (${g.wrap}), a tab with a billing chip and a For-you badge (${g.tabs.some((x) => x.chip && x.inbox)})`, false, g); return; }
     check(`(i) ON, a ${g.hostW}-px window: no tab is wider than its row (the most over: ${overOf(g)} px; each tab w/need/row ${g.tabs.map((x) => `${x.w}/${x.need}/${x.rowW}`).join(', ')}), and each button answers at its centre (${answers(g)})`, lawHolds(g), g);
@@ -443,12 +448,12 @@ try {
   console.log('(j) r13377 leg 2: side by side, ON — the divider at its left stop; a right half narrower than one tab\'s floor');
   await leg('(j)', async () => {
     await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 1000, ratio: 0.15 })); await settle();
-    const g1 = await evalJs(GEOM);
+    const g1 = READS.j1 = await evalJs(GEOM);
     const f1 = g1.split && g1.wrap && Math.abs((g1.ratio || 0) - 0.15) < 0.005;
     if (!f1) check(`(j1) NOT FORMED: a split (${g1.split}), ON (${g1.wrap}), the divider at its left stop (ratio ${g1.ratio})`, false, g1);
     else check(`(j1) ON, the divider at its left stop (ratio ${g1.ratio}, a ${g1.hostW}-px frame): no tab passes its half (the most over: ${overOf(g1)} px; each tab side/w/need/half ${g1.tabs.map((x) => `${x.side[0]}/${x.w}/${x.need}/${x.rowW}`).join(', ')}), the badge and the window's buttons answer at their centres (${answers(g1)}${g1.badgeHidden ? '; the badge stepped aside' : ''})`, lawHolds(g1), g1);
     await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 520 })); await settle();
-    const g2 = await evalJs(GEOM);
+    const g2 = READS.j2 = await evalJs(GEOM);
     const right = g2.tabs.filter((x) => x.side === 'right');
     const f2 = g2.split && g2.wrap && right.length > 0 && right.some((x) => x.rowW < x.need);
     if (!f2) check(`(j2) NOT FORMED: a split in a ${g2.hostW}-px frame whose right half is narrower than one tab's floor (right half/need ${right.map((x) => `${x.rowW}/${x.need}`).join(', ')})`, false, g2);
@@ -544,11 +549,6 @@ try {
       if (!formed) { check(`(l) NOT FORMED: the phone page (${r.vc}), ON (${r.wrap}), six tabs wider together (${r.sumW} px) than the strip (${r.stripW} px)`, false, r); return; }
       const lost = r.tabs.filter((x) => !x.reach);
       check(`(l) the phone page, ON, six tabs (${r.sumW} px together) in a ${r.stripW}×${r.stripH} strip (the wrap class ${r.wrapClass}, flex-wrap ${r.flexWrap}, overflow ${r.overflowX}/${r.overflowY}; ${r.rows} rows, ${r.above} tabs above the strip's top): ONE row (r13404 (d): the phone never wraps), and every tab can be reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all six'})`, r.rows === 1 && lost.length === 0, r);
-      // r13466 (4): on the phone page a vertical wheel over the one row scrolls it sideways (the taskbar strip's PURE wheelScroll)
-      const wb = await evalJs(`(() => { const s = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs'); s.scrollLeft = 0; const q = s.getBoundingClientRect(); return { x: Math.round(q.left + q.width / 2), y: Math.round(q.top + q.height / 2), maxX: Math.round(s.scrollWidth - s.clientWidth) }; })()`);
-      await mouse('mouseMoved', wb.x, wb.y); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: 0, deltaY: 120 }); await sleep(200);
-      const wl = await evalJs(`Math.round(app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs').scrollLeft)`);
-      check(`(l′) r13466 (4): on the phone page a vertical wheel over the one row (${wb.maxX} px of sideways room) moved it to ${wl} px`, wb.maxX > 0 && wl > 0, { wb, wl });
     } finally {
       await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [] });
       await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
@@ -671,9 +671,9 @@ try {
   };
   const qFormed = (r) => r.s1.max > 0 && r.s1.st > 0 && r.s2.redrawn;
   const qOk = (r) => Math.abs(r.s2.st - r.s1.st) <= 1 && r.s3.inView;
-  const READR = `(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]);
+  const READR = `(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); const refC = host.titleBar.querySelector('.tab-item.active > .tab-close, .tab-item.tab-pane > .tab-close'); const CW = refC && refC.offsetWidth ? refC.offsetWidth : 16;
     const closeAt = (t) => { const c = t.querySelector(':scope > .tab-close'); if (!c) return { has: false }; if (getComputedStyle(c).display === 'none') return { has: true, shown: false }; const r = c.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { has: true, shown: true, answers: !!e && c.contains(e) }; };
-    return [...host.titleBar.querySelectorAll('.tab-strip-half .tab-item[data-win-id]')].map((t) => { const ic = t.querySelector(':scope > .tab-icon-wrap'), cs = getComputedStyle(t); const need = (ic ? ic.offsetWidth : 0) + 16 + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0);
+    return [...host.titleBar.querySelectorAll('.tab-strip-half .tab-item[data-win-id]')].map((t) => { const ic = t.querySelector(':scope > .tab-icon-wrap'), cs = getComputedStyle(t); const need = (ic ? ic.offsetWidth : 0) + CW + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0);
       return { k: window.__cids.indexOf(t.dataset.winId), side: t.closest('.tab-strip-half').dataset.side, w: Math.round(t.getBoundingClientRect().width), need: Math.round(need), shown: t.classList.contains('active') || t.classList.contains('tab-pane'), chip: !!t.querySelector(':scope > .win-auth-badge'), close: closeAt(t) }; }); })()`;
   const sceneR = async () => {
     await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 520, chip: true, badge: false })); await settle(); await frames();
@@ -700,7 +700,7 @@ try {
   const sceneT = async () => {
     await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 320, ratio: 0.15, chip: false, badge: false })); await settle(); await frames();
     const HOST = `app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0])`;
-    const READT = `(() => { const host = ${HOST}; return [...host.titleBar.querySelectorAll('.tab-strip-half[data-side="left"] .tab-item[data-win-id]')].filter((t) => !(t.classList.contains('active') || t.classList.contains('tab-pane'))).map((t) => { const ic = t.querySelector(':scope > .tab-icon-wrap'), cs = getComputedStyle(t); const need = (ic ? ic.offsetWidth : 0) + 16 + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0); return { w: t.clientWidth, need: Math.round(need * 10) / 10, under: t.clientWidth < need, narrow: t.classList.contains('tab-narrow') }; }); })()`;
+    const READT = `(() => { const host = ${HOST}; const refC = host.titleBar.querySelector('.tab-item.active > .tab-close, .tab-item.tab-pane > .tab-close'); const CW = refC && refC.offsetWidth ? refC.offsetWidth : 16; return [...host.titleBar.querySelectorAll('.tab-strip-half[data-side="left"] .tab-item[data-win-id]')].filter((t) => !(t.classList.contains('active') || t.classList.contains('tab-pane'))).map((t) => { const ic = t.querySelector(':scope > .tab-icon-wrap'), cs = getComputedStyle(t); const need = (ic ? ic.offsetWidth : 0) + CW + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0); return { w: t.clientWidth, need: Math.round(need * 10) / 10, under: t.clientWidth < need, narrow: t.classList.contains('tab-narrow') }; }); })()`;
     const QUIET = `new Promise((res) => { const host = ${HOST}; let n = 0; const mo = new MutationObserver((ms) => { for (const m of ms) if (m.target.classList && m.target.classList.contains('tab-item')) n++; }); mo.observe(host.titleBar, { attributes: true, attributeFilter: ['class'], subtree: true }); setTimeout(() => { mo.disconnect(); res(n); }, 600); })`;
     const out = [];
     for (const ratio of [0.15, 0.5, 0.15, 0.5]) {
@@ -710,6 +710,54 @@ try {
     }
     return out;
   };
+  // r13487 (4): (l′) the phone page's wheel, its own scene (so RED CONTROL (4337) reads it red at that form)
+  const sceneL2 = async () => {
+    try {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, screenWidth: 390, screenHeight: 844, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
+      await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
+      await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+      await until(`document.documentElement.dataset.vc === 'compact'`, { timeout: 6000 });
+      await evalJs(SETUP_CHATS({ wrap: true, n: 6, width: 390, chip: false, badge: false }));
+      await evalJs(`(app.wm.revealWindow(window.__cids[0]), 1)`); await sleep(1200);
+      const wb = await evalJs(`(() => { const s = ${STRIP_OF}; s.scrollLeft = 0; const q = s.getBoundingClientRect(); return { vc: document.documentElement.dataset.vc, x: Math.round(q.left + q.width / 2), y: Math.round(q.top + q.height / 2), maxX: Math.round(s.scrollWidth - s.clientWidth) }; })()`);
+      await mouse('mouseMoved', wb.x, wb.y); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: 0, deltaY: 120 }); await sleep(200);
+      return { ...wb, after: await evalJs(`Math.round((${STRIP_OF}).scrollLeft)`) };
+    } finally {
+      await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [] });
+      await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    }
+  };
+  const l2Formed = (r) => r.vc === 'compact' && r.maxX > 0;
+  const l2Ok = (r) => r.after > 0;
+  // r13487 M1: a window ADDED to a group (addToTabChain redraws, then switches to it, in one task) into a four-row strip scrolled to its
+  // top rows — the new tab's row is in view (the switch's bring-in stands; the redraw's frame never puts the old scroll back over it)
+  const sceneU = async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
+    await evalJs(`(() => { const ch = app.wm.windows.get(window.__cids[0])._tabChain; app.wm.switchTab(ch, ch.tabs.indexOf(window.__cids[0])); (${STRIP_OF}).scrollTop = 0; return 1; })()`); await frames();
+    const before = await evalJs(`(() => { const s = ${STRIP_OF}; return { rows: new Set([...s.querySelectorAll('.tab-item')].map((t) => Math.round(t.getBoundingClientRect().top))).size, st: Math.round(s.scrollTop), max: Math.round(s.scrollHeight - s.clientHeight) }; })()`);
+    await evalJs(`(() => { const w = app.wm.createWindow({ title: 'Alpha-run chat 13: the window added last', type: 'chat' }); app.wm.setTitleMeta(w.id, { backend: 'claude' }); window.__uNew = w.id; app.wm.addToTabChain(app.wm.windows.get(window.__cids[0])._tabChain, w); return 1; })()`); await frames(4);
+    const after = await evalJs(`(() => { const s = ${STRIP_OF}; const ch = app.wm.windows.get(window.__cids[0])._tabChain; const sr = s.getBoundingClientRect(); const t = s.querySelector('.tab-item[data-win-id="' + window.__uNew + '"]'); const r = t ? t.getBoundingClientRect() : null; return { shown: ch.tabs[ch.active] === window.__uNew, st: Math.round(s.scrollTop), inView: !!r && r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1 }; })()`);
+    return { before, after };
+  };
+  const uFormed = (r) => r.before.rows > 3 && r.before.st === 0 && r.after.shown;
+  const uOk = (r) => r.after.inView;
+  // r13487 M2: TWO redraws in ONE task (the owner dots set on two tabs in one evaluation — each a key change, window.js setOwnerBadge
+  // redraws the strip) keep a hand's scroll
+  const sceneV = async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
+    await evalJs(`(() => { const ch = app.wm.windows.get(window.__cids[0])._tabChain; app.wm.switchTab(ch, ch.tabs.indexOf(window.__cids[0])); (${STRIP_OF}).scrollTop = 0; return 1; })()`); await frames();
+    const box = await evalJs(`(() => { const r = (${STRIP_OF}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    await mouse('mouseMoved', box.x, box.y);
+    for (let i = 0; i < 6; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: 120 }); await sleep(60); }
+    await frames();
+    const s1 = await evalJs(`(() => { const s = ${STRIP_OF}; window.__vStrip = s; return { st: Math.round(s.scrollTop), max: Math.round(s.scrollHeight - s.clientHeight) }; })()`);
+    await evalJs(`(() => { app.wm.setOwnerBadge(window.__cids[2], { dots: [{ color: 'var(--accent)', name: 'Alpha' }] }); app.wm.setOwnerBadge(window.__cids[3], { dots: [{ color: 'var(--accent)', name: 'Bravo' }] }); return 1; })()`); await frames(4);
+    const s2 = await evalJs(`(() => { const s = ${STRIP_OF}; return { st: Math.round(s.scrollTop), redrawn: s !== window.__vStrip }; })()`);
+    return { s1, s2 };
+  };
+  const vFormed = (r) => r.s1.max > 0 && r.s1.st > 0 && r.s2.redrawn;
+  const vOk = (r) => Math.abs(r.s2.st - r.s1.st) <= 1;
   const tFormed = (r) => r.length === 4 && r[0].tabs.some((x) => x.under) && r[1].tabs.length > 0 && r[1].tabs.every((x) => !x.under) && r[2].tabs.some((x) => x.under);
   const tOk = (r) => r.every((st) => st.quiet === 0 && st.tabs.every((x) => x.narrow === x.under));
   const fig = {
@@ -717,9 +765,13 @@ try {
     q: (r) => `the wheel scrolled the strip to ${r.s1.st}/${r.s1.max} px, a redraw ${r.s2.redrawn ? 'made a new strip' : 'kept the strip'} at ${r.s2.st} px, a switch to the last tab ${r.s3.inView ? 'brought its row into view' : 'left its row out of view'} (${r.s3.st} px)`,
     r: (r) => `the right half's shown pane (chip) ✕ ${(r.r1.find((x) => x.side === 'right' && x.shown) || {}).close?.answers ? 'answers' : 'does NOT answer'}; the narrow tabs (w/need) ${r.r2.filter((x) => x.w < x.need).map((x) => `${x.w}/${x.need}${x.shown ? ' shown ✕ ' + (x.close.shown ? 'kept' : 'hidden') : ' ✕ ' + (x.close.shown ? 'shown' : 'hidden')}`).join(', ')}`,
     s: (r) => `${r.rows} row, ${r.maxX} px of sideways room: a vertical wheel moved it to ${r.after} px`,
+    'l′': (r) => `the phone page (${r.vc}), ${r.maxX} px of sideways room: a vertical wheel moved the one row to ${r.after} px`,
+    u: (r) => `a ${r.before.rows}-row strip at ${r.before.st} px; the added window ${r.after.shown ? 'shown' : 'NOT shown'}, its row ${r.after.inView ? 'in view' : 'OUT OF VIEW'} (the strip at ${r.after.st} px)`,
+    v: (r) => `a hand's scroll at ${r.s1.st}/${r.s1.max} px; two redraws in one task ${r.s2.redrawn ? 'made a new strip' : 'kept the strip'} at ${r.s2.st} px`,
     t: (r) => r.map((st) => `${st.ratio}: ${st.tabs.map((x) => `${x.w}/${x.need} ${x.narrow ? 'marked' : 'clear'}`).join(' ')}, ${st.quiet} class changes after`).join('; '),
   };
-  const SCENES = { p: [sceneP, pFormed, pOk, 'rows out of view are marked at the edge that hides them, and nothing when every row shows'], q: [sceneQ, qFormed, qOk, 'a hand\'s scroll is kept across a redraw; the shown tab\'s row comes into view when the shown tab changes'], r: [sceneR, rFormed, rOk, 'the narrow half: the extras yield before the ✕ (the shown pane\'s ✕ answers); a tab not shown hides its ✕ where it is too narrow, the shown one keeps it'], s: [sceneS, sFormed, sOk, 'a vertical wheel over a one-row strip scrolls it sideways'], t: [sceneT, tFormed, tOk, 'the narrow mark across the bound and back, twice: it matches the width and settles (no class change after)'] };
+  const SCENES = { p: [sceneP, pFormed, pOk, 'rows out of view are marked at the edge that hides them, and nothing when every row shows'], q: [sceneQ, qFormed, qOk, 'a hand\'s scroll is kept across a redraw; the shown tab\'s row comes into view when the shown tab changes'], r: [sceneR, rFormed, rOk, 'the narrow half: the extras yield before the ✕ (the shown pane\'s ✕ answers); a tab not shown hides its ✕ where it is too narrow, the shown one keeps it'], s: [sceneS, sFormed, sOk, 'a vertical wheel over a one-row strip scrolls it sideways'], t: [sceneT, tFormed, tOk, 'the narrow mark across the bound and back, twice: it matches the width and settles (no class change after)'], 'l′': [sceneL2, l2Formed, l2Ok, 'on the phone page a vertical wheel over the one row scrolls it sideways'] };
+  const SCENES2 = { u: [sceneU, uFormed, uOk, 'a window added to a group (a redraw, then a switch, in one task): the new tab\'s row is in view'], v: [sceneV, vFormed, vOk, 'two redraws in one task keep a hand\'s scroll'] };
   const RES = {};
   for (const [k, [scene, formed, ok, words]] of Object.entries(SCENES)) {
     console.log(`(${k}) r13466: ${words}`);
@@ -728,7 +780,21 @@ try {
   // r13472 (3): the wheel listener may cancel, so it runs on every wheel over the strip; over a WRAPPED strip it reads four numbers,
   // finds no sideways room and uses nothing — the browser's own up-and-down scroll is unchanged: (q)'s six wheels took the wrapped
   // strip to its hidden rows and moved nothing sideways
-  if (RES.q) check(`(q′) a vertical wheel over a WRAPPED strip is the browser's own up-and-down scroll (to ${RES.q.s1.st} of ${RES.q.s1.max} px), nothing sideways (${RES.q.s1.left} px)`, RES.q.s1.max > 0 && RES.q.s1.st > 0 && RES.q.s1.left === 0, RES.q.s1);
+  if (RES.q) check(`(q′) a vertical wheel over a WRAPPED strip still moves it up and down (to ${RES.q.s1.st} of ${RES.q.s1.max} px) and nothing sideways (${RES.q.s1.left} px)`, RES.q.s1.max > 0 && RES.q.s1.st > 0 && RES.q.s1.left === 0, RES.q.s1);
+  for (const [k, [scene, formed, ok, words]] of Object.entries(SCENES2)) {
+    console.log(`(${k}) r13487: ${words}`);
+    await leg(`(${k})`, async () => { const r = await scene(); if (!formed(r)) { check(`(${k}) NOT FORMED: ${fig[k](r)}`, false, r); return; } check(`(${k}) ${words} — ${fig[k](r)}`, ok(r), r); });
+  }
+  // r13487, said from a run (the round's NOT VERIFIED): (w) no wrapped strip or half had sideways overflow in (i), (j1), (j2);
+  // (x) in a row of ordinary width (a 1000-px window, ON) a tab's billing chip and For-you badge are not shrunk
+  { const rs = ['i', 'j1', 'j2'].filter((k) => READS[k]).map((k) => [k, READS[k].sideways]);
+    check(`(w) no wrapped strip or half has sideways overflow (${rs.map(([k, v]) => `${k} ${v} px`).join(', ')})`, rs.length === 3 && rs.every(([, v]) => v <= 0.5), rs); }
+  await leg('(x)', async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 3, width: 1000, chip: true, badge: true })); await settle(); await frames();
+    const x = await evalJs(`(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); const t = host.titleBar.querySelector('.tab-item[data-win-id="' + window.__cids[0] + '"]'); const cut = (el) => el ? { w: el.clientWidth, need: el.scrollWidth } : null; return { tabW: t ? Math.round(t.getBoundingClientRect().width) : 0, chip: cut(t && t.querySelector(':scope > .win-auth-badge')), inbox: cut(t && t.querySelector(':scope > .win-inbox-badge')) }; })()`);
+    if (!x.chip || !x.inbox) { check(`(x) NOT FORMED: a tab with a billing chip and a For-you badge in a 1000-px window (${J(x)})`, false, x); return; }
+    check(`(x) in a row of ordinary width a tab's extras are not shrunk (the tab ${x.tabW} px; the chip ${x.chip.w}/${x.chip.need} px, the For-you badge ${x.inbox.w}/${x.inbox.need} px)`, x.chip.w >= x.chip.need - 0.5 && x.inbox.w >= x.inbox.need - 0.5, x);
+  });
   await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
 
   // ══ CONTROL — the pre-fix frame ✕, rebuilt into the scratch bundle ══
@@ -778,7 +844,20 @@ try {
     await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
     const t = await termScene(0);
     check(`RED CONTROL: with the (e) form the tab flips to the program's title right after it (label «${t.after && t.after.label}», before «${t.before && t.before.label}») — (n) can go red`, t.formed === true && !!t.after && t.after.label === TERM_NEW, t); }
-  console.log('RED CONTROL (4337): RECORD 4337\'s form of the strip put back into the scratch tree ⇒ (p), (q), (r), (s) and (t) read red');
+  console.log('RED CONTROL (081a65f3b): the round\'s found form put back into the scratch tree (the old scroll restored over a bring-in; no owed position) ⇒ (u) and (v) read red');
+  { const TG = path.join(wt, 'src/lib/tab-group.js'); let tg = fs.readFileSync(TG, 'utf8');
+    const PUT = [['    tabBar._vsOwedScroll = keptScroll;\n', ''], ['      if ((chain._bringSeq || 0) === owedSeq && this._shownKey(chain) === owedShown) this._restoreStripScroll(tabBar, owed);\n', '      this._restoreStripScroll(tabBar, keptScroll);\n']];
+    check('the round\'s two cures are spelled where the control puts the found form back (each once)', PUT.every(([a]) => tg.split(a).length === 2));
+    for (const [a, b] of PUT) tg = tg.replace(a, b);
+    fs.writeFileSync(TG, tg);
+    execFileSync(path.join(wt, 'node_modules/.bin/esbuild'), ['src/client.js', '--bundle', '--outfile=public/bundle.js', '--format=iife', '--platform=browser', '--target=es2020', '--loader:.css=css', '--minify', '--log-level=error'], { cwd: wt, stdio: 'ignore' });
+    await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    for (const [k, [scene, formed, ok]] of Object.entries(SCENES2)) {
+      const r = await scene();
+      check(`RED CONTROL (081a65f3b): (${k}) at the found form reads red — ${fig[k](r)}`, formed(r) && !ok(r), r);
+    }
+  }
+  console.log('RED CONTROL (4337): RECORD 4337\'s form of the strip put back into the scratch tree ⇒ (p), (q), (r), (s), (t) and (l′) read red');
   { const CSSF = path.join(wt, 'public/style.css'); const css = fs.readFileSync(CSSF, 'utf8');
     const C0 = css.indexOf('  /* r13466 (3):'), C1 = C0 < 0 ? -1 : css.indexOf('\n}\n', C0);
     check('the unit\'s CSS is spelled where the control takes it out (once)', C0 > 0 && C1 > C0 && css.split('/* r13466 (3):').length === 2);

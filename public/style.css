@@ -1227,10 +1227,12 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
   .tab-bar-tabs.tab-wrap .tab-item { min-width: min(12em, 100%); min-width: calc-size(min-content, min(size, 100%)); }
   .tab-bar-tabs.tab-wrap .tab-item > .tab-label { flex: 1 1 auto; min-width: 0; width: 9em; width: calc-size(max-content, min(size, 9em)); }
   .tab-bar-tabs.tab-wrap, .window-titlebar .tab-bar-tabs.tab-wrap .tab-strip-half { max-height: calc(3 * (24px + 2px) + 1px); padding-bottom: 1px; overflow-y: auto; align-content: safe flex-end; }
-  /* r13466 (3): a tab's extras (the billing chip, the owner dots, the For-you badge, the door) yield before its ✕ and its icon — the
-     phone block's own rule; where a tab is narrower than its icon, its ✕ and its padding (tab-group.js _fitStripMarks: .tab-narrow),
-     a tab that is not shown hides its ✕ and the shown one keeps it. Gate: test-tab-close-confirm-ui (r). */
-  .tab-bar-tabs.tab-wrap .tab-item > :not(.tab-icon-wrap):not(.tab-label):not(.tab-close) { flex-shrink: 1000; min-width: 0; overflow: hidden; }
+  /* r13466 (3): a tab's extras (the billing chip, the owner dots, the For-you badge) yield before its ✕ and its icon — the phone
+     block's own rule; the live view's door is an ACTION, not a chip, so it yields LAST of the extras (r13487 (3); its act also stands
+     on the live view's own toolbar). Where a tab is narrower than its icon, its ✕ and its padding (tab-group.js _fitStripMarks:
+     .tab-narrow), a tab that is not shown hides its ✕ and the shown one keeps it. Gate: test-tab-close-confirm-ui (r). */
+  .tab-bar-tabs.tab-wrap .tab-item > :not(.tab-icon-wrap):not(.tab-label):not(.tab-close):not(.tab-door) { flex-shrink: 1000; min-width: 0; overflow: hidden; }
+  .tab-bar-tabs.tab-wrap .tab-item > .tab-door { flex-shrink: 0.01; min-width: 0; overflow: hidden; }
   .tab-bar-tabs.tab-wrap .tab-item.tab-narrow:not(.active):not(.tab-pane) > .tab-close { display: none; }
   /* r13466 (1): rows out of view are marked by a thin shade at the edge that hides them (tab-group.js _fitStripMarks sets the
      class): no count, no words, no control; theme variables only. Gate: test-tab-close-confirm-ui (p). */

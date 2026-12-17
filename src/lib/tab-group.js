@@ -949,9 +949,19 @@ const tabGroupMethods = {
     const controls = titleBar.querySelector('.window-controls');
     titleBar.insertBefore(tabBar, controls);
     this._wireStripScroll(titleBar, tabBar); // r13466 (4)(1): the one-row wheel; a scroll re-fits the marks
+    // r13487 M2: the position this redraw owes rides the NEW strip until its frame puts it back — a second redraw in the same task
+    // reads it first (_stripScrollOf), never the new strip's nought. M1: the frame puts it back only while no bring-in came since this
+    // redraw and the shown tab is the one it was (a switch in the same task — addToTabChain — wins over the old position).
+    tabBar._vsOwedScroll = keptScroll;
+    const owedShown = this._shownKey(chain), owedSeq = chain._bringSeq || 0;
     // r13466: laid out, the strip takes back a hand's scroll (2); the shown tab's row is brought into view only when the SHOWN tab
     // changed (_keepShown, r13404 (b)); the marks of rows out of view and of narrow tabs are fitted (1)(3)
-    requestAnimationFrame(() => { if (!tabBar.isConnected) return; this._restoreStripScroll(tabBar, keptScroll); this._keepShown(chain, tabBar); this._fitStripMarks(titleBar); });
+    requestAnimationFrame(() => {
+      if (!tabBar.isConnected) return;
+      const owed = tabBar._vsOwedScroll; tabBar._vsOwedScroll = null;
+      if ((chain._bringSeq || 0) === owedSeq && this._shownKey(chain) === owedShown) this._restoreStripScroll(tabBar, owed);
+      this._keepShown(chain, tabBar); this._fitStripMarks(titleBar);
+    });
 
     // R1/R4: the ONE split button — the entry in the tabs state, the badge in the split state
     if (chain.tabs.length >= 2) {
@@ -1087,12 +1097,19 @@ const tabGroupMethods = {
     const ids = chain.layout === 'split' && chain.split && Array.isArray(chain.split.pair) ? chain.split.pair : [chain.tabs[chain.active]];
     const key = ids.join('|');
     if (chain._keptShown === key) return;
-    chain._keptShown = key;
+    if (!bar.getClientRects().length) return; // r13487 (1): a strip with no layout (its window minimized) records nothing — the next redraw brings the row in
+    chain._keptShown = key; chain._bringSeq = (chain._bringSeq || 0) + 1; // r13487 M1: a bring-in is counted; a redraw's frame never undoes one
     for (const id of ids) this._keepTabInView(bar, id);
+  },
+
+  /** the shown tab (or a split's shown pair) as one key */
+  _shownKey(chain) {
+    return (chain.layout === 'split' && chain.split && Array.isArray(chain.split.pair) ? chain.split.pair : [chain.tabs[chain.active]]).join('|');
   },
 
   /** r13466 (2): the strip's scroll as it stands (the strip's and each half's, by side), or null for no strip. */
   _stripScrollOf(bar) {
+    if (bar && bar._vsOwedScroll) return bar._vsOwedScroll; // r13487 M2: a strip whose own redraw's frame has not run owes its predecessor's position
     return bar ? { top: bar.scrollTop, left: bar.scrollLeft, halves: Object.fromEntries([...bar.querySelectorAll(':scope > .tab-strip-half')].map((h) => [h.dataset.side, [h.scrollTop, h.scrollLeft]])) } : null;
   },
 
@@ -1104,11 +1121,14 @@ const tabGroupMethods = {
   },
 
   /** r13466 (4)(1): a vertical wheel over a ONE-ROW strip (or half) scrolls it sideways (the taskbar strip's own PURE wheelScroll);
-   *  a wrapped strip has no sideways room, so its up-and-down scroll stays the browser's. Its scroll re-fits the marks. The
-   *  listeners live on the strip's own nodes and go with them at the next redraw. */
+   *  a strip that wraps (by its own computed mode) keeps the browser's up-and-down scroll, and a wheel with Ctrl or the command key
+   *  is the browser's (r13487 (2)). Its scroll re-fits the marks. The listeners live on the strip's own nodes and go with them at
+   *  the next redraw. */
   _wireStripScroll(tb, bar) {
     for (const box of [bar, ...bar.querySelectorAll(':scope > .tab-strip-half')]) {
       box.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) return; // r13487 (2): a pinch or a zoom is the browser's
+        if (getComputedStyle(box).flexWrap !== 'nowrap') return; // r13487 (2): only a strip that does not wrap, by its own mode (the phone's never does)
         const v = wheelScroll({ scrollLeft: box.scrollLeft, max: box.scrollWidth - box.clientWidth, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, width: box.clientWidth });
         if (v.used) { box.scrollLeft = v.left; e.preventDefault(); e.stopPropagation(); }
       }, { passive: false });
