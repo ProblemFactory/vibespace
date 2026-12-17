@@ -733,7 +733,12 @@ try {
       `(l2) a folder holding a file in pieces is not said «pieces» (${fp1 && fp1.pieces}) — RED (any file of the op, in a copy): ${fp1r && fp1r.pieces}`, JSON.stringify({ fp1, fp1r }));
     // (q) THIS MACHINE's Replace stopped INSIDE a large file (the round's should, lens three): a folder holding one 4 MiB file merged over one that
     // holds its old copy, the mark written mid-file — the stop's bytes below the size, the old file at the name UNTOUCHED — RED (mergeOver's carried
-    // stage cut, in a copy): the file lands whole after the press
+    // stage WITHOUT ITS CANCEL, in a copy): the file lands whole after the press. 主开发 r13308 / r13313: THE RED FORMS BY ITS OWN FACT — it keeps
+    // the carried stage and its pieces and loses ONLY its Cancel's read between the pieces, without the holds (PIECE_FREE): its Cancel stays
+    // HANDED, since a stage handed none is not written in pieces at all (copyOneCarried: Node's one-item copy); its press is written BY THE COPY
+    // ITSELF after its first piece (a planted line in the red's copy writes the mark with the position it was written at). Judged by that position (above
+    // nought, below the size) and the file landed whole after it: no look, no race, no machine speed. (It cut the whole line before: the plain
+    // stage wrote the 4 MiB in one go, the look rarely saw it, and (q) was NOT FORMED in three of four quiet readings)
     const mergeIn = async (workerPath, tag) => {
       const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
       const d = scene(), src = path.join(d, 'src'), dest = path.join(d, 'dst'), mark = path.join(d, `mark-${tag}`);
@@ -744,11 +749,21 @@ try {
       const e = await pr;
       return { formed: seen && atWrite < body.length - PIECE.size, e, now: fs.readFileSync(path.join(dest, 'big.bin')), body, stages: stageOf(dest, 'big.bin') };
     };
-    const mi = await mergeIn(null, 'mi'), mir = await mergeIn(MC.write(SFW_REL, anchored(SFW, "      else if (o.cancel) stageCopy(s, d, tag, false, { cancel: o.cancel, piece: o.piece, paced: true });   // row B-420a: its own stage carries the Cancel, in pieces when large\n", '', 'the merge\'s carried stage'), 'w-mergedeaf'), 'mir');
+    const RED_Q = MC.write(SFW_REL, anchored(anchored(SFW, "      if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: f.size, params: { inFile: true, bytes: pos, size: f.size } });", "      /* the RED: the carried stage reads no Cancel between its pieces */", 'the carried stage without its Cancel\'s read'),
+      "      if (pc.holdMs) { try { Atomics.wait(PACE_CELL, 0, 0, pc.holdMs); } catch { } }", "      if (o.cancel && !fs.existsSync(o.cancel)) fs.writeFileSync(o.cancel, String(pos));   // the red's own press, after its first piece\n      if (pc.holdMs) { try { Atomics.wait(PACE_CELL, 0, 0, pc.holdMs); } catch { } }", 'the red\'s press written by its copy'), 'w-mergedeaf');   // stale-pins: kept — the RED: the carried stage without its Cancel's read
+    const mergeRed = async (workerPath, tag) => {
+      const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', workerPath }); pools.push(Pl);
+      const d = scene(), src = path.join(d, 'src'), dest = path.join(d, 'dst'), mark = path.join(d, `mark-${tag}`);
+      const body = big(path.join(src, 'big.bin')); fs.mkdirSync(dest, { recursive: true }); fs.writeFileSync(path.join(dest, 'big.bin'), 'the old copy\n');
+      const e = await Pl.call('copy', { src, dest, overwrite: true, tag: `t${tag}`, cancel: mark, shown: dest, piece: PIECE_FREE }).then(() => null, (x) => x);
+      const pressAt = fs.existsSync(mark) ? Number(fs.readFileSync(mark, 'utf8')) : null;   // the position its own copy wrote the press at
+      return { formed: pressAt > 0 && pressAt < body.length, pressAt, e, now: fs.readFileSync(path.join(dest, 'big.bin')), body };
+    };
+    const mi = await mergeIn(null, 'mi'), mir = await mergeRed(RED_Q, 'mir');
     const jmq = (mi.e && mi.e.params) || {};
-    if (!mi.formed || !mir.formed) notFormed('(q) a Replace stopped inside a large file', 'the mark could not be written before the copy\'s last piece');
+    if (!mi.formed || !mir.formed) notFormed('(q) a Replace stopped inside a large file', !mi.formed ? 'the mark could not be written before the copy\'s last piece' : `the red's copy wrote no press inside the file (${mir.pressAt})`);
     else ok(!!mi.e && Number(jmq.bytes) > 0 && Number(jmq.bytes) < 4 * 1024 * 1024 && Number(jmq.size) === 4 * 1024 * 1024 && mi.now.toString() === 'the old copy\n' && mi.stages.length === 0 && Buffer.compare(mir.now, mir.body) === 0,
-      `(q) this machine's Replace stopped inside a large file at ${jmq.bytes} of ${jmq.size}, the old file untouched — RED (the merge's carried stage cut, in a copy): it landed whole`, JSON.stringify({ e: mi.e && { message: mi.e.message, params: mi.e.params } }));
+      `(q) this machine's Replace stopped inside a large file at ${jmq.bytes} of ${jmq.size}, the old file untouched — RED (the merge's carried stage without its Cancel, in a copy; its press written by its own copy at ${mir.pressAt} of ${mir.body.length}): it landed whole`, JSON.stringify({ e: mi.e && { message: mi.e.message, params: mi.e.params } }));
     // (t) the route of a MOVE to a new name on THIS machine hands the Cancel's mark to the worker (the round's should, lens three: across disks the move
     // is a staged copy that reads it between pieces) — RED (the hand-over cut, in a copy): the worker is asked with no mark
     const moveMark = async (R) => { const d = scene(), from = path.join(d, 'a.txt'), to = path.join(d, 'b.txt'); fs.writeFileSync(from, 'a\n'); const op = running(to); let asked = null;
