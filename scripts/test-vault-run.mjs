@@ -39,9 +39,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { anchored } from './scratch.mjs';   // FIRST after node's own (§113)
 import { copiesCensus } from './mutant-copy.mjs';
-import { require, REPO, R, pass, fail, ok, editAnchor, sleep, DOOR, VR, DETAIL_MAX, M, PW, VALUE, VALUE2, BIN, PRINTER, CURL, NODE, GHBIN, leaks, ROWS, CALLER, world, cardsOf, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, doorCopy, workerCopy, SMALL } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
+import { require, REPO, R, pass, fail, ok, editAnchor, sleep, HOLD, ROOT, DOOR, VR, DETAIL_MAX, M, PW, VALUE, VALUE2, BIN, PRINTER, CURL, NODE, GHBIN, leaks, ROWS, CALLER, world, cardsOf, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, doorCopy, workerCopy, SMALL } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
 ok(leaks('a ' + VALUE + ' b', VALUE).length && leaks(Buffer.from('user:' + VALUE).toString('base64'), VALUE).includes('base64') && leaks(Buffer.from(VALUE).toString('hex').toUpperCase(), VALUE).includes('hex') && leaks(encodeURIComponent(VALUE), VALUE).includes('percent') && leaks(JSON.stringify({ v: VALUE }), VALUE).includes('json') && !leaks('[vault:mounts/m1/secretKey] nothing here', VALUE).length,
   'THE ORACLE (independent of the scrubber): Node\'s own decoders find the value raw, in base64 inside Basic, upper hex, percent and JSON — and nothing in a placeholder');
 { const v = VALUE2, u16 = (x) => { const d = new (require('node:string_decoder').StringDecoder)('utf8'); return d.write(x) + d.end(); };
@@ -841,6 +842,64 @@ console.log('⑮ THE SPLIT (B-54a9, 主开发 r3540 / r4355) — the moved secti
   ok(planted.length === 1 && /^test-vault-run-grants\.mjs: console\.log\('⑩ THE REQUEST/.test(planted[0]), 'RED control: the same check over this file with ⑩\'s header written back reads that one section red, by name', planted);
   ok(['test-vault-run.mjs', 'test-vault-run-grants.mjs', 'test-vault-run-seal.mjs'].every((f) => /^import \{[^}]*\} from '\.\/vault-run-world\.mjs';/m.test(read(f))),
     'the three suites import the ONE world, scripts/vault-run-world.mjs — none builds a copy of its own');
+}
+console.log('⑯ THE HOLD (主开发 r13427) — the world holds the loop itself; the door\'s timers hold none');
+{
+  // the 2.369.446 release run 50040926061 (fast 1/2, Node 24): this suite ENDED at round 25's «await pA» (the ask's 60 ms) — «Detected
+  // unsettled top-level await» there — green on its retry. The door's ask timer is unref'd (src/server/
+  // vault-run-door.js: q.timer?.unref?.() — a hub's server holds its loop); nothing of this suite held the loop through that wait.
+  // THE FACTS: the door's own ask timer holds no handle; the world's HOLD does (scripts/vault-run-world.mjs). THE RED FORMED AT WILL: a
+  // process of its own runs the same wait over the world with its hold taken away — node's own word and code 13, the run never
+  // settled; with the hold kept, the same wait settles ask_expired
+  const hw = await world({ instance: 'cluster', askMs: 60 });
+  const armed = [];   // [ms, handle] of every timer the door arms through this door's seam
+  const hd = hw.mk(DOOR, { timers: { set: (fn, ms) => { const h = setTimeout(fn, ms === VR.ASK_TTL_MS ? 60 : ms); armed.push([ms, h]); return h; }, clear: (h) => clearTimeout(h) } });
+  hd.setRunnable({ id: 'mounts:m1#secretKey', on: true, reauthed: true });
+  const pH = hd.run({ caller: hw.caller, args: ['--env', 'T=vault://mounts/m1/secretKey', '--', 'curl', '-s', 'https://api.example.com/api/stat'], cwd: hw.work });
+  for (let i = 0; i < 400 && !armed.some(([ms]) => ms === VR.ASK_TTL_MS); i++) await sleep(5);
+  const ask = armed.find(([ms]) => ms === VR.ASK_TTL_MS);
+  const askRef = ask ? ask[1].hasRef() : null, holdRef = HOLD.hasRef();
+  const rH = await pH;
+  ok(ask !== undefined && askRef === false && holdRef === true && rH.code === 'ask_expired',
+    '⑯ THE FACTS: the door\'s own ask timer (VR.ASK_TTL_MS, armed through its seam) holds NO handle on the loop — the product\'s choice, right for a hub — and the world\'s HOLD does; the wait ended ask_expired', { armed: armed.map(([ms]) => ms), askRef, holdRef, code: rH.code });
+  const WORLD_URL = pathToFileURL(path.join(REPO, 'scripts/vault-run-world.mjs')).href;
+  // the child takes ROUND 25's OWN SCENE (the 446 red's): its card drawn into an IN-MEMORY For-you store, as the leg's capturing store
+  // does — the world's real store writes through the store writer, whose durable wait is a REF'D timer and held the loop (d5eab4aae's
+  // first form of this leg read the taken-away child SETTLED, exit 0, in both zones); it prints what holds the loop at the wait
+  const childOf = (keep) => `const W = await import(${JSON.stringify(WORLD_URL)});
+process.stdout.write('ROOT ' + W.ROOT + '\\n');
+const w = await W.world({ instance: 'cluster', askMs: 60 });
+const items = new Map(); let n = 0;
+const store = { add: (k, v) => { const id = 'b' + (++n); items.set(id, { id, status: 'open', ...v }); return { id }; }, get: (id) => { const it = items.get(id); return it ? { ...it } : null; },
+  setStatus: (id, st) => { const it = items.get(id); if (it) it.status = st; }, resolveAnswered: (ids, outcome, fact) => { for (const id of ids) { const it = items.get(id); if (it) { it.status = 'done'; it.resolvedBy = outcome; it.resolvedFact = fact; } } },
+  reshapeItems: (fn) => { for (const it of items.values()) { try { fn(it); } catch { } } }, snapshot: () => ({ open: [...items.values()].filter((x) => x.status === 'open').map((x) => ({ ...x })) }), onStatus: () => { } };
+const d = w.mk(W.DOOR, { userTodos: store });
+d.setRunnable({ id: 'mounts:m1#secretKey', on: true, reauthed: true });
+${keep ? '' : 'W.HOLD.unref();   // the world without its hold: the suite as it was\n'}const p = d.run({ caller: w.caller, args: ['--env', 'T=vault://mounts/m1/secretKey', '--', 'curl', '-s', 'https://api.example.com/api/stat'], cwd: w.work });
+await new Promise((r) => setImmediate(r));
+process.stdout.write('RES ' + JSON.stringify(process.getActiveResourcesInfo()) + '\\n');   // what holds the loop at the wait
+const r = await p;
+process.stdout.write('SETTLED ' + r.code + '\\n');
+process.exit(0);
+`;
+  const rootOf = (out) => (/^ROOT (\S+)$/m.exec(out || '') || [])[1] || null;
+  const scrub = (dir) => {   // the child's scratch root: its read-only bins given back, then removed (its mutant folder removes itself at its exit)
+    if (!dir || path.dirname(dir) !== path.dirname(ROOT) || !path.basename(dir).startsWith('vs-vaultrun')) return;
+    for (const d of ['bin', 'ghbin']) { try { fs.chmodSync(path.join(dir, d), 0o755); } catch { } }
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
+  };
+  const runChild = (keep) => {
+    const f = path.join(ROOT, `hold-${keep ? 'kept' : 'taken'}.mjs`);
+    fs.writeFileSync(f, childOf(keep));
+    const r = spawnSync(NODE, [f], { encoding: 'utf8', timeout: 30000 });
+    scrub(rootOf(r.stdout));
+    return { status: r.status, signal: r.signal, settled: (/^SETTLED (\S+)$/m.exec(r.stdout || '') || [])[1] || null, said: /Detected unsettled top-level await/.test(r.stderr || ''), holding: (/^RES (.*)$/m.exec(r.stdout || '') || [])[1] || null, tail: String(r.stderr || '').slice(-300) };
+  };
+  const taken = runChild(false), kept = runChild(true);
+  ok(taken.status === 13 && taken.said && taken.settled === null,
+    'RED FORMED AT WILL: the same wait over the world with its HOLD taken away, in a process of its own — node ends it with its own word («Detected unsettled top-level await») and code 13, the run never settled: the 446 release run\'s first try', taken);
+  ok(kept.status === 0 && kept.settled === 'ask_expired' && !kept.said,
+    '⑯ the same wait with the world\'s HOLD kept settles ask_expired (exit 0): the hold is the cure, nothing else', kept);
 }
 try { fs.chmodSync(BIN, 0o755); } catch { }   // the read-only bin given back (the scratch dir is removed)
 try { fs.chmodSync(GHBIN, 0o755); } catch { }   // B-f1d3: GHBIN too — left 0555 its gh could not be unlinked and the scratch dir outlived the suite (the test machine's LEFTOVERS)

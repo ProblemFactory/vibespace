@@ -42,6 +42,11 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: the gap leg's first write under the «no leading edge» copy is
+// settled ONLY by the gap's timer, unref'd (src/server/channels-wiring.js: gapWait.t.unref()), held before only by earlier legs' sleeps;
+// node ends a suite whose loop goes quiet while a top-level await waits on such a timer («Detected unsettled top-level await»). ONE
+// handle of this suite's own, ref'd, for the whole run (it ends by process.exit)
+const HOLD = setInterval(() => { }, 1 << 30);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = '3c7ae82a2';   // MASTER under this commit (2.369.394; its roster files are 2.369.390's byte for byte)
 const K_RATCHET = 120;   // list() ≤ K × one build: master is > 1 000 × (a build per member read), this tree ~10–40 ×

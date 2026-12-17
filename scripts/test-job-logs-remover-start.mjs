@@ -14,6 +14,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+// 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: find 6's sweep over a request write that never answers is
+// settled ONLY by the remover's bound, unref'd (src/job-logs-sweep.js within(): t.unref?.());
+// node ends a suite whose loop goes quiet while a top-level await waits on such a timer («Detected unsettled top-level await»). ONE
+// handle of this suite's own, ref'd, for the whole run (it ends by process.exit)
+const HOLD = setInterval(() => { }, 1 << 30);
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

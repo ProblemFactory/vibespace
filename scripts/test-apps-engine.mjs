@@ -26,6 +26,11 @@ import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: a `wait` on a proposal nobody moves (engine.wait(id, { ms: 50 }))
+// is settled ONLY by its window's timer, unref'd (src/server/apps-engine.js wait: timer.unref?.());
+// node ends a suite whose loop goes quiet while a top-level await waits on such a timer («Detected unsettled top-level await»). ONE
+// handle of this suite's own, ref'd, for the whole run (it ends by process.exit)
+const HOLD = setInterval(() => { }, 1 << 30);
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const E = require('../src/server/apps-engine.js');

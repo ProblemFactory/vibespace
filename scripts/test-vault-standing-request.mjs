@@ -61,6 +61,11 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: ② deadline's run (runAnswered … leave) is settled ONLY by the
+// door's ask timer, unref'd (src/server/vault-run-door.js: q.timer?.unref?.()), the same wait as test-vault-run's «await pA»;
+// node ends a suite whose loop goes quiet while a top-level await waits on such a timer («Detected unsettled top-level await»). ONE
+// handle of this suite's own, ref'd, for the whole run (it ends by process.exit)
+const HOLD = setInterval(() => { }, 1 << 30);
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const VR = require(path.join(REPO, 'src/vault-run.js'));

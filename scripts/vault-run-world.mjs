@@ -33,6 +33,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // a count of turns. untilFact(cond, what) reads cond() every 2 ms, 30 s at most, and is red «HARNESS: <what> — not reached» if it
 // never comes (the restarts below waited a bare 20 turns, or 200 turns and then read whatever was there).
 const untilFact = async (cond, what, ms = 30000, say = ok) => { for (const tEnd = Date.now() + ms; !cond();) { if (Date.now() > tEnd) { say(false, `HARNESS: ${what} — not reached in ${ms / 1000} s`); return false; } await sleep(2); } return true; };
+// 主开发 r13427 (lane bl-tests-a): THE WORLD HOLDS THE LOOP ITSELF. The door's own timers hold no handle on the event loop — the
+// ask's (src/server/vault-run-door.js: q.timer = timers.set(() => goLate(q), VR.ASK_TTL_MS); q.timer?.unref?.()), the late card's,
+// a grant's end, the hour's prune: right for a hub, whose server holds its loop; in a suite over this world nothing else does. A leg
+// that awaits a run only such a timer settles (test-vault-run's «await pA», the ask's 60 ms) ended its suite on a quiet loop before
+// the timer fired: the 2.369.446 release run 50040926061 (fast 1/2, Node 24), «Detected unsettled top-level await» at
+// test-vault-run's round 25 «await pA», green on its retry. ONE handle of the world's own, ref'd, for the whole run: every suite over this
+// world ends by process.exit (its last line). test-vault-run's ⑯ reads it and forms the red at will in a process of its own
+const HOLD = setInterval(() => { }, 1 << 30);
 const VE = R('src/server/vault-engine.js');
 const DOOR = R('src/server/vault-run-door.js');
 const VR = R('src/vault-run.js');
@@ -264,4 +272,4 @@ async function onceGoneLeg(w) {
   return { granted: !!(g && g.ok), ran, code: r.code, killed: r.killed === true, grants: w.door._grants.size, endedBy: i2 && i2.resolvedFact ? i2.resolvedFact.endedBy : null };
 }
 
-export { fs, os, path, createRequire, pathToFileURL, scratchDir, anchored, mutantCopies, copiesCensus, require, REPO, R, pass, fail, ok, editAnchor, sleep, untilFact, VE, DOOR, VR, UserTodoManager, DETAIL_MAX, ROOT, SUITE_HOME, SUITE_TMP, SUITE_ENV, M, PW, VALUE, VALUE2, VALUE3, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, TRUSTED_ROOT, isRootOwnedTest, EventEmitter, VIEWS_OF, unb32, leaks, leaksIn, ROWS, sourceOf, CALLER, worldN, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, SRCD, SRCW, doorCopy, workerCopy, SMALL, FILESHOW, onceGoneLeg };
+export { fs, os, path, createRequire, pathToFileURL, scratchDir, anchored, mutantCopies, copiesCensus, require, REPO, R, pass, fail, ok, editAnchor, sleep, untilFact, HOLD, VE, DOOR, VR, UserTodoManager, DETAIL_MAX, ROOT, SUITE_HOME, SUITE_TMP, SUITE_ENV, M, PW, VALUE, VALUE2, VALUE3, SHORT, BIN, PRINTER, CURL, WCURL, NODE, GHBIN, WSEAL, NOTYET, TRUSTED_ROOT, isRootOwnedTest, EventEmitter, VIEWS_OF, unb32, leaks, leaksIn, ROWS, sourceOf, CALLER, worldN, world, cardsOf, waitCardOrEnd, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, SRCD, SRCW, doorCopy, workerCopy, SMALL, FILESHOW, onceGoneLeg };

@@ -639,6 +639,9 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
 {
   // (E) THE HEAD READ's DEADLINE, ONE READ IN FLIGHT: a read that never answers — each step's deadline says «not read», no second read
   const hangLeg = async (edits = null) => {
+    // 主开发 r13427: the head read never answers and its deadline's timer is unref'd (src/server/channels-engine.js walkHeadRead's
+    // `late`): nothing else holds the loop here — the suite holds its own open, as the disk-free leg's `alive` does
+    const alive = setInterval(() => {}, 1000);
     const W = await mkWorld({ edits, headDeadlineMs: 30 });
     let calls = 0; const real = W.eng.store.oldestRecordAsync;
     W.eng.store.oldestRecordAsync = (a, c) => { if (c !== 'deep') return real(a, c); calls++; return new Promise(() => {}); };
@@ -648,6 +651,7 @@ console.log('⑦b the second cure (r7267): an unread log asks nothing, progress 
     const ms = performance.now() - t0;   // the press to the deadline's look: the clock H3's red copy is judged on
     const why = W.walk().waitingWhy;
     for (let i = 0; i < 2 && W.looks.length; i++) { const l = W.looks.shift(); W.tick(l.wait); await l.run(); }
+    clearInterval(alive);
     return { calls, why, asked: W.world.older.filter((x) => x.id === 'deep').length, end: W.entry('deep').olderEnd || null, ms, setup: W.setup };
   };
   const h1 = await hangLeg();

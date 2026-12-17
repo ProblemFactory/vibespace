@@ -35,6 +35,11 @@ import { execFileSync } from 'node:child_process';
 import { scratchDir, scratchHome, anchored } from './scratch.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { mutantCopies } from './mutant-copy.mjs';
+// 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: a start over reads that never end (a stuck mount) is settled ONLY
+// by its bound, unref'd (src/machine-probes.js startHelperFact: timer.unref()), unless the login shell happens to be running;
+// node ends a suite whose loop goes quiet while a top-level await waits on such a timer («Detected unsettled top-level await»). ONE
+// handle of this suite's own, ref'd, for the whole run (it ends by process.exit)
+const HOLD = setInterval(() => { }, 1 << 30);
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
