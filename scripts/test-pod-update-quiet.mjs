@@ -2,7 +2,8 @@
 // test-pod-update-quiet — row B-079b unit U7, THE QUIET RULE (主开发 r7872 / r7875; memo «THE QUIET RULE», states 4 / 5 / 8; memo-3
 // :149-155, :204). FAST and in-process: the real engine (src/server/pod-update-engine.js) on a loopback express app, an injected
 // clock, an injected source of the quiet facts, a store writer stand-in, the K2 fake release service on 127.0.0.1 (every request opened
-// with the wire's own openRequest). Every seed is made at run time; every name is made up; nothing leaves the box.
+// with the wire's own openRequest; only one that opens as this run's own signed request is THE POD's call, 主开发 r13610). Every seed
+// is made at run time; every name is made up; nothing leaves the box.
 // THE LEGS (each with its red where one can bite):
 //   the road closed before its opening (asked; the promise's date = the opening); the 48-hour floor (PURE)
 //   OVERDUE → ANNOUNCED → the quiet wish through THE SAME signed call a press makes (the service cannot tell them apart)
@@ -11,6 +12,7 @@
 //   «Not now» holds 24 hours; the owner's ceiling (held) — the retry re-judges quiet LIVE and a person back takes the wish down —
 //   RED: a retry that does not look again calls a second time
 //   the service no longer releases (its end, or refused closed): no announcement, the strip promises nothing «by itself»
+//   a request the pod did not make (nobody signed it) is no call of the pod's — RED: a stand-in counting every request reads it as one
 //   the back strip after a restart nobody pressed, and its [OK]; the three doors are a PERSON's (a token is refused)
 //   the page's closed «why» words EQUAL the model's; the road delivers to no conversation and starts no turn (the engine's code)
 import fs from 'node:fs';
@@ -61,13 +63,16 @@ function writerOf() {
 }
 const flagOn = (w) => { try { return JSON.parse(String(w.disk)); } catch { return null; } };
 const services = [], opened = [];
-async function serviceOf(mode = { state: 'released' }) {
-  const s = { asked: 0, opened: [], mode };
+// 主开发 r13610: THE POD's CALL is a request that opens as this run's own signed one (the seed is made at run time: no other program can
+// sign with it). Any other request that reaches the port (another program's, on a port the box handed out again under load) is kept
+// apart in `others` and never counted. `every` is the stand-in as it was (every request counted as a call): the RED's own.
+async function serviceOf(mode = { state: 'released' }, { every = false } = {}) {
+  const s = { asked: 0, opened: [], others: [], mode };
   s.server = http.createServer((req, res) => {
     const parts = []; req.on('data', (c) => parts.push(c));
     req.on('end', () => {
-      s.asked++;
-      s.opened.push(W.openRequest(Buffer.concat(parts), { pubOf: (who) => (who === 'pod-a' ? PUB : null), crypto }));
+      const o = W.openRequest(Buffer.concat(parts), { pubOf: (who) => (who === 'pod-a' ? PUB : null), crypto });
+      if (every || (o && o.ok === true)) { s.asked++; s.opened.push(o); } else s.others.push(o);
       const m = s.mode;
       res.writeHead(200, { 'content-type': 'application/json', connection: 'close' }); res.end(W.buildReply(m.code ? { state: m.state, code: m.code } : { state: m.state }));
     });
@@ -78,6 +83,13 @@ async function serviceOf(mode = { state: 'released' }) {
   services.push(s);
   return s;
 }
+/** one request NOBODY signed, to a stand-in's own address at the wire's path (as another program's that held the port before) → the
+ *  status it was answered with (the stand-in has counted it, or kept it apart, before it answers) */
+const strayPost = (url) => new Promise((resolve) => {
+  const u = new URL(W.PATH, url), body = Buffer.from('{"stray":true}');
+  const req = http.request({ host: u.hostname, port: u.port, method: 'POST', path: u.pathname, agent: false, headers: { 'content-type': 'application/json', 'content-length': body.length } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+  req.on('error', () => resolve(null)); req.end(body);
+});
 /** one engine: the clock, the facts and the store are the leg's */
 async function serve(o = {}) {
   const clock = o.clock || { t: NOW0 };
@@ -211,7 +223,24 @@ console.log('④ past the service\'s end, or refused closed: nothing promises «
   s.clock.t = NOW0 + 24 * H + 7 * 24 * H + 1000; s.presets.poke();   // past deadline + 7 days
   await sleep(150);
   const v = s.view();
-  ok(v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false && svc.asked === 0, 'past the deadline + 7 days: overdue, variant ended, byItself false, no announcement, no call', v);
+  ok(v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false && svc.asked === 0, 'past the deadline + 7 days: overdue, variant ended, byItself false, no announcement, no call', { v, asked: svc.asked, others: svc.others });
+  await s.close();
+}
+// 主开发 r13610: leg ④ read red ONCE in the whole tier at load 21.68 (run bfcc17b36-20261217211104-both): the view right, the stand-in
+// asked once. The engine had called nothing: the view's quiet verdict was still its first look's (watch, since NOW0), so no look ran
+// after the jump; only a look's announcement leads to a quiet wish, and only a wish this hub landed to the call. The stand-in counted
+// every request that reached its port. ITS RED AT WILL: leg ④'s own scene, the stand-in as it was, one request nobody signed (as
+// another program's) — the leg's check reads «a call» with the engine having made none. The stand-in now keeps such a request apart.
+for (const [label, every] of [['the stand-in', false], ['RED', true]]) {
+  const svc = await serviceOf({ state: 'released' }, { every });
+  svc.planted = true;
+  const s = await serve({ road: svc.road });
+  s.clock.t = NOW0 + 24 * H + 7 * 24 * H + 1000; s.presets.poke();   // leg ④'s scene: past deadline + 7 days
+  const stray = await strayPost(svc.road.url);
+  await sleep(150);
+  const v = s.view(), right = v.state === 'overdue' && v.variant === 'ended' && v.quietRoad.byItself === false;
+  if (label === 'RED') ok(stray === 200 && right && svc.asked >= 1, 'RED: a stand-in that counts every request reads one the pod did not make as its call — leg ④\'s «no call» red with the view right, the engine having called nothing', { stray, asked: svc.asked, v });
+  else ok(stray === 200 && right && svc.asked === 0 && svc.others.length >= 1 && svc.others.every((o) => !(o && o.ok === true)), 'a request the pod did not make (nobody signed it: another program\'s, on a port handed out again) reaches the stand-in and is NO call of the pod\'s — kept apart, never counted', { stray, asked: svc.asked, others: svc.others, v });
   await s.close();
 }
 // 主开发 r8207 (3): the service's «closed» is KEPT for its target — a person's activity takes the quiet wish down and the pod still
@@ -534,6 +563,10 @@ console.log('⑤ the strip after a restart nobody pressed; the doors are a perso
   ok(!/require\(['"][^'"]*(deliver|conversation-deliver|user-input|wake|turn)[^'"]*['"]\)/.test(code) && !/\bdeliver\w*\(|startTurn|wake\w*\(/.test(code), 'the road delivers to no conversation, wakes no agent and starts no turn (the engine\'s code holds no such door)');
 }
 for (const s of opened) { try { await s.close(); } catch { } }
+{   // 主开发 r13610: a request nobody signed that reached a stand-in in a REAL leg (not the planted ones) is said, never silent
+  const strays = services.filter((x) => !x.planted).reduce((n, x) => n + x.others.length, 0);
+  if (strays) console.log(`NOTE test-pod-update-quiet: ${strays} request(s) nobody signed reached a stand-in's port (another program's, on a port handed out again) — kept apart, no leg read one as a call`);
+}
 for (const s of services) { try { await s.close(); } catch { } }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 2 })) ok(r.pass === true, 'mutant-copy census: ' + r.name, r.pass ? undefined : r.detail);
 console.log(fail ? `\nFAIL (${fail} failed, ${pass} passed)` : `\nALL PASS (${pass})`);
