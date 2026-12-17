@@ -41,13 +41,23 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 // a world's dir removed: the store writer forgets its rates.json first (a pending write would say ENOENT and retry — hub-loop-stalls commit 2)
 const rmWorld = (w) => { try { require('../src/store-writer.js').storeWriter().forget(path.join(w.adir || path.join(w.data, 'usage-anchors'), 'rates.json')); } catch { } fs.rmSync(w.data, { recursive: true, force: true }); };
-const DAY = 86400e3, NOW = 1794300000000;
+// 主开发 r13456 (1): NOW IS TAKEN FROM THE RUN'S OWN CLOCK. The ledger's hot window is cut by the REAL clock (src/usage-history.js,
+// CB.ledgerCutoffSorted({ nowMs: Date.now(), … }) in _trimSteps, and the load's own check), and every world sets it to twelve days:
+// on the written NOW (2026-11-10T08:40Z, as this suite stood) every row of every world was cold from 2026-11-22 on (a probe read 124
+// worlds, none with a hot row) and the legs that claim the hot ledger read an empty one, green. NOW keeps the written NOW's PLACE IN
+// THE WEEK (the epoch week, Thursday 00:00Z — the weekly windows the anchors roll to, (i) and (4)'s stale identity's windows among
+// them): the last such instant at or before the run's clock, so within seven days of it and inside the twelve-day window. (Read on
+// a Thursday at 12:00Z, a NOW at the run's very clock put the stale identity's windows half a day long and 05082bbd0's walk at 603
+// rows: the RED side of (i) and (4) is a function of the weekday, its >3000 measured at the written place, 128.7 h into the week.)
+// HOT_AT_WARM: each world's hot rows at its warm — THE SCENE, asserted by name at the end (a world on another clock is not counted).
+const DAY = 86400e3, WEEK = 7 * DAY, AT_IN_WEEK = 1794300000000 % WEEK;   // the written NOW's place in its epoch week (128 h 40 min)
+const NOW = Math.floor((Date.now() - AT_IN_WEEK) / WEEK) * WEEK + AT_IN_WEEK, HOT_AT_WARM = [];
 // this suite judges commit B's laws on WHOLE relearns (every estimator it builds, twins included); a relearn's own slices — one
 // budget a loop turn — are test-usage-relearn-stepped's
 require('../src/usage-estimator.js').UsageEstimator.prototype.relearnStepLines = Infinity;
 
 /** One seeded world over a source tree: a ledger (cold + hot), anchor histories, an estimator. */
-function world(TREE, { seed = 3, rows = 12000, pairs = [1500, 300, 120, 400], steps = [15, 30, 60, 20], ages = [0, 0, 0, 0], nanRate = 0.01, dataDir = null } = {}) {
+function world(TREE, { seed = 3, rows = 12000, pairs = [1500, 300, 120, 400], steps = [15, 30, 60, 20], ages = [0, 0, 0, 0], nanRate = 0.01, dataDir = null, now = NOW } = {}) {
   const rq = createRequire(path.join(TREE, 'scripts/x.js'));
   const { UsageHistory } = rq(path.join(TREE, 'src/usage-history.js'));
   const UA = rq(path.join(TREE, 'src/usage-anchors.js'));
@@ -66,12 +76,12 @@ function world(TREE, { seed = 3, rows = 12000, pairs = [1500, 300, 120, 400], st
   if (fresh) {
     fs.mkdirSync(hdir, { recursive: true }); fs.mkdirSync(adir, { recursive: true });
     const buf = new Map();
-    for (let k = 0; k < rows; k++) { const ev = mkRow(Math.floor(NOW - 40 * DAY + 40 * DAY * (k / rows)) - (rnd() < 0.02 ? Math.floor(rnd() * DAY) : 0)); const f = shardOf(ev.ts); if (!buf.has(f)) buf.set(f, []); buf.get(f).push(JSON.stringify(ev)); }
+    for (let k = 0; k < rows; k++) { const ev = mkRow(Math.floor(now - 40 * DAY + 40 * DAY * (k / rows)) - (rnd() < 0.02 ? Math.floor(rnd() * DAY) : 0)); const f = shardOf(ev.ts); if (!buf.has(f)) buf.set(f, []); buf.get(f).push(JSON.stringify(ev)); }
     for (const [f, ls] of buf) fs.appendFileSync(f, ls.join('\n') + '\n');
     for (const [key, accts, n, stepMin, ageD] of IDS) {
       const out = []; let prev = null, u7 = 0.1, u5 = 0.1;
       for (let j = 0; j < n; j++) {
-        const fetchedAt = Math.floor(NOW - 60e3 - ageD * DAY - (n - 1 - j) * stepMin * 60e3), wk = Math.floor(fetchedAt / (7 * DAY)), h5 = Math.floor(fetchedAt / (5 * 3600e3));
+        const fetchedAt = Math.floor(now - 60e3 - ageD * DAY - (n - 1 - j) * stepMin * 60e3), wk = Math.floor(fetchedAt / (7 * DAY)), h5 = Math.floor(fetchedAt / (5 * 3600e3));
         if (prev && Math.floor(prev.fetchedAt / (7 * DAY)) !== wk) u7 = 0; if (prev && Math.floor(prev.fetchedAt / (5 * 3600e3)) !== h5) u5 = 0;
         u7 = Math.min(0.99, u7 + rnd() * 0.004); u5 = Math.min(0.99, u5 + rnd() * 0.03);
         const rec = { ts: fetchedAt + 500, fetchedAt, source: 'statusline', accountId: accts[j % accts.length], identityKey: key, ...(accts.length > 1 ? { accountIds: accts.map((a) => a || '__global__') } : {}),
@@ -85,12 +95,13 @@ function world(TREE, { seed = 3, rows = 12000, pairs = [1500, 300, 120, 400], st
     fs.writeFileSync(path.join(data, '.seeded'), '1');
   }
   const uh = new UsageHistory({ dataDir: data, homeDir: data }); uh.ledgerWindowMs = 12 * DAY; uh.ledgerHotMaxBytes = 2e6; uh.warm();
+  const hot = uh._evCache.events.length; if (now === NOW) HOT_AT_WARM.push(hot);   // r13456: the scene (the hot ledger at its warm)
   const keyOf = { 'sub-a': 'email:a@x', 'sub-b': 'email:b@x', 'sub-c': 'org:c', 'sub-d': 'org:merged', __global__: 'org:merged' };
   const est = new UsageEstimator({ anchorsDir: adir, usageHistory: uh, resolveIdentity: (a) => ({ identityKey: keyOf[a || '__global__'] || 'acct:' + a }), lagS: 20 });
   let visited = 0; const real = uh._events.bind(uh);
   uh._events = function* (f, t) { for (const ev of real(f, t)) { visited++; yield ev; } };
-  const append = (evs) => { const f = shardOf(NOW - 60e3); fs.appendFileSync(f, evs.map((e) => JSON.stringify(e)).join('\n') + '\n'); uh._evCache.checkedAt = 0; uh._loadEvents(); };
-  return { UA, uh, est, learnRates, IDS, data, adir, mkRow, append, rnd, pick, visits: () => visited, zero: () => { visited = 0; } };
+  const append = (evs) => { const f = shardOf(now - 60e3); fs.appendFileSync(f, evs.map((e) => JSON.stringify(e)).join('\n') + '\n'); uh._evCache.checkedAt = 0; uh._loadEvents(); };
+  return { UA, uh, est, learnRates, IDS, data, adir, mkRow, append, rnd, pick, hot, visits: () => visited, zero: () => { visited = 0; } };
 }
 
 // 05082bbd0's walk, frozen (src/usage-anchors.js costBetweenMulti without its memo): THE oracle of every interval below
@@ -326,11 +337,11 @@ const getCount = (TREE) => {
 {
   // _sortHot: rows that arrive are sorted alone and appended — not every hot row again
   const w = world(REPO, { seed: 6, rows: 6000 });
-  w.uh._sortedEvents(); let cmp = 0; const real = Array.prototype.sort;
+  w.uh._sortedEvents(); let cmp = 0; const real = Array.prototype.sort, hot0 = w.uh._evCache.events.length;   // r13456: the hot rows before the three arrive
   Array.prototype.sort = function (fn) { return real.call(this, fn ? (a, b) => { cmp++; return fn(a, b); } : undefined); };
   try { w.append([w.mkRow(NOW - 30e3), w.mkRow(NOW - 20e3), w.mkRow(NOW - 10e3)]); w.uh._sortedEvents(); } finally { Array.prototype.sort = real; }
   const hot = w.uh._evCache.events.length;
-  ok(cmp <= 10, `3 rows arriving re-sort 3 rows, not the ${hot} hot ones (${cmp} comparisons) — and the order is the full stable sort's`, cmp);
+  ok(hot0 > 0 && cmp <= 10, `3 rows arriving re-sort 3 rows, not the ${hot} hot ones (${cmp} comparisons; ${hot0} hot before they arrive) — and the order is the full stable sort's`, { cmp, hot0 });
   const full = w.uh._evCache.events.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
   ok(verdictOf(full.every((e, i) => e === w.uh._evCache.sorted[i])), 'the appended view IS the stable full sort (same rows, same order, ties in load order)');
   rmWorld(w);
@@ -1033,6 +1044,12 @@ console.log('§9 ROUND 2 — a slot is of ONE ledger and ONE price table, read a
   ok(fx.slow >= 1 && fx.stopped === 0 && fx.during === null && gateOf(fx.res) && !fx.res.abandoned && fx.res.intervals > 0 && fx.turns > 6 && fx.maxTurn <= 600 && fx.relearnMax === 0 && fx.relearnWalks === 0 && gateOf(fx.ratesEq) && verdictOf(fx.estEq),
     `THE FIRST LEARN NEVER RUNS ON THE SYNCHRONOUS ROAD: a starved prime (each turn 10 ms late, the bound 30 ms) said «slow» and went on — ${fx.turns} turns, the longest walked ${fx.maxTurn} rows (a step's), the readers «still learning» meanwhile (no estimate), it landed (${fx.res && fx.res.intervals} intervals); a relearn of every identity then walks ${fx.relearnWalks} intervals / ${fx.relearnMax} rows; rates and estimate the walk's`, fx);
   ok(gateOf(rd.res) && gateOf(rd.res.abandoned) && rd.relearnWalks >= 300, `RED: adbd03b3c's fatal bound (planted) ⇒ the prime ended at 30 ms («stopped»), and ONE relearn walks ${rd.relearnWalks} intervals pair by pair (${rd.relearnMax} rows here; 82 k pairs at the owner's shape) — the road the hotfix exists to remove`, rd);
+}
+{   // 主开发 r13456 (1): THE SCENE IS FORMED — every world of this run held hot rows at its warm; and its RED, formed at will here
+  ok(HOT_AT_WARM.length > 0 && HOT_AT_WARM.every((n) => n > 0), `THE SCENE IS FORMED: every world's hot ledger held rows at its warm (${HOT_AT_WARM.length} worlds, the fewest ${Math.min(...HOT_AT_WARM)}) — NOW is the run's own clock against the twelve-day window`, HOT_AT_WARM.filter((n) => n === 0).length);
+  const old = world(REPO, { seed: 6, rows: 600, now: NOW - 13 * DAY });
+  ok(old.hot === 0, `RED: a world on a NOW thirteen days back (past the twelve-day window, where the written 2026-11-10 NOW stood from 11-22) holds no hot row (${old.hot}) — the leg above reads red for such a world`, old.hot);
+  rmWorld(old);
 }
 if (BASE) fs.rmSync(BASE, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
