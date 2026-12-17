@@ -180,7 +180,7 @@ function signinGuard(reads) {
   if (r.folder === 'absent') return { give: true, why: 'new' };
   if (r.folder !== 'present') return { give: false, why: `unread:${String((r.folder && r.folder.code) || 'unknown').slice(0, 40)}` };
   if (r.overBound) return { give: false, why: 'unread:too-many' };
-  const ls = signinInfoCacheOf(r.localState);
+  const ls = r.localInfo && Array.isArray(r.localInfo.names) ? r.localInfo : signinInfoCacheOf(r.localState);   // r13425 (5): the reader's one parse, when handed
   const dirs = r.dirs && typeof r.dirs === 'object' ? r.dirs : {};
   const names = Object.keys(dirs);
   if (!names.length && (!r.localState || r.localState.state === 'absent')) return { give: true, why: 'new' };

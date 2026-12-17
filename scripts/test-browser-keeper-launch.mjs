@@ -728,6 +728,61 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
     && argsS.length > 0 && !argsS.includes(SIGNIN) && verdictOf(!gU.args.includes(SIGNIN) && !recOf(kE2, gU.dir ? (kE2._reg().profiles.find((x) => x && x.dir === gU.dir) || {}).id : '').signinOffSince),
     'r13289 THE ONE-WAY LAW: the launch that carried the switch wrote signinOffSince on the record and on disk; that profile with its sign-in state unread is REFUSED by name (browser_signin_unread, the guard\'s code alone), nothing spawned; signed in by another hand, it starts WITHOUT the switch; an unstamped profile with an unread guard started without it (today\'s rule)',
     { given, onDisk: onDisk.signinOffSince, refused: refusedF && { code: refusedF.code, message: String(refusedF.message) }, spawnedF, argsS });
+  // r13425 THE MUST, THE ONE CLOCK, A LINKED Default, A COPY BORN WITH ITS STAMP — each leg with a red that is a MUTANT OF THE PRODUCT'S LINE
+  const SWr = require('../src/store-writer.js').storeWriter();
+  const ksrcG = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const MUTG = mutantCopies('browser-keeper-signin-follow', REPO);
+  const withKeeper = async (src, tag, fn) => { const Km = MUTG.load('src/server/browser-keeper.js', src, tag), realC = K.create; try { K.create = Km.create; return await fn(); } finally { K.create = realC; } };
+  const unlanded = async (kk, label) => {   // a writer whose durable answer is FALSE for this start
+    const pp = kk.createProfile({ label }, { owner: { kind: 'instance', id: null } });
+    const n = chromeLog().length, j = journal.length, realDur = SWr.durable;
+    SWr.durable = () => Promise.resolve(false);
+    try { await kk.start(pp.id, { why: 'test' }); } finally { SWr.durable = realDur; }
+    const args = (chromeLog().slice(n).pop() || { args: [] }).args || [];
+    const out = { args, stamp: recOf(kk, pp.id).signinOffSince, said: journal.slice(j).filter((l) => /fact-not-landed/.test(l)) };
+    try { await kk.stop(pp.id, { why: 'user' }); } catch { /* gone */ }
+    return out;
+  };
+  const uW = await unlanded(kE2, 'Signin unlanded');
+  ok(uW.args.length > 0 && !uW.args.includes(SIGNIN) && uW.stamp === undefined && uW.said.length === 1,
+    'r13425 THE MUST: a writer whose durable answer is false — the first stamp is taken back from the record and that launch runs WITHOUT the switch (one journal line, fact-not-landed)', uW);
+  const DATA_RW = path.join(S, 'data-signin-red-must'); fs.mkdirSync(DATA_RW, { recursive: true });
+  const rW = await withKeeper(anchored(ksrcG, '    if (landed) return true;', '    if (landed || true) return true;', 'keeper RED signin must'), 'signin-must-tip', () => unlanded(mk({ dataDir: DATA_RW }), 'Signin unlanded red'));
+  ok(rW.args.includes(SIGNIN) && typeof rW.stamp === 'string', 'r13425 RED — the tip\'s form (the launch goes on WITH the switch and keeps the unlanded stamp): the leg above is red on it', rW);
+  // THE ONE-WAY LAW's red: the refusal line cut in a copy — a stamped profile with its sign-in state unread is then SPAWNED
+  const stampedUnread = async (kk, label) => {
+    const pp = kk.createProfile({ label }, { owner: { kind: 'instance', id: null } });
+    kk._reg().profiles.find((x) => x && x.id === pp.id).signinOffSince = '2026-12-17T00:00:00.000Z';   // a stamp read from disk at load
+    prefsAt(pp.dir, 'a folder');
+    const n = chromeLog().length;
+    const err = await kk.start(pp.id, { why: 'test' }).then(() => null, (x) => x);
+    const spawned = chromeLog().length - n;
+    try { await kk.stop(pp.id, { why: 'user' }); } catch { /* gone */ }
+    return { err: err && { code: err.code, message: String(err.message) }, spawned };
+  };
+  const DATA_RL = path.join(S, 'data-signin-red-law'); fs.mkdirSync(DATA_RL, { recursive: true });
+  const rL = await withKeeper(anchored(ksrcG, "      if (signin && /^unread/.test(signin.why) && p.signinOffSince) throw namedError(", "      if (false) throw namedError(", 'keeper RED one-way law'), 'signin-law-cut', () => stampedUnread(mk({ dataDir: DATA_RL }), 'Signin law red'));
+  ok(rL.err === null && rL.spawned === 1, 'r13425 RED — the one-way law\'s line cut (a mutant of the product): the stamped, unread profile is SPAWNED (without the switch) — the refusal leg above is red on it', rL);
+  // THE ONE CLOCK: a folder read that never answers — unread:timeout at the clock; a stamped profile is refused, nothing spawned
+  const DATA_T = path.join(S, 'data-signin-clock'); fs.mkdirSync(DATA_T, { recursive: true });
+  const kT = mk({ dataDir: DATA_T, signinReads: () => new Promise(() => { /* never answers */ }), signinReadsMs: 60 });
+  const cT = await stampedUnread(kT, 'Signin clock');
+  ok(gateOf(cT.err) && cT.err.code === 'browser_signin_unread' && /\(unread:timeout\)/.test(cT.err.message) && cT.spawned === 0,
+    'r13425 (7) THE ONE CLOCK: a read that never answers is unread:timeout at the clock — a stamped profile is refused by name, nothing spawned', cT);
+  // A LINKED Default (r13425 (3)): its Preferences holds an account — read through the link: signed-in, no switch
+  const gLk = await startAttach(kE2, 'Signin linked', null, (pp) => { const real = `${pp.dir}-linked-default`; fs.mkdirSync(real, { recursive: true }); fs.writeFileSync(path.join(real, 'Preferences'), JSON.stringify({ google: { services: { account_id: '0123456789' } } })); fs.mkdirSync(pp.dir, { recursive: true }); fs.symlinkSync(real, path.join(pp.dir, 'Default')); });
+  ok(gLk.launch === 'attach' && !gLk.args.includes(SIGNIN), 'r13425 (3): a profile whose Default is a LINK to a directory holding an account is read through it — signed-in, no switch', gLk.args);
+  // A COPY BORN WITH ITS STAMP (r13425 (2)): the clone of a stamped profile holds the stamp in its record's own write; RED: the carry cut
+  const cloneOf = async (kk, srcId, label) => { const out = await kk.cloneProfile({ cloneFrom: srcId, label }); const id = out && (out.id || (out.profile && out.profile.id)); return { id, stamp: id ? recOf(kk, id).signinOffSince : undefined }; };
+  const cpy = await cloneOf(kE2, pF.id, 'Signin once copy');
+  ok(typeof cpy.stamp === 'string' && cpy.stamp === recOf(kE2, pF.id).signinOffSince, 'r13425 (2): the copy of a stamped profile is born with its stamp (in its record\'s own write)', cpy);
+  const DATA_RC = path.join(S, 'data-signin-red-clone'); fs.mkdirSync(DATA_RC, { recursive: true });
+  const rC = await withKeeper(anchored(ksrcG, ", ...(src.signinOffSince ? { signinOffSince: src.signinOffSince } : {}) });", " });", 'keeper RED clone stamp'), 'signin-clone-cut', async () => {
+    const kk = mk({ dataDir: DATA_RC }); const pp = kk.createProfile({ label: 'Signin clone src' }, { owner: { kind: 'instance', id: null } });
+    kk._reg().profiles.find((x) => x && x.id === pp.id).signinOffSince = '2026-12-17T00:00:00.000Z'; fs.mkdirSync(pp.dir, { recursive: true });
+    return cloneOf(kk, pp.id, 'Signin clone red'); });
+  ok(rC.stamp === undefined, 'r13425 RED — the carry cut (a mutant of the product): the copy is born WITHOUT the stamp — the leg above is red on it', rC);
+  for (const c of copiesCensus(MUTG.files, MUTG.dir, REPO, { label: 'r13425 sign-in controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
   // RED: ONE copy of the keeper without the push and without the zone (anchored) — each leg above goes red on it
   const ksrcE = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const MUTE = mutantCopies('browser-keeper-env-attach', REPO);

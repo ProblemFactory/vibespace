@@ -198,19 +198,27 @@ ok(gateOf(/const quietLog = !p\.host && !!prow\.starts && !argvPrefix\.length;/.
     'r13289 THE THREE MUSTS (r13383): the key in Secure Preferences, an account in another profile directory or named by Local State\'s info_cache, all signed-in; a profile directory standing without its Preferences is unread, not new', { m1: G(m1), m2a: G(m2a), m2b: G(m2b), m3: G(m3) });
   ok(OLD(m1).give === true && OLD(m2a).give === true && OLD(m2b).give === true && OLD(m3).give === true,
     'r13289 RED — the guard\'s form at 291807ea9 (Default/Preferences alone) GIVES the switch in each of the three states: a person\'s account would be cleared', { m1: OLD(m1), m2a: OLD(m2a), m2b: OLD(m2b), m3: OLD(m3) });
+  ok(G(F({ ['__proto__']: { prefs: R(ACC), secure: NO } })).why === 'signed-in' && G(F({ ['constructor']: { prefs: NO, secure: NO } })).why === 'unread:no-preferences'
+    && G({ folder: 'present', localState: NO, localInfo: { names: ['Profile 1'], signed: true, why: null }, dirs: { Default: clean } }).why === 'signed-in'
+    && G({ folder: 'present', localState: { state: 'read', text: '{not json' }, localInfo: { names: [], signed: false, why: null }, dirs: { Default: clean } }).why === 'no-sign-in',
+    'r13425 (5)(6): a profile directory named like an object\'s own slot is read as a name; the reader\'s ONE parse of Local State is taken as it is (not parsed again)');
   ok(verdictOf(G(F({ Default: { prefs: R({ 'google.services.account_id': '0123456789' }), secure: NO } })).give === true),
     'r13289: the key is read NESTED (google → services → account_id), Chrome\'s own shape on disk — a flat dotted name is not read');
   ok(verdictOf(/browser_signin_unread/.test(AT.signinUnreadWords.toString()) === false && /could not be read \(unread:EACCES\)\. Starting it now could sign its Google accounts out/.test(AT.signinUnreadWords('Work', 'unread:EACCES'))),
     'r13289 THE ONE-WAY LAW\'s refusal: the server\'s sentence names the guard\'s code alone (r13384)');
-  ok(gateOf(/const signin = quietLog && !buildEnv\.engine \? await signinGuardAt\(p\.dir\) : null;/.test(KS)) && gateOf(/\n\s*signinOff \}; \/\/ r13289/.test(KS))
+  ok(gateOf(/const signin = quietLog && !buildEnv\.engine \? await signinGuardAt\(p\.dir\) : null;/.test(KS)) && gateOf(/\n\s*signinOff \}; \/\/ r13425/.test(KS))
     && gateOf(/rec\.signinOff = !!signinOff && !engineLaunch;/.test(KS)) && gateOf(/if \(rec\.signinOff\) engineArgs\.push\(VERBS\.SIGNIN_OFF_ARG\);/.test(KS))
-    && gateOf(/const g = !engineLaunch \? \(p\.dir \? await signinGuardAt\(p\.dir\) : AT\.signinGuard\(\{ folder: 'absent' \}\)\) : null; rec\.signinOff = !!\(g && g\.give\);/.test(KS)) && gateOf(/if \(prev && prev\.signinOff\) rec\.signinOff = true;/.test(KS))
+    && gateOf(/const g = !engineLaunch && !p\.dir \? AT\.signinGuard\(\{ folder: 'absent' \}\) : null; rec\.signinOff = !!\(g && g\.give\);/.test(KS)) && gateOf(/if \(prev && prev\.signinOff\) rec\.signinOff = true;/.test(KS))
     && gateOf(/signinOff: signinOffFor\(kind, markOk\) \}\);/.test(KS)) && verdictOf(/quiet: quietLogFor\(kind, markOk\), signinOff: signinOffFor\(kind, markOk\) \}\)/.test(KS)),
     'r13289 THE WIRING: the guard is asked before a stock launch here (a named profile, an ephemeral; never an engine\'s), the record is stamped, an ADOPTED record keeps its stamp, the attach argv carries it in through the builder, the keeper\'s files read the stamp');
-  ok(gateOf(/const SIGNIN_READS_MS = \d+;/.test(KS)) && gateOf(/return AT\.signinGuard\(await Promise\.race\(\[signinReadsOf\(dir, ac\.signal\), late\]\)\);/.test(KS))
-    && gateOf(/readFile\(file, \{ encoding: 'utf8', signal \}\)/.test(KS)) && gateOf(/await Promise\.all\(subs\.map\(/.test(KS))
-    && verdictOf(/p\.signinOffSince = new Date\(now\(\)\)\.toISOString\(\); commit\(\);\n\s*let landed = false; try \{ landed = \(await writerOf\(\)\.durable\(storeKey\)\) === true; \}/.test(KS) && !/signinOffSince[^\n]*commitSync\(\)/.test(KS)),
-    'r13289 r13400: ONE clock over the whole folder\'s reads (side by side, one abort; past it unread:timeout), and the one-way fact landed by the store writer\'s durable(), awaited — nothing synchronous on the loop');
+  ok(gateOf(/signinReadsMs = 4000/.test(KS)) && gateOf(/return AT\.signinGuard\(await Promise\.race\(\[\(signinReads \|\| signinReadsOf\)\(dir, ac\.signal\), late\]\)\);/.test(KS))
+    && gateOf(/readFile\(file, \{ encoding: 'utf8', signal \}\)/.test(KS)) && gateOf(/jobs\.slice\(k, k \+ SIGNIN_AT_ONCE\)/.test(KS)) && gateOf(/const SIGNIN_AT_ONCE = 4;/.test(KS))
+    && gateOf(/const dirs = Object\.create\(null\);/.test(KS)) && gateOf(/if \(!isDir && e\.isSymbolicLink\(\)\)/.test(KS)) && gateOf(/if \(cands\.length > AT\.SIGNIN_DIRS_MAX\) return \{ folder: 'present', overBound: true \};/.test(KS))
+    && gateOf(/p\.signinOffSince = at; commit\(\);\n\s*let landed = false;\n\s*try \{ landed = \(await writerOf\(\)\.durable\(storeKey\)\) === true; \}/.test(KS)) && gateOf(/if \(p\.signinOffSince === at\) \{ delete p\.signinOffSince; commit\(\); \}/.test(KS))
+    && gateOf(/stockEnv, signinOff: await signinRide\('attach'\) \}\)/.test(KS)) && gateOf(/signinOff = await signinRide\('driver'\); rec\.signinOff = signinOff;/.test(KS))
+    && gateOf(/!\(road === 'driver' && signinTheirs\)/.test(KS)) && gateOf(/clonedFrom, \.\.\.\(src\.signinOffSince \? \{ signinOffSince: src\.signinOffSince \} : \{\}\) \}\)/.test(KS))
+    && verdictOf(!/signinOffSince[^\n]*commitSync\(\)/.test(KS)),
+    'r13289 r13400 / r13425: ONE clock over the folder\'s reads (counted first by names and stats — a link to a directory counted, past sixteen unread with no file read; then at most four files at once; a map with no prototype); THE MUST — the first stamp handed only after durable() confirmed it, taken back when not; the switch asked on the road that spawns (a person\'s own copy wins on the driver road); a copy born with its stamp in its record\'s own write');
 }
 ok(gateOf(/hangCause\(rec, p, pid, fact\.since\); \}/.test(KS)) && verdictOf(/if \(was && was\.since === fact\.since && was\.cause\) fact\.cause = was\.cause;/.test(KS)), 'the hung verdict asks /proc for the cause once per run; the cause rides later asks');
 const fullK = 'The browser froze because its log pipe filled and nothing read it (a fault of the browser driver 0.38.1, fixed in 0.38.2) — Restart starts it again on the updated driver; logins stay in the profile, its tabs are re-opened and every conversation using it is told';

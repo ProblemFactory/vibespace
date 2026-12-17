@@ -533,9 +533,12 @@
   "stops": "answers its landing to its caller"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > cloneProfile · commit()",
-  "verdict": "none",
-  "why": "copy's fact; its start reads folder"
+  "key": "browser-keeper · src/server/browser-keeper.js · create > signinFactLanded · commit()",
+  "verdict": "waits",
+  "why": "r13425: the sign-in switch is handed only after the first stamp's durable landing",
+  "at": "src/server/browser-keeper.js:try { landed = (await writerOf().durable(storeKey)) === true; }",
+  "branch": "if (landed) return true;",
+  "stops": "the switch: an unlanded first stamp is taken back, no switch"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > createProfile · commit()",

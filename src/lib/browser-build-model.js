@@ -414,7 +414,7 @@ export function environmentSettingsWords(settings, t) {
 /** A refused change / create, in the device's words by the server's CODE. null = the caller adds the server's sentence. */
 /** lane ui-needs-a-button: a refusal whose cure is a plugin turned on has a door — the Plugins list (the caller draws pluginsDoor) */
 export function buildRefusalDoorOf(r) { return r && r.code === 'browser_engine_missing' ? 'plugins' : null; }
-export function buildRefusalWords(r, t) {
+export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r13425 (4): a door that knows its profile's label hands it (a route's failure carries the why, not always the label)
   if (r && r.failed) { const fw = engineFailedWords(r.failed, String(r.failed.label || ''), t); if (fw) return fw; } // B-a470: an engine plugin's OWN error, quoted at every door
   switch (String((r && r.code) || '')) {
     case 'browser_build_missing': return t(i18nKey('That Chrome build is not installed there any more — pick another.'));
@@ -444,7 +444,7 @@ export function buildRefusalWords(r, t) {
     case 'browser_engine_location_unsupported': return t(i18nKey("This browser build cannot set or block the location yet — the kernel update brings it. Set the location to «This machine's» to start it now."));
     case 'browser_engine_environment_refused': return t(i18nKey("The browser engine refused this profile's time zone, language or location — set that setting to «This machine's», or update the browser plugin."));
     case 'browser_engine_environment_mismatch': { const which = environmentSettingsWords(r && r.settings, t); return which ? t(i18nKey("The browser engine said its browser would start with another {which} than this profile says — the start was refused. Update the browser plugin, or set the {which} to «This machine's»."), { which }) : t(i18nKey("The browser engine said its browser would start with another time zone, language or location than this profile says — the start was refused. Update the browser plugin, or set that setting to «This machine's».")); }
-    case 'browser_signin_unread': return t(i18nKey("\"{label}\" was not started: its sign-in state could not be read ({why}). Starting it now could sign its Google accounts out, so nothing was started. Try again in a moment."), { label: String((r && r.label) || ''), why: String((r && r.why) || 'unread') }); // r13289 THE ONE-WAY LAW (r13383, words r13384): a profile once started with sign-in off, its sign-in state unread — not started
+    case 'browser_signin_unread': return t(i18nKey("\"{label}\" was not started: its sign-in state could not be read ({why}). Starting it now could sign its Google accounts out, so nothing was started. Try again in a moment."), { label: String((r && r.label) || doorLabel || ''), why: String((r && r.why) || 'unread') }); // r13289 THE ONE-WAY LAW (r13383, words r13384): a profile once started with sign-in off, its sign-in state unread — not started
     case 'engine_kernel_landing': return t(i18nKey('The browser kernel is being replaced — try again in a moment.')); // lane fleet-plugin-catalog r5: a start refused beside a half-landed kernel
     default: return null;
   }
@@ -465,7 +465,7 @@ export function restartRefusalWords(r, { label = '', human = null } = {}, t) {
   if (code === 'shared') return t(i18nKey("This profile's browser is shared with other conversations — restarting it would close their tabs too. Stop it from the Agent browser panel if that is what you want."));
   if (code === 'browser_released') return t(i18nKey('That browser has not started yet — there is nothing to restart.'));
   if (code === 'not-found') return t(i18nKey('That browser is not there any more — there is nothing to restart.'));
-  return buildRefusalWords(r, t) || '';
+  return buildRefusalWords(r, t, { label }) || '';
 }
 
 // ── lane chrome-builds-download (design 004, B-80c1): "Download another build…" — THE PICKER'S WORDS. The server sends each

@@ -258,6 +258,15 @@ console.log('— ⑥ Download another build…: the two list parsers, THE compat
   const zh = (await import('../src/lib/i18n-zh.js')).default, ja = (await import('../src/lib/i18n-ja.js')).default;
   const mkT = (d) => (k, p) => { let x = (d && d[k]) || k; if (p) x = x.replace(/\{(\w+)\}/g, (m, y) => (p[y] !== undefined ? String(p[y]) : m)); return x; };
   const t = mkT(null);
+  // r13289 / r13425 (4): THE ONE-WAY LAW's refusal NAMES THE PROFILE on every door that can say it — the restart doors hand their own
+  // label (a route's failure carries the why, not always the label); the refusal's own label wins when it carries one; en / zh / ja
+  { const R = { code: 'browser_signin_unread', why: 'unread:EACCES' };
+    const doors = { restart: (tt) => W.restartRefusalWords(R, { label: 'Work' }, tt), build: (tt) => W.buildRefusalWords(R, tt, { label: 'Work' }), own: (tt) => W.buildRefusalWords({ ...R, label: 'Bank' }, tt) };
+    const said = Object.fromEntries(Object.entries(doors).map(([k, f]) => [k, [f(t), f(mkT(zh)), f(mkT(ja))]]));
+    ok(said.restart.every((x) => x.includes('Work') && x.includes('unread:EACCES')) && said.build.every((x) => x.includes('Work')) && said.own.every((x) => x.includes('Bank') && !x.includes('Work'))
+      && said.restart[1] !== said.restart[0] && said.restart[2] !== said.restart[0] && /Google/.test(said.restart[1]) && /Google/.test(said.restart[2]),
+      'r13425 (4): browser_signin_unread names the profile on the restart door and the build door (the door\'s label; the refusal\'s own wins), the why by its code alone, in English, Chinese and Japanese', said);
+    ok(verdictOf(W.buildRefusalWords(R, t).includes('""')), 'r13425 (4) RED — a door that hands no label says «""» (the restart door before this follow)'); }
   const rowsDl = W.buildRows({ ok: true, builds: [] }, { local: true, t, download: { offered: true } });
   ok(rowsDl.at(-1).kind === 'download' && rowsDl.at(-1).label === 'Download another build…' && !W.buildRows({ ok: true, builds: [] }, { local: false, t, download: { offered: false } }).some((r) => r.kind === 'download') && W.choiceOfRow(rowsDl.at(-1)) === null,
     'Change build… / New profile…: the LAST row "Download another build…" on this computer (Linux x64) — an act, never a choice; none on a paired machine');

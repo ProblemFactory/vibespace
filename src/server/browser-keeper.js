@@ -310,7 +310,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // a setting it could not read
   settingsHeld = () => null,
   jobName = () => null, // accept-fixes-strip F8: a Background Work job's name (the live view names a job's tab by it)
-  facts = null, runtime = null, limits = LIMITS, log = console, now = Date.now, tickMs = TICK_MS, guardSampleMs = null, install = true, answerAskMs = null, /* lane browser-unresponsive: the gate's bound of one ask */
+  facts = null, runtime = null, limits = LIMITS, signinReadsMs = 4000 /* r13289 r13400: the guard's one clock */, signinReads = null /* r13425 (7): a seam for the folder's reads (a leg's read that never answers) */, log = console, now = Date.now, tickMs = TICK_MS, guardSampleMs = null, install = true, answerAskMs = null, /* lane browser-unresponsive: the gate's bound of one ask */
   probeLadder = null, // B-0b8c (lane browser-probe-transient): the gate's `{retryMs, timeoutMs, timers}` for the version probe's ladder (production: F.PROBE_RETRY_MS / F.PROBE_TIMEOUT_MS)
   // lane H: how long a verb waits for the lease seam's listeners (the recorder ARMING its tap) before it runs
   armWaitMs = ARM_WAIT_MS,
@@ -2489,38 +2489,75 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  reads, side by side, by ONE clock and one abort — r13400; the folder's entries and its profile directories by count) and off the
    *  loop (fs.promises); the verdict is
    *  src/browser-attach.js signinGuard's. The journal line is the caller's (signinSaid). */
-  const SIGNIN_READS_MS = 4000;   // r13400: ONE clock over the whole folder's reads (its files read side by side, one abort for all)
   const signinGone = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
-  async function signinFileRead(file, signal) {
-    let st = null;
-    try { st = await fs.promises.stat(file); } catch (e) { return signinGone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.code }; }
-    if (signal.aborted) return { state: 'unread', code: 'timeout' };
+  const SIGNIN_AT_ONCE = 4;   // r13425 (5): at most four files read at once
+  async function signinStatOf(file) {
+    try { const st = await fs.promises.stat(file); return { st }; } catch (e) { return signinGone(e) ? { absent: true } : { code: e && e.code }; }
+  }
+  async function signinFileRead(file, st, signal) {   // a file whose stat stood: its size bound, then a readFile under the one abort
     if (!st.isFile()) return { state: 'unread', code: 'not-a-file' };
     if (st.size > AT.SIGNIN_PREFS_MAX_BYTES) return { state: 'unread', code: 'too-big' };
+    if (signal.aborted) return { state: 'unread', code: 'timeout' };
     try { return { state: 'read', text: await fs.promises.readFile(file, { encoding: 'utf8', signal }) }; }
     catch (e) { return signinGone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.name === 'AbortError' ? 'timeout' : e && e.code }; }
   }
+  const asRead = (sx) => (sx.absent ? { state: 'absent' } : { state: 'unread', code: sx.code });
   async function signinReadsOf(dir, signal) {
     if (typeof dir !== 'string' || !dir.startsWith('/')) return { folder: { state: 'unread', code: 'no-folder' } };
     let ents = null;
     try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return { folder: signinGone(e) ? 'absent' : { state: 'unread', code: e && e.code } }; }
     if (ents.length > AT.SIGNIN_ENTRIES_MAX) return { folder: 'present', overBound: true };
-    const localState = await signinFileRead(path.join(dir, AT.SIGNIN_LOCAL_STATE), signal);
-    const named = new Set(AT.signinInfoCacheOf(localState).names), dirs = {};
-    const subs = ents.filter((e) => e.isDirectory()).map((e) => e.name);
-    const got = await Promise.all(subs.map(async (n) => [n, await signinFileRead(path.join(dir, n, AT.SIGNIN_PROFILE_FILES.prefs), signal), await signinFileRead(path.join(dir, n, AT.SIGNIN_PROFILE_FILES.secure), signal)]));
-    for (const [n, prefs, secure] of got) if (prefs.state !== 'absent' || secure.state !== 'absent' || named.has(n)) dirs[n] = { prefs, secure };
-    if (Object.keys(dirs).length > AT.SIGNIN_DIRS_MAX) return { folder: 'present', overBound: true };
-    return { folder: 'present', localState, dirs };
+    const lsFile = path.join(dir, AT.SIGNIN_LOCAL_STATE), lsStat = await signinStatOf(lsFile);
+    const localState = lsStat.st ? await signinFileRead(lsFile, lsStat.st, signal) : asRead(lsStat);
+    const localInfo = AT.signinInfoCacheOf(localState);   // Local State parsed ONCE (r13425 (5)); the guard takes it as it is
+    const named = new Set(localInfo.names);
+    // COUNT FIRST, by names and stats (r13425 (5)): a directory, or a link to one (r13425 (3)), holding Preferences or Secure Preferences,
+    // and every name Local State lists that stands in the folder — past SIGNIN_DIRS_MAX: unread, no file read
+    const cands = [];
+    for (const e of ents) {
+      let isDir = e.isDirectory();
+      if (!isDir && e.isSymbolicLink()) { const sx = await signinStatOf(path.join(dir, e.name)); isDir = !!(sx.st && sx.st.isDirectory()); }
+      if (!isDir) continue;
+      const pf = path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.prefs), sf = path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.secure);
+      const ps = await signinStatOf(pf), ss = await signinStatOf(sf);
+      if (!ps.absent || !ss.absent || named.has(e.name)) cands.push({ name: e.name, pf, sf, ps, ss });
+      if (cands.length > AT.SIGNIN_DIRS_MAX) return { folder: 'present', overBound: true };
+    }
+    const dirs = Object.create(null);   // r13425 (6): a profile directory named like an object's own slot is kept as a name
+    const jobs = [];
+    for (const c of cands) { dirs[c.name] = { prefs: asRead(c.ps), secure: asRead(c.ss) }; if (c.ps.st) jobs.push([c.name, 'prefs', c.pf, c.ps.st]); if (c.ss.st) jobs.push([c.name, 'secure', c.sf, c.ss.st]); }
+    for (let k = 0; k < jobs.length; k += SIGNIN_AT_ONCE) {   // at most four at once, all under the one clock
+      const got = await Promise.all(jobs.slice(k, k + SIGNIN_AT_ONCE).map(([, , f, st]) => signinFileRead(f, st, signal)));
+      got.forEach((r, x) => { const [n, which] = jobs[k + x]; dirs[n][which] = r; });
+    }
+    return { folder: 'present', localState, localInfo, dirs };
   }
   async function signinGuardAt(dir) {
     const ac = new AbortController();
     let timer = null;
-    const late = new Promise((resolve) => { timer = setTimeout(() => { ac.abort(); resolve({ folder: { state: 'unread', code: 'timeout' } }); }, SIGNIN_READS_MS); });
-    try { return AT.signinGuard(await Promise.race([signinReadsOf(dir, ac.signal), late])); } finally { clearTimeout(timer); }
+    const late = new Promise((resolve) => { timer = setTimeout(() => { ac.abort(); resolve({ folder: { state: 'unread', code: 'timeout' } }); }, signinReadsMs); });
+    try { return AT.signinGuard(await Promise.race([(signinReads || signinReadsOf)(dir, ac.signal), late])); } finally { clearTimeout(timer); }
   }
   /** r13289 (7): ONE journal line per launch, only when the guard WITHHOLDS the switch — its code words alone, never an account. */
   const signinSaid = (id, g) => { if (g && !g.give) log.warn?.(`[browser] ${id}: browser sign-in left as it is (${g.why})`); };
+  /** r13425 THE MUST: THE SWITCH IS FIRST HANDED ONLY AFTER THE FACT LANDED. A profile's FIRST stamp (`signinOffSince`) is written and
+   *  the launch awaits the store writer's durable() answer (off the loop); not confirmed (a failed write, one still queued at the
+   *  writer's bound, a held folder) ⇒ the stamp is TAKEN BACK from the record (no later launch reads an unlanded stamp as landed) and
+   *  this launch runs WITHOUT the switch — nothing was ever made under it in that folder; one journal line by code. A stamp that landed
+   *  before (read from disk at load, confirmed by an earlier launch, or born with a copy's record) is kept: a writer failing NOW never
+   *  turns such a profile into a start without the switch. Two launches of one profile never run side by side: start() holds ONE in
+   *  flight per profile (`starting`), a second waits on it. → true when the switch may ride. */
+  async function signinFactLanded(p, profileId) {
+    if (p.signinOffSince) return true;
+    const at = new Date(now()).toISOString();
+    p.signinOffSince = at; commit();
+    let landed = false;
+    try { landed = (await writerOf().durable(storeKey)) === true; } catch { landed = false; }
+    if (landed) return true;
+    if (p.signinOffSince === at) { delete p.signinOffSince; commit(); }
+    log.warn?.(`[browser] ${profileId}: browser sign-in left as it is (fact-not-landed)`);
+    return false;
+  }
   const automationFlagOn = () => setting('browser.automationFlag', true) !== false;
   function machineConfigFile(kind = 'machine', mark = null) {
     const markOk = mark && MARK_RE.test(String(mark)) ? String(mark) : null;
@@ -2608,7 +2645,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * made 0700 under ~/.agent-browser/ (the CLI's own root, so `agent-browser
    * profiles` lists it too); an adopted directory keeps its path.
    */
-  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null } = {}) {
+  function createProfile(input = {}, { owner = null, dir = null, legacy = false, createdBy = null, use = null, knownKeys = null, by = 'user', builds = null, engine = null, id: mintedId = null, clonedFrom = null, signinOffSince = null } = {}) {
     refuseIfHeld('creating a profile');   // the B-f276 remainder: refused by name while the registry is held (nothing minted, nothing written)
     ensureLoaded();
     const v = B.validateProfileInput(input, { existing: named(), control, mediation: mediationOn() });
@@ -2637,6 +2674,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!dir && d) { try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); } catch (e) { throw namedError('dir_unwritable', `cannot create the profile directory ${d}: ${e.message}`); } }
     const { ownsDir, ...fields } = v.value;
     const rec = B.newProfileRecord({ id, ...fields, dir: d, owner, legacy, now: now(), createdBy });
+    if (typeof signinOffSince === 'string' && signinOffSince) rec.signinOffSince = signinOffSince;   // r13425 (2): a copy's stamp, in the same write as its record
     if (choice.kind !== 'default') rec.browser = choice;
     if (clonedFrom) rec.clonedFrom = { ...clonedFrom }; // lane browser-profile-clone: born with where its logins came from (ONE write)
     reg.profiles.push(rec);
@@ -3211,8 +3249,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const t0 = now();
     await CR.copyProfileDir(src.dir, d);
     try {
-      const out = createProfile(ci, { ...opts, id, dir: d, clonedFrom });
-      if (src.signinOffSince) { const np = profile(id); if (np && !np.signinOffSince) { np.signinOffSince = src.signinOffSince; commit(); try { await writerOf().durable(storeKey); } catch { /* the writer retries */ } } }   // r13289 THE ONE-WAY LAW: a copy of a folder used under the sign-in switch holds the same token-less web sign-ins — the copy carries the fact
+      const out = createProfile(ci, { ...opts, id, dir: d, clonedFrom, ...(src.signinOffSince ? { signinOffSince: src.signinOffSince } : {}) });   // r13425 (2): a copy is born with its stamp, in its record's own write
       log.log?.(`[browser] ${id} copied from ${src.id} in ${now() - t0} ms`);
       return out;
     } catch (e) { try { await fs.promises.rm(d, { recursive: true, force: true }); } catch { /* said by the refusal */ } throw e; }
@@ -5795,10 +5832,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // spawn file carries them by the same composer). An ADOPTED daemon carries its previous record's stamp (above): one from
         // before the cure has none, so its view is kept
         rec.quietLog = true;
-        // r13289: …and browser-level sign-in off when the guard gives it — a stock Chrome (no engine) on a folder that holds no
-        // browser-level sign-in, read before this launch; an ephemeral with NO folder runs on the driver's own temp profile, brand-new
-        // at every launch (the guard's «new»); the config composer reads this stamp
-        { const g = !engineLaunch ? (p.dir ? await signinGuardAt(p.dir) : AT.signinGuard({ folder: 'absent' })) : null; rec.signinOff = !!(g && g.give); signinSaid(profileId, g); }
+        // r13289 / r13425 (the read of the ephemeral road): …and browser-level sign-in off ONLY for an ephemeral with NO folder — the
+        // driver's own temp profile, new at every launch and gone after (the guard's «new»). An ephemeral on a KEPT folder or on a folder
+        // its pairs name gets no switch and stamps nothing: that folder is started later with no record of the fact by the
+        // conversation's own spawn file (src/server/browser-env.js), by a resumed conversation's new ephemeral record, or as a named
+        // profile after adoptScratch — a sign-out of its web sign-ins by another door. The config composer reads this stamp
+        { const g = !engineLaunch && !p.dir ? AT.signinGuard({ folder: 'absent' }) : null; rec.signinOff = !!(g && g.give); }
         rec.tailnet = await tailnetFor(p, { engine: !!engineLaunch, env: { ...rtEnv, ...pairsEnv(pairs) } }); // lane tailnet-names: the tailnet road (its PAC rides the launch's derived config; the pairs' env proxy wins too)
         // r4 LOW 5 (lane H) = lane P verify r2 F2 (the same measured finding, reached by both lanes; measured on
         // 0.38.1): the launch passes the idle the PAIRS name — every other client of this daemon (the agent's verbs, a
@@ -7310,7 +7349,6 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // machine, a row that starts its own browser, no provider launch of its own) and no engine — gets browser-level sign-in off only
       // when its profile holds no browser-level sign-in, read from its own folder before anything starts
       const signin = quietLog && !buildEnv.engine ? await signinGuardAt(p.dir) : null;
-      const signinOff = !!(signin && signin.give);
       signinSaid(profileId, signin);
       // r13289 THE ONE-WAY LAW (主开发 r13383): a profile once given the switch (its record's `signinOffSince`, kept for good in
       // data/browser-profiles.json by this registry's one writer, save()) is never started WITHOUT it by the product's own doubt — its
@@ -7318,12 +7356,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // account of that profile out (the vendor's source at 159.0.8154.58; NOT OBSERVED). An unread guard there REFUSES the start by
       // name (nothing is spawned); «signed-in» (a person signed in to Chrome there by another hand) starts without it: theirs wins
       if (signin && /^unread/.test(signin.why) && p.signinOffSince) throw namedError('browser_signin_unread', AT.signinUnreadWords(p.label, signin.why), { label: String(p.label || ''), why: signin.why });
-      if (signinOff && !p.signinOffSince) {   // the fact, ON DISK before the launch that carries the switch: the store writer's durable landing (off the loop), awaited (r13400)
-        p.signinOffSince = new Date(now()).toISOString(); commit();
-        let landed = false; try { landed = (await writerOf().durable(storeKey)) === true; } catch { landed = false; }
-        if (!landed) log.warn?.(`[browser] ${profileId}: its sign-in fact is not on disk yet (the store writer retries it)`);
-      }
-      if (signinOff && providerEnv.AGENT_BROWSER_ARGS) providerEnv = { ...providerEnv, AGENT_BROWSER_ARGS: B.launchTail(String(providerEnv.AGENT_BROWSER_ARGS), null, { quiet: quietLog, signinOff }) };   // R5: a provider's own list replaces the config's (its quiet switches are there already: theirs wins, one copy)
+      // r13425 (1): on the driver road a person's own --allow-browser-signin (either value) wins — the product's switch does not ride and
+      // no stamp is written; the attach road takes no person's argument, so there the product's rides. THE MUST: the switch rides only
+      // once the profile's FIRST stamp LANDED (signinFactLanded), asked on the road that spawns, below
+      const signinTheirs = !!(signin && signin.give) && !VERBS.signinOffVerdict(userConfig().args).add;
+      const signinRide = async (road) => (signin && signin.give && !(road === 'driver' && signinTheirs) ? signinFactLanded(p, profileId) : false);
+      let signinOff = false;
       // lane tailnet-names: the tailnet road — asked before the record exists (the door listens before Chrome reads its PAC)
       const tn = await tailnetFor(p, { engine: !!buildEnv.engine || argvPrefix.length > 0, remote: !!p.host || !prow.starts });
       const ns = nsOf(profileId);
@@ -7337,7 +7375,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // display fact reads the base file)
         automationFlag: automationFlagOn() && !p.host && !!prow.automationFlag,
         quietLog, // lane browser-stderr-pipe: launched with the quiet log switches (its config carries them)
-        signinOff }; // r13289: …and with browser-level sign-in off, the guard's give (its config, a provider's list or the attach argv carries it)
+        signinOff }; // r13425: false here — set on the road that spawns, once the fact landed (signinRide)
       // B-8b87: the profile's proxy on THIS road — its forwarder's loopback port, the ONE switch every call carries (the derived config,
       // the attach argv); an engine's launch carries it in its own egress pair (launchEngineOf)
       rec.proxyRoad = pproxy && !buildEnv.engine ? { arg: `--proxy-server=${await egressUrlFor(p.id, pproxy)}`, origin: `${pproxy.proxy.scheme}://${pproxy.proxy.host}:${pproxy.proxy.port}`, credential: pproxy.proxy.credential || '' } : null;   // round 3: + the login's NAME it was launched with
@@ -7419,7 +7457,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // B-9584 U2b: the stock browser's own environment (an engine's is its hand-over) — resolved ONCE a start (round wyx4vuerd 9): the
       // attach road takes this answer, and a display that did not come up falls back to the driver road with the same one
       const stockEnv = buildEnv && buildEnv.engine ? null : stockEnvFor(p);
-      if (road.launch === 'attach') { const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv, signinOff }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
+      if (road.launch === 'attach') { const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv, signinOff: await signinRide('attach') }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
       // lane headless-fallback: THE DISPLAY IS A FACT — probed now, here (the launch's view carries the plan: HEADED and the
       // planned config every call of this record names); the fact rides the record
       rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id), headedEnv: headed0, prev: prevRec && prevRec.display, mode: noDisplayMode(), preference: headed0 }); // H5: an unset preference resolved against this probe
@@ -7445,6 +7483,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       stampLaunchHost(rec, prevRec, p.dir || null); // lane profile-lock-roll (L1): THIS machine's name on the record — the witness the next pod reads
       rec.mark = p.id; // r4 (MAJOR 2): the launch carries this profile's MARK (machine-<id>.json); every later keeper call keeps that file
       rec.holdDialogs = true; // lane browser-stuck: …and holds page dialogs (noAutoDialog) from this launch on
+      // r13425: THE DRIVER ROAD — the product's switch rides only once the fact landed, and never where a person's own copy wins
+      signinOff = await signinRide('driver'); rec.signinOff = signinOff;
+      if (signinOff && providerEnv.AGENT_BROWSER_ARGS) providerEnv = { ...providerEnv, AGENT_BROWSER_ARGS: B.launchTail(String(providerEnv.AGENT_BROWSER_ARGS), null, { quiet: quietLog, signinOff }) };   // R5: a provider's own list replaces the config's
       rec.launchFlags = !!prow.launchFlags && (argvPrefix.length > 0 || Object.keys(providerEnv).length > 0); // r4: a provider's own launch flags (its env pair; the row's `launchFlags`) — a heal never relaunches it. lane browser-admin 2a: a chromium build pin is NOT one — the heal's `get cdp-url` carries rec.launchEnv (the executable included), so it relaunches the SAME build
       if (stockEnv && stockEnv.args.length) rec.envArgs = stockEnv.args; // stamped: the config file carries them until the next launch
       markLanguageTold(p, stockEnv);   // B-9584 U2b: with the landing below (commitSync before Chrome)

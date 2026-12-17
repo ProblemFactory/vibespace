@@ -15,7 +15,8 @@
 // resolves every host name but the loopback's to nothing — and CHROME_STORE), then the attach road's
 // own (src/browser-attach.js attachArgv), the switch where a case names it, --no-sandbox and --disable-gpu as the suites that start
 // Chrome by hand. ONE DIFFERENCE FROM THE ROAD, said: CHROME_QUIET carries --disable-sync, which the attach road never does. In the
-// vendor's source at 150 signin.allowed is computed without it; case (b) is the control — without the switch it must read allowed.
+// vendor's source at 159.0.8154.58 (account_consistency_mode_manager.cc) signin.allowed is an output computed at every profile load
+// without it (150.0.7871.186 the older reading, the same); case (b) is the control — without the switch it must read allowed.
 // Started through THE DOOR (scripts/cdp-page-target.mjs launchChrome, §47h). Its own Xvfb on a free display; it signals only its
 // own children (endChild), Xvfb by SIGTERM (its socket and lock go with it).
 import fs from 'node:fs';
