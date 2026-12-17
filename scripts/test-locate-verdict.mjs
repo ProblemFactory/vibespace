@@ -458,7 +458,8 @@ console.log('⑤ THE TWO SESSION MENUS AGREE — Fork on the window\'s menu, one
   const backendFeatureCaps = (b) => ({ fork: b !== 'shell', accounts: b === 'claude' || b === 'codex' });   // test-contributions' stand-in
   const fresh = async (tag, winText) => {
     const C = await import(pathToFileURL(path.join(REPO, 'src/lib/contributions.js')).href + '?locate-' + tag);
-    new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', CARD)(C.registerCommand, C.registerMenuItem, (s) => s, backendFeatureCaps, () => {}, async () => false);
+    // forkCannotBeMade (主开发 r13382): the stand-in caps name no forkTerminal, so no fork is refused here — test-fork-flag reads the real one
+    new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', CARD)(C.registerCommand, C.registerMenuItem, (s) => s, backendFeatureCaps, () => {}, async () => false, () => false);
     new Function('registerCommand', 'registerMenuItem', 't', 'switchWindowItems', winText)(C.registerCommand, C.registerMenuItem, (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s), () => []);
     return C;
   };

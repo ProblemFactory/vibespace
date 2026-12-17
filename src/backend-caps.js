@@ -523,6 +523,7 @@ const BACKEND_CAPS = {
     quotaProbe: 'rpc-rate-limits', // account/rateLimits/read on a live app-server
     scopedCapsOnDemand: false,    // its caps ride its pushes (a model-named limit such as Spark among them) — drawn as read, never a placeholder ring
     fork: true,                   // thread/fork (whole-thread fork; the wrapper sends it when CODEX_WEBUI_FORK=1)
+    forkTerminal: false,          // 主开发 r13382: its terminal spawn is the vendor's resume of the id — a fork there is refused by name (ws-create)
     forkAtMessage: false,         // thread/fork takes no message boundary — a per-message button here would be a dead control
     checkpoints: NO_CHECKPOINTS,  // B-437e tier one SKIPS codex: thread/revert refuses non-paginated threads and ours are Legacy (the owner's call — essay at NO_CHECKPOINTS)
     review: true,                 // review/start: working tree / base branch / commit / custom, inline or detached

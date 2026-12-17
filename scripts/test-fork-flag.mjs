@@ -135,5 +135,37 @@ ok(gateOf(/proof: \(\) => captureForkProof\(\{ session, sessionsDir: SESSIONS_DI
   && gateOf(/process\.kill\(Number\(lock\.pid\), 'SIGKILL'\)/.test(wire)) && gateOf(/session\.pty\?\.kill\(\)/.test(wire))
   && gateOf(/code: 'fork-resumed-parent'/.test(wire)) && verdictOf(/reqId: data\.reqId/.test(wire)), 'ws-create: the create chain arms the proof; a verdict SIGKILLs the fork\'s CLI, ends its session and answers the creator fork-resumed-parent');
 
+console.log('— ③ a fork that cannot be made is refused by name, and not offered (主开发 r13382, lane lg-providers)');
+{
+  // THE DOOR: the hub's PURE refusal — a harness whose terminal spawn is the vendor's resume of the id (its caps row: forkTerminal
+  // false) refuses a terminal fork by name before anything starts; a chat fork, another harness's terminal fork and a plain resume pass
+  const WC = require(path.join(REPO, 'src/ws-create.js'));
+  const SENT = 'A Codex conversation in terminal mode cannot be forked here.';
+  const r1 = WC.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 'th-1' }, 'codex');
+  const r2 = WC.forkRefusalOf({ fork: true, resume: true, resumeId: 'th-1' }, 'codex');   // no mode: the create reads terminal
+  const passes = [WC.forkRefusalOf({ fork: true, mode: 'chat', resume: true, resumeId: 'th-1' }, 'codex'), WC.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 'u-1' }, 'claude'),
+    WC.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 's-1' }, 'opencode'), WC.forkRefusalOf({ resume: true, mode: 'terminal', resumeId: 'th-1' }, 'codex')];
+  const wcSrc = read('src/ws-create.js');
+  const CAPS_READ = "capsOf(backend).forkTerminal !== false) return null;";
+  const cutSrc = editAnchor(wcSrc, CAPS_READ, 'true) return null;', 'src/ws-create.js');
+  const WCcut = M.load('src/ws-create.js', cutSrc, 'fork-door-cut');
+  const cut = WCcut.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 'th-1' }, 'codex');
+  const HAR = require(path.join(REPO, 'src/harnesses'));
+  ok(!!r1 && r1.code === 'fork-not-here' && r1.message === SENT && !!r1.i18n && r1.i18n.key === 'A {agent} conversation in terminal mode cannot be forked here.' && r1.i18n.params && r1.i18n.params.agent === HAR.get('codex').label && !!r2 && passes.every((x) => x === null) && cut === null,
+    '③ THE DOOR: a Codex fork in terminal mode (or with no mode — the create reads terminal) is REFUSED by name before anything starts, the harness named by its OWN label (r13395: the row and the words cannot part); a chat fork, a Claude or OpenCode terminal fork and a plain resume pass; RED (the caps read cut, in a copy): the terminal fork passes', { r1, r2, passes, cut });
+  ok(gateOf(wcSrc.includes("          const refusedFork = forkRefusalOf(data, backend), spawnIsResume = !!refusedFork;\n          if (refusedFork) {")) && gateOf(wcSrc.includes("          const forkMintsNew = !!data.fork && !spawnIsResume;\n          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMintsNew) {"))
+    && verdictOf(wcSrc.indexOf('const refusedFork = forkRefusalOf(data, backend)') < wcSrc.indexOf('&& !forkMintsNew) {')),
+    '③ the refusal stands BEFORE the guard against a second resume of a live conversation, and the guard waves through only a fork that mints a new conversation (never the word «fork» alone)');
+  // THE MENU: the page's PURE predicate, and its two users (the «Fork…» command and the card's Fork button)
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  ok(AM.forkCannotBeMadeIn('codex', 'terminal') === true && AM.forkCannotBeMadeIn('codex', 'chat') === false && AM.forkCannotBeMadeIn('claude', 'terminal') === false && AM.forkCannotBeMadeIn('opencode', 'terminal') === false,
+    '③ THE MENU: a Codex conversation forking in terminal mode is a fork that cannot be made; in chat mode, and for Claude or OpenCode, it can');
+  const sc = read('src/lib/session-card.js');
+  ok(gateOf(sc.includes("c.s.status !== 'external' && !forkCannotBeMade(c.s, c.app) });")) && gateOf(sc.includes('    if (!forkCannotBeMade(s, app)) {\n      const forkBtn')) && verdictOf(sc.includes("  return forkCannotBeMadeIn((s && s.backend) || 'claude', mode);")),
+    '③ «Fork…» and the card\'s Fork button are not drawn where the fork cannot be made (the mode read as forkSession reads it) — nothing greyed');
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  ok(zh.includes(JSON.stringify('A {agent} conversation in terminal mode cannot be forked here.') + ':') && ja.includes(JSON.stringify('A {agent} conversation in terminal mode cannot be forked here.') + ':'), '③ the refusal\'s sentence (the harness\'s label its part) has its Chinese and Japanese rows (the page words it by its key and the label)');
+}
+
 console.log(`\ntest-fork-flag: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

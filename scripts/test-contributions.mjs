@@ -371,8 +371,9 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
 {
   const backendFeatureCaps = (b) => ({ fork: b !== 'shell', accounts: b === 'claude' || b === 'codex' }); // accounts = the real META caps.accounts rows (switchBilling gates on it)
   const copyCalls = [];
-  new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', extract('src/lib/session-card.js', 'registerSessionCardMenu'))(
-    registerCommand, registerMenuItem, id, backendFeatureCaps, (t) => copyCalls.push(t), async () => false);
+  // forkCannotBeMade (主开发 r13382): the stand-in caps name no forkTerminal, so no fork is refused here — test-fork-flag reads the real one
+  new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', extract('src/lib/session-card.js', 'registerSessionCardMenu'))(
+    registerCommand, registerMenuItem, id, backendFeatureCaps, (t) => copyCalls.push(t), async () => false, () => false);
   ok(listMenuItems('session-card').length >= 20 && gateOf(hasCommand('session.restart')) && gateOf(hasCommand('session.properties')) && verdictOf(hasCommand('session.locate')), 'session-card block registers the session.* commands + the card menu');
   // VERBATIM legacy builder (pre-registry session-card.js contextmenu handler, 2.369.37), projected
   const legacy = (s, state, app) => {

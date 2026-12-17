@@ -1155,6 +1155,7 @@ export default {
   "Fork": "フォーク",
   "Fork from here — branch a new session up to this message": "ここからフォーク——このメッセージまでで新しいセッションを分岐",
   "Fork…": "フォーク…",
+  "A {agent} conversation in terminal mode cannot be forked here.": "ターミナルモードの {agent} 会話はここではフォークできません。",   // 主开发 r13382 / r13395 (lane lg-providers): a fork the hub refuses by name — the harness by its own label
   "Generate": "生成",
   "Generate a random password": "ランダムなパスワードを生成",
   "Get started": "はじめる",

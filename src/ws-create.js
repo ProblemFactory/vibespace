@@ -315,7 +315,17 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // OpenCode serve store lists sessions this instance may already be
           // driving through a live acp-wrapper, and a plain resume from a
           // stale card would spawn a second `opencode acp` on one session.
-          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !data.fork) {
+          // 主开发 r13382 (lane lg-providers): A FORK THAT CANNOT BE MADE IS REFUSED BY NAME, before anything starts — a harness whose
+          // terminal spawn is the vendor's RESUME of the id it was handed (its caps row: forkTerminal false) would start the very
+          // conversation it was asked to fork, beside its live parent. The mode is read as the spawn reads it (sessionMode, below)
+          const refusedFork = forkRefusalOf(data, backend), spawnIsResume = !!refusedFork;
+          if (refusedFork) {
+            ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n }));
+            break;
+          }
+          // ...and the guard below waves a request through only for a fork that MINTS a new conversation, never for the word alone
+          const forkMintsNew = !!data.fork && !spawnIsResume;
+          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMintsNew) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
             // registers its session only after its awaits (knob reads, the writer sweep), so the respawn after an
             // unexpected exit racing the user's own Resume click spawned two CLIs on one transcript (B-4058). A resume
@@ -2484,4 +2494,18 @@ function sandboxFactNow(hosts, hostId) {
 // durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
 let liveInFlight = null;
 function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight };
+// 主开发 r13382 (lane lg-providers): A FORK THAT CANNOT BE MADE, refused by name before anything starts — the harness's terminal spawn
+// is the vendor's RESUME of the id it was handed (its caps row: forkTerminal false), so a «fork» there would start the very
+// conversation it was asked to fork. The mode is read as the create reads it (data.mode chat, else terminal). PURE: {code, message} | null
+// (line comments, never a block: a block's close would pair with the slash-star of an API path an earlier line comment names, and every
+// suite that strips blocks before lines would lose the code between them)
+function forkRefusalOf(data, backend) {
+  if (!data || !data.fork) return null;
+  if ((data.mode === 'chat' ? 'chat' : 'terminal') !== 'terminal' || capsOf(backend).forkTerminal !== false) return null;
+  // 主开发 r13395: the harness named by ITS OWN label (its descriptor's), never by hand — the row and the words cannot part
+  let h = null; try { h = harnessOf(backend); } catch { h = null; }
+  const agent = (h && h.label) || String(backend || '');
+  return { code: 'fork-not-here', message: `A ${agent} conversation in terminal mode cannot be forked here.`, i18n: { key: 'A {agent} conversation in terminal mode cannot be forked here.', params: { agent } } };
+}
+
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf };

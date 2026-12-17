@@ -111,7 +111,7 @@ export const BACKEND_META = {
     // fork: the thread-fork RPC exists but is unwired (flips when wired).
     // fork: true since 2.369.21 — thread/fork is wired end to end (wrapper
     // CODEX_WEBUI_FORK → thread/fork; server _forkRequested per caps).
-    caps: { fork: true, forkAtMessage: false, checkpoints: serverCapsOf('codex').checkpoints, review: true, renameWriteback: true, autoResume: { signal: true, resume: 'turn-start', supported: true }, quotaRefresh: 'session-rpc', accounts: true, peerDelivery: 'rpc-queue', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back' }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: true, closed: true, values: ['none', 'friendly', 'pragmatic'] }, worktree: NO_WORKTREE, permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true }, toolAllowlist: { kind: 'sandbox', sandboxFlag: '--sandbox', approvalFlag: '--ask-for-approval', sandbox: ['read-only', 'workspace-write', 'danger-full-access'], approval: ['untrusted', 'on-request', 'on-failure', 'never'] } },
+    caps: { fork: true, forkTerminal: serverCapsOf('codex').forkTerminal, forkAtMessage: false, checkpoints: serverCapsOf('codex').checkpoints, review: true, renameWriteback: true, autoResume: { signal: true, resume: 'turn-start', supported: true }, quotaRefresh: 'session-rpc', accounts: true, peerDelivery: 'rpc-queue', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back' }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: true, closed: true, values: ['none', 'friendly', 'pragmatic'] }, worktree: NO_WORKTREE, permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true }, toolAllowlist: { kind: 'sandbox', sandboxFlag: '--sandbox', approvalFlag: '--ask-for-approval', sandbox: ['read-only', 'workspace-write', 'danger-full-access'], approval: ['untrusted', 'on-request', 'on-failure', 'never'] } },
     // codex Personality values (0.153.4 schema): protocol strings, hinted here.
     responseStyleHints: {
       none: 'no persona — the model\u2019s plain voice',
@@ -472,6 +472,10 @@ export function settingsPrefixFor(backend) {
 
 /** Feature caps for a backend (all-false for unknown/shell — chrome shows nothing it can't do). */
 const NO_FEATURE_CAPS = Object.freeze({ fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, autoResume: Object.freeze({ signal: false, resume: null, supported: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), worktree: NO_WORKTREE, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), toolAllowlist: null });
+/** 主开发 r13382 (lane lg-providers): A FORK THAT CANNOT BE MADE — a harness whose terminal spawn is the vendor's resume of the id it
+ *  was handed (its caps row: forkTerminal false), forking in a mode that is not chat. PURE; the menu hides «Fork…» there, the hub
+ *  refuses it by name (src/ws-create.js forkRefusalOf) */
+export function forkCannotBeMadeIn(backend, mode) { return backendFeatureCaps(backend || 'claude').forkTerminal === false && (mode || 'chat') !== 'chat'; }
 export function backendFeatureCaps(backend) {
   return BACKEND_META[backend]?.caps || NO_FEATURE_CAPS;
 }
