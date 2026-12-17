@@ -3097,7 +3097,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           written = true;
         } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }
         if (written) {
-          const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] rpc-queue: the ${what} after a written frame failed (${e.message}) — the frame stands, nothing is handed on`); return fallback; } };
+          const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] rpc-queue: the ${what} after a written frame failed (${(e && (e.code || e.name)) || 'an error'}) — the frame stands, nothing is handed on`); return fallback; } };   // r13244: by its code, else its name — never its message
           afterWrite('sent record', () => { require('./sent-record.js').noteFor(rpc.s, { text, kind: kind === 'notification' ? 'notice' : 'peer' }); });   // B-9a2e: the rpc-queue road's own record (a codex rollout keeps no peer mark) — VibeSpace's own notice is a notice, never a peer's frame   // `group`: the wrapper's marker carries it (lane group-report-card) — an older wrapper ignores it and draws the fromName card
           // EVERY frame joins the settle queue, charged or not — the wrapper
           // answers in write order, so a queue holding only the predicted-free
