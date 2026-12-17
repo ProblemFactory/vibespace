@@ -21,10 +21,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { clockForwardArgv, CLOCK_FORWARD } from './ci.mjs';
+import { clockForwardArgv, CLOCK_FORWARD, clockMoved, CLOCK_MOVED_WORDS, settleHeavyOfRun, rerunOfRun, readingsOfRun } from './ci.mjs';
 import * as FL from './clock-forward-flips.mjs';
 
 const { ok, report } = checker();
+// 主开发 r13492 (1): INSIDE A CLOCK-FORWARD READING this suite's own legs need the real clock (its probe's span would be the reading's,
+// its moved and real windows one) — a NAMED SKIP, never a false row of the reading it serves.
+if (globalThis.__vsClockForward) { console.log(`SKIP (named): test-clock-forward runs inside a clock-forward reading (+${globalThis.__vsClockForward.span} ms) — its legs read the real clock; not a row of the class`); process.exit(0); }
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.dirname(HERE);
 const PRE = path.join(HERE, 'lib', 'clock-forward.mjs');
@@ -39,6 +42,7 @@ const PROBE = path.join(dir, 'probe.mjs');
 fs.writeFileSync(PROBE, `import fs from 'node:fs';
 import path from 'node:path';
 import cp, { spawnSync as namedSpawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 const [, , dir, writtenMs, child] = process.argv;
 const W = Number(writtenMs), out = {};
 out.now = Date.now(); out.newDate = new Date().getTime(); out.fnDate = Date.parse(Date());
@@ -59,6 +63,11 @@ out.cNoNodeOptions = num(cp.spawnSync(process.execPath, [child], { encoding: 'ut
 out.cNamed = num(namedSpawnSync(process.execPath, [child], { encoding: 'utf8' }).stdout);
 out.cExecFileSync = num(cp.execFileSync(process.execPath, [child], { encoding: 'utf8' }));
 out.cFork = await new Promise((res) => { const c = cp.fork(child, [], { silent: true }); let s = ''; c.stdout.on('data', (d) => { s += d; }); c.on('exit', () => res(num(s))); });
+const pe = promisify(cp.execFile), pn = await pe(process.execPath, [child]), po = await pe('/bin/sh', ['-c', 'echo other']);
+out.pNodeShape = !!pn && typeof pn === 'object' && 'stdout' in pn && 'stderr' in pn; out.pNode = num(pn && pn.stdout);
+out.pOtherShape = !!po && typeof po === 'object' && String(po.stdout).trim() === 'other';
+out.cShell = num(cp.spawnSync(process.execPath, [child], { encoding: 'utf8', shell: true }).stdout);
+out.own = { name: cp.execFile.name, length: cp.execFile.length, custom: typeof cp.execFile[promisify.custom] === 'function', spawn: cp.spawn.name, stat: fs.statSync.name };
 console.log(JSON.stringify(out));
 `);
 const run = (url) => {
@@ -100,6 +109,14 @@ ok(['cSpawnSync', 'cNoNodeOptions', 'cNamed', 'cExecFileSync', 'cFork'].every((k
   const noCarry = run(urlOf(copyOf('nocarry', [['    return list.some((x, i) => (x === \'--import\' && list[i + 1] === SELF) || x === `--import=${SELF}`) ? list : [\'--import\', SELF, ...list];', '    return list;', 'the carry dropped']]), SPAN));
   ok(noCarry.status === 0 && moved(noCarry, noCarry.o && noCarry.o.now, 0) && real(noCarry, noCarry.o && noCarry.o.cSpawnSync, 0) && real(noCarry, noCarry.o && noCarry.o.cExecFileSync, 0), '§3 RED: a copy without the carry — the process moves, a node child it spawns reads the real clock (a fork inherits the parent\'s --import by node\'s own default)', J({ status: noCarry.status, now: noCarry.o && noCarry.o.now - noCarry.t0, child: noCarry.o && noCarry.o.cSpawnSync - noCarry.t0 }));
 }
+console.log('§3b THE WRAPPERS KEEP WHAT THEY WRAP (主开发 r13492 M2): node\'s promisify form, names, lengths; no carry under a shell');
+ok(o.pNodeShape === true && moved(R, o.pNode, 0) && o.pOtherShape === true, '§3b a PROMISIFIED execFile answers {stdout, stderr} under the preload — a node child (moved: the carry rides the promisify form too) and another program alike', J({ node: o.pNodeShape, other: o.pOtherShape, moved: o.pNode - R.t0 }));
+ok(J(o.own) === J({ name: 'execFile', length: 4, custom: true, spawn: 'spawn', stat: 'statSync' }), '§3b each wrapper keeps the own properties of what it wraps (its name, its length, node\'s promisify form)', J(o.own));
+ok(real(R, o.cShell, 0), '§3b a node child started with the shell option is NOT carried (its address holds «?», a shell\'s glob character): it reads the real clock — said in the preload\'s blind list', J({ shell: o.cShell - R.t0 }));
+{
+  const bare = run(urlOf(copyOf('bare', [['  const keepOwn = (wrapper, real, asCustom = null) => {\n', '  const keepOwn = (wrapper, real, asCustom = null) => { if (wrapper) return wrapper;\n', 'the wrappers keep nothing']]), SPAN));
+  ok(bare.status === 0 && bare.o && bare.o.pNodeShape === false && bare.o.pOtherShape === false, '§3b RED: a copy whose wrappers keep nothing — a promisified execFile answers a bare string for every program (moved or not: a false row)', J({ status: bare.status, node: bare.o && bare.o.pNodeShape, other: bare.o && bare.o.pOtherShape }));
+}
 console.log('§4 a malformed span is refused by name');
 {
   const bad = run(urlOf(PRE, 'fifteen'));
@@ -116,6 +133,35 @@ console.log('§5 the runner\'s seam (scripts/ci.mjs) — never at a gate');
   const wf = path.join(REPO, '.github', 'workflows');
   const sets = (fs.existsSync(wf) ? fs.readdirSync(wf) : []).filter((f) => /\.ya?ml$/.test(f) && /VS_CLOCK_FORWARD_MS|clock-forward/.test(fs.readFileSync(path.join(wf, f), 'utf8')));
   ok(fs.existsSync(wf) && sets.length === 0, '§5 NEVER AT A GATE: no hosted workflow names VS_CLOCK_FORWARD_MS or the preload', sets);
+  // 主开发 r13492 M1: A RUN THAT MOVED A CLOCK WRITES NO VERDICT AND NO RECORD — each of the runner's writes, refused under the
+  // variable; its RED: the same write with no variable is written (the leg reaches the writer)
+  const under = (fn) => { const was = process.env.VS_CLOCK_FORWARD_MS; process.env.VS_CLOCK_FORWARD_MS = String(SPAN); try { return fn(); } finally { if (was === undefined) delete process.env.VS_CLOCK_FORWARD_MS; else process.env.VS_CLOCK_FORWARD_MS = was; } };
+  ok(clockMoved({ VS_CLOCK_FORWARD_MS: String(SPAN) }) === true && clockMoved({}) === false && clockMoved({ VS_CLOCK_FORWARD_MS: '' }) === false, '§5 the judge: a clock was moved in this run (the variable, or the preload\'s own global in the process)', null);
+  const S = 'd'.repeat(40), rec = { sha: S, result: 'green', failed: [], startedAt: 1, endedAt: 2, scope: 'full' };
+  const hm = path.join(dir, 'heavy-moved'), hn = path.join(dir, 'heavy-normal');
+  const hmR = under(() => settleHeavyOfRun({ dir: hm, sha: S, rec, buildOk: true })), hnR = settleHeavyOfRun({ dir: hn, sha: S, rec, buildOk: true });
+  ok(hmR.file === null && hmR.noVerdict.includes(CLOCK_MOVED_WORDS) && !(fs.existsSync(hm) && fs.readdirSync(hm).length), '§5 M1 THE HEAVY MARK: a moved run writes none, by name', J(hmR));
+  ok(!!hnR.file && fs.existsSync(hnR.file), '§5 M1 RED: the same settlement with no clock moved writes its mark', J(hnR));
+  const rm = path.join(dir, 'reruns-moved.jsonl'), rn = path.join(dir, 'reruns-normal.jsonl'), line = { sha: S, host: 'h', suite: 'test-x', lane: '1' };
+  let rmWhy = ''; try { under(() => rerunOfRun(rm, line)); } catch (e) { rmWhy = String(e.message); }
+  rerunOfRun(rn, line);
+  ok(rmWhy.includes(CLOCK_MOVED_WORDS) && !fs.existsSync(rm), '§5 M1 THE RERUN LEDGERS: a moved run writes no line, by name (the runner\'s fast and heavy call sites both go through it)', rmWhy);
+  ok(fs.existsSync(rn) && fs.readFileSync(rn, 'utf8').trim().split('\n').length === 1, '§5 M1 RED: the same line with no clock moved is written', null);
+  const fm = path.join(dir, 'fast-moved.json'), fn = path.join(dir, 'fast-normal.json'), F = [{ name: 'test-x', tier: 'fast' }], TT = [{ name: 'test-x', ms: 5 }];
+  const quietLog = (fn2) => { const l0 = console.log; console.log = () => { }; try { return fn2(); } finally { console.log = l0; } };
+  quietLog(() => readingsOfRun(F, TT, S, { env: { VS_CLOCK_FORWARD_MS: String(SPAN) }, file: fm })); quietLog(() => readingsOfRun(F, TT, S, { env: {}, file: fn }));
+  ok(!fs.existsSync(fm), '§5 M1 THE FAST READINGS FILE: a moved run records none', null);
+  ok(fs.existsSync(fn), '§5 M1 RED: the same readings with no clock moved are recorded', null);
+  ok(/function heavyLaunch\([^)]*\) \{\n  if \(clockMoved\(\)\) \{[^\n]*not launching/.test(ci) && /function writeGreenMarker\([^\n]*\n  try \{\n    if \(clockMoved\(\)\)/.test(ci) && (ci.match(/rerunOfRun\(/g) || []).length === 2 && /= settleHeavyOfRun\(\{ dir, sha, rec,/.test(ci) && /= readingsOfRun\(fast, timings, sha,/.test(ci),
+    '§5 M1 WIRING: a heavy launch under the variable refuses before it starts; the fast mark refuses; the runner\'s own settlement, readings and both rerun ledgers go through the helpers', null);
+  // r13495: THE FAST MARK and THE HEAVY LAUNCH, each its own leg and its RED (a runner text without the refusal reads the leg red — both
+  // writers act on the repository itself, so their legs read the runner's text, never a call)
+  const PIN_MARK = /function writeGreenMarker\([^\n]*\n  try \{\n    if \(clockMoved\(\)\) \{ console\.log\(`\[ci\] \$\{CLOCK_MOVED_WORDS\} — no green marker`\); return; \}/;
+  const PIN_LAUNCH = /function heavyLaunch\([^)]*\) \{\n  if \(clockMoved\(\)\) \{ console\.error\(`\[ci:heavy\] not launching: \$\{CLOCK_MOVED_WORDS\}/;
+  ok(PIN_MARK.test(ci), '§5 M1 THE FAST MARK: writeGreenMarker refuses first, by name, under a moved clock', null);
+  ok(!PIN_MARK.test(anchored(ci, '    if (clockMoved()) { console.log(`[ci] ${CLOCK_MOVED_WORDS} — no green marker`); return; }', '', 'clock-forward RED: the fast mark\'s refusal dropped')), '§5 M1 RED: a runner text without the fast mark\'s refusal reads the leg above red', null);
+  ok(PIN_LAUNCH.test(ci), '§5 M1 THE HEAVY LAUNCH: refused by name before it starts', null);
+  ok(!PIN_LAUNCH.test(anchored(ci, '  if (clockMoved()) { console.error(`[ci:heavy] not launching', '  if (false) { console.error(`[ci:heavy] not launching', 'clock-forward RED: the heavy launch\'s refusal dropped')), '§5 M1 RED: a runner text without the heavy launch\'s refusal reads the leg above red', null);
 }
 console.log('§6 the reader (scripts/clock-forward-flips.mjs)');
 {
@@ -132,5 +178,14 @@ console.log('§6 the reader (scripts/clock-forward-flips.mjs)');
   const M = await import(pathToFileURL(cf).href);
   const fr = M.flipsOf(normal, movedRows, legs);
   ok(fr.red.some((x) => x.row === 'test-d'), '§6 RED: a copy that reads a missing row as a reading names it a member (the row above bites)', J(fr.red));
+  // 主开发 r13492 (2): A READING MUST SAY IT MOVED — the kit runner's closing words carry its span
+  const N0 = 'done: 467 suites in 691s, rc!=0: 0 · zones: …', M15 = N0 + ' · a clock-forward reading of +15 days: NOT A GATE VERDICT';
+  ok(FL.spanOf(M15) === 15 && FL.spanOf(N0) === null && J(FL.readingProblems(N0, [['moved', M15]])) === '[]', '§6 a moved reading\'s closing line says its span; a normal one says none: read', null);
+  const pr = FL.readingProblems(M15, [['moved', N0]]);
+  ok(pr.length === 2 && /NORMAL reading's closing line says it moved/.test(pr[0]) && /not a moved reading \(refused: never a silent all-clear\)/.test(pr[1]), '§6 a «moved» folder that did not move, and a «normal» one that did, are refused by name', pr);
+  const src2 = anchored(fs.readFileSync(path.join(HERE, 'clock-forward-flips.mjs'), 'utf8'), '  for (const [name, done] of moved) if (spanOf(done) === null) out.push(', '  for (const [name, done] of moved) if (false) out.push(', 'clock-forward RED: an unmoved folder read as moved');
+  const cf2 = path.join(dir, 'flips-red2.mjs'); fs.writeFileSync(cf2, src2);
+  const M2c = await import(pathToFileURL(cf2).href);
+  ok(M2c.readingProblems(N0, [['moved', N0]]).length === 0, '§6 RED: a copy without the moved-folder check reads an unmoved folder as moved — «0 red only when moved», a silent all-clear', null);
 }
 report();

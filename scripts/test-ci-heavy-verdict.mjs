@@ -628,7 +628,7 @@ console.log('§4f the guard follow-ups (on r4): the writer, identity by file nam
   ok(!r8.threw && /marker directory cannot be read/.test(r8.noVerdict) && r8.writeFailed === true && !r9.threw && /could not be written/.test(r9.noVerdict) && r9.writeFailed === true, `(iv) a marker directory it cannot read or write ends in a NAMED no-verdict line, not a crash («${r8.noVerdict}» · «${r9.noVerdict}»)`); }
 
 { const SRCF = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
-  ok(/const \{ noVerdict, writeFailed \} = settleHeavyMarker\(/.test(SRCF) && /if \(writeFailed\) return 1;/.test(SRCF), 'a GREEN tier whose marker could not be written exits NON-ZERO (the run existed to write its verdict) — the gate reads writeFailed');
+  ok(/const \{ noVerdict, writeFailed \} = settleHeavyOfRun\(/.test(SRCF) && /if \(writeFailed\) return 1;/.test(SRCF), 'a GREEN tier whose marker could not be written exits NON-ZERO (the run existed to write its verdict) — the gate reads writeFailed');
   console.log('    §4f: scripts/ci.mjs --status run as a child ((iii) the file time, a marker path that is a FILE) runs in the heavy twin test-ci-heavy-verdict-real'); }
 
 console.log('§4g THE TABLE A FULL GREEN WAS RUN BY (B-479e) — it covers a failed suite only if that table knew it');

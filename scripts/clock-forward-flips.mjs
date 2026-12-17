@@ -8,6 +8,9 @@
 // log's ✗ lines. A row in one reading and not in the other is NOT IN BOTH (never read as a flip). Every flip is a row for the
 // coordinator: the reader judges nothing, it lists. WHAT A FLIP CANNOT SHOW: a leg gone hollow (its verdict does not move — the
 // scene legs of the class's cures are what make one red), a page's clock, another program's clock (the preload's own list).
+// A READING MUST SAY IT MOVED (主开发 r13492): a moved folder's closing line (DONE) carries the kit runner's «a clock-forward reading
+// of +<n> days», and the normal folder's carries none — else the reader refuses by name: «0 red only when moved» is never a silent
+// all-clear over a folder that did not move.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,11 +53,21 @@ export function flipLines(f, label) {
   if (f.onlyMoved.length) lines.push(`  NOT IN BOTH — read moved only: ${f.onlyMoved.join(', ')}`);
   return lines;
 }
-/** one run's folder → { rows, legs(row) } */
+/** a closing line's span: «a clock-forward reading of +<n> days» → n (days), or null */
+export function spanOf(done) { const m = /a clock-forward reading of \+(\d+(?:\.\d+)?) days/.exec(String(done || '')); return m ? Number(m[1]) : null; }   // stale-pins: kept — the kit runner's closing words (testbox runner.mjs), never ci.mjs's
+/** what refuses a reading (r13492): a normal folder that moved a clock, a moved folder that says no span — [] when none */
+export function readingProblems(normalDone, moved) {
+  const out = [];
+  if (spanOf(normalDone) !== null) out.push(`the NORMAL reading's closing line says it moved a clock (+${spanOf(normalDone)} days) — no normal reading to read against`);
+  for (const [name, done] of moved) if (spanOf(done) === null) out.push(`${name}: its closing line says no clock-forward reading — not a moved reading (refused: never a silent all-clear)`);
+  return out;
+}
+/** one run's folder → { rows, legs(row), done } */
 export function runOf(dir) {
   const text = fs.readFileSync(path.join(dir, 'RESULTS'), 'utf8');
   const legs = (row) => { try { return legsOf(fs.readFileSync(path.join(dir, 'logs', row + '.log'), 'utf8')); } catch { return []; } };
-  return { rows: rowsOf(text), legs };
+  let done = ''; try { done = fs.readFileSync(path.join(dir, 'DONE'), 'utf8'); } catch { }
+  return { rows: rowsOf(text), legs, done };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -63,13 +76,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error('usage: node scripts/clock-forward-flips.mjs <the normal run\'s folder> <a moved run\'s folder> [<another moved run\'s folder> …]');
     process.exit(2);
   }
-  const normal = runOf(normalDir);
+  const normal = runOf(normalDir), movedRuns = movedDirs.map((d) => [d, runOf(d)]);
+  const problems = readingProblems(normal.done, movedRuns.map(([d, r]) => [path.basename(d), r.done]));
+  if (problems.length) { for (const p of problems) console.error(`[clock-forward] REFUSED — ${p}`); process.exit(2); }
   let members = 0;
-  for (const dir of movedDirs) {
-    const moved = runOf(dir);
+  for (const [dir, moved] of movedRuns) {
     const f = flipsOf(normal.rows, moved.rows, (which, row) => (which === 'moved' ? moved : normal).legs(row));
     members += f.red.length;
-    for (const l of flipLines(f, `${path.basename(dir)} against ${path.basename(normalDir)}`)) console.log(l);
+    for (const l of flipLines(f, `${path.basename(dir)} (+${spanOf(moved.done)} days) against ${path.basename(normalDir)}`)) console.log(l);
   }
   process.exit(members ? 1 : 0);
 }

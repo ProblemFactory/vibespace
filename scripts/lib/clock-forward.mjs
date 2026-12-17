@@ -12,9 +12,17 @@
 //  - every node child the process starts carries the preload: child_process spawn / spawnSync / execFile / execFileSync of node (this
 //    node's execPath, or a program named node) get --import of this same URL first in their argv, and fork's execArgv the same — by
 //    ARGV, because the suites' scratch re-home drops NODE_OPTIONS on purpose (src/home-verdict.js: «free text that can preload code»).
-// WHAT IT CANNOT MOVE (a reading with it says so): another program's clock (sqlite's now, git, tar, a shell's date), a page's clock in
-// Chrome (moved only by the page's own emulation), a node child started through a shell (exec, a `sh -c` line), a worker thread's own
-// Date, Intl.DateTimeFormat's format() with no date (it reads the intrinsic clock), timers (a wait is a wait), the monotonic clocks.
+//    No carry under the `shell` option (the address holds «?», a shell's glob character). EACH WRAPPER KEEPS every own property and
+//    symbol of what it wraps (主开发 r13492 M2): node's promisify form among them — a promisified execFile answers {stdout, stderr},
+//    moved or not (dropping it made a bare string of every program's answer: false rows at any span).
+// WHAT IT CANNOT MOVE (a reading with it says so; r13492's list completed): another program's clock (sqlite's now, git, tar, a shell's
+// date, a vendor stand-in); a page's clock in Chrome (moved only by the page's own emulation); a node child started through a shell
+// (exec, the `shell` option, a `sh -c` line), by its own first line, or through another program (dtach, setsid, timeout, env, a pty);
+// a worker thread's own Date; Intl.DateTimeFormat's format() with no date (it reads the intrinsic clock); performance.timeOrigin;
+// node's own HTTP Date header; a watched file's stats (fs.watchFile); process and system uptime; a certificate's validity; the remote
+// half of a sharded heavy run; timers (a wait is a wait) and the monotonic clocks. FALSE ROWS: a time stamped by ANOTHER program (git,
+// a database, a vendor stand-in) is the REAL now, so a product compare against the moved now reads it as already span-old — a flip
+// is read with that in mind. And a run that moved a clock writes no verdict and no record of any tier (scripts/ci.mjs clockMoved).
 // NEVER AT A GATE: no gate passes it. A reading with it is the integrator's, at a pick of the train, on the kit's second machine —
 // the fast tier read at +15 days and at +400 days against its normal reading, a suite that flips named with its leg (the flips reader
 // is scripts/clock-forward-flips.mjs). Its roads and their REDs: scripts/test-clock-forward.mjs.
@@ -22,6 +30,7 @@ import fs from 'node:fs';
 import cp from 'node:child_process';
 import path from 'node:path';
 import { syncBuiltinESMExports } from 'node:module';
+import { promisify } from 'node:util';
 
 const HERE = new URL(import.meta.url);
 const SPAN_TEXT = HERE.searchParams.get('ms');
@@ -51,6 +60,16 @@ if (!globalThis.__vsClockForward) {
   Object.defineProperty(RealDate.prototype, 'constructor', { value: MovedDate, writable: true, configurable: true });
   globalThis.Date = MovedDate;
 
+  // r13492 M2: a wrapper keeps every own property and symbol of what it wraps (its name and length, node's promisify form — that
+  // form itself wrapped by `asCustom`, so a promisified start keeps its answer's shape AND its carry)
+  const keepOwn = (wrapper, real, asCustom = null) => {
+    // node defines its promisify form NON-configurable: copied first, it could not be redefined below (the gate read «Cannot redefine
+    // property»), so where a wrapped form follows, the copy skips it
+    for (const k of Reflect.ownKeys(real)) { if (k === 'prototype' || (asCustom && k === promisify.custom)) continue; try { Object.defineProperty(wrapper, k, Object.getOwnPropertyDescriptor(real, k)); } catch { } }
+    if (asCustom && typeof real[promisify.custom] === 'function') Object.defineProperty(wrapper, promisify.custom, { value: keepOwn(asCustom(real[promisify.custom]), real[promisify.custom]), writable: true, configurable: true });
+    return wrapper;
+  };
+
   // ── A FILE'S TIMES ──
   const NS = BigInt(SPAN) * 1000000n, MSB = BigInt(SPAN);
   const KEYS = ['atime', 'mtime', 'ctime', 'birthtime'];
@@ -79,31 +98,31 @@ if (!globalThis.__vsClockForward) {
   };
   for (const name of ['statSync', 'lstatSync', 'fstatSync']) {
     const real = fs[name];
-    fs[name] = function (...a) { return moveStats(real.apply(this, a)); };
+    fs[name] = keepOwn(function (...a) { return moveStats(real.apply(this, a)); }, real);
   }
   for (const name of ['stat', 'lstat', 'fstat']) {
     const real = fs[name];
-    fs[name] = function (...a) {
+    fs[name] = keepOwn(function (...a) {
       const cb = typeof a[a.length - 1] === 'function' ? a.pop() : null;
       if (!cb) return real.apply(this, a);
       return real.call(this, ...a, (err, st) => cb(err, err ? st : moveStats(st)));
-    };
+    }, real);
   }
   for (const name of ['stat', 'lstat']) {
     const real = fs.promises[name];
-    fs.promises[name] = async function (...a) { return moveStats(await real.apply(this, a)); };
+    fs.promises[name] = keepOwn(async function (...a) { return moveStats(await real.apply(this, a)); }, real);
   }
   for (const name of ['utimesSync', 'lutimesSync', 'futimesSync']) {
     const real = fs[name];
-    fs[name] = function (p, at, mt) { return real.call(this, p, back(at), back(mt)); };
+    fs[name] = keepOwn(function (p, at, mt) { return real.call(this, p, back(at), back(mt)); }, real);
   }
   for (const name of ['utimes', 'lutimes', 'futimes']) {
     const real = fs[name];
-    fs[name] = function (p, at, mt, cb) { return real.call(this, p, back(at), back(mt), cb); };
+    fs[name] = keepOwn(function (p, at, mt, cb) { return real.call(this, p, back(at), back(mt), cb); }, real);
   }
   for (const name of ['utimes', 'lutimes']) {
     const real = fs.promises[name];
-    fs.promises[name] = function (p, at, mt) { return real.call(this, p, back(at), back(mt)); };
+    fs.promises[name] = keepOwn(function (p, at, mt) { return real.call(this, p, back(at), back(mt)); }, real);
   }
   {   // a file handle (fs.promises.open): its stat and its utimes — its prototype read off a handle to this node's own binary
     const h = await fs.promises.open(process.execPath, 'r');
@@ -120,22 +139,24 @@ if (!globalThis.__vsClockForward) {
     const list = Array.isArray(args) ? args : [];
     return list.some((x, i) => (x === '--import' && list[i + 1] === SELF) || x === `--import=${SELF}`) ? list : ['--import', SELF, ...list];
   };
+  const shellAsked = (xs) => xs.some((x) => x && typeof x === 'object' && !Array.isArray(x) && !!x.shell);   // r13492: no carry under a shell
+  const carryCall = (real) => function (cmd, args, ...rest) {
+    if (!isNode(cmd) || shellAsked(Array.isArray(args) ? rest : [args, ...rest])) return real.call(this, cmd, args, ...rest);
+    if (Array.isArray(args)) return real.call(this, cmd, carried(args), ...rest);
+    return real.call(this, cmd, carried([]), ...(args === undefined ? rest : [args, ...rest]));
+  };
   for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync']) {
     const real = cp[name];
-    cp[name] = function (cmd, args, ...rest) {
-      if (!isNode(cmd)) return real.call(this, cmd, args, ...rest);
-      if (Array.isArray(args)) return real.call(this, cmd, carried(args), ...rest);
-      return real.call(this, cmd, carried([]), ...(args === undefined ? rest : [args, ...rest]));
-    };
+    cp[name] = keepOwn(carryCall(real), real, carryCall);
   }
   {
     const real = cp.fork;
-    cp.fork = function (mod, args, opts) {
+    cp.fork = keepOwn(function (mod, args, opts) {
       if (!Array.isArray(args) && args && typeof args === 'object') { opts = args; args = []; }
       const o = { ...(opts || {}) };
       o.execArgv = carried(o.execArgv || process.execArgv);
       return real.call(this, mod, args || [], o);
-    };
+    }, real);
   }
   syncBuiltinESMExports();   // the named imports (import { spawn } from 'node:child_process', …) see the same functions
 }

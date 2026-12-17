@@ -464,7 +464,7 @@ fs.appendFileSync(${JSON.stringify(path.join(R, '..', 'builds-' + TAG))},'1\\n')
   const md2 = scratch('settle-ok'), okd = settleHeavyMarker({ dir: md2, sha: S, rec: { ...rec, result: 'green', failed: [] }, buildOk: true });
   ok(/the BUILD failed/.test(red.noVerdict) && red.file === null && fs.readdirSync(md).join() === `${S}.skipped` && JSON.parse(fs.readFileSync(path.join(md, `${S}.skipped`), 'utf-8')).result === 'skipped', `A RED BUILD WRITES NO VERDICT: the gate's last step with a failing build writes no green or red — only its <sha>.skipped trace with the reason (B-88e5) («${red.noVerdict}»)`);
   ok(okd.file && fs.existsSync(okd.file) && fs.readdirSync(md2).includes(`${S}.green`), '…CONTROL: the same step with a green build writes its marker');
-  ok(/settleHeavyMarker\(\{ dir, sha, rec, abandonedWhy, buildOk: build\.ok, dirtyAtStart,/.test(SRC8), 'WIRING: the heavy gate hands its build result to that step'); }
+  ok(/settleHeavyOfRun\(\{ dir, sha, rec, abandonedWhy, buildOk: build\.ok, dirtyAtStart,/.test(SRC8), 'WIRING: the heavy gate hands its build result to that step'); }
 
 console.log('§9 nothing left behind');
 for (const k of kids) { try { k.kill('SIGKILL'); } catch { } }

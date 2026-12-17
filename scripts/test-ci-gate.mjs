@@ -592,8 +592,8 @@ console.log('\n§2 tier hygiene');
     // GREEN, a WARNING — THE VERDICT MAY NOT DEPEND ON LOAD — and the red is the --false-rows verb
     const ci = stripComments(rd('scripts/ci.mjs'));
     const gate = ci.slice(ci.indexOf('async function fastGate('), ci.indexOf('function writeGreenMarker('));
-    const judged = gate.indexOf('judgeFastReadings(fast, timings, sha, { load0: l0 })'), green = gate.indexOf('ALL GREEN — fast gate');
-    ok(judged > 0 && judged < green && /if \(!absent\.length && !isolate && !part\) \{[^\n]*\n\s*const falseRows = judgeFastReadings/.test(gate) && /console\.log\(`\[ci\] WARNING: \$\{falseRowLine\(f\)\}/.test(gate) && !/falseRows\.length\) \{[^}]*return 1/.test(gate),
+    const judged = gate.indexOf('readingsOfRun(fast, timings, sha, { load0: l0 })'), green = gate.indexOf('ALL GREEN — fast gate');
+    ok(judged > 0 && judged < green && /if \(!absent\.length && !isolate && !part\) \{[^\n]*\n\s*const falseRows = readingsOfRun/.test(gate) && /console\.log\(`\[ci\] WARNING: \$\{falseRowLine\(f\)\}/.test(gate) && !/falseRows\.length\) \{[^}]*return 1/.test(gate),
       'WIRING: the fast tier judges its readings after a WHOLE in-place tier, before ALL GREEN, and SAYS each false row — it never reds the push on them (the verdict may not depend on load)');
     const verb = ci.slice(ci.indexOf('function falseRowsVerb('), ci.indexOf('/**\n * THE FAST TIER.') > 0 ? ci.indexOf('/**\n * THE FAST TIER.') : ci.indexOf('async function fastGate('));
     ok(/if \(arg\('false-rows'\)\) return exitFlushed\(falseRowsVerb\(\)\);/.test(ci) && /return rows\.length \? 1 : 0;/.test(verb) && /if \(mine < 2\)[^\n]*return 2; \}/.test(verb),
@@ -1089,8 +1089,8 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     const fm = path.join(mktmp('reruns-mut'), 'reruns.jsonl'); plant(fm);
     okd(mut.appendRerun(fm, rec) === 0 && commitsIn(fm).size === K + 5, `CONTROL: a copy of ci.mjs without the bound keeps every commit (${commitsIn(fm).size} > ${K}) — the leg above is red without the change`, String(commitsIn(fm).size));
     for (const c of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: 'reruns bound: ' })) ok(c.pass, c.name, c.pass ? undefined : c.detail);
-    ok(/if \(ledger\) \{ try \{ appendRerun\(ledger, rerunRecord\(\{ sha, suite: s\.name, lane, first: r, again, held: heldNow \}\)\); \}/.test(SRC0)
-      && /try \{ appendRerun\(path\.join\(d, 'reruns\.jsonl'\), line\); \}/.test(SRC0) && !/appendFileSync\(ledger/.test(SRC0) && !/appendFileSync\(path\.join\(d, 'reruns\.jsonl'\)/.test(SRC0),
+    ok(/if \(ledger\) \{ try \{ rerunOfRun\(ledger, rerunRecord\(\{ sha, suite: s\.name, lane, first: r, again, held: heldNow \}\)\); \}/.test(SRC0)
+      && /try \{ rerunOfRun\(path\.join\(d, 'reruns\.jsonl'\), line\); \}/.test(SRC0) && !/appendFileSync\(ledger/.test(SRC0) && !/appendFileSync\(path\.join\(d, 'reruns\.jsonl'\)/.test(SRC0),
       'WIRING: both tiers append their rerun lines through appendRerun (the fast ledger and <markers>/reruns.jsonl), no plain append left');
   }
   const SRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');

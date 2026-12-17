@@ -3718,6 +3718,17 @@ export function clockForwardArgv(env = process.env, file = CLOCK_FORWARD) {
   if (!fs.existsSync(file)) throw new Error(`VS_CLOCK_FORWARD_MS asks a clock-forward reading, and this tree holds no ${path.relative(path.dirname(path.dirname(HERE)), file)}`);
   return ['--import', `${pathToFileURL(file).href}?ms=${n}`];
 }
+// 主开发 r13492 M1: A RUN THAT MOVED A CLOCK WRITES NO VERDICT AND NO RECORD, of any tier. The judge is «a clock was moved in this
+// run»: VS_CLOCK_FORWARD_MS in this process's env OR the preload's own global here (a gate a suite starts inside a reading runs moved
+// with its env scrubbed). The RUNNER's own writes go through the helpers below — the fast mark, the heavy mark, the fast readings
+// file and both rerun ledgers refuse by name — and a heavy launch under the variable is refused before it starts. The library
+// functions (settleHeavyMarker, appendRerun, judgeFastReadings) stay pure for a caller that hands its own folder: a suite's planted
+// call is no run's record.
+export const clockMoved = (env = process.env) => !!env.VS_CLOCK_FORWARD_MS || !!globalThis.__vsClockForward;
+export const CLOCK_MOVED_WORDS = 'a clock-forward reading moved this run\'s clock: NOT A GATE VERDICT';
+export const settleHeavyOfRun = (opts) => (clockMoved() ? { noVerdict: `${CLOCK_MOVED_WORDS} — no heavy mark written`, file: null, writeFailed: false } : settleHeavyMarker(opts));
+export const rerunOfRun = (file, rec) => { if (clockMoved()) throw new Error(`${CLOCK_MOVED_WORDS} — no rerun ledger line`); return appendRerun(file, rec); };
+export const readingsOfRun = (fast, timings, sha, opts = {}) => { if (clockMoved(opts.env || process.env)) { console.log(`[ci] fast readings not recorded: ${CLOCK_MOVED_WORDS}`); return []; } return judgeFastReadings(fast, timings, sha, opts); };
 /** A suite's egress file → [{host, port, n}] by count (an unreadable line is a row of its own); `.loaded` = the sampler's
  *  sentinel line is there (a file without it: the reader did not load in that suite). */
 export function egressOf(file) {
@@ -6752,7 +6763,7 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
         // …and the row is still NAMED red (batch 24's reader): its first try was red and its retry judged nothing — never dropped
         if (cut2) { reds.push(s.name); log(`  · ${s.name}: red on its first try; its retry was stopped — ${cut2} is red`); break; }
         if (failDir) writeFailLog(failDir, sha, s, again, 2);
-        if (ledger) { try { appendRerun(ledger, rerunRecord({ sha, suite: s.name, lane, first: r, again, held: heldNow })); } catch (e) { log(`  · rerun ledger not written: ${e && e.message}`); } }
+        if (ledger) { try { rerunOfRun(ledger, rerunRecord({ sha, suite: s.name, lane, first: r, again, held: heldNow })); } catch (e) { log(`  · rerun ledger not written: ${e && e.message}`); } }
         log(rerunSaid('ci', s.name, r, again, ledger || '(no ledger)', heldNow));
         if (again.ok) { flaky.push(s.name); timings.push({ name: s.name, ms: again.ms, lane: String(lane) }); noteSkips(s, again, 2); continue; }
         }
@@ -6875,7 +6886,7 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
       return 0;
     }
     if (!absent.length && !isolate && !part) { // a WHOLE in-place tier only (B-eedd; a part is no whole tier — B-7353): its readings recorded, its false rows SAID (the red is --false-rows)
-      const falseRows = judgeFastReadings(fast, timings, sha, { load0: l0 });
+      const falseRows = readingsOfRun(fast, timings, sha, { load0: l0 });
       for (const f of falseRows) console.log(`[ci] WARNING: ${falseRowLine(f)} — not a red here (the verdict may not depend on load); \`node scripts/ci.mjs --false-rows\` is`);
     }
     const ran = fast.length - absent.length - skippedByName.length;
@@ -6900,7 +6911,7 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
 // earns the marker — the sha must describe what was tested.
 function writeGreenMarker(legs = []) {   // U2 L4: a run that used placed lines says so in its marker (a third field), by name and count
   try {
-    if (process.env.VS_CLOCK_FORWARD_MS) { console.log(`[ci] a clock-forward reading of +${Math.round(Number(process.env.VS_CLOCK_FORWARD_MS) / 864e5 * 10) / 10} days (VS_CLOCK_FORWARD_MS): NOT A GATE VERDICT — no green marker`); return; }   // r13461
+    if (clockMoved()) { console.log(`[ci] ${CLOCK_MOVED_WORDS} — no green marker`); return; }   // r13461 / r13492 M1
     const dirty = gitOut(['status', '--porcelain']);
     if (dirty === null) { console.log('[ci] green marker not written: git could not read this tree'); return; }
     if (dirty) { console.log('[ci] tree is dirty — no green marker (commit first, then re-run the gate)'); return; }
@@ -7262,7 +7273,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
             // THE RERUN LEDGER (q-038 ④): one rerun, ONE line per rerun in <markers>/reruns.jsonl — the suite, both
             // outcomes, both loads, the first run's last lines — so a flake is counted across runs, never laundered
             const line = rerunRecord({ sha, suite: s.name, lane, first, again, held: heldNow });
-            try { appendRerun(path.join(d, 'reruns.jsonl'), line); } catch (e) { console.log(`  · rerun ledger not written: ${e && e.message}`); }
+            try { rerunOfRun(path.join(d, 'reruns.jsonl'), line); } catch (e) { console.log(`  · rerun ledger not written: ${e && e.message}`); }
             console.log(rerunSaid('ci:heavy', s.name, first, again, path.join(d, 'reruns.jsonl'), heldNow));
           }
         }
@@ -7360,7 +7371,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     // --dirty-ok), and a PARTIAL run trying to overwrite a full verdict (a
     // `--only` re-run must not erase what the whole tier said).
     if (!abandonedWhy) abandonedWhy = abandoned();
-    const { noVerdict, writeFailed } = settleHeavyMarker({ dir, sha, rec, abandonedWhy, buildOk: build.ok, dirtyAtStart,
+    const { noVerdict, writeFailed } = settleHeavyOfRun({ dir, sha, rec, abandonedWhy, buildOk: build.ok, dirtyAtStart,
       allAbsent: !!(absent.length && absent.length === heavy.length), partial: !!(only || shard || host), affected: scope === 'affected' });
     if (noVerdict) console.log('\n[ci:heavy] ' + noVerdict);
     // THE CLOSING LINE IS THE ONE PEOPLE READ. "HEAVY GATE GREEN" is a claim
@@ -7507,6 +7518,7 @@ export function launchEnvOf(env, { mountinfo, gitExecPath, nodeDir = path.dirnam
 }
 
 function heavyLaunch(sha, { dir, only, lock, lockWaitMs, range } = {}) {
+  if (clockMoved()) { console.error(`[ci:heavy] not launching: ${CLOCK_MOVED_WORDS} (VS_CLOCK_FORWARD_MS) — a heavy launch never runs on a moved clock`); return 2; }   // r13492 M1
   const d = markerDir(dir);
   try { reapScratchOrphans({ log: (m) => console.error(m) }); } catch (e) { console.error(`[ci:heavy] scratch reaper skipped: ${e && e.message}`); }
   try { sweepDirsNow({ log: (m) => console.error(m), pace: { why: 'boundary', what: 'heavy launch' } }); } catch (e) { console.error(`[ci:heavy] dir sweep skipped: ${e && e.message}`); } // B-60d2: the leaked dirs too // the tier starts on a box the last runs did not litter (2.369.104); a refused seam is said, never swallowed (verify r1 K7)
