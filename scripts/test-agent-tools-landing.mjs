@@ -142,6 +142,32 @@ console.log('① (r13213 e) a start over a stop that left the tools owed: a road
   }
 }
 
+console.log('① (r13296 (4)) ONE durable a tool A LANDING, never one a road');
+{
+  // 主开发 r13296 (4): a resume-all of N conversations starts N roads at once — each road's hurryTools asked a durable of every owed tool
+  // (twelve waiters a road). Now a landing the writer holds is hurried ONCE: three roads in one turn ask each owed tool once. RED (the
+  // heavy twin): hurryTools as it was — once a road (three a tool)
+  const durableAsks = async (mod) => {
+    const r = root(), h = holdLandings(within(r)), G = make(mod, r), all = allTools(G);
+    await until(() => h.count() >= 12);
+    h.release();   // the landings reach the writer now, no road waiting: owed, not yet urgent
+    const asked = new Map(), realDurable = SW.durable;
+    SW.durable = function (f, ...a) { if (typeof f === 'string' && within(r)(f)) asked.set(f, (asked.get(f) || 0) + 1); return realDurable.call(this, f, ...a); };
+    let roads = [];
+    try { roads = [1, 2, 3].map((k) => G.toolsLanded({ why: `conversation ${k} of a resume-all`, boundMs: 8000 })); } finally { SW.durable = realDurable; }
+    const res = await Promise.all(roads);
+    const counts = all.map((f) => asked.get(f) || 0);
+    return { answered: res.every((x) => x.ok === true), most: Math.max(...counts), toolsAsked: counts.filter((x) => x > 0).length, total: counts.reduce((x, y) => x + y, 0), of: all.length };
+  };
+  const d1 = await durableAsks(GEN);
+  ok(d1.answered && d1.most === 1 && d1.toolsAsked >= 1, `① (r13296 (4)) three roads at once: every owed tool asked ONE durable (${d1.total} asks over ${d1.toolsAsked} tools, never more than ${d1.most} a tool); every road answered`, d1);
+  if (REDS) {
+    const ONEAROAD = MC.load(GEN_REL, anchored(GEN_SRC, "  function hurryTools() { let W; try { W = SWr(); } catch { return; } for (const [f, landing] of toolLandings) { if (!path.isAbsolute(f) || path.basename(f).includes('(')) continue; /* a source's read, a crash's temps: no file of the writer's */ if (landing && typeof landing === 'object' && (typeof W.pending !== 'function' || W.pending(f))) { if (hurried.has(landing)) continue; hurried.add(landing); } try { const p = W.durable(f); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch { } } }", "  function hurryTools() { for (const f of toolLandings.keys()) { if (!path.isAbsolute(f) || path.basename(f).includes('(')) continue; /* a source's read, a crash's temps: no file of the writer's */ try { const p = SWr().durable(f); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch { } } }", 'atland-hurry-each-road'), 'atland-hurry-each-road');
+    const d0 = await durableAsks(ONEAROAD);
+    ok(d0.most === 3 && d0.total === 3 * d0.toolsAsked, `① (r13296 (4)) RED (hurryTools as it was): every road asks every owed tool again — ${d0.total} asks over ${d0.toolsAsked} tools`, d0);
+  }
+}
+
 console.log('① S2: the bound is on NO PROGRESS, not on the whole — a slow, healthy disk never refuses a start');
 {
   // the disk lands the twelve one after another, one every 80 ms (each well within the 800 ms bound, the whole ~1 s past it)

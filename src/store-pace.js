@@ -215,8 +215,11 @@ function keeperLine({ kind = 'stop', sinceMs = 0, graceMs = 0, slackMs = 0, sour
 /** PURE: the writer's word on its stores for the keeper's line — what it wrote during the exit and what it still owes;
  *  the main thread's OWN stores (the shutdown's or the crash road's synchronous writes) are not counted here — said so,
  *  never a stale list */
-function exitSummary({ written = [], owed = [], inflight = null } = {}) {
-  return `the writer's stores: ${written.length ? `written ${written.join(', ')}` : 'none written yet'}; ${owed.length ? `still owed ${owed.join(', ')}` : 'none owed'}${inflight ? `; in flight ${inflight}` : ''}; the main thread's own stores: not counted here`;
+function exitSummary({ written = [], owed = [], inflight = null, madeAgain = [] } = {}) {
+  // 主开发 r13296 (2): a store MADE AGAIN at the next start is left ON PURPOSE — said apart from what is owed, with its count (exitLine's words)
+  const again = new Map(); for (const x of madeAgain || []) again.set(x, (again.get(x) || 0) + 1);
+  const later = again.size ? `; left for the next start, which makes them again: ${[...again].map(([x, n]) => (n > 1 ? `${x} ×${n}` : x)).join(', ')}` : '';
+  return `the writer's stores: ${written.length ? `written ${written.join(', ')}` : 'none written yet'}; ${owed.length ? `still owed ${owed.join(', ')}` : 'none owed'}${later}${inflight ? `; in flight ${inflight}` : ''}; the main thread's own stores: not counted here`;
 }
 
 module.exports = { keeperSlackMs, keeperStopAtMs, keeperCrashMs, stopGraceOf, syncBoundMs, GRACE_MIN_MS, GRACE_MAX_MS, keeperLine, exitSummary, placeOf, syscallOf, SYSCALLS, actBoundWrites, pacedBoundWrites, boundsTable, minGapMs, maxAgeMs, dueAt, retryMs, nextOf, overdueAt, exitLine, exitOrder, MB, MIN_GAP_FLOOR_MS, MIN_GAP_CEIL_MS, GAP_MS_PER_MB, RETRY_FLOOR_MS, RETRY_CEIL_MS };

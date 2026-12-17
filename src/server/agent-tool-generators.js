@@ -107,7 +107,12 @@ const AGENT_BIN_DIR = path.join(rootDir, 'data', 'bin');
   function landingProgress() { for (const w of [...landWaiters]) w.progress(); }
   /** 主开发 r13213: a road begins to wait — every tool file still owed is asked of the writer NOW (durable: urgent from this moment, first-come
    *  with the acts by it — never by the boot's; a store made again stays out of rank 0). A file the writer holds no change of answers at once */
-  function hurryTools() { for (const f of toolLandings.keys()) { if (!path.isAbsolute(f) || path.basename(f).includes('(')) continue; /* a source's read, a crash's temps: no file of the writer's */ try { const p = SWr().durable(f); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch { } } }
+  // 主开发 r13296 (4): ONE durable a tool A LANDING, never one a road — a resume-all of N conversations asked twelve waiters N times; a
+  // landing already hurried is urgent until it settles (a later landing of the same file is a new promise: asked once again). Marked
+  // only when the writer HOLDS its change (pending): a durable asked before the landing reached the writer answers at once and hurries
+  // nothing — the next road asks it again
+  const hurried = new WeakSet();
+  function hurryTools() { let W; try { W = SWr(); } catch { return; } for (const [f, landing] of toolLandings) { if (!path.isAbsolute(f) || path.basename(f).includes('(')) continue; /* a source's read, a crash's temps: no file of the writer's */ if (landing && typeof landing === 'object' && (typeof W.pending !== 'function' || W.pending(f))) { if (hurried.has(landing)) continue; hurried.add(landing); } try { const p = W.durable(f); if (p && typeof p.catch === 'function') p.catch(() => { }); } catch { } } }
   function toolsLanded({ why = 'a new agent', boundMs = TOOLS_LAND_MS } = {}) {
     if (!toolLandings.size) return Promise.resolve({ ok: true, waited: 0 });
     const t0 = Date.now();

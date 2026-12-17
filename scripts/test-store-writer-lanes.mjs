@@ -880,6 +880,98 @@ parentPort.on('message', (m) => {
         `⑫ (r13213 d) a rank 0 asked of a store made again is REFUSED, never the write: nothing thrown, both written at their kept rank, said by its code once a store (${rd1.lines} lines)`, rd1);
       ok(rd0.thrown === null && (rd0.fRank === 0 || rd0.gRank === 0) && rd0.lines === 0, '⑫ (r13213 d) RED (the rank not refused): the made-again store takes rank 0, nothing said', rd0);
     }
+    // (r13296 (1)) THE FIVE DOORS, ONE TABLE (主开发 r13296 (1)): every door that marks an act goes through actRank — a store made again
+    // reaching each door keeps its KEPT rank (read while owed: a landing gives it back anyway) and stays out of the exit's rank-0 pass.
+    // A RED A DOOR: a copy with THAT one site back to `s.rank = 0` gives the made-again store rank 0 (the exit's filter is the second
+    // belt: it still leaves the store out of the first pass — the rank is what the red reads)
+    {
+      const TT = 'x'.repeat(100), NM = 'agent-tools.write';
+      const DOORS = [
+        ['dirty\'s urgent', "    if (urgent) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }", async (w, f) => {
+          w.beginExit(); w.dirty(f, { name: NM, produce: () => TT, rederived: true, urgent: true, debounceMs: 0 }); }],
+        ['the carry (urgentNext)', "s.urgentNextSince = null; s.urgent = true; actRank(s); }", async (w, f) => {
+          // its making (the writer's own step — a synchronous flush's LATER arms no carry) said LATER while a durable waited
+          // (urgentNext); the exit begun (no step after it), the store is marked again: the carry
+          let n = 0;
+          w.dirty(f, { name: NM, produce: () => { n++; return w.LATER; }, rederived: true, debounceMs: 0 });
+          w.durable(f, { timeoutMs: 8000 }).catch(() => { });
+          await until(() => n >= 1, 'its making said LATER');
+          w.beginExit();
+          w.dirty(f, { name: NM, produce: () => TT, rederived: true, debounceMs: 0 }); }],
+        ['durable', "    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }\n", async (w, f) => {
+          w.beginExit(); w.dirty(f, { name: NM, produce: () => TT, rederived: true, debounceMs: 0 }); w.durable(f, { timeoutMs: 8000 }).catch(() => { }); }],
+        ['afterLanding', "s.urgent = true; actRank(s); }   // as durable(): the writer's next writes", async (w, f) => {
+          w.beginExit(); w.dirty(f, { name: NM, produce: () => TT, rederived: true, debounceMs: 0 }); w.afterLanding(f, () => { }).catch?.(() => { }); }],
+        ['the re-made write after a drop', "    if (!s.noCopy && s.waiters.length) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; actRank(s); }", async (w, f, dir) => {
+          // its lane (W) held by another store's write: a synchronous flush MAKES it and cannot post it — dropped, a waiter standing. A
+          // made-again store of the WHOLE lane (the tools ride the answer lane, where a held write of another store is set aside instead)
+          const other = path.join(dir, 'other.json');
+          w.dirty(other, { name: 'other.write', produce: () => '{}', debounceMs: 0 });
+          await until(() => fs.existsSync(path.join(dir, 'held')), 'the other store\'s write held');
+          // all in ONE synchronous run, BEFORE the exit (a flush asked during the exit is deferred, never made — r12667 M1), the exit begun
+          // right after it (no step of the writer's timer comes between: the made job is the flush's alone)
+          w.dirty(f, { name: 'made-again.write', produce: () => TT, rederived: true, debounceMs: 60000 });
+          w.durable(f, { timeoutMs: 8000 }).catch(() => { });
+          w.__flushed = w.flushSync([f], { budgetMs: 60 });
+          w.beginExit();
+          return async () => { fs.writeFileSync(path.join(dir, 'release'), '1'); await until(() => !w.pending(other), 'the other store\'s write landed'); }; }],
+      ];
+      const doorScene = async (SWx, i, tag) => {
+        const [, , run] = DOORS[i], dir = scene(`r13296-door${i}-${tag}`, i === 4 ? { hold: 'whole', holdName: 'other.json' } : {});
+        const said = [], w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+        try {
+          const f = path.join(dir, 'tool.sh');
+          const after = await run(w, f, dir);
+          const x = w.stats().find((y) => y.file === f) || {};   // read while owed
+          const row = { rank: x.rank, rederived: x.rederived, urgent: x.urgent, dirty: x.dirty };
+          if (typeof after === 'function') await after();
+          const r0 = w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
+          return { ...row, inRank0: r0.written.includes(NM) || r0.written.includes('made-again.write'), dropped: said.some((l) => /its lane was held/.test(l)),
+            ...(w.__flushed ? { flushed: { written: w.__flushed.written, left: w.__flushed.left }, said: said.filter((l) => /store-write/.test(l)).slice(0, 6) } : {}) };
+        } finally { try { w.stop(); } catch { } }
+      };
+      const table = [];
+      for (let i = 0; i < DOORS.length; i++) {
+        const [door, site] = DOORS[i];
+        const ok1 = await doorScene(SW, i, 'ok');
+        const RED = M12.load('src/store-writer.js', anchored(srcW, site, site.replace('actRank(s);', 's.rank = 0;'), `r13296 door ${i}`), `r13296-door-${i}`);
+        const red = await doorScene(RED, i, 'red');
+        table.push({ door, ok: ok1, red });
+        ok(ok1.rederived === true && ok1.urgent === true && ok1.rank !== 0 && ok1.inRank0 === false && (i !== 4 || ok1.dropped),
+          `⑫ (r13296 (1)) THE DOOR «${door}»: a store made again reaching it is urgent at its KEPT rank (${ok1.rank}) and out of the exit's rank-0 pass`, ok1);
+        ok(red.rank === 0, `⑫ (r13296 (1)) RED «${door}» (that one site back to rank 0, in a copy): the made-again store takes rank 0`, red);
+      }
+      console.log(`  · (r13296 (1)) the five doors: ${table.map((r) => `${r.door} → kept ${r.ok.rank}, red ${r.red.rank}`).join(' · ')}`);
+    }
+    // (r13296 (2)) THE EXIT's LINE NAMES EVERYTHING IT LEAVES: a made-again job already MADE and PARKED on a lane (the whole lane busy with
+    // another store's held write) is left by both passes — and named «left for the next start». RED: the list of the dirty stores only
+    // (the base's): a made job is no longer dirty — left, and not named. The keeper's summary says the same apart from «still owed»
+    {
+      const parkedAgain = async (SWx, tag) => {
+        const dir = scene(`r13296-parked-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40 }), a = path.join(dir, 'a.json'), b = path.join(dir, 'tool-b.sh');
+        const said = [], w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+        try {
+          w.dirty(a, { name: 'a.write', produce: () => '{"a":1}', debounceMs: 0 });
+          await until(() => fs.existsSync(path.join(dir, 'held')), 'a.json held');
+          w.dirty(b, { name: 'agent-tools.write', produce: () => 'TOOL', rederived: true, debounceMs: 0 });   // made while W is busy: PARKED on W
+          await until(() => { const r = w.stats().find((x) => x.file === b); return !!(r && r.inflight && !r.dirty); }, 'the tool made and parked');
+          w.beginExit(); w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
+          const line = said.find((l) => /^\[store-write\] exit/.test(l)) || '';
+          return { line, onDisk: fs.existsSync(b) };
+        } finally { try { w.stop(); } catch { } }
+      };
+      const p1 = await parkedAgain(SW, 'ok');
+      ok(/left for the next start, which makes them again: agent-tools\.write/.test(p1.line) && p1.onDisk === false,
+        `⑫ (r13296 (2)) a made-again job MADE and PARKED on a lane is left by the exit and NAMED «left for the next start» (${p1.line})`, p1);
+      const OLDLIST = M12.load('src/store-writer.js', anchored(srcW, '    const madeAgain = madeAgainLeft();', '    const madeAgain = [...stores.values()].filter((s) => s.rederived && s.dirty).map((s) => s.name);', 'r13296 the dirty list'), 'r13296-dirty-list');
+      const p0 = await parkedAgain(OLDLIST, 'red');
+      ok(!/agent-tools\.write/.test(p0.line) && p0.onDisk === false, `⑫ (r13296 (2)) RED (the dirty stores only): the parked made-again job is left and NOT named (${p0.line})`, p0);
+      const SP = require(path.join(REPO, 'src/store-pace.js'));
+      const k1 = SP.exitSummary({ written: [], owed: ['a.write'], madeAgain: ['agent-tools.write', 'agent-tools.write'] });
+      ok(k1 === "the writer's stores: none written yet; still owed a.write; left for the next start, which makes them again: agent-tools.write ×2; the main thread's own stores: not counted here"
+        && SP.exitSummary({ written: ['x'], owed: [] }) === "the writer's stores: written x; none owed; the main thread's own stores: not counted here",
+        `⑫ (r13296 (2)) the keeper's summary says the made-again stores APART from «still owed», with their count — and nothing when there are none (${k1})`);
+    }
   } finally { fs.rmSync(T12, { recursive: true, force: true }); }
 })();
 

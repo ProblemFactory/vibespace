@@ -183,7 +183,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  WAITING NOW. A store MADE AGAIN (`dirty(file, {rederived: true})` — a start's housekeeping its owner writes again from the tree at
    *  the next start: the agent tools) may become urgent when a road waits for it, but NEVER rank 0 — by none of the four doors that
    *  mark an act (dirty's urgent, durable(), afterLanding(), the urgentNext carry) nor the re-made write after a drop: the exit's
-   *  rank-0 pass never spends the manager's grace on it, and the rest pass leaves it owed (said in the exit's one line) */
+   *  rank-0 pass never spends the manager's grace on it, and the rest pass leaves it owed (said in the exit's one line). r13296 (3), THE
+   *  EXACT WORDS: the law takes the QUEUE of such writes out of the first pass, not ONE already IN FLIGHT on a lane — a started rename
+   *  cannot be taken back, so the rank-0 pass still settles it (the base the same) */
   function actRank(s) { if (!s.rederived) s.rank = 0; }
   /** r7888: a store whose door answers at once joins the answer lane — r11371: whatever its size, and it never leaves it */
   function answering(s) {
@@ -487,8 +489,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (name) s.name = name;
     if (answers || ANSWERING.has(s.name)) answering(s);   // r7888: its doors answer «stored» at once — the answer lane from its first write
     // 主开发 r13213 / r13218: a store MADE AGAIN is never rank 0 — a rank 0 asked of it (with the mark, or after it) is REFUSED, never the
-    // write and never the process: dirty() throws nothing (its callers are timers and start steps); the store is written at its kept
-    // rank and the refusal is said by its code ONCE a store in the journal (the census makes the misuse red at the gate)
+    // write and never the process: for a REFUSED RANK dirty() throws nothing (its callers are timers and start steps) — r13296 (3), the
+    // narrower words: a call with no file name still throws in the store's lookup (older than this law; every caller passes its file);
+    // the store is written at its kept rank and the refusal is said by its code ONCE a store in the journal (the census makes the misuse red at the gate)
     if (rederived === true && !s.rederived) { s.rederived = true; if (s.rank === 0) s.rank = s.keepRank; }
     if (rank === 0) { if (s.rederived) { if (!s.rankRefusedSaid) { s.rankRefusedSaid = true; say(`[store-write] ${storeWordOf(s)}: rank 0 asked of a store made again at the next start — refused (EREDERIVEDRANK): rank 0 is what cannot be made again; it is written at its kept rank`); } } else s.rank = 0; }   // a person's act / a binding is pending: it goes first at the exit (until written)
     if (allowEmpty !== undefined) s.allowEmpty = !!allowEmpty;
@@ -1202,13 +1205,24 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     KF[0] = from + (crash ? P.keeperCrashMs(graceMs) : P.keeperStopAtMs(graceMs));   // the writer's clock is the keeper's (process.hrtime)
     KI[2] = crash ? 2 : 1; publishExit(); Atomics.store(KI, 0, 1); bump();
   }
-  /** the writer's word on its stores, for the keeper's line: written during the exit / still owed / in flight */
+  /** 主开发 r13296 (2): EVERY made-again store the exit leaves — owed (dirty), a job already MADE and parked on a lane, or (`sidelined`)
+   *  one set aside in flight on a stalled thread: the next start makes each again; none is ever «lost» */
+  function madeAgainLeft({ sidelined = true } = {}) {
+    const files = new Set();
+    for (const s of stores.values()) if (s.rederived && s.dirty) files.add(s.file);
+    for (const l of LANES) {
+      for (const j of l.parked) if (j.s && j.s.rederived) files.add(j.s.file);
+      if (sidelined) for (const x of (l.sidelined || [])) { const s0 = x.inflight && !x.inflight.unlink ? stores.get(x.inflight.name) : null; if (s0 && s0.rederived) files.add(s0.file); }
+    }
+    return [...files].map((f) => stores.get(f).name);
+  }
+  /** the writer's word on its stores, for the keeper's line: written during the exit / still owed / left for the next start / in flight */
   function publishExit() {
     if (!KS) return;
     try {
-      const owed = [...stores.values()].filter((s) => s.dirty && s.produce).map((s) => s.name);
+      const owed = [...stores.values()].filter((s) => s.dirty && s.produce && !s.rederived).map((s) => s.name);   // r13296 (2): a made-again store is LEFT, said apart
       const fly = [...LANES.filter((l) => l.inflight && !l.inflight.unlink).map((l) => l.inflight), ...LANES.flatMap((l) => (l.sidelined || []).map((x) => x.inflight).filter((f) => f && !f.unlink))].map((f) => (stores.get(f.name) || {}).name || 'a write');   // r8169: a sidelined write in flight is named too
-      const text = P.exitSummary({ written: exitWritten, owed, inflight: fly.length ? fly.join(' + ') : null });
+      const text = P.exitSummary({ written: exitWritten, owed, madeAgain: madeAgainLeft({ sidelined: false }), inflight: fly.length ? fly.join(' + ') : null });   // a sidelined job is named in flight
       KI[1] = new TextEncoder().encodeInto(text.length > 1500 ? text.slice(0, 1500) + '…' : text, new Uint8Array(KS, 64)).written;
     } catch { }
   }
@@ -1248,7 +1262,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (rank0) { exitR0 = r; return r; }
     // ONE line for the whole exit: what cannot be re-derived first (before the unmoved stores), then the rest
     const leftNames = new Set(r.left.map((x) => x.file || x.name));   // a store left twice is named once (the later reason)
-    const madeAgain = [...stores.values()].filter((s) => s.rederived && s.dirty).map((s) => s.name);   // r13213: owed, left for the next start
+    const madeAgain = madeAgainLeft();   // r13213: owed, left for the next start — r13296 (2): a made job parked on a lane or set aside on a stalled thread too
     const all = { written: [...(exitR0 ? exitR0.written : []), ...r.written], left: [...(exitR0 ? exitR0.left.filter((x) => !r.written.includes(x.name) && !leftNames.has(x.file || x.name)) : []), ...r.left], ms: r.fromStartMs, debtMs, rank0: exitR0 ? exitR0.written.length : 0, crash: crashAt != null, madeAgain };
     if (all.left.length || all.ms >= 250 || all.written.length || all.madeAgain.length) say(P.exitLine(all));
     r.all = all;
