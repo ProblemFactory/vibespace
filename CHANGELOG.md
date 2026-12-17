@@ -2,6 +2,18 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.447 — 2026-12-17
+
+### Changed
+- Codex and Claude Code chats: when the vendor refuses the model in a form VibeSpace recognises, the failed turn now ends with a card that says so in plain words.
+
+### Fixed
+- With «Multi-row tabs» on, a tab no longer reaches past its row or over the buttons beside it; a tab too wide for its row is shortened.
+- With «Multi-row tabs» on, rows of tabs no longer crowd out a window's content: a group shows at most three rows and the wheel scrolls to the others.
+- Resting the pointer on a tab's name or icon shows the window's whole title; for a terminal that can be the running program's own title.
+- On the phone layout, with «Multi-row tabs» on, tabs stay in one row that scrolls sideways; rows no longer hide above the strip.
+- Codex: a fork's cancelled, too-large and program-ended notices no longer say to send messages again once it has loaded, or that Resume loads it again.
+
 ## 2.369.446 — 2026-12-17
 
 ### Fixed
