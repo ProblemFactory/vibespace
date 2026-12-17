@@ -441,6 +441,7 @@ class CodexMessageManager extends MessageWindow {
   }
   _create(fields) {
     const msg = super._create(fields);
+    if (msg.role === 'user') this._refusedTurn = null;   // 主开发 r13556: the person's own message is a new attempt — a refusal after it is its own card
     if (msg.role === 'user') {
       if (!this._turnRunning) { msg.turnStart = true; this._openerSeen = true; }
       else if (this._turnStartPending) { msg.turnStart = true; this._turnStartPending = false; }
@@ -2206,7 +2207,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'thread_rolled_back') return this._processRolledBack(event, emit);
 
     if (type === 'task_started') {
-      this._refusedTurn = null;   // r13471 B3: a new turn — its refusal is its own card
+      this._refusedTurn = null;   // r13471 B3 / r13556: a new turn is a new attempt — its refusal is its own card
       if (event.turn_id || event.turnId) {
         const turnId = event.turn_id || event.turnId;
         if (turnId !== this._currentTurnId) {
@@ -2229,6 +2230,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'queue_changed') return this._processQueueChanged(event, emit);
     if (type === 'queue_op_result') return this._processQueueOpResult(event, emit);
     if (type === 'queue_dropped') return this._processQueueDropped(event, emit); // lane stop-refills-composer: Stop's put-back (the base's one method)
+    if (type === 'compact_started') this._refusedTurn = null;   // 主开发 r13556: a compaction is a new attempt (the refusal this card was built for was MET AT ONE)
     if (type === 'queued_input' || type === 'compact_started' || type === 'context_compacted' || type === 'command_applied') {
       const text = type === 'queued_input' ? 'Queued — runs after the current turn'
         : type === 'compact_started' ? 'Compacting context…'
@@ -2247,7 +2249,8 @@ class CodexMessageManager extends MessageWindow {
         const refusal = refusalBy(this._refusalOf, event);
         // 主开发 r13471 B3 (narrow): ONE REFUSAL, ONE CARD. The wrapper forwards the app-server's error notification AND the failed turn's
         // end each as a task_failed, nothing linking the two: a second report of a turn this reader has already marked as a refused model
-        // — no task_started between them, the same model named — is not drawn again. Every other failure is drawn as before (not measured)
+        // — no new attempt between them (a turn start, a compaction start, the person's own message: r13556), the same model named — is
+        // not drawn again. Every other failure is drawn as before (not measured)
         const again = !!refusal && !!this._refusedTurn && this._refusedTurn.model === refusal.model;
         if (!again) {
           const msg = this._create({

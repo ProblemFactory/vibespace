@@ -130,6 +130,20 @@ console.log('③ THE MEASURED CASE — a remote COMPACT task\'s failure: the REA
   const redTwice = seq(handed(NoSkip), [started('t1'), failed({ error: COMPACT_WORDS }), failed({ turn_id: 't1', error: COMPACT_WORDS })]);
   ok(twice.length === 1 && twice[0].errorKind === 'model-refused' && nextTurn.filter((m) => m.errorKind === 'model-refused').length === 2 && thenOther.length === 2 && thenOther[0].errorKind === 'model-refused' && !thenOther[1].errorKind && redTwice.length === 2,
     'r13471 B3: ONE REFUSAL, ONE CARD — the wrapper\'s two reports of one failed turn (its error notification, then its end) draw ONE card (no turn started between them, the same model named); a refusal in the NEXT turn is its own card; another failure after it is drawn as before (not measured); RED (a copy that draws the second report again): two cards', { twice: twice.length, nextTurn: nextTurn.length, thenOther: thenOther.map((m) => m.errorKind || 'plain'), redTwice: redTwice.length });
+  // 主开发 r13556: THE MARK CLEARS AT EVERY NEW ATTEMPT the reader can see — the person's own message, a compaction start (neither has a
+  // turn start in front of it; the refusal this card was built for was met at a compaction): a second refusal after either is its own card
+  const said = (text) => ({ timestamp: new Date().toISOString(), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
+  const compactStart = () => ({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'compact_started' } });
+  const refusedOf = (ms) => ms.filter((m) => m.errorKind === 'model-refused').length;
+  const afterMsg = seq(viaFactory, [started('t1'), failed({ error: COMPACT_WORDS }), said('try again'), failed({ error: COMPACT_WORDS })]);
+  const afterCompact = seq(viaFactory, [started('t1'), failed({ error: COMPACT_WORDS }), compactStart(), failed({ error: COMPACT_WORDS })]);
+  const CMM = read('src/codex-message-manager.js');
+  const TipForm = MK.load('src/codex-message-manager.js', anchored(anchored(CMM, "    if (msg.role === 'user') this._refusedTurn = null;   // 主开发 r13556: the person's own message is a new attempt — a refusal after it is its own card\n", '', 'the message road cut'),
+    "    if (type === 'compact_started') this._refusedTurn = null;   // 主开发 r13556: a compaction is a new attempt (the refusal this card was built for was MET AT ONE)\n", '', 'the compaction road cut'), 'mark-at-turn-start-only').CodexMessageManager;
+  const redMsg = seq(handed(TipForm), [started('t1'), failed({ error: COMPACT_WORDS }), said('try again'), failed({ error: COMPACT_WORDS })]);
+  const redCompact = seq(handed(TipForm), [started('t1'), failed({ error: COMPACT_WORDS }), compactStart(), failed({ error: COMPACT_WORDS })]);
+  ok(refusedOf(afterMsg) === 2 && refusedOf(afterCompact) === 2 && refusedOf(redMsg) === 1 && refusedOf(redCompact) === 1,
+    'r13556: THE ONE-CARD MARK CLEARS AT EVERY NEW ATTEMPT — a refusal, then the person\'s own message (or a compaction start), then a second refusal with no turn start between: TWO cards (never a failed act that reaches nobody); RED (the tip\'s form: the mark cleared at a turn start alone): the second vanishes', { afterMsg: refusedOf(afterMsg), afterCompact: refusedOf(afterCompact), redMsg: refusedOf(redMsg), redCompact: refusedOf(redCompact) });
 }
 
 console.log('④ CLAUDE — THE recogniser the model ask stands on, ONE copy: the tree\'s measured note at CLI 2.1.321 (its probe file is not in the tree)');

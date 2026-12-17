@@ -838,6 +838,13 @@ const stopHeldWokeLine = (f) => (f.stop === 'fallback'
 // the line says exactly that — never «nothing goes to the model», «did not run» or «billed»; a record a .426 wrapper wrote reads the same
 const stopHeldUnknownLine = () => t('It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)');
 const heldLines = (h) => [stopHeldWokeLine(h), h.late ? stopHeldLateLine(h.late) : stopHeldUnknownLine()];
+// 主开发 r13471 B4 / r13556 (lane lg-providers): A STOP's LINES on an error row — a stop that came late, a stop held — appended to the
+// row's element by ONE helper, the error row's and the refused model's card's alike
+function appendStopLines(el, late, held) {
+  if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }
+  if (held) for (const l of heldLines(held)) addLine(el, l, 'chat-stop-held');
+}
+
 const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };
 /** A USAGE WALL'S ROOM (lane agy-wall-signal): another model group of the walled account whose weekly window is read
  *  under 90 % — agy's own group name, the whole percent; a model switch continues the conversation there. */
@@ -2503,9 +2510,7 @@ class ChatRenderers {
         const el = this.appendModelRefusedCard(text, msg.refusal || null);
         // 主开发 r13471 B4: a refused turn's row may carry a Stop's lines (a stop that came late, a stop held) — the card says them as the
         // error row says them, never skipped by the card's own branch
-        const late = msg.content?.[0]?.stopLate, held = msg.content?.[0]?.stopHeld;
-        if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }
-        if (held) for (const l of heldLines(held)) addLine(el, l, 'chat-stop-held');
+        appendStopLines(el, msg.content?.[0]?.stopLate, msg.content?.[0]?.stopHeld);   // r13556: the ONE helper the error row uses too
         return { el, sideEffect: null };
       }
       const late = msg.content?.[0]?.stopLate;
@@ -2514,8 +2519,7 @@ class ChatRenderers {
       if (late && late.own && held) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); addLine(lel, stopHeldLine(held), 'chat-stop-held'); return { el: lel, sideEffect: null }; }
       if (late && late.own) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); return { el: lel, sideEffect: null }; }   // its own row: the words are said here
       const el = this.appendSystem(text);
-      if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }
-      if (held) for (const l of heldLines(held)) addLine(el, l, 'chat-stop-held');
+      appendStopLines(el, late, held);   // r13556: the ONE helper (the refused model's card says them the same way)
       // the usage wall's ONE added sentence (lane agy-wall-signal): another model group of this account has weekly room
       const room = msg.content?.[0]?.wallRoom;
       if (room) { const line = document.createElement('div'); line.className = 'chat-system chat-wall-room'; line.textContent = wallRoomLine(room); el.appendChild(line); }
