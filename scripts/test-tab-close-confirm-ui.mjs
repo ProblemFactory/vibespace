@@ -29,6 +29,8 @@
 //           its ICON has the window's whole title first; (l) r13387, the PHONE page with the setting ON and more tabs than one row:
 //           every tab can be reached by the strip's own scroll (a real phone is NOT MEASURED). Each prints its figures in its name;
 //           a scene that does not form is NOT FORMED.
+//   (m)–(o) r13404 / r13413: the kind mark, the billing chip and the For-you badge each at its centre; a real shell titling itself in
+//       a tab not shown; a tab drag in a wrapped strip of more than three rows reaching a row out of view by the wheel.
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -567,6 +569,36 @@ try {
     const r = await until(`(() => { const w = app.wm.windows.get(${J(tid)}); if (!w || w.title !== ${J(NEW)}) return null; const host = w._tabChain ? app.wm.windows.get(w._tabChain.tabs[0]) : null; const tab = host && host.titleBar.querySelector('.tab-item[data-win-id="' + w.id + '"]'); return { title: w.title, grouped: !!tab, shown: w._tabChain ? w._tabChain.tabs[w._tabChain.active] === w.id : null, label: tab ? tab.querySelector('.tab-label').textContent : null, hover: tab ? tab.getAttribute('title') : null }; })()`, { timeout: 20000, step: 25 });
     if (!r) { check(`(n) NOT FORMED: the terminal's program did not title its window «${NEW}» within 20 s`, false, await evalJs(`(() => { const w = app.wm.windows.get(${J(tid)}); return w ? w.title : null; })()`)); return; }
     check(`(n) the program titled its window «${r.title}» while its tab was not shown (${r.shown === false}): the tab's name reads «${r.label}» and its hover text's first line «${String(r.hover || '').split('\n')[0]}»`, r.grouped && r.shown === false && r.label === NEW && String(r.hover || '').split('\n')[0] === NEW, r);
+  });
+
+  // r13413 a TAB DRAG in a wrapped strip of more than three rows: the strip clips now (it scrolls), so a row out of view is reached
+  // by the wheel DURING the drag (the strip does not scroll by itself at its edge — read, the limit named in the line). A real
+  // press on a tab of the first row, a sideways move (a reorder), the wheel over the strip, a move to its last visible row, the
+  // release: the tab lands in a row that was out of view when the drag began. The insertion marker and the drag's ghost are body
+  // children, never clipped by the strip (read).
+  console.log('(o) r13413: a tab drag in a wrapped strip of more than three rows — a row out of view reached by the wheel during the drag');
+  await leg('(o)', async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 480, chip: false, badge: false })); await settle();
+    const STRIPQ = `app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs')`;
+    const s0 = await evalJs(`(() => { const strip = ${STRIPQ}; strip.scrollTop = 0; const sr = strip.getBoundingClientRect(); const tabs = [...strip.querySelectorAll('.tab-item[data-win-id]')];
+      const inView = (t) => { const r = t.getBoundingClientRect(); return r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1; };
+      const first = tabs.find(inView); const lab = first ? first.querySelector('.tab-label').getBoundingClientRect() : null;
+      return { rows: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size, scrollMax: Math.round(strip.scrollHeight - strip.clientHeight), lastInView: Math.max(-1, ...tabs.map((t, i) => (inView(t) ? i : -1))), order: tabs.map((t) => t.dataset.winId), id: first ? first.dataset.winId : null,
+        x: lab ? Math.round(lab.left + lab.width / 2) : 0, y: lab ? Math.round(lab.top + lab.height / 2) : 0, sx: Math.round(sr.left + sr.width / 2), sy: Math.round(sr.top + sr.height / 2), sRight: Math.round(sr.right), sBottom: Math.round(sr.bottom) }; })()`);
+    if (!(s0.rows > 3 && s0.scrollMax > 0 && s0.id)) { check(`(o) NOT FORMED: a wrapped strip of more than three rows that scrolls (${s0.rows} rows, scroll range ${s0.scrollMax} px)`, false, s0); return; }
+    await mouse('mouseMoved', s0.x, s0.y); await sleep(80);
+    await mouse('mousePressed', s0.x, s0.y, { button: 'left', buttons: 1, clickCount: 1 }); await sleep(80);
+    for (const dx of [6, 14, 30, 48]) { await mouse('mouseMoved', s0.x + dx, s0.y, { button: 'left', buttons: 1 }); await sleep(60); }
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s0.sx, y: s0.sy, deltaX: 0, deltaY: 400, buttons: 1 }); await sleep(250);
+    const tx = s0.sRight - 12, ty = s0.sBottom - 8;
+    await mouse('mouseMoved', tx - 4, ty, { button: 'left', buttons: 1 }); await sleep(80);
+    await mouse('mouseMoved', tx, ty, { button: 'left', buttons: 1 }); await sleep(200);
+    const mid = await evalJs(`(() => { const strip = ${STRIPQ}; const m = document.querySelector('.tab-insert-marker'); const sr = strip.getBoundingClientRect(); const mr = m ? m.getBoundingClientRect() : null;
+      return { scrollTop: Math.round(strip.scrollTop), marker: !!m, markerInStrip: !!mr && mr.top >= sr.top - 2 && mr.bottom <= sr.bottom + 2, markerParent: m ? m.parentElement.tagName : null }; })()`);
+    await mouse('mouseReleased', tx, ty, { button: 'left', buttons: 0, clickCount: 1 }); await sleep(400);
+    const after = await evalJs(`[...(${STRIPQ}).querySelectorAll('.tab-item[data-win-id]')].map((t) => t.dataset.winId)`);
+    const at = after.indexOf(s0.id);
+    check(`(o) a drag of a first-row tab in a ${s0.rows}-row strip (rows 0–${s0.lastInView} of the tabs in view): the wheel during the drag scrolled the strip ${mid.scrollTop} px, the marker (a ${mid.markerParent} child) stood in the strip's view (${mid.markerInStrip}), and the tab landed at place ${at}, out of view when the drag began`, mid.scrollTop > 0 && mid.marker && mid.markerInStrip && at > s0.lastInView, { s0, mid, after, at });
   });
   await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
 
