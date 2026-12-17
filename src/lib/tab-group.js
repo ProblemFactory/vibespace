@@ -10,6 +10,7 @@ import { captureOn, setDragShield, attachDragFeed, startPointerDrag } from './dr
 import { normalizeChain, displayedPanes, clampRatio, splitColumns, paneMinPx, visualTabOrder, splitPartner, splitSideFor, chainFocusOf, ownerColor, chainSyncKey, showTab, enterSplit, insertTab, moveTab, removeTab, swapSides, SPLIT_RATIO_DEFAULT, holdRatio, heldRatio, releaseRatio, ratioDiffers, followFor, foldBackTarget, tabDragMode, closeAsks, groupCloseList } from './chain-layout.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { windowTitle } from './window-types.js';
+import { wheelScroll } from './taskbar-fit.js'; // r13466 (4): the taskbar strip's own PURE wheel — a vertical wheel over a one-row strip scrolls it sideways
 
 /**
  * Tab grouping — mixin methods for WindowManager.
@@ -836,6 +837,8 @@ const tabGroupMethods = {
     // the mini inbox badge rides each window's TAB while grouped — never a stray standalone one
     for (const tid of chain.tabs) this.windows.get(tid)?.titleBar.querySelector(':scope > .win-inbox-badge')?.remove();
     const existing = titleBar.querySelector('.tab-bar-tabs');
+    // r13466 (2): a hand's scroll survives a redraw — the strip's (and each half's) position, read before the old strip goes
+    const keptScroll = existing ? { top: existing.scrollTop, left: existing.scrollLeft, halves: Object.fromEntries([...existing.querySelectorAll(':scope > .tab-strip-half')].map((h) => [h.dataset.side, [h.scrollTop, h.scrollLeft]])) } : null;
     if (existing) existing.remove();
     titleBar.querySelector(':scope > .tab-split-btn')?.remove();
     const standaloneIcon = titleBar.querySelector(':scope > .window-icon-stack');
@@ -945,7 +948,10 @@ const tabGroupMethods = {
 
     const controls = titleBar.querySelector('.window-controls');
     titleBar.insertBefore(tabBar, controls);
-    if (tabBar.classList.contains('tab-wrap')) requestAnimationFrame(() => { if (!tabBar.isConnected) return; for (const id of isSplit ? chain.split.pair : [chain.tabs[chain.active]]) this._keepTabInView(tabBar, id); }); // r13404 (b): laid out, the shown row in view
+    this._wireStripScroll(titleBar, tabBar); // r13466 (4)(1): the one-row wheel; a scroll re-fits the marks
+    // r13466: laid out, the strip takes back a hand's scroll (2); the shown tab's row is brought into view only when the SHOWN tab
+    // changed (_keepShown, r13404 (b)); the marks of rows out of view and of narrow tabs are fitted (1)(3)
+    requestAnimationFrame(() => { if (!tabBar.isConnected) return; this._restoreStripScroll(tabBar, keptScroll); this._keepShown(chain, tabBar); this._fitStripMarks(titleBar); });
 
     // R1/R4: the ONE split button — the entry in the tabs state, the badge in the split state
     if (chain.tabs.length >= 2) {
@@ -1030,6 +1036,7 @@ const tabGroupMethods = {
       const hidden = tb.classList.contains('split-btn-hidden');
       const tight = !!half && half.getClientRects().length > 0 && half.clientWidth - (hidden ? SPLIT_BTN_RESERVE_PX : 0) < SPLIT_TAIL_TAB_PX;
       tb.classList.toggle('split-btn-hidden', !!tb._vsNarrow || tight);
+      this._fitStripMarks(tb); // r13466 (1)(3): a resize moves the rows and the tabs' widths
     });
   },
 
@@ -1068,7 +1075,62 @@ const tabGroupMethods = {
       else tab.style.removeProperty('--pane-color');
       this._titleTab(tab); // r13284: the whole title on every tab, a shown pane's own note under it
     }
-    if (bar.classList && bar.classList.contains('tab-wrap')) for (const id of isSplit ? chain.split.pair : [activeId]) this._keepTabInView(bar, id); // r13404 (b)
+    this._keepShown(chain, bar); // r13404 (b) / r13466 (2)
+  },
+
+  /** r13466 (2): the shown tab's row is brought into view only when the SHOWN tab (or a split's shown pair) changed since the last
+   *  bring — a redraw keeps a hand's scroll (_restoreStripScroll). A wrapped strip only; a strip not laid out is left for the
+   *  render's frame. */
+  _keepShown(chain, bar) {
+    if (!chain || !bar || !bar.isConnected || !(bar.classList && bar.classList.contains('tab-wrap'))) return;
+    const ids = chain.layout === 'split' && chain.split && Array.isArray(chain.split.pair) ? chain.split.pair : [chain.tabs[chain.active]];
+    const key = ids.join('|');
+    if (chain._keptShown === key) return;
+    chain._keptShown = key;
+    for (const id of ids) this._keepTabInView(bar, id);
+  },
+
+  /** r13466 (2): a redraw's new strip takes the old one's scroll back (the strip's and each half's, by side). */
+  _restoreStripScroll(bar, kept) {
+    if (!bar || !kept) return;
+    bar.scrollTop = kept.top; bar.scrollLeft = kept.left;
+    for (const h of bar.querySelectorAll(':scope > .tab-strip-half')) { const k = kept.halves[h.dataset.side]; if (k) { h.scrollTop = k[0]; h.scrollLeft = k[1]; } }
+  },
+
+  /** r13466 (4)(1): a vertical wheel over a ONE-ROW strip (or half) scrolls it sideways (the taskbar strip's own PURE wheelScroll);
+   *  a wrapped strip has no sideways room, so its up-and-down scroll stays the browser's. Its scroll re-fits the marks. The
+   *  listeners live on the strip's own nodes and go with them at the next redraw. */
+  _wireStripScroll(tb, bar) {
+    for (const box of [bar, ...bar.querySelectorAll(':scope > .tab-strip-half')]) {
+      box.addEventListener('wheel', (e) => {
+        const v = wheelScroll({ scrollLeft: box.scrollLeft, max: box.scrollWidth - box.clientWidth, deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, width: box.clientWidth });
+        if (v.used) { box.scrollLeft = v.left; e.preventDefault(); e.stopPropagation(); }
+      }, { passive: false });
+      box.addEventListener('scroll', () => this._fitStripMarksSoon(tb), { passive: true });
+    }
+  },
+
+  /** r13466 (1)(3): a wrapped strip (or half) whose rows run past its view is marked at the edge that hides them (.tab-rows-above /
+   *  .tab-rows-below — a thin inset shade, style.css); a tab narrower than its icon, its ✕ and its padding is marked .tab-narrow
+   *  (a tab that is not shown hides its ✕ there, style.css). All read first, then written. */
+  _fitStripMarks(tb) {
+    const bar = tb && tb.isConnected ? tb.querySelector(':scope > .tab-bar-tabs') : null;
+    if (!bar) return;
+    const wrapped = bar.classList.contains('tab-wrap');
+    const boxes = [bar, ...bar.querySelectorAll(':scope > .tab-strip-half')].map((b) => ({ b, above: b.scrollTop > 0.5, below: b.scrollTop + b.clientHeight < b.scrollHeight - 0.5 }));
+    const tabs = [...bar.querySelectorAll('.tab-item')].map((t) => {
+      const ic = t.querySelector(':scope > .tab-icon-wrap'), cl = t.querySelector(':scope > .tab-close');
+      if (cl && cl.offsetWidth) t._closeW = cl.offsetWidth;
+      const cs = getComputedStyle(t);
+      const need = (ic ? ic.offsetWidth : 0) + (t._closeW || 16) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0);
+      return { t, narrow: t.clientWidth < need };
+    });
+    for (const x of boxes) { x.b.classList.toggle('tab-rows-above', wrapped && x.above); x.b.classList.toggle('tab-rows-below', wrapped && x.below); }
+    for (const x of tabs) x.t.classList.toggle('tab-narrow', wrapped && x.narrow);
+  },
+  _fitStripMarksSoon(tb) {
+    if (!tb || tb._vsMarksRaf) return;
+    tb._vsMarksRaf = requestAnimationFrame(() => { tb._vsMarksRaf = 0; this._fitStripMarks(tb); });
   },
 
   /** r13404 (c): an element copied into a tab keeps no title of its own — an inner title hides the tab's one hover text; its

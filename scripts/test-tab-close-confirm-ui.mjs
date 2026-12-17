@@ -31,6 +31,8 @@
 //           a scene that does not form is NOT FORMED.
 //   (m)–(o) r13404 / r13413: the kind mark, the billing chip and the For-you badge each at its centre; a real shell titling itself in
 //       a tab not shown while the tab keeps the session's name (r13453; its RED control the (e) form); a tab drag in a wrapped strip of more than three rows reaching a row out of view by the wheel.
+//   (p)–(s) r13466: rows out of view marked by a thin shade; a hand's scroll kept across a redraw; the narrow half's ✕; the wheel on a
+//       one-row strip — each read again at RECORD 4337's form by RED CONTROL (4337).
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -541,6 +543,11 @@ try {
       if (!formed) { check(`(l) NOT FORMED: the phone page (${r.vc}), ON (${r.wrap}), six tabs wider together (${r.sumW} px) than the strip (${r.stripW} px)`, false, r); return; }
       const lost = r.tabs.filter((x) => !x.reach);
       check(`(l) the phone page, ON, six tabs (${r.sumW} px together) in a ${r.stripW}×${r.stripH} strip (the wrap class ${r.wrapClass}, flex-wrap ${r.flexWrap}, overflow ${r.overflowX}/${r.overflowY}; ${r.rows} rows, ${r.above} tabs above the strip's top): ONE row (r13404 (d): the phone never wraps), and every tab can be reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all six'})`, r.rows === 1 && lost.length === 0, r);
+      // r13466 (4): on the phone page a vertical wheel over the one row scrolls it sideways (the taskbar strip's PURE wheelScroll)
+      const wb = await evalJs(`(() => { const s = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs'); s.scrollLeft = 0; const q = s.getBoundingClientRect(); return { x: Math.round(q.left + q.width / 2), y: Math.round(q.top + q.height / 2), maxX: Math.round(s.scrollWidth - s.clientWidth) }; })()`);
+      await mouse('mouseMoved', wb.x, wb.y); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wb.x, y: wb.y, deltaX: 0, deltaY: 120 }); await sleep(200);
+      const wl = await evalJs(`Math.round(app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs').scrollLeft)`);
+      check(`(l′) r13466 (4): on the phone page a vertical wheel over the one row (${wb.maxX} px of sideways room) moved it to ${wl} px`, wb.maxX > 0 && wl > 0, { wb, wl });
     } finally {
       await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [] });
       await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
@@ -624,6 +631,78 @@ try {
     const at = after.indexOf(s0.id);
     check(`(o) a drag of a first-row tab in a ${s0.rows}-row strip (rows 0–${s0.lastInView} of the tabs in view): the wheel during the drag scrolled the strip ${mid.scrollTop} px, the marker (a ${mid.markerParent} child) stood in the strip's view (${mid.markerInStrip}), and the tab landed at place ${at}, out of view when the drag began`, mid.scrollTop > 0 && mid.marker && mid.markerInStrip && at > s0.lastInView, { s0, mid, after, at });
   });
+
+  // ══ (p)–(s) r13466, THE TAB STRIP UNIT (主开发 r13466, on RECORD 4337's tip): (p) rows out of view marked by a thin shade at the
+  // edge that hides them, none when every row shows; (q) a hand's scroll kept across a redraw, the shown tab's row brought in only
+  // when the shown tab changes; (r) the narrow half — the extras yield before the ✕ and the icon, a tab not shown hides its ✕ where
+  // it is narrower than icon, ✕ and padding, the shown one keeps it; (s) a vertical wheel over a ONE-ROW strip scrolls it sideways
+  // (a wrapped strip keeps its up-and-down scroll: (q)'s wheel). Each scene is a function: RED CONTROL (4337) reads it again at
+  // RECORD 4337's form.
+  const STRIP_OF = `app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs')`;
+  const frames = (n = 3) => evalJs(`new Promise((res) => { let k = ${n}; const f = () => (--k > 0 ? requestAnimationFrame(f) : res(1)); requestAnimationFrame(f); })`);
+  const shaded = (x) => !!x && typeof x.shade === 'string' && /inset/.test(x.shade);
+  const sceneP = async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
+    const at = async (where) => {
+      await evalJs(`(() => { const s = ${STRIP_OF}; s.scrollTop = ${where === 'top' ? '0' : where === 'end' ? 's.scrollHeight' : 'Math.round((s.scrollHeight - s.clientHeight) / 2)'}; return 1; })()`); await frames();
+      return evalJs(`(() => { const s = ${STRIP_OF}; return { st: Math.round(s.scrollTop), max: Math.round(s.scrollHeight - s.clientHeight), above: s.classList.contains('tab-rows-above'), below: s.classList.contains('tab-rows-below'), shade: getComputedStyle(s).boxShadow }; })()`);
+    };
+    const top = await at('top'), mid = await at('mid'), end = await at('end');
+    await evalJs(SETUP_CHATS({ wrap: true, n: 4, width: 1000, chip: false, badge: false })); await settle(); await frames();
+    const few = await evalJs(`(() => { const s = ${STRIP_OF}; return { rows: new Set([...s.querySelectorAll('.tab-item')].map((t) => Math.round(t.getBoundingClientRect().top))).size, max: Math.round(s.scrollHeight - s.clientHeight), above: s.classList.contains('tab-rows-above'), below: s.classList.contains('tab-rows-below'), shade: getComputedStyle(s).boxShadow }; })()`);
+    return { top, mid, end, few };
+  };
+  const pFormed = (r) => r.top.max > 0 && r.few.rows <= 3 && r.few.max <= 0;
+  const pOk = (r) => r.top.below && !r.top.above && shaded(r.top) && r.mid.above && r.mid.below && shaded(r.mid) && r.end.above && !r.end.below && shaded(r.end) && !r.few.above && !r.few.below && !shaded(r.few);
+  const sceneQ = async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
+    await evalJs(`(() => { const ch = app.wm.windows.get(window.__cids[0])._tabChain; app.wm.switchTab(ch, ch.tabs.indexOf(window.__cids[0])); (${STRIP_OF}).scrollTop = 0; return 1; })()`); await frames();
+    const box = await evalJs(`(() => { const r = (${STRIP_OF}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    await mouse('mouseMoved', box.x, box.y);
+    for (let i = 0; i < 6; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: 120 }); await sleep(60); }
+    await frames();
+    const s1 = await evalJs(`(() => { const s = ${STRIP_OF}; window.__qStrip = s; return { st: Math.round(s.scrollTop), max: Math.round(s.scrollHeight - s.clientHeight), left: Math.round(s.scrollLeft) }; })()`);
+    await evalJs(`(app.wm.setTitleMeta(window.__cids[5], { backend: 'claude', model: 'r13466-redraw' }), 1)`); await frames(4);   // a meta change redraws the strip (window.js setTitleMeta)
+    const s2 = await evalJs(`(() => { const s = ${STRIP_OF}; return { st: Math.round(s.scrollTop), redrawn: s !== window.__qStrip }; })()`);
+    await evalJs(`(() => { const ch = app.wm.windows.get(window.__cids[0])._tabChain; app.wm.switchTab(ch, ch.tabs.indexOf(window.__cids[11])); return 1; })()`); await frames();
+    const s3 = await evalJs(`(() => { const s = ${STRIP_OF}; const sr = s.getBoundingClientRect(); const t = s.querySelector('.tab-item[data-win-id="' + window.__cids[11] + '"]'); const r = t ? t.getBoundingClientRect() : null; return { st: Math.round(s.scrollTop), inView: !!r && r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1 }; })()`);
+    return { s1, s2, s3 };
+  };
+  const qFormed = (r) => r.s1.max > 0 && r.s1.st > 0 && r.s2.redrawn;
+  const qOk = (r) => Math.abs(r.s2.st - r.s1.st) <= 1 && r.s3.inView;
+  const READR = `(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]);
+    const closeAt = (t) => { const c = t.querySelector(':scope > .tab-close'); if (!c) return { has: false }; if (getComputedStyle(c).display === 'none') return { has: true, shown: false }; const r = c.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { has: true, shown: true, answers: !!e && c.contains(e) }; };
+    return [...host.titleBar.querySelectorAll('.tab-strip-half .tab-item[data-win-id]')].map((t) => { const ic = t.querySelector(':scope > .tab-icon-wrap'), cs = getComputedStyle(t); const need = (ic ? ic.offsetWidth : 0) + 16 + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0);
+      return { k: window.__cids.indexOf(t.dataset.winId), side: t.closest('.tab-strip-half').dataset.side, w: Math.round(t.getBoundingClientRect().width), need: Math.round(need), shown: t.classList.contains('active') || t.classList.contains('tab-pane'), chip: !!t.querySelector(':scope > .win-auth-badge'), close: closeAt(t) }; }); })()`;
+  const sceneR = async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 520, chip: true, badge: false })); await settle(); await frames();
+    const r1 = await evalJs(READR);   // the right half about 110 px, its shown pane with a billing chip
+    await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 320, ratio: 0.15, chip: false, badge: false })); await settle(); await frames();
+    const r2 = await evalJs(READR);   // the divider at its left stop in a window at its floor: the left half narrower than icon, ✕ and padding
+    return { r1, r2 };
+  };
+  const rFormed = (r) => r.r1.some((x) => x.side === 'right' && x.chip && x.shown) && r.r2.some((x) => x.w < x.need && !x.shown);
+  const rOk = (r) => { const rp = r.r1.find((x) => x.side === 'right' && x.shown); const narrowNotShown = r.r2.filter((x) => x.w < x.need && !x.shown);
+    return !!rp && rp.close.shown === true && rp.close.answers === true && narrowNotShown.every((x) => x.close.has && x.close.shown === false) && r.r2.filter((x) => x.shown).every((x) => x.close.shown === true); };
+  const sceneS = async () => {
+    await evalJs(SETUP_CHATS({ wrap: false, n: 16, width: 420, chip: false, badge: false })); await settle(); await frames();
+    const b = await evalJs(`(() => { const s = ${STRIP_OF}; s.scrollLeft = 0; const r = s.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), maxX: Math.round(s.scrollWidth - s.clientWidth), rows: new Set([...s.querySelectorAll('.tab-item')].map((t) => Math.round(t.getBoundingClientRect().top))).size }; })()`);
+    await mouse('mouseMoved', b.x, b.y); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: b.x, y: b.y, deltaX: 0, deltaY: 120 }); await frames();
+    return { ...b, after: await evalJs(`Math.round((${STRIP_OF}).scrollLeft)`) };
+  };
+  const sFormed = (r) => r.rows === 1 && r.maxX > 0;
+  const sOk = (r) => r.after > 0;
+  const fig = {
+    p: (r) => `top ${r.top.above ? '▲' : '·'}${r.top.below ? '▼' : '·'} mid ${r.mid.above ? '▲' : '·'}${r.mid.below ? '▼' : '·'} end ${r.end.above ? '▲' : '·'}${r.end.below ? '▼' : '·'} (shade ${shaded(r.top) ? 'drawn' : 'none'}), ${r.few.rows} rows: ${r.few.above || r.few.below || shaded(r.few) ? 'marked' : 'no mark'}`,
+    q: (r) => `the wheel scrolled the strip to ${r.s1.st}/${r.s1.max} px, a redraw ${r.s2.redrawn ? 'made a new strip' : 'kept the strip'} at ${r.s2.st} px, a switch to the last tab ${r.s3.inView ? 'brought its row into view' : 'left its row out of view'} (${r.s3.st} px)`,
+    r: (r) => `the right half's shown pane (chip) ✕ ${(r.r1.find((x) => x.side === 'right' && x.shown) || {}).close?.answers ? 'answers' : 'does NOT answer'}; the narrow tabs (w/need) ${r.r2.filter((x) => x.w < x.need).map((x) => `${x.w}/${x.need}${x.shown ? ' shown ✕ ' + (x.close.shown ? 'kept' : 'hidden') : ' ✕ ' + (x.close.shown ? 'shown' : 'hidden')}`).join(', ')}`,
+    s: (r) => `${r.rows} row, ${r.maxX} px of sideways room: a vertical wheel moved it to ${r.after} px`,
+  };
+  const SCENES = { p: [sceneP, pFormed, pOk, 'rows out of view are marked at the edge that hides them, and nothing when every row shows'], q: [sceneQ, qFormed, qOk, 'a hand\'s scroll is kept across a redraw; the shown tab\'s row comes into view when the shown tab changes'], r: [sceneR, rFormed, rOk, 'the narrow half: the extras yield before the ✕ (the shown pane\'s ✕ answers); a tab not shown hides its ✕ where it is too narrow, the shown one keeps it'], s: [sceneS, sFormed, sOk, 'a vertical wheel over a one-row strip scrolls it sideways'] };
+  for (const [k, [scene, formed, ok, words]] of Object.entries(SCENES)) {
+    console.log(`(${k}) r13466: ${words}`);
+    await leg(`(${k})`, async () => { const r = await scene(); if (!formed(r)) { check(`(${k}) NOT FORMED: ${fig[k](r)}`, false, r); return; } check(`(${k}) ${words} — ${fig[k](r)}`, ok(r), r); });
+  }
   await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
 
   // ══ CONTROL — the pre-fix frame ✕, rebuilt into the scratch bundle ══
@@ -673,6 +752,23 @@ try {
     await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
     const t = await termScene(0);
     check(`RED CONTROL: with the (e) form the tab flips to the program's title right after it (label «${t.after && t.after.label}», before «${t.before && t.before.label}») — (n) can go red`, t.formed === true && !!t.after && t.after.label === TERM_NEW, t); }
+  console.log('RED CONTROL (4337): RECORD 4337\'s form of the strip put back into the scratch tree ⇒ (p), (q), (r) and (s) read red');
+  { const CSSF = path.join(wt, 'public/style.css'); const css = fs.readFileSync(CSSF, 'utf8');
+    const C0 = css.indexOf('  /* r13466 (3):'), C1 = C0 < 0 ? -1 : css.indexOf('\n}\n', C0);
+    check('the unit\'s CSS is spelled where the control takes it out (once)', C0 > 0 && C1 > C0 && css.split('/* r13466 (3):').length === 2);
+    fs.writeFileSync(CSSF, css.slice(0, C0) + css.slice(C1 + 1));
+    const TG = path.join(wt, 'src/lib/tab-group.js'); let tg = fs.readFileSync(TG, 'utf8');
+    const PUT = [['  _fitStripMarks(tb) {\n', '  _fitStripMarks(tb) { return;\n'], ['  _wireStripScroll(tb, bar) {\n', '  _wireStripScroll(tb, bar) { return;\n'], ['  _restoreStripScroll(bar, kept) {\n', '  _restoreStripScroll(bar, kept) { return;\n'], ['    if (chain._keptShown === key) return;\n', '']];
+    check('the unit\'s four writers are spelled where the control puts RECORD 4337\'s form back (each once)', PUT.every(([a]) => tg.split(a).length === 2));
+    for (const [a, b] of PUT) tg = tg.replace(a, b);
+    fs.writeFileSync(TG, tg);
+    execFileSync(path.join(wt, 'node_modules/.bin/esbuild'), ['src/client.js', '--bundle', '--outfile=public/bundle.js', '--format=iife', '--platform=browser', '--target=es2020', '--loader:.css=css', '--minify', '--log-level=error'], { cwd: wt, stdio: 'ignore' });
+    await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    for (const [k, [scene, formed, ok]] of Object.entries(SCENES)) {
+      const r = await scene();
+      check(`RED CONTROL (4337): (${k}) at RECORD 4337's form reads red — ${fig[k](r)}`, formed(r) && !ok(r), r);
+    }
+  }
 } catch (e) {
   failed++;
   console.error('  ✗ the suite threw: ' + (e && e.stack || e));
