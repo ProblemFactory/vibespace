@@ -604,10 +604,13 @@ console.log('⑩ the full round of the pick (主开发 r9037): the removal says 
   const lr2 = await lateStop(RedLate);
   ok(lr2.r.ok === true && lr2.kept === 1, `RED CONTROL: a door that does not read the stop after the keep keeps the file (${lr2.kept}) for a caller that is gone — the leg above would go red`);
 
-  // MUST 1, the hub's half: the read's WHOLE time is bounded (a suite's 200 ms against a 600 ms body, three times it, r13181; each pull 60 ms, under its 150 ms idle bound)
+  // MUST 1, the hub's half: the read's WHOLE time is bounded (a suite's 200 ms against a 600 ms body, three times it, r13181). r13546: the
+  // 600 ms are a COUNT on the world's own clock (the orchestrator's `now` seam: each pull moves it 60, no timer), so the cut is the whole
+  // bound's at the fourth pull on any machine, and no pull can outlast the 150 ms idle bound under load
   const tooSlow = async (Orch) => {
-    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 200 } });
-    w.W.next = () => { let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 10) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 60)); i++; ctl.enqueue(new Uint8Array(1024).fill(5)); } })); };
+    const clock = { t: Date.now() };
+    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 200, now: () => clock.t } });
+    w.W.next = () => { let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 10) { ctl.close(); return; } clock.t += 60; i++; ctl.enqueue(new Uint8Array(1024).fill(5)); } })); };
     const r = await ask(w.api, AG);
     return { r, kept: filesUnder(w.apiDir()).length };
   };
@@ -727,10 +730,13 @@ console.log('⑪ the short round (主开发 r9198): «could not check» reaches 
   const sr2 = await selfEvict(RedSelf);
   ok(sr2.ok3 && sr2.own && sr2.own.ok !== true, `RED CONTROL: an index that sorts its own landing with the rest lets the long read go while its answer said «kept» (read again: «${sr2.own && (sr2.own.code || 'ok')}», ${sr2.files} files) — the leg above would go red`, { own: sr2.own && (sr2.own.code || 'ok'), b: sr2.b && (sr2.b.code || 'ok'), files: sr2.files });
 
-  // (5) THE WHOLE BOUND COUNTS FROM THE ASK: a slow head (400 ms) and a short body (200 ms) under a 500 ms bound end by name
+  // (5) THE WHOLE BOUND COUNTS FROM THE ASK: a slow head (400 ms) and a short body (200 ms) under a 500 ms bound end by name. r13546: the
+  // times are a COUNT on the world's own clock (the orchestrator's `now` seam): the head's answer moves it 400, each of the five pulls 40,
+  // no timer — so counted from the ask the read is past its bound at the third pull, counted from the body it never is, on any machine
   const slowHead = async (Orch) => {
-    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 500, streamHeadMs: 3000 } });
-    w.W.next = async () => { await new Promise((z) => setTimeout(z, 400)); let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 5) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 40)); i++; ctl.enqueue(new Uint8Array(1024).fill(4)); } })); };
+    const clock = { t: Date.now() };
+    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 500, streamHeadMs: 3000, now: () => clock.t } });
+    w.W.next = async () => { clock.t += 400; let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 5) { ctl.close(); return; } clock.t += 40; i++; ctl.enqueue(new Uint8Array(1024).fill(4)); } })); };
     const r = await ask(w.api, AG);
     return { r, kept: filesUnder(w.apiDir()).length };
   };
