@@ -552,8 +552,13 @@ if (!OTHER && leg('i')) {
     // index in flight from 252 ms before the trigger, landed at +0.267 s; the compaction renamed at +2.276 s; the journal 3 writes, two
     // appends and the compaction). So the control waits for the index to be quiet before its act, and is NOT FORMED by name otherwise
     const iRow = () => { const sl = slowOf(h); return sl && (sl.writer || []).find((x) => /channels\/index\.json$/.test(x.file)); };
-    if (!prime) { const t0 = Date.now(); while (Date.now() - t0 < 10000) { const ir = iRow(); if (!ir || (!ir.inflight && !ir.dirty)) break; await sleep(50); }
-      const ir = iRow(); if (ir && (ir.inflight || ir.dirty)) return notFormed('the index\'s whole write was still owed or in flight before the probed act — its landing inside the exit would owe the journal a compaction'); }
+    // 主开发 r13311 (1): BOTH the index and the journal quiet by the writer's own record before the act — the compaction an index landing
+    // leaves has LANDED (row 3336: the index landed 0.73 s before the trigger, and the act then rode that compaction on W), so the act's
+    // line takes its OWN APPEND on the append lane. Bounded at 15 s; else NOT FORMED by name, naming what it saw
+    const word = (r, what) => (!r ? 'quiet' : r.inflight ? (what === 'journal' ? `in flight on ${r.lane === 'A' ? 'the append lane' : `${r.lane || 'W'} (a compaction)`}` : 'in flight') : r.dirty ? 'owed' : 'quiet');
+    const quiet = () => { const ir = iRow(), jr = jRow(); return (!ir || (!ir.inflight && !ir.dirty)) && (!jr || (!jr.inflight && !jr.dirty)); };
+    if (!prime) { const t0 = Date.now(); while (Date.now() - t0 < 15000 && !quiet()) await sleep(50);
+      if (!quiet()) return notFormed(`before the probed act the index and the journal were not both quiet in 15 s (the index ${word(iRow(), 'index')}; the journal ${word(jRow(), 'journal')}) — the act's carrier would not be its own append`); }
     const pm = req('POST', `/api/channels/agents/${id}/read`, { at });   // the probed act: applied in memory, its journal line owed behind its own file's append in flight
     // primed: the probed line OWED behind the append in flight; the control: the probed act's own append in flight, nothing owed
     if (!(await jFact((jr) => jr.inflight && (prime ? jr.dirty : !jr.dirty)))) return notFormed(prime ? 'the probed act\'s line was never read owed behind the append in flight' : 'the probed act\'s append was never read in flight');
@@ -564,7 +569,10 @@ if (!OTHER && leg('i')) {
     const log = fs.readFileSync(h.logf, 'utf8'); const line = (log.match(/\[store-write\] exit after the crash: \d+ stores? written[^\n]*/) || [''])[0];
     // r11282: the crash-time dump (the preload's, at the trigger) must still read the scene — the journal in flight, the probed line owed
     // (primed) or not (the control); else the order moved between the last read and the crash: NOT FORMED, by name
+    let carrier = null;   // r13311: the carrier of the act's line at the crash — its own append (lane A) or the journal's compaction (a whole write)
     { const sl = slowOf(h), trig = sl && (sl.calls || []).find((c) => c.site === 'crash-trigger'), tick = trig && (sl.series || []).find((x) => x.at >= trig.at), jc = tick && tick.rows.find((x) => /channels\/index-acts\.ndjson$/.test(x.f));
+      carrier = jc ? (jc.lane === 'A' ? 'its own append on the append lane' : `the journal's compaction (a whole write on ${jc.lane || 'W'})`) : 'none read';
+      if (!prime && jc && jc.lane !== 'A') return { skip: `not formed at the crash: the act's carrier was ${carrier}, not its own append — the exit's pass writes that carrier, which the control cannot tell from a write of that pass (主开发 r13311)` };
       const ic = tick && tick.rows.find((x) => /channels\/index\.json$/.test(x.f));   // r13291 (2): the control's index quiet at the crash too
       if (!prime && ic && (ic.i || ic.d)) return { skip: `not formed at the crash: the index's whole write was ${ic.i ? 'in flight' : 'owed'} at the trigger — its landing inside the exit owes the journal a compaction (the journal's store in the rank-0 pass, never the act's line again; 主开发 r13291)` };
       if (!(jc && jc.i === 1 && jc.d === (prime ? 1 : 0))) return { skip: `not formed at the crash: the crash-time record of the journal reads ${JSON.stringify(jc || null)} (${prime ? 'in flight with the probed line owed' : 'in flight, nothing owed'} was asked)` }; }
@@ -576,14 +584,15 @@ if (!OTHER && leg('i')) {
     // rank-0 writes (else a store written seven times makes the slice swallow six later names)
     const first = m[3] ? +m[3] : 0, debtMs = m[4] ? +m[4] : null, names = (m[2] || '').split(', ').filter(Boolean).flatMap((x) => { const k = /^(.*) ×(\d+)$/.exec(x); return k ? Array(+k[2]).fill(k[1]) : [x]; });
     const markCode = await Promise.race([pm, sleep(100).then(() => 'no answer (the process ended)')]);
-    table.runs[tag] = { crashMs, line, onDisk, first, debtMs, warm, markCode, prime }; save();
-    info(`(i) ${patch ? 'RED scene (no rank-0 pass), ' : prime ? '' : 'CONTROL scene, '}crashed ${crashMs != null ? `→ gone in ${(crashMs / 1000).toFixed(1)} s` : '(never ended in 60 s)'}; ${line || '(no exit line)'}; the act ${onDisk ? 'ON disk' : 'NOT on disk'}`);
-    return { crashMs, line, onDisk, first, debtMs, names, log, law: crashMs != null && first >= 1 && /channels-acts\.write/.test(names.slice(0, first).join(',')) && onDisk && !/NOT written|bound|signal|shutdown's/.test(line) && !/exit after the crash: [\d.]+ s after the crash/.test(log) };
+    table.runs[tag] = { crashMs, line, onDisk, first, debtMs, warm, markCode, prime, carrier }; save();
+    info(`(i) ${patch ? 'RED scene (no rank-0 pass), ' : prime ? '' : 'CONTROL scene, '}crashed ${crashMs != null ? `→ gone in ${(crashMs / 1000).toFixed(1)} s` : '(never ended in 60 s)'}; ${line || '(no exit line)'}; the act ${onDisk ? 'ON disk' : 'NOT on disk'}; its carrier at the crash: ${carrier}`);
+    // r13311: the scene WITH its first act passes on either carrier (its law: the act among the exit's first writes, on disk) — it names it
+    return { crashMs, line, onDisk, first, debtMs, names, log, carrier, law: crashMs != null && first >= 1 && /channels-acts\.write/.test(names.slice(0, first).join(',')) && onDisk && !/NOT written|bound|signal|shutdown's/.test(line) && !/exit after the crash: [\d.]+ s after the crash/.test(log) };
   }
   };
   const r = await crashScene('crash500', true);
   const skipped = (x, words) => { if (x && x.skip) { console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its scene was not formed (${x.skip}; 主开发 r5135 law 1)`); return true; } return false; };
-  if (r && !skipped(r, '(i) LAW 2 on the crash path')) ok(verdictOf(r.law), `(i) LAW 2 on the crash path: the act (rank 0) written FIRST — before the crash road's own unmoved stores (${r.debtMs} ms of census debt) — on disk; nothing left, and the process ended BY ITSELF ${r.crashMs} ms after the crash (no keeper: inside the grace)`, { line: r.line, onDisk: r.onDisk, crashMs: r.crashMs });
+  if (r && !skipped(r, '(i) LAW 2 on the crash path')) ok(verdictOf(r.law), `(i) LAW 2 on the crash path (its act's carrier: ${r.carrier} — the law holds on either): the act (rank 0) written FIRST — before the crash road's own unmoved stores (${r.debtMs} ms of census debt) — on disk; nothing left, and the process ended BY ITSELF ${r.crashMs} ms after the crash (no keeper: inside the grace)`, { line: r.line, onDisk: r.onDisk, crashMs: r.crashMs });
   // ITS CONTROL (the scene, r2248): no first act (the one-lane scene). On the two lanes the probed act's append is IN FLIGHT at the crash
   // (an append fsyncs, at 500 ms a call), so the exit's in-flight pass settles it — a pass the exit line does not count as first — and
   // the ACT is owed for no rank-0 pass: the same check fails here, so the leg above measures an act that IS owed. Another rank-0 store
