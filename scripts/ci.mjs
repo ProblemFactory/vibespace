@@ -1541,6 +1541,7 @@ export const SUITES = [
   { name: 'test-ci-remote-impact', tier: 'heavy', rides: 'every-gate', why: 'slow · 5.8 s (the kit lane\'s machine-1 heavy-own reading, n=1, the launcher\'s start in it; RIDES EVERY LANE GATE — 主开发 r6898): the IMPACT over the REAL tree — ci.mjs affectedSuites reads EVERY suite\'s inputs (its source and its import closure) for any changed file, about 3.5 s a call on the test machine: test-ci-remote\'s ④ (the remote\'s selectSlice against the hub\'s listAffected on src/server.js, names and order) and ⑦\'s affected batch, moved VERBATIM by the tier rule (B-7e49, 主开发 r4541 / r4544); the hand-over of the range and the changed files to the affected set is judged here only' }, // B-7e49: the heavy twin of test-ci-remote (its real-tree impact legs; the fast suite keeps ④\'s law over the whole tier)
   { name: 'test-affected-model', tier: 'fast', why: 'in-process · 9.0 s (restated 2026-11-22, lane bl-release, 主开发 r1531 — stated 2.6 s, read 9.0 s in the whole fast tiers of 11-21 (median of 12, the larger zone): ALONE on the test machine, both zones, 6852 / 9035 ms, run d1505e694-20261122014824-both) (restated 2026-10-20, was 1.4 s) (scripts/affected-model.mjs, the shared tables\' impact rules — the dictionaries, the settings schema\'s display words, style.css selectors: the diff readers + their refusals, the rules over stub suites with the brief\'s controls + a self-filter mutant, the wiring over a real git repository, the census over the real table)' }, // lane affected-heavy-deps (B-165f)
   { name: 'test-reach-model', tier: 'fast', why: 'in-process · 3.7 s (B-7e49, 主开发 r11353, lane bl-tests-a 2026-12-12: §4\'s RED CONTROL, without the hub rule, moved word for word to the heavy twin test-reach-model-reds over the one world scripts/reach-model-world.mjs; read ALONE on test machine 1 at 9511725e8 — 3685 ms box zone, 3464 ms UTC, run 9511725e8-20261212014211-both (the kit lane\'s QUIET timing run, load 2.44 at its start), stated at the larger zone) (was 9.7 s: restated 2026-11-22, lane bl-release, 主开发 r1531 — stated 3.1 s, read 9.3 s in the whole fast tiers of 11-21 (median of 12, the larger zone): ALONE on the test machine, both zones, 9679 / 7620 ms, run d1505e694-20261122012009-both) (restated 2026-10-20, was 2.1 s) (scripts/reach-model.mjs, the static reach of the affected tier — the token derivation over three real suites, the attribution over real files, the meet rule, the hubs with a no-hub RED control, the rails over a stub repository with an emptied-reach RED control, the declaration census, the sentinel\'s GET census over the tree + its judges; --table prints the three train ranges old → new)' }, // lane affected-static-reach (q-036 P0)
+  { name: 'test-clock-forward', tier: 'fast', why: 'in-process · 971 ms' }, // 主开发 r13456 / r13461, lane bl-ci: THE CLOCK-FORWARD READING's own roads — the preload (scripts/lib/clock-forward.mjs: NOW moved, a written time kept, a file's times read moved and set back, the carry into node children), this runner's seam (clockForwardArgv) and the flips reader, each with its RED; 971 / 927 ms alone on machine 2 (run 408d0b9cc-20261217135225-both, --one)
   { name: 'test-reach-model-reds', tier: 'heavy', why: 'slow for the fast tier: test-reach-model\'s costly RED CONTROL moved VERBATIM by the tier rule (B-7e49, lane bl-tests-a, 主开发 r11353) — §4: without the hub rule src/lib/utils.js reaches fewer booting suites, over affectedSuites of every heavy suite with no memo and the reach of every booting suite; 4.9 s of the fast file\'s 10.6 s in the never-lined probe fa38414eb (run fa38414eb-20261211212519-box), beside the reach context both build (5.0 s); 6.4 s ALONE on the first machine (the kit\'s heavy read, run 9511725e8-20261212030237-box, ALL PASS (1), load 2.9)' }, // B-7e49: the heavy twin of test-reach-model (its hub rule's RED CONTROL)
   // THE GATE'S OWN GATE, in seven parts (lane fast-tier-ratchet, 2026-10-20): the one process ran 37 s alone — over THE TIER
   // RULE's 10 s, and a LAW row stays fast — so its independent sections are seven suites of ≤ 10 s, every section's text
@@ -3704,6 +3705,19 @@ const load1 = () => Math.round(os.loadavg()[0] * 10) / 10;
 // «.localhost». The heavy tier's Chrome is its own unit (scratch.mjs CHROME_QUIET).
 export const EGRESS_SAMPLER = path.join(path.dirname(HERE), 'egress-sampler.cjs');
 export const egressArgv = () => (fs.existsSync(EGRESS_SAMPLER) ? ['--require', EGRESS_SAMPLER] : []);
+// 主开发 r13456 / r13461 — THE CLOCK-FORWARD READING (the written-days class's finder): a run whose env holds VS_CLOCK_FORWARD_MS=<n>
+// gives each suite's node scripts/lib/clock-forward.mjs by `--import`, its span in the URL (?ms=<n>) — every time the suite reads of
+// NOW moves forward by the span, its written times stay. NEVER AT A GATE: no gate sets it; a reading with it is the integrator's at a
+// pick, on the kit's second machine (the kit's runner carries the same argv), its flips read by scripts/clock-forward-flips.mjs.
+// The span rides the URL only: the suite's own env never holds the name. A malformed span, or a tree without the file, is refused by name.
+export const CLOCK_FORWARD = path.join(path.dirname(HERE), 'lib', 'clock-forward.mjs');
+export function clockForwardArgv(env = process.env, file = CLOCK_FORWARD) {
+  const n = env.VS_CLOCK_FORWARD_MS;
+  if (n === undefined || n === '') return [];
+  if (!/^[1-9]\d{0,12}$/.test(String(n))) throw new Error(`VS_CLOCK_FORWARD_MS is «${String(n).slice(0, 40)}»: a clock-forward span is a whole number of milliseconds above 0`);
+  if (!fs.existsSync(file)) throw new Error(`VS_CLOCK_FORWARD_MS asks a clock-forward reading, and this tree holds no ${path.relative(path.dirname(path.dirname(HERE)), file)}`);
+  return ['--import', `${pathToFileURL(file).href}?ms=${n}`];
+}
 /** A suite's egress file → [{host, port, n}] by count (an unreadable line is a row of its own); `.loaded` = the sampler's
  *  sentinel line is there (a file without it: the reader did not load in that suite). */
 export function egressOf(file) {
@@ -3774,6 +3788,8 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
       // B-9dd0's remainder (主开发 r1134): every row is read, the heavy tier too (its own process and, through the reader, its node children)
       egressOn = !!egress && egressArgv().length > 0; egressFile = egressOn ? egressFileFor(s.name, lane) : '';
       const env = signinStripped(s.name, { ...envOf(lane), VIBESPACE_SUITE_BUDGET_MS: String(budgetFor(s)) });   // r5710: a sign-in value to its named row alone
+      const clockArgv = clockForwardArgv();   // r13461: a clock-forward reading's preload (none at a gate); its span rides the URL alone
+      delete env.VS_CLOCK_FORWARD_MS;
       if (!env.HOST) env.HOST = SUITE_HOST;   // B-5139: a scratch hub listens on the loopback unless the suite's own environment names a host
       if (hr.armed) env.VIBESPACE_SUITE_HANG_REPORT = hr.file; else delete env.VIBESPACE_SUITE_HANG_REPORT; // never an outer run's file
       // unread ON PURPOSE = an EMPTY value, never an absent one: the reader in a suite that runs this one (test-ci-gate's plants)
@@ -3784,7 +3800,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
         resolve({ ok: false, ms: 0, killedFromOutside: false, lines: [`\n✗ ${s.name} REFUSED (0ms) ${tag} — the runner hands it ${unruled.join(', ')}: no row and no named NOT in src/home-verdict.js (a re-homed suite would drop ${unruled.length > 1 ? 'them' : 'it'} in silence) — give each a row or a named NOT with its reason`] });
         return;
       }
-      child = spawn(process.execPath, [...hr.argv, ...(egressOn ? egressArgv() : []), path.join(root, 'scripts', s.name + '.mjs')], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
+      child = spawn(process.execPath, [...hr.argv, ...(egressOn ? egressArgv() : []), ...clockArgv, path.join(root, 'scripts', s.name + '.mjs')], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
     } catch (e) {
       resolve({ ok: false, ms: 0, killedFromOutside: false, lines: [`\n✗ ${s.name} FAILED (0ms, ${e.code || e.message}) ${tag}`] });
       return;
@@ -6884,6 +6900,7 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
 // earns the marker — the sha must describe what was tested.
 function writeGreenMarker(legs = []) {   // U2 L4: a run that used placed lines says so in its marker (a third field), by name and count
   try {
+    if (process.env.VS_CLOCK_FORWARD_MS) { console.log(`[ci] a clock-forward reading of +${Math.round(Number(process.env.VS_CLOCK_FORWARD_MS) / 864e5 * 10) / 10} days (VS_CLOCK_FORWARD_MS): NOT A GATE VERDICT — no green marker`); return; }   // r13461
     const dirty = gitOut(['status', '--porcelain']);
     if (dirty === null) { console.log('[ci] green marker not written: git could not read this tree'); return; }
     if (dirty) { console.log('[ci] tree is dirty — no green marker (commit first, then re-run the gate)'); return; }
