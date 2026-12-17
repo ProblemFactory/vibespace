@@ -54,7 +54,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratchDir, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratchDir, freePorts, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, stillPresser } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = process.cwd();
 const require = createRequire(path.join(REPO, 'package.json'));
@@ -386,6 +386,87 @@ try {
   const click = async (p) => { await mouse('mouseMoved', p.x, p.y, { button: 'none' }); await mouse('mousePressed', p.x, p.y, { clickCount: 1 }); await mouse('mouseReleased', p.x, p.y, { clickCount: 1 }); await sleep(120); };
   const frameRect = (file) => ev(`const w = ${W}; const i = [...w.element.querySelectorAll('.dc-frame')].find((x) => x.dataset.file === ${S(file)}); if (!i) return null; const r = i.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height, scale: r.width / 1280 };`);
   const clickInFrame = async (file, fx, fy) => { const fr = await frameRect(file); if (!fr) throw new Error('no frame rect for ' + file); await click({ x: fr.left + fx * fr.scale, y: fr.top + fy * fr.scale }); };
+  // 主开发 r13169 / r13201 / r13214, lane bl-tests-chrome: THE PHONE IS A REAL WINDOW, AND ITS TAP INTO AN ARTBOARD GOES WHERE THE FRAME's
+  // OWN GEOMETRY PUTS THE ELEMENT. MEASURED by three probes on the first machine's Chrome 159.0.8154.58 (9272c94da, 3ba66f8c0 and
+  // abbce7bff, never lined):
+  //   · under the phone's DEVICE METRICS override (375×667, devicePixelRatio 2, mobile), an artboard's frame (sandboxed, so of another
+  //     site) lays out at its box halved (640×400 of 1280×800) and is drawn cut at about 244 px. A press at a point its own layout
+  //     calls the element, by mouse AND by touch, goes to the iframe ELEMENT in the page, never into the frame, so no sheet formed;
+  //   · in a REAL window of the same width (Browser.setWindowBounds, no override), the frame's own size is its box, a touch at the
+  //     element reaches it, and the sheet forms.
+  // THE TEST's OWN, then (主开发 r13214), the same root as the joint-step measure (scripts/joint-step.mjs) in a wider form. So:
+  //   · the phone shape is a REAL window 375×667 inside (realPhoneWindow). The product reads its phone shape from the window's width
+  //     alone (src/viewport-class.js, at boot; no agent string), so nothing else is changed;
+  //   · every phone tap into an artboard goes where the frame's OWN geometry puts the element (tapArtboard): the frame told by its
+  //     iframe element's own frame id; the element's box read in the frame's own layout; pressed by TOUCH (touch emulation on for
+  //     the tap, as a phone presses) through THE still door, at the centre of the overlap of the element, the frame's own size and
+  //     the page's view;
+  //   · a tap that forms nothing is red BY ITS OWN NAME, «THE PHONE TAP INTO AN ARTBOARD DID NOT FORM» with the Chrome named — never
+  //     green, never a skip (tapRed).
+  // A real phone is NOT MEASURED (no machine of ours is one); the hosted runner's browser version is not read here.
+  /** The browser's own window made `w`×`h` INSIDE, at the machine's own pixel ratio, with the metrics override cleared. The window's
+   *  own frame is measured and added, at most three settings. → { ok, words } */
+  const realPhoneWindow = async (w, h) => {
+    try {
+      await call('Emulation.clearDeviceMetricsOverride');
+      const win = await call('Browser.getWindowForTarget');
+      const setB = (b) => call('Browser.setWindowBounds', { windowId: win.windowId, bounds: b });
+      const size = () => ev('return { iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio };');
+      await setB({ windowState: 'normal' });
+      let bw = w, bh = h, inner = await size();
+      for (let i = 0; i < 3 && !(inner.iw === w && inner.ih === h); i++) {
+        const was = inner;
+        await setB({ width: bw, height: bh });
+        inner = (await until(async () => { const v = await size(); return v.iw !== was.iw || v.ih !== was.ih ? v : null; }, 3000, 50)) || await size();
+        if (inner.iw === w && inner.ih === h) break;
+        bw += w - inner.iw; bh += h - inner.ih;
+      }
+      return { ok: inner.iw === w && inner.ih === h, words: `inside ${inner.iw}×${inner.ih} at devicePixelRatio ${inner.dpr} (the window set to ${bw}×${bh})` };
+    } catch (e) { if (e && e.browserGone) throw e; return { ok: false, words: `the window could not be set (${String((e && e.message) || e).slice(0, 200)})` }; }
+  };
+  /** The child session of the frame IN the artboard's own iframe element, told by that element's own frame id. */
+  const frameSidById = async (file) => {
+    const r = await call('Runtime.evaluate', { expression: `(() => { const w = ${W}; const d = w && [...w.element.querySelectorAll('.dc-frame')].find((x) => x.dataset.file === ${S(file)}); return d ? d.querySelector('iframe') : null; })()` });
+    const oid = r && r.result && r.result.objectId;
+    if (!oid) return { sid: null, why: `no iframe element for ${file}` };
+    let node = null;
+    try { node = (await call('DOM.describeNode', { objectId: oid })).node; } catch (e) { if (e && e.browserGone) throw e; return { sid: null, why: `DOM.describeNode refused (${String((e && e.message) || e).slice(0, 120)})` }; }
+    const frameId = (node && node.frameId) || null;
+    const hit = [...children].find(([, info]) => info.type === 'iframe' && info.targetId === frameId);
+    return { sid: hit ? hit[0] : null, why: hit ? null : `no child target of the element's frame id ${frameId}` };
+  };
+  const tapDoorSaid = [];
+  const tapDoor = stillPresser({ evalJs: async (x) => { const r = await call('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true }); return r && r.result ? r.result.value : undefined; }, cdp: call, log: (l) => tapDoorSaid.push(l) });
+  /** THE PHONE TAP: `sel` of `file`, read in the frame's own layout and pressed by touch as described above. `formed()` is the leg's own
+   *  fact, awaited while the touch stands. The still door watches the PAGE, which never hears a press the frame takes, so its words are
+   *  kept for a red only. → { formed, words } */
+  const tapArtboard = async (file, sel, formed) => {
+    const fr = await frameRect(file), byId = await frameSidById(file);
+    let own = null;
+    if (byId.sid) { try { own = await evalInCtx(byId.sid, `(() => { const e = document.querySelector(${S(sel)}); const r = e ? e.getBoundingClientRect() : null; return { iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, el: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null }; })()`); } catch (e) { if (e && e.browserGone) throw e; own = { error: String((e && e.message) || e).slice(0, 160) }; } }
+    const view = await ev('return { iw: innerWidth, ih: innerHeight };');
+    const geo = !fr ? `no frame box for ${file}` : !byId.sid ? `the frame not told by its element (${byId.why})` : !own || own.error ? `the frame not read (${own && own.error})` : !own.el ? `${sel} NOT FOUND in the frame` : null;
+    let point = null, at = null, overlap = null;
+    if (!geo) {
+      const s = fr.scale;
+      const x0 = Math.max(own.el.x, 0, -fr.left / s), y0 = Math.max(own.el.y, 0, -fr.top / s);
+      const x1 = Math.min(own.el.x + own.el.w, own.iw, (view.iw - fr.left) / s), y1 = Math.min(own.el.y + own.el.h, own.ih, (view.ih - fr.top) / s);
+      overlap = [x0, y0, x1, y1].map(Math.round);
+      if (x1 > x0 && y1 > y0) { at = [(x0 + x1) / 2, (y0 + y1) / 2]; point = { x: fr.left + at[0] * s, y: fr.top + at[1] * s }; }
+    }
+    const said0 = tapDoorSaid.length;
+    let got = null;
+    if (point) {
+      await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      try { await tapDoor(`JS:(${W}).element`, { touch: true, click: false, aim: () => point }); got = await formed(); }
+      finally { await call('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+    }
+    const where = point ? `${sel} of ${file} pressed by touch at the page's ${Math.round(point.x)},${Math.round(point.y)} (the frame's ${Math.round(at[0])},${Math.round(at[1])}; its own ${own.iw}×${own.ih} at devicePixelRatio ${own.dpr}; the element at ${Math.round(own.el.x)},${Math.round(own.el.y)} ${Math.round(own.el.w)}×${Math.round(own.el.h)}; the page ${view.iw}×${view.ih})` : null;
+    const words = geo ? `NOT PRESSED — ${geo}` : !point ? `NOT PRESSED — no point inside ${sel} (the frame's ${overlap.join(',')}), the frame's own ${own.iw}×${own.ih} and the page's ${view.iw}×${view.ih} view` : got ? where : `${where}; nothing formed${tapDoorSaid.length > said0 ? ` (the still door said «${tapDoorSaid.slice(said0).join(' / ').slice(0, 300)}»)` : ''}`;
+    return { formed: got, words };
+  };
+  /** A phone tap that formed nothing: red BY ITS OWN NAME, the Chrome named (the law of r12016's joint step). */
+  const tapRed = (tap) => ok(false, `THE PHONE TAP INTO AN ARTBOARD DID NOT FORM (${chromeBrowser || 'its version not read'})`, tap.words);
   const quoteText = () => ev(`const w = ${W}; const q = w.element.querySelector('.design-composer .design-quote, .design-composer-sheet .design-quote') || document.querySelector('.design-composer-sheet .design-quote'); return q ? q.textContent : null;`);
   const typeAndSend = async (text) => {
     await ev(`const w = ${W}; (w.element.querySelector('.design-composer textarea') || document.querySelector('.design-composer-sheet textarea')).focus(); return true;`);
@@ -1143,7 +1224,9 @@ try {
   // ── A⑥ zh at 375 px ──
   section('A⑥ zh at 375 px (a phone): nothing clipped, 44 px targets, the sheets span the screen');
   await call('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}" });
-  await call('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
+  // r13214: THE PHONE IS A REAL 375×667 WINDOW, never the device metrics override (realPhoneWindow, above)
+  const phoneWin0 = await realPhoneWindow(375, 667);
+  ok(phoneWin0.ok, `the phone is a REAL window, 375×667 inside, with no device metrics override (${phoneWin0.words})`, phoneWin0.words);
   await call('Page.navigate', { url: base + '/' });
   const booted2 = await until(async () => ev('if (!app || !app.ready) return false; await app.ready; return app.isMobile === true;'), 60000, 300);
   ok(!!booted2, 'the client booted as a phone (app.isMobile) in zh');
@@ -1202,8 +1285,13 @@ try {
   if (!pickOn) { await ev(`${W}.element.querySelector('.design-btn-comment').click(); return true;`); await sleep(300); } // so the chip test below still has something to read
   const chipZh = await ev(`const c = ${W}.element.querySelector('.design-chip'); return c && c.style.display !== 'none' ? { text: c.textContent, w: Math.round(c.getBoundingClientRect().width), right: Math.round(c.getBoundingClientRect().right) } : null;`);
   ok(pickOn === true && !!chipZh && gateOf(/点/.test(chipZh.text)) && chipZh.right <= 375, `Comment mode is on and its chip speaks zh and fits (${chipZh && chipZh.text})`, { pickOn, chipZh, under });
-  await clickInFrame('Main.html', 250, 130);
-  const csheet = await until(() => ev(`const d = document.querySelector('.dialog.design-composer-sheet'); if (!d) return null; const r = d.getBoundingClientRect(); const q = d.querySelector('.design-quote'); const b = [...d.querySelectorAll('button')].map((x) => ({ t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height) })); return { left: Math.round(r.left), width: Math.round(r.width), bottom: Math.round(r.bottom), quote: q ? q.textContent : null, buttons: b, ph: d.querySelector('textarea') && d.querySelector('textarea').placeholder }; `), 8000);
+  const tapA6 = await tapArtboard('Main.html', 'header > nav > a.cta', () => until(() => ev(`const d = document.querySelector('.dialog.design-composer-sheet'); if (!d) return null; const r = d.getBoundingClientRect(); const q = d.querySelector('.design-quote'); const b = [...d.querySelectorAll('button')].map((x) => ({ t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height) })); return { left: Math.round(r.left), width: Math.round(r.width), bottom: Math.round(r.bottom), quote: q ? q.textContent : null, buttons: b, ph: d.querySelector('textarea') && d.querySelector('textarea').placeholder }; `), 8000));
+  const csheet = tapA6.formed;
+  if (!csheet) tapRed(tapA6); else console.log(`  · the phone tap: ${tapA6.words}`);
+  // RED CONTROL of the tap's own road (r13169 (2)): a tap whose element the frame does not hold is NOT pressed, forms nothing, and its
+  // words say so by name — the words a «THE PHONE TAP INTO AN ARTBOARD DID NOT FORM» red carries
+  const tapCtl = await tapArtboard('Main.html', '#no-such-element-r13214', async () => true);
+  ok(tapCtl.formed === null && verdictOf(/^NOT PRESSED — #no-such-element-r13214 NOT FOUND in the frame$/.test(tapCtl.words)), 'RED CONTROL: a phone tap whose element the artboard does not hold is NOT pressed and forms nothing, said by name (the road of the tap\'s own red)', tapCtl.words);
   ok(!!csheet && csheet.left === 0 && csheet.width === 375 && csheet.bottom === 667 && csheet.quote === QUOTE, 'tapping an element slides the comment sheet up over the whole width, quoting the element', csheet);
   ok(!!csheet && gateOf(/要改什么/.test(csheet.ph || '')) && verdictOf(csheet.buttons.some((b) => /发送|Send/.test(b.t))), 'the sheet speaks zh (要改什么？) and offers Send', csheet && { ph: csheet.ph, buttons: csheet.buttons });
   await ev(`const d = document.querySelector('.dialog.design-composer-sheet'); const c = d && [...d.querySelectorAll('button')].find((b) => /取消|Cancel/.test(b.textContent)); if (c) c.click(); ${W}._designCanvas.setPick(false); return true;`);
@@ -1271,16 +1359,17 @@ try {
     const pillJ = await until(() => rectOf('.design-ask-reopen'), 3000, 100);
     ok(gateOf(rq) && rq.status === 200 && !!shownJ && !!pillJ, 'the agent asks again; Later folds the sheet to its pill', { rq: rq && rq.status, shownJ, pillJ });
     // two comments collected through the phone composer's Add (a real tap picks the element)
-    const addChip = async (fy, words) => {
+    const addChip = async (sel, words) => {
       await ev(`${W}._designCanvas.setPick(true); return true;`); await sleep(200);
-      await clickInFrame('Main.html', 300, fy);
-      const sh = await until(() => ev(`const d = document.querySelector('.dialog.design-composer-sheet'); return d && d.querySelector('.design-changes-add') ? true : null;`), 5000, 150);
-      if (!sh) return false;
+      const tapJ = await tapArtboard('Main.html', sel, () => until(() => ev(`const d = document.querySelector('.dialog.design-composer-sheet'); return d && d.querySelector('.design-changes-add') ? true : null;`), 5000, 150));
+      const sh = tapJ.formed;
+      if (!sh) { tapRed(tapJ); return false; }
+      console.log(`  · the phone tap: ${tapJ.words}`);
       await ev(`const d = document.querySelector('.dialog.design-composer-sheet'); const ta = d.querySelector('textarea'); ta.value = ${S(words)}; ta.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.design-changes-add').click(); return true;`);
       await sleep(400);
       return true;
     };
-    const addedJ = [await addChip(384, '更紧凑一些'), await addChip(512, 'larger')];
+    const addedJ = [await addChip('#peer1', '更紧凑一些'), await addChip('#peer3', 'larger')];   // the frame's 300,384 and 300,512 as the desktop lays it out: p#peer1 and p#peer3
     const chipsJ = await until(async () => { const l = await ev(`return ${W}._designChanges.list();`); return l.length === 2 ? l : null; }, 5000);
     await sleep(300);
     const geoJ = await ev(`const w = ${W}; const s = w.element.querySelector('.design-changes-send'), p = w.element.querySelector('.design-ask-reopen'); if (!s || !p || !s.offsetParent || !p.offsetParent) return null; const a = s.getBoundingClientRect(), b = p.getBoundingClientRect(); const at = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const r4 = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round); return { send: r4(a), pill: r4(b), overlap: !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top), sendOnTop: !!(at(a) && at(a).closest('.design-changes-send')), pillOnTop: !!(at(b) && at(b).closest('.design-ask-reopen')), sendText: s.textContent, pillText: p.textContent, count: w.element.querySelector('.design-changes-count').textContent, pillBottom: Math.round(b.bottom), screen: innerWidth };`);
