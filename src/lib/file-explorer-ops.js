@@ -565,7 +565,7 @@ export function installExplorerOps(FileExplorer) {
     // item not tried; a Cut that ended keeps nothing — only THIS Cut's clipboard, either way (r7421: a Copy made while it ran stays), the change said to the paste door (r6999)
     const nextClip = clipAfterPaste(clip, { done, cancelled, stoppedAt });
     if (nextClip !== clip && this.app._fileClipboard === clip) { this.app._fileClipboard = nextClip; if (nextClip) this._applySelectionClasses?.(); clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
-    const noteWords = (noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '')   // B-e0df (S-5): the first note, and how many more
+    const worded = noted.filter((x) => fsNoteText(x)), noteWords = (worded.length ? ' — ' + fsNoteText(worded[0]) + (worded.length > 1 ? ` (+${worded.length - 1})` : '') : '')   // B-e0df (S-5): the first note, and how many more — 主开发 r13480 (4): a note with no words (a code this page does not word) is never drawn, never a dangling dash
       + (lateSaid.length ? ' — ' + cancelEndWords(lateSaid[0].how, lateSaid[0].name) : '');   // r7889 (ii) · r7975: which of the two happened, by the hub's own facts
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
     const cancelWords = !cancelled ? '' : cancelSaid.length ? t('Cancelled: {words}', { words: cancelSaid[0] }) : t('Cancelled');   // r6399 M2: a plain Cancel says only that

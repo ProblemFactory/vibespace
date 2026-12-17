@@ -2532,7 +2532,7 @@ function machinesDisagree(req) {
 }
 const MACHINES_DISAGREE = { error: 'this request names two different machines (host, and srcHost / destHost): nothing was done', code: 'machines_disagree' };
 // 主开发 r13111 (A): what a copy LEFT OUT (a pipe, a socket or a device inside the folder) is said to the person at its end — one note the page
-// words in three languages (fsNoteText `left_out`), in the answer and the transfer row's status, by the copied item's name and the count
+// words in three languages (fsNoteText `left_out`), in the answer and on the transfer row (carried there, drawn in the paste's end toast), by the copied item's name and the count
 const leftOutNote = (name, count) => ({ code: 'left_out', name, count });
 async function doCopy(req, res) {
   const { srcHost, destHost } = req.body || {};

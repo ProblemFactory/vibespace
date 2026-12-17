@@ -161,7 +161,7 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
       // 主开发 r7823 (1): A PLAIN COPY HOLDS ITS CANCEL TOO — a folder copied to a new name is staged FILE BY FILE, the Cancel's mark read
       // between files (r7516 (1)); a Cancel ends the stage and its partial is taken back below — nothing landed, so nothing is said
       // landed; a folder made here gets its source's mode back once its files are in
-      const modes = [], plain = !o.cancel; let leftOut = 0;
+      const modes = [];
       for (const stack = [[src, part]]; stack.length;) {
         const [s, d] = stack.pop(), l = fs.lstatSync(s);
         if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
@@ -229,9 +229,10 @@ const metAt = (what) => Object.assign(new Error(`it is ${what}`), { standsWhy: S
 // landed it is a stop with its count, never «nothing was replaced»
 const metMidway = (landed, total, shown, d, dest, what) => (landed ? stopped(landed, total, shown, path.relative(dest, d) || path.basename(d), metAt(what)) : refusal(d, dest, what));
 const standsAs = (l) => (l.isSymbolicLink() ? 'a link, not a folder (a copy never writes through a link)' : 'a file, not a folder');
-function mergeRefusal(src, dest, stood = null) {   // stood: the files that stand where the copy writes (r6651 (6): its count said)
+function mergeRefusal(src, dest, stood = null, leaveOut = false) {   // stood: the files that stand where the copy writes (r6651 (6): its count said)
   for (const stack = [[src, dest]]; stack.length;) {
     const [s, d] = stack.pop(), sl = fs.lstatSync(s);
+    if (leaveOut && s !== src && !sl.isDirectory() && !sl.isFile() && !sl.isSymbolicLink()) continue;   // 主开发 r13480 (1): an item a COPY leaves out (r13111 (A)) never refuses it here (the flag from a copy alone, never a move)
     let dl = null;
     try { dl = fs.lstatSync(d); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (!dl) continue;   // nothing stands there: nothing below it to read
@@ -287,7 +288,7 @@ const CANCELLED = () => Object.assign(new Error('cancelled'), { code: 'ECANCELED
 // (what Replace asks), where the release's call answered that the name stands
 const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; copyLink(s, p); try { fs.renameSync(p, d); } catch (e) { try { fs.rmSync(p, { force: true }); } catch { } throw e; } };
 function mergeOver(src, dest, tag, o = {}) {
-  const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);
+  const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood, !!o.leaveOut), src, o.shown || dest);
   if (no) throw no;
   const total = before(() => { const found = {}, n = filesIn(src, found); if (found.at && (!o.leaveOut || found.at[0] === src)) throw kindNotCopied(found.at[0], found.at[1]); return n - (o.leaveOut ? found.specials || 0 : 0); }, src, o.shown || dest);   // r7340 F1: the count says «of how many»; r12956 (d): a pipe, a socket or a device in the source ends the merge as nothing landed, by its path, BEFORE any file is replaced (the count's own walk: no second one)
   let landed = 0, rel = path.basename(src), one = false;   // one: a FILE pasted (no folder merged) — said from the folder it lands in, by its name there
@@ -338,7 +339,10 @@ function moveMerge(src, dest, tag, o = {}) {
   // folder it removes after: refused by name before anything moved
   { const up = path.relative(dest, src); if (up && !up.startsWith('..') && !path.isAbsolute(up)) { let again = false; try { fs.lstatSync(path.join(src, up)); again = true; } catch { } if (again) throw Object.assign(new Error(`the folder being moved stands inside ${o.shown || dest} and holds ${up} again: the merge would land files inside the folder it removes — nothing was moved`), { code: 'EINVAL' }); } }
   const t = tagOf(tag), same = sameDisk(src, dest), made = [];
-  const total = look(() => (o.skipTop ? fs.readdirSync(src).filter((x) => !skip(src, x)).reduce((k, x) => k + filesIn(path.join(src, x)), 0) : filesIn(src)));
+  // 主开发 r13480, THE MUST (law (C)): a PERSON's own move with Replace across disks (not the landing's kept source; on one disk a rename
+  // carries the item itself) looks for a pipe, a socket or a device in its count's walk and REFUSES by the coded sentence that names it
+  // BEFORE anything moves — its walk would put the files before it at their names and take them from the source: the source split
+  const total = look(() => { if (o.skipTop) return fs.readdirSync(src).filter((x) => !skip(src, x)).reduce((k, x) => k + filesIn(path.join(src, x)), 0); const found = {}, n = filesIn(src, found); if (found.at && o.plain && !o.keepSource && !same) throw kindNotCopied(found.at[0], found.at[1]); return n; });
   let landed = 0;
   const synced = (f) => { let fd = null, fault = null; try { fd = fs.openSync(f, 'r'); } catch (oe) { if (oe && oe.code === 'EACCES') { const m = fs.statSync(f).mode & 0o7777; fs.chmodSync(f, m | 0o400); try { fd = fs.openSync(f, 'r'); } catch (e2) { fault = e2; } finally { fs.chmodSync(f, m); } } else fault = oe; } if (fd != null) { try { fs.fsyncSync(fd); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a folder merged from another machine', (l) => console.warn(`[safe-fs] ${l}`))) fault = se; } try { fs.closeSync(fd); } catch (ce) { if (!fault) fault = ce; } } if (fault) throw fault; };
   const walk = (s, d) => {
