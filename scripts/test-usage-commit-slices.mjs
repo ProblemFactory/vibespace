@@ -80,11 +80,18 @@ const UH_ENDLESS = M.load('src/usage-history.js', cut(small, 'if (keep.length ||
 const UH_KEEPMARK = M.load('src/usage-history.js', cut(small, 'try { await fs.promises.unlink(path.join(this.dir, COMMIT_MARK)); }', 'try { /* RED ⑮: the removal does nothing */ }', 'the mark kept'), 'keep-mark').UsageHistory;
 
 const S1 = '11111111-2222-4333-8444-555555555555', S2 = '66666666-7777-4888-8999-aaaaaaaaaaaa';
-const line = (k, month) => JSON.stringify({ type: 'assistant', requestId: `req_${k}`, timestamp: new Date(Date.UTC(2026, month, 12, 10, 0, 0) + k * 1000).toISOString(), cwd: '/srv/proj/a',
+// 主开发 r13456 (2): THE TWO MONTHS ARE TAKEN FROM THE RUN'S OWN CLOCK. The ledger cuts its hot window (45 days, src/cache-bounds.js
+// LEDGER_WINDOW_DAYS) by the REAL clock (src/usage-history.js _trimSteps / _take) and the cache legs count the hot rows alone: stamps
+// written on 2026-11-12 and 2026-12-12 (as this suite stood) went cold from 2026-12-27, 120 rows becoming 40, then none. LATE: ten
+// minutes before NOW (in a month's first hour, an hour before that month began); EARLY: an hour before LATE's month began — two
+// UTC months (two shards), both inside the window on every day. The RED at the end reads the same rows past the window.
+const NOW0 = Date.now(), monthOf = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+const LATE = monthOf(NOW0) <= NOW0 - 3600e3 ? NOW0 - 600e3 : monthOf(NOW0) - 3600e3, EARLY = monthOf(LATE) - 3600e3;
+const line = (k, month) => JSON.stringify({ type: 'assistant', requestId: `req_${k}`, timestamp: new Date((month === 'early' ? EARLY : LATE) + k * 1000).toISOString(), cwd: '/srv/proj/a',
   message: { id: `msg_${k}`, model: 'claude-fable-5', usage: { input_tokens: 100 + k, output_tokens: 20 } } }) + '\n';
 let sceneNo = 0;
 const scene = () => { const root = path.join(ROOT, 'sc-' + (++sceneNo)), home = path.join(root, 'home'), data = path.join(root, 'data'), A = path.join(home, '.claude', 'projects', '-srv-proj-a'); fs.mkdirSync(A, { recursive: true }); fs.mkdirSync(data, { recursive: true }); return { home, data, A }; };
-const plant = (sc, from, to) => { for (let k = from; k <= to; k++) fs.appendFileSync(path.join(sc.A, (k % 2 ? S1 : S2) + '.jsonl'), line(k, k % 3 ? 10 : 11)); };   // two months: two shards
+const plant = (sc, from, to) => { for (let k = from; k <= to; k++) fs.appendFileSync(path.join(sc.A, (k % 2 ? S1 : S2) + '.jsonl'), line(k, k % 3 ? 'early' : 'late')); };   // two months: two shards
 const open = (sc, UH, { slice = 2048, onSlice = null } = {}) => { const prev = process.env.CODEX_HOME; process.env.CODEX_HOME = path.join(sc.home, '.codex'); try { return new UH({ dataDir: sc.data, homeDir: sc.home, scanBudgetBytes: 1 << 20, scanYield: () => new Promise(setImmediate), commitSliceBytes: slice, onCommitSlice: onSlice }); } finally { if (prev === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prev; } };
 const walk = async (h) => { h._lastScanAt = 0; const r = h.scan(true); return r && typeof r.then === 'function' ? await r : r; };
 const shards = (h) => fs.readdirSync(h.dir).filter((f) => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).sort();
@@ -334,5 +341,12 @@ console.log('⑮ r10917 S3 (R4\'s positive half): after a whole walk and the cur
   ok(r.landed === true && !r.gone, `RED (a removal that does nothing): the mark stays after the cursors landed — every later walk would read a growing tail`, r);
 }
 
+{   // 主开发 r13456 (2): THE RED AT WILL — the same rows read under a clock past the ledger's 45-day hot window (the written stamps'
+  // fate from 2026-12-27): the cache — every figure's door, the legs above — holds none of them; on the run's own clock it holds all
+  const sc = scene(); plant(sc, 1, N); await quiet(() => walk(open(sc, UH_SMALL)));
+  const now = Date.now, held = (ms) => { Date.now = () => now.call(Date) + ms; try { const h = open(sc, UsageHistory); h._loadEvents(); return ((h._evCache && h._evCache.events) || []).length; } finally { Date.now = now; } };
+  const today = held(0), past = held(46 * 864e5);
+  ok(today === N && past < N, `RED (the written stamps' fate): the same ${N} rows read on a clock 46 days on hold ${past} in the cache — on the run's own clock all ${today}: the cache legs above count the hot ledger alone`, { today, past });
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
