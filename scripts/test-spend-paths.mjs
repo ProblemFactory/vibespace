@@ -3889,9 +3889,13 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
   ok('§5f CONTROL: «ended» ignored ⇒ a frame the hub gave up holds every later hour (the give-up leg RED)', !!mNoEnd.mod && leg(mNoEnd.mod).cEnd[1] === 1, mNoEnd.err || J(leg(mNoEnd.mod).cEnd));
   ok('§5f CONTROL: the 7-day bound not read inside the count ⇒ a week-old waiting stamp still holds every window (MUST 2\'s age leg RED)', !!mNoAge.mod && leg(mNoAge.mod).b8d[0] === 1, mNoAge.err || J(leg(mNoAge.mod).b8d));
   { const mq = mutantModule('src/server/queued-wakes.js', [["  reconcile();   // B-0a33 round 1: at load — a ledger's waiting stamps no entry on disk holds end now\n", '']]);
-    let held = null;
-    if (mq.mod) { const W = world(5); W.q = null; for (let i = 0; i < 5; i++) W.g.note({ reason: 'peer-message', identity: ID, reservation: 'm-orphan-' + i, now: W.clock() }); const Q = mq.mod.create({ dataDir: tmpdir('vs-spend-b0a33-m-'), now: W.t, writer: { dirty() { } }, readFile: () => { throw new Error('none'); }, noteSpend: (rec) => W.g.note({ ...rec, now: W.clock() }), waitingReservations: () => W.g.waitingReservations(), log: () => { } }); void Q; held = W.counts().promisedHour; }
-    ok('§5f CONTROL: no reconcile at load ⇒ the five orphans still wait (MUST 2\'s load leg RED)', !!mq.mod && held === 5, mq.err || J({ held })); }
+    // r13462 (a find of the written-days inventory): this control's queue read its file as UNREAD (an error with no code) — and an
+    // unread file holds the reconcile off in the REAL module too (queued-wakes reconcile()'s first line), so the control read green
+    // with or without the line its copy removes. Its world is now the leg's own: the file read ABSENT (ENOENT) on the world's clock;
+    // the same world under the real module lets all five go (the scene formed), the copy without the reconcile keeps them (RED).
+    const heldWith = (Mod, tag) => { const W = world(5); W.q = null; for (let i = 0; i < 5; i++) W.g.note({ reason: 'peer-message', identity: ID, reservation: tag + '-orphan-' + i, now: W.clock() }); const Q = Mod.create({ dataDir: tmpdir('vs-spend-b0a33-m-'), now: W.clock, writer: { dirty() { } }, readFile: () => { throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }); }, noteSpend: (rec) => W.g.note({ ...rec, now: W.clock() }), waitingReservations: () => W.g.waitingReservations(), log: () => { } }); void Q; return W.counts().promisedHour; };
+    const held = mq.mod ? heldWith(mq.mod, 'm') : null, heldReal = heldWith(QWf, 'r');
+    ok('§5f CONTROL: no reconcile at load ⇒ the five orphans still wait (MUST 2\'s load leg RED) — the same world under the real module lets all five go (its file read ABSENT, never UNREAD: the scene formed)', !!mq.mod && held === 5 && heldReal === 0, mq.err || J({ held, heldReal })); }
   { let adds = 0; if (mNoNames.mod) { const ut = { add: () => { adds++; return { id: 'x' }; } }; void ut; }
     const v = mNoNames.mod ? (() => { let st = mNoNames.mod.emptyBudget(); const LL = { perIdentityHour: 2, perIdentityDay: 200, perInstanceDay: 10000, noticePct: 0 }; for (let i = 0; i < 2; i++) st = mNoNames.mod.noteUnattendedSpend(st, { identity: ID, at: 1, limits: LL, reason: 'peer-message', rid: 'w' + i, behind: { key: 'antigravity:c', name: 'alpha-chat' } }).state; const vv = mNoNames.mod.authorizeUnattendedSpend({ reason: 'peer-message', identity: ID, state: st, limits: LL, now: 2 }); return mNoNames.mod.refusalI18n(vv, { behind: mNoNames.mod.waitingBehind(st, ID.key, 2) }); })() : null;
     ok('§5f CONTROL: the refusal without its names ⇒ no «They wait behind» line and the Settings door again (MUST 3\'s leg RED)', !!v && !v.detail.some((d) => /They wait behind/.test(d.key)) && v.door === 'spending', mNoNames.err || J(v && v.detail.map((d) => d.key))); }
@@ -4118,8 +4122,12 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
   const QWm = require(path.join(REPO, 'src/server/queued-wakes.js'));
   const HOUR = 3600e3, DAY = 24 * HOUR, MIN = 60e3, SEC = 1e3;
   const IDg = { key: 'slot-g', name: 'G' };
-  const mkWorld = (caps, { serves = true, qMod = QWm, gMod = guardMod } = {}) => {
-    let CLOCK = Date.parse('2026-11-17T08:00:00Z');
+  // 主开发 r13456 (1): THE WORLD'S CLOCK IS THE RUN'S — the top of the current hour. The guard is made with no clock and its load
+  // prunes by the REAL one (src/server/spend-guard.js, pruneBudget(…, Date.now(), LOAD_RETENTION): a waiting reservation kept seven
+  // days), so a written clock (2026-11-17T08:00Z, as this section stood) fell past the keep on 2026-11-24 and scene4's restart has
+  // reloaded none of its three reservations since: its legs stayed green, hollow. `clock0` sets another (the RED below).
+  const mkWorld = (caps, { serves = true, qMod = QWm, gMod = guardMod, clock0 = Math.floor(Date.now() / HOUR) * HOUR } = {}) => {
+    let CLOCK = clock0;
     const dir = tmpdir('vs-spend-5g-');
     const settings = { 'spend.unattendedPerIdentityHour': 30, 'spend.unattendedPerIdentityDay': 2000, 'spend.unattendedPerInstanceDay': 10000, ...caps };
     const producers = {}, files = {};
@@ -4660,11 +4668,13 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
     ok('§5g (3) Background Work\'s held line says an EMPTY cap as itself («no limit is set … — set a number»), never «hourly ceiling (0)»; a real 0 still says (0); the held record carries the flag; zh / ja',
       gateOf(/no limit is set for turns nobody typed — set a number/.test(words)) && !/ceiling \(0\)/.test(words) && gateOf(/ceiling \(0\)/.test(zero)) && gateOf(/if \(r\.capUnset === true\) out\.capUnset = true;/.test(jobs)) && gateOf(ZH.has('no limit is set for turns nobody typed — set a number')) && verdictOf(JA.has('no limit is set for turns nobody typed — set a number')), words);
   }
+  const formed = (W) => W.kept === 3;   // r13456: the scene is formed — the three waiting reservations live through the restart
   const scene4 = (opts) => {   // the reader's d8 ④: the hub restarts, reads the holder dead (it is alive), then the agent re-states its queue
     const W = mkWorld({ 'spend.unattendedPerIdentityHour': 3 }, opts);
     const t0 = W.now();
     for (let i = 0; i < 3; i++) W.send('c1', 'b' + i);
     W.restart();
+    W.kept = W.g.waitingReservations().length;   // r13456: THE SCENE — the three waiting reservations the restart reloaded
     const settled = W.q.bootSettle('c1', { alive: () => false, converted: (id) => W.g.reservationState(id), stash: (pe, w) => W.stash.push(w.text) });
     W.q.noteQueue('c1', W.queue.c1.map((x) => ({ id: x.id, kind: 'peer' })), '4242', { fresh: true });   // the attach's queue-resync
     W.setClock(t0 + 2 * HOUR); const spent = (() => { let n = 0; while (n < 10 && W.spend() === true) n++; return n; })();
@@ -4674,13 +4684,18 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
   {
     const { W, settled, spent } = scene4({});
     ok('§5g (1) JUDGED GONE AT BOOT, alive after all (the reader\'s ④): its re-stated queue lists the three ⇒ each taken back out — none runs; the words wait ONCE (the three marked copies, never six)',
-      JSON.stringify(settled) === JSON.stringify(['unknown', 'unknown', 'unknown']) && W.queue.c1.length === 0 && W.ran.length === spent && spent === 3 && W.maxIn(HOUR) === 3 && W.stash.length === 3 && gateOf(W.stash.every((x) => x.startsWith(QWm.REPEAT_HEAD))) && W.q.goneFor('c1').length === 0,
-      JSON.stringify({ settled, ran: W.ran.length, spent, worst: W.maxIn(HOUR), stash: W.stash.length, gone: W.q.goneFor('c1').length }));
+      formed(W) && JSON.stringify(settled) === JSON.stringify(['unknown', 'unknown', 'unknown']) && W.queue.c1.length === 0 && W.ran.length === spent && spent === 3 && W.maxIn(HOUR) === 3 && W.stash.length === 3 && gateOf(W.stash.every((x) => x.startsWith(QWm.REPEAT_HEAD))) && W.q.goneFor('c1').length === 0,
+      JSON.stringify({ kept: W.kept, settled, ran: W.ran.length, spent, worst: W.maxIn(HOUR), stash: W.stash.length, gone: W.q.goneFor('c1').length }));
   }
   {
     const { W, spent } = scene4({ serves: false });
     ok('§5g (1) …and with an agent that cannot take them back: they run — each COUNTED WHERE IT RAN (the hour holds the three spends and the three runs, and refuses the next)',
-      spent === 3 && W.counts().hour === 6 && W.spend() === 'hour-cap' && W.logs.filter((l) => /counted where it ran/.test(l)).length === 3, JSON.stringify({ spent, hour: W.counts().hour, logs: W.logs.filter((l) => /counted/.test(l)) }));
+      formed(W) && spent === 3 && W.counts().hour === 6 && W.spend() === 'hour-cap' && W.logs.filter((l) => /counted where it ran/.test(l)).length === 3, JSON.stringify({ kept: W.kept, spent, hour: W.counts().hour, logs: W.logs.filter((l) => /counted/.test(l)) }));
+  }
+  {   // r13456: the scene leg's RED, formed at will in this process — the same scene on a clock past the load's seven-day keep
+    const { W } = scene4({ clock0: Math.floor(Date.now() / HOUR) * HOUR - 8 * DAY });
+    ok('§5g (1) RED: the same scene on a clock eight days back (past the load\'s seven-day keep, where the written 2026-11-17 clock stood from 11-24) reloads none of the three — both legs above read red there by the scene',
+      W.kept === 0 && !formed(W), JSON.stringify({ kept: W.kept }));
   }
   {
     const m = mutantModule('src/server/queued-wakes.js', [["    if (!e || !Array.isArray(e.bind) || !e.bind.length) return;   // no queue item known", "    if (true) return;   // no queue item known"]]);
