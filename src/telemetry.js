@@ -25,6 +25,12 @@ const { timedSync } = require('./timed-sync.js'); // PURE: the store-read clock 
 const SR = require('./store-read.js');            // B-f276 (r4721): the store-read law — the instance id's read has three answers
 const HOLD = require('./store-read-hold.js');     // … and its HOLD when the read fails or its bytes are torn (never a new id over the file)
 const IID_PARSE = (t) => String(t).trim();
+// 主开发 r13581 MUST 1: how far past a bound the masks read before the cut (the journal's own free-text head, account-pool-auto FREE_TEXT_HEAD)
+const MASK_PAST = 512;
+// 主开发 r13581 small 3: a home path in its TILDE form (« ~/notes/plan.md »), at the text's head or after a character that is no word, path or tilde
+const TILDE_RE = /(^|[^\w~\/.-])~\/[^\s"'`<>()\[\]{},;]*/g;
+// 主开发 r13581 small 1: AN OBJECT HANDED AS A DETAIL — its one known shape ({ detail }) unwrapped, any other its keys as JSON — never «[object Object]»; the masks run after
+const detailTextOf = (d) => { if (d == null) return null; if (typeof d !== 'object') return String(d); const k = Object.keys(d); if (k.length === 1 && k[0] === 'detail' && typeof d.detail === 'string') return d.detail; try { return JSON.stringify(d); } catch { return '[an event detail not readable]'; } };
 const IID_SHAPE = (v) => typeof v === 'string' && /^[\x21-\x7e]{1,200}$/.test(v);   // one printable word (the release mints `vs-` + 12 hex)
 const IID_MINT = () => 'vs-' + require('crypto').randomBytes(6).toString('hex');
 const { isBrowserNote } = require('./browser-notes.js'); // B-402f: the browser's ResizeObserver loop note — never an error group (older pages sent it as one)
@@ -34,6 +40,10 @@ class Telemetry {
     this.dir = path.join(dataDir, 'telemetry');
     this._dataDir = dataDir;   // 主开发 r13219: the masks' places (this instance's data folder, its install, the home)
     this._words = null; this._place = null;   // the two masks, loaded at the first record that carries text
+    // 主开发 r13587: the data folder's REAL path (where the folder is a link) asked OFF the loop — it can stand on a network mount, and the
+    // sync-fs census allows this file its two local calls only: its places join the masks when it answers; until then the first set alone
+    this._realData = null;
+    this._realAsk = (async () => { try { const d = path.resolve(String(dataDir || '.')), real = await fs.promises.realpath(d); if (real && real !== d) this._realData = real; } catch { } })();
     this.version = version;
     this._getForwardUrl = getForwardUrl || (() => '');
     this._getForwardToken = getForwardToken || (() => '');
@@ -64,7 +74,10 @@ class Telemetry {
   eventText(s, max) {
     try {
       this._masks();
-      return this._place(this._words(s, max));
+      // 主开发 r13581 MUST 1 (the event's twin): the words masked past the bound and the PLACE words too, THEN the cut — a home path across
+      // the bound never leaves its head (a cut «/home/us…» is no place the mask knows)
+      const t = this._place(this._words(s, max + MASK_PAST));
+      return t.length > max ? `${t.slice(0, Math.max(1, max - 1))}…` : t;
     } catch { return '[an event detail not masked]'; }
   }
   /** 主开发 r13227: EVERY KIND THAT LEAVES BY THE FORWARDER — an error's and a server-error's name, detail AND STACK, a metric's
@@ -74,15 +87,52 @@ class Telemetry {
   recordText(s, max) {
     try {
       this._masks();
-      return this._place(String(s).slice(0, max).split('\n').map((ln) => this._words(ln, max)).join('\n'));
+      // 主开发 r13581 MUST 1: MASK BEFORE THE CUT — the text a little past its bound (the cut's own run dropped), each line's words
+      // masked, the place words over the whole, THEN the cut: an address across the bound never leaves its person part unmasked
+      const all = String(s);
+      let pre = all.slice(0, max + MASK_PAST);
+      if (all.length > pre.length) { let e = pre.length; while (e > 0 && !/\s/.test(pre[e - 1])) e--; pre = pre.slice(0, e); }
+      const t = this._place(pre.split('\n').map((ln) => this._words(ln, max + MASK_PAST)).join('\n'));
+      return t.length > max ? t.slice(0, max) : t;
     } catch { return '[a record text not masked]'; }
   }
   _masks() {
     if (this._words) return;
     const { journalTextOf } = require('./account-pool-auto.js'), JP = require('./journal-place.js');
-    const data = path.resolve(String(this._dataDir || '.')), places = JP.placesOf({ home: require('os').homedir(), install: path.dirname(data), data });
-    this._place = (x) => JP.placeText(x, places);
+    const home = require('os').homedir(), data = path.resolve(String(this._dataDir || '.'));
+    const places = JP.placesOf({ home, install: path.dirname(data), data });
+    // 主开发 r13581 small 3: the data folder's REAL path where the folder is a link — its places too (the answer of the constructor's ask
+    // off the loop, r13587), and FIRST: the link's own install (its parent) would take the real path as «the install» before; and a home
+    // path in its tilde form
+    let realSet = null;
+    this._place = (x) => {
+      if (!realSet && this._realData) realSet = JP.placesOf({ home, install: path.dirname(this._realData), data: this._realData });
+      let t = x; if (realSet) t = JP.placeText(t, realSet);
+      t = JP.placeText(t, places);
+      return t.replace(TILDE_RE, (m, lead) => lead + JP.HOME_WORDS);
+    };
     this._words = (x, m) => journalTextOf(x, m);
+  }
+  /** 主开发 r13581 MUST 2: THE HUB's OWN ROUTE WORD for a request — never what a person named: the file share's mount word alone (with its
+   *  method); else the matched route PATTERN where the hub has one; else the first segment under the API root, else the path's first
+   *  segment. PURE over the request's own fields (method, originalUrl or url, baseUrl, route.path). → 'METHOD /word' */
+  static routeWordOf(req) {
+    const method = String((req && req.method) || 'GET').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8) || 'GET';
+    const p = String((req && (req.originalUrl || req.url)) || '/').split('?')[0].split('#')[0];
+    if (p === '/dav' || p.startsWith('/dav/')) return `${method} /dav`;   // the share: its mount word alone — never a person's folder or file
+    const pat = req && req.route && typeof req.route.path === 'string' ? String(req.baseUrl || '') + req.route.path : null;
+    if (pat && pat.startsWith('/')) return `${method} ${pat}`.slice(0, 120);
+    const segs = p.split('/').filter(Boolean);
+    if (segs[0] === 'api' && segs[1]) return `${method} /api/${segs[1].slice(0, 40)}`;
+    return `${method} /${String(segs[0] || '').slice(0, 40)}`;
+  }
+  /** 主开发 r13581 THE SHOULD: A NOTICE's KIND WORD — the head of its key before any colon, cut at the first part that is not a plain word
+   *  (an id, a number, a name): `ctx-skip:<a context file>` → «ctx-skip», `codex-reset-fail-<sid>-<time>` → «codex-reset-fail». The
+   *  journal on the machine keeps the key. → the kind, or «notice» */
+  static noticeKindOf(key) {
+    const out = [];
+    for (const seg of String(key == null ? '' : key).split(':')[0].split('-')) { if (!/^[a-z]+$/.test(seg)) break; out.push(seg); }
+    return out.join('-').slice(0, 60) || 'notice';
   }
 
   _clean(ev, { remote = false } = {}) {
@@ -103,7 +153,7 @@ class Telemetry {
       name: isEvent ? this.eventText(String(ev.name || ''), 120) : this.recordText(String(ev.name || ''), 120),
       // kind:'trace' = diagnostic ring-buffer dumps (e.g. chat-scroll-jump)
       // — they need the whole buffer, not a 2KB head
-      detail: ev.detail != null ? (isEvent ? this.eventText(String(ev.detail), 2000) : this.recordText(String(ev.detail), ev.kind === 'trace' ? 65536 : 2000)) : undefined,
+      detail: ev.detail != null ? (isEvent ? this.eventText(detailTextOf(ev.detail), 2000) : this.recordText(detailTextOf(ev.detail), ev.kind === 'trace' ? 65536 : 2000)) : undefined,   // r13581 small 1: an object's words, never «[object Object]»
       stack: ev.stack != null ? this.recordText(String(ev.stack), 4000) : undefined,
       version: ev.version || (remote ? undefined : this.version),
       ua: ev.ua ? String(ev.ua).slice(0, 160) : undefined,

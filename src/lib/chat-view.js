@@ -7451,7 +7451,7 @@ class ChatView {
       if (verdict !== 'reattach') return;
       this._stallReattachAt = Date.now();
       this._stallForced = (this._stallForced || 0) + 1;
-      try { window.__vsEvent?.('chat-stall-reattach', { detail: `${Math.round(silence / 1000)}s sid=${String(sessionId).slice(0, 24)}` }); } catch { }
+      try { track('event', 'chat-stall-reattach', `${Math.round(silence / 1000)}s sid=${String(sessionId).slice(0, 24)}`); } catch { }   // 主开发 r13581 small 2: the page's OWN event call (window.__vsEvent is the hub's, never defined on a page)
       console.warn(`[chat] delivery stall: streaming ${Math.round(silence / 1000)}s with zero inbound — forcing re-attach`);
       this._reattach();
     } catch { }
@@ -8401,7 +8401,7 @@ class ChatView {
    *  or read-only has nothing to resume (the reconnect path re-attaches). */
   _onLagged(msg) {
     try { this._trace('lagged', { lagSeq: msg.seq, normEpoch: msg.normEpoch, have: this._lastSeq }); } catch { } // (never a `seq` key: it would overwrite the ring entry's own)
-    try { window.__vsEvent?.('chat-lagged', { detail: `seq=${msg.seq} have=${this._lastSeq} sid=${String(this.sessionId).slice(0, 24)}` }); } catch { }
+    try { track('event', 'chat-lagged', `seq=${msg.seq} have=${this._lastSeq} sid=${String(this.sessionId).slice(0, 24)}`); } catch { }   // 主开发 r13581 small 2: the page's OWN event call
     if (this._readOnly || this._disconnected || this._disposed) return;
     this._reattach(false);
   }

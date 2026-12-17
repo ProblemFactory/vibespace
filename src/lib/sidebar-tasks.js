@@ -421,13 +421,13 @@ export function installSidebarTasks(SidebarClass) {
         if (said) return null;   // B-0248 step 3: the caller SAID it in its own words (a backlog row gone: by its text)
         const detail = data.error || (raw && !raw.startsWith('<') ? raw.slice(0, 120) : '');
         showToast(`${tr('Task Group operation failed')} (HTTP ${res.status}${detail ? ' — ' + detail : ''})`, { type: 'error' });
-        try { track('error', `task-api-${res.status}`, `${method} ${url}`); } catch { }
+        try { track('error', `task-api-${res.status}`, `${method} ${String(url).split('?')[0].split('/').slice(0, 3).join('/')}`); } catch { }   // 主开发 r13581 MUST 2's law: the hub's own route word (/api/<family>) — never a task's or a row's id a person named
         return null;
       }
       return data;
     } catch (e) {
       showToast(`${tr('Task Group operation failed — server unreachable')}${e?.message ? ' (' + String(e.message).slice(0, 80) + ')' : ''}`, { type: 'error' });
-      try { track('error', 'task-api-network', `${method} ${url}`); } catch { }
+      try { track('error', 'task-api-network', `${method} ${String(url).split('?')[0].split('/').slice(0, 3).join('/')}`); } catch { }   // the same route word
       return null;
     }
   };

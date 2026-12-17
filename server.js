@@ -152,7 +152,7 @@ app.use((req, res, next) => {
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     _httpWin.n++; _httpWin.sum += ms; if (ms > _httpWin.max) _httpWin.max = ms;
     if (ms > 1500 && _httpWin.slow.length < 20) {
-      _httpWin.slow.push({ route: require('./src/server/proxy-pass.js').ledgerRouteOf(req.path), ms: Math.round(ms) });
+      _httpWin.slow.push({ route: Telemetry.routeWordOf(req), ms: Math.round(ms) });   // 主开发 r13581 MUST 2: the hub's OWN route word (the share's mount word, a route's pattern) — never a person's folder or file names
     }
   });
   next();
@@ -472,7 +472,7 @@ const _sentNotices = new Map(); // key → clients it reached
 function serverNotice(key, text, { level = 1, i18n = null, keep = true, journal = null } = {}) { // i18n = {key, params}: the client words it with t(key, params); `text` stays the English (older clients; NEVER the journal — B-ae8c, 主开发 r12012: `journal` is the line's twin for the journal, built from ids) · r5931 (g): `keep: false` — a notice whose key is its own (one a call) is never kept in the table (it would grow for the life of the process)
   if (keep && _sentNotices.has(key)) return _sentNotices.get(key);
   console.warn(`[notice] ${key}${journal ? ` — ${journal}` : ''}`);   // B-ae8c (主开发 r12012): A SENTENCE BUILT FOR A PERSON NEVER REACHES THE JOURNAL — the notice's KEY (the code and the id its caller keyed it by) and its caller's id-built twin
-  global.__vsEvent?.('server-notice', key);
+  global.__vsEvent?.('server-notice', Telemetry.noticeKindOf(key));   // 主开发 r13581 (the should): the notice's KIND word alone leaves — the journal line above keeps its key (a context file's name rides some keys)
   let delivered = 0;
   try {
     const payload = JSON.stringify({ type: 'server-notice', key, text, level, ...(i18n && i18n.key ? { i18n } : {}) });
