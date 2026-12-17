@@ -386,7 +386,7 @@ const SESSION_NO_CARD = [
   ["_residentStart", "a file inode, device and byte offsets"],
   ["_restoreAgentTasks", "tool_use ids and agent ids"],
   ["_restoreBuf", "a file name, lengths and offsets"],
-  ["_resumeLoad", "a loading state word, a byte count, a time and a yes or no"],
+  ["_resumeLoad", "a loading state word, a byte count, a time and two yes or no"],
   ["_resumeSpawn", "a yes or no"],
   ["_resumeSwept", "process ids"],
   ["_resumeWarning", "a note text"],

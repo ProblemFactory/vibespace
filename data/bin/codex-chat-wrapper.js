@@ -1632,7 +1632,10 @@ async function startThread() {
   // with NO deadline of ours, a start with its own
   const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);
   if (resumeId) {
-    resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; asked.then(resolve, reject); });
+    resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; asked.then(resolve, reject); })
+      // r13238 (4): THE APP-SERVER REFUSED THE RESUME — the load ended, by its cause, before the rethrow (the stream's last word and the
+      // meta say it); the refusal's own words stay the boot's (no resumeEnded mark: its task_failed is said as today)
+      .catch((e) => { if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('ended', { why: 'refused', ms: Date.now() - resumeLoad.startedAt, unsent: heldMessages }); } throw e; });
     if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('loaded', { ms: Date.now() - resumeLoad.startedAt }); }
   } else resp = await asked;
   updateMetaFromThread(resp || {});

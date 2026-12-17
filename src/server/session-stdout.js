@@ -415,6 +415,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     console.log(`[session] process gone ${id} mode=${session.mode} backend=${session.backend || 'claude'} — ${lad.gone} attaches in a row refused by a master that is gone (no preamble, its own exit, both rungs «none»; ${tries} tries): recorded as STOPPED, nothing started, its socket file left as it is${unsent ? `; ${unsent} typed line(s) never reached it` : ''}`);
     try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
+    try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
@@ -549,6 +550,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     const byItself = cleanupOnExit && session.sockName && !session.host && !session._dialDeviceId && !session.agentdPipe && !mayRunMark
       ? endedByItselfOf({ facts, metaState: wrapperMeta && typeof wrapperMeta === 'object' ? null : (settle.torn || wrapperMeta != null ? 'torn' : 'missing'), reason: exitReason || null, detail: death?.detail || null, at: Date.now() }) : null;
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
+    try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody

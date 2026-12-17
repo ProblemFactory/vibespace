@@ -927,6 +927,7 @@ function registerWsHandler(wss, ctx) {
               try { if (session.sockName) deleteSessionMeta(session.sockName); } catch (e) { broke.push(e); }
               try { dropFiles(); } catch (e) { broke.push(e); }
               session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
+              try { getDeliver()?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
               try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }
               try { finish(); } catch (e) { broke.push(e); }
               if (broke.length) {
@@ -958,6 +959,7 @@ function registerWsHandler(wss, ctx) {
       }
       // 'exited' silently broke terminate-from-sidebar.
       session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
+      try { getDeliver()?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
       try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }   // 主开发 r9058 (5): a throw here never reads «may still be running» — all of it is gone
       try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: true }); } catch {}
       if (endSettle) endSettle({ type: 'killed', resolvedId: data.sessionId, ok: true });   // B-318f: a kill that joined is answered the same

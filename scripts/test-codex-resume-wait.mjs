@@ -37,6 +37,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${n}`); } else { fail++; console.log(`  ✗ ${n}${e !== undefined ? ` — ${typeof e === 'string' ? e : JSON.stringify(e)}`.slice(0, 700) : ''}`); } };
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const JS = (x) => JSON.stringify(x);   // r13238's legs compare lists by their text
 const MK = mutantCopies('codex-resume-wait', REPO);
 const WRAPPER = path.join(REPO, 'data/bin/codex-chat-wrapper.js');
 const WSRC = read('data/bin/codex-chat-wrapper.js');
@@ -187,7 +188,7 @@ const legs = await Promise.all([
     await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
     r.send({ type: 'chat-input', text: 'sent while it loads', msgId: 'm-held-1' });   // r12958 (5): counted as not sent
     const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
-    const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term) }; r.stop(); return out;
+    const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term), metaAfter: (() => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } })() }; r.stop(); return out;
   })(),
   // ⑤ a refused resume (a boot that failed): its words as today, and the local app-server ended before the wrapper exits
   (async () => {
@@ -196,7 +197,7 @@ const legs = await Promise.all([
     await r.waitFor(() => r.loads().some((l) => l.state === 'loading'), 8000);
     r.send({ type: 'chat-input', text: 'one', msgId: 'm-r1' }); r.send({ type: 'chat-input', text: 'two', msgId: 'm-r2' });   // r12958 (5): ONE notice
     const exit = await Promise.race([r.exit, sleep(12000).then(() => null)]);
-    const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term) }; r.stop(); return out;
+    const out = { loads: r.loads(), failed: r.failed(), exit, termed: fs.existsSync(term), metaAfter: (() => { try { return JSON.parse(fs.readFileSync(path.join(r.dir, 'w.json'), 'utf8')); } catch { return null; } })() }; r.stop(); return out;
   })(),
   // ⑤b r12958 (1) through the REAL wrapper AFTER ready: an over-bound line — the record, no exit, the next line read
   (async () => {
@@ -246,6 +247,9 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
   ok(tl.unsent === 1, '⑤ r12958 (5): the message sent while it loaded is counted in the ended record (unsent 1) — the notice says it was not sent', tl);
   ok(refused.failed.length === 1 && /no rollout found for thread id th-old/.test(refused.failed[0]) && refused.exit && refused.exit.code === 1 && refused.termed === true,
     '⑤ A REFUSED RESUME (a boot that failed): its words as today — ONE notice although two messages waited at the gate (never one error card a held frame), exit 1, and the local app-server ended before the wrapper exits', refused);
+  { const last = refused.loads[refused.loads.length - 1] || {};
+    ok(last.state === 'ended' && last.why === 'refused' && !!refused.metaAfter && !('resumeLoading' in refused.metaAfter),
+      '⑤ r13238 (4): A REFUSED RESUME — the load\'s end is said by its cause before the rethrow (the stream\'s last word «ended, refused») and the wrapper\'s meta keeps no loading fact after it', { last, meta: refused.metaAfter && Object.keys(refused.metaAfter) }); }
   ok(afterReady.large.length === 1 && afterReady.large[0].bytes > 200 * 1024 && afterReady.plan.length === 1 && afterReady.alive === true && afterReady.failed.length === 0,
     '⑤b r12958 (1) AFTER READY: an over-bound line is the record with its count, the wrapper does not exit, and the next line is read', afterReady);
   ok(exclOn.asked === true && exclOn.said === true && exclOn.threadId === 'th-old', '⑥ excludeTurns (r12916 R1): asked of a CLI at the measured 0.177.3, and the loading record says it was', exclOn);
@@ -281,9 +285,10 @@ console.log('⑦ THE NORMALIZER — an ended resume is ONE notice (its facts); l
   ev({ type: '_resume_loading', state: 'loaded', bytes: 865075200, startedAt: Date.now() - 1000, ms: 900, fork: false });
   ev({ type: '_resume_loading', state: 'ended', why: 'too-large', bytes: 865075200, startedAt: Date.now() - 190000, ms: 190000, lineBytes: 600 * 1048576, fork: false, excludeTurns: false });
   ev({ type: '_line_too_large', bytes: 600 * 1048576 });
+  ev({ type: '_resume_loading', state: 'ended', why: 'refused', bytes: null, startedAt: Date.now() - 1000, ms: 1000, fork: false, excludeTurns: false });   // r13238 (4): no notice of its own
   const made = ops.filter((o) => o.op === 'create').map((o) => o.message);
   ok(made.length === 2 && made.every((m) => m.role === 'system' && m.noticeKind === 'resume-ended') && made[0].content[0].why === 'too-large' && made[0].content[0].ms === 190000 && made[0].content[0].bytes === 865075200 && made[0].content[0].asked === false && made[1].content[0].why === 'too-large-line' && made[1].content[0].lineBytes === 600 * 1048576,
-    'loading and loaded make nothing; an ended resume and an answer too large to read are one notice each, with why, how long, how large and whether excludeTurns was asked', made.map((m) => m.content));
+    'loading and loaded make nothing; an ended resume and an answer too large to read are one notice each, with why, how long, how large and whether excludeTurns was asked; a REFUSED resume\'s end makes none (its boot\'s own notice is the one — r13238 (4))', made.map((m) => m.content));
 }
 
 console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and said; the file named; the line, its Cancel, its words in three languages');
@@ -351,7 +356,7 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
   const CD_PATH = 'src/server/conversation-deliver.js', CD_SRC = read(CD_PATH);
   const CD = require(path.join(REPO, CD_PATH));
   const { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
-  const LANDED = "    for (const [, q] of unsettled) for (const e of q) if (e.load === session) { e.at = now; delete e.load; }\n";
+  const LANDED = "    for (const [, q] of unsettled) for (const e of q) if (e.load === session) { e.at = now; delete e.load; e.kept = true; }\n";
   const CDcut = MK.load(CD_PATH, anchored(CD_SRC, LANDED, '', 'the landing note cut (the cure as first built: kept only while the load stands)'), 'no-landing');
   const loadFact = () => ({ state: 'loading', bytes: null, startedAt: Date.now() - 1000, fork: false });
   const standIn = async (CDm, { dataDir, active, wid, cid, loading, streaming = true, pty = null }) => {
@@ -392,7 +397,7 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
   // reader without its landing call — the fact goes, the entry is stranded and its hold given back
   const CE_PATH = 'src/server/stdout/codex-events.js', CE_SRC = read(CE_PATH);
   const LAND_CALL = "            if (st === 'loaded') { try { deliverRef?.noteLoadLanded?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's landing note failed (${(e && (e.code || e.name)) || 'Error'})`); } }\n";
-  const CEcut = MK.load(CE_PATH, anchored(CE_SRC, LAND_CALL, '', 'the reader\'s landing call cut'), 'no-land-call');
+  const CEcut = MK.load(CE_PATH, anchored(CE_SRC, LAND_CALL, '            if (false) { }\n', 'the reader\'s landing call cut (its «else if» of the end note stays whole)'), 'no-land-call');
   const engineAny = new Proxy({}, { get: () => () => { } });
   const readerOf = (CEm, L, S, wid) => {
     let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
@@ -419,7 +424,7 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
   // frame, written while the parent's own resume loads; the fork lands (through the reader); the parent lands 200 s later, the answer
   // 10 s after: charged. RED (a copy keyed by the id the landing session carries, as 90539862c was): the fork's landing took the
   // parent's mark, the parent's landing found none, the answer 210 s later strands it and gives the hold back
-  const KEYED = "    for (const e of unsettled.get(session.backendSessionId || session.claudeSessionId) || []) if (e.load) { e.at = now; delete e.load; }\n";
+  const KEYED = "    for (const e of unsettled.get(session.backendSessionId || session.claudeSessionId) || []) if (e.load) { e.at = now; delete e.load; e.kept = true; }\n";
   const CDkeyed = MK.load(CD_PATH, anchored(CD_SRC, LANDED, KEYED, 'the landing keyed by the id the landing session carries'), 'id-keyed');
   const forkOf = async (CDm) => {
     const active = new Map();
@@ -447,31 +452,112 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     const d = fs.mkdtempSync(path.join(TMP, 'death-')); for (const sub of ['buffers', 'meta']) fs.mkdirSync(path.join(d, sub), { recursive: true });
     const active = new Map(), id = 'w-dead';
     active.set(id, { backend: 'codex', mode: 'chat', name: 'dead', host: null, clients: new Map(), buffer: '', socketPath: null });
+    let Lnow = null;   // the delivery object the teardown tells (session-stdout's getDeliver)
     const eng = SSm.create({ rootDir: d, BUFFERS_DIR: path.join(d, 'buffers'), META_DIR: path.join(d, 'meta'), DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: active, engine: {}, checkClaudeGoalStatus: () => { },
       broadcastToSession: () => { }, broadcastActiveSessions: () => { }, noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
       daemonPtyShim: (x) => x, agentEnv: () => process.env, sbSeenFirst: () => { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
-      getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
+      getNoConvoRef: () => null, getDeliver: () => Lnow, getPages: () => null, getPermissionRules: () => null });
     let exitCb = null;
     const duck = { pid: noProcessPid(), onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
     const R = await standIn(CDm, { dataDir: d, active, wid: id, cid: 'th-dead', loading: true, pty: duck });
-    const S = R.S;
+    const S = R.S; Lnow = R.L;
     const wasLog = console.log, wasWarn = console.warn; console.log = () => { }; console.warn = () => { };
     try { eng.setupSessionPty(S, id, duck, { cleanupOnExit: false }); exitCb({ exitCode: 137 }); for (let w = 0; w < 3000 && active.get(id) === S; w += 20) await sleep(20); }   // the teardown's END (its removal, right after the clear — a copy with the clear cut still removes), never the clear itself: a cut clear would wait the whole bound
     finally { console.log = wasLog; console.warn = wasWarn; }
+    const atOnce = R.money.release;   // given back AT the teardown, before any later frame or answer (r13238 (2))
     const v = R.L.settleRpcDelivery('th-dead', { ok: true, mode: 'turn', now: R.t0 + 130000 });
-    return { steered: R.steered, cleared: S._resumeLoad === null, still: active.get(id) === S, v, ...R.money };
+    return { steered: R.steered, cleared: S._resumeLoad === null, still: active.get(id) === S, atOnce, v, ...R.money };
   };
-  // TWO ROADS give the hold back at a death: the teardown CLEARS the fact, and the teardown REMOVES the session from the live ones
-  // (an entry lives only while ITS session still loads AND still lives). Each alone gives it back; the RED cuts both
+  // r13238 (2): THE TEARDOWN GIVES BACK AT ONCE — the frames a dying load held are given back at its end (noteLoadGone), never at the
+  // conversation's next frame; its two older roads stay the backstops at the bound: the fact cleared, the session taken from the live ones
+  const GONE = "    try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once\n";
   const STILL = "  const stillLoading = (s) => { try { if (!s || !s._resumeLoad || !activeSessions) return false; for (const [, x] of activeSessions) if (x === s) return true; } catch { } return false; };\n";
   const CDfact = MK.load(CD_PATH, anchored(CD_SRC, STILL, "  const stillLoading = (s) => !!(s && s._resumeLoad);\n", 'the live-session read cut (the fact alone)'), 'fact-alone');
-  const SSnoClear = MK.load('src/server/session-stdout.js', anchored(SS_SRC, CLEAR, '', 'the teardown\'s clear cut (both of its roads)', { count: 2 }), 'no-clear');
-  const SSreal = require(path.join(REPO, 'src/server/session-stdout.js'));
-  const real = await deathOf(SSreal), noClear = await deathOf(SSnoClear), factAlone = await deathOf(SSreal, CDfact), both = await deathOf(SSnoClear, CDfact);
-  ok(real.steered && real.cleared === true && real.still === false && real.v === null && real.release === 1 && real.note === 0
-    && noClear.cleared === false && noClear.release === 1 && factAlone.cleared === true && factAlone.release === 1
-    && both.cleared === false && both.release === 0 && both.v === 'charged',
-    '⑨ r13019 (1): THE WRAPPER DIES MID-LOAD with no record — the frame written through the real rung while it loaded; the REAL teardown clears the fact AND takes the session from the live ones, so the entry leaves at the bound and its hold is GIVEN BACK; each road alone gives it back (the clear cut; the live-session read cut); RED (both cut, in copies): the entry stands and its hold is never given back', { real, noClear, factAlone, both });
+  const SSnoGone = MK.load('src/server/session-stdout.js', anchored(SS_SRC, GONE, '', 'the teardown\'s give-back cut (both of its roads)', { count: 2 }), 'no-gone');
+  const SSnone = MK.load('src/server/session-stdout.js', anchored(anchored(SS_SRC, GONE, '', 'the teardown\'s give-back cut', { count: 2 }), CLEAR, '', 'and its clear cut', { count: 2 }), 'no-gone-no-clear');
+  const real = await deathOf(require(path.join(REPO, 'src/server/session-stdout.js'))), noGone = await deathOf(SSnoGone), forGood = await deathOf(SSnone, CDfact);
+  ok(real.steered && real.cleared === true && real.still === false && real.atOnce === 1 && real.v === null && real.release === 1 && real.note === 0
+    && noGone.atOnce === 0 && noGone.release === 1 && noGone.v === null
+    && forGood.atOnce === 0 && forGood.release === 0 && forGood.v === 'charged',
+    '⑨ r13019 (1) / r13238 (2): THE WRAPPER DIES MID-LOAD with no record — the frame written through the real rung while it loaded; the REAL teardown gives its hold back AT ONCE (its end note), once; RED (that note cut, in a copy): given back only later, at the bound, by the backstops (the fact cleared, the session gone from the live ones); RED (the note, the clear and the live-session read all cut): never given back', { real, noGone, forGood });
+  // r13238 (1): A HOLD OUTLIVES ITS ENTRY — the REAL spend guard behind the real rung: the hourly ceiling at N-1, a frame written on the
+  // steer rung (its hold) while its session loads; another unattended producer asked 200 s in (past the guard's 3-minute TTL) is
+  // REFUSED, the load lands at 300 s and its answer is ONE charge. RED: a copy of the delivery object that names no keeper to the guard
+  const guardMod = require(path.join(REPO, 'src/server/spend-guard.js'));
+  const KEEPER = "  try { if (typeof keepSpendHolds === 'function') keepSpendHolds(owedHolds); } catch { log('[deliver] the spend guard\\'s hold keeper could not be named — a hold a load keeps past the guard\\'s 3 minutes can lapse'); }\n";
+  const CDnoKeeper = MK.load(CD_PATH, anchored(CD_SRC, KEEPER, '', 'the guard told of no keeper'), 'no-keeper');
+  const holdLawOf = async (CDm) => {
+    const dataDir = fs.mkdtempSync(path.join(TMP, 'hold-')); fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'session-buffers', 'w-hold.json'), JSON.stringify({ caps: { peerMessage: true, inputQueue: true, queueVerbs: capsOf('codex').inputModes.queueVerbs.slice() } }));
+    const settings = { 'spend.unattendedPerIdentityHour': 2 };
+    const G = guardMod.create({ dataDir, serverSetting: (k) => settings[k], identityOf: () => ({ key: 'slot-A', name: 'Alpha' }), getUserTodos: () => null, log: () => { } });
+    const S = { backend: 'codex', mode: 'chat', name: 'hold', host: null, _webuiId: 'w-hold', backendSessionId: 'th-hold', _isStreaming: true, pty: { write() { } }, _resumeLoad: loadFact() };
+    const L = CDm.create({ dataDir, activeSessions: new Map([['w-hold', S]]), peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) },
+      getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, emitPeerCard: () => true,
+      authorizeSpend: (req) => G.authorize(req), noteSpend: (rec) => G.note(rec), releaseSpend: (rec) => G.release(rec), keepSpendHolds: (fn) => G.keepHoldsWhile(fn), log: () => { } });
+    const t0 = Date.now();
+    const first = G.authorize({ reason: 'job-notification', session: S }); if (first.ok) G.note({ reason: 'job-notification', session: S, hold: first.hold });   // N-1 of N used
+    const sent = await L.deliverToConversation('th-hold', 'a notice', { kind: 'notification', spendReason: 'job-notification' });   // its hold fills the ceiling
+    const second = G.authorize({ reason: 'job-notification', session: S, now: t0 + 200000 });   // another producer, 200 s in, the load standing
+    if (second.ok) G.note({ reason: 'job-notification', session: S, hold: second.hold });
+    S._resumeLoad = null; L.noteLoadLanded(S, { now: t0 + 300000 });   // the landing at 300 s
+    const v = L.settleRpcDelivery('th-hold', { ok: true, mode: 'turn', now: t0 + 310000 });   // its answer: a turn
+    const snap = G.snapshot();
+    return { sent: !!(sent && sent.ok && sent.steered), second: second.ok === true, v, charged: (snap.budget.identities['slot-A'] || []).length, expired: snap.holdsExpired };
+  };
+  const law = await holdLawOf(CD), lawCut = await holdLawOf(CDnoKeeper);
+  ok(law.sent && law.second === false && law.v === 'charged' && law.charged === 2 && law.expired === 0 && lawCut.sent && lawCut.second === true && lawCut.charged === 3 && lawCut.expired === 1,
+    '⑨ r13238 (1): A HOLD OUTLIVES ITS ENTRY (the REAL spend guard) — the ceiling at 1 of 2, a frame held by a load takes the last slot; a second producer asked 200 s in is REFUSED, the landing\'s answer is ONE charge (2 of 2), no hold expired; RED (the guard told of no keeper): its hold lapsed at 3 minutes, the second producer ran and the ceiling was passed (3 of 2)', { law, lawCut });
+  // r13238 (2): TWO LOADS IN A ROW in one conversation — the first ENDS (its record through the real events reader) and gives back its
+  // frame then; the second's first answer settles the second's own frame. RED (the reader's end note cut): the cancelled load's entry
+  // takes the next load's answer
+  const ENDED_CALL = "            else if (st === 'ended') { try { deliverRef?.noteLoadGone?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's end note failed (${(e && (e.code || e.name)) || 'Error'})`); } }   // r13238 (2): no turn will run for what it held — given back now\n";
+  const CEnoEnd = MK.load(CE_PATH, anchored(CE_SRC, ENDED_CALL, '', 'the reader\'s end note cut'), 'no-end-note');
+  const twoLoadsOf = async (CEm) => {
+    const dataDir = fs.mkdtempSync(path.join(TMP, 'two-')); fs.mkdirSync(path.join(dataDir, 'session-buffers'), { recursive: true });
+    for (const w of ['w-s1', 'w-s2']) fs.writeFileSync(path.join(dataDir, 'session-buffers', `${w}.json`), JSON.stringify({ caps: { peerMessage: true, inputQueue: true, queueVerbs: capsOf('codex').inputModes.queueVerbs.slice() } }));
+    const active = new Map(), money = { notes: [], releases: [] }; let n = 0;
+    const L = CD.create({ dataDir, activeSessions: active, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) },
+      getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, emitPeerCard: () => true,
+      authorizeSpend: () => ({ ok: true, hold: `h${++n}`, identity: { key: 'slot-a', name: 'A' } }), noteSpend: (rec) => { money.notes.push(rec.hold); }, releaseSpend: (rec) => { money.releases.push(rec.hold); }, log: () => { } });
+    const mkS = (wid) => ({ backend: 'codex', mode: 'chat', name: wid, host: null, _webuiId: wid, backendSessionId: 'th-two', _isStreaming: true, pty: { write() { } }, _resumeLoad: loadFact() });
+    const S1 = mkS('w-s1'); active.set('w-s1', S1);
+    await L.deliverToConversation('th-two', 'one', { kind: 'notification', spendReason: 'job-notification' });   // h1, held by load 1
+    await readerOf(CEm, L, S1, 'w-s1')({ type: 'event_msg', payload: { type: '_resume_loading', state: 'ended', why: 'cancelled', ms: 1000 } });
+    const atEnd = money.releases.slice();
+    active.delete('w-s1');   // its wrapper gone (its own end says nothing more here)
+    const S2 = mkS('w-s2'); active.set('w-s2', S2);
+    await L.deliverToConversation('th-two', 'two', { kind: 'notification', spendReason: 'job-notification' });   // h2, held by load 2
+    S2._resumeLoad = null; L.noteLoadLanded(S2);
+    const v = L.settleRpcDelivery('th-two', { ok: true, mode: 'turn' });   // load 2's first answer
+    return { atEnd, v, notes: money.notes, releases: money.releases };
+  };
+  const two = await twoLoadsOf(require(path.join(REPO, CE_PATH))), twoCut = await twoLoadsOf(CEnoEnd);
+  ok(JS(two.atEnd) === JS(['h1']) && two.v === 'charged' && JS(two.notes) === JS(['h2']) && JS(twoCut.atEnd) === JS([]) && JS(twoCut.notes) === JS(['h1']),
+    '⑨ r13238 (2): TWO LOADS IN A ROW — the first load\'s END gives back its frame then (h1, at the ended record), and the second load\'s first answer charges the second\'s own frame (h2); RED (the reader\'s end note cut): the cancelled load\'s entry took the next load\'s answer (h1 charged)', { two, twoCut });
+  // r13238 (5): A FACT TAKEN UNREAD — the restore's reader marks it (its stream not read); the hub drops it at the first record a loading
+  // wrapper cannot write (a turn's start), the page told by a word that is not «loading». RED: a copy of the reader without the drop
+  ok(BR.resumeLoadingOf({ resumeLoading: { startedAt: 1, bytes: 9 } }, null).unread === true && BR.resumeLoadingOf({ resumeLoading: { startedAt: 1, bytes: 9 } }, '').unread === undefined,
+    '⑨ r13238 (5): the restore\'s reader marks a fact taken with its stream NOT read (unread) — never one taken beside a stream it read');
+  const DROP = "          if (session._resumeLoad && session._resumeLoad.unread === true && msg.type === 'event_msg' && (payload.type === 'task_started' || payload.type === 'peer_message_result')) {\n";
+  const CEnoDrop = MK.load(CE_PATH, anchored(CE_SRC, DROP, "          if (false) {\n", 'the unread fact\'s drop cut'), 'no-unread-drop');
+  const unreadOf = async (CEm) => {
+    const S = { backend: 'codex', mode: 'chat', name: 'unread', host: null, _webuiId: 'w-unread', backendSessionId: 'th-unread', _resumeLoad: { ...loadFact(), unread: true } };
+    const said = []; let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
+    CEm.create({ engine: engineAny, deliverRef: null, permissionRulesRef: null }).attach(S, 'w-unread', pty, { feedLive() { }, broadcastToSession: (s, id, m) => { if (m && m.type === 'resume-loading') said.push(m.state); }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+    feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'task_started', turn_id: 't-1' } }) + '\n'); await sleep(20);
+    return { gone: S._resumeLoad === null, said };
+  };
+  const ur = await unreadOf(require(path.join(REPO, CE_PATH))), urCut = await unreadOf(CEnoDrop);
+  ok(ur.gone && JS(ur.said) === JS(['none']) && !urCut.gone && JS(urCut.said) === JS([]),
+    '⑨ r13238 (5): A FACT TAKEN UNREAD goes at the first record a loading wrapper cannot write (a turn\'s start) — the page told by a word that is not «loading» (its line goes, nothing said); RED (the drop cut, in a copy): the phantom line stands', { ur, urCut });
+  // r13238 (3) and (1)'s wiring, by their text: the restore's two let-go roads end a standing load there; the hub hands the guard's keeper
+  // to the delivery object and the delivery object to the restore
+  const brSrc2 = read('src/server/boot-restore.js'), srv = read('server.js');
+  ok(gateOf(brSrc2.includes("  activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();\n  loadLeaves(s, id);\n")) && gateOf(brSrc2.includes('    loadLeaves(listed, sockFile);   // r13238 (3)'))
+    && gateOf(brSrc2.includes("  if (s._resumeLoad) { s._resumeLoad = null; try { broadcastToSession(s, id, { type: 'resume-loading', sessionId: id, state: 'none' }); } catch { } }\n  try { deliverRef?.noteLoadGone?.(s); } catch { }\n"))
+    && verdictOf(srv.includes('keepSpendHolds: (fn) => spendGuard.keepHoldsWhile(fn),')) && verdictOf(srv.includes('getDeliver: () => { try { return deliver; } catch { return null; } },')),
+    '⑨ r13238 (3): the restore\'s two let-go roads (unadopt, the late register\'s listing) end a standing load there — the fact cleared, the page told, its frames given back; (1) the hub hands the guard\'s keeper to the delivery object and the delivery object to the restore');
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }

@@ -110,7 +110,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // B-f276 family (主开发 r3003 (a), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of
   // this file — a failed read, torn bytes — as an EMPTY stash, and the next write (the hub's own stop, any stash or drain) wrote it
@@ -2633,8 +2633,30 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const liveEntry = (e, now) => now - e.at < SETTLE_TTL_MS || stillLoading(e.load);
   function noteLoadLanded(session, { now = Date.now() } = {}) {
     if (!session) return;
-    for (const [, q] of unsettled) for (const e of q) if (e.load === session) { e.at = now; delete e.load; }
+    for (const [, q] of unsettled) for (const e of q) if (e.load === session) { e.at = now; delete e.load; e.kept = true; }
   }
+  /** r13238 (2): A LOAD THAT ENDS WITHOUT LANDING (ended by its cause; the session's end on each road) — no turn will run for the
+   *  frames it held: their entries are given back NOW, once, never at the conversation's next frame (an entry of a cancelled load
+   *  can then never take the first answer of the next) */
+  function noteLoadGone(session) {
+    if (!session) return;
+    for (const [cid, q] of unsettled) {
+      if (!q.some((e) => e.load === session)) continue;
+      const keep = [];
+      for (const e of q) { if (e.load !== session) { keep.push(e); continue; } if (e.qid) queued.unanswered(e.qid); else giveBack(e); }
+      if (keep.length) unsettled.set(cid, keep); else unsettled.delete(cid);
+    }
+  }
+  /** r13238 (1): A HOLD OUTLIVES ITS ENTRY — the spend guard asks, at each of its own judgments (it has no clock of its own), which
+   *  holds this ladder still owes a settle: the withheld hold of an entry a load marked while that session still loads and lives,
+   *  and of an entry the landing handed on while it lives by its clock. Any other entry's hold keeps the guard's TTL (its entry dies
+   *  first); an entry whose session left the live map is never named, so nothing keeps a hold for good */
+  const owedHolds = (now = Date.now()) => {
+    const ids = [];
+    for (const [, q] of unsettled) for (const e of q) { const h = e.withheld && e.withheld.hold; if (h && ((e.load && stillLoading(e.load)) || (e.kept && now - e.at < SETTLE_TTL_MS))) ids.push(h); }
+    return ids;
+  };
+  try { if (typeof keepSpendHolds === 'function') keepSpendHolds(owedHolds); } catch { log('[deliver] the spend guard\'s hold keeper could not be named — a hold a load keeps past the guard\'s 3 minutes can lapse'); }
   function noteFrameWritten(cid, withheld, qid = null) {
     if (!cid) return;
     const now = Date.now();
@@ -3169,6 +3191,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
     deliverToConversation, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
+    noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
     noteLoadLanded,   // r13019 / r13025: a Codex resume landed (codex-events' «loaded» record, with ITS session) — the frames that session's load held count their settle bound from now
     stashEntries, stashKeptCount, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again

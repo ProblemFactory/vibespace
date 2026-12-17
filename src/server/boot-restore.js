@@ -258,7 +258,9 @@ function resumeLoadingOf(wrapperMeta, buffer = null) {
   if (!L || typeof L !== 'object' || !Number.isFinite(L.startedAt)) return null;
   const said = lastResumeStateOf(buffer);
   if (said && said !== 'loading') return null;
-  return { state: 'loading', bytes: Number.isFinite(L.bytes) ? L.bytes : null, startedAt: L.startedAt, fork: L.fork === true };
+  // r13238 (5): the stream NOT READ (no buffer) — the meta's word stands (not read is never «no load»), marked `unread`: the hub drops
+  // it at the first record of that wrapper a loading wrapper cannot write (src/server/stdout/codex-events.js)
+  return { state: 'loading', bytes: Number.isFinite(L.bytes) ? L.bytes : null, startedAt: L.startedAt, fork: L.fork === true, ...(buffer == null ? { unread: true } : {}) };
 }
 /** the state of the LAST `_resume_loading` record in a wrapper's buffer (bytes or text), or null when it holds none. PURE. */
 function lastResumeStateOf(buffer) {
@@ -275,10 +277,11 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
+  const deliverRef = mk(getDeliver);   // r13238 (3): a load that leaves with its session gives back its frames' entries now
   const ensureDir = (p) => { if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true }); };
   // B-526c unit 2 (r1070): the pin record at a LOCAL restore — each pool's folder listed ONCE this boot; the record's decision
   // written back into the meta (paced: the record stays); a record that cannot be read said by name
@@ -1582,10 +1585,19 @@ const pendingProbes = new Map(); // sockFile → { id, session, socketPath, q: S
 const pendingGroups = new Map(); // dedup key → every member sockFile of an undecided duplicate set
 let reprobeTries = 0, reprobeTimer = null, reprobing = null;
 const say = (line) => { console.log(`[boot-restore] ${line}`); try { note(line); } catch { } };
+// 主开发 r13238 (3), lane lg-providers: A SESSION THE RESTORE LETS GO (unadopt; the late register's listing) leaves the live map with
+// no «exited» — a Codex load still standing on it ends HERE too: the fact cleared, the page told (a word that is not «loading» takes its
+// line and says nothing), the frames that load held given back now (src/server/conversation-deliver.js noteLoadGone)
+const loadLeaves = (s, id) => {
+  if (!s) return;
+  if (s._resumeLoad) { s._resumeLoad = null; try { broadcastToSession(s, id, { type: 'resume-loading', sessionId: id, state: 'none' }); } catch { } }
+  try { deliverRef?.noteLoadGone?.(s); } catch { }
+};
 const unadopt = (id, s) => {
   if (activeSessions.get(id) !== s) return;
   try { exitProxyRef.onSessionEnd?.(s, id); } catch { } // its exit pairs + waiting asks end with it (the exit path's rule)
   activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();
+  loadLeaves(s, id);
 };
 function armReprobe() {
   if (reprobeTimer || reprobing || !pendingProbes.size || reprobeTries >= REPROBE_MS.length) return;
@@ -2165,6 +2177,7 @@ function restoreSessionsBody() {
     if (pre && pre.sockOk === null) { console.log(`  ⏳ ${sockFile}: its files were read, but its socket could not be looked at (${pre.sockErr}) — it STAYS LISTED, nothing of it removed, until a person stops it or VibeSpace starts again`); return; }
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
     activeSessions.delete(sockFile);
+    loadLeaves(listed, sockFile);   // r13238 (3): a load on the listing ends with it (the survivor's attach draws its own)
     if (!pre || !pre.sockOk) {   // its socket went while its files were read: the conversation ended while listed — nothing to register (the release skips a gone socket at its registration)
       console.log(`  ✗ ${sockFile}: its socket is gone now that its files were read — it ended while it was listed; nothing registered`);
       broadcastActiveSessions();

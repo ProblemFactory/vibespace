@@ -2177,7 +2177,8 @@ class CodexMessageManager extends MessageWindow {
     // cancel, an answer too large to read) and an answer too large to read outside a resume are ONE notice each, its words the page's
     // (src/lib/chat-renderers.js, three languages) — the facts only here: why, how long, how large
     if (type === '_resume_loading' || type === '_line_too_large') {
-      if (type === '_line_too_large' || event.state === 'ended') {
+      // r13238 (4): a REFUSED resume's end makes no notice here — the refusal's own words are the boot's one notice (task_failed)
+      if (type === '_line_too_large' || (event.state === 'ended' && event.why !== 'refused')) {
         const num = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
         const why = type === '_line_too_large' ? 'too-large-line' : ['exit', 'cancelled', 'too-large'].includes(event.why) ? event.why : 'exit';
         const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'resume-ended',

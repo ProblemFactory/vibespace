@@ -550,8 +550,16 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
    *  sites cannot see, and the same kind of production counter as
    *  `chargesUnhinted`. scripts/test-spend-paths.mjs §5d drives all five
    *  producers and asserts it stays 0. */
+  // 主开发 r13238 (1), lane lg-providers — A HOLD OUTLIVES ITS ENTRY: a producer whose settle of a hold can come later than this
+  // TTL (the delivery ladder's entry a Codex load holds) names the holds it still owes, and the sweep RENEWS what a keeper names
+  // instead of expiring it. No clock of its own: the guard judges its holds only when it is asked, and a keeper names a hold only
+  // while its entry lives (an entry whose session left the live map is never named)
+  const holdKeepers = [];
+  function keepHoldsWhile(fn) { if (typeof fn === 'function') holdKeepers.push(fn); }
+  function keptHolds(now) { const ids = []; for (const k of holdKeepers) { try { for (const id of k(now) || []) if (id) ids.push(String(id)); } catch { } } return ids; }
   function sweepHolds(now) {
     if (!pending.length) return;
+    { const kept = keptHolds(now); if (kept.length) pending = A.renewPending(pending, kept, now); }
     const { live, expired } = A.expirePending(pending, now);
     if (!expired.length) return;
     pending = live;
@@ -1184,7 +1192,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // r1648 (d): the ledger's lock state for the usage meter's note — 'unlocked' (kept without it since boot) | 'refused' (turns nobody
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
-    authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, note, release, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush,
+    authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush,
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the

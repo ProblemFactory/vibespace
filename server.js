@@ -433,7 +433,7 @@ const { roadOf, openRoads, onRoadClosed, whenRoadsKnown, migrateLegacyHomeProjec
   refreshWebuiPids: (...a) => refreshWebuiPids(...a),
   seedWebuiPids: (...a) => webuiPidsPass.seed(...a),   // unit 2 of (g): the restore's reads in hand fold into the pid set (no second read)
   getHosts: () => { try { return hosts; } catch { return null; } },
-  getDialBridge: () => { try { return dialBridge; } catch { return null; } }, getExitProxy: () => { try { return exitProxy; } catch { return null; } }, note: (line) => bootTrace.note(line), step: (name, fn) => bootTrace.step(name, fn), // B-cd4b unit 3: the later registration batches named in the boot trace · B-92a4: the re-probe un-adopts through the exit proxy's onSessionEnd; its lines ride the boot trace (⚙ Diagnostics)
+  getDialBridge: () => { try { return dialBridge; } catch { return null; } }, getExitProxy: () => { try { return exitProxy; } catch { return null; } }, getDeliver: () => { try { return deliver; } catch { return null; } }, note: (line) => bootTrace.note(line), step: (name, fn) => bootTrace.step(name, fn), // B-cd4b unit 3: the later registration batches named in the boot trace · B-92a4: the re-probe un-adopts through the exit proxy's onSessionEnd; its lines ride the boot trace (⚙ Diagnostics)
   agentEnv: (...a) => require('./src/ws-handler').agentEnv(...a), // lane spawn-env-debts: the remote chat re-adopt's transport env (as ws-create's r6Env)
 }); bootTrace.span('restore-probes', probeSockets(), probeFacts); // B-1319: the restore's fuser questions and its pairs' side-file reads start now, the questions as children — the server listens once they answered (below); B-92a4: or at the cap, the span naming what did not answer
 // ── Agent-tool generators + hook registration (src/server/agent-tool-generators.js) ──
@@ -964,7 +964,7 @@ const deliver = require('./src/server/conversation-deliver.js').create({
   peerMsg: require('./src/peer-messaging.js'),
   getHosts: () => hosts,
   getConvIndex: () => hosts && hosts.convIndex,
-  serverSetting, activeSessions, onStashChange: () => { try { stashView.changed(); } catch { } }, authorizeSpend: (req) => spendGuard.authorize(req), noteSpend: (rec) => spendGuard.note(rec), releaseSpend: (rec) => spendGuard.release(rec), reservationState: (rid) => spendGuard.reservationState(rid), waitingReservations: () => spendGuard.waitingReservations(), // THE SPEND CEILING (design §4.4c): every rung can open a BILLED turn on an idle session; a refusal is not a dropped message (the caller stashes and it rides the next injection)
+  serverSetting, activeSessions, onStashChange: () => { try { stashView.changed(); } catch { } }, authorizeSpend: (req) => spendGuard.authorize(req), noteSpend: (rec) => spendGuard.note(rec), releaseSpend: (rec) => spendGuard.release(rec), keepSpendHolds: (fn) => spendGuard.keepHoldsWhile(fn), reservationState: (rid) => spendGuard.reservationState(rid), waitingReservations: () => spendGuard.waitingReservations(), // THE SPEND CEILING (design §4.4c): every rung can open a BILLED turn on an idle session; a refusal is not a dropped message (the caller stashes and it rides the next injection)
   // 2.363.0: render the peer card at delivery time — server-posted injections
   // are body-less at the CLI, only the delivery site can show them live.
   emitPeerCard: (cid, card) => {

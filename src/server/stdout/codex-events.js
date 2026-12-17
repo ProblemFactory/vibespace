@@ -61,6 +61,14 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             broadcastToSession(session, id, { type: 'remote-state', sessionId: id, state: payload.state, attempts: payload.attempts || 0 });
             continue;
           }
+          // 主开发 r13238 (5): A FACT THE RESTORE TOOK UNREAD (the meta's word, its stream not read: `unread`) goes at the first record a
+          // LOADING wrapper cannot write — a turn's start or an answer to a frame (it handles neither while its load stands): it had
+          // landed, so the page's line goes and the frames marked meanwhile are handed on as landed
+          if (session._resumeLoad && session._resumeLoad.unread === true && msg.type === 'event_msg' && (payload.type === 'task_started' || payload.type === 'peer_message_result')) {
+            session._resumeLoad = null;
+            broadcastToSession(session, id, { type: 'resume-loading', sessionId: id, state: 'none' });
+            try { deliverRef?.noteLoadLanded?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's landing note failed (${(e && (e.code || e.name)) || 'Error'})`); }
+          }
           // r12881 (lane lg-providers, 主开发 r12883): A RESUME THAT LOADS — the wrapper's word kept on the session (the attach status
           // carries it: a page opened meanwhile draws the same line) and said to every page; the record ALSO goes on to the normalizer
           // (an ended resume is one notice in the conversation). Only the facts: the history file's bytes (or none), the start, why it
@@ -74,6 +82,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             // this record), so their settle bound counts from now (src/server/conversation-deliver.js noteLoadLanded, found by THIS
             // session: a fork still carries its parent's id here); an ENDED load runs none
             if (st === 'loaded') { try { deliverRef?.noteLoadLanded?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's landing note failed (${(e && (e.code || e.name)) || 'Error'})`); } }
+            else if (st === 'ended') { try { deliverRef?.noteLoadGone?.(session); } catch (e) { console.warn(`[deliver] ${id}: the load's end note failed (${(e && (e.code || e.name)) || 'Error'})`); } }   // r13238 (2): no turn will run for what it held — given back now
           }
           const nextThreadId = msg.type === 'session_meta'
             ? payload.id
