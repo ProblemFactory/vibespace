@@ -453,13 +453,28 @@ try {
     if (byId.sid) { try { own = await evalInCtx(byId.sid, `(() => { const e = document.querySelector(${S(sel)}); const r = e ? e.getBoundingClientRect() : null; return { iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, el: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null }; })()`); } catch (e) { if (e && e.browserGone) throw e; own = { error: String((e && e.message) || e).slice(0, 160) }; } }
     const view = await ev('return { iw: innerWidth, ih: innerHeight };');
     const geo = !fr ? `no frame box for ${file}` : !byId.sid ? `the frame not told by its element (${byId.why})` : !own || own.error ? `the frame not read (${own && own.error})` : !own.el ? `${sel} NOT FOUND in the frame` : null;
-    let point = null, at = null, overlap = null;
+    let point = null, at = null, overlap = null, coveredBy = null;
     if (!geo) {
       const s = fr.scale;
       const x0 = Math.max(own.el.x, 0, -fr.left / s), y0 = Math.max(own.el.y, 0, -fr.top / s);
       const x1 = Math.min(own.el.x + own.el.w, own.iw, (view.iw - fr.left) / s), y1 = Math.min(own.el.y + own.el.h, own.ih, (view.ih - fr.top) / s);
       overlap = [x0, y0, x1, y1].map(Math.round);
-      if (x1 > x0 && y1 > y0) { at = [(x0 + x1) / 2, (y0 + y1) / 2]; point = { x: fr.left + at[0] * s, y: fr.top + at[1] * s }; }
+      if (x1 > x0 && y1 > y0) {
+        // THE PAGE MUST GIVE THE POINT TO THE ARTBOARD (the release form's first read, 53b30375a): J①'s touch at the overlap's centre
+        // landed on a toast's close button, the next on the folded questions' pill. The page's OWN element at the point must be the
+        // artboard's iframe. The suite's own rule for a covered point (the ask sheet's Skip) is to wait until the point is the target's,
+        // here over a grid of the overlap's points, the first the page gives to the iframe taken. Every point covered after 10 s is
+        // NOT PRESSED, with what covers it named.
+        const FRAC = [[0.5, 0.5], [0.8, 0.5], [0.2, 0.5], [0.5, 0.25], [0.5, 0.75], [0.95, 0.5], [0.05, 0.5], [0.8, 0.25], [0.2, 0.75], [0.8, 0.75], [0.2, 0.25]];
+        const cands = FRAC.map(([a, b]) => { const fx = x0 + (x1 - x0) * a, fy = y0 + (y1 - y0) * b; return { fx, fy, x: fr.left + fx * s, y: fr.top + fy * s }; });
+        const coversNow = () => ev(`const d = [...(${W}).element.querySelectorAll('.dc-frame')].find((x) => x.dataset.file === ${S(file)}); const i = d && d.querySelector('iframe'); return ${S(cands.map((c) => [c.x, c.y]))}.map(([x, y]) => { const e = document.elementFromPoint(x, y); return e === i ? null : e ? e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '') : 'nothing'; });`);
+        const clearAt = (c) => (Array.isArray(c) ? c.findIndex((v) => v === null) : -1);
+        let covers = await coversNow();
+        if (clearAt(covers) < 0) covers = (await until(async () => { const c = await coversNow(); return clearAt(c) >= 0 ? c : null; }, 10000, 200)) || await coversNow();
+        const k = clearAt(covers);
+        if (k >= 0) { at = [cands[k].fx, cands[k].fy]; point = { x: cands[k].x, y: cands[k].y }; }
+        else coveredBy = [...new Set(Array.isArray(covers) ? covers : ['not read'])].join(', ');
+      }
     }
     const said0 = tapDoorSaid.length;
     let got = null;
@@ -469,7 +484,7 @@ try {
       finally { await call('Emulation.setTouchEmulationEnabled', { enabled: false }); }
     }
     const where = point ? `${sel} of ${file} pressed by touch at the page's ${Math.round(point.x)},${Math.round(point.y)} (the frame's ${Math.round(at[0])},${Math.round(at[1])}; its own ${own.iw}×${own.ih} at devicePixelRatio ${own.dpr}; the element at ${Math.round(own.el.x)},${Math.round(own.el.y)} ${Math.round(own.el.w)}×${Math.round(own.el.h)}; the page ${view.iw}×${view.ih})` : null;
-    const words = geo ? `NOT PRESSED — ${geo}` : !point ? `NOT PRESSED — no point inside ${sel} (the frame's ${overlap.join(',')}), the frame's own ${own.iw}×${own.ih} and the page's ${view.iw}×${view.ih} view` : got ? where : `${where}; nothing formed${tapDoorSaid.length > said0 ? ` (the still door said «${tapDoorSaid.slice(said0).join(' / ').slice(0, 300)}»)` : ''}`;
+    const words = geo ? `NOT PRESSED — ${geo}` : coveredBy ? `NOT PRESSED — every point of ${sel}'s overlap (the frame's ${overlap.join(',')}) stayed covered on the page for 10 s, by ${coveredBy}` : !point ? `NOT PRESSED — no point inside ${sel} (the frame's ${overlap.join(',')}), the frame's own ${own.iw}×${own.ih} and the page's ${view.iw}×${view.ih} view` : got ? where : `${where}; nothing formed${tapDoorSaid.length > said0 ? ` (the still door said «${tapDoorSaid.slice(said0).join(' / ').slice(0, 300)}»)` : ''}`;
     return { formed: got, words };
   };
   /** A phone tap that formed nothing: red BY ITS OWN NAME, the Chrome named (the law of r12016's joint step). */
