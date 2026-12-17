@@ -384,7 +384,14 @@ console.log('§11 a scope cut by a pty read boundary yields nothing');
 }
 
 console.log('§12 the row\'s identity line — the table\'s names, never «logged in» for a row that never signed in');
-let MA = null;
+// 主开发 r13456 (5): THE PAGE'S CLOCK IS PINNED, one bundle on each side of the product's own bound (src/plan-names.js
+// FORMER_NAMES_UNTIL: the former names end on its day, shapeName and planWordsOf reading the page's clock). Handed the host's Date
+// (as this section stood), the three legs below read the side the run's day stands on, and from 2027-11-13 every machine would read
+// them red; now BEFORE reads a day before the bound and AFTER a day past it, on every day — each side's words asserted, its RED
+// the other side's words read against it.
+const pinnedDate = (at) => { const D = Date; function P(...a) { if (!new.target) return new D(at).toString(); return Reflect.construct(D, a.length ? a : [at], new.target); } Object.setPrototypeOf(P, D); P.prototype = D.prototype; P.now = () => at; return P; };
+const BEFORE = PN.FORMER_NAMES_UNTIL - 86400e3, AFTER = PN.FORMER_NAMES_UNTIL + 86400e3;
+let MA = null, MA_AFTER = null;
 {
   let why = null;
   try {
@@ -395,11 +402,12 @@ let MA = null;
     const el = () => new Proxy(function () { }, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : el()), apply: () => el(), construct: () => el(), set: () => true });
     const g = { console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, Intl, Date, Math, JSON, Promise, Map, Set, WeakMap, WeakSet, Symbol, Proxy, Reflect, Error, TypeError, RangeError, Array, Object, String, Number, Boolean, RegExp, parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent, structuredClone, localStorage: { getItem: () => null, setItem: () => { }, removeItem: () => { } }, navigator: { userAgent: 'node', language: 'en' }, location: { origin: 'http://x', href: 'http://x/', search: '' }, matchMedia: () => ({ matches: false, addEventListener() { }, removeEventListener() { } }), requestAnimationFrame: (f) => setTimeout(f, 0), fetch: async () => ({ ok: false, json: async () => ({}) }) };
     g.document = el(); g.window = g; g.self = g; g.globalThis = g; g.addEventListener = () => { }; g.removeEventListener = () => { }; g.dispatchEvent = () => true;
-    vm.createContext(g); vm.runInContext(out.outputFiles[0].text, g, { timeout: 5000 }); MA = g.MA;
+    const ctx = (at) => { const c = { ...g, Date: pinnedDate(at) }; c.window = c; c.self = c; c.globalThis = c; vm.createContext(c); vm.runInContext(out.outputFiles[0].text, c, { timeout: 5000 }); return c.MA; };
+    MA = ctx(BEFORE); MA_AFTER = ctx(AFTER);
   } catch (e) { why = String((e && e.message) || e).slice(0, 200); }
   if (!MA || typeof MA.subIdentHtml !== 'function') ok(false, 'the real manage-agents renders under a fake DOM', why);
   else {
-    const now = Date.UTC(2026, 10, 13);
+    const now = BEFORE;   // the replaced choice's instant: the before side's own clock
     const tokenRow = (shape) => ({ loggedIn: true, oat: true, loginState: { state: 'oat-only', oatFile: true }, subscriptionType: shape && shape.type, oatShape: shape });
     const ultra = MA.subIdentHtml(tokenRow({ source: 'person', type: 'max', tier: 'default_claude_max_20x' }), { email: 'a@example.invalid' });
     const unsure = MA.subIdentHtml(tokenRow({ source: 'person', typeless: true }), { email: '' });
@@ -409,7 +417,16 @@ let MA = null;
     ok(verdictOf(/Max \(formerly Max 5x\)/.test(signed)), `a SIGNED-IN row with its tier reads the table's name too («${signed}»)`);
     const rep = MA.subIdentHtml({ ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: now, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
     ok(verdictOf(/a sign-in replaced your choice \(Ultra \(formerly Max 20x\)\)/.test(rep)), `a choice a sign-in replaced is said on the row itself («${rep}»), not only inside the guide`);
-    const chip = MA.loginExpiryChipHtml({ id: 's', oat: true, oatChoose: false, oatFile: { state: 'refused', reason: 'no-scopes' }, loginState: { state: 'oat-only', msLeft: 300 * 86400e3, oatValidUntil: Date.now() + 300 * 86400e3, refreshExpiresAt: Date.now() - 1 } });
+    {   // r13456 (5): the AFTER side — a day past the product's bound the same rows read the bare names; and the RED: the before
+      // side's words (the three legs above) read against the after side's rows match none of them
+      const ultraA = MA_AFTER.subIdentHtml(tokenRow({ source: 'person', type: 'max', tier: 'default_claude_max_20x' }), { email: 'a@example.invalid' });
+      const signedA = MA_AFTER.subIdentHtml({ loggedIn: true, subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x', loginState: { state: 'ok' } }, { email: 'b@example.invalid' });
+      const repA = MA_AFTER.subIdentHtml({ ...tokenRow({ source: 'login', type: 'pro', tier: null }), oatShapeReplaced: { at: AFTER, type: 'max', tier: 'default_claude_max_20x' } }, { email: '' });
+      ok(gateOf(/\bUltra\b/.test(ultraA)) && /\bMax\b/.test(signedA) && /a sign-in replaced your choice \(Ultra\)/.test(repA) && ![ultraA, signedA, repA].some((x) => /formerly/.test(x)),
+        `a day past the bound (2027-11-14, the product's FORMER_NAMES_UNTIL + 1 day) the rows read the bare names: «${ultraA}» · «${signedA}» · «${repA}»`);
+      ok(!/Ultra \(formerly Max 20x\)/.test(ultraA) && !/Max \(formerly Max 5x\)/.test(signedA) && !/\(Ultra \(formerly Max 20x\)\)/.test(repA), 'RED: the before side\'s words (the three legs above) read against the after side\'s rows match none of them — those legs on the host\'s clock read red from 2027-11-13');
+    }
+    const chip = MA.loginExpiryChipHtml({ id: 's', oat: true, oatChoose: false, oatFile: { state: 'refused', reason: 'no-scopes' }, loginState: { state: 'oat-only', msLeft: 300 * 86400e3, oatValidUntil: BEFORE + 300 * 86400e3, refreshExpiresAt: BEFORE - 1 } });
     ok(verdictOf(/the subscription type is missing — sign in once</.test(chip.replace(/<\/span>.*$/, '<'))) || (gateOf(/sign in once/.test(chip)) && !/choose it/.test(chip)), 'the row\'s chip where way ② is not offered: «sign in once» alone', chip.slice(0, 300));
   }
 }
