@@ -1171,6 +1171,30 @@ function withQuietLogging(args) {
   const sep = args.includes('\n') ? '\n' : ',';
   return [...quietArgListOf(args), ...QUIET_LOG_ARGS].join(sep);
 }
+/** r13289 (the owner's A, 2026-12-17: «去掉弹窗»): THE SIGN-IN SWITCH — a stock Chrome VibeSpace starts on a profile of its own
+ *  starts with BROWSER-LEVEL sign-in off, so Chrome's own «Sign in to Chrome? / Set up a work profile» window (over the tab, where
+ *  an agent's page tools cannot answer it) does not come after a web sign-in. A web sign-in (cookies) is untouched.
+ *  MEASURED at Chrome 159.0.8154.58 (the never-lined probe scripts/test-chrome-signin-probe.mjs, the kit's run
+ *  7d8c354fb-20261217071643-box): with it a profile's Preferences read signin.allowed false, on a new profile and on one first
+ *  started without it; a start without it reads allowed again (nothing of it stays). By the vendor's source at 150.0.7871.186
+ *  (chrome/browser/signin/account_consistency_mode_manager.cc) any value but «true» turns it off and the account consistency
+ *  method goes kDisabled; that the window then never comes is that source, NOT OBSERVED. Who may get it is the guard's
+ *  (src/browser-attach.js signinGuard: never a profile that holds a browser-level sign-in). A user's own switch, either value,
+ *  wins: ours is not added (Chrome keeps the last copy of a switch). PURE. */
+const SIGNIN_OFF_ARG = '--allow-browser-signin=false';
+const SIGNIN_SWITCH_RE = /^--allow-browser-signin(=|$)/;
+/** Should `args` gain SIGNIN_OFF_ARG? `{add, why}` — `theirs` (the user's own args spell the switch, either value) or `added`. PURE. */
+function signinOffVerdict(args) {
+  return quietArgListOf(args).some((x) => SIGNIN_SWITCH_RE.test(x)) ? { add: false, why: 'theirs' } : { add: true, why: 'added' };
+}
+/** `args` WITH the sign-in switch when the verdict adds it — the shape kept as withQuietLogging keeps it. PURE. */
+function withSigninOff(args) {
+  if (!signinOffVerdict(args).add) return args;
+  if (Array.isArray(args)) return [...args, SIGNIN_OFF_ARG];
+  if (typeof args !== 'string' || !args.trim()) return SIGNIN_OFF_ARG;
+  const sep = args.includes('\n') ? '\n' : ',';
+  return [...quietArgListOf(args), SIGNIN_OFF_ARG].join(sep);
+}
 const RAW_ARG_RE = /^--(?:remote-debugging-[a-z-]+|remote-allow-origins|user-data-dir|profile-directory|vibespace-keeper|vibespace-hub)(?:=|$)/;
 /** lane engine-spi-egress r2: names only the KEEPER sets on an engine launch (never an engine's): the display platform (the
  *  keeper's display plan pins it — an engine naming wayland must not undo the hidden window's x11) and every proxy switch (the
@@ -1649,6 +1673,7 @@ module.exports = {
   KEEPER_MARK, // lane H verify r4: the keeper's launch mark (only the keeper writes it)
   HUB_MARK, // row B-456e U3: the hub's switch beside it (only the launch tail writes it)
   QUIET_LOG_ARGS, quietLogVerdict, withQuietLogging, // lane browser-stderr-pipe's quiet switches (B-1789 cure: PURE here, for THE LAUNCH TAIL)
+  SIGNIN_OFF_ARG, signinOffVerdict, withSigninOff, // r13289: the sign-in switch (PURE here, for THE LAUNCH TAIL and the attach road)
   // r4
   AGENT_BROWSER_CLI, TABLE_VERSION, versionDrift, NAV_VERBS, localSchemeOf, stateFileVerdict, parseBatchStdin,
   CLI_PACKAGE, CLI_PIN_RECORD, CHROME_BUILDS_RECORD, cliChoiceOf, cliInstallDirName, cliNativeName, cliInstallVerdict, cliPinVerdict, // lane browser-admin 2b: the pinned browser CLI

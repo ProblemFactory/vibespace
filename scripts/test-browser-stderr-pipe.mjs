@@ -162,8 +162,35 @@ const BP0 = require('../src/browser-profiles.js');
 ok(BP0.launchTail('--no-sandbox', 'bk-0000beef') === '--no-sandbox,--disable-logging,--log-level=3,--vibespace-keeper=bk-0000beef' && JSON.stringify(BP0.launchTail(['--a'], 'bk-1')) === JSON.stringify(['--a', '--disable-logging', '--log-level=3', '--vibespace-keeper=bk-1'])
   && BP0.launchTail('--v=1,--vibespace-keeper=bk-evil', 'bk-1') === '--v=1,--vibespace-keeper=bk-1' && BP0.launchTail('--a', 'bk-1', { quiet: false }) === '--a,--vibespace-keeper=bk-1' && BP0.launchTail('--a', null) === '--a,--disable-logging,--log-level=3',
   'launchTail: the switches then the mark (a list stays a list); a user\'s own logging switch wins and a forged mark is replaced; quiet:false (a stamp) = the mark alone; no mark = the switches alone');
-ok(gateOf(/const quietLog = !p\.host && !!prow\.starts && !argvPrefix\.length;/.test(KS)) && gateOf(/\n\s*quietLog \}; \/\/ lane browser-stderr-pipe/.test(KS)) && gateOf(/\n\s*rec\.quietLog = true;\n/.test(KS)) && verdictOf(/\n\s*if \(prev && prev\.quietLog\) rec\.quietLog = true;/.test(KS)),
+ok(gateOf(/const quietLog = !p\.host && !!prow\.starts && !argvPrefix\.length;/.test(KS)) && gateOf(/\n\s*quietLog, \/\/ lane browser-stderr-pipe/.test(KS)) && gateOf(/\n\s*rec\.quietLog = true;\n/.test(KS)) && verdictOf(/\n\s*if \(prev && prev\.quietLog\) rec\.quietLog = true;/.test(KS)),
   'the stamps: a profile launch that starts a Chrome here (not a host, not a cloud -p provider) is stamped quietLog; an ephemeral\'s fresh launch is stamped (B-1789 cure) and an ADOPTED one carries its previous record\'s stamp (a server restart keeps the view it launched with); the keeper\'s files read the stamp (the census, rule c)');
+// r13289 THE SIGN-IN SWITCH (the owner's A, 2026-12-17; measured at Chrome 159.0.8154.58 by the never-lined probe): composed by the
+// launch tail ONLY where a record's stamp asks (signinOff), a user's own switch (either value, or bare) wins; THE GUARD's answers (r13293 (11))
+{ const SG = VERBS.SIGNIN_OFF_ARG, AT = require('../src/browser-attach.js'), G = AT.signinGuard;
+  ok(SG === '--allow-browser-signin=false' && BP0.launchTail('--a', 'bk-1', { signinOff: true }) === `--a,--disable-logging,--log-level=3,${SG},--vibespace-keeper=bk-1`
+    && BP0.launchTail('--a', 'bk-1') === '--a,--disable-logging,--log-level=3,--vibespace-keeper=bk-1'
+    && JSON.stringify(BP0.launchTail(['--a'], null, { quiet: false, signinOff: true })) === JSON.stringify(['--a', SG])
+    && BP0.launchTail('--allow-browser-signin=true', 'bk-1', { quiet: false, signinOff: true }) === '--allow-browser-signin=true,--vibespace-keeper=bk-1'
+    && BP0.launchTail('--allow-browser-signin', null, { quiet: false, signinOff: true }) === '--allow-browser-signin' && VERBS.withSigninOff('') === SG,
+    'r13289 launchTail: the sign-in switch only with signinOff (the stamp), before the mark; a user\'s own --allow-browser-signin (either value, or bare) wins; a list stays a list');
+  const C = (o) => String(BP0.generatedConfigParts({ userConfig: {}, mark: 'bk-1', ...o }).config.args);
+  ok(gateOf(C({ signinOff: true }).includes(SG)) && verdictOf(!C({}).includes(SG)), 'r13289 the config composer carries it only when its caller hands the stamp', { on: C({ signinOff: true }), off: C({}) });
+  const R = (o) => ({ state: 'read', text: JSON.stringify(o) });
+  const signed = R({ google: { services: { account_id: '0123456789' } } });
+  ok(G({ state: 'absent' }).give === true && G({ state: 'absent' }).why === 'new' && G(R({ signin: { allowed: true } })).why === 'no-sign-in' && G(R({ google: { services: { account_id: '' } } })).give === true
+    && G(signed).give === false && G(signed).why === 'signed-in' && G(R({ google: { services: { account_id: { odd: 1 } } } })).give === false
+    && G({ state: 'read', text: '{not json' }).why === 'unread:not-json' && G({ state: 'read', text: '[1]' }).why === 'unread:not-json'
+    && G({ state: 'unread', code: 'EACCES' }).why === 'unread:EACCES' && G({ state: 'unread', code: 'timeout' }).give === false && G({}).give === false
+    && G({ state: 'read', text: ' '.repeat(AT.SIGNIN_PREFS_MAX_BYTES + 1) }).why === 'unread:too-big' && JSON.stringify(AT.SIGNIN_PREFS_REL) === '["Default","Preferences"]',
+    'r13289 THE GUARD: a brand-new profile (no file) and one whose nested google.services.account_id is absent or empty get the switch; any account id stands for a browser-level sign-in (none); a file not read, not JSON or over the bound gets none (not read is never «no sign-in»)');
+  ok(verdictOf(G({ state: 'read', text: JSON.stringify({ 'google.services.account_id': '0123456789' }) }).give === true),
+    'r13289: the key is read NESTED (google → services → account_id), Chrome\'s own shape on disk (the vendor\'s JsonPrefStore at 150 expands a dotted name) — a flat dotted name is not read');
+  ok(gateOf(/const signin = quietLog && !buildEnv\.engine \? await signinGuardAt\(p\.dir\) : null;/.test(KS)) && gateOf(/\n\s*signinOff \}; \/\/ r13289/.test(KS))
+    && gateOf(/rec\.signinOff = !!signinOff && !engineLaunch;/.test(KS)) && gateOf(/if \(rec\.signinOff\) engineArgs\.push\(VERBS\.SIGNIN_OFF_ARG\);/.test(KS))
+    && gateOf(/const g = !engineLaunch \? \(p\.dir \? await signinGuardAt\(p\.dir\) : AT\.signinGuard\(\{ state: 'absent' \}\)\) : null; rec\.signinOff = !!\(g && g\.give\);/.test(KS)) && gateOf(/if \(prev && prev\.signinOff\) rec\.signinOff = true;/.test(KS))
+    && gateOf(/signinOff: signinOffFor\(kind, markOk\) \}\);/.test(KS)) && verdictOf(/quiet: quietLogFor\(kind, markOk\), signinOff: signinOffFor\(kind, markOk\) \}\)/.test(KS)),
+    'r13289 THE WIRING: the guard is asked before a stock launch here (a named profile, an ephemeral; never an engine\'s), the record is stamped, an ADOPTED record keeps its stamp, the attach argv carries it in through the builder, the keeper\'s files read the stamp');
+}
 ok(gateOf(/hangCause\(rec, p, pid, fact\.since\); \}/.test(KS)) && verdictOf(/if \(was && was\.since === fact\.since && was\.cause\) fact\.cause = was\.cause;/.test(KS)), 'the hung verdict asks /proc for the cause once per run; the cause rides later asks');
 const fullK = 'The browser froze because its log pipe filled and nothing read it (a fault of the browser driver 0.38.1, fixed in 0.38.2) — Restart starts it again on the updated driver; logins stay in the profile, its tabs are re-opened and every conversation using it is told';
 const uw = BS.unresponsiveWords({ since: Date.UTC(2026, 9, 10, 18, 32), label: 'jarvis-work', clock: '18:32', cause: 'stderr-pipe-full' });

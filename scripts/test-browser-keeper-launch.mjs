@@ -60,6 +60,7 @@ function mutant(rel, from, to) {
   return require(f);
 }
 const quiet = BE.QUIET_LOG_ARGS;   // (①'s, read by ④'s argv leg)
+const SIGNIN = require('../src/browser-verbs.js').SIGNIN_OFF_ARG;   // r13289: a new stock profile's attach argv carries it (the guard's «new»)
 
 // ═══ ② THE PORT FILE ═══
 console.log('— ② the port file\'s three states (the real spawn over a fake Chrome)');
@@ -202,7 +203,7 @@ const recA = k._reg().browsers[pA.id];
 const cl = chromeLog().pop();
 ok(vA.state === 'ready' && recA.launch === 'attach' && gateOf(/own display \(xpra\)/.test(recA.launchWhy)) && gateOf(recA.displaySession) && recA.displaySession.id === 'da-fake-1' && recA.displaySession.display === ':91', 'start: the ATTACH road on a machine with xpra — the record says which road and why, and names its display session', { launch: recA.launch, why: recA.launchWhy, ds: recA.displaySession });
 ok(dcalls[0][0] === 'launch' && dcalls[0][1] === pA.id && dcalls[0][2] === 'Work' && recA.pid === cl.pid && gateOf(alive(recA.pid)) && verdictOf(Number.isInteger(recA.starttime)), 'the display-only session asked for THIS profile; the record\'s process IS the spawned Chrome (pid + starttime)', { dcalls, pid: recA.pid, cl: cl.pid });
-ok(JSON.stringify(cl.args) === JSON.stringify(AT.attachArgv({ profileDir: pA.dir, mark: B.keeperMarkArg(pA.id), hub: B.hubMarkArg(k.hubSwitch()), quiet }).argv) && gateOf(cl.args.includes(B.hubMarkArg(k.hubSwitch()))), 'Chrome ran with the argv table\'s argv for its profile (mark + this hub\'s own switch beside it, row B-456e U3 + quiet switches; no --disable-sync)', cl.args);
+ok(JSON.stringify(cl.args) === JSON.stringify(AT.attachArgv({ profileDir: pA.dir, mark: B.keeperMarkArg(pA.id), hub: B.hubMarkArg(k.hubSwitch()), quiet, extra: [SIGNIN] }).argv) && gateOf(cl.args.includes(B.hubMarkArg(k.hubSwitch()))), 'Chrome ran with the argv table\'s argv for its profile (mark + this hub\'s own switch beside it, row B-456e U3 + quiet switches; no --disable-sync)', cl.args);
 ok(cl.DISPLAY === ':91' && cl.XAUTHORITY === path.join(S, 'xauth-da-fake-1') && cl.ab.length === 0 && gateOf(cl.TMPDIR) && verdictOf(cl.TMPDIR.startsWith(DATA)), 'its env: the display session\'s DISPLAY + XAUTHORITY, the keeper\'s short TMPDIR, NO AGENT_BROWSER_* key (a leaked server one dropped)', cl);
 ok(gateOf(B.isLoopbackCdpUrl(recA.cdpUrl)) && gateOf(recA.cdpUrl.endsWith('/devtools/browser/fake-0001')) && recA.cdpPort === Number(new URL(recA.cdpUrl).port) && recA.browser.pid === recA.pid && recA.cdpBrowser === 'Chrome/154.0.8037.57', 'the cdpUrl = the NEW port file\'s ws url (the endpoint asked: its build recorded)', { cdpUrl: recA.cdpUrl, port: recA.cdpPort, b: recA.cdpBrowser });
 ok(recA.socketDir === path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pA.id) && verdictOf(fs.statSync(recA.socketDir).isDirectory()), 'its socket dir is the config\'s own', recA.socketDir);
@@ -661,9 +662,10 @@ setMode('ok');
 console.log('— B-9584 U2b: the attach road with a profile\'s own language and zone');
 {
   const ENVm = require('../src/browser-environment.js');
-  const startAttach = async (kk, label, env) => {
+  const startAttach = async (kk, label, env, before = null) => {
     const pp = kk.createProfile({ label }, { owner: { kind: 'instance', id: null } });
     if (env) kk._reg().profiles.find((x) => x && x.id === pp.id).environment = env;   // a stand-in for the store writer (U3), or a value planted raw
+    if (before) before(pp);   // r13289: the profile's own folder as a person left it (its Preferences), before the launch
     const n = chromeLog().length;
     await kk.start(pp.id, { why: 'test' });
     const c = chromeLog().slice(n).pop() || { args: [] };
@@ -688,8 +690,21 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
   ];
   const hs = [];
   for (const [i, h] of HOSTILE.entries()) hs.push(await startAttach(kE2, `Env attach hostile ${i}`, h));
-  ok(verdictOf(hs.every((h) => h.launch === 'attach' && JSON.stringify(h.args) === JSON.stringify(AT.attachArgv({ profileDir: h.dir, mark: h.mark, hub: h.hub, quiet }).argv) && h.TZ === null && !!h.env && h.env.unfollowed.length === 2)),
+  ok(verdictOf(hs.every((h) => h.launch === 'attach' && JSON.stringify(h.args) === JSON.stringify(AT.attachArgv({ profileDir: h.dir, mark: h.mark, hub: h.hub, quiet, extra: [SIGNIN] }).argv) && h.TZ === null && !!h.env && h.env.unfollowed.length === 2)),
     'the attach road (round wyx4vuerd 6): a stored tag with a comma and a switch, or with a newline, and a zone that is a file path — judged again at USE: Chrome\'s argv is the table\'s untouched one, no TZ, both listed as not followed', hs.map((h) => ({ extra: h.args.filter((x) => !AT.attachArgv({ profileDir: h.dir, mark: h.mark, hub: h.hub, quiet }).argv.includes(x)), TZ: h.TZ })));
+  // r13289 THE SIGN-IN GUARD on the attach road (the keeper's own bounded read of the profile's folder before the launch): a new profile
+  // gets the switch in through the builder (the legs above); one that holds a browser-level sign-in gets none and the journal says it
+  // by its code alone; one whose Preferences cannot be read gets none (not read is never «no sign-in»); one with no account id gets it
+  const prefsAt = (dir, v) => { fs.mkdirSync(path.join(dir, 'Default'), { recursive: true }); if (v === 'a folder') fs.mkdirSync(path.join(dir, 'Default', 'Preferences'), { recursive: true }); else fs.writeFileSync(path.join(dir, 'Default', 'Preferences'), JSON.stringify(v)); };
+  const jg = journal.length;
+  const gS = await startAttach(kE2, 'Signin held', null, (pp) => prefsAt(pp.dir, { google: { services: { account_id: '0123456789' } } }));
+  const gU = await startAttach(kE2, 'Signin unread', null, (pp) => prefsAt(pp.dir, 'a folder'));
+  const gN = await startAttach(kE2, 'Signin none', null, (pp) => prefsAt(pp.dir, { signin: { allowed: true } }));
+  const saidG = journal.slice(jg).filter((l) => /browser sign-in left as it is/.test(l));
+  ok(gS.launch === 'attach' && !gS.args.includes(SIGNIN) && gU.launch === 'attach' && !gU.args.includes(SIGNIN)
+    && JSON.stringify(gN.args) === JSON.stringify(AT.attachArgv({ profileDir: gN.dir, mark: gN.mark, hub: gN.hub, quiet, extra: [SIGNIN] }).argv)
+    && saidG.length === 2 && /\(signed-in\)$/.test(saidG[0]) && /\(unread:not-a-file\)$/.test(saidG[1]) && !saidG.some((l) => l.includes('0123456789')),
+    'r13289 THE GUARD on the attach road: a profile holding a browser-level sign-in starts WITHOUT the switch (said «signed-in», never the account), one whose Preferences is not a file WITHOUT it (said «unread:not-a-file»), one with no account id WITH it', { held: gS.args, unread: gU.args, none: gN.args, said: saidG });
   // RED: ONE copy of the keeper without the push and without the zone (anchored) — each leg above goes red on it
   const ksrcE = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const MUTE = mutantCopies('browser-keeper-env-attach', REPO);

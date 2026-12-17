@@ -26,7 +26,10 @@
 
 /** The flags every attach launch carries (design §2.1, verbatim) — the census reds a launch missing one. */
 const ATTACH_REQUIRED = Object.freeze(['--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--ozone-platform=x11', '--disable-blink-features=AutomationControlled', '--disable-background-networking']);
-/** NEVER on an attach launch: `--disable-sync` removes Chrome's sign-in entry and its SyncService (M0 ④) — B4 needs both. */
+/** NEVER on an attach launch: `--disable-sync` removes Chrome's sign-in entry and its SyncService (M0 ④). It was kept for q-026 B4
+ *  (the Google account UI, never built), retired by the owner's A of 2026-12-17 (r13289: browser-level sign-in off, below); the row
+ *  STAYS for a profile that already holds a browser-level sign-in: the guard gives it no sign-in switch, and its sync is never cut by
+ *  an argv of ours. */
 const ATTACH_FORBIDDEN = Object.freeze(['--disable-sync']);
 /** Today's profile store choice (agent-browser's own: the basic store + a fixed key, lane browser-profile-clone measured
  *  it) — B4 decides the rest (libsecret for a signed-in profile). */
@@ -128,6 +131,33 @@ function portFileVerdict({ text = null, mtimeMs = null, spawnedAt = 0 } = {}) {
   return p ? { state: 'new', port: p.port, wsPath: p.wsPath } : { state: 'missing', port: null, wsPath: null };
 }
 const cdpUrlOf = (port, wsPath) => `ws://127.0.0.1:${Number(port)}${wsPath}`;
+/** r13289 THE SIGN-IN GUARD (主开发 r13293 (11), a law of the unit): the sign-in switch (src/browser-verbs.js SIGNIN_OFF_ARG) goes
+ *  ONLY to a profile that holds NO browser-level sign-in. On one that holds one, Chrome would clear that account at its start, or
+ *  for a managed account show its own «delete this profile» window (the vendor's source at 150.0.7871.186:
+ *  chrome/browser/signin/accounts_policy_manager.cc EnsurePrimaryAccountAllowedForProfile; not measured at this version) —
+ *  NEVER for a person's profile by our hand. THE KEY (the vendor's source at 150: components/signin/public/base/signin_pref_names.cc
+ *  and primary_account_manager.cc): `google.services.account_id` in the profile's Default/Preferences, NESTED on disk, holds the
+ *  primary account's id — written for a sign-in without sync too, set back to an empty string at a sign-out. MEASURED at Chrome
+ *  159.0.8154.58 (the never-lined probe, run 7d8c354fb-20261217071643-box): absent on profiles that never signed in.
+ *  `read` = the caller's bounded read off the loop: {state: 'absent'} (the file or the folder is not there: a brand-new profile),
+ *  {state: 'read', text}, or {state: 'unread', code}. NOT READ IS NEVER «NO SIGN-IN»: a file that stands but could not be read,
+ *  is over the bound, or does not parse gets NO switch (the window may come; nothing of a person's is cleared).
+ *  → {give, why}: why ∈ new | no-sign-in | signed-in | unread:<code>. PURE. */
+const SIGNIN_PREFS_REL = Object.freeze(['Default', 'Preferences']);
+const SIGNIN_PREFS_MAX_BYTES = 4 * 1024 * 1024;
+function signinGuard(read) {
+  const r = read && typeof read === 'object' ? read : {};
+  if (r.state === 'absent') return { give: true, why: 'new' };
+  if (r.state !== 'read' || typeof r.text !== 'string') return { give: false, why: `unread:${String(r.code || 'unknown').slice(0, 40)}` };
+  if (r.text.length > SIGNIN_PREFS_MAX_BYTES) return { give: false, why: 'unread:too-big' };   // the caller bounds the bytes by its stat too
+  let o = null;
+  try { o = JSON.parse(r.text); } catch { return { give: false, why: 'unread:not-json' }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { give: false, why: 'unread:not-json' };
+  const g = o.google && typeof o.google === 'object' ? o.google : null, sv = g && g.services && typeof g.services === 'object' ? g.services : null;
+  const id = sv ? sv.account_id : undefined;
+  if (id === undefined || id === null || id === '') return { give: true, why: 'no-sign-in' };
+  return { give: false, why: 'signed-in' };   // any other value (an id, or a shape this rule does not know) stands for a sign-in
+}
 /** The refusal when no new port file came: said by name — the keeper never connects to a port this launch did not write. */
 function portMissing({ waitedMs = PORT_WAIT_MS, stale = false } = {}) {
   return { code: 'cdp_port_missing', error: `Chrome wrote no new ${PORT_FILE} within ${Math.round(waitedMs / 100) / 10} s${stale ? ' (only the stale one a previous Chrome left, naming a dead port)' : ''} — the keeper never connects to a port this launch did not write; the browser was ended` };
@@ -177,5 +207,6 @@ const HIDDEN_WINDOW_WHY = 'no xpra on this machine — the hidden window: the dr
 
 module.exports = {
   ATTACH_REQUIRED, ATTACH_FORBIDDEN, ATTACH_MIN_DRIVER, driverAtLeast, PROFILE_STORE, CHROME_NAMES, PORT_FILE, PORT_WAIT_MS, PORT_STEP_MS, SOCKET_TAIL_BYTES, SOCKET_PATH_MAX, ATTACH_DROP_ENV, HIDDEN_WINDOW_WHY,
+  SIGNIN_PREFS_REL, SIGNIN_PREFS_MAX_BYTES, signinGuard, // r13289: the sign-in guard (PURE)
   argvVerdict, attachArgv, stripForbidden, argvItemsText, droppedWords, parsePortFile, portFileVerdict, cdpUrlOf, portMissing, attachSocketDir, attachCall, launchRoad,
 };

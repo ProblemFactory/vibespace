@@ -2474,6 +2474,34 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       return !!(reg.browsers[mark] && reg.browsers[mark].quietLog);
     } catch { return false; }
   }
+  /** r13289: does the file for (kind, mark) carry the sign-in switch? Only a record LAUNCHED with it (`rec.signinOff`, stamped by
+   *  the guard at its launch — the quietLog precedent: a different launch view relaunches Chrome, so a browser running at the
+   *  update keeps its view until its next launch). No mark ⇒ no. */
+  function signinOffFor(kind, mark) {
+    if (!mark) return false;
+    try {
+      if (kind === 'ephemeral') { const p = reg.profiles.find((x) => isEph(x) && x.owner.id === mark); return !!(p && reg.browsers[p.id] && reg.browsers[p.id].signinOff); }
+      return !!(reg.browsers[mark] && reg.browsers[mark].signinOff);
+    } catch { return false; }
+  }
+  /** r13289 THE SIGN-IN GUARD's READ (主开发 r13293 (11)): the profile's own Default/Preferences BEFORE a stock launch — bounded (its
+   *  size by a stat, its time by an abort) and off the loop (fs.promises); the verdict is src/browser-attach.js signinGuard's. A folder
+   *  or file not there ⇒ «absent» (a brand-new profile); anything else not read ⇒ «unread» (NO switch: nothing of a person's is
+   *  cleared). The journal line is the caller's (signinSaid). */
+  const SIGNIN_READ_MS = 2000;
+  async function signinGuardAt(dir) {
+    if (typeof dir !== 'string' || !dir.startsWith('/')) return AT.signinGuard({ state: 'unread', code: 'no-folder' });
+    const file = path.join(dir, ...AT.SIGNIN_PREFS_REL);
+    const gone = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+    let st = null;
+    try { st = await fs.promises.stat(file); } catch (e) { return AT.signinGuard(gone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.code }); }
+    if (!st.isFile()) return AT.signinGuard({ state: 'unread', code: 'not-a-file' });
+    if (st.size > AT.SIGNIN_PREFS_MAX_BYTES) return AT.signinGuard({ state: 'unread', code: 'too-big' });
+    try { return AT.signinGuard({ state: 'read', text: await fs.promises.readFile(file, { encoding: 'utf8', signal: AbortSignal.timeout(SIGNIN_READ_MS) }) }); }
+    catch (e) { return AT.signinGuard(gone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.name === 'AbortError' ? 'timeout' : e && e.code }); }
+  }
+  /** r13289 (7): ONE journal line per launch, only when the guard WITHHOLDS the switch — its code words alone, never an account. */
+  const signinSaid = (id, g) => { if (g && !g.give) log.warn?.(`[browser] ${id}: browser sign-in left as it is (${g.why})`); };
   const automationFlagOn = () => setting('browser.automationFlag', true) !== false;
   function machineConfigFile(kind = 'machine', mark = null) {
     const markOk = mark && MARK_RE.test(String(mark)) ? String(mark) : null;
@@ -2496,8 +2524,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     let cfg;
     // B-1789 cure: both files end their args with THE LAUNCH TAIL (B.launchTail — the quiet log switches, then the mark), the
     // switches only for a record launched with them (quietLogFor: its stamp)
-    if (kind === 'ephemeral') cfg = B.generatedConfig({ userConfig: user || {}, projectConfig: null, pinnedDir: null, headed: h, mark: markOk, hub: hubSwitch(), holdDialogs: hold, automationFlag: flag, quietLog: quietLogFor(kind, markOk) });
-    else { cfg = VERBS.sanctionedConfig({ user }).config; if (h !== null) cfg.headed = h; if (flag) cfg.args = B.withAutomationFlag(cfg.args, { on: true }); if (markOk) cfg.args = B.launchTail(ENV.withEnvironmentArgs(cfg.args, envArgsFor(kind, markOk)), markOk, { quiet: quietLogFor(kind, markOk), hub: hubSwitch() }); if (hold) cfg.noAutoDialog = true; }
+    if (kind === 'ephemeral') cfg = B.generatedConfig({ userConfig: user || {}, projectConfig: null, pinnedDir: null, headed: h, mark: markOk, hub: hubSwitch(), holdDialogs: hold, automationFlag: flag, quietLog: quietLogFor(kind, markOk), signinOff: signinOffFor(kind, markOk) });
+    else { cfg = VERBS.sanctionedConfig({ user }).config; if (h !== null) cfg.headed = h; if (flag) cfg.args = B.withAutomationFlag(cfg.args, { on: true }); if (markOk) cfg.args = B.launchTail(ENV.withEnvironmentArgs(cfg.args, envArgsFor(kind, markOk)), markOk, { quiet: quietLogFor(kind, markOk), hub: hubSwitch(), signinOff: signinOffFor(kind, markOk) }); if (hold) cfg.noAutoDialog = true; }
     { const a = VERBS.driverArgsText(cfg.args); if (!a.ok) { configSay(`args:${file}`, `the keeper's ${kind} browser config could not be written at ${file}: ${a.error} — its calls keep the CLI's own config search`); return null; } if (a.args !== cfg.args) cfg.args = a.args; } // lane engine-args-string: THE one writer of the driver's `args` (a list leaves as its one line)
     const text = JSON.stringify(cfg);
     const memoKey = kind + '|' + (markOk || '');
@@ -5677,6 +5705,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       carryKept(prev, rec);   // 主开发 r11816 M1: the kept identity rides the new record (C13)
       if (prev && prev.tailnet !== undefined) rec.tailnet = prev.tailnet; // lane tailnet-names: an ADOPTED daemon runs with its launch's view (a fresh launch below decides again)
       if (prev && prev.quietLog) rec.quietLog = true; // B-1789 cure: …and with its launch's quiet log switches — a server restart ADOPTS it with the keeper's file it launched under (no stamp ⇒ none: a daemon from before the cure); a fresh launch below stamps it
+      if (prev && prev.signinOff) rec.signinOff = true; // r13289: …and with its launch's sign-in switch (its stamp: an ADOPTED daemon keeps its view; a fresh launch below asks the guard again)
       { const lh = launchHostsFor(prev, p.dir || null); if (lh.length) { rec.hosts = lh; rec.host = prev && prev.host ? prev.host : lh[lh.length - 1]; } } // verify r4 (S26b): a retired record's directory still knows
       rec.egress = engineLaunch && engineLaunch.egress ? egressRecordOf(profileId) : null; // lane engine-spi-egress r2: the port the launch view names
       if (engineLaunch) { const ew = engineProgramOf(p, engineLaunch); rec.engineView = { executablePath: ew.program, args: ew.args, ...(engineLaunch.egress ? { wrapped: true } : {}) }; rec.browserChoice = recordedChoice(p, engineLaunch); if (engineLaunch.environment) rec.environment = engineLaunch.environment; } // B-9584 U2a: what this start says of the profile's environment · lane engine-args-string r2: the program = the keeper's wrapper (the engine's switches ride it whole); lane engine-spi-egress r2: a WRAPPED launch's proxy switches ride it too, last — `wrapped` = its config keeps no proxy switch of the base file
@@ -5746,6 +5775,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // spawn file carries them by the same composer). An ADOPTED daemon carries its previous record's stamp (above): one from
         // before the cure has none, so its view is kept
         rec.quietLog = true;
+        // r13289: …and browser-level sign-in off when the guard gives it — a stock Chrome (no engine) on a folder that holds no
+        // browser-level sign-in, read before this launch; an ephemeral with NO folder runs on the driver's own temp profile, brand-new
+        // at every launch (the guard's «new»); the config composer reads this stamp
+        { const g = !engineLaunch ? (p.dir ? await signinGuardAt(p.dir) : AT.signinGuard({ state: 'absent' })) : null; rec.signinOff = !!(g && g.give); signinSaid(profileId, g); }
         rec.tailnet = await tailnetFor(p, { engine: !!engineLaunch, env: { ...rtEnv, ...pairsEnv(pairs) } }); // lane tailnet-names: the tailnet road (its PAC rides the launch's derived config; the pairs' env proxy wins too)
         // r4 LOW 5 (lane H) = lane P verify r2 F2 (the same measured finding, reached by both lanes; measured on
         // 0.38.1): the launch passes the idle the PAIRS name — every other client of this daemon (the agent's verbs, a
@@ -7253,6 +7286,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         const ew = engineProgramOf(p, buildEnv);
         providerEnv = { ...SW.launchEnvFor(p.provider, { executablePath: ew.program }), ...engineEnvOf(p, prow, buildEnv, null, quietLog) };
       }
+      // r13289 THE SIGN-IN GUARD (R1 / R5 / R7): a stock Chrome this keeper starts on THIS machine — quietLog's own road (not a paired
+      // machine, a row that starts its own browser, no provider launch of its own) and no engine — gets browser-level sign-in off only
+      // when its profile holds no browser-level sign-in, read from its own folder before anything starts
+      const signin = quietLog && !buildEnv.engine ? await signinGuardAt(p.dir) : null;
+      const signinOff = !!(signin && signin.give);
+      signinSaid(profileId, signin);
+      if (signinOff && providerEnv.AGENT_BROWSER_ARGS) providerEnv = { ...providerEnv, AGENT_BROWSER_ARGS: B.launchTail(String(providerEnv.AGENT_BROWSER_ARGS), null, { quiet: quietLog, signinOff }) };   // R5: a provider's own list replaces the config's (its quiet switches are there already: theirs wins, one copy)
       // lane tailnet-names: the tailnet road — asked before the record exists (the door listens before Chrome reads its PAC)
       const tn = await tailnetFor(p, { engine: !!buildEnv.engine || argvPrefix.length > 0, remote: !!p.host || !prow.starts });
       const ns = nsOf(profileId);
@@ -7265,7 +7305,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // lane browser-propose (step 1): a chromium launch on THIS machine stops announcing automation (stamped before the
         // display fact reads the base file)
         automationFlag: automationFlagOn() && !p.host && !!prow.automationFlag,
-        quietLog }; // lane browser-stderr-pipe: launched with the quiet log switches (its config carries them)
+        quietLog, // lane browser-stderr-pipe: launched with the quiet log switches (its config carries them)
+        signinOff }; // r13289: …and with browser-level sign-in off, the guard's give (its config, a provider's list or the attach argv carries it)
       // B-8b87: the profile's proxy on THIS road — its forwarder's loopback port, the ONE switch every call carries (the derived config,
       // the attach argv); an engine's launch carries it in its own egress pair (launchEngineOf)
       rec.proxyRoad = pproxy && !buildEnv.engine ? { arg: `--proxy-server=${await egressUrlFor(p.id, pproxy)}`, origin: `${pproxy.proxy.scheme}://${pproxy.proxy.host}:${pproxy.proxy.port}`, credential: pproxy.proxy.credential || '' } : null;   // round 3: + the login's NAME it was launched with
@@ -7347,7 +7388,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // B-9584 U2b: the stock browser's own environment (an engine's is its hand-over) — resolved ONCE a start (round wyx4vuerd 9): the
       // attach road takes this answer, and a display that did not come up falls back to the driver road with the same one
       const stockEnv = buildEnv && buildEnv.engine ? null : stockEnvFor(p);
-      if (road.launch === 'attach') { const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
+      if (road.launch === 'attach') { const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv, signinOff }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
       // lane headless-fallback: THE DISPLAY IS A FACT — probed now, here (the launch's view carries the plan: HEADED and the
       // planned config every call of this record names); the fact rides the record
       rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id), headedEnv: headed0, prev: prevRec && prevRec.display, mode: noDisplayMode(), preference: headed0 }); // H5: an unset preference resolved against this probe
@@ -7750,7 +7791,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * adoption judge that pid — no daemon of ours sits under it. → browserView(rec) | null when the display session did not
    * come up (said on the record; the caller runs the driver road).
    */
-  async function attachStart(p, rec, prevRec, { exe, why, ns, engineLaunch = null, stockEnv = null }) {   // `stockEnv`: the start's ONE resolve (B-9584 U2b)
+  async function attachStart(p, rec, prevRec, { exe, why, ns, engineLaunch = null, stockEnv = null, signinOff = false }) {   // `stockEnv`: the start's ONE resolve (B-9584 U2b)
     const profileId = p.id;
     // lane hotfix-attach-engine-args (2.369.375): EVERY launch this road does not start is journaled BY NAME — its code, the argv
     // items it names — BEFORE its display session is stopped (the owner's hub journaled only «stopped — its launch was refused»;
@@ -7778,6 +7819,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     stampLaunchHost(rec, prevRec, p.dir || null); // lane profile-lock-roll (L1): THIS machine's name on the record
     rec.mark = p.id; rec.holdDialogs = true; rec.automationFlag = true; rec.quietLog = true; // the argv carries the mark, AutomationControlled and the quiet switches
     if (lk.ok) delete rec.released;   // 主开发 r11585 (b): its lock read above passed (a refusal threw) — nothing of the old browser holds the folder: its mark is the census's again
+    rec.signinOff = !!signinOff && !engineLaunch; // r13289: …and browser-level sign-in off when the guard gave it (never an engine's launch)
     rec.browserChoice = recordedChoice(p, engineLaunch);
     if (engineLaunch && engineLaunch.environment) rec.environment = engineLaunch.environment; // B-9584 U2a
     rec.launchEnv = { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' };
@@ -7799,6 +7841,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const nonSwitch = ENG.nonSwitchArgsOf(engineArgs);
     if (nonSwitch.length) throw await refused('browser_engine_protocol', `${engWho}'s launch: ${ENG.notSwitchWords(nonSwitch)}`, nonSwitch);
     if (stockEnv) engineArgs.push(...stockEnv.args);   // B-9584 U2b: a stock start's language switches ride the argv, its TZ the env
+    if (rec.signinOff) engineArgs.push(VERBS.SIGNIN_OFF_ARG);   // r13289: the guard's give rides the argv (this road takes no person's own switches)
     if (stockEnv && stockEnv.environment) rec.environment = stockEnv.environment;
     const av = AT.attachArgv({ profileDir: p.dir, mark: B.keeperMarkArg(p.id), hub: B.hubMarkArg(hubSwitch()), quiet: BE.QUIET_LOG_ARGS, extra: engineArgs });   // row B-456e U3: the pair on the attach road
     if (!av.ok) throw await refused(av.code, av.error, av.offending || []);

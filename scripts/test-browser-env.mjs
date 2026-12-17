@@ -235,7 +235,7 @@ fs.writeFileSync(path.join(HOME, '.agent-browser', 'config.json'), JSON.stringif
   const p = k.createProfile({ label: 'Plain' }, { owner: { kind: 'instance', id: null } });
   await k.start(p.id, { why: 'test' });
   const L1 = fake.launches().at(-1);
-  ok(gateOf(L1) && gateOf(L1.config) && argList(L1.config.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --vibespace-keeper=${p.id} --vibespace-hub=${k.hubSwitch()}` && gateOf(k.hubSwitch()) && !L1.args && k._reg().browsers[p.id].automationFlag === true && k._reg().browsers[p.id].quietLog === true, 'a named chromium profile\'s launch ran with the flag + the quiet log switches (lane browser-stderr-pipe) (the user\'s args kept, the mark and this hub\'s switch last — row B-456e U3: the pair) and its record is stamped', L1);
+  ok(gateOf(L1) && gateOf(L1.config) && argList(L1.config.args).join(' ') === `--no-sandbox ${FLAG} --disable-logging --log-level=3 --allow-browser-signin=false --vibespace-keeper=${p.id} --vibespace-hub=${k.hubSwitch()}` && gateOf(k.hubSwitch()) && !L1.args && k._reg().browsers[p.id].automationFlag === true && k._reg().browsers[p.id].quietLog === true && k._reg().browsers[p.id].signinOff === true, 'a named chromium profile\'s launch ran with the flag + the quiet log switches (lane browser-stderr-pipe) (the user\'s args kept, the mark and this hub\'s switch last — row B-456e U3: the pair) and its record is stamped', L1);
   const pc = k.createProfile({ label: 'Other build', provider: FIXTURE_ID }, { owner: { kind: 'instance', id: null } });
   await k.start(pc.id, { why: 'test' });
   const L2 = fake.launches().at(-1);

@@ -915,7 +915,7 @@ function pinFenceConflict({ userConfig = {}, pinnedDir = null }) {
  * watched browser (measured). `userConfig` alone (no `projectConfig`) is the
  * pre-r3 call shape and composes the same way.
  */
-function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir = null, keptDir = null, headed = null, mark = null, hub = null, holdDialogs = false, automationFlag = false, quietLog = true }) {
+function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir = null, keptDir = null, headed = null, mark = null, hub = null, holdDialogs = false, automationFlag = false, quietLog = true , signinOff = false }) {
   const r = VERBS.sanctionedConfig({ user: userConfig, project: projectConfig, deny: Object.keys(EPHEMERAL_DENY) });
   const out = r.config;
   // OUR value is ours to coerce; the user's rides across verbatim.
@@ -935,7 +935,7 @@ function generatedConfigParts({ userConfig = {}, projectConfig = null, pinnedDir
   // lane H verify r4: the keeper's launch MARK (the browser key this config's browser runs for) — how its Chrome is
   // proven VibeSpace's by its command line after its daemon is gone (a user/project file's own mark was dropped above);
   // B-1789 cure: it rides THE LAUNCH TAIL, Chrome's logging off before it (quietLog: false only for a record launched without)
-  if (mark || quietLog) out.args = launchTail(out.args, mark, { quiet: quietLog, hub });   // row B-456e U3: + the hub's switch beside the mark
+  if (mark || quietLog || signinOff) out.args = launchTail(out.args, mark, { quiet: quietLog, hub, signinOff });   // row B-456e U3: + the hub's switch beside the mark; r13289: signinOff = the record's stamp (the guard's give at its launch)
   return { config: out, dropped: r.dropped, automationFlag: flag.why };
 }
 function generatedConfig(args) { return generatedConfigParts(args).config; }
@@ -2886,9 +2886,10 @@ function withKeeperMark(args, value, hub = null) {
  *  test-browser-stderr-pipe's census finds every launch road by what it calls and refuses one that marks a launch, or
  *  quiets one, any other way. (The keeper's own argv road — attachArgv, Chrome started without the driver — composes a
  *  whole argv under its own census and carries QUIET_LOG_ARGS itself.) */
-function launchTail(args, mark, { quiet = true, hub = null } = {}) {
+function launchTail(args, mark, { quiet = true, hub = null, signinOff = false } = {}) {
   const a = quiet ? VERBS.withQuietLogging(args) : args;
-  return mark ? withKeeperMark(a, mark, hub) : a;   // row B-456e U3: the hub's switch only beside a mark (THE PAIR)
+  const t = signinOff ? VERBS.withSigninOff(a) : a;   // r13289: browser-level sign-in off — only a record STAMPED by the guard (its caller names the stamp)
+  return mark ? withKeeperMark(t, mark, hub) : t;   // row B-456e U3: the hub's switch only beside a mark (THE PAIR)
 }
 /**
  * LANE BROWSER-PROPOSE (step 1, userW's fleet pod 2026-09-30: a FRESH Google sign-in refused with "This browser or app
