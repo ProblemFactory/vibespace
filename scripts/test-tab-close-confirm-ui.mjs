@@ -367,19 +367,24 @@ try {
   // grouped in ONE frame. Each leg prints its figures in its own name; a scene that does not form is NOT FORMED by name. ══
   const POOLF = { source: 'pooled', name: 'All', poolTarget: 'Team Max' };
   const chatNames = (n) => Array.from({ length: n }, (_, k) => `Alpha-run chat ${k + 1}: the deploy notes of conversation number ${k + 1}`);
-  const SETUP_CHATS = ({ wrap, n = 3, split = false, width, ratio = null, chip = true, badge = true }) => `(async () => {
+  // r13404 (f): the For-you badge is PINNED on the first conversation — the panel's recount (user-todos-panel syncBadges, at every
+  // window change) takes a badge with no For-you row away, and a conversation window with no session has none; the pin hands the
+  // panel's own call the badge for that one window (every other window keeps the panel's word)
+  const SETUP_CHATS = ({ wrap, n = 3, split = false, width, ratio = null, chip = true, badge = true, kind = null }) => `(async () => {
     document.querySelectorAll('[data-popover], .dialog-overlay').forEach((p) => p.remove());
+    if (!app.wm.__pinWrapped) { const own = app.wm.setInboxBadge; app.wm.setInboxBadge = function (id, b) { const p = window.__pinBadge; return own.call(this, id, p && p.id === id ? p.b : b); }; app.wm.__pinWrapped = true; }
+    window.__pinBadge = null;
     for (const id of [...app.wm.windows.keys()]) app.wm.closeWindow(id);
     app.settings.set('window.tabWrap', ${!!wrap});
     const ws = ${J(chatNames(n))}.map((nm) => app.wm.createWindow({ title: nm, type: 'chat' }));
-    for (const w of ws) app.wm.setTitleMeta(w.id, { backend: 'claude' });
+    ws.forEach((w, i) => app.wm.setTitleMeta(w.id, i === 1 && ${J(kind)} ? { backend: 'claude', agentKind: ${J(kind)} } : { backend: 'claude' }));
     app.wm.createTabChain(ws[0], ws[1]);
     for (const w of ws.slice(2)) app.wm.addToTabChain(ws[0]._tabChain, w);
     ${split ? "app.wm.bindSplit(ws[0], ws[ws.length - 1], { side: 'right' });" : ''}
     app.wm._placeWindow(app.wm.windows.get(ws[0]._tabChain.tabs[0]), { left: 60, top: 40, width: ${Number(width)}, height: 360 });
     ${ratio != null ? `app.wm.setSplitRatio(ws[0]._tabChain, ${Number(ratio)});` : ''}
     ${chip ? `for (const w of ws) app.wm.setAuthBadge(w.id, ${J(POOLF)});` : ''}
-    ${badge ? "app.wm.setInboxBadge(ws[0].id, { count: 2, urgency: 'normal' });" : ''}
+    ${badge ? "window.__pinBadge = { id: ws[0].id, b: { count: 2, urgency: 'normal' } }; app.wm.setInboxBadge(ws[0].id, window.__pinBadge.b);" : ''}
     await new Promise((r) => setTimeout(r, 700));
     window.__cids = ws.map((w) => w.id);
     return window.__cids;
@@ -442,18 +447,46 @@ try {
       if (!t) return { formed: false, widths: [...host.titleBar.querySelectorAll('.tab-item[data-win-id]')].map((x) => Math.round(x.getBoundingClientRect().width)) };
       const icon = t.querySelector(':scope > .tab-icon-wrap > *'); const ir = icon ? icon.getBoundingClientRect() : null;
       const x = ir ? ir.left + ir.width / 2 : 0, y = ir ? ir.top + ir.height / 2 : 0; const e = ir ? document.elementFromPoint(x, y) : null; const h = e && e.closest('[title]');
-      return { formed: !!icon && !!e && t.contains(e), k: window.__cids.indexOf(t.dataset.winId), w: Math.round(t.getBoundingClientRect().width), name: app.wm.windows.get(t.dataset.winId).title, iconTitle: icon ? icon.getAttribute('title') : null, x: Math.round(x), y: Math.round(y), hover: h ? h.getAttribute('title') : null };
+      return { formed: !!icon && !!e && t.contains(e), k: window.__cids.indexOf(t.dataset.winId), w: Math.round(t.getBoundingClientRect().width), name: app.wm.windows.get(t.dataset.winId).title, iconTitle: icon ? icon.getAttribute('title') : null, marks: t.getAttribute('data-mark-words'), x: Math.round(x), y: Math.round(y), hover: h ? h.getAttribute('title') : null };
     })()`);
     if (!r.formed) { check(`(k) NOT FORMED: no conversation tab of 24 px or less with its icon under the point (${J(r.widths || r)})`, false, r); return; }
-    check(`(k) OFF, tab #${r.k} at ${r.w} px: the hover text at its ICON's centre has the window's whole title as its first line (it reads «${String(r.hover).replace(/\n/g, ' ⏎ ')}»; the icon's own title «${r.iconTitle}»)`, typeof r.hover === 'string' && r.hover.split('\n')[0] === r.name, r);
+    check(`(k) OFF, tab #${r.k} at ${r.w} px: the hover text at its ICON's centre has the window's whole title as its first line and the icon's words («${r.marks}») on the next (it reads «${String(r.hover).replace(/\n/g, ' ⏎ ')}»; the icon's own title «${r.iconTitle}»)`, typeof r.hover === 'string' && r.hover.split('\n')[0] === r.name && r.iconTitle === null && !!r.marks && r.hover.split('\n')[1] === r.marks, r);
   });
 
-  // r13387, a reading for the line (no cure asked): with the setting ON the rows have no bound — a narrow window with many tabs
+  // r13404 (b) THE ROWS HAVE A BOUND (r13387's reading made a leg): ON, twelve tabs in a 320-px window — the strip shows at most THREE
+  // rows, every tab is reached by the strip's OWN scroll (brought within its range, as a wheel moves it, answering at the centre of its
+  // visible part), and the window's content keeps its height: at most two rows more than the same window with the setting OFF
+  const REACH = (boxExpr) => `(async () => {
+    const box = ${boxExpr}; if (!box) return null;
+    const tabs = [...box.querySelectorAll('.tab-item[data-win-id]')]; const b0 = box.getBoundingClientRect();
+    const tops0 = tabs.map((t) => Math.round(t.getBoundingClientRect().top - b0.top));
+    const visRows = new Set(tabs.filter((t) => { const r = t.getBoundingClientRect(); return Math.min(r.bottom, b0.bottom) - Math.max(r.top, b0.top) >= 8; }).map((t) => Math.round(t.getBoundingClientRect().top))).size;
+    const out = [];
+    for (const t of tabs) {
+      const a = t.getBoundingClientRect(), s0 = box.getBoundingClientRect();
+      box.scrollLeft = Math.max(0, Math.min(box.scrollLeft + (a.left - s0.left), box.scrollWidth - box.clientWidth));
+      box.scrollTop = Math.max(0, Math.min(box.scrollTop + (a.top - s0.top), box.scrollHeight - box.clientHeight));
+      await new Promise((res) => requestAnimationFrame(() => res()));
+      const r = t.getBoundingClientRect(), s = box.getBoundingClientRect();
+      const x0 = Math.max(r.left, s.left, 0), x1 = Math.min(r.right, s.right, innerWidth), y0 = Math.max(r.top, s.top, 0), y1 = Math.min(r.bottom, s.bottom, innerHeight);
+      const e = x1 - x0 >= 8 && y1 - y0 >= 8 ? document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2) : null;
+      out.push({ k: window.__cids.indexOf(t.dataset.winId), reach: !!e && t.contains(e), seen: Math.round(Math.max(0, x1 - x0)) + 'x' + Math.round(Math.max(0, y1 - y0)) });
+    }
+    box.scrollLeft = 0; box.scrollTop = 0;
+    return { boxW: Math.round(b0.width), boxH: Math.round(b0.height), rows: new Set(tops0).size, above: tops0.filter((v) => v < -1).length, visRows, tabs: out };
+  })()`;
+  const HOSTBOX = `(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); return { hostW: Math.round(host.element.getBoundingClientRect().width), hostH: Math.round(host.element.getBoundingClientRect().height), tbH: Math.round(host.titleBar.getBoundingClientRect().height), contentH: Math.round(host.content.getBoundingClientRect().height) }; })()`;
   await leg('(i′)', async () => {
     await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
-    const m = await evalJs(`(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); const tabs = [...host.titleBar.querySelectorAll('.tab-item[data-win-id]')];
-      return { hostW: Math.round(host.element.getBoundingClientRect().width), hostH: Math.round(host.element.getBoundingClientRect().height), tbH: Math.round(host.titleBar.getBoundingClientRect().height), rows: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size, tabs: tabs.length, contentH: Math.round(host.content.getBoundingClientRect().height) }; })()`);
-    console.log(`    reading (r13387): ON, ${m.tabs} tabs in a ${m.hostW}×${m.hostH} window stand in ${m.rows} rows; the title bar is ${m.tbH} px and the window's content ${m.contentH} px`);
+    const m = await evalJs(HOSTBOX);
+    const r = await evalJs(REACH(`app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]).titleBar.querySelector('.tab-bar-tabs')`));
+    await evalJs(`(app.settings.set('window.tabWrap', false), 1)`); await settle();
+    const off = await evalJs(HOSTBOX);
+    const formed = !!r && r.tabs.length === 12 && r.rows > 3;
+    if (!formed) { check(`(i′) NOT FORMED: ON, twelve tabs in a ${m.hostW}-px window needing more than three rows (${r && r.rows} rows)`, false, { m, r }); return; }
+    const lost = r.tabs.filter((x) => !x.reach);
+    check(`(i′) ON, 12 tabs in a ${m.hostW}×${m.hostH} window (${r.rows} rows of tabs): the strip shows ${r.visRows} rows (at most three) in ${r.boxH} px, the title bar is ${m.tbH} px, the content ${m.contentH} px (OFF: ${off.contentH} px), and every tab is reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all twelve'})`,
+      r.visRows <= 3 && r.boxH <= 3 * 26 + 2 && m.contentH > 0 && m.contentH >= off.contentH - 2 * 26 - 2 && lost.length === 0, { m, off, r });
   });
 
   // r13387 the PHONE page: «Multi-row tabs» ON, more tabs than one row — every tab can be reached in the strip (the phone strip is a
@@ -491,11 +524,49 @@ try {
       const formed = r.vc === 'compact' && r.wrap && r.tabs.length === 6 && r.sumW > r.stripW;
       if (!formed) { check(`(l) NOT FORMED: the phone page (${r.vc}), ON (${r.wrap}), six tabs wider together (${r.sumW} px) than the strip (${r.stripW} px)`, false, r); return; }
       const lost = r.tabs.filter((x) => !x.reach);
-      check(`(l) the phone page, ON, six tabs (${r.sumW} px together) in a ${r.stripW}×${r.stripH} strip (the wrap class ${r.wrapClass}, flex-wrap ${r.flexWrap}, overflow ${r.overflowX}/${r.overflowY}; ${r.rows} rows, ${r.above} tabs above the strip's top): every tab can be reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all six'})`, lost.length === 0, r);
+      check(`(l) the phone page, ON, six tabs (${r.sumW} px together) in a ${r.stripW}×${r.stripH} strip (the wrap class ${r.wrapClass}, flex-wrap ${r.flexWrap}, overflow ${r.overflowX}/${r.overflowY}; ${r.rows} rows, ${r.above} tabs above the strip's top): ONE row (r13404 (d): the phone never wraps), and every tab can be reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all six'})`, r.rows === 1 && lost.length === 0, r);
     } finally {
       await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [] });
       await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
     }
+  });
+
+  // r13404 (c) ONE HOVER TEXT ON THE WHOLE TAB BUT ITS BUTTONS: a sub-agent conversation's KIND MARK carries no title of its own (its
+  // words ride the tab's hover text under the whole title); the billing chip shows its own tip alone (an empty title keeps the tab's
+  // native text off it); the For-you badge, a button, keeps its own words
+  console.log('(m) r13404 (c): one hover text on the whole tab but its buttons — the kind mark, the billing chip, the For-you badge');
+  await leg('(m)', async () => {
+    await evalJs(SETUP_CHATS({ wrap: false, n: 3, width: 1000, kind: 'subagent' })); await settle();
+    const r = await evalJs(`(() => {
+      const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]);
+      const tabOf = (k) => host.titleBar.querySelector('.tab-item[data-win-id="' + window.__cids[k] + '"]');
+      const at = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); if (!(b.width > 0 && b.height > 0)) return { shown: false }; const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); const h = e && e.closest('[title]'); return { shown: true, own: !!e && el.contains(e), hover: h ? h.getAttribute('title') : null }; };
+      const t1 = tabOf(1), t0 = tabOf(0);
+      const kind = t1 && t1.querySelector('.tab-agent-kind-icon'), chip = t1 && t1.querySelector(':scope > .win-auth-badge'), inbox = t0 && t0.querySelector(':scope > .win-inbox-badge');
+      return { name1: app.wm.windows.get(window.__cids[1]).title, marks1: t1 && t1.getAttribute('data-mark-words'), kindTitle: kind ? kind.getAttribute('title') : 'none', kindAt: at(kind), chipTitle: chip ? chip.getAttribute('title') : 'none', chipTip: chip ? chip.dataset.tip || '' : '', chipAt: at(chip), inboxTitle: inbox ? inbox.getAttribute('title') : 'none', inboxAt: at(inbox) };
+    })()`);
+    const formed = !!r.kindAt && r.kindAt.shown && r.kindAt.own && !!r.chipAt && r.chipAt.shown && r.chipAt.own && !!r.inboxAt && r.inboxAt.shown && r.inboxAt.own;
+    if (!formed) { check('(m) NOT FORMED: a sub-agent conversation\'s tab with its kind mark and a billing chip, and a tab with the For-you badge, each answering at its own centre', false, r); return; }
+    const kl = String(r.kindAt.hover || '').split('\n');
+    check(`(m) at the KIND MARK's centre the hover text is the tab's: the whole title first, «${r.marks1}» under it (it reads «${String(r.kindAt.hover).replace(/\n/g, ' ⏎ ')}»; the mark's own title «${r.kindTitle}»)`, r.kindTitle === null && kl[0] === r.name1 && !!r.marks1 && /Subagent/.test(r.marks1) && kl[1] === r.marks1, r);
+    check(`(m) the billing chip shows its own tip alone: its title is empty, so the tab's native text is kept off it (at its centre «${r.chipAt.hover}»); its tip «${r.chipTip.slice(0, 40)}…»`, r.chipTitle === '' && r.chipAt.hover === '' && r.chipTip.length > 0, r);
+    check(`(m) the For-you badge keeps its own words at its centre («${r.inboxAt.hover}»)`, typeof r.inboxAt.hover === 'string' && r.inboxAt.hover === r.inboxTitle && r.inboxAt.hover !== r.name1 && /item/.test(r.inboxAt.hover), r);
+  });
+
+  // r13404 (e) a terminal PROGRAM's own title (OSC 0) goes through the one title road: a real shell in a tab not shown titles itself;
+  // the tab's name and the first line of its hover text follow with no tab switch. Read in the SAME turn the window's title is the
+  // program's (the identity sync may name a session window again at its next tick)
+  console.log('(n) r13404 (e): a terminal program sets its own title — the tab\'s name and its hover text follow, with no tab switch');
+  await leg('(n)', async () => {
+    const NEW = 'Charlie: the terminal names itself';
+    const CMD = "sleep 4; printf '\\033]0;%s\\007' '" + NEW + "'; exec sleep 600";
+    await evalJs(`(() => { document.querySelectorAll('[data-popover], .dialog-overlay').forEach((p) => p.remove()); window.__pinBadge = null; for (const id of [...app.wm.windows.keys()]) app.wm.closeWindow(id); app.settings.set('window.tabWrap', false); window.__nx = app.openFileExplorer('/tmp').id; app.openShellTerminal(undefined, { initialCommand: ${J(CMD)} }); return 1; })()`);
+    const tid = await until(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'terminal'); return w ? w.id : null; })()`, { timeout: 15000 });
+    if (!tid) { check('(n) NOT FORMED: no terminal window opened (a shell session needs dtach on the machine)', false, await evalJs(`[...app.wm.windows.values()].map((w) => w.type)`)); return; }
+    await evalJs(`(() => { const ex = app.wm.windows.get(window.__nx), te = app.wm.windows.get(${J(tid)}); app.wm.createTabChain(ex, te); const ch = ex._tabChain; app.wm.switchTab(ch, ch.tabs.indexOf(ex.id)); return 1; })()`);
+    const r = await until(`(() => { const w = app.wm.windows.get(${J(tid)}); if (!w || w.title !== ${J(NEW)}) return null; const host = w._tabChain ? app.wm.windows.get(w._tabChain.tabs[0]) : null; const tab = host && host.titleBar.querySelector('.tab-item[data-win-id="' + w.id + '"]'); return { title: w.title, grouped: !!tab, shown: w._tabChain ? w._tabChain.tabs[w._tabChain.active] === w.id : null, label: tab ? tab.querySelector('.tab-label').textContent : null, hover: tab ? tab.getAttribute('title') : null }; })()`, { timeout: 20000, step: 25 });
+    if (!r) { check(`(n) NOT FORMED: the terminal's program did not title its window «${NEW}» within 20 s`, false, await evalJs(`(() => { const w = app.wm.windows.get(${J(tid)}); return w ? w.title : null; })()`)); return; }
+    check(`(n) the program titled its window «${r.title}» while its tab was not shown (${r.shown === false}): the tab's name reads «${r.label}» and its hover text's first line «${String(r.hover || '').split('\n')[0]}»`, r.grouped && r.shown === false && r.label === NEW && String(r.hover || '').split('\n')[0] === NEW, r);
   });
   await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
 

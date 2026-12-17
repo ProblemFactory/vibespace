@@ -2186,6 +2186,7 @@ class WindowManager {
       if (!el) {
         el = document.createElement('span');
         el.className = 'win-auth-badge';
+        el.setAttribute('title', ''); // r13404 (c): its own tip alone — an empty title keeps the tab's (or the bar's) native hover text off the chip
         anchorEl.insertAdjacentElement('afterend', el);
       }
       const isApi = auth.source === 'api-key' || auth.source === 'api-console' || auth.source === 'api-other';

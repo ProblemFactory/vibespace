@@ -859,9 +859,11 @@ const tabGroupMethods = {
 
       const iconWrap = document.createElement('span');
       iconWrap.className = 'tab-icon-wrap';
+      const markWords = []; // r13404 (c): what the icon copy and the kind mark said rides the tab's ONE hover text (_titleTab)
       // Use composite backend+mode icon if available, else generic type icon
       if (tabWin.backendIconSlot?.children.length) {
         const clone = tabWin.backendIconSlot.children[0].cloneNode(true);
+        markWords.push(...this._takeTitles(clone));
         iconWrap.appendChild(clone);
       } else {
         const icon = document.createElement('span');
@@ -870,8 +872,11 @@ const tabGroupMethods = {
         iconWrap.appendChild(icon);
       }
       if (tabWin.titleMeta?.agentKind && tabWin.titleMeta.agentKind !== 'primary') {
-        iconWrap.appendChild(createAgentKindIcon(tabWin.titleMeta.agentKind, { className: 'tab-agent-kind-icon' }));
+        const kind = createAgentKindIcon(tabWin.titleMeta.agentKind, { className: 'tab-agent-kind-icon' });
+        markWords.push(...this._takeTitles(kind));
+        iconWrap.appendChild(kind);
       }
+      if (markWords.length) tab.setAttribute('data-mark-words', markWords.join(' · '));
       const label = document.createElement('span');
       label.className = 'tab-label';
       label.textContent = tabWin.title;
@@ -940,6 +945,7 @@ const tabGroupMethods = {
 
     const controls = titleBar.querySelector('.window-controls');
     titleBar.insertBefore(tabBar, controls);
+    if (tabBar.classList.contains('tab-wrap')) requestAnimationFrame(() => { if (!tabBar.isConnected) return; for (const id of isSplit ? chain.split.pair : [chain.tabs[chain.active]]) this._keepTabInView(tabBar, id); }); // r13404 (b): laid out, the shown row in view
 
     // R1/R4: the ONE split button — the entry in the tabs state, the badge in the split state
     if (chain.tabs.length >= 2) {
@@ -1043,7 +1049,7 @@ const tabGroupMethods = {
     if (!tab) return;
     const win = this.windows.get(tab.dataset.winId);
     const name = win ? String(win.title == null ? '' : win.title) : '';
-    const lines = [name, tab.getAttribute('data-warmth-words') || '', tab.classList.contains('tab-pane') ? t('Shown side by side') : ''].filter(Boolean);
+    const lines = [name, tab.getAttribute('data-mark-words') || '', tab.getAttribute('data-warmth-words') || '', tab.classList.contains('tab-pane') ? t('Shown side by side') : ''].filter(Boolean);
     if (lines.length) tab.title = lines.join('\n'); else tab.removeAttribute('title');
   },
 
@@ -1062,6 +1068,26 @@ const tabGroupMethods = {
       else tab.style.removeProperty('--pane-color');
       this._titleTab(tab); // r13284: the whole title on every tab, a shown pane's own note under it
     }
+    if (bar.classList && bar.classList.contains('tab-wrap')) for (const id of isSplit ? chain.split.pair : [activeId]) this._keepTabInView(bar, id); // r13404 (b)
+  },
+
+  /** r13404 (c): an element copied into a tab keeps no title of its own — an inner title hides the tab's one hover text; its
+   *  words are returned for that text (the harness and the mode of a conversation's icon, a sub-agent's kind). */
+  _takeTitles(el) {
+    const out = [];
+    for (const e of [el, ...el.querySelectorAll('[title]')]) { const w = e.getAttribute('title'); if (w) out.push(w); e.removeAttribute('title'); }
+    return out;
+  },
+
+  /** r13404 (b): a wrapped strip (or half) shows at most three rows and scrolls the rest (style.css); the shown tab's row is
+   *  kept in its view. Nothing to do while every row is in view. */
+  _keepTabInView(bar, id) {
+    const tab = id ? [...bar.querySelectorAll('.tab-item')].find((x) => x.dataset.winId === id) : null;
+    const box = tab && (tab.closest('.tab-strip-half') || tab.closest('.tab-bar-tabs'));
+    if (!box || box.scrollHeight <= box.clientHeight + 1) return;
+    const t = tab.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (t.top < b.top) box.scrollTop -= b.top - t.top;
+    else if (t.bottom > b.bottom) box.scrollTop += t.bottom - b.bottom;
   },
 
   switchTab(chain, index, { follow = true } = {}) {

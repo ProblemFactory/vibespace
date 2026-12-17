@@ -430,7 +430,9 @@ class TerminalSession {
 
       // Update window title from Claude Code's OSC 0 title (strip status prefix)
       const title = data.replace(/^[\u2800-\u28FF\u2733\u2734\u2735\u273B\u273C\u273D\u00B7✻✶✽] ?/, '').trim();
-      if (title) { winInfo.title = title; winInfo.titleSpan.textContent = title; }
+      // r13404 (e): through the ONE title road (WindowManager.setTitle: the tab's name and its hover text follow); a window no
+      // manager holds (setup-flows' stand-in) keeps the direct write — there is no tab to follow
+      if (title) { const wm = globalThis.app && globalThis.app.wm; if (wm && typeof wm.setTitle === 'function' && wm.windows && wm.windows.get(winInfo.id) === winInfo) wm.setTitle(winInfo.id, title); else { winInfo.title = title; winInfo.titleSpan.textContent = title; } }
       return false;
     });
 

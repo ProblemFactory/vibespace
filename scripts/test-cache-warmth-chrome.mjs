@@ -579,12 +579,14 @@ const TABS = `(() => { const host = [...app.wm.windows.values()].find((w) => w._
   return { hostId: host.id, hostBefore: hb.content, hostTier: host.titleBar.getAttribute('data-warmth-tier'), hostTitle: host.titleBar.getAttribute('title'),
     tabs: [...host.titleBar.querySelectorAll('.tab-item[data-win-id]')].map((t) => { const b = t.querySelector(':scope > .tab-warmth'); const cs = b ? getComputedStyle(b) : null;
       return { sid: sid(t.dataset.winId), tier: b?.getAttribute('data-warmth-tier') || null, frac: b ? parseFloat(b.style.getPropertyValue('--warmth-frac')) : null, band: !!b && cs.display !== 'none' && parseFloat(cs.width) > 0.5, width: b ? parseFloat(cs.width) || 0 : 0, first: t.firstElementChild === b, tabW: t.clientWidth,
-        name: app.wm.windows.get(t.dataset.winId)?.title || '', tip: t.getAttribute('title') || '', labelOwn: !!t.querySelector('.tab-label')?.hasAttribute('title'), waiting: t.classList.contains('waiting'), active: t.classList.contains('active') }; }) }; })()`;
+        name: app.wm.windows.get(t.dataset.winId)?.title || '', tip: t.getAttribute('title') || '', marks: t.getAttribute('data-mark-words') || '', labelOwn: !!t.querySelector('.tab-label')?.hasAttribute('title'), waiting: t.classList.contains('waiting'), active: t.classList.contains('active') }; }) }; })()`;
 // r13284: a tab's ONE hover text — its WHOLE title first, warmth's words on the line under it (tab-group.js _titleTab); the label
 // carries no title of its own (an inner title would hide the tab's). `words(x)` = that second line.
 const tipLines = (x) => String((x && x.tip) || '').split('\n');
 const titleFirst = (x) => !!x && tipLines(x)[0] === x.name && x.name.length > 0 && !x.labelOwn;
-const wordsOfTip = (x) => tipLines(x)[1] || '';
+// r13404 (c): a conversation's icon words (the harness and the mode) ride the line under the whole title, the warmth words after them
+const wordsOfTip = (x) => tipLines(x)[x && x.marks ? 2 : 1] || '';
+const marksSecond = (x) => !!x && (!x.marks || tipLines(x)[1] === x.marks);
 const kOfSid = (sid) => SIDS.indexOf(sid);
 
 await step('④ a tab group: each tab its own band, no frame band', async () => {
@@ -600,7 +602,7 @@ await step('④ a tab group: each tab its own band, no frame band', async () => 
     verdictOf([0, 3, 2].every((k) => by[k] && by[k].band && by[k].first && by[k].tier === WANT[k] && near(by[k].width, by[k].tabW * by[k].frac))), [0, 3, 2].map((k) => by[k]));
   check('…the expired tab has NO band node', gateOf(by[4]) && by[4].tier === null && !by[4].band, by[4]);
   check('…and the frame draws none: the host bar\'s ::before computes content none (the :has guard), it carries no tier and no words', gateOf(g) && g.hostBefore === 'none' && !g.hostTier && !g.hostTitle, g && [g.hostBefore, g.hostTier, g.hostTitle]);
-  check('each tab\'s hover text is its WHOLE title, then the warmth words on their own line (the expired one «Cache expired · …»); the label carries no title of its own (r13284)', gateOf([0, 3, 2, 4].every((k) => titleFirst(by[k]))) && gateOf([0, 3, 2].every((k) => /^Cache: about \d+ min left/.test(wordsOfTip(by[k])))) && verdictOf(/^Cache expired · last request/.test(wordsOfTip(by[4]))), [0, 3, 2, 4].map((k) => by[k] && [by[k].tip, by[k].labelOwn]));
+  check('each tab\'s hover text is its WHOLE title, then the warmth words on their own line (the expired one «Cache expired · …»); the label carries no title of its own (r13284)', gateOf([0, 3, 2, 4].every((k) => titleFirst(by[k]) && marksSecond(by[k]))) && gateOf([0, 3, 2].every((k) => /^Cache: about \d+ min left/.test(wordsOfTip(by[k])))) && verdictOf(/^Cache expired · last request/.test(wordsOfTip(by[4]))), [0, 3, 2, 4].map((k) => by[k] && [by[k].tip, by[k].labelOwn]));
   // r13284 THE LEG: where a person rests the pointer to read a name — the LABEL — the hover text begins with the whole title and holds
   // warmth's words (the browser shows the title of the nearest element under the pointer that has one). Read with the group's
   // frame at full size: in the 2×4 grid a 320-px frame squeezes four labels to nothing, and the point fell on the tab's own
@@ -621,7 +623,7 @@ await step('④ a tab group: each tab its own band, no frame band', async () => 
   await evalJs(`app.wm.applyLayout('grid-2-4')`); await sleep(400);
   await evalJs(`(() => { const ch = ${winOf(0)}._tabChain; app.wm.switchTab(ch, 1); return 1; })()`); await sleep(200);
   const g2 = await evalJs(TABS);
-  check('…after a switch (_markStrip composes tab.title) every tab\'s hover text keeps its whole title first and its words under it', gateOf(g2) && verdictOf(g2.tabs.every((x) => titleFirst(x) && wordsOfTip(x).length > 0)), g2 && g2.tabs.map((x) => x.tip));
+  check('…after a switch (_markStrip composes tab.title) every tab\'s hover text keeps its whole title first and its words under it', gateOf(g2) && verdictOf(g2.tabs.every((x) => titleFirst(x) && marksSecond(x) && wordsOfTip(x).length > 0)), g2 && g2.tabs.map((x) => x.tip));
   const polls = RW.polls, wrap0 = await evalJs(`!!app.settings.get('window.tabWrap')`);
   await evalJs(`app.settings.set('window.tabWrap', ${!wrap0}), 1`); await sleep(400);
   const g3 = await evalJs(TABS);

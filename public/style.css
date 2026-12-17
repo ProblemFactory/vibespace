@@ -1202,10 +1202,19 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
      · within a row the tabs share the room as before, up to the 200 px.
    OFF (the default): nothing here applies, byte for byte as before. The DESKTOP only: this block is the exact complement of the phone
    class's media list (src/viewport-class.js VC_PHONE_MEDIA), so the phone strip keeps its own rules (44 px tabs, a 4em name, a
-   scrolling strip). Every tab's WHOLE title rides its hover text (tab-group.js _titleTab). Gate: test-tab-close-confirm-ui (f)–(h). */
+   scrolling strip). Every tab's WHOLE title rides its hover text (tab-group.js _titleTab). Gate: test-tab-close-confirm-ui (f)–(h).
+   r13404, ITS FOLLOW (the measure of 2026-12-17: a tab 225 px in a 190-px row, a tab's ✕ answering at the split badge's centre;
+   twelve tabs in a 320-px window left the content 0 px):
+     · a tab is NEVER WIDER THAN THE ROW it stands in: its floor is the smaller of its min-content and its row (calc-size); where one
+       tab alone does not fit, it shrinks to the row and its name is cut with the ellipsis (the label may shrink; its WIDTH is the
+       9em-or-whole-title that gives the floor); a browser without calc-size takes min(12em, its row) as the floor;
+     · the rows have a BOUND: a strip, or a half, shows at most three rows and scrolls the rest (its own scroll, the scroll bar
+       hidden as the strip's always was; tab-group.js keeps the shown tab's row in view); `safe` keeps an overflow scrollable
+       (rows past the third go below, never above the top). Gate: test-tab-close-confirm-ui (i)–(j), (i′). */
 @media (min-width: 1024px), (min-width: 769px) and (not (pointer: coarse)) {
-  .tab-bar-tabs.tab-wrap .tab-item { min-width: min-content; }
-  .tab-bar-tabs.tab-wrap .tab-item > .tab-label { flex: 1 1 auto; width: 9em; min-width: 9em; width: calc-size(max-content, min(size, 9em)); min-width: calc-size(max-content, min(size, 9em)); }
+  .tab-bar-tabs.tab-wrap .tab-item { min-width: min(12em, 100%); min-width: calc-size(min-content, min(size, 100%)); }
+  .tab-bar-tabs.tab-wrap .tab-item > .tab-label { flex: 1 1 auto; min-width: 0; width: 9em; width: calc-size(max-content, min(size, 9em)); }
+  .tab-bar-tabs.tab-wrap, .window-titlebar .tab-bar-tabs.tab-wrap .tab-strip-half { max-height: calc(3 * (24px + 2px) + 1px); padding-bottom: 1px; overflow-y: auto; align-content: safe flex-end; }
 }
 .tab-bar-tabs::-webkit-scrollbar { display: none; }
 .tab-item {
@@ -9201,6 +9210,10 @@ label.chan-cap-row { cursor: default; }
   :is(.window.window-active, .window.phone-pane):has(> .window-titlebar .tab-item) > .window-titlebar { display: flex !important; height: 44px; min-height: 44px; align-items: stretch; }
   :is(.window.window-active, .window.phone-pane):has(> .window-titlebar .tab-item) > .window-titlebar > :not(.tab-bar-tabs):not(.phone-pane-close) { display: none !important; }
   :is(.window.window-active, .window.phone-pane):has(> .window-titlebar .tab-item) > .window-titlebar > .tab-bar-tabs { display: flex !important; flex: 1 1 auto; min-width: 0; height: 44px; align-items: stretch; overflow-x: auto; }
+  /* r13404 (d): the phone page NEVER WRAPS, whatever «Multi-row tabs» says (its wrap is the computer layout's): ONE scrolling row,
+     every tab reachable. Wrapped in this fixed 44-px strip, the rows above the last stood above its top, out of reach (four tabs
+     of six, measured 2026-12-17). Gate: test-tab-close-confirm-ui (l). A real phone is NOT MEASURED. */
+  .tab-bar-tabs.tab-wrap, .tab-bar-tabs.tab-wrap .tab-strip-half { flex-wrap: nowrap; }
   :is(.window.window-active, .window.phone-pane) > .window-titlebar .tab-item { height: 44px; min-height: 44px; min-width: 44px; max-width: 45vw; margin-top: 0; flex: 0 0 auto; font-size: 14px; padding: 0 12px; }
   /* the recovery's reader (2026-11-13): six tabs drew six icons and no name — every tab keeps its NAME at a readable floor (4 em =
      four CJK or six Latin glyphs); when they cannot all keep it the strip SCROLLS (overflow-x above); a chip beside the name
