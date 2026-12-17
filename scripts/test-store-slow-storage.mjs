@@ -545,6 +545,15 @@ if (!OTHER && leg('i')) {
       req('POST', `/api/channels/agents/${h.seed.ids[32]}/read`, { at: at - 1 });   // the first act: its journal append in flight on the append lane
       if (!(await jFact((jr) => jr.inflight && !jr.dirty))) return notFormed('the first act\'s append was never read in flight with nothing owed behind it');
     }
+    // 主开发 r13291 (2): THE CONTROL IS FORMED BY CONSTRUCTION. Its premise — the act's append in flight at the crash, NOTHING of the
+    // journal owed after the exit's in-flight pass — breaks when the INDEX's whole write is owed or in flight at the crash: its landing
+    // inside the exit owes the journal a COMPACTION (one whole rewrite of the lines it does not hold, each once), which the rank-0 pass
+    // writes under the rank the act left on the store — the journal's STORE in the first pass, never the act's line again (row 3335: the
+    // index in flight from 252 ms before the trigger, landed at +0.267 s; the compaction renamed at +2.276 s; the journal 3 writes, two
+    // appends and the compaction). So the control waits for the index to be quiet before its act, and is NOT FORMED by name otherwise
+    const iRow = () => { const sl = slowOf(h); return sl && (sl.writer || []).find((x) => /channels\/index\.json$/.test(x.file)); };
+    if (!prime) { const t0 = Date.now(); while (Date.now() - t0 < 10000) { const ir = iRow(); if (!ir || (!ir.inflight && !ir.dirty)) break; await sleep(50); }
+      const ir = iRow(); if (ir && (ir.inflight || ir.dirty)) return notFormed('the index\'s whole write was still owed or in flight before the probed act — its landing inside the exit would owe the journal a compaction'); }
     const pm = req('POST', `/api/channels/agents/${id}/read`, { at });   // the probed act: applied in memory, its journal line owed behind its own file's append in flight
     // primed: the probed line OWED behind the append in flight; the control: the probed act's own append in flight, nothing owed
     if (!(await jFact((jr) => jr.inflight && (prime ? jr.dirty : !jr.dirty)))) return notFormed(prime ? 'the probed act\'s line was never read owed behind the append in flight' : 'the probed act\'s append was never read in flight');
@@ -556,6 +565,8 @@ if (!OTHER && leg('i')) {
     // r11282: the crash-time dump (the preload's, at the trigger) must still read the scene — the journal in flight, the probed line owed
     // (primed) or not (the control); else the order moved between the last read and the crash: NOT FORMED, by name
     { const sl = slowOf(h), trig = sl && (sl.calls || []).find((c) => c.site === 'crash-trigger'), tick = trig && (sl.series || []).find((x) => x.at >= trig.at), jc = tick && tick.rows.find((x) => /channels\/index-acts\.ndjson$/.test(x.f));
+      const ic = tick && tick.rows.find((x) => /channels\/index\.json$/.test(x.f));   // r13291 (2): the control's index quiet at the crash too
+      if (!prime && ic && (ic.i || ic.d)) return { skip: `not formed at the crash: the index's whole write was ${ic.i ? 'in flight' : 'owed'} at the trigger — its landing inside the exit owes the journal a compaction (the journal's store in the rank-0 pass, never the act's line again; 主开发 r13291)` };
       if (!(jc && jc.i === 1 && jc.d === (prime ? 1 : 0))) return { skip: `not formed at the crash: the crash-time record of the journal reads ${JSON.stringify(jc || null)} (${prime ? 'in flight with the probed line owed' : 'in flight, nothing owed'} was asked)` }; }
     const acts = (() => { try { return fs.readFileSync(path.join(h.wtB, 'data/channels/index-acts.ndjson'), 'utf8'); } catch { return ''; } })();
     let row = null; try { row = ixFamily(path.join(h.wtB, 'data/channels')).conversations[`agents/${id}`]; } catch { }
