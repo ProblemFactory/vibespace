@@ -70,15 +70,23 @@ const cwdOf = (k) => { const d = path.join(WORK, k); fs.mkdirSync(d, { recursive
   const ix = new DatabaseSync(path.join(storeOf(S.dir), 'conversation_summaries.db'));
   ix.exec("CREATE TABLE IF NOT EXISTS `conversation_summaries` (`conversation_id` text,`title` text NOT NULL DEFAULT \"\",`preview` text NOT NULL DEFAULT \"\",`step_count` integer NOT NULL DEFAULT 0,`last_modified_time` datetime NOT NULL,`workspace_uris` text NOT NULL,`status` text NOT NULL DEFAULT \"\",`parent_conversation_id` text NOT NULL DEFAULT \"\",`nesting_depth` integer NOT NULL DEFAULT 0,`last_user_input_time` datetime NOT NULL,PRIMARY KEY (`conversation_id`))");
   const ins = ix.prepare('INSERT INTO conversation_summaries (conversation_id, title, last_modified_time, workspace_uris, parent_conversation_id, nesting_depth, last_user_input_time) VALUES (?,?,?,?,?,?,?)');
+  // 主开发 r13393, THE DAYS FROM THIS RUN's OWN CLOCK — never a written day. The Sessions tab draws a stopped row whose start (this
+  // index's last_modified_time, src/agy-discover.js) is older than seven days under History, drawn closed (src/lib/sidebar-workbench.js
+  // RECENT_MS): the written «2026-12-10 0n:00» crossed it on 2026-12-17 and every leg that acts on a card read red. In agy's own
+  // spelling, an hour apart in the order the written days had (A the oldest, four hours before now).
+  const dayOf = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600e3).toISOString().replace('T', ' ').replace(/\.(\d{3})Z$/, '.$1000000+00:00');
+  const days = [];
   let n = 0;
   for (const [id, title] of [[A, 'Kiln glaze notes'], [M, 'Pottery shop plan'], [Q, 'Glaze firing log'], [G, 'Clay supplier list']]) {
     const db = new DatabaseSync(path.join(storeOf(S.dir), 'conversations', id + '.db')); db.exec('CREATE TABLE stand_in (k TEXT)'); db.close();
     fs.mkdirSync(path.join(storeOf(S.dir), 'brain', id, '.system_generated', 'logs'), { recursive: true });
-    ins.run(id, title, `2026-12-10 0${++n}:00:00.000000000+00:00`, JSON.stringify(['file://' + cwdOf(id.slice(0, 1))]), '', 0, `2026-12-10 0${n}:00:00.000000000+00:00`);
+    const day = dayOf(5 - ++n); days.push(day);
+    ins.run(id, title, day, JSON.stringify(['file://' + cwdOf(id.slice(0, 1))]), '', 0, day);
     const sock = `cw-${n}-179600000000${n}`;
     fs.writeFileSync(path.join(META, sock + '.json.stopped'), JSON.stringify({ webuiSessionId: `sess-${n}-179600000000${n}`, backend: 'antigravity', backendSessionId: id, accountId: S.id, name: title, nameExplicit: true, cwd: cwdOf(id.slice(0, 1)), mode: 'chat', status: 'stopped', stoppedAt: Date.now() - n * 60000, stopReason: 'ended', endedBy: { kind: 'person', actorId: null, name: null } }));
   }
   ix.close();
+  console.log(`· the index rows' days, from this run's clock (four to one hour ago): ${days.join(' · ')}`);
   fs.writeFileSync(path.join(DATA, 'conversation-holders.json'), JSON.stringify({ v: 1, rows: { [`antigravity:${M}`]: { holder: S.id, from: S.id, to: GONE, state: 'moving', wrapper: null, cli: null, at: Date.now(), landedAt: null, said: 'planted by the suite: its target is gone' },
     // r11205 N1: G was moved to an account that was REMOVED since — its record names the gone account (the product keeps this state on purpose)
     [`antigravity:${G}`]: { holder: GONE, from: S.id, to: GONE, state: 'held', wrapper: null, cli: null, at: Date.now() - 60000, landedAt: Date.now() - 50000, said: null } } }));
