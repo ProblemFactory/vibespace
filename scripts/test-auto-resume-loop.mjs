@@ -1038,7 +1038,24 @@ if (!probe) {
     sessions.set(SID, session); am.ensureSessionPoolLink(P, SID, id['m-link']);
     const more = []; // (§4j) siblings armed for the same reset — the incident's shape
     for (let i = 1; i < n; i++) { const sid = SID + '-' + i, s2 = { ...session, _webuiId: sid, claudeSessionId: 'cid-4i-' + i }; sessions.set(sid, s2); am.ensureSessionPoolLink(P, sid, id['m-link']); more.push({ sid, s2 }); }
-    return { am, ar, eng, P, id, SID, session, more, sessions, writeCache, fired, firedOn, probed, nameOf: (k) => am.get(k)?.name || k, end: () => fs.rmSync(gateRoot, { recursive: true, force: true }) };
+    // 主开发 r13537 (lane bl-tests-a): THE WORLD's WRITES LAND BEFORE ITS FOLDER GOES. The 2.369.447 proof's first try (heavy 6/7):
+    // «ENOTEMPTY … rmdir '/tmp/vs-arloop-gate-…/data'» at this world's end, beside «[store-write] accounts.write not written (ENOENT;
+    // attempt 1)». This world's AccountManager (accounts.json) and auto-resume (auto-resume.json) save through the store writer's
+    // THREAD, and the end was a synchronous remove right after the fire: a write landed into data during it. The product covers both
+    // writes (the writer's durable, am.persisted()); the end stops auto-resume, waits for both files landed (bounded), closes the
+    // manager, lets the writer forget both, then removes the folder. → { landed, why }
+    const ACF = path.join(dataDir, 'accounts.json'), ARF = path.join(dataDir, 'auto-resume.json');
+    const end = async () => {
+      try { ar.stop(); } catch { }
+      const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+      const landed = await SW.whenDurable([ACF, ARF], { timeoutMs: 10000 });
+      const why = landed ? null : (SW.whyNotDurable(ACF) || SW.whyNotDurable(ARF) || { why: 'not landed in 10 s' });
+      try { am.close(); } catch { }
+      SW.forget(ACF); SW.forget(ARF);
+      fs.rmSync(gateRoot, { recursive: true, force: true });
+      return { landed, why };
+    };
+    return { am, ar, eng, P, id, SID, session, more, sessions, writeCache, fired, firedOn, probed, nameOf: (k) => am.get(k)?.name || k, root: gateRoot, dataDir, ACF, end };
   };
   const fire = async (engModule = null, { n = 1, probeDelay = 0, authFailOk = false } = {}) => {
     const w = gateWorld(engModule, { n, probeDelay });
@@ -1062,9 +1079,34 @@ if (!probe) {
     try { for (const x of [w.SID, ...w.more.map((m) => m.sid)]) { const a = w.ar._armed.get(x); if (a) a.resetsAt = T - GRACE_MS - 1000; } const b = w.fired.length; w.ar.tick(T); const ids = [w.SID, ...w.more.map((m) => m.sid)]; for (let k = 0; k < 600 && ids.some((x) => (w.sessions.get(x) || {})._arFiring); k++) await new Promise((r) => setTimeout(r, 5)); did = w.fired.length > b; } finally { Date.now = realNow; }   // (B-b4af: each gate waited for by its own settle, never probeDelay + 300 / 40 ms)
     cap.done();
     const res = { did, link: w.nameOf(w.am.poolCurrentFor(w.P, w.SID)), ids: { ...w.id }, P: w.P, probed: w.probed.slice(), firedOn: w.firedOn.slice(), lines: cap.lines ? cap.lines.slice() : [] };
-    w.end();
+    const ended = await w.end();
+    if (!ended.landed) ok('§4i THE WORLD\'s END (主开发 r13537): its writes (accounts.json, auto-resume.json) did not land within 10 s before its folder went', false, ended.why);
     return res;
   };
+  // 主开发 r13537 (lane bl-tests-a): THE LATE WRITE PLANTED — the 2.369.447 proof's first-try red at will. A save of the world's
+  // AccountManager rides the store writer's thread (updatePool: off the loop), handed right before the world's end. THE END AS IT WAS
+  // (a synchronous remove at once) leaves that write OWED into a folder that is gone: it never lands, the writer says why (on a
+  // loaded runner it can land INTO the remove instead: the proof's ENOTEMPTY). THE END AS IT IS lands it first, then removes
+  {
+    const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+    const was = gateWorld();
+    if (!was) ok('§4i′ SKIP — pools unsupported on this platform', true);
+    else {
+      was.am.updatePool(was.P, { hot: false });   // the late write: accounts.json owed by the writer's thread
+      const owedAtEnd = SW.whyNotDurable(was.ACF) === null && SW.owed(was.ACF) !== null;
+      try { was.ar.stop(); } catch { }
+      fs.rmSync(was.root, { recursive: true, force: true });   // the end as it was: at once
+      const landedWas = await SW.whenDurable([was.ACF], { timeoutMs: 1500 });
+      const whyWas = SW.whyNotDurable(was.ACF);
+      try { was.am.close(); } catch { }
+      SW.forget(was.ACF);   // the owed write let go (its folder is gone): no retry outlives the leg
+      ok('§4i′ RED FORMED AT WILL (主开发 r13537): a save handed to the writer\'s thread right before the world\'s end, the end as it was (a remove at once) — the write was owed at the remove and never lands into the folder that went', owedAtEnd === true && landedWas === false, { owedAtEnd, landedWas, why: whyWas });
+      const now = gateWorld();
+      now.am.updatePool(now.P, { hot: false });   // the same late write
+      const ended = await now.end();
+      ok('§4i′ THE SAME LATE WRITE, the end as it is: it LANDED before the folder went, the folder gone whole, nothing owed after', ended.landed === true && !fs.existsSync(now.root) && SW.whyNotDurable(now.ACF) === null, { ended, rootLeft: fs.existsSync(now.root) });
+    }
+  }
   const g = await fire();
   if (!g) ok('§4i SKIP — pools unsupported on this platform', true);
   else {
