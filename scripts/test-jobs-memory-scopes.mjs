@@ -308,6 +308,12 @@ const leg = (title, body) => legs.push({ title, body, rows: [] });
 // one would rejoin the crowd unseen)
 const APART = ['§3 REAL ⑫ ', '§3 REAL ㉓ ', '§3 REAL ㉔ ', '§3 REAL ㉟ ', '§3 REAL ㊱ '];
 const apart = (g) => APART.some((h) => g.title.startsWith(h));
+// 主开发 r13501 (1) / r13503 (4): THE CLEARS RUN APART TOO, ONE LEG AT A TIME — the legs whose verdict is a clear's (its words, its record
+// cleared) walk the process table under membersOf's own 250 ms bound; beside the crowd's scenes that fill that table (㊿'s twelve, ㉖'s
+// seventy) a four-core runner's walk was cut (2.369.447's second candidate, its hosted proof, both tries: ㉖, G-b, G-c and G-c's red).
+// After the crowd, before the bounded group, each alone; ㊿L's six scenes stay at once inside it (the one crowd left: the measure decides)
+const CLEARS = ['§3 REAL ㉒ ', '§3 REAL ㉖ ', '§3 REAL ㉘ ', '§3 REAL ㊾ ', '§3 REAL ㊿L '];
+const clears = (g) => CLEARS.some((h) => g.title.startsWith(h));
 // r11874 (2)(b): a MEASURE reads QUIET — ALONE, after the crowd and the bounded legs, nothing beside it
 const ALONE = ['§3m '];
 const alone = (g) => ALONE.some((h) => g.title.startsWith(h));
@@ -774,6 +780,14 @@ const deadPid = () => Number(String(spawnSync('sh', ['-c', 'echo $$'], { encodin
 const exitOf = (j) => path.join(ctlOf(j), 'exit.json');
 const leftPids = (j) => ((/left ([\d ]+)/.exec(fs.readFileSync(lastRun(j).log, 'utf8')) || [])[1] || '').trim().split(/\s+/).filter(Boolean).map(Number);
 const journal = (E, j, re) => E.events.some((e) => e.jobId === j.id && re.test(e.what || ''));
+// 主开发 r13501 (2) / r13503 (6): A CUT WALK IS SAID BY NAME — a clear's walk of the process table (membersOf, its own 250 ms bound) that did
+// not reach every process answers «could not check N of M processes»: where such a leg crosses, its cross says the scene was not formed,
+// with N and M (still red, placed at a glance); where it holds, it is judged as before
+const CUT_RE = /could not check (\d+) of (\d+) processes/;
+const cutIn = (...texts) => { for (const t of texts) { const m = CUT_RE.exec(typeof t === 'string' ? t : JSON.stringify(t || '')); if (m) return { n: Number(m[1]), m: Number(m[2]) }; } return null; };
+const jobWords = (E, j) => E.events.filter((e) => e.jobId === j.id).map((e) => e.what || '').join('\n');
+const runLogOf = (j) => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } };
+const judgedUncut = (ok, c, what, cond, words, detail) => ok(cond, !cond && c ? `NOT FORMED: THE WALK WAS CUT (${c.n} of ${c.m}) — ${what}: the clear's walk of the process table did not reach ${c.n} of its ${c.m} processes inside its 250 ms bound, so its words and its record are the cut's, not the scene's (主开发 r13501 (2)) — the leg's own words: ${words}` : words, detail);
 // a run a hub left behind, written by hand (the reviewer's df2 shape): its wrapper gone (a dead pid stamp), its bound naming a scope
 const deadRun = (dir, job, b, exit) => {
   const ctl = path.join(dir, 'job-logs', job.id, String(job.runs[0].startedAt));
@@ -1250,13 +1264,14 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     await E._sweep();
     await lineLanded(j);
     const out = { E, j, kind, pid, survived, ex: readJson(exitOf(j)) || {}, run: lastRun(j), snap: E.snapshot(j) };
+    out.walkCut = cutIn(jobWords(E, j), runLogOf(j), out.ex.left);   // r13501 (2): the clear's walk cut, said by name
     endRun(st, null, `㉒ the pod ${kind} deaf-left-${kind}`, ok.say); try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite (its group: by the stamp only, B-a2fc)
     return out;
   };
   const [T, S, Rb] = await Promise.all([one('task'), one('service'), one('task', { backstopMs: 0 })]);
-  ok(!T.survived && T.ex.stop === 'SIGTERM' && T.ex.left && T.ex.left.n === 1 && T.ex.left.force === true && T.run.cause === 'interrupted' && T.snap.run.endWords === 'the job left 1 process running — it was stopped by force; to keep a daemon, run it as a service job' && journal(T.E, T.j, /it was stopped by force; to keep a daemon/),
+  judgedUncut(ok, T.walkCut, '㉒ the task', !T.survived && T.ex.stop === 'SIGTERM' && T.ex.left && T.ex.left.n === 1 && T.ex.left.force === true && T.run.cause === 'interrupted' && T.snap.run.endWords === 'the job left 1 process running — it was stopped by force; to keep a daemon, run it as a service job' && journal(T.E, T.j, /it was stopped by force; to keep a daemon/),
     `a task: the deaf member is gone when its wrapper ends — exit.json left ${JSON.stringify(T.ex.left)}, «${T.snap.run.endWords}» (ef0012b5 and b8d2a3a0: it survived the stop for ever, no left, no forced)`, { survived: T.survived, left: T.ex.left, forced: T.ex.forced });
-  ok(!S.survived && S.ex.left && S.ex.left.kept === true && S.ex.left.cleared > 0 && /^it left 1 process running — stopped at \d\d:\d\d$/.test(S.snap.run.endWords || '') && S.j.state === 'down',
+  judgedUncut(ok, S.walkCut, '㉒ the service', !S.survived && S.ex.left && S.ex.left.kept === true && S.ex.left.cleared > 0 && /^it left 1 process running — stopped at \d\d:\d\d$/.test(S.snap.run.endWords || '') && S.j.state === 'down',
     `a service: what it kept is its own, stopped WITH it — recorded the way an end records it (kept, by identity) and «${S.snap.run.endWords}» (ef0012b5: it survived, unsaid)`, { survived: S.survived, left: S.ex.left, end: S.snap.run.endWords });
   ok(!Rb.ex.left && /^stopped by force: it did not end on SIGTERM in 0\.3 s — its process group was killed$/.test(Rb.snap.run.endWords || ''),
     `RED (the engine's backstop at a placed early instant — the race the 442 runner met): the wrapper ended by the engine's group kill before its own end, no left in its exit record, the engine's words «${Rb.snap.run.endWords}»`, { left: Rb.ex.left, end: Rb.snap.run.endWords });
@@ -1380,10 +1395,10 @@ leg('§3 REAL ㉖ A RECORD PAST ITS BOUND SAYS SO — a service that leaves 70 p
   const before = inGroup().length;
   E.stop(j);
   await (E._clearing && E._clearing.get(lastRun(j))); // round 11: the stop's clear, awaited — never a 2 s window
-  const n = inGroup().length, gone = !n && journal(E, j, /stopped what its last run left running/);
+  const n = inGroup().length, gone = !n && journal(E, j, /stopped what its last run left running/), walkCut = cutIn(jobWords(E, j), runLogOf(j));   // r13501 (2)
   for (const p of inGroup()) { try { process.kill(Number(p), 'SIGKILL'); } catch { } }
   ok(ex.left && ex.left.n === 70 && ex.left.pids.length === 64 && ex.left.recorded === 64 && /\(64 of 70 recorded\)$/.test(snap.run.endWords || ''), `the record names 64 of the 70 it left, and says so — «${snap.run.endWords}» (ef0012b5: «it left 70 processes running — kept…», 64 named, the rest unsaid)`, ex.left && { n: ex.left.n, pids: ex.left.pids.length, recorded: ex.left.recorded });
-  ok(before === 70 && gone && journal(E, j, /stopped what its last run left running \(70 processes\)/), `its stop stops all ${before} (the group read at clear time): ${n} left (ef0012b5: 6 survived)`, { before, after: n });
+  judgedUncut(ok, walkCut, '㉖ the seventy', before === 70 && gone && journal(E, j, /stopped what its last run left running \(70 processes\)/), `its stop stops all ${before} (the group read at clear time): ${n} left (ef0012b5: 6 survived)`, { before, after: n });
   stopEngine(E);
 });
 
@@ -1458,14 +1473,15 @@ leg('§3 REAL ㉘ A KEPT SCOPE\'S STOP UNDER A READ PAST ITS BOUND — SIGTERM b
     E._scopeProcs = real;
     try { process.kill(pid, 'SIGKILL'); } catch { }
     killScopeOf(b.unit);
+    const walkCut = cutIn(jobWords(E, j), runLogOf(j), ex.left);   // r13501 (2)
     stopEngine(E);
-    return { ex, pid, out };
+    return { ex, pid, out, walkCut };
   };
   const s = await scene(JobManager, UNREAD_MS + 8000);
-  ok(s.ex.left && s.ex.left.kept === true && Array.isArray(s.ex.left.pids) && s.ex.left.pids.some((p) => p[0] === s.pid) && s.out.term && !!s.out.owed && !!s.out.blind && s.out.cleared && s.out.keptGone,
+  judgedUncut(ok, s.walkCut, '㉘ the kept scope', s.ex.left && s.ex.left.kept === true && Array.isArray(s.ex.left.pids) && s.ex.left.pids.some((p) => p[0] === s.pid) && s.out.term && !!s.out.owed && !!s.out.blind && s.out.cleared && s.out.keptGone,
     `the kept process got its SIGTERM blind (its scope never answered a read) and stood on; the clear's force wrote no kill and said so — «${s.out.owed}»; the reap past the bound killed the scope blind — «${s.out.blind}» — and settled the record (ef0012b5: no SIGTERM, killed at once; the October law: killed blind at the force)`, s.out);
   const red = await scene(UNREAD_NEVER, UNREAD_MS + 3000);
-  ok(!!red.out.owed && !red.out.blind && !red.out.cleared, '㉘ RED: a copy whose unread bound never comes — the clear says «not stopped by force» and the reap never kills: no blind kill said, the record not settled (the leg reads it)', red.out);
+  judgedUncut(ok, red.walkCut, '㉘ RED', !!red.out.owed && !red.out.blind && !red.out.cleared, '㉘ RED: a copy whose unread bound never comes — the clear says «not stopped by force» and the reap never kills: no blind kill said, the record not settled (the leg reads it)', red.out);
 });
 
 leg('§3 REAL ㉙ EVERY START OF A SERVICE WAITS FOR WHAT IS PENDING — the owner\'s start after a dead wrapper\'s reap was deferred never starts beside its old scope (an unread old scope: killed blind inside the start\'s wait once its bound is past, r9134)', async (ok) => {
@@ -1607,20 +1623,21 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
     const h = pidIn(hPid), x = pidIn(xPid), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j);
     const r = { how, grace, helperTerms: termsIn(hTerm, t0), helperAlive: alive(h), escTerms: termsIn(xTerm, t0), esc: x, escAlive: alive(x), forced: ex.forced || null, left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '' };
     for (const p of [h, x]) if (p && alive(p) && ours(p, dir)) { try { process.kill(p, 'SIGKILL'); } catch { } } // a RED run's leftover: ours, by identity
+    r.walkCut = cutIn(jobWords(E, j), runLogOf(j), ex.left);   // r13501 (2)
     endRun(st, null, `the pod ${kind} heard-${how}`, ok.say);
     stopEngine(E);
     return r;
   };
   const [T, S, D, K] = await Promise.all(['late-task', 'late-service', 'deaf', 'late-killed'].map(one));
   for (const r of [T, S]) {
-    ok(r.helperTerms.length === 1 && !r.helperAlive && !r.forced && !!r.left && r.left.n === 1 && !r.left.short && !r.left.force && !/less than the full grace/.test(r.end)
+    judgedUncut(ok, r.walkCut, `㊾ ${r.how}`, r.helperTerms.length === 1 && !r.helperAlive && !r.forced && !!r.left && r.left.n === 1 && !r.left.short && !r.left.force && !/less than the full grace/.test(r.end)
       && (r.how === 'late-task' ? /the job left 1 process running — it was stopped; to keep a daemon, run it as a service job$/ : /it left 1 process running — stopped at \d\d:\d\d$/).test(r.end),
       `a ${r.how === 'late-task' ? 'task' : 'service'}, grace ${r.grace / 1000} s: its helper, started after the stop step and first seen at the drain, heard the drain's SIGTERM (${r.helperTerms[0]} ms after the stop) and ended on it — no «short»: «${r.end}» (be5813c43: «1 process got less than the full grace»)`, r);
   }
-  ok(D.helperTerms.length === 1 && D.esc > 0 && !D.escTerms.length && !D.escAlive && !!D.left && D.left.n === 2 && !D.left.short && D.left.spared === 1 && D.left.sparedEnded === 1 && D.left.cleared > 0 && /it left 2 processes running — stopped at \d\d:\d\d \(1 left to finish within the grace; 1 ended at the grace's close\)$/.test(D.end),
+  judgedUncut(ok, D.walkCut, '㊾ deaf', D.helperTerms.length === 1 && D.esc > 0 && !D.escTerms.length && !D.escAlive && !!D.left && D.left.n === 2 && !D.left.short && D.left.spared === 1 && D.left.sparedEnded === 1 && D.left.cleared > 0 && /it left 2 processes running — stopped at \d\d:\d\d \(1 left to finish within the grace; 1 ended at the grace's close\)$/.test(D.end),
     `a service, grace ${D.grace / 1000} s: its deaf helper heard the stop ONCE (${D.helperTerms[0]} ms — the stop step's; the drain's refused); the escapee it started during the drain, born of a process that heard the stop, is its own work in the grace (B-e212): never a SIGTERM, killed at the grace's close — said «left to finish within the grace; 1 ended at the grace's close», never «short»: «${D.end}»`, D);
   // round 12: KILLED WITHOUT ITS GRACE — SIGTERMed in the kill pass (r11 took any drain SIGTERM for heard: never said)
-  ok(K.helperTerms.length <= 1 && !K.helperAlive && /did not end on SIGTERM in 10 s/.test(K.forced || '') && !!K.left && K.left.n === 1 && K.left.force === true && K.left.short === 1
+  judgedUncut(ok, K.walkCut, '㊾ late-killed', K.helperTerms.length <= 1 && !K.helperAlive && /did not end on SIGTERM in 10 s/.test(K.forced || '') && !!K.left && K.left.n === 1 && K.left.force === true && K.left.short === 1
     && /the job left 1 process running — it was stopped by force \(1 process got less than the full grace\); to keep a daemon, run it as a service job$/.test(K.end),
     `a task, grace ${K.grace / 1000} s, its main deaf (killed at the grace): its helper, started after the stop step, was first SIGTERMed by the drain with the grace UP and killed in the same pass (its handler ${K.helperTerms.length ? `noted it ${K.helperTerms[0]} ms after the stop` : 'never ran before the SIGKILL'} — the SIGKILL straight after, so either is the product's) — counted: «${K.end}» (c48fba1f5: no «short» — the drain's SIGTERM taken for heard)`, K);
 });
@@ -1756,17 +1773,18 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     const r = { tag, road, kept, formed, mark: fs.existsSync(f('mark')), cHeard: fs.existsSync(f('c.term')), cMet: met(ids.c), dMet: met(ids.d), cAlive: up(ids.c), dAlive: up(ids.d), cleared: !!left.cleared, cut: left.cut ? String(left.cut.why) : null, notStoppedSaid: journal(E, j, /^stopped \d+ of the \d+ processes its last run left running .*; not stopped: 1 still standing 1 s after its SIGKILL/), neverStoppedWhole: !journal(E, j, /^stopped what its last run left running/), said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/), saidEnd: journal(E, j, /\(\d+ left to finish within the grace; \d+ ended at the grace's close\)/) };
     withholdC.delete(f('c.pid'));   // the withheld kill given back: the leg ends what it made
     for (const id of Object.values(ids)) if (up(id)) { try { PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // ours, each by the identity read when it was first seen
+    r.walkCut = cutIn(r.cut, jobWords(E, j), runLogOf(j));   // r13501 (2): the clear's walk cut, said by name
     stopEngine(E);
     return r;
   };
   try {
     const [Ga, GaR, Gb, GbR, Gc, GcR] = await Promise.all([scene('ga', 'group', JobManager, true), scene('ga-red', 'group', SIGNAL_FIRST, true), scene('gb', 'group', JobManager, false), scene('gb-red', 'group', ESCAPE, false), scene('gc', 'group', JobManager, false, true), scene('gc-red', 'group', NO_WAIT, false, true)]);
-    ok(Ga.kept && Ga.formed && Ga.mark && !Ga.cHeard, '(G-a) the group road: the first walk is taken BEFORE the soft signal, so C — born of K\'s end handler after it — is never told to end in the grace: its work done (its mark), no SIGTERM heard', Ga);
-    ok(GaR.formed && GaR.cHeard, '(G-a) RED (a clear that signals before its first walk — its walk waits until C stands, so the order alone decides): the walk lists C and SIGTERMs it at once — its cleanup is cut (the law above bites)', GaR);
-    ok(Gb.kept && Gb.formed && !Gb.cHeard && Gb.cMet && Gb.dMet && !Gb.cAlive && !Gb.dAlive && Gb.saidEnd && Gb.cleared && !Gb.notStoppedSaid, '(G-b) NOTHING ESCAPES THE DEADLINE: C still runs at the deadline and has started D — the late walk lists both under K, spared (never a soft signal), and the hard end meets both from THAT listing (its SIGKILL landed on each, by identity); both gone the instant the clear returns (it awaited the end it sent — r8777), the record cleared; the clear\'s line says «left to finish within the grace; … ended at the grace\'s close»', Gb);
-    ok(GbR.formed && !GbR.cMet && !GbR.dMet && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): no SIGKILL meets C or D, and they outlive the clear (the law above bites)', GbR);
-    ok(Gc.kept && Gc.formed && !Gc.cHeard && !Gc.cMet && Gc.cAlive && Gc.dMet && !Gc.dAlive && !Gc.cleared && Gc.cut === 'not stopped: 1 still standing 1 s after its SIGKILL' && Gc.notStoppedSaid && Gc.neverStoppedWhole, '(G-c) WHAT THE HARD END COULD NOT END IS «NOT STOPPED» (主开发 r8777; its words r8803): C\'s SIGKILL withheld by the leg, so C stands — the clear waits its bound (1 s, alive checks only) and counts APART: «stopped K of the N processes … ; not stopped: 1 still standing 1 s after its SIGKILL», never «stopped what its last run left running», and stamps the record instead of clearing it (the next start held); D, met, gone', Gc);
-    ok(GcR.formed && GcR.cAlive && GcR.cleared && !GcR.cut && !GcR.notStoppedSaid, '(G-c) RED (the hard end not awaited — the release\'s form): C still stands, yet the record is cleared and the line says it stopped (the law above bites)', GcR);
+    judgedUncut(ok, Ga.walkCut, '㊿L G-a', Ga.kept && Ga.formed && Ga.mark && !Ga.cHeard, '(G-a) the group road: the first walk is taken BEFORE the soft signal, so C — born of K\'s end handler after it — is never told to end in the grace: its work done (its mark), no SIGTERM heard', Ga);
+    judgedUncut(ok, GaR.walkCut, '㊿L G-a RED', GaR.formed && GaR.cHeard, '(G-a) RED (a clear that signals before its first walk — its walk waits until C stands, so the order alone decides): the walk lists C and SIGTERMs it at once — its cleanup is cut (the law above bites)', GaR);
+    judgedUncut(ok, Gb.walkCut, '㊿L G-b', Gb.kept && Gb.formed && !Gb.cHeard && Gb.cMet && Gb.dMet && !Gb.cAlive && !Gb.dAlive && Gb.saidEnd && Gb.cleared && !Gb.notStoppedSaid, '(G-b) NOTHING ESCAPES THE DEADLINE: C still runs at the deadline and has started D — the late walk lists both under K, spared (never a soft signal), and the hard end meets both from THAT listing (its SIGKILL landed on each, by identity); both gone the instant the clear returns (it awaited the end it sent — r8777), the record cleared; the clear\'s line says «left to finish within the grace; … ended at the grace\'s close»', Gb);
+    judgedUncut(ok, GbR.walkCut, '㊿L G-b RED', GbR.formed && !GbR.cMet && !GbR.dMet && (GbR.cAlive || GbR.dAlive), '(G-b) RED (a hard end not aimed at the spared): no SIGKILL meets C or D, and they outlive the clear (the law above bites)', GbR);
+    judgedUncut(ok, Gc.walkCut, '㊿L G-c', Gc.kept && Gc.formed && !Gc.cHeard && !Gc.cMet && Gc.cAlive && Gc.dMet && !Gc.dAlive && !Gc.cleared && Gc.cut === 'not stopped: 1 still standing 1 s after its SIGKILL' && Gc.notStoppedSaid && Gc.neverStoppedWhole, '(G-c) WHAT THE HARD END COULD NOT END IS «NOT STOPPED» (主开发 r8777; its words r8803): C\'s SIGKILL withheld by the leg, so C stands — the clear waits its bound (1 s, alive checks only) and counts APART: «stopped K of the N processes … ; not stopped: 1 still standing 1 s after its SIGKILL», never «stopped what its last run left running», and stamps the record instead of clearing it (the next start held); D, met, gone', Gc);
+    judgedUncut(ok, GcR.walkCut, '㊿L G-c RED', GcR.formed && GcR.cAlive && GcR.cleared && !GcR.cut && !GcR.notStoppedSaid, '(G-c) RED (the hard end not awaited — the release\'s form): C still stands, yet the record is cleared and the line says it stopped (the law above bites)', GcR);
     if (!userSystemd) ok.say(`  - OWED TO THE BOX: the scope road (the cgroup rung) needs a user systemd with a memory controller — ${NO_RUNG}; its fast legs are test-jobs-memory §1c (the engine driven through its seams, both roads, with their reds)`);
     else { const S = await scene('scope', 'scope', JobManager, true); ok(S.kept && S.formed && S.mark && !S.cHeard && S.said, 'the scope road (the cgroup rung): the poll listed C under K whose SIGTERM landed — C spared, its work done, said', S); }
   } finally { PI.clearPoll = orig; PI.signalIdentity = origSig; }
@@ -2186,13 +2204,18 @@ try {
     try { await g.body(rec); } catch (e) { g.rows.push(['row', false, `${g.title.slice(0, 14)}: the leg threw`, String(e && e.stack || e).slice(0, 400)]); }
   };
   const t0 = Date.now();
-  await Promise.all(legs.filter((g) => !apart(g) && !alone(g)).map(runLeg));   // THE CROWD — every leg judged by an order or a fact
-  const t1 = Date.now();
-  await Promise.all(legs.filter(apart).map(runLeg));   // r8951: THE BOUNDED, second — never beside the crowd
+  await Promise.all(legs.filter((g) => !apart(g) && !alone(g) && !clears(g)).map(runLeg));   // THE CROWD — every leg judged by an order or a fact
+  const t1 = Date.now(), tC = [];
+  for (const g of legs.filter(clears)) { const s0 = Date.now(); await runLeg(g); tC.push([g.title.replace('§3 REAL ', '').split(' ')[0], Date.now() - s0]); }   // r13503: THE CLEARS, one at a time
+  const t1c = Date.now();
+  await Promise.all(legs.filter(apart).map(runLeg));   // r8951: THE BOUNDED, after the crowd and the clears — never beside the crowd
+  const t1b = Date.now();
   for (const g of legs.filter(alone)) await runLeg(g);   // r11874 (2)(b): THE MEASURE, last and alone
   const t2 = Date.now();
+  console.log(`  §T the suite's groups: the crowd ${t1 - t0} ms · THE CLEARS one at a time ${t1c - t1} ms (${tC.map(([h, ms]) => `${h} ${ms}`).join(', ')}) · the bounded ${t1b - t1c} ms · the measure ${t2 - t1b} ms`);
   for (const g of legs) { console.log(g.title); for (const [k, a, b, c] of g.rows) if (k === 'say') console.log(a); else ok(a, b, c); }
-  { const heads = APART.map((h) => [h.trim(), legs.filter((g) => g.title.startsWith(h)).length]); ok(heads.every(([, n]) => n === 1), `r8951 THE BOUNDED LEGS RUN APART: ${heads.map(([h]) => h.replace('§3 REAL ', '')).join(' ')} ran second, at once among themselves (${t2 - t1} ms), after the other ${legs.length - APART.length} legs at once (${t1 - t0} ms) — each head names exactly one leg`, heads); }
+  { const heads = APART.map((h) => [h.trim(), legs.filter((g) => g.title.startsWith(h)).length]); ok(heads.every(([, n]) => n === 1), `r8951 THE BOUNDED LEGS RUN APART: ${heads.map(([h]) => h.replace('§3 REAL ', '')).join(' ')} ran after the crowd and the clears, at once among themselves (${t1b - t1c} ms), the other ${legs.filter((g) => !apart(g) && !alone(g) && !clears(g)).length} legs at once before them (${t1 - t0} ms) — each head names exactly one leg`, heads); }
+  { const heads = CLEARS.map((h) => [h.trim(), legs.filter((g) => g.title.startsWith(h)).length]); ok(heads.every(([, n]) => n === 1), `r13503 THE CLEARS RUN APART, ONE LEG AT A TIME (a four-core runner's walk of the process table beside the crowd's scenes was cut): ${tC.map(([h, ms]) => `${h} ${ms} ms`).join(' · ')} — ${t1c - t1} ms in all, after the crowd, before the bounded group; ㊿L's six scenes at once inside it (the one crowd left) — each head names exactly one leg`, heads); }
   ok(!SS.expired.length, 'r4341 HARNESS: every wait after a stop or a run\'s end met its fact inside its bound — a process read gone or quiet, the stop\'s answer first; an expiry is NAMED here, never read silently', SS.expired);
 } finally {
   // nothing this suite started outlives it — a live job group (a RED run on a base that replays blind) is killed by its stamp, through
