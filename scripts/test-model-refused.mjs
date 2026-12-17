@@ -114,10 +114,22 @@ console.log('③ THE MEASURED CASE — a remote COMPACT task\'s failure: the REA
   ok(other.length === 1 && !other[0].errorKind && !('refusal' in other[0]), 'another failure stays the plain error line (no mark)', other[0]);
   const typed = run(viaFactory, { error: STYLE_LINE }).filter((o) => o.op === 'create').map((o) => o.message);
   ok(typed.length === 1 && !typed[0].errorKind && typed[0].content[0].text === `Error: ${STYLE_LINE}`, 'F3 LEG: the wrapper\'s line repeating a person\'s typed word, through the REAL normalizer → its plain error line, NO card', typed[0]);
-  const ANCHOR = "        markRefusal(msg, refusalBy(this._refusalOf, event));\n";
+  const ANCHOR = "          markRefusal(msg, refusal);\n";
   const Cut = MK.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), ANCHOR, '', 'the mark cut'), 'no-mark').CodexMessageManager;
   const red = run(handed(Cut), { error: COMPACT_WORDS }).filter((o) => o.op === 'create').map((o) => o.message);
   ok(red.length === 1 && !red[0].errorKind, 'RED (the mark cut, in a copy): the compact\'s refusal is the raw error line alone — the incident\'s window', red[0]);
+  // 主开发 r13471 B3 (narrow): ONE REFUSAL, ONE CARD — the wrapper's two reports of one failed turn (the app-server's error notification,
+  // then the turn's end), each a task_failed: known as one turn's by no task_started between them and the same model named
+  const seq = (M, recs) => { const mm = M.make('mr-' + Math.random().toString(36).slice(2)); const ops = []; mm.onOp((o) => ops.push(o)); for (const r of recs) mm.processLive(r); return ops.filter((o) => o.op === 'create' && o.message.status === 'error').map((o) => o.message); };
+  const started = (id) => ({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'task_started', turn_id: id } });
+  const twice = seq(viaFactory, [started('t1'), failed({ error: COMPACT_WORDS }), failed({ turn_id: 't1', error: COMPACT_WORDS })]);
+  const nextTurn = seq(viaFactory, [started('t1'), failed({ error: COMPACT_WORDS }), started('t2'), failed({ turn_id: 't2', error: COMPACT_WORDS })]);
+  const thenOther = seq(viaFactory, [started('t1'), failed({ error: COMPACT_WORDS }), failed({ turn_id: 't1', error: 'stream disconnected before completion' })]);
+  const AGAIN = "        const again = !!refusal && !!this._refusedTurn && this._refusedTurn.model === refusal.model;\n";
+  const NoSkip = MK.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), AGAIN, "        const again = false;\n", 'the second report drawn again'), 'no-one-card').CodexMessageManager;
+  const redTwice = seq(handed(NoSkip), [started('t1'), failed({ error: COMPACT_WORDS }), failed({ turn_id: 't1', error: COMPACT_WORDS })]);
+  ok(twice.length === 1 && twice[0].errorKind === 'model-refused' && nextTurn.filter((m) => m.errorKind === 'model-refused').length === 2 && thenOther.length === 2 && thenOther[0].errorKind === 'model-refused' && !thenOther[1].errorKind && redTwice.length === 2,
+    'r13471 B3: ONE REFUSAL, ONE CARD — the wrapper\'s two reports of one failed turn (its error notification, then its end) draw ONE card (no turn started between them, the same model named); a refusal in the NEXT turn is its own card; another failure after it is drawn as before (not measured); RED (a copy that draws the second report again): two cards', { twice: twice.length, nextTurn: nextTurn.length, thenOther: thenOther.map((m) => m.errorKind || 'plain'), redTwice: redTwice.length });
 }
 
 console.log('④ CLAUDE — THE recogniser the model ask stands on, ONE copy: the tree\'s measured note at CLI 2.1.321 (its probe file is not in the tree)');
@@ -236,7 +248,7 @@ console.log('⑤b F6 (r12869) — ONE refusal through BOTH feeds, in BOTH orders
 console.log('⑥ THE CARD — one sentence, two existing doors, the raw words under «Details»; three languages (its drawing: test-turn-truth-ui)');
 {
   const cr = read('src/lib/chat-renderers.js'), cv = read('src/lib/chat-view.js');
-  ok(gateOf(cr.includes("if (msg.errorKind === 'model-refused') return { el: this.appendModelRefusedCard(text, msg.refusal || null), sideEffect: null };")) && verdictOf(cr.includes('appendModelRefusedCard(text, refusal = null) {')),
+  ok(gateOf(cr.includes("      if (msg.errorKind === 'model-refused') {   // B-e243\n        const el = this.appendModelRefusedCard(text, msg.refusal || null);")) && verdictOf(cr.includes('appendModelRefusedCard(text, refusal = null) {')),
     'the error branch draws the card for a marked message (beside prompt-too-long)');
   ok(gateOf(cr.includes('app._showAgentsFor(hostId)')) && gateOf(cr.includes('this._onOpenModelPicker() === true')) && gateOf(cr.includes("techFoldHtml([String(text || '')], { summary: 'details', mono: true, className: 'chat-refused-raw' })")) && verdictOf(cv.includes("querySelector('.chat-status-model'); if (!m) return false; m.click(); return true;")),
     'its doors are the page\'s own: Manage agents at that machine (_showAgentsFor), the conversation\'s model picker (the status bar\'s click); the words as TEXT');

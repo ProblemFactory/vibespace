@@ -2499,7 +2499,15 @@ class ChatRenderers {
     // Error / interrupted
     if (msg.status === 'error' || msg.status === 'interrupted') {
       if (msg.errorKind === 'prompt-too-long') return { el: this.appendContextFullCard(text), sideEffect: null };
-      if (msg.errorKind === 'model-refused') return { el: this.appendModelRefusedCard(text, msg.refusal || null), sideEffect: null };   // B-e243
+      if (msg.errorKind === 'model-refused') {   // B-e243
+        const el = this.appendModelRefusedCard(text, msg.refusal || null);
+        // 主开发 r13471 B4: a refused turn's row may carry a Stop's lines (a stop that came late, a stop held) — the card says them as the
+        // error row says them, never skipped by the card's own branch
+        const late = msg.content?.[0]?.stopLate, held = msg.content?.[0]?.stopHeld;
+        if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }
+        if (held) for (const l of heldLines(held)) addLine(el, l, 'chat-stop-held');
+        return { el, sideEffect: null };
+      }
       const late = msg.content?.[0]?.stopLate;
       const held = msg.content?.[0]?.stopHeld;   // B-fcd6 (r5807): the hold's word — what woke the turn the CLI began by itself
       if (held && held.own) { const [first, ...more] = heldLines(held); const hel = this.appendSystem(first); hel.classList.add('chat-stop-held'); for (const l of more) addLine(hel, l, 'chat-stop-held'); return { el: hel, sideEffect: null }; }
@@ -3251,7 +3259,7 @@ class ChatRenderers {
 
   /** B-e243 piece one (lane lg-providers, 主开发 r12727 / r12733): THE VENDOR REFUSED THIS CONVERSATION's MODEL for this sign-in with
    *  this CLI (the message marked by src/model-refusal.js from its harness's measured reader) — ONE plain sentence and the two ways out,
-   *  each a door the page already draws: «Update the CLI» opens Manage agents at that machine (a paired machine's card on Machines;
+   *  each a door the page already draws: «Open Manage agents» (主开发 r13471 B1: a button says what its press does — the door's own name) opens Manage agents at that machine (a paired machine's card on Machines;
    *  this machine's on Accounts — where the CLI's own Update door is; nothing brings that row into view, and the words promise no more)
    *  and «Choose a model» opens the conversation's own model picker. The raw words sit under «Details», never alone. Nothing is
    *  started from here: no retry, no model chosen for the person. The sentence says what the vendor answered — never that it gates a
@@ -3270,19 +3278,22 @@ class ChatRenderers {
     const sayFor = (machine) => (model
       ? t('On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.', { machine, model })
       : t('On {machine}, the vendor answered that the model it was asked for is not available to this sign-in with this CLI.', { machine }));
+    // 主开发 r13471 B2: the help line follows the title's machine (this machine, or the paired machine by its name), said again when
+    // the page's machine names load
+    const helpFor = (machine) => (hostId ? t('Update the CLI on {machine}, or choose a model this sign-in lists.', { machine }) : t('Update the CLI on this machine, or choose a model this sign-in lists.'));
     const updTitleFor = (machine) => (hostId ? t('Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card', { machine }) : t('Opens Manage agents — this machine’s CLI and its Update door are there'));
     const said = sayFor(machineOf());
     el.innerHTML = `<div class="chat-system chat-model-refused">`
       + `<div class="chat-refused-title">${escHtml(said)}</div>`
-      + `<div class="chat-refused-help">${escHtml(t('Update the CLI on that machine, or choose a model this sign-in lists.'))}</div>`
-      + `<div class="chat-refused-actions"><button class="chat-refused-btn chat-refused-update">${escHtml(t('Update the CLI'))}</button>`
+      + `<div class="chat-refused-help">${escHtml(helpFor(machineOf()))}</div>`
+      + `<div class="chat-refused-actions"><button class="chat-refused-btn chat-refused-update">${escHtml(t('Open Manage agents'))}</button>`
       + `<button class="chat-refused-btn chat-refused-model">${escHtml(t('Choose a model'))}</button></div>`
       + techFoldHtml([String(text || '')], { summary: 'details', mono: true, className: 'chat-refused-raw' })   // the vendor's words as they came, escaped — never alone
       + `</div>`;
     const upd = el.querySelector('.chat-refused-update');
     upd.title = updTitleFor(machineOf());
     if (hostId && app && typeof app._ensureHostNames === 'function') {   // App's names may not be loaded yet: said again once they are
-      Promise.resolve(app._ensureHostNames()).then(() => { const m = machineOf(); el.querySelector('.chat-refused-title').textContent = sayFor(m); upd.title = updTitleFor(m); }).catch(() => { /* the id stays: true, if plain */ });
+      Promise.resolve(app._ensureHostNames()).then(() => { const m = machineOf(); el.querySelector('.chat-refused-title').textContent = sayFor(m); el.querySelector('.chat-refused-help').textContent = helpFor(m); upd.title = updTitleFor(m); }).catch(() => { /* the id stays: true, if plain */ });
     }
     if (app && (typeof app._showAgentsFor === 'function' || typeof app._showAgentsDialog === 'function')) {
       upd.onclick = () => { try { if (typeof app._showAgentsFor === 'function') app._showAgentsFor(hostId); else app._showAgentsDialog(); } catch { /* the dialog says its own failure */ } };

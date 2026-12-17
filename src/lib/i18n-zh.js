@@ -4337,8 +4337,8 @@ export default {
   'Compact now': '立即压缩',
   "On {machine}, the vendor answered that the model it was asked for is not available to this sign-in with this CLI.": "在 {machine} 上，供应商答复：所请求的模型对这个登录、这个 CLI 不可用。",   // B-e243 (lane lg-providers, r12808 F3): the refused model's card — no model named, whose is not said
   "On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.": "在 {machine} 上，供应商答复：模型 {model} 对这个登录、这个 CLI 不可用。",   // B-e243 (lane lg-providers): the refused model's card
-  "Update the CLI on that machine, or choose a model this sign-in lists.": "请在那台机器上更新 CLI，或选择这个登录列出的模型。",   // B-e243 (lane lg-providers): the refused model's card
-  "Update the CLI": "更新 CLI",   // B-e243 (lane lg-providers): the refused model's card
+  "Update the CLI on this machine, or choose a model this sign-in lists.": "请在这台机器上更新 CLI，或选择这个登录列出的模型。",   // 主开发 r13471 B2 (lane lg-providers): the refused model's card, this machine
+  "Update the CLI on {machine}, or choose a model this sign-in lists.": "请在 {machine} 上更新 CLI，或选择这个登录列出的模型。",   // 主开发 r13471 B2 (lane lg-providers): the refused model's card, a paired machine
   "There is no model picker in this window — nothing opened.": "此窗口中没有模型选择器——什么都没有打开。",   // B-e243 (lane lg-providers, r12743): a press that opened nothing says so
   "Choose a model": "选择模型",   // B-e243 (lane lg-providers): the refused model's card
   "Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card": "在「管理 agent」› 机器 中打开 {machine}——它的 CLI 的「更新」按钮在它的卡片上",   // B-e243 (lane lg-providers): the refused model's card

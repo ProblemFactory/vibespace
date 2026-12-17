@@ -200,7 +200,7 @@ const DOORS = {
   gear: { door: 'the gear menu\'s «Manage agents…»', at: ['src/lib/gear-menu.js'],
     names: { 'src/lib/gear-menu.js': ["t('Manage agents…')", 'gs-menu-item'] },
     reach: [[/Manage agents/, /gs-menu|btn-global-settings|_pressGlobalSettings/]] },
-  refusedmodel: { door: 'the refused model\'s card «Update the CLI» opens Manage agents FOR that machine (B-e243, lane lg-providers: _showAgentsFor — a paired machine\'s card on Machines, this machine\'s Accounts)', at: ['src/lib/chat-renderers.js'],
+  refusedmodel: { door: 'the refused model\'s card «Open Manage agents» (主开发 r13471 B1) opens Manage agents FOR that machine (B-e243, lane lg-providers: _showAgentsFor — a paired machine\'s card on Machines, this machine\'s Accounts)', at: ['src/lib/chat-renderers.js'],
     names: { 'src/lib/chat-renderers.js': ['app._showAgentsFor(hostId)'] }, reach: [/appendModelRefusedCard/, /errorKind: 'model-refused'/] },   // r12808 F5: a MARKED message drawn through the error branch reaches it too
   climissing: { door: 'the «{cli} was not found» dialog\'s «Open Manage agents»', at: ['src/lib/cli-missing-dialog.js'],
     names: { 'src/lib/cli-missing-dialog.js': ["'btn-create cli-missing-manage'"] }, reach: [/cli-missing-manage/] },

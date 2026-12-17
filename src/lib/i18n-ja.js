@@ -4337,8 +4337,8 @@ export default {
   'Compact now': '今すぐ圧縮',
   "On {machine}, the vendor answered that the model it was asked for is not available to this sign-in with this CLI.": "{machine} で、ベンダーは要求されたモデルがこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers, r12808 F3): the refused model's card — no model named, whose is not said
   "On {machine}, the vendor answered that the model {model} is not available to this sign-in with this CLI.": "{machine} で、ベンダーはモデル {model} がこのサインインとこの CLI では利用できないと回答しました。",   // B-e243 (lane lg-providers): the refused model's card
-  "Update the CLI on that machine, or choose a model this sign-in lists.": "そのマシンで CLI を更新するか、このサインインが一覧に示すモデルを選んでください。",   // B-e243 (lane lg-providers): the refused model's card
-  "Update the CLI": "CLI を更新",   // B-e243 (lane lg-providers): the refused model's card
+  "Update the CLI on this machine, or choose a model this sign-in lists.": "このマシンで CLI を更新するか、このサインインが一覧に示すモデルを選んでください。",   // 主开发 r13471 B2 (lane lg-providers): the refused model's card, this machine
+  "Update the CLI on {machine}, or choose a model this sign-in lists.": "{machine} で CLI を更新するか、このサインインが一覧に示すモデルを選んでください。",   // 主开发 r13471 B2 (lane lg-providers): the refused model's card, a paired machine
   "There is no model picker in this window — nothing opened.": "このウィンドウにはモデルの選択がありません — 何も開いていません。",   // B-e243 (lane lg-providers, r12743): a press that opened nothing says so
   "Choose a model": "モデルを選択",   // B-e243 (lane lg-providers): the refused model's card
   "Opens {machine} in Manage agents › Machines — its CLI’s Update door is on its card": "「エージェント管理」› マシン で {machine} を開きます — その CLI の「更新」ボタンはカードにあります",   // B-e243 (lane lg-providers): the refused model's card

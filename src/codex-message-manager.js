@@ -2206,6 +2206,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'thread_rolled_back') return this._processRolledBack(event, emit);
 
     if (type === 'task_started') {
+      this._refusedTurn = null;   // r13471 B3: a new turn — its refusal is its own card
       if (event.turn_id || event.turnId) {
         const turnId = event.turn_id || event.turnId;
         if (turnId !== this._currentTurnId) {
@@ -2243,15 +2244,23 @@ class CodexMessageManager extends MessageWindow {
       this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
       this._finalizeStreaming(emit, { includeReasoning: true });
       if (type === 'task_failed') {
-        const msg = this._create({
-          role: 'system',
-          status: 'error',
-          content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error' }],
-        });
-        // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model (its measured codes, a remote compact's
-        // failure too) — the message marked for its card; its words stay its content (under «Details»); nothing is started
-        markRefusal(msg, refusalBy(this._refusalOf, event));
-        if (emit) this._emit({ op: 'create', message: msg });
+        const refusal = refusalBy(this._refusalOf, event);
+        // 主开发 r13471 B3 (narrow): ONE REFUSAL, ONE CARD. The wrapper forwards the app-server's error notification AND the failed turn's
+        // end each as a task_failed, nothing linking the two: a second report of a turn this reader has already marked as a refused model
+        // — no task_started between them, the same model named — is not drawn again. Every other failure is drawn as before (not measured)
+        const again = !!refusal && !!this._refusedTurn && this._refusedTurn.model === refusal.model;
+        if (!again) {
+          const msg = this._create({
+            role: 'system',
+            status: 'error',
+            content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error' }],
+          });
+          // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model (its measured codes, a remote compact's
+          // failure too) — the message marked for its card; its words stay its content (under «Details»); nothing is started
+          markRefusal(msg, refusal);
+          if (refusal) this._refusedTurn = { model: refusal.model };
+          if (emit) this._emit({ op: 'create', message: msg });
+        }
       } else if (type === 'turn_aborted') {
         const msg = this._create({
           role: 'system',

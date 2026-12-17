@@ -1122,7 +1122,16 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     card3.querySelector('.chat-refused-model')?.click(); card3.querySelector('.chat-refused-model')?.click();
     const nop = [...card3.querySelectorAll('.chat-refused-nopicker')];
     out.falseRoad = { lines: nop.length, text: nop[0] ? nop[0].textContent : '' };
-    for (const el of [card, card2, card3]) el.remove();
+    out.label = card.querySelector('.chat-refused-update')?.textContent || ''; out.help = card.querySelector('.chat-refused-help')?.textContent || '';   // r13471 B1, B2 (names loaded)
+    R._getSessionCtx = () => ({});   // r13471 B2: a conversation on THIS machine — the help line says this machine
+    const card4 = R.renderSystemMsg(marked('mr-e243-4', 'Error: z', { codes: ['model_not_found'], model: 'gpt-z' })).el;
+    out.localHelp = card4.querySelector('.chat-refused-help')?.textContent || '';
+    // r13471 B4: a refused turn's row that carries a Stop's late line — the card says it as the error row does
+    const withStop = marked('mr-e243-5', 'Error: w', { codes: ['model_not_found'], model: 'gpt-w' });
+    withStop.content = [{ type: 'text', text: 'Error: w', stopLate: { how: 'answered', cut: true } }];
+    const card5 = R.renderSystemMsg(withStop).el;
+    out.stopLate = { inCard: !!card5.querySelector('.chat-model-refused') && !!card5.querySelector('.chat-stop-late'), text: card5.querySelector('.chat-stop-late')?.textContent || '' };
+    for (const el of [card, card2, card3, card4, card5]) el.remove();
     app._showAgentsFor = wasAgents; app.hostName = wasName; app._ensureHostNames = wasEnsure; R.app = wasApp; R._onOpenModelPicker = wasPick; R._getSessionCtx = wasCtx;
     return out;
   })()`);
@@ -1131,9 +1140,12 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
   check('…r12808 F2: a later compaction\'s resolver dims and strikes the context-full card beside it (the control) and passes the refused card by — its sentence not struck, not dimmed, its doors kept',
     m?.resolver?.ctxResolved === true && m?.resolver?.n >= 1 && m?.resolver?.refusedResolved === false && m?.resolver?.strike === 'none' && m?.resolver?.opacity === '1' && m?.resolver?.doors === 2, JSON.stringify(m?.resolver));
   check('…the raw words sit under «Details», as TEXT (a tag in them is no markup)', m?.inDetails === true && m?.rawHasMarkup === false && verdictOf(/model_not_found/.test(m?.rawText || '')) && verdictOf(/<b>x<\/b>/.test(m?.rawText || '')), JSON.stringify(m));
-  check('…its two doors, nothing pressed by itself: «Update the CLI» opens Manage agents AT THAT MACHINE, «Choose a model» the conversation\'s own picker', m?.btns?.length === 2 && m?.pressedBefore === 0 && JSON.stringify(m?.agents) === '["h-dev7"]' && m?.picks === 1, JSON.stringify(m));
+  check('…its two doors, nothing pressed by itself: «Open Manage agents» opens Manage agents AT THAT MACHINE, «Choose a model» the conversation\'s own picker', m?.btns?.length === 2 && m?.pressedBefore === 0 && JSON.stringify(m?.agents) === '["h-dev7"]' && m?.picks === 1, JSON.stringify(m));
   check('…a model its words name is said; where no picker is drawn that door is absent (never a dead button)', m?.noPicker === true && verdictOf(/gpt-x/.test(m?.title2 || '')), JSON.stringify({ noPicker: m?.noPicker, title2: m?.title2 }));
   check('…r12743 NO SILENT PRESS: where the bar holds no model chip, «Choose a model» says in ONE plain line that nothing opened (twice pressed, said once)', m?.falseRoad?.lines === 1 && (m?.falseRoad?.text || '').length > 0, JSON.stringify(m?.falseRoad));
+  check('…r13471 B1: THE DOOR SAYS WHAT ITS PRESS DOES — its label is the door\'s own name, «Open Manage agents»', m?.label === 'Open Manage agents', JSON.stringify({ label: m?.label }));
+  check('…r13471 B2: THE HELP LINE FOLLOWS THE TITLE\'s MACHINE — the paired machine by its name once the names load, this machine where the conversation is here', /Update the CLI on build box, or choose a model this sign-in lists\./.test(m?.help || '') && m?.localHelp === 'Update the CLI on this machine, or choose a model this sign-in lists.', JSON.stringify({ help: m?.help, localHelp: m?.localHelp }));
+  check('…r13471 B4: a refused turn that carries a Stop\'s late line keeps it — the card says it as the error row does', m?.stopLate?.inCard === true && (m?.stopLate?.text || '').length > 0, JSON.stringify(m?.stopLate));
 }
 
 check('no uncaught page exceptions during the measurement', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
