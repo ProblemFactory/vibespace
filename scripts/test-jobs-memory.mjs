@@ -1577,7 +1577,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   ok(sx.early === 1, 'RED (the SIGTERM sent at once, its intent still held): the wrapper hears a stop whose intent is not on disk (the law above bites)', sx);
   // r9404 (THE KILL LAW): THE SIGNAL IS BOUND TO ITS RUN — a run that ended while its intent waited, a restart's next run already stamped,
   // gets nothing from the old stop; said in the ended run's own log
-  const nextRunScene = async (JM, tag, wait = true) => {
+  const nextRunScene = async (JM, tag, wait = true, how = 'land') => {   // how: 'land' (the intent lands after its run ended) or 'bound' (r13356 (2): its bound answers «not landed» then)
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9404n${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
     E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
@@ -1585,16 +1585,26 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const r = { ok: true }; E.stopIntentAnswer(j, r, () => { });   // the Stop's reply, waiting on the intent
     run.endedAt = Date.now();   // it ended by itself while its intent waited…
     j.runs.push({ startedAt: Date.now(), trigger: 'restart', log: path.join(path.dirname(run.log), 'next.log') });   // …and a restart's next run is stamped
-    W.land(sf);
-    const said = wait ? await until(() => { try { return /its run ended before its stop's intent landed — nothing signalled/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, FACT_MS, 5) : null;
+    if (how === 'bound') W.bound(sf); else W.land(sf);
+    const SAID = how === 'bound' ? /nothing (was )?signalled/ : /its run ended before its stop's intent landed — nothing signalled/;   // the bound's form: its last line, either words
+    const said = wait ? await until(() => { try { return SAID.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, FACT_MS, 5) : null;
+    let log = ''; try { log = fs.readFileSync(run.log, 'utf8'); } catch { }
     stopEngine(E);
-    return { sent: sent.join(), said, intent: r.intent || null };
+    return { sent: sent.join(), said, intent: r.intent || null, log };
   };
   const nr = await nextRunScene(JobManager, 'a');
   const nrw = await nextRunScene(copy("    rec.noRun = w;   // 主开发 r9488: said in the Stop's reply too (intent.signalled: false), not only in the run's log\n", '', 'the reply not told'), 'w');
   ok(!!nr.intent && nr.intent.signalled === false && /its run ended before its stop's intent landed — nothing signalled/.test(nr.intent.words) && !nrw.intent, '(d) r9488: …AND THE STOP\'s REPLY SAYS SO (intent.signalled: false, «nothing signalled»), not only the run\'s log; RED (the run\'s log alone): the reply reads as a plain stop', { intent: nr.intent, red: nrw.intent });
   ok(nr.sent === '' && nr.said === true, '(d) r9404 THE SIGNAL IS BOUND TO ITS RUN: an intent that lands after its run ended (a restart\'s next run stamped meanwhile) signals NOTHING — said in the ended run\'s log «its run ended before its stop\'s intent landed — nothing signalled»', nr);
-  const nrx = await nextRunScene(copy("      if (!this._runLive(job, run)) { say(); return this._stopNoRun(job, run, rec, runLog); }\n", '', 'the signal not bound to its run'), 'x', false);
+  const nrx = await nextRunScene(copy("      if (!this._runLive(job, run)) { say('its run had ended, nothing was signalled'); return this._stopNoRun(job, run, rec, runLog, !!cause); }\n", '', 'the signal not bound to its run'), 'x', false);
+  // 主开发 r13356 (2): THE ROAD WHERE THE RUN HAD ENDED, its bound MISSED — the bound's words say the road taken: the run had ended and
+  // nothing was signalled, ONCE (the run's log holds that one line and not the kill law's again; the reply carries it once, signalled false)
+  const ENDED = "its stop's intent did not reach the disk in 2 s — its run had ended, nothing was signalled";
+  const [nb, nbr] = await Promise.all([nextRunScene(JobManager, 'b', true, 'bound'), nextRunScene(copy("{ say('its run had ended, nothing was signalled'); return this._stopNoRun(job, run, rec, runLog, !!cause); }", '{ say(); return this._stopNoRun(job, run, rec, runLog); }', 'the base\'s words carried'), 'br', true, 'bound')]);
+  ok(nb.sent === '' && nb.said === true && nb.log.split(ENDED).length === 2 && !/its run ended before its stop's intent landed/.test(nb.log) && !/stops by its own walk/.test(nb.log) && !!nb.intent && nb.intent.signalled === false && nb.intent.words === ENDED,
+    '(d) r13356 (2): A STOP WHOSE RUN ENDED WHILE ITS INTENT WAITED, ITS BOUND MISSED — nothing signalled; the run\'s log says «' + ENDED + '» ONCE (the kill law\'s line not again), and the Stop\'s reply carries the same words once (signalled false)', { sent: nb.sent, said: nb.said, intent: nb.intent, log: nb.log.slice(-400) });
+  ok(nbr.sent === '' && /— the wrapper stops by its own walk/.test(nbr.log) && /its run ended before its stop's intent landed — nothing signalled/.test(nbr.log),
+    'RED (the base\'s words carried, a copy): on that road the bound\'s line says «the wrapper stops by its own walk» for a stop that signalled nothing, and the kill law\'s line says it again (the law above bites)', { sent: nbr.sent, log: nbr.log.slice(-400) });
   ok(nrx.sent === 'group:SIGTERM', 'RED (the signal read from the job\'s latest stamp — the unit\'s first form): the restart\'s new run gets the old stop\'s SIGTERM (the law above bites)', nrx);
   // r9404 (b): the stop's failure words say what happened — a write refused at once its cause, a write never handed its cause; the clock only
   // at the bound (the leg above); a later Stop's reply never carries an earlier stop's words

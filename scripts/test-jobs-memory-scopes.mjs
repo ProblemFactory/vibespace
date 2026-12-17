@@ -2109,10 +2109,11 @@ leg('§3 REAL 主开发 r13200 «DURING» IS A STOP\'s OWN, NEVER THE DRAIN\'s �
   };
   const [L1, L1r, L2, L2r] = await Promise.all([scene('drain', 'drain'), scene('drain-red', 'drain', ANY_RECORD), scene('own', 'own'), scene('own-red', 'own', NEVER)]);
   // the scene FORMED: its stopping record stood, the bound missed, the engine signalled the wrapper ALONE, the wrapper heard a bare signal,
-  // its end record said «signal» first and the late intent stood on disk while the wrapper still waited — else NOT FORMED, said by name
+  // its end record said «signal» first and the late intent stood on disk while the wrapper still waited — else NOT FORMED, a FAILED check
+  // by name (主开发 r13356 (1)): its timing is a stand-in writer's, so nothing of the machine's speed can unform it — only a product fact
   const judged = (x, name, verdict, words) => {
     const formed = x.stood && x.landed === false && x.alone && x.bare && x.first === 'signal' && x.inWait;
-    if (!formed) { skip++; ok.say(`  - NOT FORMED ${name} (r13200): ${JSON.stringify(x)} — not judged on this run`); return; }
+    if (!formed) { ok(false, `NOT FORMED ${name} (r13200, r13356 (1)): its timing is a stand-in writer's, so only a product fact unforms it — nothing of it is judged`, x); return; }
     ok(verdict(x), words, x);
   };
   judged(L1, '(L1)', (x) => !x.during && x.stopBy === 'intent-late' && x.code === 0 && x.heard === 'SIGTERM', '(L1) A STOP PRESSED WHILE THE WRAPPER DRAINS IS THE STOP: the engine read the DRAIN\'s stopping record — the wrapper signalled alone, the intent NOT marked «during»; it missed its bound and landed inside the end record\'s wait — the end names it late (intent-late, r11118), the process told ONCE (by the drain), its own end (code 0)');

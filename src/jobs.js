@@ -3288,11 +3288,11 @@ class JobManager {
       if (!ok) { let why = null; try { why = handErr ? null : W.whyNotDurable(file); } catch { why = null; } cause = `its stop's intent ${handErr ? `could not be handed (${handErr})` : why && why.why === 'failed' ? `could not be written (${why.code || 'a write error'})` : `did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s`}`; }
       // 主开发 r13200 (2): AND THE ROAD's, said once its signal is made (the road is known only at the act): on the word's road (r12417: the
       // group signalled with the stop's word in memory) the wrapper takes the stop as the engine's, from the word; on every other road it
-      // stops by its own walk
-      const say = () => { if (!cause) return; rec.words = `${cause} — ${rec.word ? "its group was signalled with the stop's word in memory: the wrapper takes the stop as the engine's" : 'the wrapper stops by its own walk'}`; this._runLogLine(runLog, `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); };
+      // stops by its own walk; r13356 (2): where the run had ended, that nothing was signalled — said ONCE (the kill law's line not again)
+      const say = (tail = null) => { if (!cause) return; rec.words = `${cause} — ${tail || (rec.word ? "its group was signalled with the stop's word in memory: the wrapper takes the stop as the engine's" : 'the wrapper stops by its own walk')}`; this._runLogLine(runLog, `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); };
       // r9404 (THE KILL LAW): the signal is BOUND TO ITS RUN — a run that ended while its intent waited (a restart's next run may be
       // stamped by now: the job's latest stamp is not this run's) gets nothing, said in its own log
-      if (!this._runLive(job, run)) { say(); return this._stopNoRun(job, run, rec, runLog); }
+      if (!this._runLive(job, run)) { say('its run had ended, nothing was signalled'); return this._stopNoRun(job, run, rec, runLog, !!cause); }
       try { send(!!ok); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
       say();
       if (job._termAt) job._termAt = now();   // the stop's clock runs from its signal
@@ -3411,10 +3411,10 @@ class JobManager {
   }
   /** 主开发 r9404 (THE KILL LAW): a stop whose run ended while its intent waited — nothing signalled (the job's latest stamp may be a
    *  restart's next run), said in THAT run's log; its owed kill step dropped, its replies answered */
-  _stopNoRun(job, run, rec, runLog) {
+  _stopNoRun(job, run, rec, runLog, said = false) {
     const w = `its run ended before its stop's intent landed — nothing signalled`;
     rec.noRun = w;   // 主开发 r9488: said in the Stop's reply too (intent.signalled: false), not only in the run's log
-    this._runLogLine(runLog, `[jobs] stop: ${w}`); this.d.log(`[jobs] ${job.id}: ${w}`);
+    if (!said) { this._runLogLine(runLog, `[jobs] stop: ${w}`); this.d.log(`[jobs] ${job.id}: ${w}`); }   // r13356 (2): the bound's words said it once
     delete run._stepOwed;
     for (const x of rec.waiters.splice(0)) { try { x(); } catch { } }
   }
@@ -3422,7 +3422,7 @@ class JobManager {
    *  synchronous road: a reply waiting at a stop goes out inside the exit's flush) and SAYS IT where the intent did not land */
   stopIntentAnswer(job, r, cb) {
     const run = job && job.runs && job.runs[job.runs.length - 1], rec = run && run._stopIntent;
-    const go = () => { if (r && rec && (rec.landed === false || rec.noRun)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', rec.noRun || ''].filter(Boolean).join('; ') }; cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
+    const go = () => { if (r && rec && (rec.landed === false || rec.noRun)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', rec.noRun && rec.landed !== false ? rec.noRun : ''].filter(Boolean).join('; ') }; cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
     if (!rec || rec.landed !== null || !run._termPending) return go();
     rec.waiters.push(go);
   }
