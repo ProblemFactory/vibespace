@@ -31,8 +31,9 @@
 //           a scene that does not form is NOT FORMED.
 //   (m)–(o) r13404 / r13413: the kind mark, the billing chip and the For-you badge each at its centre; a real shell titling itself in
 //       a tab not shown while the tab keeps the session's name (r13453; its RED control the (e) form); a tab drag in a wrapped strip of more than three rows reaching a row out of view by the wheel.
-//   (p)–(s) r13466: rows out of view marked by a thin shade; a hand's scroll kept across a redraw; the narrow half's ✕; the wheel on a
-//       one-row strip — each read again at RECORD 4337's form by RED CONTROL (4337).
+//   (p)–(t) r13466 / r13472: rows out of view marked by a thin shade; a hand's scroll kept across a redraw; the narrow half's ✕; the
+//       wheel on a one-row strip; the narrow mark settling across its bound twice — each read again at RECORD 4337's form by RED
+//       CONTROL (4337); (q′) a wheel over a wrapped strip stays the browser's own scroll.
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -692,17 +693,42 @@ try {
   };
   const sFormed = (r) => r.rows === 1 && r.maxX > 0;
   const sOk = (r) => r.after > 0;
+  // r13472 (2): the narrow mark toggles a class that hides a ✕ from inside the bar's own resize frame — it cannot loop (the tab's
+  // width is its row's, the ✕'s width cached on the tab). The left half crosses the narrow bound and back, twice (the divider's
+  // ratio 0.15 / 0.5); after each move the mark matches the tab's width against its icon, ✕ and padding, and no tab's class changes
+  // in the next 600 ms (a loop never stops)
+  const sceneT = async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 4, split: true, width: 320, ratio: 0.15, chip: false, badge: false })); await settle(); await frames();
+    const HOST = `app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0])`;
+    const READT = `(() => { const host = ${HOST}; return [...host.titleBar.querySelectorAll('.tab-strip-half[data-side="left"] .tab-item[data-win-id]')].filter((t) => !(t.classList.contains('active') || t.classList.contains('tab-pane'))).map((t) => { const ic = t.querySelector(':scope > .tab-icon-wrap'), cs = getComputedStyle(t); const need = (ic ? ic.offsetWidth : 0) + 16 + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.columnGap) || 0); return { w: t.clientWidth, need: Math.round(need * 10) / 10, under: t.clientWidth < need, narrow: t.classList.contains('tab-narrow') }; }); })()`;
+    const QUIET = `new Promise((res) => { const host = ${HOST}; let n = 0; const mo = new MutationObserver((ms) => { for (const m of ms) if (m.target.classList && m.target.classList.contains('tab-item')) n++; }); mo.observe(host.titleBar, { attributes: true, attributeFilter: ['class'], subtree: true }); setTimeout(() => { mo.disconnect(); res(n); }, 600); })`;
+    const out = [];
+    for (const ratio of [0.15, 0.5, 0.15, 0.5]) {
+      await evalJs(`(app.wm.setSplitRatio(app.wm.windows.get(window.__cids[0])._tabChain, ${ratio}), 1)`); await sleep(250); await frames();
+      const quiet = await evalJs(QUIET);
+      out.push({ ratio, quiet, tabs: await evalJs(READT) });
+    }
+    return out;
+  };
+  const tFormed = (r) => r.length === 4 && r[0].tabs.some((x) => x.under) && r[1].tabs.length > 0 && r[1].tabs.every((x) => !x.under) && r[2].tabs.some((x) => x.under);
+  const tOk = (r) => r.every((st) => st.quiet === 0 && st.tabs.every((x) => x.narrow === x.under));
   const fig = {
     p: (r) => `top ${r.top.above ? '▲' : '·'}${r.top.below ? '▼' : '·'} mid ${r.mid.above ? '▲' : '·'}${r.mid.below ? '▼' : '·'} end ${r.end.above ? '▲' : '·'}${r.end.below ? '▼' : '·'} (shade ${shaded(r.top) ? 'drawn' : 'none'}), ${r.few.rows} rows: ${r.few.above || r.few.below || shaded(r.few) ? 'marked' : 'no mark'}`,
     q: (r) => `the wheel scrolled the strip to ${r.s1.st}/${r.s1.max} px, a redraw ${r.s2.redrawn ? 'made a new strip' : 'kept the strip'} at ${r.s2.st} px, a switch to the last tab ${r.s3.inView ? 'brought its row into view' : 'left its row out of view'} (${r.s3.st} px)`,
     r: (r) => `the right half's shown pane (chip) ✕ ${(r.r1.find((x) => x.side === 'right' && x.shown) || {}).close?.answers ? 'answers' : 'does NOT answer'}; the narrow tabs (w/need) ${r.r2.filter((x) => x.w < x.need).map((x) => `${x.w}/${x.need}${x.shown ? ' shown ✕ ' + (x.close.shown ? 'kept' : 'hidden') : ' ✕ ' + (x.close.shown ? 'shown' : 'hidden')}`).join(', ')}`,
     s: (r) => `${r.rows} row, ${r.maxX} px of sideways room: a vertical wheel moved it to ${r.after} px`,
+    t: (r) => r.map((st) => `${st.ratio}: ${st.tabs.map((x) => `${x.w}/${x.need} ${x.narrow ? 'marked' : 'clear'}`).join(' ')}, ${st.quiet} class changes after`).join('; '),
   };
-  const SCENES = { p: [sceneP, pFormed, pOk, 'rows out of view are marked at the edge that hides them, and nothing when every row shows'], q: [sceneQ, qFormed, qOk, 'a hand\'s scroll is kept across a redraw; the shown tab\'s row comes into view when the shown tab changes'], r: [sceneR, rFormed, rOk, 'the narrow half: the extras yield before the ✕ (the shown pane\'s ✕ answers); a tab not shown hides its ✕ where it is too narrow, the shown one keeps it'], s: [sceneS, sFormed, sOk, 'a vertical wheel over a one-row strip scrolls it sideways'] };
+  const SCENES = { p: [sceneP, pFormed, pOk, 'rows out of view are marked at the edge that hides them, and nothing when every row shows'], q: [sceneQ, qFormed, qOk, 'a hand\'s scroll is kept across a redraw; the shown tab\'s row comes into view when the shown tab changes'], r: [sceneR, rFormed, rOk, 'the narrow half: the extras yield before the ✕ (the shown pane\'s ✕ answers); a tab not shown hides its ✕ where it is too narrow, the shown one keeps it'], s: [sceneS, sFormed, sOk, 'a vertical wheel over a one-row strip scrolls it sideways'], t: [sceneT, tFormed, tOk, 'the narrow mark across the bound and back, twice: it matches the width and settles (no class change after)'] };
+  const RES = {};
   for (const [k, [scene, formed, ok, words]] of Object.entries(SCENES)) {
     console.log(`(${k}) r13466: ${words}`);
-    await leg(`(${k})`, async () => { const r = await scene(); if (!formed(r)) { check(`(${k}) NOT FORMED: ${fig[k](r)}`, false, r); return; } check(`(${k}) ${words} — ${fig[k](r)}`, ok(r), r); });
+    await leg(`(${k})`, async () => { const r = RES[k] = await scene(); if (!formed(r)) { check(`(${k}) NOT FORMED: ${fig[k](r)}`, false, r); return; } check(`(${k}) ${words} — ${fig[k](r)}`, ok(r), r); });
   }
+  // r13472 (3): the wheel listener may cancel, so it runs on every wheel over the strip; over a WRAPPED strip it reads four numbers,
+  // finds no sideways room and uses nothing — the browser's own up-and-down scroll is unchanged: (q)'s six wheels took the wrapped
+  // strip to its hidden rows and moved nothing sideways
+  if (RES.q) check(`(q′) a vertical wheel over a WRAPPED strip is the browser's own up-and-down scroll (to ${RES.q.s1.st} of ${RES.q.s1.max} px), nothing sideways (${RES.q.s1.left} px)`, RES.q.s1.max > 0 && RES.q.s1.st > 0 && RES.q.s1.left === 0, RES.q.s1);
   await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
 
   // ══ CONTROL — the pre-fix frame ✕, rebuilt into the scratch bundle ══
@@ -752,7 +778,7 @@ try {
     await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
     const t = await termScene(0);
     check(`RED CONTROL: with the (e) form the tab flips to the program's title right after it (label «${t.after && t.after.label}», before «${t.before && t.before.label}») — (n) can go red`, t.formed === true && !!t.after && t.after.label === TERM_NEW, t); }
-  console.log('RED CONTROL (4337): RECORD 4337\'s form of the strip put back into the scratch tree ⇒ (p), (q), (r) and (s) read red');
+  console.log('RED CONTROL (4337): RECORD 4337\'s form of the strip put back into the scratch tree ⇒ (p), (q), (r), (s) and (t) read red');
   { const CSSF = path.join(wt, 'public/style.css'); const css = fs.readFileSync(CSSF, 'utf8');
     const C0 = css.indexOf('  /* r13466 (3):'), C1 = C0 < 0 ? -1 : css.indexOf('\n}\n', C0);
     check('the unit\'s CSS is spelled where the control takes it out (once)', C0 > 0 && C1 > C0 && css.split('/* r13466 (3):').length === 2);

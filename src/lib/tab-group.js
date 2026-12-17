@@ -1080,7 +1080,8 @@ const tabGroupMethods = {
 
   /** r13466 (2): the shown tab's row is brought into view only when the SHOWN tab (or a split's shown pair) changed since the last
    *  bring — a redraw keeps a hand's scroll (_restoreStripScroll). A wrapped strip only; a strip not laid out is left for the
-   *  render's frame. */
+   *  render's frame. `chain._keptShown` never leaves the page: the saved layout and its sync write a chain by its named fields
+   *  (layout.js captureWin; chain-layout.js cloneChain). */
   _keepShown(chain, bar) {
     if (!chain || !bar || !bar.isConnected || !(bar.classList && bar.classList.contains('tab-wrap'))) return;
     const ids = chain.layout === 'split' && chain.split && Array.isArray(chain.split.pair) ? chain.split.pair : [chain.tabs[chain.active]];
@@ -1112,7 +1113,9 @@ const tabGroupMethods = {
 
   /** r13466 (1)(3): a wrapped strip (or half) whose rows run past its view is marked at the edge that hides them (.tab-rows-above /
    *  .tab-rows-below — a thin inset shade, style.css); a tab narrower than its icon, its ✕ and its padding is marked .tab-narrow
-   *  (a tab that is not shown hides its ✕ there, style.css). All read first, then written. */
+   *  (a tab that is not shown hides its ✕ there, style.css). All read first, then written. It cannot loop inside the bar's own
+   *  resize frame: a narrow tab's width is its row's, never its content's, and the ✕'s width is cached on the tab (_closeW), so
+   *  hiding a ✕ moves neither side of the comparison; and no observed box (the bar, its controls, the right half) is sized by tabs. */
   _fitStripMarks(tb) {
     const bar = tb && tb.isConnected ? tb.querySelector(':scope > .tab-bar-tabs') : null;
     if (!bar) return;
