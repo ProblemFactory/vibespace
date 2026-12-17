@@ -1250,8 +1250,15 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
   // group runs to its 250 ms bound (a stop's drain makes it three times), the backstop met the wrapper before its end (the 442 hosted
   // proof, at load 2). The backstop itself is judged where it is the subject (㉑'s new run, the wedged wrappers). `backstopMs` 0 = the
   // red below: the race the runner met, placed
-  const one = async (kind, { backstopMs = 30000 } = {}) => {
-    const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 300 } });
+  // 主开发 r13548: THE RED's EARLY INSTANT FORMED BY ORDER — its wrapper copy HOLDS at the top of its end (its main gone, before its drain
+  // and its record) until the engine's backstop (0 ms) meets it there: never a race against the wrapper's own speed. The hold's 10 s is a
+  // hang guard: run out (the backstop never came), it marks so and the red is NOT FORMED, by name
+  const END_AT = 'async function ended(code, signal) {\n  if (exited) return;\n  exited = true;\n';
+  const heldEnd = (dir) => anchored(WRAPPER_SRC, END_AT, `${END_AT}  { const H = ${JSON.stringify(path.join(dir, 'end-held'))}; try { fs.writeFileSync(H, ''); } catch { } const g = new Int32Array(new SharedArrayBuffer(4)); for (let i = 0; i < 1000; i++) Atomics.wait(g, 0, 0, 10); try { fs.writeFileSync(H + '-out', ''); } catch { } }   /* ㉒ RED (r13548): held until the backstop meets it */\n`, '㉒ red: the wrapper held at its end until the backstop');
+  const one = async (kind, { backstopMs = 30000, held = false } = {}) => {
+    const dir = scratch();
+    if (held) fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), heldEnd(dir));
+    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 300 } });
     E._killStepMs = () => backstopMs;
     const j = E.jobs.get(E.create({ kind, name: `deaf-left-${kind}`, cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 4 of 10)');
@@ -1265,15 +1272,17 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     await lineLanded(j);
     const out = { E, j, kind, pid, survived, ex: readJson(exitOf(j)) || {}, run: lastRun(j), snap: E.snapshot(j) };
     out.walkCut = cutIn(jobWords(E, j), runLogOf(j), out.ex.left);   // r13501 (2): the clear's walk cut, said by name
+    out.held = held && fs.existsSync(path.join(dir, 'end-held')); out.heldOut = held && fs.existsSync(path.join(dir, 'end-held-out'));   // r13548: the order's own facts
     endRun(st, null, `㉒ the pod ${kind} deaf-left-${kind}`, ok.say); try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite (its group: by the stamp only, B-a2fc)
     return out;
   };
-  const [T, S, Rb] = await Promise.all([one('task'), one('service'), one('task', { backstopMs: 0 })]);
+  const [T, S, Rb] = await Promise.all([one('task'), one('service'), one('task', { backstopMs: 0, held: true })]);
   judgedUncut(ok, T.walkCut, '㉒ the task', !T.survived && T.ex.stop === 'SIGTERM' && T.ex.left && T.ex.left.n === 1 && T.ex.left.force === true && T.run.cause === 'interrupted' && T.snap.run.endWords === 'the job left 1 process running — it was stopped by force; to keep a daemon, run it as a service job' && journal(T.E, T.j, /it was stopped by force; to keep a daemon/),
     `a task: the deaf member is gone when its wrapper ends — exit.json left ${JSON.stringify(T.ex.left)}, «${T.snap.run.endWords}» (ef0012b5 and b8d2a3a0: it survived the stop for ever, no left, no forced)`, { survived: T.survived, left: T.ex.left, forced: T.ex.forced });
   judgedUncut(ok, S.walkCut, '㉒ the service', !S.survived && S.ex.left && S.ex.left.kept === true && S.ex.left.cleared > 0 && /^it left 1 process running — stopped at \d\d:\d\d$/.test(S.snap.run.endWords || '') && S.j.state === 'down',
     `a service: what it kept is its own, stopped WITH it — recorded the way an end records it (kept, by identity) and «${S.snap.run.endWords}» (ef0012b5: it survived, unsaid)`, { survived: S.survived, left: S.ex.left, end: S.snap.run.endWords });
-  ok(!Rb.ex.left && /^stopped by force: it did not end on SIGTERM in 0\.3 s — its process group was killed$/.test(Rb.snap.run.endWords || ''),
+  if (Rb.heldOut) ok(false, 'NOT FORMED — ㉒ RED (主开发 r13548): its wrapper held at its end for its whole 10 s and the engine\'s backstop never met it there — nothing of the red is judged', { held: Rb.held, heldOut: Rb.heldOut, left: Rb.ex.left, end: Rb.snap.run.endWords });
+  else ok(!Rb.ex.left && /^stopped by force: it did not end on SIGTERM in 0\.3 s — its process group was killed$/.test(Rb.snap.run.endWords || ''),
     `RED (the engine's backstop at a placed early instant — the race the 442 runner met): the wrapper ended by the engine's group kill before its own end, no left in its exit record, the engine's words «${Rb.snap.run.endWords}»`, { left: Rb.ex.left, end: Rb.snap.run.endWords });
   stopEngine(T.E); stopEngine(S.E); stopEngine(Rb.E);
 });
