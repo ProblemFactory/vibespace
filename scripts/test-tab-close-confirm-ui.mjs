@@ -113,9 +113,14 @@ const stableRect = async (expr) => {
   }
   return last;
 };
-const click = async (pt, { button = 'left' } = {}) => {
+// THE suite's ONE press by coordinates (its still-press ledger row, test-still-press ⑤): a click, or the start of a tab DRAG — the
+// still door presses and releases at one point and has no drag, so leg (o)'s drag starts here and releases where it ends
+const pressAt = async (pt, { button = 'left' } = {}) => {
   await mouse('mouseMoved', pt.x, pt.y); await sleep(80);
   await mouse('mousePressed', pt.x, pt.y, { button, buttons: button === 'left' ? 1 : 2, clickCount: 1 });
+};
+const click = async (pt, { button = 'left' } = {}) => {
+  await pressAt(pt, { button });
   await mouse('mouseReleased', pt.x, pt.y, { button, buttons: 0, clickCount: 1 });
   await sleep(150);
 };
@@ -586,8 +591,7 @@ try {
       return { rows: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size, scrollMax: Math.round(strip.scrollHeight - strip.clientHeight), lastInView: Math.max(-1, ...tabs.map((t, i) => (inView(t) ? i : -1))), order: tabs.map((t) => t.dataset.winId), id: first ? first.dataset.winId : null,
         x: lab ? Math.round(lab.left + lab.width / 2) : 0, y: lab ? Math.round(lab.top + lab.height / 2) : 0, sx: Math.round(sr.left + sr.width / 2), sy: Math.round(sr.top + sr.height / 2), sRight: Math.round(sr.right), sBottom: Math.round(sr.bottom) }; })()`);
     if (!(s0.rows > 3 && s0.scrollMax > 0 && s0.id)) { check(`(o) NOT FORMED: a wrapped strip of more than three rows that scrolls (${s0.rows} rows, scroll range ${s0.scrollMax} px)`, false, s0); return; }
-    await mouse('mouseMoved', s0.x, s0.y); await sleep(80);
-    await mouse('mousePressed', s0.x, s0.y, { button: 'left', buttons: 1, clickCount: 1 }); await sleep(80);
+    await pressAt({ x: s0.x, y: s0.y }); await sleep(80);
     for (const dx of [6, 14, 30, 48]) { await mouse('mouseMoved', s0.x + dx, s0.y, { button: 'left', buttons: 1 }); await sleep(60); }
     await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s0.sx, y: s0.sy, deltaX: 0, deltaY: 400, buttons: 1 }); await sleep(250);
     const tx = s0.sRight - 12, ty = s0.sBottom - 8;
