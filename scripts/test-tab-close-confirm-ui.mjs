@@ -26,7 +26,9 @@
 //       (i) ON, a window at its 320-px floor: no tab wider than its row; the split badge and each window button answer at their
 //           centres; (j) ON, side by side — the divider at its left stop, and a right half narrower than one tab's floor: no tab passes
 //           its half, the badge and the buttons answer; (k) OFF, a strip crowded until a conversation tab is 20 px: the hover text at
-//           its ICON has the window's whole title first. Each prints its figures in its name; a scene that does not form is NOT FORMED.
+//           its ICON has the window's whole title first; (l) r13387, the PHONE page with the setting ON and more tabs than one row:
+//           every tab can be reached by the strip's own scroll (a real phone is NOT MEASURED). Each prints its figures in its name;
+//           a scene that does not form is NOT FORMED.
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -444,6 +446,56 @@ try {
     })()`);
     if (!r.formed) { check(`(k) NOT FORMED: no conversation tab of 24 px or less with its icon under the point (${J(r.widths || r)})`, false, r); return; }
     check(`(k) OFF, tab #${r.k} at ${r.w} px: the hover text at its ICON's centre has the window's whole title as its first line (it reads «${String(r.hover).replace(/\n/g, ' ⏎ ')}»; the icon's own title «${r.iconTitle}»)`, typeof r.hover === 'string' && r.hover.split('\n')[0] === r.name, r);
+  });
+
+  // r13387, a reading for the line (no cure asked): with the setting ON the rows have no bound — a narrow window with many tabs
+  await leg('(i′)', async () => {
+    await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
+    const m = await evalJs(`(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); const tabs = [...host.titleBar.querySelectorAll('.tab-item[data-win-id]')];
+      return { hostW: Math.round(host.element.getBoundingClientRect().width), hostH: Math.round(host.element.getBoundingClientRect().height), tbH: Math.round(host.titleBar.getBoundingClientRect().height), rows: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size, tabs: tabs.length, contentH: Math.round(host.content.getBoundingClientRect().height) }; })()`);
+    console.log(`    reading (r13387): ON, ${m.tabs} tabs in a ${m.hostW}×${m.hostH} window stand in ${m.rows} rows; the title bar is ${m.tbH} px and the window's content ${m.contentH} px`);
+  });
+
+  // r13387 the PHONE page: «Multi-row tabs» ON, more tabs than one row — every tab can be reached in the strip (the phone strip is a
+  // fixed 44-px row with its own scroll). Each tab is brought by the STRIP's own scroll, within its range (as a finger moves it), and
+  // the tab must answer at the centre of its visible part. A real phone is NOT MEASURED.
+  console.log('(l) r13387: the phone page, «Multi-row tabs» ON, more tabs than one row — every tab can be reached in the strip');
+  await leg('(l)', async () => {
+    try {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, screenWidth: 390, screenHeight: 844, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
+      await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
+      await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+      await until(`document.documentElement.dataset.vc === 'compact'`, { timeout: 6000 });
+      await evalJs(SETUP_CHATS({ wrap: true, n: 6, width: 390, chip: false, badge: false }));
+      await evalJs(`(app.wm.revealWindow(window.__cids[0]), 1)`); await sleep(1200);
+      const r = await evalJs(`(async () => {
+        const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); const strip = host.titleBar.querySelector('.tab-bar-tabs');
+        const sr = strip.getBoundingClientRect(), cs = getComputedStyle(strip); const tabs = [...strip.querySelectorAll('.tab-item[data-win-id]')];
+        const tops0 = tabs.map((t) => Math.round(t.getBoundingClientRect().top - sr.top));
+        const out = [];
+        for (const t of tabs) {
+          const a = t.getBoundingClientRect(), s0 = strip.getBoundingClientRect();
+          strip.scrollLeft = Math.max(0, Math.min(strip.scrollLeft + (a.left - s0.left), strip.scrollWidth - strip.clientWidth));
+          strip.scrollTop = Math.max(0, Math.min(strip.scrollTop + (a.top - s0.top), strip.scrollHeight - strip.clientHeight));
+          await new Promise((res) => requestAnimationFrame(() => res()));
+          const b = t.getBoundingClientRect(), s = strip.getBoundingClientRect();
+          const x0 = Math.max(b.left, s.left, 0), x1 = Math.min(b.right, s.right, innerWidth), y0 = Math.max(b.top, s.top, 0), y1 = Math.min(b.bottom, s.bottom, innerHeight);
+          const e = x1 - x0 >= 8 && y1 - y0 >= 8 ? document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2) : null;
+          out.push({ k: window.__cids.indexOf(t.dataset.winId), reach: !!e && t.contains(e), seen: Math.round(Math.max(0, x1 - x0)) + 'x' + Math.round(Math.max(0, y1 - y0)) });
+        }
+        strip.scrollLeft = 0; strip.scrollTop = 0;
+        return { vc: document.documentElement.dataset.vc, wrap: app.settings.get('window.tabWrap') === true, wrapClass: strip.classList.contains('tab-wrap'), flexWrap: cs.flexWrap, overflowX: cs.overflowX, overflowY: cs.overflowY, stripW: Math.round(sr.width), stripH: Math.round(sr.height),
+          sumW: Math.round(tabs.reduce((n, t) => n + t.getBoundingClientRect().width, 0)), rows: new Set(tops0).size, above: tops0.filter((v) => v < -1).length, tops0, tabs: out };
+      })()`);
+      const formed = r.vc === 'compact' && r.wrap && r.tabs.length === 6 && r.sumW > r.stripW;
+      if (!formed) { check(`(l) NOT FORMED: the phone page (${r.vc}), ON (${r.wrap}), six tabs wider together (${r.sumW} px) than the strip (${r.stripW} px)`, false, r); return; }
+      const lost = r.tabs.filter((x) => !x.reach);
+      check(`(l) the phone page, ON, six tabs (${r.sumW} px together) in a ${r.stripW}×${r.stripH} strip (the wrap class ${r.wrapClass}, flex-wrap ${r.flexWrap}, overflow ${r.overflowX}/${r.overflowY}; ${r.rows} rows, ${r.above} tabs above the strip's top): every tab can be reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all six'})`, lost.length === 0, r);
+    } finally {
+      await cdp('Emulation.clearDeviceMetricsOverride'); await cdp('Emulation.setTouchEmulationEnabled', { enabled: false }); await cdp('Emulation.setEmulatedMedia', { features: [] });
+      await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    }
   });
   await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
 
