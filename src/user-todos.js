@@ -1569,13 +1569,12 @@ class UserTodoManager {
     // (主开发 r12116): the write is the store writer's (rank 0, off the loop) and the clear's broadcast and its answer RIDE ITS
     // LANDING (_rideClear) — the hub's loop never waits for the disk; a press that finds its items already cleared waits for
     // the same landing (a second press, a second page, never answered «already» before the first one's words left the disk)
-    if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }
+    if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }
     // 主开发 r13479 (C), BY THE ITEM: a press that finds its items ALREADY cleared answers at once once THEIR clear landed (r12898 (2): a
     // stuck stranger never holds a press that changed nothing), and waits for the landing that carries their clear while it has not
     // (S-small: «already» is never said before the first press's words landed) — _alreadyLanded
     else if (landed && out.already.length) this._alreadyLanded(out.already, landed);
     else if (landed) landed(true);
-    for (const id of out.cleared) this._clearSeq.set(id, this._changes);   // the count this clear was made at (its _save above)
     return out;
   }
   /** B-574d family (4), S-small (主开发 r12116): a record clear's broadcast (`step`) runs ONCE, on the writer's settle, when the
@@ -1590,13 +1589,22 @@ class UserTodoManager {
    *  Not landed ⇒ the first of: its own count landing (a list waiter), or S-small's ride (_rideClear) — whose bound and words stand
    *  word for word (its afterLanding's bound, its exit answer); the waiter goes with the answer */
   _alreadyLanded(ids, landed) {
-    const need = Math.max(0, ...ids.map((id) => this._clearSeq.get(id) || 0));
-    if (need <= this._landedAt) { landed(true); return; }
+    let need = 0; for (const id of ids) { const c = this._clearSeq.get(id) || 0; if (c > need) need = c; }   // r13534 (2): a loop — a press of very many ids never throws after its clear ran
+    if (need <= this._landedAt) { this._answerClear(landed, true); return; }
     let said = false;
     const waiter = { need, resolve: (ok) => once(ok) };
-    const once = (ok) => { if (said) return; said = true; this._landWaiters = this._landWaiters.filter((w) => w !== waiter); try { landed(!!ok); } catch { } };
+    const once = (ok) => { if (said) return; said = true; this._landWaiters = this._landWaiters.filter((w) => w !== waiter); this._answerClear(landed, !!ok); };
     this._landWaiters.push(waiter);
     this._rideClear(null, once);
+  }
+  /** r13534 (4): an already-cleared press's answer that THROWS is said ONCE, as the writer's ride says its own (answerThrew), never swallowed */
+  _answerClear(landed, ok) {
+    try { landed(ok); } catch (e) {
+      if (this._answerThrewSaid) return; this._answerThrewSaid = true;
+      // r13540: the error named by its CODE, else its NAME — never its message (a message can carry a path or a person's words; the chain's
+      // own law for every fault line, errWord in src/server/ledger-shape-notice.js)
+      try { console.warn(`[user-todos] an answer waiting on the For-you list's clear threw (${String((e && e.code) || (e && e.name) || typeof e)}) — its caller got no answer`); } catch { }
+    }
   }
   _rideClear(step, landed) {
     const W = this._W();

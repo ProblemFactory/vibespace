@@ -453,7 +453,7 @@ console.log('§3b a clear is on disk before its broadcast and its answer (For-yo
   const UT_REL = 'src/user-todos.js', UT_SRC = fs.readFileSync(path.join(ROOT, UT_REL), 'utf8');
   const SS_REL = 'src/session-status.js', SS_SRC = fs.readFileSync(path.join(ROOT, SS_REL), 'utf8');
   // the status door's broadcast names what it cleared since verify r5 (`_notify({ cleared })`) — the landing rule is the same
-  const NEW_WRITE = 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }';
+  const NEW_WRITE = 'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }';
   const OLD_WRITE = 'if (out.cleared.length) { this._save(); this._notify(); if (landed) landed(true); }';
   const NEW_WRITE_SS = 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }';   // lane task-group-fanout: + the key it touched
   const OLD_WRITE_SS = 'if (out.cleared.length) { this._save(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }';
@@ -639,7 +639,7 @@ console.log('§3c the clear off the loop: the writer held — the loop turns, no
     SWm.storeWriter = () => W2;
     try {
       const UT_SRC = fs.readFileSync(path.join(ROOT, 'src/user-todos.js'), 'utf8'), SS_SRC = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8');
-      const RUT = MUT.load('src/user-todos.js', anchored(UT_SRC, 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); }', 'if (out.cleared.length) {' + PLANT('T') + ' this._save(); this.flush(); this._notify(); if (landed) landed(true); }', 'rcs-3c-todo-old-wait'), 'rcs-3c-todo-old-wait');
+      const RUT = MUT.load('src/user-todos.js', anchored(UT_SRC, 'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }', 'if (out.cleared.length) {' + PLANT('T') + ' this._save(); this.flush(); this._notify(); if (landed) landed(true); }', 'rcs-3c-todo-old-wait'), 'rcs-3c-todo-old-wait');
       const RSS = MUT.load('src/session-status.js', anchored(SS_SRC, 'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }), landed); }', 'if (out.cleared.length) {' + PLANT('S') + ' this._save(); this.flush(); this._notify([key], { cleared: [{ key, ats: out.cleared.slice() }] }); if (landed) landed(true); }', 'rcs-3c-status-old-wait'), 'rcs-3c-status-old-wait');
       const wr = await world(RUT, RSS, W2);
       for (const [kind, tag] of [['todo', 'T'], ['status', 'S']]) {
@@ -792,6 +792,88 @@ console.log('§3e an already-cleared press, by the item: waits for the landing t
   const r3x = await stranger(SSMALL, 'red');
   ok(r3x.stuck && verdictOf(r3x.atOnce === undefined),
     '§3e (3) RED (S-small\'s ride for every already-cleared press): the press that changed nothing waits for the stuck stranger', r3x);
+
+  // ── r13534, the round's follow (batch 295) ──
+  // (1) THE COUNT IS SET BEFORE THE RIDE IS ASKED: a ride whose ask THROWS (after the save) still leaves the clear's count standing —
+  // a later press finds it and waits; it is never told «already» before the words are on disk. RED: the count set after the ride
+  const throwingRide = async (Mod, tag) => {
+    const dir = path.join(DATA, 'r13534-ride-' + tag); fs.mkdirSync(dir, { recursive: true });
+    let asks = 0;   // a stand-in writer that never lands; its FIRST afterLanding ask throws (later ones wait)
+    const W = { graceMs: 600, dirty() { }, pending: () => true, durable: () => new Promise(() => { }), whyNotDurable: () => null,
+      afterLanding: () => { if (++asks === 1) throw Object.assign(new Error('a placed throw at the ride\'s ask'), { code: 'EPLACED' }); return new Promise(() => { }); } };
+    const ut = new Mod.UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W });
+    const a = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' });
+    let threw = null; try { ut.clearItems([a.id], { by: 'owner', landed: () => { } }); } catch (e) { threw = e.code || e.message; }
+    let second; ut.clearItems([a.id], { by: 'owner', landed: (ok) => { second = ok; } });
+    if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); }
+    return { threw, atOnce: second };
+  };
+  const t1 = await throwingRide({ UserTodoManager }, 'real');
+  ok(t1.threw === 'EPLACED' && t1.atOnce === undefined,
+    '§3e r13534 (1): the ride\'s ask THREW after the save — the clear\'s count stands: a later press finds it and waits, never told «already» before the words are on disk', t1);
+  const AFTER = MUT.load(UT_REL3, anchored(UT_SRC3,
+    'if (out.cleared.length) { this._save(); for (const id of out.cleared) this._clearSeq.set(id, this._changes); this._rideClear(() => this._notify(), landed); }',
+    'if (out.cleared.length) { this._save(); this._rideClear(() => this._notify(), landed); for (const id of out.cleared) this._clearSeq.set(id, this._changes); }', 'the count set after the ride'), 'r13534-set-after');
+  const t1x = await throwingRide(AFTER, 'red');
+  ok(t1x.threw === 'EPLACED' && verdictOf(t1x.atOnce === true), '§3e r13534 (1) RED (the count set after the ride): the throw leaves no count — the later press is told «already» at once, its words not on disk', t1x);
+  // (2) A PRESS OF VERY MANY IDS never throws after its clear ran: the largest count is a loop, not a spread over the ids
+  const many = (Mod) => { const md = path.join(DATA, 'r13534-many'); fs.mkdirSync(md, { recursive: true }); const ut = new Mod.UserTodoManager({ dataDir: md, expirySweepMs: 0, onChange: () => {} });
+    const ids = new Array(1000000).fill('ut-none'); let got, threw = null;
+    try { ut._alreadyLanded(ids, (ok) => { got = ok; }); } catch (e) { threw = (e && e.name) || String(e); }
+    return { got, threw }; };
+  const m1 = many({ UserTodoManager });
+  ok(m1.threw === null && m1.got === true, '§3e r13534 (2): an already-cleared press of a million ids answers (the largest count by a loop) — nothing thrown', m1);
+  const SPREAD = MUT.load(UT_REL3, anchored(UT_SRC3, "    let need = 0; for (const id of ids) { const c = this._clearSeq.get(id) || 0; if (c > need) need = c; }",
+    "    const need = Math.max(0, ...ids.map((id) => this._clearSeq.get(id) || 0));", 'the spread'), 'r13534-spread');
+  const m1x = many(SPREAD);
+  ok(verdictOf(m1x.threw === 'RangeError'), '§3e r13534 (2) RED (the spread over the ids): a press of a million ids throws (RangeError) after its clear ran', m1x);
+  // (3) M4's OWN LEG: an already-cleared press whose clear is still OWED reaches the bound — the route says the base's words: «not on disk
+  // yet» (notOnDisk; the journal names the For-you list). RED: an already-cleared press answered at once, its clear owed
+  const atBound = async (Mod, tag) => {
+    const { S, W, ut } = (() => { const dir = path.join(DATA, 'r13534-bound-' + tag); fs.mkdirSync(dir, { recursive: true });
+      const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path, graceMs: 600 });
+      return { S, W, ut: new Mod.UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W }) }; })();
+    try {
+      const a = ut.add(ME, { text: `the ${MARK} thread`, origin: 'agent' }); ut.flush();
+      S.holdUntil('user-todos.json');
+      let first; ut.clearItems([a.id], { by: 'owner', landed: (ok) => { first = ok; } });   // its clear OWED: the write held
+      const lines = [], rc = ORCH.create({ userTodos: ut, log: (...x) => lines.push(x.join(' ')) });
+      const out = await rc.clear({ kind: 'todo', id: a.id }, { caller: { role: 'owner' } });   // finds it already cleared; the bound passes
+      S.unhold('user-todos.json');
+      await until3(() => !W.pending(path.join(path.dirname(ut._file), 'user-todos.json')));
+      return { ok: out.ok, already: out.already, notOnDisk: out.notOnDisk === true, said: lines.some((l) => /not on disk yet/.test(l)) };
+    } finally { if (typeof ut._letGo === 'function') { ut._dirty = false; ut._letGo(); } try { W.stop(); } catch { } }
+  };
+  const b1 = await atBound({ UserTodoManager }, 'real');
+  ok(b1.already === 1 && b1.notOnDisk === true && b1.said === true,
+    '§3e r13534 (3), M4: an already-cleared press whose clear is still owed reaches the ride\'s bound — the clear says the base\'s words «not on disk yet» (notOnDisk; the journal names the list)', b1);
+  const NOW = MUT.load(UT_REL3, anchored(UT_SRC3, '    if (need <= this._landedAt) { this._answerClear(landed, true); return; }', '    if (true) { this._answerClear(landed, true); return; }', 'answered at once'), 'r13534-at-once');
+  const b1x = await atBound(NOW, 'red');
+  ok(verdictOf(b1x.notOnDisk === false), '§3e r13534 (3) RED (every already-cleared press answered at once): «cleared» is said while its clear is still owed', b1x);
+  // (4) AN ANSWER THAT THROWS on the already-cleared road is SAID ONCE (the ride's own words, never swallowed). RED: a copy that swallows it
+  const thrower = async (Mod) => {
+    const said = [], w0 = console.warn; console.warn = (...x) => { said.push(x.join(' ')); };
+    const listOf = () => { const td = path.join(DATA, 'r13534-throw-' + Math.random().toString(36).slice(2, 8)); fs.mkdirSync(td, { recursive: true }); return new Mod.UserTodoManager({ dataDir: td, expirySweepMs: 0, onChange: () => {} }); };
+    try {
+      const MSG_WORDS = 'the words of a caller at ' + ['', 'srv', 'a-folder', 'file'].join('/');   // what a message may carry: never said
+      const coded = () => { throw Object.assign(new Error(MSG_WORDS), { code: 'ECALLER' }); };
+      const bare = () => { throw new TypeError(MSG_WORDS); };
+      const u1 = listOf(); u1._alreadyLanded(['ut-none'], coded); u1._alreadyLanded(['ut-none'], coded);   // twice on one list: said once
+      const u2 = listOf(); u2._alreadyLanded(['ut-none'], bare);                                           // no code: its NAME
+      const mine = said.filter((l) => /an answer waiting on the For-you list's clear threw/.test(l));
+      return { coded: mine.filter((l) => /threw \(ECALLER\)/.test(l)).length, named: mine.filter((l) => /threw \(TypeError\)/.test(l)).length,
+        message: mine.some((l) => l.includes('a-folder')), lines: mine.length };
+    } finally { console.warn = w0; }
+  };
+  const a4 = await thrower({ UserTodoManager });
+  ok(a4.coded === 1 && a4.named === 1 && a4.message === false && a4.lines === 2,
+    '§3e r13534 (4), r13540: an answer that throws on the already-cleared road is SAID once a list, by its CODE (ECALLER), else its NAME (TypeError) — never its message', a4);
+  const SWALLOW = MUT.load(UT_REL3, anchored(UT_SRC3, '      if (this._answerThrewSaid) return; this._answerThrewSaid = true;\n', '      return;\n', 'the throw swallowed'), 'r13534-swallow');
+  const a4x = await thrower(SWALLOW);
+  ok(verdictOf(a4x.lines === 0), '§3e r13534 (4) RED (the throw swallowed): nothing says the caller got no answer', a4x);
+  const BYMSG = MUT.load(UT_REL3, anchored(UT_SRC3, '${String((e && e.code) || (e && e.name) || typeof e)}', '${(e && (e.message || e.code)) || e}', 'the message said'), 'r13540-message');
+  const a4m = await thrower(BYMSG);
+  ok(verdictOf(a4m.message === true), '§3e r13540 RED (the error named by its message): a path and a person\'s words reach the journal', a4m);
 }
 
 // ── §4 JOBS ──
