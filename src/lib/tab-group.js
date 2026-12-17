@@ -836,9 +836,9 @@ const tabGroupMethods = {
     const titleBar = hostWin.titleBar;
     // the mini inbox badge rides each window's TAB while grouped — never a stray standalone one
     for (const tid of chain.tabs) this.windows.get(tid)?.titleBar.querySelector(':scope > .win-inbox-badge')?.remove();
-    const existing = titleBar.querySelector('.tab-bar-tabs');
     // r13466 (2): a hand's scroll survives a redraw — the strip's (and each half's) position, read before the old strip goes
-    const keptScroll = existing ? { top: existing.scrollTop, left: existing.scrollLeft, halves: Object.fromEntries([...existing.querySelectorAll(':scope > .tab-strip-half')].map((h) => [h.dataset.side, [h.scrollTop, h.scrollLeft]])) } : null;
+    const keptScroll = this._stripScrollOf(titleBar.querySelector('.tab-bar-tabs'));
+    const existing = titleBar.querySelector('.tab-bar-tabs');
     if (existing) existing.remove();
     titleBar.querySelector(':scope > .tab-split-btn')?.remove();
     const standaloneIcon = titleBar.querySelector(':scope > .window-icon-stack');
@@ -1089,6 +1089,11 @@ const tabGroupMethods = {
     if (chain._keptShown === key) return;
     chain._keptShown = key;
     for (const id of ids) this._keepTabInView(bar, id);
+  },
+
+  /** r13466 (2): the strip's scroll as it stands (the strip's and each half's, by side), or null for no strip. */
+  _stripScrollOf(bar) {
+    return bar ? { top: bar.scrollTop, left: bar.scrollLeft, halves: Object.fromEntries([...bar.querySelectorAll(':scope > .tab-strip-half')].map((h) => [h.dataset.side, [h.scrollTop, h.scrollLeft]])) } : null;
   },
 
   /** r13466 (2): a redraw's new strip takes the old one's scroll back (the strip's and each half's, by side). */
