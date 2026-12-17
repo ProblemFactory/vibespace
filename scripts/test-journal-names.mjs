@@ -136,7 +136,6 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [10, 21],   // record 4052: its files' rows as they moved in from lane bl-ci's block
     [0, 1],   // record 4052 (bl-accounts-bae8c-journal-names): the block after the pick
     [0, 0],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4065 (bl-ci-census-false-reads), the block after it at its point of the pick — the false reads learned (r12103 (3)), each block's fall by them
-    [243, 468, { measure: 'r12922 / r12938' }],   // 2026-12-16, lane bl-ci, 主开发 r12922 / r12931 / r12933 / r12938, at record 4122's tip 82e2ed89f: THE ADDRESS CLASS rose the ledger ONCE, BY MEASUREMENT (python twin work/b-ae8c/addr/measure-table.py, rule for rule): the closed list's new field AN ADDRESS (+14 lines in 5 files: browser-keeper.js 5 — four a tab's address or a sign-in sheet's site and one the census's own reach, the key egress read in a ternary's test inside an array; egress-proxy.js 3, a refused site; browser-dialogs.js 3, a tab's origin and a tab's name or site (two cured on the train by lane lg-vault-file's second cut); browser-logins.js 1, cured by record 4109; port-forward.js 2, a typed LAN target and a published address, cured on the train by B-ae8c unit 1's follow), 4 unseen lines of those now hits (the keeper's name-shaped values 2, browser-dialogs.js' name-shaped calls 2); the test-only read moved no line; the kept parts (9, admitting 11 lines), the two kinds' parts (5, admitting 7) and the code-name call (1) met exactly
   ]),
 });
 // THE MOVE's CHECK (the scrub debt's ratchetMoves, word for word in its rules): an entry's numbers, and its move when it names one
@@ -227,7 +226,6 @@ const codeNameMet = new Set();   // «file helper» of every table entry the cen
 const CODE_NAME_CALLS = Object.freeze({
   'src/server/vault-paste-door.js': Object.freeze({ 'P.intoOf(q.target)': Object.freeze({ calls: 1, why: "a field target's row and field name (P.intoOf): code names — read as an address only because another object of the file carries a login site under the key target (主开发 r12938)" }) }),
   'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
-  'src/server/vault-paste-door.js': Object.freeze({ 'P.intoOf(q.target)': Object.freeze({ calls: 1, why: "a field target's row and field name (P.intoOf): code names — read as an address only because another object of the file carries a login site under the key target (主开发 r12938)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
 });
 const codeCallMet = new Map();   // «file call» → how many times the census met it (filled by judgeText)
@@ -239,6 +237,7 @@ const ADDRESS_KEPT = Object.freeze({
     route: Object.freeze({ lines: 1, why: "the hub's own API path of a refused cross-site request: its query cut, its first three segments — NOT bounded in characters (a segment's length is the caller's): src/auth.js's route line is its lane's to bound" }),
     "JSON.stringify(String(v.origin || '-').slice(0, 120))": Object.freeze({ lines: 1, why: "the refused party's origin, 120 characters at most: the owner's evidence of a cross-site write (主开发 r12148)" }),
   }),
+  'src/harnesses/codex-models.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "a paired machine's registry id (hostRead's own parameter, the id remote-fs's readText takes), never its address (主开发 r13006: record 4273 carried onto pick 4's tip)" }) }),
   'src/server/apps-engine.js': Object.freeze({ "host || 'local'": Object.freeze({ lines: 2, why: "an app's machine by its registry id (a field called host holding the machine's id), or the word local" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'px.url()': Object.freeze({ lines: 1, why: "the egress proxy's own listener on the loopback: the hub's own address, never a site" }) }),
   'src/server/desktop-app-keeper.js': Object.freeze({ "host || 'this machine'": Object.freeze({ lines: 1, why: "the file's machine by its registry id (a field called host), or the words this machine" }) }),
@@ -274,7 +273,6 @@ const ORIGIN_KINDS = Object.freeze({
 const kindPartsOf = (kinds) => { const out = {}; for (const k of Object.values(kinds)) for (const [f, ps] of Object.entries(k.parts)) Object.assign(out[f] = out[f] || {}, ps); return out; };
 const KIND_PARTS = Object.freeze(kindPartsOf(ORIGIN_KINDS));
 const addressMet = new Map();   // «file part» → how many times the class met a kept part or a kind's part (filled by judgeText)
-  'src/harnesses/codex-models.js': Object.freeze({ host: Object.freeze({ lines: 1, why: "a paired machine's registry id (hostRead's own parameter, the id remote-fs's readText takes), never its address (主开发 r13006: record 4273 carried onto pick 4's tip)" }) }),
 const JSON_SHAPE = "unseen: a parse error's message (it quotes the text)";   // 主开发 r13006
 const NO_PERSON = Object.freeze(['e', 'err', 'error', 'ex']);   // an error's own .name; and any `.constructor.name` (a class's name)
 const SEAM = /console\.(?:log|info|warn|error|debug)(?:\?\.)?\(|process\.std(?:out|err)\.write\(|(?<![\w$.])(?:say|journal|log)\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)?(?:log|logger)\.(?:log|warn|error|info)(?:\?\.)?\(|\b(?:this\.|opts\.|cfg\.|deps\.|o\.|L\.)log(?:\?\.)?\(/;

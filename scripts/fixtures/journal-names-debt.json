@@ -41,8 +41,8 @@
     "unseen: a variable not followed": 1
    },
    "src/server/browser-keeper.js": {
-    "unseen: a name-shaped value": 2,
-    "an address": 5
+    "an address": 1,
+    "unseen: a name-shaped value": 2
    },
    "src/server/cluster-presets.js": {
     "unseen: a variable not followed": 2
@@ -98,23 +98,6 @@
     "a folder a person chose": 3,
     "conversation name/title": 1,
     "unseen: a name-shaped value": 1
-   },
-   "src/port-forward.js": {
-    "a folder a person chose": 1,
-    "an address": 2,
-    "machine name": 1
-   },
-   "src/server/browser-dialogs.js": {
-    "an address": 3,
-    "unseen: a name-shaped call": 3,
-    "unseen: a name-shaped value": 1
-   },
-   "src/server/browser-logins.js": {
-    "an address": 1,
-    "unseen: a name-shaped value": 1
-   },
-   "src/server/egress-proxy.js": {
-    "an address": 3
    }
   },
   "bl-jobs": {},
