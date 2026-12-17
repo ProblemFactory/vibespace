@@ -1118,6 +1118,39 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(!bzL.timedOut && !turnOk(bzL) && bzL.turns.some((x) => x != null && x > 8 * REFILL + 2 * STEP_MS), 'RED (a pace that waits past the bound: its count starts four steps late): the r8000 (1) leg is red on it', { at: bzL.at, seen: bzL.seen, turns: bzL.turns });
   const bzR = await bounded('busyScene red', busyScene(copyOf([['    const turn = t >= turnAt;', '    const turn = false;']], 'idle only, no turn'), 'red', 70));
   ok(!bzR.timedOut && !bzR.roadStuck && bzR.steps * 300 >= 8 * REFILL && bzR.at.length === 0, `RED (the idle time only, no turn): with the reader standing in the pace for ${bzR.steps} steps (${(bzR.steps * 300) / REFILL} refills) NOTHING is fetched by itself — held back for as long as the pace is busy`, bzR);
+  // 主开发 r13427 (lane bl-tests-a): THE 446 PROOF's FIRST-TRY RED FORMED AT WILL. The 2.369.446 candidate's proof (run 50014661097, heavy
+  // 3/7, the Chrome 158 image) read this leg as the release held it red: gaps 8700 / 10200 / 9600 against «at most 2 refills late» — its
+  // clock ran on while a file's road ran (the engine's decision → its call: the store's read, the floor, the gate), so the runner's real
+  // time was stamped as pace-ms (r10497's own finding at a389b3e3d). FORMED: a product copy whose road is held 60 ms (autoOne waits 60 ms
+  // before its call: a loaded runner). The release's scene as it was (`busyWas`, word for word): past its old bound. The scene as it is
+  // (r9657 / r10497: the turn from the engine's own count, the clock held while the road runs), the same hold: green by its own judgement
+  const ROAD_HELD = [["    const r = await attachment(rec.id, it.conv, it.att, { msg: it.msg, by: 'auto', bound, room: autoRoomFor(need, box), gate: (r0, e0) => seamShare(r0, e0) });", "    await new Promise((r0) => setTimeout(r0, 60));   /* the road held 60 ms: a loaded runner */\n    const r = await attachment(rec.id, it.conv, it.att, { msg: it.msg, by: 'auto', bound, room: autoRoomFor(need, box), gate: (r0, e0) => seamShare(r0, e0) });"]];
+  const busyWas = async (E0, tag, maxSteps) => {   // the release's busy scene, word for word (its clock runs on while a file's road runs)
+    const pc = { t: 0 }, clock = { skew: 0 };
+    const bfiles = Array.from({ length: 3 }, (_, i) => ({ name: `w${i}.pdf`, stated: 1 * MB, real: 16 }));
+    const R = await rig(`form-pace-busy-${tag}`, bfiles, { E0, real: true, clock, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 8, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock: () => pc.t, onWorld: (W) => { W.clockOf = () => pc.t; } });
+    const recs = R.eng.store.readTail('pics', 'room', { limit: 10 });
+    const STEP = 300, PER = (8 * STEP) / 1000;   // 0.3 of a refill a step: the reader spends what the bucket refilled (at most 6 + 2.4 < 9: never idle)
+    let steps = 0;
+    STAGE.now = `busy ${tag}: the reader's steps`;
+    for (; steps < maxSteps && R.W.calls.length < 3; steps++) {
+      pc.t += STEP; clock.skew += STEP;   // the pace's clock and the engine's move together
+      await R.W.deps.pace(PER); R.W.deps.meter(PER);
+      R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // a kick: the same files handed again (a queued one once; a kept one judged «kept»)
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    const at = (R.W.callsAt || []).slice();   // the pace's clock at each vendor call (the same turn as its meter)
+    const out = { at, steps, calls: R.W.calls.slice(), finds: 0 };
+    const recsF = await Promise.all(bfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
+    out.finds = recsF.filter((x) => x && x.over).length;
+    stop(R);
+    return out;
+  };
+  const bzW = await bounded('busyScene as it was, the road held', busyWas(copyOf(ROAD_HELD, 'the road held (as it was)'), 'was-held', 120));
+  const gapsW = bzW.at.map((x, i) => x - (i ? bzW.at[i - 1] : 0));
+  ok(!bzW.timedOut && (bzW.at.length < 3 || gapsW.some((g) => g > 10 * REFILL)), `RED FORMED AT WILL (the 446 proof's first try: the road held 60 ms, the release's scene as it was): ${bzW.at.length} of 3 turns in ${bzW.steps} steps, gaps [${gapsW.join(', ')}] — past «at most 2 refills late»: the runner's real time read as the pace's refills`, { at: bzW.at, gaps: gapsW, steps: bzW.steps });
+  const bzH = await bounded('busyScene the road held', busyScene(copyOf(ROAD_HELD, 'the road held'), 'held', 200));
+  ok(!bzH.timedOut && turnOk(bzH) && bzH.finds === 0, `r8000 (1) UNDER THE SAME HOLD (the road held 60 ms): each turn from the engine's own count, the clock held while the road ran — turns ${JSON.stringify(bzH.turns)} pace-ms, each 8 refills and at most two steps late`, { at: bzH.at, seen: bzH.seen, dec: bzH.dec, turns: bzH.turns, roadStuck: bzH.roadStuck });
   // r8058 (2): THE CASE THAT WAS WRONG — A DRAIN THAT SATURATES THE PACE: a reader through the adapter's own door that spends each unit
   // the instant it is there (its pace wait sleeps exactly to the unit, on the engine's injected `sleep`: the pace's clock moves by what
   // it sleeps), its wait always taken before the fetch by itself looks. The fetch by itself goes within its bound of eight refills,
