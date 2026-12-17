@@ -288,15 +288,21 @@ async function legWaits(tag, script) {
   await w.end();
   return facts;
 }
-/** «now» while a sub card of the turn is open: the notice names how many may go on */
+/** «now» while a sub card of the turn is open (主开发 r13264, MEASURED on CLI 1.5.32: the sub-agent runs inside the CLI process and ends
+ *  with it). The stand-in speaks what the CLI said at the signal: «error: interrupted» on stderr and a result ERROR, then it ends. */
 async function legSubsClause(tag, script) {
-  const w = start(tag, { script }); await w.ready();
+  const w = start(tag, { script, env: { AGY_STUB_SIGTERM_RESULT: '1' } }); await w.ready();
   w.send({ type: 'chat-input', text: 'please start a subagent then gatetool', msgId: 'u-1' });
   await until(() => w.recs.filter((r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call').length >= 2, 6000);
   w.holdChild();
   w.send(frame('now'));
   await until(() => !!jnotice(w), 5000);
-  const facts = { notice: jnotice(w) && jnotice(w).jump, text: jnotice(w) && jnotice(w).text };
+  const wlog = () => { try { return fs.readFileSync(path.join(w.d, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
+  const heard = () => wlog().includes('[stderr] error: interrupted') && wlog().includes("the stopped agy's result ignored (it was asked to stop): ERROR — interrupted");
+  await until(() => heard() && w.procs().length >= 2 && w.procs()[1].stdin.length >= 1, 8000);
+  await until(() => w.recs.filter((r) => r.kind === 'prompt_end').length >= 2, 5000);   // the stopped turn's end, then the jump's own
+  const facts = { notice: jnotice(w) && jnotice(w).jump, text: jnotice(w) && jnotice(w).text, heard: heard(), errors: w.recs.filter((r) => r.kind === 'notice' && r.level === 'error').map((r) => r.text),
+    first: String((w.procs()[1] || { stdin: [] }).stdin[0] || '').slice(0, 300), procs: w.procs().length };
   w.gate(); await w.end();
   return facts;
 }
@@ -316,7 +322,12 @@ try {
     termFirst: mut('  if (kill) {\n    kill.result = JK.killWithDescendants(old, { PI, log });', "  if (false) {\n    kill.result = JK.killWithDescendants(old, { PI, log });", 'kill-press-road'),
     rerun: mut("  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });", "  if (typeof mine.text === 'string') promptQueue.splice(1, 0, { id: 'q-rerun', ts: Date.now(), text: mine.text, opts: {} });\n  stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });", 'rerun-stopped-turn'),
     idleRestart: mut('    if (!mine && !restarting && child && !shuttingDown) {   // idle: a turn now, as any peer frame — the level unused', '    if (false) {', 'idle-restarts'),
-    noSubsClause: mut("  const subsOpen = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);", '  const subsOpen = 0;', 'no-subs-clause'),
+    // r13264: the base's form — the sub card count read at the act and the clause «may go on by itself» said in the notice
+    subsSaid: M.write('data/bin/agy-wrapper.js', [
+      ["  const kill = pj.level === 'kill' ? {} : null;\n", "  const subsAtAct = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);\n  const kill = pj.level === 'kill' ? {} : null;\n"],
+      ["once: how === 'once', noList: !!(k && k.noList) };", "once: how === 'once', subs: subsAtAct, noList: !!(k && k.noList) };"],
+      ['  if (j.noList) parts.push(', "  if (j.subs > 0) parts.push(j.subs === 1 ? '1 sub-agent of the stopped turn may go on by itself.' : `${j.subs} sub-agents of the stopped turn may go on by themselves.`);\n  if (j.noList) parts.push("],
+    ].reduce((s, [a, b]) => editAnchor(s, a, b, 'data/bin/agy-wrapper.js'), AGYSRC), 'subs-said'),
     waitsDropped: mut("    if (mine && !mine.dispatched) stopRunningTurn('jump', entry.id);", "    if (mine && !mine.dispatched) markCancelled(mine, 'stop');", 'waits-dropped'),
     noRanAfter: mut('  if (waitingGaps.length && !childEnding && !shuttingDown) gapsRanAfter();', '  if (false) gapsRanAfter();', 'no-ran-after'),
     leftUnsaid: mut('  jumpLeft(entry, why);', '  void 0;', 'left-unsaid'),
@@ -334,7 +345,7 @@ try {
     legKill('kill', WRAPPER), legKill('kill-r1', R.killFirst), legKill('kill-r2', R.termFirst, false),
     legGapOpen('rerun-r', 'gatetool', R.rerun),
     legIdle('idle', WRAPPER), legIdle('idle-r', R.idleRestart),
-    legSubsClause('subs', WRAPPER), legSubsClause('subs-r', R.noSubsClause),
+    legSubsClause('subs', WRAPPER), legSubsClause('subs-r', R.subsSaid),
     legWaits('waits', WRAPPER), legWaits('waits-r', R.waitsDropped),
     legRanAfter('ran-after', WRAPPER), legRanAfter('ran-after-r', R.noRanAfter),
     legGapLeft('left-stop', WRAPPER, 'stop'), legGapLeft('left-stop-r', R.leftUnsaid, 'stop'),
@@ -398,9 +409,10 @@ try {
   ok(/^Message from alpha · crew:\nplease look at the build output/.test(waits.stdin[0] || '') && /first line from the person/.test(waits.stdin[1] || '') && waits.steeredOver === 1, 'B11 …the jump is written FIRST, the person\'s line right behind it, its leaving said ONCE (steered-over)', waits);
   ok(!(waitsR.stdin || []).some((s) => /first line from the person/.test(s)), 'B11 RED: a copy that marks the waiting line a Stop never writes it (its words only in the box)', waitsR.stdin);
 
-  console.log('B13 THE SUB-AGENTS CLAUSE (r12997 (5)) — named, not built');
-  ok(!!subsC.notice && subsC.notice.subs === 1 && /1 sub-agent of the stopped turn may go on by itself\./.test(subsC.text || ''), 'B13 «now» with a sub card of the turn open: the notice says 1 sub-agent may go on by itself', subsC);
-  ok(!!subsCR.notice && subsCR.notice.subs === 0, 'B13 RED: a copy without the count says nothing of it', subsCR);
+  console.log('B13 A STOP WITH A SUB-AGENT OPEN (主开发 r13264, MEASURED on CLI 1.5.32: a sub-agent of the stopped turn does not go on) — the notice says nothing of it');
+  ok(!!subsC.notice && !('subs' in subsC.notice) && !/sub-agent/i.test(subsC.text || '') && /^Jumped — alpha · crew stopped the running turn/.test(subsC.text || ''), 'B13 «now» with a sub card of the turn open: the receiver\'s notice carries no sub-agent line and no count', subsC);
+  ok(subsC.heard === true && subsC.errors.length === 0 && subsC.first.startsWith(HEAD('now')) && /please look at the build output/.test(subsC.first), 'B13 …the stand-in speaks the MEASURED lines at the signal («error: interrupted» on stderr, a result ERROR): read and said nothing (no error notice), the message runs first on the new process', subsC);
+  ok(/1 sub-agent of the stopped turn may go on by itself\./.test(subsCR.text || ''), 'B13 RED: the base\'s form (the count read at the act, the clause in the notice) says a sub-agent may go on — the scene had one open', subsCR);
 
   console.log('B16–B19 主开发 r13239 (7) (8): THE SCENES — each said once by its own word; jumps keep the order of arrival');
   const ranMsg = ran.procs && ran.procs[0] && ran.procs[0].stdin[1];
@@ -423,12 +435,15 @@ try {
   ok(pairs.every(([j]) => !!j), 'B15 four notices read (a gap at its close, a gap at once, a kill, a now with a sub card)', pairs.map(([j]) => j));
   ok(!!subsC.notice && NW.jumpNoticeWords(subsC.notice, en) === subsC.text, 'B15 the page\'s English of a notice is the wrapper\'s own text (the same sentences)', { page: subsC.notice && NW.jumpNoticeWords(subsC.notice, en), wrapper: subsC.text });
   const keysUsed = new Set();
-  NW.jumpNoticeWords({ level: 'gap', sender: 's', once: true, subs: 2, noList: true }, (k) => { keysUsed.add(k); return k; });
+  NW.jumpNoticeWords({ level: 'gap', sender: 's', once: true, subs: 2, noList: true }, (k) => { keysUsed.add(k); return k; });   // r13264: a subs fact a record still carried is said by no sentence
   NW.jumpNoticeWords({ level: 'now', sender: 's', subs: 1 }, (k) => { keysUsed.add(k); return k; });
   NW.jumpNoticeWords({ level: 'kill', sender: 's' }, (k) => { keysUsed.add(k); return k; });
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const missing = [...keysUsed].filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
-  ok(keysUsed.size === 7 && missing.length === 0, 'B15 all seven sentences of the receiver\'s notice have their zh and ja rows', { size: keysUsed.size, missing });
+  ok(keysUsed.size === 5 && missing.length === 0, 'B15 each of the five sentences of the receiver\'s notice has its zh and ja row', { size: keysUsed.size, missing });
+  const GONE = ['1 sub-agent of the stopped turn may go on by itself.', '{n} sub-agents of the stopped turn may go on by themselves.'];
+  const left = ['data/bin/agy-wrapper.js', 'src/lib/notice-words.js', 'src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].filter((f) => GONE.some((k) => read(f).includes(k)));
+  ok(left.length === 0 && ![...keysUsed].some((k) => GONE.includes(k)), 'B15 r13264: the two sub-agent sentences are gone from the wrapper, the page\'s words and the zh / ja rows', left);
 } catch (e) { fail++; console.error('  ✗ threw: ' + (e && e.stack || e)); }
 
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'red copies: ' })) ok(c.pass === true, c.name, c.detail);

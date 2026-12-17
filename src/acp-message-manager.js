@@ -214,13 +214,13 @@ function poolMarkOfNotice(rec) {
   return p ? { why: String(p.why || '').slice(0, 80) } : null;
 }
 /** B-60a0 U2 (主开发 r12997 / r13004): THE RECEIVER's NOTICE of a peer's message that jumped the queue (noticeKind 'jump') carries its facts —
- *  the level, the sender's name (another party's text, bounded), whether nothing was open (gap at once), how many sub cards of the stopped
- *  turn were open, whether no process list was given — so the page words it in its own language (src/lib/notice-words.js jumpNoticeWords). */
+ *  the level, the sender's name (another party's text, bounded), whether nothing was open (gap at once), whether no process list was
+ *  given — so the page words it in its own language (src/lib/notice-words.js jumpNoticeWords). */
 const JUMP_NOTICE_LEVELS = new Set(['gap', 'now', 'kill']);
 function jumpOfNotice(rec) {
   const j = rec && rec.noticeKind === 'jump' && rec.jump && typeof rec.jump === 'object' ? rec.jump : null;
   if (!j || !JUMP_NOTICE_LEVELS.has(String(j.level))) return null;
-  return { level: String(j.level), sender: String(j.sender || '').slice(0, 120), once: !!j.once, subs: Math.max(0, Math.min(999, Math.floor(Number(j.subs) || 0))), noList: !!j.noList };
+  return { level: String(j.level), sender: String(j.sender || '').slice(0, 120), once: !!j.once, noList: !!j.noList };
 }
 /** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
  *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the

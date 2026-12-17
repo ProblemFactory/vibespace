@@ -1215,8 +1215,8 @@ function peerBack(q, reason) {
 // THE OPEN-STEP LEDGER: the running turn's steps the stream opened (ACTIVE) and has not closed (DONE / ERROR). Every kind the one
 // recorded 1.5.25 turn shows — user_input, agent_response (a text block: ACTIVE with its deltas, then DONE), tool, subagent,
 // system_message, error_message — closes with a DONE (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson). NOT MARKED by the
-// stream: thinking (it has no kind for it) and a sub-agent's END (its start step closes at once — it runs on by itself — and its end
-// is read only from agy's store: the cards above). A spawn row still looked for in the store holds a gap at most SPAWN_LOOK_MS; one
+// stream: thinking (it has no kind for it) and a sub-agent's END (its start step closes at once — it runs on inside the CLI process,
+// r13264 — and its end is read only from agy's store: the cards above). A spawn row still looked for in the store holds a gap at most SPAWN_LOOK_MS; one
 // the store never shows is unmarked and not waited for.
 const openSteps = new Map();     // key → { kind, since }
 const closedSteps = new Set();   // a key the stream closed in this turn (a late ACTIVE never opens it again)
@@ -1243,7 +1243,8 @@ let waitingGaps = [];   // the «gap» jumps waiting for the running turn's clos
 const jumpHead = (level, sender) => `[jump · ${level} · from ${sender}: your running turn was stopped; what it did stays]`;
 /** THE RECEIVER's NOTICE (主开发 r12997 / r13004 — the owner's eyes at U2's line): the sentence of its level, then the clauses that are
  *  true. The page words the same facts in its own language (`jump` on the record: src/lib/notice-words.js jumpNoticeWords); this
- *  English text is the same sentence. */
+ *  English text is the same sentence. r13264 (MEASURED, CLI 1.5.32): a sub-agent of the stopped turn does not go on — it runs inside
+ *  the CLI process and ends with it, and the next start does not take it up — so the notice says nothing of sub-agents. */
 function jumpNoticeText(j) {
   const s = j.sender;
   const head = j.level === 'gap' ? `Jumped — ${s} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.`
@@ -1251,7 +1252,6 @@ function jumpNoticeText(j) {
       : `Jumped — ${s} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`;
   const parts = [head];
   if (j.once) parts.push('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.');
-  if (j.subs > 0) parts.push(j.subs === 1 ? '1 sub-agent of the stopped turn may go on by itself.' : `${j.subs} sub-agents of the stopped turn may go on by themselves.`);
   if (j.noList) parts.push('Its child processes could not be listed on this machine — only the Antigravity process was ended.');
   return parts.join(' ');
 }
@@ -1267,7 +1267,6 @@ function placeJump(entry, first = false) {
 function actJump(pj, how, { closed = null, served = [] } = {}) {
   const mine = activePrompt;
   if (!mine || !mine.dispatched || restarting || !promptQueue.includes(pj.entry)) return null;
-  const subsOpen = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);   // a gap waited for every sub card of the turn: none is open at its act
   const i = promptQueue.indexOf(pj.entry);
   if (i > 0) { promptQueue.splice(i, 1); promptQueue.unshift(pj.entry); }
   pj.entry.text = `${jumpHead(pj.level, pj.sender)}\n${pj.entry.text}`;
@@ -1275,7 +1274,7 @@ function actJump(pj, how, { closed = null, served = [] } = {}) {
   const kill = pj.level === 'kill' ? {} : null;
   stopRunningTurn('jump', pj.entry.id, { now: pj.level === 'now', kill });
   const k = kill && kill.result ? kill.result : null;
-  const j = { level: pj.level, sender: pj.sender, once: how === 'once', subs: subsOpen, noList: !!(k && k.noList) };
+  const j = { level: pj.level, sender: pj.sender, once: how === 'once', noList: !!(k && k.noList) };
   notice('info', jumpNoticeText(j), 'jump', { jump: j });
   const did = pj.level === 'kill' ? 'killed' : 'stopped';
   for (const g of how === 'close' || how === 'sub' ? [pj, ...served] : served) record('jump_result', { jumpId: g.jumpId, level: g.level, did, at: Date.now(), ...(closed ? { step: closed } : {}) });
