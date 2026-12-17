@@ -2484,22 +2484,37 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       return !!(reg.browsers[mark] && reg.browsers[mark].signinOff);
     } catch { return false; }
   }
-  /** r13289 THE SIGN-IN GUARD's READ (主开发 r13293 (11)): the profile's own Default/Preferences BEFORE a stock launch — bounded (its
-   *  size by a stat, its time by an abort) and off the loop (fs.promises); the verdict is src/browser-attach.js signinGuard's. A folder
-   *  or file not there ⇒ «absent» (a brand-new profile); anything else not read ⇒ «unread» (NO switch: nothing of a person's is
-   *  cleared). The journal line is the caller's (signinSaid). */
+  /** r13289 THE SIGN-IN GUARD's READS (主开发 r13293 (11), r13383): the user-data folder's witnesses BEFORE a stock launch — its Local
+   *  State and, in every profile directory it holds, Preferences and Secure Preferences — bounded (each file's size by a stat, its time
+   *  by an abort; the folder's entries and its profile directories by count) and off the loop (fs.promises); the verdict is
+   *  src/browser-attach.js signinGuard's. The journal line is the caller's (signinSaid). */
   const SIGNIN_READ_MS = 2000;
-  async function signinGuardAt(dir) {
-    if (typeof dir !== 'string' || !dir.startsWith('/')) return AT.signinGuard({ state: 'unread', code: 'no-folder' });
-    const file = path.join(dir, ...AT.SIGNIN_PREFS_REL);
-    const gone = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+  const signinGone = (e) => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+  async function signinFileRead(file) {
     let st = null;
-    try { st = await fs.promises.stat(file); } catch (e) { return AT.signinGuard(gone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.code }); }
-    if (!st.isFile()) return AT.signinGuard({ state: 'unread', code: 'not-a-file' });
-    if (st.size > AT.SIGNIN_PREFS_MAX_BYTES) return AT.signinGuard({ state: 'unread', code: 'too-big' });
-    try { return AT.signinGuard({ state: 'read', text: await fs.promises.readFile(file, { encoding: 'utf8', signal: AbortSignal.timeout(SIGNIN_READ_MS) }) }); }
-    catch (e) { return AT.signinGuard(gone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.name === 'AbortError' ? 'timeout' : e && e.code }); }
+    try { st = await fs.promises.stat(file); } catch (e) { return signinGone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.code }; }
+    if (!st.isFile()) return { state: 'unread', code: 'not-a-file' };
+    if (st.size > AT.SIGNIN_PREFS_MAX_BYTES) return { state: 'unread', code: 'too-big' };
+    try { return { state: 'read', text: await fs.promises.readFile(file, { encoding: 'utf8', signal: AbortSignal.timeout(SIGNIN_READ_MS) }) }; }
+    catch (e) { return signinGone(e) ? { state: 'absent' } : { state: 'unread', code: e && e.name === 'AbortError' ? 'timeout' : e && e.code }; }
   }
+  async function signinReadsOf(dir) {
+    if (typeof dir !== 'string' || !dir.startsWith('/')) return { folder: { state: 'unread', code: 'no-folder' } };
+    let ents = null;
+    try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return { folder: signinGone(e) ? 'absent' : { state: 'unread', code: e && e.code } }; }
+    if (ents.length > AT.SIGNIN_ENTRIES_MAX) return { folder: 'present', overBound: true };
+    const localState = await signinFileRead(path.join(dir, AT.SIGNIN_LOCAL_STATE));
+    const named = new Set(AT.signinInfoCacheOf(localState).names), dirs = {};
+    for (const e of ents) {
+      if (!e.isDirectory()) continue;
+      const prefs = await signinFileRead(path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.prefs));
+      const secure = await signinFileRead(path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.secure));
+      if (prefs.state !== 'absent' || secure.state !== 'absent' || named.has(e.name)) dirs[e.name] = { prefs, secure };
+      if (Object.keys(dirs).length > AT.SIGNIN_DIRS_MAX) return { folder: 'present', overBound: true };
+    }
+    return { folder: 'present', localState, dirs };
+  }
+  async function signinGuardAt(dir) { return AT.signinGuard(await signinReadsOf(dir)); }
   /** r13289 (7): ONE journal line per launch, only when the guard WITHHOLDS the switch — its code words alone, never an account. */
   const signinSaid = (id, g) => { if (g && !g.give) log.warn?.(`[browser] ${id}: browser sign-in left as it is (${g.why})`); };
   const automationFlagOn = () => setting('browser.automationFlag', true) !== false;
@@ -3193,6 +3208,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     await CR.copyProfileDir(src.dir, d);
     try {
       const out = createProfile(ci, { ...opts, id, dir: d, clonedFrom });
+      if (src.signinOffSince) { const np = profile(id); if (np && !np.signinOffSince) { np.signinOffSince = src.signinOffSince; commitSync(); } }   // r13289 THE ONE-WAY LAW: a copy of a folder used under the sign-in switch holds the same token-less web sign-ins — the copy carries the fact
       log.log?.(`[browser] ${id} copied from ${src.id} in ${now() - t0} ms`);
       return out;
     } catch (e) { try { await fs.promises.rm(d, { recursive: true, force: true }); } catch { /* said by the refusal */ } throw e; }
@@ -5778,7 +5794,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // r13289: …and browser-level sign-in off when the guard gives it — a stock Chrome (no engine) on a folder that holds no
         // browser-level sign-in, read before this launch; an ephemeral with NO folder runs on the driver's own temp profile, brand-new
         // at every launch (the guard's «new»); the config composer reads this stamp
-        { const g = !engineLaunch ? (p.dir ? await signinGuardAt(p.dir) : AT.signinGuard({ state: 'absent' })) : null; rec.signinOff = !!(g && g.give); signinSaid(profileId, g); }
+        { const g = !engineLaunch ? (p.dir ? await signinGuardAt(p.dir) : AT.signinGuard({ folder: 'absent' })) : null; rec.signinOff = !!(g && g.give); signinSaid(profileId, g); }
         rec.tailnet = await tailnetFor(p, { engine: !!engineLaunch, env: { ...rtEnv, ...pairsEnv(pairs) } }); // lane tailnet-names: the tailnet road (its PAC rides the launch's derived config; the pairs' env proxy wins too)
         // r4 LOW 5 (lane H) = lane P verify r2 F2 (the same measured finding, reached by both lanes; measured on
         // 0.38.1): the launch passes the idle the PAIRS name — every other client of this daemon (the agent's verbs, a
@@ -7292,6 +7308,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const signin = quietLog && !buildEnv.engine ? await signinGuardAt(p.dir) : null;
       const signinOff = !!(signin && signin.give);
       signinSaid(profileId, signin);
+      // r13289 THE ONE-WAY LAW (主开发 r13383): a profile once given the switch (its record's `signinOffSince`, kept for good in
+      // data/browser-profiles.json by this registry's one writer, save()) is never started WITHOUT it by the product's own doubt — its
+      // Google web sign-ins made under the switch are cookies with no Chrome token, and the first start without it signs every Google
+      // account of that profile out (the vendor's source at 159.0.8154.58; NOT OBSERVED). An unread guard there REFUSES the start by
+      // name (nothing is spawned); «signed-in» (a person signed in to Chrome there by another hand) starts without it: theirs wins
+      if (signin && /^unread/.test(signin.why) && p.signinOffSince) throw namedError('browser_signin_unread', AT.signinUnreadWords(p.label, signin.why), { label: String(p.label || ''), why: signin.why });
+      if (signinOff && !p.signinOffSince) { p.signinOffSince = new Date(now()).toISOString(); commitSync(); }   // the fact, ON DISK before the launch that carries the switch
       if (signinOff && providerEnv.AGENT_BROWSER_ARGS) providerEnv = { ...providerEnv, AGENT_BROWSER_ARGS: B.launchTail(String(providerEnv.AGENT_BROWSER_ARGS), null, { quiet: quietLog, signinOff }) };   // R5: a provider's own list replaces the config's (its quiet switches are there already: theirs wins, one copy)
       // lane tailnet-names: the tailnet road — asked before the record exists (the door listens before Chrome reads its PAC)
       const tn = await tailnetFor(p, { engine: !!buildEnv.engine || argvPrefix.length > 0, remote: !!p.host || !prow.starts });

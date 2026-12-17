@@ -117,7 +117,8 @@ else console.log(`  · (a) THIS CHROME (${version}) DOES NOT KNOW ${SWITCH}: a n
 ok(rb.allowed === true || rb.allowed === undefined, '(b) THE CONTROL: a NEW profile started WITHOUT it reads signin.allowed allowed (true, or absent = its default)', { allowed: shown(rb.allowed) });
 if (knows) ok((rc1.allowed === true || rc1.allowed === undefined) && rc2.allowed === false, '(c) a profile started first WITHOUT the switch reads allowed, then false at its start WITH it (an existing profile)', { first: shown(rc1.allowed), second: shown(rc2.allowed) });
 console.log(`  (d) READ, no verdict: after a start with the switch, a start without it reads signin.allowed ${shown(rd.allowed)} (allowed_on_next_startup ${shown(rd.nextStartup)})`);
-const prefsText = (dir) => { try { return fs.readFileSync(path.join(dir, ...AT.SIGNIN_PREFS_REL), 'utf8'); } catch { return null; } };
-const judged = [A, B, C].map((d) => AT.signinGuard({ state: 'read', text: prefsText(d) }));
-ok(judged.every((g) => g.give === true && g.why === 'no-sign-in'), 'THE PRODUCT\'S GUARD reads every profile Chrome wrote here (no account anywhere) as «no-sign-in»: the switch is given — its key\'s nested shape on this Chrome', judged);
+const readR = (f) => { try { return { state: 'read', text: fs.readFileSync(f, 'utf8') }; } catch (e) { return e && e.code === 'ENOENT' ? { state: 'absent' } : { state: 'unread', code: e && e.code }; } };
+const readsOf = (dir) => { const dirs = {}; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (!e.isDirectory()) continue; const prefs = readR(path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.prefs)), secure = readR(path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.secure)); if (prefs.state !== 'absent' || secure.state !== 'absent') dirs[e.name] = { prefs, secure }; } return { folder: 'present', localState: readR(path.join(dir, AT.SIGNIN_LOCAL_STATE)), dirs }; };
+const judged = [A, B, C].map((d) => AT.signinGuard(readsOf(d)));
+ok(judged.every((g) => g.give === true && g.why === 'no-sign-in'), 'THE PRODUCT\'S GUARD reads every folder Chrome wrote here (its Local State, each profile directory\'s Preferences and Secure Preferences; no account anywhere) as «no-sign-in»: the switch is given — the witnesses\' shapes on this Chrome', judged);
 done(fail ? 1 : 0);

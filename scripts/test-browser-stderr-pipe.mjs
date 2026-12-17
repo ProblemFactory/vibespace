@@ -175,19 +175,36 @@ ok(gateOf(/const quietLog = !p\.host && !!prow\.starts && !argvPrefix\.length;/.
     'r13289 launchTail: the sign-in switch only with signinOff (the stamp), before the mark; a user\'s own --allow-browser-signin (either value, or bare) wins; a list stays a list');
   const C = (o) => String(BP0.generatedConfigParts({ userConfig: {}, mark: 'bk-1', ...o }).config.args);
   ok(gateOf(C({ signinOff: true }).includes(SG)) && verdictOf(!C({}).includes(SG)), 'r13289 the config composer carries it only when its caller hands the stamp', { on: C({ signinOff: true }), off: C({}) });
-  const R = (o) => ({ state: 'read', text: JSON.stringify(o) });
-  const signed = R({ google: { services: { account_id: '0123456789' } } });
-  ok(G({ state: 'absent' }).give === true && G({ state: 'absent' }).why === 'new' && G(R({ signin: { allowed: true } })).why === 'no-sign-in' && G(R({ google: { services: { account_id: '' } } })).give === true
-    && G(signed).give === false && G(signed).why === 'signed-in' && G(R({ google: { services: { account_id: { odd: 1 } } } })).give === false
-    && G({ state: 'read', text: '{not json' }).why === 'unread:not-json' && G({ state: 'read', text: '[1]' }).why === 'unread:not-json'
-    && G({ state: 'unread', code: 'EACCES' }).why === 'unread:EACCES' && G({ state: 'unread', code: 'timeout' }).give === false && G({}).give === false
-    && G({ state: 'read', text: ' '.repeat(AT.SIGNIN_PREFS_MAX_BYTES + 1) }).why === 'unread:too-big' && JSON.stringify(AT.SIGNIN_PREFS_REL) === '["Default","Preferences"]',
-    'r13289 THE GUARD: a brand-new profile (no file) and one whose nested google.services.account_id is absent or empty get the switch; any account id stands for a browser-level sign-in (none); a file not read, not JSON or over the bound gets none (not read is never «no sign-in»)');
-  ok(verdictOf(G({ state: 'read', text: JSON.stringify({ 'google.services.account_id': '0123456789' }) }).give === true),
-    'r13289: the key is read NESTED (google → services → account_id), Chrome\'s own shape on disk (the vendor\'s JsonPrefStore at 150 expands a dotted name) — a flat dotted name is not read');
+  // THE GUARD over a folder's reads (主开发 r13383) — stand-in files built HERE from the vendor's key names at 159.0.8154.58 (never a real
+  // profile): google.services.account_id in Preferences / Secure Preferences, Local State's profile.info_cache.<dir>.gaia_id
+  const R = (o) => ({ state: 'read', text: JSON.stringify(o) }), NO = { state: 'absent' }, ACC = { google: { services: { account_id: '0123456789' } } };
+  const F = (dirs, localState = NO, extra = {}) => ({ folder: 'present', localState, dirs, ...extra });
+  const clean = { prefs: R({ signin: { allowed: true } }), secure: NO };
+  ok(G({ folder: 'absent' }).why === 'new' && G(F({})).why === 'new' && G(F({ Default: clean })).why === 'no-sign-in' && G(F({ Default: clean })).give === true
+    && G(F({ Default: { prefs: R({ google: { services: { account_id: '' } } }), secure: NO } })).give === true
+    && G(F({ Default: { prefs: R(ACC), secure: NO } })).why === 'signed-in' && G(F({ Default: { prefs: R({ google: { services: { account_id: { odd: 1 } } } }), secure: NO } })).give === false
+    && G(F({ Default: { prefs: { state: 'read', text: '{not json' }, secure: NO } })).why === 'unread:not-json' && G(F({ Default: { prefs: { state: 'unread', code: 'EACCES' }, secure: NO } })).why === 'unread:EACCES'
+    && G(F({ Default: { prefs: { state: 'read', text: ' '.repeat(AT.SIGNIN_PREFS_MAX_BYTES + 1) }, secure: NO } })).why === 'unread:too-big'
+    && G({ folder: { state: 'unread', code: 'EACCES' } }).why === 'unread:EACCES' && G(F({}, NO, { overBound: true })).why === 'unread:too-many' && G({}).give === false
+    && G(F({ Default: clean }, { state: 'read', text: '[1]' })).why === 'unread:not-json',
+    'r13289 THE GUARD: an absent folder, or one with no profile directory and no Local State, is new; clean witnesses give no-sign-in; any account id is signed-in; a witness that stands but is not read, not JSON or over its bound, a folder past its bound, is unread (never «no sign-in»)');
+  // THE THREE MUSTS, each with its RED: the guard's form at 291807ea9 (one file, Default/Preferences, read alone — a copy of its rule)
+  const OLD = (reads) => { const d = reads && reads.dirs && reads.dirs.Default; const pf = d && d.prefs; if (!pf || pf.state === 'absent') return { give: true, why: 'new' }; if (pf.state !== 'read') return { give: false, why: 'unread' }; let o = null; try { o = JSON.parse(pf.text); } catch { return { give: false, why: 'unread' }; } const id = o && o.google && o.google.services ? o.google.services.account_id : undefined; return id === undefined || id === null || id === '' ? { give: true, why: 'no-sign-in' } : { give: false, why: 'signed-in' }; };
+  const m1 = F({ Default: { prefs: R({ signin: { allowed: true } }), secure: R(ACC) } });   // macOS / Windows outside a domain: the key in Secure Preferences
+  const m2a = F({ Default: clean, 'Profile 1': { prefs: R(ACC), secure: NO } });   // the account in «Profile 1» (the vendor's work-profile road)
+  const m2b = F({ Default: clean }, R({ profile: { info_cache: { Default: { gaia_id: '' }, 'Profile 1': { gaia_id: '1234567890' } } } }));   // Local State's witness
+  const m3 = F({ Default: { prefs: NO, secure: NO } }, R({ profile: { info_cache: { Default: {} } } }));   // a profile directory without its Preferences
+  ok(G(m1).why === 'signed-in' && G(m2a).why === 'signed-in' && G(m2b).why === 'signed-in' && G(m3).why === 'unread:no-preferences',
+    'r13289 THE THREE MUSTS (r13383): the key in Secure Preferences, an account in another profile directory or named by Local State\'s info_cache, all signed-in; a profile directory standing without its Preferences is unread, not new', { m1: G(m1), m2a: G(m2a), m2b: G(m2b), m3: G(m3) });
+  ok(OLD(m1).give === true && OLD(m2a).give === true && OLD(m2b).give === true && OLD(m3).give === true,
+    'r13289 RED — the guard\'s form at 291807ea9 (Default/Preferences alone) GIVES the switch in each of the three states: a person\'s account would be cleared', { m1: OLD(m1), m2a: OLD(m2a), m2b: OLD(m2b), m3: OLD(m3) });
+  ok(verdictOf(G(F({ Default: { prefs: R({ 'google.services.account_id': '0123456789' }), secure: NO } })).give === true),
+    'r13289: the key is read NESTED (google → services → account_id), Chrome\'s own shape on disk — a flat dotted name is not read');
+  ok(verdictOf(/browser_signin_unread/.test(AT.signinUnreadWords.toString()) === false && /could not be read \(unread:EACCES\)\. Starting it now could sign its Google accounts out/.test(AT.signinUnreadWords('Work', 'unread:EACCES'))),
+    'r13289 THE ONE-WAY LAW\'s refusal: the server\'s sentence names the guard\'s code alone (r13384)');
   ok(gateOf(/const signin = quietLog && !buildEnv\.engine \? await signinGuardAt\(p\.dir\) : null;/.test(KS)) && gateOf(/\n\s*signinOff \}; \/\/ r13289/.test(KS))
     && gateOf(/rec\.signinOff = !!signinOff && !engineLaunch;/.test(KS)) && gateOf(/if \(rec\.signinOff\) engineArgs\.push\(VERBS\.SIGNIN_OFF_ARG\);/.test(KS))
-    && gateOf(/const g = !engineLaunch \? \(p\.dir \? await signinGuardAt\(p\.dir\) : AT\.signinGuard\(\{ state: 'absent' \}\)\) : null; rec\.signinOff = !!\(g && g\.give\);/.test(KS)) && gateOf(/if \(prev && prev\.signinOff\) rec\.signinOff = true;/.test(KS))
+    && gateOf(/const g = !engineLaunch \? \(p\.dir \? await signinGuardAt\(p\.dir\) : AT\.signinGuard\(\{ folder: 'absent' \}\)\) : null; rec\.signinOff = !!\(g && g\.give\);/.test(KS)) && gateOf(/if \(prev && prev\.signinOff\) rec\.signinOff = true;/.test(KS))
     && gateOf(/signinOff: signinOffFor\(kind, markOk\) \}\);/.test(KS)) && verdictOf(/quiet: quietLogFor\(kind, markOk\), signinOff: signinOffFor\(kind, markOk\) \}\)/.test(KS)),
     'r13289 THE WIRING: the guard is asked before a stock launch here (a named profile, an ephemeral; never an engine\'s), the record is stamped, an ADOPTED record keeps its stamp, the attach argv carries it in through the builder, the keeper\'s files read the stamp');
 }

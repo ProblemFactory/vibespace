@@ -705,6 +705,29 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
     && JSON.stringify(gN.args) === JSON.stringify(AT.attachArgv({ profileDir: gN.dir, mark: gN.mark, hub: gN.hub, quiet, extra: [SIGNIN] }).argv)
     && saidG.length === 2 && /\(signed-in\)$/.test(saidG[0]) && /\(unread:not-a-file\)$/.test(saidG[1]) && !saidG.some((l) => l.includes('0123456789')),
     'r13289 THE GUARD on the attach road: a profile holding a browser-level sign-in starts WITHOUT the switch (said «signed-in», never the account), one whose Preferences is not a file WITHOUT it (said «unread:not-a-file»), one with no account id WITH it', { held: gS.args, unread: gU.args, none: gN.args, said: saidG });
+  // r13289 THE ONE-WAY LAW (主开发 r13383): a launch that carried the switch writes the fact on the profile's own record (the registry,
+  // data/browser-profiles.json, by its one writer); a STAMPED profile whose guard is unread is NOT STARTED — refused by name, nothing
+  // spawned; a stamped profile a person signed in to by another hand starts WITHOUT the switch; an unstamped one keeps today's rule
+  const recOf = (kk, id) => kk._reg().profiles.find((x) => x && x.id === id) || {};
+  const pF = kE2.createProfile({ label: 'Signin once' }, { owner: { kind: 'instance', id: null } });
+  await kE2.start(pF.id, { why: 'test' });
+  const given = recOf(kE2, pF.id).signinOffSince;
+  try { await kE2.stop(pF.id, { why: 'user' }); } catch { /* gone */ }
+  const onDisk = (() => { try { return (JSON.parse(fs.readFileSync(path.join(DATA_E, 'browser-profiles.json'), 'utf8')).profiles || []).find((x) => x && x.id === pF.id) || {}; } catch { return {}; } })();
+  fs.rmSync(path.join(pF.dir, 'Default'), { recursive: true, force: true }); prefsAt(pF.dir, 'a folder');
+  const nF = chromeLog().length;
+  const refusedF = await kE2.start(pF.id, { why: 'test' }).then(() => null, (err) => err);
+  const spawnedF = chromeLog().length - nF;
+  fs.rmSync(path.join(pF.dir, 'Default'), { recursive: true, force: true }); prefsAt(pF.dir, { google: { services: { account_id: '0123456789' } } });
+  const nS = chromeLog().length;
+  await kE2.start(pF.id, { why: 'test' });
+  const argsS = (chromeLog().slice(nS).pop() || { args: [] }).args || [];
+  try { await kE2.stop(pF.id, { why: 'user' }); } catch { /* gone */ }
+  ok(typeof given === 'string' && /^\d{4}-\d\d-\d\dT/.test(given) && onDisk.signinOffSince === given
+    && gateOf(refusedF) && refusedF.code === 'browser_signin_unread' && /was not started: its sign-in state could not be read \(unread:not-a-file\)/.test(String(refusedF.message)) && spawnedF === 0
+    && argsS.length > 0 && !argsS.includes(SIGNIN) && verdictOf(!gU.args.includes(SIGNIN) && !recOf(kE2, gU.dir ? (kE2._reg().profiles.find((x) => x && x.dir === gU.dir) || {}).id : '').signinOffSince),
+    'r13289 THE ONE-WAY LAW: the launch that carried the switch wrote signinOffSince on the record and on disk; that profile with its sign-in state unread is REFUSED by name (browser_signin_unread, the guard\'s code alone), nothing spawned; signed in by another hand, it starts WITHOUT the switch; an unstamped profile with an unread guard started without it (today\'s rule)',
+    { given, onDisk: onDisk.signinOffSince, refused: refusedF && { code: refusedF.code, message: String(refusedF.message) }, spawnedF, argsS });
   // RED: ONE copy of the keeper without the push and without the zone (anchored) — each leg above goes red on it
   const ksrcE = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const MUTE = mutantCopies('browser-keeper-env-attach', REPO);

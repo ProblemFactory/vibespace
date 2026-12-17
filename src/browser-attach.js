@@ -131,33 +131,75 @@ function portFileVerdict({ text = null, mtimeMs = null, spawnedAt = 0 } = {}) {
   return p ? { state: 'new', port: p.port, wsPath: p.wsPath } : { state: 'missing', port: null, wsPath: null };
 }
 const cdpUrlOf = (port, wsPath) => `ws://127.0.0.1:${Number(port)}${wsPath}`;
-/** r13289 THE SIGN-IN GUARD (主开发 r13293 (11), a law of the unit): the sign-in switch (src/browser-verbs.js SIGNIN_OFF_ARG) goes
- *  ONLY to a profile that holds NO browser-level sign-in. On one that holds one, Chrome would clear that account at its start, or
- *  for a managed account show its own «delete this profile» window (the vendor's source at 150.0.7871.186:
- *  chrome/browser/signin/accounts_policy_manager.cc EnsurePrimaryAccountAllowedForProfile; not measured at this version) —
- *  NEVER for a person's profile by our hand. THE KEY (the vendor's source at 150: components/signin/public/base/signin_pref_names.cc
- *  and primary_account_manager.cc): `google.services.account_id` in the profile's Default/Preferences, NESTED on disk, holds the
- *  primary account's id — written for a sign-in without sync too, set back to an empty string at a sign-out. MEASURED at Chrome
- *  159.0.8154.58 (the never-lined probe, run 7d8c354fb-20261217071643-box): absent on profiles that never signed in.
- *  `read` = the caller's bounded read off the loop: {state: 'absent'} (the file or the folder is not there: a brand-new profile),
- *  {state: 'read', text}, or {state: 'unread', code}. NOT READ IS NEVER «NO SIGN-IN»: a file that stands but could not be read,
- *  is over the bound, or does not parse gets NO switch (the window may come; nothing of a person's is cleared).
- *  → {give, why}: why ∈ new | no-sign-in | signed-in | unread:<code>. PURE. */
-const SIGNIN_PREFS_REL = Object.freeze(['Default', 'Preferences']);
+/** r13289 THE SIGN-IN GUARD (主开发 r13293 (11), after the vendor lens r13383): the sign-in switch (src/browser-verbs.js SIGNIN_OFF_ARG)
+ *  goes ONLY to a user-data folder in which NO profile holds a browser-level sign-in. On one that holds one, a start with sign-in off
+ *  clears that primary account AND revokes the refresh tokens of ALL its accounts on the server (their Google web cookies with them);
+ *  under accepted management, at any consent level, Chrome instead shows its own «this profile will be deleted» box (the vendor's source
+ *  at 159.0.8154.58: chrome/browser/signin/accounts_policy_manager.cc EnsurePrimaryAccountAllowedForProfile, at every regular profile's
+ *  load) — NEVER for a person's profile by our hand.
+ *  THE WITNESSES (the vendor's source at 159.0.8154.58): the primary account's id `google.services.account_id` (nested on disk; written
+ *  for a sign-in without sync too, an EMPTY string after a sign-out, absent on a profile that never signed in —
+ *  components/signin/public/base/signin_pref_names.cc, primary_account_manager.cc), read in BOTH of each profile directory's files:
+ *  `Preferences` and `Secure Preferences` (on macOS and on Windows outside a domain it is a protected pref kept in Secure Preferences —
+ *  chrome/browser/prefs/chrome_pref_service_factory.cc — and a folder carried from such a machine holds it there); and Local State's
+ *  `profile.info_cache.<directory>.gaia_id`. EVERY profile directory the folder holds is judged (the switch acts on every profile the
+ *  process loads; the vendor's own work-profile road leaves the account in «Profile 1»): each directory holding either file, and each
+ *  one Local State's info_cache names, at most SIGNIN_DIRS_MAX (past that: unread).
+ *  `reads` = the caller's bounded reads, off the loop: {folder: 'absent' | 'present' | {state:'unread', code}, overBound, localState: R,
+ *  dirs: {<name>: {prefs: R, secure: R}}}, each R = {state:'absent'} | {state:'read', text} | {state:'unread', code}.
+ *  → {give, why}: `new` ONLY for a folder that is absent or holds no profile directory and no Local State; `signed-in` when any witness
+ *  holds a value; `unread:<code>` when a witness stands and cannot be read, is over its bound or does not parse, or a profile directory
+ *  stands WITHOUT its Preferences (`no-preferences`: Chrome restores the file from its writer's leftover temp file before reading —
+ *  base/files/important_file_writer.h); else `no-sign-in`. NOT READ IS NEVER «NO SIGN-IN». PURE. */
+const SIGNIN_PROFILE_FILES = Object.freeze({ prefs: 'Preferences', secure: 'Secure Preferences' });
+const SIGNIN_LOCAL_STATE = 'Local State';
 const SIGNIN_PREFS_MAX_BYTES = 4 * 1024 * 1024;
-function signinGuard(read) {
-  const r = read && typeof read === 'object' ? read : {};
-  if (r.state === 'absent') return { give: true, why: 'new' };
-  if (r.state !== 'read' || typeof r.text !== 'string') return { give: false, why: `unread:${String(r.code || 'unknown').slice(0, 40)}` };
-  if (r.text.length > SIGNIN_PREFS_MAX_BYTES) return { give: false, why: 'unread:too-big' };   // the caller bounds the bytes by its stat too
+const SIGNIN_DIRS_MAX = 16;
+const SIGNIN_ENTRIES_MAX = 256;
+const signinParse = (r) => {   // R → {absent} | {obj} | {why}
+  if (!r || r.state === 'absent') return { absent: true };
+  if (r.state !== 'read' || typeof r.text !== 'string') return { why: `unread:${String((r && r.code) || 'unknown').slice(0, 40)}` };
+  if (r.text.length > SIGNIN_PREFS_MAX_BYTES) return { why: 'unread:too-big' };   // the caller bounds the bytes by its stat too
   let o = null;
-  try { o = JSON.parse(r.text); } catch { return { give: false, why: 'unread:not-json' }; }
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return { give: false, why: 'unread:not-json' };
-  const g = o.google && typeof o.google === 'object' ? o.google : null, sv = g && g.services && typeof g.services === 'object' ? g.services : null;
-  const id = sv ? sv.account_id : undefined;
-  if (id === undefined || id === null || id === '') return { give: true, why: 'no-sign-in' };
-  return { give: false, why: 'signed-in' };   // any other value (an id, or a shape this rule does not know) stands for a sign-in
+  try { o = JSON.parse(r.text); } catch { return { why: 'unread:not-json' }; }
+  return o && typeof o === 'object' && !Array.isArray(o) ? { obj: o } : { why: 'unread:not-json' };
+};
+const held = (v) => v !== undefined && v !== null && v !== '';   // an id, or a shape this rule does not know: it stands for a sign-in
+const accountIn = (o) => { const g = o && o.google && typeof o.google === 'object' ? o.google : null, sv = g && g.services && typeof g.services === 'object' ? g.services : null; return sv ? sv.account_id : undefined; };
+/** Local State's text → {names, signed, why}: the profile directories its info_cache names, and whether any carries a gaia_id. PURE. */
+function signinInfoCacheOf(r) {
+  const ls = signinParse(r);
+  if (ls.absent) return { names: [], signed: false, why: null };
+  if (ls.why) return { names: [], signed: false, why: ls.why };
+  const ic = ls.obj.profile && typeof ls.obj.profile === 'object' && ls.obj.profile.info_cache && typeof ls.obj.profile.info_cache === 'object' && !Array.isArray(ls.obj.profile.info_cache) ? ls.obj.profile.info_cache : {};
+  const names = Object.keys(ic).filter((n) => n && !n.includes('/') && n !== '.' && n !== '..');
+  return { names, signed: names.some((n) => ic[n] && typeof ic[n] === 'object' && held(ic[n].gaia_id)), why: null };
 }
+function signinGuard(reads) {
+  const r = reads && typeof reads === 'object' ? reads : {};
+  if (r.folder === 'absent') return { give: true, why: 'new' };
+  if (r.folder !== 'present') return { give: false, why: `unread:${String((r.folder && r.folder.code) || 'unknown').slice(0, 40)}` };
+  if (r.overBound) return { give: false, why: 'unread:too-many' };
+  const ls = signinInfoCacheOf(r.localState);
+  const dirs = r.dirs && typeof r.dirs === 'object' ? r.dirs : {};
+  const names = Object.keys(dirs);
+  if (!names.length && (!r.localState || r.localState.state === 'absent')) return { give: true, why: 'new' };
+  let signed = ls.signed, unread = ls.why;
+  for (const n of names) {
+    const d = dirs[n] || {};
+    const pf = signinParse(d.prefs), sf = signinParse(d.secure);
+    if (pf.absent) unread = unread || 'unread:no-preferences';
+    for (const f of [pf, sf]) { if (f.why) unread = unread || f.why; else if (f.obj && held(accountIn(f.obj))) signed = true; }
+  }
+  if (signed) return { give: false, why: 'signed-in' };
+  if (unread) return { give: false, why: unread };
+  return { give: true, why: 'no-sign-in' };
+}
+/** r13289 THE ONE-WAY LAW's refusal (主开发 r13383, its sentence ruled r13384): a profile once given the switch is never started WITHOUT it
+ *  by the product's own doubt — its Google web sign-ins made under the switch are cookies with no Chrome token, and the first start
+ *  without it signs every Google account of that profile out (the vendor's source at 159.0.8154.58, read; NOT OBSERVED). The server's
+ *  English sentence; the page says it in its own language by the code (src/lib/browser-build-model.js buildRefusalWords). PURE. */
+const signinUnreadWords = (label, why) => `"${String(label || '').slice(0, 80)}" was not started: its sign-in state could not be read (${String(why || 'unread').slice(0, 60)}). Starting it now could sign its Google accounts out, so nothing was started. Try again in a moment.`;
 /** The refusal when no new port file came: said by name — the keeper never connects to a port this launch did not write. */
 function portMissing({ waitedMs = PORT_WAIT_MS, stale = false } = {}) {
   return { code: 'cdp_port_missing', error: `Chrome wrote no new ${PORT_FILE} within ${Math.round(waitedMs / 100) / 10} s${stale ? ' (only the stale one a previous Chrome left, naming a dead port)' : ''} — the keeper never connects to a port this launch did not write; the browser was ended` };
@@ -207,6 +249,6 @@ const HIDDEN_WINDOW_WHY = 'no xpra on this machine — the hidden window: the dr
 
 module.exports = {
   ATTACH_REQUIRED, ATTACH_FORBIDDEN, ATTACH_MIN_DRIVER, driverAtLeast, PROFILE_STORE, CHROME_NAMES, PORT_FILE, PORT_WAIT_MS, PORT_STEP_MS, SOCKET_TAIL_BYTES, SOCKET_PATH_MAX, ATTACH_DROP_ENV, HIDDEN_WINDOW_WHY,
-  SIGNIN_PREFS_REL, SIGNIN_PREFS_MAX_BYTES, signinGuard, // r13289: the sign-in guard (PURE)
+  SIGNIN_PROFILE_FILES, SIGNIN_LOCAL_STATE, SIGNIN_PREFS_MAX_BYTES, SIGNIN_DIRS_MAX, SIGNIN_ENTRIES_MAX, signinInfoCacheOf, signinGuard, signinUnreadWords, // r13289: the sign-in guard (PURE)
   argvVerdict, attachArgv, stripForbidden, argvItemsText, droppedWords, parsePortFile, portFileVerdict, cdpUrlOf, portMissing, attachSocketDir, attachCall, launchRoad,
 };

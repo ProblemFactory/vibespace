@@ -14463,6 +14463,7 @@ export default {
   "its kernel is being replaced or put back in its place — try again in a moment": "カーネルの置き換え、または元の場所への復元の途中です — 少ししてからもう一度お試しください",
   "VibeSpace did not answer — nothing was downloaded": "VibeSpace が応答しませんでした — 何もダウンロードしていません",
   "its new kernel {version} was discarded — {why}": "新しいカーネル {version} は破棄されました — {why}",
+  "\"{label}\" was not started: its sign-in state could not be read ({why}). Starting it now could sign its Google accounts out, so nothing was started. Try again in a moment.": "「{label}」は起動されませんでした：サインインの状態を読み取れませんでした（{why}）。いま起動すると Google アカウントがログアウトされる可能性があるため、起動していません。しばらくしてからもう一度お試しください。",
   "The browser kernel is being replaced — try again in a moment.": "ブラウザのカーネルを置き換え中です。しばらくしてからもう一度お試しください。",
   "the cluster moved its pin while it downloaded": "ダウンロード中にクラスターが指定を変えました",
   "its plugin named another kernel while it downloaded": "ダウンロード中にプラグインが別のカーネルを指定しました",

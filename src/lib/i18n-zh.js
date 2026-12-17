@@ -14464,6 +14464,7 @@ export default {
   "its kernel is being replaced or put back in its place — try again in a moment": "它的内核正在被替换或放回原处——请稍后再试",
   "VibeSpace did not answer — nothing was downloaded": "VibeSpace 没有回应——什么都没有下载",
   "its new kernel {version} was discarded — {why}": "新内核 {version} 已丢弃——{why}",
+  "\"{label}\" was not started: its sign-in state could not be read ({why}). Starting it now could sign its Google accounts out, so nothing was started. Try again in a moment.": "“{label}”未启动：无法读取它的登录状态（{why}）。现在启动可能会让其中的 Google 账号退出登录，所以没有启动。请稍后再试。",
   "The browser kernel is being replaced — try again in a moment.": "浏览器内核正在替换——请稍后再试。",
   "the cluster moved its pin while it downloaded": "下载期间集群改了指定版本",
   "its plugin named another kernel while it downloaded": "下载期间插件改指定了另一个内核",

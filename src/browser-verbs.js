@@ -1171,16 +1171,22 @@ function withQuietLogging(args) {
   const sep = args.includes('\n') ? '\n' : ',';
   return [...quietArgListOf(args), ...QUIET_LOG_ARGS].join(sep);
 }
-/** r13289 (the owner's A, 2026-12-17: «去掉弹窗»): THE SIGN-IN SWITCH — a stock Chrome VibeSpace starts on a profile of its own
- *  starts with BROWSER-LEVEL sign-in off, so Chrome's own «Sign in to Chrome? / Set up a work profile» window (over the tab, where
- *  an agent's page tools cannot answer it) does not come after a web sign-in. A web sign-in (cookies) is untouched.
- *  MEASURED at Chrome 159.0.8154.58 (the never-lined probe scripts/test-chrome-signin-probe.mjs, the kit's run
- *  7d8c354fb-20261217071643-box): with it a profile's Preferences read signin.allowed false, on a new profile and on one first
- *  started without it; a start without it reads allowed again (nothing of it stays). By the vendor's source at 150.0.7871.186
- *  (chrome/browser/signin/account_consistency_mode_manager.cc) any value but «true» turns it off and the account consistency
- *  method goes kDisabled; that the window then never comes is that source, NOT OBSERVED. Who may get it is the guard's
- *  (src/browser-attach.js signinGuard: never a profile that holds a browser-level sign-in). A user's own switch, either value,
- *  wins: ours is not added (Chrome keeps the last copy of a switch). PURE. */
+/** r13289 (the owner's A, 2026-12-17: «去掉弹窗»): THE SIGN-IN SWITCH — a stock Chrome VibeSpace's keeper starts on a profile of its own
+ *  starts with BROWSER-LEVEL sign-in off, so Chrome's own window after a sign-in to a Google page (at 159 its bubble's title is «Make
+ *  Chrome your own», «Sign in to Chrome?» the pill beside it; the work-profile dialog) — over the tab, where an agent's page tools cannot
+ *  answer it — does not come. A Google web sign-in stays: plain cookies, no Chrome token, kept across restarts.
+ *  THE VENDOR'S SOURCE AT 159.0.8154.58: the switch is a constant private to chrome/browser/signin/account_consistency_mode_manager.cc
+ *  (chrome/common/chrome_switches.cc is gone at 159); any value but «true», the bare switch too, turns sign-in off, the last copy on a
+ *  command line wins; the account consistency method becomes kDisabled for the profile's life, and chrome/browser/signin/
+ *  chrome_signin_helper.cc then ignores the sign-in response headers (and stops sending the request header), so the interceptor and the
+ *  forced work-profile dialog never run. `signin.allowed` is an OUTPUT, written at every profile load — never a signal for a guard. STILL
+ *  COMES: a third-party identity provider's enrollment dialog (OIDC), which checks nothing of this. A second switch also turns sign-in off
+ *  (--experimental-ai-stable-channel): a person's own argument, theirs.
+ *  MEASURED at Chrome 159.0.8154.58 (the never-lined probe scripts/test-chrome-signin-probe.mjs, the kit's run 7d8c354fb-20261217071643-box):
+ *  signin.allowed false with it on a new and on an existing profile; allowed again at a start without it. NOT OBSERVED (no leg signs in
+ *  to a real Google account): the window's absence, the account key present on a signed-in profile, the sign-out at a later start without
+ *  the switch (the one-way law, src/server/browser-keeper.js start). Who may get it is the guard's (src/browser-attach.js signinGuard).
+ *  A user's own switch, either value, wins: ours is not added (Chrome keeps the last copy). PURE. */
 const SIGNIN_OFF_ARG = '--allow-browser-signin=false';
 const SIGNIN_SWITCH_RE = /^--allow-browser-signin(=|$)/;
 /** Should `args` gain SIGNIN_OFF_ARG? `{add, why}` — `theirs` (the user's own args spell the switch, either value) or `added`. PURE. */
