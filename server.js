@@ -1659,6 +1659,9 @@ require('./src/effort-verdict.js'); require('./src/launch-ground.js'); require('
 require('./src/server/exit-settle.js'); require('./src/settings-held-strict.js'); require('./src/proc-listen.js');
 require('./src/upload-plan.js'); require('./src/server/desktop-webrtc.js'); require('./src/server/machine-app.js');
 require('./src/usage-index-model.js');
+// r13309 (the closure measured again at the train's form): one more the train itself added — the old page's word (src/server/old-page.js),
+// first loaded by a create and by an attach (a failed load fails that act). No work at load (a closure, constants).
+require('./src/server/old-page.js');
 // the start steps' early loads end here
 probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/server/hub-port.js').wire(d, { hub, server }); }).then(() => hub.listen(PORT, HOST, () => { bootTrace.listening(); // B2b (the separation, M1 lane B): THE START DECIDES — piped (a start pipe named by VIBESPACE_START_FD) joins the interface's link and never listens; plain listens as before (src/server/hub-port.js). The same boot callback in both · B-1319: after the restore's probes (boot-restore probeSockets) — the one-port demux (src/server/tls.js) — listen errors / EADDRINUSE as before
   const ver = require('./package.json').version;
