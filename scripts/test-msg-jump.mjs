@@ -51,7 +51,7 @@ const F = 'f0f0f0f0-7777-4000-8000-000000000007';   // phi — a far session the
 const Z = 'abababab-8888-4000-8000-000000000008';   // zeta — in the roster, its Task Groups unread, running nowhere
 let worlds = 0;
 /** ONE WORLD: the routes, the engine and the ladder — the real modules, or a red copy of one of them */
-function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e, wrap = {}, alsoInbox = [], onAuthorize = null } = {}) {   // r13239: alsoInbox (a wrapped conversation that ALSO has a CLI inbox), onAuthorize (a move begun inside the spend gate)
+function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e, wrap = {}, alsoInbox = [], onAuthorize = null, withHold = false } = {}) {   // r13239: alsoInbox (a wrapped conversation that ALSO has a CLI inbox), onAuthorize (a move begun inside the spend gate)
   const dataDir = path.join(ROOT, 'w' + (++worlds));
   fs.mkdirSync(dataDir, { recursive: true });
   const store = createChannelStore({ dir: path.join(dataDir, 'channels') });
@@ -84,7 +84,7 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engi
     dataDir, activeSessions: sessions, serverSetting: () => undefined,
     peerMsg: { findPeer: (cid) => ((!wrap[cid] || alsoInbox.includes(cid)) && [...sessions.values()].some((x) => x.claudeSessionId === cid) ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },   // U2: a wrapped conversation has no CLI inbox (the rpc rung serves it)
     emitPeerCard: () => { },
-    authorizeSpend: (req) => { auths.push({ reason: req.reason, cid: req.cid }); if (typeof onAuthorize === 'function') onAuthorize(sessions, req); return { ok: true, identity: { key: 'slot-1' } }; },
+    authorizeSpend: (req) => { auths.push({ reason: req.reason, cid: req.cid }); if (typeof onAuthorize === 'function') onAuthorize(sessions, req); return { ok: true, identity: { key: 'slot-1' }, ...(withHold ? { hold: { n: auths.length } } : {}) }; },   // withHold: the authorization HOLDS a slot, so a hold given back is seen (releaseSpend)
     noteSpend: (c) => { spends.push(c); }, releaseSpend: () => { releases.push(1); },
     getHosts: () => ({}), getConvIndex: () => ({ ownerHost: (cid) => (cid === E ? 'h-paired' : null) }),
   });
@@ -612,7 +612,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   ok(g.r.status === 409 && g.r.body.code === 'jump-unserved' && /another machine of this hub/.test(g.r.body.error) && g.frames.length === 0, 'A6 a local record of a FAR session adverting «now»: still not served (a level rides no road to another machine yet)', { status: g.r.status, code: g.r.body.code });
   const LINE = SRC(LADDER).split('\n').find((l) => l.includes('if (s ? !!s.host : !!ownerHostOf(cid)) return')) + '\n';
   const x = await leg51(ADV, { DELIVER: red(LADDER, LINE, '', 'advert-over-far') }, F, 'phi');
-  ok(!(x.r.status === 409 && x.r.body.code === 'jump-unserved'), 'A6 RED: a verdict without the far rule lets the advert answer for a far session', { status: x.r.status, code: x.r.body.code });
+  ok(!(x.r.status === 409 && /another machine of this hub/.test(String(x.r.body.error || ''))) && x.r.status !== 200, 'A6 RED: a verdict without the far rule no longer says the far session runs on another machine (the rung\'s own predicate, r13239 (2), still keeps the frame off it: refused by other words)', { status: x.r.status, code: x.r.body.code, error: String(x.r.body.error || '').slice(0, 80) });
 }
 // A9 A LEVEL IN A FRAME COMES FROM ONE ROAD: no frame writer but the ladder's rpc rung carries «jump»
 {
@@ -634,7 +634,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   const m1x = await moved({ DELIVER: red(LADDER, "    const rpc = findRpcPeer(cid);\n    if (rpc && (rpc.wc.jumpLevels || []).includes(level)) return { ok: true, outcome: 'jump' };", "    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat' && s.pty) return { ok: true, outcome: 'jump' };", 'verdict-own-predicate') });
   ok(m1x.r.status === 200 && !!m1x.r.body.jump && m1x.r.body.jump.outcome === 'refused' && m1x.frames === 0, 'F1 RED: a verdict with a predicate of its own judges the moving target served at the route, and the door then refuses what was posted', { status: m1x.r.status, jump: m1x.r.body.jump });
   // F2 (1) the door's line AFTER the rpc rung: a move begun inside the spend gate (after both verdicts, before the rung)
-  const midMove = async (mods = {}) => { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } }, onAuthorize: (ss, req) => { if (req.cid === C) for (const s of ss.values()) if (s.claudeSessionId === C) s._moveHold = true; } }); w.busy(C, true); const r = await w.send('gamma', 'now'); return { r, frames: w.frames.length, posts: w.posts.length, auths: w.auths.length, releases: w.releases.length }; };
+  const midMove = async (mods = {}) => { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } }, withHold: true, onAuthorize: (ss, req) => { if (req.cid === C) for (const s of ss.values()) if (s.claudeSessionId === C) s._moveHold = true; } }); w.busy(C, true); const r = await w.send('gamma', 'now'); return { r, frames: w.frames.length, posts: w.posts.length, auths: w.auths.length, releases: w.releases.length }; };
   const f2 = await midMove();
   ok(f2.r.status === 200 && !!f2.r.body.jump && f2.r.body.jump.outcome === 'refused' && f2.r.body.jump.code === 'jump-door' && f2.frames === 0 && f2.posts === 0 && f2.auths === 1 && f2.releases === 1, 'F2 (1) a served jump the rpc rung did not take (a move begun inside the spend gate): ONE refusal by the door\'s own words, the hold given back ONCE, no frame, nothing posted to an inbox — never a plain message in its place', { jump: f2.r.body.jump, frames: f2.frames, posts: f2.posts, auths: f2.auths, releases: f2.releases });
   const f2x = await midMove({ DELIVER: red(LADDER, '      if (jumpServed) return doorRefusal;\n', '', 'served-jump-falls-on') });
