@@ -1155,9 +1155,9 @@ export default {
   "Fork": "フォーク",
   "Fork from here — branch a new session up to this message": "ここからフォーク——このメッセージまでで新しいセッションを分岐",
   "Fork…": "フォーク…",
-  "A {agent} conversation in terminal mode cannot be forked here.": "ターミナルモードの {agent} 会話はここではフォークできません。",   // 主开发 r13382 / r13395 (lane lg-providers): a fork the hub refuses by name — the harness by its own label
-  "A {agent} conversation cannot be forked here.": "{agent} 会話はここではフォークできません。",   // 主开发 r13426 / r13429 (lane lg-providers): a fork nothing mints — the harness states no fork
-  "A {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.": "{machine} 上の {agent} 会話はここではフォークできません — フォークはそのマシン上で作る必要があります。",   // 主开发 r13426 / r13429 (lane lg-providers): a store fork asked for a conversation on a paired machine
+  "This {agent} conversation in terminal mode cannot be forked here.": "ターミナルモードの {agent} 会話はここではフォークできません。",   // 主开发 r13382 / r13395 (lane lg-providers): a fork the hub refuses by name — the harness by its own label
+  "This {agent} conversation cannot be forked here.": "{agent} 会話はここではフォークできません。",   // 主开发 r13426 / r13429 (lane lg-providers): a fork nothing mints — the harness states no fork
+  "This {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.": "{machine} 上の {agent} 会話はここではフォークできません — フォークはそのマシン上で作る必要があります。",   // 主开发 r13426 / r13429 (lane lg-providers): a store fork asked for a conversation on a paired machine
   "Generate": "生成",
   "Generate a random password": "ランダムなパスワードを生成",
   "Get started": "はじめる",

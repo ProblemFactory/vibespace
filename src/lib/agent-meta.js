@@ -111,7 +111,7 @@ export const BACKEND_META = {
     // fork: the thread-fork RPC exists but is unwired (flips when wired).
     // fork: true since 2.369.21 — thread/fork is wired end to end (wrapper
     // CODEX_WEBUI_FORK → thread/fork; server _forkRequested per caps).
-    caps: { fork: !!serverCapsOf('codex').fork, forkTerminal: serverCapsOf('codex').forkTerminal, forkAtMessage: false, checkpoints: serverCapsOf('codex').checkpoints, review: true, renameWriteback: true, autoResume: { signal: true, resume: 'turn-start', supported: true }, quotaRefresh: 'session-rpc', accounts: true, peerDelivery: 'rpc-queue', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back' }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: true, closed: true, values: ['none', 'friendly', 'pragmatic'] }, worktree: NO_WORKTREE, permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true }, toolAllowlist: { kind: 'sandbox', sandboxFlag: '--sandbox', approvalFlag: '--ask-for-approval', sandbox: ['read-only', 'workspace-write', 'danger-full-access'], approval: ['untrusted', 'on-request', 'on-failure', 'never'] } },
+    caps: { fork: !!serverCapsOf('codex').fork, forkAtMessage: false, checkpoints: serverCapsOf('codex').checkpoints, review: true, renameWriteback: true, autoResume: { signal: true, resume: 'turn-start', supported: true }, quotaRefresh: 'session-rpc', accounts: true, peerDelivery: 'rpc-queue', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back' }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: true, closed: true, values: ['none', 'friendly', 'pragmatic'] }, worktree: NO_WORKTREE, permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true }, toolAllowlist: { kind: 'sandbox', sandboxFlag: '--sandbox', approvalFlag: '--ask-for-approval', sandbox: ['read-only', 'workspace-write', 'danger-full-access'], approval: ['untrusted', 'on-request', 'on-failure', 'never'] } },
     // codex Personality values (0.153.4 schema): protocol strings, hinted here.
     responseStyleHints: {
       none: 'no persona — the model\u2019s plain voice',
@@ -159,7 +159,7 @@ export const BACKEND_META = {
     brandColor: '#4ade80',
     fallbackModels: [],
     modelsFromAgent: true,
-    caps: { fork: !!serverCapsOf('opencode').fork, forkBy: serverCapsOf('opencode').forkBy, forkAtMessage: false, checkpoints: serverCapsOf('opencode').checkpoints, review: false, renameWriteback: false, autoResume: { signal: false, resume: 'prompt', supported: false }, accounts: false, peerDelivery: 'stash-only', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'reorder', 'edit'] }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: false, closed: true, values: [] }, worktree: NO_WORKTREE, permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false }, toolAllowlist: null },
+    caps: { fork: !!serverCapsOf('opencode').fork, forkAtMessage: false, checkpoints: serverCapsOf('opencode').checkpoints, review: false, renameWriteback: false, autoResume: { signal: false, resume: 'prompt', supported: false }, accounts: false, peerDelivery: 'stash-only', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'reorder', 'edit'] }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: false, closed: true, values: [] }, worktree: NO_WORKTREE, permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false }, toolAllowlist: null },
     settingsPrefix: 'opencode',
     permissionModes: ['build', 'plan'],
     // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
@@ -205,6 +205,13 @@ export const BACKEND_META = {
     ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], modelEffort: 'slug-suffix', modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: [{ prefix: 'gemini-4-carbon', tokens: 1048576 }, { prefix: 'gemini-4-argon', tokens: 1048576 }, { prefix: 'gemini-3.8-flash', tokens: 1048576 }, { prefix: 'gemini-3.7-flash', tokens: 1048576 }, { prefix: 'gemini-3.6-flash', tokens: 1048576 }, { prefix: 'gemini-3.1-pro', tokens: 1048576 }] } },
   },
 };
+// 主开发 r13536 small 5: THE PAGE's COPY OF THE TWO FORK FIELDS of EVERY row is the hub's own (src/backend-caps.js) — a terminal that
+// cannot fork (forkTerminal), a fork the store mints (forkBy) — so a row added later cannot part from the hub's (forkMinterOf reads both)
+for (const [id, meta] of Object.entries(BACKEND_META)) {
+  if (!meta || !meta.caps) continue;
+  const row = serverCapsOf(id);
+  for (const k of ['forkTerminal', 'forkBy']) { if (k in row) meta.caps[k] = row[k]; else delete meta.caps[k]; }   // a field the hub's row does not hold is not the page's either
+}
 
 /** Settings key family for a backend (S7): `<prefix>.defaultModel` etc. An
  *  unknown backend reads its OWN id family (never claude's — the old
@@ -478,10 +485,10 @@ const NO_FEATURE_CAPS = Object.freeze({ fork: false, forkAtMessage: false, check
 // there, nothing greyed; the hub refuses such a request by name (src/ws-create.js forkRefusalOf). PURE
 export function forkCannotBeMadeIn(backend, mode, onThisMachine = true) { return !forkMinterOf(backendFeatureCaps(backend || 'claude'), mode || 'chat', onThisMachine !== false); }
 // …for a conversation as the page holds it: the mode read as session-lifecycle forkSession reads it (the conversation's own, else
-// the default), the machine as its card holds it (a conversation with a host is on a paired machine). PURE
+// the default), the machine as its card holds it (a host or a host id: on a paired machine — as forkSession's create sends it). PURE
 export function forkCannotBeMade(s, app) {
   const mode = (s && s.webuiMode) || (app && app.settings && typeof app.settings.get === 'function' && app.settings.get('session.defaultMode')) || 'chat';
-  return forkCannotBeMadeIn((s && s.backend) || 'claude', mode, !(s && s.host));
+  return forkCannotBeMadeIn((s && s.backend) || 'claude', mode, !(s && (s.host || s.hostId)));   // r13536 small 2: as the fork's own create sends it
 }
 export function backendFeatureCaps(backend) {
   return BACKEND_META[backend]?.caps || NO_FEATURE_CAPS;

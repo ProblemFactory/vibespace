@@ -320,9 +320,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // page asks too): its own spawn (the adapter), or its store for a conversation on this machine — never the flag alone. Nothing
           // minting = a spawn that would resume the very conversation it was asked to fork, beside its live parent
           const forkMinter = data.fork ? forkMinterHere(data, backend) : null;
+          const machineNameOf = (id) => { try { const h = (hosts && hosts.get(id)) || {}; return h.name || h.host || String(id); } catch { return String(id); } };   // a refusal's words name the machine
           if (data.fork && !forkMinter) {
-            const machine = data.hostId ? (() => { try { const h = (hosts && hosts.get(data.hostId)) || {}; return h.name || h.host || String(data.hostId); } catch { return String(data.hostId); } })() : null;
-            const refusedFork = forkRefusalOf(data, backend, machine);
+            const refusedFork = forkRefusalOf(data, backend, data.hostId ? machineNameOf(data.hostId) : null);
             ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n }));
             break;
           }
@@ -753,6 +753,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // any failure (not installed / serve parked / no fork endpoint / 404)
           // is refused LOUDLY here, never degraded into a plain resume (that
           // would put two writers on the parent — the B-4058 class).
+          // 主开发 r13536 small 1: the host-less resume inference above may give the request a machine AFTER its minter was read — a store's
+          // fork that now names a machine is refused by the paired-machine sentence, never a fall-through to the parent's resume there
+          if (forkMinter === 'store' && data.hostId) {
+            const refusedFork = forkRefusalOf(data, backend, machineNameOf(data.hostId));
+            if (refusedFork) { ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n })); break; }
+          }
           if (data.fork && data.resume && data.resumeId && !data.hostId && typeof harnessOf(backend).store?.forkSession === 'function') {
             let forked;
             try { forked = await harnessOf(backend).store.forkSession(data.resumeId, { cwd }); }
@@ -2500,7 +2506,12 @@ function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liv
 // row, the mode as the create reads it (chat, else terminal) and the request's machine; the store's mint only where the harness's
 // descriptor states the function. Reads the caps rows and the harness registry: 'adapter' | 'store' | null
 function forkMinterHere(data, backend) {
-  const who = forkMinterOf(capsOf(backend), data && data.mode === 'chat' ? 'chat' : 'terminal', !(data && data.hostId));
+  // 主开发 r13536: ON THE HUB A STORE's FORK IS THE STORE's — a row that says the store mints, a conversation on this machine and the
+  // descriptor's function mint WHETHER OR NOT the serve's lazy probe has verified the cap in this hub's life (a hub just restarted has
+  // not, while a page open before the restart still offers Fork); the mint answers for itself — a failed mint is refused by the
+  // store's own words, never a resume. The page stays on its copy of the caps (it offers nothing it was not told)
+  const caps = capsOf(backend);
+  const who = forkMinterOf(caps.forkBy === 'store' ? { ...caps, fork: true } : caps, data && data.mode === 'chat' ? 'chat' : 'terminal', !(data && data.hostId));
   if (who !== 'store') return who;
   let store = null; try { store = harnessOf(backend).store; } catch { store = null; }
   return store && typeof store.forkSession === 'function' ? 'store' : null;
@@ -2516,9 +2527,9 @@ function forkRefusalOf(data, backend, machine = null) {
   let h = null; try { h = harnessOf(backend); } catch { h = null; }
   const agent = (h && h.label) || String(backend || ''), caps = capsOf(backend), mode = data.mode === 'chat' ? 'chat' : 'terminal';
   const said = (key, params) => ({ code: 'fork-not-here', message: key.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m)), i18n: { key, params } });
-  if (caps.fork && caps.forkBy === 'store' && data.hostId) return said(i18nKey('A {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.'), { agent, machine: machine || String(data.hostId) });
-  if (caps.fork && mode !== 'chat' && caps.forkTerminal === false) return said(i18nKey('A {agent} conversation in terminal mode cannot be forked here.'), { agent });
-  return said(i18nKey('A {agent} conversation cannot be forked here.'), { agent });
+  if (caps.forkBy === 'store' && data.hostId) return said(i18nKey('This {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.'), { agent, machine: machine || String(data.hostId) });
+  if (caps.fork && mode !== 'chat' && caps.forkTerminal === false) return said(i18nKey('This {agent} conversation in terminal mode cannot be forked here.'), { agent });
+  return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
 module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf, forkMinterHere };
