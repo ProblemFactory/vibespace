@@ -280,6 +280,62 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
     }
     }
   }
+  // B-ca30 (the owner's A, «你自己按的都不算», 主开发 r13566): A PERSON's CROSS PIN and «Allow once» ON THE CROSS CARD take the door's press —
+  // the restart each starts NOW asks the ATTENDED row and is handed to the PRESSING page (no page has it open: never the hub's line); a
+  // PROGRAM's pin (no press) of the same at the cap is refused by the ceiling (the counted row)
+  { const WO = require(path.resolve('src/write-origin.js'));
+    const mint = () => WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
+    const asks = (w) => { const a = []; const g = w.eng.spendGuard, oa = g.authorize; g.authorize = (q) => { const v = oa.call(g, q); if (q && q.session) a.push({ reason: q.reason, key: q.identity && q.identity.key, ok: !!(v && v.ok), why: (v && v.why) || null }); return v; }; return a; };
+    const wp = pworld({ cross: 'allow' });
+    if (wp) {
+      wp.mk('pc1'); const a = asks(wp); const got = [];
+      const pin = wp.quiet(() => wp.eng.setConversationPin('pc1', wp.B, { by: 'user', pressed: mint(), toPage: (m) => got.push(m) }));
+      const msg = (() => { try { return JSON.parse(got[0]); } catch { return null; } })();
+      const key = (a.find((x) => x.reason === 'pool-restart-press') || {}).key || null;
+      ck('B-ca30 (r13566 (1), (8)) a person\'s CROSS PIN takes its press: its restart asks the ATTENDED row once and is handed to the pressing page (no page had it open) — placed',
+        !!pin && pin.placed === true && a.length === 1 && a[0].reason === 'pool-restart-press' && a[0].ok === true && got.length === 1 && !!msg && msg.type === 'pool-auto-switched' && msg.affected[0].serverId === 'pc1', J({ pin, a, got: got.length }));
+      // RED (r13566 (6)): a PROGRAM's pin — no press — at the cap: a page has it open, the counted row is asked and refused by name
+      wp.mk('pc3'); wp.client();
+      if (key) for (let i = 0; i < 400; i++) { const v = wp.eng.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: 'x' }, hold: false }); if (v && v.counts && v.counts.hour >= 30) break; wp.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key, name: 'x' }, hold: null }); }
+      const n0 = a.length;
+      const pinR = wp.quiet(() => wp.eng.setConversationPin('pc3', wp.B, { by: 'automation:k1' }));
+      const red = a.slice(n0);
+      ck('B-ca30 RED (r13566 (6)) a PROGRAM\'s cross pin (no press) at the cap is refused by the ceiling: not placed, the counted row refused hour-cap — the attended row never asked',
+        !!key && !!pinR && pinR.placed === false && red.some((x) => x.reason === 'pool-restart' && x.ok === false && x.why === 'hour-cap') && !red.some((x) => x.reason === 'pool-restart-press'), J({ key, pinR, red }));
+    }
+    // (主开发 r13588 small 1) AT THE CAP: the guard filled for the member the restart lands on at the moment it is asked — a person's
+    // cross pin and «Allow once» still go, the attended row asked, the hour count unmoved
+    const atCap = (w) => { const g = w.eng.spendGuard, oa = g.authorize, log = [], filled = new Map();
+      const hour = (identity) => { const v = oa.call(g, { reason: 'pool-restart', session: null, identity, hold: false }); return v && v.counts ? v.counts.hour : -1; };
+      g.authorize = (q) => { if (q && q.session && q.identity && q.identity.key && !filled.has(q.identity.key)) { for (let i = 0; i < 400 && hour(q.identity) < 30; i++) g.note({ reason: 'pool-restart', session: null, identity: q.identity, hold: null }); filled.set(q.identity.key, q.identity); }
+        const v = oa.call(g, q); if (q && q.session) log.push({ reason: q.reason, ok: !!(v && v.ok), why: (v && v.why) || null }); return v; };
+      log.hourNow = () => [...filled.values()].map((id) => hour(id)); return log; };
+    const wpc = pworld({ cross: 'allow' });
+    if (wpc) {
+      wpc.mk('pcap'); const lg = atCap(wpc); const gotC = [];
+      const pinC = wpc.quiet(() => wpc.eng.setConversationPin('pcap', wpc.B, { by: 'user', pressed: mint(), toPage: (m) => gotC.push(m) }));
+      ck('B-ca30 (r13588 small 1) AT THE CAP a person\'s CROSS PIN goes: placed, the attended row asked, its restart handed to the pressing page, the hour count unmoved',
+        !!pinC && pinC.placed === true && lg.length === 1 && lg[0].reason === 'pool-restart-press' && lg[0].ok === true && gotC.length === 1 && lg.hourNow().every((n) => n === 30), J({ pinC, lg, hour: lg.hourNow() }));
+    }
+    const wac = pworld();
+    if (wac) {
+      wac.mk('pacap'); wac.pass();
+      const cardC = wac.items.find((x) => x.action && x.action.type === 'pool-cross-provider' && x.status === 'open');
+      const lg = atCap(wac); const gotC = [];
+      const ansC = cardC ? wac.quiet(() => wac.eng.answerCrossProviderAsk(cardC.action.askId, { answer: 'once', pressed: mint(), toPage: (m) => gotC.push(m) })) : null;
+      ck('B-ca30 (r13588 small 1) AT THE CAP a person\'s «Allow once» on the cross card goes: moved, the attended row asked, its restart handed to the pressing page, the hour count unmoved',
+        !!cardC && !!ansC && ansC.ok === true && ansC.moved === true && lg.length === 1 && lg[0].reason === 'pool-restart-press' && lg[0].ok === true && gotC.length === 1 && lg.hourNow().every((n) => n === 30), J({ ansC, lg, hour: lg.hourNow() }));
+    }
+    const wa = pworld();
+    if (wa) {
+      wa.mk('pa1'); wa.pass();
+      const card = wa.items.find((x) => x.action && x.action.type === 'pool-cross-provider' && x.status === 'open');
+      const a = asks(wa); const got = [];
+      const ans = card ? wa.quiet(() => wa.eng.answerCrossProviderAsk(card.action.askId, { answer: 'once', pressed: mint(), toPage: (m) => got.push(m) })) : null;
+      ck('B-ca30 (r13566 (7)) a person\'s «Allow once» on the cross card: the restart it starts NOW asks the ATTENDED row and is handed to the pressing page — moved',
+        !!card && !!ans && ans.ok === true && ans.moved === true && a.length === 1 && a[0].reason === 'pool-restart-press' && a[0].ok === true && got.length === 1, J({ ans, a, got: got.length }));
+    }
+  }
   const wn = pworld();
   if (!wn) ck('PROVIDER engine SKIP — pools unsupported on this platform', true);
   else {
@@ -617,7 +673,7 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
         const { anchored: anchoredM } = await import('./scratch.mjs');
         const MM = mcM('pool-meeting', path.resolve('.'));
         const gsrc = fsx.readFileSync(path.resolve('src/server/spend-guard.js'), 'utf8'), esrc = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
-        const Gred = MM.write('src/server/spend-guard.js', anchoredM(gsrc, "      noMember: reason === 'pool-restart' && identityHint && identityHint.key ? null : noMemberFact(session),", '      noMember: noMemberFact(session),', 'the guard\'s «no member» first, for every reason'), 'guard-no-member-first');   // stale-pins: kept (the red's own text: the guard's «no member» first)
+        const Gred = MM.write('src/server/spend-guard.js', anchoredM(gsrc, "      noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),", '      noMember: noMemberFact(session),', 'the guard\'s «no member» first, for every reason'), 'guard-no-member-first');   // stale-pins: kept (the red's own text: the guard's «no member» first)
         const Ered = MM.load('src/server/usage-pool-engine.js', anchoredM(esrc, "require('./spend-guard.js')", `require(${JSON.stringify(Gred)})`, 'the engine on the red guard'), 'engine-on-the-red-guard');
         const scene = (E) => { const w = lworld({ members: [['Member A', Q], ['Member B', R], ['Member C', null]], def: 2, E }); const [Ax, Bx] = w.ids;
           w.mk('t', Ax, 'deepseek-chat'); w.quietly(() => w.del(Ax)); w.quietly(() => w.pass());

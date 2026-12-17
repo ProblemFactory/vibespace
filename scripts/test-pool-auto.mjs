@@ -2507,7 +2507,7 @@ await (async () => {
     const { mutantCopies } = await import('./mutant-copy.mjs');
     const MH = mutantCopies('poolpin-r1held', path.resolve('.'));
     const prevHome = process.env.CODEX_HOME;
-    const cx = (engine, { bSpent, three = false }) => {
+    const cx = (engine, { bSpent, three = false, headers = {}, prep = null, page = true }) => {   // B-ca30 (r13588): headers (a page's press), prep (the guard at the cap), page (none open)
       const root = fs.mkdtempSync(path.join(scr, 'cxh-'));
       process.env.CODEX_HOME = path.join(root, 'codex-home'); fs.mkdirSync(process.env.CODEX_HOME, { recursive: true });
       const cam = new AccountManager({ dataDir: path.join(root, 'data') });
@@ -2521,13 +2521,14 @@ await (async () => {
       const cs = new Map(), said = [], asked = [];
       cs.set('s-h', { backend: 'codex', mode: 'chat', host: null, _webuiId: 's-h', _accountId: CP, sockName: 'cw-h', name: 'held', _heldPoolMember: A, createdAt: Date.now(), backendSessionId: 'thr-h', cwd: root });
       const ceng = engine.create({ app: { get() { }, post() { }, put() { }, patch() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: cs,
-        wss: { clients: new Set([{ readyState: 1, send: (p) => { try { const m = JSON.parse(p); if (m.type === 'pool-auto-switched') asked.push(...(m.affected || []).map((x) => x.serverId)); } catch { } } }]) }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => said.push(t), serverSetting: () => undefined, getAccounts: () => cam,
+        wss: { clients: new Set(page ? [{ readyState: 1, send: (p) => { try { const m = JSON.parse(p); if (m.type === 'pool-auto-switched') asked.push(...(m.affected || []).map((x) => x.serverId)); } catch { } } }] : []) }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => said.push(t), serverSetting: () => undefined, getAccounts: () => cam,
         getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter }, getAutoResume: () => null, getQuotaProbe: () => null, getSessionMetaStore: () => null });
       const rts = {};
       const app = { get() { }, post: (p, h) => { rts['POST ' + p] = h; }, patch: (p, h) => { rts['PATCH ' + p] = h; }, put() { }, delete() { }, use() { }, locals: {} };
       require(path.resolve('src/server/account-usage-routes.js')).create({ app, rootDir: root, activeSessions: cs, auth: {}, engine: ceng, serverSetting: () => undefined, recordUsageAttribution() { }, liveAccountIdSet: () => new Set(), getAccounts: () => cam, broadcastActiveSessions() { }, getHosts: () => ({ list: () => [] }), getMounts: () => ({}), getTelemetry: () => ({}), getUsageHistory: () => ({}), getLoginExpiryWatch: () => null });
       const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
-      const lines = quietly(() => rts['PATCH /api/accounts/pool/:id']({ params: { id: CP }, body: { members: three ? [B, C] : [B] }, headers: {}, query: {} }, res));
+      if (typeof prep === 'function') prep(ceng);
+      const lines = quietly(() => rts['PATCH /api/accounts/pool/:id']({ params: { id: CP }, body: { members: three ? [B, C] : [B] }, headers, query: {} }, res));
       return { res, asked, said, lines, cam, ceng, cs, A, B, C, CP, wrc };
     };
     const dead = cx(engMod, { bSpent: true });
@@ -2553,10 +2554,35 @@ await (async () => {
     const v1 = 'if (!dv || !dv.to) { stay(sid, s, on, dv); continue; }', v2 = 'if (dv.to !== to && !memberCanServe(poolId, to, s, sid, now)) { stay(sid, s, on, null); continue; }';
     ck('r1 held control: the patch (both clauses of the verdict removed from the held branch) hits', esrc.split(v1).length === 2 && esrc.split(v2).length === 2);
     // (under 全B the first clause is reached only by a verdict that is not the hold; the second is R5's leg above)
-    const vh = "        if (dv && dv.reason === 'removed-hold') { const h = holdRemoved(poolId, sid, s, on, dv, now); if (h.held || h.deferred) out.held.push({ sid, on, to: h.to, deferred: h.deferred }); else out.stayed.push({ sid, on }); continue; } // 全B: stop and wait (a mid-turn one at its stop)\n";
+    const vh = "        if (dv && dv.reason === 'removed-hold') { const h = holdRemoved(poolId, sid, s, on, dv, now, undefined, { pressed, toPage }); if (h.held || h.deferred) out.held.push({ sid, on, to: h.to, deferred: h.deferred }); else out.stayed.push({ sid, on }); continue; } // 全B: stop and wait (a mid-turn one at its stop)\n";
     ck('r2 held control (全B): the patch (the hold removed from the held branch) hits', esrc.split(vh).length === 2);
     const was = cx(MH.load('src/server/usage-pool-engine.js', editAnchor(esrc, vh, '', "src/server/usage-pool-engine.js"), 'noheld'), { bSpent: true });
     ck('r2 held control (全B): without the hold the process STAYS on the removed member (no restart) — it keeps billing it (r1\'s behaviour, the owner\'s A)', was.asked.length === 0 && was.res.body.evicted.stayed === 1, JSON.stringify({ asked: was.asked, e: was.res.body.evicted }));
+    // B-ca30 (the owner's A, 主开发 r13588 MUST 1): THE HELD PROCESS's RESTART — the one call of holdRemoved that restarts — TAKES A PERSON's
+    // PRESS. The guard is at the cap for the member the restart lands on (filled at the moment it is asked). A person's members edit (a page's
+    // own request: its press), no page open: the attended row asked, the restart HANDED TO THE PRESSING PAGE (the route's `restart`), the
+    // hour count unmoved. RED: the same removal with no press (a program's request) at the cap — the counted row refused hour-cap, nothing restarted
+    const atCap = (log) => (ceng) => {
+      const g = ceng.spendGuard, oa = g.authorize, filled = new Map();
+      const hour = (identity) => { const v = oa.call(g, { reason: 'pool-restart', session: null, identity, hold: false }); return v && v.counts ? v.counts.hour : -1; };
+      g.authorize = (q) => {
+        if (q && q.session && q.identity && q.identity.key && !filled.has(q.identity.key)) { for (let i = 0; i < 400 && hour(q.identity) < 30; i++) g.note({ reason: 'pool-restart', session: null, identity: q.identity, hold: null }); filled.set(q.identity.key, q.identity); }
+        const v = oa.call(g, q);
+        if (q && q.session) log.push({ reason: q.reason, ok: !!(v && v.ok), why: (v && v.why) || null, key: q.identity && q.identity.key });
+        return v;
+      };
+      log.hourNow = () => [...filled.values()].map((id) => hour(id));
+    };
+    const PAGE_REQ = { 'sec-fetch-site': 'same-origin' };
+    const aP = []; const hp = cx(engMod, { bSpent: true, headers: PAGE_REQ, prep: atCap(aP), page: false });
+    const rs = hp.res.body && hp.res.body.restart;
+    ck('B-ca30 (r13588 MUST 1) a person\'s members edit AT THE CAP: the HELD process is restarted — the attended row asked, the restart handed to the pressing page, the hour count unmoved',
+      hp.res.body.evicted.held === 1 && aP.length >= 1 && aP.every((x) => x.reason === 'pool-restart-press' && x.ok) && !!rs && rs.affected.length === 1 && rs.affected[0].serverId === 's-h' && hp.asked.length === 0 && aP.hourNow().every((n) => n === 30),
+      JSON.stringify({ asks: aP, restart: rs, hour: aP.hourNow(), e: hp.res.body.evicted }));
+    const aN = []; const hn = cx(engMod, { bSpent: true, headers: {}, prep: atCap(aN) });
+    ck('B-ca30 RED (r13588 MUST 1) the same removal with NO press (a program\'s request) at the cap: the counted row refused hour-cap, nothing restarted, nothing handed',
+      aN.some((x) => x.reason === 'pool-restart' && !x.ok && x.why === 'hour-cap') && !aN.some((x) => x.reason === 'pool-restart-press') && hn.asked.length === 0 && !(hn.res.body && hn.res.body.restart),
+      JSON.stringify({ asks: aN, asked: hn.asked }));
     if (prevHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prevHome;
   }
   // ── verify r1 (identity, forensics): ONE SPELLING OF A REMOVAL IN THE SLOT LEDGER ─────────────────────

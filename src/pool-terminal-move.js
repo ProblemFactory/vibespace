@@ -60,4 +60,13 @@ function refusalLine(code, p = {}, { fmtTime = (ms) => new Date(ms).toISOString(
   }
 }
 
-module.exports = { moveLines, refusalLine, CAP_BOUND };
+/** B-ca30 (主开发 r13588 small 2): THE RESTARTS A PRESS HANDED TO A PAGE RUN ONE AFTER ANOTHER — each starts when the one before it has
+ *  finished (its old process ended and its resume asked: the page's cold restart answers then), never all at once (a members edit can hand
+ *  many). PURE: `startOne(item)` → a promise (or a value). → a promise of how many ran */
+async function oneAfterAnother(items, startOne) {
+  let n = 0;
+  for (const x of Array.isArray(items) ? items : []) { try { await startOne(x); n++; } catch { } }
+  return n;
+}
+
+module.exports = { moveLines, refusalLine, CAP_BOUND, oneAfterAnother };

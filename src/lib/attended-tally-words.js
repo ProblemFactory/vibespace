@@ -17,6 +17,7 @@ const REASON_WORDS = Object.freeze({
   'held-deliver': (t) => t('A held channel digest delivered now'),
   'bulk-resume': (t) => t('Every conversation a limit stopped, resumed'),
   'connection-approved': (t) => t('Waiting conversations woken after a connection’s approval'),   // row B-2565 U5 (lane bl-windows)
+  'pool-restart-press': (t) => t('A conversation restarted on another account by your own press'),   // B-ca30 (主开发 r13588 MUST 2): Move, Pin to an account, a pool’s members, a cross-provider answer
 });
 export const ATTENDED_REASONS = Object.freeze(Object.keys(REASON_WORDS));
 

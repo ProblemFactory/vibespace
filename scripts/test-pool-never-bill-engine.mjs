@@ -820,16 +820,21 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const spendAsks = (w) => { const a = []; const g = w.eng.spendGuard, oa = g.authorize, on = g.note; g.authorize = (q) => { const v = oa.call(g, q); if (q && q.session) a.push({ reason: q.reason, ok: !!(v && v.ok) }); return v; }; g.note = (q) => { if (q && q.session) a.push({ note: q.reason }); return on.call(g, q); }; return a; };
     const fillCap = (w, to) => { for (let i = 0; i < 400 && countOfKey(w, to) < 30; i++) w.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: to, name: 'x' }, hold: null }); };
     const PTM = require(path.join(REPO, 'src/pool-terminal-move.js'));
+    // B-ca30 (the owner's A, 主开发 r13566): THE DOOR's PRESS (pressOf, minted as the route mints it) makes the restart ATTENDED — the one
+    // site takes 'pool-restart-press' (neither counted nor refused by the ceiling); the confirm drops its count line
+    const WO = require(path.join(REPO, 'src/write-origin.js'));
+    const mintPress = () => WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });   // a person's door's press, this request's scope
     { const { w, sid, key } = pressWorld(); const a = spendAsks(w);
       const plan = w.eng.terminalMovePlan(key);
-      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
-      const again = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      const press = mintPress();
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to, pressed: press }));
+      const again = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to, pressed: press }));
       const words = PTM.moveLines(plan).map((l) => l.key).join(' | ');
-      ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
-        plan.ok === true && plan.to === w.id.Q && plan.toPays === null && plan.toBillsOverage === false && plan.counted === true && plan.turnSeen === false
-        && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 4
-        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && r.restart.affected[0].byPerson === true && r.restart.affected[0].mode === 'terminal'
-        && a.filter((x) => x.reason === 'pool-restart' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart').length === 1
+      ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart-press (attended, the owner's A) authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
+        plan.ok === true && plan.to === w.id.Q && plan.toPays === null && plan.toBillsOverage === false && plan.counted === false && plan.turnSeen === false
+        && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 3 && !PTM.moveLines(plan).some((l) => /spending ceiling counts/.test(l.key))
+        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && !('byPerson' in r.restart.affected[0]) && !('pressed' in r.restart.affected[0]) && r.restart.affected[0].mode === 'terminal'
+        && a.filter((x) => x.reason === 'pool-restart-press' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart-press').length === 1 && !a.some((x) => x.reason === 'pool-restart' || x.note === 'pool-restart')
         && w.sessions.has(sid) && itemsOf(sid).length === 1 && again && again.ok === false && again.code === 'in-flight', { plan, r, a, again }); }
     // a target that bills paid overage too: never «stops billing»
     { const off = pressWorld(engMod, { D: PAYING, Q: PAYING }), refused = off.w.eng.terminalMovePlan(off.key);
@@ -854,20 +859,59 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       const p = w.eng.terminalMovePlan('claude:c-' + sid);
       ck(`B-ca30 unit 2 ② no other account for it (the wait wanted no target and its link is the member it stays on): the plan opens to its sentence, no move offered (${p.code}: ${PTM.refusalLine(p.code, p).key})`,
         p.ok === false && p.code === 'no-target' && /^The pool has no other account for it now/.test(PTM.refusalLine(p.code, p).key), p); }
-    // AT THE CAP: refused BY NAME with its bound and when it frees; nothing ended; the item stays (r9429)
-    { const { w, sid, key } = pressWorld(); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q);
-      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+    // B-ca30 (the owner's A, «你自己按的都不算», 主开发 r13566): AT THE CAP A PERSON's PRESS GOES and the count does not move; a call that
+    // carries no press (a program's) at the cap is still refused BY NAME, with its bound and when it frees; nothing ended; the item stays
+    { const { w, sid, key } = pressWorld(); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q);
+      const press = mintPress();
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to, pressed: press }));
+      ck(`B-ca30 (r13566) ③ AT THE CAP (${c0} of 30 this hour) a person's press GOES — its restart handed to the pressing page (${r && (r.code || 'moved')}) — and the count does not move (${c0} → ${countOfKey(w, w.id.Q)})`,
+        c0 >= 30 && r && r.ok === true && r.restart && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && countOfKey(w, w.id.Q) === c0 && w.sessions.has(sid), r); }
+    { const { w, sid, key } = pressWorld(); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q);
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));   // NO press: a program's call
       const line = r ? PTM.refusalLine(r.code, r, { fmtTime: (ms) => 'T' + ms }) : null;
-      ck(`B-ca30 unit 2 ③ AT THE CAP the press is refused BY NAME, with its bound and when it frees (${line && line.key} ${JSON.stringify(line && line.params)}); nothing ended; the item stays`,
+      ck(`B-ca30 RED ③ a call with NO press (a program's) AT THE CAP is refused BY NAME, with its bound and when it frees (${line && line.key} ${JSON.stringify(line && line.params)}); nothing ended, nothing counted; the item stays`,
         r && r.ok === false && r.code === 'hour-cap' && r.limits && Number(r.limits.perIdentityHour) === 30 && Number(r.retryAfter) > Date.now() && line.params.bound === '30' && line.params.when === 'T' + r.retryAfter && /It frees at \{when\}; the item stays\.$/.test(line.key)
-        && w.sessions.has(sid) && itemsOf(sid).length === 1, r); }
-    // THE ROW IS CHOSEN IN ONE PLACE (r9429): the owner's A is that ONE line naming an attended row — the flipped copy (a stand-in attended
-    // row, owner-group-wake) is NOT refused at the cap, and its confirm no longer says the restart is counted
-    { const engA = M.load(ENG_REL, anchored(engText, "const TERMINAL_PRESS_ROW = 'pool-restart';\n", "const TERMINAL_PRESS_ROW = 'owner-group-wake';   /* the owner option A, a stand-in attended row */\n", 'the press row, flipped to A'), 'terminal-press-row-a');
-      const { w, key } = pressWorld(engA); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q);
-      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
-      ck(`B-ca30 unit 2 ③ the row is chosen in ONE place: its A copy (that one line naming an attended row) is not refused at the cap (${r && (r.code || 'moved')}) and its confirm drops the count (counted ${plan.counted})`,
-        plan.ok === true && plan.counted === false && r && r.ok === true, { plan, r }); }
+        && countOfKey(w, w.id.Q) === c0 && w.sessions.has(sid) && itemsOf(sid).length === 1, r); }
+    // THE ROW IS CHOSEN AT ONE SITE (sendColdRestart, on isPress): RED — that site forced back to the counted row, the SAME press at the
+    // cap is refused (the attended row is the site's, nothing else makes the press uncounted)
+    { const SITE = "  const paid = isPress(pressed) ? { spendReason: 'pool-restart-press' } : { spendReason: 'pool-restart' };";
+      const engR = M.load(ENG_REL, anchored(engText, SITE, "  const paid = { spendReason: 'pool-restart' };   /* RED: the site that ignores the press */", 'the one site, the press ignored'), 'press-site-ignored');
+      const { w, key } = pressWorld(engR); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q);
+      const press = mintPress();
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to, pressed: press }));
+      ck(`B-ca30 RED ③ the one site that ignores the press: the same person's press at the cap is refused (${r && (r.code || 'moved')})`, r && r.ok === false && r.code === 'hour-cap', r); }
+    // B-ca30 (r13566 (8)): A PRESSED RESTART NEVER TAKES THE HUB's ROAD — no page to hand it ⇒ it waits by name, nothing ended, nothing
+    // counted; with the PRESSING page handed (toPage) it is that page's, attended, and the message carries no words to send
+    { const w = cold(engMod), sid = 'sess-press-nopage'; conv(w, sid); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q);
+      const out = quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }), Date.now(), { pressed: mintPress() }));
+      ck(`B-ca30 (r13566 (8)) a pressed restart with no page waits BY NAME (${JSON.stringify(out.waits)}): never the hub's road (${out.hub.length}), nothing ended, nothing counted (${c0} → ${countOfKey(w, w.id.Q)})`,
+        out.sent === false && out.hub.length === 0 && out.page.length === 0 && out.waits.length === 1 && out.waits[0].why === 'press-no-page' && w.sessions.has(sid) && countOfKey(w, w.id.Q) === c0, out); }
+    { const w = cold(engMod), sid = 'sess-press-topage'; conv(w, sid); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q); const got = [];
+      const out = quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }), Date.now(), { pressed: mintPress(), toPage: (m) => got.push(m) }));
+      const msg = (() => { try { return JSON.parse(got[0]); } catch { return null; } })();
+      ck(`B-ca30 (r13566 (8)) a pressed restart AT THE CAP is handed to the PRESSING page (${got.length} message), attended: the count does not move (${c0} → ${countOfKey(w, w.id.Q)}); the message is the restart and nothing else (no text to send, no turn)`,
+        out.sent === true && out.page.length === 1 && out.hub.length === 0 && got.length === 1 && !!msg && msg.type === 'pool-auto-switched' && msg.affected.length === 1 && msg.affected[0].serverId === sid
+        && Object.keys(msg).sort().join() === 'affected,poolId,type' && !('text' in msg.affected[0]) && !('message' in msg.affected[0]) && countOfKey(w, w.id.Q) === c0, { out, got }); }
+    // (r13566 (4)) A PERSON's MEMBERS EDIT IS A PRESS: the removed member's conversation restarts at the cap, the count unmoved; RED — the
+    // same removal with NO press (the pool's own stale-link sweep takes this road) at the cap is refused and asks no page
+    { const run = (withPress) => { const w = cold(engMod), sid = 'sess-press-removed-' + (withPress ? 'p' : 'n'), p = page(); conv(w, sid, { page: p });
+        quietSync(() => w.am.updatePool(w.P, { members: [w.id.Q] })); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q);
+        const out = quietSync(() => w.eng.memberRemoved(w.P, [w.id.D], withPress ? { why: 'removed-from-pool', pressed: mintPress() } : { why: 'removed-from-pool' }));
+        return { sid, out, asked: p.sent.length, c0, c1: countOfKey(w, w.id.Q), live: w.sessions.has(sid) }; };
+      const yes = run(true), no = run(false);
+      ck(`B-ca30 (r13566 (4)) a person's members edit AT THE CAP restarts the removed member's conversation (${JSON.stringify(yes.out && yes.out.restarted)}, its page asked ${yes.asked}) and the count does not move (${yes.c0} → ${yes.c1})`,
+        !!yes.out && Array.isArray(yes.out.restarted) && yes.out.restarted.includes(yes.sid) && yes.asked === 1 && yes.c1 === yes.c0 && yes.live, yes);
+      ck(`B-ca30 RED (r13566 (4)) the same removal with NO press (the stale-link sweep's road) at the cap is refused: nothing restarted (${JSON.stringify(no.out && no.out.restarted)}), its page not asked (${no.asked}), nothing counted`,
+        !!no.out && Array.isArray(no.out.restarted) && no.out.restarted.length === 0 && no.asked === 0 && no.c1 === no.c0 && no.live, no); }
+    // (主开发 r13588 small 2) THE HANDED RESTARTS RUN ONE AFTER ANOTHER ON THE PAGE (a members edit can hand many): each starts when the
+    // one before it has answered (its resume asked) — RED the page's former loop, every one started at once
+    { const run = async (paced) => { const order = []; let open = 0, most = 0;
+        const startOne = (x) => new Promise((res) => { open++; most = Math.max(most, open); order.push('start ' + x); setTimeout(() => { order.push('end ' + x); open--; res(true); }, 5); });
+        const n = paced ? await PTM.oneAfterAnother(['s1', 's2', 's3'], startOne) : (await Promise.all(['s1', 's2', 's3'].map(startOne))).length;
+        return { n, most, order: order.join(', ') }; };
+      const one = await run(true), all = await run(false);
+      ck(`B-ca30 (r13588 small 2) three handed restarts run ONE AFTER ANOTHER (${one.order}): never two at once`, one.n === 3 && one.most === 1 && one.order === 'start s1, end s1, start s2, end s2, start s3, end s3', one);
+      ck(`B-ca30 RED (r13588 small 2) the page's former loop starts them all at once (${all.most} at once)`, all.n === 3 && all.most === 3, all); }
     // THE POOL NEVER PRESSES IT: only the route calls the press
     { const files = require('node:child_process').execFileSync('git', ['-C', REPO, 'ls-files', '--', 'src', 'server.js'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(m?js|cjs)$/.test(f));   // r9719 (g): the tracked source tree
       const calls = files.flatMap((f) => fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => /pressTerminalMove\(/.test(l) && !/^\s*(\/\*\*|\*|\/\/)/.test(l) && !/^function pressTerminalMove\(/.test(l)).map((l) => f + ': ' + l.trim().slice(0, 80))).filter((x) => !/^src\/server\/account-usage-routes\.js: /.test(x));

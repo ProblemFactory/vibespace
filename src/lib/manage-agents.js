@@ -70,6 +70,7 @@ import { mintShowVerdict } from '../oat-mint-model.js'; // PURE (lane heavy3-fla
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (the same one the chat and the tour show)
 import { rowActionsFold } from './row-fold-model.js'; // PURE (lane phone-roster-fold): which of a phone row's buttons stand inline, which fold into its «…»
 import { FOLDED } from './bar-fold.js'; // the fold's ONE class (the chrome bars wear it too)
+import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 
 // THE ROW'S FOLD FOLLOWS THE VIEWPORT TIER (lane phone-roster-fold — nightly380, B-7671: the Codex row's Re-check · Log in ·
 // Update · Rules & checks drew 362 px in a 352 px phone section). Every status row that holds buttons is handed here with the
@@ -1942,6 +1943,8 @@ export function installManageAgents(App, ctx = {}) {
         showToast(t('Excluded “{name}” from pool “{pool}”', { name: a.name, pool: p.name })
           + (explicit ? '' : ' — ' + t('the pool now lists its members explicitly (subscriptions added later no longer join it automatically)')), { duration: 7000 });
         { const kept = evictedWords(r?.evicted, t); if (kept) showToast(kept, { type: 'error', duration: 10000 }); } // the act's own answer: what could NOT leave it (verify r1)
+        // B-ca30 (the owner's A, 主开发 r13566 (4)): the removed members' restarts this press handed to THIS page — run here (attended: not counted)
+        if (r?.restart && Array.isArray(r.restart.affected)) oneAfterAnother(r.restart.affected, (sess) => this._poolColdRestart(sess, r.restart.poolId)).catch(() => { });   /* r13588 small 2: one after another */
         // narrowing away the current target re-points the pool IMMEDIATELY —
         // the same consequences as the Members… dialog's save (review B1)
         if (r?.retargeted) {
@@ -1982,18 +1985,19 @@ export function installManageAgents(App, ctx = {}) {
     refresh?.();
   },
   _poolColdRestart(sess, poolId) {
-    if (!sess.backendSessionId) return; // nothing to resume by — leave it be
+    if (!sess.backendSessionId) return Promise.resolve(false); // nothing to resume by — leave it be (B-ca30 r13588: the answer a list waits on)
     try { window.__vsOp?.('pool-cold-restart', { pool: poolId, sid: sess.backendSessionId, serverId: sess.serverId, host: sess.host || null }); } catch {}
     const live = (this.sidebar?._allSessions || []).find((x) => x.webuiId === sess.serverId);
     const name = this.sidebar?.getCustomName?.({ backend: sess.backend, backendSessionId: sess.backendSessionId }) || live?.name || sess.name || '';
     const mode = sess.mode || live?.webuiMode || 'chat';   // B-ca30 unit 2 (r9719 (a)): the press's restart carries its own mode (a page whose list has not drawn it yet)
     const finish = () => this.resumeSession(sess.backendSessionId, sess.cwd || live?.cwd || '', name, { mode, backend: sess.backend, backendSessionId: sess.backendSessionId, accountId: poolId, hostId: sess.host || undefined, excludeWebuiId: sess.serverId, unattended: true, ...(sess.model ? { model: sess.model } : {}) }); // (q-053 P0b) a move to another provider names the model its list serves; nobody pressed it (r4 N3: the record's z, the person's window keeps the keys)
-    let done = false;
-    const go = () => { if (done) return; done = true; this.ws.offGlobal(onExit); finish(); };
+    let done = false, settle = () => { }; const ran = new Promise((r) => { settle = r; });   // B-ca30 (主开发 r13588 small 2): answered when its resume is asked — a list runs one after another
+    const go = () => { if (done) return; done = true; this.ws.offGlobal(onExit); finish(); settle(true); };
     const onExit = (msg) => { if (msg.type === 'exited' && msg.sessionId === sess.serverId) setTimeout(go, 400); }; // let the CLI flush its transcript
     this.ws.onGlobal(onExit);
     this.killSession(sess.serverId, sess.backendSessionId);
     setTimeout(go, 15000); // a lost exited must not strand the restart
+    return ran;
   },
   /** r5855 (4): the update door's outcome, pushed by the hub to every open page — its words in a notice, the rows read again */
   _cliUpdateDone(msg) {
@@ -2175,6 +2179,8 @@ export function installManageAgents(App, ctx = {}) {
       close(); refresh?.();
       showToast((members ? t('Pool members updated ({n} selected)', { n: members.length }) : bound ? t('Pool set to all {login} accounts (incl. future ones)', { login: boundLogin }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + (bound ? '' : ' · ' + placementWords(st.mode, t)));
       { const kept = evictedWords(r?.evicted, t); if (kept) showToast(kept, { type: 'error', duration: 10000 }); } // the act's own answer: what could NOT leave a removed member (verify r1)
+      // B-ca30 (the owner's A, 主开发 r13566 (4)): the removed members' restarts this press handed to THIS page — run here (attended: not counted)
+      if (r?.restart && Array.isArray(r.restart.affected)) oneAfterAnother(r.restart.affected, (sess) => this._poolColdRestart(sess, r.restart.poolId)).catch(() => { });   /* r13588 small 2: one after another */
       // Narrowing away the current target re-points the pool IMMEDIATELY —
       // same consequences as an explicit target switch (review B1): tell the
       // user, and cold-restart affected conversations unless the pool is hot

@@ -463,7 +463,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     const handed = g.authorize({ reason: 'pool-restart', session: s, identity: { key: w.id.B, name: 'B' }, hold: false }) || {};
     return { other: other.ok ? 'ok' : other.why, bare: bare.ok ? 'ok' : bare.why, handed: handed.ok ? 'ok' : handed.why }; };
   const now = await run(engX);
-  const SGany = M.write('src/server/spend-guard.js', anchored(sgText, "      noMember: reason === 'pool-restart' && identityHint && identityHint.key ? null : noMemberFact(session),", "      noMember: identityHint && identityHint.key ? null : noMemberFact(session),", 'a guard without the reason clause'));
+  const SGany = M.write('src/server/spend-guard.js', anchored(sgText, "      noMember: (reason === 'pool-restart' || reason === 'pool-restart-press') && identityHint && identityHint.key ? null : noMemberFact(session),", "      noMember: identityHint && identityHint.key ? null : noMemberFact(session),", 'a guard without the reason clause'));
   const engAny = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGany)})`)), 'any-handed-base');
   const red = await run(engAny);
   ck(`(A) r6721: an unplaced conversation — another reason with a handed member is refused «${now.other}», the pool's restart with none handed «${now.bare}», the pool's restart with its landing member is judged under it (${now.handed})`, now.other === 'no-member' && now.bare === 'no-member' && now.handed !== 'no-member', now);
@@ -1212,7 +1212,7 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
   { const sc6 = COST_SCENES.find((x) => x.key === 'H6'); const { w, s } = await sc6.make(() => sc6.W(AccountManager)(engX)); let own = null; await quiet(async () => { own = w.eng.hasOwnPoolLink(w.P, s._webuiId); });
     ck(`POOL CURE (r9377) the predicate counts an UNPLACED conversation as its own (H6: ${own}) — the chip now says what the press does there`, own === true, own); }
   ck('POOL CURE (r9360) the nobody road\'s said-once line and throttle are swept LAZILY, at the next such line, for conversations no longer live (its own text)', engText.includes("for (const k of _authNobodySaid.keys()) if (!activeSessions.has(k)) _authNobodySaid.delete(k);") && engText.includes("if (k.startsWith('nobody:') && !activeSessions.has(k.slice(7))) _authNoteAt.delete(k);"));
-  ck('POOL CURE (r9268 (i)) the one door\'s restart is ONE \'pool-restart\', not a turn, under the guard\'s ceiling (spend-authorizer\'s own row)', fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8').includes("  'pool-restart': { turn: false, what: \"a pool's restart of a live conversation onto another member\" },") && engText.includes("av = spendGuard.authorize({ reason: t.byPerson ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity })") && engText.includes("const TERMINAL_PRESS_ROW = 'pool-restart';"));
+  ck('POOL CURE (r9268 (i)) the one door\'s restart is ONE \'pool-restart\', not a turn, under the guard\'s ceiling (spend-authorizer\'s own row)', fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8').includes("  'pool-restart': { turn: false, what: \"a pool's restart of a live conversation onto another member\" },") && engText.includes("av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity })") && engText.includes("const paid = isPress(pressed) ? { spendReason: 'pool-restart-press' } : { spendReason: 'pool-restart' };"));
   // 主开发 r9360, NOBODY IS NEVER ANYBODY — the round's MUST, planted by the product's own road: a COLD Claude pool whose default member C
   // (the only member of its provider) is REMOVED (accounts.remove: the default UNPLACED, never moved to another provider); a conversation
   // with its own link whose record cannot name its member, and a FOLLOWER of the default with a conversation id. A sign-in failure there:
@@ -1321,7 +1321,7 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   };
   const CHOOSER_T = {
     'fallbackDefaultTarget|(module)': [AUR, 'engine.fallbackDefaultTarget(', 'the default\'s target when the engine decides none'],
-    'setConversationPin|(module)': [AUR, "const r = engine.setConversationPin(sid, memberId, { by: 'user' });", 'a person\'s pin: the member they chose (its «current» is the pool stage\'s row)'],
+    'setConversationPin|(module)': [AUR, "const r = engine.setConversationPin(sid, memberId, { by: 'user', pressed: press, toPage });", 'a person\'s pin: the member they chose (its «current» is the pool stage\'s row; B-ca30: its door\'s press handed down)'],
     'setConversationPin|pinRoad': [AUR, 'const r = engine.setConversationPin(sid, memberId, { by });', 'the automation verb\'s pin: the member asked for'],
   };
   const UNWIRED_T = { 'accountOfSession|pathBudgetVerdict': 'the channels engine\'s optional dependency: its one creator (channels-wiring) hands none, so a path\'s wake refusal never names an account' };

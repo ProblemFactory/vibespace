@@ -17,7 +17,7 @@ BUILT BEYOND THE SPEND HALF: the ONE usage write path (src/usage-cache-write.js,
 usage readings grouped by one account identity, so a decision about one seat never uses another seat's reading (2.369.419:
 identityGroupsOf over src/account-identity.js sameAccount); a member billing paid overage ranks last in its pool (2.369.423).
 BUILT SINCE: the server-side restart for a pool whose CLI cannot re-read its credentials (§4.4b's executor, 2.369.427): with no page
-open the hub restarts the conversation itself, one counted pool restart under the spend ceiling, a person's end honoured. Two
+open the hub restarts the conversation itself, one pool restart (since 2026-12-17, the owner's A: a person's own press is never counted nor refused by the spend ceiling — the attended row pool-restart-press), a person's end honoured. Two
 stages of the resolver census (test-billing-slot-parity, six stages) ask the cost writer's ONE answer: the readings stage
 (2.369.436), and the pool stage's sign-in failure, wall alternative and pin (record 3303 and its follow 3304); the routes stage
 was read and no route parts from it. The live cost asks the record's one answer at the request's instant (liveCostKeyFor, B-87fd's

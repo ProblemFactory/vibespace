@@ -12929,6 +12929,7 @@ export default {
   "Nothing moved — the conversation is gone": "移していません — 会話はもうありません",
   "Nothing moved — a member of its own provider can take it again": "移していません — 同じプロバイダーのメンバーがまた引き受けられます",
   "Nothing moved — no open page could restart it; the pool asks again": "移していません — 再起動できる開いたページがありません。プールがもう一度尋ねます",
+  "Nothing moved — no page could restart it now; nothing was ended or counted": "移動していません — 今は再起動できるページがありません。何も終了せず、カウントもしていません",   // lane bl-accounts B-ca30 (r13588 small 4)
   "Nothing moved — that member cannot take it now": "移していません — そのメンバーは今は引き受けられません",
   "Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}": "{from}（{fromProvider}）から {to}（{toProvider}）へ切り替えました — モデル {model} → {toModel}",
   "Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}": "{from}（{fromProvider}）から {to} へ切り替えました — モデル {model} → {toModel}", // lane lg-providers B-d578 fallback F2
@@ -17188,6 +17189,7 @@ export default {
   "Waiting group messages handed to a running turn": "実行中のターンに渡した待機中のグループメッセージ",
   "A held channel digest delivered now": "今すぐ配信した保留中のチャネル要約",
   "Every conversation a limit stopped, resumed": "上限で止まった会話をすべて再開",
+  "A conversation restarted on another account by your own press": "本人の操作で別のアカウントに移して再起動した会話",   // lane bl-accounts B-ca30: the attended tally's words for 'pool-restart-press'
   "Other ({reason})": "その他（{reason}）",
   "This browser engine does not say it reads a profile's time zone, language and location — update the browser plugin. The start is refused so the browser never runs in another time zone than the profile says.": "このブラウザーエンジンは、プロファイルのタイムゾーン・言語・位置を読み込むと宣言していません — ブラウザープラグインを更新してください。プロファイルと違うタイムゾーンで動かないよう、起動は拒否されました。",
   "This browser build cannot set or block the location yet — the kernel update brings it. Set the location to «This machine's» to start it now.": "このブラウザーのビルドはまだ位置の設定やブロックができません — カーネルの更新で対応します。今すぐ起動するには、位置を「このマシンのもの」にしてください。",
@@ -17556,6 +17558,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はいま再起動しません — プールに割り当てられたアカウントがないため、何も終了せず、何も数えていません。プールは次の巡回でもう一度確認します。",   // lane bl-accounts r6742 (3): the restart that waits because nothing lands
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待ちます：そのプログラムを今は終了できませんでした。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart's waits (r5961 (c) / (f))
   "a pool's restart of a live conversation onto another member": "プールが実行中の会話を別のメンバーで再起動すること",   // lane bl-accounts B-87fd: the spend reason 'pool-restart' (its words in the For-you refusal rows)
+  "the restart a person's own press asked for (Move, Pin to an account, a pool's members, a cross-provider answer)": "本人の操作（移動、アカウントへの固定、プールのメンバー変更、別プロバイダーへの回答）が求めた再起動",   // lane bl-accounts B-ca30 (the owner's A): the attended spend reason 'pool-restart-press'
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: this hour's limit of turns nobody typed is reached. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：この1時間の無人ターンの上限に達しました。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: today's limit of turns nobody typed is reached. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：今日の無人ターンの上限に達しました。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：{target} は有料の超過分を課金中で、「従量課金(overage)中のアカウントでも無人ターンを許可する」はオフです。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

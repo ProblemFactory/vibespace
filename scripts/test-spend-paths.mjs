@@ -1056,7 +1056,23 @@ const CONTROL_DOORS = [
   ['src/routes/connections.js', "app.post('/api/connections/:id/sign-in'"],   // row B-2565 U5 (主开发 r11263): the sign-in press — the attended wake of the waiters its button counted
   ['src/usage-routes.js', "app.post('/api/accounts/:id/reset-claim'"],   // B-9a24 U1 (主开发 r4778 (a), r5330 (4)): a reset mark's ONE test — the press minted in the route, asked and charged by the bulk door
   ['src/server/browser-stream.js', 'onViewerMessage'],   // r2: the live view's own socket (its Hand back) — r3: the MESSAGE mints, never the handshake
+  // B-ca30 (the owner's A, 主开发 r13566 / r13569): the four doors of a person's own restart press — the pressed restart is attended
+  ['src/server/account-usage-routes.js', "app.post('/api/accounts/pool-terminal/move'"],   // fence (a): the tree's person verdict first
+  ['src/server/account-usage-routes.js', "app.post('/api/accounts/pool-cross/asks/:askId'"],   // fence (a)
+  ['src/server/account-usage-routes.js', "app.post('/api/accounts/:poolId/pin'"],   // fence (b): keeps what it admits
+  ['src/server/account-usage-routes.js', "app.patch('/api/accounts/pool/:id'"],   // fence (b)
 ];
+// B-ca30 (主开发 r13566 (6), r13569 (b)) THE DOORS THAT KEEP WHAT THEY ADMIT: a door that refuses only an agent's and a job's token and keeps
+// every other caller it admits today mints its press by pressOf(req) ALONE — and pressOf answers null for any bearer (src/write-origin.js,
+// its first act: pressBearer), so a program's call carries no press and is counted as before. Each row: its file, its route head, the clause
+const KEEPS_BEARERS = [
+  ['src/server/account-usage-routes.js', "app.post('/api/accounts/:poolId/pin'", 'keeps what it admits: its press is pressOf(req) alone, null for any bearer (a program\'s pin stays counted)'],
+  ['src/server/account-usage-routes.js', "app.patch('/api/accounts/pool/:id'", 'keeps what it admits: its press is pressOf(req) alone, null for any bearer (a program\'s members edit stays counted)'],
+];
+// (a) the tree's ONE person verdict refuses every bearer — read from ITS OWN first line (src/routes/vault.js personVerdict), never assumed
+const personVerdictRefusesAny = (vsrc) => /\nfunction personVerdict\(req\) \{\n  if \(isAnyBearer\(req\)\) return \{ ok: false, code: 'human_only' \};\n/.test(vsrc || '') && /\nconst isAnyBearer = \(req\) => \/\^Bearer\\s\+\\S\/i\.test\(/.test(vsrc || '');
+// (b) pressOf answers null for any bearer — read from ITS OWN first act (src/write-origin.js pressOf), never assumed
+const pressOfNullsBearers = (wsrc) => /\nfunction pressOf\(req, route = null\) \{\n  const h = \(req && req\.headers\) \|\| \{\};\n  if \(pressBearer\(h\)\) return null;\n/.test(wsrc || '');
 // A door refuses EVERY bearer when its first act (after `try {` and the host guard — `refuseHost` / `forHost`, which only
 // answer 501 for another machine) is `pressBearer(req.headers)` — or the file's own `refuseAgentBearer` WHEN that helper is
 // the any-bearer refusal (src/routes/browser.js, src/routes/channels.js: its definition asks pressBearer).
@@ -1372,8 +1388,23 @@ function pressCensus(override = {}) {
       const viaHelper = /^if \(refuseAgentBearer\(req, res/.test(t);
       const mintsOwnReq = d.at.every((m) => m.type !== 'CallExpression' || (m.arguments.length === 1 && m.arguments[0].type === 'Identifier' && m.arguments[0].name === 'req'));
       ok0 = !!first && first.type === 'IfStatement' && returns(first.consequent) && (/^if \((?:require\('[^']+'\)\.)?pressBearer\(req\.headers\)\)/.test(t) || (viaHelper && anyBearerHelper(src))) && d.at.every((m) => m.start > first.end) && mintsOwnReq;
+      // B-ca30 (主开发 r13569 (a)): A DOOR WHOSE FIRST ACT IS THE TREE's ONE PERSON VERDICT — `const who = require('../routes/vault.js')
+      // .personVerdict(req);` then `if (!who.ok) return …` — refuses every bearer; the check is that verdict's OWN first line (personVerdictRefusesAny)
+      const second = body[j + 1], t2 = second ? src.slice(second.start, second.end) : '';
+      const vsrc = srcOf['src/routes/vault.js'] !== undefined ? srcOf['src/routes/vault.js'] : read('src/routes/vault.js');
+      const viaPerson = !ok0 && !!first && /^const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\);/.test(t) && !!second && second.type === 'IfStatement' && /^if \(!who\.ok\)/.test(t2) && returns(second.consequent) && personVerdictRefusesAny(vsrc) && d.at.every((m) => m.start > second.end) && mintsOwnReq;
+      // B-ca30 (主开发 r13566 (6), r13569 (b)): A DOOR THAT KEEPS WHAT IT ADMITS (a KEEPS_BEARERS row) — its press is pressOf(req) alone, and
+      // pressOf answers null for any bearer (its OWN first act, pressOfNullsBearers): a program's call carries no press
+      const wsrc = srcOf['src/write-origin.js'] !== undefined ? srcOf['src/write-origin.js'] : read('src/write-origin.js');
+      const keepsRow = KEEPS_BEARERS.some(([f, h]) => f === d.f && h === d.u.name);
+      // its OWN mints (the pressOf calls in this route's unit — the handed value is the `press` const they init): each pressOf(req), and nothing else
+      const unitMints = mints.filter((m) => m.f === d.f && unitAt(m.f, m.parents).name === d.u.name);
+      const ownMints = unitMints.length > 0 && unitMints.every((m) => m.n.arguments.length === 1 && m.n.arguments[0].type === 'Identifier' && m.n.arguments[0].name === 'req');
+      const viaKeeps = !ok0 && keepsRow && ownMints && d.at.every((m) => (m.type === 'Identifier' && m.name === 'press') || (m.type === 'CallExpression' && calleeName(m) === 'pressOf')) && mintsOwnReq && pressOfNullsBearers(wsrc);
+      if (viaPerson || viaKeeps) ok0 = true;
       if (!mintsOwnReq) why = 'a press minted from something that is not this request';
-      why = why || t.split('\n')[0].slice(0, 90);
+      else if (keepsRow && !viaKeeps) why = !pressOfNullsBearers(wsrc) ? 'it keeps what it admits, but pressOf no longer answers null for a bearer' : 'it keeps what it admits, but its press is not pressOf(req) alone';
+      why = why || (viaPerson ? 'the tree\'s person verdict first' : viaKeeps ? KEEPS_BEARERS.find(([f, h]) => f === d.f && h === d.u.name)[2] : t.split('\n')[0].slice(0, 90));
     } else {
       // a SOCKET door (the live view) — r3: each Hand back MESSAGE mints its OWN press from the page the handshake proved
       // (`pressOf(viewer.page, …)`), behind, in its block, the refusal of a view a bearer opened; the handshake records the
@@ -1458,6 +1489,26 @@ function pressCensus(override = {}) {
   const m6 = pressCensus({ 'src/routes/browser.js': brOld });
   ok('§2b CONTROL: browser.js\'s refuseAgentBearer back at vsst_ / jbt_ only (6428c67e) — its hand-back door reads NOT refused (an automation key\'s vsak_ would press it)',
     brOld !== br && verdictOf(m6.doors.some((d) => /api\/browser\/handback/.test(d.name) && !d.ok)));
+  // B-ca30 (the owner's A, 主开发 r13569): THE FENCE's TWO SENTENCES, each with its red. (a) a door whose first act is the tree's person
+  // verdict is a door of the table — RED: that verdict's own first line cut in a copy of src/routes/vault.js
+  { const vlt = read('src/routes/vault.js');
+    const vCut = vlt.replace("function personVerdict(req) {\n  if (isAnyBearer(req)) return { ok: false, code: 'human_only' };\n", "function personVerdict(req) {\n");
+    const m7 = pressCensus({ 'src/routes/vault.js': vCut });
+    const byName = (doors, re, want) => doors.some((d) => re.test(d.name) && d.ok === want);
+    ok('§2b B-ca30 (r13569 (a)): the terminal press and the cross card open with the tree\'s person verdict and are doors of the table — RED: the verdict\'s own first line cut in a copy, both read NOT refused',
+      vCut !== vlt && verdictOf(byName(PC.doors, /pool-terminal\/move/, true) && byName(PC.doors, /pool-cross\/asks/, true)) && gateOf(byName(m7.doors, /pool-terminal\/move/, false) && byName(m7.doors, /pool-cross\/asks/, false)), JSON.stringify(m7.doors.filter((d) => /pool-terminal|pool-cross/.test(d.name))));
+    // (b) a door that keeps what it admits mints its press by pressOf(req) alone, and pressOf answers null for any bearer — RED: a copy whose
+    // pin mints the press another way; and pressOf with its bearer line cut
+    const aur = read('src/server/account-usage-routes.js');
+    const PIN_MINT = "    const press = require('../write-origin.js').pressOf(req), handed = { poolId: null, affected: [] }, toPage = (m) => { try { const x = JSON.parse(m); handed.poolId = handed.poolId || x.poolId || null; handed.affected.push(...(x.affected || [])); } catch { } };   // B-ca30 (r13566 (6), (8))";
+    const pinOther = aur.replace(PIN_MINT, PIN_MINT.replace('.pressOf(req)', '.pressOf({ headers: {} })'));
+    const m8 = pressCensus({ 'src/server/account-usage-routes.js': pinOther });
+    const wo = read('src/write-origin.js');
+    const woCut = wo.replace('  if (pressBearer(h)) return null;\n', '');
+    const m9 = pressCensus({ 'src/write-origin.js': woCut });
+    ok('§2b B-ca30 (r13569 (b)): the pin and the members edit keep what they admit — their press is pressOf(req) alone and pressOf answers null for any bearer (' + KEEPS_BEARERS.map(([, h, w]) => h.replace(/^app\.(post|patch)\('/, (m, v) => v.toUpperCase() + ' ') + ' — ' + w).join('; ') + ') — RED: a copy whose pin mints the press another way, and pressOf with its bearer line cut, read NOT refused',
+      pinOther !== aur && woCut !== wo && verdictOf(byName(PC.doors, /\/api\/accounts\/:poolId\/pin/, true) && byName(PC.doors, /\/api\/accounts\/pool\/:id/, true))
+      && gateOf(byName(m8.doors, /\/api\/accounts\/:poolId\/pin/, false) && byName(m9.doors, /\/api\/accounts\/:poolId\/pin/, false) && byName(m9.doors, /\/api\/accounts\/pool\/:id/, false)), JSON.stringify({ m8: m8.doors.filter((d) => /accounts/.test(d.name)), m9: m9.doors.filter((d) => /accounts/.test(d.name)) })); }
   const bs = read('src/server/browser-stream.js');
   const bsOld = bs.replace("      if (viewer.bearer) { send(viewer.ws, { type: 'refused', code: 'agent_forbidden',", "      if (false) { send(viewer.ws, { type: 'refused', code: 'agent_forbidden',");
   const m7 = pressCensus({ 'src/server/browser-stream.js': bsOld });
@@ -6772,7 +6823,7 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
     // row B-2565 U5 (lane bl-windows, 主开发 r11274 — its two SPEND_REASONS rows read before the gate): the wake after a connection's
     // approval, judged against the release's own reasons of the SAME flags — the attended turn against 'bulk-resume' (a person's press,
     // a turn), its gated twin against 'job-notification' (a turn nobody typed, the hub's own notice): nothing loosened
-    const SINCE = { 'pool-restart': 'codex-reset-credit', 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification' };
+    const SINCE = { 'pool-restart': 'codex-reset-credit', 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification', 'pool-restart-press': 'bulk-resume' };   // B-ca30 (the owner's A, 主开发 r13566): the pressed restart against the release's attended press, 'bulk-resume' — nothing loosened
     if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const twin = REL.SPEND_REASONS && REL.SPEND_REASONS[reason] ? reason : SINCE[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
     ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
   }
@@ -6788,7 +6839,7 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
     try { REL2 = MUT.load('src/spend-authorizer.js', execFileSync('git', ['-C', REPO, 'show', '4f1724ccb:src/spend-authorizer.js'], { env: GIT_ENV, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString(), 'r12373-release'); } catch (e) { rel2Why = String(e && e.message).slice(0, 80); }
     if (!REL2 && shallow) { skipped16 += 1; console.log('  · SKIP 1: §16 (b2) the verdict against the release 4f1724ccb\'s own file — not in this clone (a depth-1 checkout) — COUNTED, not passed'); }
     else {
-      const SINCE2 = { 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification' };
+      const SINCE2 = { 'connection-approved': 'bulk-resume', 'connection-approved-auto': 'job-notification', 'pool-restart-press': 'bulk-resume' };   // B-ca30: the same precedent
       const scenes2 = [{ poolWaits: true }, { noMember: { pool: 'Made Up Pool' } }];
       let apart2 = 0; const ex2 = [];
       if (REL2) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes2) { const twin = REL2.SPEND_REASONS && REL2.SPEND_REASONS[reason] ? reason : SINCE2[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL2.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart2++; if (ex2.length < 3) ex2.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }

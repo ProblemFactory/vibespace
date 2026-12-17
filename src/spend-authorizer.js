@@ -69,6 +69,12 @@ const SPEND_REASONS = Object.freeze({
   // what the person left running there (a goal, a queued message, a CLI timer) goes on after it, on the member it lands on: so EACH
   // restart is counted under the same ceiling. ONE producer: the engine's door (usage-pool-engine sendColdRestart)
   'pool-restart': { turn: false, what: "a pool's restart of a live conversation onto another member" },
+  // B-ca30 (the owner's A «你自己按的都不算», 2026-12-17; 主开发 r13565 / r13566): THE SAME RESTART WHEN A PERSON's OWN PRESS ASKED IT —
+  // the terminal notice's «Move now», a cross-provider «Pin to an account», a pool's members edit, the cross-provider card's «Allow once /
+  // Always» at that press. Attended: neither counted nor refused by the ceiling (the credential, spend-control and paid-overage refusals
+  // still bind). Selected at ONE site (usage-pool-engine sendColdRestart's guard) on isPress(t.pressed) only; every restart the pool
+  // starts by itself, a program's pin (no press) and a later move under a standing «Always» stay 'pool-restart'
+  'pool-restart-press': { turn: false, attended: true, what: "the restart a person's own press asked for (Move, Pin to an account, a pool's members, a cross-provider answer)" },
   // lane automation-verbs (design q-046 L2, decision 5): a conversation an AUTOMATION KEY opened (`conversations.open` —
   // the coordinator's worker dispatch, through src/server/conversation-ops.js's headless create). A conversation nobody
   // typed into, charged to the key (the identity `automation:<keyId>`); a refusal answers `spend_refused` and nothing spawns.

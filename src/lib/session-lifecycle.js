@@ -38,6 +38,7 @@ import { apartStorageText } from './resume-account-bar.js'; // slice 1b (r11393 
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
+import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 
 // lane mirror-green-228: a window's focus on the server's answer never takes the keys from an open app dialog (the Rename
 // dialog a double-click on its own sidebar row opened while the attach was in flight)
@@ -2129,6 +2130,8 @@ export function installSessionLifecycle(App, ctx = {}) {
             const mark = this.sidebar?.pinFence?.(fenceKey, memberId || null);   // B-2083's carrier follow (r5367): an older list never undoes this press — fenced, with its own mark, until a list carries it
             const r = await fetchJson(`/api/accounts/${encodeURIComponent(a.id)}/pin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: live.webuiId, memberId }) });
             if (!r || r.error) { this.sidebar?.pinFenceLift?.(fenceKey, mark); showToast(r?.error || t('Pin failed'), { type: 'error' }); return; }   // its own fence only (a later press's stands)
+            // B-ca30 (the owner's A, 主开发 r13566 (8)): a cross pin's restart the press handed to THIS page — run here (attended: not counted)
+            if (r.restart && Array.isArray(r.restart.affected)) oneAfterAnother(r.restart.affected, (sess) => this._poolColdRestart?.(sess, r.restart.poolId)).catch(() => { });   /* r13588 small 2: one after another */
             // THE LATEST CHOICE IS THE ONE A RESUME CARRIES (主开发 r5500): the reply writes the carrier only while ITS fence still stands — a
             // later press, or a list that carried this one first (the follow wrote it at the lift), has the word
             if (typeof this.sidebar?.pinFenceStands !== 'function' || this.sidebar.pinFenceStands(fenceKey, mark)) saveCfg(r.pinned ? { memberId: r.pinned.memberId, at: r.pinned.at || Date.now(), poolId: a.id } : null); // the resume carrier (it names the pool the pin was made on); the server's notice says what happened

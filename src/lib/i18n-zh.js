@@ -12930,6 +12930,7 @@ export default {
   "Nothing moved — the conversation is gone": "没有切换——对话已不在",
   "Nothing moved — a member of its own provider can take it again": "没有切换——同一提供方的成员又能接手了",
   "Nothing moved — no open page could restart it; the pool asks again": "没有切换——没有打开的页面能重启它；号池会再问一次",
+  "Nothing moved — no page could restart it now; nothing was ended or counted": "没有移动 — 现在没有页面能重启它；没有结束任何东西，也没有计数",   // lane bl-accounts B-ca30 (r13588 small 4)
   "Nothing moved — that member cannot take it now": "没有切换——那个成员现在接不了",
   "Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}": "已从 {from}（{fromProvider}）切到 {to}（{toProvider}）——模型 {model} → {toModel}",
   "Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}": "已从 {from}（{fromProvider}）切到 {to}——模型 {model} → {toModel}", // lane lg-providers B-d578 fallback F2
@@ -17189,6 +17190,7 @@ export default {
   "Waiting group messages handed to a running turn": "交给运行中轮次的等待群组消息",
   "A held channel digest delivered now": "立即投递的保留频道摘要",
   "Every conversation a limit stopped, resumed": "恢复所有因上限而停止的对话",
+  "A conversation restarted on another account by your own press": "你自己按下后在另一个账号上重启的对话",   // lane bl-accounts B-ca30: the attended tally's words for 'pool-restart-press'
   "Other ({reason})": "其他（{reason}）",
   "This browser engine does not say it reads a profile's time zone, language and location — update the browser plugin. The start is refused so the browser never runs in another time zone than the profile says.": "这个浏览器引擎没有声明它会读取配置的时区、语言和位置——请更新浏览器插件。为了不让浏览器以与配置不同的时区运行，这次启动被拒绝了。",
   "This browser build cannot set or block the location yet — the kernel update brings it. Set the location to «This machine's» to start it now.": "这个浏览器版本还不能设置或屏蔽位置——内核更新会带来这个功能。把位置设为「这台机器的」即可现在启动。",
@@ -17557,6 +17559,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂不重启 — 池里没有给它安排的账号，所以什么都没有结束，也没有计数。池会在下一轮再问。",   // lane bl-accounts r6742 (3): the restart that waits because nothing lands
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作要等：它的程序此刻无法结束。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart's waits (r5961 (c) / (f))
   "a pool's restart of a live conversation onto another member": "池在别的成员上重启一个仍在运行的对话",   // lane bl-accounts B-87fd: the spend reason 'pool-restart' (its words in the For-you refusal rows)
+  "the restart a person's own press asked for (Move, Pin to an account, a pool's members, a cross-provider answer)": "你自己按下的操作（移动、固定到某个账号、改账号池成员、跨服务商的回答）所要求的重启",   // lane bl-accounts B-ca30 (the owner's A): the attended spend reason 'pool-restart-press'
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: this hour's limit of turns nobody typed is reached. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：本小时无人输入的轮次已达上限。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: today's limit of turns nobody typed is reached. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：今天无人输入的轮次已达上限。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：{target} 正在计费付费超额，而「账号正在按量付费(overage)时仍允许无人值守回合」是关闭的。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

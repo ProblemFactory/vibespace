@@ -26,13 +26,13 @@
 //   §P2 the press opens the confirm on the hub's plan: the target named; it ends the conversation and resumes it there; nothing is sent
 //       into it, so the move bills no turn; whatever runs in its terminal is stopped; «It stops billing paid overage on Member D» (Q bills
 //       none) — en, then zh (the zh dictionary's own rows); Cancel writes nothing (no press reached the engine, nothing restarted)
-//   §P3 AT THE CAP (Q's hour of restarts filled through the ceiling's own note): «Move now» refused by name — the toast names the bound
-//       and when it frees; the item stays open, nothing restarted
+//   §P3 AT THE CAP (Q's hour of restarts filled through the ceiling's own note): a person's «Move now» GOES (the owner's A, B-ca30, 主开发 r13566: a press is never counted nor refused by the ceiling) — its restart runs on the page, the hour count does not move
+//       the notice stays until the pass sees it moved (a call with no press is still refused: test-pool-never-bill-engine ③)
 //   §P4 a PHONE (382×580, touch): the confirm inside the screen, its two buttons on top where they are drawn
 //   §P5 RED COPY of src/pool-terminal-move.js (ONE anchored edit: «It stops billing» said whatever the target bills), on a target that
 //       bills paid overage too (the real confirm, the control, says Q bills too) — judged only on its plant's witness (the copy's line
 //       ran at the confirm); without the witness it is named and not judged, never a red
-//   PNGs: ca30-notice-row, ca30-confirm-en, ca30-confirm-zh, ca30-cap-refusal, ca30-confirm-phone.
+//   PNGs: ca30-notice-row, ca30-confirm-en, ca30-confirm-zh, ca30-cap-moved, ca30-confirm-phone.
 //   B-ca30 unit 2's FOLLOW (主开发 r9719, the round wf_3c3ae8fc-743): Q's own reading STATES its overage refused (the one positive «bills
 //       nothing» — a reading silent on overage is «not known», never «stops billing»), so §P2 / §P4 still read the stopping sentence
 //   §P2b THE CONFIRM's SUCCESS BRANCH, driven: «Move now» pressed in the REAL confirm — ONE press answered ok, its restart naming t1 on
@@ -597,28 +597,24 @@ try {
   ok(sawNa && typeof toastNa === 'string' && /nothing restarts from here: the conversation stays where it is/.test(toastNa) && !/restarts on this page/.test(toastNa) && goneNa && settledNa && pageNa.fetched === 1 && pageNa.cold === 0 && thits.press === hNa.press,
     '§P2c an answer that never came (the POST held, then dropped): the dialog says «No answer came from the hub … nothing restarts from here …» and promises no restart; the page ran none, and no press reached the hub', { toastNa, pageNa });
 
-  console.log('§P3 AT THE CAP — Member Q\'s hour of restarts filled: «Move now» refused by name; the item stays, nothing restarted');
+  console.log('§P3 AT THE CAP — Member Q\'s hour of restarts filled: a person\'s «Move now» GOES (the owner\'s A, B-ca30, 主开发 r13566): its restart runs on this page; the hour count does not move');
   const hourOf = (key) => { const v = engT.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: key }, hold: false }); return v && v.counts ? v.counts.hour : -1; };
   for (let i = 0; i < 400 && hourOf(Q) < 30; i++) engT.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: Q, name: 'Member Q' }, hold: null });   // test-pool-never-bill-engine fillCap: through the ceiling's own note
-  const hCap = { ...thits }, qCap = quietT();
+  const hCap = { ...thits }, c0Cap = hourOf(Q);
   await openT('en');
   const sawCap = await pressMove('#user-todos-popup', 'Move now… (at the cap)');
   await clickEl(`document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`, 'Move now (the confirm, at the cap)');
-  for (const t0 = Date.now(); thits.press === hCap.press && Date.now() - t0 < 10000;) await sleep(60);
-  const capAns = thits.press > hCap.press ? thits.last : null;
-  const whenCap = capAns && Number(capAns.retryAfter) > 0 ? await ev(`whenOf(${Number(capAns.retryAfter)})`) : null;
-  const wantCap = fill('Not moved: {target} has reached its limit of {bound} turns nobody typed this hour (a restart counts as one). It frees at {when}; the item stays.',
-    { target: 'Member Q', bound: String((capAns && capAns.limits && capAns.limits.perIdentityHour) || '?'), when: whenCap || '?' });
-  const toastCap = await waitToast('Not moved: Member Q has reached its limit of ');
+  const toastCap = await waitToast('Moving "Nightly build" onto Member Q');
   const goneCap = await waitFor(`!document.getElementById('pool-terminal-move-dialog')`);
-  await shot('ca30-cap-refusal.png');
-  ok(sawCap && hourOf(Q) >= 30 && !!capAns && capAns.ok === false && capAns.code === 'hour-cap' && Number(capAns.limits && capAns.limits.perIdentityHour) > 0 && Number(capAns.retryAfter) > Date.now()
-    && typeof whenCap === 'string' && whenCap.length > 0 && toastCap === wantCap && goneCap,
-    '§P3 at the cap «Move now» is refused BY NAME: the toast names the bound (its turns nobody typed this hour) and when it frees, in the page\'s own clock words; the confirm closes', { capAns, toastCap, wantCap });
-  const settledCap = await waitFor('window.__presses.length === 1');   // (g, 主开发 r9719) a POSITIVE marker first — the press recorded at the hub (above), the dialog gone and its door settled (runAction answered «not moved») — only then the absences
-  const pressedCap = await ev('window.__presses'), coldCap = await ev('window.__cold.length');
-  ok(settledCap && goneCap && J(pressedCap) === J([false]) && thits.press === hCap.press + 1 && !!itemT() && coldCap === 0 && sessionsT.has(SIDT) && J(quietT()) === J(qCap),
-    '§P3 …ONE press reached the hub; the notice stays open and nothing restarted (the page ran no restart, the hub\'s road was asked nothing, nothing written to the terminal, no restart stamped on the conversation)', { hits: thits.press, coldCap, quiet: quietT() });
+  await shot('ca30-cap-moved.png');
+  const settledCap = await waitFor('window.__presses.length === 1');   // (g, 主开发 r9719) a POSITIVE marker first — the door answered
+  const capAns = thits.press > hCap.press ? thits.last : null;
+  const pageCap = await ev(`({ cold: window.__cold, presses: window.__presses })`);
+  ok(sawCap && c0Cap >= 30 && !!capAns && capAns.ok === true && !!capAns.restart && capAns.restart.affected.length === 1 && capAns.restart.affected[0].serverId === SIDT
+    && J(pageCap.cold) === J([{ sid: SIDT, poolId: PT, mode: 'terminal' }]) && J(pageCap.presses) === J([true]) && typeof toastCap === 'string' && goneCap && settledCap
+    && hourOf(Q) === c0Cap && thits.press === hCap.press + 1 && !!itemT() && sessionsT.has(SIDT),
+    '§P3 AT THE CAP (Member Q\'s hour full) a person\'s «Move now» GOES — the owner\'s A: ONE press reached the hub, answered ok; its ONE restart ran on this page (t1, terminal); the hour count did not move; the notice stays until the pass sees it moved', { capAns, pageCap, c0Cap, c1: hourOf(Q) });
+  sessT._heldRestartAskedAt = 0;   // the world for what follows: this accepted press's in-flight stamp lifted (as after §P2b)
 
   console.log('§P4 a PHONE (382×580, touch) — the confirm on a phone page');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 382, height: 580, deviceScaleFactor: 2.75, mobile: true });

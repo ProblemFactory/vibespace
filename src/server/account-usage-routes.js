@@ -557,7 +557,8 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // the engine's ONE entry point moves every conversation the removed members
     // still serve (and requests the cold restarts itself — claimRestarts below
     // then leaves those out, so nothing is restarted twice)
-    const evicted = removedIds.length && typeof engine.memberRemoved === 'function' ? engine.memberRemoved(id, removedIds, { why: 'removed-from-pool' }) : null;
+    const press = require('../write-origin.js').pressOf(req), handed = { poolId: null, affected: [] }, toPage = (m) => { try { const x = JSON.parse(m); handed.poolId = handed.poolId || x.poolId || null; handed.affected.push(...(x.affected || [])); } catch { } };   // B-ca30 (r13566 (4), (6)): a person's edit is a press — this door keeps what it admits, and a program's call gets no press (pressOf answers null for any bearer): counted as before
+    const evicted = removedIds.length && typeof engine.memberRemoved === 'function' ? engine.memberRemoved(id, removedIds, { why: 'removed-from-pool', pressed: press, toPage }) : null;
     // a new ORDER takes effect now: the default returns to the top usable member at
     // once, each linked conversation at its next stop (the engine's pass, forced)
     // …and so does the pool's own «When no account with quota left can take the work» (r5525): the pass, forced, and with it the device's sealed list
@@ -585,7 +586,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
         affected.push({ serverId: sid, backend: sess.backend || 'claude', backendSessionId: sess.claudeSessionId || sess.backendSessionId || null, cwd: sess.cwd || null, name: sess.name || null, host: sess.host || null });
       }
     }
-    res.json({ success: true, retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, affected: claimRestarts(affected) });
+    res.json({ success: true, retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: claimRestarts(affected) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
   }
   catch (e) { failAcct(res, e); }
 });
@@ -762,15 +763,16 @@ app.post('/api/accounts/pool-cross/asks/:askId', (req, res) => {
     const b = req.body || {};
     // (r4199 (2) (3)) ONE conversation is named by a non-empty string: a field present but empty, or a list, is refused by name — never read as «the whole ask»
     if (Object.prototype.hasOwnProperty.call(b, 'sid') && (typeof b.sid !== 'string' || !b.sid.trim())) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name one conversation by its id' });
-    const r = engine.answerCrossProviderAsk(String(req.params.askId || ''), { answer: b.answer, sid: typeof b.sid === 'string' ? b.sid : null });   // (r3918 (a)) the conversation's own «Move to»: the same answer with ONE conversation named
+    const press = require('../write-origin.js').pressOf(req), handed = { poolId: null, affected: [] }, toPage = (m) => { try { const x = JSON.parse(m); handed.poolId = handed.poolId || x.poolId || null; handed.affected.push(...(x.affected || [])); } catch { } };   // B-ca30 (r13566 (7)): the restart this press starts NOW takes it; a later move under a standing «Always» is the pool's own
+    const r = engine.answerCrossProviderAsk(String(req.params.askId || ''), { answer: b.answer, sid: typeof b.sid === 'string' ? b.sid : null, pressed: press, toPage });   // (r3918 (a)) the conversation's own «Move to»: the same answer with ONE conversation named
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ ok: false, code: (r && r.code) || 'failed', error: (r && r.error) || 'nothing changed' });
-    res.json(r);
+    res.json({ ...r, restart: handed.affected.length ? handed : null });   // restart: what the press handed to THIS page (it runs it)
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): THE PRESS on the terminal notice — a person press only (personVerdict: every bearer, an
 // agent, a job, an automation key, and another site refused). GET = its plan (nothing written: what the confirm says); POST = the press,
 // judged again ({key, expectTo}: the item conversation and the target the confirm SHOWED); its answer carries the ONE restart the
-// pressing page runs itself. The spend row is the engine one (TERMINAL_PRESS_ROW)
+// pressing page runs itself. The door mints its press after the verdict: the restart is attended (B-ca30, the owner's A)
 app.get('/api/accounts/pool-terminal/plan', (req, res) => {
   try {
     const who = require('../routes/vault.js').personVerdict(req);
@@ -789,7 +791,8 @@ app.post('/api/accounts/pool-terminal/move', (req, res) => {
     const b = req.body || {};
     if (typeof b.key !== 'string' || !/^[\w.:-]{1,200}$/.test(b.key) || typeof b.expectTo !== 'string' || !b.expectTo) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the conversation (key) and the target the confirm showed (expectTo)' });
     if (Object.prototype.hasOwnProperty.call(b, 'expectPays') && !(b.expectPays === null || ['overage', 'credits', 'unknown'].includes(b.expectPays))) return res.status(400).json({ ok: false, code: 'bad_args', error: 'expectPays: the money the confirm showed (overage, credits, unknown or null)' });
-    const r = engine.pressTerminalMove(b.key, { expectTo: b.expectTo, ...(Object.prototype.hasOwnProperty.call(b, 'expectPays') ? { expectPays: b.expectPays } : {}) });   // r9776 (1)
+    const press = require('../write-origin.js').pressOf(req);   // B-ca30 (r13566): the press, minted after the person verdict — its restart is attended
+    const r = engine.pressTerminalMove(b.key, { expectTo: b.expectTo, ...(Object.prototype.hasOwnProperty.call(b, 'expectPays') ? { expectPays: b.expectPays } : {}), pressed: press });   // r9776 (1)
     if (!r || !r.ok) return res.status((r && r.status) || 409).json({ ...(r || {}), ok: false, code: (r && r.code) || 'failed' });
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
@@ -807,10 +810,11 @@ app.post('/api/accounts/:poolId/pin', (req, res) => {
     if (!s) return res.status(404).json({ error: 'no live session with that id', code: 'no_session' });
     if (s._accountId !== poolId) return res.status(400).json({ error: 'this conversation does not bill this pool', code: 'not_on_pool' });
     const memberId = req.body?.memberId == null || req.body.memberId === '' ? null : String(req.body.memberId);
-    const r = engine.setConversationPin(sid, memberId, { by: 'user' });
+    const press = require('../write-origin.js').pressOf(req), handed = { poolId: null, affected: [] }, toPage = (m) => { try { const x = JSON.parse(m); handed.poolId = handed.poolId || x.poolId || null; handed.affected.push(...(x.affected || [])); } catch { } };   // B-ca30 (r13566 (6), (8)): this door keeps what it admits — a program's pin gets no press (pressOf answers null for any bearer) and stays counted; a person's cross pin hands its restart to THIS page
+    const r = engine.setConversationPin(sid, memberId, { by: 'user', pressed: press, toPage });
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ error: (r && r.error) || 'refused', code: (r && r.code) || 'refused' });
     try { broadcastActiveSessions(); } catch { }
-    res.json({ success: true, pinned: r.pinned, placed: r.placed, reason: r.reason, code: r.code || null, current: r.current || null });
+    res.json({ success: true, pinned: r.pinned, placed: r.placed, reason: r.reason, code: r.code || null, current: r.current || null, restart: handed.affected.length ? handed : null });   // restart: the cross pin's restart handed to THIS page (it runs it)
   } catch (e) { failAcct(res, e); }
 });
 // B-2083 unit A (主开发 r5167 / r5180): the pin road handed by its owner to the automation verb conversations.pin (pinRoad, below)
@@ -843,8 +847,8 @@ app.post('/api/accounts/:poolId/pin-all', async (req, res) => {
     if (!pinAllPerson(req, res)) return;
     if (typeof engine.pinAll !== 'function' || typeof engine.clearPinsTo !== 'function') return res.status(503).json({ ok: false, code: 'no_engine', error: 'pool engine unavailable' });
     const poolId = String(req.params.poolId || ''), memberId = String(req.body?.memberId || '');
-    const press = typeof req.body?.press === 'string' ? req.body.press : null;   // r5539: the pressing page's own mark (the notice's key)
-    const r = req.body?.clear === true ? await engine.clearPinsTo(poolId, memberId, { by: 'user', press }) : await engine.pinAll(poolId, memberId, { by: 'user', press });   // one pin a turn of the loop (r5294 MUST 3): the answer when all are done
+    const mark = typeof req.body?.press === 'string' ? req.body.press : null;   // r5539: the pressing page's own mark (the notice's key) — named mark (B-ca30: this file mints presses; a `press` here is pressOf's alone)
+    const r = req.body?.clear === true ? await engine.clearPinsTo(poolId, memberId, { by: 'user', press: mark }) : await engine.pinAll(poolId, memberId, { by: 'user', press: mark });   // one pin a turn of the loop (r5294 MUST 3): the answer when all are done
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ ok: false, code: (r && r.code) || 'refused', error: (r && r.error) || 'refused' });
     try { broadcastActiveSessions(); } catch { }
     res.json(r);
