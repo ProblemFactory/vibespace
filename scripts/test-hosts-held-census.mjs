@@ -765,7 +765,7 @@ console.log('§8 the page words `hosts-unread` itself: a usage refresh, the dial
   const im = impOf(require(path.join(ROOT, 'src/hosts.js'))), imx = impOf(MJ.load('src/hosts.js', anchored(HS8, IMPC, 'skipped: true };', 'hhc-8i1'), 'import-no-code'));   // stale-pins: kept (the control plants the release's text in a copy)
   ok(im.code === 'hosts-unread' && im.skipped && imx.skipped && imx.code === null, 'hosts.importBundle while held: skipped, with the hold\'s CODE (the page words it); CONTROL (the code cut, in a copy): no code — the route can only pass the English on — RED', { im, imx });
   const PRS = fs.readFileSync(path.join(ROOT, 'src/routes/persistence.js'), 'utf8'), APS = fs.readFileSync(path.join(ROOT, 'src/lib/app.js'), 'utf8');
-  ok(PRS.includes("        if (r && r.code === 'hosts-unread') held.push(r.code); else applied.push(warn.length ? 'hosts (' + warn.join('; ') + ')' : 'hosts');")
+  ok(PRS.includes("        if (r && r.code === 'hosts-unread') held.push(r.code); else did(warn.length ? 'hosts (' + warn.join('; ') + ')' : 'hosts');")   // r13320 (3): did() = applied, and what this hub applied
     && PRS.includes("    res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ")   // (B-225b's move: the answer names its `setAside` after `held`)
     && APS.includes("const heldSaid = [Array.isArray(d.held) && d.held.includes('hosts-unread') ? t('Your machines were not imported — VibeSpace cannot read its paired machines right now. Import them again in a few minutes.') : null,")   // B-f276 family unit 1: the storage's held sentence joins it (one line, one wait)
     && APS.includes("if (heldSaid && !(d.applied || []).length) { err.textContent = heldSaid; return; }")
@@ -773,7 +773,7 @@ console.log('§8 the page words `hosts-unread` itself: a usage refresh, the dial
     && APS.includes('setTimeout(() => location.reload(), heldSaid ? 8000 : 900);'),
     'the config import: the route answers a held hosts section as `held` (its code), never English inside `applied`; the page says the hold\'s sentence beside «Imported: …» and waits 8 s before the reload — or, nothing else imported, says it on the form\'s line and reloads nothing');
   // the import round's read (its should): the ROUTE driven — a bundle exported with the machines, imported while hosts.json is held
-  const HELDLINE = "        if (r && r.code === 'hosts-unread') held.push(r.code); else applied.push(";
+  const HELDLINE = "        if (r && r.code === 'hosts-unread') held.push(r.code); else did(";   // r13320 (3): did() = applied, and what this hub applied
   ok(PRS.split(HELDLINE).length === 2, 'control setup: the import route\'s held branch is found once');
   const routeImport = async (Pmod, tag) => {
     const D = scratch('hosts-held-census-imp-' + tag); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
@@ -790,7 +790,7 @@ console.log('§8 the page words `hosts-unread` itself: a usage refresh, the dial
     return { exported: ex.status, status: im && im.status, applied: im && im.body && im.body.applied, held: (im && im.body && im.body.held) || null };
   };
   const ri = await routeImport(require(path.join(ROOT, 'src/routes/persistence.js')), 'a');
-  const rix = await routeImport(MJ.load('src/routes/persistence.js', anchored(PRS, HELDLINE, '        applied.push(', 'hhc-8i2'), 'import-held-cut'), 'b');
+  const rix = await routeImport(MJ.load('src/routes/persistence.js', anchored(PRS, HELDLINE, '        did(', 'hhc-8i2'), 'import-held-cut'), 'b');
   ok(ri.exported === 200 && ri.status === 200 && Array.isArray(ri.applied) && !ri.applied.some((a) => /^hosts/.test(a)) && JSON.stringify(ri.held) === '["hosts-unread"]'
     && rix.status === 200 && Array.isArray(rix.applied) && rix.applied.some((a) => /^hosts \(the machines were not imported — hosts\.json/.test(a)) && rix.held === null,
     'the import route, driven: a bundle with the machines imported while hosts.json is held answers `held: [hosts-unread]` and no hosts entry in `applied`; CONTROL (the held branch cut, in a copy): the English hold words inside `applied`, no `held` — RED', { ri, rix });

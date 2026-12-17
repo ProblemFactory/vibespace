@@ -356,7 +356,9 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const PSRC = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf8');
   const Px = MUT.load('src/routes/persistence.js', anchored(PSRC, " else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }", ' else throw e; }', 'import rethrows'), 'import-rethrow');
   const rx = await run(Px);
-  ok(rx.status !== 503 || !rx.body || !Array.isArray(rx.body.applied), 'RED CONTROL (the cure\'s first form: the failed landing rethrown): no named 503 with the applied list — red', rx);
+  // r13240 (5) (the import doors' follow): a throw's answer now carries the sections applied too — what tells the cure is the accounts
+  // section NAMED not imported (notImported), which a rethrown landing never says
+  ok(rx.status !== 503 || !rx.body || !(Array.isArray(rx.body.notImported) && rx.body.notImported.includes('accounts')), 'RED CONTROL (the cure\'s first form: the failed landing rethrown): no 503 naming the accounts section not imported — red', rx);
 }
 
 console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开发 r4048) — a KILL between its save and its move, then a fresh start');

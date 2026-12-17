@@ -172,6 +172,7 @@ const holdWriter = () => {
     if (st.holdLanding && f && !String(f).endsWith('.ndjson')) return new Promise((r) => { setTimeout(() => { st.notDurable = { file: f, why: 'queued' }; r(answer(false)); }, Number(o && o.timeoutMs) || 100); });   // the store's own file HELD: its landing runs to the bound
     if (!f || !String(f).endsWith('.ndjson') || !st.owed.has(f)) return answer(true);
     if (st.otherHeld) { st.notDurable = { file: f, why: 'queued' }; return answer(false); }
+    if (st.failPending) { st.notDurable = { file: f, why: 'failed', code: 'EDQUOT' }; return new Promise(() => { }); }   // r13240 (6): failed, retried past the bound
     const ob = st.owed.get(f); st.owed.delete(f); const b = ob.produce();
     if (st.failOwed && b != null) { st.notDurable = { file: f, why: 'failed', code: 'EDQUOT' }; if (ob.onWritten) ob.onWritten(false, Object.assign(new Error('a stand-in'), { code: 'EDQUOT' })); return answer(false); }
     writeOut(f, ob, b); return answer(true);
@@ -179,6 +180,15 @@ const holdWriter = () => {
   W.whyNotDurable = (f) => (st.notDurable && st.notDurable.file === f ? { why: st.notDurable.why, ...(st.notDurable.code ? { code: st.notDurable.code } : {}) } : null);
   W.exitStartedAt = () => (st.exiting ? 1 : null);   // the hub's stop begun (the writer's exitFlush)
   W.failFlying = () => { const x = st.flying; if (!x) return; st.flying = null; if (x.o.onWritten) x.o.onWritten(false, Object.assign(new Error('a stand-in'), { code: 'EDQUOT' })); };
+  // 主开发 r13320 (1): the writer's exit hook — listeners once, synchronously, at the first beginExit; a late one at once (as the writer's)
+  W.onExitBegin = (fn) => { if (st.exiting) { try { fn(); } catch { } return () => { }; } (st.exitFns || (st.exitFns = [])).push(fn); return () => { }; };
+  // r13320 (1)'s law, READ: a listener only ANSWERS — what it asks while it runs (a store write, a durable, a timer armed, a module's
+  // first load) is recorded by name in st.listenerAsked
+  W.beginExit = () => { st.exiting = true; const asked = st.listenerAsked = [], d0 = W.dirty, du0 = W.durable, t0 = globalThis.setTimeout, m0 = new Set(Object.keys(require.cache));
+    W.dirty = (f, o) => { asked.push(`dirty ${path.basename(String(f))}`); return d0(f, o); }; W.durable = (f, o) => { asked.push(`durable ${path.basename(String(f))}`); return du0(f, o); };
+    globalThis.setTimeout = (...a) => { asked.push('a timer'); return t0(...a); };
+    try { for (const fn of (st.exitFns || []).splice(0)) { try { fn(); } catch { } } }
+    finally { W.dirty = d0; W.durable = du0; globalThis.setTimeout = t0; for (const k of Object.keys(require.cache)) if (!m0.has(k)) asked.push(`a first load of ${path.basename(k)}`); } };
   return W;
 };
 // an entry cleared while its append FLIES (r2104): the clear's settle lets that append land FIRST, then the month file is rewritten
@@ -395,8 +405,8 @@ const configImport = async (Pmod, tag, mode = 'held') => {
   const r = await configImport(require(PR), 'real-failing', 'failing');
   check('r2292: a configuration import while an OWED archive write keeps failing is refused WHOLE by name (503 EVSARCHIVEFAILING), and NO section is applied', r.status === 503 && r.code === 'EVSARCHIVEFAILING' && !r.applied && r.language === 'en', r); }
 { const BUSY = "      if (T && typeof T.importArchiveSettled === 'function') { T.importArchiveSettled(guard((err) => {";   // B-574d: the whole refusal is the AWAITED settle
-  const BELT_LINE = "if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAll(";
-  const r = await configImport(MUT.load('src/routes/persistence.js', anchored(anchored(PRS, BUSY, "      if (false) { T.importArchiveSettled(guard((err) => {", 'import-busy-cut2'), BELT_LINE, 'if (false) return afterAll(', 'import-busy-belt-cut'), 'import-busy-belt-cut'), 'red2');
+  const BELT_LINE = "if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAllG(";   // r13240 (2): the belt's guarded answer
+  const r = await configImport(MUT.load('src/routes/persistence.js', anchored(anchored(PRS, BUSY, "      if (false) { T.importArchiveSettled(guard((err) => {", 'import-busy-cut2'), BELT_LINE, 'if (false) return afterAllG(', 'import-busy-belt-cut'), 'import-busy-belt-cut'), 'red2');
   check('CONTROL (a copy without the whole refusal AND without the belt — the release): the refusal reaches no answer of its own (the throw\'s bare 500 — the release left the route unanswered; B-574d\'s guard answers it), no list of what was applied, after the settings were applied — red', (r.status === 'threw' || r.status === 500) && r.code === 'EVSARCHIVEBUSY' && !r.applied && r.language === 'ja', r); }
 
 // ── ⑥b B-574d, S-groups' IMPORT DOORS (主开发 r13001 / r13005) — the config route driven on a fake app, the archive's append ON ITS WAY
@@ -406,15 +416,15 @@ const configImport = async (Pmod, tag, mode = 'held') => {
 // behind the first — its settle is asked only after the first one's answer; red: no turn (both wait at once). (C) THE STOP INSIDE THE WAIT:
 // the first import's flight fails while the hub stops — the one waiting is answered NOT LANDED (EVSIMPORTSTOPPED), nothing of it applied;
 // red: a turn that ignores the stop (it imports during the exit)
-const importRoad = async (Pmod, tag, scene) => {
+const importRoad = async (Pmod, tag, scene, extra = {}) => {   // extra: more of the route's setup (r13240 (7): a prices stand-in)
   const D = freshDir(); fs.writeFileSync(path.join(D, 'settings.json'), JSON.stringify({ language: 'en' }));
   const W = holdWriter(); const tg = new REAL.TaskGroupManager({ dataDir: D, onChange: () => {}, writer: W }); const g = tg.create({ title: 'arch' }); const w = { tg, id: g.id, dir: D };
   seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
-  Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => tg, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => tg, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { }, ...extra });
   const door = (p) => Pmod.router.stack.filter((l) => l.route && l.route.path === p && l.route.methods.post).pop().route.stack[0].handle;
   let order = 0;
-  const call = (p, body) => new Promise((resolve) => { const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(o) { out.body = o; out.at = ++order; resolve(out); this.end(); }, send(o) { out.body = o; resolve(out); this.end(); }, end() { resolve(out); } };
-    try { door(p)({ body, headers: { 'sec-fetch-site': 'same-origin' }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out)); } catch (e) { out.status = 'threw'; out.code = e && e.code; resolve(out); } });
+  const call = (p, body, o = {}) => new Promise((resolve) => { const out = { status: 200, n: 0 }; let thrown = false; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined }, json(x) { if (o.throwOnce && !thrown && !(x && x.code === 'import_failed')) { thrown = true; throw Object.assign(new Error('a stand-in throw in the answer'), { code: 'ESTANDIN' }); } out.n++; out.body = x; resolve(out); this.end(); }, send(x) { out.n++; out.body = x; resolve(out); this.end(); }, end() { resolve(out); } };   // json/send end the answer (an import's turn ends with it); r13320: answers counted, a throw once on demand
+    try { door(p)({ body, headers: { 'sec-fetch-site': 'same-origin', ...(o.headers || {}) }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out)); } catch (e) { out.status = 'threw'; out.code = e && e.code; resolve(out); } });
   const ex = await call('/api/config/export', { sections: ['settings', 'tasks'] });
   const fileOf = (language) => ({ ...ex.body, sections: { ...ex.body.sections, settings: { ...ex.body.sections.settings, language } } });
   tg.addProgress(g.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));   // an append ON ITS WAY: the import's settle waits for it
@@ -459,9 +469,9 @@ const stopMid = async ({ W, call, fileOf }) => {
   return { A: { status: A.status, code: A.body && A.body.code }, B: { status: B.status, code: B.body && B.body.code } };
 };
 { const r = await importRoad(freshRoute(), 'stop', stopMid);
-  check('⑥b (C) THE STOP INSIDE THE WAIT: the first import refused (its append not written), and the one waiting behind it answered NOT LANDED (503 EVSIMPORTSTOPPED) — nothing of it applied (the settings stay)', r.A.status !== 200 && r.B.status === 503 && r.B.code === 'EVSIMPORTSTOPPED' && verdictOf(r.language === 'en'), r); }
+  check('⑥b (C) THE STOP INSIDE THE WAIT: the first import refused (its append not written), and the one waiting behind it answered NOT LANDED (503 EVSIMPORTSTOPPED) — nothing of it applied (the settings stay)', r.A.status === 503 && r.A.code === 'EVSARCHIVEFAILING' && r.B.status === 503 && r.B.code === 'EVSIMPORTSTOPPED' && verdictOf(r.language === 'en'), r); }
 { const TG_SRC = fs.readFileSync(path.join(repo, 'src/task-groups.js'), 'utf8');
-  const IGNORE = MUT.load('src/task-groups.js', anchored(TG_SRC, '      if (stopping) { for (const job of q.waiting.splice(0)) { try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }', '', 'import-turn-ignores-stop'), 'import-turn-ignores-stop');
+  const IGNORE = MUT.load('src/task-groups.js', anchored(TG_SRC, '      if (exiting()) { for (const job of q.waiting.splice(0)) { if (job.timer) { clearTimeout(job.timer); job.timer = null; } try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }', '', 'import-turn-ignores-stop'), 'import-turn-ignores-stop');
   const r = await importRoad(freshRoute(), 'stop-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, IGNORE.TaskGroupManager.prototype); return stopMid(ctx); });
   check('⑥b (C) RED (a turn that ignores the stop): the waiting import acts during the exit — its settings applied', verdictOf(r.language === 'zh'), r); }
 
@@ -489,6 +499,290 @@ const turnScene = (which, { judgeStuck = false } = {}) => async ({ tg, W, call, 
   const NOEND = MUT.load('src/routes/persistence.js', anchored(PRS, END, 'if (!fired) { fired = true; }', 'import-turn-never-ends'), 'import-turn-never-ends');
   const r = await importRoad(NOEND, 'turn-red', turnScene('archive', { judgeStuck: true }));
   check('⑥b (D) RED (a turn that never ends — its end call taken away): after the first import\'s answer the turn stays busy and the second import waits behind it for good', r.A.status === 409 && r.turn.busy === true && verdictOf(r.turn.waiting === 1), r); }
+
+// ── ⑥c THE IMPORT DOORS' REQUIRED FOLLOW (主开发 r13240 / r13320): THE EXIT'S START ANSWERS EVERY IMPORT; A TURN ALWAYS ENDS; THE WAIT
+// FOR A TURN IS BOUNDED; FAILING SAID AT THE BOUND. On importRoad's stand-in writer (its onExitBegin as the writer's: once, at beginExit)
+const TGS6 = fs.readFileSync(path.join(repo, 'src/task-groups.js'), 'utf8');
+const tgCopy = (from, to, tag) => MUT.load('src/task-groups.js', anchored(TGS6, from, to, tag), tag);
+const NOHOOK = tgCopy("    if (!q.hooked && W && typeof W.onExitBegin === 'function') { q.hooked = true; W.onExitBegin(() => this._importsAtExit()); }\n", '', 'import-no-exit-hook');
+const sleep6 = (ms) => new Promise((z) => setTimeout(z, ms));
+const tick6 = () => new Promise((r) => setImmediate(r));
+const gidOf = (tg) => Object.keys(tg._state.tasks)[0];
+// (1a) a month that lands in the exit's pass; (1b) a holder on its own timer at the stop — each answered at the exit's start
+const exitHold = (land) => async ({ W, call, fileOf }) => {
+  const a = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  await tick6();
+  W.beginExit();             // the exit's start: the holder (nothing applied yet) is answered at once
+  if (land) W.landFlying();  // its month lands in the exit's pass — the settle answers a stopped turn: nothing applied
+  const A = await a; await sleep6(150);   // past every bound of the stand-in: a second answer would show
+  W.st.exiting = false;
+  return { status: A.status, code: A.body && A.body.code, applied: A.body && A.body.applied, n: A.n, asked: (W.st.listenerAsked || ['no exit']).join() };
+};
+{ const r = await importRoad(freshRoute(), 'exit-month', exitHold(true));
+  check('⑥c (1a) THE EXIT\'S START answers the import holding the turn (nothing applied yet) 503 EVSIMPORTSTOPPED ONCE — its month landing in the exit\'s pass applies NOTHING (the settings stay); its listener only ANSWERED (no store write, no durable, no timer, no module\'s first load — r13320 (1))', r.status === 503 && r.code === 'EVSIMPORTSTOPPED' && !r.applied && r.n === 1 && r.language === 'en' && r.asked === '', r); }
+{ const r = await importRoad(freshRoute(), 'exit-month-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, NOHOOK.TaskGroupManager.prototype); return exitHold(true)(ctx); });
+  check('⑥c (1a) RED (no hook at the exit\'s start): the month landing in the exit\'s pass lets the import apply its sections during the exit', verdictOf(r.language === 'ja'), r); }
+{ const r = await importRoad(freshRoute(), 'exit-timer', exitHold(false));
+  check('⑥c (1b) a holder waiting on its own timer at the stop is answered at the exit\'s start (503 EVSIMPORTSTOPPED), never left to a timer no exit runs', r.status === 503 && r.code === 'EVSIMPORTSTOPPED' && r.n === 1, r); }
+{ const r = await importRoad(freshRoute(), 'exit-timer-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, NOHOOK.TaskGroupManager.prototype); return exitHold(false)(ctx); });
+  check('⑥c (1b) RED (no hook): the holder is answered only by its own bound\'s timer (409) — at a real exit no timer turn comes: no answer', verdictOf(r.code !== 'EVSIMPORTSTOPPED'), r); }
+// r13320 (1)'s law READ (the import's listener only answers — (1a) above: nothing asked): the recorder's own control — a listener that
+// writes a store, asks a durable and arms a timer is seen asking all three (else (1a)'s «nothing asked» would read nothing)
+{ const W = holdWriter(); W.onExitBegin(() => { W.dirty('/nowhere/x.json', { produce: () => 'x' }); W.durable('/nowhere/y.json'); clearTimeout(setTimeout(() => { }, 1)); }); W.beginExit(); W.st.exiting = false;
+  const asked = (W.st.listenerAsked || []).join();
+  check('⑥c (r13320 (1)) THE LISTENER LAW\'s RECORDER, its control: a listener that asks a store write, a durable and a timer is seen asking each (so (1a)\'s «nothing asked» is a reading)', asked === 'dirty x.json,durable y.json,a timer', asked); }
+// (1c) a holder that already APPLIED sections when the exit begins answers ONCE what it applied (主开发 r13320 (3))
+{ const r = await importRoad(freshRoute(), 'exit-applied', async ({ W, call, fileOf }) => {
+    W.landFlying(); W.st.holdLanding = true;   // nothing owed: the import applies at once, then waits for its groups' landing
+    const a = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+    await tick6(); W.beginExit();
+    const A = await a; await sleep6(250); W.st.exiting = false; W.st.holdLanding = false;
+    return { status: A.status, code: A.body && A.body.code, applied: A.body && A.body.applied, error: A.body && A.body.error, n: A.n, asked: (W.st.listenerAsked || ['no exit']).join() }; });
+  check('⑥c (1c) a holder that had APPLIED sections when the exit began answers ONCE what it applied — 503 EVSIMPORTSTOPPED with applied and «VibeSpace was stopping before this import finished» (r13322 (a)); its landing\'s later answer says nothing', r.status === 503 && r.code === 'EVSIMPORTSTOPPED' && Array.isArray(r.applied) && r.applied.includes('settings') && /stopping before this import finished/.test(r.error || '') && r.n === 1, r); }
+// (1d) r13320 (3): a holder whose only applied part is a SENSITIVE store (the mounts — the person's own import, its landing held) answers at
+// the exit's start what it applied, never «nothing applied». RED: a copy whose sensitive stores are pushed to the list without marking
+// the turn applied (the follow's first build: an import of the mounts alone was answered «nothing of it applied»)
+{ const PP = ['four', 'words', 'joined'].join('-');   // the export's passphrase (built at the run)
+  const mountsOf = () => { const m = { got: [], held: null }; m.api = { exportBundle: () => ({ mounts: [{ id: 'm-0001', name: 'a share' }] }), importBundle: (b) => { m.got.push(b); }, whenSaved: (_x, cb) => { m.held = cb; } }; return m; };
+  const sensScene = async (Pmod, tag) => { const m = mountsOf();
+    const r = await importRoad(Pmod, tag, async ({ W, call }) => {
+      W.landFlying();   // nothing owed: the import goes on at once
+      const ex = await call('/api/config/export', { sections: [], includeSensitive: ['mounts'], passphrase: PP });
+      const a = call('/api/config/import', { file: ex.body, sections: [], includeSensitive: ['mounts'], passphrase: PP });
+      for (let k = 0; k < 100 && !m.held; k++) await tick6();   // the mounts applied, their landing held
+      W.beginExit();
+      const A = await a; await sleep6(150); W.st.exiting = false;
+      return { exported: !!(ex.body && ex.body.sensitive), status: A.status, code: A.body && A.body.code, applied: A.body && A.body.applied, error: A.body && A.body.error, n: A.n, got: m.got.length };
+    }, { getMounts: () => m.api });
+    return r; };
+  const r = await sensScene(freshRoute(), 'exit-sensitive');
+  check('⑥c (1d) a holder whose only applied part is a SENSITIVE store (the mounts, their landing held) answers at the exit\'s start ONCE what it applied — 503 EVSIMPORTSTOPPED, applied [mounts], «VibeSpace was stopping before this import finished»', r.exported && r.got === 1 && r.status === 503 && r.code === 'EVSIMPORTSTOPPED' && Array.isArray(r.applied) && r.applied.join() === 'mounts' && /stopping before this import finished/.test(r.error || '') && r.n === 1, r);
+  const NODID = MUT.load('src/routes/persistence.js', anchored(PRS, "      const did = (what) => { applied.push(what); appliedHere.push(what); turn.applied = true; };", "      const did = (what) => { applied.push(what); };", 'import-sensitive-unmarked'), 'import-sensitive-unmarked');
+  const x = await sensScene(NODID, 'exit-sensitive-red');
+  check('⑥c (1d) RED (the sensitive stores not marked applied): the mounts applied, yet the exit\'s answer says nothing of them', x.got === 1 && verdictOf(!(Array.isArray(x.applied) && x.applied.includes('mounts'))), x); }
+// (1e) r13322 (b): a holder that APPLIED something and was handed NO atExit is answered the part words through stopped (an empty list: it
+// named none) — never «nothing of this import was applied». RED: the turn's end as first built (no atExit ⇒ the «nothing applied» words)
+{ const noAtExit = (M) => { const W = holdWriter(), D = freshDir(); const tg = new M.TaskGroupManager({ dataDir: D, onChange: () => {}, writer: W });
+    let got = null, n = 0; tg.importTurn((done, turn) => { turn.applied = true; /* it waits: its landing never comes */ }, (err) => { got = err; n++; });
+    W.beginExit(); W.st.exiting = false;
+    return { n, code: got && got.code, part: !!(got && got.part), words: got && got.message, applied: got && got.applied }; };
+  const r = noAtExit(REAL);
+  check('⑥c (1e) r13322 (b): a holder that applied something and was handed no atExit is answered ONCE the part words through stopped (EVSIMPORTSTOPPED, «before this import finished», an empty list) — never «nothing applied»', r.n === 1 && r.code === 'EVSIMPORTSTOPPED' && r.part && /before this import finished/.test(r.words || '') && Array.isArray(r.applied) && r.applied.length === 0, r);
+  const OLDEND = tgCopy("    try { if (!h.turn.applied) h.stopped(IMPORT_STOPPED()); else if (typeof h.atExit === 'function') h.atExit(IMPORT_PART); else h.stopped(IMPORT_PART([])); } catch { }\n", "    try { if (h.turn.applied && typeof h.atExit === 'function') h.atExit(IMPORT_PART); else h.stopped(IMPORT_STOPPED()); } catch { }\n", 'import-part-no-atexit');
+  const x = noAtExit(OLDEND);
+  check('⑥c (1e) RED (the end as first built): the applied holder with no atExit is told «nothing of this import was applied»', verdictOf(/nothing of this import was applied/.test(x.words || '')), x); }
+// (2) THE BELT: a throw inside a final answer callback (afterAll's, on the writer's road: the bookmarks' landing answered by a timer) is
+// answered (500 by its words, with what was applied) and the turn ENDS — the next import acts. RED: that callback outside the guard
+const beltScene = (absorb) => async ({ W, call, fileOf }) => {
+  W.landFlying(); W.st.holdLanding = true;   // the bookmarks' landing answers from a timer: outside every synchronous run of the route
+  const f = fileOf('ja'); f.sections.bookmarks = [];
+  let swallowed = null; const onUE = (e) => { swallowed = e && e.code; };
+  if (absorb) process.on('uncaughtException', onUE);
+  const a = call('/api/config/import', { file: f, sections: ['settings', 'bookmarks'], includeSensitive: [] }, { throwOnce: true });
+  await sleep6(200); W.st.holdLanding = false;
+  const b = Promise.race([call('/api/config/import', { file: fileOf('zh'), sections: ['settings'], includeSensitive: [] }), sleep6(400).then(() => ({ status: 'waiting' }))]);
+  const A = await Promise.race([a, sleep6(50).then(() => ({ status: 'unanswered' }))]), B = await b;
+  if (absorb) process.removeListener('uncaughtException', onUE);
+  return { A: { status: A.status, code: A.body && A.body.code, applied: A.body && A.body.applied }, B: { status: B.status }, swallowed };
+};
+{ const r = await importRoad(freshRoute(), 'belt', beltScene(false));
+  check('⑥c (2) A TURN ALWAYS ENDS — a throw inside afterAll\'s final answer (the writer\'s road) is answered 500 by its words with what was applied, and the import behind it acts (200)', r.A.status === 500 && r.A.code === 'ESTANDIN' && Array.isArray(r.A.applied) && r.A.applied.includes('settings') && r.B.status === 200, r); }
+{ const PRS6 = fs.readFileSync(path.join(repo, 'src/routes/persistence.js'), 'utf8');
+  const UNGUARDED = MUT.load('src/routes/persistence.js', anchored(PRS6, '    const afterAllG = (holds, answer) => afterAll(holds, guardedAnswer(answer));\n', '    const afterAllG = (holds, answer) => afterAll(holds, (...a) => (turn.stopped ? undefined : answer(...a)));\n', 'import-belt-off'), 'import-belt-off');
+  const r = await importRoad(UNGUARDED, 'belt-red', beltScene(true));
+  check('⑥c (2) RED (the final answer outside the guard): the throw escapes on the writer\'s road, the first import is never answered and the turn stays open — the next import waits', verdictOf(r.A.status === 'unanswered' && r.B.status === 'waiting'), r); }
+// (4) THE WAIT FOR A TURN IS BOUNDED (the writer's synchronous bound — the stand-in's 100 ms): a second import that waits past it is refused
+// 409 EVSIMPORTBUSY, nothing of it applied. RED: no bound — it waits, then acts after the first
+const busyScene = async ({ W, call, fileOf }) => {
+  W.st.holdLanding = true; setTimeout(() => W.landFlying(), 80);   // the first holds ~180 ms: its month at 80 ms, then its groups' landing 100 ms
+  const a = call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  const b = call('/api/config/import', { file: fileOf('zh'), sections: ['settings'], includeSensitive: [] });
+  const B = await b, A = await a; await sleep6(150); W.st.holdLanding = false;
+  return { A: { status: A.status }, B: { status: B.status, code: B.body && B.body.code } };
+};
+{ const r = await importRoad(freshRoute(), 'busy', busyScene);
+  check('⑥c (4) THE WAIT FOR A TURN IS BOUNDED: the import that waited past the writer\'s bound is refused 409 EVSIMPORTBUSY, nothing of it applied (the first one\'s settings stand)', r.B.status === 409 && r.B.code === 'EVSIMPORTBUSY' && r.language === 'ja', r); }
+{ const NOBOUND = tgCopy("      job.timer = setTimeout(() => { job.timer = null; const i = q.waiting.indexOf(job); if (i < 0) return; q.waiting.splice(i, 1); try { stopped(IMPORT_BUSY()); } catch { } }, bound);\n      job.timer.unref?.();\n", '', 'import-turn-unbounded');
+  const r = await importRoad(freshRoute(), 'busy-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, NOBOUND.TaskGroupManager.prototype); return busyScene(ctx); });
+  check('⑥c (4) RED (no bound): the second import waits past it and acts after the first — its settings applied', verdictOf(r.B.status === 200 && r.language === 'zh'), r); }
+// (6) FAILING AT THE BOUND by the writer's own record: an owed month whose write FAILED and is retried past the bound (its durable never
+// answers in the wait) — 503 EVSARCHIVEFAILING, never «still being written». RED: the bound says BUSY (409)
+const failBound = async ({ tg, W, call, fileOf }) => {
+  W.landFlying(); tg.addProgress(gidOf(tg), { note: 'owed again' }); W.st.failPending = true;
+  const A = await call('/api/config/import', { file: fileOf('ja'), sections: ['settings', 'tasks'], includeSensitive: [] });
+  W.st.failPending = false;
+  return { status: A.status, code: A.body && A.body.code };
+};
+{ const r = await importRoad(freshRoute(), 'fail-bound', failBound);
+  check('⑥c (6) AT THE BOUND a write the writer\'s own record calls FAILED is said FAILING (503 EVSARCHIVEFAILING), nothing applied', r.status === 503 && r.code === 'EVSARCHIVEFAILING' && r.language === 'en', r); }
+{ const NOFAILWORD = tgCopy("      for (const f of still) { const q = this._archQ.get(f); let n = null; try { n = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(f) : null; } catch { n = null; } if (q.failWhy || (n && n.why === 'failed')) { tell(ARCHIVE_FAILING(q.failWhy || String((n && n.code) || 'an error'))); return; } }\n", '', 'import-bound-no-fail-word');
+  const r = await importRoad(freshRoute(), 'fail-bound-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, NOFAILWORD.TaskGroupManager.prototype); return failBound(ctx); });
+  check('⑥c (6) RED (the bound reads no record): a failing storage said «still being written» (409 EVSARCHIVEBUSY)', verdictOf(r.code === 'EVSARCHIVEBUSY'), r); }
+
+// ⑥c (7) THE PRICES' HOLD READ AGAIN after the groups' wait (r13005 (2)): a hold that appears while the groups land stops the import at
+// the pricing section — 503 prices_unread naming what was applied, the prices never set. RED: the re-read taken away (the prices set)
+const pricesUH = () => { const uh = { held: false, set: 0, pricesHeld: () => uh.held, pricesWords: () => 'the price list is held (a stand-in)', setPricing: () => { uh.set++; }, lastCatalogSkips: () => [] }; return uh; };
+const pricesScene = (uh) => async ({ W, call, fileOf }) => {
+  W.landFlying(); W.st.holdLanding = true;
+  const f = fileOf('ja'); f.sections.pricing = { 'a-stand-in-model': { input: 1, output: 2 } };
+  const a = call('/api/config/import', { file: f, sections: ['settings', 'tasks', 'pricing'], includeSensitive: [] });
+  await tick6(); uh.held = true;   // the prices' hold appears while the groups land
+  const A = await a; await sleep6(150); W.st.holdLanding = false; uh.held = false;
+  return { status: A.status, code: A.body && A.body.code, applied: A.body && A.body.applied, set: uh.set };
+};
+{ const uh = pricesUH(); const r = await importRoad(freshRoute(), 'prices-again', pricesScene(uh), { getUsageHistory: () => uh });
+  check('⑥c (7) THE PRICES\' HOLD READ AGAIN after the groups\' wait: 503 prices_unread naming what was applied (settings, tasks), the prices never set', r.status === 503 && r.code === 'prices_unread' && Array.isArray(r.applied) && r.applied.includes('settings') && r.applied.includes('tasks') && r.set === 0, r); }
+{ const PRS7 = fs.readFileSync(path.join(repo, 'src/routes/persistence.js'), 'utf8');
+  const ONCE = MUT.load('src/routes/persistence.js', anchored(PRS7, "        if ([].concat(sections).includes('pricing') && file.sections.pricing !== undefined && getUsageHistory?.()?.pricesHeld?.()) return afterAllG(", "        if (false) return afterAllG(", 'import-prices-not-reread'), 'import-prices-not-reread');
+  const uh = pricesUH(); const r = await importRoad(ONCE, 'prices-again-red', pricesScene(uh), { getUsageHistory: () => uh });
+  check('⑥c (7) RED (the prices\' hold not read again): the prices set over a hold that appeared in the wait', verdictOf(r.set === 1), r); }
+// ⑥c (7) THE ARCHIVE'S SETTLE ANSWERS ONCE, its timer cleared at that answer: the month lands before the bound, and the bound passing
+// after it says nothing more. RED: the once-guards taken away (a second answer at the bound)
+const settleOnce = async (M) => { const W = holdWriter(), dir = freshDir(); const tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'once' }); const w = { tg, id: g.id, dir };
+  seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
+  tg.addProgress(g.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));
+  const answers = []; tg.importArchiveSettled((err) => answers.push(err ? err.code : 'settled'));
+  W.landFlying(); await sleep6(250);   // past the stand-in's bound (100 ms)
+  return answers.join(','); };
+{ const r = await settleOnce(REAL);
+  check('⑥c (7) THE ARCHIVE\'S SETTLE ANSWERS ONCE: the month landed before the bound — «settled», and the bound passing after it says nothing more', r === 'settled', r); }
+{ const TWICE2 = MUT.load('src/task-groups.js', anchored(anchored(TGS6, "    const tell = (err) => { if (said) return; said = true; if (timer) clearTimeout(timer);", "    const tell = (err) => { said = true;", 'settle-not-once-a'), "    timer = setTimeout(() => {   // THE BOUND: what still owes or flies is refused by name (the flush's words), a flight held from now (r2104 (a))\n      if (said) return;\n", "    timer = setTimeout(() => {\n", 'settle-not-once-b'), 'settle-not-once-2');
+  const r = await settleOnce(TWICE2);
+  check('⑥c (7) RED (the once-guards taken away): the settle answers again at its bound', verdictOf(r.split(',').length === 2), r); }
+
+// ⑥c (7) THE ENGINE ROWS ASKED AGAIN after the archive's wait (r13005 (2)): an import by a bearer carries the engine row the settings hold
+// (no change: it passes the first ask); a person changes that row while the import waits — at its use the import would change it back:
+// 403, nothing applied. RED: the re-ask taken away (the row put back and the settings applied)
+const ENGINE_ROW = 'plugin.a-stand-in.engine.executablePath';
+const engineScene = async ({ W, call, fileOf }) => {
+  const cur = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
+  await call('/api/settings', { ...cur, [ENGINE_ROW]: '/opt/a' });   // the person's own write: the row as the import carries it
+  const f = fileOf('ja'); f.sections.settings = { ...f.sections.settings, [ENGINE_ROW]: '/opt/a' };
+  const a = call('/api/config/import', { file: f, sections: ['settings', 'tasks'], includeSensitive: [] }, { headers: { authorization: 'Bearer a-stand-in' } });
+  await tick6();
+  const now = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
+  await call('/api/settings', { ...now, [ENGINE_ROW]: '/opt/b' });   // the person changes it while the import waits for its archive
+  W.landFlying();
+  const A = await a;
+  const after = (await call('/api/config/export', { sections: ['settings'] })).body.sections.settings;
+  return { status: A.status, row: after[ENGINE_ROW] };
+};
+{ const r = await importRoad(freshRoute(), 'engine-again', engineScene);
+  check('⑥c (7) THE ENGINE ROWS ASKED AGAIN after the archive\'s wait: the bearer\'s import would put back the row a person changed meanwhile — 403, nothing applied (the row the person set stands, the settings stay)', r.status === 403 && r.row === '/opt/b' && r.language === 'en', r); }
+{ const PRS8 = fs.readFileSync(path.join(repo, 'src/routes/persistence.js'), 'utf8');
+  const NOREASK = MUT.load('src/routes/persistence.js', anchored(PRS8, "      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;\n      if (settingsAsked && refuseSpendRows(req, res, file.sections.settings)) return undefined;\n", '', 'import-rows-not-reasked'), 'import-rows-not-reasked');
+  const r = await importRoad(NOREASK, 'engine-again-red', engineScene);
+  check('⑥c (7) RED (the rows not asked again): the import puts back the row the person changed, and its settings applied', verdictOf(r.row === '/opt/a' && r.language === 'ja'), r); }
+
+// ⑥c (主开发 r13320 (2)) THE ANSWER AT THE EXIT'S START REACHES THE PAGE: the config route served by a REAL http server (express, the
+// route's own router), a REAL client — the import waits on its archive; the exit begins (the stop's road, then the crash road): the client
+// reads 503 and its code in the body. And THE CRASH ROAD's LIMIT BY MEASURE: a child process that answers and ends in the same synchronous
+// run (process.exit right after res.end, as the crash road's exit) — does the body reach the client?
+{ const http = require('http'), express = require('express');
+  const wire = async (road, M = REAL) => {
+    const D = freshDir(); fs.writeFileSync(path.join(D, 'settings.json'), JSON.stringify({ language: 'en' }));
+    const W = holdWriter(); const tg = new M.TaskGroupManager({ dataDir: D, onChange: () => {}, writer: W }); const g = tg.create({ title: 'wire' }); const w = { tg, id: g.id, dir: D };
+    seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
+    const Pm = freshRoute();
+    Pm.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => tg, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+    const app = express(); app.use(express.json({ limit: '64mb' })); app.use(Pm.router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const port = srv.address().port;
+    const post = (p, body) => new Promise((resolve) => { const b = Buffer.from(JSON.stringify(body)); const rq = http.request({ host: '127.0.0.1', port, path: p, method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': b.length, 'sec-fetch-site': 'same-origin' } }, (rs) => { let s = ''; rs.setEncoding('utf8'); rs.on('data', (d) => { s += d; }); rs.on('end', () => { let j = null; try { j = JSON.parse(s); } catch { } resolve({ status: rs.statusCode, body: j }); }); }); rq.on('error', (e) => resolve({ status: 'error', code: e.code })); rq.end(b); });
+    try {
+      const ex = await post('/api/config/export', { sections: ['settings', 'tasks'] });
+      const file = { ...ex.body, sections: { ...ex.body.sections, settings: { ...ex.body.sections.settings, language: 'ja' } } };
+      tg.addProgress(g.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));   // the import's settle waits for it
+      const a = post('/api/config/import', { file, sections: ['settings', 'tasks'], includeSensitive: [] });
+      for (let k = 0; k < 200 && !(tg._imports && tg._imports.busy); k++) await sleep6(5);   // the import holds its turn on the server
+      W.beginExit({ crash: road === 'crash' });
+      const A = await Promise.race([a, sleep6(2000).then(() => ({ status: 'no answer' }))]);
+      return { status: A.status, code: A.body && A.body.code };
+    } finally { W.st.exiting = false; srv.close(); srv.closeAllConnections?.(); }
+  };
+  const stop = await wire('stop'), crash = await wire('crash');
+  check('⑥c (r13320 (2)) THE ANSWER AT THE EXIT\'S START REACHES THE CLIENT: a real http client reads 503 EVSIMPORTSTOPPED in the body — on the stop\'s road and on the crash road', stop.status === 503 && stop.code === 'EVSIMPORTSTOPPED' && crash.status === 503 && crash.code === 'EVSIMPORTSTOPPED', { stop, crash });
+  const red = await wire('stop', NOHOOK);
+  check('⑥c (r13320 (2)) RED (no hook at the exit\'s start): the client reads no 503 EVSIMPORTSTOPPED — only what the bound\'s timer says, which no real exit runs', verdictOf(red.code !== 'EVSIMPORTSTOPPED'), red);
+  // THE CRASH ROAD's END, by measure (r13320 (2)): a child hub of the crash road's shape — express answers a held import from inside
+  // process.on('uncaughtException') (the hook's answer at beginExit({crash: true})), then process.exit in the SAME synchronous run, as
+  // server.js's crash road does after its exitFlush. Five tries: does the 503 and its code reach the client whole?
+  const CHILD = path.join(freshDir(), 'crash-road-answer.cjs');
+  fs.writeFileSync(CHILD, [
+    `const http = require('http'), express = require(${JSON.stringify(require.resolve('express'))});`,
+    "const app = express(); app.use(express.json()); let held = null;",
+    "app.post('/api/config/import', (req, res) => { held = res; setTimeout(() => { throw new Error('a crash of the hub (a stand-in)'); }, 30); });",
+    "process.on('uncaughtException', () => { try { held.status(503).json({ error: 'VibeSpace was stopping — the import was not applied.', code: 'EVSIMPORTSTOPPED' }); } catch { } process.exit(1); });",
+    "const s = http.createServer(app); s.listen(0, '127.0.0.1', () => { process.stdout.write(String(s.address().port) + '\\n'); });",
+    ''].join('\n'));
+  const { spawn } = require('child_process');
+  const once = () => new Promise((resolve) => { let done = false; const end = (x) => { if (!done) { done = true; clearTimeout(tm); resolve(x); } };
+    const ch = spawn(process.execPath, [CHILD], { stdio: ['ignore', 'pipe', 'ignore'] }); let out = '';
+    const tm = setTimeout(() => { try { ch.kill('SIGKILL'); } catch { } end({ status: 'timeout' }); }, 5000);
+    ch.stdout.on('data', (d) => { out += d; if (!/\n/.test(out) || done) return; const port = Number(out.trim()); const b = Buffer.from(JSON.stringify({ file: {} }));
+      const rq = http.request({ host: '127.0.0.1', port, path: '/api/config/import', method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': b.length } }, (rs) => { let s = ''; rs.setEncoding('utf8'); rs.on('data', (x) => { s += x; }); rs.on('end', () => { let j = null; try { j = JSON.parse(s); } catch { } end({ status: rs.statusCode, code: j && j.code }); }); rs.on('error', (e) => end({ status: rs.statusCode, cut: e.code || 'cut' })); });
+      rq.on('error', (e) => end({ status: 'error', err: e.code })); rq.end(b); }); });
+  const tries = []; for (let k = 0; k < 5; k++) tries.push(await once());
+  const whole = tries.filter((x) => x.status === 503 && x.code === 'EVSIMPORTSTOPPED').length;
+  console.log(`  · (r13320 (2)) THE CRASH ROAD's END by measure: the 503 answered inside the crash's handler, then process.exit in the same run — whole at the client ${whole} of 5 (${JSON.stringify(tries)})`);
+  check('⑥c (r13320 (2)) THE CRASH ROAD\'s END MEASURED (five tries formed — each an answer or a named cut, none a timeout): the count above says whether the 503 written before process.exit reaches the client; a lost one is the limit the line names', tries.length === 5 && tries.every((x) => x.status !== 'timeout'), tries);
+}
+
+// ⑥c (3) THE TASK-FILE ROUTE'S TURN (POST /api/tasks/import, src/server/task-groups-wiring.js on a fake app, the stand-in writer): its turn
+// ends at its answer (the next one acts); the archive's refusals by their codes (409 at the bound, 503 a failed write); the exit's start
+// answers it (503 EVSIMPORTSTOPPED); a synchronous throw at the start of its run is ANSWERED (400) and the turn ends. Each with its red
+const TGW_PATH = path.join(repo, 'src/server/task-groups-wiring.js'), TGW_SRC = fs.readFileSync(TGW_PATH, 'utf8');
+const fileRoad = async (Wmod, tag, scene) => {
+  const D = freshDir(); const W = holdWriter(); const tg = new REAL.TaskGroupManager({ dataDir: D, onChange: () => {}, writer: W }); const g = tg.create({ title: 'file' }); const w = { tg, id: g.id, dir: D };
+  seed(w, 505); tg._state.tasks[g.id].progress = tg._keepLive(g.id, tg._state.tasks[g.id].progress); W.flushSync();
+  const F = path.join(D, 'group.md'); await tg.exportToFile(g.id, F);
+  const routes = {}; const app = { get: (pp, h) => { routes['GET ' + pp] = h; }, post: (pp, h) => { routes['POST ' + pp] = h; }, patch: (pp, h) => { routes['PATCH ' + pp] = h; }, delete: (pp, h) => { routes['DELETE ' + pp] = h; }, put() { }, use() { } };
+  (Wmod || require(TGW_PATH)).mountRoutes({ app, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: new Map(), sameToken: () => false, serverSetting: () => undefined, sessionStatusKey: () => '', spendGuard: null });
+  const imp = () => new Promise((resolve) => { const out = { status: 200, n: 0 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(x) { out.n++; out.body = x; resolve(out); this.end(); }, end() { resolve(out); } };
+    try { routes['POST /api/tasks/import']({ body: { path: F }, headers: {}, query: {}, params: {} }, res); } catch (e) { out.status = 'threw'; resolve(out); } });
+  const later = (pr, ms) => Promise.race([pr, sleep6(ms).then(() => ({ status: 'unanswered' }))]);
+  return scene({ tg, W, w, imp, later });
+};
+const fileTwo = async ({ imp, later }) => { const A = await later(imp(), 1000), B = await later(imp(), 1000); return { A: A.status, B: B.status }; };
+{ const r = await fileRoad(null, 'file-two', fileTwo);
+  check('⑥c (3) the task-file import\'s TURN ENDS at its answer: two imports one after the other, both answered (200, 200)', r.A === 200 && r.B === 200, r); }
+{ const NOEND = MUT.load('src/server/task-groups-wiring.js', anchored(TGW_SRC, "if (!fired) { fired = true; try { done(); } catch { /* the turn's own end */ } } return r; };\n      // r13240 (3)", "if (!fired) { fired = true; } return r; };\n      // r13240 (3)", 'file-turn-no-end'), 'file-turn-no-end');
+  const r = await fileRoad(NOEND, 'file-two-red', fileTwo);
+  check('⑥c (3) RED (its turn never ended): the second task-file import waits for ever', verdictOf(r.B === 'unanswered'), r); }
+const fileRefusals = async ({ tg, W, w, imp, later }) => {
+  tg.addProgress(w.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));   // an append on its way, never landing: the bound
+  const busy = await later(imp(), 1000); W.landFlying();
+  tg.addProgress(w.id, { note: 'and one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));
+  const p = imp(); await tick6(); W.failFlying();   // its write FAILS inside the wait
+  const failing = await later(p, 1000);
+  return { busy: [busy.status, busy.body && busy.body.code], failing: [failing.status, failing.body && failing.body.code] };
+};
+{ const r = await fileRoad(null, 'file-refusals', fileRefusals);
+  check('⑥c (3) the task-file import refused BY ITS CODE — 409 EVSARCHIVEBUSY at the archive\'s bound, 503 EVSARCHIVEFAILING for a write that failed in the wait', r.busy[0] === 409 && r.busy[1] === 'EVSARCHIVEBUSY' && r.failing[0] === 503 && r.failing[1] === 'EVSARCHIVEFAILING', r); }
+{ const FLAT = MUT.load('src/server/task-groups-wiring.js', anchored(TGW_SRC, "res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400)", 'res.status(400)', 'file-refuse-flat'), 'file-refuse-flat');
+  const r = await fileRoad(FLAT, 'file-refusals-red', fileRefusals);
+  check('⑥c (3) RED (one status for every refusal): the archive\'s refusals read 400, their meaning lost', verdictOf(r.busy[0] === 400 && r.failing[0] === 400), r); }
+const fileStop = async ({ tg, W, w, imp, later }) => {
+  tg.addProgress(w.id, { note: 'one more' }); W.take(path.join(archDir(w), '2026-09.ndjson'));
+  const a = imp(), b = imp(); await tick6();
+  W.beginExit();   // the exit's start: the holder (nothing applied) and the one waiting, both answered at once
+  const A = await later(a, 50), B = await later(b, 50); W.st.exiting = false;
+  return { A: [A.status, A.body && A.body.code], B: [B.status, B.body && B.body.code] };
+};
+{ const r = await fileRoad(null, 'file-stop', fileStop);
+  check('⑥c (3) THE EXIT\'S START answers the task-file import holding the turn and the one waiting — 503 EVSIMPORTSTOPPED each, nothing applied', r.A[0] === 503 && r.A[1] === 'EVSIMPORTSTOPPED' && r.B[0] === 503 && r.B[1] === 'EVSIMPORTSTOPPED', r); }
+{ const r = await fileRoad(null, 'file-stop-red', async (ctx) => { Object.setPrototypeOf(ctx.tg, NOHOOK.TaskGroupManager.prototype); return fileStop(ctx); });
+  check('⑥c (3) RED (no hook): at the exit\'s start neither is answered', verdictOf(r.A[0] === 'unanswered' && r.B[0] === 'unanswered'), r); }
+const fileThrow = async ({ tg, imp, later }) => {
+  const s0 = tg.importArchiveSettled.bind(tg); let once = true;
+  tg.importArchiveSettled = (a) => { if (once) { once = false; throw Object.assign(new Error('a stand-in throw at the start of the run'), { code: 'ESTANDIN' }); } return s0(a); };
+  const A = await later(imp(), 300), B = await later(imp(), 1000);
+  return { A: A.status, B: B.status };
+};
+{ const r = await fileRoad(null, 'file-throw', fileThrow);
+  check('⑥c (3) a synchronous throw at the start of the task-file import\'s run is ANSWERED (400) and its turn ends — the next one acts (200)', r.A === 400 && r.B === 200, r); }
+{ const NOCATCH = MUT.load('src/server/task-groups-wiring.js', anchored(TGW_SRC, "      } catch (e) { refuse(e); }\n      return undefined;\n    };", "      } finally { }\n      return undefined;\n    };", 'file-run-no-catch'), 'file-run-no-catch');
+  const r = await fileRoad(NOCATCH, 'file-throw-red', fileThrow);
+  check('⑥c (3) RED (the throw not answered): the request hangs — no answer for it', verdictOf(r.A === 'unanswered'), r); }
 
 // ── ⑦ B-574d family (4), S-groups (主开发 r12116 / r12362): A REMOVAL AND A CLEAR NEVER HOLD THE HUB'S LOOP FOR AN ARCHIVE APPEND ──
 // Through the two doors — the DELETE route (src/server/task-groups-wiring.js mountRoutes on a fake app) and the record clear

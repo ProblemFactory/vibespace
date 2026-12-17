@@ -328,6 +328,12 @@ const ARCHIVE_BUSY = (why) => Object.assign(new Error(`the Activity log's storag
 // B-574d, S-groups' import doors (主开发 r13005 (1)): an import still WAITING its turn when the hub stops — nothing of it applied, answered
 // on the writer's synchronous road (inside the exit's flush); the page says it in the reader's language by its code
 const IMPORT_STOPPED = () => Object.assign(new Error('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'), { code: 'EVSIMPORTSTOPPED' });
+// 主开发 r13320 (3) / r13322 (a): a holder that had APPLIED sections when the exit began answers ONCE what it applied — true whether it
+// stopped between sections or had applied them all and only waited for their landings (a person holds one file: the same file again,
+// never «the rest»); `part`: the words of a turn that applied something (r13322 (b): a route answers them by its own list)
+const IMPORT_PART = (applied) => Object.assign(new Error(`VibeSpace was stopping before this import finished. Already applied: ${[].concat(applied || []).join(', ')}. Import the same file again once VibeSpace is back.`), { code: 'EVSIMPORTSTOPPED', part: true, applied: [].concat(applied || []) });
+// 主开发 r13320 (4): an import that waited past the writer's synchronous bound for its turn — refused 409, nothing applied; no time promised
+const IMPORT_BUSY = () => Object.assign(new Error('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.'), { code: 'EVSIMPORTBUSY' });
 const ARCHIVE_FAILING = (why) => Object.assign(new Error(`the Activity log's archive write keeps failing (${why}) — nothing was imported; its entries stay in the live list and the store writer retries`), { code: 'EVSARCHIVEFAILING' });
 const parseLine = (ln) => { try { const p = JSON.parse(ln); return p && typeof p === 'object' && p.id ? p : null; } catch { return null; } };
 // r7700 / r7717: the archive's window WHOLE or «not read» — a shorter answer joined bytes that do not meet (a page of the Activity
@@ -3514,6 +3520,9 @@ class TaskGroupManager {
       if (said) return;
       const still = owing();
       if (!still.length) { tell(null); return; }
+      // r13240 (6): AT THE BOUND the writer's own record says what each month still owed IS — a write that FAILED in this wait is FAILING
+      // (the store's fail word is cleared at the wait's start, and the writer's backoff outlasts the bound), never «still being written»
+      for (const f of still) { const q = this._archQ.get(f); let n = null; try { n = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(f) : null; } catch { n = null; } if (q.failWhy || (n && n.why === 'failed')) { tell(ARCHIVE_FAILING(q.failWhy || String((n && n.code) || 'an error'))); return; } }
       const fly = still.filter((f) => this._archQ.get(f).flying);
       for (const f of fly) this._archQ.get(f).heldAt = Date.now();
       tell(ARCHIVE_BUSY(fly.length ? `its write was still held by the storage after ${(bound / 1000).toFixed(1)} s` : 'its write was not made'));
@@ -3555,28 +3564,55 @@ class TaskGroupManager {
     catch { said(false); }
   }
   /** B-574d, S-groups' import doors (主开发 r13005 (1)): ONE IMPORT AT A TIME — a configuration import and a task-file import each act in a
-   *  TURN: a second waits behind the first (no refusal, no new words), its bounds counted from its own turn. `run(done)` starts at its turn
-   *  and calls done() ONCE when its answer is given. A turn that ends while the hub is stopping answers every import still waiting NOT
-   *  LANDED — `stopped(err)` (EVSIMPORTSTOPPED) on that same synchronous road (inside the exit's flush), nothing of it applied.
+   *  TURN: a second waits behind the first, its bounds counted from its own turn. `run(done, turn)` starts at its turn and calls done() ONCE
+   *  when its answer is given; `turn.applied` is set by the route at its first section, `turn.stopped` by the exit's start (below) — a
+   *  continuation of a stopped turn applies nothing and answers nothing. `stopped(err)` answers an import that never acts: EVSIMPORTSTOPPED
+   *  (503) at a stop, EVSIMPORTBUSY (409, r13320 (4)) when it WAITED past the writer's synchronous bound (a third of its grace — 30 s at the
+   *  default 90 s) for its turn. `atExit()` (r13320 (3)): the holder that had applied sections when the exit began answers ONCE what it
+   *  applied (IMPORT_PART). THE EXIT'S START (r13320 (1), the writer's onExitBegin, registered at the first turn): every waiting import is
+   *  answered EVSIMPORTSTOPPED at once, and the holder — nothing applied: EVSIMPORTSTOPPED; sections applied: atExit — its turn ended there:
+   *  a month that lands in the exit's pass, its own timer, a waiter the exit never resolves can no longer apply it or leave it unanswered.
    *  → { waiting } — how many imports were ahead of this one (0: it acts now) */
-  importTurn(run, stopped) {
-    const q = this._imports || (this._imports = { busy: false, waiting: [] });
+  importTurn(run, stopped, { atExit = null } = {}) {
+    const q = this._imports || (this._imports = { busy: null, waiting: [] });
+    const W = (() => { try { return this._writer(); } catch { return null; } })();
+    const exiting = () => { try { return !!(W && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null); } catch { return false; } };
+    if (!q.hooked && W && typeof W.onExitBegin === 'function') { q.hooked = true; W.onExitBegin(() => this._importsAtExit()); }
     const start = (job) => {
-      q.busy = true;
-      let ended = false;
-      const done = () => { if (ended) return; ended = true; q.busy = false; next(); };
-      try { job.run(done); } catch (e) { console.warn(`[tasks] an import's turn threw: ${(e && e.code) || 'an error without a code'}`); done(); }
+      if (job.timer) { clearTimeout(job.timer); job.timer = null; }
+      q.busy = job; job.turn = { applied: false, stopped: false, ended: false };
+      const done = () => { if (job.turn.ended) return; job.turn.ended = true; if (q.busy === job) q.busy = null; next(); };
+      job.end = done;
+      try { job.run(done, job.turn); } catch (e) { console.warn(`[tasks] an import's turn threw: ${(e && e.code) || 'an error without a code'}`); done(); }
     };
     const next = () => {
       if (q.busy || !q.waiting.length) return;
-      let stopping = false; try { const W = this._writer(); stopping = typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null; } catch { stopping = false; }
-      if (stopping) { for (const job of q.waiting.splice(0)) { try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }
+      if (exiting()) { for (const job of q.waiting.splice(0)) { if (job.timer) { clearTimeout(job.timer); job.timer = null; } try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }
       start(q.waiting.shift());
     };
+    const job = { run, stopped, atExit, timer: null };
+    if (exiting()) { try { stopped(IMPORT_STOPPED()); } catch { } return { waiting: 0 }; }   // asked after the exit began: nothing applied
     const ahead = q.waiting.length + (q.busy ? 1 : 0);
-    if (q.busy) { q.waiting.push({ run, stopped }); return { waiting: ahead }; }
-    start({ run, stopped });
+    if (q.busy) {
+      q.waiting.push(job);
+      const bound = Math.round((W && Number.isFinite(W.graceMs) && W.graceMs > 0 ? W.graceMs : 90000) / 3);   // the writer's synchronous bound
+      job.timer = setTimeout(() => { job.timer = null; const i = q.waiting.indexOf(job); if (i < 0) return; q.waiting.splice(i, 1); try { stopped(IMPORT_BUSY()); } catch { } }, bound);
+      job.timer.unref?.();
+      return { waiting: ahead };
+    }
+    start(job);
     return { waiting: 0 };
+  }
+  /** r13320 (1): the exit's start — it only ANSWERS (no store write, no dirty, no await, no timer armed) */
+  _importsAtExit() {
+    const q = this._imports; if (!q) return;
+    for (const job of q.waiting.splice(0)) { if (job.timer) { clearTimeout(job.timer); job.timer = null; } try { job.stopped(IMPORT_STOPPED()); } catch { } }
+    const h = q.busy; if (!h || !h.turn || h.turn.ended) return;
+    h.turn.stopped = true;
+    // atExit(part): the route names what it applied. r13322 (b): a holder that APPLIED something and was handed no atExit is never told
+    // «nothing of this import was applied» — the part words through stopped (an empty list: it named none)
+    try { if (!h.turn.applied) h.stopped(IMPORT_STOPPED()); else if (typeof h.atExit === 'function') h.atExit(IMPORT_PART); else h.stopped(IMPORT_PART([])); } catch { }
+    h.end();
   }
 
   /** a group's removal: what it still owes its archive is DROPPED (never written after its folder went); an append on its way lands
@@ -4064,4 +4100,4 @@ class TaskGroupManager {
 }
 
 // B-31d7: the item's line + detail caps, for the route that REFUSES past them before a write (never a silent clip)
-module.exports = { landingAnswerOf, TaskGroupManager, PARENT_REFUSALS, BACKLOG_REFUSALS, backlogWithRow, oldPageAdd, MEMBER_RESULTS_MAX, DECIDE_BOUND_MS, BACKLOG_PRIORITIES, BACKLOG_CAPS: Object.freeze({ text: CAPS.backlogItem, detail: CAPS.detail }), CHANNELS_SECTION_LINES };
+module.exports = { landingAnswerOf, TaskGroupManager, IMPORT_PART, IMPORT_BUSY, PARENT_REFUSALS, BACKLOG_REFUSALS, backlogWithRow, oldPageAdd, MEMBER_RESULTS_MAX, DECIDE_BOUND_MS, BACKLOG_PRIORITIES, BACKLOG_CAPS: Object.freeze({ text: CAPS.backlogItem, detail: CAPS.detail }), CHANNELS_SECTION_LINES };

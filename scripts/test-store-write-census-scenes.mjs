@@ -964,9 +964,9 @@ await guarded('⑭', async () => {
     ok(J(XA.disk2) === J({ 'claude:b': 'two' }), 'CONTROL (the second rename built on the DISK\'s state, in a copy): it loses the first — only «two» lands (red)', XA.disk2);
     // RED (b): the PATCH door answered at once; the import answered before its stores
     const ANS_A = /^( {4}const rev = UO\.revOf\(_userStateCache\);[^\n]*\n {4}answerAfter\(userStateHold, res, \(\) => res\.json\(\{ success: true, rev, epoch: userStateEpoch\(\) \}\)\);[^\n]*\n)(?=  \}\);\n  \/\/ THE OPS DOOR)/m;
-    const IMP_A = '    afterAll(movedOf(), (bad) => {\n';
+    const IMP_A = '    afterAllG(movedOf(), (bad) => {\n';
     ok(PSRC.split(IMP_A).length === 2, 'control setup: the import\'s wait for its stores is found once');
-    const XB = await lawScene(() => mutantCopies('swc-pl-now', REPO).load(PREL, anchored(anchored(PSRC, ANS_A, "    res.json({ success: true, rev: UO.revOf(_userStateCache), epoch: userStateEpoch() });   // MUTANT: answered at once\n", 'pl-answer-now'), IMP_A, '    afterAll([], (bad) => {   // MUTANT: answered before its stores\n', 'pl-import-now')), 'now');
+    const XB = await lawScene(() => mutantCopies('swc-pl-now', REPO).load(PREL, anchored(anchored(PSRC, ANS_A, "    res.json({ success: true, rev: UO.revOf(_userStateCache), epoch: userStateEpoch() });   // MUTANT: answered at once\n", 'pl-answer-now'), IMP_A, '    afterAllG([], (bad) => {   // MUTANT: answered before its stores\n', 'pl-import-now')), 'now');
     ok(XB.answeredAt1 === true && XB.impBefore === true, 'CONTROL (the PATCH door\'s answer at once, the import\'s before its stores — in a copy): both answered while their change is not on disk (red)', { at1: XB.answeredAt1, imp: XB.impBefore });
     // RED (a), THE MECHANISM: the change taken but the list in memory NOT moved to it (the next change built on the state the start read)
     const ACC_A = "accepted: () => { _userStateCache = st; _userStateFacts.commit(draft); } }); }\n";

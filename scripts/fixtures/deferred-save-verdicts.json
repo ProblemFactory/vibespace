@@ -495,8 +495,8 @@
  {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.importFromFile · _save()",
   "verdict": "waits",
-  "why": "POST /api/tasks/import answers through onDisk (bounded landing, notOnDisk said).",
-  "at": "src/server/task-groups-wiring.js:try { onDisk(res, { success: true, task: tasks.importFromFile(req.body?.path) }); }",
+  "why": "POST /api/tasks/import answers after its groups land (its own persisted answer — r13240 (2): a throw there is answered and the turn ends; bounded landing, notOnDisk said).",
+  "at": "src/server/task-groups-wiring.js:let task; try { task = tasks.importFromFile(req.body?.path); } catch (e) { return refuse(e); }",
   "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the person's «done»: it says not on disk"
  },
@@ -504,8 +504,8 @@
   "key": "task-groups · src/task-groups.js · TaskGroupManager.importBundle · _save()",
   "verdict": "waits",
   "why": "the groups land before the import writes other stores: the config route awaits importLanded (the writer's durable, its bound), never the loop's (B-574d S-groups' import doors)",
-  "at": "src/routes/persistence.js:if (T && typeof T.importLanded === 'function') { T.importLanded(guard((ok, why) => (ok ? afterTasks() : afterAll(movedOf(),",
-  "branch": "src/routes/persistence.js:(ok ? afterTasks() : afterAll(movedOf(), (bad) => { exitSafe(res); res.status(503).json({ error: `the imported Task Groups are not on disk yet",
+  "at": "src/routes/persistence.js:if (T && typeof T.importLanded === 'function') { T.importLanded(guard((ok, why) => (turn.stopped ? undefined : ok ? afterTasks() : afterAllG(movedOf(),",
+  "branch": "src/routes/persistence.js:(turn.stopped ? undefined : ok ? afterTasks() : afterAllG(movedOf(), (bad) => { exitSafe(res); res.status(503).json({ error: `the imported Task Groups are not on disk yet",
   "stops": "the import's other stores (the import stops, said)"
  },
  {

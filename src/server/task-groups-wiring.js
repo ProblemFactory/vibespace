@@ -212,16 +212,42 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // r13005): that settle AWAITED, never the loop's (importArchiveSettled), the file read and applied in the same turn of the loop as its
     // answer (importFromFile checks the archive again at its use), answered once its groups landed (onDisk); ONE IMPORT AT A TIME — this
     // import acts in its TURN, behind a configuration import still landing (a stop answers it waiting NOT LANDED, EVSIMPORTSTOPPED)
-    const refuse = (e) => { const ar = !!e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING'); exitSafe(res); res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400).json({ error: e.message, ...(ar ? { code: e.code } : {}) }); };
-    const run = (done) => {
+    const refuse = (e) => { if (res.headersSent) return; const ar = !!e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING'); exitSafe(res); res.status(ar ? (e.code === 'EVSARCHIVEFAILING' ? 503 : 409) : 400).json({ error: (e && e.message) || String(e), ...(ar ? { code: e.code } : {}) }); };
+    // 主开发 r13320: the turn's handle (a continuation of a stopped turn applies nothing and answers nothing) and what this import applied
+    let turn = { applied: false, stopped: false }, appliedNow = [];
+    const run = (done, t) => {
+      if (t) turn = t;
       const end0 = res.end; let fired = false;
       if (done) res.end = function (...a) { const r = end0.apply(this, a); if (!fired) { fired = true; try { done(); } catch { /* the turn's own end */ } } return r; };
-      const go = () => { try { onDisk(res, { success: true, task: tasks.importFromFile(req.body?.path) }); } catch (e) { refuse(e); } };
-      if (typeof tasks.importArchiveSettled !== 'function') return go();
-      tasks.importArchiveSettled((err) => { if (err) return refuse(err); return go(); });
+      // r13240 (3): a synchronous throw at the start of its run is ANSWERED (refuse, its 400) — the turn ends with the answer
+      try {
+        // r13240 (2) THE BELT: the landing's answer is this route's own (the shared onDisk swallows a throw in its callback, and the turn
+        // would stay open): a throw there is answered 500 by its words, with what was applied, and the turn ends
+        const go = () => {
+          if (turn.stopped) return undefined;
+          let task; try { task = tasks.importFromFile(req.body?.path); } catch (e) { return refuse(e); }
+          turn.applied = true; appliedNow = [String((task && task.title) || 'the imported Task Group')];   // its name as a person reads it, never an id
+          const body = { success: true, task };
+          if (typeof tasks.persisted !== 'function') { exitSafe(res); res.json(body); return undefined; }
+          tasks.persisted((saved) => {
+            if (turn.stopped) return;   // answered at the exit's start (what it applied)
+            try { exitSafe(res); const a = require('../task-groups.js').landingAnswerOf(tasks, saved, body); if (a.status !== 200) res.status(a.status); res.json(a.body); }
+            catch (e) { if (!res.headersSent) { exitSafe(res); res.status(500).json({ error: (e && e.message) || String(e), code: (e && e.code) || 'import_failed', applied: appliedNow }); } else if (done) { try { done(); } catch { } } }
+          });
+          return undefined;
+        };
+        if (typeof tasks.importArchiveSettled !== 'function') return go();
+        tasks.importArchiveSettled((err) => { if (turn.stopped) return undefined; if (err) return refuse(err); return go(); });
+      } catch (e) { refuse(e); }
       return undefined;
     };
-    if (typeof tasks.importTurn === 'function') { tasks.importTurn(run, (err) => { exitSafe(res); res.status(503).json({ error: String(err.message || err), code: err.code || 'EVSIMPORTSTOPPED' }); }); return undefined; }
+    const partAnswer = (part) => { if (res.headersSent) return; exitSafe(res); const e = part(appliedNow); res.status(503).json({ error: e.message, code: e.code, applied: appliedNow }); };   // r13320 (3)
+    if (typeof tasks.importTurn === 'function') {
+      tasks.importTurn(run,
+        (err) => { if (res.headersSent) return; if (err && err.part) { partAnswer(require('../task-groups.js').IMPORT_PART); return; } exitSafe(res); res.status(err && err.code === 'EVSIMPORTBUSY' ? 409 : 503).json({ error: String((err && err.message) || err), code: (err && err.code) || 'EVSIMPORTSTOPPED' }); },   // r13320 (4): waited past its bound: 409 · r13322 (b)
+        { atExit: partAnswer });   // r13320 (3)
+      return undefined;
+    }
     return run(null);
   });
   return { convOps };

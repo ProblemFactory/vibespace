@@ -480,7 +480,10 @@ console.log('② the moved stores hand their bytes to the writer by name; nothin
   const cureT = { ar: src('src/agent-routes.js'), jw: src('src/server/jobs-wiring.js'), tw: src('src/server/task-groups-wiring.js'), rcr: src('src/routes/records-clear.js'), jb };
   const cnt = (t, re) => (t.match(re) || []).length;
   const cureAnswers = (t) => cnt(t.ar, /\ba\.jm\.persisted\(\(saved\) => \{/g) === 4 && cnt(t.jw, /\bjm\.persisted\(\(saved\) => \{/g) === 5
-    && /tasks\.persisted\(\(saved\) => \{ try \{ require\('\.\.\/store-writer\.js'\)\.identityAtExit\(res\); const a = require\('\.\.\/task-groups\.js'\)\.landingAnswerOf\(tasks, saved, body, notYet\); if \(a\.status !== 200\) res\.status\(a\.status\); res\.json\(a\.body\); \} catch \{ \} \}\)/.test(t.tw) && cnt(t.tw, /\bonDisk\(res, /g) === 7
+    && /tasks\.persisted\(\(saved\) => \{ try \{ require\('\.\.\/store-writer\.js'\)\.identityAtExit\(res\); const a = require\('\.\.\/task-groups\.js'\)\.landingAnswerOf\(tasks, saved, body, notYet\); if \(a\.status !== 200\) res\.status\(a\.status\); res\.json\(a\.body\); \} catch \{ \} \}\)/.test(t.tw) && cnt(t.tw, /\bonDisk\(res, /g) === 6
+    // 主开发 r13240 (2) / r13320: the task-file import answers its landing ITSELF on the same synchronous road (its own belt: a throw there is
+    // answered 500 with what it applied, and a turn stopped at the exit's start answers nothing more) — onDisk's 7th call before
+    && /          tasks\.persisted\(\(saved\) => \{\n            if \(turn\.stopped\) return;[^\n]*\n            try \{ exitSafe\(res\); const a = require\('\.\.\/task-groups\.js'\)\.landingAnswerOf\(tasks, saved, body\);/.test(t.tw)
     // an answer made while the hub stops goes out UNENCODED (compression's zlib is asynchronous — process.exit comes first):
     // every answer on the synchronous road calls identityAtExit — agent-routes 6 (jobs 4, answerOnDisk, the clear verbs), the
     // jobs panel 5 (the deferred-save census: + the two seen marks), the Task Group panel's helper 1 and a group removal's refusal 1 (B-574d
@@ -492,7 +495,7 @@ console.log('② the moved stores hand their bytes to the writer by name; nothin
     && /    answerOnDisk\(res, \{\n      success: true,\n      backlog: sortBacklog\(/.test(t.ar) && /return answerOnDisk\(res, \{ success: true, group: brief\(tasks\.view\(bind\.id\)\) \}\)/.test(t.ar)
     && cnt(t.rcr, /answer: \(r\) => \{ try \{/g) === 2 && /  announce\(job, text\) \{[\s\S]{0,1600}?this\._save\(stashed \? \{\} : \{ paced: true \}\);/.test(t.jb)
     && ![t.ar, t.jw, t.tw, t.rcr].some((x) => /persisted\(\)\.then\(/.test(x));
-  ok(verdictOfGuard(cureAnswers(cureT)), 'the U4/U5 cure: every waiting route answers on the writer\'s synchronous road (jobs 4 + 5, the Task Group panel\'s 7, the record clear\'s 2); a group-admin unbind / update / create / bind and every writing backlog verb wait (the deferred-save census: create and bind too; the census cure: a backlog add, done, drop, edit and unclaim too); announce paced (urgent only when its owner copy was only stashed — the moved2 cure 2); no persisted().then( left');
+  ok(verdictOfGuard(cureAnswers(cureT)), 'the U4/U5 cure: every waiting route answers on the writer\'s synchronous road (jobs 4 + 5, the Task Group panel\'s 6 and the task-file import\'s own, the record clear\'s 2); a group-admin unbind / update / create / bind and every writing backlog verb wait (the deferred-save census: create and bind too; the census cure: a backlog add, done, drop, edit and unclaim too); announce paced (urgent only when its owner copy was only stashed — the moved2 cure 2); no persisted().then( left');
   ok(!cureAnswers({ ...cureT, jw: cureT.jw.replace('jm.persisted((saved) => {', 'jm.persisted().then((saved) => {') }), 'NEGATIVE CONTROL (the U4/U5 cure): one jobs route back on the promise road is red');   // stale-pins: kept — a negative control: the route as it was before the cure
   {   // the census cure (主开发 2026-11-19 08:56Z, the hunt's finding 2): EVERY writing backlog verb answers once on disk — RED (anchored): the run's own answer
     const { anchored } = await import('./scratch.mjs');

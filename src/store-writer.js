@@ -1146,10 +1146,24 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   const exitWritten = [];   // the writer's stores written since the exit began (the keeper's line names them)
   /** the shutdown starts (`at`: the signal's own time when the caller kept it): no more writes are started by the timer; a
    *  store's own flush only keeps it dirty (exitFlush writes everything once). `crash`: the crash road (uncaughtException) */
+  // 主开发 r13320 (1) — THE EXIT'S START, ONE HOOK: `onExitBegin(fn)` — every listener runs ONCE, synchronously, at the FIRST beginExit
+  // (the stop's road and the crash road both call it), each in its own catch (a throw said by its code; the exit goes on). A listener only
+  // ANSWERS — no store write, no dirty(), no await, no module's first load, no timer armed: its cost is one answer a waiting caller. A
+  // listener registered AFTER the exit began runs AT ONCE, synchronously, in the same catch (a road that asks late is answered too).
+  // Nothing else of the exit moves: the listeners run at the end of beginExit, before the caller's rank-0 pass, as cheap as their answers
+  const exitBeginFns = new Set(); let exitBegan = false;
+  const runExitBegin = (fn) => { try { fn(); } catch (e) { say(`[store-write] a listener at the exit's start threw (${(e && e.code) || 'an error without a code'}) — the exit goes on`); } };
+  /** → an unsubscribe function (a no-op once the listener ran) */
+  function onExitBegin(fn) {
+    if (typeof fn !== 'function') return () => { };
+    if (exitBegan) { runExitBegin(fn); return () => { }; }
+    exitBeginFns.add(fn); return () => { exitBeginFns.delete(fn); };
+  }
   function beginExit({ at = null, crash = false } = {}) {
     exiting = true; if (exitFrom == null) exitFrom = Number.isFinite(at) ? at : now(); if (timer) { clearTimeout(timer); timer = null; }
     if (crash && crashAt == null) crashAt = now();
     armKeeper(crash ? 'crash' : 'stop');
+    if (!exitBegan) { exitBegan = true; const fns = [...exitBeginFns]; exitBeginFns.clear(); for (const fn of fns) runExitBegin(fn); }   // r13320 (1)
   }
   /** the SIGNAL came (the shutdown's hand-over settle may still run): the stop's grace runs from now — the writer keeps
    *  writing as before until beginExit */
@@ -1292,7 +1306,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  on at its bound: a caller that would wait on it again asks first and refuses at once (its next try after the job settles) */
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
   const laneHeld = (file) => { const s = stores.get(file); const l = s && s.onS ? LS : s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
-  return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
+  return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, removeAfter, durable, whenDurable, onExitBegin, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 
 /** THE process's writer (one thread, one queue for every store) */
