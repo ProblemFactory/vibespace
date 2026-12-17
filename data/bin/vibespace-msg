@@ -204,9 +204,10 @@ const JUMP_LEVELS = ['gap', 'now', 'kill'];
 const JUMP_DID = {
   ran: (n) => `${n} had no turn running — it runs now as the wake it is (the level was not needed)`,
   // B-60a0 U2: the target's running agent took the level — what it does, by the level's own road (it says what it did on its own record)
-  handed: (n, j) => (j.level === 'gap' ? `handed to ${n}'s agent at level gap — its running turn stops at the close of its current step (nothing in flight cut) and the message runs first; if the turn ends before that, the message runs right after it`
-    : j.level === 'kill' ? `handed to ${n}'s agent at level kill, the last resort — its CLI process is ended now (what the turn did stays) and the message runs first on a new process`
-      : `handed to ${n}'s agent at level now — its running turn is stopped now (what it did stays) and the message runs first`),
+  // r13239 (5): what the hub knows AT THE WRITE — handed at that level; what the agent does if the turn is still running; that it runs at once if not
+  handed: (n, j) => (j.level === 'gap' ? `handed to ${n}'s agent at level gap — if its turn is still running when the agent takes it, that turn stops at the close of its current step (nothing in flight cut) and the message runs first, or right after the turn if it ends before that step closes; if the turn has already ended, the message runs at once`
+    : j.level === 'kill' ? `handed to ${n}'s agent at level kill, the last resort — if its turn is still running when the agent takes it, its CLI process is ended (what the turn did stays) and the message runs first on a new process; if the turn has already ended, the message runs at once`
+      : `handed to ${n}'s agent at level now — if its turn is still running when the agent takes it, that turn is stopped (what it did stays) and the message runs first; if the turn has already ended, the message runs at once`),
   'into-turn': (n) => `handed into ${n}'s running turn — read at its next step, nothing it was doing cut`,
   waits: (n) => `${n}'s turn began first — it waits behind that turn (the level was not used)`,
   owed: (n) => `${n} is stopped — it runs when ${n} is resumed (the level was not needed)`,

@@ -69,6 +69,7 @@
 //       $AGY_STUB_STEP_GATE (and `overlap`'s second hold, that path + '.2'; 15 s cap each: a stand-in never lingers) — written AFTER
 //       every other shape of the turn, before its reply:
 //       text naming `gatetool`    → a run_command step ACTIVE, held; then its DONE
+//       text naming `gatecancel`  → a run_command step ACTIVE, held; then its update in state CANCELLED — no DONE, no ERROR: no close (r13239 (8))
 //       text naming `gatetext`    → an agent_response ACTIVE with a delta (a text block open), held; then its DONE
 //       text naming `between`     → an agent_response DONE, then the hold with NOTHING open
 //       text naming `overlap`     → two tool steps ACTIVE, held; the first DONE; held again ('.2'); the second DONE
@@ -341,6 +342,7 @@ async function turn(text) {
     const k = step++; toolStep(k, 'ACTIVE'); await gateOpen(); toolStep(k, 'DONE');
   }
   if (/\bgatetool\b/.test(text)) { const k = step++; modelCall(k); toolStep(k, 'ACTIVE'); await gateOpen(); toolStep(k, 'DONE'); }
+  if (/\bgatecancel\b/.test(text)) { const k = step++; modelCall(k); toolStep(k, 'ACTIVE'); await gateOpen(); toolStep(k, 'CANCELLED'); }   // r13239 (8): an end that is no close
   if (/\bgatetext\b/.test(text)) {
     const k = step++; modelCall(k);
     out({ event: 'step_update', step_update: { conversation_id: cid, step_index: k, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Working it out' } });

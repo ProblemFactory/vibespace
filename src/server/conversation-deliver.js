@@ -2806,13 +2806,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  B-60a0 U2 (主开发 r12997): a busy target whose RUNNING wrapper adverts the level (its side file's jumpLevels: the process's own
    *  word, never its harness's name or a version) is served by that wrapper — the rpc rung writes the frame with the level (outcome
    *  'jump'); a wrapper that adverts none (every one before U2) is refused as before.
+   *  r13239 (2): ONE PREDICATE — the verdict serves a level only on the wrapper the rpc rung will write into (findRpcPeer: its own
+   *  exclusions — a pending fork, a move in flight, a far host, a wrapper whose own word names no peer frame — are the verdict's too),
+   *  so the route never judges served what the door then refuses.
    *  → { ok: true, outcome: 'idle'|'into-turn'|'jump' } | { ok: false, code, why } */
-  function jumpLevelsOf(s) {
-    try {
-      for (const [wid, x] of activeSessions || []) if (x === s) return wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath).jumpLevels || [];
-    } catch { }
-    return [];
-  }
   function jumpVerdict(cid, level) {
     if (!JUMP_LEVELS.includes(level)) return { ok: false, code: 'bad-jump', why: `a jump's level is one of ${JUMP_LEVELS.join(', ')}` };
     const s = localSessionFor(cid);
@@ -2823,8 +2820,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (busyOf(cid) !== true) return { ok: true, outcome: 'idle' };
     if (level === 'gap' && capsOf(s.backend).peerDelivery === 'cli-inbox') return { ok: true, outcome: 'into-turn' };
     // B-60a0 U2: its running wrapper serves the level — asked only on the lane whose frame carries one (the descriptor's 'rpc-queue': the
-    // rung that writes the wrapper's own frame); the advert is the process's word, never its harness's name
-    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat' && s.pty && jumpLevelsOf(s).includes(level)) return { ok: true, outcome: 'jump' };
+    // rung that writes the wrapper's own frame); the advert is the process's word, never its harness's name. r13239 (2): the rung's own predicate
+    const rpc = findRpcPeer(cid);
+    if (rpc && (rpc.wc.jumpLevels || []).includes(level)) return { ok: true, outcome: 'jump' };
     return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it goes the way this conversation takes any message` };
   }
 
@@ -3091,28 +3089,35 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // a bound on a money record refuses at the send, by name (round 2) — before any frame, the hold given back in `finally`
         const queuedFull = !steersIntoRunningTurn && rpc.s._isStreaming === true ? queued.full(cid) : null;
         if (queuedFull) return { ok: false, lane: 'rpc-queue', kind, refused: 'queued-full', reason: queuedFull };
+        // r13239 (3): THE TRY HOLDS THE WRITE ALONE — what follows a WRITTEN frame can never hand the message on again (a throw in its
+        // bookkeeping fell through to the door's refusal, or on the plain road to the next rung: one message, two deliveries)
+        let written = false;
         try {
           rpc.s.pty.write(JSON.stringify({ type: 'peer-message', text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.channel ? { channel: opts.channel } : {}), ...(opts.group ? { group: opts.group } : {}), ...(jumpServed ? { jump: jumpServed, jumpId: opts.jumpId != null ? String(opts.jumpId).slice(0, 80) : null } : {}) }) + '\n');   // B-60a0 U2: the level and the posted message's own id, only where its wrapper serves it
-          require('./sent-record.js').noteFor(rpc.s, { text, kind: kind === 'notification' ? 'notice' : 'peer' });   // B-9a2e: the rpc-queue road's own record (a codex rollout keeps no peer mark) — VibeSpace's own notice is a notice, never a peer's frame   // `group`: the wrapper's marker carries it (lane group-report-card) — an older wrapper ignores it and draws the fromName card
+          written = true;
+        } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }
+        if (written) {
+          const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] rpc-queue: the ${what} after a written frame failed (${e.message}) — the frame stands, nothing is handed on`); return fallback; } };
+          afterWrite('sent record', () => { require('./sent-record.js').noteFor(rpc.s, { text, kind: kind === 'notification' ? 'notice' : 'peer' }); });   // B-9a2e: the rpc-queue road's own record (a codex rollout keeps no peer mark) — VibeSpace's own notice is a notice, never a peer's frame   // `group`: the wrapper's marker carries it (lane group-report-card) — an older wrapper ignores it and draws the fromName card
           // EVERY frame joins the settle queue, charged or not — the wrapper
           // answers in write order, so a queue holding only the predicted-free
           // ones would hand this frame's answer to the next frame's entry.
           // the settle queue now owns this hold: it is charged when the wrapper
           // says the frame opened a turn after all, and released when it confirms
           // the steer — so the money is NOT settled here, it is handed on
-          if (steersIntoRunningTurn) { machineTurn(); money.settled = true; noteFrameWritten(cid, charged); }
+          if (steersIntoRunningTurn) { machineTurn(); money.settled = true; afterWrite('settle note', () => noteFrameWritten(cid, charged)); }
           else if (rpc.s._isStreaming === true) {
             // IN A TURN (lane queued-is-not-woke, law 1): the wrapper QUEUES this frame behind the running turn — said as
             // waiting, the group's mark held, the charge OWED until a turn carries it (or released when it is handed back)
             machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)
-            const qe = queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}` });   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
-            noteFrameWritten(cid, null, qe.id);
+            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}` }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
+            afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined));
             return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
           }
-          else { spent(); noteFrameWritten(cid, null); }
+          else { spent(); afterWrite('settle note', () => noteFrameWritten(cid, null)); }
           return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
-        } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }
+        }
       }
       // B-60a0 U2: a jump its wrapper serves that the rpc rung did not take (its frame not written) is refused here by the door's own
       // words — never handed on as a plain message in its place (the message is posted and rides the next turn)

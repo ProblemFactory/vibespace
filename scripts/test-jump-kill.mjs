@@ -30,13 +30,13 @@ const [P0, P1, P2] = [noProcessPid(0), noProcessPid(1), noProcessPid(2)];   // n
 
 /** the stand-ins: a child handle that records its own signal, an identity module that records every ask (and `raw`, a signal by a
  *  number, which only a red copy calls) — nothing reaches a real process */
-function standIns({ hasProc = true, tree = [{ pid: P1, starttime: 11, bootId: 'b' }, { pid: P2, starttime: 12, bootId: 'b' }], gone = [], notOurs = [], cut = false, alive = true, throws = false } = {}) {
+function standIns({ hasProc = true, tree = [{ pid: P1, starttime: 11, bootId: 'b' }, { pid: P2, starttime: 12, bootId: 'b' }], gone = [], notOurs = [], unknown = [], cut = false, alive = true, throws = false } = {}) {
   const calls = [];
   const child = { pid: P0, exitCode: alive ? null : 0, signalCode: null, kill(sig) { calls.push(['handle', sig]); return true; } };
   const PI = {
     hasProc: () => hasProc,
     treeOf: (roots) => { calls.push(['tree', roots.slice()]); if (throws) throw new Error('the listing could not be read'); return Object.assign(tree.slice(), { cut }); },
-    signalIdentity: (m, sig, opts) => { calls.push(['identity', m.pid, sig, !!(opts && opts.group)]); return gone.includes(m.pid) ? { ok: false, why: 'gone' } : notOurs.includes(m.pid) ? { ok: false, why: 'not-ours' } : { ok: true, target: m.pid }; },
+    signalIdentity: (m, sig, opts) => { calls.push(['identity', m.pid, sig, !!(opts && opts.group)]); return gone.includes(m.pid) ? { ok: false, why: 'gone' } : notOurs.includes(m.pid) ? { ok: false, why: 'not-ours' } : unknown.includes(m.pid) ? { ok: false, why: 'unknown' } : { ok: true, target: m.pid }; },
     raw: (pid, sig) => { calls.push(['raw', pid, sig]); },
   };
   return { child, PI, calls };
@@ -69,6 +69,11 @@ try {
     ok(r.ended === 1 && r.stale === 1 && !s.calls.some((c) => c[0] === 'raw') && s.calls.filter((c) => c[0] === 'identity').length === 2, 'K3 the second listed process gone at its signal: asked through the identity (its start judged there), not signalled, counted stale', { calls: s.calls, r });
     const o = standIns({ notOurs: [P1] }), ro = run(JK0, o);
     ok(ro.refused === 1 && ro.ended === 1, 'K3 a process not ours to signal is counted apart (refused)', ro);
+    // r13239 (6): UNKNOWN IS NEVER «GONE» — a listed process whose identity could not be read has its own count, and is never signalled
+    const u = standIns({ unknown: [P2] }), ru = run(JK0, u);
+    ok(ru.unknown === 1 && ru.stale === 0 && ru.ended === 1 && !u.calls.some((c) => c[0] === 'raw'), 'K3b a listed process whose identity could not be read: counted apart (unknown), never as gone, never signalled by its number', ru);
+    const ux = standIns({ unknown: [P2] }), rux = run(red("    else if (r && (r.why === 'unknown' || r.why === 'unknown-identity')) out.unknown++;", "    else if (false) out.unknown++;", 'unknown-as-gone'), ux);
+    ok(rux.stale === 1 && rux.unknown === 0, 'K3b RED: a copy without its own count says the unreadable one is no longer the process (gone)', rux);
     const x = standIns({ gone: [P2] });
     run(red("PI.signalIdentity(m, 'SIGKILL', { what: 'a process the CLI started', say: log })", "(PI.raw(m.pid, 'SIGKILL'), { ok: true })", 'by-number'), x);
     ok(x.calls.some((c) => c[0] === 'raw' && c[1] === P2), 'K3 RED: a copy that signals each listed process by its NUMBER signals the gone one (a number that could name another process by now)', x.calls);

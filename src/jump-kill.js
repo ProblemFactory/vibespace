@@ -14,17 +14,18 @@
  * SHARED: node builtins and src/proc-identity.js only (the identity module is handed in, so a suite runs both branches on a stand-in).
  * Its words name no harness.
  *
- *   killWithDescendants(child, { PI, log }) → { killed, listed, ended, stale, refused, noList, cut }
+ *   killWithDescendants(child, { PI, log }) → { killed, listed, ended, stale, unknown, refused, noList, cut }
  *     killed   the CLI process took the signal from its handle (false: it had already ended, or the signal failed)
  *     listed   how many descendants the list named (before the signal)
  *     ended    how many of them took the signal by identity
  *     stale    how many were no longer the process the list named (gone, or another process now) — not signalled
+ *     unknown  how many could not be judged (the identity could not be read) — never signalled, never counted as gone (r13239 (6))
  *     refused  how many were not ours to signal (EPERM)
  *     noList   the machine gave no process list: only the CLI process was ended
  *     cut      the list was read only in part (past its bound): more of what the CLI started may be left
  */
 function killWithDescendants(child, { PI = null, log = () => { } } = {}) {
-  const out = { killed: false, listed: 0, ended: 0, stale: 0, refused: 0, noList: false, cut: false };
+  const out = { killed: false, listed: 0, ended: 0, stale: 0, unknown: 0, refused: 0, noList: false, cut: false };
   if (!child || child.exitCode !== null || child.signalCode !== null) return out;   // nothing living to end
   const root = Number(child.pid);
   let members = [];
@@ -42,6 +43,7 @@ function killWithDescendants(child, { PI = null, log = () => { } } = {}) {
     const r = PI.signalIdentity(m, 'SIGKILL', { what: 'a process the CLI started', say: log });
     if (r && r.ok) out.ended++;
     else if (r && r.why === 'not-ours') out.refused++;
+    else if (r && (r.why === 'unknown' || r.why === 'unknown-identity')) out.unknown++;   // r13239 (6): could not be judged — its own count
     else out.stale++;
   }
   return out;

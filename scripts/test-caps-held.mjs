@@ -208,10 +208,9 @@ console.log('— ⑦ THE WIRING');
     'the claude consumer hands every queue_changed carrying verbs to noteAdvertVerbs (r6410: the wrapper\'s own publication, after its side file)');
   ok((wc.match(/setupSessionPty\(session, id, [^\n]*\{ newWrapper: true \}\)/g) || []).length === 3 && /primeWrapperCaps\(BUFFERS_DIR, id, session\.socketPath, \{ newWrapper: !!newWrapper \}\)/.test(ss),
     'ws-create\'s three spawns name a NEW wrapper process at the birth, and setupSessionPty hands it to the prime (r6410 (a))');
-  const CLASS = { 'src/server/conversation-deliver.js': 5,   // B-60a0 U2: + jumpVerdict's ask of the running wrapper's advert (jumpLevelsOf)
-    'src/server/permission-rules.js': 1, 'src/server/usage-pool-engine.js': 2, 'src/server/user-input.js': 3, 'src/ws-handler.js': 3 };
+  const CLASS = { 'src/server/conversation-deliver.js': 4, 'src/server/permission-rules.js': 1, 'src/server/usage-pool-engine.js': 2, 'src/server/user-input.js': 3, 'src/ws-handler.js': 3 };
   const counts = Object.fromEntries(Object.keys(CLASS).map((f) => [f, read(f).split('\n').filter((l) => /\bwrapperCaps\(/.test(l) && !/^\s*(\*|\/\/)/.test(l)).length]));   // code lines, never a comment's
-  ok(Object.entries(CLASS).every(([f, n]) => counts[f] === n), `the fourteen callers read through wrapperCaps, none around it (${JSON.stringify(counts)})`);
+  ok(Object.entries(CLASS).every(([f, n]) => counts[f] === n), `the thirteen callers read through wrapperCaps, none around it (${JSON.stringify(counts)})`);
   const shc = read('src/server/stash-handover.js').split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
   ok(!/\bwrapperCaps\(/.test(shc) && (shc.match(/WF\.heldWrapperCaps\(buffersDir, s\._webuiId\)/g) || []).length === 1, 'r10645 R6: the strip\'s typed-only sentence (asked at every list broadcast) reads the HELD copy only — heldWrapperCaps, never a side file on the loop');
 }

@@ -422,7 +422,7 @@ function restartChild(why, now = false, { kill = null } = {}) {
     kill.result = JK.killWithDescendants(old, { PI, log });
     try { old.stdin.destroy(); } catch { }
     const k = kill.result;
-    log(`restart (${why}) on conversation ${meta.sessionId || '(new)'} — the CLI ended by its handle (${k.killed ? 'signalled' : 'had already ended'}); ${k.noList ? 'no process list on this machine: only the CLI process' : `${k.listed} it started listed, ${k.ended} ended by identity, ${k.stale} no longer theirs, ${k.refused} not ours${k.cut ? ', the list read only in part' : ''}`}`);
+    log(`restart (${why}) on conversation ${meta.sessionId || '(new)'} — the CLI ended by its handle (${k.killed ? 'signalled' : 'had already ended'}); ${k.noList ? 'no process list on this machine: only the CLI process' : `${k.listed} it started listed, ${k.ended} ended by identity, ${k.stale} no longer theirs, ${k.unknown || 0} not judged (identity unreadable, not signalled), ${k.refused} not ours${k.cut ? ', the list read only in part' : ''}`}`);
     return;
   }
   try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }
@@ -1322,7 +1322,7 @@ async function takeJump(level, { text, fromName, peerKind, frameId, jumpId }) {
     }
     // no turn of its own is running (a restart in flight, a prompt still in its waits, no process): the message runs FIRST once one can
     const entry = { id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), text: body, opts };
-    placeJump(entry, true);
+    placeJump(entry);   // r13239 (7): BEHIND the jumps already queued — a second «now» in a restart's flight never runs before the first
     if (mine && !mine.dispatched) stopRunningTurn('jump', entry.id);   // a prompt in its waits goes back BEHIND it, its words kept (requeuePerson)
     else if (!child && !restarting && !shuttingDown && !childEnding) startChild();
     answer('queued', { did: 'ran' });

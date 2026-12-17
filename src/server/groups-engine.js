@@ -747,6 +747,9 @@ function create({
     // B-60a0 U2: handed (the target's running wrapper took the level: it acts by its own road, and says what it did on its own record)
     const jumped = jump ? { level: jump, outcome: r && r.ok ? (r.jumpHanded ? 'handed' : r.queued ? 'waits' : r.intoTurn ? 'into-turn' : 'ran') : 'refused', ...(r && !r.ok ? { code: r.code || r.refused || null } : {}) } : null;
     const withJump = jumped ? { jump: jumped } : {};
+    // r13239 (4): a HANDED jump is said as handed alone — its mark held as any frame a running turn has not carried yet (law 1), never
+    // listed as waiting behind that turn as well (the level stops it)
+    if (r && r.ok && r.queued && r.jumpHanded) { await markQueued(gid, member, rep.upTo, { since: r.since }); return { ok: true, lane: r.lane || null, ...withJump }; }
     if (r && r.ok && r.queued) { await markQueued(gid, member, rep.upTo, { since: r.since }); return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null, ...withJump }; }   // law 1: waiting, not woke
     if (r && r.ok) { await markReported(gid, member, rep.upTo); return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}), ...withJump }; }
     (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'} — it rides that member's next report`);

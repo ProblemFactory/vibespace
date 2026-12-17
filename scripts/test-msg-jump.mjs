@@ -51,7 +51,7 @@ const F = 'f0f0f0f0-7777-4000-8000-000000000007';   // phi — a far session the
 const Z = 'abababab-8888-4000-8000-000000000008';   // zeta — in the roster, its Task Groups unread, running nowhere
 let worlds = 0;
 /** ONE WORLD: the routes, the engine and the ladder — the real modules, or a red copy of one of them */
-function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e, wrap = {} } = {}) {
+function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e, wrap = {}, alsoInbox = [], onAuthorize = null } = {}) {   // r13239: alsoInbox (a wrapped conversation that ALSO has a CLI inbox), onAuthorize (a move begun inside the spend gate)
   const dataDir = path.join(ROOT, 'w' + (++worlds));
   fs.mkdirSync(dataDir, { recursive: true });
   const store = createChannelStore({ dir: path.join(dataDir, 'channels') });
@@ -79,13 +79,13 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engi
       fs.writeFileSync(path.join(dataDir, 'session-buffers', wid + '.json'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: o.backend, caps: o.caps }));
     }
   }
-  const auths = [], posts = [], parked = [];
+  const auths = [], posts = [], parked = [], releases = [];
   const deliver = DELIVER.create({
     dataDir, activeSessions: sessions, serverSetting: () => undefined,
-    peerMsg: { findPeer: (cid) => (!wrap[cid] && [...sessions.values()].some((x) => x.claudeSessionId === cid) ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },   // U2: a wrapped conversation has no CLI inbox (the rpc rung serves it)
+    peerMsg: { findPeer: (cid) => ((!wrap[cid] || alsoInbox.includes(cid)) && [...sessions.values()].some((x) => x.claudeSessionId === cid) ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },   // U2: a wrapped conversation has no CLI inbox (the rpc rung serves it)
     emitPeerCard: () => { },
-    authorizeSpend: (req) => { auths.push({ reason: req.reason, cid: req.cid }); return { ok: true, identity: { key: 'slot-1' } }; },
-    noteSpend: (c) => { spends.push(c); }, releaseSpend: () => { },
+    authorizeSpend: (req) => { auths.push({ reason: req.reason, cid: req.cid }); if (typeof onAuthorize === 'function') onAuthorize(sessions, req); return { ok: true, identity: { key: 'slot-1' } }; },
+    noteSpend: (c) => { spends.push(c); }, releaseSpend: () => { releases.push(1); },
     getHosts: () => ({}), getConvIndex: () => ({ ownerHost: (cid) => (cid === E ? 'h-paired' : null) }),
   });
   const spy = Object.assign(Object.create(deliver), { parkOwedWake: (...a) => { parked.push(a[0]); return deliver.parkOwedWake(...a); } });
@@ -112,9 +112,10 @@ function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engi
   });
   const busy = (cid, on) => { for (const s of sessions.values()) if (s.claudeSessionId === cid) s._isStreaming = on; };
   const stop = (cid) => { for (const [k, s] of [...sessions]) if (s.claudeSessionId === cid) sessions.delete(k); };
+  const moving = (cid, on = true) => { for (const s of sessions.values()) if (s.claudeSessionId === cid) s._moveHold = on; };   // r13239: a move in flight (the rung's own exclusion)
   let n = 0;
   const send = (to, jump, token) => call('/api/agent/msg/send', { to, text: `a jump ${++n}`, ...(jump === undefined ? {} : { jump }) }, token);
-  return { call, send, busy, stop, posts, auths, parked, deliver, eng, store, frames, spends };
+  return { call, send, busy, stop, moving, posts, auths, parked, deliver, eng, store, frames, spends, releases };
 }
 /** a red copy of ONE product module, the named line taken out */
 const red = (file, from, to, tag) => M.load(file, editAnchor(SRC(file), from, to, file), tag);
@@ -501,12 +502,13 @@ const CLI_LIST_FROM = "      if (!JUMP_LEVELS.includes(flags.jump)) {";
   const oldUsage = await run(['--help'], oldUsageCli);
   ok(!usageAgrees(oldUsage.out, cases), '(30) RED: the sentence as it stood at 1fa1b3a62 says an idle target takes any level — the route refuses the outsider\'s now there', oldUsage.out.slice(0, 200));
   // A8 (B-60a0 U2): «handed» — the target's running agent took the level — said by the level's own road; the door's fence's refusal
-  for (const [lv, re] of [['gap', /jump \(gap\): handed to gamma's agent at level gap — its running turn stops at the close of its current step \(nothing in flight cut\) and the message runs first/],
-    ['now', /jump \(now\): handed to gamma's agent at level now — its running turn is stopped now \(what it did stays\) and the message runs first/],
-    ['kill', /jump \(kill\): handed to gamma's agent at level kill, the last resort — its CLI process is ended now/]]) {
-    reply = { posted: true, group: { id: 'g-00000003', name: 'alpha & gamma', pair: true }, woke: [], refused: [], nextTurn: [], queued: [{ name: 'gamma', since: null }], intoTurn: [], jump: { level: lv, outcome: 'handed' } };
+  // r13239 (5): what the hub knows AT THE WRITE — the level handed; what the agent does if the turn still runs; at once if it has ended
+  for (const [lv, re] of [['gap', /jump \(gap\): handed to gamma's agent at level gap — if its turn is still running when the agent takes it, that turn stops at the close of its current step \(nothing in flight cut\) and the message runs first, or right after the turn if it ends before that step closes; if the turn has already ended, the message runs at once/],
+    ['now', /jump \(now\): handed to gamma's agent at level now — if its turn is still running when the agent takes it, that turn is stopped \(what it did stays\) and the message runs first; if the turn has already ended, the message runs at once/],
+    ['kill', /jump \(kill\): handed to gamma's agent at level kill, the last resort — if its turn is still running when the agent takes it, its CLI process is ended \(what the turn did stays\) and the message runs first on a new process; if the turn has already ended, the message runs at once/]]) {
+    reply = { posted: true, group: { id: 'g-00000003', name: 'alpha & gamma', pair: true }, woke: ['gamma'], refused: [], nextTurn: [], queued: [], intoTurn: [], jump: { level: lv, outcome: 'handed' } };   // r13239 (4): the route's reply for a handed target
     const h = await run(['send', 'gamma', 'look', '--jump', lv]);
-    ok(re.test(h.out) && !/delivered/.test(h.out), `A8 U2: «handed» at ${lv} is said by its road, never «delivered»`, h.out);
+    ok(re.test(h.out) && !/delivered/.test(h.out) && !/waiting \(not billed yet\)/.test(h.out), `A8 U2: «handed» at ${lv} is said by its road, never «delivered» nor «waiting»; it says what happens on either side of the turn's end (r13239 (5))`, h.out);
   }
   const HANDED_FROM = "  handed: (n, j) => (j.level === 'gap' ?";
   const noHanded = M.write('data/bin/vibespace-msg', editAnchor(SRC('data/bin/vibespace-msg'), HANDED_FROM, "  handedGone: (n, j) => (j.level === 'gap' ?", 'data/bin/vibespace-msg'), 'cli-no-handed');
@@ -550,7 +552,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   ok(g.notes.length === 1 && typeof g.notes[0].reservation === 'string' && g.w.deliver.settleRpcDelivery(C, { ok: true, mode: 'queued' }) === 'queued' && g.w.spends.length === 1, 'A7 nothing charged at the write: its ONE note is the frame\'s RESERVATION (owed until a turn carries it, src/server/queued-wakes.js), its «queued» answer settles as such', { notes: g.notes.map((n) => ({ reservation: n.reservation || null, reason: n.reason })) });
   const o = await leg51(OLDW);
   ok(o.r.status === 409 && o.r.body.code === 'jump-unserved' && o.frames.length === 0 && o.posts === 0, 'A2 the same target whose wrapper adverts NOTHING (every wrapper before U2): refused as before, nothing posted', { status: o.r.status, code: o.r.body.code });
-  const x = await leg51(OLDW, { DELIVER: red(LADDER, "jumpLevelsOf(s).includes(level)) return { ok: true, outcome: 'jump' };", "['gap', 'now', 'kill'].includes(level)) return { ok: true, outcome: 'jump' };", 'verdict-by-harness') });
+  const x = await leg51(OLDW, { DELIVER: red(LADDER, "    if (rpc && (rpc.wc.jumpLevels || []).includes(level)) return { ok: true, outcome: 'jump' };", "    if (rpc && ['gap', 'now', 'kill'].includes(level)) return { ok: true, outcome: 'jump' };", 'verdict-by-harness') });
   ok(x.r.status === 200 && x.frames.length === 1, 'A2 RED: a verdict that reads the harness row instead of the running process\'s advert serves the old wrapper', { status: x.r.status });
   const p = world({ wrap: { [C]: { backend: 'antigravity', caps: ADV } } });
   const pr = await p.call('/api/agent/msg/send', { to: 'gamma', text: 'a plain wake', wake: true });
@@ -569,7 +571,7 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   ok(cx.r.status === 200 && cx.r.body.jump && cx.r.body.jump.outcome === 'handed' && cx.frames.length === 1 && ck.r.status === 409 && ck.r.body.code === 'jump-unserved', 'A3 another harness\'s wrapper (codex) adverting «now» is served at now and refused at kill — by its advert, never its name', { now: cx.r.status, kill: [ck.r.status, ck.r.body.code] });
   const L = SRC(LADDER), body = L.slice(L.indexOf('  function jumpVerdict(cid, level) {'), L.indexOf('\n  }\n', L.indexOf('  function jumpVerdict(cid, level) {')));
   ok(body.length > 200 && !/antigravity|codex|claude|opencode|shell|\bagy\b/i.test(body), 'A3 jumpVerdict names no harness');
-  const byName = await leg51({ peerMessage: true, queueVerbs: ['remove', 'steer', 'steer-all'], jumpLevels: ['now'] }, { DELIVER: red(LADDER, "    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat'", "    if (s.backend === 'antigravity' && capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat'", 'verdict-by-name') }, C, 'gamma', 'codex', 'now');
+  const byName = await leg51({ peerMessage: true, queueVerbs: ['remove', 'steer', 'steer-all'], jumpLevels: ['now'] }, { DELIVER: red(LADDER, "    if (rpc && (rpc.wc.jumpLevels || []).includes(level)) return", "    if (rpc && rpc.s.backend === 'antigravity' && (rpc.wc.jumpLevels || []).includes(level)) return", 'verdict-by-name') }, C, 'gamma', 'codex', 'now');
   ok(byName.r.status === 409, 'A3 RED: a verdict that asks the harness\'s name refuses the codex wrapper that adverts the level', { status: byName.r.status });
 }
 // A5 THE DOOR's OWN FENCE (主开发 r12159 (1)): stopped at the route (its fence skipped), busy at the door
@@ -621,6 +623,46 @@ const leg51 = async (caps, mods = {}, cid = C, name = 'gamma', backend = 'antigr
   ok(JSON.stringify(w0) === JSON.stringify(['src/server/conversation-deliver.js']), 'A9 the one frame writer that carries a level is the ladder\'s rpc rung', w0);
   const planted = writers([...all, ['src/channels/planted.js', "  pty.write(JSON.stringify({ type: 'peer-message', text, jump: 'now' }));"]]);
   ok(planted.includes('src/channels/planted.js'), 'A9 RED: a planted writer that hands a level is caught by name', planted);
+}
+// F1–F5 主开发 r13239: THE ROUND's FOLLOW — the door's two lines with legs, one predicate, the write's own try, the sender's answer
+{
+  const red2 = (file, pairs, tag) => M.load(file, pairs.reduce((s, [a, b]) => editAnchor(s, a, b, file), SRC(file)), tag);
+  // F1 (2) ONE PREDICATE: a move in flight is the rung's exclusion, so it is the verdict's — refused at the route, nothing posted
+  const moved = async (mods = {}) => { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } } }); w.busy(C, true); w.moving(C); const r = await w.send('gamma', 'now'); return { r, frames: w.frames.length, posts: w.posts.length, auths: w.auths.length }; };
+  const m1 = await moved();
+  ok(m1.r.status === 409 && m1.r.body.code === 'jump-unserved' && m1.frames === 0 && m1.posts === 0 && m1.auths === 0, 'F1 (2) a target whose move is in flight: the verdict asks the rung\'s own predicate — refused at the ROUTE (nothing posted, nothing held), never served there and refused at the door', { status: m1.r.status, code: m1.r.body.code });
+  const m1x = await moved({ DELIVER: red(LADDER, "    const rpc = findRpcPeer(cid);\n    if (rpc && (rpc.wc.jumpLevels || []).includes(level)) return { ok: true, outcome: 'jump' };", "    if (capsOf(s.backend).peerDelivery === 'rpc-queue' && s.mode === 'chat' && s.pty) return { ok: true, outcome: 'jump' };", 'verdict-own-predicate') });
+  ok(m1x.r.status === 200 && !!m1x.r.body.jump && m1x.r.body.jump.outcome === 'refused' && m1x.frames === 0, 'F1 RED: a verdict with a predicate of its own judges the moving target served at the route, and the door then refuses what was posted', { status: m1x.r.status, jump: m1x.r.body.jump });
+  // F2 (1) the door's line AFTER the rpc rung: a move begun inside the spend gate (after both verdicts, before the rung)
+  const midMove = async (mods = {}) => { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } }, onAuthorize: (ss, req) => { if (req.cid === C) for (const s of ss.values()) if (s.claudeSessionId === C) s._moveHold = true; } }); w.busy(C, true); const r = await w.send('gamma', 'now'); return { r, frames: w.frames.length, posts: w.posts.length, auths: w.auths.length, releases: w.releases.length }; };
+  const f2 = await midMove();
+  ok(f2.r.status === 200 && !!f2.r.body.jump && f2.r.body.jump.outcome === 'refused' && f2.r.body.jump.code === 'jump-door' && f2.frames === 0 && f2.posts === 0 && f2.auths === 1 && f2.releases === 1, 'F2 (1) a served jump the rpc rung did not take (a move begun inside the spend gate): ONE refusal by the door\'s own words, the hold given back ONCE, no frame, nothing posted to an inbox — never a plain message in its place', { jump: f2.r.body.jump, frames: f2.frames, posts: f2.posts, auths: f2.auths, releases: f2.releases });
+  const f2x = await midMove({ DELIVER: red(LADDER, '      if (jumpServed) return doorRefusal;\n', '', 'served-jump-falls-on') });
+  ok(!(f2x.r.body.jump && f2x.r.body.jump.code === 'jump-door'), 'F2 RED: without the line the served jump falls to the plain road (never the door\'s words)', { jump: f2x.r.body.jump, posts: f2x.posts });
+  // F3 (1) the first rung's skip: a served jump never goes to the CLI inbox the same conversation also has
+  const both = async (mods = {}) => { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } }, alsoInbox: [C] }); w.busy(C, true); const r = await w.send('gamma', 'now'); return { r, frames: w.frames.slice(), posts: w.posts.length }; };
+  const f3 = await both();
+  ok(f3.r.status === 200 && f3.frames.length === 1 && f3.frames[0].jump === 'now' && f3.posts === 0 && f3.r.body.jump.outcome === 'handed', 'F3 (1) a wrapped conversation that ALSO has a CLI inbox: the served jump goes only to the wrapper that serves it — one frame with its level, nothing posted to the inbox', { frames: f3.frames.length, posts: f3.posts, jump: f3.r.body.jump });
+  const f3x = await both({ DELIVER: red(LADDER, 'const look = noWake || jumpServed ? null : lookPeer(cid);', 'const look = noWake ? null : lookPeer(cid);', 'jump-to-inbox') });
+  ok(f3x.posts === 1 && f3x.frames.length === 0, 'F3 RED: without the skip the jump is posted to the inbox as a plain message, its level lost', { posts: f3x.posts, frames: f3x.frames.length });
+  // F4 (3) THE TRY HOLDS THE WRITE ALONE: a throw in what follows a WRITTEN frame never hands the message on again
+  const SR = require(path.join(REPO, 'src/server/sent-record.js')), noteFor0 = SR.noteFor;
+  const thrown = async (mods = {}) => { SR.noteFor = () => { throw new Error('planted: the sent record fails after the write'); }; try { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } } }); w.busy(C, true); const r = await w.send('gamma', 'now'); return { r, frames: w.frames.length, posts: w.posts.length }; } finally { SR.noteFor = noteFor0; } };
+  const f4 = await thrown();
+  ok(f4.r.status === 200 && f4.frames === 1 && f4.posts === 0 && !!f4.r.body.jump && f4.r.body.jump.outcome === 'handed', 'F4 (3) the sent record throws AFTER the frame was written: one frame, the jump said handed — no refusal and no second road for the same message', { frames: f4.frames, posts: f4.posts, jump: f4.r.body.jump });
+  const L4 = SRC(LADDER), AW = L4.split('\n').find((l) => l.startsWith('          const afterWrite = ')) || '';
+  const f4x = await thrown({ DELIVER: red2(LADDER, [
+    ["          written = true;\n        } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }\n        if (written) {\n" + AW + '\n', "          written = true;\n        if (written) {\n          const afterWrite = (what, fn) => fn();\n"],
+    ["          return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };\n        }\n      }\n", "          return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };\n        }\n        } catch (e) { log('[deliver] rpc-queue write failed (falling through): ' + e.message); }\n      }\n"],
+  ], 'notes-in-the-write-try') });
+  ok(!!AW && f4x.frames === 1 && !!f4x.r.body.jump && f4x.r.body.jump.outcome === 'refused', 'F4 RED: the base\'s shape (the notes inside the write\'s try) falls through after the frame was written — the jump said refused while its frame stands: two deliveries of one message', { frames: f4x.frames, jump: f4x.r.body.jump });
+  // F5 (4) THE SENDER's ANSWER SAYS ONE THING: a handed target (its wrapper streaming) is listed as woke, never as waiting too
+  const said = async (mods = {}) => { const w = world({ ...mods, wrap: { [C]: { backend: 'antigravity', caps: ADV } } }); w.busy(C, true); const r = await w.send('gamma', 'now'); return { r }; };
+  const f5 = await said(), names = (xs) => (xs || []).map((x) => (typeof x === 'string' ? x : x && x.name));
+  ok(f5.r.status === 200 && f5.r.body.jump.outcome === 'handed' && !names(f5.r.body.queued).includes('gamma') && names(f5.r.body.woke).includes('gamma'), 'F5 (4) a jump handed to a streaming wrapper: said handed and woke, never listed as waiting behind its turn as well', { queued: f5.r.body.queued, woke: f5.r.body.woke, jump: f5.r.body.jump });
+  const HANDED_LINE = SRC(ENGINE).split('\n').find((l) => l.startsWith('    if (r && r.ok && r.queued && r.jumpHanded) {')) || '';
+  const f5x = await said({ GE: red(ENGINE, HANDED_LINE + '\n', '', 'handed-listed-waiting') });
+  ok(!!HANDED_LINE && names(f5x.r.body.queued).includes('gamma') && f5x.r.body.jump.outcome === 'handed', 'F5 RED: without the line the answer lists the handed target under waiting as well', { queued: f5x.r.body.queued });
 }
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'red copies: ' })) ok(c.pass === true, c.name, c.detail);
 report();

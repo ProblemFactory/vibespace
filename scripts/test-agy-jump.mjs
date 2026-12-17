@@ -70,9 +70,13 @@ function start(tag, { script = WRAPPER, env = {}, args = [] } = {}) {
   return w;
 }
 const FROM = 'alpha · crew';
-const frame = (level, text = 'please look at the build output') => ({ type: 'peer-message', text, fromName: FROM, cardText: null, kind: 'peer', jump: level, jumpId: 'agent-groups:g-00000001:gm-1' });
+const frame = (level, text = 'please look at the build output', jumpId = 'agent-groups:g-00000001:gm-1') => ({ type: 'peer-message', text, fromName: FROM, cardText: null, kind: 'peer', jump: level, jumpId });
 const pr = (w) => w.rec((r) => r.kind === 'peer_result' && r.jump);
 const jnotice = (w) => w.rec((r) => r.kind === 'notice' && r.noticeKind === 'jump');
+/** r13239 (9): THE FENCE — a resync asked now is answered after every record the wrapper wrote before it (its stdout keeps the order) */
+const fence = async (w) => { const n = w.recs.filter((r) => r.kind === 'queue_changed').length; w.send({ type: 'queue-resync' }); await until(() => w.recs.filter((r) => r.kind === 'queue_changed').length > n, 3000); };
+const toolOpen = (r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call';
+const results = (w) => w.recs.filter((r) => r.kind === 'jump_result');
 const HEAD = (level) => `[jump · ${level} · from ${FROM}: your running turn was stopped; what it did stays]`;
 const AGYSRC = read('data/bin/agy-wrapper.js');
 const mut = (from, to, tag) => M.write('data/bin/agy-wrapper.js', editAnchor(AGYSRC, from, to, 'data/bin/agy-wrapper.js'), tag);
@@ -140,13 +144,80 @@ async function legGapOverlap(tag, script) {
   const done = () => w.recs.filter((r) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call_update' && r.update.status === 'completed').length;
   w.gate();
   await until(() => done() >= 1, 5000);
-  await sleep(150);   // a settle for the records of the first close's own handler (nothing is judged by it)
+  await fence(w);   // r13239 (9): every record of the first close's own handler comes before the answer to a resync asked after it (the green and its red alike)
   const afterFirst = { notice: !!jnotice(w), procs: w.procs().length };
   w.holdChild();
   w.gate('.2');
   await until(() => !!jnotice(w), 5000);
   const facts = { answer, afterFirst, notice: jnotice(w) && jnotice(w).jump, secondCloseAt: w.recs.map((r, i) => [r, i]).filter(([r]) => r.kind === 'update' && r.update && r.update.sessionUpdate === 'tool_call_update' && r.update.status === 'completed').map(([, i]) => i)[1], noticeAt: w.idx((r) => r.kind === 'notice' && r.noticeKind === 'jump') };
   await w.end();
+  return facts;
+}
+/** r13239 (8): a gap waiting on a step that ends by a state that is no close (CANCELLED): the turn ends first — «ran-after», once */
+async function legRanAfter(tag, script) {
+  const w = start(tag, { script }); await w.ready();
+  w.send({ type: 'chat-input', text: 'please gatecancel now', msgId: 'u-1' });
+  await until(() => !!w.rec(toolOpen), 6000);
+  w.send(frame('gap'));
+  await until(() => !!pr(w), 5000);
+  const answer = pr(w) && pr(w).jump;
+  w.gate();
+  await until(() => (w.procs()[0] || { stdin: [] }).stdin.length >= 2, 6000);   // the gap's message runs right after the turn
+  await fence(w);
+  const facts = { answer, results: results(w).map((r) => r.did), notice: !!jnotice(w), procs: w.procs().map((p) => ({ stdin: p.stdin.map((s) => s.slice(0, 160)) })) };
+  await w.end();
+  return facts;
+}
+/** r13239 (8): a Stop, or the wrapper's own exit, while a gap waits: «lost», once, the message handed back — never «ran-after» too */
+async function legGapLeft(tag, script, how) {
+  const w = start(tag, { script }); await w.ready();
+  w.send({ type: 'chat-input', text: 'please gatetool now', msgId: 'u-1' });
+  await until(() => !!w.rec(toolOpen), 6000);
+  w.send(frame('gap'));
+  await until(() => !!pr(w), 5000);
+  const answer = pr(w) && pr(w).jump;
+  if (how === 'stop') {
+    w.holdChild();
+    w.send({ type: 'interrupt' });
+    await until(() => w.recs.some((r) => r.kind === 'peer_result' && r.ok === false), 5000);
+    await fence(w);
+  } else {
+    await w.end();
+    await until(() => w.k.stdout.readableEnded, 3000);   // every record the exit wrote is read
+  }
+  const facts = { answer, results: results(w).map((r) => r.did), back: w.recs.filter((r) => r.kind === 'peer_result' && r.ok === false).map((r) => ({ text: r.text, reason: r.reason })) };
+  if (how === 'stop') { w.gate(); await w.end(); }
+  return facts;
+}
+/** r13239 (8): a gap waiting when a «now» arrives: the now's stop serves it too — said «stopped», once */
+async function legGapThenNow(tag, script) {
+  const w = start(tag, { script }); await w.ready();
+  w.send({ type: 'chat-input', text: 'please gatetool now', msgId: 'u-1' });
+  await until(() => !!w.rec(toolOpen), 6000);
+  w.send(frame('gap', 'the gap first', 'agent-groups:g-00000001:gm-1'));
+  await until(() => !!pr(w), 5000);
+  w.holdChild();
+  w.send(frame('now', 'then a now', 'agent-groups:g-00000001:gm-2'));
+  await until(() => w.recs.filter((r) => r.kind === 'peer_result' && r.jump).length >= 2, 5000);
+  await until(() => w.procs().length >= 2 && w.procs()[1].stdin.length >= 2, 8000);
+  await fence(w);
+  const facts = { results: results(w).map((r) => ({ jumpId: r.jumpId, did: r.did })), procs: w.procs().map((p) => ({ stdin: p.stdin.map((s) => s.slice(0, 160)) })) };
+  w.gate(); await w.end();
+  return facts;
+}
+/** r13239 (7): two «now» in a row, the second while the first's restart is in flight (the old process slow to exit): arrival order */
+async function legTwoNows(tag, script) {
+  const w = start(tag, { script, env: { AGY_STUB_EXIT_DELAY_MS: '1500', AGY_WEBUI_END_KILL_MS: '3000' } }); await w.ready();
+  w.send({ type: 'chat-input', text: 'please gatetool now', msgId: 'u-1' });
+  await until(() => !!w.rec(toolOpen), 6000);
+  w.holdChild();
+  w.send(frame('now', 'the first now', 'agent-groups:g-00000001:gm-1'));
+  await until(() => !!pr(w), 5000);
+  const inFlight = w.procs().length === 1;   // the restart in flight: no new process yet
+  w.send(frame('now', 'the second now', 'agent-groups:g-00000001:gm-2'));
+  await until(() => w.procs().length >= 2 && w.procs()[1].stdin.length >= 2, 9000);
+  const facts = { inFlight, second: w.procs()[1] ? w.procs()[1].stdin.map((s) => s.slice(0, 160)) : [] };
+  w.gate(); await w.end();
   return facts;
 }
 /** «now» with a person's line queued behind the running turn: the press's close, the queue kept, the jump first */
@@ -247,8 +318,12 @@ try {
     idleRestart: mut('    if (!mine && !restarting && child && !shuttingDown) {   // idle: a turn now, as any peer frame — the level unused', '    if (false) {', 'idle-restarts'),
     noSubsClause: mut("  const subsOpen = pj.level === 'gap' ? 0 : subCardsOpen(mine.id);", '  const subsOpen = 0;', 'no-subs-clause'),
     waitsDropped: mut("    if (mine && !mine.dispatched) stopRunningTurn('jump', entry.id);", "    if (mine && !mine.dispatched) markCancelled(mine, 'stop');", 'waits-dropped'),
+    noRanAfter: mut('  if (waitingGaps.length && !childEnding && !shuttingDown) gapsRanAfter();', '  if (false) gapsRanAfter();', 'no-ran-after'),
+    leftUnsaid: mut('  jumpLeft(entry, why);', '  void 0;', 'left-unsaid'),
+    gapUnserved: mut('  const r = actJump(pj, level, { served });', '  const r = actJump(pj, level, { served: [] });', 'gap-unserved-by-now'),
+    laterFirst: mut('    placeJump(entry);   // r13239 (7)', '    placeJump(entry, true);   // r13239 (7)', 'later-jump-first'),
   };
-  const [adv, advR, tool, toolR, text, textR, sub, subR, betw, betwR, over, overR, now, nowR, kill, killR1, killR2, rerunR, idle, idleR, subsC, subsCR, waits, waitsR] = await Promise.all([
+  const [adv, advR, tool, toolR, text, textR, sub, subR, betw, betwR, over, overR, now, nowR, kill, killR1, killR2, rerunR, idle, idleR, subsC, subsCR, waits, waitsR, ran, ranR, lStop, lStopR, lExit, lExitR, gNow, gNowR, two, twoR] = await Promise.all([
     legAdvert('advert', WRAPPER), legAdvert('advert-r', R.noAdvert),
     legGapOpen('gap-tool', 'gatetool', WRAPPER), legGapOpen('gap-tool-r', 'gatetool', R.atOnce, false),
     legGapOpen('gap-text', 'gatetext', WRAPPER), legGapOpen('gap-text-r', 'gatetext', R.toolsOnly, false),
@@ -261,6 +336,11 @@ try {
     legIdle('idle', WRAPPER), legIdle('idle-r', R.idleRestart),
     legSubsClause('subs', WRAPPER), legSubsClause('subs-r', R.noSubsClause),
     legWaits('waits', WRAPPER), legWaits('waits-r', R.waitsDropped),
+    legRanAfter('ran-after', WRAPPER), legRanAfter('ran-after-r', R.noRanAfter),
+    legGapLeft('left-stop', WRAPPER, 'stop'), legGapLeft('left-stop-r', R.leftUnsaid, 'stop'),
+    legGapLeft('left-exit', WRAPPER, 'exit'), legGapLeft('left-exit-r', R.leftUnsaid, 'exit'),
+    legGapThenNow('gap-now', WRAPPER), legGapThenNow('gap-now-r', R.gapUnserved),
+    legTwoNows('two-nows', WRAPPER), legTwoNows('two-nows-r', R.laterFirst),
   ]);
 
   console.log('B1 THE ADVERT — the levels this running process serves, in its own side file');
@@ -321,6 +401,20 @@ try {
   console.log('B13 THE SUB-AGENTS CLAUSE (r12997 (5)) — named, not built');
   ok(!!subsC.notice && subsC.notice.subs === 1 && /1 sub-agent of the stopped turn may go on by itself\./.test(subsC.text || ''), 'B13 «now» with a sub card of the turn open: the notice says 1 sub-agent may go on by itself', subsC);
   ok(!!subsCR.notice && subsCR.notice.subs === 0, 'B13 RED: a copy without the count says nothing of it', subsCR);
+
+  console.log('B16–B19 主开发 r13239 (7) (8): THE SCENES — each said once by its own word; jumps keep the order of arrival');
+  const ranMsg = ran.procs && ran.procs[0] && ran.procs[0].stdin[1];
+  ok(!!ran.answer && ran.answer.did === 'waits' && JSON.stringify(ran.results) === '["ran-after"]' && ran.notice === false && ran.procs.length === 1 && /Message from alpha · crew:\nplease look at the build output/.test(ranMsg || ''), 'B16 a gap waiting on a step that ends by no close (CANCELLED): the turn ends first — ONE «ran-after», nothing stopped, the message runs right after it on the same process', ran);
+  ok(!ranR.results.includes('ran-after'), 'B16 RED: a copy whose turn end says nothing leaves the waiting gap unsaid', ranR.results);
+  for (const [g, name] of [[lStop, 'a Stop'], [lExit, 'the wrapper\'s exit']]) {
+    ok(!!g.answer && g.answer.did === 'waits' && JSON.stringify(g.results) === '["lost"]' && g.back.some((b) => b.text === 'please look at the build output'), `B17 ${name} while a gap waits: ONE «lost» (never «ran-after» too), the message handed back with its words`, g);
+  }
+  ok(!lStopR.results.includes('lost') && !lExitR.results.includes('lost'), 'B17 RED: a copy whose leaving says nothing of the gap never says «lost»', { stop: lStopR.results, exit: lExitR.results });
+  const g1 = (gNow.results || []).filter((r) => r.jumpId === 'agent-groups:g-00000001:gm-1');
+  ok(g1.length === 1 && g1[0].did === 'stopped', 'B18 a gap waiting when a «now» arrives: the now\'s stop serves it — ONE «stopped» for the gap', gNow.results);
+  ok(!(gNowR.results || []).some((r) => r.jumpId === 'agent-groups:g-00000001:gm-1'), 'B18 RED: a copy whose now serves no waiting gap never says the gap at all', gNowR.results);
+  ok(two.inFlight === true && String(two.second[0] || '').startsWith(HEAD('now')) && /the first now/.test(two.second[0] || '') && /the second now/.test(two.second[1] || ''), 'B19 two «now» in a row, the second while the first\'s restart is in flight: the first runs first, the second right behind it', two);
+  ok(/the second now/.test((twoR.second || [])[0] || ''), 'B19 RED: a copy that places a later jump ahead of every queued one runs the second «now» before the first', twoR);
 
   console.log('B15 THE RECEIVER\'s WORDS — the wrapper\'s English is the page\'s sentence; each has its zh and ja row');
   const NW = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
