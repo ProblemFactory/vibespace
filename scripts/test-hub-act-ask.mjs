@@ -161,15 +161,19 @@ function fakeDm(actGate) {
 }
 let wn = 0;
 /** A world: a REAL HostManager with one dial machine, a REAL For-you store, the REAL asker on a fake clock, a fake link. */
-function world({ instanceKind = 'cluster', hub = null, setting = 'auto', store = null } = {}) {
+function world({ instanceKind = 'cluster', hub = null, setting = 'auto', store = null, storeNow = null } = {}) {
   const dir = path.join(tmp, `w${++wn}`); fs.mkdirSync(dir, { recursive: true });
   const hosts = new HostManager({ dataDir: dir });
   hosts.setDialToken('mac1', 'x'.repeat(64));
   const hid = hosts.findByDeviceId('mac1').id;
   if (hub) hosts.setExitAccess(hid, E.storedExit(E.patchVerdict(E.exitAccessOf(hosts.get(hid)), { hub: { mode: hub } }).access));
-  const userTodos = store || new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3 });
+  // 主开发 r13456 (4): ONE CLOCK, the run's own — the asker's and the For-you store's. The store keeps an item's end only while it is
+  // ahead of ITS clock (src/user-todos.js validExpiry); built with none it read the REAL clock while the asker ran on a written one
+  // (1_800_000_000_000, 2027-01-15T08:00Z, as this suite stood): from 08:01Z that day the first card's end would read null, red on
+  // every machine. `storeNow` hands the store another clock (the RED below: a store past the card's end).
+  const clock = { t: Math.floor(Date.now() / 1000) * 1000 };
+  const userTodos = store || new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3, now: storeNow ? () => storeNow(clock) : () => clock.t });
   const timers = [];
-  const clock = { t: 1_800_000_000_000 };
   const asker = ASK.create({
     hosts, userTodos, log: () => { }, now: () => clock.t, instanceKind, settingOf: (k) => (k === P.SETTING_KEY ? setting : undefined),
     setHubPolicy: (hostId, mode) => { const v = E.patchVerdict(E.exitAccessOf(hosts.get(hostId)), { hub: { mode } }, { by: 'user' }); hosts.setExitAccess(hostId, E.storedExit(v.access)); },
@@ -186,6 +190,14 @@ const codeOf = (p) => p.then(() => 'sent', (e) => (e && e.code) || 'error');
 const ops = (sent) => sent.filter((m) => m.op !== 'fs-op' || m.action !== 'stat').map((m) => m.op);
 
 console.log('— ④ THE ONE SEND POINT (a fake daemon link, the real asker and For-you store)');
+{   // 主开发 r13456 (4): THE RED AT WILL — the same first ask filed into a store whose clock stands past the card's end (as the real clock
+    // would stand from 2027-01-15T08:01Z against the written clock): the store keeps no end, and the card leg below reads red there
+  const w = world({ storeNow: (c) => c.t + 61000 });
+  const p = w.dm.runCmd('sh', ['-c', 'echo one'], { by: 'agent:claude:c1' }); await settle();
+  const c = w.cards()[0];
+  ok(gateOf(c) && c.expiresAt !== w.clock.t + 60000, 'RED: a For-you store whose clock stands past the card\'s end (the written clock\'s fate on 2027-01-15) keeps no end for it — the card leg below («… 60 s») reads red there', c && { expiresAt: c.expiresAt, end: w.clock.t + 60000 });
+  w.fire(); await codeOf(p);
+}
 {
   const w = world();
   // lane ledger-dedup-law r3: a card is ONE SUBJECT's (machine × kind × who asks) — two acts of one conversation share its
