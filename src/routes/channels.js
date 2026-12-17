@@ -136,7 +136,9 @@ function engine() {
  *  Integrations card), an undeclared capability 501, a vendor refusal 502. */
 /** B-f276 1b (A3's read, should 1): a door that reads the ACCOUNTS as a verdict asks the pause first — while the channels are paused
  *  «no such account» / an empty account list would be read as the truth; refused BY NAME instead (503 store-blocked) */
-function pausedRefused(res) { const e = engine(); const pz = e && typeof e.pausedState === 'function' ? e.pausedState() : null; if (!pz) return false; res.status(503).json({ ok: false, code: 'store-blocked', error: pz.error }); return true; }
+function pausedRefused(res) { const e = engine(); const pz = e && typeof e.pausedState === 'function' ? e.pausedState() : null; if (!pz) return false; res.status(503).json({ ok: false, code: 'store-blocked', error: pz.error, ...readingOf(pz) }); return true; }
+/** r13248: a refusal while the channels' index is read after the start carries that fact ({done, of}) — the page words it so */
+function readingOf(x) { const r = x && x.reading; return r && typeof r === 'object' ? { reading: { done: Number(r.done) || 0, of: r.of == null ? null : Number(r.of) } } : {}; }
 function fail(res, e) {
   let status = e && e.status;
   let code = (e && e.code) || null;
@@ -151,7 +153,7 @@ function fail(res, e) {
   // `detail` is WHITELISTED: the refusal's structure the client words (the
   // missing fields, a custom client's per-field complaints — field → rule,
   // never a value — and the named references a Remove is refused for)
-  return res.status(status || 500).json({ error: String((e && e.message) || e), code, detail: detail && typeof detail === 'object' ? { missing: detail.missing || undefined, needsCredentials: detail.needsCredentials || undefined, code: detail.code || undefined, errors: detail.errors || undefined, refs: detail.refs || undefined, key: detail.key || undefined, offered: detail.offered || undefined } : null });
+  return res.status(status || 500).json({ error: String((e && e.message) || e), code, ...readingOf(e), detail: detail && typeof detail === 'object' ? { missing: detail.missing || undefined, needsCredentials: detail.needsCredentials || undefined, code: detail.code || undefined, errors: detail.errors || undefined, refs: detail.refs || undefined, key: detail.key || undefined, offered: detail.offered || undefined } : null });
 }
 
 /** The client choice a body names (r4 §2.4): `credentialKey` (`cluster:<k>`

@@ -2352,7 +2352,7 @@ const splitConvKey = (v) => { const k = String(v || ''); const i = k.indexOf('/'
 // lane touch-chip-cause: every touch here is the AGENT's own act (its CLI's verb) — the chat binds it to the call that ran it.
 const touchChannel = (id, touches) => { try { const w = getTouches(); if (w && touches && touches.length) w.recordMany(id, touches, { cause: 'agent' }); } catch (e) { console.warn('[channel-touches] record failed:', (e && e.message) || e); } };
 // B-f276 (主开发 r460): the channels PAUSED (their list could not be read) reach the agent BY NAME — 503 with its code
-const chanFail = (res, e) => (e && e.code === 'store-blocked' ? res.status(503).json({ ok: false, code: 'store-blocked', error: e.message }) : res.status(500).json({ error: e.message }));
+const chanFail = (res, e) => (e && e.code === 'store-blocked' ? res.status(503).json({ ok: false, code: 'store-blocked', error: e.message, ...(e.reading && typeof e.reading === 'object' ? { reading: { done: Number(e.reading.done) || 0, of: e.reading.of == null ? null : Number(e.reading.of) } } : {}) }) : res.status(500).json({ error: e.message }));   // r13248: a refusal while the index is read says so (its words say to try again once it is read)
 const chanAnswer = (res, r) => {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';

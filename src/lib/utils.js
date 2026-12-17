@@ -2297,6 +2297,7 @@ function refusalWords(body) {
   if (body && typeof body === 'object' && body.code === 'mounts-unread') return { ...body, said: body.error, error: mountsHeldWords() };
   const dw = body && typeof body === 'object' && (body.error || body.ok === false) ? usageDoorWords(body.code) : null;   // B-d7c4: a usage read the door refused (the ⟳ press while the settings are held), in the page's words
   if (dw) return { ...body, said: body.error, error: dw };
+  if (body && typeof body === 'object' && body.code === 'store-blocked' && body.reading && typeof body.reading === 'object') return { ...body, said: body.error, error: t('Not done — the channels are starting: the list of conversations is still being read. Do it again once it is read.') };   // r13248: the channels' index read after the start — not a held file
   const fw = body && typeof body === 'object' && body.code && (body.error || body.ok === false) ? familyHeldWords(body.code) : null;   // B-f276 family (r3032): every other held code, by the table or the generic sentence
   if (fw) return { ...body, said: body.error, error: fw };
   return body && typeof body === 'object' && body.error === 'cross-site' ? { ...body, code: 'cross-site', error: t('This action came from another site and was refused') } : body;

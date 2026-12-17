@@ -427,6 +427,7 @@ export default {
   "The group changed since the preview — this would wake {n} agent(s) now. Review and send again.": "プレビュー後にグループが変わりました — このままでは {n} 個の agent を起こします。確認してから送り直してください。",
   "Sent at once, as you — it wakes this agent: 1 billed turn.": "あなたとして即時送信 — この agent を起こします: 課金ターン 1 回。",
   "Approving wakes this agent: 1 billed turn": "承認するとこの agent を起こします: 課金ターン 1 回",
+  "Not done — the channels are starting: the list of conversations is still being read. Do it again once it is read.": "未完了 — チャンネルを起動中です: 会話の一覧をまだ読み込んでいます。読み込みが終わったら、もう一度行ってください。",
   "Paused: a channels file could not be read — this change is refused, and nothing is fetched or sent, until it reads again (see For you)": "一時停止中: チャンネルのファイルを読み込めません — 読めるようになるまで、この変更は拒否され、取得も送信もしません（「あなた宛て」を参照）",
   "Not saved: a channels file appeared since VibeSpace started (a storage that came late) — it is kept as it is; this change was not made (see For you)": "保存されていません：VibeSpace の起動後にチャンネルのファイルが現れました（ストレージが後から来ました）— そのまま保持し、この変更は行われていません（「あなた宛て」を参照）",   // B-f276 1b: the missing law's refusal
   "A channels store file appeared since VibeSpace started — it is kept as it is; this change was not made (see For you)": "VibeSpace の起動後にチャンネルのストアファイルが現れました — そのまま保持し、この変更は行われていません（「あなた宛て」を参照）",   // B-f276 1b

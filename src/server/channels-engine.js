@@ -661,7 +661,7 @@ function create(deps = {}) {
   const MBof = (b) => (Number(b) / 1048576).toFixed(1);
   const utcClock = (ms) => { const d = new Date(Number(ms) || 0); return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((n) => String(n).padStart(2, '0')).join(':') + ' UTC'; };   // the journal's and an agent's words (a person's page says its own clock)
   // r12632 s1: the stalled words name the act (the storage; the read goes on by itself); a read never asked (a start step failed) says so, with its act
-  const readingWords = () => { const r = store.index.reading() || {}; if (r.failed) return 'the channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace'; if (r.notAsked) return `the channels are starting: this start has not reached the read of the list of conversations since ${utcClock(r.since)} — nothing is fetched or sent until it is read`; const at = r.stalledSince ? utcClock(r.stalledSince) : null; const mb = r.of ? ` (${MBof(r.done)} of ${MBof(r.of)} MB)` : ''; return at ? `the channels are starting: the list of conversations is being read, and its read has not moved since ${at}${mb}: the storage that holds VibeSpace\'s data has not answered this read — check it (a network folder, a disk); the read goes on by itself once it answers. Nothing is fetched or sent until then` : `the channels are starting: the list of conversations (index.json) is being read${mb} — nothing is fetched or sent until it is read`; };   // r12348 M2: true words — no «in a moment»; a read that has not moved says since when
+  const readingWords = () => { const r = store.index.reading() || {}; if (r.failed) return 'the channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace'; if (r.notAsked) return `the channels are starting: this start has not reached the read of the list of conversations since ${utcClock(r.since)} — nothing is fetched or sent until it is read. Try again once it is read.`; const at = r.stalledSince ? utcClock(r.stalledSince) : null; const mb = r.of ? ` (${MBof(r.done)} of ${MBof(r.of)} MB)` : ''; return at ? `the channels are starting: the list of conversations is being read, and its read has not moved since ${at}${mb}: the storage that holds VibeSpace\'s data has not answered this read — check it (a network folder, a disk); the read goes on by itself once it answers. Nothing is fetched or sent until then — try again once it is read.` : `the channels are starting: the list of conversations (index.json) is being read${mb} — nothing is fetched or sent until it is read. Try again once it is read.`; };   // r12348 M2: true words — no «in a moment»; a read that has not moved says since when
   // r12339 (4): a door that WAITS (the sign-in's landing and finish: a code used once) waits for the landing at most this long, never past it
   const LANDING_WAIT_MS = 60000;
   const waitLanding = () => new Promise((res) => {
@@ -680,8 +680,12 @@ function create(deps = {}) {
   };
   /** the digest's `paused` (word 8): the held files, and how the first one lifts ('by-itself' | 'next-start' | 'a-person') */
   const pausedFacts = () => { const files = store.heldOf(CHAN_FAMILIES); return { files, lifts: (store.familyState && files[0] && store.familyState(files[0])) || null, ...(indexReading() ? { reading: store.index.reading() } : {}) }; };   // r12339: `reading` { done, of, since, steps } while the index is read in steps
-  const pausedError = () => { const e = new Error(pausedWords()); e.code = 'store-blocked'; e.status = 503; e.paused = true; return e; };
-  const pausedAnswer = () => ({ ok: false, code: 'store-blocked', paused: true, error: pausedWords() });
+  // r13248 (lane hub-loop-stalls, the r13225 follow): A REFUSAL WHILE THE INDEX IS READ CARRIES THAT FACT — `reading` {done, of} beside
+  // the words, so a page says what it is (not done; the channels are starting; do it again once the list is read), never a held file's
+  // sentence; a held index carries none
+  const readingFact = () => { if (!indexReading()) return null; const r = store.index.reading() || {}; if (r.failed) return null; /* a start step failed: «restart VibeSpace», no read to wait for */ return { done: Number(r.done) || 0, of: r.of == null ? null : Number(r.of) }; };
+  const pausedError = () => { const e = new Error(pausedWords()); e.code = 'store-blocked'; e.status = 503; e.paused = true; const rf = readingFact(); if (rf) e.reading = rf; return e; };
+  const pausedAnswer = () => { const rf = readingFact(); return { ok: false, code: 'store-blocked', paused: true, error: pausedWords(), ...(rf ? { reading: rf } : {}) }; };
   let pausedSaid = false, startOnRead = false, starts = 0;
   const sayPaused = () => { if (pausedSaid) return; pausedSaid = true; if (indexReading()) { log.warn('[channels] the engine waits for the index\'s landing (read in steps after the port opened) — it starts then'); return; } log.warn(`[channels] ${pausedWords()} — the engine does not start${store.index.held && store.index.held() ? '; once the file reads again, restart VibeSpace to load it' : ''}`); };
   // lane decision-attention (D2): the first screen's JUDGED rows — the scan, the examples, the draft; a verdict is patched
@@ -14010,7 +14014,7 @@ function create(deps = {}) {
 
   return pauseDoors({
     startedCount: () => starts,   // B-f276 A3: how many times the start ran (the start-on-read leg)
-    pausedState: () => (indexHeld() ? { code: 'store-blocked', error: pausedWords(), held: store.heldOf(CHAN_FAMILIES) } : null),
+    pausedState: () => { if (!indexHeld()) return null; const rf = readingFact(); return { code: 'store-blocked', error: pausedWords(), held: store.heldOf(CHAN_FAMILIES), ...(rf ? { reading: rf } : {}) }; },
     startDamagedEmpty: async (file) => (typeof store.startDamagedEmpty === 'function' ? store.startDamagedEmpty(file) : { ok: true, state: 'none' }),   // B-f276 1b: the damaged door   // B-f276 A2: the pause, asked by the routes and the raw API
     store, registry, digest, notify, pass, refreshConvCaps, markRead, messages, messagesAsync,
     coldDoors,   // B-f37d C3: the promote doors (the person's needsRow, the agents' forAgent)

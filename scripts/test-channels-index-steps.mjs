@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -508,7 +509,7 @@ try {
   await new Promise((r) => setTimeout(r, 1200));
   {
     const rN = engS1N.store.index.reading() || {}, eN = codeOf(() => engS1N.store.index.has('acct/c1'));
-    ok(rN.notAsked === true && /^the channels are starting: this start has not reached the read of the list of conversations since \d\d:\d\d:\d\d UTC — nothing is fetched or sent until it is read$/.test((engS1N.pausedState() || {}).error || '') && /this start has not reached the read of the list of conversations since/.test(eN.msg || '') && !/fail/.test((engS1N.pausedState() || {}).error || ''),
+    ok(rN.notAsked === true && /^the channels are starting: this start has not reached the read of the list of conversations since \d\d:\d\d:\d\d UTC — nothing is fetched or sent until it is read\. Try again once it is read\.$/.test((engS1N.pausedState() || {}).error || '') && /this start has not reached the read of the list of conversations since/.test(eN.msg || '') && !/fail/.test((engS1N.pausedState() || {}).error || ''),
       `s1 a read NEVER ASKED, past its bound from the store's creation: said by time with what is known — «${((engS1N.pausedState() || {}).error || '').slice(0, 110)}»`, { rN, e: eN });
     const rF = engS1F.store.index.reading() || {}, eF = codeOf(() => engS1F.store.index.has('acct/c1'));
     ok(failedSaid === true && rF.failed === true && (engS1F.pausedState() || {}).error === 'the channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace' && /a step of this start failed before the list of conversations was read — restart VibeSpace/.test(eF.msg || '') && !rF.notAsked,
@@ -597,6 +598,72 @@ try {
   fs.promises.open = realOpen;
   ok(fH.outcome === 'held' && /could not be read/.test(engH.pausedState().error), `⑨ M2: the data folder that answers at last with an error: held, today's words (${fH.outcome})`, fH);
   try { engH.stop(); } catch { } try { engH.store.close(); } catch { }
+
+  // ═══ ⑩ r13248 (the r13225 follow): A REFUSAL WHILE THE INDEX READS SAYS WHAT IT IS ═══
+  // A person's act refused while the index is read after the start was TOLD in a held file's sentence («could not be read … see For you»):
+  // untrue then (nothing is held, no For-you item exists, it lifts by itself). The refusal now carries `reading` {done, of}: the engine's
+  // three pause doors and the store's guard set it, the channels route answers it (its fail() and its pause door), the page words it as a
+  // start (channel-words routeErrorText; utils.js's refusal pass) in three languages; the agent's words say to try again once it is read.
+  // A start step that FAILED (restart VibeSpace) carries none. RED COPIES: the route without the fact; the page's two worders without it.
+  console.log('⑩ r13248: a refusal while the index reads carries that fact — answered by the route, worded by the page as a start (en/zh/ja), none for a failed start');
+  {
+    const EN = 'Not done — the channels are starting: the list of conversations is still being read. Do it again once it is read.';
+    const HELD_EN = 'Paused: a channels file could not be read — this change is refused, and nothing is fetched or sent, until it reads again (see For you)';
+    const e10 = mkEng(path.join(ROOT, 'reading-words'));
+    let gErr = null; try { e10.store.index.has('acct/c1'); } catch (x) { gErr = x; }
+    const pz = e10.pausedState();
+    ok(!!gErr && gErr.code === 'store-blocked' && !!gErr.reading && Number.isFinite(gErr.reading.done) && !!pz && !!pz.reading && Number.isFinite(pz.reading.done),
+      `⑩ the store's guard and the engine's pause carry the reading fact (guard ${JSON.stringify(gErr && gErr.reading)}, pause ${JSON.stringify(pz && pz.reading)})`, { gErr: gErr && gErr.message, pz });
+    ok(/every change to it is refused until it is read\. Try again once it is read\.$/.test(String(gErr && gErr.message)) && !/waits until/.test(String(gErr && gErr.message)) && /Try again once it is read\.$/.test(String(pz && pz.error)),
+      `⑩ the words are true: the guard's «waits» is «is refused until it is read», and both say to try again once it is read — «${String(gErr && gErr.message).slice(-90)}» / «${String(pz && pz.error).slice(-60)}»`);
+    let gF = null; try { engS1F.store.index.has('acct/c1'); } catch (x) { gF = x; }
+    const pzF = engS1F.pausedState();
+    ok(!!gF && gF.code === 'store-blocked' && gF.reading === undefined && !!pzF && pzF.reading === undefined,
+      `⑩ a start step that FAILED carries no reading fact (its words: restart VibeSpace — no read to wait for): guard ${JSON.stringify(gF && gF.reading)}, pause ${JSON.stringify(pzF && pzF.reading)}`);
+    // the ROUTE (src/routes/channels.js, mounted in-process as test-channel-store does): the mark's refusal through fail() — the stand-in engine's
+    // markRead throws the store guard's OWN error (the world has no account, so the real markRead answers «no such conversation» first) — and
+    // the account list through the pause door, the real reading engine behind it
+    const express = require(path.join(REPO, 'node_modules/express'));
+    const askRoute = async (mod) => {
+      mod.setup({ getEngine: () => ({ markRead: async () => { throw gErr; }, pausedState: () => e10.pausedState(), adapterRecords: () => e10.adapterRecords() }), getGroups: () => null, authEnabled: () => true });
+      const app = express(); app.use(express.json()); app.use(mod.router);
+      const srv = await new Promise((resolve) => { const s2 = app.listen(0, '127.0.0.1', () => resolve(s2)); });
+      const u = (p) => `http://127.0.0.1:${srv.address().port}${p}`;
+      try {
+        const mk = await fetch(u('/api/channels/acct/c1/read'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(async (x) => ({ status: x.status, body: await x.json() }));
+        const ls = await fetch(u('/api/channels/adapters')).then(async (x) => ({ status: x.status, body: await x.json() }));
+        return { mk, ls };
+      } finally { await new Promise((resolve) => srv.close(resolve)); }
+    };
+    const CR10 = require(path.join(REPO, 'src/routes/channels.js'));
+    const rt = await askRoute(CR10);
+    ok(rt.mk.status === 503 && rt.mk.body.code === 'store-blocked' && !!rt.mk.body.reading && rt.ls.status === 503 && rt.ls.body.code === 'store-blocked' && !!rt.ls.body.reading,
+      `⑩ the route answers the fact: the mark's refusal ${rt.mk.status} ${JSON.stringify(rt.mk.body.reading)}, the account list's ${rt.ls.status} ${JSON.stringify(rt.ls.body.reading)}`, rt);
+    const ROUTE = 'src/routes/channels.js';
+    const CRred = built(() => M.load(ROUTE, anchored(anchored(SRC(ROUTE), "code, ...readingOf(e), detail:", 'code, detail:', "the route's fail() with the fact"), "error: pz.error, ...readingOf(pz) });", 'error: pz.error });', "the pause door with the fact"), 'route-no-reading'), "the route without the reading fact");
+    if (CRred) { const rr = await askRoute(CRred); ok(rr.mk.body.reading === undefined && rr.ls.body.reading === undefined && rr.mk.body.code === 'store-blocked', `RED (the release's route: fail() and the pause door without the fact): neither answer carries it (${JSON.stringify(rr.mk.body.reading)} / ${JSON.stringify(rr.ls.body.reading)}) — the page could only say a held file`, rr); } else ok(false, "RED (the release's route) could not be built — its anchors moved: the control is not there");
+    // the PAGE: routeErrorText (src/lib/channel-words.js, imported as the page has it) and utils.js's refusal pass (compiled from its own source,
+    // as scripts/test-held-words.mjs drives it, `t` stood in) — the start's sentence with the fact, the held file's without it
+    const libUrl = pathToFileURL(path.join(REPO, 'src/lib') + '/').href, srcUrl = pathToFileURL(path.join(REPO, 'src') + '/').href;
+    const importCopy = async (rel, text, tag) => { const f = path.join(ROOT, `${tag}.mjs`); fs.writeFileSync(f, text.replace(/from '\.\.\//g, `from '${srcUrl}`).replace(/from '\.\//g, `from '${libUrl}`)); return import(pathToFileURL(f).href); };
+    const CW = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-words.js')).href);
+    const wR = CW.routeErrorText({ code: 'store-blocked', error: 'x', reading: rt.mk.body.reading }), wH = CW.routeErrorText({ code: 'store-blocked', error: 'x' });
+    ok(wR === EN && wH === HELD_EN, `⑩ the page says what it is: with the fact «${wR}»; a held file (no fact) keeps its own sentence`);
+    const zh = SRC('src/lib/i18n-zh.js'), ja = SRC('src/lib/i18n-ja.js');
+    const tr = (src) => { const m = new RegExp(`\n  ${JSON.stringify(EN).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: ("(?:[^"\\\\]|\\\\.)*"),`).exec(src); return m ? JSON.parse(m[1]) : null; };
+    const zhW = tr(zh), jaW = tr(ja);
+    ok(!!zhW && !!jaW && zhW !== EN && jaW !== EN, `⑩ in three languages — en «${EN}» · zh «${zhW}» · ja «${jaW}»`);
+    const CWW = 'src/lib/channel-words.js';
+    let CWred = null; try { CWred = await importCopy(CWW, anchored(SRC(CWW), `case 'store-blocked': return r.reading ? t('${EN}') : t(`, "case 'store-blocked': return t(", "the worder's reading branch"), 'channel-words-no-reading'); } catch (x) { console.log(`  · the red copy of channel-words is not built — ${String((x && x.message) || x).split('\n')[0]}`); }
+    if (CWred) { const wRed = CWred.routeErrorText({ code: 'store-blocked', error: 'x', reading: rt.mk.body.reading }); ok(wRed === HELD_EN, `RED (the release's worder): the same refusal WITH the fact reads the held file's sentence «${wRed.slice(0, 60)}…» — the leg reads it red`); } else ok(false, "RED (the release's worder) could not be built — its anchor moved: the control is not there");
+    const UT = SRC('src/lib/utils.js');
+    const passOf = (src) => { const i = src.indexOf('export function hostsHeldWords() {'), j = src.indexOf('\n}\n', src.indexOf('function refusalWords(body) {')); return new Function('t', `${src.slice(i, j + 2).replaceAll('export function', 'function')}\nreturn { refusalWords };`)((k) => k); };
+    const P = passOf(UT), pR = P.refusalWords({ ok: false, code: 'store-blocked', error: 'SERVER WORDS', reading: { done: 1, of: 2 } }), pH = P.refusalWords({ ok: false, code: 'store-blocked', error: 'SERVER WORDS' });
+    ok(pR.error === EN && pR.said === 'SERVER WORDS' && pH.error === HELD_EN, `⑩ utils.js's refusal pass (the toast's words for every fetch): with the fact «${pR.error}», the server's kept as said; without it the held sentence`);
+    const UTred = built(() => anchored(UT, `  if (body && typeof body === 'object' && body.code === 'store-blocked' && body.reading && typeof body.reading === 'object') return { ...body, said: body.error, error: t('${EN}') };`, '', "the pass's reading branch"), "the refusal pass without the fact");
+    if (UTred) { const rP = passOf(UTred).refusalWords({ ok: false, code: 'store-blocked', error: 'SERVER WORDS', reading: { done: 1, of: 2 } }); ok(rP.error === HELD_EN, `RED (the release's pass): the same answer WITH the fact is worded as a held file — «${rP.error.slice(0, 60)}…»`); } else ok(false, "RED (the release's refusal pass) could not be built — its anchor moved: the control is not there");
+    try { e10.stop(); } catch { } try { e10.store.close(); } catch { }
+  }
 } catch (e) {
   ok(false, 'the suite threw: ' + ((e && e.stack) || e));
 }

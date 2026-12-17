@@ -201,7 +201,9 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'no-test-runner': return t('This row declares a test but nothing runs it');
     case 'store-unreadable': return t('The integrations store could not be read — every write is refused until it can be');
     // r3: a channels store file that could not be read AND could not be set aside
-    case 'store-blocked': return t('Paused: a channels file could not be read — this change is refused, and nothing is fetched or sent, until it reads again (see For you)');
+    // r13248 (lane hub-loop-stalls, the r13225 follow): a refusal WHILE THE CHANNELS' INDEX IS READ after the start carries `reading` —
+    // said as what it is (nothing is held, no For-you item exists, it lifts by itself), never the held file's sentence
+    case 'store-blocked': return r.reading ? t('Not done — the channels are starting: the list of conversations is still being read. Do it again once it is read.') : t('Paused: a channels file could not be read — this change is refused, and nothing is fetched or sent, until it reads again (see For you)');
     case 'store-appeared': return t('Not saved: a channels file appeared since VibeSpace started (a storage that came late) — it is kept as it is; this change was not made (see For you)');   // B-f276 1b (its read r2 S2): the missing law's refusal   // B-f276: the hold's own words (a held family pauses the channels)
     // r3: a send that starts a turn — the echo, and the owner's pace when sign-in is off
     case 'wake-count-mismatch': return t('This send wakes an agent (a billed turn) but the request did not confirm it — reload the window and send again');

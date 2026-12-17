@@ -427,6 +427,7 @@ export default {
   "The group changed since the preview — this would wake {n} agent(s) now. Review and send again.": "群在预览之后有变化——现在这样发会唤醒 {n} 个 agent。请检查后再发送。",
   "Sent at once, as you — it wakes this agent: 1 billed turn.": "以你的身份立即发送 —— 会唤醒这个 agent：1 次计费回合。",
   "Approving wakes this agent: 1 billed turn": "批准会唤醒这个 agent：1 次计费回合",
+  "Not done — the channels are starting: the list of conversations is still being read. Do it again once it is read.": "未完成 —— 频道正在启动：会话列表仍在读取中。读取完成后请再做一次。",
   "Paused: a channels file could not be read — this change is refused, and nothing is fetched or sent, until it reads again (see For you)": "已暂停：某个频道文件无法读取 —— 在能再次读取之前，此修改会被拒绝，也不获取、不发送任何内容（见「待你处理」）",
   "Not saved: a channels file appeared since VibeSpace started (a storage that came late) — it is kept as it is; this change was not made (see For you)": "未保存：VibeSpace 启动后出现了一个频道文件（存储晚到了）——它按原样保留；这次更改没有生效（见「待你处理」）",   // B-f276 1b: the missing law's refusal
   "A channels store file appeared since VibeSpace started — it is kept as it is; this change was not made (see For you)": "VibeSpace 启动后出现了一个频道存储文件——它按原样保留；这次更改没有生效（见「待你处理」）",   // B-f276 1b

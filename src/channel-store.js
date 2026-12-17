@@ -800,10 +800,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const readingWords = (r) => (r && r.failed
     ? 'the channels did not start: a step of this start failed before the list of conversations was read — restart VibeSpace'
     : r && r.notAsked
-    ? `the channels are starting: this start has not reached the read of the list of conversations since ${clockOf(r.since)} — nothing is fetched or sent until it is read`
+    ? `the channels are starting: this start has not reached the read of the list of conversations since ${clockOf(r.since)} — nothing is fetched or sent until it is read. Try again once it is read.`
     : r && r.stalledSince
-    ? `index.json is being read after the start, and its read has not moved since ${clockOf(r.stalledSince)}${r.of ? ` (${MB(r.done)} of ${MB(r.of)} MB)` : ''}: the storage that holds VibeSpace's data has not answered this read — check it (a network folder, a disk); the read goes on by itself once it answers, and every change to it waits until then`
-    : `index.json is being read after the start${r && r.of ? ` (${MB(r.done)} of ${MB(r.of)} MB)` : ''} — every change to it waits until it is read`);
+    ? `index.json is being read after the start, and its read has not moved since ${clockOf(r.stalledSince)}${r.of ? ` (${MB(r.done)} of ${MB(r.of)} MB)` : ''}: the storage that holds VibeSpace's data has not answered this read — check it (a network folder, a disk); the read goes on by itself once it answers, and every change to it is refused until then. Try again once it is read.`
+    : `index.json is being read after the start${r && r.of ? ` (${MB(r.done)} of ${MB(r.of)} MB)` : ''} — every change to it is refused until it is read. Try again once it is read.`);
   function readingFamily() {
     const fam = { value: EMPTY_INDEX(), blocked: null, held: true, missing: false, file: indexFile, name: 'index.json', big: true, empty: EMPTY_INDEX, adopt: null, valid: validIndex, q: null, H: null, appearing: null, reading: { done: 0, of: null, since: now(), steps: 0, maxStepMs: 0, movedAt: now(), stalledSince: null } };
     fam.blocked = readingWords(fam.reading);
@@ -850,7 +850,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   if (ixLoad.reading) readingWatch = armReadingWatch(ixLoad);   // r12632 s1: from the creation
   /** r12339: while READING, a reader of the index is refused by name (a 503 'store-blocked' with the reading's words and facts) */
   const notReading = (what) => {
-    if (ixLoad.reading) { const e = blockedError(`${what} was refused: ${ixLoad.blocked}`); e.reading = { done: ixLoad.reading.done, of: ixLoad.reading.of }; throw e; }
+    if (ixLoad.reading) { const e = blockedError(`${what} was refused: ${ixLoad.blocked}`); if (!ixLoad.reading.failed) e.reading = { done: ixLoad.reading.done, of: ixLoad.reading.of }; throw e; }   // r13248: a failed start (restart) carries no reading fact — no read to wait for
     if (holding() && !passBody) { const e = blockedError(`${what} was refused: ${landingHold.words}`); e.reading = { done: landingHold.r.done, of: landingHold.r.of }; throw e; }   // r12642: the hold to the loaded word
   };
   const notReadingOr = (what, fn) => (...a) => { notReading(what); return fn(...a); };
