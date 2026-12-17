@@ -325,7 +325,7 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const keys = [...cr.slice(cr.indexOf('export function resumeLoadingWords'), cr.indexOf('export function ctxFullCardsToResolve')).matchAll(/t\('([^']+)'/g)].map((m) => m[1]);
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
-  ok(keys.length === 9 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the nine sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
+  ok(keys.length === 12 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the twelve sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
   ok(gateOf(cr.includes("if (c.why === 'too-large' && c.asked === false && c.fork !== true && app && typeof app._showAgentsFor === 'function') {")) && verdictOf(cr.includes('app._showAgentsFor(hostId)')),
     'r12916 R3: where excludeTurns was not asked, the too-large notice carries its door — Manage agents at that machine; 主开发 r13153: never for a fork (an update does not help it)');
   // 主开发 r13153 (the owed follow): A FORK's TOO-LARGE SENTENCE — a fork copies the whole history in one answer and is never asked for it
@@ -334,6 +334,26 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const big = 600 * 1048576, forkSaid = RW.resumeEndedWords({ why: 'too-large', asked: false, fork: true, lineBytes: big, ms: 5000 }), resumeSaid = RW.resumeEndedWords({ why: 'too-large', asked: false, fork: false, lineBytes: big, ms: 5000 });
   ok(/forking this conversation/.test(forkSaid) && !/updating Codex/.test(forkSaid) && /untouched/.test(forkSaid) && /updating Codex/.test(resumeSaid) && !/forking/.test(resumeSaid),
     '主开发 r13153: A FORK\'s too-large notice says the fork could not be read and names NO update (none would help it); CONTROL: a resume\'s, where excludeTurns was not asked, names the update that helps', { forkSaid, resumeSaid });
+  // 主开发 r13382 (lane lg-providers): A FORK's END HAS NO LATER LOAD — the tail of every end of a fork says how many messages did not reach
+  // Codex and nothing about loading again; a resume's keeps «send them again once it has loaded». RED: a copy of the renderer without the
+  // fork's branch gives a fork the resume's tail
+  const tailOf = (W) => ['too-large', 'exit', 'cancelled'].map((why) => W.resumeEndedWords({ why, asked: false, fork: true, lineBytes: big, ms: 5000, unsent: 2 }));
+  const forkTails = tailOf(RW), resumeTail = RW.resumeEndedWords({ why: 'exit', fork: false, ms: 5000, unsent: 2 });
+  const RW_SRC = read('src/lib/chat-renderers.js');
+  const FORK_TAIL = "c.fork === true ? t('{n} message(s) sent while it loaded did not reach Codex.', { n }) : ";
+  // the copy lives in a scratch folder: its relative imports are rebased by the kit, its one bare package (marked) is handed the tree's own
+  const RWcut = await import(MK.write('src/lib/chat-renderers.js', anchored(anchored(RW_SRC, FORK_TAIL, '', 'the fork\'s tail branch cut'), "from 'marked';", `from ${JSON.stringify(import.meta.resolve('marked'))};`, 'the bare package from the tree'), 'no-fork-tail', { esm: true }));
+  const cutTails = tailOf(RWcut);
+  ok(forkTails.every((s) => /2 message\(s\) sent while it loaded did not reach Codex\.$/.test(s) && !/once it has loaded/.test(s)) && /send them again once it has loaded\.$/.test(resumeTail) && cutTails.every((s) => /once it has loaded/.test(s)),
+    '主开发 r13382: EVERY END OF A FORK (too large, its program ended, cancelled) says how many messages did not reach Codex and NOTHING about loading again; CONTROL: a resume\'s end keeps «send them again once it has loaded»; RED (the fork\'s branch cut, in a copy): a fork is told to send them again once it has loaded', { forkTails, resumeTail, cutTails });
+  // 主开发 r13386: a fork CANCELLED or ENDED BY ITS PROGRAM says its sentence to «Its history is untouched.» and no more — the clause that
+  // names Resume is not said where no Resume stands; CONTROL: a resume's same ends keep «Resume loads it again»
+  ok([forkTails[1], forkTails[2]].every((s) => /Its history is untouched\. 2 message/.test(s) && !/Resume loads it again/.test(s)) && /Resume loads it again/.test(resumeTail) && /Resume loads it again/.test(RW.resumeEndedWords({ why: 'cancelled', fork: false, ms: 5000 })),
+    '主开发 r13386: A FORK\'s cancelled and program-ended sentences end at «Its history is untouched.» (no Resume stands in its window); CONTROL: a resume\'s same ends keep «Resume loads it again»', { exit: forkTails[1], cancelled: forkTails[2], resumeTail });
+  ok(gateOf(cv.includes("resumeEndedWords({ why: 'cancelled', ms: Date.now() - (startedAt || pressed), fork: this._resumeLoadFork === true })")) && gateOf(cv.includes('unsent: c && c.unsent, fork: !!(c && c.fork === true) });')) && verdictOf(cv.includes('    this._resumeLoadFork = f.fork === true;')),
+    '主开发 r13386: the page that pressed Cancel words a FORK\'s cancel as a fork\'s on both its roads (the program\'s end record first, or «exited» first) — the fork word kept from the loading frame');
+  ok(gateOf(cv.includes("    if (this._messages?.some((m) => m && m.noticeKind === 'resume-ended' && m.content?.[0]?.type === 'resume_ended' && m.content[0].fork === true)) return;")) && verdictOf(cv.includes("  _showResumeBar() {\n    if (this._resumeBar || this.sessionId.startsWith('sub-')) return;\n    // 主开发 r13382")),
+    '主开发 r13382: AN ENDED FORK OFFERS NO Resume — the resume bar is not drawn in a window that holds an ended fork\'s notice (its Resume would resume the conversation the fork was made from); nothing is drawn in its place');
   ok(!/request\(method, params, 120000\)/.test(WSRC) && verdictOf(WSRC.includes('const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);')),
     'the wrapper\'s text: no fixed two minutes on a resume or a fork; the start keeps its deadline');
 }

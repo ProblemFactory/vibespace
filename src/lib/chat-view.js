@@ -3990,6 +3990,7 @@ class ChatView {
       return;
     }
     this._resumeLoadingFact = { bytes: Number.isFinite(f.bytes) ? f.bytes : null, startedAt: Number.isFinite(f.startedAt) ? f.startedAt : Date.now() };
+    this._resumeLoadFork = f.fork === true;   // 主开发 r13386: kept past the line's end — the page that pressed words a FORK's cancel as a fork's
     this._resumeLoadingTick();
     if (!this._resumeLoadingTimer) this._resumeLoadingTimer = setInterval(() => this._resumeLoadingTick(), 1000);
   }
@@ -4025,13 +4026,13 @@ class ChatView {
     const pressed = this._resumeCancelPressedAt, said = this._resumeCancelSaid, startedAt = this._resumeCancelStartedAt;
     this._resumeCancelPressedAt = 0; this._resumeCancelSaid = false; clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = null;
     if (this._resumeLoadingFact) this._resumeLoadingSay({ state: 'none' });
-    if (pressed && !said) { const el = this._renderers.appendSystem(resumeEndedWords({ why: 'cancelled', ms: Date.now() - (startedAt || pressed) })); el.classList.add('chat-resume-ended'); }
+    if (pressed && !said) { const el = this._renderers.appendSystem(resumeEndedWords({ why: 'cancelled', ms: Date.now() - (startedAt || pressed), fork: this._resumeLoadFork === true })); el.classList.add('chat-resume-ended'); }
   }
   /** the renderer asks, for an ended resume's notice: did THIS page's Cancel end it? → «You cancelled…» once, else null */
   _resumeCancelSay(c) {
     if (!this._resumeCancelPressedAt || this._resumeCancelSaid) return null;
     this._resumeCancelSaid = true;
-    return resumeEndedWords({ why: 'cancelled', ms: Number.isFinite(c && c.ms) ? c.ms : Date.now() - (this._resumeCancelStartedAt || this._resumeCancelPressedAt), unsent: c && c.unsent });
+    return resumeEndedWords({ why: 'cancelled', ms: Number.isFinite(c && c.ms) ? c.ms : Date.now() - (this._resumeCancelStartedAt || this._resumeCancelPressedAt), unsent: c && c.unsent, fork: !!(c && c.fork === true) });
   }
   /** the Cancel given back: a kill that answered a failure, or never answered (r12958 (6)) */
   _resumeCancelGiveBack() {
@@ -8359,6 +8360,9 @@ class ChatView {
 
   _showResumeBar() {
     if (this._resumeBar || this.sessionId.startsWith('sub-')) return;
+    // 主开发 r13382 (lane lg-providers): an ENDED FORK offers no Resume — it never became a conversation of its own and its window still
+    // carries the one it was made from, so a Resume here would resume THAT one under the fork's name. Nothing is drawn in its place
+    if (this._messages?.some((m) => m && m.noticeKind === 'resume-ended' && m.content?.[0]?.type === 'resume_ended' && m.content[0].fork === true)) return;
     const container = this._container;
     if (!container) return;
     if (this._subagentView) {

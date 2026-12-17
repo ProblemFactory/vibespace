@@ -4095,12 +4095,15 @@ export default {
   "Loading this conversation’s history ({size}) — {elapsed} so far": "この会話の履歴を読み込んでいます（{size}）— 経過 {elapsed}",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history — {elapsed} so far": "この会話の履歴を読み込んでいます — 経過 {elapsed}",   // r12881 (lane lg-providers): a Codex resume that loads
   "You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.": "{elapsed} 後にこの会話の履歴の読み込みを取り消しました。履歴はそのままです — 「再開」でもう一度読み込みます。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "You cancelled loading this conversation’s history after {elapsed}. Its history is untouched.": "{elapsed} 後にこの会話の履歴の読み込みを取り消しました。履歴はそのままです。",   // 主开发 r13386 (lane lg-providers): a FORK's end, cut at «untouched» (no Resume stands)
   "Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.": "この会話の履歴を読み込む際の Codex の応答が大きすぎて読み取れませんでした（{size}）。履歴はそのままです。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.": "この会話の履歴を読み込む際の Codex の応答が大きすぎて読み取れませんでした（{size}）。履歴はそのままです — そのマシンの Codex を更新すると VibeSpace が読み込めます。",   // r12916 R3 (lane lg-providers): the too-large notice where excludeTurns was not asked
   "Codex’s answer while forking this conversation was too large to read ({size}). Its history is untouched — a conversation this large cannot be forked here.": "この会話をフォークする際の Codex の応答が大きすぎて読み取れませんでした（{size}）。履歴はそのままです — これほど大きな会話はここではフォークできません。",   // 主开发 r13153 (lane lg-providers): a fork's too-large notice — no update named, no door
   "{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.": "読み込み中に送った {n} 件のメッセージは Codex に届いていません — 読み込みが終わってからもう一度送ってください。",   // r12958 (5) (lane lg-providers): the messages a load that ended dropped
+  "{n} message(s) sent while it loaded did not reach Codex.": "読み込み中に送った {n} 件のメッセージは Codex に届いていません。",   // 主开发 r13382 (lane lg-providers): the tail of a FORK's end — no later load
   "An answer from Codex was too large to read ({size}) and was dropped.": "Codex の応答が大きすぎて読み取れず（{size}）、破棄されました。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです — 「再開」でもう一度読み込みます。",   // r12881 (lane lg-providers): a Codex resume that loads
+  "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです。",   // 主开发 r13386 (lane lg-providers): a FORK's end, cut at «untouched» (no Resume stands)
   "Pause": "一時停止",
   "Copy cmd": "コマンドをコピー",
   "Process terminated": "プロセスを終了しました",

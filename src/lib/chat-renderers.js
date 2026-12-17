@@ -451,12 +451,16 @@ export function resumeLoadingWords({ bytes = null, startedAt = null, now = Date.
 export function resumeEndedWords(c = {}) {
   const said = resumeEndedSentence(c), n = Number(c.unsent) || 0;
   // r12958 (5): the messages that waited for the load and were dropped with it are said where there were any
-  return n > 0 ? `${said} ${t('{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.', { n })}` : said;
+  if (!(n > 0)) return said;
+  // 主开发 r13382 (lane lg-providers): a FORK's end has no later load — its tail says how many messages did not reach Codex, nothing
+  // about loading again (every sentence of an ended notice true of the end it names)
+  return `${said} ${c.fork === true ? t('{n} message(s) sent while it loaded did not reach Codex.', { n }) : t('{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.', { n })}`;
 }
 function resumeEndedSentence(c) {
   const elapsed = fmtElapsed(Number(c.ms) || 0);
   switch (c.why) {
-    case 'cancelled': return t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
+    // 主开发 r13386 (lane lg-providers): a FORK's window offers no Resume (r13382), so a fork's sentence ends at «untouched»
+    case 'cancelled': return c.fork === true ? t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched.', { elapsed }) : t('You cancelled loading this conversation’s history after {elapsed}. Its history is untouched — Resume loads it again.', { elapsed });
     case 'too-large': return c.fork === true
       // 主开发 r13153 (the owed follow, lane lg-providers): a FORK copies the whole history in one answer and is never asked for it
       // without its turns (r12958 (2)) — updating Codex does not help it, so neither that sentence nor its door is said for a fork
@@ -467,7 +471,7 @@ function resumeEndedSentence(c) {
       ? t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched — updating Codex on that machine lets VibeSpace load it.', { size: formatSize(Number(c.lineBytes) || 0) })
       : t('Codex’s answer while loading this conversation’s history was too large to read ({size}). Its history is untouched.', { size: formatSize(Number(c.lineBytes) || 0) });
     case 'too-large-line': return t('An answer from Codex was too large to read ({size}) and was dropped.', { size: formatSize(Number(c.lineBytes) || 0) });
-    default: return t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.', { elapsed });
+    default: return c.fork === true ? t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.', { elapsed }) : t('Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.', { elapsed });
   }
 }
 
