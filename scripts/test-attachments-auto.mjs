@@ -284,6 +284,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const FACT_LOOKS = 1000;
   const untilFact = async (read, judge) => { let v; for (let i = 0; i < FACT_LOOKS; i++) { v = await read(); if (judge(v)) return { ok: true, v, looks: i + 1 }; await new Promise((r) => setTimeout(r, 5)); } return { ok: false, v, looks: FACT_LOOKS }; };
   const settle = async (pred, ms = 4000) => { for (let i = 0; i < ms / 5; i++) { if (pred()) return true; await new Promise((r) => setTimeout(r, 5)); } return pred(); };
+  // 主开发 r13598 (lane bl-tests-a): FACT_LOOKS in settle's terms (its looks 5 ms apart, as untilFact's) — a positive read's wait in the
+  // fast row rides it. settle's own default (4000 ms) stays: the heavy twin's FORM legs share it
+  const FACT_MS = FACT_LOOKS * 5;
   // a scripted vendor: one conversation, its messages each with ONE file; each file's bytes and stated size scripted. A file may HOLD its
   // body until the test releases it (`gate`: a promise), BREAK it part way (`breakAt`), or answer 429 (`say`); `said` = the length the
   // vendor states for a streamed body
@@ -493,7 +496,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     disk.free = FL + 1 * MB; await kick(7 * 60e3);   // room above the floor by LESS than R (2 MB): nothing asked
     const less = R.W.calls.length;
     disk.free = FL + 4 * MB; await kick(30 * 60e3);   // by MORE than R: its ONE more try (cut again: stopped)
-    await settle(() => R.W.calls.length >= 2, 800);
+    await settle(() => R.W.calls.length >= 2, FACT_MS);   // r13598: its ONE more try, waited on under the named bound
     const more = R.W.calls.length;
     disk.free = FL + 900 * MB; await kick(6 * 3600e3);   // room for anything: nothing — it waits for a person
     const r2 = await R.eng.store.files.recordOf(SPEC0);
@@ -508,35 +511,45 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(n4r.less >= 2, 'RED (this tip: a cut file put back at the head, asked at every wake with no need beyond the floor): the room by less than R asks the vendor again', n4r);
   // MUST 2 (a) — A PASS CUT BY A RESTART RUNS: the first life stores two messages (the seams hold), the restart's own START folds the shadow
   const TWO = [{ name: 'a.pdf', stated: 1 * MB, real: 32 }, { name: 'b.pdf', stated: 1 * MB, real: 32 }];
-  const restart = async (E0, tag) => {
+  const restart = async (E0, tag, { red = false } = {}) => {
     const R1 = await rig(`boot-${tag}`, TWO);
     await settle(() => { const k = R1.keepOf(); return R1.eng.autoView('pics').queued === 2 && !!(k && k.queued); });
     stop(R1);
     const R2 = await rig(`boot-${tag}`, TWO, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: {} });
     await settle(() => R2.eng.startedCount() >= 1);
-    await settle(() => R2.W.calls.length >= 2, 400);
+    // r13598: both files fetched, waited on under the ONE named bound; the red copy (a start that sends no event: nothing can fetch)
+    // keeps its window as a LOOK, not a wait — no fact stands for a fetch that must not come
+    if (red) await sleep(400);
+    else await settle(() => R2.W.calls.length >= 2, FACT_MS);
     const out = { started: R2.eng.startedCount(), calls: R2.W.calls.slice().sort(), pages: R2.W.pages, keep: keepNow(R2) };
     stop(R2);
     return out;
   };
   const b1 = await restart(ENG, 'own');
   ok(b1.started === 1 && JSON.stringify(b1.calls) === '["f0","f1"]' && b1.pages >= 1 && b1.keep && b1.keep.pass === null && b1.keep.owed === null, 'r7197 MUST 2 / r7334: a queue the restart LOST is run at the hub\'s START — its shadow folds into what is owed, the pass hands both messages again, both fetched', b1);
-  const b2 = await restart(copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place\n", '']], 'no run at the start'), 'red');
+  const b2 = await restart(copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place\n", '']], 'no run at the start'), 'red', { red: true });
   ok(b2.started === 1 && b2.calls.length === 0 && b2.pages === 0, 'RED: a start that sends no event — the two files the restart took out of the queue are never fetched', b2);
   // MUST 2 (b) — THE OVERFLOW IS OWED AND RUN: the queue's bound at three (a copy changing that one number), six files
   const QB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];   // the queue's ONE bound at three (what it holds and where the pass yields)
   const SIX = Array.from({ length: 6 }, (_, i) => ({ name: `f${i}.pdf`, stated: 1 * MB, real: 32 }));
-  const drainScene = async (E0, tag) => {
+  const drainScene = async (E0, tag, { red = false } = {}) => {
     const R = await rig(`drain-${tag}`, SIX, { E0, seams: OPEN, pager: { limit0: 2 }, autoKeep: DONE });
     await settle(() => R.W.calls.length >= 3 && R.eng.autoView('pics').queued === 0);
-    await settle(() => new Set(R.W.calls).size >= 6, 400);
-    const out = { calls: R.W.calls.length, files: new Set(R.W.calls).size, pages: R.W.pages, keep: keepNow(R) };
+    // 主开发 r13598 (lane bl-tests-a): THE SIXTH FILE IS WAITED ON UNDER THE ONE NAMED BOUND. Pick 5's dry tip 74e23a39c (the whole fast
+    // tier, machine 2, Node 22, box zone, try 1; green on try 2): this wait's own bound of 400 ms ended with five files fetched and the
+    // sixth still queued — {calls 5, files 5, pages 2}, the keep owing nothing, one span queued — on a machine carrying the tier and a
+    // second gate. The fact the leg judges (six distinct files) is waited on under FACT_LOOKS, as r11014 did for the other positive
+    // reads; the red copy (the overflow owes nothing: three files, nothing more can come) keeps its window as a LOOK, not a wait
+    let said = null;
+    if (red) await sleep(400);
+    else said = await settle(() => new Set(R.W.calls).size >= 6, FACT_MS);
+    const out = { calls: R.W.calls.length, files: new Set(R.W.calls).size, pages: R.W.pages, keep: keepNow(R), said };
     stop(R);
     return out;
   };
   const o1 = await drainScene(copyOf([QB], 'the queue bound at three'), 'own');
-  ok(o1.files === 6 && o1.calls === 6 && o1.pages >= 1 && o1.keep && o1.keep.pass === null && o1.keep.owed === null, 'r6655 / r7334: SIX files handed to a queue of THREE — the three dropped are OWED by their span, an owed pass RUN: every one fetched, each once', o1);
-  const o2 = await drainScene(copyOf([QB, ["      if (q.dropped) keepEvent(rec, { t: 'overflow', from: q.owedFrom ?? null, to: q.owedTo });   // r6655: what the queue dropped is OWED (and an owed pass is RUN)\n", '']], 'the overflow owes nothing'), 'red');
+  ok(o1.files === 6 && o1.calls === 6 && o1.pages >= 1 && o1.keep && o1.keep.pass === null && o1.keep.owed === null, `r6655 / r7334: SIX files handed to a queue of THREE — the three dropped are OWED by their span, an owed pass RUN: every one fetched, each once${o1.said ? '' : ` — NOT SAID within ${FACT_LOOKS} looks`}`, o1);
+  const o2 = await drainScene(copyOf([QB, ["      if (q.dropped) keepEvent(rec, { t: 'overflow', from: q.owedFrom ?? null, to: q.owedTo });   // r6655: what the queue dropped is OWED (and an owed pass is RUN)\n", '']], 'the overflow owes nothing'), 'red', { red: true });
   ok(o2.files === 3 && o2.pages === 0, 'RED: an overflow that owes nothing — the three dropped files are never fetched', o2);
   // r7334 N1 — WHAT IS OWED WHILE A PASS RUNS IS NEVER ERASED BY ITS PAGES: the newest file's body breaks (its retry stands); the pass's
   // SECOND page is held; a message ARRIVES during the hold (the retry folds into what is owed, apart from the running pass); released,
@@ -553,7 +566,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     await R.eng.pass('pics', { force: true });   // an ARRIVAL during the held page: the retry folds into what is owed
     const owedDuring = keepNow(R) && keepNow(R).owed;
     releasePage();
-    await settle(() => (red ? idle(R) : f5() >= 2), 1500);   // the file asked again — or (the red's own fact) the keep idle with nothing owed
+    // the file asked again AND the pass ended owing nothing (r13598: the facts the leg judges, under the named bound) — or (the red's
+    // own fact) the keep idle with nothing owed; the 60 ms after is a LOOK (a third ask would show)
+    await settle(() => (red ? idle(R) : f5() >= 2 && ((k) => !!k && k.pass === null && k.owed === null)(keepNow(R))), FACT_MS);
     await sleep(60);
     const out = { owedDuring, f5: f5(), keep: keepNow(R) };
     stop(R);
@@ -572,7 +587,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     for (const i of [1, 2]) { R.W.recs.push({ vendorId: `m${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: `f${i}`, attachments: [{ id: `f${i}`, name: `f${i}.pdf`, mime: 'application/pdf', bytes: MB }] }); R.W.script[`f${i}`] = { name: `f${i}.pdf`, stated: MB, real: 32 }; }
     await R.eng.pass('pics', { force: true });   // a later message hands two more files WHILE the first is in flight
     release();
-    await settle(() => (red ? R.eng.autoView('pics').queued === 0 : new Set(R.W.calls).size >= 3), 800);   // all three asked — or (the red's own fact) its queue emptied
+    await settle(() => (red ? R.eng.autoView('pics').queued === 0 : new Set(R.W.calls).size >= 3), FACT_MS);   // all three asked — or (the red's own fact) its queue emptied
     await sleep(red ? 40 : 0);
     const out = { files: [...new Set(R.W.calls)].sort() };
     stop(R);
@@ -832,7 +847,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // (e) «NEVER PAID TWICE»: a file found over the size by its CUT, handed again, is not asked again
   const twice = async (E0, tag) => {
     const R = await rig(`twice-${tag}`, [{ name: 'lark.bin', stated: null, real: 3 * MB }], { E0, mb: 1, seams: OPEN });
-    const rec0 = await recordOf0(R);
+    // r13598: the finds' record (over by its cut) waited on under the ONE named bound; recordOf0's own 200 looks stay for the heavy twin
+    const rec0 = (await untilFact(() => R.eng.store.files.recordOf(specOf(0)), (r) => !!(r && (r.over || r.kept)))).v;
     const again = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
     await settle(() => again.queued === 1 && R.eng.autoView('pics').queued === 0);
     await sleep(40);
@@ -876,7 +892,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(ownAsks === 0, 'the card\'s VIEW asks unit 1\'s tally NOTHING (three views, no ask): the kept line is the last answer of an ask made where the engine changed kept files — a digest never changes by a read that answers later', ownAsks);
   ok(redAsks > 0, 'RED: a copy whose view asks the tally (the road test-sliced-walk caught) asks at every view', redAsks);
   // THE CARD's WORDS ARE PUSHED (the cache law): the floor turns low between two stored messages — the paused line goes to every client
-  const pausePushed = async (E0, tag) => {
+  const pausePushed = async (E0, tag, { red = false } = {}) => {
     let low = null;
     const R = await rig(`push-${tag}`, files, { seams: { floorHold: async () => low, share: () => null }, E0 });
     await settle(() => R.W.calls.length >= 2);
@@ -885,12 +901,16 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const n0 = R.bc.filter((m) => m && m.type === 'channels-updated').length;
     R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'keep' });
     await settle(() => { const v = R.eng.autoView('pics'); return !!(v.paused && v.paused.why === 'low'); });
-    await new Promise((r) => setTimeout(r, 30));
-    return { paused: R.eng.autoView('pics').paused, pushed: R.bc.filter((m) => m && m.type === 'channels-updated').length - n0 };
+    // r13598: the push waited on under the ONE named bound — the paused line is pushed when it changes, or OWED to the end of a running
+    // pass (autoSay); the red copy (no push) keeps its window as a LOOK, not a wait
+    const pushed = () => R.bc.filter((m) => m && m.type === 'channels-updated').length - n0;
+    if (red) await new Promise((r) => setTimeout(r, 30));
+    else await settle(() => pushed() >= 1, FACT_MS);
+    return { paused: R.eng.autoView('pics').paused, pushed: pushed() };
   };
   const pp = await pausePushed(ENG, 'own');
   const NOPUSH = MUT.load('src/server/channels-engine.js', anchored(ESRC, "        if (!stopped && autoCardKey(id) !== said) autoSay(id);   // the card's paused line: pushed when it changes\n", '', 'the paused line not pushed'), 'no-push');
-  const pr = await pausePushed(NOPUSH, 'red');
+  const pr = await pausePushed(NOPUSH, 'red', { red: true });
   ok(pp.paused && pp.paused.why === 'low' && pp.pushed >= 1, 'the card\'s PAUSED line is PUSHED when it changes (the floor turned low between two stored messages): every client draws it — never a digest field no push said', pp);
   ok(pr.paused && pr.paused.why === 'low' && pr.pushed === 0, 'RED: a copy that sets the pause without a push leaves every other client\'s card unpaused', pr);
 
@@ -1430,33 +1450,36 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // (1) ONE UNREADABLE LOG never stops the account's keep pass: the pager passes its conversation by after three failed reads in a row
   // (test-history-pager ⑱: the pass goes on), and THE CARD SAYS how many conversations could not be read (autoView's `unread`, the
   // card's line). Each hand of records to the door kicks the pass once more. RED: the engine without the count — the card says nothing
-  const unreadLogScene = async (E0, tag) => {
+  const unreadLogScene = async (E0, tag, { red = false } = {}) => {
     const R = await rig(`follow-unread-${tag}`, [{ name: 'u0.pdf', stated: 1 * MB, real: 16 }], { E0, pager: { failConv: 'room' } });
     const recs = R.W.recs.map((m) => REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} }));
-    for (let i = 0; i < 8 && (R.W.fails || 0) < 3; i++) { const f0 = R.W.fails || 0; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await settle(() => (R.W.fails || 0) > f0, 300); }   // a kick a try: three reads of the log
-    await settle(() => R.eng.autoView('pics').unread > 0, 300);
+    for (let i = 0; i < 8 && (R.W.fails || 0) < 3; i++) { const f0 = R.W.fails || 0; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await settle(() => (R.W.fails || 0) > f0, FACT_MS); }   // a kick a try: three reads of the log
+    // r13598: the card's count waited on under the ONE named bound (each kick's read above too); the red copy (the count cut) keeps its
+    // window as a LOOK, not a wait
+    if (red) await sleep(300);
+    else await settle(() => R.eng.autoView('pics').unread > 0, FACT_MS);
     const out = { unread: R.eng.autoView('pics').unread, fails: R.W.fails || 0 };
     stop(R);
     return out;
   };
   const ul = await unreadLogScene(ENG, 'own');
   ok(ul.unread === 1 && ul.fails === 3, 'r8539 (1): ONE conversation whose log cannot be read — read three times, then PASSED BY; the pass does not stand there for ever, and the card\'s count says it: ONE conversation not read', ul);
-  const ulR = await unreadLogScene(copyOf([['        if (r.unread && r.convId) {', '        if (false) {']], 'the count cut'), 'red');
+  const ulR = await unreadLogScene(copyOf([['        if (r.unread && r.convId) {', '        if (false) {']], 'the count cut'), 'red', { red: true });
   ok(ulR.unread === 0 && ulR.fails >= 3, 'RED (the pass-by not counted): the card says nothing of the conversation passed by — the leg above is red on it', ulR);
   // (2) A PERSON's OPEN of a file ALREADY CACHED never waits on the disk's read: the open floor is read only where a fetch will follow
   // (after the serve-or-refuse verdict). The disk's read here NEVER answers. RED: the floor read before the cache, as the form was taken
-  const cachedScene = async (E0, tag) => {
+  const cachedScene = async (E0, tag, { red = false } = {}) => {
     let asked = 0;
     const R = await rig(`follow-cached-${tag}`, [{ name: 'c.pdf', stated: 1 * MB, real: 16 }], { E0, seams: { openHold: () => { asked++; return new Promise(() => {}); } } });
     const put = await R.eng.store.attachmentPut('pics', 'room', 'f0', { msg: 'm0', data: Buffer.from('cached bytes'), name: 'c.pdf', mime: 'application/pdf' }, { budgetBytes: 1e9 });
-    const r = await Promise.race([R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' }), new Promise((res) => setTimeout(() => res({ timedOut: true }), 600))]);   // served from the cache: no disk wait at all
+    const r = await Promise.race([R.eng.attachment('pics', 'room', 'f0', { msg: 'm0' }), new Promise((res) => setTimeout(() => res({ timedOut: true }), red ? 600 : FACT_MS))]);   // served from the cache: no disk wait at all (r13598: under the named bound; the red copy's hang keeps its 600 ms window as a LOOK)
     const out = { put: !!put, ok: !!(r && r.ok), cached: !!(r && r.cached), timedOut: !!(r && r.timedOut), asked };
     stop(R);
     return out;
   };
   const co = await cachedScene(ENG, 'own');
   ok(co.put && !co.timedOut && co.ok && co.cached && co.asked === 0, 'r8539 (2): a person\'s open of a file ALREADY CACHED is served at once while the disk\'s read hangs — the open floor is not asked (read only where a fetch will follow)', co);
-  const coR = await cachedScene(copyOf([['    const hit = store.attachmentGet(adapterId, convId, attId, scope) || (scope && !agent ? legacy() : null);', '    if (by === \'owner\' && seamOpenHold) await seamOpenHold();   // RED: the floor first\n    const hit = store.attachmentGet(adapterId, convId, attId, scope) || (scope && !agent ? legacy() : null);']], 'the floor read before the cache'), 'red');
+  const coR = await cachedScene(copyOf([['    const hit = store.attachmentGet(adapterId, convId, attId, scope) || (scope && !agent ? legacy() : null);', '    if (by === \'owner\' && seamOpenHold) await seamOpenHold();   // RED: the floor first\n    const hit = store.attachmentGet(adapterId, convId, attId, scope) || (scope && !agent ? legacy() : null);']], 'the floor read before the cache'), 'red', { red: true });
   ok(coR.timedOut && coR.asked === 1, 'RED (the open floor read before the cache, as the form was taken): the cached file waits on the hanging read — the leg above is red on it', coR);
 }
 
