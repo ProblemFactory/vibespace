@@ -1402,7 +1402,7 @@ console.log('\n§9 the /usage panel refresher answers for a record that no longe
   const at = (ms) => { const d = new Date(Date.now() + ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
   const PANEL = `Current session: 4% used · resets ${at(3 * 3600e3)}\nCurrent week (all models): 10% used · resets ${at(3 * 86400e3)}\n`;
 
-  function mkUsage({ delayMs = 400, usageModule = usageMod, app: appIn = null, held = false } = {}) {
+  function mkUsage({ usageModule = usageMod, app: appIn = null, held = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-wake-panel-'));
     cleanup.push(root);
     const dataDir = path.join(root, 'data');
@@ -1411,10 +1411,12 @@ console.log('\n§9 the /usage panel refresher answers for a record that no longe
     fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'),
       JSON.stringify({ claudeAiOauth: { accessToken: 'tok', refreshToken: 'r', expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 29 * 86400e3, subscriptionType: 'max' } }), { mode: 0o600 });
     const cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
-    // the fake CLI: sleeps, then prints a panel this build's own parser accepts. HELD (B-3dbd, 主开发 r3297): it marks that it RUNS, then
-    // prints only once the scene releases it (a file; polled every 10 ms, 30 s at most) — the race's window placed by state, never a delay
+    // the fake CLI: prints a panel this build's own parser accepts. HELD (B-3dbd, 主开发 r3297): it marks that it RUNS, then
+    // prints only once the scene releases it (a file; polled every 10 ms, 30 s at most) — the race's window placed by state, never a delay.
+    // Not held, it prints at once (the timing unit's pace follow, 主开发 r13530): its old 0.40 s sleep was a race's window before
+    // the hold, and no leg judges how long a panel takes (four panels in a row paid it)
     const bin = path.join(root, 'fake-claude'), startedMark = path.join(root, 'panel-started'), releaseMark = path.join(root, 'panel-release');
-    const hold = held ? `: > '${startedMark}'\ni=0; while [ ! -e '${releaseMark}' ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done\n` : `sleep ${(delayMs / 1000).toFixed(2)}\n`;
+    const hold = held ? `: > '${startedMark}'\ni=0; while [ ! -e '${releaseMark}' ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done\n` : '';
     fs.writeFileSync(bin, `#!/bin/sh\n${hold}cat <<'EOF'\n${PANEL}EOF\n`, { mode: 0o755 });
     const app = appIn || { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
     const u = usageModule.setupUsage({
