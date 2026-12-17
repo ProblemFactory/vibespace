@@ -531,6 +531,11 @@ async function chatReadLegs(ENGmod, name) {
     const realNow = Date.now;
     let clock0 = realNow.call(Date);
     Date.now = () => clock0;
+    // 主开发 r13456 (3): the sent time is ANOTHER DAY OF THE RUN'S OWN YEAR at 12:14 — yesterday, or on the 1st of January the 2nd.
+    // A written day (2026-10-23, as this suite stood) prints its year from the new year on (src/lib/page-time.js stampCore's sameYear
+    // against the page's clock): the chip's near forms are for the run's own year. The RED after ③ reads the same chip a year on.
+    const SENT_AT = (() => { const d = new Date(clock0), y = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12, 14); return y.getFullYear() === d.getFullYear() ? y.getTime() : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12, 14).getTime(); })();
+    const NEAR = /^Proposal · Reply all to Lee, Sam \+2 · sent · (12:14|\d\d-\d\d 12:14|\d{1,2}\/\d{1,2} 12:14|[A-Z][a-z]{2} \d{1,2}, 12:14 PM)$/;
     try {
       const find = (root, cls) => root._all().filter((e) => e._cls.has(cls));
       const texts = (root) => { const out2 = []; const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) out2.push(c._text); else walk(c); } }; walk(root); return out2; };
@@ -1220,14 +1225,19 @@ async function chatReadLegs(ENGmod, name) {
         ok(!!inl && inl.querySelector('.chan-prop-text').textContent === c1.querySelector('.chan-prop-text').textContent && orow.dataset.orow === 'p-cpc1' && orow.querySelector('.chan-orow-text').textContent === P0.text,
           'CPC ② ONE RECORD, THREE PLACES: the conversation window\'s card and the Outbox row draw the same id and text as the chat\'s card (one renderer, one record)');
         // ③ a decision elsewhere: the broadcast names it ⇒ re-read; the SAME box keeps ONE card, now its line; the chip the outcome
-        answer = [{ ...P0, state: 'sent', updatedAt: 2000, result: { at: new Date(2026, 9, 23, 12, 14).getTime(), sentAs: 'user', vendorMessageId: 'v-1' } }];
+        answer = [{ ...P0, state: 'sent', updatedAt: 2000, result: { at: SENT_AT, sentAs: 'user', vendorMessageId: 'v-1' } }];
         heard.forEach((fn) => fn({ type: 'channel-outbox-updated', changed: ['p-cpc1'] }));
         await tick();
         const c2 = box.querySelector('.chan-prop[data-proposal="p-cpc1"]');
         ok(asked.length === 2 && card.querySelector('.chat-chan-props') === box && box.querySelectorAll('.chan-prop').length === 1 && !!c2 && c2._cls.has('chan-prop-sent') && c2._cls.has('chan-prop-lined') && c2._cls.has('chan-prop-shut') && box.dataset.awaiting === '0' && counted === 2,
           'CPC ③ a decision broadcast naming it ⇒ the SAME box, ONE card for the id (patched in place, never re-appended), folded to its ONE line; the waiting count moved (the fold re-words)', JSON.stringify({ asked: asked.length, n: box.querySelectorAll('.chan-prop').length, counted }));
-        ok(row.querySelectorAll('.cct-prop').length === 1 && row.querySelector('.cct-prop') === chip && /^Proposal · Reply all to Lee, Sam \+2 · sent · (12:14|\d\d-\d\d 12:14|\d{1,2}\/\d{1,2} 12:14|[A-Z][a-z]{2} \d{1,2}, 12:14 PM)$/.test(chip.textContent) && chip.dataset.state === 'sent',
+        ok(row.querySelectorAll('.cct-prop').length === 1 && row.querySelector('.cct-prop') === chip && NEAR.test(chip.textContent) && chip.dataset.state === 'sent',
           'CPC ③ the SAME chip says what became of it: «… · sent · 12:14» (another day: its date in the page\'s one format — lane ui-language page-time)', chip.textContent);
+        {   // r13456 (3): THE RED AT WILL — the same sent chip read on a clock a year on (the written day's fate at the new year)
+          const was = clock0; let yearOn = '';
+          clock0 = SENT_AT + 366 * 864e5; try { yearOn = CO.proposalChipText({ ...P0, state: 'sent', updatedAt: 2000, result: { at: SENT_AT, sentAs: 'user', vendorMessageId: 'v-1' } }); } finally { clock0 = was; }
+          ok(!NEAR.test(yearOn) && yearOn.includes(String(new Date(SENT_AT).getFullYear())), 'CPC ③ RED: the same chip on a clock a year on says the sent day\'s year, and none of the four near forms holds (the leg above reads red there)', yearOn);
+        }
         heard.forEach((fn) => fn({ type: 'channel-outbox-updated', changed: ['p-someone-else'] }));
         await tick();
         ok(asked.length === 2, 'CPC ③ a broadcast naming only other proposals re-reads nothing');
