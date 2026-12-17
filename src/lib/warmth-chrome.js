@@ -177,6 +177,7 @@ function paintAll(app) {
 function clearAll(app) {
   for (const el of document.querySelectorAll('.tab-warmth, .warmth-ring, .wl-head, .wl-band, .wl-left, .sess-warmth, .sess-warmth-left, #taskbar-warmth')) el.remove();
   for (const el of document.querySelectorAll('[data-warmth-tier], [data-warmth-tip]')) { el._warmthKey = null; setMark(el, null, null, ''); }
+  for (const tab of document.querySelectorAll('.tab-item[data-warmth-words]')) setTabWords(app, tab, ''); // r13284: the words leave the tab's hover text
   for (const el of document.querySelectorAll('.overlap-switcher:not(.warmth-list) .wl-name')) el.classList.remove('wl-name'); // the ⧉ list's labels as before
   const chip = document.getElementById('taskbar-overflow');
   if (chip) paintOverflowChip(app, chip);
@@ -191,8 +192,8 @@ function paintFrame(app, win) {
   setMark(bar, isLive(w) ? w.tier : null, isLive(w) ? frac3(w) : null, wordsOf(w));
 }
 
-/** §2.2 a tab's own band (a child node, its FIRST — the tab's pseudo-elements are taken) + its label's hover words
- *  (`tab.title` is _markStrip's). makeTab calls it for the tab it just built. */
+/** §2.2 a tab's own band (a child node, its FIRST — the tab's pseudo-elements are taken) + its hover words, on the line under the
+ *  tab's whole title (r13284: tab-group.js _titleTab composes `tab.title`). makeTab calls it for the tab it just built. */
 export function paintTab(app, tab) {
   if (!tab || !warmthDrawn(app)) return;
   const win = app.wm && app.wm.windows.get(tab.dataset.winId);
@@ -202,8 +203,16 @@ export function paintTab(app, tab) {
     if (!band) { band = markNode('span', 'tab-warmth'); tab.prepend(band); }
     setMark(band, w.tier, frac3(w), '');
   } else if (band) band.remove();
-  const label = tab.querySelector(':scope > .tab-label');
-  if (label) setMark(label, null, null, wordsOf(w));
+  setTabWords(app, tab, wordsOf(w));
+}
+
+/** r13284: a tab's warmth words ride its ONE hover text, on the line under its WHOLE title (tab-group.js _titleTab composes it) —
+ *  kept on the tab (`data-warmth-words`), never as the label's own title: an inner title hides the tab's, and the label is where a
+ *  person rests the pointer to read a name. Written only when they changed. */
+function setTabWords(app, tab, words) {
+  if ((tab.getAttribute('data-warmth-words') || '') === (words || '')) return;
+  if (words) tab.setAttribute('data-warmth-words', words); else tab.removeAttribute('data-warmth-words');
+  if (app && app.wm && typeof app.wm._titleTab === 'function') app.wm._titleTab(tab);
 }
 
 /** §2.3 a taskbar tile's ring (a group tile: the worst live tier over its tabs) — also the group chooser's rows. Expired

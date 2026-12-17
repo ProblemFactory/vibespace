@@ -400,7 +400,7 @@ if (HAVE) {
     && gateOf(dA.warmth['c-unseen']) && dA.warmth['c-unseen'].unknown === 'unseen' && dA.warmth['c-unseen'].lastRequestAt === null && warmthOf(dA.warmth['c-reset'], { serverNow: 1000, receivedAt: 0, now: 0 }).tier === 'unknown', JSON.stringify(dA.warmth));
   // the chrome: the reasoned words live only where words already live
   const wcA1 = code('src/lib/warmth-chrome.js');
-  ok('⑪ the chrome: the reasoned unknown\'s words go through wordsOf alone — the bar\'s and a tab label\'s hover — while every ring, square, count and list row still asks isKnown (nothing drawn)',
+  ok('⑪ the chrome: the reasoned unknown\'s words go through wordsOf alone — the bar\'s hover and a tab\'s (the line under its whole title, r13284) — while every ring, square, count and list row still asks isKnown (nothing drawn)',
     gateOf(/const wordsOf = \(w\) => \(isKnown\(w\) \|\| \(w && w\.unknown\) \? warmthTitle\(w, \{ t \}\) : ''\);/.test(wcA1)) && (wcA1.match(/wordsOf\(w\)/g) || []).length === 2
     && gateOf(/if \(!isKnown\(w\)\) \{ if \(ring\) ring\.remove\(\); return; \}/.test(wcA1)) && gateOf(/if \(!isKnown\(w\) \|\| seen\.has\(key\)\) continue;/.test(wcA1)) && verdictOf(/const isKnown = \(w\) => !!w && \(LIVE\.has\(w\.tier\) \|\| w\.tier === 'expired'\);/.test(wcA1)),
     String((wcA1.match(/wordsOf\(w\)/g) || []).length));

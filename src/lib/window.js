@@ -2082,7 +2082,7 @@ class WindowManager {
       const host = this.windows.get(win._tabChain.tabs[0]);
       if (host) {
         const tabEl = host.titleBar.querySelector(`.tab-item[data-win-id="${id}"] .tab-label`);
-        if (tabEl) tabEl.textContent = t;
+        if (tabEl) { tabEl.textContent = t; this._titleTab?.(tabEl.parentElement); }
       }
     }
     this._fitChipsSoon(win); // a new title may need the room the billing chip holds (or give it back)

@@ -907,6 +907,7 @@ const tabGroupMethods = {
         showWindowContextMenu(this._app, tabWinId, e.clientX, e.clientY, { switchSubmenu: true });
       });
       this._setupTabDrag(tab, tabWinId, chain);
+      this._titleTab(tab); // r13284: the tab's hover text is the window's WHOLE title (the label shows only what fits)
       paintTab(this._app, tab); // lane cache-warmth-band: the tab's own warmth band, re-applied at every strip rebuild (its map; nothing new computed)
       return tab;
     };
@@ -1032,6 +1033,20 @@ const tabGroupMethods = {
    *  its owner colour underline, the focused one also `.tab-split-focus`. The
    *  structure (which half, which order) is _renderTabBar's; a switch only
    *  re-marks — a press never rebuilds the strip under the pointer. */
+  /** r13284 — A TAB's HOVER TEXT IS ITS WINDOW's WHOLE TITLE (the owner's report of 2026-12-17: five tabs each read «Al…», and
+   *  nothing said which was which). ONE hover text, composed HERE: the whole title first; the prompt-cache warmth's words on the
+   *  line under it, where it has any (warmth-chrome.js keeps them on the tab, `data-warmth-words`, and never on the label: an inner
+   *  title hides the tab's, and the label is where a person rests the pointer to read a name); a pane shown side by side, its own
+   *  note last. Set as TEXT (the title attribute, never markup), wherever the label's text or the words change: makeTab, the
+   *  strip's marks (_markStrip), a title change (window.js setTitle), warmth's paint and its OFF. */
+  _titleTab(tab) {
+    if (!tab) return;
+    const win = this.windows.get(tab.dataset.winId);
+    const name = win ? String(win.title == null ? '' : win.title) : '';
+    const lines = [name, tab.getAttribute('data-warmth-words') || '', tab.classList.contains('tab-pane') ? t('Shown side by side') : ''].filter(Boolean);
+    if (lines.length) tab.title = lines.join('\n'); else tab.removeAttribute('title');
+  },
+
   _markStrip(chain, bar) {
     if (!chain || !bar) return;
     const isSplit = chain.layout === 'split' && chain.split && Array.isArray(chain.split.pair);
@@ -1043,8 +1058,9 @@ const tabGroupMethods = {
       tab.classList.toggle('split-member', shown);
       tab.classList.toggle('tab-pane', shown);
       tab.classList.toggle('tab-split-focus', shown && id === activeId);
-      if (shown) { tab.style.setProperty('--pane-color', this._paneColorOf(this.windows.get(id))); tab.title = t('Shown side by side'); }
-      else { tab.style.removeProperty('--pane-color'); tab.removeAttribute('title'); }
+      if (shown) tab.style.setProperty('--pane-color', this._paneColorOf(this.windows.get(id)));
+      else tab.style.removeProperty('--pane-color');
+      this._titleTab(tab); // r13284: the whole title on every tab, a shown pane's own note under it
     }
   },
 

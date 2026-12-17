@@ -579,7 +579,12 @@ const TABS = `(() => { const host = [...app.wm.windows.values()].find((w) => w._
   return { hostId: host.id, hostBefore: hb.content, hostTier: host.titleBar.getAttribute('data-warmth-tier'), hostTitle: host.titleBar.getAttribute('title'),
     tabs: [...host.titleBar.querySelectorAll('.tab-item[data-win-id]')].map((t) => { const b = t.querySelector(':scope > .tab-warmth'); const cs = b ? getComputedStyle(b) : null;
       return { sid: sid(t.dataset.winId), tier: b?.getAttribute('data-warmth-tier') || null, frac: b ? parseFloat(b.style.getPropertyValue('--warmth-frac')) : null, band: !!b && cs.display !== 'none' && parseFloat(cs.width) > 0.5, width: b ? parseFloat(cs.width) || 0 : 0, first: t.firstElementChild === b, tabW: t.clientWidth,
-        label: t.querySelector('.tab-label')?.getAttribute('title') || null, waiting: t.classList.contains('waiting'), active: t.classList.contains('active') }; }) }; })()`;
+        name: app.wm.windows.get(t.dataset.winId)?.title || '', tip: t.getAttribute('title') || '', labelOwn: !!t.querySelector('.tab-label')?.hasAttribute('title'), waiting: t.classList.contains('waiting'), active: t.classList.contains('active') }; }) }; })()`;
+// r13284: a tab's ONE hover text — its WHOLE title first, warmth's words on the line under it (tab-group.js _titleTab); the label
+// carries no title of its own (an inner title would hide the tab's). `words(x)` = that second line.
+const tipLines = (x) => String((x && x.tip) || '').split('\n');
+const titleFirst = (x) => !!x && tipLines(x)[0] === x.name && x.name.length > 0 && !x.labelOwn;
+const wordsOfTip = (x) => tipLines(x)[1] || '';
 const kOfSid = (sid) => SIDS.indexOf(sid);
 
 await step('④ a tab group: each tab its own band, no frame band', async () => {
@@ -595,10 +600,22 @@ await step('④ a tab group: each tab its own band, no frame band', async () => 
     verdictOf([0, 3, 2].every((k) => by[k] && by[k].band && by[k].first && by[k].tier === WANT[k] && near(by[k].width, by[k].tabW * by[k].frac))), [0, 3, 2].map((k) => by[k]));
   check('…the expired tab has NO band node', gateOf(by[4]) && by[4].tier === null && !by[4].band, by[4]);
   check('…and the frame draws none: the host bar\'s ::before computes content none (the :has guard), it carries no tier and no words', gateOf(g) && g.hostBefore === 'none' && !g.hostTier && !g.hostTitle, g && [g.hostBefore, g.hostTier, g.hostTitle]);
-  check('each tab\'s LABEL carries the hover words (the expired one «Cache expired · …»)', gateOf([0, 3, 2].every((k) => /^Cache: about \d+ min left/.test(by[k]?.label || ''))) && verdictOf(/^Cache expired · last request/.test(by[4]?.label || '')), [0, 3, 2, 4].map((k) => by[k]?.label));
+  check('each tab\'s hover text is its WHOLE title, then the warmth words on their own line (the expired one «Cache expired · …»); the label carries no title of its own (r13284)', gateOf([0, 3, 2, 4].every((k) => titleFirst(by[k]))) && gateOf([0, 3, 2].every((k) => /^Cache: about \d+ min left/.test(wordsOfTip(by[k])))) && verdictOf(/^Cache expired · last request/.test(wordsOfTip(by[4]))), [0, 3, 2, 4].map((k) => by[k] && [by[k].tip, by[k].labelOwn]));
+  // r13284 THE LEG: where a person rests the pointer to read a name — the LABEL — the hover text begins with the whole title and holds
+  // warmth's words (the browser shows the title of the nearest element under the pointer that has one)
+  const LABEL_HOVER = `(() => { const host = [...app.wm.windows.values()].find((w) => w._tabChain && w._tabChain.tabs[0] === w.id && w._tabChain.tabs.length >= 4); if (!host) return null;
+    return [...host.titleBar.querySelectorAll('.tab-item[data-win-id]')].map((t) => { const lab = t.querySelector(':scope > .tab-label'); const r = lab.getBoundingClientRect(); const e = document.elementFromPoint(r.left + Math.min(r.width / 2, 20), r.top + r.height / 2); const h = e && e.closest('[title]');
+      return { name: app.wm.windows.get(t.dataset.winId)?.title || '', words: t.getAttribute('data-warmth-words') || '', hover: h ? h.getAttribute('title') : null, on: !!e && t.contains(e) }; }); })()`;
+  const readsWhole = (rows) => Array.isArray(rows) && rows.filter((r) => r.words).length >= 3 && rows.filter((r) => r.words).every((r) => r.on && typeof r.hover === 'string' && r.hover.startsWith(r.name + '\n') && r.hover.split('\n').includes(r.words));
+  const lh = await evalJs(LABEL_HOVER);
+  check('r13284: resting the pointer on a tab\'s LABEL shows its WHOLE title first and warmth\'s words under it (every tab with words)', verdictOf(readsWhole(lh)), lh);
+  await evalJs(`([...document.querySelectorAll('.tab-item[data-warmth-words] > .tab-label')].forEach((l) => { l.title = l.parentElement.getAttribute('data-warmth-words'); l.setAttribute('data-r13284-plant', ''); }), 1)`);
+  const lhOld = await evalJs(LABEL_HOVER);
+  check('RED CONTROL (r13284): the label\'s own title as before (warmth\'s words planted on it) hides the whole title — the leg reads it red', gateOf(Array.isArray(lhOld)) && !readsWhole(lhOld), lhOld);
+  await evalJs(`([...document.querySelectorAll('[data-r13284-plant]')].forEach((l) => { l.removeAttribute('title'); l.removeAttribute('data-r13284-plant'); }), 1)`);
   await evalJs(`(() => { const ch = ${winOf(0)}._tabChain; app.wm.switchTab(ch, 1); return 1; })()`); await sleep(200);
   const g2 = await evalJs(TABS);
-  check('…after a switch (_markStrip owns tab.title) the label words stand', gateOf(g2) && verdictOf(g2.tabs.every((x) => !!x.label)), g2 && g2.tabs.map((x) => x.label));
+  check('…after a switch (_markStrip composes tab.title) every tab\'s hover text keeps its whole title first and its words under it', gateOf(g2) && verdictOf(g2.tabs.every((x) => titleFirst(x) && wordsOfTip(x).length > 0)), g2 && g2.tabs.map((x) => x.tip));
   const polls = RW.polls, wrap0 = await evalJs(`!!app.settings.get('window.tabWrap')`);
   await evalJs(`app.settings.set('window.tabWrap', ${!wrap0}), 1`); await sleep(400);
   const g3 = await evalJs(TABS);
@@ -900,7 +917,7 @@ await step('⑩ off and on, live (the hub\'s answer is the switch)', async () =>
     const hit = (r.type === 'attributes' && (/^data-warmth/.test(r.attributeName) || (r.attributeName === 'style' && String(t.getAttribute?.('style') || '').includes('--warmth')) || (r.attributeName === 'title' && t.hasAttribute?.('data-warmth-tip'))))
       || (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1 && (n.matches('.tab-warmth, .warmth-ring, .wl-band, .wl-left, .sess-warmth, .sess-warmth-left, .wsum-dot, #taskbar-warmth') || !!n.querySelector?.('.tab-warmth, .warmth-ring, .wsum-dot'))));
     if (hit) { window.__offMut.n++; if (window.__offMut.recs.length < 5) window.__offMut.recs.push(r.type + ':' + (r.attributeName || '') + ':' + (t.className?.baseVal ?? t.className)); } } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: false }), 1)`);
-  const MARKS = `document.querySelectorAll('[data-warmth-tier], .tab-warmth, .warmth-ring, .sess-warmth, .wl-band, #taskbar-warmth, [data-warmth-tip]').length`;
+  const MARKS = `document.querySelectorAll('[data-warmth-tier], .tab-warmth, .warmth-ring, .sess-warmth, .wl-band, #taskbar-warmth, [data-warmth-tip], [data-warmth-words]').length`;   // r13284: a tab's words (data-warmth-words) are warmth's mark too
   check('on: marks are drawn', (await evalJs(MARKS)) > 0, await evalJs(MARKS));
   await evalJs(`app.settings.set('desktop.cacheWarmth', false), 1`);
   await sleep(1300); await nextTick(1);

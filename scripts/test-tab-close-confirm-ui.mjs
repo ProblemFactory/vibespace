@@ -13,6 +13,15 @@
 //       same question (Esc keeps all; Enter closes all).
 //   (e) a lone window's ✕ closes at once, no dialog; a programmatic close of every member (layout sync's shape) never
 //       asks.
+//   (f)–(h) r13284, A TAB's TITLE CAN BE READ (the owner's report of 2026-12-17: five tabs each «Al…», «Multi-row tabs» ON, one row):
+//       five long titles sharing their first nine letters in a strip of about 660 px —
+//       (f) ON: more than one row, every label at least 9em or its whole title, the title bar taller than one row, a real press on a
+//           last-row tab shows it — RED CONTROL: the scratch stylesheet without the wrap's floor ⇒ one row;
+//       (g) OFF: one row as before; the hover text at each label is its window's WHOLE title, and the new one after a rename — RED
+//           CONTROL: the hover text cut to nine letters in a rebuilt scratch bundle;
+//       (h) a split: the left half wraps by itself, the right half's one tab stays one row; a shown pane's hover text keeps its note
+//           under its whole title. A real phone is NOT MEASURED (the phone strip's own rules are untouched: the new rules sit in the
+//           complement of the phone class's media list).
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -266,6 +275,79 @@ try {
   const e2 = await state();
   check(`a programmatic close of every member (the layout replay's closeWindow) asks nothing and ends the group (open "${e2.open}")`, !e2.dialog && e2.overlays === 0 && e2.open === '', e2);
 
+  // ══ (f)–(h) r13284: A TAB's TITLE CAN BE READ, AND «MULTI-ROW TABS» WRAPS ══
+  // The owner's report (2026-12-17): five tabs of one split half each read «Al…» with «Multi-row tabs» ON, one row. Five File
+  // Explorer windows whose titles share their first nine letters, grouped in ONE window whose strip is about 660 px wide; `wrap` = the
+  // setting «Multi-row tabs»; `split` = the five on the left and a sixth alone on the right. The titles are set (a named set-up) once
+  // each explorer has loaded its folder (an explorer names itself by its path when its listing lands).
+  const J = JSON.stringify;
+  const LONG = ['Alpha-run one: the deploy notes of the first window', 'Alpha-run two: the staging review of the second', 'Alpha-run three: the hotfix list of the third window', 'Alpha-run four: the customer report of the fourth', 'Alpha-run five: the release checklist of the fifth'];
+  const LONE = 'Bravo: the lone window on the right';
+  const SETUP_TITLES = (wrap, split) => `(async () => {
+    document.querySelectorAll('[data-popover], .dialog-overlay').forEach((p) => p.remove());
+    for (const id of [...app.wm.windows.keys()]) app.wm.closeWindow(id);
+    app.settings.set('window.tabWrap', ${!!wrap});
+    const dirs = ['/tmp', '/usr', '/etc', '/var', '/opt'${split ? ", '/srv'" : ''}];
+    const ws = dirs.map((d) => app.openFileExplorer(d));
+    for (let i = 0; i < 100 && !ws.every((w, k) => String(w.title || '').includes(dirs[k].slice(1))); i++) await new Promise((r) => setTimeout(r, 50));
+    const names = ${J(LONG)}.concat(${split ? J([LONE]) : '[]'});
+    ws.forEach((w, i) => app.wm.setTitle(w.id, names[i]));
+    app.wm.createTabChain(ws[0], ws[1]);
+    for (const w of ws.slice(2)) app.wm.addToTabChain(ws[0]._tabChain, w);
+    ${split ? "app.wm.bindSplit(ws[0], ws[5], { side: 'right' });" : ''}
+    app.wm._placeWindow(app.wm.windows.get(ws[0]._tabChain.tabs[0]), { left: 60, top: 40, width: ${split ? 1100 : 760}, height: 420 });
+    await new Promise((r) => setTimeout(r, 500));
+    window.__tids = ws.map((w) => w.id);
+    return window.__tids;
+  })()`;
+  // the strip as drawn: each tab's row (its top), its label's width against the floor (9em of its own font, or its whole text where
+  // shorter), the title bar's height against one row, the halves of a split, every label's text
+  const STRIP = `(() => {
+    const host = app.wm.windows.get(window.__tids[0]); const host0 = host && host._tabChain ? app.wm.windows.get(host._tabChain.tabs[0]) : host;
+    const tb = host0.titleBar, strip = tb.querySelector('.tab-bar-tabs');
+    const one = (el) => { const r = el.getBoundingClientRect(), lab = el.querySelector(':scope > .tab-label'), lr = lab.getBoundingClientRect(); const fs = parseFloat(getComputedStyle(lab).fontSize); const need = Math.min(9 * fs, lab.scrollWidth); return { id: el.dataset.winId, top: Math.round(r.top), w: Math.round(r.width), lw: Math.round(lr.width), need: Math.round(need), text: lab.textContent, ok: lr.width >= need - 1 }; };
+    const rows = (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size;
+    const tabs = [...tb.querySelectorAll('.tab-item')];
+    const left = [...tb.querySelectorAll('.tab-strip-half[data-side="left"] .tab-item')], right = [...tb.querySelectorAll('.tab-strip-half[data-side="right"] .tab-item')];
+    return { wrap: !!(strip && strip.classList.contains('tab-wrap')), stripW: strip ? Math.round(strip.getBoundingClientRect().width) : 0, rows: rows(tabs), tbH: Math.round(tb.getBoundingClientRect().height), rowH: parseFloat(getComputedStyle(host0.element).getPropertyValue('--title-height')) || 0, tabs: tabs.map(one), leftRows: rows(left), rightRows: rows(right), left: left.length, right: right.length, active: host0._tabChain ? host0._tabChain.tabs[host0._tabChain.active] : null };
+  })()`;
+  // the hover text at a point: the browser shows the title of the nearest element under the pointer that has one
+  const hoverAt = (pt) => evalJs(`(() => { const e = document.elementFromPoint(${pt.x}, ${pt.y}); const h = e && e.closest('[title]'); return h ? h.getAttribute('title') : null; })()`);
+  const labelPt = (id) => stableRect(`[...document.querySelectorAll('.tab-item[data-win-id="${id}"] .tab-label')][0]`);
+
+  console.log('(f) «Multi-row tabs» ON: five long titles that share their first nine letters wrap to more rows, each label readable');
+  await evalJs(SETUP_TITLES(true, false)); await settle();
+  const f1 = await evalJs(STRIP);
+  check(`ON, a strip of ${f1.stripW} px: the five tabs stand in MORE THAN ONE ROW (${f1.rows} rows)`, f1.wrap === true && f1.tabs.length === 5 && f1.rows > 1, f1);
+  check(`…every label keeps at least 9em of its own font or its whole title (${f1.tabs.map((x) => `${x.lw}/${x.need}`).join(', ')} px)`, verdictOf(f1.tabs.every((x) => x.ok)), f1.tabs);
+  check(`…the title bar grows by rows: ${f1.tbH} px for ${f1.rows} rows, taller than one row (${f1.rowH} px)`, f1.rowH > 0 && f1.tbH > f1.rowH, { tbH: f1.tbH, rowH: f1.rowH });
+  check(`…each label is its window's whole title as text (${J(f1.tabs.map((x) => x.text.slice(0, 12)))})`, JSON.stringify(f1.tabs.map((x) => x.text).sort()) === JSON.stringify([...LONG].sort()), f1.tabs.map((x) => x.text));
+  { const lastTop = Math.max(...f1.tabs.map((x) => x.top)); const target = f1.tabs.find((x) => x.top === lastTop && x.id !== f1.active);
+    if (target) await click(await labelPt(target.id));
+    const f2 = await evalJs(STRIP);
+    check(`…a real press on a tab of the ${lastTop > Math.min(...f1.tabs.map((x) => x.top)) ? 'second' : 'only'} row SHOWS it (${target && target.text.slice(0, 16)}…)`, gateOf(target) && f2.active === target.id, { target, active: f2.active }); }
+
+  console.log('(g) «Multi-row tabs» OFF: the same strip stays one row; every tab\'s hover text is its whole title, and after a rename');
+  await evalJs(SETUP_TITLES(false, false)); await settle();
+  const g1 = await evalJs(STRIP);
+  check(`OFF: one row as before (${g1.rows} row, the strip ${g1.stripW} px, tabs ${g1.tabs.map((x) => x.w).join('/')} px)`, g1.wrap === false && g1.rows === 1 && g1.tabs.length === 5, g1);
+  const hovers = [];
+  for (const x of g1.tabs) hovers.push({ text: x.text, hover: await hoverAt(await labelPt(x.id)) });
+  check('…resting the pointer on each tab\'s label, the hover text is its WHOLE title', verdictOf(hovers.every((h) => h.hover === h.text)), hovers);
+  { const id = g1.tabs[1].id, renamed = 'Alpha-run renamed: the second window under a new and longer title';
+    await evalJs(`(app.wm.setTitle(${J(id)}, ${J(renamed)}), 1)`); await sleep(200);
+    const h2 = await hoverAt(await labelPt(id));
+    check(`…after a rename the hover text is the NEW whole title («${h2}»)`, h2 === renamed, { h2, renamed }); }
+
+  console.log('(h) a split: the left half wraps by itself while the right half\'s one tab stays one row');
+  await evalJs(SETUP_TITLES(true, true)); await settle();
+  const h1 = await evalJs(STRIP);
+  check(`ON, side by side: the left half's five tabs stand in ${h1.leftRows} rows, the right half's one tab in ${h1.rightRows}`, h1.left === 5 && h1.right === 1 && h1.leftRows > 1 && h1.rightRows === 1, h1);
+  check('…every label of the split keeps its readable floor', verdictOf(h1.tabs.every((x) => x.ok)), h1.tabs);
+  { const pane = h1.tabs.find((x) => x.text === LONE); const hp = pane ? await hoverAt(await labelPt(pane.id)) : null;
+    check(`…a pane shown side by side keeps its own note under its whole title in its hover text («${String(hp).replace(/\n/g, ' ⏎ ')}»)`, gateOf(pane) && typeof hp === 'string' && hp.startsWith(LONE + '\n'), { hp }); }
+  await evalJs(`(app.settings.set('window.tabWrap', false), 1)`);
+
   // ══ CONTROL — the pre-fix frame ✕, rebuilt into the scratch bundle ══
   console.log('CONTROL: the frame\'s ✕ back on requestClose (pre-fix), rebuilt into the scratch bundle ⇒ (a) fails');
   const MOD = path.join(wt, 'src/lib/window.js');
@@ -283,6 +365,27 @@ try {
   await sleep(400);
   const k2 = await state();
   check(`CONTROL: the pre-fix ✕ (clicked while C was on show: ${k.before.shown}) shows NO dialog and ends only the hidden host A (open "${k2.open}", ${k2.chainSize} tabs left, ${k2.shown} on show) — (a) can go red`, k.before.shown === 'C' && !k.ask.dialog && k2.open === 'BC' && k2.chainSize === 2 && k2.shown === 'C', { ask: k.ask, after: k2 });
+  // ══ RED CONTROLS of (f) and (g), r13284 ══
+  console.log('RED CONTROL (f): the scratch stylesheet without the wrap\'s floor ⇒ ON stays ONE row');
+  { const CSSF = path.join(wt, 'public/style.css'); const css = fs.readFileSync(CSSF, 'utf8');
+    const i0 = css.indexOf('/* r13284 — A TAB\'s TITLE CAN BE READ'), i1 = i0 < 0 ? -1 : css.indexOf('\n}\n', css.indexOf('@media (min-width: 1024px), (min-width: 769px) and (not (pointer: coarse))', i0));
+    check('the wrap\'s floor is spelled where the control cuts it (once)', i0 > 0 && i1 > i0 && css.split('/* r13284 — A TAB\'s TITLE CAN BE READ').length === 2);
+    fs.writeFileSync(CSSF, css.slice(0, i0) + css.slice(i1 + 3));
+    await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    await evalJs(SETUP_TITLES(true, false)); await settle();
+    const k = await evalJs(STRIP);
+    check(`RED CONTROL: without the floor, ON reads ONE row (${k.rows}) — (f) can go red`, k.wrap === true && k.rows === 1, k);
+    fs.writeFileSync(CSSF, css); }
+  console.log('RED CONTROL (g): the hover text cut to nine letters, rebuilt into the scratch bundle ⇒ (g) red');
+  { const TG = path.join(wt, 'src/lib/tab-group.js'); const tg = fs.readFileSync(TG, 'utf8');
+    const CUT = "if (lines.length) tab.title = lines.join('\\n'); else tab.removeAttribute('title');";
+    check('the hover text is spelled where the control cuts it (once)', tg.split(CUT).length === 2);
+    fs.writeFileSync(TG, tg.replace(CUT, "if (lines.length) tab.title = lines.join('\\n').slice(0, 9); else tab.removeAttribute('title');"));
+    execFileSync(path.join(wt, 'node_modules/.bin/esbuild'), ['src/client.js', '--bundle', '--outfile=public/bundle.js', '--format=iife', '--platform=browser', '--target=es2020', '--loader:.css=css', '--minify', '--log-level=error'], { cwd: wt, stdio: 'ignore' });
+    await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    await evalJs(SETUP_TITLES(false, false)); await settle();
+    const k = await evalJs(STRIP); const hk = k.tabs[0] ? await hoverAt(await labelPt(k.tabs[0].id)) : null;
+    check(`RED CONTROL: the cut hover text («${hk}») is not the whole title — (g) can go red`, gateOf(k.tabs[0]) && hk === k.tabs[0].text.slice(0, 9) && hk !== k.tabs[0].text, { hk, text: k.tabs[0] && k.tabs[0].text }); }
 } catch (e) {
   failed++;
   console.error('  ✗ the suite threw: ' + (e && e.stack || e));

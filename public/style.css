@@ -1192,6 +1192,21 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .tab-bar-tabs.tab-wrap { flex-wrap: wrap; overflow-x: visible; align-content: flex-end; }
 .tab-bar-tabs.tab-wrap .tab-item { height: 24px; margin-top: 2px; }
 .window.tab-wrap-mode > .window-titlebar { height: auto; min-height: var(--title-height); }
+/* r13284 — A TAB's TITLE CAN BE READ (the owner's report of 2026-12-17: five tabs of one split half each read «Al…» with
+   «Multi-row tabs» ON, one row; «你告诉我这几个标签页每个标题是啥我怎么看？而且我都已经开启多行标签页了依然没有换行»). The tab above
+   may shrink to 20 px, so the strip never had a reason to wrap. With «Multi-row tabs» ON a tab is never narrower than a READABLE part
+   of its title:
+     · its label keeps at least 9em of the tab's own font, or the whole title where that is shorter (calc-size; a browser without
+       calc-size keeps the 9em), beside whatever else the tab carries (the tab's floor is its min-content);
+     · so a row that cannot hold its tabs at that width WRAPS, the plain strip and each half of a split by itself;
+     · within a row the tabs share the room as before, up to the 200 px.
+   OFF (the default): nothing here applies, byte for byte as before. The DESKTOP only: this block is the exact complement of the phone
+   class's media list (src/viewport-class.js VC_PHONE_MEDIA), so the phone strip keeps its own rules (44 px tabs, a 4em name, a
+   scrolling strip). Every tab's WHOLE title rides its hover text (tab-group.js _titleTab). Gate: test-tab-close-confirm-ui (f)–(h). */
+@media (min-width: 1024px), (min-width: 769px) and (not (pointer: coarse)) {
+  .tab-bar-tabs.tab-wrap .tab-item { min-width: min-content; }
+  .tab-bar-tabs.tab-wrap .tab-item > .tab-label { flex: 1 1 auto; width: 9em; min-width: 9em; width: calc-size(max-content, min(size, 9em)); min-width: calc-size(max-content, min(size, 9em)); }
+}
 .tab-bar-tabs::-webkit-scrollbar { display: none; }
 .tab-item {
   display: flex; align-items: center; gap: 4px; padding: 0 8px; min-width: 20px;
