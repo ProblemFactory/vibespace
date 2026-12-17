@@ -777,7 +777,7 @@ console.log('— B-9584 U2b: the attach road with a profile\'s own language and 
   const cpy = await cloneOf(kE2, pF.id, 'Signin once copy');
   ok(typeof cpy.stamp === 'string' && cpy.stamp === recOf(kE2, pF.id).signinOffSince, 'r13425 (2): the copy of a stamped profile is born with its stamp (in its record\'s own write)', cpy);
   const DATA_RC = path.join(S, 'data-signin-red-clone'); fs.mkdirSync(DATA_RC, { recursive: true });
-  const rC = await withKeeper(anchored(ksrcG, ", ...(src.signinOffSince ? { signinOffSince: src.signinOffSince } : {}) });", " });", 'keeper RED clone stamp'), 'signin-clone-cut', async () => {
+  const rC = await withKeeper(anchored(ksrcG, ", ...(srcStamp ? { signinOffSince: srcStamp } : {}) });", " });", 'keeper RED clone stamp'), 'signin-clone-cut', async () => {
     const kk = mk({ dataDir: DATA_RC }); const pp = kk.createProfile({ label: 'Signin clone src' }, { owner: { kind: 'instance', id: null } });
     kk._reg().profiles.find((x) => x && x.id === pp.id).signinOffSince = '2026-12-17T00:00:00.000Z'; fs.mkdirSync(pp.dir, { recursive: true });
     return cloneOf(kk, pp.id, 'Signin clone red'); });

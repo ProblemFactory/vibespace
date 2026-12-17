@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, freeDisplay, CHROME_QUIET, CHROME_STORE } from './scratch.mjs';
 import { launchChrome } from './cdp-page-target.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279: THE ONE SCRUB of this suite's Chrome start (its temp and runtime folders under its own scratch folder)
 const require = createRequire(import.meta.url);
 const AT = require('../src/browser-attach.js');
 const BE = require('../src/browser-stderr.js');
@@ -67,7 +68,7 @@ async function startOnce(dir, withSwitch) {
   fs.rmSync(portFile, { force: true });
   const log = fs.openSync(path.join(S, `chrome-${path.basename(dir)}-${kids.length}.log`), 'a');
   const spawnedAt = Date.now();
-  const ch = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { PATH: process.env.PATH, HOME, TMPDIR: TMP, XDG_RUNTIME_DIR: XDG, DISPLAY: `:${N}`, LANG: 'C.UTF-8' }, stdio: ['ignore', log, log] });
+  const ch = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { ...driverEnv({ PATH: process.env.PATH, LANG: 'C.UTF-8' }, { runnerNames: false, tmp: TMP, xdg: XDG }), HOME, DISPLAY: `:${N}` }, stdio: ['ignore', log, log] });
   kids.push(ch);
   const exited = new Promise((r) => ch.once('exit', (code, signal) => r({ code, signal }))).finally(() => { try { fs.closeSync(log); } catch { /* closed */ } });   // the door writes Chrome's stderr to it while Chrome lives
   let pv = { state: 'missing' };

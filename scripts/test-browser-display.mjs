@@ -745,6 +745,30 @@ const KEY_N = 'bk-0000d001', KEY_D = 'bk-0000d002', KEY_W = 'bk-0000d003', KEY_C
   c = await cli(['snapshot'], cliEnvFor(s2));
   const rs = restarts().slice(r0);
   ok(c.status !== 0 && rs.length === 1 && rs[0].sess === 'vs-' + KEY_C2 && verdictOf(/Failed to connect to Wayland display/.test(c.stdout + c.stderr)), 'CONTROL (the agent handed the base file): its verb RESTARTS the headless daemon into a headed Wayland launch and fails', { rs, status: c.status, stderr: c.stderr, stdout: c.stdout });
+  // r13535 (4) THE EPHEMERAL ROAD BY BEHAVIOUR: an ephemeral on a folder its pairs name (rung C) gets NO sign-in switch and stamps nothing —
+  // that folder is started later by doors that carry no record of the fact (its own spawn file, a resume, an adoption); RED a mutant of
+  // the product's line (the folder's test cut: the switch would ride on a folder)
+  const pairsC = (key, dir) => [...B.browserEnvFor({ browserKey: key, variant: B.VARIANTS.C, profileDir: dir, idleMs: 600000 }), `AGENT_BROWSER_SOCKET_DIR=${SOCK}`];
+  const keptRun = async (kk, key, tag, n) => {
+    const dir = path.join(DATA, `kept-folder-${tag}`); fs.mkdirSync(dir, { recursive: true });
+    Rt.setup({ keeper: kk, activeSessions: sessions, browserEnv: () => null, adoptRoots: { homeDir: fakeHome, dataDir: DATA }, tasksForSession: () => [] });
+    const sK = mkSession(`sess-${tag}`, key, n, pairsC(key, dir), 'C');
+    const b0 = launches().length, c0 = cmds().length, j0 = journal.length;
+    const cK = await cli(['snapshot'], cliEnvFor(sK));
+    const pK = ephOf(kk, key), LK = launches().filter((l) => l.sess === 'vs-' + key);
+    // what the scene did, said compactly when the leg is red: the key's records, the fake's launches and verbs, the keeper's warnings
+    const mask = (x, n) => String(x || '').replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?/g, '<address>').slice(0, n);
+    const mine = kk._reg().profiles.filter((p) => p && p.owner && p.owner.id === key).map((p) => `${B.isEphemeralProfile(p) ? 'eph' : 'named'} ${p.dir ? path.basename(p.dir) : 'no-dir'}`);
+    const seen = { launches: launches().slice(b0).map((l) => `${l.sess} ${l.by}`), cmds: cmds().slice(c0).map((x) => `${x.verb} ${x.sess}${x.cdp ? ' cdp' : ''}`), warned: journal.slice(j0, j0 + 4).map((m) => mask(m, 140)) };
+    return { status: cK.status, dir: (pK && pK.dir) || null, args: LK.length ? String(LK.at(-1).args || '').slice(0, 160) : null, signinOff: !!(pK && (kk._reg().browsers[pK.id] || {}).signinOff), stamp: pK ? pK.signinOffSince : undefined, mine, seen, want: path.basename(dir), said: mask(String(cK.stderr || '').split('\n').filter((l) => !/^note: /.test(l)).join(' | '), 240) };
+  };
+  const KEY_K1 = 'bk-0000d0e1', KEY_K2 = 'bk-0000d0e2';
+  const kept1 = await keptRun(mkKeeper(K), KEY_K1, 'kept1', 'u');   // a keeper of its own, built as its red's below; a token letter of its own (the suite's 'k' is sess-h2's — that token's CLI drove sess-h2's browser)
+  ok(kept1.args !== null && kept1.dir !== null && path.basename(kept1.dir) === kept1.want && !kept1.args.includes('--allow-browser-signin') && kept1.signinOff === false && kept1.stamp === undefined,
+    'r13535 (4): an ephemeral on a folder its pairs name (rung C) starts WITHOUT the sign-in switch and stamps nothing (the folder is started later by doors that carry no record of the fact)', kept1);
+  const mutKept = MK.load('src/server/browser-keeper.js', editAnchor(src, "const g = !engineLaunch && !p.dir ? AT.signinGuard({ folder: 'absent' }) : null;", "const g = !engineLaunch ? AT.signinGuard({ folder: 'absent' }) : null;", 'src/server/browser-keeper.js'), 'signin-ephemeral-folder');
+  const kept2 = await keptRun(mkKeeper(mutKept), KEY_K2, 'kept2', 'm');
+  ok(kept2.args !== null && kept2.args.includes('--allow-browser-signin=false'), 'r13535 (4) RED — the folder\'s test cut (a mutant of the product): the switch rides on a kept folder — the leg above is red on it', kept2);
   for (const r of copiesCensus(MK.files, MK.dir, REPO, { label: 'keeper controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   Rt.setup({ keeper: k, activeSessions: sessions, browserEnv: () => null, adoptRoots: { homeDir: fakeHome, dataDir: DATA }, tasksForSession: () => [] });
 }

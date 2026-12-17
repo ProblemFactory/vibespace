@@ -2515,9 +2515,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // and every name Local State lists that stands in the folder — past SIGNIN_DIRS_MAX: unread, no file read
     const cands = [];
     for (const e of ents) {
-      let isDir = e.isDirectory();
-      if (!isDir && e.isSymbolicLink()) { const sx = await signinStatOf(path.join(dir, e.name)); isDir = !!(sx.st && sx.st.isDirectory()); }
-      if (!isDir) continue;
+      if (signal.aborted) return { folder: { state: 'unread', code: 'timeout' } };   // r13535 (3): the count leaves at the clock
+      let isDir = e.isDirectory(), why = null;
+      if (!isDir && e.isSymbolicLink()) { const sx = await signinStatOf(path.join(dir, e.name)); isDir = !!(sx.st && sx.st.isDirectory()); if (!isDir) why = sx.code || 'not-a-directory'; }
+      if (!isDir) {   // r13535 (2): a name Local State LISTS that stands here as no directory (or whose link cannot be read) is unread by its code
+        if (named.has(e.name)) cands.push({ name: e.name, unread: { state: 'unread', code: why || 'not-a-directory' } });
+        if (cands.length > AT.SIGNIN_DIRS_MAX) return { folder: 'present', overBound: true };
+        continue;
+      }
       const pf = path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.prefs), sf = path.join(dir, e.name, AT.SIGNIN_PROFILE_FILES.secure);
       const ps = await signinStatOf(pf), ss = await signinStatOf(sf);
       if (!ps.absent || !ss.absent || named.has(e.name)) cands.push({ name: e.name, pf, sf, ps, ss });
@@ -2525,7 +2530,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     }
     const dirs = Object.create(null);   // r13425 (6): a profile directory named like an object's own slot is kept as a name
     const jobs = [];
-    for (const c of cands) { dirs[c.name] = { prefs: asRead(c.ps), secure: asRead(c.ss) }; if (c.ps.st) jobs.push([c.name, 'prefs', c.pf, c.ps.st]); if (c.ss.st) jobs.push([c.name, 'secure', c.sf, c.ss.st]); }
+    for (const c of cands) { if (c.unread) { dirs[c.name] = { prefs: c.unread, secure: { state: 'absent' } }; continue; } dirs[c.name] = { prefs: asRead(c.ps), secure: asRead(c.ss) }; if (c.ps.st) jobs.push([c.name, 'prefs', c.pf, c.ps.st]); if (c.ss.st) jobs.push([c.name, 'secure', c.sf, c.ss.st]); }
     for (let k = 0; k < jobs.length; k += SIGNIN_AT_ONCE) {   // at most four at once, all under the one clock
       const got = await Promise.all(jobs.slice(k, k + SIGNIN_AT_ONCE).map(([, , f, st]) => signinFileRead(f, st, signal)));
       got.forEach((r, x) => { const [n, which] = jobs[k + x]; dirs[n][which] = r; });
@@ -2559,16 +2564,24 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return false;
   }
   const automationFlagOn = () => setting('browser.automationFlag', true) !== false;
-  function machineConfigFile(kind = 'machine', mark = null) {
-    const markOk = mark && MARK_RE.test(String(mark)) ? String(mark) : null;
-    const file = path.join(CONFIG_DIR, markFileName(kind, markOk));
+  /** r13535 (5): the person's own driver config (~/.agent-browser/config.json), read ONCE — machineConfigFile and a start share
+   *  it (a start reads it once and hands it on, no second synchronous read on its launch road). → {user, say} (say: [key, words]). */
+  function userConfigRead() {
     const src = path.join(homeDir, B.USER_CONFIG_REL);
     let user = null;
     try { user = JSON.parse(fs.readFileSync(src, 'utf8')); } catch (e) {
-      if (e && e.code !== 'ENOENT') { configSay(`unreadable:${src}`, `${src} does not parse (${e.message}) — the browser CLI would refuse it too; the keeper's calls keep the CLI's own config search until it is fixed`); return null; }
+      if (e && e.code !== 'ENOENT') return { user: null, say: [`unreadable:${src}`, `${src} does not parse (${e.message}) — the browser CLI would refuse it too; the keeper's calls keep the CLI's own config search until it is fixed`] };
       user = null;
     }
-    if (user !== null && (typeof user !== 'object' || Array.isArray(user))) { configSay(`notobj:${src}`, `${src} is not a JSON object — the keeper's calls keep the CLI's own config search until it is fixed`); return null; }
+    if (user !== null && (typeof user !== 'object' || Array.isArray(user))) return { user: null, say: [`notobj:${src}`, `${src} is not a JSON object — the keeper's calls keep the CLI's own config search until it is fixed`] };
+    return { user, say: null };
+  }
+  function machineConfigFile(kind = 'machine', mark = null, { read = null } = {}) {
+    const markOk = mark && MARK_RE.test(String(mark)) ? String(mark) : null;
+    const file = path.join(CONFIG_DIR, markFileName(kind, markOk));
+    const ur = read || userConfigRead();
+    if (ur.say) { configSay(ur.say[0], ur.say[1]); return null; }
+    const user = ur.user;
     const h = headedSetting();
     // lane browser-stuck (measured on 0.38.1): the daemons AUTO-ACCEPT alert + beforeunload silently (a beforeunload
     // accept loses the typed draft) — `noAutoDialog` holds them for a decision the watch reports. A lease session's file
@@ -3247,9 +3260,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const id = mintId();
     const d = path.join(homeDir, '.agent-browser', B.profileDirName(id));
     const t0 = now();
+    const srcStamp = src.signinOffSince || null;   // r13535 (6): the source's stamp read BEFORE the copy's await (a start of the source meanwhile cannot change what the copy is born with)
     await CR.copyProfileDir(src.dir, d);
     try {
-      const out = createProfile(ci, { ...opts, id, dir: d, clonedFrom, ...(src.signinOffSince ? { signinOffSince: src.signinOffSince } : {}) });   // r13425 (2): a copy is born with its stamp, in its record's own write
+      const out = createProfile(ci, { ...opts, id, dir: d, clonedFrom, ...(srcStamp ? { signinOffSince: srcStamp } : {}) });   // r13425 (2): a copy is born with its stamp, in its record's own write
       log.log?.(`[browser] ${id} copied from ${src.id} in ${now() - t0} ms`);
       return out;
     } catch (e) { try { await fs.promises.rm(d, { recursive: true, force: true }); } catch { /* said by the refusal */ } throw e; }
@@ -7350,7 +7364,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // when its profile holds no browser-level sign-in, read from its own folder before anything starts
       const signin = quietLog && !buildEnv.engine ? await signinGuardAt(p.dir) : null;
       signinSaid(profileId, signin);
-      // r13289 THE ONE-WAY LAW (主开发 r13383): a profile once given the switch (its record's `signinOffSince`, kept for good in
+      // r13289 THE ONE-WAY LAW (主开发 r13383; the owner's own answer «A», 2026-12-17, r13563): a profile once given the switch (its record's `signinOffSince`, kept for good in
       // data/browser-profiles.json by this registry's one writer, save()) is never started WITHOUT it by the product's own doubt — its
       // Google web sign-ins made under the switch are cookies with no Chrome token, and the first start without it signs every Google
       // account of that profile out (the vendor's source at 159.0.8154.58; NOT OBSERVED). An unread guard there REFUSES the start by
@@ -7359,8 +7373,19 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // r13425 (1): on the driver road a person's own --allow-browser-signin (either value) wins — the product's switch does not ride and
       // no stamp is written; the attach road takes no person's argument, so there the product's rides. THE MUST: the switch rides only
       // once the profile's FIRST stamp LANDED (signinFactLanded), asked on the road that spawns, below
-      const signinTheirs = !!(signin && signin.give) && !VERBS.signinOffVerdict(userConfig().args).add;
-      const signinRide = async (road) => (signin && signin.give && !(road === 'driver' && signinTheirs) ? signinFactLanded(p, profileId) : false);
+      // r13535 (5): the person's driver config read ONCE here and handed on; (1b) «theirs» judged on the list that RIDES — a provider's
+      // own list (AGENT_BROWSER_ARGS) replaces the config's; (1a) a stamp THIS launch set is taken back where the driver road's own copy
+      // wins after the attach road could not start (never one an earlier launch landed: that one stays — over-refusal at worst)
+      const userRead = userConfigRead();
+      const signinTheirs = () => !VERBS.signinOffVerdict(providerEnv.AGENT_BROWSER_ARGS ? String(providerEnv.AGENT_BROWSER_ARGS) : ((userRead.user || {}).args)).add;
+      let signinStampedNow = null;
+      const signinRide = async (road) => {
+        if (!(signin && signin.give)) return false;
+        if (road === 'driver' && signinTheirs()) { if (signinStampedNow && p.signinOffSince === signinStampedNow) { delete p.signinOffSince; commit(); } signinStampedNow = null; return false; }
+        const had = !!p.signinOffSince, ok = await signinFactLanded(p, profileId);
+        if (ok && !had) signinStampedNow = p.signinOffSince;
+        return ok;
+      };
       let signinOff = false;
       // lane tailnet-names: the tailnet road — asked before the record exists (the door listens before Chrome reads its PAC)
       const tn = await tailnetFor(p, { engine: !!buildEnv.engine || argvPrefix.length > 0, remote: !!p.host || !prow.starts });
@@ -7460,7 +7485,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (road.launch === 'attach') { const a = await attachStart(p, rec, prevRec, { exe: attachExe, why, ns, engineLaunch: buildEnv.engine ? buildEnv : null, stockEnv, signinOff: await signinRide('attach') }); if (a) return a; } // null ⇒ its display did not come up: the driver road, said
       // lane headless-fallback: THE DISPLAY IS A FACT — probed now, here (the launch's view carries the plan: HEADED and the
       // planned config every call of this record names); the fact rides the record
-      rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id), headedEnv: headed0, prev: prevRec && prevRec.display, mode: noDisplayMode(), preference: headed0 }); // H5: an unset preference resolved against this probe
+      rec.display = await displays.factFor({ baseFile: machineConfigFile('machine', p.id, { read: userRead }), headedEnv: headed0, prev: prevRec && prevRec.display, mode: noDisplayMode(), preference: headed0 }); // H5: an unset preference resolved against this probe
       if (rec.display.fallback && headed0 !== null) headed0 = rec.display.headed;
       sayDisplay(rec.display, `${profileId}`);
       // lane engine-spi-egress (L2's F4): an ENGINE's env list REPLACES the config's `args` — so it carries the keeper's OWN list
