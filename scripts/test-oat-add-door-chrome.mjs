@@ -34,6 +34,14 @@ let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 400) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!CHROME) { console.log('SKIP: no chrome binary on this machine (looked in /usr/bin/google-chrome{,-stable}, /usr/bin/chromium{,-browser})'); process.exit(0); }
+// 主开发 r13456 (5): THE WORDS FOLLOW THE RUN'S CLOCK against the product's own bound (src/plan-names.js FORMER_NAMES_UNTIL: the
+// former names end on its day — the hub's choices on this node's clock, the row's line on the page's). Before it «Ultra（原 Max 20x）» /
+// «Max（原 Max 5x）», from it the bare names. As this suite stood its three legs held the former names alone and would read red on every
+// machine from 2027-11-13 (the suite types no time: the day is the product's). The RED: the product's own words on each side of it.
+const PN = require(path.join(REPO, 'src/plan-names.js'));
+const FORMER = Date.now() < PN.FORMER_NAMES_UNTIL, ULTRA = FORMER ? 'Ultra（原 Max 20x）' : 'Ultra', MAX = FORMER ? 'Max（原 Max 5x）' : 'Max';
+{ const shape = { type: 'max', tier: 'default_claude_max_20x' }, a = PN.shapeName(shape, { now: PN.FORMER_NAMES_UNTIL - 1 }), b = PN.shapeName(shape, { now: PN.FORMER_NAMES_UNTIL });
+  ok(!!a && a.formerly === 'Max 20x' && !!b && b.formerly === null && b.name === 'Ultra', 'RED: the product drops the former name ON its bound (a millisecond before it: «Max 20x»; at it: none) — the former words alone read red from that day', { a, b }); }
 const OAT = ['sk', '-ant-oat01-'].join('') + 'DOORfake_' + 'm4N8'.repeat(12) + '-zz';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oatdoor-'));
 const PNG = process.env.OAT_PNG_DIR || dir;
@@ -139,7 +147,7 @@ window.ready = true;`;
   ok(g.lead === 'token 已保存。它没有说明属于哪种订阅，而 Claude Code 要先知道这一点才能用它。', 'right after the paste: the lead says why the guide came up (never «now usable»)', g.lead);
   ok(g.stake === '订阅类型决定没选模型时用哪个默认模型，以及 Claude Code 为该订阅开放的功能；选错了可以在这一行改。', 'the stake line, the owner\'s words', g.stake);
   const L = await ev(labels);
-  ok(J(L) === J(['Ultra（原 Max 20x）', 'Max（原 Max 5x）', 'Pro', 'enterprise（Claude Code 的原名）', 'team（Claude Code 的原名）', '不确定 — 先不选 选了类型或登录说明之前，默认用 Sonnet']), 'the choices in order: Ultra（原 Max 20x）, Max（原 Max 5x）, Pro, the CLI\'s own ids said as such (enterprise, team), 「不确定 — 先不选」 last with its default', L);
+  ok(J(L) === J([ULTRA, MAX, 'Pro', 'enterprise（Claude Code 的原名）', 'team（Claude Code 的原名）', '不确定 — 先不选 选了类型或登录说明之前，默认用 Sonnet']), 'the choices in order: Ultra（原 Max 20x）, Max（原 Max 5x）, Pro, the CLI\'s own ids said as such (enterprise, team), 「不确定 — 先不选」 last with its default', L);
   const lay = await choiceLayout();
   ok(lay.length === 6 && verdictOf(lay.every((x) => x.beside && x.sameLine)), 'each radio sits BESIDE its words, on their line (never stacked above them)', lay);
   await shot('guide.png');
@@ -164,7 +172,7 @@ window.ready = true;`;
   ok(gateOf(c4) && c4.subscriptionType === 'max' && c4.rateLimitTier === 'default_claude_max_20x' && c4.accessToken === OAT, 'Ultra ⇒ the file rewritten: max + default_claude_max_20x', c4 && { t: c4.subscriptionType, r: c4.rateLimitTier });
   await shot('changed.png');
   const t4 = await ev(`chip(${J(acct)})`);
-  ok(gateOf(/Ultra（原 Max 20x）/.test(t4)) && !/· max\b|已登录/.test(t4), 'the row\'s line after the choice: «Ultra（原 Max 20x）» — never «max» (now the other plan\'s name), never «已登录» (it never signed in)', t4);
+  ok(gateOf(t4.includes(ULTRA)) && !/· max\b|已登录/.test(t4), 'the row\'s line after the choice: «Ultra（原 Max 20x）» — never «max» (now the other plan\'s name), never «已登录» (it never signed in)', t4);
   await shotEl('row-ultra.png', '#chip');
 
   console.log('§5 way ①');
@@ -178,7 +186,7 @@ window.ready = true;`;
   await am.syncOatFile(acct);
   await ev(`openShape(${J(acct)})`); await waitFor(`!!document.querySelector("${dlg} #oat-shape-signin")`);
   const g6 = await ev(`(() => { const d = document.querySelector("${dlg}"); return { lead: d.querySelector(".usage-note").textContent, rep: d.querySelector(".oat-shape-replaced")?.textContent || null, pick: !!d.querySelector("#oat-shape-pick") }; })()`);
-  ok(g6.lead === '这个账号的订阅类型由登录说明：Pro。再登录一次会更新它。' && g6.rep === '登录说明了订阅类型，替代了在这里选的（Ultra（原 Max 20x））。' && !g6.pick, 'a sign-in\'s type is shown (not re-chosen here), and the choice it replaced is said', g6);
+  ok(g6.lead === '这个账号的订阅类型由登录说明：Pro。再登录一次会更新它。' && g6.rep === `登录说明了订阅类型，替代了在这里选的（${ULTRA}）。` && !g6.pick, 'a sign-in\'s type is shown (not re-chosen here), and the choice it replaced is said', g6);
   await shot('from-login.png');
   await ev(`document.querySelector("${dlg} .dialog-close")?.click()`); await closed();
 
