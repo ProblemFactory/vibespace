@@ -1523,9 +1523,12 @@ const ENGRU = require('../src/server/browser-engines.js').create({ loader: LDRU,
   // (i) the import read by two readers (the guard asks Array.isArray, apply() asks .includes) lets a bearer's STRING sections through
   const pssI = read('src/routes/persistence.js');
   const iA1 = 'const sections = namesOf(sectionsAsked), includeSensitive = namesOf(sensitiveAsked);', iA2 = "if (sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseEngineRows(";
-  if (!pssI.includes(iA1) || !pssI.includes(iA2)) ok(false, 'control (i): the anchors (the section list read once) are not in this tree', { iA1: pssI.includes(iA1), iA2: pssI.includes(iA2) });
+  if (!pssI.includes(iA1) || !pssI.includes(iA2) || !pssI.includes('      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;\n')) ok(false, 'control (i): the anchors (the section list read once, and read again at its use) are not in this tree', { iA1: pssI.includes(iA1), iA2: pssI.includes(iA2) });
   else {
-    const PRi = MUTU.load('src/routes/persistence.js', editAnchor(editAnchor(pssI, iA1, 'const sections = sectionsAsked, includeSensitive = sensitiveAsked;', "src/routes/persistence.js"), iA2, "if (Array.isArray(sections) && sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseEngineRows(", "src/routes/persistence.js"), 'two-readers');
+    // since record 4298 (the import doors) the engine rows are judged AGAIN at their use (r13005 (2)) — a second belt that catches the
+    // two readers too; the control takes it away as well, so it reads what the section list read twice alone would let through
+    const iA3 = '      if (settingsAsked && refuseEngineRows(req, res, file.sections.settings)) return undefined;\n';
+    const PRi = MUTU.load('src/routes/persistence.js', editAnchor(editAnchor(editAnchor(pssI, iA1, 'const sections = sectionsAsked, includeSensitive = sensitiveAsked;', "src/routes/persistence.js"), iA2, "if (Array.isArray(sections) && sections.includes('settings') && file.sections.settings && typeof file.sections.settings === 'object' && refuseEngineRows(", "src/routes/persistence.js"), iA3, '', "src/routes/persistence.js"), 'two-readers');
     const PDi = path.join(ROOT, 'persist-v3-two-readers'); fs.mkdirSync(PDi, { recursive: true });
     PRi.setup({ dataDir: PDi, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => {} });
     const appI = expressE(); appI.use(expressE.json()); appI.use(PRi.router);

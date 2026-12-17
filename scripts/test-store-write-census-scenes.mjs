@@ -1213,7 +1213,10 @@ await guarded('⑭', async () => {
       const g = gatedWriter();
       const P0 = fresh(() => require(path.join(REPO, PREL)));
       P0.setup({ dataDir: d, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { }, writer: g.W,
-        getTasks: () => ({ unreadRefusal: () => null, importBundle: () => { throw Object.assign(new Error('the groups are not on disk yet (a stand-in)'), { code: 'EVSNOTONDISK' }); } }) });
+        // since record 4298 (the import doors, B-574d) the groups' landing is AWAITED — importLanded's answer, never a synchronous EVSNOTONDISK
+        // from importBundle: the stand-in's landing answers «not on disk» (queued) and the route says it once the stores it wrote settled
+        // (one group imported: the route asks the groups' landing only when the import brought some — tasksN > 0)
+        getTasks: () => ({ unreadRefusal: () => null, importBundle: () => 1, importLanded: (answer) => { answer(false, 'queued'); } }) });
       const R = P0.router;
       call(R, 'get', '/api/user-state');
       const sections = { userState: { customNames: { 'claude:i': 'imported' } }, ...(kind === 'tasks' ? { tasks: { tasks: {} } } : {}) };
