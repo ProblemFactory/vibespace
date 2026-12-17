@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
+import { mutantCopies } from './mutant-copy.mjs';   // B-ca30 (主开发 r13601 (2)): a red copy of the engine whose requires stay the tree's (the press module ONE)
+import { anchored } from './scratch.mjs';
 import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail, ck, editAnchor, okAnchor, NOW, H, D, acct, members, run } from './pool-auto-world.mjs';   // THE ONE WORLD of the two suites (B-7e49, 主开发 r11308)
 // ── A LAPSED SUBSCRIPTION (2026-10-08, lane pool-subscription-lapsed; owner: "UCI Max 订阅到期没续费，系统会自动排除它吗？
 // 续费后不想重新添加"). Production: four conversations + the default were placed ONTO a canceled member whose cached
@@ -326,6 +328,21 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
       ck('B-ca30 (r13588 small 1) AT THE CAP a person\'s «Allow once» on the cross card goes: moved, the attended row asked, its restart handed to the pressing page, the hour count unmoved',
         !!cardC && !!ansC && ansC.ok === true && ansC.moved === true && lg.length === 1 && lg[0].reason === 'pool-restart-press' && lg[0].ok === true && gotC.length === 1 && lg.hourNow().every((n) => n === 30), J({ ansC, lg, hour: lg.hourNow() }));
     }
+    // (主开发 r13601 (2)) THE TWO REDS AT THE CAP: an engine copy whose ONE site ignores the press — the same person's cross pin and «Allow
+    // once» at the cap ask the counted row and are refused (not placed, not moved)
+    { const SITE = "  const paid = isPress(pressed) ? { spendReason: 'pool-restart-press' } : { spendReason: 'pool-restart' };";
+      const engRed = mutantCopies('ca30-site-red', path.resolve('.')).load('src/server/usage-pool-engine.js', anchored(fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8'), SITE, "  const paid = { spendReason: 'pool-restart' };   /* RED: the site that ignores the press */", 'the one site, the press ignored'), 'site-red');
+      const wpr = pworld({ cross: 'allow', engMod: engRed });
+      if (wpr) { wpr.mk('pcred'); const lg = atCap(wpr);
+        const pinR2 = wpr.quiet(() => wpr.eng.setConversationPin('pcred', wpr.B, { by: 'user', pressed: mint(), toPage: () => { } }));
+        ck('B-ca30 RED (r13601 (2)) the site that ignores the press: the same person\'s cross pin at the cap is refused — not placed, the counted row refused hour-cap',
+          !!pinR2 && pinR2.placed === false && lg.some((x) => x.reason === 'pool-restart' && !x.ok && x.why === 'hour-cap'), J({ pinR2, lg })); }
+      const war = pworld({ engMod: engRed });
+      if (war) { war.mk('pared'); war.pass();
+        const cardR = war.items.find((x) => x.action && x.action.type === 'pool-cross-provider' && x.status === 'open'); const lg = atCap(war);
+        const ansR = cardR ? war.quiet(() => war.eng.answerCrossProviderAsk(cardR.action.askId, { answer: 'once', pressed: mint(), toPage: () => { } })) : null;
+        ck('B-ca30 RED (r13601 (2)) the site that ignores the press: the same person\'s «Allow once» at the cap is refused — not moved, the counted row refused hour-cap',
+          !!cardR && !!ansR && ansR.moved === false && lg.some((x) => x.reason === 'pool-restart' && !x.ok && x.why === 'hour-cap'), J({ ansR, lg })); } }
     const wa = pworld();
     if (wa) {
       wa.mk('pa1'); wa.pass();

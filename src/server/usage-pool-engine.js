@@ -11781,11 +11781,17 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
       // pool DEFAULT — parked on the hold target first; the restart is a resume, never a turn
       try { if (accounts.poolCurrent(poolId) !== to) accounts.setPoolTarget(poolId, to, { why: waits ? 'pool-waits' : 'removed-from-pool' }); } catch (e) { console.warn(`[pool] ${what}: default park failed:`, e.message); return out; }
       if (!restartInFlight(s, now)) {
-        sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null }], now, { pressed, toPage });
-        out.restarted = true;
-        holdNotice(poolId, sid, s, fromId, waits ? 'waits-idle' : 'idle', to, true);
-        if (!waits) holdTodo(poolId, s, fromId, now);
-        console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} held by the process — restarting it onto ${to} (parked; no continue)`);
+        const rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null }], now, { pressed, toPage });
+        if (rr && rr.sent) {   // 主开发 r13601 (3): «restarted», its notice and its line only when the restart was SENT
+          out.restarted = true;
+          holdNotice(poolId, sid, s, fromId, waits ? 'waits-idle' : 'idle', to, true);
+          if (!waits) holdTodo(poolId, s, fromId, now);
+          console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} held by the process — restarting it onto ${to} (parked; no continue)`);
+        } else {   // a refusal (no sign-in, spend control, paid overage, the ceiling) or no road: the wait says ITS wait (sendColdRestart's own line)
+          const why = (rr && rr.waits && rr.waits[0] && rr.waits[0].why) || 'not-asked';
+          out.restartWait = why;
+          console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} held by the process — the default parked on ${to}; its restart WAITS (${why}): not restarted`);
+        }
       }
       out.held = true;
       return out;

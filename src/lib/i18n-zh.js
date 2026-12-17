@@ -12930,7 +12930,7 @@ export default {
   "Nothing moved — the conversation is gone": "没有切换——对话已不在",
   "Nothing moved — a member of its own provider can take it again": "没有切换——同一提供方的成员又能接手了",
   "Nothing moved — no open page could restart it; the pool asks again": "没有切换——没有打开的页面能重启它；号池会再问一次",
-  "Nothing moved — no page could restart it now; nothing was ended or counted": "没有移动 — 现在没有页面能重启它；没有结束任何东西，也没有计数",   // lane bl-accounts B-ca30 (r13588 small 4)
+  "Nothing moved — no page could restart it now; nothing was ended or counted": "没有切换——现在没有页面能重启它；没有结束任何对话，也没有计入次数",   // lane bl-accounts B-ca30 (r13588 small 4)
   "Nothing moved — that member cannot take it now": "没有切换——那个成员现在接不了",
   "Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}": "已从 {from}（{fromProvider}）切到 {to}（{toProvider}）——模型 {model} → {toModel}",
   "Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}": "已从 {from}（{fromProvider}）切到 {to}——模型 {model} → {toModel}", // lane lg-providers B-d578 fallback F2

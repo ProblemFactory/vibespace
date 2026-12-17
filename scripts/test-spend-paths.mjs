@@ -6467,13 +6467,14 @@ console.log('§B-64c1 the attended tally, worded for the Diagnostics report (a r
   const allReasons = Object.fromEntries([...W64.ATTENDED_REASONS, 'a-new-reason'].map((r, i) => [r, i + 1]));
   const tOf = (D) => (k, p) => fill(D[k] || `«MISSING ${k}»`, p);
   const zh = W64.attendedSection(allReasons, { t: tOf(ZH), esc }), ja = W64.attendedSection(allReasons, { t: tOf(JA), esc }), zhNone = W64.attendedSection({}, { t: tOf(ZH), esc });
-  okP('B-64c1: every word of the section is in the zh and ja dictionaries (the ten reasons, «Other», the head, «None», the why)',
-    !/MISSING/.test(zh + ja + zhNone) && zh.includes('由人按下的轮次（不计入）') && zh.includes('过去 24 小时 66 次') && zh.includes('其他（a-new-reason）') && ja.includes('直近 24 時間で 66 回') && zhNone.includes('过去 24 小时没有。'),
+  const total64 = Object.values(allReasons).reduce((a, b) => a + b, 0);   // B-ca30 (r13601 follow): the sum of the rows, computed — a reason added moves it (66 for ten reasons, 78 for eleven)
+  okP('B-64c1: every word of the section is in the zh and ja dictionaries (every attended reason, «Other», the head, «None», the why)',
+    !/MISSING/.test(zh + ja + zhNone) && zh.includes('由人按下的轮次（不计入）') && zh.includes(`过去 24 小时 ${total64} 次`) && zh.includes('其他（a-new-reason）') && ja.includes(`直近 24 時間で ${total64} 回`) && zhNone.includes('过去 24 小时没有。'),
     { zhHead: zh.slice(0, 80), jaHead: ja.slice(0, 80), missing: (zh + ja + zhNone).match(/«MISSING [^»]*»/g) || [] });
   // THE CENSUS: every reason the authorizer marks attended has its words here (a new attended reason is RED by name, never «Other»)
   const judge64 = (reasons) => Object.keys(reasons).filter((r) => reasons[r] && reasons[r].attended === true && !W64.ATTENDED_REASONS.includes(r)).sort();
   const planted = judge64({ ...A.SPEND_REASONS, 'a-planted-press': { turn: true, attended: true, what: 'x' } });
-  okP('B-64c1 CENSUS: the ten attended reasons of src/spend-authorizer.js each have words — RED CONTROL: a planted attended reason is named',
+  okP('B-64c1 CENSUS: every attended reason of src/spend-authorizer.js has its words — RED CONTROL: a planted attended reason is named',
     judge64(A.SPEND_REASONS).length === 0 && JSON.stringify([...W64.ATTENDED_REASONS].sort()) === JSON.stringify(ATT) && planted.length === 1 && planted[0] === 'a-planted-press', { reasons: ATT, planted });
   // THE ROUTE AND THE PAGE (a read only, the owner's page): the field rides the report's own query, behind the cookie gate
   const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), SF = fs.readFileSync(path.join(REPO, 'src/lib/setup-flows.js'), 'utf8'), AU = fs.readFileSync(path.join(REPO, 'src/auth.js'), 'utf8');

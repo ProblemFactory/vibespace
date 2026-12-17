@@ -2583,6 +2583,20 @@ await (async () => {
     ck('B-ca30 RED (r13588 MUST 1) the same removal with NO press (a program\'s request) at the cap: the counted row refused hour-cap, nothing restarted, nothing handed',
       aN.some((x) => x.reason === 'pool-restart' && !x.ok && x.why === 'hour-cap') && !aN.some((x) => x.reason === 'pool-restart-press') && hn.asked.length === 0 && !(hn.res.body && hn.res.body.restart),
       JSON.stringify({ asks: aN, asked: hn.asked }));
+    // (主开发 r13601 (2)) RED of MUST 1, the product's own line changed back: the held branch's call of holdRemoved WITHOUT the press — the
+    // same person's edit at the cap asks the COUNTED row (refused), never the attended one
+    const HELD_CALL = 'const h = holdRemoved(poolId, sid, s, on, dv, now, undefined, { pressed, toPage });';
+    const aM = []; const hm = cx(MH.load('src/server/usage-pool-engine.js', editAnchor(esrc, HELD_CALL, 'const h = holdRemoved(poolId, sid, s, on, dv, now);', 'src/server/usage-pool-engine.js'), 'held-no-press'), { bSpent: true, headers: PAGE_REQ, prep: atCap(aM) });   // a page open: with no press and no page the restart waits for the hub's road BEFORE the guard (no ask at all) — the page makes the counted row asked
+    ck('B-ca30 RED (r13601 (2), MUST 1 changed back) the held branch\'s call without the press: the same person\'s edit at the cap asks the counted row, refused — the attended row never asked',
+      aM.some((x) => x.reason === 'pool-restart' && !x.ok && x.why === 'hour-cap') && !aM.some((x) => x.reason === 'pool-restart-press') && !(hm.res.body && hm.res.body.restart), JSON.stringify({ asks: aM }));
+    // (主开发 r13601 (3)) THE HELD ARM READS WHAT ITS RESTART RETURNED: refused at the cap (no press), the journal says the restart WAITS and
+    // why — never «restarting it onto»; RED the arm that never reads the return still says restarting
+    ck('B-ca30 (r13601 (3)) the held arm says its WAIT when the restart is refused: «its restart WAITS (hour-cap)», never «restarting it onto»',
+      verdictOf(hn.lines.some((l) => /held by the process — the default parked on .*; its restart WAITS \(hour-cap\): not restarted/.test(l))) && !hn.lines.some((l) => /held by the process — restarting it onto/.test(l)), JSON.stringify(hn.lines.filter((l) => /held by the process/.test(l))));
+    const ARM = "        if (rr && rr.sent) {   // 主开发 r13601 (3): «restarted», its notice and its line only when the restart was SENT\n";
+    const aA = []; const ha = cx(MH.load('src/server/usage-pool-engine.js', editAnchor(esrc, ARM, '        if (true) {   /* RED: the arm that never reads its restart */\n', 'src/server/usage-pool-engine.js'), 'arm-unread'), { bSpent: true, headers: {}, prep: atCap(aA) });
+    ck('B-ca30 RED (r13601 (3)) the arm that never reads its restart: refused at the cap, it still says «restarting it onto»',
+      aA.some((x) => x.reason === 'pool-restart' && !x.ok) && ha.lines.some((l) => /held by the process — restarting it onto/.test(l)), JSON.stringify(ha.lines.filter((l) => /held by the process/.test(l))));
     if (prevHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prevHome;
   }
   // ── verify r1 (identity, forensics): ONE SPELLING OF A REMOVAL IN THE SLOT LEDGER ─────────────────────

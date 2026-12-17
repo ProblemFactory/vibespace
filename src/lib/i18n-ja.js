@@ -12929,7 +12929,7 @@ export default {
   "Nothing moved — the conversation is gone": "移していません — 会話はもうありません",
   "Nothing moved — a member of its own provider can take it again": "移していません — 同じプロバイダーのメンバーがまた引き受けられます",
   "Nothing moved — no open page could restart it; the pool asks again": "移していません — 再起動できる開いたページがありません。プールがもう一度尋ねます",
-  "Nothing moved — no page could restart it now; nothing was ended or counted": "移動していません — 今は再起動できるページがありません。何も終了せず、カウントもしていません",   // lane bl-accounts B-ca30 (r13588 small 4)
+  "Nothing moved — no page could restart it now; nothing was ended or counted": "移していません — 今は再起動できるページがありません。何も終了せず、カウントもしていません",   // lane bl-accounts B-ca30 (r13588 small 4)
   "Nothing moved — that member cannot take it now": "移していません — そのメンバーは今は引き受けられません",
   "Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}": "{from}（{fromProvider}）から {to}（{toProvider}）へ切り替えました — モデル {model} → {toModel}",
   "Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}": "{from}（{fromProvider}）から {to} へ切り替えました — モデル {model} → {toModel}", // lane lg-providers B-d578 fallback F2
