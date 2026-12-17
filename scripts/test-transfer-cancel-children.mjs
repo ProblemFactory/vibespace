@@ -105,9 +105,9 @@ try {
     // stage): the person reads «nothing landed in …: <the item's path>: it is a socket, a pipe or a device, which cannot be copied» — RED (the
     // two roads unwrapped, copies): the raw line with a base name. (c) ONE SENTENCE FOR ONE KIND — a folder holding a socket moved with
     // Replace onto a standing folder across devices (moveMerge): the same why — RED (its old refusal, a copy): «it could not be copied». (d)
-    // THE MERGE REFUSES A SPECIAL ITEM BEFORE ANYTHING IS REPLACED — a copy with Replace onto a standing folder of a source holding a socket
-    // and a file that stands there: nothing landed, the item named, the standing file UNCHANGED — RED (no such refusal in the first pass, a
-    // copy): the walk meets the socket only after the count, a stop «landed N of M» (files replaced where the walk reached them first)
+    // 主开发 r13111 (A): A COPY WITH REPLACE LEAVES A SPECIAL ITEM OUT AND SAYS IT — onto a standing folder, of a source holding a socket and a
+    // file that stands there: the copy completes, the standing file REPLACED, the socket left out, the note `left_out` with the count — RED
+    // (the train form's refusal in its first pass, a copy): nothing landed, the standing file unchanged
     { const CPA = require('node:child_process'), NODE8 = process.version;
       const tipFile = MC.write(SFW_REL, SEAM(SFW), 'w-l8-tip');
       const blockFile = MC.write(SFW_REL, SEAM(anchored(SFW, " | (fs.constants.O_NONBLOCK || 0)); }", "); }", 'the open blocking')), 'w-l8-block');   // stale-pins: kept — the RED: an open that waits on a pipe
@@ -148,13 +148,13 @@ try {
         const c1 = await moveMergeSock(W_LIVE, 4), c1r = await moveMergeSock(W_OLDKIND, 5);
         ok(c1.code === 400 && c1.words.includes(WHY8) && c1.words.includes(path.join('a', 'b', 's.sock')) && /it could not be copied/.test(c1r.words), `(l8) (c) r12956, on Node ${NODE8}: a folder holding a socket moved with Replace onto a standing folder across devices says «${c1.words}» — RED (moveMerge's old refusal, a copy): «${c1r.words}»`, JSON.stringify({ c1, c1r }));
       } finally { try { fs.rmSync(shm8, { recursive: true, force: true }); } catch { } }
-      const W_LATE = worker(anchored(SFW, "if (found.at) throw kindNotCopied(found.at[0], found.at[1]); ", "", 'the first pass\'s refusal'), 'w-late');   // stale-pins: kept — the RED: the walk meets the item only after files were replaced
+      const W_TRAIN8 = worker(anchored(anchored(anchored(SFW, "{ if (o.leaveOut && s !== src) { o.leaveOut.n++; continue; } throw kindNotCopied(s, l); }", "throw kindNotCopied(s, l);", 'the walk refuses the inner item'), "{ if (o.leaveOut && s !== src) { o.leaveOut.n++; continue; } throw kindNotCopied(s, lst); }", "throw kindNotCopied(s, lst);", 'the merge refuses it'), "if (found.at && (!o.leaveOut || found.at[0] === src)) throw", "if (found.at) throw", 'the first pass refuses it'), 'w-train8');   // stale-pins: kept — the RED: the train form's refusal
       const mergeSock = async (W) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'stands'); fs.mkdirSync(path.join(src, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(src, 'f.txt'), 'NEW'); fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'f.txt'), 'OLD');
         const srv = await listenAt(path.join(src, 'a', 'b', 's.sock'));
-        try { const rc = await call(LIVE.__doCopy, { src, dest, overwrite: true }, { W, op: running(dest) }); return { code: rc.code, words: wordsOf(rc.body).split(d).join('<scene>'), standing: fs.readFileSync(path.join(dest, 'f.txt'), 'utf8') }; } finally { await close(srv); } };
-      const d1 = await mergeSock(W_LIVE), d1r = await mergeSock(W_LATE);
-      ok(d1.code === 400 && /^nothing landed in /.test(d1.words) && d1.words.includes(path.join('a', 'b', 's.sock')) && d1.standing === 'OLD' && /^landed \d+ of \d+ in /.test(d1r.words),
-        `(l8) (d) r12956, on Node ${NODE8}: a copy with Replace of a source holding a socket refuses before anything is replaced — «${d1.words}», the standing f.txt «${d1.standing}» — RED (no refusal in the first pass, a copy): the walk meets it only after the count, as a stop «${d1r.words}» (f.txt «${d1r.standing}»: replaced where the walk reached it first)`, JSON.stringify({ d1, d1r }));
+        try { const rc = await call(LIVE.__doCopy, { src, dest, overwrite: true }, { W, op: running(dest) }), body = rc.body || {}, note = Array.isArray(body.notes) ? body.notes.find((x) => x && x.code === 'left_out') : null; return { code: rc.code, note, words: note ? speak('en', () => P.en.fsNoteText(note)) : wordsOf(body).split(d).join('<scene>'), standing: fs.readFileSync(path.join(dest, 'f.txt'), 'utf8'), sock: fs.existsSync(path.join(dest, 'a', 'b', 's.sock')) }; } finally { await close(srv); } };
+      const d1 = await mergeSock(W_LIVE), d1r = await mergeSock(W_TRAIN8);
+      ok(d1.code === 200 && !!d1.note && d1.note.count === 1 && d1.standing === 'NEW' && !d1.sock && d1r.code === 400 && /^nothing landed in /.test(d1r.words) && d1r.standing === 'OLD',
+        `(l8) (d) 主开发 r13111 (A), on Node ${NODE8}: a copy with Replace of a source holding a socket completes — «${d1.words}», the standing f.txt «${d1.standing}» (replaced), the socket left out — RED (the train form's refusal, a copy): «${d1r.words}» (f.txt «${d1r.standing}»)`, JSON.stringify({ d1, d1r }));
     }
     // 主开发 r10887 over (l8)'s part (as in test-transfer-cancel-end's fast part, where it ran): NO shell and NO sync — every child said
     const shells = started.filter((x) => x.shell), sayKid = (x) => `${x.k} ${x.prog}${x.args.length ? ` ${x.args.join(' ')}` : ''} (${x.where})`;
@@ -294,35 +294,54 @@ try {
     ok(a3f.err === 'EIO' && a3f.during === '700' && a3f.after === '700' && !a3w.err && a3w.during === '700' && a3w.after === '750', `⑰ r13014 A3: a folder is never wider than its source while it fills — a private folder ${a3f.during} while its items land, ${a3f.after} after a failure midway (${a3f.err}); a 0750 folder ${a3w.during} while it fills, ${a3w.after} after`, JSON.stringify({ a3f, a3w }));
     if (a3r.during === '700') notFormed17('⑰ r13014 A3 RED (the default folder mode)', 'the default folder mode here is 700: that red cannot show');
     else ok(a3r.err === 'EIO' && a3r.after === a3r.during, `⑰ r13014 A3 RED (the folder made with the default mode, a copy): the private folder ${a3r.during} while it fills, ${a3r.after} after the failure — wider than its source`, JSON.stringify(a3r));
-    // r13014 C1, THE TRAIN's FORM: AN ITEM OF A SPECIAL KIND INSIDE A FOLDER on every cured road. The worker's roads REFUSE it (r12885 kept on the
-    // train until 主开发 rules from the paired machine's measures, (m4)): its copy and this machine's move across disks (its rename refused EXDEV
-    // in this process) answer the refusal, nothing lands and NOTHING IS REMOVED (the source stands, the item in it). The shared walk LEAVES IT OUT
-    // and counts it: the device agent's copy and its move across drives (its REAL acts on the agent's own worker thread; the move's rename
-    // refused EXDEV in the suite's copy) answer leftOut, the plugin's move across disks (moveDir, EXDEV in this process) says one line; the
-    // rest lands, and the moves remove the source with the item in it, as the release's copy then remove removed it (B1)
+    // r13014 C1, BY 主开发 r13111 (THE LAW): AN ITEM OF A SPECIAL KIND INSIDE A FOLDER on every cured road. A COPY leaves it out and counts it
+    // and the person is told (A): the worker's copy answers leftOut with its journal line, the device agent's copy act answers leftOut (its REAL
+    // act on the agent's own worker thread). A PERSON's MOVE removes only what landed (C): this machine's move across disks (its rename refused
+    // EXDEV in this process) and the device agent's move across drives (its real act; the rename refused EXDEV in the suite's copy) REFUSE,
+    // nothing lands, the source stands whole with the item in it. The plugin's move (moveDir, EXDEV in this process) is NOT REACHED (r13113):
+    // left out and counted, its journal line, the source removed — REDS (copies): the train form's worker refuses the copy; the agent's move
+    // act without its refusal removes the source with the pipe
     const { Worker } = require('node:worker_threads');
-    const AG_REL = 'src/agentd/agentd.js', AG_MOVE = MC.write(AG_REL, anchored(AGENTD, "    try { f.renameSync(m.path, to); } catch (e) {", "    try { throw Object.assign(new Error('the suite: another drive'), { code: 'EXDEV' }); } catch (e) {", 'the move\'s rename refused EXDEV'), 'ag-move');
+    const AG_REL = 'src/agentd/agentd.js', AG_EXDEV = anchored(AGENTD, "    try { f.renameSync(m.path, to); } catch (e) {", "    try { throw Object.assign(new Error('the suite: another drive'), { code: 'EXDEV' }); } catch (e) {", 'the move\'s rename refused EXDEV');
+    const AG_MOVE = MC.write(AG_REL, AG_EXDEV, 'ag-move'), AG_MOVE_R = MC.write(AG_REL, anchored(AG_EXDEV, "      if (leftOut) { let left = 'nothing was moved';", "      if (false) { let left = 'nothing was moved';", 'the move act\'s refusal cut'), 'ag-move-r');   // stale-pins: kept — the RED: the act leaves the item out and removes the source
     const agentAct = (file, action, p, to) => new Promise((res) => { const w = new Worker(file, { workerData: { role: 'agentd-worker' } }); const end = (x) => { w.terminate(); res(x); }; w.once('message', end); w.once('error', (e) => end({ error: (e && e.message) || 'failed' })); w.postMessage({ id: 1, action, path: p, to }); });
     const PI = require(MC.write('src/server/plugin-install.js', PLUGINS + '\nmodule.exports.__moveDir = moveDir;   // the suite\'s own handle\n', 'pi-move'));
     const exdevFor = (from) => { const rn = fs.renameSync; fs.renameSync = function (a, b) { if (path.resolve(String(a)) === from) throw Object.assign(new Error('the suite: another disk'), { code: 'EXDEV' }); return rn.apply(this, arguments); }; return () => { fs.renameSync = rn; }; };
     const warned = async (fn) => { const w0 = console.warn, said = []; console.warn = (...x) => said.push(x.join(' ')); try { return { out: await fn(), said }; } catch (e) { return { err: (e && e.code) || (e && e.message) || 'failed', said }; } finally { console.warn = w0; } };
+    const W_TRAINC = worker(anchored(anchored(anchored(SFW, "{ if (o.leaveOut && s !== src) { o.leaveOut.n++; continue; } throw kindNotCopied(s, l); }", "throw kindNotCopied(s, l);", 'the walk refuses the inner item'), "{ if (o.leaveOut && s !== src) { o.leaveOut.n++; continue; } throw kindNotCopied(s, lst); }", "throw kindNotCopied(s, lst);", 'the merge refuses it'), "if (found.at && (!o.leaveOut || found.at[0] === src)) throw", "if (found.at) throw", 'the first pass refuses it'), 'w-trainc');   // stale-pins: kept — the RED: the train form's refusal
+    const ROAD = {
+      copy: (W) => (src, dest) => W.runOp('copy', { src, dest, overwrite: false, tag: 'tc1' }).result,
+      move: (src, dest) => { const undo = exdevFor(src); try { return W_LIVE.runOp('move', { src, dest, overwrite: false, tag: 'tc1m' }).result; } finally { undo(); } },
+      agentCopy: (src, dest) => agentAct(path.join(REPO, AG_REL), 'copy', src, dest),
+      agentMove: (file) => (src, dest) => agentAct(file, 'move', src, dest),
+      plugin: (src, dest) => { const undo = exdevFor(src); try { PI.__moveDir(src, dest); return 'returned'; } finally { undo(); } },
+    };
     const C1_ROADS = [
-      ['the worker\'s copy', 'refuse', false, (src, dest) => W_LIVE.runOp('copy', { src, dest, overwrite: false, tag: 'tc1' }).result],
-      ['this machine\'s move across disks', 'refuse', true, (src, dest) => { const undo = exdevFor(src); try { return W_LIVE.runOp('move', { src, dest, overwrite: false, tag: 'tc1m' }).result; } finally { undo(); } }],
-      ['the agent\'s copy (its act on its worker thread)', 'leave', false, (src, dest) => agentAct(path.join(REPO, AG_REL), 'copy', src, dest)],
-      ['the agent\'s move across drives (its act on its worker thread)', 'leave', true, (src, dest) => agentAct(AG_MOVE, 'move', src, dest)],
-      ['the plugin\'s move across disks', 'leave', true, (src, dest) => { const undo = exdevFor(src); try { PI.__moveDir(src, dest); return 'returned'; } finally { undo(); } }],
+      ['the worker\'s copy', 'leave', false, ROAD.copy(W_LIVE)], ['this machine\'s move across disks', 'refuse', true, ROAD.move],
+      ['the agent\'s copy (its act on its worker thread)', 'leave', false, ROAD.agentCopy], ['the agent\'s move across drives (its act on its worker thread)', 'refuse', true, ROAD.agentMove(AG_MOVE)],
+      ['the plugin\'s move across disks (not reached, r13113)', 'leave', true, ROAD.plugin],
     ];
-    const c1 = [];
-    for (const [road, rule, isMove, go] of C1_ROADS) { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'moved'), sp = path.join(src, 'in', 'p');
+    const runC1 = async ([road, rule, isMove, go]) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'moved'), sp = path.join(src, 'in', 'p');
       fs.mkdirSync(path.join(src, 'in'), { recursive: true }); fs.writeFileSync(path.join(src, 'f'), 'f'); fs.writeFileSync(path.join(src, 'in', 'x'), 'x');
-      if (CPX.spawnSync('mkfifo', [sp], { stdio: 'ignore' }).status !== 0) { c1.push({ road, formed: false }); continue; }
+      if (CPX.spawnSync('mkfifo', [sp], { stdio: 'ignore' }).status !== 0) return { road, formed: false };
       const r = await warned(() => go(src, dest)); let pipe = 'left out'; try { fs.lstatSync(path.join(dest, 'in', 'p')); pipe = 'copied'; } catch { }
-      c1.push({ road, rule, isMove, formed: true, answer: r.err ? `refused ${r.err}` : JSON.stringify(r.out), said: r.said.filter((l) => /ESPECIAL/.test(l)), landed: fs.existsSync(path.join(dest, 'f')) && fs.existsSync(path.join(dest, 'in', 'x')), anything: fs.existsSync(dest), pipe, source: fs.existsSync(sp) ? 'stands, the pipe in it' : fs.existsSync(src) ? 'stands WITHOUT the pipe' : 'removed (the pipe with it)' }); }
+      const out = r.out && typeof r.out === 'object' && r.out.error ? null : r.out, answer = r.err ? `refused ${r.err}` : r.out && r.out.error ? `refused «${r.out.error}»` : JSON.stringify(out);
+      return { road, rule, isMove, formed: true, answer, said: r.said.filter((l) => /ESPECIAL/.test(l)), landed: fs.existsSync(path.join(dest, 'f')) && fs.existsSync(path.join(dest, 'in', 'x')), anything: fs.existsSync(dest), pipe, source: fs.existsSync(sp) ? 'stands, the pipe in it' : fs.existsSync(src) ? 'stands WITHOUT the pipe' : 'removed (the pipe with it)' }; };
+    const c1 = []; for (const r of C1_ROADS) c1.push(await runC1(r));
     const c1Right = (x) => x.rule === 'refuse' ? /^refused /.test(x.answer) && !x.anything && x.source === 'stands, the pipe in it'
-      : x.landed && x.pipe === 'left out' && !/^refused|"error"/.test(x.answer) && (x.isMove ? x.source.startsWith('removed') : x.source === 'stands, the pipe in it') && (/"leftOut":1\b/.test(x.answer) || (x.said.length === 1 && / left out 1 item\(s\) of a kind it does not copy$/.test(x.said[0])));
-    if (!c1.every((x) => x.formed)) notFormed17('⑰ r13014 C1 an item of a special kind inside a folder', 'mkfifo could not make a pipe here');
-    else ok(c1.every(c1Right), `⑰ r13014 C1 (the train's form), on Node ${NODE}: a pipe INSIDE a folder on every cured road — ${c1.map((x) => `${x.road}: answered ${x.answer}${x.said.length ? `, said «${x.said.join(' / ')}»` : ''}, ${x.rule === 'refuse' ? (x.anything ? 'SOMETHING LANDED' : 'nothing landed') : `the rest ${x.landed ? 'landed' : 'NOT landed'}, the pipe ${x.pipe}`}, the source ${x.source}`).join(' · ')}`, JSON.stringify(c1));
+      : x.landed && x.pipe === 'left out' && !/^refused/.test(x.answer) && (x.isMove ? x.source.startsWith('removed') : x.source === 'stands, the pipe in it') && (/"leftOut":1\b/.test(x.answer) || (x.said.length === 1 && / left out 1 item\(s\) of a kind it does not copy$/.test(x.said[0])));
+    const c1r = [await runC1(['the worker\'s copy (RED: the train form\'s refusal)', 'leave', false, ROAD.copy(W_TRAINC)]), await runC1(['the agent\'s move (RED: its refusal cut)', 'refuse', true, ROAD.agentMove(AG_MOVE_R)])];
+    if (!c1.every((x) => x.formed) || !c1r.every((x) => x.formed)) notFormed17('⑰ r13014 C1 an item of a special kind inside a folder', 'mkfifo could not make a pipe here');
+    else ok(c1.every(c1Right) && c1r.every((x) => !c1Right(x)) && /^refused/.test(c1r[0].answer) && c1r[1].source.startsWith('removed'), `⑰ r13014 C1 by r13111 (the law), on Node ${NODE}: a pipe INSIDE a folder on every cured road — ${c1.map((x) => `${x.road}: answered ${x.answer}${x.said.length ? `, said «${x.said.join(' / ')}»` : ''}, ${x.rule === 'refuse' ? (x.anything ? 'SOMETHING LANDED' : 'nothing landed') : `the rest ${x.landed ? 'landed' : 'NOT landed'}, the pipe ${x.pipe}`}, the source ${x.source}`).join(' · ')} — REDS: ${c1r.map((x) => `${x.road}: answered ${x.answer}, the source ${x.source}`).join(' · ')}`, JSON.stringify({ c1, c1r }));
+    // 主开发 r13111 (A) / r13113 3: THE HUB's REMOTE COPY CARRIES THE AGENT's COUNT — RemoteFs.copy on a machine served by its agent (the agent's
+    // window a stand-in that answers { ok: true, leftOut: 2 }) answers the count to the route, which says it — RED (the train form's line, a
+    // copy): the count dropped
+    const RFS_SRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
+    const RFS_R = require(MC.write('src/remote-fs.js', anchored(RFS_SRC, "if (w) { const a = await w.fsCopy(from, to, { by: this._actBy }), left = Number(a && a.leftOut) || 0; return { success: true, ...(left ? { leftOut: left } : {}) }; }", "if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; }", 'the count dropped'), 'rfs-dropped'));   // stale-pins: kept — the RED: the train form's remote copy
+    const rcopy = async (M) => { const r = new M.RemoteFs({}); r._win = async () => ({ fsCopy: async () => ({ ok: true, leftOut: 2 }) }); return r.copy('h', '/a', '/b'); };
+    const rc1 = await rcopy(require(path.join(REPO, 'src/remote-fs.js'))), rc1r = await rcopy(RFS_R);
+    const ROUTE_DEV = /\{ const rc = await R\.fs\.copy\(R\.host, from, to\), left = Number\(rc && rc\.leftOut\) \|\| 0; return res\.json\(\{ success: true, \.\.\.\(left \? \{ notes: \[leftOutNote\(name, left\)\] \} : \{\}\) \}\); \}/.test(FILES);
+    ok(rc1.leftOut === 2 && rc1r.leftOut === undefined && ROUTE_DEV, `⑰ r13111 (A): the hub's remote copy on a machine served by its agent answers ${JSON.stringify(rc1)} and the copy route turns it into the person's note (its line ${ROUTE_DEV ? 'so' : 'NOT SO'}) — RED (the train form's line, a copy): ${JSON.stringify(rc1r)}`, JSON.stringify({ rc1, rc1r }));
     ok(/copy: \(m\) => \{ const r = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, String\(m\.to\), \{ exist: 'keep', links: 'written' \}\);/.test(AGENTD) && /leftOut = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, to, \{ exist: 'refuse', links: 'written' \}\)\.leftOut;/.test(AGENTD)
       && /const r = copyTree\(from, to, \{ exist: 'replace', links: 'written' \}\);/.test(PLUGINS) && !/fs\.cpSync\(/.test(AGENTD.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')) && !/fs\.cpSync\(/.test(PLUGINS.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')),
       '⑰ the device agent\'s copy (exist keep: cp -rn) and its move across drives (exist refuse), each link as written, and the plugin\'s move (exist replace, links as written) call the shared walk — no fs.cpSync is left in either file');

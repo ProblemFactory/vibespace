@@ -669,7 +669,13 @@ class RemoteFs {
   }
 
   // copy/move WITHIN the same host (cross-host relay handled in files.js)
-  async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; cp -rn "$a" "$b"`, [from, to]), { timeoutMs: 120000 }); return { success: true }; }
+  // 主开发 r13111 (A): the device agent's copy answers what it left out (a pipe, a socket or a device inside the folder): its count kept for
+  // the person (the route says it at the copy's end), never dropped
+  async copy(id, from, to) {
+    const w = await this._win(id);
+    if (w) { const a = await w.fsCopy(from, to, { by: this._actBy }), left = Number(a && a.leftOut) || 0; return { success: true, ...(left ? { leftOut: left } : {}) }; }
+    await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; cp -rn "$a" "$b"`, [from, to]), { timeoutMs: 120000 }); return { success: true };
+  }
   async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; mv -n "$a" "$b"`, [from, to]), { timeoutMs: 120000 }); return { success: true }; }
   /** 主开发 r6586: is machine `id` reached through a Windows agent (its fs ops; a case-blind disk that reads no `besides`)? */
   async isWindowsAgent(id) { return !!(await this._win(id)); }

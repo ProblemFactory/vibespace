@@ -2639,6 +2639,7 @@ export default {
   "{why} — the file now stands whole at {dest} (its size matched)": "{why}——ファイルは現在 {dest} に完全な形であります（サイズが一致しました）",
   "{why} — the file now stands whole at {dest} (its size matched); the move kept its source": "{why}——ファイルは現在 {dest} に完全な形であります（サイズが一致しました）；移動は元のファイルを残しました",
   "not copied: {name} — an earlier copy's unfinished stage inside the copied folder": "コピーしていません：{name} — コピー元フォルダー内に残っていた、以前のコピーの未完了のステージです",
+  "{name}: {n} item(s) left out — a pipe, a socket or a device is not copied": "{name}：{n} 件をコピーしませんでした — パイプ・ソケット・デバイスはコピーされません",
   "Path": "パス",
   "Permissions": "パーミッション",
   "Recent Uploads": "最近のアップロード",

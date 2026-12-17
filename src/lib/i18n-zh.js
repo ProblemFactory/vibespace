@@ -2639,6 +2639,7 @@ export default {
   "{why} — the file now stands whole at {dest} (its size matched)": "{why}——文件现已完整地位于 {dest}（大小一致）",
   "{why} — the file now stands whole at {dest} (its size matched); the move kept its source": "{why}——文件现已完整地位于 {dest}（大小一致）；移动保留了源",
   "not copied: {name} — an earlier copy's unfinished stage inside the copied folder": "未复制：{name}——它是早先一次复制在被复制文件夹里留下的未完成暂存",
+  "{name}: {n} item(s) left out — a pipe, a socket or a device is not copied": "{name}：{n} 项未复制——管道、套接字或设备不会被复制",
   "Path": "路径",
   "Permissions": "权限",
   "Recent Uploads": "最近上传",

@@ -441,7 +441,7 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${at",
+   "at": "await this._run(id, RC.remoteCommand(`${dec('a', 1)}; ${atHome('a')}; ${rel('a')}; ${dec('b', 2)}; ${atHome('b')}; ${rel('b')}; cp -rn \"$a\" \"$b\"`, [from, to]), { timeoutMs: 120000 }); return { success",
    "n": 1,
    "cls": "built"
   },

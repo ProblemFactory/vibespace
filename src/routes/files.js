@@ -2531,6 +2531,9 @@ function machinesDisagree(req) {
   return !!h && (srcHost != null || destHost != null) && (srcHost !== h || destHost !== h);
 }
 const MACHINES_DISAGREE = { error: 'this request names two different machines (host, and srcHost / destHost): nothing was done', code: 'machines_disagree' };
+// 主开发 r13111 (A): what a copy LEFT OUT (a pipe, a socket or a device inside the folder) is said to the person at its end — one note the page
+// words in three languages (fsNoteText `left_out`), in the answer and the transfer row's status, by the copied item's name and the count
+const leftOutNote = (name, count) => ({ code: 'left_out', name, count });
 async function doCopy(req, res) {
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;
@@ -2556,7 +2559,7 @@ async function doCopy(req, res) {
         if (op) { op.holdsCancel = true; op.cancelRoad = 'device'; op.cancel = () => { }; }
         if (req.body.overwrite && await R.fs.standsAt(R.host, to)) { const keeps = await winRoad(R); return res.status(400).json({ error: `«${name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first${keeps ? ', or copy without Replace, which adds the new files and keeps those standing' : ''}`, code: 'replace_not_here', params: { name, keeps } }); }   // fresh read 3 (M4): the copy-without-Replace advice only where that copy keeps what stands
         { const p = pressedBefore(op, 'copied'); if (p) return res.status(p.status).json(p.body); }
-        return res.json(await R.fs.copy(R.host, from, to));
+        { const rc = await R.fs.copy(R.host, from, to), left = Number(rc && rc.leftOut) || 0; return res.json({ success: true, ...(left ? { notes: [leftOutNote(name, left)] } : {}) }); }   // r13111 (A): the agent's count carried, never dropped
       }
       if (await R.fs.standsAt(R.host, to)) {
         { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question
@@ -2589,9 +2592,10 @@ async function doCopy(req, res) {
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
     if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was copied', cancelled: true });   // r7516 (1): a Cancel asked before the worker: nothing copied
     const cm = await localCancelMark(op);   // 主开发 r7823 (1): a copy to a new name holds its Cancel too — never «Cancelled» while it lands whole
-    try { await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}).then((cr) => { if (op && cr && cr.pieces) op.cancelRoad = 'pieces'; }); } finally { cm.done(); }
+    let left = 0;   // r13111 (A): what the copy left out, its count from the worker's answer
+    try { await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}).then((cr) => { if (op && cr && cr.pieces) op.cancelRoad = 'pieces'; left = Number(cr && cr.leftOut) || 0; }); } finally { cm.done(); }
     if (op && op.cancelAsked && !op.cancelRoad) { const road = landedRoad(await landedKind(req, d)); if (road) op.cancelRoad = road; }   // 主开发 r9689 (c): a folder's late Cancel said as a folder — r12178 F1: a kind not known, plainly
-    res.json({ success: true, dest: d });
+    res.json({ success: true, dest: d, ...(left ? { notes: [leftOutNote(path.basename(d), left)] } : {}) });
   } catch (e) {
     if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });
     // 主开发 r7823 (2): the copy with Replace stopped at the landing's deadline — coded, worded by the page, no second path; the one

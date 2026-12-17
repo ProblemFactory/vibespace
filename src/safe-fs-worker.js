@@ -168,7 +168,7 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
         if (cancelAsked(o)) throw CANCELLED();
         if (o.cancel && !o.paced) testPace(s);   // a merge paced this file already (its own walk); the walk with no Cancel was never paced
         if (l.isSymbolicLink()) { copyLink(s, d); continue; }   // r12885: a link copied by the walk itself, never by Node's one-item copy
-        if (!l.isFile()) throw kindNotCopied(s, l);   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path
+        if (!l.isFile()) { if (o.leaveOut && s !== src) { o.leaveOut.n++; continue; } throw kindNotCopied(s, l); }   // r12885: a pipe, a socket, a device — refused by a code of ours, by its source path; 主开发 r13111 (A): on a COPY one INSIDE the folder is left out and counted (said at the copy's end), its own source or a move's refused
         { const got = copyOneCarried(s, d, o, l); if (got && got.bits) bitsAt.set(d, got); }   // row B-420a: a large file in pieces, the mark read between them; r13007 (B): the map entry from the OPEN DESCRIPTOR's own stat
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
@@ -248,7 +248,7 @@ function mergeRefusal(src, dest, stood = null) {   // stood: the files that stan
 // B-e0df round 3 (r6076 (2), one word one thing): the MOVE's merge and the LANDING (moveMerge, below) COUNTED — a stop in the middle (a
 // full disk, a sync that fails) says what had landed as the folder roads between machines say it: «landed N of M in <dest>: <name>: <why>»
 // (the refusal before anything stays as it was); THIS machine's copy with Replace says its own count (r6651 (6), above)
-const filesIn = (root, found = null) => { let n = 0; for (const st = [root]; st.length;) { const p = st.pop(), l = fs.lstatSync(p); if (l.isDirectory()) { for (const x of fs.readdirSync(p)) st.push(path.join(p, x)); } else { n++; if (found && !found.at && !l.isFile() && !l.isSymbolicLink()) found.at = [p, l]; } } return n; };   // r12956 (d): `found` keeps the first pipe, socket or device met
+const filesIn = (root, found = null) => { let n = 0; for (const st = [root]; st.length;) { const p = st.pop(), l = fs.lstatSync(p); if (l.isDirectory()) { for (const x of fs.readdirSync(p)) st.push(path.join(p, x)); } else { n++; if (found && !l.isFile() && !l.isSymbolicLink()) { found.specials = (found.specials || 0) + 1; if (!found.at) found.at = [p, l]; } } } return n; };   // r12956 (d): `found` keeps the first pipe, socket or device met
 const stopped = (landed, total, dest, rel, e) => Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${(e && e.message) || e}`), { code: (e && e.code) || 'EIO', landed, total });
 // round 3's second follow (主开发 r7340 F1 / r7516 (2)): THIS machine's copy and move with Replace say their stop in ONE sentence, nothing
 // landed included — «landed N of M in <the folder pasted into>: <file>: <why>» — the why from the error's CODE in plain words (these very
@@ -289,7 +289,7 @@ const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; c
 function mergeOver(src, dest, tag, o = {}) {
   const stood = new Set(), no = before(() => mergeRefusal(src, dest, stood), src, o.shown || dest);
   if (no) throw no;
-  const total = before(() => { const found = {}, n = filesIn(src, found); if (found.at) throw kindNotCopied(found.at[0], found.at[1]); return n; }, src, o.shown || dest);   // r7340 F1: the count says «of how many»; r12956 (d): a pipe, a socket or a device in the source ends the merge as nothing landed, by its path, BEFORE any file is replaced (the count's own walk: no second one)
+  const total = before(() => { const found = {}, n = filesIn(src, found); if (found.at && (!o.leaveOut || found.at[0] === src)) throw kindNotCopied(found.at[0], found.at[1]); return n - (o.leaveOut ? found.specials || 0 : 0); }, src, o.shown || dest);   // r7340 F1: the count says «of how many»; r12956 (d): a pipe, a socket or a device in the source ends the merge as nothing landed, by its path, BEFORE any file is replaced (the count's own walk: no second one)
   let landed = 0, rel = path.basename(src), one = false;   // one: a FILE pasted (no folder merged) — said from the folder it lands in, by its name there
   try {
     for (const stack = [[src, dest]]; stack.length;) {
@@ -306,7 +306,7 @@ function mergeOver(src, dest, tag, o = {}) {
       if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
       testPace(s);
       if (lst.isSymbolicLink()) linkAtName(s, d, tag);   // r12885: a link copied by the walk itself, put at its name by one rename (never written through)
-      else if (!lst.isFile()) throw kindNotCopied(s, lst);   // r12885: a pipe, a socket, a device — refused by a code of ours
+      else if (!lst.isFile()) { if (o.leaveOut && s !== src) { o.leaveOut.n++; continue; } throw kindNotCopied(s, lst); }   // r12885: a pipe, a socket, a device — refused by a code of ours; r13111 (A): one inside the folder left out and counted
       else if (o.cancel) stageCopy(s, d, tag, false, { cancel: o.cancel, piece: o.piece, paced: true });   // row B-420a: its own stage carries the Cancel, in pieces when large
       else stageCopy(s, d, tag);
       landed++;
@@ -730,17 +730,21 @@ const OPS = {
   // overwrite path keeps the merge semantics — dest already exists there, and the full re-copy IS the heal for an earlier interrupted
   // attempt (each file rewritten whole) — each file now landed through its own synced partial (mergeOver, B-ddf3's overwrite road)
   copy({ src, dest, overwrite, tag, cancel = null, shown = null, piece = null }) {
-    if (overwrite && piece) { mergeOver(src, dest, tag, { cancel, shown, piece }); return { result: { success: true } }; }   // row B-420a: a suite's piece seam
-    if (overwrite) { mergeOver(src, dest, tag, { cancel, shown }); return { result: { success: true } }; }
+    // 主开发 r13111 (A): A COPY NEVER REFUSES FOR WHAT IT CAN LEAVE OUT AND SAY — a pipe, a socket or a device INSIDE the copied folder is left
+    // out and counted (`leaveOut`), the copy completes, its answer carries the count (the route says it to the person) and the journal one
+    // line by its code and the count, no name; the copy's own source such a kind is refused (B), and a MOVE refuses as built (C)
+    const lo = { n: 0 }, done = () => { if (lo.n) console.warn(`[safe-fs] ESPECIAL: a copy left out ${lo.n} item(s) of a kind it does not copy`); return { result: { success: true, ...(lo.n ? { leftOut: lo.n } : {}) } }; };
+    if (overwrite && piece) { mergeOver(src, dest, tag, { cancel, shown, piece, leaveOut: lo }); return done(); }   // row B-420a: a suite's piece seam
+    if (overwrite) { mergeOver(src, dest, tag, { cancel, shown, leaveOut: lo }); return done(); }
     // B-1db4's round (r6657 1): a dangling link stands too — lstat, never a test that follows the link
     let held = true;
     try { fs.lstatSync(dest); } catch (e) { if (e && e.code === 'ENOENT') held = false; else throw e; }
     if (held) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
     // r7975 (1): a copy to a new name stops in the ONE coded sentence too — its stage taken back, so «nothing landed in <the folder pasted
     // into>: <the source's own file>: <why>», never the call's own words with the source's full path (an unreadable folder met in its walk)
-    if (piece) { before(() => stageCopy(src, dest, tag, true, { cancel, piece }), src, shown || path.dirname(dest)); return { result: { success: true } }; }   // row B-420a: a suite's piece seam
-    before(() => stageCopy(src, dest, tag, true, { cancel }), src, shown || path.dirname(dest));   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4); r7823 (1): the Cancel's mark between files
-    return { result: { success: true } };
+    if (piece) { before(() => stageCopy(src, dest, tag, true, { cancel, piece, leaveOut: lo }), src, shown || path.dirname(dest)); return done(); }   // row B-420a: a suite's piece seam
+    before(() => stageCopy(src, dest, tag, true, { cancel, leaveOut: lo }), src, shown || path.dirname(dest));   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4); r7823 (1): the Cancel's mark between files
+    return done();
   },
 
   move({ src, dest, overwrite, tag, cancel = null, shown = null, piece = null }) {

@@ -350,7 +350,7 @@ try {
     const localRoad = async (R) => { const d = scene(), from = path.join(d, 'x.bin'), to = path.join(d, 'y.bin'); fs.writeFileSync(from, 'x'); const op = running(to);
       const P2 = { call: async (o, x, opt) => (o === 'copy' ? { success: true, pieces: true } : pool(W_LIVE).call(o, x, opt)) };
       await call(R.__doCopy, { src: from, dest: to }, { P: P2, op }); return op.cancelRoad || null; };
-    const lr = await localRoad(LIVE), lrr = await localRoad(routes(anchored(FILES, ".then((cr) => { if (op && cr && cr.pieces) op.cancelRoad = 'pieces'; })", '', 'the worker\'s «pieces» read'), 'localcut'));
+    const lr = await localRoad(LIVE), lrr = await localRoad(routes(anchored(FILES, ".then((cr) => { if (op && cr && cr.pieces) op.cancelRoad = 'pieces'; left = Number(cr && cr.leftOut) || 0; })", '', 'the worker\'s «pieces» read'), 'localcut'));
     if (!late.formed || !lateR.formed) notFormed('(m) a late press on a file in pieces', 'a far end never started');
     else ok(lost.st.status === 'error' && lost.st.code === 'link_lost' && /may still finish or be removed by itself/.test(String(lost.st.error)) && lostDone.st.status === 'done'
       && late.st.status === 'done' && late.st.cancelUncarried === true && late.st.cancelRoad === 'pieces' && /last piece had been read/.test(lateWords) && lr === 'pieces'

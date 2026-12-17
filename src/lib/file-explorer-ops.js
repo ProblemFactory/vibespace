@@ -56,6 +56,7 @@ export function fsNoteText(n) {
   if (n && n.code === 'stage_left') return t('another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', { dest: n.dest || '', name: n.name || '' });
   if (n && n.code === 'stage_skipped') return t('not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', { name: n.name || '' });
   if (n && n.code === 'source_kept') return t('the move kept its source «{name}»: it holds what was not copied', { name: n.name || '' });
+  if (n && n.code === 'left_out') return t('{name}: {n} item(s) left out — a pipe, a socket or a device is not copied', { name: n.name || '', n: num(Number(n.count) || 0) });   // 主开发 r13111 (A): what a copy left out, said at its end
   // 主开发 r6651 (7): a move that replaced a folder whose set-aside could not be removed after — which folder is left, and where
   if (n && n.code === 'aside_kept') return t('«{name}» was replaced, but the one it replaced could not be removed ({why}): it is left as {aside} in {dir}', { name: n.name || '', why: n.why || '?', aside: n.aside || '', dir: n.dir || '' });
   return '';
@@ -658,6 +659,7 @@ export function installExplorerOps(FileExplorer) {
     async _duplicate(name) {
     const r = await fetch('/api/file/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this._hb({ src: this.currentPath + '/' + name, dest: this._uniqueName(name) })) }).catch(() => null);
     if (!r?.ok) showToast(t('Duplicate failed'), { type: 'error' });
+    else { const b = await r.json().catch(() => null), lo = b && Array.isArray(b.notes) ? b.notes.find((x) => x && x.code === 'left_out') : null; if (lo) showToast(fsNoteText(lo)); }   // 主开发 r13111 (A): the count said, only when above nought
     this.refresh();
   },
 
