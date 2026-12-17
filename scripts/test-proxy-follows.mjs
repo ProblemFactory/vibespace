@@ -139,7 +139,7 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   // Origin, an identity and a forwarded header never reach the site (RED: the request step out); S3 (i), the hub's allowlist names no
   // policy header (a pin, its control the names it must hold); S5, a redirect answer (its Location under the prefix, the next ask
   // judged from the start) and a failure (the hub's words, nosniff, none of the site's bytes), each answered by the words with the rule
-  // out. NO LEG: a HEAD and an OPTIONS with no mark.
+  // out. NO LEG: a HEAD and an OPTIONS with no mark. r13339: a STREAMED answer's head (the event stream held open) carries both seal words.
   const roadPost = async (Pm, u, headers, body) => { const ap = express(); ap.use('/proxy/', Pm.ownRoad(langOfH)); ap.use((req, res) => res.end('own road')); const s = await listen(ap); const r = await new Promise((resolve) => { const q = http.request({ host: '127.0.0.1', port: s.address().port, path: u, method: 'POST', headers: { ...headers, 'content-length': Buffer.byteLength(body) }, agent: false }, (x) => { let b = ''; x.setEncoding('utf8'); x.on('data', (c) => { b += c; }); x.on('end', () => resolve({ status: x.statusCode, headers: x.headers, text: b })); }); q.on('error', (e) => resolve({ status: 0, headers: {}, text: String(e.code || e.message) })); q.setTimeout(6000, () => q.destroy(new Error('TIMEOUT'))); q.end(body); }); await closedIn(s); return r; };
   const NM_SERVED = { script: { accept: '*/*' }, style: { accept: 'text/css,*/*;q=0.1' }, font: { accept: '*/*' }, image: { accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8' }, media: { accept: '*/*', range: 'bytes=0-' }, events: { accept: 'text/event-stream' }, bare: {}, fromPage: { accept: '*/*', origin: 'http://hub.test', 'tailscale-user-login': 'user-l@example.invalid', 'x-forwarded-for': '198.51.100.7' } };
   const NM_REFUSED = { nav: { accept: NAV_ACCEPT, 'upgrade-insecure-requests': '1' }, acceptOnly: { accept: NAV_ACCEPT }, xhtml: { accept: 'application/xhtml+xml' }, uirOnly: { accept: '*/*', 'upgrade-insecure-requests': '1' }, prefetch: { accept: '*/*', 'sec-purpose': 'prefetch' }, purpose: { accept: '*/*', purpose: 'prefetch' }, serviceWorker: { accept: '*/*', 'service-worker': 'script' }, destOnly: { accept: '*/*', 'sec-fetch-dest': 'script' }, siteOnly: { accept: '*/*', 'sec-fetch-site': 'same-origin' }, modeOnly: { accept: '*/*', 'sec-fetch-mode': 'no-cors' }, libHtml: { accept: 'text/html, */*; q=0.01' } };
@@ -198,6 +198,34 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   ok('RED CONTROL (the answer step out, in a copy): an unmarked answer says no nosniff, no sandbox, and the site\'s cookie is set under the hub\'s address', nmStep.served.script.status === 200 && nmStep.served.script.nosniff === null && nmStep.served.script.csp === null && nmStep.served.script.setCookie !== null, JSON.stringify(nmStep.served.script));
   const nmReq = await noMarkOf(nmCopy((s) => anchored(s, 'requestMiddleware: [subresourceRequest], responseMiddleware: [noMarkResponse]', 'requestMiddleware: [], responseMiddleware: [noMarkResponse]', 'the request step'), 'nm-req'), ['fromPage']);
   ok('RED CONTROL (the third instance\'s request step out, in a copy): the identity header and the forwarded one reach the site', nmReq.sent.length === 1 && nmReq.sent[0].id !== null && nmReq.sent[0].fwd !== null, JSON.stringify(nmReq.sent));
+  // r13339 (the probe's one limit, read with no browser): A STREAMED public answer with no fetch mark — an event stream the site holds
+  // OPEN — carries the two seal words at its HEAD's write (nosniff and the bare sandbox reach the page with the head, before any end),
+  // and its first event arrives while the site still holds the answer open (passed through, never buffered to its end). RED: the
+  // answer step out, in a copy: the head carries neither word, the stream still arrives open (so the leg reads the head, not the end).
+  const streamOf = async (Pm) => {
+    let held = null;
+    const ss = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'content-security-policy': "frame-ancestors 'none'" }); r.write('data: one\n\n'); held = r; });
+    await new Promise((r) => ss.listen(0, '127.0.0.1', r));
+    const ap = express(); ap.use('/proxy/', Pm.ownRoad(langOfH)); ap.use((req, res) => res.end('own road')); const s = await listen(ap);
+    const out = await new Promise((resolve) => {
+      const q = http.request({ host: '127.0.0.1', port: s.address().port, path: `/proxy/http://site.test:${ss.address().port}/nm-stream`, headers: { accept: 'text/event-stream' }, agent: false }, (x) => {
+        const head = { status: x.statusCode, type: x.headers['content-type'] || null, nosniff: x.headers['x-content-type-options'] || null, csp: x.headers['content-security-policy'] || null };
+        let b = ''; x.setEncoding('utf8');
+        x.on('data', (c) => { b += c; if (b.includes('data: one\n\n')) { const open = !!held && !held.writableEnded; resolve({ ...head, first: b, open }); q.destroy(); } });
+        x.on('end', () => resolve({ ...head, first: b, open: false, ended: true }));
+      });
+      q.on('error', () => { });
+      q.setTimeout(6000, () => { resolve({ status: 0, timedOut: true }); q.destroy(); });
+      q.end();
+    });
+    try { if (held) held.end(); } catch { }
+    await closedIn(s); await closedIn(ss);
+    return out;
+  };
+  const nmStream = await streamOf(PB);
+  ok('B-9d93 no-mark (r13339): a STREAMED public answer with no fetch mark (an event stream the site holds open) carries nosniff and the bare sandbox at its HEAD\'s write, read before any end — and its first event arrives while the site still holds it open (passed through, never buffered)', nmStream.status === 200 && /^text\/event-stream/.test(String(nmStream.type)) && nmStream.nosniff === 'nosniff' && nmStream.csp === PPM.NO_MARK_SEAL && nmStream.first === 'data: one\n\n' && nmStream.open === true, JSON.stringify(nmStream));
+  const nmStreamR = await streamOf(nmCopy((s) => anchored(s, 'responseMiddleware: [noMarkResponse]', 'responseMiddleware: []', 'the answer step'), 'nm-step-stream'));
+  ok('RED CONTROL (the answer step out, in a copy): the streamed answer\'s head carries neither seal word, while the stream still arrives open — the leg reads the head, not the end', nmStreamR.status === 200 && nmStreamR.nosniff === null && nmStreamR.csp === null && nmStreamR.open === true, JSON.stringify(nmStreamR));
   // the package's cookie-copy word (lib/cookies.js: a __proxy_cookies_to query answers a redirect ITSELF, its Set-Cookie made from the
   // request's cookie header, BEFORE the hub's request step) copies none of the hub's cookies — the own road runs BEFORE the sign-in
   // road's wrapper cuts the hub's sign-in, so the second instance is handed no cookie; the sealed door the same. RED: no cut, in a copy.
