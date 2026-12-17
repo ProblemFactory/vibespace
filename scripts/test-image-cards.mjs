@@ -24,6 +24,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -310,6 +312,44 @@ const IMAGEVIEW_0153_JSONL = `
     && !/replace\(\/\^file:\\\/\\\/\//.test(cmm), 'decoder sites: ' + (cmm.match(/fileUrlToPath\(/g) || []).length);
   ok('item_started/item_completed stay in SKIPPED_EVENT_TYPES (the router runs first, the set is the fallback)', gateOf(CodexMessageManager.SKIPPED_EVENT_TYPES.has('item_completed')) && verdictOf(CodexMessageManager.SKIPPED_EVENT_TYPES.has('item_started')));
   ok('view_image_tool_call is routed out of the skip set and shares that same path', !CodexMessageManager.SKIPPED_EVENT_TYPES.has('view_image_tool_call') && verdictOf(/if \(type === 'view_image_tool_call'\) return this\._processViewImageEvent\(event, emit\);/.test(cmm)));
+}
+
+console.log('— 主开发 r13555 / r13558: A CARD OF A LOOK SHOWS WHAT WAS LOOKED AT — the owner\'s scene, a LIVE Codex conversation');
+{
+  // three looks at ONE path through the live event form (view_image_tool_call: the path and the call id only), the file rewritten between
+  // them, no output arriving live: each card takes its place from its own call id (the record's key), so three cards are three record
+  // addresses (each its own bytes once the record holds its line), and the path each rides as its fallback carries the look's own id
+  const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+  const TID = '019b0c0d-0e0f-7000-8000-00000000abcd', FRAME = '/home/u/w/proj/frame.png';
+  const live = () => {
+    const mm = new CodexMessageManager('cx-look'); mm._threadId = TID;   // the live conversation's thread (its session line, stood in)
+    for (const id of ['call_look1', 'call_look2', 'call_look3']) mm.processLive({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'view_image_tool_call', call_id: id, path: FRAME } });
+    return [...mm.messageIndex.values()].filter((m) => m.role === 'tool');
+  };
+  const cards = live();
+  const unesc = (u) => String(u || '').replace(/&amp;/g, '&');   // the card's HTML escapes «&»
+  const srcOf = (h) => unesc((/ src="([^"]+)"/.exec(h) || [])[1]), pathSrcOf = (h) => unesc((/ data-path-src="([^"]+)"/.exec(h) || [])[1]);
+  const html = cards.map((m) => mk().renderToolResult(m.content[0], m));
+  const srcs = html.map(srcOf), paths = html.map(pathSrcOf);
+  const MK = mutantCopies('image-cards-look', REPO);
+  const RSRC = read('src/lib/chat-renderers.js');
+  const RELEASE = anchored(anchored(RSRC, '  const src = dataUrl || recordSrc || pathSrc;\n', "  const src = dataUrl || (path ? imageRawUrl(path, host) : '') || recordSrc;\n", 'the release\'s order'),
+    "from 'marked';", `from ${JSON.stringify(import.meta.resolve('marked'))};`, 'the bare package from the tree');
+  const Rold = await import(pathToFileURL(MK.write('src/lib/chat-renderers.js', RELEASE, 'look-release-order', { esm: true })).href);
+  const mkOld = () => new Rold.ChatRenderers({ ws: null, sessionId: 's1', app: null, messageList: { addEventListener() {} }, getSessionCtx: () => ({ cwd: '/w', host: null }) });
+  const oldSrcs = cards.map((m) => srcOf(mkOld().renderToolResult(m.content[0], m)));
+  ok('r13558 THE SCENE: three LIVE looks at one path (the event form, the file rewritten between them, no output live) draw THREE record addresses — each card keyed by its own call id, the record\'s key — and each rides a path address of its OWN (the look\'s id); RED (the release\'s order): one shared address, one picture in all three',
+    cards.length === 3 && gateOf(cards.every((m, i) => m.content[0].images?.[0]?.place?.key === `call_look${i + 1}` && m.content[0].images[0].place.tx === TID))
+      && new Set(srcs).size === 3 && srcs.every((u) => u.startsWith(`/api/chat-picture/${TID}/call_look`)) && new Set(paths).size === 3 && paths.every((u) => /look=call_look\d/.test(u))
+      && verdictOf(new Set(oldSrcs).size === 1 && oldSrcs[0].startsWith('/api/file/raw?path=')), { srcs, paths, oldSrcs });
+  const none = R.imageMediaHtml({ path: FRAME, look: 'x1' }), inline = R.imageMediaHtml({ dataUrl: 'data:image/png;base64,AAAA', place: { b: 'codex', tx: TID, key: 'call_x', n: 0 } });
+  ok('…a card with NO place draws its path, as today (its own id on the address); an inline picture stays inline with the record as its fallback',
+    srcOf(none) === '/api/file/raw?path=%2Fhome%2Fu%2Fw%2Fproj%2Fframe.png&look=x1' && !/data-path-src/.test(none) && srcOf(inline).startsWith('data:') && /data-record-src="\/api\/chat-picture\//.test(inline), { none: srcOf(none), inline: srcOf(inline) });
+  const cv = read('src/lib/chat-view.js');
+  const nxt = cv.slice(cv.indexOf('  _recordPictureNext(img) {'), cv.indexOf('  _recordPictureFailed(img, rec) {'));
+  ok('…THE MIRROR in the delegate: a record that does not answer draws the path ONCE meanwhile and is asked again by a fetch (never through the picture), the card the record\'s when it answers; both failed: the record\'s own words',
+    gateOf(nxt.includes("if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }"))
+      && gateOf(nxt.includes("fetch(rec, { cache: 'no-store' })")) && verdictOf(nxt.includes('this._recordPictureFailed(img, rec);   // both roads failed')));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

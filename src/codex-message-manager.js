@@ -1682,7 +1682,13 @@ class CodexMessageManager extends MessageWindow {
       // (round-3 verifier A/B: master completed it, the rebase did not)
       if (!this.pendingToolCalls.has(toolCallId)) return;
     }
-    this._finalizeToolCall(toolCallId, { output: `viewed ${path || 'image'}`, isError: false, extraInput: { path }, rawName: 'view_image' }, emit);
+    // 主开发 r13558 (a): A LIVE LOOK GETS ITS PLACE FROM WHAT THE CARD ALREADY KNOWS — the record's key for a look is its output's call id (the
+    // record reader's layout: the function_call_output's input_image, src/harnesses/codex.js), and this card holds that id and its
+    // conversation: its place at once. While the record does not yet hold the line the route says «finding» and the page draws the path
+    // meanwhile; when the record holds it, the card is the record's
+    const placeTx = this._recordThreadId || this._threadId, LOOK_RE = /^[A-Za-z0-9_-]{1,128}$/;
+    const place = placeTx && LOOK_RE.test(String(placeTx)) && LOOK_RE.test(String(toolCallId)) ? { b: 'codex', tx: String(placeTx), key: String(toolCallId), n: 0 } : null;
+    this._finalizeToolCall(toolCallId, { output: `viewed ${path || 'image'}`, isError: false, extraInput: { path }, rawName: 'view_image', ...(place ? { images: [{ mediaType: '', bytes: 0, place }] } : {}) }, emit);
   }
 
   // ── THE IMAGE-GENERATION card path (2.369.58) ──

@@ -504,8 +504,11 @@ export function placePictureUrl(p, host = null) {
   const q = [b ? `b=${encodeURIComponent(b)}` : '', agent ? `agent=${encodeURIComponent(agent)}` : '', host ? `host=${encodeURIComponent(host)}` : ''].filter(Boolean).join('&');
   return `/api/chat-picture/${encodeURIComponent(tx)}/${encodeURIComponent(key)}/${n}${q ? '?' + q : ''}`;
 }
-export function imageRawUrl(fp, host) {
-  return `/api/file/raw?path=${encodeURIComponent(fp)}${host ? `&host=${encodeURIComponent(host)}` : ''}`;
+// 主开发 r13558 (b): NEVER ONE ADDRESS FOR TWO LOOKS — a look drawn by its path carries its own id, so two cards of one path are two
+// fetches (the browser cannot hand one picture to both); the route reads the path alone. Its limit: such a card shows the file as it is
+// when it is fetched, true only where the record cannot serve
+export function imageRawUrl(fp, host, look = '') {
+  return `/api/file/raw?path=${encodeURIComponent(fp)}${host ? `&host=${encodeURIComponent(host)}` : ''}${look ? `&look=${encodeURIComponent(String(look))}` : ''}`;
 }
 const fmtBytes = (n) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 // card grammar (lane card-grammar-exceptions): the card names its picture's FORMAT in a word (「PNG · 12 KB」), never the
@@ -526,16 +529,19 @@ const imageFormatWord = (mediaType) => { const m = /^image\/([\w.+-]+)$/i.exec(S
  *                               `data-record-src` in), or at once when there is no path
  * @returns {string} HTML — a <details class="chat-media"> block, or a size chip when there is nothing drawable
  */
-export function imageMediaHtml({ path = '', host = null, mediaType = '', bytes = 0, dataUrl = null, name = '', open = true, place = null } = {}) {
+export function imageMediaHtml({ path = '', host = null, mediaType = '', bytes = 0, dataUrl = null, name = '', open = true, place = null, look = '' } = {}) {
   const label = name || (path ? String(path).split('/').pop() : '') || t('Image');
   const meta = [imageFormatWord(mediaType), bytes > 0 ? fmtBytes(bytes) : ''].filter(Boolean).join(' · ');
   const recordSrc = placePictureUrl(place, host);
-  const src = dataUrl || (path ? imageRawUrl(path, host) : '') || recordSrc;
+  // 主开发 r13555 (lane lg-providers): A CARD OF A LOOK SHOWS WHAT WAS LOOKED AT — where the card holds the picture's place it is drawn
+  // FROM THE RECORD; the path is its label, its link and the fallback (the chat view's delegate swaps it in, the record asked again)
+  const pathSrc = path ? imageRawUrl(path, host, look) : '';
+  const src = dataUrl || recordSrc || pathSrc;
   if (!src) return `<span class="chat-tool-image-chip" data-chip="size">${escHtml(meta || t('Image'))}</span>`;
   const metaHtml = meta ? ` <span class="chat-media-meta" data-chip="size">${escHtml(meta)}</span>` : '';
   // the "missing" line is display:none until the <img> fires error (ChatView's
   // capture-phase listener flags .chat-media-broken — no inline handlers)
-  return `<details class="chat-diff chat-media"${open ? ' open' : ''}><summary class="chat-diff-summary">${UI_ICONS.image} ${escHtml(label)}${metaHtml}</summary><div class="chat-media-body"><img class="chat-img chat-tool-img" loading="lazy" src="${escHtml(src)}"${recordSrc && recordSrc !== src ? ` data-record-src="${escHtml(recordSrc)}"` : ''} alt="${escHtml(label)}"><span class="chat-media-missing">${escHtml(TEMP_PATH_RE.test(String(path || '')) || (recordSrc && !path) ? t('This picture was stored in a temporary folder and is gone') : t('Image not available on this machine'))}</span></div></details>`;
+  return `<details class="chat-diff chat-media"${open ? ' open' : ''}><summary class="chat-diff-summary">${UI_ICONS.image} ${escHtml(label)}${metaHtml}</summary><div class="chat-media-body"><img class="chat-img chat-tool-img" loading="lazy" src="${escHtml(src)}"${recordSrc && recordSrc !== src ? ` data-record-src="${escHtml(recordSrc)}"` : ''}${pathSrc && pathSrc !== src ? ` data-path-src="${escHtml(pathSrc)}"` : ''} alt="${escHtml(label)}"><span class="chat-media-missing">${escHtml(TEMP_PATH_RE.test(String(path || '')) || (recordSrc && !path) ? t('This picture was stored in a temporary folder and is gone') : t('Image not available on this machine'))}</span></div></details>`;
 }
 
 // Seconds left on a held message's settle chip (lane claude-steer-inject r5) — «12 s»; ChatView's ticker rewrites it.
@@ -2016,7 +2022,7 @@ class ChatRenderers {
     const images = Array.isArray(block.images) ? block.images : [];
     const mediaHost = this._sessionCtx().host || null;
     const mediaHtml = images.length
-      ? `<div class="chat-tool-images">${images.map((im) => imageMediaHtml({ path: isImagePath(fp) ? fp : '', host: mediaHost, mediaType: im.mediaType, bytes: im.bytes, place: im.place || null })).join('')}</div>`
+      ? `<div class="chat-tool-images">${images.map((im) => imageMediaHtml({ path: isImagePath(fp) ? fp : '', host: mediaHost, mediaType: im.mediaType, bytes: im.bytes, place: im.place || null, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '' })).join('')}</div>`
       : '';
     // Parse JSON content arrays (e.g. Agent tool returns [{"type":"text","text":"..."}])
     if (resultText.startsWith('[{')) {
@@ -2101,7 +2107,7 @@ class ChatRenderers {
       const promptHtml = prompt ? `<details class="chat-diff"><summary class="chat-diff-summary">${t('Prompt')}</summary><pre>${this.linkifyText(stripAnsi(prompt))}</pre></details>` : '';
       // a format the browser cannot decode (tiff/heic) gets the type/size chip,
       // never an <img> that can only break
-      return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.image} ${escHtml(verb)} ${this.clickablePath(imgPath)}</span>${imageMediaHtml({ path: isImagePath(imgPath) ? imgPath : '', host: mediaHost, mediaType: im.mediaType || '', bytes: im.bytes || 0, place: im.place || null })}${promptHtml}</div>`;
+      return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.image} ${escHtml(verb)} ${this.clickablePath(imgPath)}</span>${imageMediaHtml({ path: isImagePath(imgPath) ? imgPath : '', host: mediaHost, mediaType: im.mediaType || '', bytes: im.bytes || 0, place: im.place || null, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '' })}${promptHtml}</div>`;
     }
     if (block.toolName === 'Read') {
       // lane agy-card-details gap 1: agy's read result is a ONE-LINE summary («113 lines, 24215 bytes»), never the
@@ -2118,7 +2124,7 @@ class ChatRenderers {
       const mbR = memoryBase(fp);
       // a TEXT result for a browser-drawable image type (svg/ico source) keeps
       // its code block and ALSO shows the rendered file below it
-      const thumb = isImagePath(fp) ? imageMediaHtml({ path: fp, host: mediaHost }) : '';
+      const thumb = isImagePath(fp) ? imageMediaHtml({ path: fp, host: mediaHost, look: block.toolCallId || block.toolUseId || block.id || msg?.toolCallId || msg?.id || '' }) : '';
       return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.book} ${mbR ? t('Memory read') : t('Read')} ${this.clickablePath(fp, mbR)}</span><details class="chat-diff"><summary class="chat-diff-summary">\u2713 ${t('{n} lines', { n: lineCount })}</summary>${codeBlock}</details>${thumb}</div>`;
     }
     if (block.toolName === 'Agent') {

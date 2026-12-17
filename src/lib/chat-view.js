@@ -8543,11 +8543,25 @@ class ChatView {
    *  once (through .src), else the record's answer read and said (_recordPictureFailed). false = no record to ask. */
   _recordPictureNext(img) {
     const src = img.getAttribute('src') || '';
-    const rec = img.dataset?.recordSrc || (src.startsWith('/api/chat-picture/') ? src : '');
+    const rec = img.dataset?.recordSrc || (src.startsWith('/api/chat-picture/') ? src.replace(/[?&]try=\d+$/, '') : '');
     if (!rec) return false;
-    if (src !== rec && !img.dataset.recordTried) { img.dataset.recordTried = '1'; img.src = rec; return true; }
-    this._recordPictureFailed(img, rec);
+    // 主开发 r13555 / r13558 (lane lg-providers): THE MIRROR — a card of a look is drawn from the RECORD first; a record that does not answer
+    // (still finding, a live line not written yet) draws the PATH once meanwhile (its address this look's own), and the record is asked
+    // again by a fetch, never through this picture, so a path that shows is never swapped for a broken record
+    const pathSrc = img.dataset?.pathSrc || '';
+    if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }
+    if (!src.startsWith('/api/chat-picture/') && src !== pathSrc && !img.dataset.recordTried) { img.dataset.recordTried = '1'; img.src = rec; return true; }   // an inline picture's fallback
+    this._recordPictureFailed(img, rec);   // both roads failed: the record's own why (the words true in both orders)
     return true;
+  }
+  /** r13558: the path shows meanwhile; the record is asked again (a fetch, never this picture) until it answers — then the card is the
+   *  record's. Bounded: eight asks, the same spacing as the record's own «finding» answer */
+  _recordPictureLater(img, rec, tries) {
+    if (tries >= 8 || !img.isConnected) return;
+    fetch(rec, { cache: 'no-store' }).then((r) => {
+      if (r.ok) { img.src = rec; return; }
+      if (r.status === 503 || r.status === 410) setTimeout(() => this._recordPictureLater(img, rec, tries + 1), Math.min(2000 * (tries + 1), 10000));
+    }).catch(() => { });
   }
   /** The record's answer, in words the card shows: gone (why), still being found (asked again, a few times), an older agent
    *  on that machine, no such conversation here — never a broken image without a reason. */
