@@ -15,7 +15,7 @@ const MANAGED = require('./managed-claude-settings.js'); // lane lg-providers (�
 const BILLPICK = require('./billing-pick.js'); // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE)
 const { ensureGitIdentity } = require('./server/git-identity.js');   // lane door-day-one-landing: git's name / email default from the sign-in's account
 const { MessageManager } = require('./message-manager');
-const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs } = require('./backend-caps');
+const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs, forkMinterOf } = require('./backend-caps');
 const { spawnGroupIds } = require('./new-session-spec'); // PURE (lane new-session-form): the Task Groups a new session joins, in selection order
 const { get: harnessOf, rewindFilesRoad } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn · B-437e U1: the files road
 const FC = require('./file-checkpoints.js'); // PURE (row B-437e U1): the files switch's plan at a CLI's start
@@ -315,17 +315,19 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // OpenCode serve store lists sessions this instance may already be
           // driving through a live acp-wrapper, and a plain resume from a
           // stale card would spawn a second `opencode acp` on one session.
-          // 主开发 r13382 (lane lg-providers): A FORK THAT CANNOT BE MADE IS REFUSED BY NAME, before anything starts — a harness whose
-          // terminal spawn is the vendor's RESUME of the id it was handed (its caps row: forkTerminal false) would start the very
-          // conversation it was asked to fork, beside its live parent. The mode is read as the spawn reads it (sessionMode, below)
-          const refusedFork = forkRefusalOf(data, backend), spawnIsResume = !!refusedFork;
-          if (refusedFork) {
+          // 主开发 r13382 / r13426 / r13429 (lane lg-providers): A REQUEST THAT CARRIES THE FORK FLAG EITHER MINTS A NEW CONVERSATION OR IS
+          // REFUSED BY NAME BEFORE ANYTHING STARTS. Who mints is read off the harness (src/backend-caps.js forkMinterOf, the function the
+          // page asks too): its own spawn (the adapter), or its store for a conversation on this machine — never the flag alone. Nothing
+          // minting = a spawn that would resume the very conversation it was asked to fork, beside its live parent
+          const forkMinter = data.fork ? forkMinterHere(data, backend) : null;
+          if (data.fork && !forkMinter) {
+            const machine = data.hostId ? (() => { try { const h = (hosts && hosts.get(data.hostId)) || {}; return h.name || h.host || String(data.hostId); } catch { return String(data.hostId); } })() : null;
+            const refusedFork = forkRefusalOf(data, backend, machine);
             ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n }));
             break;
           }
-          // ...and the guard below waves a request through only for a fork that MINTS a new conversation, never for the word alone
-          const forkMintsNew = !!data.fork && !spawnIsResume;
-          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMintsNew) {
+          // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
+          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
             // registers its session only after its awaits (knob reads, the writer sweep), so the respawn after an
             // unexpected exit racing the user's own Resume click spawned two CLIs on one transcript (B-4058). A resume
@@ -398,7 +400,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.resume && data.resumeId && !data.hostId && typeof SP.isLocalConversation === 'function'
               && hosts && /^[\w-]+$/.test(data.resumeId)) {
             try {
-              const local = !!SP.isLocalConversation(data.resumeId); // the descriptor's answer (claude: ~/.claude/projects/*/<id>.jsonl)
+              const local = !!SP.isLocalConversation(data.resumeId); // the descriptor's answer (claude: ~/.claude/projects/<project>/<id>.jsonl)
               if (!local) {
                 // the B-f276 remainder's cure (主开发 23:20Z, its audit H4): while hosts.json is HELD no paired machine can be named — the
                 // conversation is not on this machine, so it is NOT resumed here (the cache scan's get threw into a bare catch and the
@@ -429,7 +431,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   if (!data.keeperSid) {
                     try {
                       const k = await hosts.findKeeperFor(owners[0], data.resumeId);
-                      // findKeeperFor scans ~/.vibespace/*/state/sessions = AGENTD pipe
+                      // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
                       // sids — tag them (B-218d): the ssh branch must adopt via the
                       // attach-cli, NOT the legacy keeper binary (which only knows
                       // ~/.vibespace/run and can never find these sids).
@@ -1887,7 +1889,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   ...agentEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor',
                   // The WRAPPER (always local, even for remote sessions) needs the
                   // agent API in its OWN env: the codex-chat-wrapper injects task
-                  // context via thread/inject_items by calling /api/agent/*. The
+                  // context via thread/inject_items by calling /api/agent/<route>. The
                   // pairs above join this env in the ONE line (a pair wins, as the
                   // old `env VAR=val` prefix did), so the wrapper and its CLI see
                   // the same names. Always the LOCAL port.
@@ -2479,7 +2481,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 // (machine-probes' peek: the kept fact, else null while the check runs — it starts it), or a paired machine's (the answer its link
 // holds: DeviceManager.sandboxFactNow). A machine with no device agent linked (reached by ssh alone, or its link down) and one whose
 // agent is too old cannot be checked: said so (r6325 (2b)); no answer yet = null. Line comments ON PURPOSE: a block
-// comment's close here would pair with the `/api/agent/*` text far above for the suites' comment strippers (test-fork-flag).
+// comment's close here would pair with a slash-star a line comment above may hold, for the suites' comment strippers (test-fork-flag).
 function sandboxFactNow(hosts, hostId) {
   try {
     if (!hostId) return require('./machine-probes').nestedProcPeek();
@@ -2494,18 +2496,29 @@ function sandboxFactNow(hosts, hostId) {
 // durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
 let liveInFlight = null;
 function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
-// 主开发 r13382 (lane lg-providers): A FORK THAT CANNOT BE MADE, refused by name before anything starts — the harness's terminal spawn
-// is the vendor's RESUME of the id it was handed (its caps row: forkTerminal false), so a «fork» there would start the very
-// conversation it was asked to fork. The mode is read as the create reads it (data.mode chat, else terminal). PURE: {code, message} | null
-// (line comments, never a block: a block's close would pair with the slash-star of an API path an earlier line comment names, and every
-// suite that strips blocks before lines would lose the code between them)
-function forkRefusalOf(data, backend) {
-  if (!data || !data.fork) return null;
-  if ((data.mode === 'chat' ? 'chat' : 'terminal') !== 'terminal' || capsOf(backend).forkTerminal !== false) return null;
-  // 主开发 r13395: the harness named by ITS OWN label (its descriptor's), never by hand — the row and the words cannot part
+// 主开发 r13426 / r13429 (lane lg-providers): WHO MINTS THIS REQUEST's FORK, as the hub reads it — forkMinterOf over this hub's caps
+// row, the mode as the create reads it (chat, else terminal) and the request's machine; the store's mint only where the harness's
+// descriptor states the function. Reads the caps rows and the harness registry: 'adapter' | 'store' | null
+function forkMinterHere(data, backend) {
+  const who = forkMinterOf(capsOf(backend), data && data.mode === 'chat' ? 'chat' : 'terminal', !(data && data.hostId));
+  if (who !== 'store') return who;
+  let store = null; try { store = harnessOf(backend).store; } catch { store = null; }
+  return store && typeof store.forkSession === 'function' ? 'store' : null;
+}
+// 主开发 r13382 / r13395 / r13426 / r13429 (lane lg-providers): THE REFUSAL OF A FORK NOTHING MINTS, under the one code fork-not-here,
+// the harness by its own label (its descriptor's), the machine by its name: a store's fork asked for a conversation on a paired
+// machine; a terminal whose spawn cannot fork (the vendor's resume of the id); a harness that states no fork. Reads the caps rows and
+// the harness registry. Answers {code, message, i18n: {key, params}} for a request that carries the flag and that nothing mints,
+// else null. (Line comments, never a block: a block's close would pair with any slash-star a line comment above holds, for every
+// suite that strips blocks before lines.)
+function forkRefusalOf(data, backend, machine = null) {
+  if (!data || !data.fork || forkMinterHere(data, backend)) return null;
   let h = null; try { h = harnessOf(backend); } catch { h = null; }
-  const agent = (h && h.label) || String(backend || '');
-  return { code: 'fork-not-here', message: `A ${agent} conversation in terminal mode cannot be forked here.`, i18n: { key: 'A {agent} conversation in terminal mode cannot be forked here.', params: { agent } } };
+  const agent = (h && h.label) || String(backend || ''), caps = capsOf(backend), mode = data.mode === 'chat' ? 'chat' : 'terminal';
+  const said = (key, params) => ({ code: 'fork-not-here', message: key.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m)), i18n: { key, params } });
+  if (caps.fork && caps.forkBy === 'store' && data.hostId) return said(i18nKey('A {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.'), { agent, machine: machine || String(data.hostId) });
+  if (caps.fork && mode !== 'chat' && caps.forkTerminal === false) return said(i18nKey('A {agent} conversation in terminal mode cannot be forked here.'), { agent });
+  return said(i18nKey('A {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf };
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf, forkMinterHere };

@@ -14,10 +14,13 @@
 // Control: a patched adapter that reads the flag from the client's extraArgs
 // again ⇒ an API fork resumes the parent ⇒ ① RED.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -135,37 +138,150 @@ ok(gateOf(/proof: \(\) => captureForkProof\(\{ session, sessionsDir: SESSIONS_DI
   && gateOf(/process\.kill\(Number\(lock\.pid\), 'SIGKILL'\)/.test(wire)) && gateOf(/session\.pty\?\.kill\(\)/.test(wire))
   && gateOf(/code: 'fork-resumed-parent'/.test(wire)) && verdictOf(/reqId: data\.reqId/.test(wire)), 'ws-create: the create chain arms the proof; a verdict SIGKILLs the fork\'s CLI, ends its session and answers the creator fork-resumed-parent');
 
-console.log('— ③ a fork that cannot be made is refused by name, and not offered (主开发 r13382, lane lg-providers)');
+console.log('— ③ a request that carries the fork flag mints a new conversation or is refused by name (主开发 r13382 / r13426 / r13429, lane lg-providers)');
+const KEY_T = 'A {agent} conversation in terminal mode cannot be forked here.', KEY_N = 'A {agent} conversation cannot be forked here.';
+const KEY_M = 'A {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.';
+const BC = require(path.join(REPO, 'src/backend-caps.js'));
+const HAR = require(path.join(REPO, 'src/harnesses'));
+const WC = require(path.join(REPO, 'src/ws-create.js'));
+const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+const labelOf = (b) => HAR.get(b).label;
+const wcSrc = read('src/ws-create.js');
+// THE TIP's FORM (8ee3f5b90): who mints read off the flag alone — the red of every leg below that names it
+const TIP_FORM = editAnchor(wcSrc, 'function forkMinterHere(data, backend) {\n', "function forkMinterHere(data, backend) {\n  return data && data.fork ? 'adapter' : null;\n", 'src/ws-create.js');
+const WCtip = M.load('src/ws-create.js', TIP_FORM, 'fork-minter-is-the-flag');
+const ocWas = BC.capsOf('opencode').fork, ocPageWas = AM.BACKEND_META.opencode.caps.fork;
 {
-  // THE DOOR: the hub's PURE refusal — a harness whose terminal spawn is the vendor's resume of the id (its caps row: forkTerminal
-  // false) refuses a terminal fork by name before anything starts; a chat fork, another harness's terminal fork and a plain resume pass
-  const WC = require(path.join(REPO, 'src/ws-create.js'));
-  const SENT = 'A Codex conversation in terminal mode cannot be forked here.';
-  const r1 = WC.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 'th-1' }, 'codex');
-  const r2 = WC.forkRefusalOf({ fork: true, resume: true, resumeId: 'th-1' }, 'codex');   // no mode: the create reads terminal
-  const passes = [WC.forkRefusalOf({ fork: true, mode: 'chat', resume: true, resumeId: 'th-1' }, 'codex'), WC.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 'u-1' }, 'claude'),
-    WC.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 's-1' }, 'opencode'), WC.forkRefusalOf({ resume: true, mode: 'terminal', resumeId: 'th-1' }, 'codex')];
-  const wcSrc = read('src/ws-create.js');
-  const CAPS_READ = "capsOf(backend).forkTerminal !== false) return null;";
-  const cutSrc = editAnchor(wcSrc, CAPS_READ, 'true) return null;', 'src/ws-create.js');
-  const WCcut = M.load('src/ws-create.js', cutSrc, 'fork-door-cut');
-  const cut = WCcut.forkRefusalOf({ fork: true, mode: 'terminal', resume: true, resumeId: 'th-1' }, 'codex');
-  const HAR = require(path.join(REPO, 'src/harnesses'));
-  ok(!!r1 && r1.code === 'fork-not-here' && r1.message === SENT && !!r1.i18n && r1.i18n.key === 'A {agent} conversation in terminal mode cannot be forked here.' && r1.i18n.params && r1.i18n.params.agent === HAR.get('codex').label && !!r2 && passes.every((x) => x === null) && cut === null,
-    '③ THE DOOR: a Codex fork in terminal mode (or with no mode — the create reads terminal) is REFUSED by name before anything starts, the harness named by its OWN label (r13395: the row and the words cannot part); a chat fork, a Claude or OpenCode terminal fork and a plain resume pass; RED (the caps read cut, in a copy): the terminal fork passes', { r1, r2, passes, cut });
-  ok(gateOf(wcSrc.includes("          const refusedFork = forkRefusalOf(data, backend), spawnIsResume = !!refusedFork;\n          if (refusedFork) {")) && gateOf(wcSrc.includes("          const forkMintsNew = !!data.fork && !spawnIsResume;\n          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMintsNew) {"))
-    && verdictOf(wcSrc.indexOf('const refusedFork = forkRefusalOf(data, backend)') < wcSrc.indexOf('&& !forkMintsNew) {')),
-    '③ the refusal stands BEFORE the guard against a second resume of a live conversation, and the guard waves through only a fork that mints a new conversation (never the word «fork» alone)');
-  // THE MENU: the page's PURE predicate, and its two users (the «Fork…» command and the card's Fork button)
-  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
-  ok(AM.forkCannotBeMadeIn('codex', 'terminal') === true && AM.forkCannotBeMadeIn('codex', 'chat') === false && AM.forkCannotBeMadeIn('claude', 'terminal') === false && AM.forkCannotBeMadeIn('opencode', 'terminal') === false,
-    '③ THE MENU: a Codex conversation forking in terminal mode is a fork that cannot be made; in chat mode, and for Claude or OpenCode, it can');
-  const sc = read('src/lib/session-card.js');
-  ok(gateOf(sc.includes("c.s.status !== 'external' && !forkCannotBeMade(c.s, c.app) });")) && gateOf(sc.includes('    if (!forkCannotBeMade(s, app)) {\n      const forkBtn')) && verdictOf(sc.includes("  return forkCannotBeMadeIn((s && s.backend) || 'claude', mode);")),
-    '③ «Fork…» and the card\'s Fork button are not drawn where the fork cannot be made (the mode read as forkSession reads it) — nothing greyed');
-  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  ok(zh.includes(JSON.stringify('A {agent} conversation in terminal mode cannot be forked here.') + ':') && ja.includes(JSON.stringify('A {agent} conversation in terminal mode cannot be forked here.') + ':'), '③ the refusal\'s sentence (the harness\'s label its part) has its Chinese and Japanese rows (the page words it by its key and the label)');
+  // ONE FUNCTION, TWO COPIES OF THE ROWS (主开发 r13429, the one thing to show): forkMinterOf over every harness either side names,
+  // both modes, this machine and a paired one — the page's copy (agent-meta) and the hub's rows (backend-caps) answer the same,
+  // before the serve's probe has verified OpenCode's fork and after it (the hub's setVerifiedCap; the page's merge of the same answer)
+  const ids = [...new Set([...Object.keys(BC.BACKEND_CAPS), ...Object.keys(AM.BACKEND_META)])];
+  const table = () => ids.flatMap((b) => ['chat', 'terminal'].flatMap((mode) => [true, false].map((here) => ({ b, mode, here, hub: BC.forkMinterOf(BC.capsOf(b), mode, here), page: BC.forkMinterOf(AM.backendFeatureCaps(b), mode, here) }))));
+  const before = table();
+  BC.setVerifiedCap('opencode', 'fork', true); Object.assign(AM.BACKEND_META.opencode.caps, { fork: true });
+  const after = table();
+  const at = (t, b, mode, here) => (t.find((r) => r.b === b && r.mode === mode && r.here === here) || {}).hub;
+  const parted = [...before, ...after].filter((r) => r.hub !== r.page);
+  ok(parted.length === 0 && ids.length >= 4 && at(before, 'opencode', 'chat', true) === null && at(after, 'opencode', 'chat', true) === 'store' && at(after, 'opencode', 'chat', false) === null
+    && at(after, 'codex', 'terminal', true) === null && at(after, 'codex', 'chat', false) === 'adapter' && at(after, 'claude', 'terminal', false) === 'adapter' && at(after, 'antigravity', 'chat', true) === null,
+    `③ ONE FUNCTION over the page's copy of the caps and the hub's rows: the same answer for every harness either names (${ids.length}), both modes, this machine and a paired one, before and after OpenCode's fork is verified — the adapter (Claude; Codex in chat), the store (OpenCode on this machine), nobody (Codex in terminal mode, OpenCode on a paired machine, a harness that states no fork)`, parted.slice(0, 4));
 }
+{
+  // THE DOOR: the hub's refusal, before anything starts, under the one code — the harness by its own label, the machine by its name
+  const ask = (W, b, more = {}) => W.forkRefusalOf({ fork: true, resume: true, resumeId: 'par-1', ...more }, b, more.hostId ? 'Lab box' : null);
+  const said = (r, key, params) => !!r && r.code === 'fork-not-here' && !!r.i18n && r.i18n.key === key && JSON.stringify(r.i18n.params) === JSON.stringify(params) && r.message === key.replace(/\{(\w+)\}/g, (m, k) => params[k]);
+  const rT = ask(WC, 'codex', { mode: 'terminal' }), rT2 = ask(WC, 'codex'), rN = ask(WC, 'antigravity', { mode: 'chat' }), rM = ask(WC, 'opencode', { mode: 'chat', hostId: 'h-lab' });
+  const passes = [ask(WC, 'codex', { mode: 'chat' }), ask(WC, 'codex', { mode: 'chat', hostId: 'h-lab' }), ask(WC, 'claude', { mode: 'terminal' }), ask(WC, 'claude', { mode: 'chat', hostId: 'h-lab' }), ask(WC, 'opencode', { mode: 'chat' }),
+    WC.forkRefusalOf({ resume: true, mode: 'terminal', resumeId: 'par-1' }, 'codex')];
+  const tip = [ask(WCtip, 'codex', { mode: 'terminal' }), ask(WCtip, 'antigravity', { mode: 'chat' }), ask(WCtip, 'opencode', { mode: 'chat', hostId: 'h-lab' })];
+  ok(said(rT, KEY_T, { agent: labelOf('codex') }) && said(rT2, KEY_T, { agent: labelOf('codex') }) && said(rN, KEY_N, { agent: labelOf('antigravity') }) && said(rM, KEY_M, { agent: labelOf('opencode'), machine: 'Lab box' })
+    && passes.every((x) => x === null) && tip.every((x) => x === null),
+    '③ THE DOOR: a fork nothing mints is REFUSED BY NAME under fork-not-here — a Codex fork in terminal mode (or with no mode: the create reads terminal), a harness that states no fork, an OpenCode fork asked for a conversation on a paired machine (its machine named) — the harness by its OWN label; a fork the adapter makes (Claude anywhere, Codex in chat, here or on a paired machine), OpenCode\'s store fork on this machine and a plain resume pass; RED (the tip\'s form, who mints read off the flag): not one is refused', { rT, rN, rM, passes, tip });
+  ok(gateOf(wcSrc.includes("          const forkMinter = data.fork ? forkMinterHere(data, backend) : null;\n          if (data.fork && !forkMinter) {")) && gateOf(wcSrc.includes("          if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {"))
+    && gateOf(wcSrc.includes("  let store = null; try { store = harnessOf(backend).store; } catch { store = null; }\n  return store && typeof store.forkSession === 'function' ? 'store' : null;"))
+    && verdictOf(wcSrc.indexOf('const forkMinter = data.fork ? forkMinterHere(data, backend) : null;') < wcSrc.indexOf('&& !forkMinter) {') && !wcSrc.includes('forkMintsNew')),
+    '③ the refusal stands BEFORE the guard against a second resume of a live conversation, and the guard waves through only a request that something MINTS (never the flag alone); the store\'s mint is read only where the harness\'s descriptor states the function');
+}
+{
+  // THE MENU: the page's predicate (the same function over the page's copy of the rows), and its two users — the «Fork…» command's
+  // condition and the card's Fork button, each read out of src/lib/session-card.js and run; RED: a copy of the page's caps rows with
+  // Codex's forkTerminal row cut offers both again on a Codex conversation in terminal mode
+  const termApp = { settings: { get: (k) => (k === 'session.defaultMode' ? 'terminal' : undefined) } };
+  ok(AM.forkCannotBeMadeIn('codex', 'terminal') === true && AM.forkCannotBeMadeIn('codex', 'chat') === false && AM.forkCannotBeMadeIn('claude', 'terminal') === false && AM.forkCannotBeMadeIn('claude', 'chat', false) === false
+    && AM.forkCannotBeMadeIn('opencode', 'chat', true) === false && AM.forkCannotBeMadeIn('opencode', 'chat', false) === true && AM.forkCannotBeMadeIn('antigravity', 'chat') === true
+    && AM.forkCannotBeMade({ backend: 'opencode', host: 'h-lab' }, null) === true && AM.forkCannotBeMade({ backend: 'opencode' }, null) === false && AM.forkCannotBeMade({ backend: 'codex', webuiMode: 'terminal' }, null) === true
+    && AM.forkCannotBeMade({ backend: 'codex' }, termApp) === true && AM.forkCannotBeMade({ backend: 'codex', webuiMode: 'chat' }, termApp) === false,
+    '③ THE MENU\'s predicate: a fork cannot be made for Codex in terminal mode (the conversation\'s own mode, else the default), for OpenCode on a paired machine, for a harness that states no fork; it can for Claude anywhere, Codex in chat, OpenCode on this machine (its fork verified)');
+  const sc = read('src/lib/session-card.js');
+  const cmdLine = sc.split('\n').find((l) => l.startsWith("  registerCommand({ id: 'session.fork',")) || '';
+  const BTN_AT = '    if (!forkCannotBeMade(s, app)) {\n', BTN_END = '      actionsDiv.appendChild(forkBtn);\n    }\n';
+  const btn = sc.includes(BTN_AT) && sc.includes(BTN_END) ? sc.slice(sc.indexOf(BTN_AT), sc.indexOf(BTN_END, sc.indexOf(BTN_AT)) + BTN_END.length) : '';
+  const offers = (P, s) => {
+    let cmd = null;
+    new Function('registerCommand', 'tr', 'backendFeatureCaps', 'forkCannotBeMade', cmdLine)((c) => { cmd = c; }, (x) => x, AM.backendFeatureCaps, P.forkCannotBeMade);
+    const drawn = [];
+    new Function('forkCannotBeMade', 's', 'app', 'document', 'ICON', 'tr', 'actionsDiv', btn)(P.forkCannotBeMade, s, null, { createElement: () => ({}) }, { fork: '' }, (x) => x, { appendChild: (el) => drawn.push(el) });
+    return { menu: !!cmd && cmd.when({ s, app: null }) === true, card: drawn.length === 1 };
+  };
+  const amSrc = read('src/lib/agent-meta.js');
+  const AMcut = await import(M.write('src/lib/agent-meta.js', editAnchor(amSrc, "forkTerminal: serverCapsOf('codex').forkTerminal, ", '', 'src/lib/agent-meta.js'), 'no-codex-fork-row', { esm: true }));
+  const cxT = { backend: 'codex', webuiMode: 'terminal', status: 'stopped' }, cxC = { backend: 'codex', webuiMode: 'chat', status: 'stopped' }, ocM = { backend: 'opencode', host: 'h-lab', status: 'stopped' };
+  const real = [offers(AM, cxT), offers(AM, cxC), offers(AM, ocM)], cut = offers(AMcut, cxT);
+  ok(cmdLine.includes('!forkCannotBeMade(c.s, c.app)') && btn.length > 0 && JSON.stringify(real) === JSON.stringify([{ menu: false, card: false }, { menu: true, card: true }, { menu: false, card: false }]) && cut.menu === true && cut.card === true,
+    '③ «Fork…» (the command\'s one condition, so the card\'s menu and the window\'s agree) and the card\'s Fork button are NOT DRAWN where the fork cannot be made (Codex in terminal mode, OpenCode on a paired machine) and drawn where it can — nothing greyed; RED (the page\'s copy of the caps without Codex\'s forkTerminal row): both offered again', { real, cut });
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const rowed = [KEY_T, KEY_N, KEY_M].filter((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':'));
+  ok(rowed.length === 3, '③ the three refusal sentences (the harness\'s label and the machine their parts) have their Chinese and Japanese rows (the page words each by its key)', rowed);
+}
+
+console.log('— ④ the REAL create: a fork nothing mints starts nothing; every fork that worked at the base still works (主开发 r13426)');
+{
+  const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
+  const { BackendAdapter } = require(path.join(REPO, 'src/adapters/base.js'));
+  const { NULL_QUOTA } = require(path.join(REPO, 'src/harnesses/null-quota.js'));
+  // A HARNESS THAT STATES NO FORK, standing in for Antigravity and the ACP ones: its spawn resumes the id it is handed (as theirs do)
+  class ForklessAdapter extends BackendAdapter {
+    constructor(cfg) { super(); this.config = cfg; }
+    buildSessionArgs(o = {}) { return { cmd: 'forkless-cli', args: ['--forkless', ...(o.resumeId ? ['--resume', o.resumeId] : [])], env: {}, wrapper: this.config.ptyWrapper, mode: 'terminal' }; }
+  }
+  const FX = 'forkless-fixture';
+  if (!HAR.has(FX)) HAR.register({ id: FX, label: 'Forkless fixture', kind: 'terminal', caps: {}, Adapter: ForklessAdapter, adapterConfig: (cfg) => ({ ptyWrapper: cfg.ptyWrapper }), wrapper: null, Normalizer: null, store: null, quota: NULL_QUOTA, resume: null, creds: { defaultIdField: 'defaultForklessAccountId' } });
+  const W = (f) => '/w/' + f;
+  const registry = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: W('chat-wrapper.js'), codexChatWrapper: W('codex-chat-wrapper.js'),
+    acpWrapper: W('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b' });
+  const SOCK = scratchDir('fork-door-sock'), BUF = scratchDir('fork-door-buf'), CWD = scratchDir('fork-door-cwd');
+  const hostsStub = new Proxy({ get: (id) => ({ id, name: 'Lab box', host: 'lab.local' }) }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) });
+  const OCS = HAR.get('opencode').store, ocFork = OCS.forkSession, minted = [];
+  // the stand-in store records the mint it is asked for, then answers a failure: the create stops at its own «Fork failed» before any
+  // read of an OpenCode serve (the road after the mint is the base's, unchanged)
+  OCS.forkSession = async (id) => { minted.push(id); throw new Error('the stand-in store made no copy (no serve is reached here)'); };
+  async function drive(mod, data, { hosts = null } = {}) {
+    const sent = [], spawned = [], casts = [], active = new Map(), noop = () => undefined, m0 = minted.length;
+    const ctx = new Proxy({
+      activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry, hosts, os, fs, path,
+      accounts: { _state: { accounts: [], defaultAccountId: null }, resolveForSpawn: () => null, get: () => null, poolMembership: () => [], poolCurrent: () => null, subscriptionStatus: () => ({ loggedIn: true }), cliPrimaryKey: () => ({ present: false }) },
+      execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+      SOCKETS_DIR: SOCK, BUFFERS_DIR: BUF, PTY_WRAPPER: W('pty-wrapper.js'), CHAT_WRAPPER: W('chat-wrapper.js'),
+      NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: '/opt/bin/claude', EDITOR_CMD: '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
+      cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '',
+      serverSetting: noop, harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
+      integrationEnabled: () => false, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null, serverNotice: () => 1,
+      broadcastActiveSessions: (...a) => { casts.push(['active', a.length]); }, broadcastToSession: (...a) => { casts.push(['session', a.length]); },
+      pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: noProcessPid(4545), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
+      setupSessionPty: (s, id, p) => { s.pty = p; },
+    }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
+    const handler = mod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin' }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
+      execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
+    let threw = null;
+    try { await handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', cwd: CWD, reqId: 'r1', ...data }, new Set()); } catch (e) { threw = String(e && e.message || e); }
+    const refusals = sent.filter((m) => m.type === 'error' && m.code === 'fork-not-here');
+    return { sent, spawned, casts, live: active.size, threw, refusals, minted: minted.slice(m0), errors: sent.filter((m) => m.type === 'error').map((m) => m.code || m.message) };
+  }
+  const nothing = (x) => x.refusals.length === 1 && x.sent.length === 1 && x.spawned.length === 0 && x.minted.length === 0 && x.casts.length === 0 && x.live === 0 && x.threw === null;
+  const brief = (x) => ({ errors: x.errors, threw: x.threw, spawned: x.spawned.map((sp) => [sp.cmd, ...(sp.args || []).slice(-6)]), minted: x.minted, casts: x.casts.length, live: x.live });
+  const ocPaired = await drive(WC, { backend: 'opencode', mode: 'chat', fork: true, resume: true, resumeId: 'ses_parent1', hostId: 'h-lab' }, { hosts: hostsStub });
+  const forkless = await drive(WC, { backend: FX, mode: 'terminal', fork: true, resume: true, resumeId: 'par-9' });
+  const r0 = ocPaired.refusals[0] || {}, r1 = forkless.refusals[0] || {};
+  ok(nothing(ocPaired) && r0.i18n && r0.i18n.key === KEY_M && r0.i18n.params && r0.i18n.params.machine === 'Lab box' && r0.i18n.params.agent === labelOf('opencode')
+    && nothing(forkless) && r1.i18n && r1.i18n.key === KEY_N && r1.i18n.params && r1.i18n.params.agent === 'Forkless fixture',
+    '④ a fork asked for an OpenCode conversation on a PAIRED machine (its fork verified here), and one for a harness that states no fork: each REFUSED BY NAME (the machine named; the harness by its label), the one frame sent — nothing spawned, nothing minted, nothing broadcast, no session', { ocPaired: brief(ocPaired), forkless: brief(forkless) });
+  const tipForkless = await drive(WCtip, { backend: FX, mode: 'terminal', fork: true, resume: true, resumeId: 'par-9' });
+  ok(tipForkless.refusals.length === 0 && tipForkless.spawned.some((sp) => (sp.args || []).includes('forkless-cli') && (sp.args || []).includes('par-9')),
+    '④ RED (the tip\'s form, who mints read off the flag): the same request skips the guard and SPAWNS THE PARENT\'s RESUME (--resume par-9) — a window named a fork, two programs on one conversation, nothing forked', brief(tipForkless));
+  const P2 = 'c0ffee00-5555-4666-8777-888899990000', CX = '019b2c3d-1111-7222-8333-444455556666';
+  const clT = await drive(WC, { backend: 'claude', mode: 'terminal', fork: true, resume: true, resumeId: P2 });
+  const clC = await drive(WC, { backend: 'claude', mode: 'chat', fork: true, resume: true, resumeId: P2 });
+  const cxC = await drive(WC, { backend: 'codex', mode: 'chat', fork: true, resume: true, resumeId: CX });
+  const ocHere = await drive(WC, { backend: 'opencode', mode: 'chat', fork: true, resume: true, resumeId: 'ses_parent1' });
+  const forked = (x, id) => x.refusals.length === 0 && x.spawned.some((sp) => JSON.stringify(sp.args || []).includes('--fork-session') && JSON.stringify(sp.args || []).includes(id));
+  ok(forked(clT, P2), '④ the base\'s forks still work — Claude Code in TERMINAL mode: not refused, its spawn forks (--fork-session on the parent\'s id)', brief(clT));
+  ok(forked(clC, P2), '④ …Claude Code in CHAT mode: not refused, its spawn forks (--fork-session on the parent\'s id)', brief(clC));
+  ok(cxC.refusals.length === 0 && cxC.spawned.some((sp) => sp.env && sp.env.CODEX_WEBUI_FORK === '1'), '④ …Codex in CHAT mode: not refused, its spawn asks the wrapper for thread/fork (CODEX_WEBUI_FORK)', brief(cxC));
+  ok(ocHere.refusals.length === 0 && JSON.stringify(ocHere.minted) === JSON.stringify(['ses_parent1']) && ocHere.errors.includes('fork-failed') && ocHere.spawned.length === 0,
+    '④ …OpenCode on THIS machine (its fork verified): not refused, past the guard, its STORE is asked once to mint the copy from the parent (the stand-in store\'s failure is the create\'s own «Fork failed»; nothing spawned)', brief(ocHere));
+  OCS.forkSession = ocFork;
+}
+BC.setVerifiedCap('opencode', 'fork', ocWas); AM.BACKEND_META.opencode.caps.fork = ocPageWas;
 
 console.log(`\ntest-fork-flag: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

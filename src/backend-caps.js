@@ -610,6 +610,7 @@ const BACKEND_CAPS = {
     pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, review: false, renameWriteback: false, titleRecord: null,
     checkpoints: NO_CHECKPOINTS, // its revert puts the FILES back with the messages — no conversation-only rewind (essay at NO_CHECKPOINTS)
     streamProtocol: 'acp-events',
+    forkBy: 'store',              // 主开发 r13426 / r13429: its fork is the STORE's mint (the serve's fork endpoint, src/harnesses/opencode.js forkSession), made only where the store is — a conversation on THIS machine (forkMinterOf)
     modelFacts: false,          // its server states no model facts: the chip takes the model a LIVE init names (lane fable-52-cli-321 r5)
     peerDelivery: 'stash-only',
     compactEnd: null,      // ACP v1 has no compaction verb we send or observe
@@ -1019,7 +1020,21 @@ function doorCapsOf(inputModes, servedVerbs) {
   return { queue: !!row.queue, steer: verbs.includes('steer'), queueOps: verbs.length > 0, queueVerbs: verbs, ...(row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(row.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}), ...(row.frameRemove === 'handed-back' ? { frameRemove: 'handed-back' } : {}) };
 }
 
-module.exports = { SEND_DOOR_TABLE, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
+// 主开发 r13382 / r13426 / r13429 (lane lg-providers): WHO MINTS A FORK — ONE function, asked by the hub (src/ws-create.js: its caps
+// and the request's machine) and by the page (src/lib/agent-meta.js: its copy of these rows and the card's machine), so the two
+// cannot part. A request that carries the fork flag either mints a new conversation or is refused by name before anything starts.
+//   'adapter' — the harness's own spawn forks: its caps say fork, and the mode is chat or a terminal whose row is not false;
+//   'store'   — its store mints the copy (forkBy 'store', OpenCode's serve): only for a conversation on THIS machine;
+//   null      — nothing mints it (no fork stated, a terminal that cannot fork, a store fork asked for a paired machine). PURE
+function forkMinterOf(caps, mode, onThisMachine) {
+  const c = caps || {};
+  if (!c.fork) return null;
+  if (c.forkBy === 'store') return onThisMachine === false ? null : 'store';
+  if ((mode || 'chat') !== 'chat' && c.forkTerminal === false) return null;
+  return 'adapter';
+}
+
+module.exports = { SEND_DOOR_TABLE, forkMinterOf, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
   AUTO_RESUME_FORMS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
   NO_WORKTREE, worktreeCaps, worktreeRefusal, worktreeSpawnArgs, worktreePick, worktreeLatchWrite,
   NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS,

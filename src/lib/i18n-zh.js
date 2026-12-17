@@ -1157,6 +1157,8 @@ export default {
   "Fork from here — branch a new session up to this message": "从此处分叉——分出一个包含到此消息为止的新会话",
   "Fork…": "分叉…",
   "A {agent} conversation in terminal mode cannot be forked here.": "终端模式下的 {agent} 对话无法在这里分叉。",   // 主开发 r13382 / r13395 (lane lg-providers): a fork the hub refuses by name — the harness by its own label
+  "A {agent} conversation cannot be forked here.": "{agent} 对话无法在这里分叉。",   // 主开发 r13426 / r13429 (lane lg-providers): a fork nothing mints — the harness states no fork
+  "A {agent} conversation on {machine} cannot be forked here — its fork would have to be made on that machine.": "{machine} 上的 {agent} 对话无法在这里分叉——要分叉只能在那台机器上进行。",   // 主开发 r13426 / r13429 (lane lg-providers): a store fork asked for a conversation on a paired machine
   "Generate": "生成",
   "Generate a random password": "生成随机密码",
   "Get started": "开始使用",

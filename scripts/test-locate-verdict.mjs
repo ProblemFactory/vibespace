@@ -456,13 +456,16 @@ console.log('⑤ THE TWO SESSION MENUS AGREE — Fork on the window\'s menu, one
   ok(verdictOf(tableVerdict(CARD, WIN, { ...CARD_TO_WINDOW, 'session.fork': { na: 'not on the window menu at all' } }).problems.some((p) => p.startsWith('session.fork'))), 'RED CONTROL: a «not applicable» row for a command the window offers is caught');
   // Fork shows on both menus for the same conversations: both registries, real, run over the same rows
   const backendFeatureCaps = (b) => ({ fork: b !== 'shell', accounts: b === 'claude' || b === 'codex' });   // test-contributions' stand-in
+  const AMreal = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href);
   const fresh = async (tag, winText) => {
     const C = await import(pathToFileURL(path.join(REPO, 'src/lib/contributions.js')).href + '?locate-' + tag);
-    // forkCannotBeMade (主开发 r13382): the stand-in caps name no forkTerminal, so no fork is refused here — test-fork-flag reads the real one
-    new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', CARD)(C.registerCommand, C.registerMenuItem, (s) => s, backendFeatureCaps, () => {}, async () => false, () => false);
+    // forkCannotBeMade (主开发 r13382 / r13426 small 1): THE REAL predicate (src/lib/agent-meta.js, the page's copy of the caps rows) — the
+    // conversations below include ones whose fork cannot be made (OpenCode, Antigravity: no verified fork), a Fork-hidden case judged by it
+    new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', CARD)(C.registerCommand, C.registerMenuItem, (s) => s, backendFeatureCaps, () => {}, async () => false, AMreal.forkCannotBeMade);
     new Function('registerCommand', 'registerMenuItem', 't', 'switchWindowItems', winText)(C.registerCommand, C.registerMenuItem, (s, p) => (p ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s), () => []);
     return C;
   };
+  let hidden = 0;   // conversations the stand-in caps would fork whose Fork the real predicate hides (on both menus)
   const agree = (C) => {
     const off = [];
     for (const [status, backend, host] of cartesian(['live', 'stopped', 'tmux', 'external'], ['claude', 'codex', 'shell', 'opencode', 'antigravity', undefined], [null, 'h1'])) {
@@ -472,13 +475,16 @@ console.log('⑤ THE TWO SESSION MENUS AGREE — Fork on the window\'s menu, one
       const win = {};
       const winHas = C.menuItems('window', { app: { sidebar: { _tasks: [] }, desktopManager: { getDesktopMenuItems: () => [] }, wm: { windows: new Map([['win-1', win]]) } }, id: 'win-1', win, s, switchSubmenu: false, closeLabel: '✕ Close' }).some((i) => i.command === 'session.fork');
       if (cardHas !== winHas) off.push(J({ status, backend, host, cardHas, winHas }));
+      if (!cardHas && !winHas && backend !== 'shell' && status !== 'external' && AMreal.forkCannotBeMade(s, null)) hidden++;
     }
     return off;
   };
   const Creal = await fresh('real', WIN);
+  hidden = 0;
   const off = agree(Creal);
+  const hiddenReal = hidden;
   const forkRows = ['live', 'stopped'].map((status) => Creal.menuItems('window', { app: { sidebar: { _tasks: [] }, desktopManager: { getDesktopMenuItems: () => [] }, wm: { windows: new Map([['w', {}]]) } }, id: 'w', win: {}, s: { status, sessionId: 'abc' }, switchSubmenu: false, closeLabel: '✕ Close' }).find((i) => i.command === 'session.fork'));
-  ok(!off.length && verdictOf(forkRows.every((r) => r && r.label === 'Fork…' && r.kind === 'fork')), `over 48 conversations (4 statuses × 6 agents, every registered harness and none, × 2 locations) the window's menu offers Fork exactly when the card does — «Fork…», under the command's one condition`, off.join(' | '));
+  ok(!off.length && gateOf(hiddenReal > 0) && verdictOf(forkRows.every((r) => r && r.label === 'Fork…' && r.kind === 'fork')), `over 48 conversations (4 statuses × 6 agents, every registered harness and none, × 2 locations) the window's menu offers Fork exactly when the card does — «Fork…», under the command's one condition; ${hiddenReal} of them a fork that cannot be made, hidden on both by the real predicate`, off.join(' | '));
   const narrowed = WIN.replace("command: 'session.fork', kind: 'fork', when: hasSess });", "command: 'session.fork', kind: 'fork', when: live });");
   const Cnar = await fresh('narrowed', narrowed);
   ok(narrowed !== WIN && agree(Cnar).length > 0, `RED CONTROL: a window Fork row narrowed to live conversations disagrees with the card (${agree(Cnar).length} conversations)`);

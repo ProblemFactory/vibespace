@@ -1173,8 +1173,10 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   class MbAdapter extends BackendAdapter { buildSessionArgs() { return { cmd: 'mb-cli', args: [], env: {}, mode: 'terminal' }; } }
   const SIGN = '.mb-signed-in', MBID = 'mbx-fixture';
   const MB_HOLDERS = new Map();   // 主开发 r7105 (B3): the fixture store's holders by a conversation's own files (unset: it answers none)
+  // fork: true (主开发 r13426, lane lg-providers): a fork the fixture's harness states its adapter makes — so unit B cure ⑮'s FORK below meets
+  // the pool's own refusal (pool_fork_member); a harness that states no fork is refused before it, by fork-not-here (test-fork-flag ④)
   if (!H.has(MBID)) H.register({
-    id: MBID, label: 'Member-bound fixture', kind: 'terminal', caps: { pool: true, accountBound: true, hotSwitch: 'unverified' },
+    id: MBID, label: 'Member-bound fixture', kind: 'terminal', caps: { pool: true, accountBound: true, hotSwitch: 'unverified', fork: true },
     Adapter: MbAdapter, adapterConfig: () => ({}), wrapper: null, Normalizer: null, store: { accountBound: true, holders: async (id) => { const v = MB_HOLDERS.get(id); return typeof v === 'function' ? v(id) : (MB_HOLDERS.has(id) ? v : null); } }, resume: null,
     quota: { ...NULL_QUOTA, predict: { none: 'a fixture harness' }, limitIdOf: (x) => (/^g-/.test(String(x)) ? G : /^c-/.test(String(x)) ? Cg : null) },
     creds: { subsDirName: 'mbx-subs', idPrefix: 'mbx', spawnForm: 'isolated-home', loginLabel: 'Fixture', defaultIdField: 'defaultMbxAccountId', localOnly: true, files: [], authFile: SIGN,
