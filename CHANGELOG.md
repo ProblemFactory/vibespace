@@ -2,6 +2,14 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.446 — 2026-12-17
+
+### Fixed
+- On a computer, with «Multi-row tabs» on, tabs wrap to a new row instead of shrinking to a few letters; each half of a side-by-side group wraps by itself.
+- Resting the pointer on a tab's name shows its window's whole title.
+- VibeSpace no longer stops about half a minute after starting when it has run out of open file handles.
+- Codex: forking a chat conversation whose history is too large to read now says it cannot be forked here; it no longer suggests updating Codex.
+
 ## 2.369.445 — 2026-12-16
 
 ### Added
