@@ -2518,10 +2518,12 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     };
     const TG = getTasks?.();
     // r13320 (3) / r13322 (c): the part answer — what THIS hub applied, once, never after an answer already given
-    const partAnswer = (part) => { if (res.headersSent) return; exitSafe(res); const e = part(appliedHere); res.status(503).json({ error: e.message, code: e.code, applied: appliedHere }); };
+    // r13333 (1): a store this import SET ASIDE (a damaged one, kept whole under a dated name) is said in both exit answers (U2's law, r6854)
+    const asideNow = () => { const a = asideOf.get(req) || []; return a.length ? { setAside: a.slice() } : {}; };
+    const partAnswer = (part) => { if (res.headersSent) return; exitSafe(res); const e = part(appliedHere); res.status(503).json({ error: e.message, code: e.code, applied: appliedHere, ...asideNow() }); };
     if (TG && typeof TG.importTurn === 'function') {
       TG.importTurn((done, t) => { if (t) turn = t; turnEnds(res, done); guard(body)(); },
-        (err) => { if (res.headersSent) return; if (err && err.part) { partAnswer(require('../task-groups.js').IMPORT_PART); return; } exitSafe(res); res.status(err && err.code === 'EVSIMPORTBUSY' ? 409 : 503).json({ error: String((err && err.message) || err), code: (err && err.code) || 'EVSIMPORTSTOPPED' }); },   // r13320 (4): a turn waited past its bound: 409 · r13322 (b) (c)
+        (err) => { if (res.headersSent) return; if (err && err.part) { partAnswer(require('../task-groups.js').IMPORT_PART); return; } exitSafe(res); res.status(err && err.code === 'EVSIMPORTBUSY' ? 409 : 503).json({ error: String((err && err.message) || err), code: (err && err.code) || 'EVSIMPORTSTOPPED', ...asideNow() }); },   // r13320 (4): a turn waited past its bound: 409 · r13322 (b) (c) · r13333 (1)
         { atExit: partAnswer });   // r13320 (3): applied when the exit began — answered ONCE what it applied
       return undefined;
     }

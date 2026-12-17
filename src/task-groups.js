@@ -3572,12 +3572,14 @@ class TaskGroupManager {
    *  applied (IMPORT_PART). THE EXIT'S START (r13320 (1), the writer's onExitBegin, registered at the first turn): every waiting import is
    *  answered EVSIMPORTSTOPPED at once, and the holder — nothing applied: EVSIMPORTSTOPPED; sections applied: atExit — its turn ended there:
    *  a month that lands in the exit's pass, its own timer, a waiter the exit never resolves can no longer apply it or leave it unanswered.
+   *  THE TWO MOMENTS (r13333 (6)): a NEW import, and one WAITING when the turn passes, is refused from the stop's SIGNAL (the writer's
+   *  exitStartedAt); the HOLDER is answered at beginExit (the hook) — between the two it may still finish by itself.
    *  → { waiting } — how many imports were ahead of this one (0: it acts now) */
   importTurn(run, stopped, { atExit = null } = {}) {
     const q = this._imports || (this._imports = { busy: null, waiting: [] });
     const W = (() => { try { return this._writer(); } catch { return null; } })();
     const exiting = () => { try { return !!(W && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null); } catch { return false; } };
-    if (!q.hooked && W && typeof W.onExitBegin === 'function') { q.hooked = true; W.onExitBegin(() => this._importsAtExit()); }
+    if (W && typeof W.onExitBegin === 'function' && !(q.hookedOn || (q.hookedOn = new WeakSet())).has(W)) { q.hookedOn.add(W); W.onExitBegin(() => this._importsAtExit()); }   // r13333 (7): kept by writer
     const start = (job) => {
       if (job.timer) { clearTimeout(job.timer); job.timer = null; }
       q.busy = job; job.turn = { applied: false, stopped: false, ended: false };

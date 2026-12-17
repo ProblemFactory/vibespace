@@ -237,7 +237,12 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
           return undefined;
         };
         if (typeof tasks.importArchiveSettled !== 'function') return go();
-        tasks.importArchiveSettled((err) => { if (turn.stopped) return undefined; if (err) return refuse(err); return go(); });
+        // r13333 (2): the settle's callback answers through a guard (the settle's own catch swallowed a throw of go() outside its inner try:
+        // no answer, the turn open) — before anything was applied, the refusal; after it, 500 by its words with what was applied
+        tasks.importArchiveSettled((err) => {
+          try { if (turn.stopped) return undefined; if (err) return refuse(err); return go(); }
+          catch (e) { if (!turn.applied) return refuse(e); if (!res.headersSent) { exitSafe(res); res.status(500).json({ error: (e && e.message) || String(e), code: (e && e.code) || 'import_failed', applied: appliedNow }); } return undefined; }
+        });
       } catch (e) { refuse(e); }
       return undefined;
     };

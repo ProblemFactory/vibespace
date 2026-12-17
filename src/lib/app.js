@@ -1277,8 +1277,10 @@ class App {
           // B-574d, the import doors (主开发 r13005): an import still waiting its turn when the hub stopped — nothing of it applied; the prices held
           // at their use after the sections before them were applied — in the reader's language
           // 主开发 r13320 (3) / (4): applied when the exit began — what was applied, in its section labels; waited past its bound for its turn
-          if (!res.ok && d.code === 'EVSIMPORTSTOPPED' && (d.applied || []).length) { err.textContent = t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: (d.applied || []).map((k) => (SEC_LABELS[k] || [k])[0]).join(', ') }); return; }
-          if (!res.ok && d.code === 'EVSIMPORTSTOPPED') { err.textContent = t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'); return; }
+          // r13333 (3): a sensitive store in its label (SENS_LABELS), as the credential answer below; (1) a store set aside, its existing sentence
+          const asideWords = (d.setAside || []).length ? t('Set aside first under a dated name, kept whole: {files}.', { files: d.setAside.join(', ') }) : null;
+          if (!res.ok && d.code === 'EVSIMPORTSTOPPED' && (d.applied || []).length) { err.textContent = [t('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: (d.applied || []).map((k) => (SEC_LABELS[k] || [SENS_LABELS[k] || k])[0]).join(', ') }), asideWords].filter(Boolean).join(' '); return; }
+          if (!res.ok && d.code === 'EVSIMPORTSTOPPED') { err.textContent = [t('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'), asideWords].filter(Boolean).join(' '); return; }
           if (!res.ok && d.code === 'EVSIMPORTBUSY') { err.textContent = t('Another import is still being applied — nothing of this one was applied. Import again once that one has finished.'); return; }
           if (!res.ok && d.code === 'prices_unread' && (d.applied || []).length) { err.textContent = t('Your prices were not imported — VibeSpace cannot read its price list right now. Already applied: {applied}. Import the prices again in a few minutes.', { applied: (d.applied || []).map((k) => (SEC_LABELS[k] || [k])[0]).join(', ') }); return; }
           // B-574d U2's follow (主开发 r6854 (2)): a sign-in file the import could not write — the page's own words, in the reader's language
