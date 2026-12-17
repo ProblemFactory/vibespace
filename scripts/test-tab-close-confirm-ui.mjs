@@ -482,7 +482,9 @@ try {
     box.scrollLeft = 0; box.scrollTop = 0;
     return { boxW: Math.round(b0.width), boxH: Math.round(b0.height), rows: new Set(tops0).size, above: tops0.filter((v) => v < -1).length, visRows, tabs: out };
   })()`;
-  const HOSTBOX = `(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); return { hostW: Math.round(host.element.getBoundingClientRect().width), hostH: Math.round(host.element.getBoundingClientRect().height), tbH: Math.round(host.titleBar.getBoundingClientRect().height), contentH: Math.round(host.content.getBoundingClientRect().height) }; })()`;
+  // the room the title bar leaves the window (its bottom to the window's bottom): a conversation window with no session draws no
+  // content box of its own (its content reads 0 px with the setting OFF too), so the room is the measure, never the box
+  const HOSTBOX = `(() => { const host = app.wm.windows.get(app.wm.windows.get(window.__cids[0])._tabChain.tabs[0]); const e = host.element.getBoundingClientRect(), b = host.titleBar.getBoundingClientRect(); return { hostW: Math.round(e.width), hostH: Math.round(e.height), tbH: Math.round(b.height), room: Math.round(e.bottom - b.bottom), contentH: Math.round(host.content.getBoundingClientRect().height) }; })()`;
   await leg('(i′)', async () => {
     await evalJs(SETUP_CHATS({ wrap: true, n: 12, width: 320, chip: false, badge: false })); await settle();
     const m = await evalJs(HOSTBOX);
@@ -492,8 +494,8 @@ try {
     const formed = !!r && r.tabs.length === 12 && r.rows > 3;
     if (!formed) { check(`(i′) NOT FORMED: ON, twelve tabs in a ${m.hostW}-px window needing more than three rows (${r && r.rows} rows)`, false, { m, r }); return; }
     const lost = r.tabs.filter((x) => !x.reach);
-    check(`(i′) ON, 12 tabs in a ${m.hostW}×${m.hostH} window (${r.rows} rows of tabs): the strip shows ${r.visRows} rows (at most three) in ${r.boxH} px, the title bar is ${m.tbH} px, the content ${m.contentH} px (OFF: ${off.contentH} px), and every tab is reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all twelve'})`,
-      r.visRows <= 3 && r.boxH <= 3 * 26 + 2 && m.contentH > 0 && m.contentH >= off.contentH - 2 * 26 - 2 && lost.length === 0, { m, off, r });
+    check(`(i′) ON, 12 tabs in a ${m.hostW}×${m.hostH} window (${r.rows} rows of tabs): the strip shows ${r.visRows} rows (at most three) in ${r.boxH} px, the title bar is ${m.tbH} px and leaves the window ${m.room} px below it (OFF: ${off.room} px), and every tab is reached by the strip's own scroll (${lost.length ? 'OUT OF REACH: ' + lost.map((x) => '#' + x.k + ' ' + x.seen).join(', ') : 'all twelve'})`,
+      r.visRows <= 3 && r.boxH <= 3 * 26 + 2 && m.room > 0 && m.room >= off.room - 2 * 26 - 2 && lost.length === 0, { m, off, r });
   });
 
   // r13387 the PHONE page: «Multi-row tabs» ON, more tabs than one row — every tab can be reached in the strip (the phone strip is a
