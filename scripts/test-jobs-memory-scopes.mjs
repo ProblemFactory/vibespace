@@ -1538,7 +1538,7 @@ leg('§3 REAL ㉟ A STOP\'S INTENT IS WRITTEN BEFORE ITS SIGNAL — a pod\'s ser
   // THE RACE, made certain: the engine's SIGTERM reaches the job first, the wrapper's group 0.1 s later — the wrapper handles its
   // child's end before its own handler runs (the order a busy box gives at random)
   const kg = E._killGroup.bind(E);
-  E._killGroup = (jj, sig, o) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig, o); try { process.kill(main, 'SIGTERM'); } catch { } setTimeout(() => kg(jj, sig, o), 100); return true; };   // B-6eab: its options (the act's onDone) passed on
+  E._killGroup = (jj, sig, ...args) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig, ...args); try { process.kill(main, 'SIGTERM'); } catch { } setTimeout(() => kg(jj, sig, ...args), 100); return true; };   // B-6eab: every argument passed on (the train's word, the act's options with its onDone)
   E.stop(j);
   await ended(E, j);
   const survived = alive(pid), ex = readJson(exitOf(j)) || {};
@@ -1568,7 +1568,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     // load a poll lags: 1198 ms seen against a 1.1 s step, the record already whole)
     let cut = null;
     const kg = E._killGroup.bind(E);
-    E._killGroup = (jj, sig, o) => { if (jj === j && sig === 'SIGKILL' && !cut) cut = { alive: alive(st.pid), exit: fs.existsSync(exitOf(j)) }; return kg(jj, sig, o); };   // B-6eab: its options (the act's onDone) passed on
+    E._killGroup = (jj, sig, ...args) => { if (jj === j && sig === 'SIGKILL' && !cut) cut = { alive: alive(st.pid), exit: fs.existsSync(exitOf(j)) }; return kg(jj, sig, ...args); };   // B-6eab: every argument passed on (the train's word, the act's options with its onDone)
     const t0 = Date.now();
     E.stop(j);
     let deadAt = 0, exitAt = 0, goneAt = 0;

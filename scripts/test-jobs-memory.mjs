@@ -1679,7 +1679,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const stopScene = async (JM, tag, how) => {
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9287s${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
-    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     const pressAt = Date.now();
     const t = E._termRun(j, run), early = sent.length, onDisk = fs.existsSync(sf), d = W.dur.find((x) => x.file === sf);
     E._armKillStep(j, run, null);   // as the Stop's road arms it after its _termRun
@@ -1713,7 +1713,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const nextRunScene = async (JM, tag, wait = true, how = 'land') => {   // how: 'land' (the intent lands after its run ended) or 'bound' (r13356 (2): its bound answers «not landed» then)
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9404n${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
-    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     E._termRun(j, run);
     const r = { ok: true }; E.stopIntentAnswer(j, r, () => { });   // the Stop's reply, waiting on the intent
     run.endedAt = Date.now();   // it ended by itself while its intent waited…
@@ -1744,7 +1744,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const causeScene = async (JM, how) => {
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9404c${how}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
-    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     if (how === 'failed') W.whyNotDurable = (f) => (f === sf ? { why: 'failed', code: 'EFOLDER' } : null);
     if (how === 'thrown') { const d0 = W.dirty; W.dirty = (f, o) => { if (f === sf) throw new Error('the writer is gone'); return d0.call(W, f, o); }; }
     E._termRun(j, run);
@@ -1800,7 +1800,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     for (const [k, body] of [['torn', '{"at":17'], ['old', '{"at":17,"by":"its own stop"}']]) {
       const j = deadJob(dir, `jb-r9287t${tag}${k}`, {}), run = j.runs[0], ctl = path.dirname(run.log), sent = [];
       E.jobs.set(j.id, j); fs.writeFileSync(path.join(ctl, 'stopping.json'), body);   // an older wrapper writes it plainly — whole, or torn
-      E._readStamp = () => ({ pid: DEAD + 9, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+      E._readStamp = () => ({ pid: DEAD + 9, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
       E._termRun(j, run);
       const b = E._writer().land(path.join(ctl, 'stop.json'));
       out[k] = { alone: !!(b && JSON.parse(b).alone), group: sent.length };
@@ -1925,7 +1925,7 @@ leg('§3 IN-PROCESS ⑲ A KILL TIMER BELONGS TO ITS RUN — a stop\'s kill step 
   const dir = tmp('vs-jobs-mem-'), E = engine(dir);
   const job = deadJob(dir, 'jb-timer001', { kind: 'service' }); E.jobs.set(job.id, job);
   const kills = [];
-  E._killGroup = (j, sig, o = {}) => { kills.push(sig); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; }; // its group answers (no process: the signal recorded); B-6eab: the act's words when it is done
+  E._killGroup = (j, sig, word, o = {}) => { kills.push(sig); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; }; // its group answers (no process: the signal recorded); B-6eab: the act's words when it is done
   E._killStepMs = () => 10; // the grace's seam (10 s, a second more on every rung)
   // the timing unit (主开发 r12974): judged when the kill step HAS FIRED — its timer leaves the run's set (_armKillStep) — never after
   // a fixed 30 ms (a stall could judge before the step ran: a green that read nothing)
@@ -1970,7 +1970,7 @@ leg('§3 IN-PROCESS ㉚ THE LADDER IS DRIVEN EVERY TICK — a timed-out task who
   const kills = [];
   let wedged = true; // its wrapper: alive and wedged (it never writes its end) until its group is killed
   E._verifyAlive = (st) => !!st && wedged;
-  E._killGroup = (j, sig, o = {}) => { kills.push(`group:${sig}`); if (sig === 'SIGKILL') wedged = false; if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+  E._killGroup = (j, sig, word, o = {}) => { kills.push(`group:${sig}`); if (sig === 'SIGKILL') wedged = false; if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
   let scopeKill = null;
   const ks = E._killScope.bind(E); E._killScope = (s, o) => { kills.push('scope'); return (scopeKill = ks(s, o)); };
   E._killStepMs = () => STEP; // the grace's seam (10 s, a second more on every rung)
