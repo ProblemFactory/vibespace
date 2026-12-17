@@ -30,7 +30,7 @@
 //           every tab can be reached by the strip's own scroll (a real phone is NOT MEASURED). Each prints its figures in its name;
 //           a scene that does not form is NOT FORMED.
 //   (m)–(o) r13404 / r13413: the kind mark, the billing chip and the For-you badge each at its centre; a real shell titling itself in
-//       a tab not shown; a tab drag in a wrapped strip of more than three rows reaching a row out of view by the wheel.
+//       a tab not shown while the tab keeps the session's name (r13453; its RED control the (e) form); a tab drag in a wrapped strip of more than three rows reaching a row out of view by the wheel.
 //   CONTROL: the scratch bundle rebuilt with the pre-fix frame ✕ (requestClose) ⇒ (a) red — no dialog, and the click
 //   ends only the host (tabs[0]) while the tab on show stays: the bug the owner's request presumed fixed.
 // Run: node scripts/test-tab-close-confirm-ui.mjs   (after `npm run build`; SKIPs without chrome)
@@ -569,20 +569,31 @@ try {
     check(`(m) the For-you badge keeps its own words at its centre («${r.inboxAt.hover}»)`, typeof r.inboxAt.hover === 'string' && r.inboxAt.hover === r.inboxTitle && r.inboxAt.hover !== r.name1 && /item/.test(r.inboxAt.hover), r);
   });
 
-  // r13404 (e) a terminal PROGRAM's own title (OSC 0) goes through the one title road: a real shell in a tab not shown titles itself;
-  // the tab's name and the first line of its hover text follow with no tab switch. Read in the SAME turn the window's title is the
-  // program's (the identity sync may name a session window again at its next tick)
-  console.log('(n) r13404 (e): a terminal program sets its own title — the tab\'s name and its hover text follow, with no tab switch');
-  await leg('(n)', async () => {
-    const NEW = 'Charlie: the terminal names itself';
-    const CMD = "sleep 4; printf '\\033]0;%s\\007' '" + NEW + "'; exec sleep 600";
-    await evalJs(`(() => { document.querySelectorAll('[data-popover], .dialog-overlay').forEach((p) => p.remove()); window.__pinBadge = null; for (const id of [...app.wm.windows.keys()]) app.wm.closeWindow(id); app.settings.set('window.tabWrap', false); window.__nx = app.openFileExplorer('/tmp').id; app.openShellTerminal(undefined, { initialCommand: ${J(CMD)} }); return 1; })()`);
+  // r13453 (record 4334's find): a terminal PROGRAM's own title (OSC 0) and the page's identity sync («name — folder», setTitle about
+  // every 5 s) are two writers of one title, so a TAB keeps the session's name: its label and hover text read the same before the
+  // program's title, right after it (read in the same turn the window's title is the program's), and after a turn of the sync. The
+  // lone window's title bar is not judged (the release's). RED: the (e) form (the program's title through setTitle) — the tab flips.
+  const TERM_NEW = 'Charlie: the terminal names itself';
+  const termScene = async (waitSyncMs) => {
+    const CMD = "sleep 12; printf '\\033]0;%s\\007' '" + TERM_NEW + "'; exec sleep 600";
+    await evalJs(`(() => { document.querySelectorAll('[data-popover], .dialog-overlay').forEach((p) => p.remove()); window.__pinBadge = null; window.__nLast = null; for (const id of [...app.wm.windows.keys()]) app.wm.closeWindow(id); app.settings.set('window.tabWrap', false); window.__nx = app.openFileExplorer('/tmp').id; app.openShellTerminal(undefined, { initialCommand: ${J(CMD)} }); return 1; })()`);
     const tid = await until(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'terminal'); return w ? w.id : null; })()`, { timeout: 15000 });
-    if (!tid) { check('(n) NOT FORMED: no terminal window opened (a shell session needs dtach on the machine)', false, await evalJs(`[...app.wm.windows.values()].map((w) => w.type)`)); return; }
+    if (!tid) return { formed: false, why: 'no terminal window opened (a shell session needs dtach on the machine)' };
     await evalJs(`(() => { const ex = app.wm.windows.get(window.__nx), te = app.wm.windows.get(${J(tid)}); app.wm.createTabChain(ex, te); const ch = ex._tabChain; app.wm.switchTab(ch, ch.tabs.indexOf(ex.id)); return 1; })()`);
-    const r = await until(`(() => { const w = app.wm.windows.get(${J(tid)}); if (!w || w.title !== ${J(NEW)}) return null; const host = w._tabChain ? app.wm.windows.get(w._tabChain.tabs[0]) : null; const tab = host && host.titleBar.querySelector('.tab-item[data-win-id="' + w.id + '"]'); return { title: w.title, grouped: !!tab, shown: w._tabChain ? w._tabChain.tabs[w._tabChain.active] === w.id : null, label: tab ? tab.querySelector('.tab-label').textContent : null, hover: tab ? tab.getAttribute('title') : null }; })()`, { timeout: 20000, step: 25 });
-    if (!r) { check(`(n) NOT FORMED: the terminal's program did not title its window «${NEW}» within 20 s`, false, await evalJs(`(() => { const w = app.wm.windows.get(${J(tid)}); return w ? w.title : null; })()`)); return; }
-    check(`(n) the program titled its window «${r.title}» while its tab was not shown (${r.shown === false}): the tab's name reads «${r.label}» and its hover text's first line «${String(r.hover || '').split('\n')[0]}»`, r.grouped && r.shown === false && r.label === NEW && String(r.hover || '').split('\n')[0] === NEW, r);
+    const READ = `(() => { const w = app.wm.windows.get(${J(tid)}); if (!w) return null; const host = w._tabChain ? app.wm.windows.get(w._tabChain.tabs[0]) : null; const tab = host && host.titleBar.querySelector('.tab-item[data-win-id="' + w.id + '"]'); return { title: w.title, grouped: !!tab, shown: w._tabChain ? w._tabChain.tabs[w._tabChain.active] === w.id : null, label: tab ? tab.querySelector('.tab-label').textContent : null, hover: tab ? String(tab.getAttribute('title') || '').split('\\n')[0] : null }; })()`;
+    // the last reading before the program's title is kept; the first with it is read in the same turn
+    const hit = await until(`(() => { const r = ${READ}; if (!r) return null; if (r.title !== ${J(TERM_NEW)}) { window.__nLast = r; return null; } return { before: window.__nLast, after: r }; })()`, { timeout: 30000, step: 25 });
+    if (!hit) return { formed: false, why: `the program did not title its window «${TERM_NEW}» within 30 s`, last: await evalJs(READ) };
+    let later = null;
+    if (waitSyncMs) { await sleep(waitSyncMs); later = await evalJs(READ); }
+    return { formed: !!hit.before && hit.before.grouped && hit.before.shown === false && !!hit.before.label && hit.before.label !== TERM_NEW, ...hit, later };
+  };
+  console.log('(n) r13453: a terminal program sets its own title — the TAB keeps the session\'s name (two writers of one title)');
+  await leg('(n)', async () => {
+    const t = await termScene(6500);
+    if (!t.formed) { check(`(n) NOT FORMED: ${t.why || 'a grouped terminal tab, not shown, carrying the session\'s name before its program titled itself'}`, false, t); return; }
+    const same = (x) => !!x && x.label === t.before.label && x.hover === t.before.hover;
+    check(`(n) the program titled its window «${t.after.title}» (its tab not shown): the tab keeps the session's name «${t.before.label}» right after it (label «${t.after.label}», hover «${t.after.hover}») and after a turn of the sync (label «${t.later && t.later.label}», hover «${t.later && t.later.hover}»)`, same(t.after) && same(t.later), t);
   });
 
   // r13413 a TAB DRAG in a wrapped strip of more than three rows: the strip clips now (it scrolls), so a row out of view is reached
@@ -653,6 +664,15 @@ try {
     await evalJs(SETUP_TITLES(false, false)); await settle();
     const k = await evalJs(STRIP); const hk = k.tabs[0] ? await hoverAt(await labelPt(k.tabs[0].id)) : null;
     check(`RED CONTROL: the cut hover text («${hk}») is not the whole title — (g) can go red`, gateOf(k.tabs[0]) && hk === k.tabs[0].text.slice(0, 9) && hk !== k.tabs[0].text, { hk, text: k.tabs[0] && k.tabs[0].text }); }
+  console.log('RED CONTROL (n): the program\'s title through setTitle (record 4334\'s (e) form), rebuilt into the scratch bundle ⇒ the tab flips');
+  { const TJ = path.join(wt, 'src/lib/terminal.js'); const tj = fs.readFileSync(TJ, 'utf8');
+    const LINE = 'if (title) { winInfo.title = title; winInfo.titleSpan.textContent = title; }';
+    check('the program\'s title write is spelled where the control plants the (e) form (once)', tj.split(LINE).length === 2);
+    fs.writeFileSync(TJ, tj.replace(LINE, 'if (title) globalThis.app.wm.setTitle(winInfo.id, title);'));
+    execFileSync(path.join(wt, 'node_modules/.bin/esbuild'), ['src/client.js', '--bundle', '--outfile=public/bundle.js', '--format=iife', '--platform=browser', '--target=es2020', '--loader:.css=css', '--minify', '--log-level=error'], { cwd: wt, stdio: 'ignore' });
+    await cdp('Page.navigate', { url: URL }); await sleep(1500); await evalJs(POLL_APP); await sleep(800);
+    const t = await termScene(0);
+    check(`RED CONTROL: with the (e) form the tab flips to the program's title right after it (label «${t.after && t.after.label}», before «${t.before && t.before.label}») — (n) can go red`, t.formed === true && !!t.after && t.after.label === TERM_NEW, t); }
 } catch (e) {
   failed++;
   console.error('  ✗ the suite threw: ' + (e && e.stack || e));
