@@ -128,7 +128,9 @@ console.log('\n§9 the scratch-orphan reaper');
   // and the sync runner this pin used to hold (`const ms = Date.now() - t; try { reapScratchOrphans({}); }`) is gone
   const fastAt = wired.indexOf('async function fastGate('), fastBody = fastAt < 0 ? '' : wired.slice(fastAt, wired.indexOf('\n}\n', fastAt));
   ok(/runSuiteAsync\(/.test(fastBody) && /console\.log\(r\.lines\.join\('\\n'\)\);\n(?:\s*\/\/[^\n]*\n)*\s*try \{ await reapScratchOrphansAsync\(\{\}\); \}/.test(fastBody) && !/function runSuite\(/.test(wired), 'WIRING: every suite of the FAST tier\'s lanes is followed by a sweep (the async twin), and no sync suite runner is left to skip one');
-  ok(/function heavyLaunch\(sha, \{ dir, only, lock, lockWaitMs, range \} = \{\}\) \{\n\s*const d = markerDir\(dir\);\n\s*try \{ reapScratchOrphans\(/.test(wired), 'WIRING: a heavy launch sweeps before it starts');
+  // r13492 M1: a launch asked on a moved clock is refused by name BEFORE the sweep — it starts nothing, and a reaper reading a moved
+  // clock would judge every age span-old; every launch that starts still sweeps first
+  ok(/function heavyLaunch\(sha, \{ dir, only, lock, lockWaitMs, range \} = \{\}\) \{\n(?:\s*if \(clockMoved\(\)\) \{ console\.error\(`\[ci:heavy\] not launching: [^\n]*return 2; \}[^\n]*\n)?\s*const d = markerDir\(dir\);\n\s*try \{ reapScratchOrphans\(/.test(wired), 'WIRING: a heavy launch sweeps before it starts');
   // …AND THE LANES (2026-09-16): the heavy tier runs every suite through runSuiteAsync from laneWorker, never through runSuite — the sync pin above would stay green while the lanes reaped nothing (the verifier's integration finding)
   ok(/console\.log\(r\.lines\.join\('\\n'\)\);\n(?:\s*\/\/[^\n]*\n)*\s*try \{ await reapScratchOrphansAsync\(\{\}\); \}/.test(wired), 'WIRING: every LANE sweeps after each suite completes (the async twin — the sync reaper would block the other lanes)');
   ok(typeof (await import('./ci.mjs')).reapScratchOrphansAsync === 'function', '…and the async twin is exported');
