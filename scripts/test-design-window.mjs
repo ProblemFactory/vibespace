@@ -489,13 +489,17 @@ try {
           if (frameTook) { eaten = null; got = await formed(); break; }
           eaten = landed ? (landed.ok ? 'the page heard the press inside the Design window' : String(landed.why || 'the page took the press')) : 'the press not read';
           if (presses >= 3) break;
+          // THE BROWSER's DOUBLE-TAP WINDOW (the second follow's read, 041848b76: the toast took the first touch, the frame took the
+          // second at the same point at once, and nothing formed): a second touch at one place inside it reads as a double tap, never
+          // a click, so the picker hears none. The re-press waits it out.
+          await sleep(600);
           await pickPoint();
           if (!point) break;
         }
       } finally { await call('Emulation.setTouchEmulationEnabled', { enabled: false }); }
     }
     const where = point ? `${sel} of ${file} pressed by touch at the page's ${Math.round(point.x)},${Math.round(point.y)} (the frame's ${Math.round(at[0])},${Math.round(at[1])}; its own ${own.iw}×${own.ih} at devicePixelRatio ${own.dpr}; the element at ${Math.round(own.el.x)},${Math.round(own.el.y)} ${Math.round(own.el.w)}×${Math.round(own.el.h)}; the page ${view.iw}×${view.ih})` : null;
-    const words = geo ? `NOT PRESSED — ${geo}` : coveredBy ? `NOT PRESSED — every point of ${sel}'s overlap (the frame's ${overlap.join(',')}) stayed covered on the page for 10 s, by ${coveredBy}${presses ? ` (after ${presses} press(es) the page took: ${eaten})` : ''}` : eaten ? `${sel} of ${file}: the page took all ${presses} presses, never the frame (the last: ${eaten})` : !point ? `NOT PRESSED — no point inside ${sel} (the frame's ${overlap.join(',')}), the frame's own ${own.iw}×${own.ih} and the page's ${view.iw}×${view.ih} view` : got ? where : `${where}; nothing formed${tapDoorSaid.length > said0 ? ` (the still door said «${tapDoorSaid.slice(said0).join(' / ').slice(0, 300)}»)` : ''}`;
+    const words = geo ? `NOT PRESSED — ${geo}` : coveredBy ? `NOT PRESSED — every point of ${sel}'s overlap (the frame's ${overlap.join(',')}) stayed covered on the page for 10 s, by ${coveredBy}${presses ? ` (after ${presses} press(es) the page took: ${eaten})` : ''}` : eaten ? `${sel} of ${file}: the page took all ${presses} presses, never the frame (the last: ${eaten})` : !point ? `NOT PRESSED — no point inside ${sel} (the frame's ${overlap.join(',')}), the frame's own ${own.iw}×${own.ih} and the page's ${view.iw}×${view.ih} view` : got ? where : `${where}; nothing formed after ${presses} press(es), the frame taking the last${tapDoorSaid.length > said0 ? ` (the still door said «${tapDoorSaid.slice(said0).join(' / ').slice(0, 600)}»)` : ''}`;
     return { formed: got, words };
   };
   /** A phone tap that formed nothing: red BY ITS OWN NAME, the Chrome named (the law of r12016's joint step). */
