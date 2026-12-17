@@ -72,6 +72,7 @@ export default {
   "Mounts on machines not in the list now — kept": "今は一覧にないマシンのマウント — 保持しています",
   "(not listed now)": "（今は一覧にありません）",
   "This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; resume it once the list reads again.": "この会話のフォルダーはマウント上にあるかもしれません。VibeSpace は今マウントの一覧を読めません — 何も起動しておらず、そこには何も作っていません。一覧が読めるようになったら再開してください。",
+  "This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; fork it again once the list reads again.": "この会話のフォルダーはマウント上にあるかもしれません。VibeSpace は今マウントの一覧を読めません — 何も起動しておらず、そこには何も作っていません。一覧が読めるようになったらもう一度フォークしてください。",   // 主开发 r13606 S5 (lane lg-providers): a fork's refusal for a mount says its own words (a fork is not resumed)
   "The folder may be on a mount: VibeSpace cannot read its list of mounts right now — start again once it reads.": "このフォルダーはマウント上にあるかもしれません。VibeSpace は今マウントの一覧を読めません — 読めるようになったらもう一度始めてください。",
   "Its jobs and schedules — a ticked one may resume it after you terminate it (stored with «Terminate selected»; every resume starts a billed turn):": "この会話のジョブと予定 — チェックしたものは終了後にこの会話を再開できます（「選択したものを終了」と一緒に保存。再開のたびに課金されるターンが始まります）：",
   "This card changed since you looked at it — read it again, then press": "このカードは表示後に変わりました — もう一度読んでから押してください",
@@ -4241,6 +4242,9 @@ export default {
   "Codex’s answer while forking this conversation was too large to read ({size}). Its history is untouched — a conversation this large cannot be forked here.": "この会話をフォークする際の Codex の応答が大きすぎて読み取れませんでした（{size}）。履歴はそのままです — これほど大きな会話はここではフォークできません。",   // 主开发 r13153 (lane lg-providers): a fork's too-large notice — no update named, no door
   "{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.": "読み込み中に送った {n} 件のメッセージは Codex に届いていません — 読み込みが終わってからもう一度送ってください。",   // r12958 (5) (lane lg-providers): the messages a load that ended dropped
   "{n} message(s) sent while it loaded did not reach Codex.": "読み込み中に送った {n} 件のメッセージは Codex に届いていません。",   // 主开发 r13382 (lane lg-providers): the tail of a FORK's end — no later load
+  "{n} message(s) sent from this page while it loaded did not reach Codex.": "読み込み中にこのページから送った {n} 件のメッセージは Codex に届いていません。",   // 主开发 r13564 (lane lg-providers): an ended fork's count as THIS page's (the hub's own count is said by its notice)
+  "This fork ended before it became a conversation. The conversation it was made from is untouched.": "このフォークは会話になる前に終了しました。元の会話はそのままです。",   // 主开发 r13614 (lane lg-providers): its one sentence on every road (r13606's withdrawn)
+  "Waiting for VibeSpace to say whether this fork became a conversation.": "このフォークが会話になったかどうか、VibeSpace の返事を待っています。",   // 主开发 r13614 (lane lg-providers): a fork's window HELD for the hub's word — its one waiting line
   "An answer from Codex was too large to read ({size}) and was dropped.": "Codex の応答が大きすぎて読み取れず（{size}）、破棄されました。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです — 「再開」でもう一度読み込みます。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.": "この会話の履歴の読み込みは {elapsed} 後に止まりました：Codex プログラムが終了しました。履歴はそのままです。",   // 主开发 r13386 (lane lg-providers): a FORK's end, cut at «untouched» (no Resume stands)
@@ -12492,6 +12496,7 @@ export default {
   "Not resumed — this conversation was archived while it waited for the vault.": "再開しませんでした — この会話は保管庫を待つ間にアーカイブされました。",
   "Not resumed — this conversation was archived while it waited for the vault. The message you wrote was not sent: «{text}»": "再開しませんでした — この会話は保管庫を待つ間にアーカイブされました。書いたメッセージは送信されていません：「{text}」",
   "This conversation’s folder is on {name}, which is not mounted right now — nothing was started; resume it once the mount is back.": "この会話のフォルダーは {name} 上にありますが、今はマウントされていません — 何も開始していません。マウントが戻ってから再開してください。",
+  "This conversation’s folder is on {name}, which is not mounted right now — nothing was started; fork it again once the mount is back.": "この会話のフォルダーは {name} 上にありますが、今はマウントされていません — 何も開始していません。マウントが戻ってからもう一度フォークしてください。",   // 主开发 r13606 S5 (lane lg-providers): a fork's refusal for a mount says its own words (a fork is not resumed)
   "The folder is on {name}, which is not mounted right now — start again once it is back.": "フォルダーは {name} 上にありますが、今はマウントされていません — 戻ってからもう一度始めてください。",
   "The folder is on {name}, which opens after the vault is unlocked — unlock it, then start again.": "フォルダーは {name} 上にあり、保管庫のロックを解除すると開きます — 解除してから、もう一度始めてください。",
   "vault locked": "保管庫はロック中", // lane vault-e2e-password-fix-r2

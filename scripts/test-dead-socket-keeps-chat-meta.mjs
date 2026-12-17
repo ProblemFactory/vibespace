@@ -487,7 +487,7 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
   }
   // (5) + the words: the create-failure rescue serves every chat harness; a server sentence is said in the reader's words
   const LSRC = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
-  ok(gateOf(/if \(sessionMode === 'chat' && resumeId && !\/\^sess-\\d\/\.test\(resumeId\)\) \{/.test(LSRC)) && verdictOf(/\(msg\.message \? t\(msg\.message\) : ''\)/.test(LSRC)),
+  ok(gateOf(/if \(sessionMode === 'chat' && resumeId && (?:!fork && )?!\/\^sess-\\d\/\.test\(resumeId\)\) \{/.test(LSRC)) && verdictOf(/\(msg\.message \? t\(msg\.message\) : ''\)/.test(LSRC)),
     '§10 (5) the failed-resume rescue (and its account re-check) is no longer claude\'s alone; (1) the refusal reaches the page translated (t(msg.message))');
   // (2) A RESUME THAT RAN CONSUMES ITS COPY AT ONCE: a turn that ended WELL (server.js's ONE turn-end entry) takes the copy, with no
   // /api/sessions sweep between — never a FAILED resume's end (r1 lost a failed resume's copy), never a pending fork's borrowed id

@@ -72,6 +72,7 @@ export default {
   "Mounts on machines not in the list now — kept": "现在不在列表中的机器上的挂载——已保留",
   "(not listed now)": "（现在未列出）",
   "This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; resume it once the list reads again.": "这个对话的文件夹可能在一个挂载上：VibeSpace 现在读不到它的挂载列表——没有启动任何东西，也没有在那里创建任何东西；等列表能读取后再恢复它。",
+  "This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; fork it again once the list reads again.": "这个对话的文件夹可能在一个挂载上：VibeSpace 现在读不到它的挂载列表——没有启动任何东西，也没有在那里创建任何东西；等列表能读取后再分叉它。",   // 主开发 r13606 S5 (lane lg-providers): a fork's refusal for a mount says its own words (a fork is not resumed)
   "The folder may be on a mount: VibeSpace cannot read its list of mounts right now — start again once it reads.": "这个文件夹可能在一个挂载上：VibeSpace 现在读不到它的挂载列表——等它能读取后再重新开始。",
   "Its jobs and schedules — a ticked one may resume it after you terminate it (stored with «Terminate selected»; every resume starts a billed turn):": "它的任务和定时任务——勾选的那些可以在你终止它之后恢复它（随「终止所选」一起保存；每次恢复都会开始一轮计费）：",
   "This card changed since you looked at it — read it again, then press": "这张卡片在你查看后有了变化——请再读一遍后再按",
@@ -4241,6 +4242,9 @@ export default {
   "Codex’s answer while forking this conversation was too large to read ({size}). Its history is untouched — a conversation this large cannot be forked here.": "分叉此对话时，Codex 的回答太大，无法读取（{size}）。历史未受影响——这么大的对话无法在这里分叉。",   // 主开发 r13153 (lane lg-providers): a fork's too-large notice — no update named, no door
   "{n} message(s) sent while it loaded did not reach Codex — send them again once it has loaded.": "加载期间发送的 {n} 条消息没有送达 Codex——加载完成后请重新发送。",   // r12958 (5) (lane lg-providers): the messages a load that ended dropped
   "{n} message(s) sent while it loaded did not reach Codex.": "加载期间发送的 {n} 条消息没有送达 Codex。",   // 主开发 r13382 (lane lg-providers): the tail of a FORK's end — no later load
+  "{n} message(s) sent from this page while it loaded did not reach Codex.": "在它加载期间从这个页面发送的 {n} 条消息没有送达 Codex。",   // 主开发 r13564 (lane lg-providers): an ended fork's count as THIS page's (the hub's own count is said by its notice)
+  "This fork ended before it became a conversation. The conversation it was made from is untouched.": "这个分叉还没成为独立的对话就结束了。原对话未受影响。",   // 主开发 r13614 (lane lg-providers): its one sentence on every road (r13606's withdrawn)
+  "Waiting for VibeSpace to say whether this fork became a conversation.": "正在等待 VibeSpace 确认这个分叉是否已成为对话。",   // 主开发 r13614 (lane lg-providers): a fork's window HELD for the hub's word — its one waiting line
   "An answer from Codex was too large to read ({size}) and was dropped.": "Codex 的一条回答太大，无法读取（{size}），已丢弃。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched — Resume loads it again.": "加载此对话的历史在 {elapsed} 后停止：Codex 程序已结束。历史未受影响——「恢复」会重新加载它。",   // r12881 (lane lg-providers): a Codex resume that loads
   "Loading this conversation’s history stopped after {elapsed}: the Codex program ended. Its history is untouched.": "加载此对话的历史在 {elapsed} 后停止：Codex 程序已结束。历史未受影响。",   // 主开发 r13386 (lane lg-providers): a FORK's end, cut at «untouched» (no Resume stands)
@@ -12493,6 +12497,7 @@ export default {
   "Not resumed — this conversation was archived while it waited for the vault.": "未恢复——这个对话在等保险库时被你归档了。",
   "Not resumed — this conversation was archived while it waited for the vault. The message you wrote was not sent: «{text}»": "未恢复——这个对话在等保险库时被你归档了。你写的消息没有发送：「{text}」",
   "This conversation’s folder is on {name}, which is not mounted right now — nothing was started; resume it once the mount is back.": "这个对话的文件夹在 {name} 上，它现在没有挂载——什么也没启动；等挂载恢复后再恢复这个对话。",
+  "This conversation’s folder is on {name}, which is not mounted right now — nothing was started; fork it again once the mount is back.": "这个对话的文件夹在 {name} 上，它现在没有挂载——什么也没启动；等挂载恢复后再分叉这个对话。",   // 主开发 r13606 S5 (lane lg-providers): a fork's refusal for a mount says its own words (a fork is not resumed)
   "The folder is on {name}, which is not mounted right now — start again once it is back.": "文件夹在 {name} 上，它现在没有挂载——等它恢复后再重新开始。",
   "The folder is on {name}, which opens after the vault is unlocked — unlock it, then start again.": "文件夹在 {name} 上，要等保险库解锁后才能打开——请先解锁，再重新开始。",
   "vault locked": "保险库已锁定", // lane vault-e2e-password-fix-r2

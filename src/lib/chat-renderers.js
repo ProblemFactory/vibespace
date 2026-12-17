@@ -452,6 +452,10 @@ export function resumeLoadingWords({ bytes = null, startedAt = null, now = Date.
 }
 /** r12881: a resume that ENDED before it landed (src/codex-message-manager.js's one notice) — what ended, after how long, and what a
  *  person can do; never the bare English of a timed-out call */
+// 主开发 r13459 A / r13553 F2 (lane lg-providers): DID A FORK's LOAD END WITHOUT EVER BECOMING A CONVERSATION? The load's fork flag, and
+// how its loading line went away: «loaded» = it became a conversation, whatever this page pressed (a Cancel the load beat); otherwise a
+// load still standing at the exit, or this page's own Cancel, = it never did. The hub's own ended-fork notice says so by itself. PURE
+export function forkLoadNeverLanded({ fork = false, landed = false, loading = false, pressed = false } = {}) { return fork === true && landed !== true && (loading === true || pressed === true); }
 export function resumeEndedWords(c = {}) {
   const said = resumeEndedSentence(c), n = Number(c.unsent) || 0;
   // r12958 (5): the messages that waited for the load and were dropped with it are said where there were any
@@ -2268,7 +2272,7 @@ class ChatRenderers {
     if (msg.noticeKind === 'resume-ended' && msg.content?.[0]?.type === 'resume_ended') {
       const c = msg.content[0];
       // r12958 (6): on the page whose Cancel ended it, the program's end arriving before «exited» reads «You cancelled» — never «ended»
-      const mine = c.why === 'exit' && this._resumeCancelWords ? this._resumeCancelWords(c) : null;
+      const mine = this._resumeCancelWords ? this._resumeCancelWords(c) : null;   // 主开发 r13564: the view is asked of every one (a fork's is its window's fact); its words answer the program's end alone
       const el = this.appendSystem(mine || resumeEndedWords(c));
       el.classList.add('chat-resume-ended');
       // r12916 R3: «updating Codex on that machine» has its door — Manage agents AT THAT MACHINE (where its CLI's own Update is)

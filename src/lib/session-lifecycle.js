@@ -1,7 +1,7 @@
 // Session lifecycle: create/attach/resume/fork/view/kill + billing switcher + openSpec replay (mixin split from app.js, 2.82.0 audit seam).
 import { ChatView, isScopedRefusal } from './chat-view.js';
 import { namedModel } from '../model-providers.js'; // THE model door (lane fable-52-cli-321 r6) — the hub refuses what it refuses
-import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound } from './agent-meta.js';
+import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { track, metric } from './telemetry-client.js';
 import { t } from './i18n.js';
@@ -329,9 +329,11 @@ export function installSessionLifecycle(App, ctx = {}) {
         const parkedWords = (p, t) => { const at = Number(p && p.at) > 0 ? when(Number(p.at)) : '', name = (p && p.name) || ''; return p && p.stopped ? t('“{name}” is disconnected: its provider refused the sign-in — sign in again on its row.', { name }) : (p && p.trying) || !(Number(p && p.at) > 0) ? t('“{name}” is reconnecting by itself (its listing kept hanging) — trying now; press Connect on its row to try again.', { name }) : t('“{name}” is reconnecting by itself (its listing kept hanging) — the next try is at {at}; press Connect on its row to try now.', { name, at }); };
         const folderWords = !folderWaits ? '' : msg.code === 'mount_down' && msg.parked ? parkedWords({ ...msg.parked, name: msg.waitsFor || '' }, t)
           : msg.code === 'mount_down' && msg.held   // r3360: a mounts list held — the folder MAY be on a mount
-          ? (resumeId ? t('This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; resume it once the list reads again.') : t('The folder may be on a mount: VibeSpace cannot read its list of mounts right now — start again once it reads.'))
+          ? (resumeId && fork ? t('This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; fork it again once the list reads again.')   // 主开发 r13606 S5: a fork is not resumed — its own words
+            : resumeId ? t('This conversation’s folder may be on a mount: VibeSpace cannot read its list of mounts right now — nothing was started and nothing was made there; resume it once the list reads again.') : t('The folder may be on a mount: VibeSpace cannot read its list of mounts right now — start again once it reads.'))
           : msg.code === 'mount_down'
-          ? (resumeId ? t('This conversation\u2019s folder is on {name}, which is not mounted right now \u2014 nothing was started; resume it once the mount is back.', where) : t('The folder is on {name}, which is not mounted right now \u2014 start again once it is back.', where))
+          ? (resumeId && fork ? t('This conversation\u2019s folder is on {name}, which is not mounted right now \u2014 nothing was started; fork it again once the mount is back.', where)   // 主开发 r13606 S5
+            : resumeId ? t('This conversation\u2019s folder is on {name}, which is not mounted right now \u2014 nothing was started; resume it once the mount is back.', where) : t('The folder is on {name}, which is not mounted right now \u2014 start again once it is back.', where))
           : msg.resumesAtUnlock ? (createArgs.initialMessage   // the cure's should: a resume carrying the person's waiting message sends it then — said
             ? t('This conversation\u2019s folder is on {name}, which opens after the vault is unlocked \u2014 while this page is open it resumes by itself once you unlock, and then sends the message you wrote; nothing is lost.', where)
             : t('This conversation\u2019s folder is on {name}, which opens after the vault is unlocked \u2014 while this page is open it resumes by itself once you unlock; nothing is lost.', where))
@@ -362,7 +364,10 @@ export function installSessionLifecycle(App, ctx = {}) {
         // the old dead-end told the user to close the card and start over,
         // i.e. discard a live conversation. Rescue into view-only (history +
         // Resume) and offer a retry that BYPASSES the breaker.
-        if (msg.code === 'no-convo-breaker' && resumeId) {
+        // 主开发 r13556's law (lane lg-providers, record 4332's follow — also cured): A FORK's REFUSED CREATE NAMES NO CONVERSATION — `resumeId`
+        // is the conversation it was asked of, so none of the RESUME's rescue roads below is a fork's (each made its window a view of that
+        // source, or retried as a plain resume of it): a fork's refusal is said in its own window and nothing else is made
+        if (msg.code === 'no-convo-breaker' && resumeId && !fork) {
           const retry = () => this.createSession({
             cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
             backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname,
@@ -433,7 +438,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // are gone; on confirm the server also arms a one-shot agent notice
         // (prompt-context) so the session can never silently continue on the
         // false premise that its files still exist.
-        if (msg.code === 'cwd-missing' && resumeId && !recreateCwd && sessionMode === 'chat') {
+        if (msg.code === 'cwd-missing' && resumeId && !recreateCwd && sessionMode === 'chat' && !fork) {
           const missingCwd = msg.cwd || cwd || '';
           showConfirmDialog({
             title: t('Working directory is gone'),
@@ -460,7 +465,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // B-ce65 (its read, 4): a refusal names its DOOR — the sidebar opens on its Remote tab at the row of the mount that is down
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
         else showToast(text, { type: 'error' });
-        if (sessionMode === 'chat' && resumeId && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
+        if (sessionMode === 'chat' && resumeId && !fork && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
           rescueViewOnly();
           // an account the create refused (a resume that never asked — the sidebar card, resume-all; lane
           // resume-account-door): the rescued window's bar says it with its doors, on fresh facts
@@ -625,6 +630,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               winInfo.content?.addEventListener?.('pointerdown', tell, { once: true });
             }
           } else if (initialMessage) {
+            chatView.noteForkSend?.();   // 主开发 r13471: the Fork dialog's first message — counted, said only if the fork ends
             this._sendChatMessage(msg.sessionId, initialMessage);
           }
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(chatView, { win: winInfo, since: openAt }); // a QUIET window (r4 — an unattended resume) never takes the keys; B-c87d: nor one the person left (an act elsewhere since the open began)
@@ -1758,9 +1764,10 @@ export function installSessionLifecycle(App, ctx = {}) {
       const term = this.sessions.get(winId);
       win = this.wm.windows.get(winId);
       if (!win) return;
+      if (win._endedFork || win._forkHeld) return;   // 主开发 r13614 L2: a HELD window too · 主开发 r13471: an ended fork's window switches nothing (its switch would resume the source)
       spec = win._openSpec || {};
       const allSess = this.sidebar?._allSessions || [];
-      live = term && term.sessionId ? allSess.find(s => s.webuiId === term.sessionId) : null;   // r11158 hunt: no session id ⇒ no row (never the first stopped one)
+      live = term && term.sessionId && !landedAway(win) ? allSess.find(s => s.webuiId === term.sessionId) : null;   // 主开发 r13622 P2: never a stale row of a landed fork's old session ·   // r11158 hunt: no session id ⇒ no row (never the first stopped one)
     }
     const backend = live?.backend || spec.backend || 'claude';
     if (!backendFeatureCaps(backend).accounts) return; // billing switcher = backends with an account roster (META cap, not an id list)

@@ -7,8 +7,9 @@ import { turnWaitStep, turnSeq } from '../desktop-switch.js'; // lane phone-take
 import { metric, track } from './telemetry-client.js';
 import { stripAnsi } from './highlight.js';
 import { ChatMinimap } from './chat-minimap.js';
+import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one reader of a fork that landed while the page was away
 import { ChatSearch } from './chat-search.js';
-import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords } from './chat-renderers.js';
+import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
@@ -577,7 +578,7 @@ class ChatView {
       // starts with the same choice.
       onConfigChange: (patch) => this._persistSessionConfig(patch),
       // one-click Terminate+Resume from the style menu (owner UX 2.369.8)
-      onRestartSession: readOnly ? null : () => this.app?.restartConversationInPlace?.({ webuiId: this.sessionId }),
+      onRestartSession: readOnly ? null : () => { if (this._endedFork || this._forkHold) return; this.app?.restartConversationInPlace?.({ webuiId: this.sessionId }); },   // 主开发 r13606 S4: an ended fork's window restarts nothing (its live row, until the list drops it, names the source)
       // Design chip (2.366.0): a brief → a design request the agent fulfils
       // in the Design window (vibespace-design) and publishes to THIS VibeSpace (view-only windows: none)
       onDesignRequest: readOnly ? null : (brief, opts) => this._sendDesignRequest(brief, opts), // false = refused (the dropdown keeps the brief)
@@ -1270,6 +1271,7 @@ class ChatView {
     this._chatInput = new ChatInput(wsManager, sessionId, {
       getWindowSignal: () => this.winInfo?._listenerCtl?.signal || null, // B-bf17 (主开发 r8047 (3)): an upload line's tick stops at this window's close
       onSend: () => {
+        this.noteForkSend();   // 主开发 r13471: counted — said only if this window turns out to hold an ended fork
         // A SEND ALWAYS LANDS ON THE SENT MESSAGE (B-172e, inc-mt1zrvj3-wsr4):
         // a teleported seek slab keeps the window accounting it had before the
         // jump, so with nothing new since, `windowEnd < total` read "at the live
@@ -1529,6 +1531,7 @@ class ChatView {
       } else if (msg.type === 'killed' && msg.sessionId === sessionId) {
         if (msg.ok === false) this._resumeCancelGiveBack();   // r12958 (6): a kill that answers a failure gives the Cancel back
       } else if (msg.type === 'resume-loading' && msg.sessionId === sessionId) {
+        this._noteLoadLeft(msg);   // 主开发 r13606: a fork's load the hub lets go with «none» and no «exited» — read BEFORE the line goes
         this._resumeLoadingSay(msg);   // r12881: a Codex resume still loading — its one status line (and its end)
       } else if (msg.type === 'permission-mode-ack' && msg.sessionId === sessionId) {
         this._onPermissionModeAck(msg);
@@ -1624,6 +1627,7 @@ class ChatView {
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
         this._atStart = false; this._historyAt = msg.historyAt === true; if (this._historyAt) this._atRoadEnded = false;   // 主开发 r10462 (2): the road-ended mark follows the hub's word   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
+        this._noteAttachLoad(msg);   // 主开发 r13564 / r13606: F2 through a reconnect — read BEFORE the line is cleared
         this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });   // r12881: a page opened while a resume loads draws the same line
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
@@ -3339,7 +3343,7 @@ class ChatView {
         host: specHost,
       };
     }
-    const match = allSess.find(s => s.webuiId === this.sessionId);
+    const match = landedAway(this.winInfo) ? null : allSess.find(s => s.webuiId === this.sessionId);   // 主开发 r13614 S1: a fork that landed while the page was away is named by its spec alone (a stale live row of its old session names the source)
     // A terminated window's server session is GONE from the live list
     // (discovery re-lists it as STOPPED with no webuiId) — fall back to the
     // identity captured in the openSpec while it was live, else the Resume
@@ -4277,14 +4281,17 @@ class ChatView {
    *  session's «exited» take it away (B3; an ended resume is the conversation's own notice, src/codex-message-manager.js). */
   _resumeLoadingSay(f) {
     if (!f || f.state !== 'loading') {
+      if (f && f.state === 'loaded') { this._resumeLoadLanded = true; this._forkUnlanded = false; }   // 主开发 r13553 F2: how the line went away — it LOADED (a fork became a conversation); r13622: the fact cleared by the hub's word
       if (this._resumeLoadingTimer) { clearInterval(this._resumeLoadingTimer); this._resumeLoadingTimer = null; }
       const el = this._resumeLoadingEl;
       if (el && el.isConnected) el.remove();
       this._resumeLoadingEl = null; this._resumeLoadingFact = null;   // the pressed mark stays until «exited» or a give-back (r12958 (6))
       return;
     }
+    if (!this._resumeLoadingFact) this._resumeLoadLanded = false;   // a new load: not landed yet
     this._resumeLoadingFact = { bytes: Number.isFinite(f.bytes) ? f.bytes : null, startedAt: Number.isFinite(f.startedAt) ? f.startedAt : Date.now() };
     this._resumeLoadFork = f.fork === true;   // 主开发 r13386: kept past the line's end — the page that pressed words a FORK's cancel as a fork's
+    if (f.fork === true) this._forkUnlanded = true;   // 主开发 r13622: THIS WINDOW HOLDS A FORK THAT HAS NOT LANDED — its own fact, never the line's
     this._resumeLoadingTick();
     if (!this._resumeLoadingTimer) this._resumeLoadingTimer = setInterval(() => this._resumeLoadingTick(), 1000);
   }
@@ -4318,12 +4325,152 @@ class ChatView {
    *  unless the program's end record already said it there (r12958 (6)) */
   _resumeLoadingEnded() {
     const pressed = this._resumeCancelPressedAt, said = this._resumeCancelSaid, startedAt = this._resumeCancelStartedAt;
+    // 主开发 r13459 A / r13471: A FORK's LOAD THAT ENDED (cancelled, its program ended, an error answered) — it never became a conversation,
+    // so nothing this page sent to it reached Codex: its own lines say that count
+    const forkEnded = forkLoadNeverLanded({ fork: this._resumeLoadFork === true, landed: this._resumeLoadLanded === true, loading: !!this._resumeLoadingFact, pressed: !!pressed }), sent = this._forkSends || 0;   // r13553 F2: a fork that LOADED is a conversation
     this._resumeCancelPressedAt = 0; this._resumeCancelSaid = false; clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = null;
     if (this._resumeLoadingFact) this._resumeLoadingSay({ state: 'none' });
+    // 主开发 r13564 / r13606 S2: the count this page knows is said AS THIS PAGE's, ONCE A WINDOW, on its own line — never where the hub's
+    // notice already said its own count; a notice with a count drawn after it takes this line away (the hub's count wins where drawn)
+    const mine = forkEnded && sent > 0 && !this._forkCountSaid && !this._forkHubCounted ? t('{n} message(s) sent from this page while it loaded did not reach Codex.', { n: sent }) : '';
     if (pressed && !said) { const el = this._renderers.appendSystem(resumeEndedWords({ why: 'cancelled', ms: Date.now() - (startedAt || pressed), fork: this._resumeLoadFork === true })); el.classList.add('chat-resume-ended'); }
+    if (mine) { const el = this._renderers.appendSystem(mine); el.classList.add('chat-resume-ended'); this._forkCountSaid = true; this._forkCountEl = el; }
+    if (forkEnded) this._markEndedFork();
   }
-  /** the renderer asks, for an ended resume's notice: did THIS page's Cancel end it? → «You cancelled…» once, else null */
+  // 主开发 r13382 / r13459 / r13471 / r13556 / r13564 (lane lg-providers): THIS WINDOW HOLDS AN ENDED FORK — AN ENDED FORK's WINDOW NAMES NO
+  // CONVERSATION. The fact is kept on the window object (the source's id lives only inside it, for its words); the window's open spec stops
+  // naming the source (null — every loop keyed by an open spec passes it by), and its row leaves every held record by the close's own road
+  // with the close's evidence, saved though nobody typed (layout dropEndedFork). The window stays open on this page until the person closes
+  // it; the doors that read the fact (the bar and its presses, the window's menu, the billing switcher, the identity sync) stay as belts
+  _markEndedFork() {
+    if (this._endedFork) return;
+    const win = this.winInfo;
+    this._endedFork = { sourceId: (win && win._openSpec && win._openSpec.backendSessionId) || null };   // read BEFORE the spec goes
+    this._forkUnlanded = false;   // 主开发 r13622: its end clears the not-landed fact
+    if (this._resumeBar) { try { this._resumeBar.remove(); } catch { } this._resumeBar = null; }
+    if (win) { win._endedFork = this._endedFork; try { this.app?.layoutManager?.dropEndedFork?.(win); } catch { } }
+  }
+  _noteEndedForkOf(m) {
+    if (!(m && m.noticeKind === 'resume-ended' && m.content?.[0]?.type === 'resume_ended' && m.content[0].fork === true)) return;
+    this._markEndedFork();   // drawn or only counted (a reader scrolled up): the fact; its words are said where the renderer draws it (_resumeCancelSay)
+  }
+  /** 主开发 r13564 / r13606 (F2 THROUGH A RECONNECT): the attach restates the hub's load — a FORK's load this page held that the attach no
+   *  longer finds standing, on a session the hub still holds (an ended load ends the session; the hub refuses an attach of one it no
+   *  longer holds), LOADED: its «loaded» was missed while the socket was down. A first attach, a load still standing, a resume's: nothing */
+  _noteAttachLoad(msg) { if (msg && !msg.resumeLoad && this._forkUnlanded === true) { this._resumeLoadLanded = true; this._forkUnlanded = false; } }
+  /** 主开发 r13622 THE LAW: «THIS WINDOW HOLDS A FORK THAT HAS NOT LANDED» IS ITS OWN FACT (`_forkUnlanded`) — set when the fork's load is
+   *  first known, cleared only by the hub's word that it landed («loaded»; an attach of a live session with no load standing; the word
+   *  KEPT naming another conversation) or by its end (the ended mark). No door reads the loading line to know it: EVERY refusal of the
+   *  window's session, however often, takes the hold */
+  _forkLoadHeld() { return this._forkUnlanded === true && !this._endedFork; }
+  /** 主开发 r13606 / r13614 (THE SAME CLASS): the hub's «none» for a fork's load that stood here and had not landed — said by the restore on
+   *  two roads (src/server/boot-restore.js loadLeaves: a session it lets go with no «exited»; src/server/stdout/codex-events.js: a load it
+   *  took unread that has landed, its session going on). No conclusion from the page's own copy of any list: the same road as a refused
+   *  re-attach — HELD, and the hub asked */
+  _noteLoadLeft(msg) {
+    if (!msg || msg.state !== 'none' || !this._forkLoadHeld()) return;
+    this._forkLoadGone();
+  }
+  /** 主开发 r13606 / r13614 (THE MUST, ITS SHAPE): THE HUB LET THIS WINDOW's SESSION GO, OR SAID «none», WHILE A FORK's LOAD STOOD HERE AND
+   *  HAD NOT LANDED — its end was never said to this page. L2: the window is HELD, not ended — nothing that acts on the source (no rescue,
+   *  no Resume, no pick, no restart: every door reads the hold), its input not offered, ONE line that says it waits, and NOTHING dropped from
+   *  any record (no mark, no close's evidence, no «ended» words, no count): a reload inside the hold restores the slot as the record still
+   *  names it. L1: «ended» and «landed» are each THE HUB's FRESH WORD (_forkWordOfHub). L3: asked again by events — the live list the hub
+   *  sends (at a socket's open and at every change), the tab's return to view — never by a timer */
+  _forkLoadGone() {
+    if (this._forkHold || this._endedFork) return;
+    const win = this.winInfo, spec = win && win._openSpec ? { ...win._openSpec } : null;
+    const h = this._forkHold = { source: (spec && spec.backendSessionId) || null, spec, sent: this._forkSends || 0, asking: false, ac: typeof AbortController === 'function' ? new AbortController() : null, onList: null, el: null };
+    if (win) win._forkHeld = true;
+    this._resumeCancelPressedAt = 0; this._resumeCancelSaid = false; clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = null;
+    if (this._resumeLoadingFact) this._resumeLoadingSay({ state: 'none' });   // the loading line goes (its Cancel would end nothing now)
+    if (this._resumeBar) { try { this._resumeBar.remove(); } catch { } this._resumeBar = null; }
+    const el = this._renderers.appendSystem(t('Waiting for VibeSpace to say whether this fork became a conversation.')); el.classList.add('chat-resume-loading'); h.el = el;
+    try { this._chatInput?.setHeld?.(true); } catch { }
+    h.onList = (m) => { if (m && m.type === 'active-sessions') this._askForkWord(); };
+    try { this.ws?.onGlobal?.(h.onList); } catch { }
+    try { if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) this._askForkWord(); }, h.ac ? { signal: h.ac.signal } : undefined); } catch { }
+    this._askForkWord();
+  }
+  /** one ask of the hub's word (L1) — never two at once; an answer that concludes nothing leaves the hold for the next event */
+  async _askForkWord() {
+    const h = this._forkHold;
+    if (!h || h.asking || this._disposed) return;
+    h.asking = true;
+    let word = null;
+    try { word = await this._forkWordOfHub(h); } catch { word = null; }
+    h.asking = false;
+    if (this._forkHold !== h || this._disposed || !word) return;
+    if (word.live) this._forkHoldEnds(h, 'live');
+    else if (word.landed) this._forkHoldEnds(h, 'landed', word);
+    else if (word.ended) this._forkHoldEnds(h, 'ended');
+  }
+  /** the hold ends with the hub's word: LIVE — the window re-attaches as any window does; LANDED — the window names THAT conversation (its
+   *  spec, its row by the owed-recipe road) and the rescue runs from the spec just written (S1); ENDED — the mark, the drop, the words (S2),
+   *  this page's count, read-only as «exited» makes a window (S3) */
+  _forkHoldEnds(h, how, word = null) {
+    const win = this.winInfo;
+    this._forkHold = null; if (win) delete win._forkHeld;
+    this._endForkHoldListeners(h);
+    try { h.el?.remove(); } catch { }
+    if (how === 'live') { try { this._chatInput?.setHeld?.(false); } catch { } this._reattach?.(true); return; }
+    if (how === 'landed' && win && h.spec) {
+      const backend = word.backend || h.spec.backend || 'codex', own = String(word.landed);
+      this._resumeLoadLanded = true; this._forkUnlanded = false;
+      win._forkLanded = own;   // its conversation is the spec's from here (S1): never a row matched by this window's old session id
+      win._openSpec = { ...h.spec, backendSessionId: own, sessionKey: `${backend}:${own}` };
+      try { this.app?.layoutManager?.noteOwnRecipe?.(win.id); } catch { }
+      try { this._chatInput?.setHeld?.(false); } catch { }
+      this._rescueTried = false;
+      if (!this._tryViewOnlyRescue({ backend, backendSessionId: own, cwd: h.spec.cwd || '', host: h.spec.hostId || undefined })) this._setReadOnly();
+      return;
+    }
+    this._markEndedFork();
+    const el = this._renderers.appendSystem(t('This fork ended before it became a conversation. The conversation it was made from is untouched.')); el.classList.add('chat-resume-ended');
+    if (h.sent > 0 && !this._forkCountSaid && !this._forkHubCounted) { const c = this._renderers.appendSystem(t('{n} message(s) sent from this page while it loaded did not reach Codex.', { n: h.sent })); c.classList.add('chat-resume-ended'); this._forkCountSaid = true; this._forkCountEl = c; }
+    this._setReadOnly();
+  }
+  /** 主开发 r13622 P1: THE HOLD ENDS WITH ITS WINDOW — its socket handler and its document listener, ended with the hold and with the view */
+  _endForkHoldListeners(h = this._forkHold) {
+    if (!h) return;
+    try { h.ac?.abort(); } catch { }
+    try { if (h.onList) this.ws?.offGlobal?.(h.onList); } catch { }
+    h.onList = null;
+  }
+  /** 主开发 r13614 / r13616 L1 (A): THE HUB's FRESH WORD about this window's session — one awaited ask (GET /api/active?word=<its id>, the
+   *  hub's word read from its memory alone: src/server/boot-restore.js sessionWordOf), made whatever the tab's visibility. FIVE WORDS:
+   *  live → { live } (the window re-attaches as any window does); kept naming another conversation than the source → { landed }; kept
+   *  naming the source, or none → { ended }; restoring, not-read, a failed ask or a hub that says no word → null (nothing concluded: the
+   *  next event asks again) */
+  async _forkWordOfHub(h) {
+    if (typeof fetch !== 'function') return null;
+    let d = null;
+    try {
+      const r = await fetch('/api/active?word=' + encodeURIComponent(this.sessionId), { cache: 'no-store', credentials: 'same-origin' });
+      if (!r || !r.ok) return null;
+      d = await r.json();
+    } catch { return null; }
+    const w = d && d.word;
+    if (!w || typeof w !== 'object' || w.of !== this.sessionId) return null;
+    if (w.is === 'live') return { live: true };
+    if (w.is === 'kept') {
+      const own = w.backendSessionId ? String(w.backendSessionId) : '';
+      return own && h.source && own !== String(h.source) ? { landed: own, backend: w.backend || null } : { ended: true };
+    }
+    if (w.is === 'none') return { ended: true };
+    return null;
+  }
+  /** a message this page sent to this window (the chat's input, the Fork dialog's first message) — the count an ended fork says */
+  noteForkSend() { this._forkSends = (this._forkSends || 0) + 1; }
+  /** the renderer asks, for EVERY ended resume's notice it draws (live, from a loaded history, on a rebuild): a fork's marks this window's
+   *  fact (主开发 r13564); for the program's end: did THIS page's Cancel end it? → «You cancelled…» once, else null */
   _resumeCancelSay(c) {
+    if (c && c.fork === true) {
+      // 主开发 r13606 S2: a fork's notice drawn with the hub's count — the count is said once a window, and the hub's wins: this page's own line goes
+      if (Number(c.unsent) > 0) { this._forkHubCounted = true; if (this._forkCountEl) { try { this._forkCountEl.remove(); } catch { } this._forkCountEl = null; } }
+      this._markEndedFork();
+    }
+    if (!(c && c.why === 'exit')) return null;
     if (!this._resumeCancelPressedAt || this._resumeCancelSaid) return null;
     this._resumeCancelSaid = true;
     return resumeEndedWords({ why: 'cancelled', ms: Number.isFinite(c && c.ms) ? c.ms : Date.now() - (this._resumeCancelStartedAt || this._resumeCancelPressedAt), unsent: c && c.unsent, fork: !!(c && c.fork === true) });
@@ -5484,6 +5631,7 @@ class ChatView {
     try {
       if (op.op === 'create') {
         const drawnBefore = !!op.message && !!this._renderedMsgIds?.has(op.message.id);   // round 11: the create's own dedup, read first
+        this._noteEndedForkOf(op.message);   // r13471: the ended-fork notice, drawn or only counted
         this._onCreateMessage(op.message, op.before ? op : null);
         this._noteRecordKind(op.message);
         if (op.message?.noticeKind === 'artifact') this._onArtifactCard(op.message, true); // lane artifacts-model: the LIVE birth (auto-open + the chip)
@@ -6293,6 +6441,7 @@ class ChatView {
    *  override (the billing-switcher dance: geometry survives, transcript
    *  flushes before --resume). */
   _restartWithPermission(mode) {
+    if (this._endedFork || this._forkHold) return;   // 主开发 r13606 S4 / r13614 L2: an ended (or held) fork's window restart-resumes nothing (it would resume the source)
     const ids = this._getSessionIds();
     const backendSessionId = ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId;
     const cwd = ids.cwd || this.winInfo?._openSpec?.cwd || '';
@@ -6315,6 +6464,7 @@ class ChatView {
   }
 
   _persistSessionConfig(patch) {
+    if (this._endedFork || this._forkHold) return;   // 主开发 r13606 S4 / r13614 L2: an ended (or held) fork's picks write no conversation's config (its live row, until the list drops it, names the source)
     try {
       const sb = this.app?.sidebar;
       if (!sb?.setSessionConfig) return;
@@ -8731,6 +8881,11 @@ class ChatView {
     // fleet report). Only when even that can't work, show the bare error.
     this._chatInput?.endWordWait?.();   // 主开发 r11684 M3: the re-attach's REFUSAL ends a wait no answer reached — today's road, before the window turns read-only or is rescued
     this._hideTyping();
+    // 主开发 r13606 / r13614 (the must): A WINDOW THAT HELD A FORK's LOAD NEVER TAKES A RESUME's RESCUE ON THE SOURCE — an ended fork's window
+    // names no conversation, a held one waits for the hub's word (nothing to rescue); a fork's load that stood here and had not landed when
+    // the hub let the session go is HELD and the hub asked (_forkLoadGone)
+    if (this._endedFork || this._forkHold) return;
+    if (this._forkLoadHeld()) { this._forkLoadGone(); return; }
     if (!this._tryViewOnlyRescue()) {
       this._renderers.appendSystem(msg.message || msg.error || t('Session not found.'));
       this._setReadOnly();
@@ -8745,11 +8900,11 @@ class ChatView {
   // works even with the session's host machine down), then the Resume bar.
   // Without this, every layout replay after the server lost its sessions
   // (OOM kill, pod recreation) opened BLANK read-only windows.
-  _tryViewOnlyRescue() {
+  _tryViewOnlyRescue(given = null) {   // `given`: the ids the caller just wrote (主开发 r13614 S1: a landed fork's spec, never a stale live row)
     if (this._rescueTried || this._readOnly) return false;
     if (this.sessionId.startsWith('view-') || this.sessionId.startsWith('sub-')) return false;
     if (this._total > 0 || this._elements.size > 0) return false;
-    const ids = this._getSessionIds() || {};
+    const ids = given || this._getSessionIds() || {};
     const bsid = ids.backendSessionId;
     // needs the REAL backend id — a webui `sess-N` placeholder has no transcript
     if (!bsid || /^sess-\d/.test(bsid)) return false;
@@ -8814,6 +8969,7 @@ class ChatView {
     // 主开发 r13382 (lane lg-providers): an ENDED FORK offers no Resume — it never became a conversation of its own and its window still
     // carries the one it was made from, so a Resume here would resume THAT one under the fork's name. Nothing is drawn in its place
     if (this._messages?.some((m) => m && m.noticeKind === 'resume-ended' && m.content?.[0]?.type === 'resume_ended' && m.content[0].fork === true)) return;
+    if (this._endedFork || this._forkHold) return;   // 主开发 r13471 / r13614 L2: the window's fact (or its hold) — read before any message is loaded
     const container = this._container;
     if (!container) return;
     if (this._subagentView) {
@@ -9001,6 +9157,7 @@ class ChatView {
   // lane signin-card-real-screen: a LIVE wall's CLI is stopped first (resuming beside it = two writers).
   _resendWaiting(at) {   // B-c87d r671: `at` = the start of the press that asked (a sign-in landing presses nothing: unhanded)
     if (at === undefined) at = this.app?._openStartNow?.();
+    if (this._endedFork || this._forkHold) return;   // r13471 / r13614 L2
     if (this._signinLive) { this._signinLive = false; this._afterLiveCli(() => { if (!this._disposed) this._resendWaiting(at); }); return; } // after the wait: a disposed view never acts (r3 N4)
     const ids = this._getSessionIds();
     const backend = ids.backend || 'claude';
@@ -9051,7 +9208,9 @@ class ChatView {
    *  the same id — another page's resume rebuilt this dead view live, layout _deadFor — is another window). */
   _ownsWindow() { return !this._disposed && !!this.winInfo && this.app?.wm?.windows?.get?.(this.winInfo.id) === this.winInfo; }
 
-  _resumeAndClose({ accountId, asked = false, at = this.app?._openStartNow?.() } = {}) {   // B-c87d r558: the open's start is THIS press, read before the account check's wait and handed to the create
+  _resumeAndClose({ accountId, asked = false, at = this.app?._openStartNow?.() } = {}) {
+    if (this._endedFork || this._forkHold) return;   // 主开发 r13471 / r13614 L2: an ended (or held) fork's window resumes nothing (it would resume the source)
+    // B-c87d r558: the open's start is THIS press, read before the account check's wait and handed to the create
     // A DISPOSED VIEW NEVER ACTS (r3 N4): after the account check's wait this view may have lost its window — closed, or re-made
     // under its id as the live session another page resumed: nothing to resume here (the live window is the answer — raised, said)
     if (!this._ownsWindow()) {
@@ -9877,6 +10036,7 @@ class ChatView {
   dispose() {
     this._statusBar?.dispose?.();
     clearTimeout(this._rewindAnswerTimer); this._rewindCancel?.(); // B-437e: a closed view says nothing about a rewind
+    this._endForkHoldListeners();   // 主开发 r13622 P1: a held window's two listeners end with it
     this._endKeptView?.(); // B-437e U3 (r2372 (2)): «Checking the files…» and the strip's size watcher end with the view
     clearTimeout(this._historyReaskTimer); this._historyReaskTimer = null; try { this._historyAskCancel?.(); this._historyReloadCancel?.(); this._historyReadyOff?.(); } catch { }   // row B-422c: a closed view asks nothing again
     try { this._outboxOff?.(); } catch { } // lane outbox-session-chip: the chip stops hearing the outbox feed

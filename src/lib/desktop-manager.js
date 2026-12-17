@@ -344,6 +344,15 @@ export class DesktopManager {
     this._noteDeparted(winId, 'closed'); // the evidence the server's shrink belt reads (userW inc-mun7qjmw-iksh)
   }
 
+  /** 主开发 r13556 / r13564 (lane lg-providers, record 4332's follow): AN ENDED FORK's WINDOW NAMES NO CONVERSATION — its row leaves every held
+   *  record by the CLOSE's own road (purgeClosedWindow: every record, the close's evidence 'closed', a desktop not on show owed) while the
+   *  window itself stays open on this page; every held chain that names it is read without it first (chainWithout). */
+  purgeEndedFork(winId) {
+    if (!winId) return;
+    for (const [desk, st] of this._savedStates) { const add = chainWithout(st, winId); if (add.length) this._setRecord(desk, mergeDesktopRecord({ record: st, add })); }
+    this.purgeClosedWindow(winId);
+  }
+
   // ── The held records (userW inc-mun7qjmw-iksh; PURE rule in src/lib/desktop-record.js) ──
   // A desktop's held record (`_savedStates`) is a VIEW of the server's record plus what this page has built. The ONE
   // writer is _setRecord, and every call hands it either a record straight off the wire (boot, a remote record) or a
@@ -374,6 +383,11 @@ export class DesktopManager {
       this._noteDeparted(id, 'moved');
       return true;
     });
+    // 主开发 r13556 / r13564: AN ENDED FORK's WINDOW IS IN NO WRITE while it stays open here — a record written before its end (another page's in
+    // flight, the record a stale refusal hands back) brings its row into the held record again: left out, with the close's evidence, and every
+    // chain that names it read without it
+    const endedHere = windowIds(held).filter((id) => !!this.app.wm.windows.get(id)?._endedFork);
+    for (const id of endedHere) this._noteDeparted(id, 'closed');
     const unbuilt = this._unbuilt(desktopId, held);
     lm.dropUnbuiltMembers?.(unbuilt.filter((id) => !this._isAsked(desktopId, id))); // a chain waiting for a window the page could not build is rebuilt without it (a dedup's waits for the hub's verdict — r3 G)
     // a PHONE writes membership, never arrangement (§6b guard 10): the boxes, z, maximize / minimize / snap of the windows
@@ -385,7 +399,7 @@ export class DesktopManager {
     // its members form here — every row of that group written with it (rideKept); the page's rows never disagree about a group
     const ghosts = this.ghostsOf(desktopId).filter((id) => !unbuilt.includes(id)); // …a copy this write lets go (a dedup it proposes) rides nothing
     const rode = ghosts.length ? rideKept(held, built, ghosts) : null;
-    const onto = mergeDesktopRecord({ record: held, built: rode ? rode.built : built, remove: [...unbuilt, ...elsewhere] });
+    const onto = mergeDesktopRecord({ record: endedHere.length ? chainsWithout(held, endedHere) : held, built: rode ? rode.built : built, remove: [...unbuilt, ...elsewhere, ...endedHere] });
     const merged = rode && rode.rows.length ? mergeDesktopRecord({ record: onto, add: rode.rows }) : onto;
     // A WINDOW NEVER LOSES ITS NAME (lane layout-stopped-window): a session window this page built that names no conversation and
     // no server session yet (a new session whose create has not answered) and that the last record on the wire did not list is
@@ -906,6 +920,7 @@ export class DesktopManager {
     for (const desk of desks) {
       for (const w of this._savedStates.get(desk)?.windows || []) {
         if (!mine(w)) continue;
+        if (this.app.wm.windows.get(rowId(w))?._endedFork) continue; // 主开发 r13606 S1: a held row of an ENDED FORK's window HERE (a refill brought it back before this page's next write) is no row of the conversation it names — never re-opened under that window's id (recordFor's belt)
         if (winId != null && rowId(w) === String(winId)) return { desk, id: rowId(w), row: w };
         if (!hit) hit = { desk, id: rowId(w), row: w };
       }

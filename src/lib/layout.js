@@ -505,6 +505,7 @@ class LayoutManager {
           const win = this.app.wm.windows.get(winId);
           const a = arrangementFor(layers, rw) || (!win && held ? arrangementFor(held, rw) : null); // this page's arrangement of the entry (null: none — a live phone record on a desktop; a row not drawn yet takes the held record's, r4)
           if (!win && ghostRows.has(String(winId))) continue; // a copy this page cannot build (r5 O — desktop-manager copiesOf): never built here
+          if (win && win._endedFork) continue; // 主开发 r13556 / r13564: a row for an ENDED FORK's window was written before its end (a record in flight, an older page's) — nothing of it applies: never rebuilt as the conversation its row names (the dead view's re-key), the window kept as it is
           // a window whose chain act is held: the record's entry for it (its box = its OLD frame's) is older than the act —
           // skipped whole, the act re-sent below (stage-blank verify r5)
           if (win && heldChain.has(String(winId))) { heldClosed = true; continue; }
@@ -562,6 +563,8 @@ class LayoutManager {
           // client last saw it, and the apply's dirty clear swallowed the drag's own save)
           const heldGeom = this.actHeld(win._boundsAt, receivedAt, win);
           if (heldGeom) heldMoved = true;
+          // 主开发 r13606 S3: a window in a live group that holds an ENDED FORK's window is this page's own arrangement until the person moves it
+          const inEndedGroup = !!win._tabChain && Array.isArray(win._tabChain.tabs) && win._tabChain.tabs.some((m) => !!this.app.wm.windows.get(m)?._endedFork);
 
           // Update gridBounds. Epsilon must exceed the px-rounding drift:
           // _captureGridBounds derives fractions from INTEGER offsetLeft/Width,
@@ -569,7 +572,7 @@ class LayoutManager {
           // 1280w) — the old 0.0001 epsilon saw that as a "change" and clients
           // with different viewport sizes re-broadcast forever (ping-pong).
           // 0.002 ≈ 2-4px: below any real move, above all rounding noise.
-          if (a && a.gridBounds && !heldGeom) { // a phone's record moves no box on a desktop, a phone takes none (guard 10)
+          if (a && a.gridBounds && !heldGeom && !inEndedGroup) { // a phone's record moves no box on a desktop, a phone takes none (guard 10)
             const EPS = 0.002;
             const changed = !win.gridBounds
               || Math.abs(win.gridBounds.left - a.gridBounds.left) > EPS
@@ -589,7 +592,7 @@ class LayoutManager {
             win.element.style.zIndex = z;
             if (z >= this.app.wm.zIndex) this.app.wm.zIndex = z + 1;
           }
-          if (a && !heldGeom) {
+          if (a && !heldGeom && !inEndedGroup) {
             // maximize (a desktop's — a phone's subset carries the minimize alone, guard 5)
             if ('isMaximized' in a) {
               const isMax = a.isMaximized ?? false;
@@ -631,6 +634,7 @@ class LayoutManager {
             // e.g. a createSession window still waiting for its 'created' reply.
             // Closing it here would KILL the just-created session.
             if (!win?._openSpec && !win?._placeholderOf) continue; // …a placeholder is the record's entry: it leaves with it
+            if (win?._endedFork) continue; // 主开发 r13553 F1: an ENDED FORK's window is in no record (the capture leaves it out) — another page's record never closes it here; the page that saw the end keeps it until the person closes it
             // THE HELD MOVE (verify r2): this page moved the window HERE after the record arrived — it stays
             if (this.actHeld(win._movedAt, receivedAt, win)) { heldMoved = true; continue; }
             // A WINDOW BORN AFTER THE RECORD ARRIVED (2.369.199 integration): a record deferred under a gate — the boot's 5 s
@@ -686,12 +690,17 @@ class LayoutManager {
         // for that drag's pointerup — §6b guard 3) keeps its ratio on BOTH
         // in-place paths and re-arms one save below (v2 verify r1 ①).
         const localChainKeys = new Set();
+        const endedGroups = new Set();   // 主开发 r13606 S3: the members of a live group that holds an ended fork's window
         for (const [, w] of this.app.wm.windows) {
           if (w._tabChain && w._tabChain.tabs[0] === w.id) {
             // a chain on ANOTHER desktop (hidden there) is not this record's to judge (verify r2: every save of
             // the desktop on show by another client BROKE every tab group this page held on its other desktops —
             // the group gone on the page, then on the server with this page's next save of that desktop)
             if (activeDesk && w._desktopId && w._desktopId !== activeDesk) continue;
+            // 主开发 r13606 S3: A GROUP THAT HOLDS AN ENDED FORK's WINDOW is written without it (captureWin) — read AS WRITTEN against the
+            // record, and NOTHING of a record changes it here (no break, no rebuild, no reorder, no ratio): it moves only under the person's hand
+            const endedIn = w._tabChain.tabs.filter((m) => !!this.app.wm.windows.get(m)?._endedFork).map(String);
+            if (endedIn.length) { const asWritten = withoutMembers(w._tabChain, endedIn); if (asWritten) localChainKeys.add(chainSyncKey(asWritten)); for (const m of w._tabChain.tabs) endedGroups.add(String(m)); continue; }
             const key = chainSyncKey(w._tabChain);
             localChainKeys.add(key);
             // THE HELD CHAIN (verify r5 ②): a group this page changed — a merge, a side-by-side, an unsplit, a swap, a reorder, a
@@ -751,6 +760,7 @@ class LayoutManager {
           // …nor is a record's group rebuilt around a member this page just moved out of (or into) a group (verify r5 ②: a
           // tear-off was undone by the older record's chain re-created around the window that left)
           if ((tc.tabs || []).some((id) => { const m = this.app.wm.windows.get(String(id)); return m && this.actHeld(m._chainAt, receivedAt, m); })) { heldKept = true; continue; }
+          if ((tc.tabs || []).some((id) => endedGroups.has(String(id)))) continue;   // 主开发 r13606 S3: no record's group is formed around a member of a group that holds an ended fork
           this._queueChain(key, tc, { desk: activeDesk || null });
         }
       }
@@ -798,6 +808,16 @@ class LayoutManager {
     (this._owedRecipes || (this._owedRecipes = new Set())).add(id);
     this.app.desktopManager?.markDirty?.(w?._desktopId); // its desktop goes with the next save (the one on show always does)
     this.scheduleAutoSave();
+  }
+  /** 主开发 r13556 / r13564 (lane lg-providers, record 4332's follow): AN ENDED FORK's WINDOW NAMES NO CONVERSATION. Its open spec stops naming
+   *  the conversation it was made from (null: every loop keyed by an open spec passes it by); its row leaves every held record by the
+   *  close's own road (desktop-manager purgeEndedFork: the close's evidence 'closed', every held chain read without it) while the window
+   *  stays open here; and that save goes out though nobody typed — the owed-recipe road (no dirty bit, no input time). */
+  dropEndedFork(win) {
+    if (!win || !win._endedFork || !win.id) return;
+    win._openSpec = null;
+    this.app.desktopManager?.purgeEndedFork?.(win.id);
+    this.noteOwnRecipe(win.id);
   }
   /** the desktops of the recipes still owed (a window gone owes nothing) */
   _owedDesks() {
@@ -1377,6 +1397,7 @@ class LayoutManager {
    *  view is never rebuilt by a record (it is the newer fact), nor a view whose record names a session the hub lists as stopped. */
   _deadFor(win, now) {
     if (!win || !now || now.action !== 'attachSession' || !now.serverId || (win.type !== 'chat' && win.type !== 'terminal')) return false;
+    if (win._endedFork) return false;   // 主开发 r13606: an ENDED FORK's window (no open spec) is never a dead view a record re-keys — on the desktop on show or one not on show (desktop-manager cacheRemoteState)
     const was = win._openSpec || {};
     if (was.action === 'attachSession' && was.serverId === now.serverId) return false;
     if ((was.backendSessionId || null) && now.backendSessionId && was.backendSessionId !== now.backendSessionId) return false; // another conversation: not this row's re-key
@@ -1440,6 +1461,7 @@ class LayoutManager {
       // normal desktop and autosave captured it).
       if (win.type === 'stage-placeholder' || win._isStagePlaceholder) return null;
       if (win.type === 'form') return null; // lane dialog-yield: a FORM is this client's own, like a popover — no layout, sync, desktop or preset record
+      if (win._endedFork) return null; // 主开发 r13471: an ENDED FORK's window is never saved — a reload, another device and the boot restore never bring its slot back as the source
       const el = win.element;
       const termSession = this.app.sessions.get(id);
       // Ensure gridBounds is up to date
@@ -1485,6 +1507,9 @@ class LayoutManager {
         winState.tabChain = { tabs: [...c.tabs], active: c.active, layout: c.layout === 'split' ? 'split' : 'tabs', order: [...(c.order || c.tabs)] };
         if (c.layout === 'split' && c.split) winState.tabChain.split = { pair: [...c.split.pair], ratio: c.split.ratio, dir: 'row', left: [...(c.split.left || [])], right: [...(c.split.right || [])] }; // split tabs v2: the strip order + the SIDES (a missing field reads as the pre-v2 default — repaired by rule)
         winState.isTabGuest = c.tabs[0] !== id;
+        // 主开发 r13556 / r13564: an ENDED FORK's window is in no record, so no chain written names it (a restore waits for every member it names)
+        const endedTabs = c.tabs.filter((m) => String(m) !== String(id) && !!this.app.wm.windows.get(m)?._endedFork);
+        if (endedTabs.length) { const left = withoutMembers(winState.tabChain, endedTabs.map(String)); if (left) { winState.tabChain = left; winState.isTabGuest = String(left.tabs[0]) !== String(id); } else { delete winState.tabChain; delete winState.isTabGuest; } }
       } else {
         const pc = this.pendingChainOf(id); // a member of a chain still waiting for its last member: the RECORD's chain, never flat
         if (pc) { winState.tabChain = JSON.parse(JSON.stringify(pc)); winState.isTabGuest = pc.tabs[0] !== id; }

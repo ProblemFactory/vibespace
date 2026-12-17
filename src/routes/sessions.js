@@ -1064,7 +1064,11 @@ function setup(ctx) {
         hostName: (s.host && hosts && typeof hosts.nameOf === 'function' && hosts.nameOf(s.host)) || s.hostName || null,   // the rename's U1: from the record by id (the kept copy for a machine gone)
       });
     }
-    res.json({ sessions });
+    // 主开发 r13614 (A), lane lg-providers: `?word=<a session id>` — THE HUB's WORD on that one session, from memory (boot-restore
+    // sessionWordOf: live · restoring · kept + its conversation · none · not-read); a page holding a fork's window reads it after a refusal
+    const asked = typeof req.query?.word === 'string' ? req.query.word.slice(0, 120) : '';
+    const word = asked && typeof ctx.sessionWordOf === 'function' ? ctx.sessionWordOf(asked) : null;
+    res.json(word ? { sessions, word } : { sessions });
   });
 }
 

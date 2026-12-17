@@ -605,6 +605,257 @@ console.log('⑨ THE TRAIN FORM\'s TWO CURES (主开发 r12958, named) — a hub
     '⑨ r13238 (3): the restore\'s two let-go roads (unadopt, the late register\'s listing) end a standing load there — the fact cleared, the page told, its frames given back; (1) the hub hands the guard\'s keeper to the delivery object and the delivery object to the restore');
 }
 
+console.log('⑩ AN ENDED FORK IS A FACT OF THE WINDOW (主开发 r13459 A / r13471): every door that can resume from it reads it; the slot is dropped');
+{
+  // THE WINDOW's MENU, BY BEHAVIOUR: its row is the one its spec names — for an ended fork's window that is the SOURCE (Restart, Terminate,
+  // Resume of ANOTHER conversation); the fact answers no row. RED: a copy of the taskbar without the fact's guard answers the source's row
+  if (!('localStorage' in globalThis)) globalThis.localStorage = { getItem: () => null, setItem() { }, removeItem() { } };   // the page's store, stood in where node has none
+  const TB = await import(path.join(REPO, 'src/lib/taskbar.js'));
+  const SRC = { sessionId: 'src-1', webuiId: 'w-src', status: 'live', name: 'the source' };
+  const app = { sidebar: { _allSessions: [SRC] } };
+  const winOf = (ended) => ({ type: 'chat', _openSpec: { backendSessionId: 'src-1', serverId: 'w-fork' }, ...(ended ? { _endedFork: { sourceId: 'src-1' } } : {}) });
+  const TBSRC = read('src/lib/taskbar.js');
+  // the copy's own load-time registration of the window menu dropped (a second instance would register the same commands twice: a throw)
+  const TBcut = await import(MK.write('src/lib/taskbar.js', anchored(anchored(TBSRC, "  if (win._endedFork || win._forkHeld) return null;", '', 'the fact\'s guard cut'), '\nregisterWindowMenu();\n', '\n', 'the copy registers nothing'), 'no-ended-fork', { esm: true }));
+  ok(TB.sessionForWin(app, winOf(false)) === SRC && TB.sessionForWin(app, winOf(true)) === null && TBcut.sessionForWin(app, winOf(true)) === SRC,
+    '⑩ THE WINDOW\'s MENU: a window whose spec names the source answers the source\'s row; an ENDED FORK\'s window answers NO row (no Restart, Terminate or Resume of the conversation it was made from); RED (the guard cut, in a copy): the source\'s live row — an act on ANOTHER conversation from the fork\'s window');
+  // THE FACT, set where the page learns the fork ended, and read by every door of the live page (their code, read whole)
+  const cv = read('src/lib/chat-view.js'), lay = read('src/lib/layout.js'), appSrc = read('src/lib/app.js'), life = read('src/lib/session-lifecycle.js');
+  const mark = cv.slice(cv.indexOf('  _markEndedFork() {'), cv.indexOf('  noteForkSend() {'));
+  const SPEC_READ = 'this._endedFork = { sourceId: (win && win._openSpec && win._openSpec.backendSessionId) || null };', TO_LAYOUT = 'if (win) { win._endedFork = this._endedFork; try { this.app?.layoutManager?.dropEndedFork?.(win); } catch { } }';
+  ok(gateOf(mark.includes(SPEC_READ)) && gateOf(mark.indexOf(SPEC_READ) < mark.indexOf(TO_LAYOUT)) && gateOf(mark.includes('this._resumeBar.remove()'))
+    && verdictOf(cv.indexOf("this._noteEndedForkOf(op.message);") > 0 && cv.indexOf("this._noteEndedForkOf(op.message);") < cv.indexOf("this._onCreateMessage(op.message, op.before ? op : null);")),
+    '⑩ THE FACT (主开发 r13556 / r13564 — an ended fork\'s window names no conversation): kept on the window object, the source\'s id read BEFORE the spec goes, then the layout\'s road (dropEndedFork: the spec null, the row out of every held record by the close\'s road, saved though nobody typed — its behaviour: test-layout-stopped-window §A); the bar taken down; the hub\'s ended-fork notice sets it on the LIVE create BEFORE the view decides whether to draw or only count it (a reader scrolled up)');
+  // 主开发 r13606 S6: THE CHAT VIEW's HALF BY BEHAVIOUR — the REAL methods of src/lib/chat-view.js (DOM-free at import) on a stand-in view.
+  // The renderer asks the view of EVERY ended notice it draws (src/lib/chat-renderers.js — its one line, by its text)
+  ok(gateOf(read('src/lib/chat-renderers.js').includes("const mine = this._resumeCancelWords ? this._resumeCancelWords(c) : null;")), '⑩ r13564 the renderer asks the view of every ended notice it draws (live, loaded or rebuilt) — the program\'s end no longer alone');
+  const CVSRC = read('src/lib/chat-view.js');
+  const { ChatView: CV } = await import(path.join(REPO, 'src/lib/chat-view.js'));
+  const FSRC = 'c0de0001-src', FLANDED = 'c0de0002-own';
+  const stand = (Cls, o = {}) => {
+    const said = [], dropped = [], sent = [], recipes = [];
+    const v = Object.assign(Object.create(Cls.prototype), {
+      sessionId: 'sess-77-19000', _disposed: false, _messages: [], _elements: new Map(), _total: 0,
+      winInfo: { id: 'win-f', title: 'Fork of a', _openSpec: { action: 'attachSession', serverId: 'sess-77-19000', backend: 'codex', backendSessionId: FSRC, sessionKey: 'codex:' + FSRC, cwd: '/w' } },
+      _renderers: { appendSystem: (text) => { const el = { text: String(text), removed: false, classList: { add() { } }, remove() { el.removed = true; } }; said.push(el); return el; } },
+      ws: { send: (m) => sent.push(m), onGlobal() { }, offGlobal() { }, attachesInFlight: () => 0 },
+      app: { layoutManager: { dropEndedFork: (w) => { dropped.push(w.id); w._openSpec = null; }, noteOwnRecipe: (id) => recipes.push(id) }, sidebar: { _allSessions: [], _webuiSessions: [], refresh: async () => { } } },
+      _hideTyping() { }, _setReadOnly() { this._readOnlyCalls = (this._readOnlyCalls || 0) + 1; },
+      ...o,
+    });
+    return { v, said, dropped, sent, recipes, words: () => said.filter((e) => !e.removed).map((e) => e.text) };
+  };
+  const loading = (o = {}) => ({ _resumeLoadingFact: { bytes: null, startedAt: Date.now() - 4000 }, _resumeLoadFork: true, _resumeLoadLanded: false, _forkUnlanded: true, ...o });   // r13622: the not-landed fact, the window's own
+  const notice = (fork, extra = {}) => ({ noticeKind: 'resume-ended', content: [{ type: 'resume_ended', why: 'exit', fork, ...extra }] });
+  // THE MARK — from a drawn notice and from the live create's op; a NON-FORK ended notice does not mark
+  const d1 = stand(CV); d1.v._resumeCancelSay({ why: 'exit', fork: true });
+  const d2 = stand(CV); d2.v._resumeCancelSay({ why: 'too-large', fork: false });
+  const c1 = stand(CV); c1.v._noteEndedForkOf(notice(true));
+  const c2 = stand(CV); c2.v._noteEndedForkOf(notice(false));
+  ok(gateOf(d1.v._endedFork?.sourceId === FSRC && d1.v.winInfo._endedFork === d1.v._endedFork && d1.dropped.length === 1 && d1.v.winInfo._openSpec === null) && gateOf(c1.v._endedFork?.sourceId === FSRC && c1.dropped.length === 1)
+    && verdictOf(!d2.v._endedFork && !d2.dropped.length && !c2.v._endedFork && !c2.dropped.length && d2.v.winInfo._openSpec.backendSessionId === FSRC),
+    '⑩ S6 THE MARK by behaviour: a FORK\'s ended notice — drawn (the renderer\'s ask) or on the live create\'s op — marks the window (its fact naming the source, read before the spec goes; the layout\'s drop asked once; the spec null); a RESUME\'s ended notice marks NOTHING (its spec still names its conversation)', { d1: d1.v._endedFork, d2: !!d2.v._endedFork, c2: !!c2.v._endedFork });
+  // THE COUNT, ONCE A WINDOW (S2) — both orders
+  const PAGE = (n) => `${n} message(s) sent from this page while it loaded did not reach Codex.`;
+  const o1 = stand(CV, loading({ _forkSends: 2 }));
+  o1.v._resumeLoadingEnded();   // «exited» first: this page's line
+  const o1before = o1.words().filter((w) => w === PAGE(2)).length;
+  o1.v._resumeCancelSay({ why: 'exit', fork: true, unsent: 3 });   // then the hub's notice WITH its count: the renderer says the hub's
+  const o2 = stand(CV, loading({ _forkSends: 2, _resumeCancelPressedAt: Date.now() - 2000, _resumeCancelStartedAt: Date.now() - 6000 }));
+  o2.v._resumeCancelSay({ why: 'too-large', fork: true, unsent: 2 });   // the hub's notice first (its count), then «exited» after this page's Cancel
+  o2.v._resumeLoadingEnded();
+  const o3 = stand(CV, loading({ _forkSends: 1 }));
+  o3.v._resumeLoadingEnded(); o3.v._resumeLoadingEnded();   // a second end said nothing twice
+  ok(o1before === 1 && gateOf(!o1.words().includes(PAGE(2))) && gateOf(!o2.words().some((w) => w.includes('from this page')) && o2.words().some((w) => /You cancelled/.test(w))) && verdictOf(o3.words().filter((w) => w === PAGE(1)).length === 1),
+    '⑩ S2 THE COUNT IS SAID ONCE A WINDOW: «exited» first — this page\'s count line, then the hub\'s notice with its own count TAKES IT AWAY (the hub\'s wins where drawn); the hub\'s notice first — the «You cancelled» line after this page\'s Cancel carries NO count; a second end says nothing again', { o1: o1.words(), o2: o2.words(), o3: o3.words() });
+  // THE LANDED LINE AT THE ATTACH REPLY (F2 through a reconnect): a fork's load held, the attach finds none standing ⇒ landed; a first attach,
+  // a load still standing, a resume's load: nothing set
+  const a1 = stand(CV, loading()); a1.v._noteAttachLoad({ type: 'attached', resumeLoad: null });
+  const a2 = stand(CV); a2.v._noteAttachLoad({ type: 'attached', resumeLoad: null });
+  const a3 = stand(CV, loading()); a3.v._noteAttachLoad({ type: 'attached', resumeLoad: { state: 'loading', fork: true } });
+  const a4 = stand(CV, loading({ _resumeLoadFork: false, _forkUnlanded: false })); a4.v._noteAttachLoad({ type: 'attached', resumeLoad: null });
+  ok(gateOf(a1.v._resumeLoadLanded === true && a1.v._forkUnlanded === false) && verdictOf(a2.v._resumeLoadLanded !== true && a3.v._resumeLoadLanded === false && a4.v._resumeLoadLanded === false)
+    && verdictOf(CVSRC.indexOf('this._noteAttachLoad(msg);') > 0 && CVSRC.indexOf('this._noteAttachLoad(msg);') < CVSRC.indexOf("this._resumeLoadingSay(msg.resumeLoad ? { ...msg.resumeLoad, state: 'loading' } : { state: 'none' });")),
+    '⑩ r13564 / S6 THE LANDED LINE AT THE ATTACH REPLY: a fork\'s load this page held, the attach finding none standing — LANDED; a first attach, a load still standing, a resume\'s load — nothing set; read before the attach clears the line', { a1: a1.v._resumeLoadLanded, a2: a2.v._resumeLoadLanded, a3: a3.v._resumeLoadLanded, a4: a4.v._resumeLoadLanded });
+  // 主开发 r13606 / r13614 / r13616 THE MUST, ITS SHAPE: a fork's load stood here and had not landed; the re-attach REFUSED (the hub's
+  // «Session … not found», no code) or the hub's «none» — the window is HELD, NOT ENDED, until THE HUB's FRESH WORD (one awaited ask of
+  // GET /api/active?word=<its id>, whatever the tab's visibility): live ⇒ re-attach; kept naming another conversation ⇒ LANDED; kept naming
+  // the source, or none ⇒ ENDED; restoring, not-read, a failed ask ⇒ nothing. Asked again by events, never by a timer
+  const REFUSED = { type: 'error', sessionId: 'sess-77-19000', message: 'Session sess-77-19000 not found' };
+  const WAIT = 'Waiting for VibeSpace to say whether this fork became a conversation.';
+  const ENDED_LINE = 'This fork ended before it became a conversation. The conversation it was made from is untouched.';
+  const realFetch = globalThis.fetch, realDoc = globalThis.document;
+  const asks = []; let answer = null;
+  globalThis.fetch = async (url) => { asks.push(String(url)); const a = typeof answer === 'function' ? answer(url) : answer; if (a instanceof Error) throw a; return { ok: !(a && a.http500), json: async () => (a && a.http500 ? a.body : a) }; };
+  const wordOf = (is, extra = {}, of = 'sess-77-19000') => ({ sessions: [], word: { of, is, ...extra } });
+  const settle = () => new Promise((r) => setTimeout(r, 25));
+  const viewAsks = (x) => x.sent.filter((m) => m && m.type === 'attach' && m.viewOnly === true);
+  const held = (Cls = CV, o = {}) => {
+    const x = stand(Cls, loading({ _forkSends: 1, ...o }));
+    x.inputHeld = []; x.reattached = 0; x.lists = []; x.owned = 0;
+    x.v._chatInput = { setHeld: (on) => x.inputHeld.push(on) };
+    x.v._reattach = () => { x.reattached++; };
+    x.v._ownsWindow = () => { x.owned++; return false; };
+    x.v.ws.onGlobal = (fn) => x.lists.push(fn); x.v.ws.offGlobal = (fn) => { x.lists = x.lists.filter((f) => f !== fn); };
+    return x;
+  };
+  const refuse = async (x) => { x.v._onSessionError(REFUSED); await settle(); };
+  const cvCut = async (needle, to, tag) => (await import(MK.write('src/lib/chat-view.js', anchored(CVSRC, needle, to, tag), tag, { esm: true }))).ChatView;
+  // (1) THE HOLD — a failed ask: nothing concluded, nothing dropped; no rescue, no Resume, no pick; one waiting line; the input not offered
+  answer = new Error('the hub did not answer');
+  const h1 = held(); await refuse(h1);
+  let cfgW = 0; h1.v.app.sidebar.setSessionConfig = () => { cfgW++; }; h1.v.app.sidebar.getSessionConfig = () => ({});
+  h1.v._persistSessionConfig({ model: 'x' }); CV.prototype._showResumeBar.call(h1.v); h1.v._resumeAndClose({});
+  ok(gateOf(!!h1.v._forkHold && h1.v.winInfo._forkHeld === true && asks.some((u) => u === '/api/active?word=sess-77-19000'))
+    && gateOf(!h1.v._endedFork && h1.v.winInfo._openSpec?.backendSessionId === FSRC && !h1.dropped.length && !viewAsks(h1).length && !h1.v._readOnlyCalls && !h1.v._resumeBar && cfgW === 0 && h1.owned === 0)
+    && verdictOf(h1.words().filter((w) => w === WAIT).length === 1 && !h1.words().includes(ENDED_LINE) && !h1.words().some((w) => /from this page/.test(w)) && h1.inputHeld.join() === 'true'),
+    '⑩ r13614 L2 THE HOLD (a failed ask): HELD, NOT ENDED — the hub asked (GET /api/active?word=<its id>); NOTHING dropped (no mark, the spec still names its slot, no drop asked); no view-only rescue, no Resume bar, no Resume press, no pick written; ONE waiting line, no «ended» words, no count; the input not offered', { words: h1.words(), asks: asks.slice(-1) });
+  const Rhold = await cvCut("    if (this._forkLoadHeld()) { this._forkLoadGone(); return; }\n", '', 'r13614-hold-cut');
+  answer = new Error('down'); const r1 = held(Rhold); await refuse(r1);
+  ok(verdictOf(!r1.v._forkHold && viewAsks(r1).length === 1 && viewAsks(r1)[0].backendSessionId === FSRC),
+    '⑩ THE HOLD\'s RED (the hold\'s line removed, in a copy): the refused re-attach takes the resume\'s rescue ON THE SOURCE — a view-only attach of the conversation the fork was made from', { sent: r1.sent });
+  // (2) A HIDDEN TAB: the ask is made and awaited all the same; RED — the tip (b7521e01c), which concluded from the page's old list
+  globalThis.document = { hidden: true, addEventListener: () => { } };
+  answer = wordOf('kept', { backend: 'codex', backendSessionId: FLANDED });
+  const h2 = held(); await refuse(h2);
+  const Rold = await cvCut("  async _forkWordOfHub(h) {\n    if (typeof fetch !== 'function') return null;\n", "  async _forkWordOfHub(h) {\n    { const row = (this.app?.sidebar?._allSessions || []).find((r) => r && r.kept === 'cw-' + this.sessionId.slice(5)); const own = row ? String(row.backendSessionId || row.sessionId || '') : ''; return own && own !== String(h.source) ? { landed: own } : { ended: true }; }\n    if (typeof fetch !== 'function') return null;\n", 'r13614-old-list');
+  const r2 = held(Rold); await refuse(r2);
+  globalThis.document = realDoc;
+  ok(gateOf(!h2.v._forkHold && !h2.v._endedFork && h2.v.winInfo._openSpec?.backendSessionId === FLANDED) && verdictOf(!!r2.v._endedFork && r2.words().includes(ENDED_LINE)),
+    '⑩ r13614 L1 A HIDDEN TAB: the hub\'s word is asked and awaited whatever the tab\'s visibility — here LANDED, the window names that conversation; RED (the tip\'s read of the page\'s old list, in a copy): «ended» concluded about a conversation that exists', { h2: h2.v.winInfo._openSpec, r2: r2.words() });
+  // (3) NOTHING CONCLUDED: a failed answer (500), a word about another session, RESTORING, NOT READ, a hub that says no word
+  const quiet = [['a 500', { http500: true, body: wordOf('none') }], ['another session\'s word', wordOf('none', {}, 'sess-other-1')], ['restoring', wordOf('restoring')], ['not read', wordOf('not-read')], ['no word', { sessions: [] }]];
+  const qr = [];
+  for (const [name, a] of quiet) { answer = a; const x = held(); await refuse(x); qr.push([name, !!x.v._forkHold && !x.v._endedFork && !x.dropped.length && !x.reattached]); }
+  const Rok = await cvCut("      if (!r || !r.ok) return null;\n", '', 'r13614-failed-read');
+  answer = { http500: true, body: wordOf('none') }; const r3 = held(Rok); await refuse(r3);
+  ok(gateOf(qr.every(([, q]) => q)) && verdictOf(!!r3.v._endedFork),
+    '⑩ r13614 L1 NOTHING CONCLUDED from a failed answer, a word about another session, RESTORING (a survivor still read: its attach is refused while it lives), NOT READ, or a hub that says no word — the window stays held; RED (the failed answer\'s line removed, in a copy): a 500 concluded «ended»', { qr });
+  // (4) LIVE in the fresh answer: nothing marked, the window re-attaches as any window does, its input given back
+  answer = wordOf('live');
+  const h4 = held(); await refuse(h4);
+  const Rlive = await cvCut("    if (word.live) this._forkHoldEnds(h, 'live');\n    else if (word.landed)", "    if (word.landed)", 'r13614-live-cut');
+  const r4 = held(Rlive); await refuse(r4);
+  ok(gateOf(!h4.v._forkHold && !h4.v._endedFork && !h4.dropped.length && h4.reattached === 1 && h4.inputHeld.join() === 'true,false' && !h4.words().includes(WAIT)) && verdictOf(!!r4.v._forkHold && r4.reattached === 0),
+    '⑩ r13614 L1 LIVE: nothing marked, nothing dropped, the window RE-ATTACHES as any window does, its input given back, the waiting line gone; RED (the live word\'s line removed, in a copy): held, never re-attached', { h4: h4.words(), r4: r4.reattached });
+  // (5) ENDED — kept naming the source, or none: the mark, the drop, its one sentence (S2), this page's count, READ-ONLY as «exited» (S3)
+  const ends = [];
+  for (const a of [wordOf('kept', { backend: 'codex', backendSessionId: FSRC }), wordOf('none')]) { answer = a; const x = held(); await refuse(x); ends.push(x); }
+  const Rro = await cvCut("    if (h.sent > 0 && !this._forkCountSaid && !this._forkHubCounted) { const c = this._renderers.appendSystem(t('{n} message(s) sent from this page while it loaded did not reach Codex.', { n: h.sent })); c.classList.add('chat-resume-ended'); this._forkCountSaid = true; this._forkCountEl = c; }\n    this._setReadOnly();\n", "    if (h.sent > 0 && !this._forkCountSaid && !this._forkHubCounted) { const c = this._renderers.appendSystem(t('{n} message(s) sent from this page while it loaded did not reach Codex.', { n: h.sent })); c.classList.add('chat-resume-ended'); this._forkCountSaid = true; this._forkCountEl = c; }\n", 'r13614-readonly-cut');
+  answer = wordOf('none'); const r5 = held(Rro); await refuse(r5);
+  ok(gateOf(ends.every((x) => x.v._endedFork?.sourceId === FSRC && x.dropped.length === 1 && x.v.winInfo._openSpec === null && x.v._readOnlyCalls === 1 && !x.v._forkHold && !x.words().includes(WAIT)))
+    && verdictOf(ends.every((x) => x.words().filter((w) => w === ENDED_LINE).length === 1 && x.words().filter((w) => w === PAGE(1)).length === 1 && !viewAsks(x).length) && !r5.v._readOnlyCalls),
+    '⑩ r13614 ENDED (kept naming the source; none): the mark and the drop come WITH the word, «This fork ended before it became a conversation. The conversation it was made from is untouched.» once, this page\'s count once, READ-ONLY as «exited» makes a window (S3), no rescue; RED (the read-only line removed, in a copy): its input left offered', { ends: ends.map((x) => x.words()) });
+  // (6) THE EXCEPTION, LANDED — the rescue from the spec just written (S1: a stale live row of the old session id names the source)
+  answer = wordOf('kept', { backend: 'codex', backendSessionId: FLANDED });
+  const h6 = held(); h6.v.app.sidebar._allSessions = [{ webuiId: 'sess-77-19000', backend: 'codex', backendSessionId: FSRC, sessionId: FSRC, status: 'live' }];
+  await refuse(h6);
+  const Rland = await cvCut("    else if (word.landed) this._forkHoldEnds(h, 'landed', word);\n", '', 'r13614-landed-cut');
+  const r6 = held(Rland); await refuse(r6);
+  const RS1 = await cvCut("    const ids = given || this._getSessionIds() || {};", "    const ids = this._getSessionIds() || {};", 'r13614-s1-rescue');
+  const r6b = held(RS1); r6b.v.app.sidebar._allSessions = h6.v.app.sidebar._allSessions;
+  const RS1b = r6b.v; RS1b._getSessionIds = function () { const m = (this.app.sidebar._allSessions || []).find((s) => s.webuiId === this.sessionId); return { backend: 'codex', backendSessionId: m ? m.backendSessionId : this.winInfo._openSpec.backendSessionId }; };   // the read before S1: the old session's live row first
+  await refuse(r6b);
+  ok(gateOf(!h6.v._forkHold && !h6.v._endedFork && h6.v.winInfo._openSpec?.backendSessionId === FLANDED && h6.recipes.includes('win-f') && viewAsks(h6)[0]?.backendSessionId === FLANDED && h6.v._getSessionIds().backendSessionId === FLANDED)
+    && verdictOf(!!r6.v._forkHold && !viewAsks(r6).length && viewAsks(r6b)[0]?.backendSessionId === FSRC),
+    '⑩ r13614 THE EXCEPTION, LANDED: the window names THAT conversation (its spec, its row owed back), the view-only rescue asks IT — from the spec just written, though a stale live row of the old session id names the source (S1), and the window\'s ids read the spec alone; RED (the landed word\'s line removed): held; RED S1 (the rescue reading the window\'s ids, in a copy): a view of THE SOURCE', { spec: h6.v.winInfo._openSpec, ask: viewAsks(h6)[0], red: viewAsks(r6b)[0] });
+  // (7) THE UN-MARK BRINGS THE RESUME BAR BACK: landed where nothing can be rescued in place (drawn messages) — read-only, its Resume open
+  answer = wordOf('kept', { backend: 'codex', backendSessionId: FLANDED });
+  const h7 = held(CV, { _elements: new Map([['m1', {}]]) }); await refuse(h7);
+  h7.v._resumeAndClose({});
+  ok(verdictOf(h7.v._readOnlyCalls === 1 && !h7.v._forkHold && !h7.v._endedFork && h7.owned === 1 && !viewAsks(h7).length),
+    '⑩ r13614 THE UN-MARK: a landed fork whose window holds drawn messages goes read-only with its Resume bar BACK (the bar\'s and the press\'s guards open: no hold, no ended fact) — its own conversation\'s', { ro: h7.v._readOnlyCalls, owned: h7.owned });
+  // (8) L3 — ASKED AGAIN BY EVENTS: the live list the hub sends, the tab's return to view; never a timer
+  answer = new Error('down');
+  const h8 = held(); await refuse(h8);
+  answer = wordOf('none');
+  for (const fn of [...h8.lists]) fn({ type: 'active-sessions', sessions: [] });
+  await settle();
+  const vis = []; globalThis.document = { hidden: true, addEventListener: (ev, fn) => { if (ev === 'visibilitychange') vis.push(fn); } };
+  answer = new Error('down'); const h8b = held(); await refuse(h8b);
+  answer = wordOf('live'); globalThis.document.hidden = false; for (const fn of vis) fn(); await settle();
+  globalThis.document = realDoc;
+  const holdSrc = CVSRC.slice(CVSRC.indexOf('  _forkLoadGone() {'), CVSRC.indexOf('  _forkHoldEnds(h, how, word = null) {'));
+  ok(gateOf(!!h8.v._endedFork && h8.words().includes(ENDED_LINE)) && gateOf(h8b.reattached === 1 && !h8b.v._forkHold) && verdictOf(holdSrc.length > 200 && !/setTimeout|setInterval/.test(holdSrc)),
+    '⑩ r13614 L3 ASKED AGAIN BY EVENTS: a held window asks again at the live list the hub sends (here ENDED) and at the tab\'s return to view (here LIVE: re-attached); the hold and its ask arm no timer', { h8: h8.words(), h8b: h8b.reattached });
+  // (9) THE «none» ROAD — no conclusion from the page's own copy: HELD and the hub asked, both ways; RED: the road's line removed
+  const n1 = held(); answer = wordOf('none'); n1.v._noteLoadLeft({ type: 'resume-loading', state: 'none' }); await settle();
+  const n2 = held(); answer = wordOf('live'); n2.v._webuiSessions = []; n2.v._noteLoadLeft({ type: 'resume-loading', state: 'none' }); await settle();
+  const Rnone = await cvCut("    if (!msg || msg.state !== 'none' || !this._forkLoadHeld()) return;\n    this._forkLoadGone();\n", "    if (!msg || msg.state !== 'none' || !this._forkLoadHeld()) return;\n", 'r13614-none-cut');
+  const asked9 = asks.length;
+  const rn = held(Rnone); answer = wordOf('none'); rn.v._noteLoadLeft({ type: 'resume-loading', state: 'none' }); await settle();
+  ok(gateOf(!!n1.v._endedFork && n1.words().includes(ENDED_LINE)) && gateOf(n2.reattached === 1 && !n2.v._endedFork) && verdictOf(!rn.v._forkHold && !rn.v._endedFork && asks.length === asked9 && rn.words().length === 0),
+    '⑩ r13614 THE «none» ROAD: held and the hub asked — ENDED where it says so, LIVE (re-attached) where it says so; RED (the road\'s line removed, in a copy): the window left live-looking, nothing asked, nothing said', { n1: n1.words(), n2: n2.reattached, rn: rn.words() });
+  // (10) 主开发 r13622 THE MUST: «THIS WINDOW HOLDS A FORK THAT HAS NOT LANDED» IS ITS OWN FACT — the word LIVE, the window re-attaches, the
+  // session ends between the word and the attach (the hub's «ended during attach»): the attach refused AGAIN is held again, never the plain
+  // rescue on the source; RED (the fact's line removed: the tip read the loading line, which the hold had cleared)
+  answer = wordOf('live');
+  const h10 = held(); await refuse(h10);
+  const liveFirst = h10.reattached === 1 && !h10.v._forkHold;
+  answer = new Error('down'); await refuse(h10);
+  const Rfact = await cvCut("  _forkLoadHeld() { return this._forkUnlanded === true && !this._endedFork; }", "  _forkLoadHeld() { return this._resumeLoadFork === true && !!this._resumeLoadingFact && this._resumeLoadLanded !== true; }", 'r13622-fact-cut');
+  answer = wordOf('live'); const r10 = held(Rfact); await refuse(r10);
+  answer = new Error('down'); await refuse(r10);
+  ok(gateOf(liveFirst) && gateOf(!!h10.v._forkHold && !viewAsks(h10).length && !h10.v._readOnlyCalls && h10.v._forkUnlanded === true) && verdictOf(!r10.v._forkHold && viewAsks(r10).length === 1 && viewAsks(r10)[0].backendSessionId === FSRC),
+    '⑩ r13622 THE MUST: the not-landed fact is the window\'s own — after the word LIVE (re-attached), the attach refused AGAIN is HELD again: no view of the source, no Resume; RED (the tip\'s read of the loading line, in a copy): the plain rescue ON THE SOURCE', { held: !!h10.v._forkHold, red: viewAsks(r10) });
+  // (11) P1 — THE HOLD ENDS WITH ITS WINDOW: a held view disposed leaves no socket handler and no document listener; RED: the line removed
+  answer = new Error('down');
+  const h11 = held(); await refuse(h11);
+  const hadList = h11.lists.length, ac11 = h11.v._forkHold && h11.v._forkHold.ac;
+  try { h11.v.dispose(); } catch { }   // the rest of a disposal reads a real page; its first line is the hold's
+  const Rdisp = await cvCut("    this._endForkHoldListeners();   // 主开发 r13622 P1: a held window's two listeners end with it\n", '', 'r13622-dispose-cut');
+  const r11 = held(Rdisp); await refuse(r11);
+  try { r11.v.dispose(); } catch { }
+  ok(gateOf(hadList === 1 && h11.lists.length === 0 && !!ac11 && ac11.signal.aborted === true) && verdictOf(r11.lists.length === 1),
+    '⑩ r13622 P1 THE HOLD ENDS WITH ITS WINDOW: a held view disposed — its live-list handler removed, its document listener\'s signal aborted; RED (the line removed, in a copy): the handler outlives the view', { had: hadList, left: h11.lists.length, red: r11.lists.length });
+  // (12) P2 — ONE READER OF THE LANDED MARK: the window's menu row of a fork landed while away is its own conversation's, never a stale live
+  // row of its old session id (the source); the identity sync, the billing switcher and the view's ids ask the same reader
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const rows12 = { sidebar: { _allSessions: [{ webuiId: 'sess-77-19000', sessionId: FSRC, status: 'live' }, { sessionId: FLANDED, status: 'stopped' }] } };
+  const win12 = { type: 'chat', _forkLanded: FLANDED, _openSpec: { action: 'attachSession', serverId: 'sess-77-19000', backendSessionId: FLANDED } };
+  const TBred = await import(MK.write('src/lib/taskbar.js', anchored(anchored(TBSRC, "    || (spec.serverId && !landedAway(win) && s.webuiId === spec.serverId)) || null;", "    || (spec.serverId && s.webuiId === spec.serverId)) || null;", 'the reader cut'), '\nregisterWindowMenu();\n', '\n', 'the copy registers nothing'), 'r13622-p2-cut', { esm: true }));
+  const APPSRC = read('src/lib/app.js'), LIFESRC = read('src/lib/session-lifecycle.js');
+  ok(gateOf(AM.landedAway(win12) === true && AM.landedAway({}) === false) && gateOf(TB.sessionForWin(rows12, win12)?.sessionId === FLANDED && TBred.sessionForWin(rows12, win12)?.sessionId === FSRC)
+    && verdictOf(APPSRC.includes('let match = landedAway(win) ? null : (byWebui.get(session.sessionId) || null);') && LIFESRC.includes('live = term && term.sessionId && !landedAway(win) ? allSess.find(s => s.webuiId === term.sessionId) : null;') && CVSRC.includes('const match = landedAway(this.winInfo) ? null : allSess.find(s => s.webuiId === this.sessionId);')),
+    '⑩ r13622 P2 ONE READER OF THE LANDED MARK (agent-meta landedAway): the window\'s menu row of a fork landed while away is ITS conversation\'s, not the stale live row of its old session (the source); RED (the reader cut from the taskbar, in a copy): the source\'s row; the identity sync, the billing switcher and the view\'s own ids ask the same reader', { real: TB.sessionForWin(rows12, win12)?.sessionId, red: TBred.sessionForWin(rows12, win12)?.sessionId });
+  globalThis.fetch = realFetch;
+  // S4: THE STATUS BAR's PICKS read the fact — an ended fork's window writes no conversation's config and restart-resumes nothing
+  const p1 = stand(CV); let cfg = 0, resumed = 0;
+  p1.v.app.sidebar = { _allSessions: [{ webuiId: 'sess-77-19000', backend: 'codex', backendSessionId: FSRC, sessionId: FSRC, cwd: '/w' }], setSessionConfig: () => { cfg++; }, getSessionConfig: () => ({}) };
+  p1.v.app.killSession = () => { }; p1.v.app.resumeSession = () => { resumed++; };
+  p1.v._resumeCancelSay({ why: 'exit', fork: true });
+  p1.v._persistSessionConfig({ model: 'x' }); p1.v._restartWithPermission('default');
+  const p2 = stand(CV); let cfg2 = 0;
+  p2.v.app.sidebar = { _allSessions: p1.v.app.sidebar._allSessions, setSessionConfig: () => { cfg2++; }, getSessionConfig: () => ({}) };
+  p2.v._persistSessionConfig({ model: 'x' });
+  ok(gateOf(cfg === 0 && resumed === 0) && verdictOf(cfg2 === 1),
+    '⑩ S4 THE STATUS BAR\'s PICKS: in an ended fork\'s window (its live row, until the list drops it, names the source) a model / effort / permission pick writes NO conversation\'s config and restart-resumes nothing; CONTROL a window that is no ended fork writes its config', { cfg, resumed, cfg2 });
+  const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  ok(gateOf(ZH.includes('"{n} message(s) sent from this page while it loaded did not reach Codex.": "在它加载期间从这个页面发送的 {n} 条消息没有送达 Codex。"')) && gateOf(JA.includes('"{n} message(s) sent from this page while it loaded did not reach Codex.": "読み込み中にこのページから送った {n} 件のメッセージは Codex に届いていません。"'))
+    && gateOf(ZH.includes('"This fork ended before it became a conversation. The conversation it was made from is untouched.": "这个分叉还没成为独立的对话就结束了。原对话未受影响。"')) && gateOf(JA.includes('"This fork ended before it became a conversation. The conversation it was made from is untouched.": "このフォークは会話になる前に終了しました。元の会話はそのままです。"'))
+    && verdictOf(ZH.includes('"Waiting for VibeSpace to say whether this fork became a conversation."') && JA.includes('"Waiting for VibeSpace to say whether this fork became a conversation."')),
+    '⑩ the sentences\' rows (zh, ja): this page\'s count; a fork that ended before it became a conversation (r13614 S2); the hold\'s waiting line');
+  const AT = (src, from) => src.slice(src.indexOf(from), src.indexOf(from) + 900);
+  ok(gateOf(AT(cv, '  _showResumeBar() {').includes('if (this._endedFork || this._forkHold) return;')) && gateOf(AT(cv, '  _resumeAndClose({').includes('if (this._endedFork || this._forkHold) return;')) && gateOf(AT(cv, '  _resendWaiting(at) {').includes('if (this._endedFork || this._forkHold) return;'))
+    && gateOf(lay.includes('if (win._endedFork) return null; // 主开发 r13471')) && gateOf(appSrc.includes('if (win._endedFork || win._forkHeld) continue;')) && verdictOf(AT(life, '  showBillingSwitcher(winId, anchor) {').includes('if (win._endedFork || win._forkHeld) return;')),
+    '⑩ EVERY DOOR READS IT: the bar (before any message is loaded) and its presses (Resume, the waiting message\'s re-send, the account bar\'s), the billing switcher, the identity sync (no retitle from the source\'s row), and the layout\'s capture — THE SLOT IS DROPPED: never saved, so a reload, another device and the boot restore never bring it back');
+  // 主开发 r13553 F2: A FORK THAT LOADED IS A CONVERSATION — by the order: this page's Cancel pressed while the fork loads, the load COMPLETING
+  // before the kill lands («loaded» takes the line away, the pressed mark stays), then the exit: NOT an ended fork. RED: the condition before
+  // the cure (the pressed mark alone) marks it — its Resume doors closed, its slot dropped, an untrue count
+  const say = cv.slice(cv.indexOf('  _resumeLoadingSay(f) {'), cv.indexOf('  _resumeLoadingSay(f) {') + 1400);
+  const RW10 = await import(path.join(REPO, 'src/lib/chat-renderers.js')), RW10_SRC = read('src/lib/chat-renderers.js');   // this section's own (the earlier ones are block-scoped)
+  const NL = RW10.forkLoadNeverLanded;
+  const RWold = await import(MK.write('src/lib/chat-renderers.js', anchored(anchored(RW10_SRC, 'fork === true && landed !== true && (loading === true || pressed === true)', 'fork === true && (loading === true || pressed === true)', 'the landing not read'), "from 'marked';", `from ${JSON.stringify(import.meta.resolve('marked'))};`, 'the bare package from the tree'), 'fork-landing-unread', { esm: true }));
+  const scenes = { cancelBeatenByLoad: { fork: true, landed: true, loading: false, pressed: true }, cancelled: { fork: true, landed: false, loading: false, pressed: true }, exitWhileLoading: { fork: true, landed: false, loading: true, pressed: false }, resumeCancelled: { fork: false, landed: false, loading: false, pressed: true } };
+  ok(NL(scenes.cancelBeatenByLoad) === false && NL(scenes.cancelled) === true && NL(scenes.exitWhileLoading) === true && NL(scenes.resumeCancelled) === false && RWold.forkLoadNeverLanded(scenes.cancelBeatenByLoad) === true
+    && gateOf(say.includes("if (f && f.state === 'loaded') { this._resumeLoadLanded = true; this._forkUnlanded = false; }")) && verdictOf(say.includes('if (!this._resumeLoadingFact) this._resumeLoadLanded = false;')),
+    '⑩ r13553 F2 — A FORK THAT LOADED IS A CONVERSATION: a Cancel pressed while it loaded, the load completing first, then the exit — NOT an ended fork (its doors open, its slot kept, no count); a fork cancelled before it loaded, or ended while loading, IS one; a resume is never one; RED (the condition before the cure: the pressed mark alone): the loaded fork marked ended', scenes);
+  ok(gateOf(lay.includes('if (win?._endedFork) continue; // 主开发 r13553 F1')) && verdictOf(lay.indexOf('if (win?._endedFork) continue; // 主开发 r13553 F1') < lay.indexOf('this.app.wm.closeWindow(id);')),
+    '⑩ r13553 F1 — the apply\'s «close what another page\'s record does not list» loop spares an ended fork\'s window (its behaviour: test-layout-stopped-window §F1)');
+  ok(gateOf(cv.includes('this.noteForkSend();   // 主开发 r13471')) && verdictOf(life.includes('chatView.noteForkSend?.();')),
+    '⑩ THE COUNT: every message this page sends to the window (its input, the Fork dialog\'s first message) is counted — said only where the fork ended (nothing sent to a fork that never became a conversation reached Codex)');
+}
+
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -1254,7 +1254,8 @@ await guard('§15 follow (6) «Not delivered» only at an end the hub states', a
   const cvs = read('src/lib/chat-view.js');
   const AM = await import(path.join(REPO, 'src/lib/agent-meta.js')), SW = await import(path.join(REPO, 'src/lib/stopped-why.js')), I18N = await import(path.join(REPO, 'src/lib/i18n.js'));
   const q1 = (/\n  _queuedAtEnd\(\) \{[^\n]*\}\n/.exec(cvs) || [''])[0];
-  const V = q1 ? liftCv(cvs, ['_queueEnded(msg)', '_endUnstated()', '_setReadOnly()', '_onSigninWall(msg)', '_resumeLoadingEnded()'], { getBackendMeta: AM.getBackendMeta, stoppedReasonFor: SW.stoppedReasonFor }, q1) : null;
+  const RWm = await import(path.join(REPO, 'src/lib/chat-renderers.js'));   // record 4332's follow: the lifted end reads the fork's landing (forkLoadNeverLanded) and its words
+  const V = q1 ? liftCv(cvs, ['_queueEnded(msg)', '_endUnstated()', '_setReadOnly()', '_onSigninWall(msg)', '_resumeLoadingEnded()'], { getBackendMeta: AM.getBackendMeta, stoppedReasonFor: SW.stoppedReasonFor, forkLoadNeverLanded: RWm.forkLoadNeverLanded, resumeEndedWords: RWm.resumeEndedWords, t: I18N.t }, q1) : null;
   // the live handler's REAL `exited` branches (chat-view's constructor), lifted by their own text and called on the view
   const xa = cvs.indexOf("\n      } else if (msg.type === 'exited' && msg.sessionId === sessionId) {"), xb = cvs.indexOf("\n      } else if (msg.type === 'lagged' && msg.sessionId === sessionId) {", xa);
   const onExited = xa > 0 && xb > xa ? new Function('t', 'stoppedWhyText', 'exitedLineOf', 'sessionStorage', 'sessionId', 'msg', cvs.slice(xa + '\n      } else '.length, xb) + '\n      }') : null;

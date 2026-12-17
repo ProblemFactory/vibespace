@@ -670,5 +670,93 @@ console.log('⑪ THE NAME LADDER (主开发 2026-11-20 03:06Z): keeping a record
   ok(redName === 'Session 2', 'RED CONTROL: the merge taking the kept name whenever it has one — the ended untitled conversation reads «Session 2» (what the hosted run saw)', redName);
 }
 
+console.log('⑨ 主开发 r13614 / r13616 (A), record 4332\'s follow (lane lg-providers): THE HUB\'s WORD ON ONE SESSION — five words, from memory, on the REAL boot-restore');
+{
+  // a FRESH hub over its own scratch dirs: an earlier boot's kept record of cw-91-… is ON DISK; nothing of this hub has read it yet
+  const R9 = path.join(ROOT, 'word'), M9 = path.join(R9, 'meta'), B9 = path.join(R9, 'buf'), S9 = path.join(R9, 'sock');
+  for (const d of [M9, B9, S9]) fs.mkdirSync(d, { recursive: true });
+  const SID = 'sess-91-1794880000091', OWN = 'f0f00000-0000-4000-8000-000000000091';
+  fs.writeFileSync(path.join(M9, 'cw-91-1794880000091.json.stopped'), JSON.stringify({ webuiSessionId: SID, backend: 'codex', backendSessionId: OWN, name: 'A fork that landed', cwd: '/tmp', mode: 'chat', stoppedAt: Date.now() - 1000 }));
+  fs.writeFileSync(path.join(M9, 'cw-96-1794880000096.json.stopped'), '{"webuiSessionId": "sess-96-1794880000096", "backend": "codex", "backendSess');   // a kept file torn mid-write: unreadable (H2)
+  const world9 = (Mod) => {
+    const act = new Map(); const casts = { n: 0 };
+    const api9 = Mod.create({ rootDir: R9, PORT: 0, BUFFERS_DIR: B9, META_DIR: M9, SOCKETS_DIR: S9, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+      activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { casts.n++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+    return { act, api9, casts };
+  };
+  const words = async (Mod) => {
+    const { act, api9, casts } = world9(Mod);
+    const w = (id) => { const x = api9.sessionWordOf(id); return x ? x.is + (x.backendSessionId ? ':' + x.backendSessionId : '') : String(x); };
+    const notRead = w(SID);   // the disk holds its record, memory does not yet: NOT READ, never NONE
+    await api9.stoppedSessions();   // the first list asked: the kept records loaded (whole)
+    const kept = w(SID), none = w('sess-92-1794880000092'), foreign = w('view-codex-x');
+    act.set('sess-93-1794880000093', { backend: 'codex', mode: 'chat' });
+    act.set('cw-94-1794880000094', { backend: 'codex', mode: 'chat', _remoteState: 'files-reading' });   // a survivor listed under its socket name
+    const live = w('sess-93-1794880000093'), restoring = w('sess-94-1794880000094');
+    const torn = w('sess-96-1794880000096');   // H2: its kept file unread
+    api9.keepBegins('cw-97-1794880000097'); const keeping = w('sess-97-1794880000097');   // H1: an end's keep begun, not landed
+    api9.keepSettles('cw-97-1794880000097'); const settledNone = w('sess-97-1794880000097');
+    await api9.keepEnded('cw-98-1794880000098', { backend: 'codex', name: 'no id', cwd: '/tmp', mode: 'chat' }, { kind: 'person', actorId: null, name: null }).catch(() => null);   // a keep that did not land (no conversation id)
+    const failedKeep = w('sess-98-1794880000098');
+    return { notRead, kept, none, foreign, live, restoring, torn, keeping, settledNone, failedKeep, casts: casts.n, api9, act };
+  };
+  const real = await words(BR);
+  ok(real.torn === 'not-read' && real.keeping === 'not-read' && real.settledNone === 'none' && real.failedKeep === 'not-read',
+    '⑨ r13622 H1 / H2: an end\'s keep begun and not landed — NOT READ (none once it settles with nothing kept); a keep that did not land — NOT READ (the hub cannot say); a kept file the load could not read — NOT READ, never «no record»', { torn: real.torn, keeping: real.keeping, settledNone: real.settledNone, failedKeep: real.failedKeep });
+  ok(real.notRead === 'not-read' && real.kept === 'kept:' + OWN && real.none === 'none' && real.foreign === 'not-read' && real.live === 'live' && real.restoring === 'restoring',
+    '⑨ FIVE WORDS: an earlier boot\'s record on disk before this hub read it — NOT READ (never NONE); after the first list — KEPT with the conversation it names; no record — NONE; an id the hub does not name — NOT READ; in the live map by its id — LIVE; its socket listed under its own name — RESTORING', { notRead: real.notRead, kept: real.kept, none: real.none, foreign: real.foreign, live: real.live, restoring: real.restoring });
+  // each word's RED: the product's line removed, in a copy
+  const BSRC = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+  const MW = mutantCopies('session-word', REPO);
+  const cut = (needle, tag) => MW.load('src/server/boot-restore.js', anchored(BSRC, needle, '', tag), tag);
+  const rNR = await words(cut("  if (!keptWhole) { if (!keptLoaded) loadKept(); return { of, is: 'not-read' }; }", 'word-no-not-read'));
+  const rH = await words(cut("  if (keepsUnsettled.has(sock) || keptUnread.has(sock)) return { of, is: 'not-read' };", 'word-no-held-keep'));
+  const rLive = await words(cut("  if (activeSessions.has(of)) return { of, is: 'live' };\n", 'word-no-live'));
+  const rRest = await words(cut("  if (activeSessions.has(sock)) return { of, is: 'restoring' };\n", 'word-no-restoring'));
+  const rKept = await words(cut("    return { of, is: 'kept', backend: (e.meta && e.meta.backend) || 'claude', backendSessionId: e.id || (e.meta && (e.meta.backendSessionId || e.meta.claudeSessionId)) || null };\n", 'word-no-kept'));
+  const rNone = await words(cut("  return { of, is: 'none' };\n", 'word-no-none'));
+  ok(rH.torn === 'none' && rH.keeping === 'none' && rH.failedKeep === 'none',
+    '⑨ r13622 RED (the held-keep and unread line removed, in a copy): a keep in flight, a keep that failed and an unread file all say NONE — a fork that landed and has just ended concluded «ended»', { torn: rH.torn, keeping: rH.keeping, failed: rH.failedKeep });
+  ok(rNR.notRead === 'none' && rLive.live !== 'live' && rRest.restoring !== 'restoring' && rKept.kept !== 'kept:' + OWN && rNone.none !== 'none',
+    '⑨ RED, each word\'s line removed in a copy: the record unread is said NONE (a fork that may have landed concluded «ended»); a live session is not LIVE; a restoring listing is not RESTORING; the kept record is not read; NONE is not said', { nr: rNR.notRead, live: rLive.live, rest: rRest.restoring, kept: rKept.kept, none: rNone.none });
+  // THE ROUTE: GET /api/active?word=<id> carries the word beside its live rows, from the hub's reader; no word asked, no word said
+  const RSRC = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
+  const ask = (RS, q) => {
+    RS.setup({ activeSessions: real.act, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: () => [], BUFFERS_DIR: '/nonexistent', PERMISSION_MODES: [], hosts: null, serverSetting: () => null, stoppedSessions: async () => [], sessionWordOf: real.api9.sessionWordOf });
+    const layer = RS.router.stack.find((l) => l.route && l.route.path === '/api/active' && l.route.methods.get);
+    let body = null;
+    layer.route.stack[0].handle({ query: q, headers: {} }, { json: (o) => { body = o; } });
+    return body;
+  };
+  const RS9 = require(path.join(REPO, 'src/routes/sessions.js'));
+  const withWord = ask(RS9, { word: SID }), noWord = ask(RS9, {});
+  const RSred = mutantCopies('session-word-route', REPO).load('src/routes/sessions.js', anchored(RSRC, "    const word = asked && typeof ctx.sessionWordOf === 'function' ? ctx.sessionWordOf(asked) : null;\n", "    const word = null;\n", 'the route says no word'), 'route-no-word');
+  const redBody = ask(RSred, { word: SID });
+  ok(!!withWord && Array.isArray(withWord.sessions) && withWord.word && withWord.word.of === SID && withWord.word.is === 'kept' && withWord.word.backendSessionId === OWN && !('word' in (noWord || {})) && !!redBody && !('word' in redBody),
+    '⑨ THE ROUTE: GET /api/active?word=<a session id> answers its live rows AND the hub\'s word on that session (here KEPT, its conversation); asked with no word, no word; RED (the route\'s line removed, in a copy): no word — the page concludes nothing', { withWord: withWord && withWord.word, noWord: noWord && Object.keys(noWord), red: redBody && Object.keys(redBody) });
+}
+
+console.log('⑩ 主开发 r13622 H3: THE ASK STARTS THE LOAD, AND ITS LANDING IS AN EVENT — a quiet hub, nothing else asking');
+{
+  const R10 = path.join(ROOT, 'word-h3'), M10 = path.join(R10, 'meta'), B10 = path.join(R10, 'buf'), S10 = path.join(R10, 'sock');
+  for (const d of [M10, B10, S10]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(M10, 'cw-81-1794880000081.json.stopped'), JSON.stringify({ webuiSessionId: 'sess-81-1794880000081', backend: 'codex', backendSessionId: 'f0f00000-0000-4000-8000-000000000081', name: 'quiet', cwd: '/tmp', mode: 'chat', stoppedAt: Date.now() - 1000 }));
+  const run = async (Mod) => {
+    let casts = 0;
+    const h = Mod.create({ rootDir: R10, PORT: 0, BUFFERS_DIR: B10, META_DIR: M10, SOCKETS_DIR: S10, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+      activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { casts++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+    const first = h.sessionWordOf('sess-81-1794880000081').is;
+    for (let i = 0; i < 100 && h.sessionWordOf('sess-81-1794880000081').is === 'not-read'; i++) await new Promise((r) => setTimeout(r, 10));   // bounded: the folder's read lands
+    return { first, after: h.sessionWordOf('sess-81-1794880000081').is, casts };
+  };
+  const real = await run(BR);
+  const BSRC10 = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+  const red = await run(mutantCopies('session-word-h3', REPO).load('src/server/boot-restore.js', anchored(BSRC10, "  if (!keptWhole) { if (!keptLoaded) loadKept(); return { of, is: 'not-read' }; }", "  if (!keptWhole) { return { of, is: 'not-read' }; }", 'the ask starts no load'), 'word-no-kick'));
+  ok(real.first === 'not-read' && real.after === 'kept' && real.casts === 1 && red.after === 'not-read' && red.casts === 0,
+    '⑩ H3: on a quiet hub the first ask says NOT READ and STARTS the load of the kept records; when they are whole the word is KEPT and the hub sends its live list ONCE (the event a held window waits for); RED (the ask starting no load, in a copy): NOT READ for good, no event', { real, red });
+}
+
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
 process.exit(counts.fail ? 1 : 0);

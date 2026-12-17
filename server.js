@@ -424,6 +424,7 @@ const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patch
 // migrations + restoreSessions + R6 pipe re-open + keeper re-adoption.
 const { roadOf, openRoads, onRoadClosed, whenRoadsKnown, migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,   // r10918: the roads into the live set — each remover's fact
   readoptOrphanKeeperSessions, probeSockets, probeFacts, stoppedSessions, keepEnded, endFactsBefore, keptRecordOf, consumeKeptOf, // stoppedSessions: the kept metas read back (lane dead-socket-keeps-chat-meta); keepEnded: an end on purpose (lane end-obeys-verdict); keptRecordOf: one ended conversation's record (the resume verb reads it); consumeKeptOf: at a turn end (B-a5a4 (2))
+  sessionWordOf, keepBegins, keepSettles,   // 主开发 r13614 (A): one session's word, from memory; r13622 H1: a Terminate's keep held from before its kill
 } = require('./src/server/boot-restore.js').create({
   rootDir: __dirname, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
@@ -460,7 +461,7 @@ const harnessConfig = require('./src/server/harness-config-sync.js').create({
   toolsLanded,   // r11208 S4: every run of the register helper waits for the agent tools' landings (a settings change, the Apply, a start's re-sync)
   serverSetting: (...a) => serverSetting(...a), harnesses: require('./src/harnesses'), adapterRegistry, activeSessions, hookRegistrationSafe, ownerWriteRefusal, refuseOwnerWrite, rootRecovery,
   log: (...a) => console.log(...a), warn: (...a) => console.warn(...a), helperPath: path.join(__dirname, 'data', 'bin', 'vibespace-hook-register.mjs'), hooksWanted: () => integrationEnabled() && optOutMarkNow() === 'not', // B-ddf3 u2 line 1: THIS machine served by the shipped helper through the starter (no in-process write)
-}); require('./src/server/conversation-ops.js').provide({ keepEnded, endFactsBefore }); // lane end-obeys-verdict: TERMINATE SAYS WHO — the ended record, written around the kill body
+}); require('./src/server/conversation-ops.js').provide({ keepEnded, endFactsBefore, keepBegins, keepSettles }); // lane end-obeys-verdict: TERMINATE SAYS WHO — the ended record, written around the kill body
 const { harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64 } = harnessConfig;
 // Generic operator-visible notice channel (2.226.0, user directive "不要静默
 // 失败"): server-side probes report through this instead of dying in the log —
@@ -1323,7 +1324,7 @@ const { resumeRoad, resumeLine, settingHolds, decisionEngine, mounts, plugins, d
 { const peerLinks = require('./src/server/browser-peer-client.js').create({ dataDir: path.join(__dirname, 'data'), wss, vault: () => fillVault, allowPrivate: () => serverSetting('peerLinks.privateAddresses') === true }); syncStores['peer-link-copies'] = peerLinks.sync; require('./src/routes/browser.js').setPeerClient(peerLinks); require('./src/routes/browser-peer-links.js').register(app, { client: peerLinks }); }   // row B-98ea unit 1, lane B (lane bl-tests-chrome): the asking side of a linked VibeSpace — its copies' store, its agent door, the person's doors
 // ── Session API (extracted to src/routes/sessions.js) ──
 const { router: sessionsRouter, setup: setupSessions } = require('./src/routes/sessions');
-setupSessions({ activeSessions, webuiPids, refreshWebuiPids, createSessionMessages, BUFFERS_DIR, PERMISSION_MODES, hosts, accounts, sessionAuth, serverSetting, cacheFactsOf, paused: (kind) => mountHealth.paused(kind), stoppedSessions, waitingAll: () => (stashView ? stashView.waitingAll() : {}) });
+setupSessions({ activeSessions, webuiPids, refreshWebuiPids, createSessionMessages, BUFFERS_DIR, PERMISSION_MODES, hosts, accounts, sessionAuth, serverSetting, cacheFactsOf, paused: (kind) => mountHealth.paused(kind), stoppedSessions, sessionWordOf, waitingAll: () => (stashView ? stashView.waitingAll() : {}) });
 // ── Channels / communication panel (src/server/channels-wiring.js) ──
 const channelsWiring = require('./src/server/channels-wiring.js').create({
   app, dataDir: path.join(__dirname, 'data'), bcastAll: (...a) => bcastAll(...a), integrations: integrationsWiring.store, getMounts: () => mounts, decisionEngine, // lanes decision-attention + decision-rule: the judged rows and the decision rule's pre-judge ask THE decisions caller // 2.369.195: a storage mount's own OAuth client, borrowed by an account (server-side copy)

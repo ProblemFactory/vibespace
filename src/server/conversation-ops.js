@@ -368,9 +368,9 @@ function opsOver(getDeps) {
     return { kind: 'agent', actorId: by.key || null, name, ...(by.forced === true ? { forced: true } : {}) };   // forced: «ended mid-task by …»
   };
   async function keepEndedAfter(before, by) {
-    if (!before || typeof D().keepEnded !== 'function') return null;
+    if (!before || typeof D().keepEnded !== 'function') { try { if (before) D().keepSettles?.(before.sock); } catch { } return null; }
     const live = D().activeSessions;
-    if (live && typeof live.has === 'function' && live.has(before.id)) return null;   // the kill did not take it: nothing ended
+    if (live && typeof live.has === 'function' && live.has(before.id)) { try { D().keepSettles?.(before.sock); } catch { } return null; }   // the kill did not take it: nothing ended (its keep's hold given back)
     try { return await D().keepEnded(before.sock, before.meta, endedByOf(by), before.facts || null); } catch { return null; }
   }
   const beforeOf = async (id) => {
@@ -389,9 +389,10 @@ function opsOver(getDeps) {
       if (!hit) return refusal('not_found', 'no live conversation by that id');
       const before = await beforeOf(hit.id);
       const answers = [];
+      if (before) { try { D().keepBegins?.(before.sock); } catch { } }   // 主开发 r13622 H1: its keep held from BEFORE the kill (the kill leaves the live map first)
       await D().endSession({ sessionId: hit.id }, { reply: (m) => answers.push(m), actBy: SPEC.actByOf(by), endTree: endTree === true });
       const a = answers[answers.length - 1] || null;
-      if (a && a.ok) await keepEndedAfter(before, by);
+      if (a && a.ok) await keepEndedAfter(before, by); else if (before) { try { D().keepSettles?.(before.sock); } catch { } }
       // B-318f (主开发 r8920 (3)): ended, but not every process of it is proven gone — said as that (the pids alone), never «not found»;
       // the hub keeps its row and looks again
       if (a && a.reason === 'not-proven-gone') return { ...refusal('not_proven_gone', `the conversation was ended, but ${(a.pids || []).length} of its processes may still run (pid ${(a.pids || []).join(', ')}) — the hub looks again for two minutes`), sessionId: hit.id, pids: a.pids || [] };
@@ -405,6 +406,7 @@ function opsOver(getDeps) {
     if (!eid && target && target.backendSessionId && live && typeof live.entries === 'function') for (const [k, es] of live.entries()) if (require('../claude-lock-capture.js').addressableId(es) === target.backendSessionId) { eid = k; break; }
     const before = eid ? await beforeOf(eid) : null;
     const said = [];   // 主开发 r9058 (3): the end's own answers, read below (the caller's reply still hears each)
+    if (before) { try { D().keepBegins?.(before.sock); } catch { } }   // 主开发 r13622 H1: its keep held from BEFORE the kill (the kill leaves the live map first)
     const r = await D().endSession(target, { reply: (m) => { said.push(m); if (typeof reply === 'function') reply(m); }, actBy: SPEC.actByOf(by), endTree: endTree === true, keepFiles: keepFiles === true });
     await keepEndedAfter(before, by);
     // (r6039 (1), 主开发 r6083 THE MUST) a PERSON's end, live or not, is noted with its time under EVERY name it came by — the frame's own

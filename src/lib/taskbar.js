@@ -6,7 +6,7 @@ import { menuPlace } from './menu-place.js'; // PURE: THE ONE placement — the 
 import { groupClickVerdict, hoverVerdict, hoverStep, groupKeyVerdict, inFrontOf, GROUP_HOVER_INTENT_MS, GROUP_HOVER_LEAVE_MS } from './taskbar-group.js';
 import { t } from './i18n.js';
 import { windowWords, windowKindWords, windowTitle } from './window-types.js';
-import { terminalOnly, windowListMark } from './agent-meta.js'; // the harness table's own word for a plain shell (§78: no id branch here)
+import { terminalOnly, windowListMark, landedAway } from './agent-meta.js'; // the harness table's own word for a plain shell (§78: no id branch here)
 import { visualTabOrder } from './chain-layout.js'; // the chooser lists a group in its STRIP order (split tabs v2: left half, then right)
 import { registerCommand, registerMenuItem, menuItems as contribMenuItems } from './contributions.js';
 import { moreHolds } from '../phone-head.js'; // PURE (主开发 2026-11-18 23:09Z): the bar's ⋯ stands only when the window's menu holds a row
@@ -58,11 +58,12 @@ function goOtherDesk(app, r) {
 // session-level concepts.
 export function sessionForWin(app, win) { // exported: the trailing bar's live-view button asks the same row (lane duo-build-1)
   if (!win || (win.type !== 'chat' && win.type !== 'terminal')) return null;
+  if (win._endedFork || win._forkHeld) return null;   // 主开发 r13614 L2: a window HELD for the hub's word acts on nothing either · 主开发 r13459 A4 / r13471: an ended fork's window has NO row — its spec names the source (no Resume, Restart or Terminate of it from here)
   const spec = win._openSpec || {};
   const all = app.sidebar?._allSessions || [];
   return all.find((s) =>
     (spec.backendSessionId && s.sessionId === spec.backendSessionId)
-    || (spec.serverId && s.webuiId === spec.serverId)) || null;
+    || (spec.serverId && !landedAway(win) && s.webuiId === spec.serverId)) || null;   // 主开发 r13622 P2: never a stale row of a landed fork's old session
 }
 
 /** P2-2 (lane phone-refusal-wrap — the duo walk: ✕ closed a working conversation's window without a word, the list still

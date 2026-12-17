@@ -1253,7 +1253,7 @@ say('— §9 the page\'s door');
     ok(J(w0) === J([true, true]), `RED (this tip): another window's refused send taken for the opening's answer and an attach's (${J(w0)})`);
     // F5 + F6 THE NEW FRAME THROUGH THE REAL HANDLER, end to end (chat-view _onSessionError, the real method, on the view): ONE toast, no
     // second line, no read-only, no rescue; the typing line hidden only in the window that sent it. RED: the route's `return` removed
-    const onErr = (text) => new Function('isScopedRefusal', 't', 'track', 'return function ' + sl(text, '  _onSessionError(msg) {', '\n  _tryViewOnlyRescue() {').trim() + ';')(SR, T, () => { });
+    const onErr = (text) => new Function('isScopedRefusal', 't', 'track', 'return function ' + sl(text, '  _onSessionError(msg) {', '\n  _tryViewOnlyRescue(').trim() + ';')(SR, T, () => { });
     const endToEnd = (fn, sends) => { const b = fresh(); if (sends) b._sentAwaiting.set('mR', { text: 'R words', attachments: [] }); const lines = [], rescues = [], hides = [];
       const v = Object.assign(new V(), { _chatInput: b, _renderers: { appendSystem: (x) => lines.push(x) }, _tryViewOnlyRescue: () => { rescues.push(1); return true; }, _hideTyping: () => hides.push(1), _statusBar: null, _telemDetail: () => '', _readOnly: false });
       said.length = 0; fn.call(v, { type: 'error', code: 'send-refused', scope: 'action', reason: 'no_session', sessionId: 'sess-1', msgId: 'mR', error: 'no live session sess-1' });

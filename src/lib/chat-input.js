@@ -1306,6 +1306,20 @@ export class ChatInput {
     this._element.style.display = 'none';
   }
 
+  /** 主开发 r13614 (L2, lane lg-providers): a window HELD until the hub's word (a fork's load the hub let go — did it land, did it end?)
+   *  offers no input: hidden; given back exactly as it was when the word says the window goes on */
+  setHeld(held) {
+    if (!this._element) return;
+    if (held) {
+      if (this._held) return;
+      this._held = { display: this._element.style.display };
+      this._element.style.display = 'none';   // not offered: no box, no Send (never a greyed control)
+    } else if (this._held) {
+      this._element.style.display = this._held.display;
+      this._held = null;
+    }
+  }
+
   /** ONE answer to "the text we were holding for you may never have gone out"
    *  — shared by the three places that hold text for an unanswered frame (an
    *  unconfirmed send, and the two `/goal` twins: a dead socket and the 10 s

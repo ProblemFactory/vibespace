@@ -884,6 +884,9 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
 const accountBoundOf = (backend) => { try { return require('../harnesses').get(backend || 'claude')?.store?.accountBound === true; } catch { return false; } };
 const keptStopped = new Map();
 let keptLoaded = null;
+const keepsUnsettled = new Map();   // 主开发 r13622 H1: socket → 'pending' (an end's keep begun, not landed) | 'failed' (it did not land: the hub cannot say)
+const keptUnread = new Set();   // 主开发 r13622 H2: the sockets whose kept file the load could not read (not «no record»)
+let keptWhole = false;   // 主开发 r13614 (A): the kept records are WHOLE in memory — set when loadKept's read of the meta folder has landed (never on its failure)
 const keptFile = (sockFile) => path.join(META_DIR, sockFile + '.json.stopped');
 const keptKey = (sockFile, meta, id) => (restoredForkPending(meta) ? `sock:${sockFile}` : `${meta.backend || 'claude'}:${id}`);
 /** B-574d (lane bl-jobs, slice «session-and-job-records»): A KEPT COPY (`<sock>.json.stopped` — a restart's dead socket, an end on
@@ -1120,7 +1123,7 @@ function loadKept() {
       const sockFile = f.slice(0, -'.json.stopped'.length);
       if ([...keptStopped.values()].some((e) => e.sockFile === sockFile)) continue; // this boot's own — already here
       let m = null;
-      try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch { continue; }
+      try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch { keptUnread.add(sockFile); continue; }   // 主开发 r13622 H2: unread is not «no record»
       // B-a5a4 (9): a PENDING FORK's copy an earlier boot kept is swept — its own id never arrived, so nothing can ever resume
       // it (its id is its parent's) and nothing consumed it (keyed by its socket): kept and listed for the boot that made it
       if (restoredForkPending(m)) { fs.promises.unlink(path.join(META_DIR, f)).catch((err) => saidUnlinkFailure(sockFile, err)); say(`kept copies: a pending fork's copy swept (nothing to resume: ${sockFile})`); continue; }
@@ -1134,6 +1137,7 @@ function loadKept() {
       // newer stop retires it
       if (m.stopReason === STOP_ENDED && !m.host) { const file = path.join(META_DIR, f); endedSettle = endedSettle.then(() => locateOrDrop(sockFile, file, m, id)).catch(() => null); }
     }
+    keptWhole = true; try { broadcastActiveSessions(); } catch { }   // 主开发 r13622 H3: once — the event a held window waits for · 主开发 r13614 (A): the earlier boots' records are in memory now beside this boot's own (a failed folder read returned above: never whole)
   })().catch(() => { });
   return keptLoaded;
 }
@@ -1163,7 +1167,21 @@ function endedRecordOf(meta, endedBy, endFacts = null, now = Date.now()) {
  *  + 1; an earlier count not stated is NOT KNOWN (the new record states none). THE STORE WRITER, awaited to its landing; a record
  *  that could not be written, or that an earlier record outranks (an end on purpose; a may-run mark not older than it — 主开发 r8294), keeps
  *  nothing new and says so, naming that record as what it is. → record | null */
-async function keepExitedAfterError(sockFile, session, id, afterError, byItself = null) {   // byItself: B-882d's wider gap — exit-facts endedByItselfOf, or null
+/** 主开发 r13622 H1 (lane lg-providers): AN END's KEEP IS HELD from its first turn to its landing — sessionWordOf reads its socket NOT-READ
+ *  meanwhile (the session left the live map before its record enters memory); a keep that did not land stays NOT-READ (the hub cannot
+ *  say). `landedOf(result)` → it landed, or there was nothing to keep */
+function keepHeld(sockFile, p, landedOf) {
+  const s = sockFile ? String(sockFile) : '';
+  if (s) keepsUnsettled.set(s, 'pending');
+  return Promise.resolve(p).then((k) => { if (s) { if (landedOf(k)) keepsUnsettled.delete(s); else keepsUnsettled.set(s, 'failed'); } return k; },
+    (e) => { if (s) keepsUnsettled.set(s, 'failed'); throw e; });
+}
+/** a keep about to begin on a road that leaves the live map first (a person's Terminate — conversation-ops marks it before the kill) */
+function keepBegins(sockFile) { if (sockFile) keepsUnsettled.set(String(sockFile), 'pending'); }
+/** …and its end where no keep followed: nothing ended (the session lives) or nothing to keep */
+function keepSettles(sockFile) { if (sockFile && keepsUnsettled.get(String(sockFile)) === 'pending') keepsUnsettled.delete(String(sockFile)); }
+function keepExitedAfterError(sockFile, session, id, afterError, byItself = null) { return keepHeld(sockFile, keepExitedAfterErrorNow(sockFile, session, id, afterError, byItself), (k) => !(k && k.unwritten)); }
+async function keepExitedAfterErrorNow(sockFile, session, id, afterError, byItself = null) {   // byItself: B-882d's wider gap — exit-facts endedByItselfOf, or null
   const meta = keptMetaOfSession(session || {}, id);
   const rid = resumeIdOf(meta);
   if (!sockFile || !rid) return null;
@@ -1246,7 +1264,8 @@ async function followHolder(key, to) {
   if (!landed) { console.warn(`[move] ${e.sockFile}: its kept record could not follow the move to ${acct} (${why || 'not on disk within its bound'}) — the holder record still names the account that holds it`); return false; }
   return true;   // memory already holds the landed record (keptLanded)
 }
-async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
+async function keepEnded(sockFile, meta, endedBy, endFacts = null) { return keepHeld(sockFile, keepEndedNow(sockFile, meta, endedBy, endFacts), (k) => k != null); }   // 主开发 r13622 H1
+async function keepEndedNow(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
   if (!sockFile || !id) return null;
   return landKept(sockFile, endedRecordOf(meta, endedBy, endFacts), id, `[end] ${sockFile}: its ended record`);
@@ -1349,6 +1368,25 @@ async function endFactsBefore(session, webuiId, { boundMs = END_READ_MS, read = 
 /** THE KEPT RECORD of an ended conversation (the manager design's piece 4 — its READER; piece 3 owns the writer of an end's
  *  record): `backend:id` → {sockFile, meta, id} or null — this boot's copy and, loaded once, the earlier boots'. The resume verb
  *  judges it (src/server/resume-line.js keptFacts): what the record does not state is UNKNOWN. */
+/** 主开发 r13614 (A), lane lg-providers: THE HUB's WORD ON ONE SESSION a page names by its id — read from MEMORY ALONE (nothing of a disk,
+ *  nothing awaited: the live map and the kept records as they stand). FIVE WORDS: 'live' — in the live map by its id; 'restoring' — its
+ *  socket (cw-<the id past «sess-»>, ws-create's name) stands in the live map under its own name (a survivor whose files are still read);
+ *  'kept' — the conversation its kept record names (and its harness); 'none' — no kept record and not live; 'not-read' — the kept records
+ *  are not yet whole in memory at this start (loadKept has not landed), or an id the hub does not name. NOT READ IS NEVER NONE. */
+function sessionWordOf(id) {
+  const of = String(id || '');
+  if (!/^sess-[A-Za-z0-9_-]+$/.test(of)) return { of, is: 'not-read' };
+  if (activeSessions.has(of)) return { of, is: 'live' };
+  const sock = 'cw-' + of.slice('sess-'.length);
+  if (activeSessions.has(sock)) return { of, is: 'restoring' };
+  if (keepsUnsettled.has(sock) || keptUnread.has(sock)) return { of, is: 'not-read' };   // 主开发 r13622 H1 / H2: its end's keep not landed; its kept file unread
+  if (!keptWhole) { if (!keptLoaded) loadKept(); return { of, is: 'not-read' }; }   // 主开发 r13622 H3: the ask starts the load where it has not begun (nothing awaited here)
+  for (const e of keptStopped.values()) {
+    if (!e || e.sockFile !== sock) continue;
+    return { of, is: 'kept', backend: (e.meta && e.meta.backend) || 'claude', backendSessionId: e.id || (e.meta && (e.meta.backendSessionId || e.meta.claudeSessionId)) || null };
+  }
+  return { of, is: 'none' };
+}
 async function keptRecordOf(key) {
   await loadKept();
   const e = keptStopped.get(String(key || ''));
@@ -2694,7 +2732,7 @@ async function readoptOrphanKeeperSessions() {
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling]), // the kept metas' transcript answers (settleStopped) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
-    stoppedSessions, keptRecordOf, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
+    stoppedSessions, keptRecordOf, sessionWordOf, keepBegins, keepSettles, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
     keepMayRun, // B-0bd4 U2 (r7574 (b)): the may-run end's kept record
     keepOrphanMarks, dropMayRunOf, // 主开发 r7941 (3) / (4): the mark read back from an orphan's final record; dropped at an admitted Resume
     consumeKeptOf, keepExitedAfterError, markAfterErrorStart, followHolder,

@@ -101,6 +101,7 @@ import { installBrowserSwitcher } from './browser-switcher.js'; // agent browser
 import { installBrowserTrace } from './browser-trace-view.js'; // agent browser P5 (§4.5/§8 step 3): the profiles panel (the trace surfaces install themselves)
 import { installBrowserReplay } from './browser-replay-window.js'; // 2026-09-27: a browser session's replay (window type browser-replay)
 import { permissionModeOptions } from './permission-mode-labels.js'; // lane L: permission modes in plain words, the raw value as a hint
+import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one reader of a fork that landed while the page was away
 import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf } from './agent-meta.js';
 import { sessionGivenName } from '../session-name.js'; // lane session-title-record: THE name ladder's given rungs (the window title)
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
@@ -3068,8 +3069,9 @@ class App {
     for (const [winId, session] of this.sessions) {
       const win = this.wm.windows.get(winId);
       if (!win) continue;
+      if (win._endedFork || win._forkHeld) continue;   // 主开发 r13614 L2: a HELD window takes no identity from a row either · 主开发 r13459 / r13471: an ended fork's window is never retitled from the source's row its spec names
       const spec = win._openSpec || {};
-      let match = byWebui.get(session.sessionId) || null;
+      let match = landedAway(win) ? null : (byWebui.get(session.sessionId) || null);   // 主开发 r13622 P2: a fork landed while away is matched by its spec alone
       if (!match && (spec.sessionKey || spec.backendSessionId || spec.sessionId)) {
         const specKey = spec.sessionKey || `${spec.backend || win.titleMeta?.backend || 'claude'}:${spec.backendSessionId || spec.sessionId || ''}`;
         match = byKey.get(specKey) || null;

@@ -617,6 +617,10 @@ export function viewIdFor(backend, bsid) {
   return BACKEND_META[backend]?.ui?.legacyIds ? `view-${bsid}` : `view-${backend}-${bsid}`;
 }
 /** The legacy `claudeSessionId` field's value: the id on the `legacyIds` row, null elsewhere. */
+/** 主开发 r13622 P2 (lane lg-providers): THE ONE READER of a window whose fork LANDED while its page was away — its conversation is its
+ *  spec's from then on: no door matches a row by the window's old session id (a stale live row of that session names the source) — the
+ *  identity sync, the taskbar's row, the billing switcher and the chat view's own ids ask it */
+export function landedAway(win) { return !!(win && win._forkLanded); }
 export function legacyIdFor(backend, bsid) {
   return BACKEND_META[backend]?.ui?.legacyIds ? bsid : null;
 }

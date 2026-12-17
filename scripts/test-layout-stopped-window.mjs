@@ -216,7 +216,7 @@ const { LayoutManager: LM } = await import(pathToFileURL(path.join(LIB, 'layout.
 // without those pages, so it registers the PRODUCT's own rows (src/lib/window-layout-rows.js) on the same registry, as the page does
 { const WT = await import(pathToFileURL(path.join(LIB, 'window-types.js')).href), { LAYOUT_ROWS } = await import(pathToFileURL(path.join(LIB, 'window-layout-rows.js')).href);
   for (const [type, row] of Object.entries(LAYOUT_ROWS)) if (!WT.getWindowType(type)) WT.registerWindowType({ type, label: type, ...row }); }   // once a registry (a world loaded twice)
-function world({ records, active = 'desk-w', extra = {}, Lm = LM } = {}) {
+function world({ records, active = 'desk-w', extra = {}, Lm = LM, Dm = DM } = {}) {
   const sent = [], handlers = [], closed = [], resumed = [], replayed = [];
   const wins = new Map();
   let dm = null, lm = null, seq = 0;
@@ -241,7 +241,7 @@ function world({ records, active = 'desk-w', extra = {}, Lm = LM } = {}) {
     ...extra,
   };
   lm = new Lm(app); app.layoutManager = lm;
-  dm = new DM(app); app.desktopManager = dm;
+  dm = new Dm(app); app.desktopManager = dm;
   dm._desktops = DESKS.map((d) => ({ ...d })); dm._activeId = active;
   for (const [d, ws] of Object.entries(records)) { const rec = { windows: ws, grid: null }; dm._setRecord(d, rec); dm.noteWire(d, rec); }
   lm._restoring = false; lm._userDirty = true; lm._lastUserInputAt = Date.now();
@@ -302,16 +302,17 @@ await section('§1 PURE keepNames / carryName (src/lib/desktop-record.js)', asyn
 
 // ── the REAL session-lifecycle (resumeSession → createSession), its relative imports stubbed (test-attach-dedupe's loader) ──
 const esbuild = (await import(pathToFileURL(path.join(REPO, 'node_modules/esbuild/lib/main.js')).href)).default;
-async function loadLifecycle() {
-  const src = fs.readFileSync(path.join(LIB, 'session-lifecycle.js'), 'utf8');
+loadLifecycle.n = 0;
+async function loadLifecycle(over = null) {   // `over`: a copy's text in the module's place (its RED)
+  const src = over || fs.readFileSync(path.join(LIB, 'session-lifecycle.js'), 'utf8');
   const map = {};
   for (const m of src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*'([^']+)';/gm)) { (map[m[2]] = map[m[2]] || new Set()); for (const n of m[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean)) map[m[2]].add(n); }
   const special = { t: 'export const t = (s) => s;', stripCwdHostLabel: 'export const stripCwdHostLabel = (c) => c;', attachSlab: "export const attachSlab = () => 'floor';", resumeSpawnPick: "export const resumeSpawnPick = () => ({ value: undefined, origin: 'none' });", uiRow: 'export const uiRow = () => ({});', legacyIdFor: "export const legacyIdFor = (b, id) => ((b || 'claude') === 'claude' ? id : null);", viewIdFor: "export const viewIdFor = (b, id) => 'view-' + id;", terminalOnly: 'export const terminalOnly = () => false;', carriedGeometry: 'export const carriedGeometry = (g) => g;', backendFeatureCaps: 'export const backendFeatureCaps = () => ({});' };
   const STUBS = {};
   for (const [p, names] of Object.entries(map)) STUBS[p] = [...names].map((n) => special[n] || `export const ${n} = function () { return null; };`).join('\n').replace(/export const (ChatView|TerminalSession) = function \(\) \{ return null; \};/g, 'export class $1 {}');
   const r = await esbuild.build({ stdin: { contents: "export { installSessionLifecycle } from './session-lifecycle.js';", resolveDir: LIB, sourcefile: 'entry.js', loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent',
-    plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => (a.importer.endsWith('session-lifecycle.js') && STUBS[a.path] ? { path: a.path, namespace: 'stub' } : null)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
-  const dir = scratchDir('lsw-lifecycle'), f = path.join(dir, 'lifecycle.mjs');
+    plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => (a.importer.endsWith('session-lifecycle.js') && STUBS[a.path] ? { path: a.path, namespace: 'stub' } : null)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); if (over) b.onLoad({ filter: /session-lifecycle\.js$/ }, () => ({ contents: over, loader: 'js' })); } }] });
+  const dir = scratchDir('lsw-lifecycle'), f = path.join(dir, `lifecycle-${++loadLifecycle.n}.mjs`);   // its own address each load (a copy is never the module the cache holds)
   fs.writeFileSync(f, r.outputFiles[0].text);
   try { return (await import(pathToFileURL(f).href)).installSessionLifecycle; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
@@ -1655,6 +1656,217 @@ await section('§2 CONTROL (B-7e49): the apply\'s cooldown taken out of a copy �
   W.lm._applyRemoteState({ windows: [bare(6)] }, { writer: 'desktop' });
   const held = W.lm._restoring === true, armed = [...timers.values()].filter((t) => t.seq > s0).map((t) => t.ms);
   ok(!held && !armed.includes(1000), `§2 CONTROL: a copy whose apply clears its gate at once (no cooldown) — the gate is OPEN right after the apply and no 1000 ms timer is armed (${armed.join(' / ') || 'none'}): the cooldown row's «held» and «its own 1000 ms timer» go RED on it`, { held, armed });
+});
+
+await section('§F1 (主开发 r13553, record 4332\'s follow): AN ENDED FORK\'s WINDOW STANDS when ANOTHER page\'s record of its desktop arrives', async () => {
+  // the capture leaves an ended fork's window out of every record, so the next record of its desktop from another page does not list it:
+  // the apply's «close what the record does not list» loop must spare it (born before the record, an open spec: none of its other exemptions)
+  // 主开发 r13606 S6: built AS THE PRODUCT MAKES IT (the mark: layout dropEndedFork — no open spec); the release's shape (a window that keeps its
+  // spec) is the red's: the exemption is a BELT with no live road — the loop's own «no open spec: never closed by a record» spares it first
+  const mk = (Lm, asProduct = true) => {
+    const W = world({ records: { 'desk-w': [], 'desk-p': [], 'desk-r': [] }, active: 'desk-p', Lm });
+    W.mkWin('win-fork-1', 'desk-p', { type: 'chat', title: 'a fork (forked)', _openSpec: { action: 'attachSession', serverId: 'sess-fork', backendSessionId: 'src-1' }, _bornAt: Date.now() - 60000, _endedFork: { sourceId: 'src-1' } });
+    W.wins.get('win-fork-1').content.textContent = 'You cancelled loading this conversation’s history after 3s. Its history is untouched. 1 message(s) sent from this page while it loaded did not reach Codex.';
+    if (asProduct) W.lm.dropEndedFork(W.wins.get('win-fork-1'));
+    W.lm._applyRemoteState({ windows: [named(3)] }, { writer: 'desktop', receivedAt: Date.now() });
+    return W;
+  };
+  const real = mk(LM);
+  const LCUT = anchored(read('src/lib/layout.js'), '            if (win?._endedFork) continue;', '           ', 'the ended fork\'s exemption cut');
+  const { LayoutManager: LmCut } = await import(pathToFileURL(MUT.write('src/lib/layout.js', LCUT, 'no-ended-fork-keep', { esm: true })).href);
+  const red = mk(LmCut, false);
+  const kept = real.wins.get('win-fork-1');
+  ok(gateOf(kept) && !real.closed.includes('win-fork-1') && verdictOf(/did not reach Codex/.test(kept.content.textContent || '')) && !red.wins.has('win-fork-1') && red.closed.includes('win-fork-1'),
+    '§F1 a record of the desktop from ANOTHER page, arriving after the mark, does not list the ended fork\'s window — the window AS THE PRODUCT MAKES IT (no open spec) STANDS on this page, its ended line and count with it; the exemption a belt; RED (the release\'s shape keeping its spec, the exemption cut, in a copy): it is CLOSED by itself', { realClosed: real.closed, redClosed: red.closed });
+});
+
+await section('§A (主开发 r13556 / r13564, record 4332\'s follow): AN ENDED FORK\'s WINDOW NAMES NO CONVERSATION — the mark over the REAL record merge, autosave and hub', async () => {
+  // THE SCENE: 个人 on show holds a Codex fork's window (its row names the conversation it was made from, the source) in a tab group with
+  // a neighbour; the fork's load ends before it became a conversation. Nobody typed. The mark (chat-view _markEndedFork: the fact, the
+  // source's id read before the spec goes) hands the window to the layout's road (dropEndedFork)
+  const SRC = CID(4), J2 = (x) => JSON.parse(J(x));
+  const CH = { tabs: ['win-old-3', 'win-fork-1'], active: 'win-old-3', layout: 'tabs', order: ['win-old-3', 'win-fork-1'] };
+  const forkRow = () => ({ winId: 'win-fork-1', title: 'Fork of ' + NAMES[4], type: 'chat', isMinimized: false, isMaximized: false, gridBounds: GB(1), zIndex: 7050,
+    openSpec: { action: 'attachSession', serverId: 'sess-fork-19000', backend: 'codex', backendSessionId: SRC, sessionKey: 'codex:' + SRC, name: 'Fork of ' + NAMES[4], cwd: CWD(4), mode: 'chat', hostId: null },
+    backend: 'codex', backendSessionId: SRC, serverSessionId: 'sess-fork-19000', cwd: CWD(4) });
+  const chained = (row) => ({ ...row, tabChain: J2(CH), isTabGuest: row.winId !== CH.tabs[0] });
+  const ROWS = () => [chained(named(3)), chained(forkRow())];
+  const namesIt = (w) => !!w && (w.winId === 'win-fork-1' || w.backendSessionId === SRC || w.openSpec?.backendSessionId === SRC || (w.tabChain?.tabs || []).map(String).includes('win-fork-1'));
+  const scene = (Lm = LM, Dm = DM) => {
+    const W = world({ records: { 'desk-w': [], 'desk-p': ROWS(), 'desk-r': [] }, active: 'desk-p', Lm, Dm });
+    W.mkWin('win-old-3', 'desk-p', { type: 'chat', title: named(3).title, gridBounds: GB(3), _openSpec: J2(named(3).openSpec), _tabChain: J2(CH) });
+    const F = W.mkWin('win-fork-1', 'desk-p', { type: 'chat', title: 'Fork of ' + NAMES[4], gridBounds: GB(1), _openSpec: J2(forkRow().openSpec), _tabChain: J2(CH) });
+    W.app.sessions.set('win-fork-1', { _readOnly: true });   // its view after the end: read-only
+    W.lm._userDirty = false; W.lm._lastUserInputAt = 0;   // NOBODY TYPED: the mark is no act of the person's
+    F._endedFork = { sourceId: SRC };
+    W.lm.dropEndedFork(F);
+    return { W, F };
+  };
+  const save = async (W) => { clearTimeout(W.lm._autoSaveTimer); W.lm._autoSaveTimer = null; await W.lm._doAutoSave(); await tick(20); };
+  const typed = (W) => { W.lm._restoring = false; W.lm._userDirty = true; W.lm._lastUserInputAt = Date.now(); W.lm._lastSentJson = null; };
+  const another = (W) => W.lm._handleRemoteSync({ type: 'layout-sync', desktopId: 'desk-p', seq: 90, state: { windows: ROWS(), grid: null }, receivedAt: Date.now() });   // ANOTHER page's record, written before the end
+  const heldRows = (W) => [...W.dm._savedStates.values()].flatMap((r) => r.windows || []);
+  // THE SHAPE BEFORE (a6b9b3620 — the capture alone), in copies: the mark asks a save and keeps the spec; chains captured whole; the apply
+  // reads the row; the write merges the held row back
+  const LSRC = read('src/lib/layout.js'), DSRC = read('src/lib/desktop-manager.js');
+  const MARK_NOW = "    win._openSpec = null;\n    this.app.desktopManager?.purgeEndedFork?.(win.id);\n    this.noteOwnRecipe(win.id);\n";
+  const CHAIN_NOW = '        if (endedTabs.length) {', APPLY_NOW = '          if (win && win._endedFork) continue; // 主开发 r13556', BELT_NOW = '    const endedHere = windowIds(held).filter((id) => !!this.app.wm.windows.get(id)?._endedFork);';
+  const lcopy = async (txt, tag) => (await import(pathToFileURL(MUT.write('src/lib/layout.js', txt, tag, { esm: true })).href)).LayoutManager;
+  const LmOld = await lcopy(anchored(anchored(anchored(LSRC, MARK_NOW, '    this.scheduleAutoSave();\n', 'the mark as before: a save asked, the spec kept'), CHAIN_NOW, '        if (false) {', 'chains captured whole'), APPLY_NOW, '          if (false) continue; // 主开发 r13556', 'the apply as before'), 'ended-fork-before');
+  const LmNoSkip = await lcopy(anchored(anchored(LSRC, APPLY_NOW, '          if (false) continue; // 主开发 r13556', 'the apply reads the row'), '    if (win._endedFork) return false;   // 主开发 r13606', '    // (cut) 主开发 r13606', 'the dead view\'s rule reads an ended fork (r13606)'), 'ended-fork-noskip');
+  const DmNoBelt = (await import(pathToFileURL(MUT.write('src/lib/desktop-manager.js', anchored(DSRC, BELT_NOW, '    const endedHere = [];', 'the write merges the held row back'), 'ended-fork-nobelt', { esm: true })).href)).DesktopManager;
+
+  // ① AT THE MARK — the save goes though nobody typed, and names the window nowhere
+  const real = scene();
+  await save(real.W);
+  const out = real.W.syncs('desk-p').at(-1);
+  ok(gateOf(out) && gateOf(!out.state.windows.some(namesIt)) && gateOf(out.state.windows.some((w) => w.winId === 'win-old-3' && !w.tabChain)) && verdictOf(out.evidence.some((e) => e.id === 'win-fork-1' && e.why === 'closed')),
+    '§A AT THE MARK, nobody typing: the save GOES (the owed-recipe road) and its record names the fork\'s window NOWHERE — no row, no row naming the source, no tab chain naming it (its neighbour stands alone) — with the close\'s evidence \'closed\'', out && { rows: out.state.windows.map((w) => [w.winId, w.backendSessionId, w.tabChain && w.tabChain.tabs]), ev: out.evidence });
+  ok(gateOf(!heldRows(real.W).some(namesIt)) && gateOf(real.W.wins.get('win-fork-1') === real.F && !real.W.closed.includes('win-fork-1')) && verdictOf(real.F._openSpec === null && real.F._endedFork.sourceId === SRC),
+    '§A …no HELD record of any desktop names it; the window STAYS open on this page, its open spec null (the source\'s id lives only inside the fact)', { held: heldRows(real.W).map((w) => w.winId), spec: real.F._openSpec });
+  const old = scene(LmOld, DmNoBelt);
+  await save(old.W);
+  const quiet = old.W.syncs('desk-p').length;
+  typed(old.W); await save(old.W);
+  const oldOut = old.W.syncs('desk-p').at(-1);
+  ok(quiet === 0 && gateOf(oldOut) && verdictOf(oldOut.state.windows.some((w) => w.winId === 'win-fork-1' && w.backendSessionId === SRC) && oldOut.state.windows.some((w) => w.winId === 'win-old-3' && (w.tabChain?.tabs || []).includes('win-fork-1'))),
+    '§A RED, THE SHAPE BEFORE (the capture alone, in copies): the mark\'s save is NOT SENT (nobody typed — the dirty gate), and the next save the person causes KEEPS the row naming the source (the record merge puts back every held row the page does not build) and the neighbour\'s chain naming it', { quiet, rows: oldOut && oldOut.state.windows.map((w) => [w.winId, w.backendSessionId]) });
+
+  // ② THE HUB's SHRINK BELT accepts that write: the drop is explained by the close's evidence
+  const H = hub(loadHandler(), DOC(ROWS()));
+  const S = H.connect();
+  await S.send(out);
+  const kept = H.layouts().desktops['desk-p'].autoSave.windows;
+  ok(gateOf(!S.frames.some((f) => f.type === 'layout-sync-refused')) && verdictOf(kept.length === 1 && kept[0].winId === 'win-old-3' && !kept.some(namesIt)),
+    '§A THE HUB (the REAL ws-handler) takes that write — its shrink belt finds the dropped row explained (the \'closed\' evidence; the fork\'s session is gone too) — and the record it keeps names the fork\'s window nowhere', { frames: S.frames.map((f) => f.type), kept: kept.map((w) => w.winId) });
+
+  // ③ ANOTHER PAGE's RECORD written before the end (it lists the row, naming the source) arrives after the mark
+  another(real.W);
+  const reHeld = heldRows(real.W).some((w) => w.winId === 'win-fork-1');   // the record brought the row back into the HELD record (cacheShownState)
+  ok(gateOf(real.W.wins.get('win-fork-1') === real.F && !real.W.closed.includes('win-fork-1')) && verdictOf(real.F._openSpec === null),
+    '§A ANOTHER PAGE\'s RECORD written before the end applies NOTHING to the window: never closed and rebuilt as the conversation its row names (the dead view\'s re-key reads an open spec this window no longer has), the window and its null spec kept', { closed: real.W.closed, spec: real.F._openSpec });
+  typed(real.W); await save(real.W);
+  const out2 = real.W.syncs('desk-p').at(-1);
+  ok(gateOf(out2 && out2 !== out) && gateOf(reHeld) && verdictOf(!out2.state.windows.some(namesIt) && out2.evidence.some((e) => e.id === 'win-fork-1' && e.why === 'closed')),
+    '§A …that record brought the row back into the HELD record, and this page\'s next write leaves it out AGAIN, with the close\'s evidence (the window stays open here: it is in no write)', { rows: out2 && out2.state.windows.map((w) => w.winId), ev: out2 && out2.evidence });
+  const nb = scene(LM, DmNoBelt);
+  await save(nb.W); another(nb.W); typed(nb.W); await save(nb.W);
+  const nbOut = nb.W.syncs('desk-p').at(-1);
+  const ns = scene(LmNoSkip, DM);
+  await save(ns.W); another(ns.W);
+  ok(gateOf(nbOut) && gateOf(nbOut.state.windows.some((w) => w.winId === 'win-fork-1' && w.backendSessionId === SRC)) && verdictOf(ns.W.closed.includes('win-fork-1') && ns.W.wins.get('win-fork-1') !== ns.F),
+    '§A RED (each in a copy): the write without its belt CARRIES the row naming the source again; the apply that reads the row (its skip and the dead view\'s guard cut) CLOSES the fork\'s window and rebuilds it from that row', { belt: nbOut && nbOut.state.windows.map((w) => w.winId), closed: ns.W.closed });
+});
+
+await section('§A2 (record 4332\'s follow — also cured): A FORK\'s REFUSED CREATE NAMES NO CONVERSATION — the real createSession, a fork the hub refused', async () => {
+  // a fork asks the hub with resumeId = the conversation it is made from; the RESUME's rescue (a failed chat resume re-made as a read-only
+  // view of that conversation, saved in the layout, with its Resume) must never be a fork's: its window would name the source
+  const LIFE = read('src/lib/session-lifecycle.js');
+  const run = async (install) => {
+    class Life {} install(Life);
+    const proto = Life.prototype, viewed = [];
+    let answer = null, req = null;
+    const W = world({ records: { 'desk-w': [], 'desk-p': [], 'desk-r': [] }, active: 'desk-w', extra: {
+      _hideWelcome() {}, _buildTitleMeta: () => ({}), _hostLabel: () => '', _getBackendSessionDefaults: () => ({}), _closeSidebarOnMobile() {},
+      _viewIntoWindow: (w, o) => viewed.push([w.id, o && o.backendSessionId]),
+    } });
+    for (const k of ['createSession', '_windowPending', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin']) if (proto[k]) W.app[k] = proto[k].bind(W.app);
+    W.app.ws.request = (msg, h) => { req = msg; answer = h; return () => {}; };
+    W.app.sidebar.getSessionConfig = () => ({}); W.app.sidebar._getSessionTasks = () => [];
+    W.app.createSession({ cwd: CWD(4), name: 'Fork of ' + NAMES[4], resumeId: CID(4), backendSessionId: CID(4), backend: 'codex', mode: 'chat', fork: true, forkTitle: 'Fork of ' + NAMES[4] });
+    const E = [...W.wins.values()].find((w) => w.type === 'chat');
+    if (answer && req) answer({ type: 'error', reqId: req.reqId, message: 'Fork failed: the store made no conversation' });
+    return { E, viewed, req };
+  };
+  const real = await run(await loadLifecycle());
+  const red = await run(await loadLifecycle(anchored(LIFE, "if (sessionMode === 'chat' && resumeId && !fork && !/^sess-", "if (sessionMode === 'chat' && resumeId && !/^sess-", 'the rescue as before')));
+  ok(gateOf(real.req && real.req.fork === true && real.req.resumeId === CID(4)) && gateOf(!!real.E) && verdictOf(!real.E._openSpec && !real.viewed.length && /Fork failed/.test(real.E.content.textContent || '')),
+    '§A2 a FORK the hub refused: its window says the refusal and names NO conversation (no open spec: in no record, never restored) — never re-made as a view of the conversation it was asked of', { spec: real.E && real.E._openSpec, viewed: real.viewed, words: real.E && real.E.content.textContent });
+  ok(gateOf(!!red.E) && verdictOf(red.E._openSpec?.action === 'viewSession' && red.E._openSpec.backendSessionId === CID(4) && red.viewed.length === 1),
+    '§A2 RED (the fork guard cut from the rescue, in a copy): the refused fork\'s window becomes a read-only VIEW OF THE SOURCE, its spec naming it — saved, restored and resumable as the conversation the fork was made from', { spec: red.E && red.E._openSpec, viewed: red.viewed });
+  ok(gateOf(LIFE.includes("if (msg.code === 'no-convo-breaker' && resumeId && !fork) {")) && verdictOf(LIFE.includes("if (msg.code === 'cwd-missing' && resumeId && !recreateCwd && sessionMode === 'chat' && !fork) {")),
+    '§A2 …and the resume\'s two retries (a missing transcript\'s, a missing folder\'s — each re-sent as a plain RESUME of the source, its fork flag dropped) are not a fork\'s: by their conditions');
+});
+
+await section('§A3 (主开发 r13606 S1 / S3): A REFILLED HELD ROW IS NO ROW OF THE SOURCE; ANOTHER PAGE\'s SAVE NEVER MOVES AN ENDED FORK\'s WINDOW OR ITS NEIGHBOURS', async () => {
+  const SRC = CID(4), J2 = (x) => JSON.parse(J(x));
+  const forkRow = (o = {}) => ({ winId: 'win-fork-1', title: 'Fork of ' + NAMES[4], type: 'chat', isMinimized: false, isMaximized: false, gridBounds: GB(1), zIndex: 7050,
+    openSpec: { action: 'attachSession', serverId: 'sess-fork-19000', backend: 'codex', backendSessionId: SRC, sessionKey: 'codex:' + SRC, name: 'Fork of ' + NAMES[4], cwd: CWD(4), mode: 'chat', hostId: null },
+    backend: 'codex', backendSessionId: SRC, serverSessionId: 'sess-fork-19000', cwd: CWD(4), ...o });
+  const LSRC = read('src/lib/layout.js'), DSRC = read('src/lib/desktop-manager.js');
+  const S3_LOOP = "            if (endedIn.length) { const asWritten = withoutMembers(w._tabChain, endedIn); if (asWritten) localChainKeys.add(chainSyncKey(asWritten)); for (const m of w._tabChain.tabs) endedGroups.add(String(m)); continue; }\n";
+  const S3_MAKE = "          if ((tc.tabs || []).some((id) => endedGroups.has(String(id)))) continue;";
+  const S3_GEOM = "          const inEndedGroup = !!win._tabChain && Array.isArray(win._tabChain.tabs) && win._tabChain.tabs.some((m) => !!this.app.wm.windows.get(m)?._endedFork);";
+  const DEAD = "    if (win._endedFork) return false;   // 主开发 r13606";
+  const lcopy = async (txt, tag) => (await import(pathToFileURL(MUT.write('src/lib/layout.js', txt, tag, { esm: true })).href)).LayoutManager;
+  const LmNoS3 = await lcopy(anchored(anchored(anchored(LSRC, S3_LOOP, '', 'the group compared whole'), S3_MAKE, '', 'groups formed around it'), S3_GEOM, '          const inEndedGroup = false;', 'its neighbours\' boxes taken'), 'ended-fork-no-s3');
+  const LmNoDead = await lcopy(anchored(LSRC, DEAD, '    // (cut) 主开发 r13606', 'the dead view\'s re-key reads an ended fork'), 'ended-fork-no-dead');
+  const DmNoS1 = (await import(pathToFileURL(MUT.write('src/lib/desktop-manager.js', anchored(DSRC, "        if (this.app.wm.windows.get(rowId(w))?._endedFork) continue; // 主开发 r13606 S1", "        // (cut) 主开发 r13606 S1", 'the held row\'s reader reads an ended fork\'s row'), 'ended-fork-no-s1', { esm: true })).href)).DesktopManager;
+
+  // S1 — THE HELD ROW's READER: a record written before the end refills the held record with the fork's row (naming the source); a Resume
+  // of the SOURCE from the sidebar asks heldRowOf for the row to re-open — it must not be the ended fork's window
+  const s1 = (Dm) => {
+    const W = world({ records: { 'desk-w': [], 'desk-p': [forkRow(), named(3)], 'desk-r': [] }, active: 'desk-p', Dm });
+    W.mkWin('win-old-3', 'desk-p', { type: 'chat', title: named(3).title, gridBounds: GB(3), _openSpec: J2(named(3).openSpec) });
+    const F = W.mkWin('win-fork-1', 'desk-p', { type: 'chat', title: 'Fork of ' + NAMES[4], gridBounds: GB(1), _openSpec: J2(forkRow().openSpec) });
+    F._endedFork = { sourceId: SRC }; W.lm.dropEndedFork(F);
+    W.lm._handleRemoteSync({ type: 'layout-sync', desktopId: 'desk-p', seq: 91, state: { windows: [forkRow(), named(3)], grid: null }, receivedAt: Date.now() });
+    const refilled = (W.dm._savedStates.get('desk-p')?.windows || []).some((w) => w.winId === 'win-fork-1');
+    return { refilled, hit: W.dm.heldRowOf({ backend: 'codex', backendSessionId: SRC, hostId: null }) };
+  };
+  const r1 = s1(DM), d1 = s1(DmNoS1);
+  ok(gateOf(r1.refilled) && gateOf(r1.hit === null) && verdictOf(!!d1.hit && d1.hit.id === 'win-fork-1'),
+    '§A3 S1 THE HELD ROW\'s READER: the held record refilled with the fork\'s row, a resume of the SOURCE finds NO row to re-open (never the ended fork\'s window, its draft kept); RED (the reader cut, in a copy): the ended fork\'s window is the row a Resume of the source re-opens', { real: r1, red: d1.hit && d1.hit.id });
+
+  // S3 — ANOTHER PAGE's SAVE (it echoes this page's written view: the group WITHOUT the ended fork, a neighbour's box moved there) applied here
+  const s3 = (Lm, { tabs, active = 0, split = null, endedAt }) => {
+    const W = world({ records: { 'desk-w': [], 'desk-p': [], 'desk-r': [] }, active: 'desk-p', Lm });
+    const detached = [], ungrouped = [], queued = [];
+    W.app.wm._detachFromChain = (chain, id) => { detached.push(id); chain.tabs = chain.tabs.filter((x) => x !== id); if (chain.order) chain.order = chain.order.filter((x) => x !== id); };
+    W.app.wm._ungroupLast = (chain) => { ungrouped.push(chain.tabs[0]); for (const id of chain.tabs) delete W.wins.get(id)?._tabChain; };
+    W.app.wm.applyChainRecord = () => false; W.app.wm.setSplitRatio = () => { };
+    W.lm._queueChain = (k, tc) => { queued.push((tc.tabs || []).join(',')); };
+    const chain = { tabs: [...tabs], active, layout: split ? 'split' : 'tabs', order: [...tabs], ...(split ? { split } : {}) };
+    const box = { left: 0.1, top: 0.1, width: 0.5, height: 0.5 };
+    for (const id of tabs) {
+      const isF = id === endedAt;
+      const w = W.mkWin(id, 'desk-p', { type: isF ? 'chat' : 'viewer', title: id, gridBounds: { ...box }, _tabChain: chain, _bornAt: Date.now() - 60000,
+        _openSpec: isF ? J2(forkRow().openSpec) : { action: 'openFile', path: '/srv/u/' + id + '.md' } });
+      if (isF) { w._endedFork = { sourceId: SRC }; W.lm.dropEndedFork(w); }
+    }
+    // the written view: the group without the ended fork (two or more left: a group; one: none), each neighbour's box moved by that page
+    const left = tabs.filter((x) => x !== endedAt), lc = left.length >= 2 ? { tabs: [...left], active: 0, layout: 'tabs', order: [...left] } : null;
+    const rows = left.map((id, i) => ({ winId: id, title: id, type: 'viewer', isMinimized: false, isMaximized: false, gridBounds: { left: 0.6, top: 0.6, width: 0.3, height: 0.3 }, zIndex: 10 + i,
+      openSpec: { action: 'openFile', path: '/srv/u/' + id + '.md' }, filePath: '/srv/u/' + id + '.md', ...(lc ? { tabChain: J2(lc), isTabGuest: i > 0 } : {}) }));
+    W.lm._handleRemoteSync({ type: 'layout-sync', desktopId: 'desk-p', seq: 92, state: { windows: rows, grid: null }, receivedAt: Date.now() });
+    const moved = left.filter((id) => (W.wins.get(id)?.gridBounds?.left ?? 0.1) !== 0.1);
+    return { detached, ungrouped, queued, moved, still: !!W.wins.get(endedAt) && W.wins.get(endedAt)._tabChain === chain && chain.tabs.includes(endedAt) };
+  };
+  const SC = {
+    'the first tab': { tabs: ['win-fork-1', 'win-n1'], endedAt: 'win-fork-1' },
+    'the active tab': { tabs: ['win-n1', 'win-fork-1'], active: 1, endedAt: 'win-fork-1' },
+    'one of a split pair': { tabs: ['win-n1', 'win-fork-1'], split: { pair: ['win-n1', 'win-fork-1'], ratio: 0.5, dir: 'row', left: ['win-n1'], right: ['win-fork-1'] }, endedAt: 'win-fork-1' },
+    'a chain of three': { tabs: ['win-n1', 'win-fork-1', 'win-n2'], endedAt: 'win-fork-1' },
+  };
+  for (const [name, sc] of Object.entries(SC)) {
+    const real = s3(LM, sc), red = s3(LmNoS3, sc);
+    const calm = (x) => !x.detached.length && !x.ungrouped.length && !x.queued.length && !x.moved.length && x.still;
+    ok(gateOf(calm(real)) && verdictOf(!calm(red)),
+      `§A3 S3 the ended fork as ${name}: another page's save (the group as written, without it; the neighbours' boxes moved there) BREAKS NOTHING here — no tab detached, no group undone or formed, no neighbour moved, the window in its group; RED (a copy comparing the live group whole): the group touched`, { real, red });
+  }
+  // …and A DESKTOP NOT ON SHOW: a record of it from before the end lists the fork's row (its spec naming the source) — the dead view's re-key
+  // there (desktop-manager cacheRemoteState) never closes the ended fork's window to rebuild it as the source
+  const hid = (Lm) => {
+    const W = world({ records: { 'desk-w': [], 'desk-p': [], 'desk-r': [forkRow()] }, active: 'desk-p', Lm });
+    const F = W.mkWin('win-fork-1', 'desk-r', { type: 'chat', title: 'Fork of ' + NAMES[4], gridBounds: GB(1), _openSpec: J2(forkRow().openSpec), _hiddenByDesktop: true });
+    W.app.sessions.set('win-fork-1', { _readOnly: true });
+    F._endedFork = { sourceId: SRC }; W.lm.dropEndedFork(F);
+    W.lm._handleRemoteSync({ type: 'layout-sync', desktopId: 'desk-r', seq: 93, state: { windows: [forkRow()], grid: null }, receivedAt: Date.now() });
+    return { kept: W.wins.get('win-fork-1') === F, closed: W.closed.includes('win-fork-1') };
+  };
+  const hr = hid(LM), hd = hid(LmNoDead);
+  ok(gateOf(hr.kept && !hr.closed) && verdictOf(!hd.kept && hd.closed),
+    '§A3 a DESKTOP NOT ON SHOW: a record of it from before the end lists the fork\'s row — the ended fork\'s window there is never re-keyed (closed and rebuilt as the source); RED (the dead view\'s rule reading it, in a copy): closed', { real: hr, red: hd });
 });
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
