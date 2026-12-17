@@ -533,6 +533,11 @@
   "stops": "answers its landing to its caller"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > cloneProfile · commit()",
+  "verdict": "none",
+  "why": "copy's fact; its start reads folder"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > createProfile · commit()",
   "verdict": "waits",
   "why": "the user's and the agent's create answer once the record landed (landedOf)",

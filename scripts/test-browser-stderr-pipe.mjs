@@ -207,6 +207,10 @@ ok(gateOf(/const quietLog = !p\.host && !!prow\.starts && !argvPrefix\.length;/.
     && gateOf(/const g = !engineLaunch \? \(p\.dir \? await signinGuardAt\(p\.dir\) : AT\.signinGuard\(\{ folder: 'absent' \}\)\) : null; rec\.signinOff = !!\(g && g\.give\);/.test(KS)) && gateOf(/if \(prev && prev\.signinOff\) rec\.signinOff = true;/.test(KS))
     && gateOf(/signinOff: signinOffFor\(kind, markOk\) \}\);/.test(KS)) && verdictOf(/quiet: quietLogFor\(kind, markOk\), signinOff: signinOffFor\(kind, markOk\) \}\)/.test(KS)),
     'r13289 THE WIRING: the guard is asked before a stock launch here (a named profile, an ephemeral; never an engine\'s), the record is stamped, an ADOPTED record keeps its stamp, the attach argv carries it in through the builder, the keeper\'s files read the stamp');
+  ok(gateOf(/const SIGNIN_READS_MS = \d+;/.test(KS)) && gateOf(/return AT\.signinGuard\(await Promise\.race\(\[signinReadsOf\(dir, ac\.signal\), late\]\)\);/.test(KS))
+    && gateOf(/readFile\(file, \{ encoding: 'utf8', signal \}\)/.test(KS)) && gateOf(/await Promise\.all\(subs\.map\(/.test(KS))
+    && verdictOf(/p\.signinOffSince = new Date\(now\(\)\)\.toISOString\(\); commit\(\);\n\s*let landed = false; try \{ landed = \(await writerOf\(\)\.durable\(storeKey\)\) === true; \}/.test(KS) && !/signinOffSince[^\n]*commitSync\(\)/.test(KS)),
+    'r13289 r13400: ONE clock over the whole folder\'s reads (side by side, one abort; past it unread:timeout), and the one-way fact landed by the store writer\'s durable(), awaited — nothing synchronous on the loop');
 }
 ok(gateOf(/hangCause\(rec, p, pid, fact\.since\); \}/.test(KS)) && verdictOf(/if \(was && was\.since === fact\.since && was\.cause\) fact\.cause = was\.cause;/.test(KS)), 'the hung verdict asks /proc for the cause once per run; the cause rides later asks');
 const fullK = 'The browser froze because its log pipe filled and nothing read it (a fault of the browser driver 0.38.1, fixed in 0.38.2) — Restart starts it again on the updated driver; logins stay in the profile, its tabs are re-opened and every conversation using it is told';
