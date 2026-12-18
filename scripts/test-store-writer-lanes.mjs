@@ -880,6 +880,33 @@ parentPort.on('message', (m) => {
         `⑫ (r13213 d) a rank 0 asked of a store made again is REFUSED, never the write: nothing thrown, both written at their kept rank, said by its code once a store (${rd1.lines} lines)`, rd1);
       ok(rd0.thrown === null && (rd0.fRank === 0 || rd0.gRank === 0) && rd0.lines === 0, '⑫ (r13213 d) RED (the rank not refused): the made-again store takes rank 0, nothing said', rd0);
     }
+    // (r13320) THE EXIT'S START HOOK (主开发 r13320 (1)): onExitBegin's listeners run ONCE, synchronously, at the first beginExit, each in its
+    // own catch (a throw said by its code, the exit goes on); one registered after the exit began runs AT ONCE; nothing else of the exit
+    // moves — with listeners present the act (rank 0) is still the rank-0 pass's FIRST write. RED: a writer whose listeners run at EVERY beginExit
+    {
+      const hookScene = (SWx, tag) => {
+        const dir = scene(`r13320-${tag}`, {}), said = [], seen = [];
+        const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+        try {
+          const act = path.join(dir, 'act.json');
+          w.onExitBegin(() => { seen.push('first'); });
+          w.onExitBegin(() => { throw Object.assign(new Error('a listener'), { code: 'ELISTENER' }); });
+          w.onExitBegin(() => { seen.push('third'); });
+          w.beginExit(); const atBegin = seen.slice();
+          w.beginExit();   // a second beginExit (the crash road after a stop) runs nothing again
+          w.onExitBegin(() => { seen.push('late'); });   // registered after the exit began: at once
+          w.dirty(act, { name: 'acts.write', produce: () => 'y', rank: 0, urgent: true, debounceMs: 0 });
+          const r0 = w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
+          return { atBegin: atBegin.join(','), seen: seen.join(','), throwSaid: said.filter((l) => /a listener at the exit's start threw \(ELISTENER\)/.test(l)).length, first: r0.written[0] || null };
+        } finally { try { w.stop(); } catch { } }
+      };
+      const h1 = hookScene(SW, 'ok');
+      ok(h1.atBegin === 'first,third' && h1.seen === 'first,third,late' && h1.throwSaid === 1 && h1.first === 'acts.write',
+        `⑫ (r13320) THE EXIT'S START HOOK: each listener ran ONCE at the first beginExit (a second ran nothing), a throwing one said by its code and the exit went on, a late one ran at once; the act still the rank-0 pass's first write (${h1.seen})`, h1);
+      const EVERY = M12.load('src/store-writer.js', anchored(srcW, "    if (!exitBegan) { exitBegan = true; const fns = [...exitBeginFns]; exitBeginFns.clear(); for (const fn of fns) runExitBegin(fn); }", "    { exitBegan = true; for (const fn of [...exitBeginFns]) runExitBegin(fn); }", 'r13320 listeners at every beginExit'), 'r13320-every');
+      const h0 = hookScene(EVERY, 'red');
+      ok(h0.seen.split(',').filter((x) => x === 'first').length === 2, `⑫ (r13320) RED (listeners at every beginExit): a listener answers twice (${h0.seen})`, h0);
+    }
     // (r13296 (1)) THE FIVE DOORS, ONE TABLE (主开发 r13296 (1)): every door that marks an act goes through actRank — a store made again
     // reaching each door keeps its KEPT rank (read while owed: a landing gives it back anyway) and stays out of the exit's rank-0 pass.
     // A RED A DOOR: a copy with THAT one site back to `s.rank = 0` gives the made-again store rank 0 (the exit's filter is the second
