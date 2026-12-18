@@ -206,7 +206,7 @@ console.log('⑧ THE FOLLOW OF ROUND 297 (主开发 r13581): the mask before the
   const lk = Tlk.record({ kind: 'event', name: 'read-failed', detail: `open '${path.join(base, 'real-data', 'channels', 'acme-chat.json')}'` });
   ok(!tl.detail.includes('acme-plan') && tl.detail.includes('[a path under the home folder]') && !lk.detail.includes('acme-chat') && lk.detail.includes('[the data store channels]'),
     `small 3: «${tl.detail}» — «${lk.detail}» (the data folder a link to its real path)`, [tl.detail, lk.detail]);
-  const noTilde = M8.load(TEL, anchored(TSRC, '; return t.replace(TILDE_RE, (m, lead) => lead + JP.HOME_WORDS); };', '; return t; };', 'the tilde form unmasked'), 'no-tilde').Telemetry;
+  const noTilde = M8.load(TEL, anchored(TSRC, '      return t.replace(TILDE_RE, (m, lead) => lead + JP.HOME_WORDS);', '      return t;', 'the tilde form unmasked'), 'no-tilde').Telemetry;
   const noLink = M8.load(TEL, anchored(TSRC, '      if (!realSet && this._realData) realSet = ', '      if (false) realSet = ', 'the real path never joined'), 'no-link').Telemetry;
   const tlR = fresh('tilde-red', noTilde).record({ kind: 'event', name: 'open-failed', detail: 'open ~/notes/acme-plan.md failed' });
   const TlkR = fresh('link-red', noLink, path.join(base, 'data-link')); await TlkR._realAsk;
