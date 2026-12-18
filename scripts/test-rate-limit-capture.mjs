@@ -591,14 +591,30 @@ fs.rmSync(dir, { recursive: true, force: true });
   const DIR_W = path.join(REPO, 'src'), JOURNAL_W = /\b(?:console\.(?:log|warn|error|info)|log|say|once|warn)\s*\(/;
   const relsW = [...fs.readdirSync(DIR_W, { recursive: true }).filter((f) => /\.js$/.test(f)).map((f) => path.join('src', f)), 'server.js'];
   const textsW = relsW.map((rel) => { try { return [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]; } catch { return [rel, '']; } });
+  // 主开发 r13716: A LINE MAY BIND THE SAME NAME AGAIN AS AN ARROW's OWN PARAMETER («r.waits.map((w) => w.why)», the pool's
+  // removed-member journal line): inside that arrow the name is ANOTHER VALUE — the restart's own wait words, not the writer's
+  // answer. The arrow (its head and its body, to the end of its argument) is taken out of the line before the line is judged;
+  // what the line prints beside it is judged as before.
+  const outsideArrowsOf = (line, nm) => {
+    const head = new RegExp(`(?:\\(([^()]*)\\)|\\b(${nm}))\\s*=>`, 'g'), inList = new RegExp(`(?:^|[\\s,{])${nm}(?=$|[\\s,}=])`);
+    let s = line;
+    for (let guard = 0; guard < 20; guard++) {
+      const m = [...s.matchAll(head)].find((x) => x[2] === nm || (x[1] !== undefined && inList.test(x[1])));
+      if (!m) break;
+      let k = m.index + m[0].length, d = 0;
+      for (; k < s.length; k++) { const c = s[k]; if (c === '(' || c === '[' || c === '{') d++; else if (c === ')' || c === ']' || c === '}') { if (d === 0) break; d--; } else if (c === ',' && d === 0) break; }
+      s = s.slice(0, m.index) + s.slice(k);
+    }
+    return s;
+  };
   const whyLines = (texts) => {
     const out = []; let bound = 0;
     for (const [rel, t] of texts) {
       const names = [...new Set([...t.matchAll(/(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?[\w.()]*?\b(?:writeCacheObject|writeReading)\(/g)].map((m) => m[1]))];
       if (!names.length) continue;
       bound += names.length;
-      const res = names.map((nm) => new RegExp(`\\b${nm}\\.why\\b`));
-      t.split('\n').forEach((line, i) => { if (JOURNAL_W.test(line) && res.some((re) => re.test(line))) out.push(`${rel}:${i + 1}`); });
+      const res = names.map((nm) => [nm, new RegExp(`\\b${nm}\\.why\\b`)]);
+      t.split('\n').forEach((line, i) => { if (JOURNAL_W.test(line) && res.some(([nm, re]) => re.test(outsideArrowsOf(line, nm)))) out.push(`${rel}:${i + 1}`); });
     }
     return { out, bound };
   };
@@ -606,6 +622,11 @@ fs.rmSync(dir, { recursive: true, force: true });
   const planted = whyLines(textsW.map(([rel, t]) => [rel, rel === path.join('src', 'server', 'stream-wall.js') ? anchored(t, '`[stream-wall] the wall was not written — ${refusalWords(w, key)}`', '`[stream-wall] the wall was not written — ${w.why}`', 'r13216 (2) the wall line prints the why again') : t]));
   ok(cen.out.length === 0 && cen.bound >= 8 && planted.out.length === 1 && /^src\/server\/stream-wall\.js:\d+$/.test(planted.out[0]),
     `r13216 (2) THE CENSUS: no journal line in the files that write prints the writer's returned why (${cen.bound} answers bound, ${cen.out.length} lines) — RED (stream-wall's wall line printing the why again): ${JSON.stringify(planted.out)}`, JSON.stringify(cen.out));
+  // r13716's second red: the pool's removed-member line keeps its arrow «(w) => w.why» AND prints the bound answer's why beside it
+  const POOL_W = path.join('src', 'server', 'usage-pool-engine.js');
+  const beside = whyLines(textsW.map(([rel, t]) => [rel, rel === POOL_W ? anchored(t, '`[pool] removed-member evict ${poolId}: a person\'s edit — ', '`[pool] removed-member evict ${poolId} (${w.why}): a person\'s edit — ', 'r13716 the bound why printed beside the arrow') : t]));
+  ok(beside.out.length === 1 && beside.out[0].startsWith(POOL_W + ':') && cen.out.every((x) => !x.startsWith(POOL_W + ':')),
+    `r13716 THE ARROW's OWN NAME: the pool's removed-member line (whose arrow binds «w» again, the restart's wait words) reads clean; RED (the same line printing the bound answer's why beside the arrow): ${JSON.stringify(beside.out)}`, JSON.stringify(cen.out));
 }
 
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
