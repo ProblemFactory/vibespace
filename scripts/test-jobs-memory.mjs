@@ -1921,10 +1921,15 @@ leg('§3 IN-PROCESS ⑲ A KILL TIMER BELONGS TO ITS RUN — a stop\'s kill step 
     const dirG = tmp('vs-jobs-mem-'), EG = engine(dirG, {}, () => { }, JMg), jg = deadJob(dirG, 'jb-timer002', { kind: 'service' }); EG.jobs.set(jg.id, jg);
     const kg = []; EG._killGroup = (j, sig) => { kg.push(sig); return true; }; EG._killStepMs = () => 60;
     EG.stop(jg);
+    // 主开发 r13848 (the same class as ㉛'s red): the old form's read formed by ORDER — the step's escalation HELD by the leg (the step
+    // reaches it through _escalate; the SIGTERM goes by _killGroup) and the SIGTERM awaited as a fact — never a 30 ms window that
+    // starts after stop()'s synchronous work, against a 60 ms step armed inside it
+    const heldG = gate(), escG = EG._escalate.bind(EG); EG._escalate = (...a) => heldG.p.then(() => escG(...a));
     Object.assign(jg.runs[0], { endedAt: Date.now(), cause: 'interrupted' }); jg.runs.push({ startedAt: Date.now() + 1, trigger: 'manual' }); jg.state = 'up';
-    await sleep(30); const atOld = [...kg];
-    const firedG = await until(() => stepFired(jg), FACT_MS, 5);
-    ok(JSON.stringify(atOld) === JSON.stringify(['SIGTERM']) && firedG && kg.length > 1 && kg.slice(1).some((s) => /KILL/.test(s)) && !!jg._forced, `RED (the step's run guard cut, its step 60 ms): the old 30 ms window read ${JSON.stringify(atOld)} — a green; at the step's firing ${JSON.stringify(kg)} (the law bites)`, { atOld, kg });
+    await until(() => kg.includes('SIGTERM'), FACT_MS, 5); const atOld = [...kg];   // the old form's read: the SIGTERM there, the step not yet escalated
+    heldG.open();
+    const firedG = await until(() => stepFired(jg) && kg.slice(1).some((s) => /KILL/.test(s)), FACT_MS, 5);
+    ok(JSON.stringify(atOld) === JSON.stringify(['SIGTERM']) && firedG && kg.length > 1 && kg.slice(1).some((s) => /KILL/.test(s)) && !!jg._forced, `RED (the step's run guard cut, its step 60 ms, its escalation held by the leg): the old form's read, before the step ran, read ${JSON.stringify(atOld)} — a green; at the step's firing ${JSON.stringify(kg)} (the law bites)`, { atOld, kg });
     stopEngine(EG);
   }
 });
@@ -1985,17 +1990,21 @@ leg('§3 IN-PROCESS ㉛ A REAP ONLY FOR A WRAPPER PROVEN GONE — its pid.json u
   ok(!killed.length && S.procs().length === 1 && !E.spawned.length && journal(E, j, /its wrapper is running after all \(its pid\.json read again\) — nothing reaped/) && journal(E, j, /^its last run's wrapper still runs \(pid \d+\) — not started beside it \(boot\)/),
     'read alive: nothing reaped and its replay never starts a run beside it — both said', { killed, spawned: E.spawned });
   stopEngine(E);
-  {   // RED (the timing unit): the same boot with its scope's read bounded at 50 ms — longer than the old window: at 20 ms the old form
-      // read the boot before it answered (no line: its positive red under that stall); the line's own wait reads it said once
-    const dir2 = tmp('vs-jobs-mem-'), root2 = tmp('vs-jobs-mem-cg-'), S2 = fakeScope(root2, 'unproven');
-    Object.assign(FAULTS.get(S2.unit), { readHang: true });
+  {   // RED (the timing unit): the same boot with its scope's read HELD by the leg — the old form read at 20 ms, before the boot
+      // answered (no line: its positive red); the line's own wait reads it said once. 主开发 r13848 (the candidate of 2.369.448, Node 22,
+      // fast 1/2): this red was a 50 ms bound against a 20 ms window that starts only after the engine's synchronous construction —
+      // where that construction cost more than 30 ms the bound fired first and the control could not form. Now an ORDER the leg holds:
+      // the read answers only when the leg opens its gate, and the bound (FACT_MS) never ends before it
+    const dir2 = tmp('vs-jobs-mem-'), root2 = tmp('vs-jobs-mem-cg-'), S2 = fakeScope(root2, 'unproven'), rd2 = gate();
+    Object.assign(FAULTS.get(S2.unit), { readGate: rd2.p });
     const job2 = deadJob(dir2, 'jb-unprov02', { kind: 'service', scope: S2 }), pj2 = path.join(path.dirname(job2.runs[0].log), 'pid.json');
     fs.renameSync(pj2, pj2 + '.away'); fs.writeFileSync(path.join(dir2, 'jobs.json'), JSON.stringify([job2]));
-    const E2 = engine(dir2, { reapReadMs: 50, reapConfirmMs: 10, cgroupRoot: root2, memorySample: { stopMs: 8000 } }, (E0) => { E0._killGroup = () => false; });
+    const E2 = engine(dir2, { reapReadMs: FACT_MS, reapConfirmMs: 10, cgroupRoot: root2, memorySample: { stopMs: 8000 } }, (E0) => { E0._killGroup = () => false; });
     const W2 = /^cannot prove its wrapper is gone \(pid\.json unreadable\) — its scope is not reaped/, n2 = () => E2.events.filter((e) => e.jobId === job2.id && W2.test(e.what || '')).length;
-    await sleep(20); const atOld = n2();
+    await sleep(20); const atOld = n2();   // the old form, read where it read: the read still held, so by ORDER the boot has not answered
+    rd2.open();   // the boot's read answers (its process listed): the boot says its line
     await until(() => n2() > 0, FACT_MS, 5);
-    ok(atOld === 0 && n2() === 1, `RED (the boot's scope read bounded at 50 ms): the old 20 ms window read the line ${atOld} time(s) — the boot had not answered; its own wait reads it ${n2()} time(s)`, { atOld, now: n2() });
+    ok(atOld === 0 && n2() === 1, `RED (the boot's scope read held by the leg): the old 20 ms window read the line ${atOld} time(s) — the boot had not answered; its own wait reads it ${n2()} time(s)`, { atOld, now: n2() });
     stopEngine(E2);
   }
 });
@@ -2153,12 +2162,14 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
       const c2 = deadJob(dir3, 'jb-cutscan4', { kind: 'service', state: 'down', desiredUp: false });
       Object.assign(c2.runs[0], { endedAt: Date.now() - 1000, cause: 'ok', left: { n: 1, kept: true, pids: [[DEAD, 12345]], boot: BOOT, cut: { at: Date.now() - 500, why: 'could not check 100 of 3100 processes for what it left running' } } }); E3.jobs.set(c2.id, c2);
       MEMBERS.set(c2.id, () => Object.assign([], { scan: { scanned: 3100, total: 3100, unreadable: 0, others: 0, cut: false } }));
-      // the timing unit's red: a stall of 300 ms planted in its walk — the old 150 ms window read nothing started (a green), the
-      // settle read above (its clear settled, no start waiting) reads the start the kept press made
-      const wm3 = E3._walkMarked.bind(E3); E3._walkMarked = (o) => sleep(300).then(() => wm3(o));
+      // the timing unit's red: its walk HELD by the leg (主开发 r13848: an ORDER, never a 300 ms stall against a 150 ms window that
+      // starts after start()'s synchronous work) — the old 150 ms window read nothing started (a green), the settle read above (its
+      // clear settled, no start waiting) reads the start the kept press made once the walk goes on
+      const hold3 = gate(), wm3 = E3._walkMarked.bind(E3); E3._walkMarked = (o) => hold3.p.then(() => wm3(o));
       const rc2 = E3.start(c2, { caller: STARTER }), oldWin = await until(() => E3.spawned.length, 150, 5);
+      hold3.open();
       await until(() => !(E3._clearing && E3._clearing.has(c2.runs[0])) && !c2._starting, FACT_MS, 5);
-      ok(!rc2.ok && doorW(c2).test(rc2.error || '') && oldWin === false && E3.spawned.length === 1 && E3.spawned[0].id === c2.id, 'CONTROL (the early refusal cut from start, its own text in a copy): the press is KEPT behind a standing stamp — its reply says «not restarted», its walk finishes clean and the service STARTS (red); with 300 ms planted in its walk the old 150 ms window read nothing started (a green: the timing unit\'s red), the settle read reads the start', { rc2, oldWin, spawned: E3.spawned });
+      ok(!rc2.ok && doorW(c2).test(rc2.error || '') && oldWin === false && E3.spawned.length === 1 && E3.spawned[0].id === c2.id, 'CONTROL (the early refusal cut from start, its own text in a copy): the press is KEPT behind a standing stamp — its reply says «not restarted», its walk finishes clean and the service STARTS (red); with its walk held by the leg the old 150 ms window read nothing started (a green: the timing unit\'s red), the settle read reads the start', { rc2, oldWin, spawned: E3.spawned });
       MEMBERS.delete(c2.id); stopEngine(E3);
     }
   }
