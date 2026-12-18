@@ -82,8 +82,10 @@ const legsOf = (marker) => { const t = fs.readFileSync(new URL(import.meta.url),
 const skips = [];
 const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });   // ONE verdict for both fenced suites (scripts/scratch.mjs)
 /** The mock: a prompt whose LAST user message holds `LONG-` streams for `longMs`; `BG-START` answers with ONE background
- *  Agent tool call, whose own requests (`SUBAGENT-WORK`) stream for `longMs`; anything else answers at once. */
-async function startMock(longMs) {
+ *  Agent tool call, whose own requests (`SUBAGENT-WORK`) stream for `longMs`; anything else answers at once — unless its mark is
+ *  in `holdMarks` (主开发 r13750): then the mock writes NOTHING until the client lets go of the request (its socket closes) or
+ *  `holdMs` passes; the request's row says which (`held`: 'closed' | 'bound'), and only a bound answers. */
+async function startMock(longMs, { holdMarks = [], holdMs = 10000 } = {}) {
   const reqs = [];
   const srv = http.createServer((req, res) => {
     let raw = ''; req.on('data', (d) => { raw += d; });
@@ -100,6 +102,11 @@ async function startMock(longMs) {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(S({ id: 'msg_mock', type: 'message', role: 'assistant', model: body?.model || 'mock', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
         return;
+      }
+      if (holdMarks.some((m) => marks.includes(m))) {   // r13750: held until the client lets go of it (the stop landed), or the bound
+        const row = reqs[reqs.length - 1];
+        row.held = await new Promise((resolve) => { const t = setTimeout(() => resolve('bound'), holdMs); res.once('close', () => { clearTimeout(t); resolve('closed'); }); });
+        if (row.held === 'closed') return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
       const ev = (type, data) => { try { res.write(`event: ${type}\ndata: ${S({ type, ...data })}\n\n`); } catch { } };
@@ -130,11 +137,11 @@ async function startMock(longMs) {
 }
 const frame = (text, msgId) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: msgId });
 /** One run: the wrapper at `wrapperPath` over the real CLI against a fresh mock; `script(ctl)` drives it. */
-async function realRun(name, wrapperPath, longMs, script, extraArgs = []) {
+async function realRun(name, wrapperPath, longMs, script, extraArgs = [], mockOpts = {}) {
   const dir = scratchDir(`cwq-${name}`);
   const home = path.join(dir, 'home'), work = path.join(dir, 'work');
   fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(work, { recursive: true });
-  const mock = await startMock(longMs);
+  const mock = await startMock(longMs, mockOpts);
   const env = {
     HOME: home, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', TERM: 'dumb',
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${mock.port}`, ANTHROPIC_API_KEY: ['sk-ant-api03', 'MOCK', 'not-a-real-key-measurement-only'].join('-'),
@@ -163,6 +170,33 @@ async function realRun(name, wrapperPath, longMs, script, extraArgs = []) {
     mock.close();
     await stopWrapper(w, { dir });
   }
+}
+// ②b′ THE MOCK'S ORDER (主开发 r13750, lane bl-tests-a) — the red at will of the hosted flake, outside the fenced §A (it needs no
+// real CLI): the mock AS IT WAS answers a MARK- request at once, so the CLI's own turn can be answered before the Stop hold's
+// interrupt lands (the race pick 6's run lost); the mock AS IT IS holds that answer, writing nothing, until the client lets go
+console.log('②b′ the mock\'s order (r13750): a held MARK-B answer waits for the client to let go');
+{
+  const ask = (port) => new Promise((resolve) => {
+    const body = JSON.stringify({ model: 'mock', stream: true, messages: [{ role: 'user', content: [{ type: 'text', text: 'MARK-B typed while A runs' }] }] });
+    const t0 = Date.now(); let first = null, done = false;
+    const rq = http.request({ host: '127.0.0.1', port, path: '/v1/messages', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+      res.on('data', () => { if (first === null) first = Date.now() - t0; });
+      res.on('end', () => { done = true; resolve({ first, done, aborted: false }); });
+    });
+    rq.on('error', () => resolve({ first, done, aborted: true }));
+    rq.end(body);
+    setTimeout(() => { if (!done) { rq.destroy(); setTimeout(() => resolve({ first, done, aborted: true }), 200); } }, 600);   // the client lets go at 600 ms (the stop)
+  });
+  const was = await startMock(15000);
+  const rWas = await ask(was.port); was.close();
+  ok(rWas.done && rWas.first !== null && rWas.first < 600, `RED FORMED AT WILL (主开发 r13750, pick 6's hosted heavy 2/8): the mock as it was answers the CLI's own MARK-B turn at once (its first bytes at ${rWas.first} ms, the answer whole before the stop at 600 ms) — so the Stop hold's interrupt and that answer raced, and a loaded runner can read the turn ANSWERED`, rWas);
+  const now = await startMock(15000, { holdMarks: ['MARK-B'], holdMs: 10000 });
+  const rNow = await ask(now.port);
+  const rowOf = () => now.reqs.find((r) => r.marks.includes('MARK-B')) || {};
+  await until(() => !!rowOf().held, 3000);   // the mock's own word that the client let go (its socket closed): a fact, not a window
+  now.close();
+  const row = rowOf();
+  ok(rNow.aborted && rNow.first === null && row.held === 'closed', `the mock as it is HOLDS that answer: no byte until the client let go at 600 ms, the request's row says «${row.held}» — the red control's scene is formed by an order, never a race`, { rNow, held: row.held });
 }
 if (fenced.act === 'red') {
   ok(false, `§A ①–⑤ ${fenced.why} — a fenced leg is RED, never a skip (主开发 r1139)`);
@@ -195,17 +229,21 @@ if (fenced.act === 'red') {
     const answered = recs.slice(j + 1, i).some((x) => x.type === 'assistant' && !x.parent_tool_use_id && x.message && x.message.model !== '<synthetic>');
     return { stamp: r.webui_stop_hold, tokens, answered, word: r.terminal_reason || null };
   });
-  const stopScript = async ({ send, recs, reqFor, transcript }) => {
+  const stopScript = async ({ send, recs, reqFor, transcript }, { untilHeld = false } = {}) => {
     send(frame('LONG-A a long running turn', 'm-a'));
     await until(() => reqFor('LONG-A').length > 0, 30000);
     await sleep(1200);
     send(frame('MARK-B typed while A runs', 'm-b'));
     await sleep(1200);
     const stopAt = send({ type: 'control_request', request_id: 'cwq-stop-1', request: { subtype: 'interrupt' } });
-    await sleep(3000); // the CLI's own queue ran the frame +27 ms after the interrupt (2.1.308) — 3 s is a hundredfold margin
+    if (untilHeld) {   // r13750: two FACTS, never a window — the held turn's stamped result, and the mock's own word on MARK-B's request
+      await until(() => heldOf(recs, stopAt).length > 0, 12000);
+      await until(() => { const r = reqFor('MARK-B')[0]; return !r || !!r.held; }, 12000);   // let go («closed») or its bound («bound»)
+    }
+    else await sleep(3000); // the CLI's own queue ran the frame +27 ms after the interrupt (2.1.308) — 3 s is a hundredfold margin
     const b = reqFor('MARK-B')[0] || null;
     const tr = transcript();
-    return { bRan: !!b, bAfterStopMs: b ? b.t - stopAt : null, bInTranscript: tr.some((r) => S(r).includes('MARK-B')), drop: recs.find((r) => r.type === 'queue_dropped') || null, held: heldOf(recs, stopAt), kinds: recs.filter((r) => r.__t >= stopAt && r.type !== '_stdin_ack' && r.type !== 'stream_event').map((r) => r.type + (r.subtype ? '/' + r.subtype : '') + (r.state ? ':' + r.state : '')) };
+    return { bRan: !!b, bHeld: b ? (b.held || null) : null, bAfterStopMs: b ? b.t - stopAt : null, bInTranscript: tr.some((r) => S(r).includes('MARK-B')), drop: recs.find((r) => r.type === 'queue_dropped') || null, held: heldOf(recs, stopAt), kinds: recs.filter((r) => r.__t >= stopAt && r.type !== '_stdin_ack' && r.type !== 'stream_event').map((r) => r.type + (r.subtype ? '/' + r.subtype : '') + (r.state ? ':' + r.state : '')) };
   };
   const s1 = await realRun('stop', LANE, 15000, stopScript);
   ok(!s1.bRan && !s1.bInTranscript, '① Stop: the frame typed mid-turn NEVER reached the CLI — no request at the mock, nothing of it in the transcript', s1);
@@ -222,8 +260,14 @@ if (fenced.act === 'red') {
   const sh = await realRun('stop-hold', GATE_OFF, 15000, stopScript);
   ok(!sh.drop && gateOf(sh.kinds.includes('system/init')) && sh.held.length === 1 && gateOf(['held', 'cli'].includes(sh.held[0].stamp.by)) && !!sh.held[0].stamp.late === factOf(sh.held[0]),
     `②b (B-5d6c) the gate cut, the Stop hold on: the CLI begins its own turn for the frame it queued after the interrupt, the Stop hold interrupts it on its init and stamps its result once — gone ONLY by that turn's own fact (an answer, its own tokens), else no late fact: the page's «neither known» (this run: ${sh.held.length === 1 ? (sh.held[0].stamp.late ? 'gone, ' + sh.held[0].stamp.late.how : 'neither known') + ', its terminal word ' + sh.held[0].word : 'no stamp'})`, sh);
-  const shw = await realRun('stop-hold-word', WORD_OFF, 15000, stopScript);
-  ok(shw.held.length === 1 && !!shw.held[0].stamp.late && !factOf(shw.held[0]),
+  // 主开发 r13750: THE SCENE IS FORMED, NOT RACED. The mock answers the CLI's own MARK-B turn at once, so whether the Stop hold's
+  // interrupt lands before that answer was a race of two processes; pick 6's hosted run (heavy 2/8, try 1) read the answer first
+  // (answered, tokens 11, word completed) and the control had nothing to misread. Now the mock HOLDS MARK-B's answer until the CLI
+  // lets go of the request (the stop landed), and the control waits for the held turn's stamped result as a fact; past the mock's
+  // bound the scene is NOT FORMED, said by name — never a red, never a green
+  const shw = await realRun('stop-hold-word', WORD_OFF, 15000, (c) => stopScript(c, { untilHeld: true }), [], { holdMarks: ['MARK-B'] });
+  if (shw.bRan && shw.bHeld !== 'closed') skip('②b RED CONTROL', `NOT FORMED (主开发 r13750): the CLI's own turn still held its request at the mock's 10 s bound (${shw.bHeld}) — the scene did not form, so its red is not read`);
+  else ok(shw.held.length === 1 && !!shw.held[0].stamp.late && !factOf(shw.held[0]),
     `②b RED CONTROL (a copy that reads the CLI's terminal word «aborted_streaming» as gone — the judgment that left 2.369.426): the same scene stamped GONE, «billed», with no fact of that turn (this run: ${shw.bRan ? 'its request reached the mock' : 'its request never reached the mock'}; if the CLI writes another word here, measure again)`, shw);
   const s3 = await realRun('drain', LANE, 4000, async ({ send, recs, reqFor, idleAt, transcript }) => {
     const aAt = send(frame('LONG-A a long running turn', 'm-a'));
