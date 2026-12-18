@@ -2040,7 +2040,13 @@ console.log('— ⑦f B-9584 U2b: the stock browser\'s own language and zone —
   ok(verdictOf(hostile.every((h, i) => J(h.args.filter((a) => !a.startsWith('--vibespace-keeper='))) === J(base0) && h.tz === null && h.view === null && h.envArgs === null && J(h.unf) === J(Object.keys(HOSTILE[i]).sort()))),
     '⑦f (round wyx4vuerd 6): a stored language with a comma and a switch, with a newline, or a leading dash, and a zone that is a file path — judged again at USE: the launch config is the untouched one\'s, no TZ, nothing stamped; each listed as not followed', hostile);
   // round wyx4vuerd (9): the environment is resolved ONCE a start (the attach road takes the driver road's answer; its fallback reuses it)
-  { const ks9 = read('src/server/browser-keeper.js'); ok((ks9.match(/: stockEnvFor\(p\)/g) || []).length === 1 && (ks9.match(/stockEnvFor\(/g) || []).length === 2 && verdictOf(/attachStart\(p, rec, prevRec, \{[^}]*stockEnv \}\)/.test(ks9)), '⑦f (round wyx4vuerd 9): ONE resolve of the stock environment a start (its definition and one call), handed to the attach road', (ks9.match(/stockEnvFor\(/g) || []).length); }
+  // r13289 (record 4408's follow): the attach CALL hands the stock environment and, AFTER it, the sign-in switch the attach road asks
+  // (signinRide); the pin takes options after it and never the definition's default (stockEnv = null). Its RED: a copy whose call
+  // drops the stock environment
+  { const ks9 = read('src/server/browser-keeper.js'); const ATTACH_HANDS = /attachStart\(p, rec, prevRec, \{[^}]*\bstockEnv(?! = )(?:, [^}]*)? \}\)/;
+    ok((ks9.match(/: stockEnvFor\(p\)/g) || []).length === 1 && (ks9.match(/stockEnvFor\(/g) || []).length === 2 && verdictOf(ATTACH_HANDS.test(ks9)), '⑦f (round wyx4vuerd 9): ONE resolve of the stock environment a start (its definition and one call), handed to the attach road', (ks9.match(/stockEnvFor\(/g) || []).length);
+    const A9 = "stockEnv, signinOff: await signinRide('attach') })", red9 = ks9.includes(A9) ? ks9.replace(A9, "signinOff: await signinRide('attach') })") : null;
+    ok(gateOf(red9) && !ATTACH_HANDS.test(red9), '⑦f (round wyx4vuerd 9) RED — a copy whose attach call drops the stock environment (the switch still after the options): the pin is false on it', { anchored: red9 !== null }); }
   const MUTs = mutantCopies('envs-builds', REPO), ksS = read('src/server/browser-keeper.js');
   const Km = MUTs.load('src/server/browser-keeper.js', anchored(ksS, 'languageTold: !!p.languageTold, machineTag', 'languageTold: false, machineTag', '⑦f RED mark'), 'env-mark-off');
   const sm = await stockRoad(Km, 'red-mark');
