@@ -87,6 +87,7 @@ const engine = {
   noteModelRequest(s, rec) { if (rec && rec.type === 'assistant' && rec.message && rec.message.usage) s._lastRequestAt = Date.now(); }, // lane cache-warmth-tiles: the request stamp's ONE writer (the real one is pool-storm §21's)
   noteCompacted(s, rec) { if (rec && rec.type === 'system' && rec.subtype === 'compact_boundary') s._compactedAt = Date.now(); }, // lane cache-warmth-compact: a compaction's end — the reset's ONE writer (the real one is pool-storm §21's)
   recordRateLimitEvent() { }, recordCodexQuotaSignal(s, p) { calls.codexQuota.push(p); }, resolveUsageKey: () => '__global__',
+  liveCostKeyFor: () => '__global__', // B-87fd r12929 (a): the claude consumer prices the live estimate on the member the request went out on — answered as resolveUsageKey's (主开发 r13649; the fast twin's text census reads this name)
   catchUpResetCreditFromBuffer(s, id) { calls.catchUp.push(id); return null; }, // lane reset-path verify r10: the codex consumer reads the wrapper's buffer file back at the attach (the wiring leg below)
   usageEstimator: { noteLive() { } },
 };

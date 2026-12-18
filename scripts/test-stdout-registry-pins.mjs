@@ -4,7 +4,8 @@
 // vocabulary law, the adapter's spawn env and the real wire leg stay there (with its own release-gate pin): B3's drift guard,
 // the ONE-writer census of the cleared kind (with its injected fourth exit as the control), the 'status' handled pin, the
 // SendUserFile key and the renderer's hand-off, CLAUDE_STREAM_TYPES' queue records, the wiring pins and B3's seams. Each reads
-// the file it pins BY NAME, so ci.mjs's affected rule selects this suite on a change of that file.
+// the file it pins BY NAME, so ci.mjs's affected rule selects this suite on a change of that file. The engine-dep census's TEXT
+// twin (主开发 r13649) is here too: the consumers' destructures against the heavy suite's stub, read as text, its red a copy.
 // Run: node scripts/test-stdout-registry-pins.mjs
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
@@ -203,6 +204,51 @@ console.log('— the file road\'s seam (主开发 r4741): three numbers on the s
   ok('the sessions list (server.js activeSessionsPayload) names its fields one by one: no spread of a session, and _fileRoad is not among them', judgeList(srv));
   const planted = anchored(srv, 'function activeSessionsPayload() {', 'function activeSessionsPayload() { const zz = (s) => ({ ...s });', 'pins-list-spread');
   ok('CONTROL: a list builder that SPREADS the session is red (the planted copy)', !judgeList(planted));
+}
+
+console.log('— the engine stub\'s names, read as TEXT (主开发 r13649): every dep the three consumers destructure is a name of the heavy suite\'s stub');
+{
+  // THE ROOT OF B-87fd's stub miss: claude-stream-json came to destructure liveCostKeyFor while the heavy
+  // scripts/test-stdout-registry.mjs's engine stub did not carry it, and that suite's own census (`k in engine`, at run time)
+  // reads red only where the heavy tier runs. This twin reads the same three destructures from the consumers' source and the
+  // stub's own TOP-LEVEL names from the heavy suite's source text, so a dep the stub lacks is red on the fast tier, by name.
+  const needOf = (src) => {   // the consumer's ONE `const {…} = engine;` (the heavy census's own read), comments taken out first
+    const m = /const \{([^}]*)\} = engine;/.exec(src);
+    return m ? m[1].replace(/\/\/[^\n]*/g, '').split(',').map((p) => p.split(':')[0].trim()).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n)) : null;
+  };
+  const ID = /[A-Za-z_$][\w$]*/y;
+  const stubNamesOf = (src) => {   // the names at the top level of `const engine = {…}`: strings and comments skipped, nesting counted
+    const head = 'const engine = {', at = src.indexOf(head);
+    if (at < 0) return null;
+    const names = [];
+    let d = 0, entry = true;   // entry: the next word at depth 0 begins a property (after the brace or a comma)
+    for (let k = at + head.length; k < src.length; k++) {
+      const c = src[k];
+      if (c === '/' && src[k + 1] === '/') { const e = src.indexOf('\n', k); k = e < 0 ? src.length : e; continue; }
+      if (c === '/' && src[k + 1] === '*') { const e = src.indexOf('*/', k + 2); k = e < 0 ? src.length : e + 1; continue; }
+      if (c === '\'' || c === '"' || c === '`') { for (k++; k < src.length && src[k] !== c; k++) if (src[k] === '\\') k++; entry = false; continue; }
+      if (c === '{' || c === '[' || c === '(') { d++; entry = false; continue; }
+      if (c === '}' || c === ']' || c === ')') { if (d === 0) return names; d--; continue; }
+      if (d === 0 && c === ',') { entry = true; continue; }
+      if (d === 0 && entry) { ID.lastIndex = k; const m = ID.exec(src); if (m) { names.push(m[0]); k += m[0].length - 1; entry = false; continue; } }
+      if (!/\s/.test(c)) entry = false;
+    }
+    return null;   // the literal never closed
+  };
+  const need = new Map();   // name → the first consumer that destructures it
+  for (const f of ['claude-stream-json', 'codex-events', 'acp-events']) {
+    const names = needOf(read('src/server/stdout/' + f + '.js'));
+    ok('engine-dep text census: ' + f + ' destructures its engine deps in one statement', !!names, 'no `const {…} = engine;` found');
+    for (const n of names || []) if (!need.has(n)) need.set(n, f);
+  }
+  const missingIn = (src) => { const have = stubNamesOf(src); return have ? [...need.keys()].filter((n) => !have.includes(n)) : null; };
+  const reg = read('scripts/test-stdout-registry.mjs');
+  const missing = missingIn(reg);
+  ok(`engine-dep text census: the heavy suite's stub names every dep the three consumers destructure (${need.size} names; the stub has ${(stubNamesOf(reg) || []).length})`,
+    Array.isArray(missing) && missing.length === 0,
+    missing ? 'missing: ' + missing.map((n) => n + ' (' + need.get(n) + ')').join(', ') : 'no closed `const engine = {…}` in scripts/test-stdout-registry.mjs');
+  const cut = missingIn(anchored(reg, 'liveCostKeyFor: () => \'__global__\',', '', 'stub-name-cut'));
+  ok('CONTROL: a copy of the heavy suite whose stub has liveCostKeyFor taken out is red, by that one name', Array.isArray(cut) && cut.length === 1 && cut[0] === 'liveCostKeyFor', JSON.stringify(cut));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
