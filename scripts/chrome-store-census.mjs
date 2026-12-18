@@ -49,8 +49,20 @@ const isRuntime = (p) => !!p && ((p.type === 'MemberExpression' && nameOf(p) ===
 const NOT_BROWSER = /office|soffice|libreoffice/i;
 const onlyHeadless = (arr) => arr.elements.every((e) => !e || !MARK.test(strOf(e) || '') || /^--?headless\b/.test(strOf(e) || ''));
 
-/** one file's source → { launches: [{ line, carried, open }], unread: [{ line, argv }], parsed } — `open` = just after the argv's `[` */
+/** one file's source → { launches: [{ line, carried, open }], unread: [{ line, argv }], parsed } — `open` = just after the argv's `[`.
+ *  THE ANSWER IS KEPT BY THE FILE'S EXACT TEXT (主开发 r13669, lane bl-ci): test-architecture §47b-§47d ask census() seven times over
+ *  the same two thousand files (each planted control differs from the tree in ONE file), and each call parsed every file anew — 47% of
+ *  the suite's one-thread run (probe 63f045e90). The answer is a function of the text alone (every caller hands in the same acorn), so
+ *  it is kept here by that text, as homeSitesOf keeps its own; each caller gets its OWN copy (structuredClone), so no caller's change
+ *  to an answer reaches another's. A text never seen is parsed as before: a planted control's text is its own key. */
+const LAUNCHES = new Map();
 export function launchesOf(src, { acorn }) {
+  const key = String(src);
+  let v = LAUNCHES.get(key);
+  if (v === undefined) { v = launchesOfText(key, { acorn }); LAUNCHES.set(key, v); }
+  return structuredClone(v);
+}
+function launchesOfText(src, { acorn }) {
   const code = String(src).replace(/^#!.*/, (m) => ' '.repeat(m.length));
   let ast;
   try { ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowAwaitOutsideFunction: true, allowReturnOutsideFunction: true, allowHashBang: true }); }
