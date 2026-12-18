@@ -2624,6 +2624,7 @@ export default {
   "Pasted 1 item": "1 個の項目を貼り付けました",
   "another copy's unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)": "別のコピーの未完了のステージが「{dest}」に残っています：{name} — 今回のコピーには含まれません（実行中のコピー、または中断したコピーのものです）",
   "the move kept its source «{name}»: it holds what was not copied": "移動は元の「{name}」を残しました：コピーされなかったものが含まれています",
+  "the move kept its source «{name}»: it could not be checked for what cannot be copied": "移動は元の「{name}」を残しました：コピーできないものが含まれているか確認できませんでした",
   "«{name}» was replaced, but the one it replaced could not be removed ({why}): it is left as {aside} in {dir}": "「{name}」は置き換えられましたが、置き換えられた方を削除できませんでした（{why}）：{dir} に {aside} として残っています",
   "a folder stands at {dest}: a file is not copied over it": "{dest} にはフォルダーがあります：ファイルはその上にコピーされません",
   "the source «{path}» is neither absolute nor at the home (~): nothing was sent to any machine": "元の「{path}」は絶対パスでもホーム（~）配下でもありません：どのマシンにも何も送っていません",

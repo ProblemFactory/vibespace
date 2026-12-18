@@ -2624,6 +2624,7 @@ export default {
   "Pasted 1 item": "已粘贴 1 个项目",
   "another copy's unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)": "另一次复制未完成的暂存留在“{dest}”中：{name}——它不属于这次复制（那次复制仍在进行，或已中止）",
   "the move kept its source «{name}»: it holds what was not copied": "移动保留了源“{name}”：其中有未复制的内容",
+  "the move kept its source «{name}»: it could not be checked for what cannot be copied": "移动保留了源“{name}”：无法检查其中是否有不能复制的内容",
   "«{name}» was replaced, but the one it replaced could not be removed ({why}): it is left as {aside} in {dir}": "“{name}”已被替换，但被替换的那个无法删除（{why}）：它以 {aside} 之名留在 {dir} 中",
   "a folder stands at {dest}: a file is not copied over it": "{dest} 处是一个文件夹：文件不会复制到它上面",
   "the source «{path}» is neither absolute nor at the home (~): nothing was sent to any machine": "源“{path}”既不是绝对路径，也不在主目录（~）下：没有向任何机器发送任何内容",

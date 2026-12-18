@@ -543,6 +543,12 @@
   },
   {
    "file": "src/routes/files.js",
+   "at": "if (srcHost) { const r = await inst._run(srcHost, RC.remoteCommand(SOCKETS_REMOTE, [path.posix.dirname(src.replace(/\\/+$/, '')), base]), { timeoutMs, maxBuffer: 64 * 1024 }); return socketsOf(r && r.s",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/routes/files.js",
    "at": "try { child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to])); }   // one sh whatever the login shell (M-2)",
    "n": 1,
    "cls": "built"

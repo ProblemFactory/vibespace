@@ -1636,6 +1636,40 @@ function localDuBytes(p) {
 // B-3972 (ii-b): the remote du, the builder's form — the path ONE encoded argument (no ~ resolved, as DU_SH quoted it whole), never an
 // option (r11685: «--»); DU_SH stays this machine's own line
 const DU_REMOTE = `${dec('p', 1)}; du -sb -- "$p" 2>/dev/null | cut -f1 | grep . || du -sk -- "$p" 2>/dev/null | awk '{print $1*1024}'`;
+// 主开发 r13480 / r13679 / r13683: THE PACKED ROAD's COUNT STEP — a copy between two machines packs a folder with `tar -cf - "./<name>"`, and
+// GNU tar leaves a SOCKET out with one stderr line and exits nought (it carries a pipe; measured by the kit, run b343c2210-20261218011703-both)
+// — so the source machine counts the folder's sockets BEFORE the pack. On another machine through the road's one quoting (the builder, the
+// same ./name the pack hands tar; find's own status kept: a folder it could not read makes the count NOT KNOWN, never low); here, one find
+// through the starter, bounded, its argv the absolute path (no shell). → { n: 0 } | { n, rel } (the first socket, its path inside the
+// folder) | null, NOT KNOWN (the step failed, or its lines not read strictly: the first VS-SOCKETS line digits alone; the first
+// VS-SOCKET-AT line under ./<name>/, at most 4096 characters). The path is carried as text and drawn by the chain's sentence, never journaled
+const SOCKETS_REMOTE = `${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; cd "$d" || exit 2; c=$(find "./$b" -type s -exec printf x \\;) || exit 3; n=\${#c}; printf "VS-SOCKETS %s\\n" "$n"; if [ "$n" -gt 0 ]; then find "./$b" -type s -print | head -n 1 | while IFS= read -r f; do printf "VS-SOCKET-AT %s\\n" "$f"; done; fi`;
+const SOCKET_PATH_MAX = 4096;
+const socketsOf = (out, base) => {
+  const lines = String(out == null ? '' : out).split('\n');
+  const cl = lines.find((l) => l.startsWith('VS-SOCKETS ')), m = cl ? /^VS-SOCKETS (\d{1,9})$/.exec(cl) : null;
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (n === 0) return { n: 0 };
+  const al = lines.find((l) => l.startsWith('VS-SOCKET-AT ')), p = al == null ? null : al.slice('VS-SOCKET-AT '.length), top = `./${base}/`;
+  if (p == null || p.length > SOCKET_PATH_MAX || !p.startsWith(top) || p.length === top.length) return null;
+  return { n, rel: p.slice(top.length) };
+};
+async function socketsIn(inst, srcHost, src, base, timeoutMs) {   // 主开发 r13685 (4): a MOVE's count is bounded at two minutes (it decides the move), a COPY's at thirty seconds (beside its pack)
+  try {
+    if (srcHost) { const r = await inst._run(srcHost, RC.remoteCommand(SOCKETS_REMOTE, [path.posix.dirname(src.replace(/\/+$/, '')), base]), { timeoutMs, maxBuffer: 64 * 1024 }); return socketsOf(r && r.stdout != null ? r.stdout : r, base); }
+    const sp = safePath(src);
+    const r = await require('../server/child-starter').childStarter().run('find', [sp, '-type', 's', '-print0'], { timeoutMs, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } });
+    if (!r || !r.started || r.timedOut || r.overflow || r.code !== 0) return null;
+    const all = String(r.stdout || '').split('\0').filter(Boolean);
+    if (!all.length) return { n: 0 };
+    if (!all[0].startsWith(sp + '/') || all[0].length - sp.length - 1 > SOCKET_PATH_MAX) return null;
+    return { n: all.length, rel: all[0].slice(sp.length + 1) };
+  } catch { return null; }
+}
+// the chain's refusal of a special item (the worker's WHY.ESPECIAL, worded by the page's MERGE_WHY: the same key, never a new sentence)
+const SPECIAL_WHY = 'it is a socket, a pipe or a device, which cannot be copied';
+const especialStop = (dest, file) => { const e = { message: `nothing landed in ${dest}: ${file}: ${SPECIAL_WHY}`, params: { landed: 0, total: null, dest, file, why: SPECIAL_WHY } }; return { error: e.message, ...mergeStopped(e) }; };
 function remoteDuBytes(inst, host, p) {
   return inst._run(host, RC.remoteCommand(DU_REMOTE, [p])).then((r) => parseInt(r.stdout ?? r, 10) || 0).catch(() => 0);
 }
@@ -2216,6 +2250,13 @@ async function crossHostTransfer(req, res, { move }) {
     // r6470 (1): a Cancel asked during the checks (the source's kind, the name standing there, law (B)'s probes) ends the road here — nothing
     // was started, the source stands, and «Cancelled» is then true
     if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });
+    // 主开发 r13683 (law (C) on every road): THE COUNT — a MOVE waits for it BEFORE THE PACK: a folder holding a socket is REFUSED here, before
+    // anything is sent: the chain's own refusal (merge_stopped, the special kind's words), its first item named; NOT KNOWN keeps a move's
+    // source, said below. A COPY never waits (r13685 (1)): its count starts beside the pack and is read at the end, its note when known
+    const socketsP = socketsIn(inst, srcHost, src, base, move ? 120000 : 30000), sockets = move ? await socketsP : null;
+    if (move && op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });   // r13685 (2): a Cancel pressed while the move's count ran: nothing started, the source stands
+    if (move && sockets && sockets.n > 0) console.warn(`[files] ESPECIAL: a move between machines met ${sockets.n} socket(s) in the folder: refused before the pack`);   // the count alone, never a name
+    if (move && sockets && sockets.n > 0) return res.status(400).json(especialStop(destPath, sockets.rel));
     // Folder transfer: tar stream from the source side piped straight into a
     // tar extract on the destination side (through the server) — no temp
     // archive, arbitrary trees, preserves permissions/symlinks.
@@ -2347,7 +2388,10 @@ async function crossHostTransfer(req, res, { move }) {
       }
       if (stageLocal) await sfs(req).call('removeStage', { stage: stageLocal }).catch(() => { });
       const notes = mergeNotes();
+      const counted = move ? sockets : await socketsP;   // r13685 (1): the copy's count, read at its end (it ran beside the pack)
+      if (!move && counted && counted.n > 0) { console.warn(`[files] ESPECIAL: a copy between machines left out ${counted.n} socket(s) of the folder`); notes.push(leftOutNote(path.posix.basename(destPath), counted.n)); }   // r13683: the chain's note, its count (the journal: the count alone)
       if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: destPath });
+      else if (move && !sockets) notes.push({ code: 'source_unchecked', name: base, dest: destPath });   // r13685 (3): a count NOT KNOWN keeps the source, said as it is
       else if (move) { if (srcHost) await inst.remove(srcHost, src); else await fs.promises.rm(safePath(src), { recursive: true, force: true }); }   // r6340 (5): off the hub's loop
       return res.json({ success: true, dest: destPath, ...(notes.length ? { notes } : {}) });
     } catch (e) {

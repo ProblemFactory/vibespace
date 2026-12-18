@@ -18,8 +18,10 @@ import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
+import net from 'node:net';
+const RC_ = () => require(path.join(REPO, 'src', 'remote-command.js'));
 import { anchored } from './scratch.mjs';
-import { ok, report, ROOT, GNU_TAR, ZSH, ROOTED, scene, FILES, load, LIVE, SFW, worker, W_LIVE, redOf, transfer, release, tree, read, stages, modeOf, unlock, turn, held, sceneOf } from './folder-copy-merge-world.mjs';   // THE ONE WORLD of the suite and its fast twin (B-7e49, 主开发 r11429)
+import { REPO, require, MC, FILES_REL, ok, report, ROOT, GNU_TAR, ZSH, ROOTED, scene, FILES, load, LIVE, SFW, worker, W_LIVE, redOf, transfer, release, tree, read, stages, modeOf, unlock, turn, held, sceneOf } from './folder-copy-merge-world.mjs';   // THE ONE WORLD of the suite and its fast twin (B-7e49, 主开发 r11429)
 
 // an error no listener heard (an EPIPE on a writer's stdin): caught here for the leg alone, the process's own listeners put back after
 const uncaught = async (fn, tail = 2) => { const seen = [], keep = process.listeners('uncaughtException'); process.removeAllListeners('uncaughtException'); const h = (e) => seen.push(String((e && e.code) || (e && e.message) || e)); process.on('uncaughtException', h); try { await fn(); for (let i = 0; i < tail; i++) await turn(); } finally { process.removeListener('uncaughtException', h); for (const l of keep) process.on('uncaughtException', l); } return seen; };   // a late EPIPE (a write already queued) still heard here, never by the process
@@ -190,7 +192,7 @@ try {
     {
       const { s, src, P } = sceneOf(), site = path.join(P, 'site'); tree(site, { 'keep.txt': 'k\n' }); tree(src, { '.vs-partial-x/g.txt': 'not content\n' });
       const res = await transfer(LIVE, s, { src, dest: site, move: true, local });
-      const SWEEP = anchored(FILES, "      if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: destPath });\n      else if (move)", '      if (move)', 'a move that skipped keeps its source');
+      const SWEEP = anchored(FILES, "      if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: destPath });\n      else if (move && !sockets) notes.push({ code: 'source_unchecked', name: base, dest: destPath });   // r13685 (3): a count NOT KNOWN keeps the source, said as it is\n      else if (move)", '      if (move)', 'a move that skipped keeps its source');
       const r = sceneOf(), site0 = path.join(r.P, 'site'); tree(site0, { 'keep.txt': 'k\n' }); tree(r.src, { '.vs-partial-x/g.txt': 'not content\n' });
       await transfer(load(SWEEP, `sweep-${local}`), r.s, { src: r.src, dest: site0, move: true, local });
       const kept = res.body && Array.isArray(res.body.notes) && res.body.notes.find((n) => n.code === 'source_kept');
@@ -210,6 +212,88 @@ try {
       ok(res.code === 200 && sz(path.join(site, 'x.txt')) === 6 && sz(path.join(site, 'sub/y.txt')) === 6 && (modeOf(path.join(site, 'sub')) & 0o400) === 0 && !stages(site).length
         && (local ? red.code === 400 && fs.existsSync(r.src) : red.code === 200 && !fs.existsSync(r.src) && sz(path.join(site0, 'sub/y.txt')) === -1),
         `landed whole (x.txt, sub/y.txt), sub's mode as the copy's (0${modeOf(path.join(site, 'sub')).toString(8)}), no stage left; RED (${local ? 'the opening cut, in a copy: refused by the read' : 'the opening and the read-whole check cut, in a copy: the merge counted NOTHING it could not read, said done, and the MOVE removed its source — sub/y.txt LOST'}) (${JSON.stringify(red.body)})`, { res: res.body, red: red.body });
+    }
+    // 主开发 r13480 / r13679 / r13683: THE PACKED ROAD AND A SOCKET (law (C) on every road). GNU tar leaves a socket out with one line and exits
+    // nought (measured: the kit's run b343c2210-20261218011703-both), so the source counts its sockets BEFORE the pack. The folder's name holds a
+    // quote, a backslash, a space and a leading dash (the count's ./name through the road's one quoting); its socket two levels down.
+    // (a) a MOVE is REFUSED before anything is sent — the chain's own refusal, the socket named — the source whole, nothing at the
+    // destination; RED (the count's refusal cut, a copy): the move ran and removed its source, the socket with it. (b) a COPY lands what it can
+    // and says the count by the chain's note; RED (the note cut, a copy): it says nothing. (c) a count NOT KNOWN (a find that fails, first on
+    // the sandbox PATH): a move keeps its source, said as it is (r13685 (3)); RED (that keep cut, a copy): the move removed its source. (d) THE READING IS STRICT: a
+    // find naming a socket outside ./<name>/ makes the count NOT KNOWN — the move keeps its source; RED (the two prefix checks cut, a copy):
+    // the move refused naming a path outside the folder
+    console.log(`㉜ (${where}) 主开发 r13683: a folder holding a socket — a move refused before the pack, a copy says the count, a count not known keeps a move's source`);
+    {
+      const NAME = "-it's a\\b c", WHY = 'it is a socket, a pipe or a device, which cannot be copied', SOCKREL = path.join('in', 'deep', 's.sock');
+      const NAME_PACK = "-it's a c";   // the legs that need the PACK to run: GNU tar unquotes a backslash in a name on its command line («\\b» read as a backspace) and cannot stat it — the road's own, before this unit (FOUND, named in the line); the count's quoting is read with NAME (a tip refused before the pack, (e), (g))
+      const sockScene = (env = {}, name = NAME) => { const s = scene(env), src = path.join(s.d, 'from', name); tree(src, { 'x.txt': 'new x\n' }); fs.mkdirSync(path.join(src, 'in', 'deep'), { recursive: true }); fs.mkdirSync(path.join(s.d, 'into'), { recursive: true });
+        const srv = net.createServer(); return new Promise((res, rej) => { srv.once('error', rej); srv.listen(path.join(src, SOCKREL), () => res({ s, src, srv })); }); };
+      const isSock = (p) => { try { return fs.lstatSync(p).isSocket(); } catch { return false; } };
+      const run = async (cht, env, dest, move, name = NAME) => { const S = await sockScene(env, name), d = path.join(S.s.d, 'into', dest);
+        try { const r = await transfer(cht, S.s, { src: S.src, dest: d, move, overwrite: false, local });
+          return { code: r.code, body: r.body, srcX: fs.existsSync(path.join(S.src, 'x.txt')), srcSock: isSock(path.join(S.src, SOCKREL)), destX: fs.existsSync(path.join(d, 'x.txt')), destSock: isSock(path.join(d, SOCKREL)), destThere: fs.existsSync(d) }; }
+        finally { await new Promise((r) => S.srv.close(() => r())); } };
+      const binWith = (script) => { const b = scene(), bin = path.join(b.d, 'bin'); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'find'), `#!/bin/sh\n${script}\n`, { mode: 0o755 }); return { PATH: `${bin}:${b.e.PATH}` }; };
+      const noteOf = (b, code) => (b && Array.isArray(b.notes) ? b.notes.find((n) => n && n.code === code) : null);
+      // (a)
+      const a = await run(LIVE, {}, 'moved', true), ar = await run(load(anchored(FILES, '    if (move && sockets && sockets.n > 0) return res.status(400).json(especialStop(destPath, sockets.rel));\n', '', 'the count\'s refusal'), `nocount-${local}`), {}, 'moved', true, NAME_PACK);   // stale-pins: kept — the RED
+      const ap = (a.body && a.body.params) || {};
+      const ONE_KEY = FILES.includes(`const SPECIAL_WHY = '${WHY}';`) && SFW.includes(`ESPECIAL: '${WHY}'`);   // the route's key is the worker's own WHY.ESPECIAL (the page's MERGE_WHY key): no new sentence
+      ok(ONE_KEY && a.code === 400 && a.body.code === 'merge_stopped' && ap.landed === 0 && ap.file === SOCKREL && ap.why === WHY && a.srcX && a.srcSock && !a.destThere && ar.code === 200 && !ar.srcX && !ar.srcSock && ar.destX && !ar.destSock,
+        `(a) a MOVE of «${NAME}» holding ${SOCKREL} is refused before the pack — «${a.body && a.body.error}», the source whole, nothing at the destination — RED (the count's refusal cut, a copy): the move ran, its source removed (x.txt ${ar.srcX ? 'stands' : 'gone'}, the socket ${ar.srcSock ? 'stands' : 'gone'}), the socket nowhere`, { a: a.body, ar: ar.body });
+      // (b)
+      const b = await run(LIVE, {}, 'copied', false, NAME_PACK), br = await run(load(anchored(FILES, "      if (!move && counted && counted.n > 0) { console.warn(`[files] ESPECIAL: a copy between machines left out ${counted.n} socket(s) of the folder`); notes.push(leftOutNote(path.posix.basename(destPath), counted.n)); }   // r13683: the chain's note, its count (the journal: the count alone)\n", '', 'the copy\'s note'), `nonote-${local}`), {}, 'copied', false, NAME_PACK);   // stale-pins: kept — the RED
+      const bn = noteOf(b.body, 'left_out');
+      ok(b.code === 200 && !!bn && bn.name === 'copied' && bn.count === 1 && b.destX && !b.destSock && b.srcX && b.srcSock && br.code === 200 && !noteOf(br.body, 'left_out'),
+        `(b) a COPY lands x.txt, the socket left out and said by the chain's note (${JSON.stringify(bn)}), the source whole — RED (the note cut, a copy): ${JSON.stringify(br.body)}`, { b: b.body, br: br.body });
+      // (c)
+      const FAIL = binWith('exit 3');
+      const c = await run(LIVE, FAIL, 'moved', true, NAME_PACK), cr = await run(load(anchored(FILES, "      else if (move && !sockets) notes.push({ code: 'source_unchecked', name: base, dest: destPath });   // r13685 (3): a count NOT KNOWN keeps the source, said as it is\n", '', 'the keep of a count not known'), `nokeep-${local}`), FAIL, 'moved', true, NAME_PACK);   // stale-pins: kept — the RED
+      const ck = noteOf(c.body, 'source_unchecked');
+      ok(c.code === 200 && !!ck && ck.name === NAME_PACK && !noteOf(c.body, 'source_kept') && c.srcX && c.srcSock && c.destX && cr.code === 200 && !noteOf(cr.body, 'source_unchecked') && !cr.srcX,
+        `(c) a count NOT KNOWN (a find that fails): the move copied what it could and KEPT its source, said as it is — not checked (${JSON.stringify(ck)}) — RED (that keep cut, a copy): the source removed`, { c: c.body, cr: cr.body });
+      // (d)
+      const ELSE = binWith(`case "$*" in *-exec*) printf x ;; *-print0*) printf '/elsewhere/s.sock\\0' ;; *) echo /elsewhere/s.sock ;; esac`);
+      const STRICT_CUT = anchored(anchored(FILES, '!p.startsWith(top) || ', '', 'the remote prefix check'), "!all[0].startsWith(sp + '/') || ", '', 'this machine\'s prefix check');   // stale-pins: kept — the RED
+      const dd = await run(LIVE, ELSE, 'moved', true, NAME_PACK), dr = await run(load(STRICT_CUT, `nostrict-${local}`), ELSE, 'moved', true, NAME_PACK);
+      ok(dd.code === 200 && !!noteOf(dd.body, 'source_unchecked') && dd.srcX && dd.srcSock && dr.code === 400 && !/^in\//.test(String(dr.body && dr.body.params && dr.body.params.file)),
+        `(d) a find naming a socket OUTSIDE ./<name>/ makes the count NOT KNOWN: the move kept its source (${JSON.stringify(noteOf(dd.body, 'source_unchecked'))}) — RED (the two prefix checks cut, a copy): refused naming «${dr.body && dr.body.params && dr.body.params.file}»`, { dd: dd.body, dr: dr.body });
+      // 主开发 r13689 (round 305): (e) A CANCEL PRESSED WHILE A MOVE's COUNT RUNS (the count held by a find that waits) ends the road there —
+      // nothing started, the source whole, «cancelled» — RED (that check cut, a copy): the move is answered by the socket's refusal instead.
+      // (g) THE COUNT SCRIPT AS BUILT, under a real sh over the scene (another machine's pass): its lines read a count of 1 and the socket's
+      // path — RED (the one-backslash form, round 305's must): find has no terminator, the script leaves with no count: NOT KNOWN.
+      // (h) THE READING IS STRICT: a count line that is not digits alone, or a first count line that is not, reads NOT KNOWN (a move then
+      // keeps its source, (c)) — RED (the digits' end cut, a copy): «VS-SOCKETS 1x» read as one
+      {
+        const realFind = String(cp.execFileSync('sh', ['-c', 'command -v find'], { encoding: 'utf8' })).trim();
+        const hb = scene(), H = path.join(hb.d, 'count'), bin = path.join(hb.d, 'bin'); fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'find'), `#!/bin/sh\n: > '${H}.held'; i=0; while [ ! -e '${H}.go' ] && [ $i -lt 1200 ]; do sleep 0.025; i=$((i+1)); done; exec '${realFind}' "$@"\n`, { mode: 0o755 });
+        const HOLD = { PATH: `${bin}:${hb.e.PATH}` };
+        const pressed = async (cht, tag) => { try { fs.rmSync(H + '.held', { force: true }); fs.rmSync(H + '.go', { force: true }); } catch { }
+          const S = await sockScene(HOLD), d = path.join(S.s.d, 'into', 'moved'), op = { done: 0, total: 0, status: 'running', error: null, cancel: null, cancelAsked: false };
+          try { const h = await held(() => transfer(cht, S.s, { src: S.src, dest: d, move: true, overwrite: false, local, op }), H); op.cancelAsked = true; fs.writeFileSync(H + '.go', ''); const r = await h.pending;
+            return { held: h.held, code: r.code, body: r.body, srcX: fs.existsSync(path.join(S.src, 'x.txt')), srcSock: isSock(path.join(S.src, SOCKREL)), destThere: fs.existsSync(d), tag }; }
+          finally { await new Promise((r) => S.srv.close(() => r())); } };
+        const e = await pressed(LIVE, 'tip'), er = await pressed(load(anchored(FILES, "    if (move && op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });", '', 'the Cancel asked after the count'), `nocancel-${local}`), 'red');   // stale-pins: kept — the RED
+        if (!e.held || !er.held) console.log(`    · ㉜ (e) SKIP — NOT FORMED (${local ? 'this machine' : 'another machine'}): the waiting find was never reached, so the Cancel could not be pressed inside the count`);
+        else ok(e.code === 400 && e.body && e.body.cancelled === true && e.srcX && e.srcSock && !e.destThere && er.code === 400 && er.body && er.body.code === 'merge_stopped' && !er.body.cancelled,
+          `(e) a Cancel pressed while the move's count ran ends the road there: «${e.body && e.body.error}», nothing started, the source whole — RED (that check cut, a copy): answered as the socket's refusal («${er.body && er.body.error}»)`, { e: e.body, er: er.body });
+        const SK = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__sockets = { SOCKETS_REMOTE, socketsOf };   // the suite\'s own handle (this copy only)\n', tag)).__sockets;
+        const SK_LIVE = SK(FILES, `sockets-${local}`);
+        if (!local) {
+          const g = await sockScene(), parent = path.dirname(g.src);
+          const asBuilt = (k) => { try { return k.socketsOf(cp.execFileSync('sh', ['-c', RC_().remoteCommand(k.SOCKETS_REMOTE, [parent, NAME])], { env: g.s.e, encoding: 'utf8' }), NAME); } catch (x) { return { failed: (x && x.status) || String(x) }; } };
+          const ONE = SK(anchored(FILES, '-exec printf x \\\\;) || exit 3;', '-exec printf x \\;) || exit 3;', 'the one-backslash form'), 'sockets-onebs');   // stale-pins: kept — the RED (round 305's must)
+          const gb = asBuilt(SK_LIVE), gr = asBuilt(ONE); await new Promise((r) => g.srv.close(() => r()));
+          ok(!!gb && gb.n === 1 && gb.rel === SOCKREL && !!gr && gr.failed === 3,
+            `(g) the count script AS BUILT under a real sh over «${NAME}»: ${JSON.stringify(gb)} — RED (the one-backslash form): ${JSON.stringify(gr)} (find with no terminator: the script leaves by its exit 3, no count: NOT KNOWN)`, { gb, gr });
+        }
+        const LAX = SK(anchored(FILES, '/^VS-SOCKETS (\\d{1,9})$/', '/^VS-SOCKETS (\\d{1,9})/', 'the digits\' end'), `sockets-lax-${local}`);   // stale-pins: kept — the RED
+        const reads = (k) => [k.socketsOf('VS-SOCKETS 1x\nVS-SOCKET-AT ./' + NAME + '/a.sock', NAME), k.socketsOf('VS-SOCKETS one\nVS-SOCKETS 1\nVS-SOCKET-AT ./' + NAME + '/a.sock', NAME), k.socketsOf(' VS-SOCKETS 1\nVS-SOCKET-AT ./' + NAME + '/a.sock', NAME), k.socketsOf('VS-SOCKETS 1\nVS-SOCKET-AT ./' + NAME + '/a.sock', NAME), k.socketsOf('VS-SOCKETS 0', NAME)];
+        const h = reads(SK_LIVE), hr = reads(LAX);
+        ok(h[0] === null && h[1] === null && h[2] === null && JSON.stringify(h[3]) === '{"n":1,"rel":"a.sock"}' && JSON.stringify(h[4]) === '{"n":0}' && hr[0] !== null,
+          `(h) the reading is strict: «VS-SOCKETS 1x» ${JSON.stringify(h[0])}, a first count line that is not digits ${JSON.stringify(h[1])}, a line not at its start ${JSON.stringify(h[2])} — NOT KNOWN; the true form ${JSON.stringify(h[3])}, nought ${JSON.stringify(h[4])} — RED (the digits' end cut, a copy): «VS-SOCKETS 1x» read as ${JSON.stringify(hr[0])}`, { h, hr });
+      }
     }
   }
   console.log('⑭ another machine: a file that cannot be moved in (a full disk): «landed N of M», the stage removed, what landed stays');

@@ -56,6 +56,7 @@ export function fsNoteText(n) {
   if (n && n.code === 'stage_left') return t('another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', { dest: n.dest || '', name: n.name || '' });
   if (n && n.code === 'stage_skipped') return t('not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', { name: n.name || '' });
   if (n && n.code === 'source_kept') return t('the move kept its source «{name}»: it holds what was not copied', { name: n.name || '' });
+  if (n && n.code === 'source_unchecked') return t('the move kept its source «{name}»: it could not be checked for what cannot be copied', { name: n.name || '' });   // 主开发 r13685 (3): a move between machines whose count was not known
   if (n && n.code === 'left_out') return t('{name}: {n} item(s) left out — a pipe, a socket or a device is not copied', { name: n.name || '', n: num(Number(n.count) || 0) });   // 主开发 r13111 (A): what a copy left out, said at its end
   // 主开发 r6651 (7): a move that replaced a folder whose set-aside could not be removed after — which folder is left, and where
   if (n && n.code === 'aside_kept') return t('«{name}» was replaced, but the one it replaced could not be removed ({why}): it is left as {aside} in {dir}', { name: n.name || '', why: n.why || '?', aside: n.aside || '', dir: n.dir || '' });
