@@ -396,7 +396,7 @@ async function scenes(R) {
   await shot(`${lang}-5-before.png`);
   need(FIFOS.has(A.side), `⑤ (${lang}) «slow one»'s FIFO is still placed, its read still out`);
   FIFOS.get(A.side).serve = true;
-  const reg5 = await hub.waitForLog(new RegExp(`Reconnected: ${esc(A.name)} \\(`), 20000);   // boot-restore.js: «✓ Reconnected: <name> (<cwd>)» — the late registration's own line
+  const reg5 = await hub.waitForLog(new RegExp(`Reconnected: ${esc(A.id)}(?!\\S)`), 20000);   // boot-restore.js: «✓ Reconnected: <id>» (B-ae8c, 主开发 r13797: by its id, never its name) — the late registration's own line
   const normal5 = await waitFor(`!window.__rr.anyCard(${J(A.sock)}) && !!window.__rr.card(${J(A.id)}) && !window.__rr.chip(${J(A.id)})`, 20000, 'the normal row under its own id');
   if (normal5 === true) A.registered = true;
   check(`⑤ (${lang}) once its read lands, the hub registers «slow one» in full (its journal's «Reconnected»), and the page shows a NORMAL row under its own id: the chip gone`, !!reg5 && normal5 === true, { reg5, served: FIFOS.get(A.side) && FIFOS.get(A.side).served, rows: await rowsSeen([A.sock, A.id]) });
@@ -410,7 +410,7 @@ async function scenes(R) {
   const r6 = held.ok ? releaseHeld(B) : { ok: isFifo(B.side), why: isFifo(B.side) ? 'served by its path' : 'no write end held and its path is gone: its read cannot be served' };
   if (FIFOS.get(B.side)) FIFOS.get(B.side).serve = true;   // a FIFO still standing at its path is served to every reader too
   const back6 = await cameBack([B.sock, B.id], 4000);
-  const relog6 = new RegExp(`Reconnected: ${esc(B.name)} \\(`).test(hub.log());
+  const relog6 = new RegExp(`Reconnected: ${esc(B.id)}(?!\\S)`).test(hub.log());   // by its id, as ⑤ waits for A's (the same form: ⑤'s wait proves it bites)
   check(`⑥ (${lang}) its saved bytes reach the read still out (${r6.ok ? `${r6.bytes != null ? r6.bytes + ' bytes' : 'served'}` : r6.why})`, r6.ok === true, r6);
   check(`⑥ (${lang}) …and «slow two» stays gone: no row comes back in 4 s, and the hub registers nothing of it`, back6 === false && relog6 === false, { back6, relog6, rows: await rowsSeen([B.sock, B.id]) });
   await shot(`${lang}-6-still-gone.png`);

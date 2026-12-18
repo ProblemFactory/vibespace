@@ -1762,7 +1762,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
     if (entry.done) return;
     if (activeSessions.get(id) !== session || session.pty) { release(entry); return; }   // ended or replaced, or attached by another road
     const cu = restoreCatchUp(session._restoreBuf);   // the SAME turn as the attach below (the round's law: one turn, as at the release)
-    if (cu && cu.skipped) console.warn(`[boot-restore] ${session.name || id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);
+    if (cu && cu.skipped) console.warn(`[boot-restore] ${id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);
     // B-cd4b (the wrapper's hold): its fence reads on from where THIS catch-up's read ended (or the registration's, nothing written since)
     // (r1236: a catch-up that fed text reads on from ITS end, never the registration's — the lines it fed are never fed again)
     const rb0 = session._restoreBuf, fence = restoreFenceOf(rb0, cu);
@@ -1776,9 +1776,9 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
       const why = String((e && e.message) || e).slice(0, 200);
       session._attachFailed = why;   // the next chat send says it in these words (src/server/user-input.js), never «not a live chat session»
       // ONE retry chain (round wed0m8jzl): a failed USE never arms a second beside the one already armed
-      if (entry.timer) { console.warn(`[boot-restore] ${session.name || id}: the attach failed (${why}) — it stays pending: its next use attaches it, and its retry is armed already`); return; }
+      if (entry.timer) { console.warn(`[boot-restore] ${id}: the attach failed (${why}) — it stays pending: its next use attaches it, and its retry is armed already`); return; }
       const wait = ATTACH_RETRY_MS[entry.tries];
-      console.warn(`[boot-restore] ${session.name || id}: the attach failed (${why}) — it stays pending: its next use attaches it${wait ? `, or a retry in ${wait / 1000} s` : ' (its retries are spent)'}`);
+      console.warn(`[boot-restore] ${id}: the attach failed (${why}) — it stays pending: its next use attaches it${wait ? `, or a retry in ${wait / 1000} s` : ' (its retries are spent)'}`);
       if (wait) { entry.tries++; entry.timer = setTimeout(() => { entry.timer = null; attach(entry); }, wait); if (entry.timer.unref) entry.timer.unref(); return; }
       // the retries spent: the PERSON is told at the conversation (the card road a dead bridge's catch-up already has) — ONCE
       if (entry.carded) return;
@@ -2204,7 +2204,7 @@ function restoreSessionsBody() {
     if (seedOf !== undefined) (inHand ? inHand.seeds : seeds).push([id, session, seedOf]);   // r6695 (8): a late survivor's seed is its own (the finish's are never taken by it)
     if (open.size) pendingProbes.set(sockFile, { id, session, socketPath, q: open, wid: widOf(meta) });   // wid (r7934 (2)): the dead run's facts are read by THIS id — the re-probe reads no meta on the loop for it
 
-    console.log(`  ✓ Reconnected: ${session.name} (${session.cwd})`);
+    console.log(`  ✓ Reconnected: ${id}`);
     yield;
   }
   }
@@ -2578,7 +2578,7 @@ function reopenPipeSession(sockFile, meta) {
       setupSessionPty(session, id, shim, fenced ? { catchUp: caught && caught.text ? caught : null, fence } : undefined);
       if (fenced) session._restoreBuf = null;   // B-cd4b: attached
       broadcastActiveSessions();   // lane human-cli (test-architecture §104): a re-opened pipe session reaches the list's ONE notify point — the web and the person's index learn it now, not at the next unrelated broadcast
-      console.log(`[restore] re-opened daemon pipe session ${id} "${session.name}"`);
+      console.log(`[restore] re-opened daemon pipe session ${id}`);
       armRestoredCapture(id, session); // a pipe session's capture arms from its own re-open (the sweep above may run before it)
       // r5757 (3): an attach at its END to a conversation that has already ENDED brings nothing more — not even its exit line (it is
       // before the end). The hub learns it from the open's own answer (`exited`, the daemon's record of the child's exit) and ends the
@@ -2729,7 +2729,7 @@ async function readoptOrphanKeeperSessions() {
     writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
     adopted++;
-    console.log(`[readopt] re-adopted orphan keeper session ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) on ${h.name || meta.host} → ${id}${rport ? ` (tools tunnel :${rport} revived)` : ''}`);
+    console.log(`[readopt] re-adopted orphan keeper session ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) on ${meta.host} → ${id}${rport ? ` (tools tunnel :${rport} revived)` : ''}`);
     await new Promise((r) => setTimeout(r, 500));
   }
   if (adopted) { refreshWebuiPids(); broadcastActiveSessions(); }

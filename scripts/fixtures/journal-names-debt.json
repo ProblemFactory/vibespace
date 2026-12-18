@@ -27,12 +27,6 @@
    "src/server/auto-resume.js": {
     "machine name": 1
    },
-   "src/server/boot-restore.js": {
-    "a folder a person chose": 1,
-    "conversation name/title": 5,
-    "machine name": 1,
-    "unseen: a name-shaped call": 1
-   },
    "src/server/bridge-watch.js": {
     "unseen: a name-shaped call": 1
    },
