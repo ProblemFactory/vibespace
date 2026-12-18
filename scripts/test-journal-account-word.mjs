@@ -173,6 +173,13 @@ console.log('⑧ THE FOLLOW OF ROUND 297 (主开发 r13581): the mask before the
   const cutFirst = M8.load(TEL, anchored(TSRC, CUT, "      return this._place(String(s).slice(0, max).split('\\n').map((ln) => this._words(ln, max)).join('\\n'));\n", 'the tip\'s order: the cut, then the mask'), 'cut-first').Telemetry;
   const r1R = fresh('cut-red', cutFirst).record({ kind: 'server-error', name: nm });
   ok(r1R.name.includes('jane.doe.') && !r1R.name.includes('@'), `RED (the tip's order, the cut before the mask): the address's person part recorded with no at-sign to know it by («…${r1R.name.slice(100)}»)`, r1R.name);
+  // 主开发 r13742: a text that OPENS with one unbroken run longer than its bound and MASK_PAST has no blank to cut back to — it leaves
+  // as a plain word that says so, never as an empty text (no sender of that shape today: the leg plants one)
+  const RUN = 'R'.repeat(120 + 512 + 100), r1b = fresh('run').record({ kind: 'server-error', name: RUN });
+  ok(r1b.name === '[a record text dropped: one unbroken run past its bound]', `r13742: a name that opens with one unbroken run past its bound leaves as a plain word («${r1b.name}»), never empty`, r1b.name);
+  const silent = M8.load(TEL, anchored(TSRC, "        if (e === 0) return '[a record text dropped: one unbroken run past its bound]';\n", '', 'the run dropped with no word'), 'run-silent').Telemetry;
+  const r1bR = fresh('run-red', silent).record({ kind: 'server-error', name: RUN });
+  ok(r1bR.name === '', `RED (the follow as it stood: no word): that name leaves as an EMPTY text, a reader never told a text was dropped («${r1bR.name}»)`, r1bR.name);
   // MUST 2: A ROUTE IN AN EVENT IS THE HUB's OWN ROUTE WORD — the share's mount word alone; a route's pattern; else the API family
   const RW = Tel.routeWordOf;
   const words = {

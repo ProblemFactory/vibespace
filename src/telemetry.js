@@ -91,7 +91,13 @@ class Telemetry {
       // masked, the place words over the whole, THEN the cut: an address across the bound never leaves its person part unmasked
       const all = String(s);
       let pre = all.slice(0, max + MASK_PAST);
-      if (all.length > pre.length) { let e = pre.length; while (e > 0 && !/\s/.test(pre[e - 1])) e--; pre = pre.slice(0, e); }
+      if (all.length > pre.length) {
+        let e = pre.length; while (e > 0 && !/\s/.test(pre[e - 1])) e--;
+        // 主开发 r13742: a text that OPENS with one unbroken run longer than its bound and MASK_PAST has no blank to cut back to — it
+        // leaves as a plain word that says a text was dropped and why, never as an empty text
+        if (e === 0) return '[a record text dropped: one unbroken run past its bound]';
+        pre = pre.slice(0, e);
+      }
       const t = this._place(pre.split('\n').map((ln) => this._words(ln, max + MASK_PAST)).join('\n'));
       return t.length > max ? t.slice(0, max) : t;
     } catch { return '[a record text not masked]'; }
