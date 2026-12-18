@@ -391,7 +391,7 @@ const levelCallers = (files) => {
 // shallow, so the base is never readable there); where the base IS readable, its own sends must equal those bytes (the fixture is the
 // base's, never the tip's copied in)
 {
-  const BASE = 'ec626eb4582e73f25ce9ee6dcb434bda45555207';
+  const BASE = 'a828c4f55f78358ac470c20dc0666230eeb1af8b';
   const FIXTURE = 'scripts/fixtures/msg-jump-plain-send.json';
   const fx = JSON.parse(fs.readFileSync(path.join(REPO, FIXTURE), 'utf8'));
   const scene = async (w) => {
