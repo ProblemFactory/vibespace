@@ -978,17 +978,24 @@ e2e: {
     srv.kill('SIGKILL'); servers.delete(srv);
 
     // (c) 主开发 r13127 / r13128 — RED: the release's form of server.js (the start steps' modules loaded at their first use, the early loads
-    // out) at the same full table, filled before the age sweep's mark: the hub DIES of that load (EMFILE on handed-sweep's own file)
+    // out) at the same full table, filled before the age sweep's mark: the hub DIES of that load (EMFILE on handed-sweep's own file).
+    // 主开发 r13851: since record 4395 server.js's line two installs the LOADER GUARD, which answers that first load on its reserve handle —
+    // so the release's form is BOTH: the early loads out AND the guard's install out (the hub dies, as the release did). And beside it THE
+    // GUARD's LAW: the early loads out, the guard IN — at the same full table the hub stays ALIVE and says its guard line for a start step's
+    // first load. One scene, two copies; each copy written over the tree's server.js and the tree's own put back after it.
     {
       const svFile = path.join(wt, 'server.js'), svFixed = fs.readFileSync(svFile, 'utf8');
       const HEAD = '// 主开发 r13127 / r13128 (lane hub-loop-stalls): NO MODULE IS FIRST LOADED', TAIL = "// the start steps' early loads end here\n";
       const h0 = svFixed.indexOf(HEAD), h1 = h0 >= 0 ? svFixed.indexOf(TAIL, h0) : -1, block = h0 >= 0 && h1 > h0 ? svFixed.slice(h0, h1 + TAIL.length) : '';
       // r13208: the block's own modules, read off the block — the release's form dies of the FIRST of them a start step loads at the full table
       const EARLY = [...block.matchAll(/require\('\.\/([^']+)'\)/g)].map((m) => m[1]);
-      let svPre = null; try { svPre = block ? anchored(svFixed, block, '', "the start steps' early loads (r13127 / r13208)") : null; } catch { svPre = null; }
-      ok(!!svPre && svPre !== svFixed && EARLY.length > 0, `e2e ⑤ red setup: a server.js copy without the start steps' early loads (the release's form: ${EARLY.length} loads out)`);
-      if (svPre) {
-        fs.writeFileSync(svFile, svPre);
+      const GUARD = "require('./src/module-guard.js').install();", guardLine = svFixed.split('\n').find((l) => l.startsWith(GUARD)) || '';
+      let svGuarded = null; try { svGuarded = block ? anchored(svFixed, block, '', "the start steps' early loads (r13127 / r13208)") : null; } catch { svGuarded = null; }
+      let svPre = null; try { svPre = svGuarded && guardLine ? anchored(svGuarded, guardLine + '\n', '', "the loader guard's install (record 4395, r13851)") : null; } catch { svPre = null; }
+      ok(!!svPre && !!svGuarded && svPre !== svFixed && svGuarded !== svPre && EARLY.length > 0, `e2e ⑤ red setup: a server.js copy in the release's form (${EARLY.length} early loads out AND the loader guard's install out) and the guard law's copy (the early loads out, the guard in)`);
+      /** one scene at the full table over a server.js copy → its exit, whether it formed, what killed it, what the guard said */
+      const sceneAt = async (text) => {
+        fs.writeFileSync(svFile, text);
         try {
           installStale();
           srv = bootLimited(); jrn = journal(srv); await waitReady(srv);
@@ -1002,16 +1009,27 @@ e2e: {
           for (const w of [...conns3, ...extraC]) { try { w.terminate(); } catch { } }
           // r13249 (2): formed = filled before the 29 s read, full at it, and full at 31 s unless the server had ended by then
           const markC = Math.round((fullAtC - tReadyC) / 1000), formedC = fullAtC < tReadyC + 29000 && fullAt(extraC.at29) && (extraC.at31 == null || fullAt(extraC.at31));
-          const died = (jrn().match(/Error: EMFILE: too many open files, open '[^']*\.js'/) || [''])[0].replace(/'[^']*\/src\//, "'…/src/");
+          const said = jrn();
+          const died = (said.match(/Error: EMFILE: too many open files, open '[^']*\.js'/) || [''])[0].replace(/'[^']*\/src\//, "'…/src/");
           const diedOf = EARLY.find((f) => died.endsWith(f.replace(/^src\//, '') + "'"));
-          if (!formedC) skip(`NOT FORMED — e2e ⑤ red: filled ${markC} s after «Ready.», ${handleWords(extraC)} (full: at least ${LIM - 2}) — exit ${codeC}; nothing of it judged`);
-          else ok(codeC !== 'alive' && !!diedOf, `RED e2e ⑤ the release's form (filled ${markC} s after «Ready.», ${handleWords(extraC)}, kept full from 25 s to 36 s — ${extraC.length} freed slot(s) taken): a start step's first load at the full table ENDS the hub — exit ${codeC}, «${died}»${diedOf ? ` (${diedOf}: one of the block's ${EARLY.length} early loads)` : died ? ' — NOT one of the early loads' : ''}`,
-            jrn().split('\n').filter((l) => /EMFILE|Error/.test(l)).slice(-6).join('\n'));
+          const guardSaid = said.match(/\[module-guard\] (?:EMFILE|ENFILE) · \d+ · [^\s]+/g) || [];
+          const guardOf = guardSaid.find((l) => EARLY.some((f) => l.endsWith(' · ' + path.basename(f)))) || null;
+          return { codeC, formedC, markC, extraC, died, diedOf, guardSaid, guardOf, tail: said.split('\n').filter((l) => /EMFILE|Error|module-guard/.test(l)).slice(-6).join('\n') };
         } finally {
           fs.writeFileSync(svFile, svFixed);
           try { if (srv && srv.exitCode === null) srv.kill('SIGKILL'); } catch { }
           servers.delete(srv);
         }
+      };
+      if (svPre) {
+        const c = await sceneAt(svPre);
+        if (!c.formedC) skip(`NOT FORMED — e2e ⑤ red: filled ${c.markC} s after «Ready.», ${handleWords(c.extraC)} (full: at least ${LIM - 2}) — exit ${c.codeC}; nothing of it judged`);
+        else ok(c.codeC !== 'alive' && !!c.diedOf, `RED e2e ⑤ the release's form, the guard's install out too (filled ${c.markC} s after «Ready.», ${handleWords(c.extraC)}, kept full from 25 s to 36 s — ${c.extraC.length} freed slot(s) taken): a start step's first load at the full table ENDS the hub — exit ${c.codeC}, «${c.died}»${c.diedOf ? ` (${c.diedOf}: one of the block's ${EARLY.length} early loads)` : c.died ? ' — NOT one of the early loads' : ''}`, c.tail);
+      }
+      if (svGuarded) {
+        const g = await sceneAt(svGuarded);
+        if (!g.formedC) skip(`NOT FORMED — e2e ⑤ the guard's law: filled ${g.markC} s after «Ready.», ${handleWords(g.extraC)} (full: at least ${LIM - 2}) — exit ${g.codeC}; nothing of it judged`);
+        else ok(g.codeC === 'alive' && !!g.guardOf, `e2e ⑤ THE GUARD's LAW (主开发 r13851, record 4395): the early loads out, the loader guard IN, at the same full table (filled ${g.markC} s after «Ready.», ${handleWords(g.extraC)}, kept full from 25 s to 36 s): the hub stays ALIVE (exit ${g.codeC}) and says its guard line for a start step's first load — «${g.guardOf || g.guardSaid[0] || 'none'}»`, g.tail);
       }
     }
   }
