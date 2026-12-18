@@ -16,7 +16,7 @@
 //      (a3), (l), (l2), (q); the stage's two bits (l3), their one read (l4), the walk's kinds by its one lstat (l5), its refusal's words (l6), the link targets measured (m)), the route's and the page's words ((b), (c)), a device's copy and move held and said ((d)), a move's mark handed
 //      to the worker ((t)), a folder landing after a press said as a folder ((z4 c)), this machine's move said as one rename ((z5 2b), r9783)
 //   (m) 主开发 r12900: each link as written on every road (the paired machine's copy of a special kind is MEASURED in the heavy walk suite,
-//      (m4))
+//      (m4)); (m5) 主开发 r13762 (r13014 A4): the merge's link replaces a regular file standing at its name, never written through
 //   主开发 r13269 (THE SPLIT, AS MEASURED — the speed law r13177): ⑰ (the shared walk src/tree-copy.js against the release's own call,
 //      the hazard trees, the release's calls ending a child) and (l8) (r12956: the open, the move roads' sentence, the merge's refusal) —
 //      the two legs that start children — moved VERBATIM to test-transfer-cancel-children: with them this suite read 18.6 s alone
@@ -723,6 +723,25 @@ try {
       ok(m2.every((x) => x.sourceGone && x.inner === 'inside' && x.out === path.join('..', 'outside.txt') && x.gone === 'nowhere') && m2r.sourceGone && m2r.inner === 'dangling',
         `(m2) 主开发 r12900, on Node ${NODE}: a tree moved across devices (with its row, and without) keeps its inner link inside the moved tree once its source is gone — ${JSON.stringify(m2)} — RED (the train unit's tip, a copy): the moved inner link ${m2r.inner}`, JSON.stringify({ m2, m2r }));
     } finally { try { fs.rmSync(shm, { recursive: true, force: true }); } catch { } }
+    // (m5) 主开发 r13762 (r13014 A4, the hotfix's line on the train): THE MERGE's LINK REPLACES A REGULAR FILE STANDING AT ITS NAME — a folder
+    // pasted with Replace (its row) onto a folder holding a regular FILE where the source has a LINK: the link lands at that name by ONE
+    // rename (linkAtName, the merge's call of it), as written (r12900), the file it replaced gone and never written through, the source's
+    // target untouched, what only the destination holds still there, no partial left — RED 1 (linkAtName making its link AT the name, a
+    // copy: the release's call): the name left standing, the file as it was; RED 2 (the merge copying over the name what the link names, a
+    // copy): the file written through the link, the target's bytes in it
+    const a4At = Date.now();
+    const W_A4_NAME = worker(anchored(SFW, "const linkAtName = (s, d, tag) => { const p = `${d}.vs-partial-${tagOf(tag)}`; copyLink(s, p); try { fs.renameSync(p, d); } catch (e) { try { fs.rmSync(p, { force: true }); } catch { } throw e; } };", "const linkAtName = (s, d, tag) => { copyLink(s, d); };", 'the link made at its name'), 'w-a4-name');   // stale-pins: kept — the RED: the name left standing
+    const W_A4_THROUGH = worker(anchored(SFW, "if (lst.isSymbolicLink()) linkAtName(s, d, tag);", "if (lst.isSymbolicLink()) fs.copyFileSync(s, d);", 'the merge follows the link'), 'w-a4-through');   // stale-pins: kept — the RED: the file written through the link
+    const overFile = async (W) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'stands'), at = path.join(dest, 'l'); fs.mkdirSync(src); fs.mkdirSync(dest);
+      fs.writeFileSync(path.join(src, 'x'), 'x-bytes'); fs.symlinkSync('x', path.join(src, 'l')); fs.writeFileSync(at, 'STOOD'); fs.writeFileSync(path.join(dest, 'only'), 'only');
+      const rc = await call(LIVE.__doCopy, { src, dest, overwrite: true }, { W, op: running(dest) });
+      let st = null; try { st = fs.lstatSync(at); } catch { }
+      const name = !st ? 'nothing' : st.isSymbolicLink() ? `a link → ${fs.readlinkSync(at)}` : st.isFile() ? `a file «${fs.readFileSync(at, 'utf8')}»` : 'another kind';
+      return { code: rc.code, name, only: fs.existsSync(path.join(dest, 'only')) ? fs.readFileSync(path.join(dest, 'only'), 'utf8') : null, x: fs.existsSync(path.join(dest, 'x')) ? fs.readFileSync(path.join(dest, 'x'), 'utf8') : null,
+        target: fs.readFileSync(path.join(src, 'x'), 'utf8'), parts: fs.readdirSync(dest).filter((n) => n.includes('.vs-partial-')).length, words: (rc.body && rc.body.error) || rc.threw || '' }; };
+    const a4 = await overFile(W_LIVE), a4n = await overFile(W_A4_NAME), a4t = await overFile(W_A4_THROUGH);
+    ok(a4.code === 200 && a4.name === 'a link → x' && a4.only === 'only' && a4.x === 'x-bytes' && a4.target === 'x-bytes' && a4.parts === 0 && a4n.name === 'a file «STOOD»' && a4t.name === 'a file «x-bytes»',
+      `(m5) 主开发 r13762 (r13014 A4), on Node ${NODE}: a folder pasted with Replace onto a folder holding a regular file where the source has a link — the name is ${a4.name} (one rename: linkAtName, by the merge's call), the file it replaced gone, «only» ${a4.only === 'only' ? 'kept' : 'LOST'}, the source's target «${a4.target}», ${a4.parts} partial left — RED 1 (the link made at its name, a copy): the name ${a4n.name} (${a4n.code}) · RED 2 (the merge follows the link, a copy): the name ${a4t.name} (${a4t.code}) — the leg's own cost ${Date.now() - a4At} ms`, JSON.stringify({ a4, a4n, a4t }));
     // (l2) 主开发 r9578 (the round's should): «written in pieces» is said of the ITEM only — a folder holding a large file written in pieces is not said so
     // (its words would name the folder) — RED (any file of the op, in a copy): the folder said «pieces»
     const folderPieced = async (workerPath, tag) => { const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
