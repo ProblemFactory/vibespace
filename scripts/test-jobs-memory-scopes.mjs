@@ -1764,7 +1764,9 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     // r8477 (6), FORMED BY A FACT: a walk that comes after K heard (a clear that signals first) waits until C stands — never a race of
     // C's start against the walk; the cure's first walk comes before any signal and waits for nothing
     let walks = 0; const wm = E._walkMarked.bind(E);
-    E._walkMarked = async (o) => { if (!walks && heardBy.has(pidIn(f('k.pid')))) await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${tag}: C stands before the walk that follows K's soft signal`); worldRoot(ROOT, [pidIn(f('k.pid')), pidIn(f('c.pid')), pidIn(f('d.pid'))]); const r = await wm(o); walks++; return r; };
+    // r13719: the hold counts the MARK walk alone — a shapes-only ask (B-6eab: the kill road's shapes, asked through this same door) passes
+    // through, never counted, so a clear that asks its recorded shapes first still meets the hold at its walk; every argument handed on
+    E._walkMarked = async (o, ...rest) => { if (o && o.shapesOnly) return wm(o, ...rest); if (!walks && heardBy.has(pidIn(f('k.pid')))) await fact(() => pidIn(f('c.pid')) > 1, `㊿L ${tag}: C stands before the walk that follows K's soft signal`); worldRoot(ROOT, [pidIn(f('k.pid')), pidIn(f('c.pid')), pidIn(f('d.pid'))]); const r = await wm(o, ...rest); walks++; return r; };
     const j = E.jobs.get(E.create({ kind: 'service', name: `clear-${tag}`, cmd: { argv: ['sh', '-c', `sh ${K} >/dev/null 2>&1 </dev/null & echo "left $!"`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
     const kept = !!(readJson(exitOf(j)) || {}).left, ids = { k: PI.identityOf(pidIn(f('k.pid'))) };   // each identity read when first seen (the kill law: never a pid read late)
