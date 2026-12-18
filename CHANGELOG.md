@@ -2,6 +2,114 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.448 — 2026-12-19
+
+### Added
+- Slack: in Reach & policy… you can now let one conversation send directly; a conversation with people outside your workspace, or a group DM, still waits for you.
+- Gmail: Fetch all earlier mail on an account card lists, in the background, the title, people and date of every older thread its Mailbox setting covers.
+- Antigravity accounts on this machine can now form a pool: each new conversation starts on the signed-in account with the most room left and stays on it.
+- When a pool's terminal conversation keeps billing paid overage because no page has it open, For you says so, and Move now… shows where it goes and moves it.
+- You can rename a machine or a paired device from its row in Mounts; Files, open windows and saved folders follow the new name, and its pairing stays.
+- With Connections on, Settings › Connections… lets you declare command-line tools that keep their own sign-in, and shows who may use each and its recent runs.
+- With Connections on, agents you choose can run a tool declared there and ask you to renew its sign-in; a waiting conversation wakes once you approve.
+- On a Kubernetes install with a local-disk limit, For you warns at 70% of it, before the cluster would end the pod, and names the largest folders.
+- Agents can send a message that jumps another agent's queue; only an Antigravity turn can be stopped by it, within a shared Task Group, and its chat says who.
+- A mouse wheel over a one-row tab strip now scrolls the tabs sideways.
+- Agent browser › Linked VibeSpaces has Add a linked VibeSpace…: paste the one-time code from another VibeSpace that has sign-in on to link to it.
+- Agents can screenshot a page, or one named part, through a linked VibeSpace's browser, form fields covered; a page with a frame or open list is not taken.
+- In an Agent browser profile's Who can use it, you can allow one conversation of a linked VibeSpace that asked, by name, or allow all of them and leave some out.
+- An Agent browser profile's row names the latest sites its site list or its proxy refused, with the reason and, for a site list, where to change it.
+- Agents can save a large read from a channel account's API you granted them straight to a file, up to your «Fetch attachments by themselves up to» size.
+- A channel account's card counts the files agents fetched through its API; Settings counts those of conversations that are gone, with Remove….
+- Agents can list an account's older mail and search it by title, and a long search goes on from where it stopped instead of ending partway.
+- An agent can read the messages waiting for it in the same turn, and is told when the oldest were dropped because the list was full.
+- Codex models whose list states a larger maximum context show both sizes in the model menu, such as «272k default, max 872k».
+- When a folder's zip download leaves out files it could not read, a notice says how many and names the first ones.
+- Session properties › Billing has a Pool row to put an Antigravity conversation on a pool's account into that pool or keep it on its account.
+- If the central collector you set in Settings keeps refusing this VibeSpace, For you says agent feedback stays here and how many reports wait.
+- In a machine's Desktop window, the stream chip's tooltip says how many packets the relay dropped, and on which side.
+- The Rename dialogs of an account and of a browser profile, a machine's Host key dialog and a storage's Edit dialog show its ID.
+
+### Changed
+- Chat search now reads a conversation's whole saved history, newest first, and names what it could not read; on another machine it searches as before.
+- Channels search now reads saved messages a slice at a time until it has the newest 100 matches, shows hits as they come, and has a Stop button.
+- Antigravity: Switch billing… now also moves an open but idle conversation (it stops, moves and starts again) and moves to or from this machine's own login.
+- Restarts you ask for yourself, such as Move now… or editing a pool's members, no longer count toward the limit of turns nobody typed.
+- Antigravity: sending a queued message right away now asks first, as it stops the running turn; the queue shows how long that turn has run and its subagents.
+- Copying a folder within a machine skips the pipes, sockets and devices inside it and says how many; moving one to another disk is refused and nothing moves.
+- On a machine added over ssh, a copy within it lands under a temporary name until whole; Cancel removes the unfinished copy and says how far it got.
+- Restarting VibeSpace with many conversations no longer holds the page up for long while it checks which ones are still running.
+- Taskbar tiles now share one width, and a folder path keeps its last folder visible, shortening the folders before it instead.
+- Cancel during a paste now stops inside a file larger than 64 MB, removes its unfinished copy and says how much had been copied.
+- A relative link inside a copied folder keeps its target as written, so it points inside the copy instead of back into the original.
+- With «Multi-row tabs» on, the tab strip keeps where you scrolled it, shades its edge when rows are hidden, and narrow tabs hide their ✕.
+- VibeSpace opens sooner after a start: Channels says it is still reading its conversations, fills in by itself, and asks you to redo a change made meanwhile.
+- Gmail reads are now paced by what Google really charges (120 units for a full conversation), so at the new default of 60 units a second one is read every 2 s.
+- Removing a channel account also deletes the files agents fetched through its API, and the confirm says so with their size.
+- When another tab of an Agent browser waits for a passkey, the live view says so, names that tab, and offers Show that tab where it can switch to it.
+- Rescue of a transcript runs in the background without holding VibeSpace up, and every open page shows it on the conversation's card until it ends.
+- Antigravity: an error the turn went on past is shown as one dim line, not as an error that looks like a failed turn.
+- Creating an archive shows what the archiver said about files it left out or changed, and an archive on another machine no longer shows 0 B.
+- The passkey banner says when VibeSpace could not watch the start of a page, where a passkey request would show no banner.
+- The card for a model the vendor refused names its button «Open Manage agents», names the machine to update, and shows once per turn.
+- Right after a start or update, a new conversation waits for the agent tools to be written; if they stall, it is not started and asks you to try again.
+- The Web view's proxy says why an address would not open, such as a name that did not answer in time or an address that is not http or https.
+
+### Fixed
+- In For you, pressing an item that changed since you looked at it does nothing, and its row says so, instead of acting on the newer item.
+- A For you button you pressed shows it is working until the answer comes, and pressing it again meanwhile does nothing.
+- If the connection drops just after you send, the chat waits up to 30 seconds to learn whether the message arrived, then gives it back unless it did.
+- A chat conversation given a new id on resume keeps its Task Groups, claimed backlog items, status, For you items and what it may use, except vault entries.
+- Antigravity: a message you send during a turn stays below everything the agent does until it runs, instead of splitting the turn's output.
+- Antigravity: subagents started by version 1.5.25 get their own card, including ones that ran before the chat was reopened.
+- Fork… is no longer offered on a Codex conversation in terminal mode, where it resumed the same conversation in a second window.
+- After a sign-in on a website, Chrome's own sign-in window no longer covers an Agent browser tab, unless the profile is already signed in to Chrome.
+- Saved Agent browser profiles now start on a VibeSpace whose home folder path is long and that has no runtime folder, as in some containers.
+- Files lists folders on a machine whose tools are BusyBox, such as Alpine, and a size it cannot read is left blank instead of shown as 0 B.
+- A socket request from a page in the Web view's proxy mode can no longer make VibeSpace stop.
+- An agent's file saved from an account's API keeps the service's exact bytes, so spreadsheets no longer break; a call that waited for your approval saves none.
+- Antigravity: a message still waiting when its conversation ended is marked «Not delivered», with what to do: resume the conversation, then send it again.
+- A Codex fork that ends before becoming a conversation says so in its window, and no longer reopens, resumes or records as ended the conversation it came from.
+- A Codex conversation on a paired machine lists the models that machine's Codex knows in its model menu, not this VibeSpace's own list.
+- In Claude and Codex conversations, a picture an agent looked at shows the picture as it was at that moment, so two looks at one file can show two images.
+- A Task Group's Backlog tab keeps an open editor, an expanded row or an open menu when another device changes the backlog.
+- A background job that cannot start because the disk is slow says it is waiting for the disk, and an unreadable log says so instead of looking empty.
+- Mounting a folder on a paired machine that is slow or asleep now says the mount goes on by itself; pressing again starts nothing new.
+- A paired machine's agent no longer stops, dropping its link, when a program it runs closes its input early.
+- A second VibeSpace, or a copy of its data folder, no longer takes over or closes the other's Agent browsers; For you asks whether a folder moved or was copied.
+- A site on a profile's location list gets its set location before its first script runs; if it cannot, the agent's tab, or its use of that profile, is refused.
+- An Agent browser busy behind a page's own dialog is no longer ended when VibeSpace restarts, and Stop still works on it.
+- Stop on an Agent browser says «NOT stopped» when part of it still runs, instead of reporting it stopped.
+- After a restart, a conversation's Agent browser and window leases are no longer ended before the conversation has had a chance to come back.
+- A browser that fails to start shows the driver's own reason on its row and says what became of the driver process that start opened.
+- If the open-file limit is hit just as VibeSpace first loads one of its own parts, it frees a reserved handle and retries once instead of stopping.
+- The Vault window shows that a store is still being read, or why it could not be read, instead of an empty list, and searches name what was not searched.
+- If the Linked VibeSpaces list cannot be read, the Agent browser window says so and keeps the last list instead of showing every link gone.
+- When the page cannot read a saved list at load (drafts, the Stage, recent uploads), it retries by itself and says if something you did meanwhile was not kept.
+- A settings or Task Group import cut short by VibeSpace stopping now says which parts were applied; one kept waiting too long behind another says none were.
+- A Slack approval card now names the people of a group DM as such, and no longer says «everyone in the workspace» when who will see it is not known.
+- A channel account's count shows «n+» while its older mail is still being read, instead of a partial total.
+- On a paired machine, a download, scan or install whose program is ended by a signal now counts as failed, not as a clean finish.
+- A picture whose file is gone now says it was not found, instead of saying its transfer was cut.
+- After a restart, global search no longer lists a message you typed twice.
+- Removing a member of a pool no longer says a conversation is restarting when its restart could not go; it says what it waits for.
+- A fork whose folder is on a mount that is not available, or cannot be checked, is refused with the reason before anything starts.
+
+### Security
+- A Claude Code step that reads or prints AWS, Google Cloud, Azure, Kubernetes, Docker, Git, npm or other credentials is refused and asked about in For you.
+- In the Web view's proxy mode, a public site opens sealed off: it cannot use your VibeSpace sign-in, reach your own machines, or keep its own cookies.
+- A link that opens an HTML, SVG or XML file straight from VibeSpace now shows it sealed, so its scripts can no longer run as VibeSpace.
+- The credential question also covers Claude Code conversations on paired Linux and macOS machines, and its card names the machine.
+- Signing out now closes that login's live connections in all its open tabs at once; changing the password closes those of every other signed-in browser.
+- Sites in the Web view's proxy and services on a Ports path no longer receive your VibeSpace sign-in cookie, and cannot set one under its name.
+- A chat's HTML Preview and other pages made from an agent's text open isolated in the Web view, with no access to your VibeSpace session.
+- VibeSpace's pages, its sign-in page included, can no longer be shown inside another website's frame.
+- In Files on a machine added over ssh, a file or folder name can no longer run as a command when browsing, opening, previewing, downloading or archiving.
+- An agent can no longer set a channel conversation's sending policy or grant itself the right to send; only you can.
+- A Web view proxy address opened in its own tab shows a page offering to open the site itself; a private Ports path reached from another site asks first.
+- Diagnostics forwarded to a central collector now mask email addresses, home folder paths and secret-like text.
+- The mount program, rclone, is now checked against its published checksum before it is installed.
+
 ## 2.369.447 — 2026-12-17
 
 ### Changed
