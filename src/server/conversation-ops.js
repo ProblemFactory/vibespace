@@ -414,6 +414,11 @@ function opsOver(getDeps) {
     // For-you proposal's press (its proposer named): never any frame on the socket. The press's endTree rides the note (r6166 (2))
     if (by && by.kind === 'human' && (by.personPage === true || !!(by.proposedBy && by.proposedBy.key))) {
       const ids = [target && (target.sessionId || target.webuiId), target && target.backendSessionId, before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null];
+      // 主开发 r13676 (1): a fork whose own id never came holds its SOURCE's id — its end is noted under no id of the source: not the meta's,
+      // nor a frame's that names the same (the page's frame names the server id alone; a press may name the card's conversation). A pool
+      // restart of the source inside the note's window would read the fork's end as the source's (personEndDuring)
+      const borrowed = before && before.meta && require('../claude-lock-capture.js').restoredForkPending(before.meta) ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null;
+      if (borrowed) for (let i = 0; i < ids.length; i++) if (ids[i] === borrowed) ids[i] = null;
       if (ids.some(Boolean)) noteGoneEnd(ids, endedByOf(by), { kind: 'human', actBy: typeof by.actBy === 'string' ? by.actBy : null, personPage: true, ...(by.proposedBy && by.proposedBy.key ? { proposedBy: by.proposedBy } : {}) }, endTree === true);
     }
     // 主开发 r9058 (3): an end that BROKE after its mark is said on this road too, by name — the For-you proposal's press counts it as not

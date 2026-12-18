@@ -25,6 +25,12 @@
 //     dead run's facts has a BOUND (a FIFO nobody writes: that socket stays waiting, the pass ends — RED: no bound, the pass never ends); it
 //     reads no meta on the loop for it (RED: the read back: two); the cause said once wherever the waiting words are drawn (RED: a planted
 //     list that draws them alone); the boot's map of dead facts ends with its restore
+//  ⑫ 主开发 r13621: A FORK WHOSE OWN ID NEVER CAME keeps a record of ITS OWN (its socket's), never its source's — read through the source's
+//     key by every act: the row and the boot offer, the resume's account and folder, the wake held back and opened, the move, the source's
+//     own next exit, the may-run mark and its refusal, the ended rows an agent reads, the next start; the fork's own exit counts its own —
+//     REDS: the release's kept meta (no fork facts), the exit road's lookups by the id, the ended rows without the skip · r13680 (2b): a
+//     TERMINAL Codex session under the fork word (no minter) keeps its end by the source's id (RED: the facts whoever mints) · r13676 (3): a
+//     LANDED Codex fork and a landed Claude fork keep theirs by their own id and stand after the next start (RED: any fork fact as pending)
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import path from 'node:path';
 import fs from 'node:fs';
@@ -708,6 +714,155 @@ console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after t
   const BRW = fs.readFileSync(path.join(REPO, BR_REL), 'utf8');
   ok(/'a mark that its program may still run on its machine'/.test(BRW) && /'an end on purpose'/.test(BRW) && /'a newer record of an exit after the vendor\\'s error'/.test(BRW) && BRW.split('(${standsAs(').length - 1 === 3,
     'r8294: the journal lines name the earlier record that stands as what it is — an end on purpose, a may-run mark, a newer exit after the error, a newer stop — never «an end on purpose» for what is not one (three since B-882d\'s wider gap: the record of how a process ended by itself names it too)', null);
+}
+
+console.log('⑫ 主开发 r13621: a fork whose own id never came — its kept record is ITS OWN, never the record of the conversation it was made from');
+{
+  // A Codex conversation (the SOURCE) and a fork of it that ended before its own id came: thread/fork was asked, the fork still holds the
+  // source's id (ws-create's _forkRequested and _forkSourceId on the live session, as the product sets them). Every act below reads the
+  // SOURCE's key (codex:<its id>), as the product's readers do. Each leg runs on the REAL boot-restore over scratch folders; its RED is a copy.
+  const SRC = 'c0d3c0d3-0000-4000-8000-00000000f0c1', SKEY = `codex:${SRC}`, PERSON = { kind: 'person', actorId: null, name: null };
+  const SA = require(path.join(REPO, 'src/sessions-assemble.js'));
+  const CF_REL = 'src/server/conversation-facts.js', CF_SRC = fs.readFileSync(path.join(REPO, CF_REL), 'utf8');
+  const BRK = require(path.join(REPO, BR_REL));
+  // RED (the release): the kept meta WITHOUT the fork's facts — keptKey files the fork under its source's id
+  const NOFACTS = MUT.load(BR_REL, anchored(BR_SRC, '    ...forkFactsOf(s) };\n', '    };\n', 'r13621: the release, no fork facts on the kept record'), 'nofacts');
+  // RED (the exit's own key): the facts kept, but the exit road's two lookups by the conversation's id, as the release reads them
+  const BYID = MUT.load(BR_REL, anchored(BR_SRC, 'keptStopped.get(keptKey(sockFile, meta, rid))', 'keptStopped.get(`${meta.backend || \'claude\'}:${rid}`)', 'r13621: the exit road\'s lookups by the id', { count: 2 }), 'byid');
+  let n = 0;
+  const srcOf = (over = {}) => ({ backend: 'codex', backendSessionId: SRC, mode: 'chat', cwd: '/w/source', host: null, name: 'the source', _nameExplicit: true, _accountId: 'acct-source', createdAt: 1793600000000, sockName: `cw-${++seq}-1793600000000`, ...over });
+  const forkOf = () => srcOf({ cwd: '/w/fork', name: 'the source (forked)', _accountId: 'acct-fork', _forkRequested: true, _forkSourceId: SRC });
+  const metaOf = (h, s) => h.BRm.keptMetaOfSession(s, `sess-${seq}`);   // THE builder of the hub's own module copy (conversation-ops' end reads it)
+  const fileOf = (d, s) => path.join(d, 'meta', s.sockName + '.json.stopped');
+  const recOn = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+  const dirOf = (tag) => path.join(DIR, `fork-${tag}-${++n}`);
+  // the hub's kept records READ ONCE at its start, over an empty folder (as a running hub's are): no later read meets a file a meeting is removing
+  const fresh = async (BRx, tag) => { const d = dirOf(tag), h = hub(BRx, d); await h.br.keptRecordOf(SKEY); return { d, h }; };
+  // THE BOOT OFFER, THE ROW, THE RESUME's ACCOUNT AND FOLDER, THE WAKE, THE MOVE: the source keeps the pool's restart record (a restart's —
+  // Resume all offers it, a waiting delivery may wake it); then the fork is ended by a person
+  const endScene = async (BRx) => {
+    const { d, h } = await fresh(BRx, 'end'), s = srcOf(), f = forkOf();
+    await quietly(() => h.br.keepEnded(s.sockName, metaOf(h, s), { kind: 'restart' }, null));
+    await quietly(() => h.br.keepEnded(f.sockName, metaOf(h, f), PERSON, null));
+    const rows = await quietly(() => h.br.stoppedSessions());
+    const sidebar = SA.mergeKeptStopped([{ backend: 'codex', backendSessionId: SRC, sessionId: SRC, status: 'stopped', name: 'its first message', accountId: null, startedAt: 1 }], rows);
+    const row = sidebar.find((r) => r.backendSessionId === SRC) || {};
+    const held = SA.heldRowsOf(rows).find((r) => r.backendSessionId === SRC) || null;   // routes/sessions heldAccountOf: the account a Resume of it takes
+    const rec = await h.br.keptRecordOf(SKEY), F = RL.keptFacts(rec, null);
+    const wake = D.endedRule(D.endedHow(rec && rec.meta), []);
+    const own = rows.some((r) => r.kept === s.sockName && !r.forkPending), forkRow = rows.find((r) => r.kept === f.sockName) || null;
+    const moved = await quietly(() => h.br.followHolder(SKEY, 'acct-moved'));   // B-4373 1a: the source moved to another account — its record follows
+    return { row: { reason: row.stopReason || null, by: row.endedBy ? row.endedBy.kind : null, name: row.name || null, acct: row.accountId || null }, held: held && held.accountId, F: { acct: F.accountId, cwd: F.cwd, reason: F.stopReason },
+      wake: wake.ok ? wake.rule : wake.code, own, forkRow: forkRow ? { pending: forkRow.forkPending === true, reason: forkRow.stopReason } : null, moved, srcAcct: (recOn(fileOf(d, s)) || {}).accountId || null, forkAcct: (recOn(fileOf(d, f)) || {}).accountId || null, d, h };
+  };
+  const a = await endScene(BRK), ar = await endScene(NOFACTS);
+  ok(!!(a.row.reason === 'dead-socket-at-boot' && a.row.by === 'restart' && a.row.name === 'the source' && a.row.acct === 'acct-source' && a.own && a.forkRow && a.forkRow.pending && a.forkRow.reason === 'ended'),
+    `THE ROW and THE BOOT OFFER: the source's row says ITS OWN stop — the pool's restart (the reason Resume all counts), its own name and account; the fork's record is kept under its own socket, marked pending (no row) — RED (the release): the source's row says «${ar.row.reason}» by ${ar.row.by}, named «${ar.row.name}» on ${ar.row.acct} (Resume all leaves it out), its own record ${ar.own ? 'kept' : 'GONE'}`, { a: a.row, ar: ar.row, own: ar.own });
+  ok(!!(ar.row.reason === 'ended' && ar.row.acct === 'acct-fork' && !ar.own && ar.forkRow && !ar.forkRow.pending), 'RED (the release) as the defect reads: the fork\'s end stands as the SOURCE\'s row (not pending), the source\'s own record gone', { row: ar.row, forkRow: ar.forkRow });
+  ok(!!(a.held === 'acct-source' && a.F.acct === 'acct-source' && a.F.cwd === '/w/source' && a.F.reason === 'dead-socket-at-boot' && ar.held === 'acct-fork' && ar.F.acct === 'acct-fork' && ar.F.cwd === '/w/fork'),
+    `THE RESUME's ACCOUNT AND FOLDER (the payer): a Resume of the source takes its own account and folder (${a.F.acct}, ${a.F.cwd}) — RED (the release): the fork's (${ar.F.acct}, ${ar.F.cwd})`, { a: a.F, ar: ar.F });
+  ok(a.wake === 'restart' && ar.wake === 'ended_on_purpose', `THE WAKE HELD BACK: a delivery waiting for the source reads its own restart («${a.wake}») — RED (the release): «${ar.wake}», held back by the fork's end`, { a: a.wake, ar: ar.wake });
+  ok(!!(a.moved === true && a.srcAcct === 'acct-moved' && a.forkAcct === 'acct-fork' && ar.forkAcct === 'acct-moved'),
+    `THE MOVE: the source moved to another account — ITS record follows, the fork's stays on ${a.forkAcct} — RED (the release): the move is written onto the fork's record (${ar.forkAcct})`, { a: [a.srcAcct, a.forkAcct], ar: ar.forkAcct });
+  // THE ENDED ROWS an agent reads (conversations.list): a pending fork's record names no ended conversation — RED: a copy without the skip
+  const CFr = MUT.load(CF_REL, anchored(CF_SRC, '.filter((r) => r && !r.forkPending && (r.backendSessionId', '.filter((r) => r && (r.backendSessionId', 'r13621: the ended rows without the skip'), 'cfskip');
+  const CFm = require(path.join(REPO, CF_REL));
+  const endedOf = async (CFx) => (await CFx.sourcesFrom({ stoppedSessions: () => a.h.br.stoppedSessions() }).endedRows()).filter((r) => r.key === SKEY).map((r) => (r.ended && typeof r.ended.by === 'object' ? r.ended.by.kind : r.ended && r.ended.by) || null);
+  const eg = await quietly(() => endedOf(CFm)), er = await quietly(() => endedOf(CFr));
+  ok(!!(eg.join() === 'restart' && er.length === 2 && er.includes('person')),`THE ENDED ROWS (conversations.list): the source ended once, by its restart (${eg.join()}) — RED (no skip): the fork's record listed as the source's end too (${er.join(' + ')})`, { eg, er });
+  // THE WAKE OPENED: the fork exits after the vendor's error (the source keeps no record) — nothing starts the SOURCE once
+  const exitScene = async (BRx) => {
+    const { d, h } = await fresh(BRx, 'exit'), f = forkOf();
+    await quietly(() => h.br.keepExitedAfterError(f.sockName, f, `sess-${seq}`, ERR));
+    const rec = await h.br.keptRecordOf(SKEY), mine = (await quietly(() => h.br.stoppedSessions())).find((r) => r.kept === f.sockName) || null;
+    const w = D.endedRule(D.endedHow(rec && rec.meta), []);
+    return { d, rec: !!rec, wake: w.ok ? w.rule : w.code, mine: mine ? { pending: mine.forkPending === true, count: mine.afterError ? mine.afterError.count : null } : null };
+  };
+  const b = await exitScene(BRK), br = await exitScene(NOFACTS);
+  ok(!!(!b.rec && b.wake === 'ended_unknown' && b.mine && b.mine.pending && b.mine.count === 1 && br.rec && br.wake === 'after-error-once'),
+    `THE WAKE OPENED: the fork's exit after the vendor's error is its own record (pending, count ${b.mine && b.mine.count}); the source's key reads none («${b.wake}», nothing starts it) — RED (the release): «${br.wake}» — a waiting delivery would START THE SOURCE once`, { b, br });
+  // THE SOURCE's OWN NEXT EXIT: the fork was ended by a person; then the source exits after the vendor's error — its record is kept
+  const nextExit = async (BRx) => {
+    const { d, h } = await fresh(BRx, 'next'), f = forkOf(), s = srcOf();
+    await quietly(() => h.br.keepEnded(f.sockName, metaOf(h, f), PERSON, null));
+    const got = await quietly(() => h.br.keepExitedAfterError(s.sockName, s, `sess-${seq}`, ERR));
+    const rec = await h.br.keptRecordOf(SKEY);
+    return { got: !!got, reason: rec ? rec.meta.stopReason : null, mine: !!(rec && rec.sockFile === s.sockName), count: rec && rec.meta.afterError ? rec.meta.afterError.count : null };
+  };
+  const c = await nextExit(BRK), cr = await nextExit(NOFACTS);
+  ok(!!(c.got && c.mine && c.reason === 'exited-after-error' && c.count === 1 && !cr.got && cr.reason === 'ended' && !cr.mine),
+    `THE SOURCE's OWN NEXT EXIT is recorded (${c.reason}, count ${c.count}) — RED (the release): nothing kept, «an end on purpose» (the fork's) stands over it`, { c, cr });
+  // THE MAY-RUN MARK AND ITS REFUSAL: the source's wrapper ended on the keeper's mark (its program may still run); then the fork is ended
+  const markScene = async (BRx) => {
+    const { d, h } = await fresh(BRx, 'mark'), s = srcOf(), f = forkOf();
+    await quietly(() => h.br.keepMayRun(s.sockName, metaOf(h, s), { pid: 4244, why: 'no-birth' }));   // a record's number: nothing is signalled
+    await quietly(() => h.br.keepEnded(f.sockName, metaOf(h, f), PERSON, null));
+    const rec = await h.br.keptRecordOf(SKEY), w = D.endedRule(D.endedHow(rec && rec.meta), [{ jobId: 'job-granted', granted: true }]);
+    return { reason: rec ? rec.meta.stopReason : null, granted: w.ok ? `start (${w.rule})` : w.code };
+  };
+  const m = await markScene(BRK), mr = await markScene(NOFACTS);
+  ok(!!(m.reason === 'may-run' && m.granted === 'may_run' && mr.reason === 'ended' && mr.granted === 'start (granted)'),
+    `THE MAY-RUN MARK stands and REFUSES even a granted job («${m.granted}») — RED (the release): the mark is gone under the fork's end and a granted job would ${mr.granted} the source beside a program that may still run`, { m, mr });
+  // THE FORK's OWN EXIT, BY ITS OWN KEY (the exit road's two lookups): its count is its own, and an end of its source never outranks it
+  const forkCount = async (BRx) => {
+    const { d, h } = await fresh(BRx, 'count'), s = srcOf(), f = forkOf();
+    await quietly(() => h.br.keepExitedAfterError(s.sockName, s, `sess-${seq}`, ERR));
+    const got = await quietly(() => h.br.keepExitedAfterError(f.sockName, f, `sess-${seq}`, ERR));
+    const rows = await quietly(() => h.br.stoppedSessions()), cnt = (r) => (r && r.afterError ? r.afterError.count : null);
+    return { got: !!got, mine: cnt(rows.find((r) => r.kept === f.sockName)), theirs: cnt(rows.find((r) => r.kept === s.sockName)) };
+  };
+  const forkOutranked = async (BRx) => {
+    const { d, h } = await fresh(BRx, 'over'), s = srcOf(), f = forkOf();
+    await quietly(() => h.br.keepEnded(s.sockName, metaOf(h, s), PERSON, null));
+    const got = await quietly(() => h.br.keepExitedAfterError(f.sockName, f, `sess-${seq}`, ERR));
+    const rows = await quietly(() => h.br.stoppedSessions());
+    return { got: !!got, mine: rows.some((r) => r.kept === f.sockName && r.forkPending), src: (rows.find((r) => r.kept === s.sockName) || {}).stopReason || null };
+  };
+  const k1 = await forkCount(BRK), k1r = await forkCount(BYID), k2 = await forkOutranked(BRK), k2r = await forkOutranked(BYID);
+  ok(!!(k1.got && k1.mine === 1 && k1.theirs === 1 && k1r.mine === 2 && k1r.theirs === 1),
+    `THE FORK's OWN COUNT: its exit after the vendor's error counts ${k1.mine}, the source's record still ${k1.theirs} — RED (the lookups by the id): the fork took its source's count (${k1r.mine})`, { k1, k1r });
+  ok(!!(k2.got && k2.mine && k2.src === 'ended' && !k2r.got && !k2r.mine && k2r.src === 'ended'),
+    'THE FORK\'s OWN EXIT beside its source\'s end on purpose: kept (its own, pending), the source\'s end untouched — RED (the lookups by the id): outranked by the source\'s end, the fork\'s exit kept nothing', { k2, k2r });
+  // THE NEXT START over the wake leg's folders (an exit's record: no transcript is asked at a start, only an ended one's): the fork's copy is
+  // swept (nothing can resume it) and the source's key reads none — RED (the release): the fork's exit read as the SOURCE's at every start
+  const bootOf = async (BRx, scene) => { const h2 = hub(BRx, scene.d), rec = await quietly(() => h2.br.keptRecordOf(SKEY)), rows = await quietly(() => h2.br.stoppedSessions()); const w = D.endedRule(D.endedHow(rec && rec.meta), []); return { rec: !!rec, wake: w.ok ? w.rule : w.code, pending: rows.filter((r) => r.forkPending).length }; };
+  const g = await bootOf(BRK, b), gr = await bootOf(NOFACTS, br);
+  ok(!!(!g.rec && g.pending === 0 && g.wake === 'ended_unknown' && gr.rec && gr.wake === 'after-error-once'),
+    `THE NEXT START: the fork's copy swept, the source's key reads none («${g.wake}») — RED (the release): «${gr.wake}», the fork's exit read as the source's at every start`, { g, gr });
+  // 主开发 r13680 (2b): WHO MINTS, NEVER THE FLAG — a TERMINAL Codex session made under the fork word (a release before the fork door: its
+  // terminal spawn is the vendor's resume of the source, so it IS the source's conversation) keeps its end by the SOURCE's id, as the release
+  // files it; the CHAT fork that never landed keeps its own (THE ROW above). RED: the fork facts spread whoever mints — the source's own run
+  // filed by its socket and swept
+  const MINTANY = MUT.load(BR_REL, anchored(BR_SRC, "  if (!require('../backend-caps.js').forkMinterOf(capsOf(s.backend || 'claude'), s.mode || 'terminal', !s.host)) return {};\n", '', 'r13680 (2b): the facts whoever mints'), 'mintany');
+  const termScene = async (BRx) => {
+    const { h } = await fresh(BRx, 'term'), t = srcOf({ mode: 'terminal', name: 'a terminal «fork» (the source resumed)', _forkRequested: true, _forkSourceId: SRC });
+    await quietly(() => h.br.keepEnded(t.sockName, metaOf(h, t), PERSON, null));
+    const rec = await h.br.keptRecordOf(SKEY), row = (await quietly(() => h.br.stoppedSessions())).find((r) => r.kept === t.sockName) || null;
+    return { bySource: !!(rec && rec.sockFile === t.sockName), pending: !!(row && row.forkPending) };
+  };
+  const tm = await termScene(BRK), tmr = await termScene(MINTANY);
+  ok(!!(tm.bySource && !tm.pending && !tmr.bySource && tmr.pending),
+    'r13680 (2b): a TERMINAL Codex session under the fork word (no minter: its spawn resumes the source) keeps its end BY THE SOURCE\'s id, no pending mark — the chat fork that never landed keeps its own (THE ROW) — RED (the facts whoever mints): filed by its socket, the source\'s own run swept', { tm, tmr });
+  // 主开发 r13676 (3): THE OTHER DIRECTION — a fork that LANDED keeps its record by its OWN id, listed with no pending mark, and it stands after
+  // the next start: a Codex fork (its flag true for life, its source recorded, its chain holding the source, its own thread current) and a
+  // Claude fork (its flag cleared at its adoption). An exit after the vendor's error (no transcript is asked at a start). RED: a key that files
+  // every record with a fork fact by its socket
+  const KEYANY = MUT.load(BR_REL, anchored(BR_SRC, 'const keptKey = (sockFile, meta, id) => (restoredForkPending(meta) ?', 'const keptKey = (sockFile, meta, id) => ((meta.forkRequested === true || !!meta.forkSourceId) ?', 'r13676 (3): any fork fact read as pending'), 'keyany');
+  const OWNX = 'c0d3c0d3-0000-4000-8000-00000000f0c2', OWNC = 'c0d3c0d3-0000-4000-8000-00000000f0c3', SRCC = 'c0d3c0d3-0000-4000-8000-00000000f0c4';
+  const landedCodex = () => srcOf({ backendSessionId: OWNX, cwd: '/w/fork', name: 'a landed Codex fork', _accountId: 'acct-fork', _forkRequested: true, _forkSourceId: SRC, forkedFrom: [SRC] });
+  const landedClaude = () => ({ backend: 'claude', claudeSessionId: OWNC, backendSessionId: OWNC, mode: 'chat', cwd: '/w/fork', host: null, name: 'a landed Claude fork', _accountId: 'acct-fork', createdAt: 1793600000000, sockName: `cw-${++seq}-1793600000000`, _forkRequested: false, _forkSourceId: SRCC, forkedFrom: [SRCC] });
+  const landedScene = async (BRx, mk, key) => {
+    const { d, h } = await fresh(BRx, 'landed'), f = mk();
+    await quietly(() => h.br.keepExitedAfterError(f.sockName, f, `sess-${seq}`, ERR));
+    const row = (await quietly(() => h.br.stoppedSessions())).find((r) => r.kept === f.sockName) || null;
+    const h2 = hub(BRx, d), rec = await quietly(() => h2.br.keptRecordOf(key));
+    return { key: row ? `${row.backend}:${row.backendSessionId}` : null, pending: !!(row && row.forkPending), stands: !!(rec && rec.sockFile === f.sockName) };
+  };
+  for (const [what, mk, key] of [['Codex', landedCodex, `codex:${OWNX}`], ['Claude', landedClaude, `claude:${OWNC}`]]) {
+    const l = await landedScene(BRK, mk, key), lr = await landedScene(KEYANY, mk, key);
+    ok(!!(l.key === key && !l.pending && l.stands && lr.pending && !lr.stands),
+      `r13676 (3): a LANDED ${what} fork keeps its record by its OWN id (${l.key}), no pending mark, and it stands after the next start — RED (any fork fact read as pending): filed by its socket and swept`, { l, lr });
+  }
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

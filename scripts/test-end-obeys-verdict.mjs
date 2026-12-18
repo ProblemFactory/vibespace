@@ -516,6 +516,32 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   ok(SWr.stoppedByPoolFor('claude', 'x10', noReason) === true, 'RED (today\'s reader): the mark a row carries from another stop is counted «restarted by their pool»', null);
 }
 
+console.log('⑧c 主开发 r13676 (1): a person\'s end of a fork whose own id never came notes no id of its source');
+{
+  // A Codex fork still holding its SOURCE's thread (thread/fork asked, its own id never came — the live fields ws-create sets), live; a
+  // person ends it: the page's frame (the server id alone, ⑧b's press) and a press whose frame names the source's id too (a proposal's
+  // shape). Then the pool's restart of the SOURCE asks for a person's end in its window (personEndDuring): NONE — the fork's end is the
+  // fork's. The fork's own name still finds it. RED: the release's note (every id it came by, the borrowed one too)
+  const SRCF = 'e2e00000-0000-4000-8000-0000000000fd';
+  const OPS_REL = 'src/server/conversation-ops.js', OPS_TXT = fs.readFileSync(path.join(REPO, OPS_REL), 'utf8');
+  const OPSr = mutantCopies('fork-end-note', REPO).load(OPS_REL, anchored(OPS_TXT, '      if (borrowed) for (let i = 0; i < ids.length; i++) if (ids[i] === borrowed) ids[i] = null;\n', '', 'r13676 (1): the release\'s note'), 'fork-end-note');
+  let n8c = 0;
+  const pressOf = async (OPx, frameNamesSource) => {
+    const k = ++n8c, wid = `sess-fk${k}`;
+    active.set(wid, session({ backend: 'codex', backendSessionId: SRCF, claudeSessionId: null, sockName: `cw-6${k}-1794880000060`, name: 'A fork that never landed', _forkRequested: true, _forkSourceId: SRCF, mode: 'chat' }));
+    const fork = active.get(wid), since = Date.now();
+    const o = OPx.forDeps({ endSession, activeSessions: active, keepEnded: async () => null, endFactsBefore: api.endFactsBefore, keyNameOf: (id) => KEYS[id] || null });
+    await o.endConversation(frameNamesSource ? { sessionId: wid, backendSessionId: SRCF } : { sessionId: wid }, { kind: 'human', actBy: 'person@sign-in', personPage: true });
+    const src = session({ backend: 'codex', backendSessionId: SRCF, claudeSessionId: null, sockName: `cw-7${k}-1794880000070`, name: 'The source', mode: 'chat' });
+    const heard = await o.personEndDuring(src, `sess-src${k}`, since, { keep: false });
+    const own = await o.personEndDuring(fork, wid, since, { keep: false });
+    return { gone: !active.has(wid), heard: !!heard, own: !!own };
+  };
+  const p1 = await pressOf(OPS, false), p2 = await pressOf(OPS, true), r1 = await pressOf(OPSr, false), r2 = await pressOf(OPSr, true);
+  ok(!!(p1.gone && p2.gone && !p1.heard && !p2.heard && p1.own && p2.own && r1.heard && r2.heard),
+    'a person\'s end of a fork that never landed is noted under its own server id alone — the pool\'s restart of its SOURCE hears no person\'s end (from the page\'s frame, and from a frame naming the source\'s id); the fork\'s own name finds it — RED (the release\'s note, the borrowed id kept): the source\'s restart hears the fork\'s end and would keep «ended by a person» on the source', { p1, p2, r1, r2 });
+}
+
 console.log('⑤ the words and the census of stopReason readers');
 {
   const SW = await import(path.join(REPO, 'src/lib/stopped-why.js'));

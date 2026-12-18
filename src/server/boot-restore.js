@@ -153,7 +153,19 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 function keptMetaOfSession(s, id) {
   return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
     claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
-    createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}) };   // THE NAME LADDER: the record says whether its name was GIVEN
+    createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
+    ...forkFactsOf(s) };
+}
+/** 主开发 r13621 (1): A FORK's FACTS RIDE ITS KEPT RECORD as the live meta carries them (ws-create writes them; the boot's copy spreads that
+ *  meta) — so keptKey files a fork whose own id never came (restoredForkPending: it still holds its SOURCE's id) under its OWN socket:
+ *  never ranked against, merged into or unlinking the source's record, never read by an act on the source. A landed fork: by its own id.
+ *  主开发 r13680 (2b): ONLY WHERE THE HARNESS's ROW CAN MINT A FORK for this session's mode and machine (backend-caps forkMinterOf over its
+ *  caps) — a terminal whose spawn is the vendor's resume of the id (Codex: forkTerminal false) IS a resume of its source, and its end is
+ *  filed by the source's id, as the release files it (a session a release before the fork door made under the fork word) */
+function forkFactsOf(s) {
+  if (!require('../backend-caps.js').forkMinterOf(capsOf(s.backend || 'claude'), s.mode || 'terminal', !s.host)) return {};
+  return { ...(s._forkRequested === true ? { forkRequested: true } : {}), ...(typeof s._forkSourceId === 'string' && s._forkSourceId ? { forkSourceId: s._forkSourceId } : {}),
+    ...(Array.isArray(s.forkedFrom) && s.forkedFrom.length ? { forkedFrom: s.forkedFrom.filter((x) => typeof x === 'string' && x) } : {}) };
 }
 /** B-882d — THE KEPT RECORD OF AN EXIT AFTER THE VENDOR's ERROR, PURE: the error's words (another party's text, bounded), the exit's code,
  *  and the COUNT of such exits since a turn of it last ended well (1 = the first: a waiting delivery may start it ONCE). */
@@ -1156,7 +1168,7 @@ async function keepExitedAfterError(sockFile, session, id, afterError, byItself 
   const rid = resumeIdOf(meta);
   if (!sockFile || !rid) return null;
   await loadKept();
-  const was = keptStopped.get(`${meta.backend || 'claude'}:${rid}`);
+  const was = keptStopped.get(keptKey(sockFile, meta, rid));   // r13621: a fork whose own id never came reads ITS record (its socket's), never its source's count or end
   const prior = was && was.meta && was.meta.stopReason === STOP_EXITED_AFTER_ERROR ? (was.meta.afterError && typeof was.meta.afterError === 'object' ? was.meta.afterError : {}) : null;
   const priorUnread = !!(was && was.meta && was.meta.deadFacts === 'unread');   // r7847 (b): the record of a dead run whose own facts were not read — what it counted is not known
   const fact = afterError && typeof afterError === 'object' ? afterError : null;
@@ -1172,7 +1184,7 @@ async function keepExitedAfterError(sockFile, session, id, afterError, byItself 
   try { landed = (await keepCopy(file, change, (w) => { why = w; }).durable(file)) === true; } catch (e) { why = keptWhy(e); }
   if (!landed) { keptWithdraw(file, change); console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
   // r12547 F5: memory takes the record that LANDED (another act's change laid over it included)
-  if (keepStopped(sockFile, keptOnDisk.get(file) || kept, rid) === sockFile) { const st = keptStopped.get(`${meta.backend || 'claude'}:${rid}`); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
+  if (keepStopped(sockFile, keptOnDisk.get(file) || kept, rid) === sockFile) { const st = keptStopped.get(keptKey(sockFile, meta, rid)); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
   return kept;
 }
 /** B-882d's wider gap (主开发 r9145 line 4, r9147 (6) / (9)) — THE KEPT RECORD OF HOW A PROCESS ENDED BY ITSELF, from the teardown (the session

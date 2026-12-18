@@ -309,5 +309,24 @@ console.log('— ④ the REAL create: a fork nothing mints starts nothing; every
 }
 BC.setVerifiedCap('opencode', 'fork', ocWas); AM.BACKEND_META.opencode.caps.fork = ocPageWas;
 
+console.log('— ⑤ the fork\'s facts at the create: the flag only where a minter stands AND a source is named (主开发 r13676 (2) / r13680 (2a))');
+{
+  // THE CREATE's OWN LINE, run as written (its expression read off src/ws-create.js, evaluated over this suite's real rows and the one source
+  // rule): a fork that names its source is flagged; a fork word with NO source (a hand-made create — no door of the product sends it) runs a
+  // new conversation of its own (Codex thread/start) and carries no fork fact. RED: the release's line — the flag with no source, read as
+  // pending for life (live, at the boot, at its end) and its stopped row swept at the next start
+  const LC = require(path.join(REPO, 'src/claude-lock-capture.js'));
+  const flagLine = (t) => { const m = /\n\s+_forkRequested: ([^\n]+?), \/\/ per-harness/.exec(t); return m ? new Function('data', 'backend', 'capsOf', 'forkSourceOf', `return ${m[1]};`) : null; };
+  const now = flagLine(wcSrc), was = flagLine(editAnchor(wcSrc, ' && !!forkSourceOf(data), // per-harness', ', // per-harness', 'src/ws-create.js'));
+  const ask = (f, data, b = 'codex') => (f ? f(data, b, BC.capsOf, LC.forkSourceOf) : null);
+  const withSrc = ask(now, { fork: true, resume: true, resumeId: 'p-1', mode: 'chat' }), viaFrom = ask(now, { fork: true, forkedFromId: 'p-2', mode: 'chat' });
+  const noSrc = ask(now, { fork: true, mode: 'chat' }), claudeNo = ask(now, { fork: true, mode: 'chat' }, 'claude'), plain = ask(now, { resume: true, resumeId: 'p-3', mode: 'chat' });
+  const red = ask(was, { fork: true, mode: 'chat' });
+  ok(!!(now && was && withSrc === true && viaFrom === true && noSrc === false && claudeNo === false && plain === false && red === true),
+    `⑤ the create's flag: a fork naming its source (by resumeId or forkedFromId) is flagged; a fork word with NO source — Codex and Claude alike — carries no fork fact; a plain resume none — RED (the release's line): the flag with no source (${red})`, { withSrc, viaFrom, noSrc, claudeNo, plain, red });
+  ok(WC.forkRefusalOf({ fork: true, mode: 'chat' }, 'codex') === null,
+    '⑤ such a create is not refused (a harness that mints, in its mode): it runs as a new conversation of its own, with no fork fact — never «pending» for its life');
+}
+
 console.log(`\ntest-fork-flag: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

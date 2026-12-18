@@ -1406,7 +1406,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // Claude --fork-session mints a NEW session id at startup; this arms
             // the stdout parser to adopt it (so the fork becomes its own session
             // instead of shadowing the parent). One-shot, cleared on adoption.
-            _forkRequested: !!data.fork && !!capsOf(backend).fork, // per-harness (codex thread/fork since 2.369.21)
+            _forkRequested: !!data.fork && !!capsOf(backend).fork && !!forkSourceOf(data), // per-harness (codex thread/fork since 2.369.21); 主开发 r13676 (2) / r13680 (2a): only where a minter stands (a fork nothing mints is refused above, forkRefusalOf) AND the one source rule names a source — a fork word with no source is a new conversation with no fork fact
             _forkSourceId: capsOf(backend).fork ? forkSourceOf(data) : null,   // B-5a4d root (r3282): the conversation a fork was made FROM, on the LIVE session too (the meta's forkSourceId below, the same rule); r3330: asked of the harness's fork capability as the request flag above is
             // resume spawn marker (2.219.0): lets the parser adopt claude's
             // IMPLICIT fork (locked-conversation resume mints a new id)
