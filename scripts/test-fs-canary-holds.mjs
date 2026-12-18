@@ -147,8 +147,35 @@ console.log('§7 the blocked loop names its blocker (lane vault-slow-load)');
   const win = LB.blame(at, at + 10, { entries: [{ at: at - 5000, ms: 100, fn: 'old' }, { at: at - 50, ms: 200, fn: 'spans' }, { at: at + 2, ms: 30, fn: 'in' }, { at: at + 50, ms: 999, fn: 'after' }] }).map((e) => e.fn).join();
   ok(win === 'spans,in', `blame keeps the calls that overlap the window, the longest first (${win})`);
   const server = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), trace = fs.readFileSync(path.join(REPO, 'src/server/boot-trace.js'), 'utf8');
-  const lines5 = server.split('\n').slice(0, 6).join('\n');
-  ok(/require\('\.\/src\/server\/boot-trace\.js'\)\.start\(/.test(lines5) && /function start\(\{ dataDir,[^\n]*\{\n(?:\s*\/\/[^\n]*\n)*\s*try \{ if \(dataDir\) require\('\.\/loop-blame\.js'\)\.install\(\{ root: path\.dirname\(dataDir\) \}\); \} catch \{ \}/.test(trace), 'installed by the boot trace\'s start() — server.js\'s first lines, before the modules that destructure fs');
+  // 主开发 r13782 (record 4395's required follow): THE ORDER AND THE FACT, never a line count — every module server.js requires above
+  // the boot trace's start() is READ, and none of them destructures fs (a function taken out of fs before the canary's wrap is never
+  // blamed); Node's own modules pass by name. Today: runtime-boot, the loader guard (line two, r13692 (5): fs held whole), hub-port, path.
+  const START = "require('./src/server/boot-trace.js').start(";
+  const DESTRUCTURES_FS = /\{[^{}]*\}\s*=\s*(?:require\(\s*['"](?:node:)?fs['"]\s*\)|fs)\s*[;,\n)]/;
+  const NODE_OWN = new Set(require('module').builtinModules);
+  const aboveStart = (text, read) => {
+    const L = text.split('\n'), at = L.findIndex((l) => l.includes(START));
+    if (at < 0) return { ok: false, line: 0, mods: [], bad: ['no start() of the boot trace'] };
+    const said = L.slice(0, at + 1).map((l) => l.replace(/\/\/.*$/, '')).join('\n');
+    const mods = [...new Set((said.match(/require\(\s*'[^']+'\s*\)/g) || []).map((r) => r.slice(r.indexOf("'") + 1, r.lastIndexOf("'"))))];
+    const bad = [];
+    for (const m of mods) {
+      if (m === './src/server/boot-trace.js') continue;
+      if (!m.startsWith('.')) { if (!NODE_OWN.has(m.replace(/^node:/, ''))) bad.push(`${m}: not Node's own, unread`); continue; }
+      const src = read(m);
+      if (src === null) bad.push(`${m}: unread`); else if (DESTRUCTURES_FS.test(src)) bad.push(`${m} destructures fs`);
+    }
+    return { ok: bad.length === 0, line: at + 1, mods, bad };
+  };
+  const readRel = (m) => { try { return fs.readFileSync(path.join(REPO, /\.c?js$/.test(m) ? m : m + '.js'), 'utf8'); } catch { return null; } };
+  const head = aboveStart(server, readRel);
+  ok(head.ok && /function start\(\{ dataDir,[^\n]*\{\n(?:\s*\/\/[^\n]*\n)*\s*try \{ if \(dataDir\) require\('\.\/loop-blame\.js'\)\.install\(\{ root: path\.dirname\(dataDir\) \}\); \} catch \{ \}/.test(trace), `installed by the boot trace's start() (server.js line ${head.line}) — every module required above it read, none destructures fs: ${head.mods.join(', ')}${head.bad.length ? ' — ' + head.bad.join('; ') : ''}`);
+  {   // RED: a copy of server.js that requires a module destructuring fs above the start (its text planted, never written)
+    const PLANT = './src/server/planted-destructure.js', L = server.split('\n'), at = L.findIndex((l) => l.includes(START));
+    const planted = [...L.slice(0, at), `require('${PLANT}');`, ...L.slice(at)].join('\n');
+    const r = aboveStart(planted, (m) => (m === PLANT ? "'use strict';\nconst { readFileSync, statSync } = require('fs');\nmodule.exports = { readFileSync, statSync };\n" : readRel(m)));
+    ok(at > 0 && !r.ok && r.bad.some((b) => b.startsWith(PLANT)), `RED (a copy of server.js requiring a module that destructures fs above the start): the leg reads it red — ${r.bad.join('; ')}`);
+  }
   // CONTROL: the base canary (no blame) — the same sync-read block, and the line names nothing
   const from = "log(`[canary] the main loop held the probe's answer ${loopMs}ms (the stat itself took ${fsMs}ms ${r.where === 'worker' ? 'off the main thread' : 'on the main thread'}) — a blocked loop, not a slow mount${by ? `; in that window: ${by}` : ''}`);";
   ok(SRC.split(from).length === 2, 'CONTROL premise: the line\'s patch point is one line of the module');
