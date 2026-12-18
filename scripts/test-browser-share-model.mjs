@@ -775,7 +775,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
       [{ witness: null, ladder: { profileId: 'bp-0000f003', origin: 'task-group' } }, { profileId: 'bp-0000f003', origin: 'task-group', at: null, by: 'user', source: 'landing' }],
       [{ witness: null, ladder: { profileId: 'bp-0000f004', origin: 'conversation' } }, { profileId: 'bp-0000f004', origin: 'conversation', at: null, by: null, source: 'conversation' }],
       [{ witness: W, ladder: { profileId: 'bp-0000f004', origin: 'conversation' } }, { profileId: 'bp-0000f004', origin: 'conversation', at: null, by: null, source: 'conversation' }],
-      [{ witness: { profileId: 'not-a-profile', origin: 'instance', at: 1, by: 'user' }, ladder: L }, { profileId: '', origin: 'harness', at: null, by: null, source: 'none', refused: 'the start-time pin record is not a pin witness' }],
+      [{ witness: { profileId: 'not-a-profile', origin: 'instance', at: 1, by: 'user' }, ladder: L }, { profileId: '', origin: 'harness', at: null, by: null, source: 'none', refused: 'the start-time pin record is not a pin witness', refusedCode: 'not-a-witness' }],   // r13013 (1): the refusal carries its code (the journal prints it)
       [{ witness: null, ladder: { profileId: '', origin: 'harness' } }, { profileId: '', origin: 'harness', at: null, by: null, source: 'none' }],
     ];
     const badD = rowsD.filter(([a, want]) => JSON.stringify(B.lateDefaultPin(a)) !== JSON.stringify(want)).map(([a]) => a);
