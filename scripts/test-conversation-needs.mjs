@@ -759,7 +759,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const fetch0 = globalThis.fetch;
       globalThis.fetch = async (url) => { const q = new URL(url, 'http://x').searchParams, o = +q.get('offset'), l = +q.get('limit'); v.log.push(`fetchPage(${o},${l})`); if (gate) await gate.p; return { ok: true, json: async () => ({ messages: S.slice(o, o + l), total: S.length }) }; };
       const draw = v._onCreateMessage, applied = [];
-      Object.assign(v, { _fetchMessagePage: REAL4._fetchMessagePage, _onOp: REAL4._onOp, _liveInitModel() { }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w', host: '' }), _noteRecordKind() { }, _newMsgCount: 0,
+      Object.assign(v, { _fetchMessagePage: REAL4._fetchMessagePage, _onOp: REAL4._onOp, _liveInitModel() { }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w', host: '' }), _noteRecordKind() { }, _noteEndedForkOf() { }, _newMsgCount: 0,
         _onCreateMessage: (m) => { if (!v._loadingHistory && (v._teleported || (!v._pinned && v._windowEnd < v._total))) { v._total++; v._newMsgCount++; applied.push(m.id); return; } draw(m); } }); // the real deferral (pinned above)
       const total0 = v._total;
       try {
@@ -880,7 +880,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const fetch0 = globalThis.fetch;
       globalThis.fetch = async (url) => { const q = new URL(url, 'http://x').searchParams, o = +q.get('offset'), l = +q.get('limit'); v.log.push(`fetchPage(${o},${l})`); if (gate) await gate.p; return { ok: true, json: async () => ({ messages: S.slice(o, o + l), total: S.length }) }; };
       const draw = v._onCreateMessage, deferredIds = [];
-      Object.assign(v, { _fetchMessagePage: REAL4._fetchMessagePage, _onOp: REAL4._onOp, _liveInitModel() { }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w', host: '' }), _noteRecordKind() { }, _newMsgCount: 0, _cancelForcedScroll() { }, _endResumeSettle() { },
+      Object.assign(v, { _fetchMessagePage: REAL4._fetchMessagePage, _onOp: REAL4._onOp, _liveInitModel() { }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w', host: '' }), _noteRecordKind() { }, _noteEndedForkOf() { }, _newMsgCount: 0, _cancelForcedScroll() { }, _endResumeSettle() { },
         _onCreateMessage: (m) => { if (!v._loadingHistory && (v._teleported || (!v._pinned && v._windowEnd < v._total))) { v._total++; v._newMsgCount++; deferredIds.push(m.id); return; } draw(m); } }); // the real deferral
       try {
         const sent = v.jumpToBottom(sendArgs);
@@ -955,7 +955,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const fetch0 = globalThis.fetch;
         globalThis.fetch = async (url) => { const q = new URL(url, 'http://x').searchParams, o = +q.get('offset'), l = +q.get('limit'); v.log.push(`fetchPage(${o},${l})`); if (tailGate) await tailGate.p; return { ok: true, json: async () => ({ messages: S.slice(o, o + l), total: S.length }) }; };
         const draw = v._onCreateMessage, deferredIds = [];
-        Object.assign(v, { _fetchMessagePage: REAL4._fetchMessagePage, _onOp: REAL4._onOp, _liveInitModel() { }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w', host: '' }), _noteRecordKind() { }, _newMsgCount: 0, _cancelForcedScroll() { }, _endResumeSettle() { },
+        Object.assign(v, { _fetchMessagePage: REAL4._fetchMessagePage, _onOp: REAL4._onOp, _liveInitModel() { }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w', host: '' }), _noteRecordKind() { }, _noteEndedForkOf() { }, _newMsgCount: 0, _cancelForcedScroll() { }, _endResumeSettle() { },
           _onCreateMessage: (m) => { if (!v._loadingHistory && (v._teleported || (!v._pinned && v._windowEnd < v._total))) { v._total++; v._newMsgCount++; deferredIds.push(m.id); return; } draw(m); }, // the real deferral
           _scrollElStable: REAL5._scrollElStable, _lastJumpAt: 0, _canPaginate: true,
           _pendingAsks: [{ requestId: 'rq-c200', msgIndex: 200 }], _askElement: (a) => (a ? v._elements.get('c200') || null : null), jumpToPendingAsk: R6.jumpToPendingAsk,
@@ -1089,7 +1089,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const C = conv(310, [10]), A = askOf(C, 10);
         const v = roads(fakeView(C, [A], newer === 'send' ? 260 : 100, newer === 'send' ? 310 : 150), C), nc = cardsFor(v);
         const gate = deferred(); let calls = 0;
-        Object.assign(v, { _scrollElStable: REAL5._scrollElStable, _navigatedSince: REAL5._navigatedSince, _lastJumpAt: 0, jumpToFileMatch: R7.jumpToFileMatch, _noteTailPress: R7._noteTailPress,
+        Object.assign(v, { noteForkSend() { }, _scrollElStable: REAL5._scrollElStable, _navigatedSince: REAL5._navigatedSince, _lastJumpAt: 0, jumpToFileMatch: R7.jumpToFileMatch, _noteTailPress: R7._noteTailPress,   // noteForkSend: record 4407's call in the lifted send road (主开发 r13862)
           _nearestElByTs: () => v._elements.get('c120'), _tsOfRenderedEl: () => 0, _gapElForLine: () => null, _reportVisibleTsRange() { }, _scrollToBottom() { v.log.push('scrollToBottom'); } });
         for (const el of v._elements.values()) { el.scrollIntoView = () => v.log.push('scrollIntoView'); el.contains = () => false; }
         if (newer === 'search') { v._elements.get('c120').dataset.ts = String(C[120].ts); searchOf(v, { file: true, rendered: false }); v._search._messageList = v._messageList; v._search._serverSearchResults = [{ line: 4000, ts: C[120].ts }]; }
@@ -1119,7 +1119,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const arm = () => { const at = Date.now(); return { _resumeAt: at - 300, _resumeSettleUntil: at + 940, _pinnedAtSuspend: true, _resumeRetailTimers: ['rung', 'rung', 'horizon'] }; };
         const bottom = (v) => { const l = v._messageList; l.scrollTop = l.scrollHeight - l.clientHeight; };
         const view = (o = {}) => {
-          const v = { _toListPx: DOOR._toListPx, log: [], _lastNavAt: 0, _lastPositionAt: 0, _lastTailPressAt: 0, _lastUserScrollAt: 0, _lastJumpAt: 0, _total: 310, _windowStart: 100, _windowEnd: 150, _teleported: false, _pinned: false, _canPaginate: true,
+          const v = { noteForkSend() { }, _toListPx: DOOR._toListPx, log: [], _lastNavAt: 0, _lastPositionAt: 0, _lastTailPressAt: 0, _lastUserScrollAt: 0, _lastJumpAt: 0, _total: 310, _windowStart: 100, _windowEnd: 150, _teleported: false, _pinned: false, _canPaginate: true,
             _elements: new Map(), _messages: [], _renderedMsgIds: new Set(), _runs: [], _tailCall: 0, _tailHold: null, _windowGen: 0, _search: null, _pendingAsks: [], _askElement: () => null,
             _messageList: { scrollTop: 0, scrollHeight: 9000, clientHeight: 600, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 600, left: 0, right: 0, width: 10, height: 600 }) },
             _container: { classList: { contains: () => false, add() { }, remove() { } } }, _scrollBtn: { classList: { add() { }, remove() { }, toggle() { } } },
