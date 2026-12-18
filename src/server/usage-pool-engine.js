@@ -11973,7 +11973,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
     if (restart.length) {
       const r = sendColdRestart(poolId, restart, now, { pressed, toPage });
       out.restarted = r.sent ? r.affected.map((t) => t.serverId) : [];
-      if (r.waits.length) { const whys = [...new Set(r.waits.map((w) => w.why))].join(', '); console.log(isPress(pressed) ? `[pool] removed-member evict ${poolId}: a person's edit — ${r.waits.length} restart(s) wait by name (${whys}): nothing ended, nothing counted (the pool's own pass may ask again later, counted)` : `[pool] removed-member evict ${poolId}: ${r.waits.length} restart(s) wait (${whys}) — asked again on the next pool tick`); }   // B-ca30 (主开发 r13588 small 4): the words say what happened
+      if (r.waits.length) { const whys = [...new Set(r.waits.map((wait) => wait.why))].join(', '); console.log(isPress(pressed) ? `[pool] removed-member evict ${poolId}: a person's edit — ${r.waits.length} restart(s) wait by name (${whys}): nothing ended, nothing counted (the pool's own pass may ask again later, counted)` : `[pool] removed-member evict ${poolId}: ${r.waits.length} restart(s) wait (${whys}) — asked again on the next pool tick`); }   // B-ca30 (主开发 r13588 small 4): the words say what happened
     }
     global.__vsEvent?.('pool-member-removed', `${poolId}:${out.removed.length}:${out.moved.length}`);
     return out;

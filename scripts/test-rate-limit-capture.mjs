@@ -622,11 +622,15 @@ fs.rmSync(dir, { recursive: true, force: true });
   const planted = whyLines(textsW.map(([rel, t]) => [rel, rel === path.join('src', 'server', 'stream-wall.js') ? anchored(t, '`[stream-wall] the wall was not written — ${refusalWords(w, key)}`', '`[stream-wall] the wall was not written — ${w.why}`', 'r13216 (2) the wall line prints the why again') : t]));
   ok(cen.out.length === 0 && cen.bound >= 8 && planted.out.length === 1 && /^src\/server\/stream-wall\.js:\d+$/.test(planted.out[0]),
     `r13216 (2) THE CENSUS: no journal line in the files that write prints the writer's returned why (${cen.bound} answers bound, ${cen.out.length} lines) — RED (stream-wall's wall line printing the why again): ${JSON.stringify(planted.out)}`, JSON.stringify(cen.out));
-  // r13716's second red: the pool's removed-member line keeps its arrow «(w) => w.why» AND prints the bound answer's why beside it
+  // r13716's arrow rule, kept exercised after the pool line's own rename (主开发 r13745: its arrow binds «wait» now): a copy whose
+  // removed-member arrow binds «w» again («(w) => w.why», the line as pick 6 held it) reads clean; the same copy printing the
+  // bound answer's why beside that arrow is red by that line
   const POOL_W = path.join('src', 'server', 'usage-pool-engine.js');
-  const beside = whyLines(textsW.map(([rel, t]) => [rel, rel === POOL_W ? anchored(t, '`[pool] removed-member evict ${poolId}: a person\'s edit — ', '`[pool] removed-member evict ${poolId} (${w.why}): a person\'s edit — ', 'r13716 the bound why printed beside the arrow') : t]));
-  ok(beside.out.length === 1 && beside.out[0].startsWith(POOL_W + ':') && cen.out.every((x) => !x.startsWith(POOL_W + ':')),
-    `r13716 THE ARROW's OWN NAME: the pool's removed-member line (whose arrow binds «w» again, the restart's wait words) reads clean; RED (the same line printing the bound answer's why beside the arrow): ${JSON.stringify(beside.out)}`, JSON.stringify(cen.out));
+  const sameName = (t) => anchored(t, 'r.waits.map((wait) => wait.why)', 'r.waits.map((w) => w.why)', 'r13716 the arrow binding the bound name again');
+  const again = whyLines(textsW.map(([rel, t]) => [rel, rel === POOL_W ? sameName(t) : t]));
+  const beside = whyLines(textsW.map(([rel, t]) => [rel, rel === POOL_W ? anchored(sameName(t), '`[pool] removed-member evict ${poolId}: a person\'s edit — ', '`[pool] removed-member evict ${poolId} (${w.why}): a person\'s edit — ', 'r13716 the bound why printed beside the arrow') : t]));
+  ok(again.out.length === 0 && beside.out.length === 1 && beside.out[0].startsWith(POOL_W + ':') && cen.out.every((x) => !x.startsWith(POOL_W + ':')),
+    `r13716 THE ARROW's OWN NAME: the pool's removed-member line whose arrow binds «w» again (the restart's wait words) reads clean (${again.out.length} lines); RED (the same line printing the bound answer's why beside the arrow): ${JSON.stringify(beside.out)}`, JSON.stringify(again.out));
 }
 
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
