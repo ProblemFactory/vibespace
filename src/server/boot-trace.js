@@ -38,6 +38,7 @@
 // verdicts after listen — `note(text)`, answered live by GET /api/boot-trace (`notes`) and listed in ⚙ Diagnostics.
 const fs = require('fs');
 const path = require('path');
+const GUARD_TAIL = path.sep + path.join('src', 'module-guard.js');   // the loader guard's file by its path's end — the folder and the file (主开发 r13692 (2) / r13724 (2)): never a site, never a fold
 const { performance, monitorEventLoopDelay } = require('perf_hooks');
 
 const TICK_MS = 10;
@@ -212,7 +213,7 @@ function wrapSync({ ops, now, turn = () => 0 }) {
     for (const c of Array.isArray(cs) ? cs : []) {
       const f = (c.getFileName && c.getFileName()) || '';
       let mine = repoFile.get(f);
-      if (mine === undefined) { mine = typeof f === 'string' && f.includes(root) && !f.includes('node_modules') && !f.includes('boot-trace.js') && !f.includes('run-reads.js') /* B-403e: the run's one asker is never the site */; if (repoFile.size < SITES_MAX) repoFile.set(f, mine); }
+      if (mine === undefined) { mine = typeof f === 'string' && f.includes(root) && !f.includes('node_modules') && !f.includes('boot-trace.js') && !f.includes('run-reads.js') && !f.endsWith(GUARD_TAIL) /* B-403e: the run's one asker is never the site; 主开发 r13692 (2): nor the loader guard's frame (a load's caller is) */; if (repoFile.size < SITES_MAX) repoFile.set(f, mine); }
       if (!mine) continue;
       const pos = typeof c.getPosition === 'function' ? c.getPosition() : c.getLineNumber() * 1e5 + c.getColumnNumber();
       let byPos = sites.get(f), line = byPos && byPos.get(pos);
@@ -270,14 +271,14 @@ function wrapSync({ ops, now, turn = () => 0 }) {
  *  inspector can be had (a build without it): the report says so (`cpu.error`). */
 const CPU_SAMPLE_US = 1000;
 const CPU_SAMPLES_MAX = 200000;
-function cpuSampler({ now }) {
+function cpuSampler({ now, session: given = null }) {   // given: a stand-in inspector session (test-module-guard's fold leg, r13724 (1)) — the hub never hands one
   const root = path.join(__dirname, '..', '..') + path.sep;
   const at = [], what = [], names = [], nameIx = new Map();
   let session = null, running = false, off = 0, dropped = 0, error = null;
   const ix = (n) => { let k = nameIx.get(n); if (k === undefined) { k = names.length; names.push(n); nameIx.set(n, k); } return k; };
   const post = (m, q) => { let out = null; session.post(m, q || {}, (e, r) => { if (e) error = String((e && e.message) || e).slice(0, 120); else out = r || {}; }); return out; }; // the in-process session answers synchronously
   const begin = () => { off = now() - Number(process.hrtime.bigint()) / 1e6; running = !!post('Profiler.start'); };
-  try { const inspector = require('inspector'); session = new inspector.Session(); session.connect(); post('Profiler.enable'); post('Profiler.setSamplingInterval', { interval: CPU_SAMPLE_US }); begin(); }
+  try { if (given) session = given; else { const inspector = require('inspector'); session = new inspector.Session(); session.connect(); } post('Profiler.enable'); post('Profiler.setSamplingInterval', { interval: CPU_SAMPLE_US }); begin(); }
   catch (e) { error = String((e && e.message) || e).slice(0, 120); session = null; }
   function fold(prof) {
     const byId = new Map(), parent = new Map(), memo = new Map();
@@ -291,7 +292,7 @@ function cpuSampler({ now }) {
       else {
         for (let n = n0; n && k === undefined; n = byId.get(parent.get(n.id))) {
           const u = String(n.callFrame.url || '').replace(/^file:\/\//, '');
-          if (u.startsWith(root) && !u.includes('node_modules') && !u.endsWith('boot-trace.js')) k = ix(`${n.callFrame.functionName || '(anonymous)'} (${u.slice(root.length)}:${n.callFrame.lineNumber + 1})`);
+          if (u.startsWith(root) && !u.includes('node_modules') && !u.endsWith('boot-trace.js') && !u.endsWith(GUARD_TAIL)) k = ix(`${n.callFrame.functionName || '(anonymous)'} (${u.slice(root.length)}:${n.callFrame.lineNumber + 1})`);
         }
         if (k === undefined) k = ix('(outside the repo)');
       }

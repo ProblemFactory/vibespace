@@ -276,7 +276,9 @@ function readLen(t, i) {
  *  instrument's own work and is kept whole. */
 // B-403e: + src/run-reads.js — its process-wide write wrappers and its asks sit between a caller and the fs call: the hold is
 // the caller's (the pass, a record, a broadcast, a store's write), exactly as before the helper existed
-const INSTRUMENT_FILES = Object.freeze(['src/server/loop-blame.js', 'src/server/sync-fs-witness.js', 'src/run-reads.js']);
+// 主开发 r13692 (2): + src/module-guard.js — the loader guard's frame stands between every require and the loader: a hold made
+// inside a load (the loader's read, its compile) is the load's CALLER's, never the guard's (test-module-guard ③)
+const INSTRUMENT_FILES = Object.freeze(['src/server/loop-blame.js', 'src/server/sync-fs-witness.js', 'src/run-reads.js', 'src/module-guard.js']);
 const WRAPPER_FILE = 'src/server/loop-blame.js';   // the measuring wrapper (its frames: the wrapper's and what the wrapper calls)
 /** the capture's frame for time ASLEEP in a wrapped synchronous fs call (the watchdog read the call from the live slot at
  *  its post): `fn` = the call (one of loop-blame's SYNC_FNS), never a path */

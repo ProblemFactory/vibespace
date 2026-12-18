@@ -449,9 +449,10 @@ console.log('— ⑧ WITH THE WORD, EVERY BAD START ENDS BY NAME IN BOUNDED TIME
   ok(red2.includes('agentEnv') && red2.includes('daemonEnv'), `RED CONTROL — the word planted in the agents' keep set: the census names ${red2.join(', ')}`, red2);
   const red3 = carriers(compileAt('src/agent-env.js', aeSrc.replace(NS, `'XDG_RUNTIME_DIR', 'TERM', '${SP.START_WORD}']);`)));
   ok(red3.includes('serviceEnv'), `RED CONTROL — the word planted in the services' keep set: the census names ${red3.join(', ')}`, red3);
-  // THE ORDER (the adversarial read's must): the boot TAKES the word at server.js line 5, before any require that can start a
+  // THE ORDER (the adversarial read's must): the boot TAKES the word at server.js line 6, before any require that can start a
+  // child (the loader guard on line two starts none: 主开发 r13692 (5) pins it there, so it is no OTHER require here);
   // child — the boot's first children (which dtach, the CLI probes) run long before decide() at line 109
-  const orderOf = (src) => { const L = src.split('\n'), CLAIM = "require('./src/server/hub-port.js').claim()"; const at = L.findIndex((l) => l.includes(CLAIM)); const firstReq = L.findIndex((l, i) => i > 0 && /\brequire\(/.test(l.replace(/\/\/.*$/, '').replace(CLAIM, ''))); const spawnAt = L.findIndex((l) => /\b(?:spawn|spawnSync|execFile|execFileSync|execSync|exec)\(/.test(l.replace(/\/\/.*$/, ''))); const decideAt = L.findIndex((l) => l.includes("require('./src/server/hub-port.js').decide()")); return { at, firstReq, spawnAt, decideAt }; };
+  const orderOf = (src) => { const L = src.split('\n'), CLAIM = "require('./src/server/hub-port.js').claim()"; const at = L.findIndex((l) => l.includes(CLAIM)); const firstReq = L.findIndex((l, i) => i > 0 && /\brequire\(/.test(l.replace(/\/\/.*$/, '').replace(CLAIM, '').replace("require('./src/module-guard.js').install()", ''))); const spawnAt = L.findIndex((l) => /\b(?:spawn|spawnSync|execFile|execFileSync|execSync|exec)\(/.test(l.replace(/\/\/.*$/, ''))); const decideAt = L.findIndex((l) => l.includes("require('./src/server/hub-port.js').decide()")); return { at, firstReq, spawnAt, decideAt }; };
   const srv8 = read('server.js'), o8 = orderOf(srv8);
   // server.js starts no child itself: every child is started inside a module it requires, so the first OTHER require is the
   // gate (a direct spawn, should one ever be written into server.js, is judged too)
@@ -511,11 +512,11 @@ console.log('— ⑩ A BAD START EXITS WITH ITS OWN STATUS (2 — never 0, a sto
 
 console.log('— ⑪ THE PIPE IS CLOSED BEFORE THE FIRST CHILD, BY MACHINE: server.js\'s own head, as written, runs with a start pipe on fd 3; a child it then starts holds nothing that points to that pipe');
 {
-  // server.js's HEAD: its lines up to the first other require (the runtime boot, then the claim) — compiled AS server.js
+  // server.js's HEAD: its lines up to the first other require (the runtime boot, the loader guard, then the claim) — compiled AS server.js
   // (its requires resolve in the tree; nothing is written into the tree), in a child whose fd 3 is a start pipe the suite
   // holds; the head runs, then the child starts ONE child of its own, the way the boot's first probe does
   const L = read('server.js').split('\n'), CLAIM = " require('./src/server/hub-port.js').claim();";
-  const cut = L.findIndex((l, i) => i > 0 && /\brequire\(/.test(l.replace(/\/\/.*$/, '').replace(CLAIM.trim(), '')));
+  const cut = L.findIndex((l, i) => i > 0 && /\brequire\(/.test(l.replace(/\/\/.*$/, '').replace(CLAIM.trim(), '').replace("require('./src/module-guard.js').install()", '')));   // the loader guard (line two, r13692 (5)) is no OTHER require
   const head = L.slice(0, cut).join('\n') + '\n';
   const headFile = path.join(T, 'server-head.js'), noClaimFile = path.join(T, 'server-head-noclaim.js');
   fs.writeFileSync(headFile, head); fs.writeFileSync(noClaimFile, anchored(head, CLAIM, '', 'the claim cut'));
@@ -572,7 +573,7 @@ console.log('— ⑫ THE RUNTIME-SWITCH ROAD: the head\'s first line replaces th
   try { fs.unlinkSync(path.join(root, 'data', 'runtime', 'current')); } catch { }
   fs.symlinkSync(`node-${newer}`, path.join(root, 'data', 'runtime', 'current'));
   const L = read('server.js').split('\n'), CLAIM = " require('./src/server/hub-port.js').claim();", ROOT = 'boot({ rootDir: __dirname })';
-  const cut = L.findIndex((l, i) => i > 0 && /\brequire\(/.test(l.replace(/\/\/.*$/, '').replace(CLAIM.trim(), '')));
+  const cut = L.findIndex((l, i) => i > 0 && /\brequire\(/.test(l.replace(/\/\/.*$/, '').replace(CLAIM.trim(), '').replace("require('./src/module-guard.js').install()", '')));   // the loader guard (line two, r13692 (5)) is no OTHER require
   const head = L.slice(0, cut).join('\n') + '\n';
   if (head.split(ROOT).length !== 2 || head.split(CLAIM).length !== 2) throw new Error('CONTROL needle not found exactly once: the head\'s runtime boot or its claim');
   const headAt = (src, name) => { const f = path.join(T, name); fs.writeFileSync(f, anchored(src, ROOT, `boot({ rootDir: ${JSON.stringify(root)} })`, 'the scratch root')); return f; };

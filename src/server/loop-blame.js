@@ -41,6 +41,7 @@ function callerOf(stack, root) {
     if (l.includes('loop-blame.js') || l.includes('sync-fs-witness.js') || l.includes('run-reads.js')) continue; // the wrapper and its hook are never the caller — nor the run's one asker (B-403e: the pass, a record or a broadcast is)
     const m = /\(?((?:\/|[A-Za-z]:\\)[^():]+):(\d+):\d+\)?\s*$/.exec(l);
     if (!m) continue;
+    if (m[1].endsWith(path.sep + path.join('src', 'module-guard.js'))) continue;   // nor the loader guard, by its path's end — the folder and the file (主开发 r13692 (2) / r13724 (2)): a load's caller is
     const rel = root ? path.relative(root, m[1]) : m[1];
     if (rel.startsWith('..') || !/^(src[\\/]|server\.js$)/.test(rel)) continue;
     const fnm = /^\s*at\s+(?:async\s+)?([^\s(]+)\s+\(/.exec(l);

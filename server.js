@@ -1,4 +1,5 @@
 require('./src/server/runtime-boot.js').boot({ rootDir: __dirname }); // lane runtime-floor: FIRST — a newer data/runtime/current node replaces this process (same pid; the unit / run.sh / a pod's entrypoint unchanged), then the [runtime] verdict line + the boot pull's check
+require('./src/module-guard.js').install(); // 主开发 r13128 (unit two, lane hub-loop-stalls): THE LOADER GUARD — the first load after runtime-boot (which stays first: a newer node may replace this process), under every later first load of the main thread: a full table gives back its one reserve handle, the load tries once more
 // libuv threadpool headroom (default 4): a few fs ops stuck on a dying fuse
 // mount used to starve EVERY async fs/dns op server-wide (real outage — see
 // mounts.js hung-mount defense). Must be set before the pool first spins up, i.e. before any require that performs async I/O.
