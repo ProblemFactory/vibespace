@@ -1052,7 +1052,12 @@ if (fs.existsSync('/proc/self')) {
 
   const src = ['src/ws-create.js', 'src/spawn/local.js', 'src/spawn/ssh.js', 'src/spawn/dial.js'].map((f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n'); // the create path (lane dc-seams-server)
   ok(!/codex resume forks a new thread id by design \(not affected\)/.test(src), 'the FALSE "codex resume forks a new thread id" exemption is gone');
-  ok(verdictOf(/if \(capsOf\(backend\)\.streamProtocol && data\.resume && data\.resumeId && !data\.fork\)/.test(src)), 'resume-already-live guard is gated on the harness caps row (no backend id list)');
+  // 主开发 r13691 (find 2's follow, lane lg-providers): the guard waves a resume through on the harness's caps row, and only where NO MINTER
+  // stands for a fork (the fork door, r13382 / r13426 / r13429: a fork something mints makes a new conversation, never «already live»; a fork
+  // nothing mints was refused above it) — the minter read by the one function. RED: the guard's old text («and not data.fork», the flag alone)
+  const guardPin = (t) => /if \(capsOf\(backend\)\.streamProtocol && data\.resume && data\.resumeId && !forkMinter\)/.test(t) && /const forkMinter = data\.fork \? forkMinterHere\(data, backend\) : null;/.test(t);
+  const oldGuard = src.replace('data.resume && data.resumeId && !forkMinter)', 'data.resume && data.resumeId && !data.fork)');
+  ok(verdictOf(!!(guardPin(src) && oldGuard !== src && !guardPin(oldGuard))), 'resume-already-live guard is gated on the harness caps row (no backend id list) and on no minter for a fork (the one minter function) — RED: the old text, the fork flag alone');
   const sites = src.split('\n').filter((l) => /await sweepWriters\(/.test(l));
   ok(sites.length >= 3 && verdictOf(sites.every((l) => /\.\.\.sweepOpts\(/.test(l))), `every sweep call site passes the backend + protect list via sweepOpts (${sites.length})`);
   const rstore = fs.readFileSync(new URL('../src/resume-store.js', import.meta.url), 'utf8');
