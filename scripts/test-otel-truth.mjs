@@ -324,16 +324,24 @@ const PAYLOAD = (recs) => ({
     const spillOf = (d) => { try { return fs.readFileSync(path.join(d, 'usage-history', 'otel-truth.pending.ndjson'), 'utf8'); } catch { return null; } };
     const countIn = (t, rid) => t.split('\n').filter((l) => l.includes(`"rid":"${rid}"`)).length;
     const midPost = (oi, payload) => { let bytes = 0; const rf = fs.readFileSync; fs.readFileSync = function (p0, ...a) { const r = rf.call(this, p0, ...a); if (String(p0).includes('otel-truth')) bytes += r.length; return r; }; let out; try { out = oi._ingest(payload); } finally { fs.readFileSync = rf; } return { out, bytes }; };
-    const spillBytes = [], dirty0 = SW.dirty;
-    SW.dirty = function (f, o) { if (String(f).endsWith('otel-truth.pending.ndjson') && o && typeof o.produce === 'function') spillBytes.push({ text: String(o.produce()), rows: o4 ? o4.stats().rids : -1 }); return dirty0.call(this, f, o); };
+    // 主开发 r13735: THE SPILL's HAND-OFF BY ORDER, never a count of turns. This boot's spill is handed to the writer only once the last
+    // boot's spill is read — an open OFF the loop, on the thread pool (src/server/otel-ingest.js: «read first: this boot's own spill is
+    // written only after») — so the leg once waited 2000 empty turns for it and, on a loaded machine (box zone), read nothing («-1 rows
+    // replayed»). It now waits on whichever of two facts of the scene comes FIRST: the spill's first hand-off, or the replay's own end
+    const spillHandOff = (oi) => {
+      const seen = [], dz = SW.dirty; let handed = null; const handedP = new Promise((r) => { handed = r; });
+      SW.dirty = function (f, o) { if (String(f).endsWith('otel-truth.pending.ndjson') && o && typeof o.produce === 'function') { seen.push({ text: String(o.produce()), rows: oi.stats().rids }); handed('the spill handed'); } return dz.call(this, f, o); };
+      const first = Promise.race([handedP, Promise.resolve(oi.replayed).then(() => 'the replay ended')]).finally(() => { SW.dirty = dz; });
+      return { seen, first };
+    };
     const settle = async (d, f, ok0) => { for (let k = 0; k < 200 && !ok0(); k++) { await new Promise((r) => setTimeout(r, 10)); await SW.durable(path.join(d, 'usage-history', f)).catch(() => false); } };
     let o4 = null; const d4 = mkDir4('a'); o4 = mk4(d4);
+    const h4 = spillHandOff(o4);
     const a = midPost(o4, PAYLOAD([REC({ request_id: { stringValue: 'req_u4new' } }), REC({ request_id: { stringValue: 'req_u4old39990' } })])); // a replayed rid near the stash's END: the post waits for the WHOLE replay
     ok(a.bytes === 0 && a.out != null && typeof a.out.then === 'function' && o4.stats().rids < 40000, `U4 a post mid-replay reads ${a.bytes} stash bytes on the loop and waits behind the replay (${o4.stats().rids} rows replayed when it came)`);
-    for (let k = 0; k < 2000 && !spillBytes.length; k++) await new Promise((r) => setImmediate(r));
-    SW.dirty = dirty0;
-    const w0 = spillBytes[0] || { text: '', rows: -1 };
-    ok(countIn(w0.text, 'req_u4new') === 1 && countIn(w0.text, 'req_u4old39990') === 1 && w0.rows < 40000, `U4 where it waits: both records are the bytes handed to the store writer for otel-truth.pending.ndjson (rank 0, written at once) while the replay runs (${w0.rows} rows replayed)`);
+    const first4 = await h4.first;
+    const w0 = h4.seen[0] || { text: '', rows: -1 };
+    ok(first4 === 'the spill handed' && countIn(w0.text, 'req_u4new') === 1 && countIn(w0.text, 'req_u4old39990') === 1 && w0.rows < 40000, `U4 where it waits: both records are the bytes handed to the store writer for otel-truth.pending.ndjson (rank 0, written at once) while the replay runs (${w0.rows} rows replayed; first: ${first4})`);
     const res4 = await a.out; await o4.replayed;
     await settle(d4, 'otel-truth.ndjson', () => countIn(stashOf(d4), 'req_u4new') === 1); await settle(d4, 'otel-truth.pending.ndjson', () => (spillOf(d4) || '') === '');
     ok(res4.kept === 2 && (await o4.observedOrgForRid('req_u4new')) === 'sub-true' && countIn(stashOf(d4), 'req_u4new') === 1 && countIn(stashOf(d4), 'req_u4old39990') === 1 && (spillOf(d4) || '') === '', `U4 after the replay the post is taken in order: the new rid stashed once, the replayed one (near the stash's end) NOT again (${countIn(stashOf(d4), 'req_u4old39990')} line), the spill empty`);
@@ -442,8 +450,17 @@ const PAYLOAD = (recs) => ({
     ok(rel4 !== src4 && c7.bytes > 1048576, `control (the release's whole read of the stash in a post's tick, planted back): the post read ${(c7.bytes / 1048576).toFixed(1)} MB of the stash on the loop ⇒ RED`);
     if (c7.out && typeof c7.out.then === 'function') await c7.out.catch(() => null);   // what the control started: its post…
     await o7.replayed;                                                                    // …and its replay, before its folder goes
-    await landedThenRemove(d4, 'the post mid-replay'); await landedThenRemove(d5, 'the stopped hub'); await landedThenRemove(d7, 'the whole-read control');
-    const SCENES4 = ['the hold scene', "the control's twin (fin)", 'the unconfirmed write', 'the stop between the two writes', 'the cure without its split', "the chain's cure", "the cure's red control", 'the post mid-replay', 'the stopped hub', 'the whole-read control'];
+    // r13735 RED, formed at will, for the ORDER «where it waits» judges: a copy whose spill is handed only AFTER the replay (its hand-off
+    // once the last boot's spill is read, taken out) — the replay's end comes first, or the bytes come with the map whole ⇒ RED
+    const LATE = '    if (spillRead && spilled.length) { writeSpill(); W().durable(spill).catch(() => { }); }\n';
+    const RL = mutantCopies('otel-truth-u4-late', REPO).load('src/server/otel-ingest.js', editAnchor(src4, LATE, () => '', "src/server/otel-ingest.js"), 'late-hand-off');
+    const dL = mkDir4('k'), oL = mk4(dL, RL), hL = spillHandOff(oL), pL = midPost(oL, PAYLOAD([REC({ request_id: { stringValue: 'req_u4late' } })]));
+    const firstL = await hL.first, wL = hL.seen[0] || { text: '', rows: -1 };
+    if (pL.out && typeof pL.out.then === 'function') await pL.out.catch(() => null);
+    await oL.replayed;
+    ok(!(firstL === 'the spill handed' && wL.rows < 40000), `U4 RED CONTROL (r13735): a copy whose spill is handed only after the replay — first: ${firstL} (${wL.rows} rows replayed at its first hand-off) ⇒ RED`);
+    await landedThenRemove(d4, 'the post mid-replay'); await landedThenRemove(d5, 'the stopped hub'); await landedThenRemove(d7, 'the whole-read control'); await landedThenRemove(dL, 'the late hand-off control');
+    const SCENES4 = ['the hold scene', "the control's twin (fin)", 'the unconfirmed write', 'the stop between the two writes', 'the cure without its split', "the chain's cure", "the cure's red control", 'the post mid-replay', 'the stopped hub', 'the whole-read control', 'the late hand-off control'];
     ok(landings4.length === SCENES4.length && SCENES4.every((n) => landings4.some((l) => l.scene === n && l.landed)), `U4 (主开发 r12884): every scene's folder was removed only AFTER what it wrote had LANDED — the writer's own whenDurable over its stash and spill, then forget, then the remove (${landings4.map((l) => `${l.scene}: ${l.landed ? `landed, ${l.ms} ms` : 'NOT LANDED — its folder left'}`).join('; ')}); never a sleep, never a retry of the remove`, JSON.stringify(landings4.filter((l) => !l.landed)));
   }
   srv.close();
