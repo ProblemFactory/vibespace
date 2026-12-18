@@ -3,10 +3,11 @@
 // the cut — 主开发 2026-11-13: «the record is the store»). A THROWAWAY hub in a git worktree + headless chrome over raw CDP;
 // a fake HOME holds a claude transcript whose agent READ a screenshot under a temporary folder (the transcript keeps its
 // bytes, as the CLI does).
-//   ① the view draws the picture from its file (/api/file/raw); the card carries its record's URL (data-record-src =
-//      /api/chat-picture/<transcript id>/<record uuid>/<n>) — and NOTHING is copied (no data/chat-attachments at all)
+//   ① (主开发 r13555 / r13746) the card holds the picture's place, so the view draws it FROM ITS RECORD (/api/chat-picture/<transcript
+//      id>/<uuid>/<n>); its file is its label, its link and its fallback (data-path-src = /api/file/raw?path=…&look=<the look's id>);
+//      a record that does not answer draws the file once and the record is asked again by a fetch — and NOTHING is copied
 //   ② the temp file is CLEANED and the hub RESTARTED ⇒ the old message still draws its picture — read from the record by the
-//      hub's transcript worker, swapped in by the view's error delegate
+//      hub's transcript worker, drawn from it at once (nothing swapped)
 //   ③ a record that never carried the bytes (and its temp file gone) ⇒ the card says «This picture was stored in a temporary
 //      folder and is gone» (a true word, not a broken image)
 // Run: node scripts/test-chat-attachments-chrome.mjs   (SKIPs without chrome)
@@ -90,7 +91,7 @@ const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++se
 const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
 const until = async (expr, ms = 15000) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await evalJs(expr); } catch { } if (v) return v; if (Date.now() - t0 > ms) return v; await sleep(150); } };
 const view = () => evalJs(`(() => { const before = new Set(app.wm.windows.keys()); app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(cwd)}, 'pic-view', { backend: 'claude', backendSessionId: ${JSON.stringify(SID)} }); return [...app.wm.windows.keys()].find((id) => !before.has(id)) || null; })()`);
-const card = (win, n = 0) => `(() => { const w = app.wm.windows.get(${JSON.stringify(win)}); const img = w && w.element.querySelectorAll('img.chat-tool-img')[${n}]; if (!img || !img.complete) return null; const box = img.closest('.chat-media'); const miss = box && box.querySelector('.chat-media-missing'); return { src: img.getAttribute('src'), rec: img.dataset.recordSrc || '', tried: img.dataset.recordTried || '', w: img.naturalWidth, broken: !!(box && box.classList.contains('chat-media-broken')), missing: miss ? miss.textContent : '' }; })()`;
+const card = (win, n = 0) => `(() => { const w = app.wm.windows.get(${JSON.stringify(win)}); const img = w && w.element.querySelectorAll('img.chat-tool-img')[${n}]; if (!img || !img.complete) return null; const box = img.closest('.chat-media'); const miss = box && box.querySelector('.chat-media-missing'); return { src: img.getAttribute('src'), rec: img.dataset.recordSrc || '', tried: img.dataset.recordTried || '', path: img.dataset.pathSrc || '', pathTried: img.dataset.pathTried || '', w: img.naturalWidth, broken: !!(box && box.classList.contains('chat-media-broken')), missing: miss ? miss.textContent : '' }; })()`;
 
 try {
   check('the hub boots', verdictOf(await ready()));
@@ -104,8 +105,23 @@ try {
   console.log('① the picture drawn from its file; the card names its record — nothing is copied');
   const w1 = await view();
   const c1 = await until(`(() => { const c = ${card(w1)}; return c && c.w > 0 ? c : null; })()`, 20000);
-  check('the old message draws the agent\'s screenshot from its file (/api/file/raw)', !!c1 && gateOf(/\/api\/file\/raw\?path=/.test(c1.src)) && c1.w === 1, c1);
-  check('…and the card carries its RECORD\'s URL for later (data-record-src = /api/chat-picture/<transcript id>/<uuid>/<n>)', !!c1 && c1.rec === RECORD_URL, c1);
+  // 主开发 r13555 / r13746 (lane lg-providers): A CARD OF A LOOK SHOWS WHAT WAS LOOKED AT — it holds the picture's place, so it draws FROM
+  // ITS RECORD; its file is its fallback, the address carrying the look's own id. Each leg judged over the shape the law replaced too (its red)
+  const fromRecord = (c) => !!c && c.src === RECORD_URL && c.w === 1 && !c.broken;
+  check('the old message draws the agent\'s screenshot FROM ITS RECORD (/api/chat-picture/…, the card holds its place) — RED the order before r13555 (drawn from /api/file/raw)', fromRecord(c1) && !fromRecord({ ...c1, src: c1 && c1.path }), c1);
+  const SHOT_RAW = `/api/file/raw?path=${encodeURIComponent(SHOT)}`;
+  const fallbackOf = (c) => !!c && String(c.path || '').startsWith(SHOT_RAW + '&look=') && String(c.path).length > (SHOT_RAW + '&look=').length;
+  check('…and the card keeps its FILE\'s address as its fallback (data-path-src = /api/file/raw?path=<the file>&look=<the look\'s own id>) — RED one shared address for two looks (no look id)', fallbackOf(c1) && !fallbackOf({ ...c1, path: SHOT_RAW }), c1);
+  // THE OTHER DIRECTION (r13558): a record that does not answer draws the FILE once meanwhile and the record is ASKED AGAIN by a fetch, never
+  // through the picture. The record's addresses blocked for this one step (CDP Network), the page's fetch watched; the card asked to draw its
+  // record again
+  await cdp('Network.enable'); await cdp('Network.setBlockedURLs', { urls: ['*/api/chat-picture/*'] });
+  await evalJs(`(() => { if (!window.__recordAsks) { window.__recordAsks = []; const f = window.fetch; window.fetch = (u, o) => { try { const a = String((u && u.url) || u); if (a.includes('/api/chat-picture/')) window.__recordAsks.push(a); } catch { } return f(u, o); }; } const w = app.wm.windows.get(${JSON.stringify(w1)}); const img = w && w.element.querySelectorAll('img.chat-tool-img')[0]; if (!img) return false; img.src = ${JSON.stringify(RECORD_URL)} + '&again=1'; return true; })()`);
+  const c1b = await until(`(() => { const c = ${card(w1)}; return c && c.pathTried && c.w > 0 ? c : null; })()`, 20000);
+  const asks = await until('(window.__recordAsks || []).length ? window.__recordAsks.slice() : null', 10000);
+  await cdp('Network.setBlockedURLs', { urls: [] });
+  const pathOnce = (c, a) => !!c && c.pathTried === '1' && c.src === c.path && fallbackOf(c) && c.w === 1 && !c.broken && Array.isArray(a) && a.some((u) => u.startsWith(RECORD_URL));
+  check('a record that does not answer ⇒ the card draws its FILE once meanwhile (its data-path-src, through .src) and the record is ASKED AGAIN by a fetch — RED the order before r13555 (a broken card, nothing asked)', pathOnce(c1b, asks) && !pathOnce({ ...(c1b || {}), pathTried: '', src: RECORD_URL, broken: true }, []), { c1b, asks });
   await sleep(500);
   check('NOTHING is copied: no data/chat-attachments folder appears for a picture a message showed', !fs.existsSync(path.join(wt, 'data', 'chat-attachments')) || fs.readdirSync(path.join(wt, 'data', 'chat-attachments')).length === 0);
 
@@ -115,8 +131,9 @@ try {
   check('the hub is back', verdictOf(await ready()));
   await openPage();
   const w2 = await view();
-  const c2 = await until(`(() => { const c = ${card(w2)}; return c && c.tried && c.w > 0 ? c : null; })()`, 20000);
-  check('the file gone ⇒ the view swapped in the RECORD\'s copy (through .src) and it draws — read from the transcript', !!c2 && c2.src === RECORD_URL && c2.w === 1 && !c2.broken, c2 || await evalJs(card(w2)));
+  const c2 = await until(`(() => { const c = ${card(w2)}; return c && c.w > 0 ? c : null; })()`, 20000);
+  const drawnAtOnce = (c) => fromRecord(c) && !c.tried;   // drawn from the record, never swapped in after a failed file (the order before r13555)
+  check('the file gone ⇒ the old message draws FROM ITS RECORD at once (nothing swapped) — read from the transcript — RED the order before r13555 (the file asked first, the record swapped in after)', drawnAtOnce(c2) && !drawnAtOnce({ ...(c2 || {}), tried: '1' }), c2 || await evalJs(card(w2)));
   const direct = await fetch(`http://127.0.0.1:${PORT}${RECORD_URL}`).then(async (r) => ({ s: r.status, b: Buffer.from(await r.arrayBuffer()) })).catch(() => null);
   check('…its bytes are the record\'s, byte for byte (the owner\'s page; no password set on this throwaway hub)', !!direct && direct.s === 200 && verdictOf(direct.b.equals(PNG)), direct && direct.s);
 

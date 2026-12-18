@@ -620,6 +620,7 @@ const img0 = await evaljs(`(async () => {
     bashDisplays: cards.filter((el) => el !== media).map(disp),
     bashCollapsed: cards.filter((el) => el !== media && el.classList.contains('chat-run-collapsed')).length,
     imgSrc: img?.getAttribute('src') || '',
+    pathSrc: img?.dataset?.pathSrc || '',
     naturalWidth: img?.naturalWidth || 0,
     broken: !!media?.querySelector('.chat-media.chat-media-broken'),
     inlineSize: cv._runs?.[0]?.inline?.size ?? -1,
@@ -629,7 +630,11 @@ const img0 = await evaljs(`(async () => {
 check('mixed run: the header exists and still counts every member ("2 Bash · 1 image reads")', gateOf(img0?.header) && gateOf(/2 Bash/.test(img0.label)) && verdictOf(/1 image reads/.test(img0.label)), JSON.stringify(img0));
 check('mixed run COLLAPSED: the two Bash cards are display:none…', !img0?.open && img0?.bashCollapsed === 2 && verdictOf(img0.bashDisplays.every((d) => d === 'none')), JSON.stringify({ open: img0?.open, bashCollapsed: img0?.bashCollapsed, d: img0?.bashDisplays }));
 check('…while the IMAGE card is NOT hidden (the owner\'s ask: 展开直接看到图像内容)', gateOf(img0?.mediaFound) && !img0.mediaCollapsed && img0.mediaDisplay !== 'none', JSON.stringify({ found: img0?.mediaFound, collapsed: img0?.mediaCollapsed, display: img0?.mediaDisplay }));
-check('…and its lazy thumbnail really FETCHED and decoded from /api/file/raw (naturalWidth > 0)', img0?.naturalWidth > 0 && gateOf(/\/api\/file\/raw\?path=/.test(img0.imgSrc)) && !img0.broken, JSON.stringify({ nw: img0?.naturalWidth, src: img0?.imgSrc, broken: img0?.broken }));
+// 主开发 r13555 / r13746 (lane lg-providers): A CARD OF A LOOK SHOWS WHAT WAS LOOKED AT — the card holds the picture's place, so its thumbnail is
+// drawn FROM THE RECORD; the file is kept on the card as its fallback, its address carrying the look's own id (two looks of one path, two
+// addresses). Judged over the two shapes the law replaced too (its red): the order before r13555 (drawn from the file) and one shared address
+const lookCard = (c) => !!c && c.naturalWidth > 0 && !c.broken && /^\/api\/chat-picture\//.test(c.imgSrc || '') && /^\/api\/file\/raw\?path=[^&]+&look=[^&]+/.test(c.pathSrc || '');
+check('…and its lazy thumbnail really FETCHED and decoded — FROM ITS RECORD (the card holds its place), its file kept as the fallback with the look\'s own id (data-path-src …&look=…) (naturalWidth > 0) — RED the order before r13555, and one shared address', lookCard(img0) && !lookCard({ ...(img0 || {}), imgSrc: (img0 && img0.pathSrc) || '/api/file/raw?path=x', pathSrc: '' }) && !lookCard({ ...(img0 || {}), pathSrc: String((img0 && img0.pathSrc) || '').replace(/&look=[^&]*/, '') }), JSON.stringify({ nw: img0?.naturalWidth, src: img0?.imgSrc, path: img0?.pathSrc, broken: img0?.broken }));
 check('…bookkeeping: the image is a MEMBER of the run, only listed as inline (not a separate run)', img0?.members === 3 && img0?.inlineSize === 1, JSON.stringify({ members: img0?.members, inline: img0?.inlineSize }));
 const img1 = img0?.err ? { err: img0.err } : await evaljs(`(async () => {
   const cv = window.__imgCv, list = cv._messageList;
