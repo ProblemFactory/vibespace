@@ -49,13 +49,16 @@ const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...V
 // the other site: /link — one link (the older document's embedded page); /p204-<n> — a page the first time, then 204
 // (no-store + an unload listener, so a back asks the site again — test-exit-hop-chrome's measured trap; on Chrome 158 the
 // listener runs only by «Permissions-Policy: unload=self» — test-exit-hop-chrome's r5133 note); /plain-<n> — a page
-const aux = spawn(process.execPath, ['-e', `const hits = {}; require('http').createServer((q, s) => {
+// 主开发 r13667 (row B-0673, ⑦'s probe): /answered — the instant (and the status) of each answer of a /p204- page, so the road can
+// print when the page before VibeSpace answered its 204 against the stay and the next back
+const aux = spawn(process.execPath, ['-e', `const hits = {}, ans = {}; require('http').createServer((q, s) => {
   const p = q.url.split('?')[0]; hits[p] = (hits[p] || 0) + 1;
   s.setHeader('content-type', 'text/html');
   const page = '<title>other</title><h1>another site</h1>';
   if (p === '/hits') return s.end(JSON.stringify(hits));
+  if (p === '/answered') return s.end(JSON.stringify(ans));
   if (p === '/link') return s.end('<a href="/b" style="display:block;width:100%;height:200px;background:#eee">follow</a>');
-  if (p.startsWith('/p204-')) { s.setHeader('cache-control', 'no-store'); s.setHeader('permissions-policy', 'unload=self'); if (hits[p] > 1) { s.statusCode = 204; return s.end(); } return s.end(page + '<script>addEventListener("unload", () => {});</script>'); }
+  if (p.startsWith('/p204-')) { s.setHeader('cache-control', 'no-store'); s.setHeader('permissions-policy', 'unload=self'); (ans[p] = ans[p] || []).push([Date.now(), hits[p] > 1 ? 204 : 200]); if (hits[p] > 1) { s.statusCode = 204; return s.end(); } return s.end(page + '<script>addEventListener("unload", () => {});</script>'); }
   s.end(page);
 }).listen(${AUX_PORT}, '127.0.0.1')`], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });   // rule nine: the suite's own aux server carries a HOME in the root
 let chrome = null;
@@ -239,6 +242,23 @@ const slowRoad = async (ms) => {
   return { armed, joint: lastJoint, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), booted, loads, restored, rows: told(rows),
     slow: rows.find((r) => r.k === 'leave' && r.slow)?.slow || null, incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
+// 主开发 r13667 (row B-0673): ⑦'s PROBE, tests only — it judges nothing. The hosted runner's first try of 2.369.447 read the next back
+// LEAVING the page after the stay (the late-commit row at 4344 ms, an older document restored from the cache, no toast). Two causes
+// fit and the log could not tell them apart: the exit's go() still pending when the rearm pushed (a slow 204), or Chrome skipping
+// the page's entry pushed with no activation. What this prints tells them apart: the BROWSER's own entries (Page.getNavigationHistory:
+// every entry, the other site's too) and the PAGE's (navigation.entries(): this origin's, each same-document or not) with
+// history.state, at the stay and just before the next back; when the page before VibeSpace answered (its 200 at the road's start,
+// its 204 to the exit), from the exit's own instant; and each told row of the diary with its time from that instant
+const at0 = (u) => { const s = String(u || ''); return s.startsWith(ORIGIN) ? 'vs' + s.slice(ORIGIN.length) : s.startsWith(AUX) ? 'aux' + s.slice(AUX.length) : s.slice(0, 40); };
+const historyShape = async (t0) => {
+  const h = await cdp('Page.getNavigationHistory').catch(() => null);
+  const page = await evalJs(`(() => { const n = globalThis.navigation; if (!n) return null; return { cur: n.currentEntry ? n.currentEntry.index : null, e: n.entries().map((x) => [x.index, x.url, x.sameDocument]) }; })()`).catch(() => null);
+  const st = await evalJs('history.state').catch(() => null);
+  return { at: Date.now() - t0, st, browser: h ? { cur: h.currentIndex, e: h.entries.map((x) => at0(x.url)) } : null, page: page ? { cur: page.cur, e: page.e.map(([i, u, same]) => `${i}:${at0(u)}${same ? '' : '·other-doc'}`) } : null };
+};
+const answersOf = async (prev, t0) => (await (await fetch(AUX + '/answered')).json().catch(() => ({})))[new URL(prev).pathname]?.map(([t, code]) => `${code}@${t - t0}`) || [];
+/** ⑦'s probe as one printed line (no judge reads it). */
+const probeLine = (p) => !p ? 'no probe' : `the page before VibeSpace answered ${p.answered.join(', ') || 'nothing'} ms from the exit · at the stay (${p.atStay.at} ms) state ${JSON.stringify(p.atStay.st)}, the browser's entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '—'}] at ${p.atStay.browser ? p.atStay.browser.cur : '—'}, the page's [${p.atStay.page ? p.atStay.page.e.join(' | ') : '—'}] at ${p.atStay.page ? p.atStay.page.cur : '—'} · just before the next back (${p.beforeBack.at} ms) the browser's at ${p.beforeBack.browser ? p.beforeBack.browser.cur : '—'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '—'}, the page's at ${p.beforeBack.page ? p.beforeBack.page.cur : '—'} of ${p.beforeBack.page ? p.beforeBack.page.e.length : '—'} · after it the tab at ${p.after} · the rows ${p.rowsAt}`;
 /** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back. */
 const cancelBackRoad = async () => {
   const prev = `${AUX}/p204-${++nth}`;
@@ -253,14 +273,17 @@ const cancelBackRoad = async () => {
   await sleep(4200); // past the 3 s bound (and the first toast's 2 s)
   const asked = await (await fetch(AUX + '/hits')).json().then((h) => h[new URL(prev).pathname] || 0).catch(() => 0);
   const stayed = await evalJs(`window.__exitMark = ${t0}; ({ st: history.state, app: !!window.app })`).catch(() => null);
+  const atStay = await historyShape(t0);   // r13667's probe: read, never judged
   const l0 = appLoads, r0 = restores;
+  const beforeBack = await historyShape(t0), answered = await answersOf(prev, t0).catch(() => []);
   await browserBack(900); // the NEXT back
   const n = await nav();
   const same = onApp(n) && await evalJs(`window.__exitMark === ${t0}`).catch(() => false);
   const said = (await toasts()).includes(TOAST);
   const loads = appLoads - l0, restored = restores - r0;
   const rows = await diaryFrom(t0);
-  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows) };
+  const probe = { answered, atStay, beforeBack, after: `${n.index}:${at0(n.url)}`, rowsAt: rows.filter((r) => TOLD.has(r.k)).map((r) => `${row(r)}@${r.t - t0}`).join(' ') };
+  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows), probe };
 };
 /** ⑧ — G7's road, the older document's HTML held 6 s; a tap 1 s into the exit's pending go(). The tap: a pointerdown and
  *  its pointerup (round 7: a tap ends in one) the page dispatches to itself on a timer set just before the back
@@ -313,4 +336,4 @@ const pendingRoad = async (kind) => {
   return { armed, joint: lastJoint, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 
-export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX };
+export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX };
