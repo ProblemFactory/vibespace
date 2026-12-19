@@ -634,7 +634,7 @@ await leg('§13', () => {
   ok(s1.more && s1.grew === 0, `RED CONTROL — the first size counted only at the ask's end: the column a page left in flight is uncounted (${s1.grew})`, s1);
   // (c) R1: A SKIP IS NEVER A GREEN — test-ax-budget ④f's NOT FORMED enters the tally and its closing line names it
   const AX = read('scripts/test-ax-budget.mjs');
-  ok(AX.includes('else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} seeded)`);') && AX.includes("const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';")
+  ok(AX.includes('else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} answered «range»: ${JSON.stringify(firstRoads)})`);')   /* 主开发 r13932: the skip names each open's road */ && AX.includes("const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';")
     && AX.includes('console.log(failed ? `\\n${failed} FAILED (${passed} passed${skipTail})` : `\\nALL PASS (${passed}${skipTail})`);'),
     'test-ax-budget ④f NOT FORMED is counted and named in the suite\'s closing line («ALL PASS (N, 1 skipped: ④f NOT FORMED …)»), never a silent green');
   const HS = read('scripts/test-history-seam-heavy.mjs');
