@@ -317,7 +317,7 @@ try {
     //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 31, 'src/remote-fs.js': 4,   // (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
+      'src/hosts.js': 29, 'src/remote-fs.js': 4,   // B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
       'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)

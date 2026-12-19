@@ -272,7 +272,9 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
   const rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   const { spawnSync } = require('node:child_process');
   const os = require('node:os'), path = require('node:path');
-  const FULL = DS.sliceScript({ list: ['~', '/abs/x y', "~/it's"], probes: ['~/p'], files: true, index: true, names: true, skip: ['/mnt/z'] });
+  // 主开发 r14049 (B-3972 S1): the script is FIXED TEXT — every branch in it, the index and the names chosen by its flags argument at run
+  // time — and every path one of its ARGUMENTS (DS.sliceArgs)
+  const FULL = DS.SLICE_TEXT;
   // (1) nothing beyond a plain POSIX sh (a fixed list of the forms bash or zsh have and it lacks; `[[:space:]]` is POSIX, `[[ ` is not)
   const BEYOND = [[/(^|[\s;])\[\[\s/, '[[ … ]]'], [/(^|[\s;])function\s/, 'function'], [/(^|[\s;{])local\s/, 'local'], [/<\(/, 'process substitution'], [/\$'/, "$'…'"],
     [/\$\{[A-Za-z_][A-Za-z_0-9]*\/\//, '${x//}'], [/=~/, '=~'], [/echo -e/, 'echo -e'], [/(^|[\s;])\(\(/, '(( ))'], [/(^|[\s;])source\s/, 'source'],
@@ -286,18 +288,18 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
   const SRC = rd('src/dir-slice-script.js');
   const wrote = new Set([...FULL.matchAll(/(?:printf '|\\n|print ")([A-Za-z])\\t/g)].map((m) => m[1]));   // a printf's first row, a row after a \n in one format, an awk print's row
   const reads = new Set([...SRC.slice(SRC.indexOf('function parseSlice')).matchAll(/case '([A-Za-z])':/g)].map((m) => m[1]));
-  ok(wrote.size >= 14 && gateOf([...wrote].every((t) => reads.has(t))) && gateOf([...reads].every((t) => wrote.has(t))) && verdictOf(FULL.endsWith('echo VS-SLICE-END')),
-    `B-99b9: the script's rows and its reader's are ONE set (${[...wrote].sort().join('')} = ${[...reads].sort().join('')}) and it ends with VS-SLICE-END`);
+  ok(wrote.size >= 14 && gateOf([...wrote].every((t) => reads.has(t))) && gateOf([...reads].every((t) => wrote.has(t))) && verdictOf(FULL.includes('\necho VS-SLICE-END\n}\nvs_slice "$@" </dev/null')),
+    `B-99b9: the script's rows and its reader's are ONE set (${[...wrote].sort().join('')} = ${[...reads].sort().join('')}) and it ends with VS-SLICE-END (one function, called with the null device as its input)`);
   // (3) RUN under each shell this machine has: a folder listed with a kid; a BROKEN link listed by its target AS WRITTEN (never tested,
   // never followed — the release dropped it after a test); a name holding a TAB never listed (it could fake a row); a probe stated
   const H = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rs99-'));
   fs.mkdirSync(path.join(H, 'a', 'kid'), { recursive: true }); fs.mkdirSync(path.join(H, 'b')); fs.mkdirSync(path.join(H, 'a', 'bad\tname'));
   fs.symlinkSync('../gone/nowhere', path.join(H, 'a', 'lnk'));
-  const script = DS.sliceScript({ list: ['~/a'], probes: ['~/b'] });
+  const ARGS = DS.sliceArgs({ list: ['~/a'], probes: ['~/b'] });   // the product's device-road form: `sh -c <text> sh <arguments>`
   const have = (c) => spawnSync('sh', ['-c', `command -v ${c} >/dev/null 2>&1`]).status === 0;
   const SHELLS = [['sh', ['sh']], ['dash', ['dash']], ['busybox sh', ['busybox', 'sh']], ['bash --posix', ['bash', '--posix']]].filter(([, a]) => have(a[0]) && (a[0] !== 'busybox' || spawnSync('busybox', ['sh', '-c', 'true']).status === 0));
   const ran = SHELLS.map(([name, argv]) => {
-    const r = spawnSync(argv[0], [...argv.slice(1), '-c', script], { env: { HOME: H, PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 8000 });
+    const r = spawnSync(argv[0], [...argv.slice(1), '-c', DS.SLICE_TEXT, 'sh', ...ARGS], { env: { HOME: H, PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 8000 });
     const x = DS.parseSlice(String(r.stdout || '')), a = x.dirs.find((d) => d.path === path.join(H, 'a')) || { kids: [] };
     const lnk = a.kids.find((k) => k.name === 'lnk');
     return { name, ok: x.done && x.home === H && a.kids.some((k) => k.name === 'kid') && !!lnk && lnk.link === path.join(H, 'gone', 'nowhere') && !a.kids.some((k) => k.name.includes('\t')) && x.probes.some((p) => p.path === path.join(H, 'b') && p.exists), lnk: lnk && lnk.link };
@@ -309,9 +311,10 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
   // (4) THE HUB READS WHAT IT WROTE: both asks (the typed folders and the rest) are this one script, read by this one reader; the ssh
   // rung runs it under plain sh, never the login prelude
   const HS2 = rd('src/hosts.js');
-  ok(gateOf(HS2.includes('e.p = run(DS.sliceScript({ list, files })).then((out) => {')) && gateOf(HS2.includes('r2.p = run(DS.sliceScript({ ...want, files })).then((out) => {')) && (HS2.split('const r = DS.parseSlice(out);').length - 1) >= 2
-    && verdictOf(HS2.includes("return String(await this._ssh(h, `exec sh -c '${script.replace(/'/g, `'\\\\''`)}'`, { timeoutMs: RUN_MS, connectTimeoutS: 3 }));")),
-    'B-99b9 WIRING: the host rung writes both asks with the one script builder and reads both with the one reader; the ssh rung runs it under plain sh (no login prelude)');
+  ok(gateOf(HS2.includes('e.p = run(DS.sliceArgs({ list, files })).then((out) => {')) && gateOf(HS2.includes('r2.p = run(DS.sliceArgs({ ...want, files })).then((out) => {')) && (HS2.split('const r = DS.parseSlice(out);').length - 1) >= 2
+    && verdictOf(HS2.includes("return String(await this._ssh(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-s', '--', ...sliceFit(args)]), { timeoutMs: RUN_MS, connectTimeoutS: 3, input: DS.SLICE_TEXT }));"))
+    && verdictOf(HS2.includes("dm.runCmd('sh', ['-c', DS.SLICE_TEXT, 'sh', ...args], ")),
+    'B-99b9 WIRING: the host rung writes both asks with the one script builder and reads both with the one reader; the ssh rung runs it under plain sh (no login prelude) — 主开发 r14049: the one builder\'s `sh -s`, the fixed text on its input, the paths its encoded arguments; the device road `sh -c` with them after the text');
 }
 
 // B-bcb8's save unit (主开发 r5900): A PERSON's SAVE OVER SSH IS BUILT ONLY HERE (buildRemoteSave: its POSIX `sh -c`, whatever the login

@@ -27,6 +27,17 @@ const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
 const { REMOTE_PRELUDE, nodeFinder, agentNodeOf } = require('./remote-shell.js');
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
+// 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
+// is 65536 ENCODED characters (a byte outside the kept alphabet costs five): an ask past it goes with fewer PROBES, cut from the end, then
+// fewer SKIPS — never refused whole (the release sent the script as one unencoded argument); a probe or a skip that cannot ride at all (a
+// NUL) is left out first. Each argument costs its encoded text and its quotes and space, as the builder counts it
+function sliceFit(args) {
+  const cost = (a) => { try { return RC.encodeArg(a).length + 3; } catch { return null; } };
+  const out = args.filter((a, i) => i === 0 || !/^[PS]/.test(a) || cost(a) !== null);
+  let total = RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-s', '--']).length + out.reduce((n, a) => n + (cost(a) || 0), 0);
+  for (const tag of ['P', 'S']) for (let i = out.length - 1; i >= 1 && total > RC.MAX_COMMAND; i--) if (out[i][0] === tag) { total -= cost(out[i]); out.splice(i, 1); }
+  return out;
+}
 const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8 slice 2 (主开发 r5972): THAT FILE's data synced, never the machine — the tree's one helper
 // the hello a device's link holds, read from MEMORY (B-24e2's follow-up door helloInfo: status() also reads the socket's witness on
 // the loop); an older DeviceManager without it ⇒ status().info. B-b83c reads the agent's own node through it
@@ -1696,9 +1707,11 @@ class HostManager {
     return null;
   }
 
-  _ssh(h, remoteCmd, { timeoutMs = 15000, maxBuffer = 4 * 1024 * 1024, encoding, fresh = false, connectTimeoutS = 0 } = {}) {
+  // 主开发 r14049 (B-3972 S1): `input` — the text a built `sh -s` reads on its standard input (a fixed script; the values ride as its
+  // encoded arguments), written once and closed
+  _ssh(h, remoteCmd, { timeoutMs = 15000, maxBuffer = 4 * 1024 * 1024, encoding, fresh = false, connectTimeoutS = 0, input = null } = {}) {
     return new Promise((resolve, reject) => {
-      execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: timeoutMs, maxBuffer, ...(encoding !== undefined ? { encoding } : {}) }, (err, stdout, stderr) => {
+      const child = execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: timeoutMs, maxBuffer, ...(encoding !== undefined ? { encoding } : {}) }, (err, stdout, stderr) => {
         if (err) {
           const hk = err.code === 255 ? HK.hostKeyRefusal(h, stderr?.toString()) : null; // lane lg-remote-hardening: ssh's OWN refusal (exit 255) by name, and the For-you watch hears it
           if (hk) { if (hk.code === 'host-key-changed') { try { this.onHostKeyRefused?.(h, hk); } catch { } } return reject(hk); } // a pin that cannot be used is said on its row, never as a changed key in For you
@@ -1706,6 +1719,7 @@ class HostManager {
         }
         resolve(stdout);
       });
+      if (input != null && child && child.stdin) { child.stdin.on('error', () => { }); child.stdin.end(input); }
     });
   }
 
@@ -1839,8 +1853,10 @@ class HostManager {
           .map(e => (shown === '/' ? '/' : shown + '/') + e.name);
       } catch { if (h.transport === 'dial') return []; /* ssh hosts fall through */ }
     }
-    const base = (parent === '' || parent === '~') ? '"$HOME"' : `'${parent.replace(/'/g, `'\\''`)}'`;
-    const out = await this._ssh(h, `cd ${base} 2>/dev/null && ls -1ap 2>/dev/null | grep '/$' | head -60`, { timeoutMs: 6000 }).catch(() => '');
+    // 主开发 r14049 (B-3972 S1): THE TYPED PARENT IS AN ENCODED ARGUMENT of the one builder, never text — and its home step is the
+    // device road's (`~` and `~/…` against that machine's home; the release named «~/…» literally there), its `cd` ends its options
+    // 主开发 r14059 F2: the builder's own refusal (a NUL in the typed text, a length) answers the empty list, as the release's spawn did
+    const out = await Promise.resolve().then(() => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('d', 1)}; case $d in ""|"~") d=$HOME;; "~/"*) d=$HOME/\${d#"~/"};; esac; cd -- "$d" 2>/dev/null && ls -1ap 2>/dev/null | grep '/$' | head -60`, [parent]), { timeoutMs: 6000 })).catch(() => '');
     const shownParent = (parent === '' || parent === '~') ? '~' : parent;
     return out.split('\n')
       .map(s => s.replace(/\/$/, ''))
@@ -1909,15 +1925,17 @@ class HostManager {
     const hangOf = (why) => Object.assign(new Error(why), { hang: true });
     const isHang = (e) => !!(e && (e.hang === true || e.killed === true));
     const ownBound = (p, ms) => new Promise((resolve, reject) => { const tm = setTimeout(() => reject(hangOf('no answer within the run\'s bound')), ms); tm.unref?.(); p.then((v) => { clearTimeout(tm); resolve(v); }, (e) => { clearTimeout(tm); reject(e); }); });
-    const run = async (script) => {
+    // 主开发 r14049 (B-3972 S1): THE SCRIPT IS FIXED TEXT (DS.SLICE_TEXT) and every path one of its ARGUMENTS (DS.sliceArgs) — the device
+    // road hands them to `sh -c` after the text, the ssh road to the one builder's `sh -s` with the text on its standard input
+    const run = async (args) => {
       if (h.transport === 'dial' || this.dataPlaneOn?.()) {
-        try { const dm = await this.deviceBounded(id, 4000); const r = await ownBound(dm.runCmd('sh', ['-c', script], { timeoutMs: RUN_MS, waitMs: RUN_MS * 1.5, by }), RUN_MS * 1.25); if (r && r.timedOut) throw hangOf('stopped at the run\'s bound there'); if (r && r.truncated) throw new Error('its answer was over the bound and cut'); return String((r && r.stdout) || ''); }   // a cut answer is no hang: said, nothing marked
+        try { const dm = await this.deviceBounded(id, 4000); const r = await ownBound(dm.runCmd('sh', ['-c', DS.SLICE_TEXT, 'sh', ...args], { timeoutMs: RUN_MS, waitMs: RUN_MS * 1.5, by }), RUN_MS * 1.25); if (r && r.timedOut) throw hangOf('stopped at the run\'s bound there'); if (r && r.truncated) throw new Error('its answer was over the bound and cut'); return String((r && r.stdout) || ''); }   // a cut answer is no hang: said, nothing marked
         catch (e) { if (h.transport === 'dial' || isHang(e)) throw e; /* an ssh host's refused device road falls through — never a run that hung there */ }
       }
       // B-99b9: plain sh there, NOT the login shell's prelude (the prelude itself stats the home)
       // r949: ssh's own connect bound (3 s) ends a machine that does not answer its connect BEFORE the run's bound — its own exit 255,
       // a refusal said by its words, never a run killed as a hang
-      return String(await this._ssh(h, `exec sh -c '${script.replace(/'/g, `'\\''`)}'`, { timeoutMs: RUN_MS, connectTimeoutS: 3 }));
+      return String(await this._ssh(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-s', '--', ...sliceFit(args)]), { timeoutMs: RUN_MS, connectTimeoutS: 3, input: DS.SLICE_TEXT }));   // 主开发 r14059 F1: fitted to the builder's bound
     };
     // ── R1, THE TYPED ASKS: ONE A TYPED FOLDER (主开发 r880), joined and marked per folder; at most SLICE_TYPED_CAP at once ──
     const typedAll = ask.typed, typed = typedAll.slice(0, SLICE_TYPED_CAP), capped = typedAll.slice(SLICE_TYPED_CAP);
@@ -1933,7 +1951,7 @@ class HostManager {
       if (e.p && now() - e.since > SLICE_DEADLINE_MS) { e.p = null; e.gen++; markHung(list); }   // a run that never settled: its own deadline passed
       if (!e.p && !list.some(hungOf)) {
         const gen = ++e.gen; e.since = now(); e.err = null;
-        e.p = run(DS.sliceScript({ list, files })).then((out) => {
+        e.p = run(DS.sliceArgs({ list, files })).then((out) => {
           const r = DS.parseSlice(out);
           if (e.gen === gen) { e.p = null; if (r.done) { e.raw = r; e.at = now(); } else markHung(list); }   // landed late or not: KEPT; never landed by the run's bound: hung
           return r;
@@ -1953,7 +1971,7 @@ class HostManager {
     if (r2.p && now() - r2.since > SLICE_DEADLINE_MS) { r2.p = null; r2.gen++; miss(); }   // a rest that never settled: missed
     if (!(r2.heldUntil > now()) && !r2.p && (restList.length || probes.length || wantIndex || wantNames)) {
       const gen = ++r2.gen; r2.since = now(); const want = restWant;
-      r2.p = run(DS.sliceScript({ ...want, files })).then((out) => {
+      r2.p = run(DS.sliceArgs({ ...want, files })).then((out) => {
         const r = DS.parseSlice(out);
         if (r2.gen === gen) {
           r2.p = null;
@@ -2095,7 +2113,7 @@ class HostManager {
     if (info.platform === 'darwin' && Date.now() - c.namesAt > 600e3) {
       c.namesAt = Date.now();
       const DSS = require('./dir-slice-script.js');
-      Promise.resolve().then(() => dm.runCmd('sh', ['-c', DSS.sliceScript({ list: [], names: true })], { timeoutMs: 6000, by }))
+      Promise.resolve().then(() => dm.runCmd('sh', ['-c', DSS.SLICE_TEXT, 'sh', ...DSS.sliceArgs({ names: true })], { timeoutMs: 6000, by }))
         .then((r) => { const raw = DSS.parseSlice(String((r && r.stdout) || '')); if (raw && raw.localized) c.names = raw.localized; }, () => { });
     }
     const out = DSL.shape(P, F, { machine: id, localized: c.names || {}, took: Date.now() - t0 });

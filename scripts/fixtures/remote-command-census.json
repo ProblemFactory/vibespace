@@ -57,7 +57,7 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: timeoutMs, maxBuff",
+   "at": "const child = execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: time",
    "n": 1,
    "cls": "debt"
   },
@@ -87,15 +87,15 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "const out = await this._ssh(h, `cd ${base} 2>/dev/null && ls -1ap 2>/dev/null | grep '/$' | head -60`, { timeoutMs: 6000 }).catch(() => '');",
+   "at": "const out = await Promise.resolve().then(() => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('d', 1)}; case $d in \"\"|\"~\") d=$HOME;; \"~/\"*) d=$HOME/\\${d#\"~/\"};; esac; cd -- \"$d\" 2>/dev/null && ls -1ap ",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/hosts.js",
-   "at": "return String(await this._ssh(h, `exec sh -c '${script.replace(/'/g, `'\\\\''`)}'`, { timeoutMs: RUN_MS, connectTimeoutS: 3 }));",
+   "at": "return String(await this._ssh(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-s', '--', ...sliceFit(args)]), { timeoutMs: RUN_MS, connectTimeoutS: 3, input: DS.SLICE_TEXT }));   // 主开发 r14059 F1: fitted ",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/hosts.js",

@@ -48,6 +48,11 @@ const HOMEHOLD = path.join(TMP, 'home.hold');   // B-3dbd (r6533): present ⇒ t
 console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source there never costs a healthy typed folder its listing — the state in the hub ──');
 {
   const DSS = require('../src/dir-slice-script.js');
+  // 主开发 r14049 (B-3972 S1): the script is FIXED TEXT and every path one of its ARGUMENTS — the suite's own runs put the product's arguments
+  // above the product's text (`set --`, the same positional parameters); the ssh rung's stand-in runs the product's OWN built command, the
+  // planted text on its standard input
+  const RCx = require('../src/remote-command.js');
+  const sq = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`, sliceScriptOf = (o) => `set -- ${DSS.sliceArgs(o).map(sq).join(' ')}\n${DSS.SLICE_TEXT}`;
   const { HostManager } = require('../src/hosts.js');
   const MH = path.join(TMP, 'fake99', 'home', 'me');
   for (const d of ['work/healthy/inside', 'work/sub/kid2', 'net/a', 'net/inner', 'net/sub', 'dead/sub', 'slow/kid', 'slow2/kid', 'lost', 'tools', 'hop1x', 'b1/x', 'b2/x', 'b3/x', 'b4/x', 'b5/x', 'b6/x', 'real', 'pkgl']) fs.mkdirSync(path.join(MH, d), { recursive: true });
@@ -86,9 +91,10 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
   // r2909 (主开发): a run of ⑥'s and ⑦'s hosts is ended at A STATE when it stalls — the moment its own stall is planted, seen by its
   // own mark (VS_PL_RUN) — never by a bound a loaded machine can outrun before it plants (then a count read one less); `atPlant` keeps the
   // 20 s net as its backstop. The end is a kill of its own child: the run's own facts say «killed», as at a bound
-  const shOf = (script, timeout, { atPlant = false } = {}) => new Promise((resolve, reject) => {
+  const shOf = (script, timeout, { atPlant = false, built = null } = {}) => new Promise((resolve, reject) => {   // built: the ssh rung's own command, the script its input
     const mark = atPlant ? path.join(TMP, `run-${++runSeq}.pid`) : null;
-    const c = execFile('sh', ['-c', script], { env: { HOME: MH, PATH: `${FB}:/usr/bin:/bin`, VS_PL: PL, ...(mark ? { VS_PL_RUN: mark } : {}) }, timeout, maxBuffer: 8 << 20 }, (e, out) => { if (iv) clearInterval(iv); return e ? reject(e) : resolve(out); });
+    const c = execFile('sh', ['-c', built || script], { env: { HOME: MH, PATH: `${FB}:/usr/bin:/bin`, VS_PL: PL, ...(mark ? { VS_PL_RUN: mark } : {}) }, timeout, maxBuffer: 8 << 20 }, (e, out) => { if (iv) clearInterval(iv); return e ? reject(e) : resolve(out); });
+    if (built && c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(script); }
     const iv = mark ? setInterval(() => { let t = ''; try { t = fs.readFileSync(mark, 'utf8'); } catch { } if (t.trim()) { clearInterval(iv); try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); c.kill('SIGTERM'); } catch { } } }, 10) : null;   // its stall planted: the run ends there — its read: the pipes let go FIRST (the stall's sleep holds them, and execFile answers at their close), as execFile's own timeout and hosts.js's resolveAlias timer do
   });
   const mkHm = (id) => {
@@ -96,7 +102,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     hm._state.hosts.push({ id, name: 'nas-' + id, host: id + '.example.test', user: 'me', port: 22, transport: 'ssh' });
     hm.refuseUnreachable = async () => {};
     hm._clock = 1_800_000_000_000; hm._now = () => hm._clock;
-    hm._ssh = (h, cmd) => { const sc = unwrap(cmd), r = { id: h.id, sc, plain: cmd.startsWith("exec sh -c '"), settled: false }; runs.push(r); let p; try { const atPlant = h.id === 'h-99c' || (h.id === 'h-99d' && !fs.existsSync(NOSTALL)); p = shOf(plant(sc), atPlant ? 20e3 : runtOf(h.id), { atPlant }); } catch (e) { r.settled = true; throw e; } p.then(() => { r.settled = true; }, () => { r.settled = true; }); return p; };   // the run's own bound there; `settled` — the run ended (r2574: ①'s order)
+    hm._ssh = (h, cmd, o = {}) => { const sc = o.input != null ? o.input : unwrap(cmd), r = { id: h.id, sc, plain: RCx.isBuilt(cmd) && cmd.includes(" sh 'sh' '-s' '--'") && o.input != null, settled: false }; runs.push(r); let p; try { const atPlant = h.id === 'h-99c' || (h.id === 'h-99d' && !fs.existsSync(NOSTALL)); p = shOf(plant(sc), atPlant ? 20e3 : runtOf(h.id), { atPlant, built: o.input != null ? cmd : null }); } catch (e) { r.settled = true; throw e; } p.then(() => { r.settled = true; }, () => { r.settled = true; }); return p; };   // the run's own bound there; `settled` — the run ended (r2574: ①'s order)
     return hm;
   };
   const alive = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return !/^\d+ \(.*\) [ZX]/.test(st) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('sleep'); } catch { return false; } };
@@ -151,7 +157,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
       return { first, again, landed, hungOut, ended, firstPartial: first && first.partial };
     };
     const PC2 = require('../src/path-candidates.js'), ask1 = PC2.sliceAsk('~/work/healthy/', [{ path: '~/net/a' }]);
-    const oneScript = plant(DSS.sliceScript({ list: ask1.list, probes: ['~/lost'] }));
+    const oneScript = plant(sliceScriptOf({ list: ask1.list, probes: ['~/lost'] }));
     const rel = await shOf(oneScript, 600).then((o) => ({ out: o }), (e) => ({ killed: !!(e && e.killed), out: String((e && e.stdout) || '') }));
     ok('RED CONTROL: TODAY\'S ONE SCRIPT (the typed folder, the bases and the probes in one run) under the same stall never ends (killed at 600 ms, no VS-SLICE-END): the release\'s reply could not list the healthy folder',
       rel.killed === true && !String(rel.out).includes('VS-SLICE-END'), { killed: rel.killed });
@@ -159,11 +165,11 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     const L2 = await landedAsk('h-99a', () => field('h-99a', '~/'), path.join('fake99', 'home', 'me')), a2 = L2.again;   // r2691: the landing, then the kept answer
     ok('B-99b9 a mount point child of the typed home is listed BY NAME ONLY: the home listing lands (net and work in it), not partial — the mount\'s own package.json is never read',
       listed(a2, '~', 'net') && listed(a2, '~', 'work') && a2.partial === false && L2.landed && L2.ended, { landed: L2.landed, ended: L2.ended, firstPartial: L2.firstPartial, partial: a2.partial, kids: ((a2.listing || {}).dirs || {})['~'] });
-    const tested = await shOf(plant(DSS.sliceScript({ list: ['~'], files: false }), { mount: false }), 600).then(() => ({ killed: false }), (e) => ({ killed: !!(e && e.killed) }));
+    const tested = await shOf(plant(sliceScriptOf({ list: ['~'], files: false }), { mount: false }), 600).then(() => ({ killed: false }), (e) => ({ killed: !!(e && e.killed) }));
     ok('RED CONTROL: the same home listing with ~/net NOT in the machine\'s mount table (so tested, as the release tested every child) stalls on that test', tested.killed, tested);
     // 2b. (r949) A CHILD'S OWN MARKER FILES ARE NEVER READ THROUGH A LINK named like them: ~/pkgl/package.json is a link (the fake grep
     // stalls on it — only a read through that link reaches it); the home listing ends
-    const homeScript = DSS.sliceScript({ list: ['~'], files: false });
+    const homeScript = sliceScriptOf({ list: ['~'], files: false });
     const [pk0, pk] = await Promise.all([
       shOf(plant(homeScript), FACT_MS).then((o) => ({ done: DSS.parseSlice(o).done }), (e) => { if (e && e.killed) harness('the healthy home listing to end'); return { killed: !!(e && e.killed) }; }),
       shOf(plant(anchored(homeScript, '[ ! -L "$e/package.json" ] && ', '', 'B-99b9 the marker link followed')), 600).then(() => ({ killed: false }), (e) => ({ killed: !!(e && e.killed) })),
@@ -197,7 +203,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     const L3r = stubbed.sliceListing({ home: MH, machine: 'h-99a', dirs: [{ path: path.join(MH, 'work'), exists: true, isDir: true, kids: [{ name: 'deploy', git: false, link: path.join(MH, 'tools', 'deploy.sh'), unchecked: true }] }] });
     ok('RED CONTROL: the road that made every link a folder (the unchecked branch cut) STUBS the file link\'s target as a folder (~/tools/deploy.sh in the dirs)', !!L3r.dirs['~/tools/deploy.sh'] && L3r.links['~/work/deploy'] === '~/tools/deploy.sh', Object.keys(L3r.dirs));
     // (M2) listing «/»: its children are /x (never //x), so the machine's own mount points directly under / are said by name only
-    const rootOut = await shOf(DSS.sliceScript({ list: ['/'] }), FACT_MS).catch((e) => { harness(`the listing of «/» to end (${String((e && e.message) || e).slice(0, 80)})`); return ''; });
+    const rootOut = await shOf(sliceScriptOf({ list: ['/'] }), FACT_MS).catch((e) => { harness(`the listing of «/» to end (${String((e && e.message) || e).slice(0, 80)})`); return ''; });
     const rootRow = DSS.parseSlice(rootOut).dirs.find((d) => d.path === '/') || { kids: [] };
     ok('B-99b9 listing / on that machine: /proc (a mount point in its own table) is a child said by NAME ONLY (flagged `mount`), never tested — the children are /x, never //x', rootRow.kids.some((k) => k.name === 'proc' && k.mount === true), rootRow.kids.filter((k) => k.mount).map((k) => k.name));
     // (M3) ONE TYPED ASK A TYPED FOLDER: a relative text against a healthy base and a dead one — the healthy one lands, NOT partial, the dead one said late
@@ -254,7 +260,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     const L8 = await landedAsk('h-99g', () => field('h-99g', '~/viaw/', [], [], 'file'), '/viaw'), a8 = L8.again;   // r2691
     ok('B-99b9 (主开发 r949) a typed folder REACHED THROUGH A LINK (~/viaw → ~/real) whose real child is a mount point of that machine LANDS in a file field: the child listed by NAME ONLY (never tested — its stat is the placed stall), not partial',
       listed(a8, '~/viaw', 'stallm') && a8.partial === false && !a8.verdict && L8.landed && L8.ended, { landed: L8.landed, ended: L8.ended, firstPartial: L8.firstPartial, partial: a8.partial, verdict: a8.verdict, kids: (((a8.listing || {}).dirs || {})['~/viaw'] || {}).kids });
-    const via = DSS.sliceScript({ list: ['~/viaw'], files: true });
+    const via = sliceScriptOf({ list: ['~/viaw'], files: true });
     const viaRow = (out) => (DSS.parseSlice(out).dirs.find((d) => d.path === path.join(MH, 'viaw')) || { kids: [] }).kids.find((k) => k.name === 'stallm');
     const [r8, r8t] = await Promise.all([
       shOf(plant(via), FACT_MS).then((o) => ({ row: viaRow(o) || null }), (e) => { if (e && e.killed) harness('the healthy listing through the link to end'); return { killed: !!(e && e.killed) }; }),
@@ -267,12 +273,12 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     const H9 = path.join(R9, 'lnk', 'me'), REC = path.join(TMP, 'find99.args'), FB9 = path.join(TMP, 'fakebin99f'); fs.mkdirSync(FB9);
     const realFind = ['/usr/bin/find', '/bin/find'].find((p) => fs.existsSync(p));
     fs.writeFileSync(path.join(FB9, 'find'), `#!/bin/sh\nprintf '%s\\n' "$@" -- >> '${REC}'\nexec ${realFind} "$@"\n`, { mode: 0o755 });   // records each call's arguments, then the real find
-    const walk = DSS.sliceScript({ index: true }), plantNas = (s) => anchored(s, INM, INM + `\nMP="$MP$NL${fs.realpathSync(path.join(R9, 'realp'))}/me/nas"`, 'B-99b9 the real mount planted');
+    const walk = sliceScriptOf({ index: true }), plantNas = (s) => anchored(s, INM, INM + `\nMP="$MP$NL${fs.realpathSync(path.join(R9, 'realp'))}/me/nas"`, 'B-99b9 the real mount planted');
     const argsOf = async (s) => { fs.rmSync(REC, { force: true }); await new Promise((res) => execFile('sh', ['-c', s], { env: { HOME: H9, PATH: `${FB9}:/usr/bin:/bin` }, timeout: 5000 }, () => res())); return (fs.existsSync(REC) ? fs.readFileSync(REC, 'utf8') : '').split('\n--\n')[0].split('\n'); };
     const w9 = await argsOf(plantNas(walk)), w9t = await argsOf(plantNas(anchored(walk, `if [ "$RH" != "$H" ]; then case "$m" in "$RH"/*) printf '%s\\n' "$H\${m#"$RH"}";; esac; fi; `, '', 'B-99b9 the walk prunes by the typed home only')));
     ok('B-99b9 (主开发 r949) THE HOME\'S WALK PRUNES BY THE HOME\'S REAL PATH: a mount point the table names under the real home is pruned as the walk spells it (…/lnk/me/nas) — RED CONTROL: pruned by the typed home only, it is not',
       w9.includes(path.join(H9, 'nas')) && !w9t.includes(path.join(H9, 'nas')), { w9: w9.filter((a) => a.includes('nas')), w9t: w9t.filter((a) => a.includes('nas')) });
-    ok('B-99b9 the ssh rung runs the script under PLAIN sh (`exec sh -c …`), never the login shell\'s prelude', runs.length > 0 && runs.every((r) => r.plain), runs.filter((r) => !r.plain).length);
+    ok('B-99b9 the ssh rung runs the script under PLAIN sh (主开发 r14049: the one builder\'s `sh -s`, the fixed text on its input, every path an encoded argument), never the login shell\'s prelude', runs.length > 0 && runs.every((r) => r.plain), runs.filter((r) => !r.plain).length);
   } finally {
     await sleep(80);
     // this leg's own stalls, known by their pid file and their sleep — killed at EVERY pass of the wait (B-1217: a stall a late background
@@ -398,6 +404,59 @@ console.log('\n── ③ (主开发 r949 MUST 2) A HANG IS TOLD BY THE RUN\'S O
       silent.hung.join() === '~/work' && silent.miss === 1 && silent.again === 'skipped' && stopped.hung.join() === '~/work' && stopped.miss === 1 && named.hung.length === 0 && named.miss === 0 && /no POSIX sh/.test(named.first)
         && cut.hung.length === 0 && cut.miss === 0 && /over the bound and cut/.test(cut.first), { silent, stopped, named, cut });
   } finally { process.env.PATH = PATH0; }
+}
+
+console.log('\n── S1 (主开发 r14049, B-3972): the folder field\'s completion on an ssh machine — the typed parent an ENCODED ARGUMENT of the one builder ──');
+{
+  // the REAL HostManager.dirComplete, its ssh road run AS BUILT under a real sh in a scratch home (the login shell's folder): a parent at
+  // the home («~/work/» — the device road's own home step), a parent that starts with a dash (cd's options ended), a folder named with a
+  // quote and a dollar-paren (no witness, listed by its name); RED (the release's two lines, a copy, run under the same sh): «~/work» named
+  // literally — nothing listed — and «cd '-dash'» read as an option — nothing listed
+  const { HostManager } = require('../src/hosts.js'), RCx = require('../src/remote-command.js');
+  const H1 = path.join(TMP, 's1home'), ODD = "it's $(touch W)";
+  for (const d of ['work/alpha', 'work/beta', '-dash/kid', `${ODD}/kid`]) fs.mkdirSync(path.join(H1, d), { recursive: true });
+  const env = { HOME: H1, PATH: '/usr/bin:/bin' }, cmds = [];
+  const shIn = (cmd) => new Promise((res) => execFile('sh', ['-c', cmd], { env, cwd: H1, timeout: 8000 }, (e, out) => res(String(out || ''))));
+  const hm = new HostManager({ dataDir: path.join(TMP, 'hub-data-s1') });
+  hm._state.hosts.push({ id: 'h-s1c', name: 'nas-s1', host: 'h-s1c.example.test', user: 'me', port: 22, transport: 'ssh' });
+  hm.refuseUnreachable = async () => {};
+  hm._ssh = (h, cmd) => { cmds.push(cmd); return shIn(cmd); };
+  const got = { home: await hm.dirComplete('h-s1c', '~/work/'), dash: await hm.dirComplete('h-s1c', '-dash/'), odd: await hm.dirComplete('h-s1c', `${H1}/${ODD}/`) };
+  const rel = async (input) => { const raw = String(input), slash = raw.lastIndexOf('/'), parent = slash >= 0 ? raw.slice(0, slash) || '/' : ''; const base = (parent === '' || parent === '~') ? '"$HOME"' : `'${parent.replace(/'/g, `'\\''`)}'`;   // stale-pins: kept — the RED: the release's two lines
+    return (await shIn(`cd ${base} 2>/dev/null && ls -1ap 2>/dev/null | grep '/$' | head -60`)).split('\n').filter((x) => x && x !== './' && x !== '../'); };
+  const red = { home: await rel('~/work/'), dash: await rel('-dash/') };
+  ok(`S1 (主开发 r14049): the completion's ssh road is the builder's form (${cmds.filter((c) => RCx.isBuilt(c)).length} of ${cmds.length}), the parent an encoded argument — «~/work/» lists ${JSON.stringify(got.home)}, «-dash/» ${JSON.stringify(got.dash)}, the odd name's folder ${JSON.stringify(got.odd)}, witness ${fs.existsSync(path.join(H1, 'W')) ? 'MADE' : 'none'} — RED (the release's two lines, a copy): «~/work/» ${JSON.stringify(red.home)}, «-dash/» ${JSON.stringify(red.dash)}`,
+    cmds.length === 3 && cmds.every((c) => RCx.isBuilt(c)) && JSON.stringify(got.home) === '["~/work/alpha","~/work/beta"]' && JSON.stringify(got.dash) === '["-dash/kid"]' && JSON.stringify(got.odd) === JSON.stringify([`${H1}/${ODD}/kid`]) && !fs.existsSync(path.join(H1, 'W'))
+      && red.home.length === 0 && red.dash.length === 0, { got, red });
+}
+
+console.log('\n── S1 (主开发 r14059): the ask never dies of its LENGTH, and the completion keeps its empty list on the builder\'s refusal ──');
+{
+  const RCx = require('../src/remote-command.js'), HSRC1 = read('src/hosts.js');
+  const H2 = path.join(TMP, 's1fit'); for (const d of ['work/alpha', 'tools/kit', 'real/kid']) fs.mkdirSync(path.join(H2, d), { recursive: true });
+  const env2 = { HOME: H2, PATH: '/usr/bin:/bin' };
+  const shRun = (cmd, input) => new Promise((res, rej) => { const c = execFile('sh', ['-c', cmd], { env: env2, cwd: H2, timeout: 20000, maxBuffer: 8 << 20 }, (e, out) => (e ? rej(e) : res(String(out || '')))); if (input != null && c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(input); } });
+  const mkS1 = (HM, id) => { const hm = new HM({ dataDir: path.join(TMP, 'hub-data-' + id) }); hm._state.hosts.push({ id, name: 'nas-' + id, host: id + '.example.test', user: 'me', port: 22, transport: 'ssh' }); hm.refuseUnreachable = async () => {}; hm.runs = [];
+    hm._ssh = (h, cmd, o = {}) => { const r = { cmd, out: null }; hm.runs.push(r); return shRun(cmd, o.input).then((out) => { r.out = out; return out; }); }; return hm; };
+  // F1: forty probes of long names in a script that is not Latin (each byte outside the kept alphabet costs five) beside two folders of
+  // the rest: the ask is sent with fewer probes, cut from the end, and the two folders LAND; RED (the fit cut, a copy): the builder refuses
+  // the whole ask by name and nothing is sent
+  const LONG = Array.from({ length: 40 }, (_, i) => `~/${'文件夹'.repeat(150)}-${i}`);
+  const NOFIT = mutantCopies('dir-slice-remote-s1fit', REPO).load('src/hosts.js', anchored(HSRC1, '[\'sh\', \'-s\', \'--\', ...sliceFit(args)]', "['sh', '-s', '--', ...args]", 'the ask fitted to the bound'), 's1fit').HostManager;   // stale-pins: kept — the RED
+  const restOf = async (HM, id) => { const hm = mkS1(HM, id); const a1 = await hm.dirSlice(id, { text: '~/work/', bases: ['~/tools', '~/real'], probe: LONG, waitMs: 4000 }).catch((e) => ({ threw: String((e && e.message) || e).slice(0, 120) }));
+    const end = Date.now() + 15000; while (Date.now() < end && !hm.runs.some((r) => r.cmd.includes("'L\\0176/tools'") && r.out != null)) await new Promise((r) => setTimeout(r, 50));
+    const rest = hm.runs.find((r) => r.cmd.includes("'L\\0176/tools'"));
+    return { sent: !!rest, len: rest ? rest.cmd.length : 0, probes: rest ? rest.cmd.split(" 'P").length - 1 : 0, landed: !!(rest && rest.out && rest.out.includes('VS-SLICE-END') && rest.out.includes(path.join(H2, 'tools')) && rest.out.includes(path.join(H2, 'real'))), threw: a1 && a1.threw }; };
+  const f1 = await restOf(require('../src/hosts.js').HostManager, 'h-s1fit'), f1r = await restOf(NOFIT, 'h-s1nofit');
+  ok(`S1 F1 (主开发 r14059): forty long non-Latin probes beside two folders — the ask sent with ${f1.probes} of 40 probes in ${f1.len} characters (the bound ${RCx.MAX_COMMAND}), the two folders ${f1.landed ? 'LANDED' : 'NOT landed'} — RED (the fit cut, a copy): the ask ${f1r.sent ? 'SENT' : 'never sent (the builder refused it whole)'}`,
+    f1.sent && f1.len <= RCx.MAX_COMMAND && f1.probes > 0 && f1.probes < 40 && f1.landed && !f1r.sent, { f1, f1r });
+  // F2: the completion's typed parent that the builder refuses (a NUL in it; a length past the bound) answers the EMPTY LIST, as the
+  // release's spawn did; RED (the promise's wrap cut, a copy): the list call REJECTS
+  const NOWRAP = mutantCopies('dir-slice-remote-s1wrap', REPO).load('src/hosts.js', anchored(anchored(HSRC1, '    const out = await Promise.resolve().then(() => this._ssh(h, RC.remoteCommand(', "    const out = await this._ssh(h, RC.remoteCommand(", 'the wrap'), ', [parent]), { timeoutMs: 6000 })).catch(() => \'\');\n', ", [parent]), { timeoutMs: 6000 }).catch(() => '');\n", 'the wrap\'s end'), 's1wrap').HostManager;   // stale-pins: kept — the RED
+  const refusedOf = async (HM, id) => { const hm = mkS1(HM, id), out = []; for (const t of ['~/a\u0000b/', '~/' + 'x'.repeat(70000) + '/']) { try { out.push(JSON.stringify(await hm.dirComplete(id, t))); } catch (e) { out.push('threw ' + ((e && e.code) || (e && e.message))); } } return { out, runs: hm.runs.length }; };
+  const f2 = await refusedOf(require('../src/hosts.js').HostManager, 'h-s1wrap'), f2r = await refusedOf(NOWRAP, 'h-s1nowrap');
+  ok(`S1 F2 (主开发 r14059): a typed parent the builder refuses (a NUL; a length) answers ${f2.out.join(' / ')} with ${f2.runs} run(s) — RED (the wrap cut, a copy): ${f2r.out.join(' / ')}`,
+    f2.out.every((x) => x === '[]') && f2.runs === 0 && f2r.out.every((x) => x.startsWith('threw')), { f2, f2r });
 }
 
 fs.rmSync(TMP, { recursive: true, force: true });

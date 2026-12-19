@@ -7,7 +7,9 @@
 // ones: exists / git / file count / mtime), the folder INDEX for the fuzzy search (find, 4 levels, ≤ 6000, dot /
 // dependency folders and ~/Library pruned), the machine's MOUNTS (/Volumes on a Mac, /mnt /media and under the home
 // elsewhere) and the OS's DISPLAY NAMES of the home's folders on a Mac (mdls kMDItemDisplayName — 文稿 for Documents).
-// Portable sh (GNU + BSD stat), bounded, every path single-quoted. The parsed facts feed PURE src/path-candidates.js
+// Portable sh (GNU + BSD stat), bounded. 主开发 r14049 (B-3972 S1): THE SCRIPT IS FIXED TEXT and every path is an ARGUMENT
+// (sliceArgs) — a path never becomes text of a command; the ssh road hands the text on the standard input to a built `sh -s`, the
+// device road to `sh -c` with the arguments after it. The parsed facts feed PURE src/path-candidates.js
 // sliceListing — the same listing this machine's SafeFs answer builds.
 // B-99b9 (lane bl-machines-b, 主开发 r826 — THE SMALLER SHAPE): the hub runs this script as TWO asks (src/hosts.js dirSlice: the
 // TYPED folders alone, and the rest), and the script itself never touches what can hang it needlessly: the machine's MOUNT
@@ -28,20 +30,16 @@
 const MAX_KIDS = 400;
 const MAX_INDEX = 6000;
 
-/** a path for the script: `~` / `~/x` against the machine's home, else single-quoted verbatim */
-const qp = (p) => {
-  const s = String(p || '');
-  const q = (x) => `'${x.replace(/'/g, `'\\''`)}'`;
-  if (s === '~') return '"$H"';
-  if (s.startsWith('~/')) return '"$H"' + q(s.slice(1));
-  return q(s);
-};
-
-/** The script. list / probes = paths (`~/…` or absolute); files = list files too; index = walk the folder index; names =
- *  the Mac's display names; skip = absolute paths the index never enters. */
-function sliceScript({ list = [], probes = [], files = false, index = false, names = false, skip = [] } = {}) {
+/** THE SCRIPT, FIXED TEXT (主开发 r14049): one function, called with the null device as its input — so on the ssh road, where the
+ *  text itself is the shell's input, no program it starts can read the rest of it. Its ARGUMENTS (sliceArgs): the flags word
+ *  first («<files><index><names>», each 0 or 1), then one per path — «L<path>» a folder to list, «P<path>» a folder to probe,
+ *  «S<path>» a folder the index never enters; a path is `~`, `~/…` (against the machine's home, in sh) or absolute. */
+function sliceBody() {
   const L = [];
   L.push(`H="$HOME"; U=$(uname -s 2>/dev/null); printf 'H\\t%s\\nU\\t%s\\n' "$H" "$U"`);
+  // the flags word, then the paths (主开发 r14049): `~` and `~/…` resolved HERE, against the machine's own home
+  L.push(`fl=\${1-000}; [ $# -gt 0 ] && shift; F=0; IX=0; NM=0; case $fl in 1??) F=1;; esac; case $fl in ?1?) IX=1;; esac; case $fl in ??1) NM=1;; esac`);
+  L.push(`mp() { case $1 in "~") q=$H;; "~/"*) q=$H/\${1#"~/"};; *) q=$1;; esac; }`);
   // B-99b9: THE MOUNT POINTS, read WITHOUT touching one — MT = «path<TAB>type» lines, MP = every mount point, AP = the autofs ones
   L.push("NL='\n'; TB=$(printf '\\t')");
   L.push(`if [ "$U" = Darwin ]; then MT=$(mount 2>/dev/null | awk '{ i = index($0, " on "); j = index($0, " ("); if (i && j > i) { t = substr($0, j + 2); sub(/[,)].*/, "", t); p = substr($0, i + 4, j - i - 4); print p "\\t" t; if (index(p, "/System/Volumes/Data/") == 1) print substr(p, 21) "\\t" t } }'); `
@@ -64,24 +62,33 @@ function sliceScript({ list = [], probes = [], files = false, index = false, nam
     + `if [ -d "$e" ]; then kg=0; [ -L "$e/.git" ] || { [ -e "$e/.git" ] && kg=1; }; kp=; if [ "$k" = 1 ] && [ ! -L "$e/package.json" ] && [ -f "$e/package.json" ] && grep -q '"name"[[:space:]]*:[[:space:]]*"vibespace"' "$e/package.json" 2>/dev/null; then kp=vibespace; fi; printf 'K\\t%s\\t%s\\t%s\\t%s\\n' "$d" "$b" "$kg" "$kp"; `
     + `elif [ -f "$e" ]; then if [ "$f" = 1 ]; then printf 'F\\t%s\\t%s\\t%s\\t%s\\n' "$d" "$b" "$(sz "$e")" "$(mt "$e")"; else printf 'f\\t%s\\n' "$d"; fi; fi; done; }`);
   L.push(`pr() { p=$1; if [ -d "$p" ]; then g=0; inm "$p" "$AP" || [ -L "$p/.git" ] || { [ -e "$p/.git" ] && g=1; }; c=$(find "$p" -maxdepth 1 -type f 2>/dev/null | wc -l | tr -d ' '); printf 'P\\t%s\\t1\\t1\\t%s\\t%s\\t%s\\n' "$p" "$g" "$c" "$(mt "$p")"; elif [ -e "$p" ]; then printf 'P\\t%s\\t1\\t0\\n' "$p"; else printf 'P\\t%s\\t0\\n' "$p"; fi; }`);
-  for (const p of list) L.push(`ls1 ${qp(p)} ${files ? 1 : 0} ${p === '~' ? 1 : 0}`);
-  for (const p of probes) L.push(`pr ${qp(p)}`);
-  if (index) {
-    const sk = skip.map((p) => `-o -path ${qp(p)}`).join(' ');
+  L.push(`for a; do case $a in L*) mp "\${a#L}"; k=0; [ "\${a#L}" = "~" ] && k=1; ls1 "$q" "$F" "$k";; P*) mp "\${a#P}"; pr "$q";; esac; done`);
+  {
+    L.push('if [ "$IX" = 1 ]; then');
     // B-99b9: the walk PRUNES every mount point under the home (the machine's own table: never entered); the links are read
     // as written (readlink), never followed
     L.push(`rh; pm() { set -f; o=$IFS; IFS=$NL; for m in $MP; do case "$m" in "$H"/*) printf '%s\\n' "$m";; esac; if [ "$RH" != "$H" ]; then case "$m" in "$RH"/*) printf '%s\\n' "$H\${m#"$RH"}";; esac; fi; done; IFS=$o; set +f; }`);
-    L.push(`set -- "$H" -maxdepth 4 \\( -name '.*' -o -name node_modules -o -name __pycache__ -o -name venv -o -name site-packages -o -path "$H/Library" ${sk}; `
+    // the folders the index never enters: the S arguments, appended to the arguments while the loop reads the list it began with,
+    // then the list itself shifted away (主开发 r14049: no path is ever text)
+    L.push(`n0=$#; for a; do case $a in S*) mp "\${a#S}"; set -- "$@" -o -path "$q";; esac; done; shift $n0; `
+      + `set -- "$H" -maxdepth 4 \\( -name '.*' -o -name node_modules -o -name __pycache__ -o -name venv -o -name site-packages -o -path "$H/Library" "$@"; `
       + `set -f; o=$IFS; IFS=$NL; for m in $(pm); do set -- "$@" -o -path "$m"; done; IFS=$o; set +f; `
       + `find "$@" \\) -prune -o -type d -print 2>/dev/null | head -n ${MAX_INDEX} | awk '{ print "I\\t" $0 }'`);
     L.push(`set -- "$H" -maxdepth 2; set -f; o=$IFS; IFS=$NL; for m in $(pm); do set -- "$@" -path "$m" -prune -o; done; IFS=$o; set +f; `
       + `find "$@" -type l -print 2>/dev/null | head -n 200 | while IFS= read -r l; do t=$(readlink "$l" 2>/dev/null); [ -n "$t" ] && case "$t$l" in *"$TB"*|*"$NL"*) ;; *) printf 'A\\t%s\\t%s\\n' "$l" "$t";; esac; done`);
+    L.push('fi');
   }
   // B-99b9: the mount ROWS from the table read above (a Mac's /Volumes, /mnt /media and the home's elsewhere) — no stat of one
   L.push(`printf '%s\\n' "$MT" | awk -F '\\t' -v h="$H/" -v u="$U" '$1 != "" { if (u == "Darwin") { if ($1 ~ /^\\/Volumes\\//) { n = split($1, a, "/"); print "M\\t" $1 "\\t" a[n] } } else if ($1 ~ /^\\/(mnt|media)\\// || index($1, h) == 1) print "M\\t" $1 "\\t" $2 }'`);
-  if (names) L.push(`if [ "$U" = Darwin ] && command -v mdls >/dev/null 2>&1; then rh; for e in "$H"/*; do [ -L "$e" ] && continue; inm "$e" "$MP" && continue; [ "$RH" != "$H" ] && inm "$RH/\${e##*/}" "$MP" && continue; [ -d "$e" ] || continue; nm=$(mdls -raw -name kMDItemDisplayName "$e" 2>/dev/null); [ -n "$nm" ] && [ "$nm" != "(null)" ] && [ "$nm" != "\${e##*/}" ] && printf 'N\\t%s\\t%s\\n' "$e" "$nm"; done; fi`);
+  L.push(`if [ "$NM" = 1 ] && [ "$U" = Darwin ] && command -v mdls >/dev/null 2>&1; then rh; for e in "$H"/*; do [ -L "$e" ] && continue; inm "$e" "$MP" && continue; [ "$RH" != "$H" ] && inm "$RH/\${e##*/}" "$MP" && continue; [ -d "$e" ] || continue; nm=$(mdls -raw -name kMDItemDisplayName "$e" 2>/dev/null); [ -n "$nm" ] && [ "$nm" != "(null)" ] && [ "$nm" != "\${e##*/}" ] && printf 'N\\t%s\\t%s\\n' "$e" "$nm"; done; fi`);
   L.push('echo VS-SLICE-END');
-  return L.join('\n');
+  return `vs_slice() {\n${L.join('\n')}\n}\nvs_slice "$@" </dev/null\n`;
+}
+const SLICE_TEXT = sliceBody();
+/** The arguments of one ask (主开发 r14049): list / probes = paths (`~/…` or absolute); files = list files too; index = walk the folder
+ *  index; names = the Mac's display names; skip = absolute paths the index never enters. */
+function sliceArgs({ list = [], probes = [], files = false, index = false, names = false, skip = [] } = {}) {
+  return [`${files ? 1 : 0}${index ? 1 : 0}${names ? 1 : 0}`, ...list.map((p) => `L${p}`), ...probes.map((p) => `P${p}`), ...skip.map((p) => `S${p}`)];
 }
 
 /** B-99b9: a link's target as the machine wrote it → an absolute path (a relative one against the link's own folder; `.` and
@@ -126,4 +133,4 @@ function parseSlice(out) {
   return r;
 }
 
-module.exports = { sliceScript, parseSlice, linkTo, qp, MAX_KIDS, MAX_INDEX };
+module.exports = { SLICE_TEXT, sliceArgs, parseSlice, linkTo, MAX_KIDS, MAX_INDEX };
