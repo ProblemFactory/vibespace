@@ -18600,7 +18600,7 @@ export default {
   "Started on {member}: its limit has lifted since its last reading (not read since).": "{member} で開始しました：前回の読み取りの後に上限が解除されています（その後は未読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.": "{pool} のすべてのアカウントが {group} の上限です。{member} で開始しました：その上限が最初に解除されます（{time}）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.": "{pool} のすべてのアカウントが上限です。{member} で開始しました：その上限が最初に解除されます（{time}）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
-  "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.": "新しい会話は {login} アカウントのうち残りが最も多いものから始まります。各会話は始まったアカウントに留まります。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.": "新しい会話は {login} アカウントのうち残りが最も多いものから始まります。各会話は、そこで上限に達するまで始まったアカウントに留まります。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362) — B-4373 step 2 R5 (r13960 (1), r13962): restated
   "starts each conversation on the account with the most room": "各会話を残りが最も多いアカウントで始めます",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "no account of the pool is signed in — it can start no conversation": "プールにサインイン済みのアカウントがありません — 会話を始められません",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Pooled account — each conversation starts on one of your {login} accounts and stays there": "プールアカウント — 各会話は {login} アカウントのいずれかで始まり、そこに留まります",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
@@ -18870,4 +18870,11 @@ export default {
   // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): a set-aside or a permanent delete whose ledger row did not land
   "Set aside — but its row in the list of the browsers you set aside is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then leaves the folder set aside with no row naming it.": "脇に置きました — ただし、取り置いたブラウザの一覧にあるその行はまだディスクに書かれていません（ストレージが遅いか失敗しています）。ストレージが書けるときに書き込まれます。それより前に再起動すると、フォルダは脇に置かれたまま、それを示す行がなくなります。",
   "Deleted permanently — but the list's record of it is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then shows its row again, for a folder that is gone — delete it again to clear the row.": "完全に削除しました — ただし、一覧のその記録はまだディスクに書かれていません（ストレージが遅いか失敗しています）。ストレージが書けるときに書き込まれます。それより前に再起動すると、その行がまた表示されますが、フォルダはもうありません — もう一度削除すると行が消えます。",
+  // lane bl-accounts, B-4373 step 2's follow (round 313, 主开发 r13962 R6 / R7): the card's clause for an account no held reading shows with room, the press's refusals
+  "{to}'s usage has not been read yet.": "{to} の使用量はまだ読み取られていません。",
+  "{to}'s limit has lifted since its usage was last read.": "{to} の上限は、使用量を最後に読み取ってから解除されています。",
+  "{to} has no room left for it now, so nothing moved.": "{to} には今それを受け入れる余裕がないため、何も移しませんでした。",
+  "{to} is no longer an account of this pool, so nothing moved.": "{to} はもうこのプールのアカウントではないため、何も移しませんでした。",
+  "A new card names {next}.": "新しいカードで {next} を提案しています。",
+  "The pool moves it to {next} by itself.": "プールが自分で {next} に移します。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a)): «Always» at a press whose account has no room
 };

@@ -82,8 +82,10 @@ export function installSessionLifecycle(App, ctx = {}) {
   /** B-4373 step 2 (主开发 r13915): a conversation of a member-bound pool MOVED at its limit — the card's Allow once (this page's own press)
    *  or the pool's own move under its setting (the hub hands it to ONE page that has it open) — is started again by THIS page's tail, as the
    *  move's own press is (showBillingSwitcher's): a resume on the account it landed on (road (a): NOTHING SENT). No window or row here holds
-   *  it ⇒ nothing starts (it stays moved, stopped, and starts when it is opened). → true when a resume was asked */
-  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '' } = {}) {
+   *  it ⇒ nothing starts (it stays moved, stopped: opened, it waits for its Resume press, which starts it on the account that holds it). → true when a resume was asked
+   *  Round 313 R3 (主开发 r13962): a move that ENDED the CLI and was TAKEN BACK (`moved` false; the mover's `parts` say why, its restartOn is
+   *  the account it stays on) is started again THERE, as the release's switcher does, with its words: «… It runs again there.» */
+  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '', moved = true, parts = [] } = {}) {
     if (!backendSessionId || !webuiId || !restartOn) return false;
     let win = null;
     for (const [wid, term] of this.sessions || []) if (term && term.sessionId === webuiId) { win = this.wm?.windows?.get(wid) || null; break; }
@@ -93,9 +95,11 @@ export function installSessionLifecycle(App, ctx = {}) {
     const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
     const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;
     const to = String(toName || restartOn);
+    const said = Array.isArray(parts) && parts.length ? parts.map((x) => t(x.key, x.params || {})).join(' ') : t('The move did not happen.');
     this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(),
       onCreateResult: (started) => {
-        if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromAccountName || '') }));
+        if (!moved) showToast(started ? `${said} ${t('It runs again there.')}` : `${said} ${t('It did not start again — resume it there.')}`, { type: 'error' });
+        else if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromAccountName || '') }));
         else showToast(t('It is on {name} now, but it did not start again — resume it there.', { name: to }), { type: 'error' });
       } });
     this.sidebar?.refresh?.();

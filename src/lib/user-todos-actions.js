@@ -731,13 +731,18 @@ export function inboxModel(app) {
     // tail (road (a): a resume on the account it landed on, nothing sent); one that did not says the mover's own words (where it stands)
     const moveAnswered = (r) => {
       if (r.ok && r.state === 'denied') { showToast(t('denied')); return true; }
+      // r13970 (a): «Always», pressed when its named account had no room — the pool's own rule moves it elsewhere (its page is told by the hub)
+      if (r.ok && r.state === 'pool-moves') { showToast((Array.isArray(r.parts) ? r.parts : []).map((x) => t(x.key, x.params || {})).join(' ')); return true; }
       if (r.ok) {
         const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName }) : false;
         if (!started) showToast(t('Moved to {to}. Resume it there.', { to: String(r.toName || '') }));
         return true;
       }
       const said = Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, x.params || {})).join(' ') : null;
-      showToast(said || r.error || r.said || t('server unreachable'), { type: 'error' });
+      // round 313 R3 (主开发 r13962): a move that ENDED the CLI and was taken back names the account it stays on (restartOn): THIS page
+      // starts it again there, as the release's switcher does — never left stopped
+      if (r.live === true && r.restartOn && app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName, moved: false, parts: r.parts || [] })) return false;
+      showToast(r.live === true && r.restartOn ? `${said || t('The move did not happen.')} ${t('It did not start again — resume it there.')}` : (said || r.error || r.said || t('server unreachable')), { type: 'error' });
       return false;
     };
     const declaredDoor = rec && rec.action && rec.action.askId && FORYOU_ROW_OF[rec.action.type] ? FORYOU_ROW_OF[rec.action.type].answers : null;

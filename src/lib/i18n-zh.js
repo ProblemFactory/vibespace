@@ -18601,7 +18601,7 @@ export default {
   "Started on {member}: its limit has lifted since its last reading (not read since).": "从 {member} 开始：它的上限在上次读取之后已解除（之后未再读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.": "{pool} 的每个账号的 {group} 都已到上限。从 {member} 开始：它的上限最早解除，在 {time}。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.": "{pool} 的每个账号都已到上限。从 {member} 开始：它的上限最早解除，在 {time}。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
-  "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.": "新会话从你的 {login} 账号中用量余量最多的那个开始；每个会话一直留在它开始时的账号上。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.": "新会话从你的 {login} 账号中用量余量最多的那个开始；每个会话一直留在它开始时的账号上，直到在那里达到额度上限。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362) — B-4373 step 2 R5 (r13960 (1), r13962): restated
   "starts each conversation on the account with the most room": "每个会话从用量余量最多的账号开始",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "no account of the pool is signed in — it can start no conversation": "池里没有已登录的账号——它无法开始任何会话",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Pooled account — each conversation starts on one of your {login} accounts and stays there": "池账号——每个会话从你的某个 {login} 账号开始，并一直留在那里",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
@@ -18871,4 +18871,11 @@ export default {
   // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): a set-aside or a permanent delete whose ledger row did not land
   "Set aside — but its row in the list of the browsers you set aside is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then leaves the folder set aside with no row naming it.": "已搁置——但它在已搁置的浏览器列表中的那一行还没写到磁盘（存储很慢或出错）。存储可以写时就会写入；在那之前重启，这个文件夹仍被搁置，却没有任何一行列出它。",
   "Deleted permanently — but the list's record of it is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then shows its row again, for a folder that is gone — delete it again to clear the row.": "已永久删除——但列表中关于它的记录还没写到磁盘（存储很慢或出错）。存储可以写时就会写入；在那之前重启，它的那一行会再次出现，而文件夹已经不在了——再删除一次即可清除这一行。",
+  // lane bl-accounts, B-4373 step 2's follow (round 313, 主开发 r13962 R6 / R7): the card's clause for an account no held reading shows with room, the press's refusals
+  "{to}'s usage has not been read yet.": "{to} 的用量尚未读取。",
+  "{to}'s limit has lifted since its usage was last read.": "自上次读取用量以来，{to} 的额度上限已解除。",
+  "{to} has no room left for it now, so nothing moved.": "{to} 现在已没有余量容纳它，所以什么都没有移动。",
+  "{to} is no longer an account of this pool, so nothing moved.": "{to} 已不再是这个号池的账号，所以什么都没有移动。",
+  "A new card names {next}.": "一张新卡片提议了 {next}。",
+  "The pool moves it to {next} by itself.": "号池会自行把它移到 {next}。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a)): «Always» at a press whose account has no room
 };

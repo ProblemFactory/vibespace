@@ -328,7 +328,7 @@ try {
     check('no placement radio, no keys section, no per-member ⋯ (gather / pin) — the members alone', !!m && !m.radio && !m.keys && m.menus === 0, m);
     const two = [ids.P, ids.W];   // «Team» lists its own pair (the plant's PAIRS): «All Google accounts» off, its two ticked, each signed in
     check('«All Google accounts» (off: «Team» lists its pair) and both members ticked, each signed in («logged in»)', !!m && m.all === 'All Google accounts' && !m.allOn && m.checked.slice().sort().join() === two.slice().sort().join() && two.every((id) => m.rows.some((r) => r.id === id && /logged in/.test(r.text))), m);
-    check('…its head says how the pool behaves (r7362 (a))', !!m && m.head === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on.', m && m.head);
+    check('…its head says how the pool behaves (r7362 (a))', !!m && m.head === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.', m && m.head);
     keep(await shot(D, 'members-en-1280.png'));
     await closeMembers(D);
   }

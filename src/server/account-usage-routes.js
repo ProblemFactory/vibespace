@@ -780,13 +780,21 @@ app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
     if (typeof engine.answerBoundMoveAsk !== 'function') return res.status(503).json({ error: 'pool engine unavailable', code: 'no_engine' });
     const askId = String(req.params.askId || '');
     const a = engine.answerBoundMoveAsk(askId, { answer: (req.body || {}).answer });
-    if (!a || !a.ok) return res.status((a && a.status) || 400).json({ ok: false, code: (a && a.code) || 'failed', error: (a && a.error) || 'nothing changed' });
+    // (round 313 R6) a press the engine judged again and refused (the named account has no room, or the pool no longer lists it) answers
+    // its own words (`parts`) and the new card it filed (`next`) — nothing moved
+    if (!a || !a.ok) return res.status((a && a.status) || 400).json({ ok: false, code: (a && a.code) || 'failed', error: (a && a.error) || 'nothing changed', ...(a && a.state ? { state: a.state, parts: a.parts || [], next: a.next || null, toName: a.toName } : {}) });
     if (a.state !== 'move') return res.json(a);
     const J = require('./conversation-move.js').shared();
-    if (!J) return res.status(503).json({ ok: false, code: 'unavailable', error: 'the move is not wired on this hub' });
-    const r = await J.move({ backend: a.backend, id: a.conv, to: a.to, by: { kind: 'human', personPage: true, actBy: require('../device-audit.js').byOfReq(req) } });
-    if (r && r.ok) { try { engine.boundMoveAnswered(askId, r); } catch { } try { broadcastAll({ type: 'conversation-moved', backend: a.backend, id: String(a.conv).toLowerCase(), from: r.from, to: r.to }); } catch { } }
-    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', backend: a.backend, backendSessionId: a.conv, webuiId: a.sid, fromAccountName: a.fromAccountName, toName: a.toName });
+    if (!J) { try { engine.boundMoveAnswered(a, null); } catch { } return res.status(503).json({ ok: false, code: 'unavailable', error: 'the move is not wired on this hub' }); }
+    let r = null;
+    try { r = await J.move({ backend: a.backend, id: a.conv, to: a.to, by: { kind: 'human', personPage: true, actBy: require('../device-audit.js').byOfReq(req) } }); }
+    catch (e) { r = { ok: false, code: 'failed', said: 'The move did not happen.' }; console.warn('[pool] bound-move: the person\'s move threw:', e && e.message); }
+    // (round 313 R11) the landing is recorded by the MOVE's own facts (the answer), never by the card a Deny may have closed meanwhile
+    try { engine.boundMoveAnswered(a, r); } catch { }
+    if (r && r.ok) { try { broadcastAll({ type: 'conversation-moved', backend: a.backend, id: String(a.conv).toLowerCase(), from: r.from, to: r.to }); } catch { } }
+    // (round 313, the should) the reply names the conversation's LIVE id (its session's own), the card's id where none runs
+    const live = activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(a.sid) : null;
+    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', backend: a.backend, backendSessionId: (live && live.backendSessionId) || a.conv, webuiId: a.sid, fromAccountName: a.fromAccountName, toName: a.toName });
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): THE PRESS on the terminal notice — a person press only (personVerdict: every bearer, an

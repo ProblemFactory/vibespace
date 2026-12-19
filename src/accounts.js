@@ -667,7 +667,7 @@ class AccountManager {
         if (type === 'pooled' && this.memberBoundPool(a)) {
           // B-4373 unit A: a member-bound pool has no folder and no current member — its row says whether any member is signed in
           const signed = (this.poolMembers(a.id) || []).length > 0;
-          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: [], hot: false };
+          return { ...base, pooled: true, memberBound: true, facts: null, loggedIn: signed, email: null, subscriptionType: null, current: null, currentName: null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: [], hot: false, boundMove: a.boundMove === 'allow' ? 'allow' : 'ask' };   // B-4373 step 2 R1 (r13962): the row carries the pool's «When a conversation reaches its limit», so the dialog opens on it
         }
         if (type === 'pooled') {
           // B-360d: the KEPT facts of the pool's folder (its link and its current member's files, read off the loop) — no file here

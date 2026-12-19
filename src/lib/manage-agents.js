@@ -450,7 +450,7 @@ export function hostKeyImported(accts, cliKey) {
 export function boundPoolLine(backend) {
   if (!memberBound(backend)) return null;
   const b = billingRow(backend);
-  return t('A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.', { login: t(b.accountLogin || b.globalLogin) });
+  return t('A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.', { login: t(b.accountLogin || b.globalLogin) });
 }
 /** B-ae8c (主开发 r12025, the form of r11789): THE ACCOUNT's ID IN ITS OWN RENAME DIALOG — the journal names an account (and a pool) by
  *  its row's own id (src/accounts.js, the pool engine's journal word: a row's id prints as itself), so the dialog a person opens for that

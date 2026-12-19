@@ -403,7 +403,7 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     ok('the home roster\'s ⋯ is wired to both blocks (a pool: _poolMenuItems + Rename + Remove; an account: + _excludeFromPoolItems)',
       MAs.includes('      showContextMenu(r.left, r.bottom + 4, a?.pooled ? [\n        ...this._poolMenuItems(id, a, refresh),') && MAs.includes('        ...this._excludeFromPoolItems(a, list, refresh),   // one click off a pool (B-ad05)'));
     const line = MA.boundPoolLine('antigravity');
-    ok('the create dialog\'s line says how the pool behaves, in the billing row\'s account word (r7362 (a): no rule about pooling)', line === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on.' && MA.boundPoolLine('claude') === null && MA.boundPoolLine('codex') === null, line);
+    ok('the create dialog\'s line says how the pool behaves, in the billing row\'s account word (r7362 (a): no rule about pooling)', line === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.' && MA.boundPoolLine('claude') === null && MA.boundPoolLine('codex') === null, line);
     ok('…and the create sends the roster\'s own harness every time (a Claude call too): body {name, backend}', MAs.includes("body: JSON.stringify({ name, backend }) }); showToast(t('Pooled account created')); }") && !MAs.includes("codex ? { name, backend: 'codex' } : { name }"));   // stale-pins: kept — an absence check: the Codex-only body is gone
     const P0 = MA.poolDialogParts({ bound: true }), P1 = MA.poolDialogParts({ bound: false });
     ok('«Members & placement…» of a member-bound pool: its members alone — no placement radio, no keys section, no per-member gather / pin item; a Claude / Codex pool keeps all three',
@@ -433,7 +433,7 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     cap.pool = was.pool; cap.memberBound = was.memberBound;
   }
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  const KEYS = ['A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on.', 'starts each conversation on the account with the most room',
+  const KEYS = ['A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.', 'starts each conversation on the account with the most room',
     'no account of the pool is signed in — it can start no conversation', 'Pooled account — each conversation starts on one of your {login} accounts and stays there',
     'Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.',
     'None of the selected members is signed in — the pool could start no conversation. Sign one in first.', 'All {login} accounts', 'Every {login} account is in the pool, including ones you add later', 'Pool set to all {login} accounts (incl. future ones)'];

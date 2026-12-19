@@ -111,7 +111,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               // agy's stdout result can be read before its stderr line): one wall, one sentence
               if (w && w.wallRoom) msg.wallRoom = w.wallRoom;
               // B-4373 step 2 (主开发 r13915): a wall written for a member-bound pool's conversation is the engine's one decision at the turn's end
-              if (w && w.wall) { try { noteBoundWall?.(session, w.wall); } catch (e) { console.warn(`[acp] bound-move note failed: ${e.message}`); } }
+              if (w && w.wall) { try { noteBoundWall?.(session, w.wall, msg); } catch (e) { console.warn(`[acp] bound-move note failed: ${e.message}`); } }
             } catch (e) { console.warn(`[acp] usage wall not read: ${e.message}`); }
           }
           let newLabel = null;
