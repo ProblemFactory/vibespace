@@ -345,7 +345,7 @@ try {
           const P = path.join(s.d, 'into'), dest = path.join(P, 'lnk'); fs.mkdirSync(P, { recursive: true });
           const r = await transfer(cht, s, { src: path.join(from, 'lnk') + '/', dest, overwrite: false, move: true, local });
           return { code: r.code, error: r.body && r.body.error, link: linkIs(dest), srcLink: linkIs(path.join(from, 'lnk')), folder: fs.existsSync(path.join(from, 'target-dir')) ? fs.readdirSync(path.join(from, 'target-dir')).sort() : null }; };
-        const a5 = await ms(LIVE), a5r = await ms(load(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string' && /[^/]\\/+$/.test(b.src)) b.src = b.src.replace(/\\/+$/, ''); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-nodoor'));   // stale-pins: kept — the RED: the release's form
+        const a5 = await ms(LIVE), a5r = await ms(load(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-nodoor'));   // stale-pins: kept — the RED: the release's form
         ok(a5.code === 200 && a5.link === 'target-dir' && a5.srcLink === null && JSON.stringify(a5.folder) === '["t.txt","u.txt"]' && JSON.stringify(a5r.folder) !== '["t.txt","u.txt"]',
           `(A) r13936: a link moved between machines named «lnk/»: the link there (${a5.link}), the source link ${a5.srcLink === null ? 'gone' : 'STANDS'}, the folder it pointed to ${JSON.stringify(a5.folder)} — RED (the door's strip cut, a copy: the release's form): that folder ${JSON.stringify(a5r.folder)} (the far rm -rf of «lnk/»)`, { a5, a5r });
       }

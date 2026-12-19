@@ -40,6 +40,14 @@ function remoteFsFor(req) {
 // remote paths are used verbatim (no local path.resolve — they live on the
 // remote); '~' expands remotely inside RemoteFs
 const remotePath = (p) => String(p || '~');
+// 主开发 r13936 (THE MUST) and r13941 (a): A NAME A REQUEST HANDS A ROUTE THAT REMOVES OR MOVES WHAT IT NAMES — a copy's or a move's
+// source, the delete's path — LOSES ITS TRAILING SLASHES ONCE, AT THE DOOR (never the root, «/»), before any road reads it: one law in
+// one place. A link named «link/» is the folder it points to for every program that reads the name: a recursive removal of it EMPTIES
+// that folder and leaves the link standing. So no later line (the folder test, the count, the pack, the link's probe, a rename, the
+// removal of a move's source or of a deleted path, on every road) can name a link through a slash. Only a hand-made request names one:
+// the page builds every source and every deleted path as «<folder>/<entry>» (主开发 r13937)
+const slashesOffAtDoor = (p) => (typeof p === 'string' && /[^/]\/+$/.test(p) ? p.replace(/\/+$/, '') : p);
+const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };
 // A remote STREAM helper that throws synchronously inside an async route is a
 // request NEVER ANSWERED: express 4 does not see a rejected handler and
 // server.js's unhandledRejection only logs. It happened twice — the dial
@@ -705,9 +713,18 @@ router.post('/api/rename', async (req, res) => {
 });
 
 router.delete('/api/file', async (req, res) => {
+  // 主开发 r13941 (a) (b), r13951: THE NAMED PATH IS JUDGED AT THE DOOR, before any road reads it. A missing one is refused by name: it
+  // became the tilde, and on a PAIRED DEVICE's road the tilde IS that device's home — the release asked the device to remove its HOME,
+  // recursively; a far machine's shell removed an entry NAMED by a tilde under its home and said success; this machine's road threw
+  // before its answer. Its trailing slashes go once, by the source's door function, so a link is removed AS A LINK on every road. And a delete names
+  // one entry plainly: the home (a bare tilde — this machine's road, a paired device's and a Windows agent's each turn it into the home
+  // itself), the root (slashes alone) and a path with a «.» or «..» part («~/.» is the home there too) are refused by name, nothing run
+  const named = slashesOffAtDoor(req.query.path);
+  if (typeof named !== 'string' || !named) return res.status(400).json({ error: 'path required' });
+  if (named === '~' || /^\/+$/.test(named) || /(^|\/)\.\.?(\/|$)/.test(named)) return res.status(400).json({ error: `«${named}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted`, code: 'delete_target_refused', params: { name: named } });
   const R = rfs(req);
-  if (R) { try { return res.json(await R.fs.remove(R.host, remotePath(req.query.path))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
-  const filePath = safePath(req.query.path);
+  if (R) { try { return res.json(await R.fs.remove(R.host, remotePath(named))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
+  const filePath = safePath(named);
   try {
     await sfs(req).call('remove', { path: filePath });
     res.json({ success: true });
@@ -1600,12 +1617,6 @@ const transferOps = new Map(); // opId → {done,total,status,error,dest,cancel}
 // poll must watch both names. B-ddf3 (r5732): the tag is the call's own (`partTag`), handed to the worker so the poll watches that
 // very name — two copies of one name at once never share a partial
 const PARTIAL_SUFFIX = '.vs-partial';
-// 主开发 r13936 (THE MUST): A COPY's OR A MOVE's SOURCE LOSES ITS TRAILING SLASHES ONCE, AT THE DOOR (never the root, «/»). A link named
-// «link/» is the folder it points to for every program that reads the name: a recursive removal of it EMPTIES that folder and leaves the
-// link, and a rename of it renames that folder. So no later line (the folder test, the count, the pack, the link's probe, a rename, the
-// removal of a move's source on every road) can name a link through a slash. Only a hand-made request names one: the page builds every
-// source as «<folder>/<entry>» (主开发 r13937)
-const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string' && /[^/]\/+$/.test(b.src)) b.src = b.src.replace(/\/+$/, ''); };
 // 主开发 r13934 FORM H (the measure of 12-19, scripts/test-tar-names-probe.mjs, never lined): NO FORM OF HANDING A NAME TO tar HOLDS ON
 // EVERY ARCHIVER — GNU tar unquotes a backslash in any name on its command line (-C's too), busybox knows none of GNU's switches; so the
 // name never reaches tar: the pack runs INSIDE the folder and packs «.», the extract runs INSIDE «<stage>/<name>» made by mkdir, and the

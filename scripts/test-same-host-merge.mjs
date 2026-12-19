@@ -510,9 +510,55 @@ try {
       const res = await call(rt.__doMove, { host: 'm1', src: path.join(sc.home, 'lnk') + '/', dest: path.join(sc.home, 'moved') }, { rfs: machine(sc) });
       const lk = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : null; } catch { return null; } };
       return { code: res.code, error: res.body && res.body.error, moved: lk(path.join(sc.home, 'moved')), srcLink: lk(path.join(sc.home, 'lnk')), t: read(path.join(sc.home, 'tgt', 't.txt')) }; };
-    const m3 = await mvl(LIVE), m3r = await mvl(routes(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string' && /[^/]\\/+$/.test(b.src)) b.src = b.src.replace(/\\/+$/, ''); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-same-nodoor'));   // stale-pins: kept — the RED
+    const m3 = await mvl(LIVE), m3r = await mvl(routes(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-same-nodoor'));   // stale-pins: kept — the RED
     ok(m3.code === 200 && m3.moved === 'tgt' && m3.srcLink === null && m3.t === 't\n' && !(m3r.moved === 'tgt' && m3r.srcLink === null && m3r.t === 't\n'),
       `r13936: a link moved on one far machine named «lnk/»: «moved» is ${m3.moved === 'tgt' ? 'the link, its target as written' : `NOT the link (${JSON.stringify(m3)})`}, the source link ${m3.srcLink === null ? 'gone' : 'STANDS'}, its folder ${m3.t === 't\n' ? 'whole where it stood' : 'MOVED OR EMPTIED'} — RED (the door's strip cut, a copy): ${JSON.stringify(m3r)}`, { m3, m3r });
+  }
+  // 主开发 r13941 (d): THE DELETE ROUTE's DOOR. (1) A LINK to a folder deleted on a far machine named «lnk/» — the real RemoteFs.remove, its
+  // removal run as built under a real sh: the link gone, the folder it pointed to WHOLE; RED (the door's strip cut, a copy: the release's
+  // form): that folder EMPTIED (rm -rf of «lnk/», measured 12-19: exit 0, the link standing). The Windows road (the device's own removal,
+  // node's recursive fs.rmSync — measured on Node 24: it empties the folder, then throws ENOTDIR) is handed the link's own name; RED: «lnk/».
+  // (2) A MISSING PATH is refused by name with NOTHING run on any road; RED (its refusal cut, a copy): the far shell is handed the tilde, a
+  // PAIRED DEVICE (the real RemoteFs over a stand-in device, r13951) is asked to remove ITS HOME recursively — both recorded, never run — and
+  // this machine's road throws before its answer. (3) THE HOME, THE ROOT AND A «.» OR «..» PART are refused by name,
+  // nothing run; RED (its refusal cut, a copy): each is handed to both roads (recorded, never run — this machine's turns «~» into the home)
+  {
+    const delOf = (mod) => mod.stack.find((l) => l.route && l.route.path === '/api/file' && l.route.methods.delete).route.stack[0].handle;
+    const del = async (mod, query, { rfs = null, P = null } = {}) => { const res = answer(); try { await delOf(mod)({ body: {}, query, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: P || pool(W_LIVE) } } }, res); } catch (e) { res.threw = e.message; } return res; };
+    const recorder = (sc) => { const m = machine(sc); m._run = async (id, cmd) => { sc.calls.push(cmd); return Buffer.from(''); }; return m; };   // never runs what it is handed
+    const recPool = (sc) => ({ call: async (op) => { sc.calls.push(op); return {}; } });   // never runs what it is handed
+    const device = (sc, home) => {   // a paired device's road through the real RemoteFs: its home asked once, its removal recorded, never run
+      const dm = { status: () => ({ info: { platform: 'linux', capabilities: [] } }), runCmd: async () => { sc.calls.push('device home'); return { stdout: home + '\n' }; }, fsRm: async (p, rec) => { sc.calls.push(`device rm ${rec ? '-r ' : ''}${p}`); return {}; } };
+      const m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: 'dial' }), dataPlaneOn: () => false, deviceBounded: async () => dm });
+      m._win = async () => null; m._run = async (id, cmd) => { sc.calls.push(cmd); return Buffer.from(''); }; return m; };
+    const lk = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : 'not a link'; } catch { return null; } };
+    const linked = () => { const sc = scene(); tree(sc.home, { 'keep/a.txt': 'a\n', 'keep/b.txt': 'b\n' }); fs.symlinkSync('keep', path.join(sc.home, 'lnk')); return sc; };
+    const after = (sc, r) => ({ code: r.code, error: r.body && r.body.error, threw: r.threw, link: lk(path.join(sc.home, 'lnk')), keep: fs.existsSync(path.join(sc.home, 'keep')) ? fs.readdirSync(path.join(sc.home, 'keep')).sort() : null });
+    const NO_STRIP = routes(anchored(FILES, '  const named = slashesOffAtDoor(req.query.path);\n', '  const named = req.query.path;\n', 'the delete\'s door strip'), 'h-del-nodoor');   // stale-pins: kept — the RED: the release's form
+    const dl = async (mod) => { const sc = linked(); return after(sc, await del(mod, { host: 'm1', path: path.join(sc.home, 'lnk') + '/' }, { rfs: machine(sc) })); };
+    const d1 = await dl(LIVE), d1r = await dl(NO_STRIP);
+    ok(d1.code === 200 && d1.link === null && JSON.stringify(d1.keep) === '["a.txt","b.txt"]' && JSON.stringify(d1r.keep) !== '["a.txt","b.txt"]',
+      `r13941 (a): a link deleted on a far machine named «lnk/»: the link ${d1.link === null ? 'gone' : `STANDS (${d1.link})`}, the folder it pointed to ${JSON.stringify(d1.keep)} — RED (the door's strip cut, a copy: the release's form): that folder ${JSON.stringify(d1r.keep)}, the link ${d1r.link === null ? 'gone' : d1r.link}, answered ${d1r.code}`, { d1, d1r });
+    const wdl = async (mod) => { const sc = linked(); const win = { ...agent(sc), fsRm: async (p, rec) => { sc.calls.push(p); fs.rmSync(p, { recursive: !!rec, force: true }); return {}; } };   // the device's own rm (src/agentd/agentd.js FS_ACTIONS.rm)
+      const a = after(sc, await del(mod, { host: 'm1', path: path.join(sc.home, 'lnk') + '/' }, { rfs: machine(sc, { win }) })); return { ...a, handed: sc.calls.length === 1 ? (sc.calls[0].endsWith('/') ? 'a slash-ended name' : 'the link\'s own name') : `${sc.calls.length} acts` }; };
+    const w1 = await wdl(LIVE), w1r = await wdl(NO_STRIP);
+    ok(w1.code === 200 && w1.link === null && JSON.stringify(w1.keep) === '["a.txt","b.txt"]' && w1.handed === 'the link\'s own name' && w1r.handed === 'a slash-ended name',
+      `r13941 (a) on the Windows road: the device handed ${w1.handed}, the link ${w1.link === null ? 'gone' : `STANDS (${w1.link})`}, the folder ${JSON.stringify(w1.keep)} — RED (the door's strip cut, a copy): the device handed ${w1r.handed} (this runtime then left the folder ${JSON.stringify(w1r.keep)}, answered ${w1r.code})`, { w1, w1r });
+    const miss = async (mod) => { const sc = scene(); const far = await del(mod, { host: 'm1' }, { rfs: recorder(sc) }); const farActs = sc.calls.length; const here = await del(mod, {}, { P: recPool(sc) });
+      const ds = { calls: [] }, devHome = path.join(sc.d, 'device-home'), dev = await del(mod, { host: 'm1' }, { rfs: device(ds, devHome) });
+      const devRm = ds.calls.filter((c) => c.startsWith('device rm')).map((c) => (c === `device rm -r ${devHome}` ? 'its HOME, recursively' : 'another path'));
+      return { far: { code: far.code, error: far.body && far.body.error }, dev: { code: dev.code, error: dev.body && dev.body.error }, devRm, here: { code: here.code, error: here.body && here.body.error, threw: !!here.threw }, farActs, acts: sc.calls.length + ds.calls.length }; };
+    const d2 = await miss(LIVE), d2r = await miss(routes(anchored(FILES, '  if (typeof named !== \'string\' || !named) return res.status(400).json({ error: \'path required\' });\n', '', 'the missing path\'s refusal'), 'h-del-nomiss'));   // stale-pins: kept — the RED
+    ok(d2.far.code === 400 && d2.far.error === 'path required' && d2.dev.code === 400 && d2.dev.error === 'path required' && d2.here.code === 400 && d2.here.error === 'path required' && d2.acts === 0
+      && d2r.farActs === 1 && JSON.stringify(d2r.devRm) === '["its HOME, recursively"]' && d2r.here.threw,
+      `r13941 (b), r13951: a delete naming no path: far ${d2.far.code} «${d2.far.error}», a paired device ${d2.dev.code} «${d2.dev.error}», here ${d2.here.code} «${d2.here.error}», ${d2.acts} act(s) run — RED (its refusal cut, a copy): the far shell handed ${d2r.farActs} removal (the tilde), the paired device asked to remove ${d2r.devRm.join(', ') || 'nothing'} (recorded, never run), this machine's road ${d2r.here.threw ? 'threw before its answer' : `answered ${d2r.here.code}`}`, { d2, d2r });
+    const TARGETS = ['~', '~/', '/', '//', '~/.', '/srv/x/..', '.', '..'];
+    const tg = async (mod) => { const out = []; for (const p of TARGETS) { const sc = scene(); const far = await del(mod, { host: 'm1', path: p }, { rfs: recorder(sc) }); const here = await del(mod, { path: p }, { P: recPool(sc) });
+      out.push({ p, far: far.code, farCode: far.body && far.body.code, here: here.code, hereCode: here.body && here.body.code, acts: sc.calls.length }); } return out; };
+    const d3 = await tg(LIVE), d3r = await tg(routes(anchored(FILES, '  if (named === \'~\' || /^\\/+$/.test(named) || /(^|\\/)\\.\\.?(\\/|$)/.test(named)) return res.status(400).json({ error: `«${named}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted`, code: \'delete_target_refused\', params: { name: named } });\n', '', 'the target refusal'), 'h-del-notarget'));   // stale-pins: kept — the RED
+    const refused = (x) => x.far === 400 && x.farCode === 'delete_target_refused' && x.here === 400 && x.hereCode === 'delete_target_refused' && x.acts === 0;
+    ok(d3.every(refused) && d3r.every((x) => x.acts === 2),
+      `r13941 (c): the home, the root and a «.» or «..» part refused by name on both roads, nothing run: ${d3.filter(refused).map((x) => `«${x.p}»`).join(' ')}${d3.every(refused) ? '' : ` — NOT: ${JSON.stringify(d3.filter((x) => !refused(x)))}`} — RED (its refusal cut, a copy): handed to both roads ${d3r.filter((x) => x.acts === 2).length} of ${TARGETS.length}`, { d3, d3r });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();
