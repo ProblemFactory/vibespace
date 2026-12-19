@@ -24,9 +24,6 @@
    "src/server/auto-cli-loop.js": {
     "unseen: a name-shaped value": 1
    },
-   "src/server/auto-resume.js": {
-    "machine name": 1
-   },
    "src/server/bridge-watch.js": {
     "unseen: a name-shaped call": 1
    },
@@ -49,9 +46,6 @@
    },
    "src/server/desktop-access.js": {
     "unseen: a variable not followed": 2
-   },
-   "src/server/desktop-handover-engine.js": {
-    "conversation name/title": 1
    },
    "src/server/home-rename.js": {
     "unseen: a name-shaped call": 1,
@@ -99,8 +93,7 @@
     "unseen: a variable not followed": 2
    },
    "src/claude-oat-probe.js": {
-    "a folder a person chose": 1,
-    "unseen: a name-shaped value": 7
+    "a folder a person chose": 1
    },
    "src/port-forward.js": {
     "a folder a person chose": 1

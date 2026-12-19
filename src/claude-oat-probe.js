@@ -1146,8 +1146,8 @@ async function measure(o = {}) {
     return null;
   };
   async function runResume() {
-    const name = CKPT_RESUME_VARIANT;
-    VARIANT = name;
+    const variant = CKPT_RESUME_VARIANT;
+    VARIANT = variant;
     const dir = path.join(ROOT, 'ckpt-r');
     fs.rmSync(dir, { recursive: true, force: true });
     const home = path.join(dir, 'home'), O = path.join(dir, 'subs', 'sub-O');
@@ -1165,7 +1165,7 @@ async function measure(o = {}) {
     ] };
     const env = { ...cliEnv(home), ...PROXY_ENV, CLAUDE_SECURESTORAGE_CONFIG_DIR: link, [CKPT_SWITCH]: 'true' };
     // the first process: the probe's own conversation, one turn that edits the note
-    const a = startCli({ dir, env, variant: name, extraArgs: ['--permission-mode', 'acceptEdits'] });
+    const a = startCli({ dir, env, variant, extraArgs: ['--permission-mode', 'acceptEdits'] });
     const t = await a.turn('edit the note');
     await sleep(FLUSH_MS);
     await a.stop();
@@ -1178,8 +1178,8 @@ async function measure(o = {}) {
     let reply = null, b = null, launcherVoid = false;
     if (turnOk && edited && sessionId && messageId && !ESCAPED.length) {
       // the pair's law to the letter: the launcher copy is compared again before this SECOND launch — a difference voids the run
-      if (!launcherAsShipped()) { launcherVoid = true; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name}'s resumed process — it does not start; the run is void (r6294 (3): the fence's kind)\n`); } else {
-        b = startCli({ dir, env, variant: name, extraArgs: ['--resume', sessionId, '--permission-mode', 'acceptEdits'] });
+      if (!launcherAsShipped()) { launcherVoid = true; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${variant}'s resumed process — it does not start; the run is void (r6294 (3): the fence's kind)\n`); } else {
+        b = startCli({ dir, env, variant, extraArgs: ['--resume', sessionId, '--permission-mode', 'acceptEdits'] });
         const resp = await b.control({ subtype: 'rewind_files', user_message_id: messageId, dry_run: true });
         reply = resp ? (resp.subtype === 'error' ? { error: String(resp.error || 'error') } : (resp.response || null)) : null;   // as the hub reads it (src/message-manager.js)
         await b.stop();
@@ -1188,10 +1188,10 @@ async function measure(o = {}) {
     const answer = reply ? filesAnswerOf(reply, { dryRun: true }) : null;
     const v = resumeVerdict({ first: { turnOk, edited }, messageId, answer, noteName: 'note.txt' });
     const r = {
-      variant: name, version, switch: `${CKPT_SWITCH}=true`, resume: v, turnOk, edited, resumed: !!b,
+      variant, version, switch: `${CKPT_SWITCH}=true`, resume: v, turnOk, edited, resumed: !!b,
       verdict: v.verdict === 'INCOMPLETE' ? 'FAIL' : 'PASS',
       note: `${v.verdict}${v.findings.length ? ': ' + v.findings.join('; ').slice(0, 600) : ''} · the first run ${turnOk ? 'finished' : 'did NOT finish'} its turn and ${edited ? 'edited' : 'did NOT edit'} the note${b ? '; a second process resumed it' : '; nothing was resumed'}`,
-      stderrTail: (a.stderr() + (b ? b.stderr() : '')).slice(-400), events: eventsOf(name, []),
+      stderrTail: (a.stderr() + (b ? b.stderr() : '')).slice(-400), events: eventsOf(variant, []),
     };
     // the fences judge BOTH processes as every variant (law 3 P1 + P4, the record's gaps, the doors)
     const recs = [a, b].filter(Boolean).map((p) => p.record());
@@ -1360,40 +1360,40 @@ async function measure(o = {}) {
   const results = [];
   let gateSaid = false;
   let launcherChanged = null; // the variant the launcher was found changed before (r4 tidy 2): it and the rest never start
-  for (const name of want) {
+  for (const variant of want) {
     if (ESCAPED.length) break;
-    if (!launcherAsShipped()) { launcherChanged = name; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name} — nothing more starts\n`); break; }
-    log(`[measure] ${name} …\n`);
-    if (OAT_VARIANTS.includes(name)) {
-      const r = await runOat(name);
+    if (!launcherAsShipped()) { launcherChanged = variant; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${variant} — nothing more starts\n`); break; }
+    log(`[measure] ${variant} …\n`);
+    if (OAT_VARIANTS.includes(variant)) {
+      const r = await runOat(variant);
       VARIANT = null;
       results.push(r);
-      log(`[oat] ${name}: ${r.verdict} — ${r.note}\n`);
+      log(`[oat] ${variant}: ${r.verdict} — ${r.note}\n`);
       if (!gateSaid && OAT_IN_FILE_GATE.every((g) => results.some((x) => x.variant === g))) { gateSaid = true; if (typeof o.onGate === 'function') { try { o.onGate(gateOf(results, { cli: cliVersionOf(version), binary: BINARY, aborted: ESCAPED.length > 0, ms: Date.now() - T0, void: VERSION_RUN.void })); } catch { } } }
       continue;
     }
-    if (name === CKPT_RESUME_VARIANT) {
+    if (variant === CKPT_RESUME_VARIANT) {
       const r = await runResume();
       VARIANT = null;
       results.push(r);
-      log(`[ckpt] ${name}: ${r.verdict} — ${r.note}\n`);
+      log(`[ckpt] ${variant}: ${r.verdict} — ${r.note}\n`);
       continue;
     }
-    if (PAIR_VARIANTS.includes(name)) {
-      const r = await runPair(name);
+    if (PAIR_VARIANTS.includes(variant)) {
+      const r = await runPair(variant);
       VARIANT = null;
       results.push(r);
-      log(`[${ENTRY_VARIANTS.includes(name) ? 'entry' : 'ckpt'}] ${name}: ${r.verdict} — ${r.note}\n`);
+      log(`[${ENTRY_VARIANTS.includes(variant) ? 'entry' : 'ckpt'}] ${variant}: ${r.verdict} — ${r.note}\n`);
       continue;
     }
-    if (name === MINT_VARIANT) {
+    if (variant === MINT_VARIANT) {
       const r = await runMint();
       VARIANT = null;
       results.push(r);
-      log(`[mint] ${name}: ${r.verdict} — ${r.note}\n`);
+      log(`[mint] ${variant}: ${r.verdict} — ${r.note}\n`);
       continue;
     }
-    const r = await runVariant(name);
+    const r = await runVariant(variant);
     VARIANT = null;
     results.push(r);
     log(JSON.stringify({ variant: r.variant, steps: r.steps.map((s) => [s.step, s.accts.join(' '), s.result?.subtype || s.result]), otel: r.otel.map((o2) => `${o2.phase}:${(o2.org || '').slice(0, 8)}`), oauth: r.oauth.map((o2) => `${o2.phase}:${o2.kind}:${o2.acct}`), fileAfter: r.fileAfter, credSyscalls: r.credSyscalls, events: r.events.length }) + '\n');

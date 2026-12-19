@@ -1770,7 +1770,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const re = armIfEnabled(id, session, h.fireAt, `usage limit (the ${h.name} cap)`, { bucket: 'scoped', scopedName: h.name, ...(fact.lane ? { lane: fact.lane } : {}), cause: { scope: 'account', until: { label: h.name, resetsAt: h.until } } });
     if (!re || !capSaid.has(re)) {
       if (re) capSaid.add(re);
-      log(`[auto-resume] ${id}: the wall was the ${h.name} cap, which resets at ${new Date(h.until).toISOString()} — not continued (it would meet the cap again); ${!re ? 'it cannot wait' : re.watch ? 'watching that cap (beyond the waiting bound: no timed continue)' : 'waiting for the cap\'s own reset'}`);
+      log(`[auto-resume] ${id}: the wall was the ${fact.scopedName} cap, which resets at ${new Date(h.until).toISOString()} — not continued (it would meet the cap again); ${!re ? 'it cannot wait' : re.watch ? 'watching that cap (beyond the waiting bound: no timed continue)' : 'waiting for the cap\'s own reset'}`);
     }
     if (!re) { armed.delete(id); save(); emit(id); }   // it could not wait (switched off, no verb): no due arm is left to re-enter the gate every tick
     if (session._stoppedBy && onListChange) { try { onListChange(); } catch { } }   // the card's «waiting» follows (timed → a watch)

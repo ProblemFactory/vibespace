@@ -69,7 +69,7 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
     if (r.end && was) {
       notices.set(was.streamKey, { end: r.end, at: now(), name: was.holder.name });
       audit({ handle: was.handle, verb: 'lease-end', sessionKey: was.holder.key, by: ev.by || (r.end === 'agent_done' ? 'agent' : r.end === 'revoked' || r.end === 'replaced' ? 'user' : 'stream'), cause: r.end, heldMs: now() - was.since });
-      log.log?.(`[handover] ${hostId}: the hand-over to ${was.holder.key} ended (${r.end})`);
+      log.log?.(`[handover] ${hostId}: the hand-over ${was.handle} ended (${r.end})`);   // B-ae8c: the lease by its own handle (the audit line beside pairs it with the conversation's key); the holder carries the conversation's name for the page
       nudge(was.streamKey);
     }
     if (auditLine) audit(auditLine);

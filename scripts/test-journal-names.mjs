@@ -113,6 +113,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [15, 61, { measure: 'r12922 / r12938' }],   // 2026-12-16, lane bl-ci, 主开发 r12922 / r12931 / r12933 / r12938 / r13006: record 4273 (THE ADDRESS CLASS) carried onto pick 4's capped dry tip 3138bb9be, its rows restated BY MEASUREMENT (python twin work/b-ae8c/addr/measure-table-base.py, rule for rule): ONE address line, browser-keeper.js's census's own reach (the key egress read in a ternary inside an array, said) — pick 4's cuts took every other address line of record 4273's base out; the test-only read moved no line; the kept parts (10, admitting 12 lines: codex-models.js's host the new one, a machine's registry id), the two kinds' parts (5, admitting 7) and the code-name call (1) met exactly
     [15, 60],   // 2026-12-18, the pick-6 end state (lane bl-ci, 主开发 r13669 (5) / r13706): record 4370 (lane lg-vault-file, records 4276 + 4279's train form (1)) — ws-create's pin line names no label a person gave: the block after it at its point of the pick, MEASURED at the dry tip f39402f9e by the python twin, rule for rule (its own entry [14, 60] was measured at fab9b46e5, before the address class's one carried hit)
     [8, 59],   // 2026-12-18, lane bl-ci (B-ae8c, 主开发 r13797): boot-restore.js's journal lines say the conversation by its id and the machine by its registry id (five names, the folder and a machine name out), and the walk's socket file names are a code-name call row: the file's row leaves the block, MEASURED at the slice by the python twin, rule for rule (15 / 60 → 8 / 59)
+    [6, 59],   // 2026-12-19, lane lg-vault-file (B-ae8c's rest, 主开发 r14112 / r14114, on record 4430's tip): auto-resume says a wall's cap by its scope word (the stop fact's scopedName, a code word of the named list), the hand-over's end line names the lease by its own handle (desktop-handover-engine)
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -129,6 +130,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [19, 33, { move: 'r12279', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083's files' rows moved in from lane bl-ci, every count as it stood
     [2, 23],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083 (bl-windows-bae8c-u3-identity-files), the block after it at its point of the pick
     [2, 25, { move: 'r12447', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4114's files' rows moved in from lane bl-ci, every count as it stood
+    [2, 18],   // 2026-12-19, lane lg-vault-file (B-ae8c's rest, 主开发 r14112 / r14114): claude-oat-probe names a measurement variant by its binding variant (seven lines: a variant's code word, never a name-shaped value); its folder line (the version run's) stays
   ]),
   'card-door-in-chat': Object.freeze([
     [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
@@ -204,6 +206,7 @@ const NAME_WORD_CODE = Object.freeze({
   serverName: "a relay's fixed name («VNC server»)",
   sameName: 'a count',
   toolName: "a program's name (a root-owned tool)",
+  scopedName: "a usage cap's scope word, the vendor's own (a model family's weekly cap, «Fable»): the cap a wall met — never a person's (B-ae8c, lane lg-vault-file: src/server/auto-resume.js)",
 });
 const NAME_WORD_PATH = Object.freeze({
   copyName: "an aside copy's file path — the path half's, masked at the journal's two doors",
@@ -1121,7 +1124,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
-  ok(Object.keys(NAME_WORD_CODE).length === 7 && Object.values(NAME_WORD_CODE).every((why) => typeof why === 'string' && why.length > 4), `THE NAMED CODE LIST (rule 3): ${Object.entries(NAME_WORD_CODE).map(([w, why]) => `${w} — ${why}`).join('; ')}`);
+  ok(Object.keys(NAME_WORD_CODE).length === 8 && Object.values(NAME_WORD_CODE).every((why) => typeof why === 'string' && why.length > 4), `THE NAMED CODE LIST (rule 3): ${Object.entries(NAME_WORD_CODE).map(([w, why]) => `${w} — ${why}`).join('; ')}`);
   const BL = ['bl-ci'];   // the planted tables name their ONE lane (never the census's LANES: a lane added there has no ratchet in R)
   const t0 = { rows: { 'bl-ci': { 'a.js': { 'machine name': 1 } } } }, R = { 'bl-ci': [[1, 0]] }, J = (hits, unseen = {}, at = [], blind = []) => ({ hits, unseen, at, blind });
   const reds = [
