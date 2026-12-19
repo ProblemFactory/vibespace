@@ -635,6 +635,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     // tree both memory), that one leg is skipped by name. (On a machine whose temp root is a memory file system, the scratch is memory.)
     const MEM_FS = ((fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8').match(/const MEMORY_FS = new Set\(\[([^\]]+)\]\)/) || [])[1] || '').split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x));
     const notMemory = (d) => { try { return MEM_FS.length > 0 && !MEM_FS.includes(Number(fs.statfsSync(d).type) >>> 0); } catch { return false; } };
+    ok(MEM_FS.length > 0, `(vi) the engine's memory numbers (its MEMORY_FS) are read from src/jobs.js: ${MEM_FS.map((x) => '0x' + x.toString(16)).join(', ') || 'NONE FOUND — the constant renamed or reshaped: the leg cannot judge a place, a red, never a skip'} (主开发 r14118)`, { found: MEM_FS });
     const NOTMEM = [D, ROOT].find(notMemory) || null;
     const kindOf = (d) => { try { return '0x' + (Number(fs.statfsSync(d).type) >>> 0).toString(16); } catch (e) { return `unread (${(e && e.code) || e})`; } };
     const NOTMEM_WORDS = NOTMEM === D ? `this suite's scratch (statfs ${kindOf(D)})` : NOTMEM === ROOT ? `this tree — this suite's scratch is memory here (statfs ${kindOf(D)}; the tree ${kindOf(ROOT)})` : 'none';   // r14028: said in its check, the place by its kind (never its path)
@@ -679,7 +680,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     ok(Sr.helper === 0, `(iv) RED: a listener that takes any word marks its group told by a signal never made — the helper told NONE (${Sr.helper})`, { helper: Sr.helper, line: stopLine(Sr).slice(0, 140) });
     ok(O.groups.length === 1 && !O.groups[0].only && O.after && O.after.limitN === 1 && /its wrapper cannot have the stop's word \(an older wrapper, or one handed no word place: it reads no word\): its job's processes may hear the stop twice \(1 stop at its bound without its word since this hub started\)/.test(O.log),
       '(vi) AN OLDER WRAPPER (no capability in its stamp): the group as before — no word, said in the run\'s log and counted (1)', { groups: O.groups, after: O.after });
-    if (!N) console.log(`  - SKIP (vi) a place that is not memory (by name): this machine offers no folder outside a memory file system — this suite's scratch (${D}) and this tree (${ROOT}) are both memory; that one leg alone (主开发 r14028)`);
+    if (!N && MEM_FS.length) console.log(`  - SKIP (vi) a place that is not memory (by name): this machine offers no folder outside a memory file system — this suite's scratch (${D}) and this tree (${ROOT}) are both memory; that one leg alone (主开发 r14028)`);
     if (N) ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(\S+ is not a memory file system\)/.test(N.log),
       `(vi) A PLACE THAT IS NOT MEMORY (a disk folder — here ${NOTMEM_WORDS}): no place, no word — the group as before, said with the place judge's own reason (r12630) and counted (1)`, { groups: N.groups, after: N.after });
     ok(J.groups.length === 1 && J.sends.length === 1 && /its time limit joins the stop already in flight \(its intent not yet on disk\) — no second signal/.test(J.log),
