@@ -907,12 +907,26 @@ console.log('⑫ 主开发 r13621: a fork whose own id never came — its kept r
   ok(!!(ktOk && keep && !('forkSourceId' in there) && termM.forkRequested === true),
     'r13787 (1): the boot\'s copy takes the builder\'s answer — a terminal Codex session under the fork word keeps no fork word nor source (not pending: filed by its id), its chain, name and account as they were; a chat fork, a Claude fork on a paired machine and an OpenCode fork here keep theirs; the meta itself is never changed', { kt, there });
   // THE COPIES' CENSUS: every whole copy of a live meta into a stopped record (the boot's dead socket, its after-error record, the ladder's
-  // process-gone) goes through forkFactsKeptOf — CONTROL: the release's three copies read red
-  const census = (t) => ({ spread: (t.match(/\{ \.\.\.forkFactsKeptOf\(dm\), status: 'stopped'/g) || []).length, err: (t.match(/exitedAfterErrorRecordOf\(forkFactsKeptOf\(dm\), /g) || []).length, raw: (t.match(/\{ \.\.\.dm, status: 'stopped'|exitedAfterErrorRecordOf\(dm, /g) || []).length });
-  const relT = BR_SRC.split('{ ...forkFactsKeptOf(dm), status').join('{ ...dm, status').split('exitedAfterErrorRecordOf(forkFactsKeptOf(dm), ').join('exitedAfterErrorRecordOf(dm, ');
+  // process-gone, and — 主开发 r13942, round 311's must — the may-run record mayRunRecordOf builds for keepOrphanMarks and the live
+  // teardown) goes through forkFactsKeptOf — CONTROL: the release's four copies read red
+  const MAYNOW = "  const m = forkFactsKeptOf(meta && typeof meta === 'object' ? meta : {}), k = mark && typeof mark === 'object' ? mark : {};";
+  const MAYRAW = "  const m = meta && typeof meta === 'object' ? meta : {}, k = mark && typeof mark === 'object' ? mark : {};";
+  const census = (t) => ({ spread: (t.match(/\{ \.\.\.forkFactsKeptOf\(dm\), status: 'stopped'/g) || []).length, err: (t.match(/exitedAfterErrorRecordOf\(forkFactsKeptOf\(dm\), /g) || []).length,
+    may: t.split(MAYNOW).length - 1, raw: (t.match(/\{ \.\.\.dm, status: 'stopped'|exitedAfterErrorRecordOf\(dm, /g) || []).length + t.split(MAYRAW).length - 1 });
+  const relT = BR_SRC.split('{ ...forkFactsKeptOf(dm), status').join('{ ...dm, status').split('exitedAfterErrorRecordOf(forkFactsKeptOf(dm), ').join('exitedAfterErrorRecordOf(dm, ').split(MAYNOW).join(MAYRAW);
   const cc = census(BR_SRC), ccr = census(relT);
-  ok(!!(cc.spread === 2 && cc.err === 1 && cc.raw === 0 && ccr.raw === 3 && ccr.spread === 0),
-    `r13787 (1): THE COPIES' CENSUS — the boot's dead-socket record, its after-error record and the ladder's process-gone record each take forkFactsKeptOf (${cc.spread + cc.err} of 3, none raw) — CONTROL (the release's text): ${ccr.raw} raw copies`, { cc, ccr });
+  ok(!!(cc.spread === 2 && cc.err === 1 && cc.may === 1 && cc.raw === 0 && ccr.raw === 4 && ccr.spread === 0 && ccr.may === 0),
+    `r13787 (1) / r13942: THE COPIES' CENSUS — the boot's dead-socket record, its after-error record, the ladder's process-gone record and the may-run record each take forkFactsKeptOf (${cc.spread + cc.err + cc.may} of 4, none raw) — CONTROL (the release's text): ${ccr.raw} raw copies`, { cc, ccr });
+  // r13942: THE MAY-RUN RECORD of a terminal Codex session under the fork word on a PAIRED machine (no minter: a release before the fork
+  // door made it) keeps no fork word nor source — filed by its id, as its other ends — and the mark's machine fields are the meta's, as
+  // before; a chat fork's keeps its facts. RED (the raw spread, in a copy): the fork word kept, filed under its socket
+  const MAYR = MUT.load(BR_REL, anchored(BR_SRC, MAYNOW, MAYRAW, 'r13942: the may-run record\'s raw spread'), 'mayraw');
+  const mayM = { backend: 'codex', backendSessionId: SRC, mode: 'terminal', host: 'h-lab', hostName: 'Lab box', name: 'a terminal «fork» on a paired machine', forkRequested: true, forkSourceId: SRC, forkedFrom: ['thr-older'] };
+  const mayRec = BRK.mayRunRecordOf(mayM, { pid: 4321, why: 'no-birth', at: 1793600000000 }, 1793600000500), mayRec0 = MAYR.mayRunRecordOf(mayM, { pid: 4321, why: 'no-birth', at: 1793600000000 }, 1793600000500);
+  const mayChat = BRK.mayRunRecordOf({ ...mayM, mode: 'chat' }, { pid: 4321 }, 1793600000500);
+  ok(!!(!('forkRequested' in mayRec) && !('forkSourceId' in mayRec) && !LCK.restoredForkPending(mayRec) && mayRec.mayRun.host === 'h-lab' && mayRec.mayRun.machine === 'Lab box' && mayRec.mayRun.pid === 4321 && mayRec.stopReason === 'may-run'
+      && JSON.stringify(mayRec.forkedFrom) === JSON.stringify(['thr-older']) && mayChat.forkRequested === true && mayChat.forkSourceId === SRC && LCK.restoredForkPending(mayRec0) && mayRec0.forkRequested === true),
+    `r13942: the MAY-RUN record of a terminal Codex session under the fork word on a paired machine keeps no fork word nor source (filed by its id), its mark's machine «${mayRec.mayRun.machine}» (${mayRec.mayRun.host}) and pid as before; a chat fork's keeps its facts — RED (the raw spread): pending, under its socket`, { mayRec, mayRec0 });
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

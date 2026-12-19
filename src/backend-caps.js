@@ -1037,7 +1037,9 @@ function forkMinterOf(caps, mode, onThisMachine) {
 // forkMinterHere: the refusal, the live flag and source, the meta's source), the run-time kept record (src/server/boot-restore.js
 // forkFactsOf) and the boot's copy of a dead socket's live meta: forkMinterOf over the harness's row, the store's fork LIFTED (主开发
 // r13536: a row that says the store mints mints whether or not the serve's lazy probe has verified the cap in this hub's life — an
-// OpenCode fork made right after a hub start keeps its source as one made later does). PURE over the rows
+// OpenCode fork made right after a hub start keeps its source as one made later does). PURE over the rows. (A row that says the store
+// mints but whose harness states no fork function — a contributed one alone — is refused at the create by forkMinterHere's own check, so
+// no session of it carries the fork word for the kept helpers to keep: 主开发 r13942's second point, said here)
 function forkMinterOfSession(backend, mode, onThisMachine) {
   const caps = capsOf(backend);
   return forkMinterOf(caps.forkBy === 'store' ? { ...caps, fork: true } : caps, mode === 'chat' ? 'chat' : 'terminal', onThisMachine);

@@ -140,9 +140,11 @@ const STOP_EXITED_BY_ITSELF = 'exited-by-itself';
 // writer sweep ADMITTED (the pid read gone on that machine), or a newer stop. No timer and no age clears it
 const STOP_MAY_RUN = 'may-run';
 /** PURE: the kept record of a may-run end — the session's meta, stopped now, with the mark: the pid (a positive safe integer only,
- *  a device's input), why (no-birth | unread), when the keeper said it, and the machine (its id and its name). */
+ *  a device's input), why (no-birth | unread), when the keeper said it, and the machine (its id and its name). 主开发 r13942 (round 311's
+ *  must): a WHOLE copy of a meta read from disk (keepOrphanMarks' orphan file; the live teardown's readSessionMeta) — it takes the builder's
+ *  answer to who mints (forkFactsKeptOf) as every other whole copy does; the mark's machine fields read the same meta, unchanged */
 function mayRunRecordOf(meta, mark, now = Date.now()) {
-  const m = meta && typeof meta === 'object' ? meta : {}, k = mark && typeof mark === 'object' ? mark : {};
+  const m = forkFactsKeptOf(meta && typeof meta === 'object' ? meta : {}), k = mark && typeof mark === 'object' ? mark : {};
   const pid = Number.isSafeInteger(k.pid) && k.pid > 0 ? k.pid : null;
   return { ...m, status: 'stopped', stoppedAt: now, stopReason: STOP_MAY_RUN,
     mayRun: { pid, why: k.why === 'unread' ? 'unread' : 'no-birth', at: Number(k.at) > 0 ? Number(k.at) : now, host: m.host || null, machine: m.hostName ? String(m.hostName).slice(0, 120) : (m.host || null) } };
