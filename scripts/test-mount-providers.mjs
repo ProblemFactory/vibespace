@@ -231,6 +231,11 @@ ok(gateOf(fake.oauth) && verdictOf(fake.lent), '② its declared cells reach the
     const PROG = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && 'mounted' in v && 'program' in v && v.program === null) ? (({ program, ...r }) => r)(v) : v));
     ok(verdictOf(JSON.stringify(after).includes('"program":null')), '③ the program-cell delta is real: list rows carry program (null unless the pinned program could not be installed)');
     after.splice(0, after.length, ...after.map(PROG));
+    // B-1e09 (主开发 r14130 M6): a direct storage's list row gains TWO cells, `direct` (true) and `directGrants` (its count) — the named
+    // delta, dropped from the tree's answer before comparing (and proven present)
+    const DIRECT = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && 'mounted' in v && v.direct === true) ? (({ direct, directGrants, ...r }) => r)(v) : v));
+    ok(verdictOf(JSON.stringify(after).includes('"direct":true')), '③ the direct-cell delta is real: a direct storage\'s list row carries direct and directGrants');
+    after.splice(0, after.length, ...after.map(DIRECT));
     let same = 0; const diffs = [];
     before.forEach((b, i) => { if (JSON.stringify(b) === JSON.stringify(after[i])) same++; else diffs.push(`scenario ${i}: ` + firstDiff(b, after[i])); });
     ok(before.length === after.length && diffs.length === 0, `③ every provider answers the same before and after the move (${same}/${before.length} scenarios: add · list · config · child · edit · rclone env · OAuth/share facts · re-auth client · raw-rclone adoption)`, diffs.join('\n    '));

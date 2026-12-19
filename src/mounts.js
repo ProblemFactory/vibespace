@@ -1220,9 +1220,15 @@ class MountManager {
   }
   /** r14146 R3: would a direct run of this storage START now? null, or its refusal by name — gone, limited, busy (its cap), the vault
    *  locked (the sign-in cannot be read). An Approve asks it BEFORE its mark (the card stays pending) and again after it. */
-  directReadyOf(id) {
+  directReadyOf(id, { cwd = null } = {}) {
     const m = this._state.mounts.find((x) => x.id === id);
     const no = this._directRefusal(m); if (no) return no;
+    // r14162: the run's folder judged here too, SYNCHRONOUSLY (the sweep's block, the one verdict's sync read): a card whose folder sits on a
+    // wedged storage is refused before its mark — never «it runs» and a silent return to pending at every press
+    if (typeof cwd === 'string' && cwd) {
+      const DOOR = require('./mount-door.js'); if (DOOR.blocked(cwd)) return { ok: false, code: 'storage_blocked', error: `${DOOR.sentenceFor(cwd)} (the run's folder is on it)` };
+      const CW = require('./server/cwd-wait.js'); let w = null; try { w = CW.askNow(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it") };
+    }
     const pace = this._directPace(m), set = this._directLive().get(m.id);
     if (set && set.size >= (pace.oneAtATime ? 1 : 3)) return { ok: false, code: 'storage_busy', error: `this storage already runs ${set.size} direct command${set.size === 1 ? '' : 's'} (at most ${pace.oneAtATime ? 'one at a time: its provider sets a pace' : 'three at once'})` };
     try { this._rcloneFor(m); } catch (e) {
@@ -1248,13 +1254,19 @@ class MountManager {
    * path). Every text passes the run masker seeded with what the vault sealed (_directSecrets).
    * → { ok, exit, signal, stdout, stderr (a tail), bytes, truncated, ms, ended } | { ok: false, code, error } before a start.
    */
-  async runDirect(id, argv, { cwd = null, outMax = 4 * 1024 * 1024, errTail = 16 * 1024, totalMs = 50 * 60e3, graceMs = 5000, pipeGraceMs = 2000, signal = null, spawnImpl = spawn, onStart = null } = {}) {
+  async runDirect(id, argv, { cwd = null, outMax = 4 * 1024 * 1024, errTail = 16 * 1024, totalMs = 50 * 60e3, graceMs = 5000, pipeGraceMs = 2000, endAtCut = false, signal = null, spawnImpl = spawn, onStart = null, onExit = null, mayStart = null, killImpl = (p, sig) => process.kill(p, sig) } = {}) {
+    // a stop's reason is a WORD of ours (caller-gone, access-ended, …) only when it carries one — a bare abort's DOMException code is a number
+    const stopWord = (sg) => (sg && sg.reason && typeof sg.reason.code === 'string' && sg.reason.code ? sg.reason.code : 'caller-gone');
     // r14130 M4: THE RUN's FOLDER — absolute, or refused by name (never the hub's own folder); judged BEFORE the spawn exactly as the vault
     // run door judges a run's folder: the sweep's block, then the ONE verdict of src/server/cwd-wait.js (a child whose folder is on a
     // wedged storage would hold the hub's loop inside the spawn)
     if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path — nothing ran' };
     { const DOOR = require('./mount-door.js'); if (DOOR.blocked(cwd)) return { ok: false, code: 'storage_blocked', error: `${DOOR.sentenceFor(cwd)} (the run's folder is on it) — nothing ran` }; }
-    { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await CW.ask(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
+    { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await (this._cwdAsk || CW.ask)(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
+    // 主开发 r14162 N3: AFTER the folder's await and BEFORE the spawn, with no await between them: a stop that came meanwhile (the caller
+    // gone, an access ended) starts NOTHING, and the tier is asked AGAIN here (the orchestrator's synchronous hook — section 65c)
+    if (signal && signal.aborted) return { ok: false, started: false, code: stopWord(signal), error: 'the run was stopped while its folder was judged — nothing ran' };
+    if (typeof mayStart === 'function') { let no = null; try { no = mayStart(); } catch { no = { code: 'api_not_granted', error: 'the access could not be asked again — nothing ran' }; } if (no) return { ok: false, started: false, ...no }; }
     const m = this._state.mounts.find((x) => x.id === id);
     { const no = this._directRefusal(m); if (no) return no; }
     const pace = this._directPace(m), live = this._directLive(), set = live.get(m.id) || new Set();
@@ -1264,7 +1276,7 @@ class MountManager {
       ({ env } = this._rcloneFor(m));
       secrets = this._directSecrets(m, env);
     } catch (e) {
-      if (e && e.code === 'vault_locked') return { ok: false, code: 'vault_locked', error: require('./vault-blocked.js').agentWords('the storage\'s sign-in cannot be read until then; nothing was run') };   // the agent's words: the owner told, where to unlock
+      if (e && e.code === 'vault_locked') return { ok: false, code: 'vault_locked', error: require('./vault-blocked.js').agentWords('the storage\'s sign-in cannot be read until a person unlocks it on this instance\'s page; nothing was run') };   // the agent's words: the owner told, where to unlock
       return { ok: false, code: 'mount-unreadable', error: `the storage's saved sign-in could not be read (${String((e && e.code) || 'unreadable').slice(0, 60)}) — nothing was run` };   // r14146: by name, never a 500
     }
     if (m.v2Auth) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';
@@ -1279,18 +1291,19 @@ class MountManager {
     // the start's error listener BEFORE any pipe is touched (test-hub-start-failures): a spawn that fails is said, never thrown on the loop
     let spawnErr = null, onSpawnErr = null;
     child.on('error', (e) => { spawnErr = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); if (onSpawnErr) onSpawnErr(); });
-    const rec = { child, ended: null, hard: null };
+    const rec = { child, ended: null, hard: null, exited: false };
     set.add(rec); live.set(m.id, set);
-    const killGroup = (sig) => { if (!child || !child.pid) return; try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } };
-    rec.stop = (why) => { if (rec.ended) return; rec.ended = why; killGroup('SIGTERM'); rec.hard = setTimeout(() => killGroup('SIGKILL'), graceMs); rec.hard.unref?.(); };
-    rec.killNow = (why) => { rec.ended = rec.ended || why; killGroup('SIGKILL'); };   // the hub's orderly exit: no grace timer outlives the process
+    // 主开发 r14162 N2: the group is signalled ONLY while its leader is unreaped — after the leader's «exit» every signal is a no-op (the
+    // number may already be another's); the pipe grace's window included
+    const killGroup = (sig) => { if (rec.exited || !child || !child.pid) return; try { killImpl(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } };
+    rec.stop = (why) => { if (rec.ended || rec.exited) return; rec.ended = why; killGroup('SIGTERM'); rec.hard = setTimeout(() => killGroup('SIGKILL'), graceMs); rec.hard.unref?.(); };
+    rec.killNow = (why) => { if (rec.exited) return; rec.ended = rec.ended || why; killGroup('SIGKILL'); };   // the hub's orderly exit: no grace timer outlives the process
     const bound = setTimeout(() => rec.stop('bound'), totalMs); bound.unref?.();
-    const onAbort = () => rec.stop((signal && signal.reason && signal.reason.code) || 'caller-gone');
+    const onAbort = () => rec.stop(stopWord(signal));
     if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }
     // r14146 R2 — THE BYTES THE LOOP SCANS A RUN ARE BOUNDED: (a) stdout is decoded and masked only up to the cut; past it every chunk
-    // is DISCARDED UNREAD (counted only); (b) a command whose stdout IS its result (PURE RCLONE_RESULT_ON_STDOUT) is ENDED at the cut;
+    // is DISCARDED UNREAD (counted only); (b) a command whose stdout IS its result (`endAtCut`: the orchestrator reads PURE RCLONE_RESULT_ON_STDOUT) is ENDED at the cut;
     // (c) stderr is kept RAW in a ring bounded by twice the tail, cut at a line start, and masked ONCE at the end (the tail alone)
-    const endAtCut = require('./channel-api.js').RCLONE_RESULT_ON_STDOUT.includes(String(argv[0] || ''));
     let stdout = '', bytes = 0, outRaw = 0, truncated = false;
     const errRing = [], errMax = errTail * 2; let errLen = 0, errDropped = false;
     const NOTICE = /^.*NOTICE: Config file "[^"]*" not found - using defaults\s*$/gm;   // the sealed config's one line (r14128 §8)
@@ -1331,7 +1344,11 @@ class MountManager {
       onSpawnErr = () => finish(null, null, spawnErr); if (spawnErr) onSpawnErr();
       // the smaller point of r14146: a helper that holds the pipes after rclone exits (an sftp remote's own ssh) holds neither the answer
       // nor the slot past a short grace — the answer at the exit plus the grace; the pipes let go (no signal: the leader is gone)
-      child.on('exit', (code, sig) => { if (done || exitGrace) return; exitGrace = setTimeout(() => { try { child.stdout.destroy(); child.stderr.destroy(); } catch { } finish(code, sig); }, pipeGraceMs); exitGrace.unref?.(); });
+      child.on('exit', (code, sig) => {
+        rec.exited = true; clearTimeout(bound); if (rec.hard) { clearTimeout(rec.hard); rec.hard = null; }   // N2: the leader is reaped — no timer signals its number
+        if (typeof onExit === 'function') { try { onExit({ code, sig }); } catch { } }
+        if (done || exitGrace) return; exitGrace = setTimeout(() => { try { child.stdout.destroy(); child.stderr.destroy(); } catch { } finish(code, sig); }, pipeGraceMs); exitGrace.unref?.();
+      });
       child.on('close', (code, sig) => finish(code, sig));
     });
   }
@@ -1382,10 +1399,10 @@ class MountManager {
     for (const d of names) {
       if (stuck) break;
       if (!/^\d+$/.test(String(d)) || Number(d) === self) continue;
-      let target = null; try { target = PI.identityOf(Number(d)); } catch { target = null; }
-      if (!target) continue;   // an identity that cannot be read: left alone
-      const comm = await bounded(`${procRoot}/${d}/comm`);
+      const comm = await bounded(`${procRoot}/${d}/comm`);   // r14162: the program's name FIRST — the loop's work follows rclone's own
       if (comm == null || !programs.has(comm.replace(/\n$/, ''))) continue;
+      let target = null; try { target = PI.identityOf(Number(d)); } catch { target = null; }
+      if (!target) continue;   // an identity that cannot be read: left alone (taken BEFORE the environment is read)
       const environ = await bounded(`${procRoot}/${d}/environ`);
       if (environ == null) continue;
       const at = environ.startsWith(needle) ? 0 : (() => { const i = environ.indexOf(`\0${needle}`); return i < 0 ? -1 : i + 1; })();

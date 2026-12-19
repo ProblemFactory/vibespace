@@ -445,7 +445,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  again after the await (§65c). Every string of the answer through the door's belt. `opts.signal` = the asking call's stop. */
   // r14146 R4: why a run that STARTED was ended, in the agent's words (the card words the same codes itself: src/channel-api-card.js)
   const RCLONE_ENDED_SAYS = Object.freeze({
-    bound: `it ran past its bound (${Math.round(F.STREAM_TOTAL_MS / 60e3)} minutes) and was ended`, 'vault-locked': require('../vault-blocked.js').agentWords('the run was ended at the lock (it had started; what it did before stands)'),
+    bound: `it ran past its bound (${Math.round(F.STREAM_TOTAL_MS / 60e3)} minutes) and was ended`, 'vault-locked': require('../vault-blocked.js').agentWords('the run was ended at the lock (it had started; what it did before stands) — a person unlocks it on this instance\'s page'),
     'output-bound': `its stdout passed ${F.RESPONSE_MAX} bytes, and this command prints its result there, so it was ended at the cut — a file's bytes come by a copy to a local path; a listing by a narrower path or depth`,
     'hub-exit': 'VibeSpace stopped while it ran — it was ended (what it did by then stays done)', 'access-ended': 'the access to this storage was taken away while it ran — it was ended',
     'storage-removed': 'the storage was removed while it ran — it was ended', 'caller-gone': 'the asking call ended — it was ended',
@@ -467,7 +467,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (outer) { if (outer.aborted) onOuter(); else outer.addEventListener('abort', onOuter, { once: true }); }
     directRuns.add(entry);
     let r;
-    try { r = await M.runDirect(mountId, argv, { cwd: opts.cwd || (req.headers && req.headers['x-rclone-cwd']) || null, signal: ac.signal, outMax: F.RESPONSE_MAX, totalMs: F.STREAM_TOTAL_MS, onStart: opts.onStart || null }); }
+    const mayStart = () => (tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : null);   // r14162 N3: asked again after the folder's await, synchronously before the spawn
+    try { r = await M.runDirect(mountId, argv, { cwd: opts.cwd || (req.headers && req.headers['x-rclone-cwd']) || null, signal: ac.signal, outMax: F.RESPONSE_MAX, totalMs: F.STREAM_TOTAL_MS, onStart: opts.onStart || null, mayStart, endAtCut: F.RCLONE_RESULT_ON_STDOUT.includes(String(args[0] || '')) }); }
     finally { directRuns.delete(entry); if (outer) { try { outer.removeEventListener('abort', onOuter); } catch { } } }
     const started = !!(r && (r.started === true || r.exitCode != null));
     const ended = r && r.ended ? String(r.ended) : null;
@@ -487,7 +488,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** r14146: an access changed (a tier save, a revoke, a removal, a Task Group's change — any writer): every direct run whose
    *  conversation no longer holds the storage is ended as a lock ends one (its own stop, code access-ended) */
   function directAccessChanged() {
-    for (const e of [...directRuns]) { let none = false; try { none = tierNow(e.ctx, e.cred).tier === 'none'; } catch { none = false; } if (none) { try { e.ac.abort(Object.assign(new Error('the access ended'), { code: 'access-ended' })); } catch { } } }
+    // r14162: a tier that cannot be READ now (Task Groups held, a group's answer unknown) is never «taken away» — the re-ask after the run holds
+    for (const e of [...directRuns]) { let none = false; try { const t = tierNow(e.ctx, e.cred); none = t.tier === 'none' && t.unknown !== true && !heldTierUnknown(e.ctx, e.cred); } catch { none = false; } if (none) { try { e.ac.abort(Object.assign(new Error('the access ended'), { code: 'access-ended' })); } catch { } } }
   }
   /** the fate code a direct run's log line carries (r14146 R4: it RAN — exit-N, or ended:<why>; never «refused») */
   const rcloneFateCode = (r) => (r && r.started ? (r.ended ? `ended:${r.ended}` : `exit-${r.exitCode}`) : ((r && r.code) || null));
@@ -815,9 +817,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // r5730 / r5731 (lane bl-proposals): the line's words through the registry's contract — the KIND's own describer (its api row's
     // `describe`), asked HERE by the hub alone (never copied from the agent), handed at most 64 KiB of the body; kept only when it is the
     // describer's own answer (the table's words are the view's, at every draw). A view of the frozen request, outside its digest.
-    const said = c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
+    const said = req.method !== 'RCLONE' && c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
     state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
-    const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending');
+    const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending' && p.status !== 'running');   // r14162: a RUNNING card is never pruned
     for (const p of keep) delete state.proposals[p.id];
     dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal
     return state.proposals[id];
@@ -943,7 +945,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // change's or a delete's line is KEPT as the http road keeps a write's (below: owed until it is on disk)
     const ranFile = line(req, { verdict: ran ? 'ok' : 'refused', code: rcloneFateCode(r), status: r.exitCode != null ? r.exitCode : null, bytes: r.bytes || 0, ms: r.ms || 0, ...trusted }, v.cls === 'write' && ran ? { keep: true } : undefined);
     const owed = v.cls === 'write' && ran && !(await lineLanded(ranFile, { until: F.TIMEOUT_MS + callAt })) ? LOG_OWED : null;
-    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(owed || {}) };
+    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(ran ? { started: true, ...(r.ended ? { ended: r.ended } : {}), withheld: true } : {}), ...(owed || {}) };
     return { ...r, ...(owed || {}), touch: { ...touch, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
   async function call(ctx, input = {}) {
@@ -1102,7 +1104,6 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     // B-574d family 2: the OWNER's change of a tier is a person's decision — its lines on disk before the answer (the grant landed by
     // the engine's own road first), awaited off the loop, bounded; not landed ⇒ said by name, the journal keeps them
-    if (r.ok) { try { directAccessChanged(); } catch { } try { const m = getMounts(); if (m && typeof m.directGrantsChanged === 'function' && String(cred).startsWith('mount:')) m.directGrantsChanged(); } catch { } }   // r14146 / r14130 M6
     if (r.ok && tierLines && by === 'user' && !(await lineLanded(credDir(cred)))) return { ...r, ...owedOf('the access was changed') };   // G9: nothing ran — its own sentence
     return r;
   }
@@ -1174,6 +1175,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     for (const cred of new Set(state.shapes.map((s) => s && s.cred))) state.shapes = state.shapes.filter((s) => shapeStays(s, cred, heldNow, mark));
     if (state.shapes.length !== n || mark.stamped) save();
     try { notifyOwner(Object.keys(state.proposals)); } catch { }
+    try { endRunningCommandsAtStart(); } catch (e) { log.warn(`[channel-api] a running command card was not ended at the lift: ${(e && e.code) || 'an error without a code'}`); }   // r14162
   }
   const HELD_TIER_WORDS = 'Task Groups cannot be read right now, and this access comes through a Task Group — nothing ran; the card stays — decide it again once they read';
   const FILED_UNREAD_WORDS = 'This was filed while Task Groups could not be read, and this access comes through a Task Group — the agent\'s groups then are unknown, so nothing ran; reject it and let the agent ask again';
@@ -1218,7 +1220,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // r14146 R3: A STORAGE'S COMMAND that would not start now (a locked vault, a busy or limited storage) is refused BEFORE the mark: the
     // card stays pending and can be approved again
     const isRc = !!(req && req.method === 'RCLONE');
-    if (isRc) { const no = directNotReady(p.cred); if (no) return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; }
+    const rcCwd = isRc && req.headers && typeof req.headers['x-rclone-cwd'] === 'string' ? req.headers['x-rclone-cwd'] : null;
+    if (isRc) { const no = directNotReady(p.cred, rcCwd); if (no) return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; }
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
     if (always && p.offersAlways) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
@@ -1256,11 +1259,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) { back(); return unknownRefusal(p.principal); }   // the card stays pending
     if (tierNow(ctx, p.cred).tier === 'none') { dropShape(); p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason, atRefusal); }
     if (isRc) {
-      { const no = directNotReady(p.cred); if (no) { back(); return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; } }
+      { const no = directNotReady(p.cred, rcCwd); if (no) { back(); return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; } }
       // r14146 R3: ONE PRESS, ONE RUN (the mark above); once the mark LANDED the owner's clients are told and the press is ANSWERED; the run
       // ends in the background and then writes the card's outcome, its log line and the owner's notice (rcloneCardEnded)
       const runCtx = ctx, runC = c;
-      runRclone(runCtx, p.cred, runC, req, { card: p.id }).then((r) => rcloneCardEnded(p, r, runCtx, by, req, back), (e) => rcloneCardEnded(p, { ok: false, started: false, code: 'api_rclone_failed', error: String((e && e.message) || e).slice(0, 200) }, runCtx, by, req, back)).catch(() => { });
+      const pid = p.id;
+      runRclone(runCtx, p.cred, runC, req, { card: pid }).then((r) => rcloneCardEnded(pid, r, runCtx, by, req, was), (e) => rcloneCardEnded(pid, { ok: false, started: false, code: 'api_rclone_failed', error: String((e && e.message) || e).slice(0, 200) }, runCtx, by, req, was))
+        .catch((e) => log.warn(`[channel-api] a direct run's outcome was not written for ${pid} (${(e && e.code) || 'an error without a code'})`));   // r14162: never silent
       notifyOwner([p.id]);
       return { ok: true, running: true, says: 'it runs; its outcome lands on the card', proposal: proposalView(p) };
     }
@@ -1283,10 +1288,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** r14146 R3 / R4: AN APPROVED COMMAND's END, in the background — a command that STARTED is «ran» with its exit or why it was ended
    *  (never «Not run», never «refused»); one that met a locked vault, a busy, limited or blocked storage before its start goes back to
    *  PENDING (approve it again); any other that did not start failed «Not run — why». The card's outcome, its log line, the notice. */
-  async function rcloneCardEnded(p, r, ctx, by, req, back) {
-    if (state.proposals[p.id] !== p || p.status !== 'running') return;
+  async function rcloneCardEnded(id, r, ctx, by, req, was) {
+    const p = state.proposals[id];   // r14162: BY THE CARD's ID — a lifted hold may have replaced the record's object meanwhile
+    if (!p || p.status !== 'running') return;
     const started = !!(r && r.started);
-    if (!started && ['vault_locked', 'storage_busy', 'storage_limited', 'storage_blocked'].includes(r && r.code)) { back(); return; }
+    if (!started && ['vault_locked', 'storage_busy', 'storage_limited', 'storage_blocked'].includes(r && r.code)) {
+      // back to PENDING, and the card SAYS WHY (the refusal's own words) — approve it again
+      p.status = 'pending'; p.decidedAt = was ? was.decidedAt : null; p.decidedBy = was ? was.decidedBy : null; p.result = { notStarted: true, code: r.code, error: r.error || null };
+      save(); notifyOwner([id]); return;
+    }
     p.status = started ? 'ran' : 'failed';
     p.result = started ? { road: 'rclone', command: r.command, started: true, exitCode: r.exitCode, ...(r.ended ? { ended: r.ended, endedSays: r.endedSays } : {}), ...(r.withheld ? { withheld: true } : { stdout: r.stdout, stderr: r.stderr }), bytes: r.bytes || 0, truncated: !!r.truncated, ...(r.depthSays ? { depthSays: r.depthSays } : {}) }
       : { code: (r && r.code) || 'api_rclone_failed', error: (r && r.error) || 'the run did not start' };
@@ -1297,10 +1307,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (linesLeft(left, [p.cred])) owedRuns.set(p.id, { f: credDir(p.cred), lid });
   }
   /** r14146 R3: would a direct run of this storage start now? null, or the refusal by name (the mounts' own pre-spawn facts) */
-  function directNotReady(cred) {
+  function directNotReady(cred, cwd = null) {
     const M = getMounts(), id = String(cred || '').replace(/^mount:/, '');
     if (!M || typeof M.directReadyOf !== 'function') return null;
-    try { return M.directReadyOf(id); } catch { return null; }
+    try { return M.directReadyOf(id, { cwd }); } catch { return null; }
   }
   /** r14146 R3: A RUNNING COMMAND CARD MET AT A START — its hub stopped while it ran (the exit's flush ends the child and allows no store
    *  write at its start): ended in true words, never «Not run», never left running */

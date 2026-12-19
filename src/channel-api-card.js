@@ -12,7 +12,7 @@
 const W = require('./api-call-words.js');
 /** r5730 / r5731: a call's words — the answer the hub filed with it through the registry's contract (`p.words`, src/api-call-words.js
  *  describeCall: the kind's own describer, else the table), else the table itself. Never a branch on a kind. */
-const wordsOfCall = (p) => { const d = p && p.words && p.words.row === W.DESCRIBED_ROW ? W.describedOk(p.words) : null; return d || W.wordsOf(p); };
+const wordsOfCall = (p) => { if (String((p && p.method) || '').toUpperCase() === 'RCLONE') return W.wordsOf(p); const d = p && p.words && p.words.row === W.DESCRIBED_ROW ? W.describedOk(p.words) : null; return d || W.wordsOf(p); };   // r14162: a command's words come first
 
 const TTL_MS = 24 * 60 * 60 * 1000;     // a pending proposal expires after 24 h unanswered (said on the card and to the agent)
 const BODY_SHOWN = 2048;                // the card's 技术细节 fold shows the body (pretty-printed) up to 2 KB, then 「…」
@@ -101,6 +101,7 @@ function titleWords(h, { t = fill, lang = 'en' } = {}) {
 function outcomeOf(p, { now = Date.now() } = {}) {
   const f = fateOf(p);
   const r = (p && p.result) || {};
+  if (f === 'pending' && p && p.result && p.result.notStarted) return { key: 'Not started — {reason} · approve it again', params: { reason: String(p.result.error || p.result.code || '') } };   // r14162: back to pending after «it runs», said
   if (f === 'pending') return { key: 'Waiting for you · expires in {h} h', params: { h: Math.max(1, Math.ceil(((p.at || 0) + TTL_MS - now) / 3600000)) } };
   if (f === 'running') return { key: 'Running…', params: {} };
   if (f === 'ran' && isRclone(p)) return rcloneOutcome(p);

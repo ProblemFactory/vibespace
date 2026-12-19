@@ -1130,7 +1130,7 @@ if (typeof vault.onLock === 'function') vault.onLock(() => { try { mounts.endDir
 setImmediate(() => { try { mounts.sweepDirectOrphans().catch(() => { }); } catch { } });
 // r14130 M6: a grant changed on a storage's credential (any writer: a tier save, a revoke, a removal, an import) repaints its row's
 // line on EVERY client through the mounts list's own broadcast — hooked on the grants store's ONE change entry point
-try { require('./grants-store.js').store().onChange((c) => { if (c && c.door === 'channel-api' && /^mount:/.test(String(c.resource || ''))) mounts.directGrantsChanged(); }); } catch { /* no store: the next list read counts */ }
+try { require('./grants-store.js').store().onChange((c) => { if (c && c.door === 'channel-api' && /^mount:/.test(String(c.resource || ''))) setImmediate(() => { try { mounts.directGrantsChanged(); } catch { } }); }); } catch { /* no store: the next list read counts */ }
 // The task store regenerated TASK.md at boot BEFORE mounts existed (its shadow
 // predicate answered null) — redo it now that isMounted() can answer.
 try { onMountsUpdated?.(); } catch (e) { console.warn('[mounts] boot ctx resync failed:', e.message); }

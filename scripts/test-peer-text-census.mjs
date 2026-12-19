@@ -1054,7 +1054,7 @@ const PRINTS = {
     // B-1e09 (主开发 r14128 / r14146): a storage's DIRECT RUN — rclone's own output belted at its door; the rest our words and our codes
     'r.stdout': 'judged:rcloneAnswer — a direct run\'s stdout (rclone\'s text through the run masker seeded with what the vault sealed, then the door\'s belt)', 'r.stderr': 'judged:rcloneAnswer — the tail of a direct run\'s stderr (the same masker and belt)',
     'r.depthSays': `${V}:our sentence (a depth of one was added to a listing)`, 'r.truncatedSays': `${V}:our sentence (stdout was cut at the door's bound)`, 'r.endedSays': `${V}:our sentence (why the run was ended)`, 'r.ended': `${V}:the run's end code (bound, output-bound, a lock, the caller gone, an access ended, a removal, the hub's exit)`,
-    'pid': `${V}:an API proposal id (the door's own)`,
+    'pid': `${V}:an API proposal id (the door's own)`, 'CH_VERB_FLAGS.api.valued': `${O}:this CLI's own flags table (the api verb's valued flags — the rclone cut reads it, never printed as given)`, 'CH_VERB_FLAGS.api.tail': `${O}:this CLI's own table cell (the word the rclone cut stands on)`,
     'r.headers': 'judged:apiAnswer — the allow-listed response headers, belted', 'r.json': 'judged:apiAnswer — the vendor\'s JSON answer, belted',
     // B-3774 (b), lane lg-providers: the streamed read's saved line — the kept file's name and type are the vendor's words, belted at the door (streamOut: beltValue), the id ours
     'r.kept.id': `${V}:the kept api file's id (the door's own hex)`, 'r.kept.name': 'judged:apiAnswer — the kept file\'s name (the vendor\'s, sanitized), belted at the door', 'r.kept.mime': 'judged:apiAnswer — the vendor\'s type of the kept file, belted at the door',

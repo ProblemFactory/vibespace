@@ -100,8 +100,9 @@ function trimAttachmentCache(root, { max = ATTACH_CACHE_MAX, keep = null } = {})
 const shellWord = (v) => (/^[A-Za-z0-9._:\/@+=,-]+$/.test(String(v)) ? String(v) : `'${String(v).replace(/'/g, `'\\''`)}'`);
 /** B-1e09 (主开发 r14130): where the rclone command starts in `api <cred> [this CLI's flags] rclone <command…>` — the word «rclone»
  *  standing as the NEXT WORD after the credential, with only this CLI's own flags between (a valued flag's value is skipped: «--why
- *  rclone» or «--out rclone» never cuts). → its index in `argv` (argv[0] = the verb), or -1: no rclone command here. */
-function rcloneCutAt(argv, valued = []) {
+ *  rclone» or «--out rclone» never cuts). `tail` = the word, read from the verb's own table row (CH_VERB_FLAGS.api.tail: a declared cell,
+ *  never a branch on a provider's id — test-architecture §78). → its index in `argv` (argv[0] = the verb), or -1: no rclone command here. */
+function rcloneCutAt(argv, valued = [], tail = null) {
   if (!Array.isArray(argv) || argv[0] !== 'api') return -1;
   let words = 0;
   for (let i = 1; i < argv.length; i++) {
@@ -109,7 +110,7 @@ function rcloneCutAt(argv, valued = []) {
     if (valued.includes(a)) { i++; continue; }
     if (/^--[A-Za-z]/.test(a)) continue;
     if (++words === 1) continue;   // the credential
-    return a === 'rclone' ? i : -1;
+    return tail && a === tail ? i : -1;
   }
   return -1;
 }
@@ -159,8 +160,13 @@ const CH_VERB_FLAGS = {
   read: { valued: ['--limit', '--since', '--thread', '--around', '--before', '--before-at'], bare: ['--fresh', '--versions'] },
   attachment: { valued: ['--out'], bare: ['--force'] },
   resend: {}, proposals: { bare: ['--all'] }, status: {}, watches: {}, unwatch: {}, connect: {},
-  api: { valued: ['--body', '--header', '--host', '--json', '--out', '--timeout', '--why'], bare: ['--stream', '--wait'] },
+  api: { valued: ['--body', '--header', '--host', '--json', '--out', '--timeout', '--why'], bare: ['--stream', '--wait'], tail: 'rclone' },   // B-1e09: `tail` — the word after which every word is the storage road's own (rcloneCutAt)
 };
+// B-1e09 (主开发 r14128 / r14130): `api <cred> [this CLI's flags] rclone <command…>` — every word after «rclone» is rclone's own, never
+// this CLI's: it is cut off HERE — right after this table and BEFORE the flag law and the word scan (主开发 r14162 N1: below the law, every long flag of rclone's was refused as this CLI's) — and handed to the hub whole (rclone takes its own flags); the
+// cut stands only where «rclone» is the word after the credential (rcloneCutAt: a flag's VALUE that is that word never cuts)
+let RCLONE_TAIL = null;
+{ const ri = rcloneCutAt(args, CH_VERB_FLAGS.api.valued, CH_VERB_FLAGS.api.tail); if (ri > 1) { RCLONE_TAIL = args.slice(ri + 1); args.splice(ri + 1); } }
 // THE JUDGE is the four CLIs' shared one (src/agent-cli-text.js flagLaw — 主开发 r6135); an install without it judges nothing here
 {
   const own = verb === 'watch' ? (args.includes('--show') ? { bare: ['--show'] } : null) : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
@@ -174,11 +180,6 @@ const CH_VERB_FLAGS = {
 // watch (its rule flags are the hub's grammar) takes its target as written and loses this CLI's own flag only where the flag
 // stands AS a flag (no flag-shaped word right before it that may be waiting for its value). «The flag was given» is the scan's
 // fact, never a match of letters (another flag's value, the text itself).
-// B-1e09 (主开发 r14128 / r14130): `api <cred> [this CLI's flags] rclone <command…>` — every word after «rclone» is rclone's own, never
-// this CLI's: it is cut off HERE, before the word scan and the flag law, and handed to the hub whole (rclone takes its own flags); the
-// cut stands only where «rclone» is the word after the credential (rcloneCutAt: a flag's VALUE that is that word never cuts)
-let RCLONE_TAIL = null;
-{ const ri = rcloneCutAt(args, CH_VERB_FLAGS.api.valued); if (ri > 1) { RCLONE_TAIL = args.slice(ri + 1); args.splice(ri + 1); } }
 const verbSpec = verb === 'watch' ? null : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
 const SCAN = TX && verbSpec && typeof TX.scanArgs === 'function'
   ? TX.scanArgs(args.slice(1), CH_SPEC && CH_SPEC.doors ? { ...verbSpec, valued: [...(verbSpec.valued || []), '--text', '--text-file'] } : verbSpec)

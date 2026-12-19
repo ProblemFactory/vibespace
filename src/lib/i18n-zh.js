@@ -18824,6 +18824,7 @@ export default {
   "Ran · ended: the storage was removed": "已执行 · 已结束：该存储已被移除",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended: the asking call ended": "已执行 · 已结束：发起的调用已结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Output: {size}": "输出：{size}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Not started — {reason} · approve it again": "未开始 —— {reason} · 请再次批准",   // row B-1e09 (主开发 r14162, lane lg-providers): a command card back to pending says why
   "This credential is not available here any more — there is nothing to grant": "这个凭据在这里已不可用 —— 没有可授权的内容",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.": "你在这里添加的 agent 可以直接对这个存储运行 rclone，不经过挂载的文件夹；VibeSpace 会代为提供保存的登录凭据。它能访问该登录凭据能访问的一切。",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
 };

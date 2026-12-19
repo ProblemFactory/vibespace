@@ -637,7 +637,8 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
     limits: [
       'A granted agent can do on this storage whatever its saved sign-in can do; the tier decides what runs without asking, it does not narrow the sign-in. A command can also name another remote written in the command itself: that is the agent\'s own reach, not the storage\'s.',
       'Agents run as the same user as VibeSpace: one set on it can read the saved sign-in from a running rclone, as it already can from the mounted folder\'s own rclone. VibeSpace keeps the sign-in out of answers, cards and logs: that stops mistakes.',
-      'The output is filtered for the saved values; a part of one, or a sign-in renewed during the run, can pass.',
+      'The output is filtered for the saved values; a part of one, or a sign-in renewed during the run, can pass. On a storage set up as a custom rclone remote EVERY saved setting of 8 bytes or more is filtered, the plain ones too (VibeSpace cannot tell which one is the secret): a listing that prints one shows a placeholder.',
+      'A run that VibeSpace\'s own stop ends (an update, a restart) leaves no line in your log of calls; a card\'s run is ended in true words at the next start.',
       'Direct runs share the provider\'s request allowance with the folder; a busy agent can make the folder read «limited».',
       'A direct change shows in the mounted folder after the folder\'s own next refresh.',
       `One run ends after ${Math.round(bound.totalMs / 60e3)} minutes; a conversation on another machine is not served yet.`,

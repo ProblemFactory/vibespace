@@ -2302,6 +2302,9 @@ console.log('⑪a B-1e09: the card SHOWS the command (r14146 R1) and a command t
   ok(fates.exit1.key === 'Ran · exit {exit}' && fates.exit1.params.exit === 1 && fates.exit0.key === 'Ran · exit {exit}' && fates.exit0.params.exit === 0 && fates.bound.key === 'Ran · ended at its time bound' && fates.lock.key === 'Ran · ended by the vault\'s lock' && /restart of VibeSpace/.test(fates.restart.key) && fates.access.key === 'Ran · ended: the access was taken away' && fates.answer.key === 'Output: {size}',
     'r14146 R4: a command that started reads «Ran · exit N» (exit 0 too) or «Ran · ended: why» (its bound, a lock, a restart, the access taken away) — never «Not run», never an HTTP word', fates);
   ok(/RAN — exit 1/.test(receipt) && !/NOT run|HTTP/.test(receipt), 'the agent\'s receipt says it ran with its exit', receipt);
+  const back = CARD.outcomeOf(rec('copy ./x VS:bucket/x', { status: 'pending', result: { notStarted: true, code: 'storage_busy', error: 'this storage already runs 1 direct command' } }));
+  const described = title(CARD, rec('purge VS:bucket/projects/2024', { words: { row: W.DESCRIBED_ROW, key: 'do something else', params: {} } }));
+  ok(back.key === 'Not started — {reason} · approve it again' && /already runs/.test(back.params.reason) && described === 'Agent A wants to run: rclone purge VS:bucket/projects/2024', 'r14162: a card back to pending after «it runs» says why; a credential\'s describer never replaces a command\'s own words', { back, described });
   // THE REDS: the words' branch, the fate's branch — each removed in a copy
   const W2 = MUT.load('src/api-call-words.js', mutate(textOf('src/api-call-words.js'), "  if (method === 'RCLONE') return rcloneWords(path);", '  // (no RCLONE branch)'), 'rclone-words-branch');
   const w2 = W2.wordsOf(cases.purge);
@@ -2322,13 +2325,14 @@ const fs = require('fs'); const a = process.argv.slice(2); const flag = (n) => {
 const say = flag('--standin-say'); if (say) process.stdout.write(say + '\\n');
 fs.appendFileSync(process.env.STANDIN_LOG, JSON.stringify({ argv: a, config: process.env.RCLONE_CONFIG || null, mark: process.env.VS_DIRECT_RUN || null, cwd: process.cwd(), secretOnArgv: a.some((x) => x.includes(process.env.RCLONE_CONFIG_VS_SECRET_ACCESS_KEY || '\\u0000')), configExists: process.env.RCLONE_CONFIG ? fs.existsSync(process.env.RCLONE_CONFIG) : null }) + '\\n');
 process.stderr.write('2026/12/19 21:00:00 NOTICE: Config file "' + (process.env.RCLONE_CONFIG || '') + '" not found - using defaults\\nother words\\n');
-if (flag('--standin-helper')) require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();
+if (flag('--standin-helper')) require('child_process').spawn(process.execPath, ['-e', "setTimeout(() => require('fs').writeFileSync(process.argv[1], 'x'), Number(process.argv[2]))", process.env.STANDIN_LOG + '.helper-done', String(Number(flag('--standin-helper')))], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();
 const big = Number(flag('--standin-big')) || 0; if (big) process.stdout.write('x'.repeat(big));
 const bigErr = Number(flag('--standin-bigerr')) || 0; if (bigErr) process.stderr.write(('e'.repeat(99) + '\\n').repeat(Math.ceil(bigErr / 100)));
 if (a[0] === 'lsf' || a[0] === 'ls') process.stdout.write('a.txt\\nb/\\nthe key is ' + process.env.RCLONE_CONFIG_VS_SECRET_ACCESS_KEY + ' and the id is ' + process.env.RCLONE_CONFIG_VS_ACCESS_KEY_ID + '\\n');
-const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(Number(flag('--standin-exit')) || 0), ms);
+const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => { process.exitCode = Number(flag('--standin-exit')) || 0; }, ms);   // a NATURAL exit: its pipes drain first
 `);
   fs.chmodSync(STANDIN, 0o755);
+  const HELPER_MS = 3000;   // how long a stand-in's helper holds the pipes after rclone exits (the pipe grace answers well before it)
   const logs = () => { try { return fs.readFileSync(LOGF, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   // r14146 R5: a seam is a FACT waited for (the stand-in's own line, the live count), never a sleep a loaded machine reds or passes empty
   const waitFor = async (fn, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { let v = false; try { v = await fn(); } catch { v = false; } if (v) return true; await new Promise((z) => setTimeout(z, 10)); } return false; };
@@ -2344,8 +2348,11 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
   };
   const P = { kind: 'agent', id: 'conv-A', name: 'Agent A' };
   const world = async (opts = {}, OM = ORCH, MM = MountManager) => {
-    const mgr = mkMgr(MM, opts), eng = fakeEngine(), dataDir = fs.mkdtempSync(path.join(tmpRoot, 'd-'));
+    const mgr = mkMgr(MM, opts), eng = fakeEngine(), dataDir = fs.mkdtempSync(path.join(tmpRoot, 'd-')), hooks = new Set();
+    const set0 = eng.setApiGrants; eng.setApiGrants = async (cred, rows, o) => { const r0 = await set0(cred, rows, o); for (const h of hooks) h({ door: 'channel-api', resource: cred }); return r0; };
     const api = OM.create({ dataDir, engine: eng, getMounts: () => mgr, fetchFn, broadcast: () => {}, writer: LW() });
+    // r14162 «one road»: a grants write re-judges the live runs through the store's change, on the next turn — as channels-wiring writes it
+    hooks.add((c) => { if (c && c.door === 'channel-api') setImmediate(() => { try { api.directAccessChanged(); } catch { } }); });
     const grant = (tier) => api.setTiers('mount:s1', tier ? [{ principal: P, tier }] : []);
     return { mgr, eng, api, grant, dataDir };
   };
@@ -2387,14 +2394,32 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
     await w.grant('write-all');
     r.fullTrust = (await call(w.api, ['delete', 'VS:bucket/a'])).ok;
     }
+    // r14162 N3: an await (the folder's verdict) stands before the spawn — the access taken away there (by the engine's own rows: no hook
+    // fires) and the caller gone there each start NOTHING
+    if (want('n3')) {
+    await w.grant('read');
+    let release = null; w.mgr._cwdAsk = () => new Promise((z) => { release = () => z(null); });
+    fs.rmSync(LOGF, { force: true });
+    const p1 = call(w.api, ['lsf', 'VS:bucket']);
+    await waitFor(() => !!release);
+    w.eng.rows = w.eng.rows.filter((g) => !(g.scope && g.scope.id === 'mount:s1'));
+    release(); const a1 = await p1;
+    r.n3access = { code: a1.code, started: a1.started === true, ran: logs().length };
+    await w.grant('read'); release = null;
+    const stop = new AbortController();
+    const p2 = call(w.api, ['lsf', 'VS:bucket'], { signal: stop.signal });
+    await waitFor(() => !!release);
+    stop.abort(); release(); const a2 = await p2;
+    r.n3gone = { started: a2.started === true, ran: logs().length };
+    w.mgr._cwdAsk = null;
+    }
     // the tier asked AGAIN after the await, and the access ended ENDS the run: taken away during a run answers as no access (it ran)
     if (want('revoke')) {
     await w.grant('read');
     fs.rmSync(LOGF, { force: true });
-    const t1 = Date.now();
     const slow = call(w.api, ['lsf', 'VS:bucket', '--standin-sleep=4000']);
     await waitFor(() => logs().length > 0); await w.grant(null);
-    const sl = await slow; r.revoked = sl.code; r.revokedFast = Date.now() - t1 < 3500;
+    const sl = await slow; r.revoked = sl.code; r.revokedEnded = sl.ended || null;
     }
     // the lock's kill: a run in flight ends by its handle, answered vault_locked by name (M7)
     if (want('lock')) {
@@ -2409,12 +2434,12 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
     await w.grant('write-ask');
     fs.rmSync(LOGF, { force: true });
     const slowCard = await call(w.api, ['copy', './x', 'VS:bucket/x', '--standin-sleep=1200', '--standin-exit=1']);
-    const t0 = Date.now(); const apS = slowCard.proposal ? await approveOf(w, slowCard.proposal) : null; const dt = Date.now() - t0;
+    const apS = slowCard.proposal ? await approveOf(w, slowCard.proposal) : null;
     const runningSeen = (card(w, slowCard.proposal.id) || {}).status;
     await waitFor(() => (card(w, slowCard.proposal.id) || {}).status !== 'running');
     const cS = card(w, slowCard.proposal.id) || {};
-    const lineS = ((w.api.logFor(A, 'mount:s1') || {}).lines || []).find((l) => l && l.proposal === slowCard.proposal.id) || {};
-    r.press = { running: !!(apS && apS.running), fast: dt < 900, runningSeen, status: cS.status, exitCode: cS.result && cS.result.exitCode, outcome: CARD.outcomeOf(cS).key, verdict: lineS.verdict, code: lineS.code };
+    const lineS = ((w.api.logFor(A, 'mount:s1') || {}).lines || []).filter((l) => l && l.proposal === slowCard.proposal.id && l.verdict !== 'proposed').pop() || {};
+    r.press = { running: !!(apS && apS.running), runningSeen, status: cS.status, exitCode: cS.result && cS.result.exitCode, outcome: CARD.outcomeOf(cS).key, verdict: lineS.verdict, code: lineS.code };
     }
     // the access taken away while an approved command runs: it is ENDED, and its output never reaches the conversation (R5's road)
     if (want('access')) {
@@ -2459,9 +2484,10 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
   ok(d.ask.code === 'api_pending' && d.ask.ran === 0 && d.ask.offersAlways === false && d.approved.ok && d.approved.running && JSON.stringify(d.approved.argv) === JSON.stringify(['copy', './x', 'VS:bucket/x']) && d.approved.cwd && d.approved.status === 'ran' && d.approved.exitCode === 0,
     'a change under «ask each» waits for its card (nothing ran, no «always» offered — M2); Approve answers at its mark and runs the frozen command word for word in the folder it was asked from; the card lands «ran»', { ask: d.ask, approved: d.approved });
   ok(JSON.stringify(d.sensitive) === JSON.stringify(['api_pending', 'api_pending', 'api_pending', true]) && d.fullTrust === true, 'under «auto» a delete, a move out of the storage and a move to another spelling of it still ask, a move within runs; Full trust runs a delete', { sensitive: d.sensitive, fullTrust: d.fullTrust });
-  ok(d.revoked === 'api_not_granted' && d.revokedFast, 'the access taken away during a run ENDS it (as a lock does: long before its own end) and the tier asked again answers as no access', { revoked: d.revoked, fast: d.revokedFast });
+  ok(d.revoked === 'api_not_granted' && d.revokedEnded === 'access-ended', 'the access taken away during a run ENDS it (as a lock does) and the tier asked again answers as no access, saying it was ended', { revoked: d.revoked, ended: d.revokedEnded });
+  ok(d.n3access.code === 'api_not_granted' && !d.n3access.started && d.n3access.ran === 0 && !d.n3gone.started && d.n3gone.ran === 0, 'r14162 N3: the access taken away while the folder is judged, and the caller gone then — no child starts (the tier asked again and the stop read after that await, before the spawn)', { access: d.n3access, gone: d.n3gone });
   ok(d.lockKill.ok === false && d.lockKill.code === 'vault_locked' && d.lockKill.started === true && d.lockKill.ended === 'vault-locked', 'r14130 M7: a lock ends a run in flight by its handle and answers vault_locked BY NAME, saying it had started', d.lockKill);
-  ok(d.press.running && d.press.fast && d.press.runningSeen === 'running' && d.press.status === 'ran' && d.press.exitCode === 1 && d.press.outcome === 'Ran · exit {exit}' && d.press.verdict === 'approved' && d.press.code === 'exit-1',
+  ok(d.press.running && d.press.runningSeen === 'running' && d.press.status === 'ran' && d.press.exitCode === 1 && d.press.outcome === 'Ran · exit {exit}' && d.press.verdict === 'approved' && d.press.code === 'exit-1',
     'r14146 R3 / R4: the press answers at its LANDED mark while the command runs on; a command that ran and exited 1 is «ran», «Ran · exit N», its line approved with exit-1 — never «Not run», never «refused»', d.press);
   ok(d.accessCard.status === 'ran' && d.accessCard.ended === 'access-ended' && d.accessCard.withheld && !d.accessCard.leaked, 'r14146 R5: an approved command whose access is taken away while it runs is ended, and its output is WITHHELD from the card the conversation reads', d.accessCard);
   ok(d.ends.lock.status === 'ran' && d.ends.lock.outcome === 'Ran · ended by the vault\'s lock' && d.ends.exit.status === 'ran' && d.ends.exit.ended === 'hub-exit', 'R4: a lock during an approved run reads «Ran · ended by the vault\'s lock»; the exit road ends one and leaves no card running', d.ends);
@@ -2502,27 +2528,51 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
   ok(busy2.code === 'storage_busy' && own.code === 'api_rclone_refused', 'on a paced row one direct run at a time (storage_busy says so); the agent\'s own --tpslimit there is refused by name', { busy: busy2.code, own: own.code });
   ok((await call((await (async () => { const x = await world({ limited: true }); await x.grant('read'); return x; })()).api, ['lsf', 'VS:bucket'])).code === 'storage_limited', 'refused while the folder reads «limited» (storage_limited)');
   ok((await call((await (async () => { const x = await world({ locked: true }); await x.grant('read'); return x; })()).api, ['lsf', 'VS:bucket'])).code === 'vault_locked', 'the vault locked: vault_locked by name, never swallowed');
+  // r14162: ONE revoke made through the GRANTS STORE itself (not setTiers) ends the running command — a memory store, the engine reading it,
+  // and the store's change wired as src/server/channels-wiring.js wires it (the re-judge on the next turn: every listener has run by then)
+  {
+    const GS = require(path.join(REPO, 'src/server/grants-store.js')), GM = require(path.join(REPO, 'src/grant-model.js'));
+    const st = GS.create({ memory: true }), smgr = mkMgr(MountManager), seng = fakeEngine();
+    const rowsOf = () => st.rowsOfDoor('channel-api').flatMap((row) => (row.to || []).map((en) => { const pr = GM.toChannelPrincipal(en); return pr && en.tier ? { principal: { kind: pr.kind, id: pr.id, name: pr.name || null }, scope: { kind: 'adapter', id: String(row.resource) }, level: 'hidden', origin: 'api', api: en.tier, at: en.at || null, by: en.by || null, except: [] } : null; }).filter(Boolean));
+    seng.apiGrants = () => rowsOf(); seng.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, rowsOf());
+    seng.setApiGrants = async (cred, rows) => { const w0 = st.set('channel-api', cred, { to: GM.fromChannelApiRows(rows).to }, 'user'); return w0 && w0.ok === false ? w0 : { ok: true, rows }; };
+    const sapi = ORCH.create({ dataDir: fs.mkdtempSync(path.join(tmpRoot, 'gs-')), engine: seng, getMounts: () => smgr, fetchFn, broadcast: () => {}, writer: LW() });
+    st.onChange((c) => { if (c && c.door === 'channel-api') setImmediate(() => { try { sapi.directAccessChanged(); } catch { } }); });
+    const g0 = await sapi.setTiers('mount:s1', [{ principal: P, tier: 'read' }]);
+    ok(g0 && g0.ok === true && seng.apiTierFor(A, 'mount:s1').tier === 'read', 'the store-backed world grants Read through the store (its setup)', g0);
+    fs.rmSync(LOGF, { force: true });
+    const run = call(sapi, ['lsf', 'VS:bucket', '--standin-sleep=4000']);
+    await waitFor(() => logs().length > 0);
+    const w1 = st.set('channel-api', 'mount:s1', { to: [] }, 'user');
+    const rr = await run;
+    ok(!(w1 && w1.ok === false) && rr.code === 'api_not_granted' && rr.ended === 'access-ended', 'r14162: a revoke written to the grants store itself (no setTiers) ENDS the running command, and its answer is no access', { w1, code: rr.code, ended: rr.ended });
+  }
   // THE MOUNTS' OWN DOOR: bounds, ends, the folder's verdict, the scan's bound, the pipe grace, the spawn's slot
   const runs = async (MM = MountManager, only = null) => {
     const bm = mkMgr(MM), o = {};
+    // r14162 N2: the leader exits, a helper holds the pipes, a lock and the exit road come inside the grace — no signal is sent
+    const n2 = async () => { let kills = 0, exited = false; const pr = bm.runDirect('s1', ['size', 'VS:bucket', `--standin-helper=${HELPER_MS}`], { cwd: tmpRoot, pipeGraceMs: 800, killImpl: () => { kills++; }, onExit: () => { exited = true; } }); await waitFor(() => exited); bm.endDirectRuns('vault-locked'); bm.endDirectRuns('hub-exit'); const x = await pr; return { kills, ended: x.ended || null, exitCode: x.exitCode }; };
+    if (only && only.includes('n2')) { o.n2 = await n2(); return o; }
+    o.n2 = await n2();
     if (only && only.includes('flood')) { const fl = await bm.runDirect('s1', ['size', 'VS:bucket', '--standin-big=2000000', '--standin-bigerr=2000000'], { cwd: tmpRoot, outMax: 1000, errTail: 500 }); o.flood = { scanned: fl.scanned, bytes: fl.bytes, errLen: fl.stderr.length }; return o; }
     const bound = await bm.runDirect('s1', ['lsf', 'VS:bucket', '--standin-sleep=3000'], { cwd: tmpRoot, totalMs: 200 });
     o.bound = { ok: bound.ok, ended: bound.ended };
     const cut = await bm.runDirect('s1', ['size', 'VS:bucket', '--standin-big=5000'], { cwd: tmpRoot, outMax: 100 });
     o.cut = { truncated: cut.truncated, len: cut.stdout.length, bytes: cut.bytes, ended: cut.ended || null };
-    const catCut = await bm.runDirect('s1', ['cat', 'VS:bucket/big', '--standin-big=200000', '--standin-sleep=4000'], { cwd: tmpRoot, outMax: 100 });
-    o.catCut = { ended: catCut.ended, fast: catCut.ms < 3500 };
+    const catCut = await bm.runDirect('s1', ['cat', 'VS:bucket/big', '--standin-big=200000', '--standin-sleep=4000'], { cwd: tmpRoot, outMax: 100, endAtCut: true });   // the orchestrator hands endAtCut for cat (PURE RCLONE_RESULT_ON_STDOUT, ⑪)
+    o.catCut = { ended: catCut.ended };
     const flood = await bm.runDirect('s1', ['size', 'VS:bucket', '--standin-big=2000000', '--standin-bigerr=2000000'], { cwd: tmpRoot, outMax: 1000, errTail: 500 });
     o.flood = { scanned: flood.scanned, bytes: flood.bytes, errLen: flood.stderr.length };
-    const helper = await bm.runDirect('s1', ['size', 'VS:bucket', '--standin-helper=1'], { cwd: tmpRoot, pipeGraceMs: 200 });
-    o.helper = { fast: helper.ms < 1200, exitCode: helper.exitCode, busy: bm.directBusy('s1') };
+    fs.rmSync(LOGF + '.helper-done', { force: true });
+    const helper = await bm.runDirect('s1', ['size', 'VS:bucket', `--standin-helper=${HELPER_MS}`], { cwd: tmpRoot, pipeGraceMs: 200 });
+    o.helper = { fast: !fs.existsSync(LOGF + '.helper-done'), exitCode: helper.exitCode, busy: bm.directBusy('s1') };
     const ac = new AbortController();
     const gone = bm.runDirect('s1', ['lsf', 'VS:bucket', '--standin-sleep=4000'], { cwd: tmpRoot, signal: ac.signal });
     await waitFor(() => bm.directBusy('s1') === 1); ac.abort();
     o.callerGone = (await gone).ended;
     const ex = bm.runDirect('s1', ['lsf', 'VS:bucket', '--standin-sleep=4000'], { cwd: tmpRoot });
     await waitFor(() => bm.directBusy('s1') === 1); bm.endDirectRuns('hub-exit');
-    const exr = await ex; o.exitRoad = { ended: exr.ended, fast: exr.ms < 3500 };
+    const exr = await ex; o.exitRoad = { ended: exr.ended, signal: exr.signal };
     const rm = bm.runDirect('s1', ['lsf', 'VS:bucket', '--standin-sleep=4000'], { cwd: tmpRoot });
     await waitFor(() => bm.directBusy('s1') === 1); bm.endDirectRunsOf('s1', 'storage-removed');
     o.removed = (await rm).ended;
@@ -2548,10 +2598,11 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
   };
   const o = await runs();
   ok(o.bound.ended === 'bound' && o.bound.ok === false && o.cut.truncated === true && o.cut.len === 100 && o.cut.bytes >= 5000 && o.cut.ended === null, 'a run past its bound is ended (said); stdout past its cut is cut and said, its whole count kept, and a command whose stdout is not its result goes on', o);
-  ok(o.catCut.ended === 'output-bound' && o.catCut.fast, 'r14146 R2 (b): cat (its stdout IS its result) is ENDED at the cut — never runs on for its output', o.catCut);
+  ok(o.catCut.ended === 'output-bound', 'r14146 R2 (b): cat (its stdout IS its result) is ENDED at the cut — never runs on for its output', o.catCut);
   ok(o.flood.bytes >= 2000000 && o.flood.scanned < 60000 && o.flood.errLen <= 500, 'r14146 R2: a stand-in writing 2 MB on EACH pipe past the cut — the masker scans no more than the cut and the tail (stdout past it unread, stderr a ring masked once)', o.flood);
+  ok(o.n2.kills === 0 && o.n2.ended === null && o.n2.exitCode === 0, 'r14162 N2: after the leader\'s exit (the pipe grace\'s window) a lock and the exit road signal nothing — the group is signalled only while its leader is unreaped', o.n2);
   ok(o.helper.fast && o.helper.exitCode === 0 && o.helper.busy === 0, 'a helper that holds the pipes after rclone exits holds neither the answer nor the slot past the grace', o.helper);
-  ok(o.callerGone === 'caller-gone' && o.exitRoad.ended === 'hub-exit' && o.exitRoad.fast && o.removed === 'storage-removed', 'the caller gone, the hub\'s exit (killNow: at once) and a storage removed each end a run by its handle, said by its code', { callerGone: o.callerGone, exitRoad: o.exitRoad, removed: o.removed });
+  ok(o.callerGone === 'caller-gone' && o.exitRoad.ended === 'hub-exit' && o.exitRoad.signal === 'SIGKILL' && o.removed === 'storage-removed', 'the caller gone, the hub\'s exit (killNow: at once) and a storage removed each end a run by its handle, said by its code', { callerGone: o.callerGone, exitRoad: o.exitRoad, removed: o.removed });
   ok(o.spawn.code === 'spawn-failed' && o.spawn.started === false && o.spawn.busy === 0 && o.rel === 'cwd_refused', 'a spawn that fails frees its slot and says it did not start; a relative folder is refused by name (never the hub\'s own)', { spawn: o.spawn, rel: o.rel });
   ok(o.blocked === 'storage_blocked' && o.blockedRan === 0, 'r14130 M4 (b): a run whose folder is on a blocked storage is refused storage_blocked BEFORE anything is spawned', { blocked: o.blocked, ran: o.blockedRan });
   ok(o.ready.free === null && o.ready.gone === 'mount-gone' && o.ready.locked === 'vault_locked', 'directReadyOf: the pre-spawn facts by name (what an Approve asks before its mark)', o.ready);
@@ -2576,18 +2627,23 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
   {
     const { rcloneCutAt } = require(path.join(REPO, 'data/bin/vibespace-channels'));
     const V = ['--body', '--header', '--host', '--json', '--out', '--timeout', '--why'];
-    const cuts = { plain: rcloneCutAt(['api', 'mount:s1', 'rclone', 'ls'], V), why: rcloneCutAt(['api', 'mount:s1', '--why', 'rclone', 'rclone', 'ls'], V), outOnly: rcloneCutAt(['api', 'mount:s1', '--out', 'rclone', 'ls'], V), wait: rcloneCutAt(['api', 'mount:s1', '--wait', 'rclone', 'x'], V), docs: rcloneCutAt(['api', 'docs', 'mount:s1'], V), other: rcloneCutAt(['list', 'mount:s1', 'rclone'], V) };
+    const T = 'rclone', cuts = { plain: rcloneCutAt(['api', 'mount:s1', 'rclone', 'ls'], V, T), why: rcloneCutAt(['api', 'mount:s1', '--why', 'rclone', 'rclone', 'ls'], V, T), outOnly: rcloneCutAt(['api', 'mount:s1', '--out', 'rclone', 'ls'], V, T), wait: rcloneCutAt(['api', 'mount:s1', '--wait', 'rclone', 'x'], V, T), docs: rcloneCutAt(['api', 'docs', 'mount:s1'], V, T), other: rcloneCutAt(['list', 'mount:s1', 'rclone'], V, T) };
     ok(JSON.stringify(cuts) === JSON.stringify({ plain: 2, why: 4, outOnly: -1, wait: 3, docs: -1, other: -1 }), 'the CLI cuts at «rclone» only right after the credential and its own flags: a --why or --out VALUE that is that word never cuts', cuts);
     const CLI_SRC = textOf('data/bin/vibespace-channels');
     const MC = MUT.load('data/bin/vibespace-channels', mutate(CLI_SRC, '    if (valued.includes(a)) { i++; continue; }\n', ''), 'rclone-cli-cut');
-    ok(MC.rcloneCutAt(['api', 'mount:s1', '--why', 'rclone', 'rclone', 'ls'], V) === 3, 'RED (a flag\'s value not skipped, in a copy): «--why rclone» would cut the command at the why');
+    ok(MC.rcloneCutAt(['api', 'mount:s1', '--why', 'rclone', 'rclone', 'ls'], V, T) === 3, 'RED (a flag\'s value not skipped, in a copy): «--why rclone» would cut the command at the why');
     const http = require('http');
     const srv = http.createServer((req, res) => { let b = ''; req.on('data', (x) => { b += x; }); req.on('end', () => { const body = JSON.parse(b || '{}'); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ok: false, road: 'rclone', started: true, command: body.rclone[0], exitCode: 3, stdout: `got ${body.rclone.join(' ')} in ${body.cwd}\n`, stderr: 'a failed transfer\n', bytes: 20, truncated: false, ms: 5, ended: null })); }); });
     await new Promise((rs) => srv.listen(0, '127.0.0.1', rs));
     const env = { ...process.env, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_test' };
-    const cr = await new Promise((resolve) => { const pr = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-channels'), 'api', 'mount:s1', '--why', 'rclone', 'rclone', 'lsf', 'VS:bucket'], { env, cwd: tmpRoot }); let out = '', err = ''; pr.stdout.on('data', (x) => { out += x; }); pr.stderr.on('data', (x) => { err += x; }); pr.on('close', (code) => resolve({ code, out, err })); });
+    const runCli = (file) => new Promise((resolve) => { const pr = spawn(process.execPath, [file, 'api', 'mount:s1', '--why', 'rclone', 'rclone', 'lsf', 'VS:bucket', '--max-depth', '2', '--dry-run'], { env, cwd: tmpRoot }); let out = '', err = ''; pr.stdout.on('data', (x) => { out += x; }); pr.stderr.on('data', (x) => { err += x; }); pr.on('close', (code) => resolve({ code, out, err })); });
+    const cr = await runCli(path.join(REPO, 'data/bin/vibespace-channels'));
+    const CUT = "let RCLONE_TAIL = null;\n{ const ri = rcloneCutAt(args, CH_VERB_FLAGS.api.valued, CH_VERB_FLAGS.api.tail); if (ri > 1) { RCLONE_TAIL = args.slice(ri + 1); args.splice(ri + 1); } }\n";
+    const below = MUT.write('data/bin/vibespace-channels', mutate(mutate(CLI_SRC, CUT, ''), "const verbSpec = verb === 'watch'", CUT + "const verbSpec = verb === 'watch'"), 'rclone-cli-cut-below-law');
+    const crRed = await runCli(below);
     srv.close();
-    ok(cr.code === 3 && /got lsf VS:bucket in /.test(cr.out) && /a failed transfer/.test(cr.err), 'the CLI hands the command whole (its --why value kept out of it) with its own folder, prints stdout and the stderr tail, and EXITS WITH RCLONE\'S STATUS', cr);
+    ok(cr.code === 3 && /got lsf VS:bucket --max-depth 2 --dry-run in /.test(cr.out) && /a failed transfer/.test(cr.err), 'r14162 N1: the CLI hands the command WHOLE, rclone\'s long flags included (the docs\' own example), with its --why value kept out of it and its own folder; prints stdout and the stderr tail, and EXITS WITH RCLONE\'S STATUS', cr);
+    ok(crRed.code !== 3 && !/got lsf/.test(crRed.out), 'RED (the cut below the flag law, in a copy): --max-depth is refused as this CLI\'s own flag and nothing is sent', crRed);
   }
   // THE PINS of the wiring (each a line of the tip's own text; their roads are heavy): the lock, the exit, the access ended, the removal, the page
   const WIRE = textOf('src/server/mounts-plugins-wiring.js'), CHW = textOf('src/server/channels-wiring.js'), SRV = textOf('server.js'), MSRC0 = textOf('src/mounts.js'), SBM = textOf('src/lib/sidebar-mounts.js'), ART = textOf('src/agent-routes.js');
@@ -2595,6 +2651,7 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
     'the wiring: a vault lock and the hub\'s exit end the runs; a grant change by any writer ends a run whose access ended and repaints the storage rows', null);
   { const at0 = MSRC0.indexOf('This credential still has mount points under it — remove those first.'), atEnd = MSRC0.indexOf("this.endDirectRunsOf(id, 'storage-removed')", at0), atFresh = MSRC0.indexOf('this._freshAfresh(id);', at0);
     ok(at0 > 0 && atEnd > at0 && atFresh > atEnd, 'a storage removed ends its runs — after the removal\'s two refusals (a refused removal ends nothing)', { at0, atEnd, atFresh }); }
+  ok((OSRC.match(/directAccessChanged\(\)/g) || []).length === 1 && /endRunningCommandsAtStart\(\); \} catch \(e\) \{ log\.warn\(`\[channel-api\] a running command card was not ended at the lift/.test(OSRC) && /p\.status !== 'pending' && p\.status !== 'running'\)/.test(OSRC), 'r14162: ONE road for a grants change (setTiers calls no hook of its own); a running command card is ended at a lift too; a running card is never pruned');
   ok(/if \(m\.direct === true\)/.test(SBM) && /Number\(m\.directGrants\)/.test(SBM) && !/_askDirectGrants|fetchJson\('\/api\/channels\/api'\)/.test(SBM), 'r14130 M6: the page draws the line by the row\'s own cells and asks the hub nothing at a render');
   ok(['cwd_refused: 400', 'hidden_chars: 400', 'storage_blocked: 503', "'spawn-failed': 503", "'mount-unreadable': 409"].every((x) => ART.includes(x)) && /out\.started === true && typeof out\.command === 'string' && !out\.code/.test(ART), 'the route answers the new refusals by name (never a bare 500), and a run that started with its output', null);
   // THE REDS of the door, each a placed change of the tip's own source
@@ -2608,12 +2665,18 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(N
   const reask = "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), ...fate, withheld: true };   // the access taken away during the run: «it ran», its output withheld";
   const noRecheck = await door(MUT.load('src/server/channel-api.js', mutate(OSRC, reask, '    // (runRclone\'s re-ask removed)'), 'rclone-no-recheck-approve'), MountManager, ['access']);
   ok(noRecheck.accessCard.leaked === true, 'RED (R5, runRclone\'s re-ask removed, in a copy): on the APPROVE road — its only re-ask — an approved run\'s output reaches a conversation whose access was taken away', noRecheck.accessCard);
-  const noRecheck2 = await door(MUT.load('src/server/channel-api.js', mutate(mutate(OSRC, reask, '    // (runRclone\'s re-ask removed)'), "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(owed || {}) };", '    // (callRclone\'s re-ask removed)'), 'rclone-no-recheck-both'), MountManager, ['revoke']);
+  const noRecheck2 = await door(MUT.load('src/server/channel-api.js', mutate(mutate(OSRC, reask, '    // (runRclone\'s re-ask removed)'), "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(ran ? { started: true, ...(r.ended ? { ended: r.ended } : {}), withheld: true } : {}), ...(owed || {}) };", '    // (callRclone\'s re-ask removed)'), 'rclone-no-recheck-both'), MountManager, ['revoke']);
   ok(noRecheck2.revoked !== 'api_not_granted', 'RED (R5, BOTH re-asks removed, in a copy): on the call road the access taken away during the run still answers the output', noRecheck2.revoked);
   const awaited = await door(MUT.load('src/server/channel-api.js', mutate(OSRC, '      runRclone(runCtx, p.cred, runC, req, { card: p.id }).then(', '      await runRclone(runCtx, p.cred, runC, req, { card: p.id }).then('), 'rclone-press-holds'), MountManager, ['press']);
-  ok(awaited.press.fast === false, 'RED (R3, the press awaiting the run, in a copy): an Approve holds its press for the whole run', awaited.press);
+  ok(awaited.press.runningSeen !== 'running', 'RED (R3, the press awaiting the run, in a copy): an Approve holds its press for the whole run (its answer comes after the card already ran)', awaited.press);
   const noLock = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, "  endDirectRuns(why = 'hub-exit') { for (const set of this._directLive().values()) for (const rec of [...set]) { try { if (why === 'hub-exit') rec.killNow(why); else rec.stop(why); } catch { } } }", "  endDirectRuns(why = 'hub-exit') { }"), 'rclone-no-lock-kill').MountManager, ['lock']);
   ok(noLock.lockKill.ended !== 'vault-locked', 'RED (a lock that ends nothing, in a copy): the run goes on with the sign-in after the lock', noLock.lockKill);
+  const n2red = await runs(MUT.load('src/mounts.js', mutate(MSRC, '        rec.exited = true; clearTimeout(bound); if (rec.hard) { clearTimeout(rec.hard); rec.hard = null; }', '        clearTimeout(bound);'), 'rclone-signal-after-exit').MountManager, ['n2']);
+  ok(n2red.n2.kills > 0, 'RED (N2, the exit not marked, in a copy): a lock inside the pipe grace signals the reaped leader\'s number', n2red.n2);
+  const n3a = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, "    if (typeof mayStart === 'function') { let no = null; try { no = mayStart(); } catch { no = { code: 'api_not_granted', error: 'the access could not be asked again — nothing ran' }; } if (no) return { ok: false, started: false, ...no }; }", '    // (the tier not asked again after the folder)'), 'rclone-no-mayStart').MountManager, ['n3']);
+  ok(n3a.n3access.started === true, 'RED (N3, the tier not asked again after the folder\'s await, in a copy): a child starts for an access taken away', n3a.n3access);
+  const n3b = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, "    if (signal && signal.aborted) return { ok: false, started: false, code: (signal.reason && signal.reason.code) || 'caller-gone', error: 'the run was stopped while its folder was judged — nothing ran' };", '    // (a stop during the folder not read)'), 'rclone-no-abort-read').MountManager, ['n3']);
+  ok(n3b.n3gone.started === true, 'RED (N3, a stop during the folder\'s await not read, in a copy): a child starts for a caller that is gone', n3b.n3gone);
   const unbounded = await runs(MUT.load('src/mounts.js', mutate(MSRC, '      if (truncated) return;   // (a) past the cut: unread', "      if (truncated) { try { masker.push('out', dOut.write(b)); } catch { } return; }"), 'rclone-scan-past-cut').MountManager, ['flood']);
   ok(unbounded.flood.scanned > 60000, 'RED (R2, stdout past the cut decoded and masked, in a copy): the loop scans every byte of the run', unbounded.flood);
   const sweepComm = await sweep(MUT.load('src/mounts.js', mutate(MSRC, "      if (comm == null || !programs.has(comm.replace(/\\n$/, ''))) continue;", '      // (any program opened)'), 'rclone-sweep-comm').MountManager);

@@ -18823,6 +18823,7 @@ export default {
   "Ran · ended: the storage was removed": "実行済み · 終了：ストレージが削除されました",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Ran · ended: the asking call ended": "実行済み · 終了：呼び出し元が終了しました",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "Output: {size}": "出力：{size}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Not started — {reason} · approve it again": "開始されませんでした — {reason} · もう一度承認してください",   // row B-1e09 (主开发 r14162, lane lg-providers): a command card back to pending says why
   "This credential is not available here any more — there is nothing to grant": "この認証情報はここでは利用できなくなりました — 許可できるものはありません",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.": "ここに追加したエージェントは、マウントしたフォルダーを経由せずにこのストレージで直接 rclone を実行できます。保存済みのサインイン情報は VibeSpace が提供します。そのサインイン情報で届く範囲すべてにアクセスできます。",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
 };
