@@ -183,7 +183,35 @@ const openCard = (olderWord) => evaljs(`(async () => { const sleep = (ms) => new
 /** back on All (its end rows are drawn there only) */
 const allView = () => evaljs(`(() => { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (!b) return false; b.click(); return true; })()`);
 async function openAll() { return evaljs(`(async () => { const sb = window.app.sidebar; if (!sb._railEl) return false; sb._railGo('channels'); for (let i = 0; i < 80; i++) { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`); }
-async function waitFor(olderWord, cond, ms = 40000) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
+// 主开发 r13907 (record 4357's law): the suite's ONE named bound — every wait of a fact of the page judges under it
+const WAIT_MS = 40000;
+// ③'s FACTS of All's paging (主开发 r13907): the page's own reads of All's rows (/api/channels/rows, view all, no adapter, no words)
+// SPIED — how many are in flight and whether each answer named a next page; never changed, but for the red control's CUT (an
+// answer with its next page taken out: a list that truly has no end)
+const ROWS_SPY = `(() => { if (window.__vsRows) return true; const of = window.fetch.bind(window); const S = window.__vsRows = { inFlight: 0, answers: [], cut: false };
+  window.fetch = (u, ...a) => { const s = String(u && u.url || u); if (!/\\/api\\/channels\\/rows\\?/.test(s) || /[?&](adapter|q|who)=/.test(s)) return of(u, ...a);
+    S.inFlight++;
+    return of(u, ...a).then(async (r) => { const j = await r.clone().json().catch(() => null); S.answers.push({ more: /beforeAt=/.test(s), next: S.cut ? false : !!(j && j.next), cut: S.cut });   /* the answer AS THE PAGE GETS IT */
+      return S.cut && j ? new Response(JSON.stringify({ ...j, next: null }), { status: r.status, headers: { 'content-type': 'application/json' } }) : r; }).finally(() => { S.inFlight--; }); };
+  return true; })()`;
+const ROWS_STATE = `(() => { const S = window.__vsRows; const p = document.querySelector('.rail-panel-channels'); const e = p && p.querySelector('.chan-groups .chan-list-end');
+  return { inFlight: S ? S.inFlight : -1, answers: S ? S.answers.length : 0, lastNext: S && S.answers.length ? S.answers[S.answers.length - 1].next : null, end: !!e, busy: !!e && e.classList.contains('chan-row-skeleton') }; })()`;
+/** A SETTLED look at All's end, never one look: no read in flight, and either its end drawn and idle (more to read) or, with no end,
+ *  the last answer named no next page (read whole, by the server's own word) — under the deadline, else said timed out */
+async function settledAll(deadline) { for (;;) { const s = await evaljs(ROWS_STATE).catch(() => null);
+  if (s && s.inFlight === 0 && (s.end ? !s.busy : s.lastNext === false)) return { ...s, whole: !s.end };
+  if (Date.now() > deadline) return { ...(s || {}), whole: false, timedOut: true }; await sleep(100); } }
+/** ③'s road: All's own end scrolled into view, page after page — before and between looks the end SETTLED (above); a scroll's
+ *  read awaited as an answer of All (a fact); ends at the oldest row, the list read whole, or the deadline (WAIT_MS) */
+async function pageOn(olderWord) { const deadline = Date.now() + WAIT_MS; let s = await settledAll(deadline), r = await facts(olderWord), looks = 0;
+  for (; looks < 60 && r && r.older.length < 200 && !s.whole && !s.timedOut && s.end; looks++) {
+    const n0 = s.answers;
+    await evaljs(`(() => { const e = document.querySelector('.rail-panel-channels .chan-groups .chan-list-end'); if (e) e.scrollIntoView({ block: 'end' }); return !!e; })()`);   // All's own end brought into view: its sentinel reads the next page
+    for (;;) { const a = await evaljs(ROWS_STATE).catch(() => null); if ((a && a.answers > n0) || Date.now() > deadline) break; await sleep(100); }   // that page's read answered (a fact)
+    s = await settledAll(deadline); r = await facts(olderWord);
+  }
+  return { r, s, looks }; }
+async function waitFor(olderWord, cond, ms = WAIT_MS) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
 const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', searching: 'Searching older mail…', busy: 'Many searches are running — older mail is searched when one ends', over: 'Older mail further down is searched as you scroll', unread: 'Part of the older mail could not be searched', none: 'No conversation matches' } };
 const zhRow = (k) => { const line = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8').split('\n').find((x) => x.trim().startsWith(JSON.stringify(k) + ':')); return line ? JSON.parse(line.trim().replace(/^"(?:[^"\\]|\\.)*":\s*/, '').replace(/,\s*(\/\/.*)?$/, '')) : null; };
 W.zh = { older: zhRow('older mail'), cannot: zhRow('The older mail of this account cannot be read now'), searching: zhRow('Searching older mail…'), busy: zhRow('Many searches are running — older mail is searched when one ends'), over: zhRow('Older mail further down is searched as you scroll'), unread: (zhRow('Part of the older mail could not be searched ({n} of {m} parts)') || '').split('（')[0], none: (zhRow('No conversation matches "{q}".') || '').split('{q}')[0].replace(/[“"「]$/, '') };
@@ -216,13 +244,17 @@ try {
   ok(verdictOf(await allView()), 'back on the All list');
 
   console.log('③ scrolled into the older mail: All\'s own end loads itself, page after page, no row twice');
-  let r3 = await facts(W.en.older);
-  for (let k = 0; k < 60 && r3 && r3.older.length < 200; k++) {
-    const had = await evaljs(`(() => { const e = document.querySelector('.rail-panel-channels .chan-groups .chan-list-end'); if (e) e.scrollIntoView({ block: 'end' }); return !!e; })()`);   // All's own end brought into view: its sentinel reads the next page
-    if (!had) break;   // no end: All is whole
-    await sleep(400);
-    r3 = await facts(W.en.older);
-  }
+  // 主开发 r13907: pick 6's hosted first try broke at its FIRST look on «no end», which it read as «All is whole»: the leg had just
+  // come back to All (the list read again on view) and its read had not answered. Now a SETTLED look before and between looks
+  // (settledAll), under WAIT_MS. RED CONTROL first: a list that TRULY has no end (the spy cuts the next page from All's answers,
+  // as a server with no more) must read red — whole by the server's word, short of the oldest row — never a wait that passes
+  await evaljs(ROWS_SPY); await evaljs('window.__vsRows.cut = true');
+  const cutRoad = await pageOn(W.en.older);
+  ok(!!cutRoad.r && cutRoad.s.whole === true && !cutRoad.s.timedOut && cutRoad.r.older.length < 200 && !cutRoad.r.older.includes('fake-poll/old0199'), `RED CONTROL (a list that truly has no end — the next page cut from All's answers): the leg reads it whole at ${cutRoad.r && cutRoad.r.older.length} older rows, short of the oldest (its judge below would read it red)`, { looks: cutRoad.looks, s: cutRoad.s });
+  ok(verdictOf(await load('en')), 'the page loaded again (en) — the cut gone with it');
+  ok(verdictOf(await openAll()), 'the Channels rail opened on its All list again');
+  await evaljs(ROWS_SPY);
+  const road3 = await pageOn(W.en.older), r3 = road3.r;
   const twice = r3 ? r3.all.length - new Set(r3.all).size : -1;
   ok(!!r3 && r3.older.length >= 200 && twice === 0 && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows in All read by scrolling its own end (the oldest reached, old0199: ${!!r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.all.length} rows, ${twice} twice`, { first: r3 && r3.all.slice(0, 3), last: r3 && r3.all.slice(-3), page: PAGE_SAYS.slice(-8) });
   await shot('4-scrolled-en');
