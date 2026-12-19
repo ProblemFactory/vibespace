@@ -60,7 +60,12 @@ const cleanup = () => {
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 const STATE = path.join(root, 'app-state.json'), PINS = path.join(root, 'pins.log'), RUNS = path.join(root, 'runs.log');
-const setApp = (rect, title = 'Blender 4.2') => fs.writeFileSync(STATE, JSON.stringify({ rect, title }));
+// 主开发 r14148 (the hosted proof of 2.369.449, its first try): the device watch ends at ONE gone reading — the product's rule
+// (src/machine-window.js: a gone dump is pushed at once and ends the watch), and it is right to believe it — so the fixture
+// PowerShell, which reads this file every 100 ms of a watch, must never see a half-written one. Written in place, a read between
+// the truncate and the write took the rectangle as none and said the window GONE: ③ never followed and its click sent nothing.
+// Written WHOLE: a temp file renamed over it (a read sees the old state or the new, never half)
+const setApp = (rect, title = 'Blender 4.2') => { const tmp = STATE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ rect, title })); fs.renameSync(tmp, STATE); };
 setApp([300, 200, 800, 500]);
 fs.writeFileSync(PINS, '');
 // the fixture "PowerShell": reads the encoded script and answers as the real one prints on Windows (one dump per round)
@@ -335,6 +340,7 @@ console.log('① – ⑤ desk 1100 px');
   ok(drag.length >= 3 && Math.max(...drag.map((e) => e.x)) <= 300 + 800 - 1 && Math.max(...drag.map((e) => e.x)) >= 300 + 800 - 3 && verdictOf(drag.some((e) => !(e.mask & 1))), `② a drag out of the crop is held at the app's right edge (max x ${Math.max(...drag.map((e) => e.x))} ≤ 1099; the release arrives)`, drag);
 
   console.log('③ the app moves: the crop follows');
+  console.log('    · the state moves WHOLE (a temp file renamed over it): the device watch ends at ONE gone reading (src/machine-window.js), so the fixture never shows a half file — the product is right to believe it');
   setApp([450, 250, 800, 500]); vnc.repaint();
   ok(verdictOf(await p.until(`(() => { const g = ${GEO}; return g && Math.abs(g.stage[0] + 450 * ${s}) < 0.6; })()`, 5000)), '③ the pane follows the new rectangle (pushed by the device watch, long-polled by the page)');
   g = await p.ev(GEO);
