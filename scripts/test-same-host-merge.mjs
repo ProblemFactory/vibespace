@@ -491,5 +491,28 @@ try {
       && rcp > 1 && rmv > 1,
       `the copy «${cp.body && cp.body.error}» and the move (${mv.body && mv.body.code}): ${cpSent} and ${mvSent} command(s) sent, each the «stands there» read — RED (both doors cut, a copy): the relative source sent on, ${rcp} and ${rmv} commands`, { cp: cp.body, mv: mv.body, red: [rcp, rmv] });
   }
+  console.log('㉙ 主开发 r13934 / r13935 (FORM H): ONE ssh machine — a folder whose name holds a backslash merged with Replace (the pack from inside: its name never reaches tar); a root that is a LINK refused onto a standing folder in the release\'s words, never followed');
+  {
+    const run = async (cht, link) => { const sc = scene(), name = link ? 'lnk' : 'a\\b c', src = path.join(sc.home, name), site = path.join(sc.home, 'site');
+      if (link) { tree(sc.home, { 'tgt/t.txt': 't\n' }); fs.symlinkSync('tgt', src); } else tree(src, { 'x.txt': 'new x\n', 'sub/y.txt': 'new y\n' });
+      const res = await call(cht.__doCopy, { host: 'm1', src, dest: site, overwrite: true }, { rfs: machine(sc) });
+      return { code: res.code, error: res.body && res.body.error, x: read(path.join(site, 'x.txt')), y: read(path.join(site, 'sub/y.txt')), keep: read(path.join(site, 'keep.txt')), t: read(path.join(site, 't.txt')) }; };
+    const RELP = routes(anchored(FILES, "( cd \"$xs\" && cd -- \"./$xB\" && exec tar -cf - . )", '( cd "$xs" && exec tar -cf - "./$xB" )', 'the release pack'), 'h-same-relpack');   // stale-pins: kept — the RED: the release's pack
+    const NOL = routes(anchored(FILES, "if [ -L \"$xs/$xB\" ]; then ${linkRoot}; else", 'if false; then :; else', 'the linked root cut'), 'h-same-nolink');   // stale-pins: kept — the RED
+    const m1 = await run(LIVE, false), m1r = await run(RELP, false), m2 = await run(LIVE, true), m2r = await run(NOL, true);
+    ok(m1.code === 200 && m1.x === 'new x\n' && m1.y === 'new y\n' && m1.keep === 'kept\n' && !(m1r.code === 200 && m1r.x === 'new x\n')
+      && m2.code === 400 && /the copy of lnk is a link or a file: it is not merged into the folder/.test(String(m2.error)) && m2.t === null && m2.keep === 'kept\n' && m2r.t === 't\n',
+      `a backslash name merged (x.txt ${m1.x === 'new x\n' ? 'replaced' : 'NOT'}, keep.txt ${m1.keep === 'kept\n' ? 'stays' : 'LOST'}) — RED (the release's pack, a copy): «${m1r.error}»; a linked root onto a standing folder: «${m2.error}», nothing of its target landed — RED (its branch cut, a copy): the link FOLLOWED, t.txt ${m2r.t === 't\n' ? 'landed' : 'not landed'}`, { m1, m1r, m2, m2r });
+    // 主开发 r13936 (THE MUST) on ONE far machine: a LINK to a folder MOVED to a new name, named «lnk/» — the link moved, its target as written,
+    // the folder it pointed to standing whole where it stood; RED (the door's strip cut, a copy: the release's form): the far road named the
+    // FOLDER through the slash
+    const mvl = async (rt) => { const sc = scene(); tree(sc.home, { 'tgt/t.txt': 't\n' }); fs.symlinkSync('tgt', path.join(sc.home, 'lnk'));
+      const res = await call(rt.__doMove, { host: 'm1', src: path.join(sc.home, 'lnk') + '/', dest: path.join(sc.home, 'moved') }, { rfs: machine(sc) });
+      const lk = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : null; } catch { return null; } };
+      return { code: res.code, error: res.body && res.body.error, moved: lk(path.join(sc.home, 'moved')), srcLink: lk(path.join(sc.home, 'lnk')), t: read(path.join(sc.home, 'tgt', 't.txt')) }; };
+    const m3 = await mvl(LIVE), m3r = await mvl(routes(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string' && /[^/]\\/+$/.test(b.src)) b.src = b.src.replace(/\\/+$/, ''); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-same-nodoor'));   // stale-pins: kept — the RED
+    ok(m3.code === 200 && m3.moved === 'tgt' && m3.srcLink === null && m3.t === 't\n' && !(m3r.moved === 'tgt' && m3r.srcLink === null && m3r.t === 't\n'),
+      `r13936: a link moved on one far machine named «lnk/»: «moved» is ${m3.moved === 'tgt' ? 'the link, its target as written' : `NOT the link (${JSON.stringify(m3)})`}, the source link ${m3.srcLink === null ? 'gone' : 'STANDS'}, its folder ${m3.t === 't\n' ? 'whole where it stood' : 'MOVED OR EMPTIED'} — RED (the door's strip cut, a copy): ${JSON.stringify(m3r)}`, { m3, m3r });
+  }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

@@ -78,7 +78,9 @@ const transfer = async (cht, s, { src, dest, overwrite = true, move = false, loc
   // the stand-in machine's info: `~` is that machine's home, as its own shell reads it
   const inst = { info: async (h, p) => ({ isDirectory: fs.statSync(String(p).replace(/^~(?=\/|$)/, s.e.HOME)).isDirectory() }), _run: run, _spawn: (h, cmd) => { const c = cp.spawn('sh', ['-c', cmd], { env: s.e }); (s.kids = s.kids || []).push(c); return c; },
     _win: async () => null, standsAt: RFS.prototype.standsAt,   // the machine's own answer — the real probe over the stand-in
-    _host: (id) => ({ id }), hosts: { sshArgs: () => ['-o', 'BatchMode=yes', 'made-up-host'], sshEnv: () => s.e }, remove: async (h, p) => { fs.rmSync(p, { recursive: true, force: true }); } };
+    _host: (id) => ({ id }), hosts: { sshArgs: () => ['-o', 'BatchMode=yes', 'made-up-host'], sshEnv: () => s.e }, _dev: async () => null,
+    // 主开发 r13936: REAL_REMOVE — a move's far removal run AS BUILT (RemoteFs's own rm -rf through the builder, under the stand-in's sh)
+    remove: s.e.REAL_REMOVE ? RFS.prototype.remove : async (h, p) => { fs.rmSync(p, { recursive: true, force: true }); } };
   const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
   const body = hosts ? { src, dest, overwrite, ...hosts } : local ? { src, dest, overwrite } : { src, dest, srcHost: 'h-from', destHost: 'h-to', overwrite };
   const here = local || !!hosts;   // a machine of the copy is THIS one (hosts: one named, one '')

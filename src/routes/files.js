@@ -1600,6 +1600,47 @@ const transferOps = new Map(); // opId → {done,total,status,error,dest,cancel}
 // poll must watch both names. B-ddf3 (r5732): the tag is the call's own (`partTag`), handed to the worker so the poll watches that
 // very name — two copies of one name at once never share a partial
 const PARTIAL_SUFFIX = '.vs-partial';
+// 主开发 r13936 (THE MUST): A COPY's OR A MOVE's SOURCE LOSES ITS TRAILING SLASHES ONCE, AT THE DOOR (never the root, «/»). A link named
+// «link/» is the folder it points to for every program that reads the name: a recursive removal of it EMPTIES that folder and leaves the
+// link, and a rename of it renames that folder. So no later line (the folder test, the count, the pack, the link's probe, a rename, the
+// removal of a move's source on every road) can name a link through a slash. Only a hand-made request names one: the page builds every
+// source as «<folder>/<entry>» (主开发 r13937)
+const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string' && /[^/]\/+$/.test(b.src)) b.src = b.src.replace(/\/+$/, ''); };
+// 主开发 r13934 FORM H (the measure of 12-19, scripts/test-tar-names-probe.mjs, never lined): NO FORM OF HANDING A NAME TO tar HOLDS ON
+// EVERY ARCHIVER — GNU tar unquotes a backslash in any name on its command line (-C's too), busybox knows none of GNU's switches; so the
+// name never reaches tar: the pack runs INSIDE the folder and packs «.», the extract runs INSIDE «<stage>/<name>» made by mkdir, and the
+// rename puts it at its name. bsdtar stands on no test machine (NOT MEASURED): tar sees only «.» and a plain folder, which holds there by
+// construction. The pack (the source machine's): a linked root refused by name (it went its own road, r13935 (A)), a folder its owner may
+// not enter refused by name, never a partial
+const PACK_INSIDE = 'cd "$d" || exit 2; if [ -L "./$b" ]; then printf "%s\\n" "$b is a link: it is not packed" >&2; exit 9; fi; cd -- "./$b" || { printf "%s\\n" "the folder $b may not be entered there: nothing was copied" >&2; exit 5; }; exec tar -cf - .';
+/** 主开发 r13935 (A): the source root's LINK target, or null — this machine's by lstat, another's by one built probe (a probe that fails:
+ *  null, and the pack's own belt refuses a linked root by name) */
+async function linkRootOf(inst, srcHost, src) {
+  const p = src.replace(/\/+$/, '');
+  if (!srcHost) { let l = null; try { l = await fs.promises.lstat(safePath(p)); } catch { return null; } return l.isSymbolicLink() ? fs.promises.readlink(safePath(p)) : null; }
+  let out = ''; try { out = String(await inst._run(srcHost, RC.remoteCommand(`${dec('p', 1)}; ${atHome('p')}; ${rel('p')}; if [ -L "$p" ]; then printf "%s\\n" VS-LINK; readlink -- "$p"; else printf "%s\\n" VS-NOLINK; fi`, [p]), { timeoutMs: 20000, maxBuffer: 64 * 1024 })); } catch { return null; }
+  if (!out.startsWith('VS-LINK\n')) return null;
+  const t = out.slice('VS-LINK\n'.length); return t.endsWith('\n') ? t.slice(0, -1) : t;
+}
+/** 主开发 r13935 (A): a linked root carried AS A LINK, its target as written — the release's results: a name that stands nowhere gets the
+ *  link; onto what stands (only with Replace: without it the road answered 409) the release's merge refused it in these words; a move
+ *  removes its source link only after the new one stands */
+async function carryLinkRoot(res, { inst, srcHost, src, destHost, destPath, base, linkTo, move, stands }) {
+  try {
+    if (destHost) {
+      await inst._run(destHost, RC.remoteCommand(`${dec('l', 1)}; ${dec('t', 2)}; ${atHome('t')}; ${dec('P', 3)}; ${atHome('P')}; ${dec('D', 4)}; ${dec('B', 5)}; said() { printf "%s\\n" "$*" >&2; }; if [ -L "$t" ]; then said "a link stands at $D: a folder is not copied over it"; exit 3; fi; if [ -d "$t" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi; if [ -e "$t" ]; then said "a file stands at $D: a folder is not copied over it"; exit 3; fi; ${SYNC_TREE}; mkdir -p -- "$P" && ln -s -- "$l" "$t" && sync_tree "$P"`, [linkTo, destPath, path.posix.dirname(destPath), destPath, base]), { timeoutMs: 30000 });
+    } else {
+      const dp = safePath(destPath);
+      let ds = null; if (stands) { try { ds = await fs.promises.lstat(dp); } catch (le) { if (!le || le.code !== 'ENOENT') throw le; } }
+      if (ds && ds.isDirectory() && !ds.isSymbolicLink()) return res.status(400).json({ error: `the copy of ${base} is a link or a file: it is not merged into the folder ${destPath}` });
+      if (ds) return res.status(400).json({ error: `a ${ds.isSymbolicLink() ? 'link' : 'file'} stands at ${destPath}: a folder is not copied over it` });
+      await fs.promises.mkdir(path.dirname(dp), { recursive: true });
+      await fs.promises.symlink(linkTo, dp);
+    }
+  } catch (e) { return res.status(400).json({ ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) }); }
+  if (move) { try { if (srcHost) await inst.remove(srcHost, src); else await fs.promises.unlink(safePath(src.replace(/\/+$/, ''))); } catch (e) { return res.status(400).json({ ...fsErrorBody(e), error: `the link now stands at ${destPath}, but the source could not be removed: ${e.message}` }); } }
+  return res.json({ success: true, dest: destPath });
+}
 // r6810: how long a failed or cancelled copy waits for its partial's write stream to close before it removes the partial anyway (this
 // machine's own stream only: a folder on a storage that hangs never holds the answer); a close that lands later removes it then
 const PARTIAL_CLOSE_MS = 2000;
@@ -1743,6 +1784,8 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     `S=; K=; m=; P=${P}; T=${T}; B=${B}; D=${D}; R=${R}`,
     // r6340 (3): every sentence and protocol line that carries a path or a name is printf's (dash and BusyBox echo read backslashes)
     'say() { printf "%s\\n" "$*"; }; said() { printf "%s\\n" "$*" >&2; }',
+    // 主开发 r13935 (C): a folder's file number, to know after a rename-in whether it NESTED in a name made meanwhile
+    'inode_of() { ls -di -- "$1" 2>/dev/null | { read -r ino rest; printf %s "$ino"; }; }',
     // r6340 (4)(c): a signal's trap in the middle says the count before it ends (exit 7: «stopped there before it ended»)
     // r6399 (c): what is known — the copy already at its name (nw), nothing landed before the merge's total (m), else the count
     'nw=; m=; count() { if [ -n "$nw" ]; then say VS-MERGE-NEW; return; fi; if [ -z "$m" ]; then say VS-MERGE-EARLY; return; fi; n=0; if [ -n "$K" ] && [ -f "$K/landed" ]; then n=$(wc -c < "$K/landed" | tr -d \' \'); fi; say "VS-MERGE ${n:-0} $m"; }',
@@ -1762,8 +1805,13 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     'else st=$P/.vs-partial-$R; fi',
     // (a) EXCLUSIVE: mkdir fails on any name that stands there (a planted link included) — nothing touched
     'mkdir -- "$st" || exit 1; S=$st; K=$S/.vs-keep-$R; mkdir -- "$K" || exit 1',
-    '{ tar -xf - -C "$S" && sync_tree "$S"; } || exit 1',
-    'if [ -e "$T" ] || [ -L "$T" ]; then :; else mv -- "$S/$B" "$T" || exit 1; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
+    // 主开发 r13934 FORM H: THE NAME NEVER REACHES tar — the archive holds the folder's CONTENTS («.»); the copy's root is made here by
+    // mkdir and the extract runs INSIDE it (no -C: GNU tar unquotes a backslash in any name it is handed, -C's too)
+    'mkdir -- "$S/$B" || exit 1',
+    '{ ( cd -- "$S/$B" && exec tar -xf - ) && sync_tree "$S"; } || exit 1',
+    // 主开发 r13935 (C): THE RENAME's WINDOW — a name made at the destination between the look and the move makes mv NEST the copy inside
+    // it: read by the file number after the move, the nested copy taken back out of the person's folder, refused by name
+    'if [ -e "$T" ] || [ -L "$T" ]; then :; else ci=$(inode_of "$S/$B"); mv -- "$S/$B" "$T" || exit 1; if [ "$(inode_of "$T")" = "$ci" ]; then :; else cn=$T/$B; [ "$(inode_of "$cn")" = "$ci" ] && rm -rf -- "$cn"; said "a name was made at $D meanwhile: nothing was copied"; exit 3; fi; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
     'tcheck',
     // M1: a LINKED (or non-folder) copy root is never walked on the destination: renamed in where nothing stands, else refused
     'c=; [ -L "$S/$B" ] && c=1; [ -d "$S/$B" ] || c=1; if [ -n "$c" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi',
@@ -2126,7 +2174,12 @@ async function sameHostMerge(R, { from, to, move, op }) {
   const asVar = (v) => `"$${v}"`;
   const merge = folderMergeScript({ rnd, parent: 'xP', dest: 'xT', base: 'xB', shq: asVar, shqp: asVar, ownFs, shown: 'xD' });
   const names = `${dec('xs', 1)}; ${atHome('xs')}; ${rel('xs')}; ${dec('xB', 2)}; ${dec('xP', 3)}; ${atHome('xP')}; ${dec('xT', 4)}; ${atHome('xT')}; ${dec('xD', 5)}`;
-  const script = `${names}; ${SYNC_TREE}; { ( cd "$xs" && exec tar -cf - "./$xB" ) || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;
+  // 主开发 r13934 FORM H: the pack runs INSIDE the folder and packs «.» (its name never reaches tar). 主开发 r13935 (A): A LINKED ROOT — the
+  // release's tar stored it as a link: to a name that stood nowhere it landed as a link, its target as written; onto what stands the merge
+  // refused it in these words (a link, a file, a folder: its tcheck and M1). Carried here as a link, refused only there
+  const linkRoot = 'said() { printf "%s\\n" "$*" >&2; }; if [ -L "$xT" ]; then said "a link stands at $xD: a folder is not copied over it"; exit 3; fi; if [ -d "$xT" ]; then said "the copy of $xB is a link or a file: it is not merged into the folder $xD"; exit 3; fi; if [ -e "$xT" ]; then said "a file stands at $xD: a folder is not copied over it"; exit 3; fi; '
+    + 'l=$(readlink -- "$xs/$xB"; printf .); l=${l%.}; l=${l%?}; mkdir -p -- "$xP" && ln -s -- "$l" "$xT" || exit 1; sync_tree "$xP" || exit 1; printf "%s\\n" VS-MERGE-NEW';
+  const script = `${names}; ${SYNC_TREE}; if [ -L "$xs/$xB" ]; then ${linkRoot}; else { ( cd "$xs" && cd -- "./$xB" && exec tar -cf - . ) || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} ); fi`;
     { const p = pressedBefore(op, move ? 'moved' : 'copied'); if (p) return p; }
   // 主开发 r12142 F2, A ROAD NEVER THROWS OUT OF ITS REPLY SHAPE: the command built (and started) inside a try, as the file branch's is —
   // a name past the builder's bound (remote_command_too_long) answers in this road's own shape, the builder's words in it, nothing started
@@ -2214,6 +2267,7 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
  *  (standsAt); any other failure is that storage's own refusal, never «a file». → body | null */
 const sameHostChain = async (R, from, to, move, dir) => { let destIsDir = false; try { destIsDir = !!(await R.fs.info(R.host, to)).isDirectory; } catch (e) { let there = true; try { there = await R.fs.standsAt(R.host, to); } catch (e2) { return fsErrorBody(e2); } if (there) return fsErrorBody(e); } const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
 async function crossHostTransfer(req, res, { move }) {
+  srcAtDoor(req);   // 主开发 r13936: its own door too (its callers' doors strip first)
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
   // r6340 (7): THE DOOR — a path on either machine is absolute or starts at its home (`~`); any other is refused by name before anything
@@ -2253,6 +2307,11 @@ async function crossHostTransfer(req, res, { move }) {
     // 主开发 r13683 (law (C) on every road): THE COUNT — a MOVE waits for it BEFORE THE PACK: a folder holding a socket is REFUSED here, before
     // anything is sent: the chain's own refusal (merge_stopped, the special kind's words), its first item named; NOT KNOWN keeps a move's
     // source, said below. A COPY never waits (r13685 (1)): its count starts beside the pack and is read at the end, its note when known
+    // 主开发 r13935 (A): A SOURCE ROOT THAT IS A LINK — form H packs from INSIDE the folder, so a linked root never reaches tar (its cd would
+    // follow it). The release's tar stored it as a link: a copy landed it as a link whose target is as written; its Replace onto what
+    // stood refused it in these words. Read here, it is carried as a link with no archiver, refused only where the release refused
+    const linkTo = await linkRootOf(inst, srcHost, src);
+    if (linkTo != null) return carryLinkRoot(res, { inst, srcHost, src, destHost, destPath, base, linkTo, move, stands });
     const socketsP = socketsIn(inst, srcHost, src, base, move ? 120000 : 30000), sockets = move ? await socketsP : null;
     if (move && op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });   // r13685 (2): a Cancel pressed while the move's count ran: nothing started, the source stands
     if (move && sockets && sockets.n > 0) console.warn(`[files] ESPECIAL: a move between machines met ${sockets.n} socket(s) in the folder: refused before the pack`);   // the count alone, never a name
@@ -2299,7 +2358,11 @@ async function crossHostTransfer(req, res, { move }) {
           // of leaving a half tree at the final name. The 409 pre-check above
           // guarantees destPath is free, so the mv never collides.
           const stage = destParent + '/' + PARTIAL_SUFFIX + '-' + Date.now().toString(36);
-          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${SYNC_TREE}; mkdir -p -- "$g" && { tar -xf - -C "$g" && sync_tree "$g" && mv -- "$g/$b" "$t" && rm -rf -- "$g"; } || { rm -rf -- "$g"; exit 1; }`, [stage, base, destPath])], { env: inst.hosts.sshEnv() });   // B-3972 (ii-b): the builder's form   // B-bcb8 slice 1: the staged tree synced before its name
+          // 主开发 r13934 FORM H: the extract runs INSIDE «$g/$b» (made by mkdir; no -C), synced, then the rename-in — 主开发 r13935 (C): a name
+          // made at «$t» meanwhile is refused before the move, and a move that NESTED in one made in the instant after (read by the file
+          // number) takes the nested copy back out of the person's folder, refused by name in the words the person named it by ($D, r13936 (2));
+          // the stage removed on every road
+          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${dec('D', 4)}; ${SYNC_TREE}; inode_of() { ls -di -- "$1" 2>/dev/null | { read -r ino rest; printf %s "$ino"; }; }; mkdir -p -- "$g" && mkdir -- "$g/$b" && { ( cd -- "$g/$b" && exec tar -xf - ) && sync_tree "$g"; } || { rm -rf -- "$g"; exit 1; }; if [ -e "$t" ] || [ -L "$t" ]; then rm -rf -- "$g"; printf "%s\\n" "a name was made at $D meanwhile: nothing was copied" >&2; exit 3; fi; ci=$(inode_of "$g/$b"); mv -- "$g/$b" "$t" || { rm -rf -- "$g"; exit 1; }; if [ "$(inode_of "$t")" = "$ci" ]; then :; else cn=$t/$b; [ "$(inode_of "$cn")" = "$ci" ] && rm -rf -- "$cn"; rm -rf -- "$g"; printf "%s\\n" "a name was made at $D meanwhile: nothing was copied" >&2; exit 3; fi; rm -rf -- "$g"`, [stage, base, destPath, destPath])], { env: inst.hosts.sshEnv() });   // B-3972 (ii-b): the builder's form   // B-bcb8 slice 1: the staged tree synced before its name
         }
       } else {
         const dp = safePath(destPath), dParent = path.dirname(dp);
@@ -2323,17 +2386,21 @@ async function crossHostTransfer(req, res, { move }) {
           stageLocal = await fs.promises.mkdtemp(path.join(dParent, PARTIAL_SUFFIX + '-'));
           localRename = { from: path.join(stageLocal, base), to: dp };
         }
+        // 主开发 r13934 FORM H: the copy's root made here by its name (never handed to tar); the extract runs INSIDE it (below, no -C)
+        await fs.promises.mkdir(path.join(stageLocal, base));
       }
       // 主开发 r6493 (3), THE READER LAW: a process whose output is read is started only in the one synchronous run that gives it its
       // consumer — no await and no turn of the loop between. The setup above is awaited: a reader started before it could END during it
       // (a small archive fits in the pipe) and Node resumes a child's untouched output on the tick after its exit (its flushStdio): the
       // archive dropped, the copy refused «not a tar archive» (B-e0df cure; scripts/test-folder-copy-reader.mjs THE READER LAW)
       if (op && op.cancelAsked) throw new Error('cancelled before anything was sent');   // a Cancel asked while THIS machine set up the destination: nothing started, the stage removed by the catch (fresh read 2, M2)
-      if (!destHost) destChild = spawn('tar', ['-xf', '-', '-C', stageLocal]);   // this machine's extract, into the stage made above
+      if (!destHost) destChild = spawn('tar', ['-xf', '-'], { cwd: path.join(stageLocal, base) });   // this machine's extract, INSIDE the copy's root in the stage made above (FORM H: no -C)
       destChild.on('error', (e) => console.warn(`[files] a copy's writer could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
+      // 主开发 r13934 FORM H: the pack runs INSIDE the folder and packs «.» — its name never reaches tar; a linked root went its own road
+      // above (r13935 (A)): here it is refused by name (a belt), never followed; a folder its owner may not enter refused by name, never a partial
       // S-12: the folder named as `./<name>` — a name that starts with a dash is never read by tar as an option (its members still land as <name>/…)
-      if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; cd "$d" && tar -cf - "./$b"`, [srcParent, base]));
-      else { const sp = safePath(src); srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)], { cwd: path.dirname(sp) }); }
+      if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; ${PACK_INSIDE}`, [srcParent, base]));
+      else { const sp = safePath(src); srcChild = spawn('tar', ['-cf', '-', '.'], { cwd: sp }); }
       srcChild.on('error', (e) => { srcStartFailed = e; console.warn(`[files] a copy's reader could not be started: ${(e && e.code) || e}`); });   // ckpt61 cure 2's owed words, said (r6399): the copy's answer names a reader that never started
       srcEnd = new Promise((resolve) => srcChild.on('close', (code) => { srcClosed = true; resolve(code); }));
       // ckpt61 cure 3: a side that failed at once has no pipe — refused in the copy's own words; the catch below ends the side that
@@ -2579,6 +2646,7 @@ const MACHINES_DISAGREE = { error: 'this request names two different machines (h
 // words in three languages (fsNoteText `left_out`), in the answer and on the transfer row (carried there, drawn in the paste's end toast), by the copied item's name and the count
 const leftOutNote = (name, count) => ({ code: 'left_out', name, count });
 async function doCopy(req, res) {
+  srcAtDoor(req);   // 主开发 r13936: the source's trailing slashes gone before anything reads it
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;
   if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);
@@ -2657,6 +2725,7 @@ router.post('/api/file/copy', async (req, res) => {
 
 // Move file/dir. dest is the FULL target path. Falls back to copy+rm across devices.
 async function doMove(req, res) {
+  srcAtDoor(req);   // 主开发 r13936: the source's trailing slashes gone before anything reads it
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;
   if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);

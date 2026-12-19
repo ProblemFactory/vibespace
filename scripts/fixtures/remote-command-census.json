@@ -549,6 +549,18 @@
   },
   {
    "file": "src/routes/files.js",
+   "at": "let out = ''; try { out = String(await inst._run(srcHost, RC.remoteCommand(`${dec('p', 1)}; ${atHome('p')}; ${rel('p')}; if [ -L \"$p\" ]; then printf \"%s\\\\n\" VS-LINK; readlink -- \"$p\"; else printf \"%s\\",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/routes/files.js",
+   "at": "await inst._run(destHost, RC.remoteCommand(`${dec('l', 1)}; ${dec('t', 2)}; ${atHome('t')}; ${dec('P', 3)}; ${atHome('P')}; ${dec('D', 4)}; ${dec('B', 5)}; said() { printf \"%s\\\\n\" \"$*\" >&2; }; if [ -L",
+   "n": 1,
+   "cls": "built"
+  },
+  {
+   "file": "src/routes/files.js",
    "at": "try { child = R.fs._spawn(R.host, RC.remoteCommand(script, [path.posix.dirname(from.replace(/\\/+$/, '')), base, parent, to, to])); }   // one sh whatever the login shell (M-2)",
    "n": 1,
    "cls": "built"
@@ -591,13 +603,13 @@
   },
   {
    "file": "src/routes/files.js",
-   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${SYNC_TREE}; mkdir -p -- \"$g\" && { tar -xf ",
+   "at": "destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)}; ${atHome('g')}; ${dec('b', 2)}; ${dec('t', 3)}; ${atHome('t')}; ${dec('D', 4)}; ${SYNC_TREE}; inode_of() { l",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/routes/files.js",
-   "at": "if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; cd \"$d\" && tar -cf - \"./$b\"`, [srcParent, base]));",
+   "at": "if (srcHost) srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; ${PACK_INSIDE}`, [srcParent, base]));",
    "n": 1,
    "cls": "built"
   },

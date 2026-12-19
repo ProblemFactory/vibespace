@@ -295,6 +295,108 @@ try {
           `(h) the reading is strict: «VS-SOCKETS 1x» ${JSON.stringify(h[0])}, a first count line that is not digits ${JSON.stringify(h[1])}, a line not at its start ${JSON.stringify(h[2])} — NOT KNOWN; the true form ${JSON.stringify(h[3])}, nought ${JSON.stringify(h[4])} — RED (the digits' end cut, a copy): «VS-SOCKETS 1x» read as ${JSON.stringify(hr[0])}`, { h, hr });
       }
     }
+    // 主开发 r13934 / r13935: FORM H — THE NAME NEVER REACHES tar (the measure of 12-19, scripts/test-tar-names-probe.mjs, never lined: GNU tar
+    // unquotes a backslash in any name it is handed, -C's too; busybox knows none of GNU's switches). (h1) four names — a backslash, a
+    // leading minus, a line break, a backslash before n — each pasted under its own name to a name that stands nowhere (the plain road and
+    // Replace's rename-in): it lands whole, its root's mode (0750) with it, no stage left; RED (the release's pack, the name on tar's command
+    // line, a copy): the backslash names refused. (h2) a destination whose PATH holds a backslash: it lands; RED (the extract handed -C, a
+    // copy): refused. (A) a root that is a LINK: carried as a link, its target as written — never followed, never refused where the release
+    // copied it; onto a standing folder with Replace refused in the release's words, the folder untouched; a move removes its source link
+    // after; RED (its road cut, a copy): not carried as the link. (C) another machine's rename-in: a name made at the destination in the
+    // instant of the move (a stand-in mv makes it first) — refused by name, nothing of the stage in the person's folder; RED (the
+    // file-number check cut, a copy): the copy NESTED inside it. (D) a folder its owner may not enter: refused by name, nothing landed.
+    // (B) one FILE whose name holds a backslash rides the file road (cat, never tar): it lands whole
+    console.log(`㉝ (${where}) 主开发 r13934 / r13935: FORM H — the name never reaches tar`);
+    {
+      const NAMES_H = [['a backslash', 'a\\b c'], ['a leading minus', '-lead'], ['a line break', 'nl\nname'], ['a backslash before n', 'x\\ny']];
+      const paste = async (cht, name, { overwrite = false, destParent = 'into', env = {} } = {}) => {
+        const s = scene(env), src = path.join(s.d, 'from', name); tree(src, { 'x.txt': 'new x\n', 'sub/y.txt': 'new y\n' }); fs.chmodSync(src, 0o750);
+        const P = path.join(s.d, destParent); fs.mkdirSync(P, { recursive: true }); const dest = path.join(P, name);
+        const r = await transfer(cht, s, { src, dest, overwrite, local });
+        return { code: r.code, error: r.body && r.body.error, whole: read(path.join(dest, 'x.txt')) === 'new x\n' && read(path.join(dest, 'sub/y.txt')) === 'new y\n', mode: modeOf(dest), left: stages(P).length, P, dest, src };
+      };
+      const RED_PACK = load(anchored(anchored(FILES, "${dec('b', 2)}; ${PACK_INSIDE}`, [srcParent, base]));", "${dec('b', 2)}; cd \"$d\" && tar -cf - \"./$b\"`, [srcParent, base]));", 'the release pack there'), "srcChild = spawn('tar', ['-cf', '-', '.'], { cwd: sp });", "srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)], { cwd: path.dirname(sp) });", 'the release pack here'), `h-relpack-${local}`);   // stale-pins: kept — the RED: the release's pack
+      const h1 = []; for (const [what, n] of NAMES_H) for (const overwrite of [false, true]) h1.push({ what, overwrite, ...(await paste(LIVE, n, { overwrite })) });
+      const h1r = []; for (const [what, n] of NAMES_H.filter(([, n]) => n.includes('\\'))) h1r.push({ what, ...(await paste(RED_PACK, n)) });
+      ok(h1.every((x) => x.code === 200 && x.whole && x.mode === 0o750 && x.left === 0) && h1r.every((x) => !(x.code === 200 && x.whole)),
+        `(h1) ${h1.map((x) => `${x.what}${x.overwrite ? ' (Replace)' : ''}: ${x.code === 200 && x.whole ? 'landed whole' : `NOT LANDED «${x.error}»`}, its root 0${x.mode.toString(8)}, ${x.left} stage(s) left`).join(' · ')} — RED (the release's pack, a copy): ${h1r.map((x) => `${x.what}: «${x.error}»`).join(' · ')}`, { h1, h1r });
+      const RED_C = load(local ? anchored(FILES, "destChild = spawn('tar', ['-xf', '-'], { cwd: path.join(stageLocal, base) });", "destChild = spawn('tar', ['-xf', '-', '-C', path.join(stageLocal, base)]);", 'the extract handed -C here') : anchored(FILES, "( cd -- \"$g/$b\" && exec tar -xf - )", 'tar -xf - -C "$g/$b"', 'the extract handed -C there'), `h-minus-c-${local}`);   // stale-pins: kept — the RED: -C
+      const h2 = await paste(LIVE, 'tree', { destParent: 'in\\to' }), h2r = await paste(RED_C, 'tree', { destParent: 'in\\to' });
+      ok(h2.code === 200 && h2.whole && h2.left === 0 && !(h2r.code === 200 && h2r.whole),
+        `(h2) a destination whose path holds a backslash: ${h2.code === 200 && h2.whole ? 'landed whole' : `NOT LANDED «${h2.error}»`} — RED (the extract handed -C, a copy): «${h2r.error}»`, { h2, h2r });
+      // (A)
+      const linkIs = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : null; } catch { return null; } };
+      const la = async (cht, { overwrite = false, stand = false, move = false } = {}) => { const s = scene(), from = path.join(s.d, 'from'); tree(path.join(from, 'target-dir'), { 't.txt': 't\n' }); fs.symlinkSync('target-dir', path.join(from, 'lnk'));
+        const P = path.join(s.d, 'into'), dest = path.join(P, 'lnk'); fs.mkdirSync(P, { recursive: true }); if (stand) tree(dest, { 'keep.txt': 'k\n' });
+        const r = await transfer(cht, s, { src: path.join(from, 'lnk'), dest, overwrite, move, local });
+        return { code: r.code, error: r.body && r.body.error, link: linkIs(dest), srcLink: linkIs(path.join(from, 'lnk')), target: read(path.join(from, 'target-dir', 't.txt')), keep: read(path.join(dest, 'keep.txt')), inside: fs.existsSync(path.join(dest, 't.txt')) && !linkIs(dest) }; };
+      const a1 = await la(LIVE), a2 = await la(LIVE, { overwrite: true }), a3 = await la(LIVE, { overwrite: true, stand: true }), a4 = await la(LIVE, { move: true });
+      const ar = await la(load(anchored(FILES, "    if (linkTo != null) return carryLinkRoot(res, { inst, srcHost, src, destHost, destPath, base, linkTo, move, stands });\n", '', 'the linked root\'s road'), `h-nolink-${local}`));   // stale-pins: kept — the RED: the road cut
+      ok(a1.code === 200 && a1.link === 'target-dir' && a1.srcLink === 'target-dir' && a2.code === 200 && a2.link === 'target-dir'
+        && a3.code === 400 && /the copy of lnk is a link or a file: it is not merged into the folder/.test(String(a3.error)) && a3.keep === 'k\n' && a4.code === 200 && a4.link === 'target-dir' && a4.srcLink === null && a4.target === 't\n'
+        && ar.link !== 'target-dir',
+        `(A) a root that is a link: copied ${a1.link === 'target-dir' ? 'AS THE LINK, its target as written' : `NOT as the link (${JSON.stringify(a1)})`}; with Replace to no name ${a2.link === 'target-dir' ? 'the link' : 'NOT the link'}; with Replace onto a standing folder «${a3.error}», the folder ${a3.keep === 'k\n' ? 'untouched' : 'CHANGED'}; a move: the link there, the source link ${a4.srcLink === null ? 'removed' : 'KEPT'}, its target folder ${a4.target === 't\n' ? 'untouched' : 'CHANGED'} — RED (its road cut, a copy): ${ar.code === 200 ? (ar.inside ? 'the link FOLLOWED: the target\'s files landed as a folder' : 'landed otherwise') : `refused «${ar.error}»`}`, { a1, a2, a3, a4, ar });
+      // 主开发 r13936 (THE MUST): a LINK to a folder MOVED between two machines, its source named with a TRAILING SLASH, the far removal run AS
+      // BUILT (rm -rf through the builder, under a real sh): the link lands, its target as written, the source LINK is gone, and THE FOLDER IT
+      // POINTED TO STANDS WHOLE — RED (the door's strip cut, a copy: the release's form): the far «rm -rf lnk/» EMPTIES that folder
+      if (local) console.log('    · ㉝ (A) the trailing slash: THIS machine\'s link road removes the link by its own stripped name (unlink) — the far removal is the one the release reached');
+      else {
+        const ms = async (cht) => { const s = scene({ REAL_REMOVE: '1' }), from = path.join(s.d, 'from'); tree(path.join(from, 'target-dir'), { 't.txt': 't\n', 'u.txt': 'u\n' }); fs.symlinkSync('target-dir', path.join(from, 'lnk'));
+          const P = path.join(s.d, 'into'), dest = path.join(P, 'lnk'); fs.mkdirSync(P, { recursive: true });
+          const r = await transfer(cht, s, { src: path.join(from, 'lnk') + '/', dest, overwrite: false, move: true, local });
+          return { code: r.code, error: r.body && r.body.error, link: linkIs(dest), srcLink: linkIs(path.join(from, 'lnk')), folder: fs.existsSync(path.join(from, 'target-dir')) ? fs.readdirSync(path.join(from, 'target-dir')).sort() : null }; };
+        const a5 = await ms(LIVE), a5r = await ms(load(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string' && /[^/]\\/+$/.test(b.src)) b.src = b.src.replace(/\\/+$/, ''); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-nodoor'));   // stale-pins: kept — the RED: the release's form
+        ok(a5.code === 200 && a5.link === 'target-dir' && a5.srcLink === null && JSON.stringify(a5.folder) === '["t.txt","u.txt"]' && JSON.stringify(a5r.folder) !== '["t.txt","u.txt"]',
+          `(A) r13936: a link moved between machines named «lnk/»: the link there (${a5.link}), the source link ${a5.srcLink === null ? 'gone' : 'STANDS'}, the folder it pointed to ${JSON.stringify(a5.folder)} — RED (the door's strip cut, a copy: the release's form): that folder ${JSON.stringify(a5r.folder)} (the far rm -rf of «lnk/»)`, { a5, a5r });
+      }
+      // (C) the far rename-in's window
+      if (local) console.log('    · ㉝ (C) THIS machine renames by fs.rename, which never nests (a folder standing there answers ENOTEMPTY or is replaced empty): the window is the far mv\'s');
+      else {
+        const base0 = scene(), BIN0 = base0.e.PATH.split(':')[0], race = path.join(base0.d, 'race'); fs.mkdirSync(race);
+        fs.writeFileSync(path.join(race, 'mv'), '#!/bin/sh\nfor last; do :; done\ncase "$last" in *"/$MV_RACE_ON") [ -e "$last" ] || mkdir -p -- "$last" ;; esac\nexec "$NEXT_MV" "$@"\n', { mode: 0o755 });
+        const env = { PATH: `${race}:${base0.e.PATH}`, NEXT_MV: path.join(BIN0, 'mv'), MV_RACE_ON: 'tree' };
+        const RED_W = load(anchored(anchored(FILES, "if [ \"$(inode_of \"$t\")\" = \"$ci\" ]; then :; else cn=$t/$b; [ \"$(inode_of \"$cn\")\" = \"$ci\" ] && rm -rf -- \"$cn\"; rm -rf -- \"$g\"; printf \"%s\\\\n\" \"a name was made at $D meanwhile: nothing was copied\" >&2; exit 3; fi; ", '', 'the far window check'), "if [ \"$(inode_of \"$T\")\" = \"$ci\" ]; then :; else cn=$T/$B; [ \"$(inode_of \"$cn\")\" = \"$ci\" ] && rm -rf -- \"$cn\"; said \"a name was made at $D meanwhile: nothing was copied\"; exit 3; fi; ", '', 'the merge window check'), 'h-nowindow');   // stale-pins: kept — the RED
+        const c = [];
+        for (const overwrite of [false, true]) { const t = await paste(LIVE, 'tree', { overwrite, env }), r = await paste(RED_W, 'tree', { overwrite, env });
+          c.push({ overwrite, code: t.code, error: t.error, made: fs.existsSync(t.dest) ? fs.readdirSync(t.dest) : null, left: t.left, nested: fs.existsSync(path.join(r.dest, 'tree', 'x.txt')), rcode: r.code }); }
+        ok(c.every((x) => x.code === 400 && /a name was made at .* meanwhile: nothing was copied/.test(String(x.error)) && Array.isArray(x.made) && x.made.length === 0 && x.left === 0 && x.nested),
+          `(C) a name made in the instant of the far rename-in — ${c.map((x) => `${x.overwrite ? 'Replace' : 'the plain road'}: «${x.error}», the name made there holds ${JSON.stringify(x.made)}, ${x.left} stage(s) left`).join(' · ')} — RED (the file-number check cut, a copy): the copy NESTED inside it (${c.map((x) => x.nested).join(' / ')})`, c);
+      }
+      // 主开发 r13936 (1): THE ONE CORNER NOT HELD BY CONSTRUCTION — the landing makes the copy's root before the extract, so an archiver that
+      // took an EMPTY stream for an archive would land an EMPTY folder where the release landed nothing. MEASURED on both archivers here: a
+      // pack that fails before its first byte (a folder its owner may not enter) lands NOTHING at the destination — the far landing (no
+      // Replace) and the merge (Replace) — with GNU tar extracting, and busybox tar where it stands (its tar applet as the far tar)
+      if (local || ROOTED) console.log(`    · ㉝ (E) SKIP — ${ROOTED ? 'run as root, a folder its owner may not enter is entered all the same' : 'THIS machine extracts with its own GNU tar: (D) holds it'}`);
+      else {
+        const bbList = cp.spawnSync('busybox', ['--list'], { encoding: 'utf8' }), BB = bbList.status === 0 && String(bbList.stdout).split('\n').includes('tar');
+        const xs = [['GNU tar', null], ...(BB ? [['busybox tar', 'busybox']] : [])];
+        if (!BB) console.log('    · ㉝ (E) busybox tar: NOT FORMED here — no busybox with its tar applet on this machine (read on the machine that holds one)');
+        const e = [];
+        for (const [who, bb] of xs) for (const overwrite of [false, true]) {
+          const base0 = scene(), bin = path.join(base0.d, 'xbin'); fs.mkdirSync(bin);
+          if (bb) fs.writeFileSync(path.join(bin, 'tar'), '#!/bin/sh\nexec busybox tar "$@"\n', { mode: 0o755 });
+          const s = scene({ PATH: `${bin}:${base0.e.PATH}` }), src = path.join(s.d, 'from', 'shut'); tree(src, { 'x.txt': 'x\n' }); fs.chmodSync(src, 0o000);
+          const P = path.join(s.d, 'into'); fs.mkdirSync(P, { recursive: true });
+          const r = await transfer(LIVE, s, { src, dest: path.join(P, 'shut'), overwrite, local }); fs.chmodSync(src, 0o755);
+          e.push({ who, overwrite, code: r.code, there: fs.existsSync(path.join(P, 'shut')), left: stages(P).length, error: r.body && r.body.error });
+        }
+        ok(e.every((x) => x.code === 400 && !x.there && x.left === 0),
+          `(E) a pack that fails before its first byte lands NOTHING — ${e.map((x) => `${x.who}, ${x.overwrite ? 'the merge' : 'the far landing'}: ${x.there ? 'A FOLDER STANDS' : 'nothing there'}, ${x.left} stage(s) left («${x.error}»)`).join(' · ')}`, e);
+      }
+      // (D)
+      if (ROOTED) console.log('    · ㉝ (D) SKIP — run as root, a folder its owner may not enter is entered all the same');
+      else {
+        const s = scene(), src = path.join(s.d, 'from', 'shut'); tree(src, { 'x.txt': 'x\n' }); fs.chmodSync(src, 0o000);
+        const P = path.join(s.d, 'into'); fs.mkdirSync(P, { recursive: true });
+        const r = await transfer(LIVE, s, { src, dest: path.join(P, 'shut'), overwrite: false, local }); fs.chmodSync(src, 0o755);
+        ok(r.code === 400 && !fs.existsSync(path.join(P, 'shut')) && stages(P).length === 0 && (local ? /could not be started|EACCES|permission/i.test(String(r.body && r.body.error)) : /may not be entered there: nothing was copied/.test(String(r.body && r.body.error))),
+          `(D) a folder its owner may not enter: refused «${r.body && r.body.error}», nothing landed, no stage left`, r.body);
+      }
+      // (B)
+      { const s = scene(), name = 'a\\b c', src = path.join(s.d, 'from', name); tree(path.dirname(src), { [name]: 'one file\n' }); const P = path.join(s.d, 'into'); fs.mkdirSync(P, { recursive: true });
+        const r = await transfer(LIVE, s, { src, dest: path.join(P, name), overwrite: false, local });
+        ok(r.code === 200 && read(path.join(P, name)) === 'one file\n', `(B) one FILE named «a\\b c» rides the file road (cat, never tar): ${r.code === 200 ? 'landed whole' : `«${r.body && r.body.error}»`}`, r.body); }
+    }
   }
   console.log('⑭ another machine: a file that cannot be moved in (a full disk): «landed N of M», the stage removed, what landed stays');
   {
@@ -312,7 +414,7 @@ try {
     const { s, src, P } = sceneOf(), site = path.join(P, 'site'); tree(site, { 'keep.txt': 'k\n' });
     const res = await transfer(LIVE, s, { src, dest: site });
     const syncs = s.log().filter((l) => l.startsWith('sync'));
-    const NO_SYNC = anchored(anchored(FILES, '\'{ tar -xf - -C "$S" && sync_tree "$S"; } || exit 1\',', '\'{ tar -xf - -C "$S"; } || exit 1\',', 'the stage\'s sync'), 'sync_tree "$P" && ${ownFs} || { say "VS-MERGE $n $m"; exit 6; }; ', '', 'the merge\'s sync');
+    const NO_SYNC = anchored(anchored(FILES, '\'{ ( cd -- "$S/$B" && exec tar -xf - ) && sync_tree "$S"; } || exit 1\',', '\'{ ( cd -- "$S/$B" && exec tar -xf - ); } || exit 1\',', 'the stage\'s sync'), 'sync_tree "$P" && ${ownFs} || { say "VS-MERGE $n $m"; exit 6; }; ', '', 'the merge\'s sync');
     const r = sceneOf(), site0 = path.join(r.P, 'site'); tree(site0, { 'keep.txt': 'k\n' }); await transfer(load(NO_SYNC, 'no-sync'), r.s, { src: r.src, dest: site0 });
     ok(res.code === 200 && syncs.join(' · ') === 'sync -f -- D/into/site/.vs-partial-S · sync -f -- D/into' && !r.s.log().some((l) => l.startsWith('sync')), `synced: ${syncs.join(' · ')}; RED (both cut, in a copy): no sync at all`, s.log());
   }
