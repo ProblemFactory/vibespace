@@ -9,8 +9,10 @@
 //      scripts/ui-fit-census.mjs FIT_FACTS: no control drawn on two lines when it would fit on one, none cut, no text past
 //      the column's edge, no name squeezed one character a line, no Latin word broken where it fits, no sideways scroll.
 //      The hosted runner's states are PLANTED in the page's answers (no rclone ⇒ the Remote column's set-up card; a worktree
-//      checkout ⇒ the Agents column's refusal with its path), so every machine draws the rows the runner drew.
-//      CONTROL: the rail row's and the button bar's wrap undone by an injected sheet ⇒ the Agents / Jobs columns fault
+//      checkout ⇒ the Agents column's refusal with its path; a long made-up mount base ⇒ the Remote column's note, 主开发 r13965),
+//      so every machine draws the rows the runner drew.
+//      CONTROL: the rail row's and the button bar's wrap undone by an injected sheet ⇒ the Agents / Jobs columns fault; the
+//      mounts note's wrap rule undone ⇒ the Remote column at 200 draws sideways
 //   ② THE CHECK ROW: every label the client builds around a checkbox or a radio (ui-fit-census checkLabelSites — its
 //      classes and inline styles) drawn inside a dialog's body — the box left of its words, on the words' first line
 //      (a switch drawn by its own rule — its box hidden — is counted apart). CONTROL: the row rule deleted from the live
@@ -146,6 +148,11 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage
 // worktree refusal with a path of the runner's drawing shape — its checkout path with the account's name one letter longer (38
 // characters, no hyphen, no break of its own), never a real account's home (test-architecture §68: on the hosted runner «runner» IS
 // an account under /home) — the page's answers only, the hub untouched.
+// 主开发 r13965 (pick 7's hosted first try: «mounts» at 200 drew sideways, its note «已连接的文件夹位于 /tmp/vs-ui-fit…» clipped — the
+// suite's own temp folder as the mount base, its width turning on the folder's random name): /api/mounts answers a LONG MADE-UP BASE
+// on every machine — one segment with no break of its own, wider than every column of the ladder, under no account's home
+const LONG_SEG = 'ConnectedFoldersOfAPersonWhoseAccountNameIsLongerThanAnyColumnOfTheSidebar0123456789';
+const LONG_BASE = '/srv/vibespace-fit-ladder/' + LONG_SEG + '/mounts';
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const F = window.fetch;
   window.fetch = async function (input, init) {
     const r = await F.apply(this, arguments);
@@ -153,7 +160,7 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const F =
       const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
       if (m !== 'GET' || (u.pathname !== '/api/mounts' && u.pathname !== '/api/agent-hooks') || !r.ok) return r;
       const j = await r.clone().json();
-      if (u.pathname === '/api/mounts') j.rcloneAvailable = false; else j.refused = { kind: 'worktree', checkout: '/home/runners/work/vibespace/vibespace' };
+      if (u.pathname === '/api/mounts') { j.rcloneAvailable = false; j.mountBase = ${JSON.stringify(LONG_BASE)}; } else j.refused = { kind: 'worktree', checkout: '/home/runners/work/vibespace/vibespace' };
       return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: r.headers });
     } catch { return r; }
   }; })();` });
@@ -260,6 +267,20 @@ try {
         await evalJs(`document.getElementById('zz-undo')?.remove(); true`);
         check(`① CONTROL: «${id}» at 200 with the rail row's and the bar's wrap undone faults (${f && [...f.wrapped, ...f.cut, ...f.clipped, ...f.squeezed].slice(0, 3).join(' · ')})`, !!f && !reads(f), f);
       }
+    }
+    if (w === 200) { // 主开发 r13965: the Remote column's note with the long made-up base wraps INSIDE the column; RED: its wrap rule undone
+      if (await openRail('mounts')) {
+        const NOTE = `(() => { const c = document.getElementById('all-sessions-list'), n = c && [...c.querySelectorAll('.mounts-note')].find((x) => x.textContent.includes(${JSON.stringify(LONG_SEG)})); if (!n) return null;
+          const r = document.createRange(); r.selectNodeContents(n); const rs = [...r.getClientRects()].filter((q) => q.width > 0.5);
+          return { lines: new Set(rs.map((q) => Math.round(q.top + q.height / 2))).size, right: Math.round(Math.max(...rs.map((q) => q.right))), colRight: Math.round(c.getBoundingClientRect().right), sideways: c.scrollWidth > c.clientWidth + 1 }; })()`;
+        const drawn = await waitFor(`(${NOTE}) !== null`, 10000);
+        const on = drawn ? await evalJs(NOTE) : null, fOn = await evalJs(FIT_FACTS('#all-sessions-list'));
+        const off = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-no-note-wrap'; s.textContent = '.mounts-note { overflow-wrap: normal !important; }'; document.head.appendChild(s); return true; })()`) && await evalJs(NOTE);
+        const fOff = await evalJs(FIT_FACTS('#all-sessions-list'));
+        await evalJs(`document.getElementById('zz-no-note-wrap')?.remove(); true`);
+        check(`① «mounts» at 200: the note «…live under {base}» with a ${LONG_BASE.length}-character made-up base wraps INSIDE the column (${on ? `${on.lines} lines, its right edge ${on.right} within ${on.colRight}` : 'no note drew the base'}) and the column reads`, !!on && on.lines >= 2 && on.right <= on.colRight + 1 && !on.sideways && reads(fOn), { on, fOn });
+        check(`① CONTROL: «mounts» at 200 with the note's wrap rule undone faults (${off ? (off.sideways ? 'the column sideways' : `its right edge ${off.right} past ${off.colRight}`) : 'no note'}; ${fOff ? [...(fOff.sideways ? ['sideways'] : []), ...fOff.clipped].slice(0, 3).join(' · ') : 'no column'}) — the hosted first try's red`, !!off && (off.sideways || off.right > off.colRight + 1) && !!fOff && !reads(fOff), { off, fOff });
+      } else check('① «mounts» at 200: the Remote door opens its column', false);
     }
   }
   check(`① the rail's columns were all read: ${Object.keys(columns).join(', ')}`, ['ports', 'agents', 'plugins', 'jobs', 'channels', 'system'].every((k) => columns[k]), { doors, columns });
