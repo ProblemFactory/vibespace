@@ -208,10 +208,17 @@ try {
   check('a press on 「文件名」 re-tells the row: the preview lists its files and drops the key files\' contents', !!pvNames && (await groupOf(ir.id)).ctx[0].tell === 'names', (await preview(D, ir.id) || '').slice(0, 600));
 
   // blur commits — the add box: a relative path that resolves
+  // 主开发 r14148 (the hosted proof of 2.369.449, its first try): the leave commits on the FIELD's answer. A leave before that answer
+  // is owed to the field's run, and a run of three partial answers (the hub's 450 ms slice on a loaded runner) ends it «not applied»
+  // (src/path-field-model.js) — no row, no toast. The leg leaves the box only once its line says where the path resolved, as a person
+  // sees it (the leave-before-the-answer road is the model's own suite's); a miss prints the box's words, its state and the field's trace
+  const addFacts = () => D.ev(`(() => { const el = (${W(ir.id)}).element; const i = el.querySelector('.ctx-add-input'); const pf = i && i.closest('.path-field'); const h = i && i._pathField; return { value: i && i.value, state: pf && pf.dataset.state, said: (el.querySelector('.ctx-add') || {}).textContent || '', verdict: h ? h.verdict() : null, trace: h ? h.trace().slice(-12) : null }; })()`);
   await typeInto(D, IN(ir.id, '.ctx-add-input'), '共享资料/进度.md');
+  const addLine = await until(() => D.ev(`(() => { const i = (${W(ir.id)}).element.querySelector('.ctx-add-input'); const pf = i && i.closest('.path-field'); const ln = pf && pf.querySelector('.pf-res'); return pf && pf.dataset.state === 'ok' && ln && ln.textContent.includes('共享资料/进度.md') ? ln.textContent.replace(/\\s+/g, ' ').trim() : null; })()`), 20000);
+  check(`the add box's line says where the typed path resolved BEFORE the box is left (${addLine})`, !!addLine, addLine || await addFacts());
   await blurAway(D, ir.id);
   const added = await until(async () => { const g = await groupOf(ir.id); return g.ctx.length === 5 ? g.ctx[4] : null; }, 10000);
-  check('a relative path typed into ＋ 添加路径… takes effect on BLUR: a row, its text as typed (a file: 内容, no auto-join)', !!added && added.path === '共享资料/进度.md' && added.tags.length === 0, added);
+  check('a relative path typed into ＋ 添加路径… takes effect on BLUR: a row, its text as typed (a file: 内容, no auto-join)', !!added && added.path === '共享资料/进度.md' && added.tags.length === 0, added || await addFacts());
   const toastAdd = await until(() => D.ev("window.__toastTexts().find((x) => /已添加第 5 行/.test(x)) || null"), 5000);
   check(`…and the toast says what it became (${toastAdd})`, !!toastAdd && verdictOf(/告诉 agent「内容」/.test(toastAdd)), toastAdd);
   // …one that does not resolve: keeps its text, says 未生效, adds nothing
