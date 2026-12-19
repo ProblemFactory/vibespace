@@ -437,9 +437,10 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
   // template (R.imageMediaHtml, r14029 L2): src, data-path-src, no data-record-src, the road span. fetch and the timers are this leg's
   // own; t is the identity. REDS (r14029 L3): placed changes of the TIP's own source, never an earlier commit read at run time
   const CVS_TIP = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
+  const LTA = Number((/const LOOK_TURN_ASKS = (\d+);/.exec(CVS_TIP) || [])[1]);   // r14036: the turn ends' bound, the page's own constant handed to its lifted methods
   const methodsOf = (src) => {
     const out = {};
-    for (const head of ['_recordPictureNext(img) {', '_recordPictureLater(img, rec, tries) {', '_sayRoad(img, code) {', '_lookPathAgain() {', '_recordPictureFailed(img, rec) {']) {
+    for (const head of ['_recordPictureNext(img) {', '_recordPictureLater(img, rec, tries) {', '_sayRoad(img, code) {', '_lookPathAgain() {', '_recordPictureFailed(img, rec) {', '_lookStart(img) {']) {   // r14036: the card's mark (_lookStart) beside them
       const at = src.indexOf('  ' + head); if (at < 0) continue;
       const end = src.indexOf('\n  }\n', at);
       out[head.slice(0, head.indexOf('('))] = { args: head.slice(head.indexOf('(') + 1, head.indexOf(')')), body: src.slice(at + 2 + head.length, end) };
@@ -450,7 +451,7 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
     const v = { timers: [] };
     const fetchStub = () => { if (counter) counter.n++; const a = net.shift() || { status: 503 }; if (a.throws) return Promise.reject(new Error('offline')); return Promise.resolve({ ok: a.status === 200, status: a.status, json: async () => (a.body || {}) }); };
     const st = (fn) => { v.timers.push(fn); return v.timers.length; };
-    for (const [name, m] of Object.entries(M)) v[name] = new Function('fetch', 'setTimeout', 't', `return function (${m.args}) {${m.body}\n};`)(fetchStub, st, (x) => x);
+    for (const [name, m] of Object.entries(M)) v[name] = new Function('fetch', 'setTimeout', 't', 'LOOK_TURN_ASKS', `return function (${m.args}) {${m.body}\n};`)(fetchStub, st, (x) => x, LTA);
     return v;
   };
   // THE CARD FROM THE REAL TEMPLATE (L2)
@@ -503,7 +504,7 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
   const crossing = async (M) => {
     const defs = [], c = cardOf(), v = { timers: [] };
     const fetchD = () => new Promise((z) => defs.push(z));
-    for (const [name, m] of Object.entries(M)) v[name] = new Function('fetch', 'setTimeout', 't', `return function (${m.args}) {${m.body}\n};`)(fetchD, (fn) => { v.timers.push(fn); return 1; }, (x) => x);
+    for (const [name, m] of Object.entries(M)) v[name] = new Function('fetch', 'setTimeout', 't', 'LOOK_TURN_ASKS', `return function (${m.args}) {${m.body}\n};`)(fetchD, (fn) => { v.timers.push(fn); return 1; }, (x) => x, LTA);
     v._recordPictureNext(c.img);   // the record errors: the path drawn, the chain asks
     v._recordPictureNext(c.img);   // the path errors: the failed road asks
     defs[0]({ ok: false, status: 404, json: async () => ({}) }); await settle();   // the chain's final answer lands first
@@ -513,8 +514,15 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
   };
   const cx = await crossing(methodsOf(CVS_TIP));
   ok(`r14033 P1: the chain's final answer lands between the path's error and the failed road's answer — the card broken, NO road line over it (${JSON.stringify(cx)})`, cx.broken && !cx.lineAfter);
-  const cxr = await crossing(methodsOf(anchored(CVS_TIP, " box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };", " box?.classList.add('chat-media-broken'); };", 'the tip without P1\'s clear')));
-  ok(`RED (the tip without the failed road's clear, a placed change): the line stands over the broken card (${JSON.stringify(cxr)})`, cxr.broken && cxr.lineAfter);
+  // r14036: ONE OWNER A CARD closes this crossing BY ITSELF — the failed road's start moved the mark, so the chain's late answer writes
+  // nothing; P1's clear stays (the stylesheet's rule too). The hotfix's red is restated: it needs BOTH gone — P1's clear and the mark's
+  // check on the chain's answer
+  const NO_P1 = anchored(CVS_TIP, " box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };", " box?.classList.add('chat-media-broken'); };", 'the tip without P1\'s clear');
+  const cxm = await crossing(methodsOf(NO_P1));
+  ok(`r14036: the mark ALONE closes P1's crossing — the tip without P1's clear still has no road line over the broken card (${JSON.stringify(cxm)})`, cxm.broken && !cxm.lineAfter);
+  const CHAIN_CHECK = "      if (!mine()) return;   // r14036: an answer for a card another start owns now\n      if (!img.isConnected) { end(); this._lookPathCards?.delete(img); return; }   // the element replaced while the ask was out\n";
+  const cxr = await crossing(methodsOf(anchored(NO_P1, CHAIN_CHECK, "      if (!img.isConnected) { end(); this._lookPathCards?.delete(img); return; }   // the element replaced while the ask was out\n", 'the tip without the chain answer\'s mark check')));
+  ok(`RED (the tip without P1's clear AND without the mark's check on the chain's answer, placed changes): the line stands over the broken card (${JSON.stringify(cxr)})`, cxr.broken && cxr.lineAfter);
   ok('r14033 P1\'s RULE: the stylesheet never shows the road line on a broken card', /\.chat-media\.chat-media-broken \.chat-media-road \{ display: none; \}/.test(fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8')));
   const RED = (from, to, tag) => methodsOf(anchored(CVS_TIP, from, to, tag));
   const rH1 = await runOrders(RED('img.dataset.recordSrc = img.dataset.recordSrc || rec; ', '', 'the tip without H1'));
@@ -525,6 +533,163 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
   ok('RED (the tip without H2\'s clear, a placed change): a road line stands over a broken card', !rH2.three);
   const rL1 = await runOrders(RED("img.closest('.chat-media')?.classList.remove('chat-media-broken'); this._sayRoad(img, null);", 'this._sayRoad(img, null);', 'the tip without L1'));
   ok('RED (the tip without L1, a placed change): the record\'s picture set on a card still marked broken', !rL1.threeL1);
+}
+console.log('— r14036: ONE OWNER A CARD — the look card as a table of states: every event from every state, every crossing of the two roads in both orders');
+{
+  // The page's own methods over a card from the REAL template (R.imageMediaHtml), as the leg above lifts them — here each road gets its
+  // OWN deferred fetch and its own timers (the chain: _recordPictureLater; the failed road: _recordPictureFailed), so a walk can answer
+  // either road's ask, in any order, and fire either road's timer. Every ask and timer remembers the card's mark at its making: one made
+  // under a mark that has moved since is a continuation of a road that no longer owns the card, and must change nothing.
+  const CVS = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
+  const LTA = Number((/const LOOK_TURN_ASKS = (\d+);/.exec(CVS) || [])[1]);
+  const HEADS = ['_recordPictureNext(img) {', '_recordPictureLater(img, rec, tries) {', '_sayRoad(img, code) {', '_lookPathAgain() {', '_recordPictureFailed(img, rec) {', '_lookStart(img) {'];
+  const lift = (src) => { const out = {}; for (const head of HEADS) { const at = src.indexOf('  ' + head); if (at < 0) continue; const end = src.indexOf('\n  }\n', at); out[head.slice(0, head.indexOf('('))] = { args: head.slice(head.indexOf('(') + 1, head.indexOf(')')), body: src.slice(at + 2 + head.length, end) }; } return out; };
+  const tpl = R.imageMediaHtml({ path: '/w/shot.png', mediaType: '', bytes: 0, place: { b: 'codex', tx: 'thr-1', key: 'exec-1', n: 0 }, look: 'exec-1' });
+  const attr = (n) => { const m = new RegExp(`<img[^>]*\\s${n}="([^"]*)"`).exec(tpl); return m ? m[1].replace(/&amp;/g, '&') : null; };
+  const REC0 = attr('src'), PATH0 = attr('data-path-src');
+  const harness = (M) => {
+    const cls = new Set(), road = { hidden: true, textContent: '', dataset: {} }, miss = { textContent: '' };
+    const box = { classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) }, querySelector: (q) => (q === '.chat-media-road' ? road : q === '.chat-media-missing' ? miss : null) };
+    const img = { dataset: { pathSrc: PATH0 }, isConnected: true, _src: REC0, sets: [], getAttribute(k) { return k === 'src' ? this._src : null; }, get src() { return this._src; }, set src(x) { this.sets.push({ from: this._src, to: x }); this._src = x; }, closest: () => box };
+    const H = { img, road, miss, box, asks: { chain: [], failed: [] }, timers: { chain: [], failed: [] }, v: {} };
+    const fetchOf = (who) => () => new Promise((z, rej) => H.asks[who].push({ z, rej, gen: img.dataset.lookGen || '' }));
+    const timerOf = (who) => (fn) => { H.timers[who].push({ fn, gen: img.dataset.lookGen || '' }); return 1; };
+    const who = (name) => (name === '_recordPictureFailed' ? 'failed' : 'chain');
+    for (const [name, m] of Object.entries(M)) H.v[name] = new Function('fetch', 'setTimeout', 't', 'LOOK_TURN_ASKS', `return function (${m.args}) {${m.body}\n};`)(fetchOf(who(name)), timerOf(who(name)), (x) => x, LTA);
+    H.pageError = () => { if (!H.v._recordPictureNext(img)) box.classList.add('chat-media-broken'); };   // the page's capture listener, as it stands
+    H.pend = () => H.asks.chain.length + H.asks.failed.length + H.timers.chain.length + H.timers.failed.length;
+    H.snap = () => ({ src: img._src, broken: cls.has('chat-media-broken'), line: road.hidden ? null : road.dataset.road || '', miss: miss.textContent, chain: img.dataset.recordChain || '', inSet: !!(H.v._lookPathCards && H.v._lookPathCards.has(img)) });
+    return H;
+  };
+  const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };   // the walk's fetch and timers are its own stand-ins: a microtask flush settles every answer (hundreds of scenes, no clock)
+  const REPLY = {
+    ok: (a) => a.z({ ok: true, status: 200, json: async () => ({}) }),
+    finding: (a) => a.z({ ok: false, status: 503, json: async () => ({ retryMs: 10 }) }),
+    missing: (a) => a.z({ ok: false, status: 410, json: async () => ({ why: 'missing' }) }),
+    other: (a) => a.z({ ok: false, status: 404, json: async () => ({}) }),
+    throws: (a) => a.rej(new Error('offline')),
+  };
+  // an answer or a timer of a road: the OLDEST pending one; its staleness judged against the mark NOW (made under a mark that has moved)
+  const answer = (H, road, kind, newest = false) => { const a = newest ? H.asks[road].pop() : H.asks[road].shift(); if (!a) return null; const stale = a.gen !== (H.img.dataset.lookGen || ''); REPLY[kind](a); return { stale }; };
+  const fire = (H, road) => { const t = H.timers[road].shift(); if (!t) return null; const stale = t.gen !== (H.img.dataset.lookGen || ''); t.fn(); return { stale }; };
+  const EVENTS = {
+    'the picture errors (the record address or the path, as the card holds)': (H) => { H.pageError(); return null; },
+    'a picture loads (the page has no load handler: nothing moves)': () => null,
+    ...Object.fromEntries(Object.keys(REPLY).map((k) => [`the chain's answer: ${k}`, (H) => answer(H, 'chain', k)])),
+    "the chain's timer fires": (H) => fire(H, 'chain'),
+    ...Object.fromEntries(Object.keys(REPLY).map((k) => [`the failed road's answer: ${k}`, (H) => answer(H, 'failed', k)])),
+    "the failed road's timer fires": (H) => fire(H, 'failed'),
+    'the turn ends': (H) => { H.v._lookPathAgain(); return null; },
+    'the element is replaced': (H) => { H.img.isConnected = false; return null; },
+  };
+  const STATES = {
+    'S0 fresh (the record address, nothing asked)': async () => {},
+    'S1 the path drawn, the chain asking': async (H) => { H.pageError(); },
+    'S2 the path drawn, the chain waiting on its timer': async (H) => { H.pageError(); await settle(); answer(H, 'chain', 'finding'); },
+    'S3 the path drawn, the chain ended («missing»)': async (H) => { H.pageError(); await settle(); answer(H, 'chain', 'other'); },
+    'S4 both roads failed, the failed road asking (the chain\'s ask out under the old mark)': async (H) => { H.pageError(); await settle(); H.pageError(); },
+    'S5 the failed road waiting on its timer («still finding»)': async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); answer(H, 'failed', 'finding'); },
+    'S6 broken, the failed road ended (its final words)': async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); answer(H, 'failed', 'other'); },
+    'S7 the record drawn by the chain': async (H) => { H.pageError(); await settle(); answer(H, 'chain', 'ok'); },
+    'S8 the record drawn by the failed road': async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); answer(H, 'failed', 'ok'); },
+    'S9 broken, then the turn end\'s chain asking (the failed road\'s ask out under the old mark)': async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); H.v._lookPathAgain(); },
+    'S10 the element replaced while the chain asks': async (H) => { H.pageError(); await settle(); H.img.isConnected = false; },
+    'S12 the failed road\'s «missing» retry fired, its try errored, the failed road asking again': async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); answer(H, 'failed', 'missing'); await settle(); fire(H, 'failed'); await settle(); H.pageError(); await settle(); },
+    'S11 a chain\'s timer out, the failed road took the card, then the turn end\'s chain asks (the old timer under the oldest mark)': async (H) => { H.pageError(); await settle(); answer(H, 'chain', 'finding'); await settle(); H.pageError(); await settle(); H.v._lookPathAgain(); await settle(); },
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const invariant = (H, s) => {
+    const bad = [];
+    if (s.line !== null && (s.src !== PATH0 || s.broken)) bad.push('a road line over a card that does not draw the path');
+    if (s.line !== null && s.line !== 'finding' && s.line !== 'missing') bad.push('a road line of no known word');
+    if (s.chain && s.chain !== (H.img.dataset.lookGen || '')) bad.push('a chain flag that is not the card\'s mark');
+    for (let i = 1; i < H.img.sets.length; i++) if (H.img.sets[i].from === H.img.sets[i].to) bad.push(`a source set to the value it holds (${H.img.sets[i].to})`);
+    return bad;
+  };
+  const walk = async (M) => {
+    const cells = [], faults = [];
+    for (const [sName, prefix] of Object.entries(STATES)) {
+      for (const [eName, ev] of Object.entries(EVENTS)) {
+        const H = harness(M);
+        await prefix(H); await settle();
+        const before = H.snap(), pend0 = H.pend();
+        const r = ev(H); await settle();
+        const after = H.snap(), pend1 = H.pend();
+        const bad = invariant(H, after);
+        if (r && r.stale && !same(before, after)) bad.push(`a continuation of a road that no longer owns the card changed it: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+        if (r && r.stale && pend1 !== pend0 - 1) bad.push(`a continuation of a road that no longer owns the card asked or waited again (${pend0} pending → ${pend1})`);
+        if (eName.startsWith('a picture loads') && !same(before, after)) bad.push('a load moved the card');
+        if (sName.startsWith('S10') && after.src !== before.src) bad.push('a replaced element drew a new source');
+        cells.push({ s: sName, e: eName, stale: !!(r && r.stale) });
+        if (bad.length) faults.push({ s: sName, e: eName, bad });
+      }
+    }
+    return { cells, faults };
+  };
+  const W = await walk(lift(CVS));
+  ok(`the walk: ${Object.keys(STATES).length} states × ${Object.keys(EVENTS).length} events = ${W.cells.length} cells over a card from the real template (${W.cells.filter((c) => c.stale).length} of them a stale road's answer or timer) — every invariant held: a road line only over the drawn path, a chain flag only the card's mark, no source set to the value it holds, a stale road's continuation changes nothing, a load moves nothing, a replaced element draws nothing`, W.faults.length === 0, W.faults.slice(0, 6));
+  // THE CROSSINGS — both roads' answers out at once, answered in both orders, each pair of kinds: the card ends as its OWNER alone leaves it
+  const KINDS = Object.keys(REPLY);
+  const crossings = async (M) => {
+    const out = [];
+    // X1: the chain asks (the path drawn), then the path errors — the failed road owns the card; the chain's answer is stale
+    // X2: both roads failed (the failed road asks), then the turn ends — the turn end's chain owns the card; the failed road's answer is stale
+    const SETUPS = {
+      X1: { owner: 'failed', stale: 'chain', run: async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); } },
+      X2: { owner: 'chain', stale: 'failed', run: async (H) => { H.pageError(); await settle(); H.pageError(); await settle(); H.v._lookPathAgain(); await settle(); } },
+    };
+    for (const [x, S] of Object.entries(SETUPS)) {
+      for (const kO of KINDS) {
+        // the reference: the owner's answer alone (the stale answer never comes)
+        const Href = harness(M); await S.run(Href); answer(Href, S.owner, kO, true); await settle(); const ref = Href.snap();   // the owner's ask is the NEWEST of its road (X2: the first chain's ask is still out under the oldest mark)
+        for (const kS of KINDS) {
+          for (const order of ['stale first', 'owner first']) {
+            const H = harness(M); await S.run(H);
+            if (order === 'stale first') { answer(H, S.stale, kS); await settle(); answer(H, S.owner, kO, true); await settle(); }
+            else { answer(H, S.owner, kO, true); await settle(); answer(H, S.stale, kS); await settle(); }
+            while (H.timers[S.stale].length) { fire(H, S.stale); await settle(); }   // the stale road's own timers fire too: nothing
+            const got = H.snap();
+            if (!same(got, ref)) out.push({ x, owner: kO, stale: kS, order, got, ref });
+          }
+        }
+      }
+    }
+    return { pairs: 2 * KINDS.length * KINDS.length * 2, misses: out };
+  };
+  const X = await crossings(lift(CVS));
+  ok(`the crossings: X1 (the chain's answer out when the failed road took the card) and X2 (the failed road's answer out when the turn end's chain took it) — ${X.pairs} cases, each pair of answers (ok, still finding, missing, another status, a throw) in both orders, then the stale road's timers: the card ends exactly as its owner alone leaves it`, X.misses.length === 0, X.misses.slice(0, 4));
+  // RED: the mark that never moves (a placed change of the tip's _lookStart) — round 323's reverse crossing comes back: the failed road's late
+  // FINAL answer after the turn end's chain drew the record marks that card broken for good
+  const NOMOVE = anchored(CVS, "    const g = String((Number(img.dataset.lookGen) || 0) + 1);\n    img.dataset.lookGen = g;\n    return g;\n", "    return img.dataset.lookGen || (img.dataset.lookGen = '1');\n", 'r14036: the mark that never moves');
+  const XR = await crossings(lift(NOMOVE));
+  const reverse = XR.misses.find((m) => m.x === 'X2' && m.owner === 'ok' && m.stale === 'other' && m.order === 'owner first');
+  ok(`RED (the tip with a mark that never moves, a placed change): ${XR.misses.length} crossing(s) end otherwise than their owner alone — among them round 323's reverse crossing, the record drawn by the turn end's chain and then marked broken for good by the failed road's late final answer`, XR.misses.length > 0 && !!reverse && reverse.got.broken && !reverse.ref.broken, reverse || XR.misses.slice(0, 2));
+  // ROUND 323's TWO WORDS, CURED
+  { // (a) a card the failed road DRAWS leaves the turn-end set
+    const fromS4 = async (M) => { const H = harness(M); await STATES['S4 both roads failed, the failed road asking (the chain\'s ask out under the old mark)'](H); await settle(); answer(H, 'failed', 'ok'); await settle(); return H.snap(); };
+    const a = await fromS4(lift(CVS));
+    const aR = await fromS4(lift(anchored(CVS, "img.dataset.recordTries = String(tries + 1); this._lookPathCards?.delete(img); img.src", "img.dataset.recordTries = String(tries + 1); img.src", 'r14036: the failed road\'s draw kept in the set')));
+    ok(`a card the failed road draws (the record's picture through its own try) LEAVES the turn-end set (${JSON.stringify({ src: a.src, inSet: a.inSet })}) — RED the tip without that line: it stays and is asked again at the next turn end`, !a.inSet && a.src !== PATH0 && aR.inSet === true);
+  }
+  { // (c) found by the walk (S12): the failed road's «missing» retry did not count its try, so its next answer «ok» set the value the card held
+    const s12 = async (M) => { const H = harness(M); await STATES['S12 the failed road\'s «missing» retry fired, its try errored, the failed road asking again'](H); await settle(); answer(H, 'failed', 'ok'); await settle(); return { sets: H.img.sets.map((x) => x.to), repeats: H.img.sets.filter((x) => x.from === x.to).length }; };
+    const c = await s12(lift(CVS));
+    const cR = await s12(lift(anchored(CVS, "if (!mine()) return; img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, 3000);", "if (!mine()) return; box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, 3000);", 'r14036: the «missing» retry uncounted')));
+    ok(`the failed road's «missing» retry counts its try: its next draw sets a NEW value (${c.sets.join(' → ')}) — RED the tip without that count: the draw repeats the value the card holds (${cR.repeats} repeat)`, c.repeats === 0 && cR.repeats === 1);
+  }
+  { // (b) a card whose record never answers is asked at LOOK_TURN_ASKS turn ends at most, then leaves the set
+    const turns = async (M) => {
+      const H = harness(M); H.pageError(); await settle();
+      let chains = 0;
+      const drain = async () => { for (let i = 0; i < 12; i++) { if (H.asks.chain.length) { answer(H, 'chain', 'finding'); await settle(); } if (H.timers.chain.length) { fire(H, 'chain'); await settle(); } } };
+      await drain();
+      for (let t = 0; t < 6; t++) { const n0 = H.asks.chain.length; H.v._lookPathAgain(); await settle(); if (H.asks.chain.length > n0) chains++; await drain(); }
+      return { chains, inSet: H.snap().inSet };
+    };
+    const b = await turns(lift(CVS));
+    const bR = await turns(lift(anchored(CVS, "      if (n >= LOOK_TURN_ASKS) { this._lookPathCards.delete(img); continue; }\n", '', 'r14036: no bound on the turn ends')));
+    ok(`a record that never answers: six turn ends start ${b.chains} chain(s) (the bound LOOK_TURN_ASKS = ${LTA}), and the card then leaves the turn-end set (${JSON.stringify(b)}) — RED the tip without the bound: ${bR.chains} chains, one at every turn end`, LTA > 0 && b.chains === LTA && !b.inSet && bR.chains === 6);
+  }
 }
 console.log('— r14020 H3: A FAILED DIRECT LOOK GETS NO PLACE — the vendor\'s error text is not the wrapper\'s word');
 {

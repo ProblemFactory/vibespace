@@ -71,6 +71,7 @@ import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outco
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 import { lateFocus, openClock, PAGE_START } from './late-focus.js'; // B-c87d: the rewind answer's focus goes through THE door (the keyboard stays where the person last put it)
 const REWIND_FILES_ASK_MS = 20000;     // B-437e U3: the files dry run's bound (the door's own: its dry run 15 s + the file times 5 s)
+const LOOK_TURN_ASKS = 3;   // 主开发 r14036 (round 323's word): a look card's record is asked again at three turn ends at most — a long cell's line lands within a turn or two
 const REWIND_FILES_PRESS_MS = 150000;  // the files press's (the keep 60 s, the dry run again, the press 60 s)
 
 // lane lg-recovery (主开发 r3103 (4)): the hub's sub-agent refusals BY THEIR CODE (src/server/subagent-transcript.js `said`,
@@ -8709,16 +8710,23 @@ class ChatView {
   /** r13558: the path shows meanwhile; the record is asked again (a fetch, never this picture) until it answers — then the card is the
    *  record's. Bounded: eight asks, the same spacing as the record's own «finding» answer */
   _recordPictureLater(img, rec, tries) {
-    // r14020 H7: ONE CHAIN A CARD — a new chain (tries 0) for a card whose chain still runs starts nothing
-    if (tries === 0) { if (img.dataset.recordChain === '1') return; img.dataset.recordChain = '1'; }
-    const end = () => { img.dataset.recordChain = ''; };
+    // r14020 H7: ONE CHAIN A CARD — a new chain (tries 0) for a card whose chain still runs starts nothing. r14036: its start MOVES the
+    // card's mark (_lookStart) and the chain's flag holds that mark; every continuation below (a timer, an answer) does nothing once
+    // the mark has moved — the failed road (or a later chain) owns the card then
+    if (tries === 0) { if (img.dataset.recordChain) return; img.dataset.recordChain = this._lookStart(img); }
+    const g = img.dataset.recordChain || '';
+    const mine = () => !!g && img.dataset.lookGen === g && img.dataset.recordChain === g;
+    if (!mine()) return;
+    const end = () => { if (img.dataset.recordChain === g) img.dataset.recordChain = ''; };
     if (!img.isConnected) { end(); this._lookPathCards?.delete(img); return; }
     if (tries >= 8) { end(); this._sayRoad(img, 'missing'); return; }   // r13978 C3: the asks end — the card says the file is the one as it is NOW
     fetch(rec, { cache: 'no-store' }).then((r) => {
+      if (!mine()) return;   // r14036: an answer for a card another start owns now
+      if (!img.isConnected) { end(); this._lookPathCards?.delete(img); return; }   // the element replaced while the ask was out
       if (r.ok) { end(); img.closest('.chat-media')?.classList.remove('chat-media-broken'); this._sayRoad(img, null); this._lookPathCards?.delete(img); img.src = rec; return; }   // the record answers: the look's own picture (r14029 L1: a card both roads marked broken is shown again before its picture is set)
-      if (r.status === 503 || r.status === 410) setTimeout(() => this._recordPictureLater(img, rec, tries + 1), Math.min(2000 * (tries + 1), 10000));
+      if (r.status === 503 || r.status === 410) setTimeout(() => { if (mine()) this._recordPictureLater(img, rec, tries + 1); }, Math.min(2000 * (tries + 1), 10000));   // r14036: the timer carries its own mark (a later chain's flag is never its own)
       else { end(); this._sayRoad(img, 'missing'); }
-    }).catch(() => { end(); this._sayRoad(img, 'missing'); });   // r14029 L5: a fetch that throws ends the asks — the final sentence, never «not yet» with nothing asking
+    }).catch(() => { if (!mine()) return; end(); this._sayRoad(img, 'missing'); });   // r14029 L5: a fetch that throws ends the asks — the final sentence, never «not yet» with nothing asking
   }
   /** 主开发 r13978 C3 (B-38ce): THE CARD SAYS WHICH ROAD IT TOOK — a look drawn by its PATH is the file as it is now, not the look's own
    *  picture: one line on the card, its reason by a code the page words (`finding`: the record does not hold it yet; `missing`: the
@@ -8743,30 +8751,50 @@ class ChatView {
     for (const img of [...this._lookPathCards]) {
       if (!img.isConnected) { this._lookPathCards.delete(img); continue; }
       const rec = img.dataset?.recordSrc || '';
-      if (rec) this._recordPictureLater(img, rec.replace(/[?&]try=\d+$/, ''), 0);
+      if (!rec || img.dataset.recordChain) continue;   // r14020 H7: a chain still runs — its own asks
+      // r14036 (round 323's word): a card whose record has not answered after LOOK_TURN_ASKS turn ends is asked no more
+      const n = Number(img.dataset.lookTurns || 0);
+      if (n >= LOOK_TURN_ASKS) { this._lookPathCards.delete(img); continue; }
+      img.dataset.lookTurns = String(n + 1);
+      this._recordPictureLater(img, rec.replace(/[?&]try=\d+$/, ''), 0);
     }
+  }
+  /** 主开发 r14036 (B-38ce's limit, the next release): ONE OWNER A CARD, BY CONSTRUCTION. Two roads ask the record for one look card —
+   *  the CHAIN of asks while its path is drawn (_recordPictureLater) and the FAILED road's own asks once the card is broken
+   *  (_recordPictureFailed). The card's mark (data-look-gen) moves at EVERY start of either road; every continuation of either road (an
+   *  answer, a timer) carries the mark it began with and does nothing once the mark has moved — so no answer of one road changes a
+   *  card the other road owns, in either order. → the new mark */
+  _lookStart(img) {
+    const g = String((Number(img.dataset.lookGen) || 0) + 1);
+    img.dataset.lookGen = g;
+    return g;
   }
   /** The record's answer, in words the card shows: gone (why), still being found (asked again, a few times), an older agent
    *  on that machine, no such conversation here — never a broken image without a reason. */
   _recordPictureFailed(img, rec) {
+    // r14036: THE FAILED ROAD's START moves the card's mark (a chain still asking is no longer the card's: its flag ends here), and
+    // every continuation below does nothing once the mark has moved again or the element was replaced
+    const g = this._lookStart(img); img.dataset.recordChain = '';
+    const mine = () => img.dataset.lookGen === g && img.isConnected;
     this._sayRoad(img, null);   // r14020 H2: both roads failed — no «file as it is now» over nothing
     const box = img.closest('.chat-media');
-    const say = (words) => { const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
+    const say = (words) => { if (!mine()) return; const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
     const base = rec.replace(/[?&]try=\d+$/, '');
     const tries = Number(img.dataset.recordTries || 0);
     fetch(rec, { cache: 'no-store' }).then(async (r) => {
       const j = r.ok ? {} : await r.json().catch(() => ({}));
-      if (r.ok && tries < 8) { img.dataset.recordTries = String(tries + 1); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); return; }   // it answers now: draw it (r14029 L6: eight tries at most)
+      if (!mine()) return;   // r14036: an answer for a card another start owns now
+      if (r.ok && tries < 8) { img.dataset.recordTries = String(tries + 1); this._lookPathCards?.delete(img); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); return; }   // it answers now: draw it (r14029 L6: eight tries at most; r14036, round 323's word: drawn by the failed road, the card leaves the turn-end set)
       if (r.ok) return say(t('This picture could not be read from the conversation\'s record'));   // r14029 L6: an answer that never draws ends on true words
       if (r.status === 503 && tries < 8) {
         say(t('Still finding this picture in the conversation…'));
-        setTimeout(() => { img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, Math.min(10000, Number(j.retryMs) || 2000));
+        setTimeout(() => { if (!mine()) return; img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, Math.min(10000, Number(j.retryMs) || 2000));
         return;
       }
       if (r.status === 410 && j.why === 'missing' && !img.dataset.recordAgain) {   // a live line may not be in the file yet: ONE more ask
         img.dataset.recordAgain = '1';
         say(t('Still finding this picture in the conversation…'));
-        setTimeout(() => { box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, 3000);
+        setTimeout(() => { if (!mine()) return; img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, 3000);   // r14036: the try counted here too — the next set never repeats the value the card holds
         return;
       }
       if (r.status === 410) return say(j.why === 'rescued' ? t('This picture was removed from the conversation\'s record when the record was rescued') : j.why === 'compressed' ? t('This conversation\'s record is compressed, so its pictures cannot be shown') : t('This picture is no longer in the conversation\'s record'));

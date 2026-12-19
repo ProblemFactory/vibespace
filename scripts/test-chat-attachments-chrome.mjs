@@ -10,6 +10,8 @@
 //      hub's transcript worker, drawn from it at once (nothing swapped)
 //   ③ a record that never carried the bytes (and its temp file gone) ⇒ the card says «This picture was stored in a temporary
 //      folder and is gone» (a true word, not a broken image)
+//   ④ (主开发 r14036) the two facts only a browser tells, which the look card's one-owner roads stand on: a source set to the value it
+//      already holds (after a load, after a failure), and a picture the broken card's rule hides (it still loads and fails)
 // Run: node scripts/test-chat-attachments-chrome.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -140,6 +142,30 @@ try {
   console.log('③ a record that never carried the bytes, its temp file gone ⇒ a true word, not a broken image');
   const c3 = await until(`(() => { const c = ${card(w2, 1)}; return c && c.broken ? c : null; })()`, 20000);
   check('no bytes and no file ⇒ «This picture was stored in a temporary folder and is gone» (the card, not a broken image)', !!c3 && gateOf(c3.broken) && !c3.rec && verdictOf(/stored in a temporary folder and is gone/.test(c3.missing)), c3 || await evalJs(card(w2, 1)));
+
+  // 主开发 r14036 (B-38ce's limit, ONE OWNER A CARD): THE TWO FACTS ONLY A BROWSER TELLS, which the look card's roads stand on — read on a
+  // picture of the page's own classes OUTSIDE every chat list (no view's handler hears it), the record's address that loads and one that fails
+  console.log('④ (主开发 r14036) the two browser facts the look card\'s roads stand on: a source set to the value it holds; a hidden picture');
+  const facts = await evalJs(`(async () => {
+    const OK = ${JSON.stringify(RECORD_URL)}, GONE = '/api/chat-picture/no-such-record/none/0';
+    const box = document.createElement('div'); box.className = 'chat-media'; box.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(box);
+    const img = document.createElement('img'); img.className = 'chat-tool-img'; box.appendChild(img);
+    const next = () => new Promise((z) => { let done = false; const f = (e) => { if (done) return; done = true; img.removeEventListener('load', f); img.removeEventListener('error', f); z(e.type); }; img.addEventListener('load', f); img.addEventListener('error', f); setTimeout(() => { if (!done) { done = true; img.removeEventListener('load', f); img.removeEventListener('error', f); z('nothing'); } }, 3000); });
+    let w = next(); img.src = OK; const shown = await w;
+    w = next(); img.src = OK; const sameOk = await w;            // the value it already holds, set again (a picture that loaded)
+    w = next(); img.src = GONE; const shownErr = await w;
+    w = next(); img.src = GONE; const sameErr = await w;          // the value it already holds, set again (a picture that failed)
+    box.classList.add('chat-media-broken');                       // the broken card's own rule hides the picture (display: none)
+    const display = getComputedStyle(img).display;
+    w = next(); img.src = OK + '?try=1'; const hiddenOk = await w;
+    w = next(); img.src = GONE + '?try=1'; const hiddenErr = await w;
+    box.remove();
+    return { shown, sameOk, shownErr, sameErr, display, hiddenOk, hiddenErr };
+  })()`);
+  const ev = (x) => x === 'load' || x === 'error' || x === 'nothing';
+  check(`the facts read in a real page — a source set to the value it holds: after a load «${facts && facts.sameOk}», after a failure «${facts && facts.sameErr}»; a picture the broken card hides (display ${facts && facts.display}): «${facts && facts.hiddenOk}» and «${facts && facts.hiddenErr}»`,
+    !!facts && facts.shown === 'load' && facts.shownErr === 'error' && ev(facts.sameOk) && ev(facts.sameErr) && facts.display === 'none', facts);
+  check('A HIDDEN PICTURE STILL LOADS AND FAILS — a set on a card the broken rule hides is heard (its load or its error), so a road that sets a broken card\'s source is never left waiting on nothing', !!facts && facts.hiddenOk === 'load' && facts.hiddenErr === 'error', facts);
 } catch (e) {
   check('the run did not throw', false, e && e.stack);
 } finally { await stopServer(); }
