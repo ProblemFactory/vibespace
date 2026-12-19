@@ -70,7 +70,7 @@ const quiet = { log() {}, info() {}, warn() {}, error() {} };
 const timers = [], bc = [];
 let held = null, release = null;
 const gate = new Promise((r) => { release = r; });
-const holdAt = cfg.scene === 'bound' ? 'census' : cfg.scene === 'patch' ? 'row-facts' : null;
+const holdAt = cfg.scene === 'bound' || cfg.scene === 'patch' ? 'census' : null;   // gate 2 (b8b9fef32): at the product's 25 ms slices the row facts' and the first read's walks end 40 000 rows inside ONE slice — no seam; the census walk has them
 const seams = {};   // r14007 (1): each walk's seams — its first and last (row, instant): its rate on a quiet loop
 const walk = { digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { const t = performance.now(); const s = seams[what] || (seams[what] = { i0: i, t0: t, i1: i, t1: t, n: 0 }); s.i1 = i; s.t1 = t; s.n++; if (holdAt && what === holdAt && held === null) { held = i; await gate; } } };
 const e = EM.create({ dataDir: cfg.data, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: (m) => bc.push(m), now: () => T, log: quiet, liveSessions: () => [], censusTimer: () => ({ cancel() {} }), walk });
@@ -83,19 +83,20 @@ const until = async (cond, ms = 60000) => { const a = Date.now(); while (!cond()
   else { warm = e.digestWarm(); await until(() => held !== null); }
   await new Promise((r) => setTimeout(r, 800));   // the setup's own holds end before the scene
   const seen = new Set(W.holds().report().holds.map((h) => h.at));
-  const c0 = e.censusIndexStats().rowsRead, n0 = bc.length;
+  const c0 = e.censusIndexStats().rowsRead, n0 = bc.length, r0 = performance.now();
   if (cfg.scene === 'bound') { e.digestReady(); for (const h of timers.splice(0)) if (h.live) h.fn(); }
   else if (cfg.scene === 'rebuild') e.schedulerIndexed(A, T + 2000);
   else e.notify([A + '/m-1'], { full: false, extra: { patches: { [A + '/m-1']: { v1: { reactions: [{ emoji: 'ok', count: 1 }] } } } } });
   const inTurn = e.censusIndexStats().rowsRead - c0, sent = bc.length - n0;
   release();
   if (warm) await warm;
-  if (cfg.scene === 'rebuild') await until(() => { const s = e.censusIndexStats(); return s.slicedBuilds === 0 || s.slicedLanded > 0 || s.slicedEnded > 0; });
+  let rebuildMs = null;
+  if (cfg.scene === 'rebuild') { await until(() => { const s = e.censusIndexStats(); return s.slicedBuilds === 0 || s.slicedLanded > 0 || s.slicedEnded > 0; }); if (e.censusIndexStats().slicedLanded > 0) rebuildMs = Math.round(performance.now() - r0); }   // the read to the rebuild's landing: its yield, its snapshot, its slices
   await new Promise((r) => setTimeout(r, 1500));   // the hold lines finished (their samples, the watchdog's words)
   const holds = W.holds().report().holds.filter((h) => !seen.has(h.at)).map((h) => ({ ms: h.ms, verdict: h.verdict, samples: h.samples, line: String(h.line || '').slice(0, 700) }));
   const cs = e.censusIndexStats(), ws = e.digestWarmStats();
   const rates = Object.fromEntries(Object.entries(seams).filter(([, x]) => x.t1 > x.t0).map(([w, x]) => [w, Math.round((x.i1 - x.i0) / ((x.t1 - x.t0) / 1000))]));
-  process.stdout.write(JSON.stringify({ scene: cfg.scene, held, inTurn, sent, holds, rates, census: { slicedBuilds: cs.slicedBuilds, slicedLanded: cs.slicedLanded, lastBuildMs: cs.lastBuildMs, maxSliceMs: (cs.slices && cs.slices.maxSliceMs) || 0, landMs: cs.lastLandMs, snapMs: cs.lastSnapMs }, warm: { boundWaits: ws.boundWaits, finished: ws.finished, finishRows: ws.finishRows, finishMs: ws.finishMs, maxSliceMs: ws.maxSliceMs, landMs: ws.landMs, snapMs: ws.snapMs, walkMs: ws.walkMs } }) + '\\n');
+  process.stdout.write(JSON.stringify({ scene: cfg.scene, held, inTurn, sent, holds, rates, rebuildMs, census: { slicedBuilds: cs.slicedBuilds, slicedLanded: cs.slicedLanded, lastBuildMs: cs.lastBuildMs, maxSliceMs: (cs.slices && cs.slices.maxSliceMs) || 0, landMs: cs.lastLandMs, snapMs: cs.lastSnapMs }, warm: { boundWaits: ws.boundWaits, finished: ws.finished, finishRows: ws.finishRows, finishMs: ws.finishMs, maxSliceMs: ws.maxSliceMs, landMs: ws.landMs, snapMs: ws.snapMs, walkMs: ws.walkMs } }) + '\\n');
   try { e.stop(); } catch {}
   process.exit(0);
 })().catch((err) => { process.stdout.write(JSON.stringify({ error: String((err && err.stack) || err) }) + '\\n'); process.exit(1); });
@@ -124,7 +125,7 @@ const say = (tag, r) => {
   for (const h of r.holds.slice(0, 4)) console.log(`NOTE ${tag} · ${r.scene} · hold ${h.ms} ms · ${h.verdict} · ${h.samples} sample(s) · ${h.line}`.slice(0, 390));
   // r14007 (1), PRINTED: each walk's rate (rows a second between its first and last seams — on this scene's quiet loop), the
   // warm-up's whole walk and its landing turn (the sorts), its stated snapshot (the keys copied), the rebuild's landing and snapshot
-  if (r.rates && Object.keys(r.rates).length) console.log(`NOTE ${tag} · ${r.scene} · ${ROWS} rows · rates (rows a second): ${Object.entries(r.rates).map(([w, n]) => `${w} ${n}`).join(' · ')}; the warm-up ${r.warm.walkMs} ms whole, its landing turn ${r.warm.landMs} ms, its snapshot ${r.warm.snapMs} ms; the rebuild's landing ${r.census.landMs} ms, its snapshot ${r.census.snapMs} ms; the longest slice ${Math.max(r.census.maxSliceMs, r.warm.maxSliceMs)} ms`.slice(0, 390));
+  if (r.rates && Object.keys(r.rates).length) console.log(`NOTE ${tag} · ${r.scene} · ${ROWS} rows · rates (rows a second): ${Object.entries(r.rates).map(([w, n]) => `${w} ${n}`).join(' · ')}; the warm-up ${r.warm.walkMs} ms whole, its landing turn ${r.warm.landMs} ms, its snapshot ${r.warm.snapMs} ms;${r.rebuildMs != null ? ` the rebuild ${r.rebuildMs} ms from the read to its landing (${Math.round(ROWS / (r.rebuildMs / 1000))} rows a second),` : ''} its landing ${r.census.landMs} ms, its snapshot ${r.census.snapMs} ms; the longest slice ${Math.max(r.census.maxSliceMs, r.warm.maxSliceMs)} ms`.slice(0, 390));
 };
 
 const SCENES = [
