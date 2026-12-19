@@ -831,9 +831,9 @@
   },
   {
    "file": "src/ws-create.js",
-   "at": "hosts._hostShell(hh, `cd '${q}' 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `",
+   "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; cd -- \"$d\" 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/ws-handler.js",

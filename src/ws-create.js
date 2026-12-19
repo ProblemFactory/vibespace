@@ -704,13 +704,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 const hh = hosts.get(data.hostId);
                 if (hh) {
                   hostName = hh.name || hh.host || '';
-                  const q = cwd.replace(/'/g, `'\\''`);
                   // ONE round trip answers both halves — a second ssh hop to
                   // ask about the hook would double the preflight's latency on
                   // every non-repo folder.
+                  // 主开发 r14049 (B-3972 S3): THE FOLDER IS AN ENCODED ARGUMENT of the one builder, never text — read as written (the start's
+                  // own `cd` reads it so); `cd` ends its options (a folder «-x» was read as one: «not a repo», a wrong answer); the hook's grep
+                  // still reads the folder's own settings from inside it; a refusal of the builder is a probe failure, as before
+                  const RCW = require('./remote-command.js');
                   const out = await Promise.race([
-                    hosts._hostShell(hh, `cd '${q}' 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `
-                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, { timeoutMs: 8000 }),
+                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; cd -- "$d" 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `
+                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000 }),
                     new Promise((r) => setTimeout(() => r(''), 8500)),
                   ]);
                   const txt = String(out);
