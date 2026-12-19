@@ -630,6 +630,12 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     const stray = (st, run) => ({ sig: 'SIGTERM', at: Date.now(), id: 'stray-1', run: String(Number(run.startedAt) + 1), wrapper: [Number(st.pid), Number(st.starttime) || 0], sender: [process.pid, 0] });
     const OTHER = path.join(SHM, `vs-stop-rung-${process.pid}-other`), OTHER_RED = `${OTHER}-red`;
     for (const d of [OTHER, OTHER_RED]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });   // a spawn's memory root of the scene's own (removed with it)
+    // 主开发 r14028: (vi)'s «disk folder» is a folder the ENGINE's OWN place judge takes for not memory (its MEMORY_FS, read from its
+    // source; statfs as it reads it) — this suite's scratch first, else this tree; where the machine offers none (its temp root and the
+    // tree both memory), that one leg is skipped by name. (On a machine whose temp root is a memory file system, the scratch is memory.)
+    const MEM_FS = ((fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8').match(/const MEMORY_FS = new Set\(\[([^\]]+)\]\)/) || [])[1] || '').split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x));
+    const notMemory = (d) => { try { return MEM_FS.length > 0 && !MEM_FS.includes(Number(fs.statfsSync(d).type) >>> 0); } catch { return false; } };
+    const NOTMEM = [D, ROOT].find(notMemory) || null;
     const [A, H, Hr, L, S, Sr, O, N, J, Jr, P, Pr, T, Tr, X, Xr, E, Er, U, Ur, Q, Qr, K, Kr, Wr] = await Promise.all([
       boundScene('w-bound'),                                                 // (i) the bound: its word, then the group's signal
       boundScene('w-held', { hold: true }),                                  // (iii) the wrapper held across the signal: the word is there when it runs
@@ -638,7 +644,7 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
       boundScene('w-stray', { alone: true, plantWord: stray }),              // (iv) another run's word; the wrapper signalled alone
       boundScene('w-stray-red', { alone: true, wrapper: ANY_WORD, plantWord: stray }),
       boundScene('w-old', { wrapper: OLD_STAMP }),                           // (vi) an older stamp: the group as before, said and counted
-      boundScene('w-notmem', { root: D }),                                   // (vi) a place that is not memory: the group as before
+      NOTMEM ? boundScene('w-notmem', { root: NOTMEM }) : Promise.resolve(null),   // (vi) a place that is not memory: the group as before
       boundScene('w-join', { second: timeLimit() }),                         // (vii) a time limit inside the window joins the stop
       boundScene('w-join-red', { second: timeLimit(), jobsMod: NO_JOIN }),
       boundScene('w-stopping', { plantStopping: true }),                     // (viii) the wrapper already stopping: its leader alone, no word
@@ -671,7 +677,8 @@ console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\
     ok(Sr.helper === 0, `(iv) RED: a listener that takes any word marks its group told by a signal never made — the helper told NONE (${Sr.helper})`, { helper: Sr.helper, line: stopLine(Sr).slice(0, 140) });
     ok(O.groups.length === 1 && !O.groups[0].only && O.after && O.after.limitN === 1 && /its wrapper cannot have the stop's word \(an older wrapper, or one handed no word place: it reads no word\): its job's processes may hear the stop twice \(1 stop at its bound without its word since this hub started\)/.test(O.log),
       '(vi) AN OLDER WRAPPER (no capability in its stamp): the group as before — no word, said in the run\'s log and counted (1)', { groups: O.groups, after: O.after });
-    ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(\S+ is not a memory file system\)/.test(N.log),
+    if (!N) console.log(`  - SKIP (vi) a place that is not memory (by name): this machine offers no folder outside a memory file system — this suite's scratch (${D}) and this tree (${ROOT}) are both memory; that one leg alone (主开发 r14028)`);
+    if (N) ok(N.groups.length === 1 && !N.groups[0].only && N.place === null && N.after && N.after.limitN === 1 && /\(\S+ is not a memory file system\)/.test(N.log),
       '(vi) A PLACE THAT IS NOT MEMORY (a disk folder): no place, no word — the group as before, said with the place judge\'s own reason (r12630) and counted (1)', { groups: N.groups, after: N.after });
     ok(J.groups.length === 1 && J.sends.length === 1 && /its time limit joins the stop already in flight \(its intent not yet on disk\) — no second signal/.test(J.log),
       `(vii) A TIME LIMIT INSIDE THE WINDOW JOINS the stop in flight: ONE signal (${J.sends.length}, the group's), said`, { sends: J.sends });
