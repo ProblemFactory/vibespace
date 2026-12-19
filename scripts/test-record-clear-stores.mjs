@@ -697,7 +697,10 @@ console.log('§3d a clear that changed nothing waits for nothing; a For-you clea
   // restart; then the hub ends before the storage answers and a new list on the same folder holds the item's words again
   const STAND = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs')), SWm = require(path.join(ROOT, 'src/store-writer.js'));
   const dir = path.join(DATA, 'b0621-words'); fs.mkdirSync(dir, { recursive: true });
-  const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path });
+  // 主开发 r13922: this writer's grace is STATED (600 ms: its bound 200 ms, as §3e r13534 (3)'s). With the default grace (90 s, the
+  // service manager's) its bound was 30 s, and the clear, its write refused at every try, answered only there — 30 of this suite's
+  // 35 s, in every tier. The leg judges the words, never the bound's length
+  const S = STAND.make(dir + '-stand'), W = SWm.create({ log: { log() { }, info() { }, warn() { }, error() { } }, workerPath: S.path, graceMs: 600 });
   const ut = new UserTodoManager({ dataDir: dir, expirySweepMs: 0, onChange: () => {}, writer: W });
   const it = ut.add(ME, { text: `the ${MARK} thread`, detail: `${MARK} detail`, origin: 'agent' });
   ut.flush();   // its words on disk
