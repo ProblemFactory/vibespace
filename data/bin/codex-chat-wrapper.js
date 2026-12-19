@@ -2753,17 +2753,17 @@ async function takeJumpFrame(msg, c) {
   entry.qid = asString(added?.queuedSubmission?.id);
   jumpsQueued.push(entry.cid);
   let placed = false;
-  try { placed = await jumpToHead(entry); } catch (e) { log(`jump: thread/queue/reorder failed (${(e && (e.code || e.name)) || 'error'}) — the message does not stand first: nothing is stopped`); }
+  try { placed = await jumpToHead(entry); } catch (e) { log(`jump: thread/queue/reorder failed (${(e && (e.code || e.message)) || 'error'}) — the message does not stand first: nothing is stopped`); }
   if (!placed) { const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1); }   // r14090 Q3: not placed — no later jump moves it to the head either
   const runs = () => !!meant && meta.activeTurnId === meant && !completedTurns.has(meant);
   const headed = `${JK.jumpHead(level, sender)}\n${c.text}`;
   let lined = false;
   if (placed && entry.qid && runs()) {   // r14090 Q4: one call more on the stop road — the line only on a row that stands first, the turn it meant still running
     try { await request('thread/queue/update', { threadId: meta.threadId, queuedSubmissionId: entry.qid, input: encodeUserInput(headed, []) }, 15000); lined = true; }
-    catch (e) { log(`jump: the head line could not be set on the queued text (${(e && (e.code || e.name)) || 'error'}) — nothing is stopped`); }
+    catch (e) { log(`jump: the head line could not be set on the queued text (${(e && (e.code || e.message)) || 'error'}) — nothing is stopped`); }
     if (lined && !runs()) {   // the turn it meant ended during the update: the line leaves again while it can (a row drained meanwhile ran with it: named)
       lined = false;
-      try { await request('thread/queue/update', { threadId: meta.threadId, queuedSubmissionId: entry.qid, input: encodeUserInput(c.text, []) }, 15000); } catch (e) { log(`jump: the head line could not leave the queued text (${(e && (e.code || e.name)) || 'error'}) — it already ran`); }
+      try { await request('thread/queue/update', { threadId: meta.threadId, queuedSubmissionId: entry.qid, input: encodeUserInput(c.text, []) }, 15000); } catch (e) { log(`jump: the head line could not leave the queued text (${(e && (e.code || e.message)) || 'error'}) — it already ran`); }
     }
   }
   if (lined) {

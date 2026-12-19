@@ -48,6 +48,7 @@ async function nowScene(tag, { script = undefined, env = {} } = {}) {
   const w = start(tag, { script, env });
   await w.up();
   const ran = await w.running('HOLD-N the long thing');
+  await until(() => !!(recOf(w.meta) || {}).activeTurnId, 4000);   // the side file's write is debounced: the turn it meant, once it says it
   const meant = (recOf(w.meta) || {}).activeTurnId || null;
   w.send(person('HOLD-P the person\'s next thing, queued', 'm-p'));
   await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-p'), 6000);
@@ -87,6 +88,7 @@ async function raceScene(tag, { script = undefined, alone = false } = {}) {
   const w = start(tag, { script, env: { STAND_IN_END_ON_ADD: 'jump-' } });
   await w.up();
   const ran = await w.running('HOLD-R the long thing');
+  await until(() => !!(recOf(w.meta) || {}).activeTurnId, 4000);   // the side file's write is debounced: the turn it meant, once it says it
   const meant = (recOf(w.meta) || {}).activeTurnId || null;
   if (alone) {   // r14090 Q4: no row before it — the turn ends at its add and the queue drains the jump's OWN row at once
     w.send(frame('now'));
@@ -401,7 +403,7 @@ section('DRAWN — a turn a jump stopped: its record names the jump; no «Interr
   };
   const real = await endsOf(require(path.join(REPO, CE)));
   ok(real.ends.length === 2 && real.ends[0].type === 'turn_aborted' && real.ends[0].mark === true && real.ends[1].type === 'task_complete' && real.ends[1].mark === false && !real.markAfter && real.all.filter((x) => x.delivery).length === 3 && real.deliveryFirst, 'the REAL Codex reader over this run\'s own records: at the jump-stopped turn\'s end, the delivery\'s turn end once, then the engine\'s turn end under the mark (r14090: the side effects the Claude reader\'s end has — the lane settled, the per-turn state cleared, the pool\'s evaluation, noteRecovered, the stopped-by cleared — are that one function\'s; a walled one keeps its wall and arms no continue, U3\'s onWalledTurn read); the mark dies at the next record, the message\'s own turn ends unmarked; a person\'s Stop: as before', real);
-  const cut = await endsOf(M.load(CE, editAnchor(CESRC, '            session._turnJumpStop = true;\n            try { noteTurnEnd?.(session, msg); } catch {}\n', '', CE), 'no-jump-end'));
+  const cut = await endsOf(M.load(CE, editAnchor(CESRC, "            session._turnJumpStop = true;\n            try { noteTurnEnd?.(session, msg); } catch { /* the jump's stop: the turn end as task_complete's */ }\n", '', CE), 'no-jump-end'));
   ok(cut.ends.length === 1 && cut.ends[0].type === 'task_complete', 'RED CONTROL (the reader without the branch, in a copy): the stopped turn never ends its own state — its walls ride into the message\'s turn, whose end is the one the engine reads', cut);
 });
 

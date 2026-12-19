@@ -1859,6 +1859,7 @@ console.log('§6 the shared-store census (words another principal wrote into a s
     'dropped.opts.peerFrom || null': "the ACP wrapper's echo of the ladder's own (a dropped queue entry)",
     'q.opts.peerFrom || null': "the ACP wrapper's echo of the ladder's own (its queue)",
     'known.from || null': "the codex wrapper's echo of the ladder's own",
+    'entry.fromName': "the codex wrapper's jump hand-back (B-60a0 U4 jumpEnd): the frame's name as the ladder relayed it, echoed back with its words",
   };
   const NON_API_BIN = {
     'data/bin/agent-browser': 'the SHIM: one stderr line naming the vibespace-browser command, exit 2 — it prints nothing of anybody\'s',

@@ -282,7 +282,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           if (session._turnJumpStop) session._turnJumpStop = false;
           if (msg.type === 'event_msg' && msg.payload?.type === 'turn_aborted' && msg.payload.jump && typeof msg.payload.jump === 'object') {
             session._turnJumpStop = true;
-            try { noteTurnEnd?.(session, msg); } catch {}
+            try { noteTurnEnd?.(session, msg); } catch { /* the jump's stop: the turn end as task_complete's */ }
           }
           // codex turn boundary (task_complete; task_failed classifies
           // inside recordCodexQuotaSignal) — same wall machine as claude
