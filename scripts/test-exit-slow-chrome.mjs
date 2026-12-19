@@ -34,7 +34,7 @@
 // with the exit-forward measure); importing it builds the world. This file keeps its own checks, counts and verdict.
 import './scratch.mjs';   // test-architecture §113: the scratch import first
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, tapRoad, pendingRoad } from './lib/exit-slow-world.mjs';
+import { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, probeNotice, tapRoad, pendingRoad } from './lib/exit-slow-world.mjs';
 let pass = 0, fail = 0;
 // A SCENE THAT DID NOT FORM (主开发 r5133, Chrome 158): a road onto a page that must be ASKED AGAIN judges nothing of the
 // product when the browser's back/forward cache showed that page again instead — such a leg is a NAMED, COUNTED skip (the
@@ -77,6 +77,10 @@ try {
       G.back, G.back.armed && G.back.asked === 2 && G.back.stayed?.st?.vs === 1 && G.back.same && G.back.said && G.back.loads === 0 && /cancelled rearm:cancelled/.test(G.back.rows), G.back);
     // 主开发 r13667 (row B-0673): ⑦'s PROBE, printed for both rule sets on every run, green or red — no judge reads it
     for (const [tag, x] of [['round 3', R.back], ['shipped', G.back]]) if (x) console.log(`  · ${C}⑦ PROBE (${tag}): ${probeLine(x.probe)}`);
+    // ON THE HOSTED RUNNER ONLY (GITHUB_ACTIONS): the same probe as a notice, so a GREEN run's job log carries it too (lane bl-ci's
+    // seam, record 4423: a green suite's own «::notice …» lines follow its row, ten at most — this run prints four). Off the runner
+    // the output is as it was
+    if (process.env.GITHUB_ACTIONS) for (const [tag, x] of [['round 3', R.back], ['shipped', G.back]]) if (x) console.log(`::notice title=exit-slow-probe ${C}⑦ ${tag}::${probeNotice(x.probe)}`);
     jchecked(`${C}⑧ RED (round 3): a tap 1 s into the exit's pending go() (the older document at 6 s) — the traversal went on: the older document LOADED and booted, the tap lost`,
       R.tap, !!R.tap && gateOf(R.tap.armed) && !R.tap.same && gateOf(R.tap.onApp) && R.tap.loads === 1, R.tap);
     jchecked(`${C}⑧ the shipped rules: the tap ABORTS the pending go() by the step onto the sentinel above — the page stays, re-armed (leave why input, rearm why input), the older document never loads`,

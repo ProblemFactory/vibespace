@@ -257,6 +257,17 @@ const historyShape = async (t0) => {
   return { at: Date.now() - t0, st, browser: h ? { cur: h.currentIndex, e: h.entries.map((x) => at0(x.url)) } : null, page: page ? { cur: page.cur, e: page.e.map(([i, u, same]) => `${i}:${at0(u)}${same ? '' : '·other-doc'}`) } : null };
 };
 const answersOf = async (prev, t0) => (await (await fetch(AUX + '/answered')).json().catch(() => ({})))[new URL(prev).pathname]?.map(([t, code]) => `${code}@${t - t0}`) || [];
+/** ⑦'s probe as a hosted NOTICE (row B-0673, 主开发 r13903; lane bl-ci's green-notice seam, record 4423: a green suite's own
+ *  «::notice …» stdout lines reach the job log, cut at 2000 characters) — the same facts as probeLine, the deciding ones FIRST (the
+ *  204's answer, the stay, where the browser's and the page's indexes stood, where the tab went, the timed rows), the browser's whole
+ *  entry list LAST, so a cut takes only its tail */
+const probeNotice = (p) => !p ? 'no probe' : [
+  `204 answered ${p.answered.join(', ') || 'never'} ms from the exit`,
+  `stay ${p.atStay.at} ms, state ${JSON.stringify(p.atStay.st)}`,
+  `browser at ${p.atStay.browser ? p.atStay.browser.cur : '-'} of ${p.atStay.browser ? p.atStay.browser.e.length : '-'} (before the next back ${p.beforeBack.browser ? p.beforeBack.browser.cur : '-'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '-'})`,
+  `page at ${p.atStay.page ? p.atStay.page.cur : '-'} [${p.atStay.page ? p.atStay.page.e.join(' | ') : '-'}]`,
+  `after the next back ${p.after}`, `rows ${p.rowsAt}`,
+  `browser entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '-'}]`].join(' · ');
 /** ⑦'s probe as one printed line (no judge reads it). */
 const probeLine = (p) => !p ? 'no probe' : `the page before VibeSpace answered ${p.answered.join(', ') || 'nothing'} ms from the exit · at the stay (${p.atStay.at} ms) state ${JSON.stringify(p.atStay.st)}, the browser's entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '—'}] at ${p.atStay.browser ? p.atStay.browser.cur : '—'}, the page's [${p.atStay.page ? p.atStay.page.e.join(' | ') : '—'}] at ${p.atStay.page ? p.atStay.page.cur : '—'} · just before the next back (${p.beforeBack.at} ms) the browser's at ${p.beforeBack.browser ? p.beforeBack.browser.cur : '—'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '—'}, the page's at ${p.beforeBack.page ? p.beforeBack.page.cur : '—'} of ${p.beforeBack.page ? p.beforeBack.page.e.length : '—'} · after it the tab at ${p.after} · the rows ${p.rowsAt}`;
 /** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back. */
@@ -336,4 +347,4 @@ const pendingRoad = async (kind) => {
   return { armed, joint: lastJoint, sent, answered, held: held.length - h0, outside: n.url.startsWith(AUX), onApp: onApp(n), same, st, booted, loads, restored, rows: told(rows), ptr: await ptrRead(), incidents: inc.map((x) => String(x.note || '').slice(0, 40)) };
 };
 
-export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX };
+export { ROUND3, ROUND6, buildRound, useBundle, realBundle, launch, quit, pageErrors, sleep, slowRoad, cancelBackRoad, probeLine, probeNotice, tapRoad, pendingRoad, TOLD, told, row, fwdTold, wt, repo, cdp, evalJs, phone, afterBoot, tapAt, ORIGIN, AUX };
