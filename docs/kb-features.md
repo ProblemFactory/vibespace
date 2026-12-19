@@ -988,7 +988,16 @@ impossible rather than a review promise.
   3 subagents started)» — the running turn's age from its own start, in the
   product's own duration words, a count of subagent starts only when this
   turn's stream showed them, nothing about the agent being alive; one ticker
-  keeps the age current. A conversation that ended with a message still
+  keeps the age current. Since B-f3d9 W4 (lane bl-accounts, 主开发 r14074) the
+  Antigravity wrapper states these facts itself in its queue record
+  (`waitsFor`: the turn's start, its subagent starts, and the subagents still
+  working by its own tail's verdict — never the store's «alive», which a finished
+  subagent keeps), says them again when they change while a message waits, and
+  the page reads them when the record carries them (a page that attaches late or
+  reads a cut journal still has the wait; an older wrapper keeps the page's own
+  reading); the line then ends «· 2 still working» or «· none still working».
+  How long a real subagent works, and an end its store does not say, are not
+  measured. A conversation that ended with a message still
   waiting: when the page knows the session ended (its exit, or a stopped
   conversation's history), a bubble still «Queued» reads «Not delivered», where
   it stood, on a harness whose row says its queue dies unsaid

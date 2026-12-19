@@ -4706,6 +4706,10 @@ export default {
   "running {age}": "実行開始から {age}",
   "running {age} · 1 subagent started": "実行開始から {age} · サブエージェント 1 件を開始",
   "running {age} · {n} subagents started": "実行開始から {age} · サブエージェント {n} 件を開始",
+  "running {age} · 1 subagent started · {w} still working": "実行開始から {age} · サブエージェント 1 件を開始 · {w} 件がまだ作業を続けている",   // lane bl-accounts B-f3d9 W4 (主开发 r14074): the wrapper's own count
+  "running {age} · 1 subagent started · none still working": "実行開始から {age} · サブエージェント 1 件を開始 · 作業を続けているものはなし",
+  "running {age} · {n} subagents started · {w} still working": "実行開始から {age} · サブエージェント {n} 件を開始 · {w} 件がまだ作業を続けている",
+  "running {age} · {n} subagents started · none still working": "実行開始から {age} · サブエージェント {n} 件を開始 · 作業を続けているものはなし",
   "Waiting for the running turn to end ({facts})": "実行中のターンの終了を待機中（{facts}）",
   "Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now": "実行中のターンの終了を待機中（{facts}）—— 押すとそのターンを停止し、今すぐ送信します",
   "{n} queued — waiting for the running turn to end ({facts})": "{n} 件キュー待ち —— 実行中のターンの終了を待機中（{facts}）",

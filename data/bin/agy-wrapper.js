@@ -637,6 +637,7 @@ function subTick() {
   const looking = [...spawns.values()].some((s) => (!s.subId && Date.now() - s.at < SPAWN_LOOK_MS) || (s.said && !s.subId && !s.lineSaid));   // B-2063: a line still owed keeps the tick
   if (!looking && ![...subs.values()].some((s) => !s.done)) stopSubTail();
   noteSubsOpen();
+  sayWaitIfChanged();   // B-f3d9 W4: a sub's end, or a look that ran out — the wait's facts moved
   jumpCheck('sub');   // B-60a0 U2: a waiting gap acts once the running turn's last sub card has ended (its end is read only from the store)
 }
 /** r11718 U2 (L1): THE SUB-AGENTS' FACT the move's «no turn» reading reads off the side file — how many of this conversation's
@@ -674,6 +675,7 @@ function noteSpawn(key, step, ti) {
   if (named) adoptSub(key, named);
   armSubTail();
   noteSubsOpen();
+  sayWaitIfChanged();   // B-f3d9 W4: a start — the wait's facts moved
 }
 /** A parent send_message to a sub it started wakes that sub's card and tail again. */
 function noteSendTo(recipient) {
@@ -1243,10 +1245,29 @@ function sayWaitingAtExit(cur, reason) {
     w.handed = true; peerBack(w, reason);
   }
 }
+// B-f3d9 W4 (主开发 r9903 W4 / r14068 / r14074): THE WAIT's FACTS FROM THIS WRAPPER's OWN WITNESS, in the queue record — `waitsFor`
+// {turnSince, started, working} while a turn of its own runs, else null: turnSince = the running prompt's start (its prompt_start),
+// started = the subagent starts the stream showed in that turn (the spawn rows, `turn`), working = the subagents still working by the
+// TAIL's own verdict (subCardsOpen: a linked sub not done, or a spawn still looked for — never the store's ALIVE, which a finished
+// sub keeps). SAID AGAIN when one of them changes while an entry waits (a turn starts with entries queued, a start, a sub's end, a
+// look that ran out), so a page that attaches late or reads a cut journal still has the wait (src/acp-message-manager.js reads it).
+// NOT MEASURED: how long a real sub works; whether agy ever ends a sub its store does not say ended. The count of system messages
+// stays out (主开发 r14014). An older wrapper writes no `waitsFor`: the page keeps its own reading
+let waitSaid = '';   // the facts the last queue_changed carried ('' = none)
+function waitsFor() {
+  const mine = activePrompt;
+  if (!mine || !mine.dispatched || !Number.isFinite(mine.since)) return null;
+  let started = 0;
+  for (const sp of spawns.values()) if (sp.turn === mine.id) started++;
+  return { turnSince: mine.since, started, working: subCardsOpen(mine.id) };
+}
+const waitSig = (w) => (w ? `${w.turnSince}|${w.started}|${w.working}` : '');
+function sayWaitIfChanged() { if (promptQueue.length && waitSig(waitsFor()) !== waitSaid) publishQueue(); }
 function publishQueue() {
   const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(!q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : (q.opts?.nudge || q.opts?.retry) ? 'system' : 'user', from: q.opts?.peerFrom || null }));
   meta.queue = items; scheduleMeta();
-  record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: QUEUE_VERBS, fresh: true });   // fresh: the wrapper's own queue, stated as it is now (lane queued-is-not-woke round 4)
+  const wait = waitsFor(); waitSaid = waitSig(wait);   // B-f3d9 W4: the wait's facts ride the list
+  record('queue_changed', { items, turn_id: meta.activePromptId || null, verbs: QUEUE_VERBS, fresh: true, waitsFor: wait });   // fresh: the wrapper's own queue, stated as it is now (lane queued-is-not-woke round 4)
 }
 function drainPromptQueue() {
   if (activePrompt || !promptQueue.length || restarting || !child || !child.stdin?.writable || authFailed || shuttingDown) return;   // W2 (r10177 should): no lap on the not-running road either — agy's input closed while its process still stands   // r10015 (R1): never a lap of put-backs
@@ -1508,11 +1529,13 @@ async function runPrompt(text, opts = {}) {
     return { mode: null, reason: words, left: why };
   }
   const ids = { queueId: opts.qid || null, msgId: opts.msgId || null, promptId };
+  mine.since = Date.now();   // B-f3d9 W4: the turn's start, the wait's T (waitsFor)
   record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId });
   mine.dispatched = true;
   mine.tools = new Map(); lastTurn = mine;
   openSteps.clear(); closedSteps.clear();   // B-60a0 U2: the ledger is THIS turn's
   turnOpenOn.add(child);
+  sayWaitIfChanged();   // B-f3d9 W4: a turn starts with entries still queued — they wait on THIS turn now
   mine.writtenOn = child;   // W2: the process its result must come from
   child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\n');
   record('written', ids);   // W1: WRITTEN — handed to agy's input pipe (never «delivered»: whether agy read it is not known here)

@@ -254,6 +254,7 @@ class AcpMessageManager extends MessageWindow {
     this._writtenRoad = false;            // B-f3d9 U2a (主开发 r10243): this wrapper writes «written» / «not_written» (W1) — the FIRST such record read here lands every later bubble at its «written», for good; a wrapper that writes neither keeps the landing at the un-listing
     this._writtenPromptId = null;         // U2a: the promptId of the last «written» — the turn that STARTED (on that road a prompt_end of any other prompt started no turn)
     this._agyErrorOpen = [];              // U2a (r10243 (3)): the AGY_ERROR notices drawn inside the live turn whose words wait for the turn's next record [{id, words}] — its follow (主开发 r10403 (5)): EVERY one open, each decided by the same rule
+    this._waitsFor = null;                // B-f3d9 W4 (主开发 r14074): the WRAPPER's own wait facts from its queue record {since, subs, working}, this turn's
     this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
     this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n, turn} — `_processStepError`
@@ -439,6 +440,12 @@ class AcpMessageManager extends MessageWindow {
     this._queue = items;
     this._queuePublished = true;
     if (Array.isArray(rec.verbs)) this._queueVerbs = rec.verbs.map((v) => String(v));
+    // B-f3d9 W4 (主开发 r14074): THE WRAPPER's OWN WITNESS of the wait — `waitsFor` {turnSince, started, working} while a turn of its own
+    // runs (null otherwise); read only when the record carries it (an older wrapper writes none: the page keeps its own reading)
+    if (Object.prototype.hasOwnProperty.call(rec, 'waitsFor')) {
+      const w = rec.waitsFor && typeof rec.waitsFor === 'object' ? rec.waitsFor : null;
+      this._waitsFor = w && Number(w.turnSince) > 0 ? { since: Number(w.turnSince), subs: Math.max(0, Math.floor(Number(w.started) || 0)), working: Number.isFinite(Number(w.working)) ? Math.max(0, Math.floor(Number(w.working))) : null } : null;
+    }
     const live = new Set(items.map((it) => String(it.msgId || '')).filter(Boolean));
     for (const it of items) this._stampQueueChip(it.msgId, 'queued', emit);
     // B-f3d9 U2a (主开发 r10243): ON THE «written» ROAD THE UN-LISTING ONLY REDRAWS THE STRIP — a bubble the wrapper took off its list
@@ -515,12 +522,13 @@ class AcpMessageManager extends MessageWindow {
    *  `ts` (never an item's — a put-back restarts that), subs: the invoke_subagent starts the stream showed in THIS turn}, or null between
    *  turns. The page words them (src/lib/wait-words.js); nothing here says the agent is alive. → an edit for each bubble whose facts moved */
   _sayWait(emit) {
-    const wait = this._turnLive && this._turnSince ? { since: this._turnSince, subs: this._turnSubStarts.size } : null;
+    // B-f3d9 W4: the wrapper's own facts when its record gave them for this turn; else the page's own reading (an older wrapper)
+    const wait = !this._turnLive ? null : this._waitsFor ? { ...this._waitsFor } : this._turnSince ? { since: this._turnSince, subs: this._turnSubStarts.size } : null;
     for (const msgId of this._queuedMsgIds) {
       const id = this.userMessageIds.get(msgId), m = id ? this.messageIndex.get(id) : null;
       if (!m || m.queueState !== 'queued') continue;
       const was = m.queueWait || null;
-      if (was === wait || (was && wait && was.since === wait.since && was.subs === wait.subs)) continue;
+      if (was === wait || (was && wait && was.since === wait.since && was.subs === wait.subs && (was.working ?? null) === (wait.working ?? null))) continue;
       m.queueWait = wait;
       if (emit) this._emit({ op: 'edit', id: m.id, fields: { queueWait: wait } });
     }
@@ -638,7 +646,7 @@ class AcpMessageManager extends MessageWindow {
     this._turnLive = false;
     this._turnNo++;   // U3's follow (r10779 R4): a turn ended — an error-step line of it is joined no more
     this._agyErrorDecide(false, emit);   // U2a: a notice still waiting for its turn's next record keeps its words — that turn never said
-    this._turnSince = null; this._turnSubStarts.clear();   // U2b: no turn runs now
+    this._turnSince = null; this._turnSubStarts.clear(); this._waitsFor = null;   // U2b: no turn runs now (W4: nor its wrapper's facts)
     this._finalizeStreaming(emit);
     this._turnBubbles.clear();
     this._noteTurnEnded();
@@ -661,6 +669,7 @@ class AcpMessageManager extends MessageWindow {
     const t = Date.parse(rec && rec.ts ? String(rec.ts) : '');
     this._turnSince = Number.isFinite(t) ? t : null;
     this._turnSubStarts.clear();
+    this._waitsFor = null;   // B-f3d9 W4: the earlier turn's facts; this turn's come with the wrapper's next queue record
     this._sayWait(emit);
   }
   _processConfig(rec, emit) {
@@ -735,7 +744,7 @@ class AcpMessageManager extends MessageWindow {
     // U2a (r10243 (3)): THE AGY_ERROR NOTICE's WORDS at the turn's own end — 'end_turn' went on after it; any other end keeps the
     // notice as drawn (a turn that ends failed keeps its own error card, below)
     this._agyErrorDecide(reason === 'end_turn', emit);
-    this._turnSince = null; this._turnSubStarts.clear();   // U2b: the wait has no running turn now
+    this._turnSince = null; this._turnSubStarts.clear(); this._waitsFor = null;   // U2b: the wait has no running turn now (W4: nor its wrapper's facts)
     this._sayWait(emit);
     this._noteTurnEnded();   // B-f3d9 U1 (the claude twin's result): what is afloat and no longer listed (removed) lands at the next turn's first card
     this._finalizeStreaming(emit);

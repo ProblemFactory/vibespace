@@ -62,6 +62,9 @@
 //      no pencil on a frame's row; a person's row keeps every press (the control); the frame's end title says it was never handed in; no
 //      hover on a «Queued» chip that takes no press; two turns never share one error-step line (the null-promptId edge closed by the turn
 //      the run was opened in). RED at 262be2181, each run in the leg by the copy that puts its line back
+//   §18 B-f3d9 W4 (主开发 r14068 / r14074): the wait's facts from the agy wrapper's own queue record (`waitsFor`) when it carries them
+//      — its T, its starts, its «working» (the tail's verdict) — said again as they change; an older wrapper keeps the page's own
+//      reading; «· N still working» / «· none still working» in three languages. RED: the release's page (the record never read)
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';   // B-f3d9 U3's follow (主开发 r10779 R3): a page module's RED copy lives outside the tree
 import fs from 'node:fs';
@@ -1083,7 +1086,7 @@ await guard('§15 the wait\'s words (U2b)', async () => {
     && cvs.split("querySelectorAll?.('[data-wait-since]')").length === 2 && cvs.includes("querySelectorAll?.('[data-wait-since]') || []) sayWait(el, now);"),
     'THE ONE-SECOND TICKER gets ONE selector (`[data-wait-since]`) and ONE writer (wait-words `sayWait`): the chip\'s title and the strip head\'s text, current each second', { chip: elC.title, head: elH.textContent });
   const keys = ['running {age}', 'running {age} · 1 subagent started', 'running {age} · {n} subagents started', 'Waiting for the running turn to end ({facts})', 'Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now', '{n} queued — waiting for the running turn to end ({facts})'];
-  ok(!keys.some((k) => /\b(alive|working|active|busy|thinking)\b/i.test(k)), 'nothing in the words says the agent is alive or working — only the records\' facts', keys);
+  ok(!keys.some((k) => /\b(alive|working|active|busy|thinking)\b/i.test(k)), 'nothing in the words says the agent is alive or working — only the records\' facts (B-f3d9 W4 adds «still working» from the WRAPPER\'s own count alone: §18)', keys);
 });
 
 await guard('§15 the session that ended with a message still waiting (U2b)', async () => {
@@ -1747,6 +1750,80 @@ await guard('§17 (R4) two turns never share one line (主开发 r10779 R4)', as
   const TIPRUN = mutantAcp(RUN, RUN_TIP, '§17 (R4) the run as 262be2181 kept it'), redNull = TIPRUN ? liveWith(TIPRUN, NULLX, 'mo-u3f-nullxr') : null;
   ok(gateOf(redNull) && stepLines(redNull.mm).length === 1 && S(u3Order(redNull.mm)) === S(['A', 'said:Working', 'err:2']),
     '…its RED, run here: the run as 262be2181 kept it (no turn of its own) — the second step joins across the empty turn: ONE line', redNull && u3Order(redNull.mm));
+});
+
+// ── §18 B-f3d9 W4 (主开发 r9903 W4 / r14068 / r14074 «W4: GO, as you cut it»): THE WAIT's WORDS FROM THE WRAPPER's OWN WITNESS ──
+// The agy wrapper's queue record carries `waitsFor` {turnSince, started, working} while a turn of its own runs (working = its tail's
+// own verdict, never the store's ALIVE), said again when it changes while an entry waits; the page reads it when the record carries
+// it and keeps its own reading (U2b) for an older wrapper; the wait line says ONE word more from «working» alone
+console.log('§18 B-f3d9 W4: the wait\'s facts from the wrapper\'s queue record (when it carries them), the page\'s own reading for an older wrapper; «· N still working» / «· none still working» from «working» alone');
+await guard('§18 W4 the wrapper\'s facts on the bubble', async () => {
+  const T5 = T0 + 5000;   // the wrapper's own T — NOT the page's (T0): the bubble shows whose facts it wears
+  const WQ = (wf, ...msgIds) => ({ ...A.queue(...msgIds), waitsFor: wf });
+  const RECS = [...U_HEAD(), A.preview('M the mid-turn message', 'm-m'), A.user('M the mid-turn message', 'm-m'), WQ({ turnSince: T5, started: 2, working: 2 }, 'm-m'), A.queued('m-m')];
+  const { mm, ops } = liveM(RECS, 'mo-w4');
+  const m = byMsgId(mm, 'm-m');
+  ok(gateOf(m) && S(m.queueWait) === S({ since: T5, subs: 2, working: 2 }), 'THE WRAPPER\'s FACTS ride the bubble still «Queued» when its queue record carries `waitsFor`: its T, its two starts, its two still working (the page\'s own reading would say T0 and one start)', m && m.queueWait);
+  const e0 = ops.length;
+  mm.processLive(clone(WQ({ turnSince: T5, started: 2, working: 0 }, 'm-m')));
+  const edits = ops.slice(e0).filter((o) => o.op === 'edit' && o.fields && 'queueWait' in o.fields);
+  ok(S(m.queueWait) === S({ since: T5, subs: 2, working: 0 }) && edits.length === 1 && edits[0].id === m.id, '…said AGAIN by the wrapper when the subagents end (the same item, working 0): one edit op, the bubble follows', { wait: m.queueWait, edits: edits.length });
+  mm.processLive(clone(W.end(1)));
+  ok(m.queueWait === null, '…the turn ended: no running turn, no facts (the wrapper\'s are dropped with it)', m.queueWait);
+  const rb = createMessageManager('antigravity', 'mo-w4-rb'); rb.convertHistory(RECS.map(clone));
+  ok(S(byMsgId(rb, 'm-m')?.queueWait) === S({ since: T5, subs: 2, working: 2 }), '…live = rebuild: a page that reads the journal later (an attach, a reload) puts the same facts on the bubble');
+  // an OLDER wrapper writes no `waitsFor`: the page's own reading (U2b), exactly as before — no «working»
+  const old = liveM([...U_HEAD(), ...SENT()], 'mo-w4-old');
+  ok(S(byMsgId(old.mm, 'm-m')?.queueWait) === S({ since: T0, subs: 1 }), 'AN OLDER WRAPPER (its queue record carries no `waitsFor`): the page keeps its own reading — T from prompt_start, the one start it saw, no «working»', byMsgId(old.mm, 'm-m')?.queueWait);
+  // a NEW turn drops the earlier turn's facts until the wrapper's next record says this one's
+  const NEXT = [...RECS, W.end(1), W.start(2, 'm-x', null, 60), A.preview('M the mid-turn message', 'm-m2'), A.user('M the mid-turn message', 'm-m2'), A.queue('m-m2'), A.queued('m-m2')];
+  const nx = liveM(NEXT, 'mo-w4-next');
+  ok(S(byMsgId(nx.mm, 'm-m2')?.queueWait) === S({ since: T0 + 60000, subs: 0 }), '…a NEW turn never wears the earlier turn\'s wrapper facts: until its record says them, the page\'s own reading of THIS turn', byMsgId(nx.mm, 'm-m2')?.queueWait);
+  // RED: the release's page (the record's `waitsFor` never read) — the same records wear the page's own reading, no «working»
+  const REL = mutantAcp("    if (Object.prototype.hasOwnProperty.call(rec, 'waitsFor')) {", "    if (false) {", '§18 W4 the release: the record\'s waitsFor never read');
+  const red = REL ? liveWith(REL, RECS, 'mo-w4-red') : null;
+  ok(gateOf(red) && S(byMsgId(red.mm, 'm-m')?.queueWait) === S({ since: T0, subs: 1 }), '…its RED, run here: the release\'s page reads no `waitsFor` — T0, one start, no «working»', red && byMsgId(red.mm, 'm-m')?.queueWait);
+});
+await guard('§18 W4 the words (three languages) and their carriers', async () => {
+  const WW = await import(path.join(REPO, 'src/lib/wait-words.js'));
+  const AGE = (2 * 3600 + 14 * 60) * 1000;
+  const f = (subs, working) => WW.waitFacts(T0, subs, T0 + AGE, working);
+  ok(f(2, 2) === 'running 2 h 14 min · 2 subagents started · 2 still working' && f(2, 0) === 'running 2 h 14 min · 2 subagents started · none still working'
+    && f(1, 1) === 'running 2 h 14 min · 1 subagent started · 1 still working' && f(1, 0) === 'running 2 h 14 min · 1 subagent started · none still working',
+    'THE ONE WORD MORE (主开发 r14074): «· N still working» / «· none still working», from the wrapper\'s «working»', [f(2, 2), f(2, 0), f(1, 1), f(1, 0)]);
+  ok(f(2, null) === 'running 2 h 14 min · 2 subagents started' && f(0, 0) === 'running 2 h 14 min' && f(0, null) === 'running 2 h 14 min',
+    '…no «working» (an older wrapper, the page\'s own reading) keeps the line of before; no start, no word of subagents at all', [f(2, null), f(0, 0)]);
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const { ChatInput } = await import(path.join(REPO, 'src/lib/chat-input.js'));
+  const mkEl = () => { const kids = []; return { className: '', type: '', title: '', innerHTML: '', dataset: {}, disabled: false, onclick: null, children: kids, appendChild(c) { kids.push(c); c.parent = this; return c; }, remove() { const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); }, querySelector(sel) { const q = /^:scope > \.([\w-]+)$/.exec(sel); return q ? kids.find((k) => String(k.className).split(/\s+/).includes(q[1])) || null : null; } }; };   // §15's element stand-in
+  const hadDoc = 'document' in globalThis, doc = globalThis.document;
+  globalThis.document = { createElement: () => mkEl() };
+  let chip = null, again = null;
+  try {
+    const since = Date.now() - AGE;
+    chip = ChatRenderers.applyQueueChip(mkEl(), { id: 'x', role: 'user', queueState: 'queued', queueWait: { since, subs: 2, working: 0 } }, () => { }, null, { steerStops: true });
+    again = { dataset: { ...chip.dataset }, title: '' };
+  } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
+  WW.sayWait(again, Date.now());
+  ok(gateOf(chip) && /· 2 subagents started · none still working\)/.test(chip.title) && chip.dataset.waitWorking === '0' && /none still working/.test(again.title),
+    'THE CHIP carries «working» to the one-second ticker (data-wait-working) and its title says it; the ticker\'s rewrite keeps it', chip && { title: chip.title, working: chip.dataset.waitWorking, again: again.title });
+  const BC = require(path.join(REPO, 'src/backend-caps.js')), AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const stops = BC.doorCapsOf(AM.getBackendMeta('antigravity').caps.inputModes, AGY_VERBS);
+  const row = [{ id: 'q-m-m', msgId: 'm-m', preview: 'M', text: 'M', kind: 'user', from: null }];
+  const html = ChatInput.queueStripHtml(row, stops, null, null, { wait: { since: Date.now() - AGE, subs: 2, working: 1 } });
+  const htmlOld = ChatInput.queueStripHtml(row, stops, null, null, { wait: { since: Date.now() - AGE, subs: 2 } });
+  ok(html.includes('· 2 subagents started · 1 still working)</span>') && /data-wait-working="1"/.test(html) && !/data-wait-working/.test(htmlOld),
+    'THE STRIP\'s HEAD says it too and carries it for the ticker; a wait with no «working» carries no such attribute', { html: html.slice(0, 300) });
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const KEYS = ['running {age} · 1 subagent started · {w} still working', 'running {age} · 1 subagent started · none still working', 'running {age} · {n} subagents started · {w} still working', 'running {age} · {n} subagents started · none still working'];
+  const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `)).length;
+  ok(KEYS.every((k) => row1(zh, k) === 1 && row1(ja, k) === 1) && !KEYS.some((k) => /\b(alive|active|busy|thinking)\b/i.test(k)), 'the four forms have ONE zh and ONE ja row each, and none says «alive»', KEYS.filter((k) => row1(zh, k) !== 1 || row1(ja, k) !== 1));
+  // §15 follow (8)'s readers of an agent's life, over the four rows: «still working» is the SUBAGENTS' count (allowed by r14074) in words
+  // that name no life of the agent in either language
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  const LIFE = { zh: /活着|存活|活跃|在线|正在工作|工作中|忙|思考|正在处理|处理中/, ja: /生き|稼働中|作業中|動作中|処理中|忙し|思考中|考え中|アクティブ|オンライン/ };
+  const lifeBad = KEYS.filter((k) => typeof ZH[k] !== 'string' || typeof JA[k] !== 'string' || LIFE.zh.test(ZH[k]) || LIFE.ja.test(JA[k]));
+  ok(lifeBad.length === 0, '…and their zh and ja rows pass §15 follow (8)\'s readers of an agent\'s life (the subagents\' count, never the agent alive)', lifeBad.map((k) => [k, ZH[k], JA[k]]));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

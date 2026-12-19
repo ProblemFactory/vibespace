@@ -2524,6 +2524,47 @@ console.log('— ㉛ B-f3d9 W3 (lane bl-accounts, 主开发 r9903 / r13999): THE
     THR.exitFirst === true && JSON.stringify(THR.ends) === '["exit","done"]' && THR.bubbles.length === 2 && JSON.stringify(THR.unknown) === '[1,1]', THR);
 }
 
+console.log('— ㉜ B-f3d9 W4 (lane bl-accounts, 主开发 r14068 / r14074): the wait\'s facts in the queue record — the turn\'s own start, its subagent starts, the subagents still working by the tail\'s verdict — said again as they change');
+{
+  // Every placement is an order the leg holds: the measured turn's result HELD ($AGY_STUB_RESULT_GATE) so the turn stays open; both cards
+  // read (the tail follows both subs, their store rows ALIVE); then a person's line queued; then both rows rewritten NOT alive (the tail's
+  // verdict: over, no answer, done after its 200 ms answer wait); the result released only after the leg read what it waits for
+  const P0q = '00000001-0000-4000-8000-000000000001', S1q = '00000002-0000-4000-8000-000000000002', S2q = '00000003-0000-4000-8000-000000000003';
+  const srcQ = fs.readFileSync(WRAPPER, 'utf8');
+  const qmut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-f3d9-w4-${name}.js`); fs.writeFileSync(f, anchored(srcQ, anchor, to, `B-f3d9 W4 ${name}`)); return f; };
+  const NO_WAITS = qmut('nowaits', 'fresh: true, waitsFor: wait });', 'fresh: true });');   // the release: the queue record carries no facts
+  const NO_RESAY = qmut('noresay', "  sayWaitIfChanged();   // B-f3d9 W4: a sub's end, or a look that ran out — the wait's facts moved\n", '');   // never said again at a sub's end
+  const waitRun = async (name, wrapper) => {
+    const home = path.join(ROOT, name), dir = path.join(home, '.gemini', 'antigravity-cli', 'brain', P0q, '.system_generated', 'subagents');
+    fs.mkdirSync(dir, { recursive: true });
+    const rows = (state) => { for (const [id, role] of [[S1q, 'Probe part00'], [S2q, 'Probe part01']]) fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state, spawnStepIndex: id === S1q ? 2 : 3, workspaceUris: ['file:///work/probe'] })); };
+    rows('SUBAGENT_STATE_ALIVE');
+    const gate = path.join(ROOT, name + '.result-gate');
+    const w = startWrapper({ env: { HOME: home, AGY_WEBUI_RESUME_ID: P0q, AGY_WEBUI_SUB_TAIL_MS: '200', AGY_WEBUI_SUB_LOOK_MS: '8000', AGY_WEBUI_SUB_ANSWER_WAIT_MS: '200', AGY_STUB_RESULT_GATE: gate }, wrapper });
+    const listed = () => w.all('queue_changed').filter((r) => (r.items || []).some((i) => i.msgId === 'qw1'));
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'measured1525', msgId: 'mq1' });
+      const start = await w.until(() => w.find('prompt_start'), 8000, 'the measured turn starts');
+      await w.until(() => new Set(w.all('subagent').map((r) => r.subId)).size >= 2, 8000, 'both cards (the tail follows two subs)');
+      w.send({ type: 'chat-input', text: 'hello there', msgId: 'qw1' });
+      const first = await w.until(() => listed()[0], 5000, 'the line listed while the turn runs');
+      rows('SUBAGENT_STATE_IDLE');   // both subs end: their rows no longer alive
+      const later = await w.until(() => listed().find((r) => r.waitsFor && r.waitsFor.working === 0), 3000, 'said again: none still working').catch(() => null);
+      const last = listed().pop();
+      fs.writeFileSync(gate, '1');
+      await w.until(() => w.find('prompt_end'), 8000, 'the turn ends');
+      return { startTs: Date.parse(start.ts), field: 'waitsFor' in first, first: first.waitsFor || null, later: later ? later.waitsFor : null, last: last && 'waitsFor' in last ? last.waitsFor : 'none' };
+    } finally { await w.stop(); }
+  };
+  const [Q, QR, QS] = await Promise.all([waitRun('f3d9-w4', WRAPPER), waitRun('f3d9-w4-r', NO_WAITS), waitRun('f3d9-w4-s', NO_RESAY)]);
+  ok('㉜ W4: a line queued while the measured turn runs: its queue record carries waitsFor — T the turn\'s own start (its prompt_start), started 2 (the two subagent starts), working 2 (the tail follows both, their rows alive)',
+    Q.field === true && !!Q.first && Math.abs(Q.first.turnSince - Q.startTs) <= 50 && Q.first.started === 2 && Q.first.working === 2, Q);
+  ok('㉜ …both subs end (their rows no longer alive: the tail\'s verdict, never the store\'s ALIVE): the wrapper says it AGAIN while the line waits — the same item, started 2, working 0', !!Q.later && Q.later.started === 2 && Q.later.working === 0 && Q.later.turnSince === Q.first.turnSince, Q.later);
+  ok('㉜ RED (the release: the queue record carries no facts): the same scene\'s record has no waitsFor', QR.field === false, QR);
+  ok('㉜ RED (never said again at a sub\'s end): the last record before the turn ends still says working 2', !QS.later && QS.last && QS.last.working === 2, QS);
+}
+
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {
   const OWN = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8');

@@ -4706,6 +4706,10 @@ export default {
   "running {age}": "已运行 {age}",
   "running {age} · 1 subagent started": "已运行 {age} · 已启动 1 个子 agent",
   "running {age} · {n} subagents started": "已运行 {age} · 已启动 {n} 个子 agent",
+  "running {age} · 1 subagent started · {w} still working": "已运行 {age} · 已启动 1 个子 agent · {w} 个仍在工作",   // lane bl-accounts B-f3d9 W4 (主开发 r14074): the wrapper's own count
+  "running {age} · 1 subagent started · none still working": "已运行 {age} · 已启动 1 个子 agent · 已无仍在工作的",
+  "running {age} · {n} subagents started · {w} still working": "已运行 {age} · 已启动 {n} 个子 agent · {w} 个仍在工作",
+  "running {age} · {n} subagents started · none still working": "已运行 {age} · 已启动 {n} 个子 agent · 已无仍在工作的",
   "Waiting for the running turn to end ({facts})": "正在等待当前这一轮结束（{facts}）",
   "Waiting for the running turn to end ({facts}) — pressing it stops that turn and sends this now": "正在等待当前这一轮结束（{facts}）—— 点击会停止这一轮，并立即发送这条消息",
   "{n} queued — waiting for the running turn to end ({facts})": "{n} 条排队中 —— 正在等待当前这一轮结束（{facts}）",

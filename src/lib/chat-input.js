@@ -2100,8 +2100,9 @@ export class ChatInput {
   /** B-f3d9 U2b (主开发 r10243 (2)): the running turn's wait facts {since, subs} the view read off the bubbles still «Queued» (null: none
    *  known — the head's words of before). The strip is drawn again only when they change; the view's one ticker keeps the age current. */
   setQueueWait(wait) {
-    const w = wait && Number(wait.since) > 0 ? { since: Number(wait.since), subs: Math.max(0, Number(wait.subs) || 0) } : null, was = this._queueWait || null;
-    if (was === w || (was && w && was.since === w.since && was.subs === w.subs)) return;
+    // B-f3d9 W4: «working» kept when the wrapper's record gave it (null otherwise — the line then says what it said before)
+    const w = wait && Number(wait.since) > 0 ? { since: Number(wait.since), subs: Math.max(0, Number(wait.subs) || 0), working: wait.working !== null && wait.working !== undefined && Number.isFinite(Number(wait.working)) ? Math.max(0, Number(wait.working)) : null } : null, was = this._queueWait || null;
+    if (was === w || (was && w && was.since === w.since && was.subs === w.subs && was.working === w.working)) return;
     this._queueWait = w;
     this._renderQueue();
   }
@@ -2582,7 +2583,7 @@ export class ChatInput {
     // B-f3d9 U2b (主开发 r10243 (2)): where the running turn's facts are known (`wait`, off the bubbles still «Queued») the head says the
     // wait and its age — the one ticker rewrites it (src/lib/wait-words.js sayWait); elsewhere its words of before
     const headWords = wait && Number(wait.since) > 0
-      ? `<span data-wait-since="${Number(wait.since)}" data-wait-subs="${Math.max(0, Number(wait.subs) || 0)}" data-wait-n="${items.length}">${escHtml(waitHeadWords(items.length, wait))}</span>`
+      ? `<span data-wait-since="${Number(wait.since)}" data-wait-subs="${Math.max(0, Number(wait.subs) || 0)}"${Number.isFinite(Number(wait.working)) && wait.working !== null ? ` data-wait-working="${Math.max(0, Number(wait.working))}"` : ''} data-wait-n="${items.length}">${escHtml(waitHeadWords(items.length, wait))}</span>`   // B-f3d9 W4: «working» rides when the wrapper's record gave it
       : `<span>${escHtml(t('{n} queued — runs after this turn', { n: items.length }))}</span>`;
     const head = `<div class="chat-queue-head">${UI_ICONS.queue}${headWords}${toggle}${
       has('run-all')
