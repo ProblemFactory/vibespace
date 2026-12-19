@@ -558,9 +558,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 const hh = hosts.get(data.hostId);
                 if (hh) {
                   hostName = hh.name || hh.host || '';
-                  const q = cwd.replace(/'/g, `'\\''`);
+                  // 主开发 r14049 (B-3972 S2): THE FOLDER IS AN ENCODED ARGUMENT of the one builder, never text — read as written, as the start's
+                  // own `cd` reads it (no home step); a refusal of the builder (a NUL, a length) is a probe failure, never a blocked create
+                  const RCW = require('./remote-command.js');
                   const out = await Promise.race([
-                    hosts._hostShell(hh, `[ -d '${q}' ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, { timeoutMs: 5000 }),
+                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000 }),
                     new Promise((r) => setTimeout(() => r(''), 5500)),
                   ]);
                   missing = String(out).includes('__VS_DIR_MISSING__');
@@ -606,8 +608,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   });
                 } else if (hosts) {
                   const hh = hosts.get(data.hostId);
-                  const q = cwd.replace(/'/g, `'\\''`);
-                  const out = hh ? await hosts._hostShell(hh, `mkdir -p '${q}' && echo __VS_MKDIR_OK__`, { timeoutMs: 8000 }) : '';
+                  // 主开发 r14049 (B-3972 S2): the folder the builder's encoded argument; mkdir ends its options (a folder «-x» was read as one)
+                  const RCW = require('./remote-command.js');
+                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000 }) : '';
                   made = String(out).includes('__VS_MKDIR_OK__');
                 }
               } catch { }

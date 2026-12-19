@@ -819,15 +819,15 @@
   },
   {
    "file": "src/ws-create.js",
-   "at": "hosts._hostShell(hh, `[ -d '${q}' ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, { timeoutMs: 5000 }),",
+   "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d \"$d\" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000 }),",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/ws-create.js",
-   "at": "const out = hh ? await hosts._hostShell(hh, `mkdir -p '${q}' && echo __VS_MKDIR_OK__`, { timeoutMs: 8000 }) : '';",
+   "at": "const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- \"$d\" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000 }) : '';",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/ws-create.js",

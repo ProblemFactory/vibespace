@@ -320,7 +320,7 @@ try {
       'src/hosts.js': 28, 'src/remote-fs.js': 4,   // B-3972 slice 1 of the order by harm (主开发 r14161): hosts 29 → 28 (findKeeperFor built); B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
       'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
-      'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
+      'src/ws-create.js': 1, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 1,   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
@@ -1204,6 +1204,29 @@ try {
       ok(right && modelsOne && (!z || (!!(z.rLive && z.rLive.error) && !!(z.rNone && z.rNone.error))),
         `under ${rows.map((x) => x.sname).join(', ')}, the probe built (the id its encoded argument): an agent store holding the conversation's live session and no old keeper folder answers agentd|${SID}; a home with no store answers none, never the failure; its command reads as one under the fish and csh MODELS — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.rLive)} / ${said(z.rNone)} (the Resume refused as the machine not responding)` : ' under zsh: NOT FORMED'}; under the others, as read: ${others || 'none'}`,
         rows.map((x) => ({ sname: x.sname, live: said(x.live), none: said(x.none), built: RC.isBuilt(x.sent) })));
+    }
+  }
+  console.log('⑬ B-3972 S2 (主开发 r14049): ws-create\'s create preflight on another machine — the folder probe and the recreate, the folder the builder\'s encoded argument, run under each login shell');
+  {
+    // the two scripts LIFTED from src/ws-create.js (their decode line the builder's own), built with the folder as the one argument and run
+    // by each login shell this machine holds in a scratch home (the start's `cd` reads the folder as written: no home step) — RED (the
+    // release's recreate text, a copy): mkdir reads a folder «-dash2» as its options and makes nothing
+    const WSC = readRel('src/ws-create.js');
+    const lift = (marker) => { const m = /RCW\.remoteCommand\(`(\$\{RCW\.decodeArg\('d', 1\)\}; [^`]*)`, \[cwd\]\)/g; for (const x of WSC.matchAll(m)) if (x[1].includes(marker)) return x[1].replace("${RCW.decodeArg('d', 1)}", RC.decodeArg('d', 1)); return null; };
+    const PROBE = lift('__VS_DIR_MISSING__'), MAKE = lift('__VS_MKDIR_OK__');
+    if (!SHELLS.length) notFormed('⑬ the create preflight', 'no shell found on this machine');
+    else if (!PROBE || !MAKE) ok(false, '⑬ the probe and the recreate are found in src/ws-create.js in the builder\'s form', { PROBE: !!PROBE, MAKE: !!MAKE });
+    else {
+      const out = [];
+      for (const [sname, argv] of SHELLS) {
+        const home = path.join(freshDir('wsc13'), 'home'), ODD = `it's $(touch ${MARK}) \`touch ${MARK}\``; fs.mkdirSync(path.join(home, ODD), { recursive: true });
+        const run = (cmd) => cp.spawnSync(argv[0], [...argv.slice(1), '-c', cmd], { cwd: home, env: { ...ENV, HOME: home }, encoding: 'utf8', timeout: 8000 }).stdout || '';
+        const there = run(RC.remoteCommand(PROBE, [ODD])), gone = run(RC.remoteCommand(PROBE, ['no such folder'])), made = run(RC.remoteCommand(MAKE, ['-dash']));
+        const relMade = run("mkdir -p '-dash2' && echo __VS_MKDIR_OK__");   // stale-pins: kept — the RED: the release's recreate text
+        out.push({ sname, there: there.includes('__VS_DIR_OK__'), gone: gone.includes('__VS_DIR_MISSING__'), made: made.includes('__VS_MKDIR_OK__') && fs.existsSync(path.join(home, '-dash')), relMade: relMade.includes('__VS_MKDIR_OK__') || fs.existsSync(path.join(home, '-dash2')), marked: marked(home) });
+      }
+      ok(out.every((x) => x.there && x.gone && x.made && !x.relMade && !x.marked),
+        `⑬ under ${out.map((x) => x.sname).join(', ')}: a folder named with a quote, a dollar-paren and a backquote is FOUND, a missing one said MISSING, a folder «-dash» MADE, no marker — RED (the release's recreate text, a copy): «-dash2» ${out.every((x) => !x.relMade) ? 'not made (read as an option)' : 'MADE'}`, out);
     }
   }
 } catch (e) { ok(false, `the suite itself failed: ${(e && e.stack) || e}`); }
