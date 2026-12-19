@@ -22,7 +22,7 @@ import https from 'node:https';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -216,7 +216,7 @@ console.log('— ⑨ the ssh host-key pin over real ssh (lane lg-remote-hardenin
       for (const n of ['hostA', 'hostB', 'user']) execFileSync(KEYGEN, ['-q', '-t', 'ed25519', '-N', '', '-C', 'fixture', '-f', path.join(R, n)], { stdio: 'ignore' });
       const pub = (n) => fs.readFileSync(path.join(R, n + '.pub'), 'utf8').trim().split(/\s+/).slice(0, 2).join(' ');
       const fpA = execFileSync(KEYGEN, ['-l', '-E', 'sha256', '-f', path.join(R, 'hostA.pub')], { encoding: 'utf8' }).split(/\s+/)[1];
-      const port = await new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+      const port = await freePort();   // the stand-in sshd's port — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
       fs.writeFileSync(path.join(R, 'sshd_config'), `Port ${port}\nListenAddress 127.0.0.1\nHostKey ${R}/hostA\nPidFile none\nAuthorizedKeysFile /dev/null\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nStrictModes no\n`);
       sshd = spawn(SSHD, ['-D', '-f', path.join(R, 'sshd_config'), '-E', path.join(R, 'sshd.log')], { stdio: 'ignore' });
       // ready = the port answers (sshd binds before its accept loop); a start that fails is a SKIP with its evidence

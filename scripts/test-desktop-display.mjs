@@ -16,7 +16,7 @@ import net from 'node:net';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wait that runs out SAYS so
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -720,7 +720,7 @@ console.log('§6 P8-2 x4 — the display\'s size, the fit act, depth in the tree
         else if (stage === 4) { if (buf.length < 16) return; if (buf[0] !== 0) { clearTimeout(tm); return done({ msg: buf[0] }); } const x = buf.readUInt16BE(4), y = buf.readUInt16BE(6), rw = buf.readUInt16BE(8), rh = buf.readUInt16BE(10), et = buf.readInt32BE(12); clearTimeout(tm); return done({ enc: et, reason: x, status: y, w: rw, h: rh, ms: Date.now() - ask, total: Date.now() - t0 }); } } });
     });
     const dims = async (env) => { const r = await run(facts.bins.xdpyinfo, [], env); const m = /dimensions:\s+(\d+)x(\d+)/.exec(r.stdout); return m ? `${m[1]}x${m[2]}` : 'n/a'; };
-    const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+    // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     for (const control of [false, true]) {
       const cookie = D.newCookie(); const auth = path.join(dir, `Xauthority-vnc-${control ? 'ctl' : 'real'}`); D.writeXauthority(auth, [{ display: '0', cookieHex: cookie }]);
       const port = await freePort();

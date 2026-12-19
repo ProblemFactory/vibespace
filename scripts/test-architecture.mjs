@@ -5796,15 +5796,14 @@ await section(async () => {
 // (§81b, §81c) hold only for picks made through scratch.mjs: a suite that listens on port 0, reads the number and CLOSES it before
 // its use keeps the old gap — the kernel may hand that number to another listen in it. THE CENSUS: one statement with a listen on
 // port 0, its address read, and a close whose callback hands the number back (a close kept as a later function, `close: () => …`,
-// is no pick), in scripts/test-*.mjs and scripts/*-stub*.mjs. The DEBT list (46 suites at d427c402a; 33 after unit B, 19 after batch C, 6 after batch D) may only
+// is no pick), in scripts/test-*.mjs and scripts/*-stub*.mjs. The DEBT list (46 suites at d427c402a; 33 after unit B, 19 after batch C, 6 after batch D, EMPTY after batch E) may only
 // SHRINK: a suite past its count, or a new one, is RED; a row that counts more than its suite holds is DEAD (red too: the list
 // shrinks with the suite). The suites join by calling scratch.mjs freePort / deadPort, in later units (主开发 r13926 (2)).
 console.log('§81d no suite picks a port by its own listen on port 0 then close (scratch.mjs freePort / deadPort) — the debt list may only shrink:');
 await section(async () => {
   const SHAPE = new RegExp('listen\\(0\\b(?:(?!close:).)*address\\(\\)(?:(?!close:).)*\\.close\\(\\s*(\\(\\)\\s*=>\\s*\\w+\\(\\s*\\w+\\s*\\)|\\w+\\s*\\))');
   const DEBT = {
-    'test-desktop-display.mjs': 1, 'test-engine-fleet-live.mjs': 1, 'test-host-key-pin-real.mjs': 1, 'test-hub-boot.mjs': 1,
-    'test-plugin-git-clone.mjs': 1, 'test-vnc-view.mjs': 2
+    // EMPTY since batch E (主开发 r14070): every own picker joined scratch.mjs; a new one is RED
   };
   const EXEMPT = { 'test-architecture.mjs': [1, '§81b\'s red at will forms the pick as it was, on purpose'] };
   const pickers = (src) => src.split('\n').filter((l) => SHAPE.test(l)).length;

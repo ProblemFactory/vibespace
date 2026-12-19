@@ -23,7 +23,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { execSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
+import { scratch, scratchHome, vncEnv, endRootedProcesses, freePort } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -37,7 +37,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e === undefined ? '' : ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600))); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { v = null; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(200); } };
-const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 if (process.platform !== 'linux' || process.arch !== 'x64') { console.log(`  … SKIP — linux-x64 only (a /proc in-use check, a linux-x64 fixture kernel); this is ${process.platform}-${process.arch}`); console.log('\nALL PASS (0)'); process.exit(0); }
 const { gitRepoFixture, URL_HTTPS } = await import('./fixtures/git-repo.mjs');
 const BM = await import('../src/lib/browser-build-model.js');

@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -515,7 +515,7 @@ net.createServer((c) => c.end()).listen(port, '127.0.0.1', () => { if (a.include
 process.on('SIGTERM', () => { try { fs.unlinkSync(lock(n)); } catch {} process.exit(0); });
 `, { mode: 0o755 });
   const net = req('net');
-  const freePort = () => new Promise((r) => { const sv = net.createServer().listen(0, '127.0.0.1', () => { const pt = sv.address().port; sv.close(() => r(pt)); }); });
+  // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const started = [];
   const mk = (M, port, display = ':7') => { const v = new M.VncManager({ dataDir, display, port, xvncBin: fake }); v._startSession = () => null; return v; };
   const locks = () => fs.readdirSync(xdir).filter((f) => /^\.X\d+-lock$/.test(f)).sort();
@@ -709,7 +709,7 @@ console.log('\nspawn-env-census: the Desktop\'s Xvnc and its session never see t
   const r8 = () => crypto.randomBytes(8).toString('hex');
   const PLANT = { VIBESPACE_SESSION_TOKEN: 'vs-sess-' + r8(), VIBESPACE_FRPS_TOKEN: 'frps-' + r8(), CLAUDE_CODE_MESSAGING_TOKEN: 'cc-msg-' + r8(), AWS_SECRET_ACCESS_KEY: 'aws-' + r8() };
   const before = { PATH: process.env.PATH, ...Object.fromEntries(Object.keys(PLANT).map((k) => [k, process.env[k]])) };
-  const freePort = () => new Promise((r) => { const sv = net.createServer().listen(0, '127.0.0.1', () => { const pt = sv.address().port; sv.close(() => r(pt)); }); });
+  // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const sawAll = () => { try { return fs.readFileSync(saw, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const shaOf = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
   const leaked = (s) => (s ? Object.keys(PLANT).filter((k) => s.keys.includes(k) || s.sha.includes(shaOf(PLANT[k]))) : null);

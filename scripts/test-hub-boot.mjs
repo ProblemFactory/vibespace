@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratchDir, rootedIdsOf, daemonIdsOf, anchored, freePort } from './scratch.mjs';
+import { scratchDir, rootedIdsOf, daemonIdsOf, anchored, freePort, freePorts } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import * as HB from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -332,7 +332,7 @@ const meta = path.join(process.env.HB_GREPO, '.git', 'worktrees', path.basename(
 fs.writeFileSync(path.join(root, 'wt', '.git'), 'gitdir: ' + meta + '\\n'); fs.writeFileSync(path.join(meta, 'gitdir'), path.join(root, 'wt', '.git') + '\\n');
 fs.writeFileSync(path.join(meta, 'commondir'), '../..\\n'); fs.writeFileSync(path.join(meta, 'HEAD'), process.env.HB_HEAD + '\\n');
 const listed = spawnSync('git', ['-C', process.env.HB_GREPO, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).stdout.includes(path.join(root, 'wt'));
-const port = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+const port = Number(process.env.HB_PORT);   // 主开发 r14070: the PARENT's pick (scratch.mjs, claimed for the parent's life), handed to this child
 const kept = path.join(process.env.HB_OUT, path.basename(root) + '.kept.log');
 const hub = HB.startHub({ root, tree: path.join(root, 't'), port, env: { PATH: process.env.PATH, HOME: path.join(root, 'home'), VIBESPACE_VNC_DISPLAY: 's', VIBESPACE_VNC_PORT: 's', HB_ROOT: root, HB_OUT: process.env.HB_OUT, HB_TAG: 'e' }, keepLog: kept });
 const ready = await hub.ready({ ms: 30000 });
@@ -353,7 +353,13 @@ if (process.env.HB_MODE === 'wait') setInterval(() => { if (!fs.existsSync(proce
 else if (process.env.HB_MODE === 'throw') throw new Error('a suite that throws after its boot');   // the THROWN road: an uncaught throw, no exit call
 else process.exit(3);   // a red: no stop, no cleanup of its own
 `;
-const childEnv = (mode, extra = {}) => ({ PATH: process.env.PATH, HOME: OUT, GIT_CONFIG_NOSYSTEM: '1', HB_STANDIN: STANDIN, HB_OUT: OUT, HB_GREPO: GREPO, HB_HEAD: git('-C', GREPO, 'rev-parse', 'HEAD').stdout.trim(), HB_KEEP: KEEP('PIDFILE', 'WATCH'), HB_MODE: mode, ...extra });
+// 主开发 r14070 (lane bl-tests-a, the port claim's batch E): each child hub listens on a port THIS process picked and claims for its
+// life (scratch.mjs freePorts), handed in HB_PORT — never a child's own listen on port 0 then close (test-architecture §81d); one port a
+// child, never reused; a run that starts more children than were picked for fails by name
+const HB_PORTS = await freePorts(16);
+let hbPortAt = 0;
+const nextHbPort = () => { if (hbPortAt >= HB_PORTS.length) throw new Error(`test-hub-boot: more child hubs than the ${HB_PORTS.length} ports picked for them`); return String(HB_PORTS[hbPortAt++]); };
+const childEnv = (mode, extra = {}) => ({ HB_PORT: nextHbPort(), PATH: process.env.PATH, HOME: OUT, GIT_CONFIG_NOSYSTEM: '1', HB_STANDIN: STANDIN, HB_OUT: OUT, HB_GREPO: GREPO, HB_HEAD: git('-C', GREPO, 'rev-parse', 'HEAD').stdout.trim(), HB_KEEP: KEEP('PIDFILE', 'WATCH'), HB_MODE: mode, ...extra });
 const runChild = (url, extra = {}) => spawnSync(process.execPath, ['--input-type=module', '-e', childOf(url)], { env: childEnv('exit', extra), encoding: 'utf8', timeout: 60000 });
 const report = (stdout) => { try { return JSON.parse(String(stdout).trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { return null; } };
 ok(verdictOf(throwsWith(() => HB.startHub({ root: A, tree: path.join(A, 't'), port: 1, env: envFor(A, 'x'), keepLog: path.join(A, 'kept.log') }), /keepLog .* lies in the minted root/)), 'a keepLog inside the minted root is refused (it would go with the root)');

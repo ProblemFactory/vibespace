@@ -16,7 +16,7 @@ import net from 'node:net';
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
 import { mutantCopies } from './mutant-copy.mjs';
-import { anchored } from './scratch.mjs';
+import { anchored, freePort } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 let pass = 0, fail = 0;
@@ -38,7 +38,7 @@ const R = path.join(SCR, 'real'); fs.mkdirSync(path.join(R, 'shim'), { recursive
 for (const n of ['hostA', 'hostB', 'user']) execFileSync(KEYGEN, ['-q', '-t', 'ed25519', '-N', '', '-C', 'fixture', '-f', path.join(R, n)], { stdio: 'ignore' });
 const fpOf = (n) => execFileSync(KEYGEN, ['-l', '-E', 'sha256', '-f', path.join(R, n + '.pub')], { encoding: 'utf8' }).split(/\s+/)[1];
 const keyOf = (n) => fs.readFileSync(path.join(R, n + '.pub'), 'utf8').split(/\s+/)[1];
-const port = await new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+const port = await freePort();   // the stand-in's port — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const listening = () => new Promise((res) => { const c = net.connect(port, '127.0.0.1', () => { c.destroy(); res(true); }).once('error', () => res(false)); });
 /** the stand-in, in the foreground as our child; → true once its port answers */
 async function startSshd(hostKey) {
