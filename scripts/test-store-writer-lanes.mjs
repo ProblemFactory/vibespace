@@ -355,6 +355,13 @@ parentPort.on('message', (m) => {
     ok(!/fsync/.test(h0.order) && /rename temp > file/.test(h0.order), `⑫ (h) RED (the sync removed): ${h0.order}`, h0);
     ok(!!hA.err && !/rename/.test(hA.order) && hA.disk === 'old' && !hA.tempLeft, `⑫ (h) an ABORT at the last piece renames nothing, removes the temp, keeps the previous version (${hA.err})`, hA);
 
+    // 主开发 r13911 / r13922 — THE BLOCKS BELOW RUN IN FOUR GROUPS SIDE BY SIDE (the fast row's law: in-process under ten seconds). Each
+    // block holds its stand-in by its OWN scene folder (a release marker there) on a writer of its own, with copies of its own: they share
+    // nothing but the helpers above and the definitions of (i) and (h), which ran first. A block that reads another's copy runs in that
+    // block's group, after it: (q7) after (p) (its ANSWER), (r13296 (2)) after (q) (its LEAVES). Every leg and every red is kept; only the
+    // order of the lines between the groups moves
+    const runs = [];
+    runs.push((async () => {   // group A — (o): the chain's move, its meetings
     // (o) THE CHAIN'S MOVE, ITS MEETINGS (round wgxur2rci (1)–(3)): line 42's REWRITE of an append store between two appends of THAT
     // store across the two lanes — the fence keeps it in order (RED: no fence — the second append runs beside the held rewrite, and
     // the rewrite carries it ahead of its own line); a thread LOST during a rewrite takes the base's road, the store dirty again
@@ -442,6 +449,8 @@ parentPort.on('message', (m) => {
     { const dir = path.join(T12, 'o-byref'); fs.mkdirSync(dir); const f = path.join(dir, 's.ndjson'); fs.writeFileSync(f, 'kept\n'); const told = [], w = SW.create({ log: quiet });
       try { w.dirty(f, { name: 's.write', produce: () => ({ rewrite: { ranges: new Float64Array([0, 5]), size: 5 }, then: SW.byRef([Buffer.from('x\n')]) }), debounceMs: 0, urgent: true, onWritten: (okW, e) => told.push(`${okW} ${e && e.code}`) }); await until(() => told.length > 0, 'the refusal said'); } finally { try { w.stop(); } catch { } }
       ok(told[0] === 'false EBADBYTES' && fs.readFileSync(f, 'utf8') === 'kept\n', `⑫ (o) a rewrite's lines handed BY REFERENCE are refused by name (${told[0]}), the file as it was`, told); }
+    })());
+    runs.push((async () => {   // group B — (p), (p3), (p4), (q), then (q7) and (r13296 (2)), which read (p)'s and (q)'s copies
     // (p) THE OWN NUMBERS ACROSS THE LANES (B-f276 1c × the lanes): an own-only store's file that ONE thread made is its store's own
     // on the OTHER thread too (each thread's map is its own) — (p1) through the SHARED CELLS: its first append settled by a
     // synchronous flush (the answer not read yet), the compaction flushed IN THE SAME CALL on the whole-write thread lands; RED: a
@@ -579,6 +588,46 @@ parentPort.on('message', (m) => {
     ok(a0q.left.includes('msg-stash.write') && !a0q.stashBegun && !a0q.bigEnded, `⑫ (q) RED (one lane for every whole write): the stash's flush waited behind the held write and was left at its bound, its own job never begun (${JSON.stringify(a0q.left)})`, a0q);
     ok(a1q.hugeLanded && a1q.hugeLane === 'S' && !a1q.bigEndedAtHuge && a1q.hugeOnDisk && a1q.boundSaid === 0, `⑫ (q) r11371 THE SIZE IS NO BOUND: the stash's write past 1 MiB landed on the answer lane while the large store's write still stood HELD on the writer thread (lane ${a1q.hugeLane}, big.json's job not ended, ${a1q.boundSaid} line said)`, a1q);
     ok(alq.hugeLeft.includes('msg-stash.write') && !alq.hugeLanded && alq.hugeLane === 'W' && alq.boundSaid === 1, `⑫ (q) r11371 RED (this tip's size bound planted back): the write past 1 MiB left the answer lane for the writer thread, said once, and its flush stood behind the held write — left at its bound (lane ${alq.hugeLane}, left ${JSON.stringify(alq.hugeLeft)})`, alq);
+    // (q7) the round's should — THE ANSWER LANE's NAMES ARE STORES: every code name in ANSWERING is a store's own dirty() name in src (a
+    // misspelt one would leave its store on W silently). RED: a planted misspelt name is caught.
+    {
+      const names = [...((/const ANSWERING = new Set\(\[([\s\S]*?)\]\);/.exec(srcW) || [, ''])[1]).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+      const texts = ['src', 'src/server'].flatMap((d) => fs.readdirSync(path.join(REPO, d)).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(REPO, d, f), 'utf8'))).join('\n');
+      const unnamed = (list) => list.filter((n) => !texts.includes(`name: '${n}'`));
+      ok(names.length >= 29 && unnamed(names).length === 0, `⑫ (q7) every one of the ${names.length} names of the answer lane is a store's own name in src (${JSON.stringify(unnamed(names))})`);
+      ok(unnamed([...names, 'accounts.wirte']).join() === 'accounts.wirte', '⑫ (q7) RED: a planted misspelt name is caught');
+    }
+    // (r13296 (2)) THE EXIT's LINE NAMES EVERYTHING IT LEAVES: a made-again job already MADE and PARKED on a lane (the whole lane busy with
+    // another store's held write) is left by both passes — and named «left for the next start». RED: the list of the dirty stores only
+    // (the base's): a made job is no longer dirty — left, and not named. The keeper's summary says the same apart from «still owed»
+    {
+      const parkedAgain = async (SWx, tag) => {
+        const dir = scene(`r13296-parked-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40 }), a = path.join(dir, 'a.json'), b = path.join(dir, 'tool-b.sh');
+        const said = [], w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
+        try {
+          w.dirty(a, { name: 'a.write', produce: () => '{"a":1}', debounceMs: 0 });
+          await until(() => fs.existsSync(path.join(dir, 'held')), 'a.json held');
+          w.dirty(b, { name: 'agent-tools.write', produce: () => 'TOOL', rederived: true, debounceMs: 0 });   // made while W is busy: PARKED on W
+          await until(() => { const r = w.stats().find((x) => x.file === b); return !!(r && r.inflight && !r.dirty); }, 'the tool made and parked');
+          w.beginExit(); w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
+          const line = said.find((l) => /^\[store-write\] exit/.test(l)) || '';
+          return { line, onDisk: fs.existsSync(b) };
+        } finally { try { w.stop(); } catch { } }
+      };
+      const p1 = await parkedAgain(SW, 'ok');
+      ok(/left for the next start, which makes them again: agent-tools\.write/.test(p1.line) && p1.onDisk === false,
+        `⑫ (r13296 (2)) a made-again job MADE and PARKED on a lane is left by the exit and NAMED «left for the next start» (${p1.line})`, p1);
+      const OLDLIST = M12.load('src/store-writer.js', anchored(srcW, '    const madeAgain = madeAgainLeft();', '    const madeAgain = [...stores.values()].filter((s) => s.rederived && s.dirty).map((s) => s.name);', 'r13296 the dirty list'), 'r13296-dirty-list');
+      const p0 = await parkedAgain(OLDLIST, 'red');
+      ok(!/agent-tools\.write/.test(p0.line) && p0.onDisk === false, `⑫ (r13296 (2)) RED (the dirty stores only): the parked made-again job is left and NOT named (${p0.line})`, p0);
+      const SP = require(path.join(REPO, 'src/store-pace.js'));
+      const k1 = SP.exitSummary({ written: [], owed: ['a.write'], madeAgain: ['agent-tools.write', 'agent-tools.write'] });
+      ok(k1 === "the writer's stores: none written yet; still owed a.write; left for the next start, which makes them again: agent-tools.write ×2; the main thread's own stores: not counted here"
+        && SP.exitSummary({ written: ['x'], owed: [] }) === "the writer's stores: written x; none owed; the main thread's own stores: not counted here",
+        `⑫ (r13296 (2)) the keeper's summary says the made-again stores APART from «still owed», with their count — and nothing when there are none (${k1})`);
+    }
+    })());
+    runs.push((async () => {   // group C — the hung-write family: (q2), (q8), (q3), (q4), (q5), (q6)
     // (q2) 主开发 r8104 (U3b's find) — A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR, on a PLACED CLOCK (the writer's own `now`,
     // set by the leg: r8169's should — the sideline's moment a fact, never a race). A store of the answer lane whose write is HELD by its
     // storage (PLACED: the stand-in holds hung.json's job — until <dir>/release, at most holdTurns); the clock set 1.5 s past that job's
@@ -779,15 +828,8 @@ parentPort.on('message', (m) => {
     ok(fq0.sidelined && !fq0.unlinked && fq0.there, `⑫ (q5) RED (267f627f1): the landed write left the file its owner removed (there ${fq0.there})`, fq0);
     ok(eq1.landedFirst && eq1.left === 0 && eq1.said === 0, `⑫ (q6) r8169 (3) A JOB THAT ALREADY ENDED: settled from the lane's cells, never sidelined (said ${eq1.said})`, eq1);
     ok(eq0.landedFirst && eq0.said === 1, `⑫ (q6) RED (the cells not read): an ended job sidelined for nothing (said ${eq0.said})`, eq0);
-    // (q7) the round's should — THE ANSWER LANE's NAMES ARE STORES: every code name in ANSWERING is a store's own dirty() name in src (a
-    // misspelt one would leave its store on W silently). RED: a planted misspelt name is caught.
-    {
-      const names = [...((/const ANSWERING = new Set\(\[([\s\S]*?)\]\);/.exec(srcW) || [, ''])[1]).matchAll(/'([^']+)'/g)].map((m) => m[1]);
-      const texts = ['src', 'src/server'].flatMap((d) => fs.readdirSync(path.join(REPO, d)).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(REPO, d, f), 'utf8'))).join('\n');
-      const unnamed = (list) => list.filter((n) => !texts.includes(`name: '${n}'`));
-      ok(names.length >= 29 && unnamed(names).length === 0, `⑫ (q7) every one of the ${names.length} names of the answer lane is a store's own name in src (${JSON.stringify(unnamed(names))})`);
-      ok(unnamed([...names, 'accounts.wirte']).join() === 'accounts.wirte', '⑫ (q7) RED: a planted misspelt name is caught');
-    }
+    })());
+    runs.push((async () => {   // group D — (r13213), (r13320), (r13296 (1)): the rank law, the exit's start hook, the five doors
     // (r13213) 主开发 r13209 / r13213 — A STORE MADE AGAIN IS NEVER RANK 0: rank 0 is what cannot be made again, urgent is someone
     // waiting now. The tools' shape (rederived, on the answer lane) beside a person's act (rank 0, urgent, the same lane). No clock: an
     // exit begun BEFORE the stores are marked keeps them owed (its timer starts nothing); a held job keeps the answer lane busy while a
@@ -970,35 +1012,11 @@ parentPort.on('message', (m) => {
       }
       console.log(`  · (r13296 (1)) the five doors: ${table.map((r) => `${r.door} → kept ${r.ok.rank}, red ${r.red.rank}`).join(' · ')}`);
     }
-    // (r13296 (2)) THE EXIT's LINE NAMES EVERYTHING IT LEAVES: a made-again job already MADE and PARKED on a lane (the whole lane busy with
-    // another store's held write) is left by both passes — and named «left for the next start». RED: the list of the dirty stores only
-    // (the base's): a made job is no longer dirty — left, and not named. The keeper's summary says the same apart from «still owed»
-    {
-      const parkedAgain = async (SWx, tag) => {
-        const dir = scene(`r13296-parked-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40 }), a = path.join(dir, 'a.json'), b = path.join(dir, 'tool-b.sh');
-        const said = [], w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
-        try {
-          w.dirty(a, { name: 'a.write', produce: () => '{"a":1}', debounceMs: 0 });
-          await until(() => fs.existsSync(path.join(dir, 'held')), 'a.json held');
-          w.dirty(b, { name: 'agent-tools.write', produce: () => 'TOOL', rederived: true, debounceMs: 0 });   // made while W is busy: PARKED on W
-          await until(() => { const r = w.stats().find((x) => x.file === b); return !!(r && r.inflight && !r.dirty); }, 'the tool made and parked');
-          w.beginExit(); w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
-          const line = said.find((l) => /^\[store-write\] exit/.test(l)) || '';
-          return { line, onDisk: fs.existsSync(b) };
-        } finally { try { w.stop(); } catch { } }
-      };
-      const p1 = await parkedAgain(SW, 'ok');
-      ok(/left for the next start, which makes them again: agent-tools\.write/.test(p1.line) && p1.onDisk === false,
-        `⑫ (r13296 (2)) a made-again job MADE and PARKED on a lane is left by the exit and NAMED «left for the next start» (${p1.line})`, p1);
-      const OLDLIST = M12.load('src/store-writer.js', anchored(srcW, '    const madeAgain = madeAgainLeft();', '    const madeAgain = [...stores.values()].filter((s) => s.rederived && s.dirty).map((s) => s.name);', 'r13296 the dirty list'), 'r13296-dirty-list');
-      const p0 = await parkedAgain(OLDLIST, 'red');
-      ok(!/agent-tools\.write/.test(p0.line) && p0.onDisk === false, `⑫ (r13296 (2)) RED (the dirty stores only): the parked made-again job is left and NOT named (${p0.line})`, p0);
-      const SP = require(path.join(REPO, 'src/store-pace.js'));
-      const k1 = SP.exitSummary({ written: [], owed: ['a.write'], madeAgain: ['agent-tools.write', 'agent-tools.write'] });
-      ok(k1 === "the writer's stores: none written yet; still owed a.write; left for the next start, which makes them again: agent-tools.write ×2; the main thread's own stores: not counted here"
-        && SP.exitSummary({ written: ['x'], owed: [] }) === "the writer's stores: written x; none owed; the main thread's own stores: not counted here",
-        `⑫ (r13296 (2)) the keeper's summary says the made-again stores APART from «still owed», with their count — and nothing when there are none (${k1})`);
-    }
+    })());
+    // every group ends before the scene folders go (a group that threw is said after the others ended, as one block's throw was before)
+    const settled = await Promise.allSettled(runs);
+    const failed = settled.find((x) => x.status === 'rejected');
+    if (failed) throw failed.reason;
   } finally { fs.rmSync(T12, { recursive: true, force: true }); }
 })();
 
