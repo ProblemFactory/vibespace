@@ -663,7 +663,7 @@ console.log('⑪ THE WALK (主开发 r10498, grown by r10584): many generated ma
   const atTip = copyE(`        const e2 = OMR.stateEnd(st);
         if (e2.done) {
           st = { ...st, written: true };
-          if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error');
+          if (!(await writeState(account, st, { land: true }))) return hold(account, 'store-error');
           done.add(account); if (running === account) running = null;
           return { done: true, counts: e2.counts, said: e2.write };
         }

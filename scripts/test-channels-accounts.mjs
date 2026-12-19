@@ -1437,7 +1437,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const ar = await scene(mkEng(REL, 'b5ab4-release'));
   ok(ar.again !== ar.first && !ar.line && ar.takenFrom === null && !ar.keptBack, `RED (the release: no take-back, in a copy): the same address added back gets a NEW id (${ar.again}), its earlier archive stays dark and its kept attachment is not reachable`, ar);
   // RED K1 (b): the tip WITHOUT the clear at a link (both roads, placed changes in a copy) — the row an older removal left comes back with the id
-  const NOCLEAR = patchedEngine([['    clearIdGrants(rec, mod, avoid0);', '   '], ['    clearIdGrants(rec, mod, avoid);', '   ']]);
+  const NOCLEAR = patchedEngine([['    clearIdGrants(rec, mod, avoid0, !tb0.unread);', '   '], ['    clearIdGrants(rec, mod, avoid, !tb.unread);', '   ']]);
   const an = await scene(mkEng(NOCLEAR, 'b5ab4-noclear'));
   ok(an.stale && an.tierNow === 1 && an.bare.staleBare && an.bare.tier === 1, 'RED K1 (b) (the tip without the clear at a link, in a copy): the taken-back id and the reused bare id each carry the tier row an older removal left', { tierNow: an.tierNow, bare: an.bare });
 
@@ -1488,6 +1488,59 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const REMINT = patchedEngine([['await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) {', 'await store.adapters.update((a) => { if (rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id)) {']]);
   const t2r = await twoScene(mkEng(REMINT, 'b5ab4-two-red'));
   ok(t2r.met === 2 && !once(t2r), 'RED (the re-mint only for a take-back, the release\'s condition, in a copy): the two links at one step share one id', t2r);
+
+  // 主开发 r14065 V1: AN UNREAD LISTING NEVER HANDS OUT THE BARE ID — member.d's earlier archive stands in the bare kind's folder; the link's
+  // listing is held past its bound (the engine's suite bound, 50 ms): the new record takes a random id, the orphan stays an orphan, and the
+  // next link (the reader idle, the listing read) takes it back
+  const unreadScene = async (E, tag) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const e = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, takeBackWaitMs: 50, ...FAST_PACE });
+    engines.push(e);
+    const first = await linkAs(e, 'c-d');   // alone on the hub: the bare kind
+    await archiveFor(e, first);
+    await e.remove(first);
+    const cold = e.store.cold, archivesOf0 = cold.archivesOf;
+    let letGo = null; const held = new Promise((z) => { letGo = z; });
+    cold.archivesOf = async (...args) => { await held; return archivesOf0(...args); };
+    const unreadId = await linkAs(e, 'c-d');
+    const unreadRec = recOf(e, unreadId) || {};
+    letGo(); cold.archivesOf = archivesOf0;
+    await e.remove(unreadId);
+    const backId = await linkAs(e, 'c-d');
+    const back = recOf(e, backId) || {};
+    return { first, unreadId, said: !!unreadRec.coldTakeBackUnread, backId, takenBack: !!back.coldTakenBack };
+  };
+  const u1 = await unreadScene(ENG, 'b5ab4-unread');
+  ok(u1.first === 'gmail' && u1.said && u1.unreadId !== 'gmail' && u1.backId === 'gmail' && u1.takenBack,
+    `V1: a link whose listing was not read in time takes a random id (${u1.unreadId}), never the bare kind where the earlier archive stands; the next link takes that archive back (${u1.backId})`, u1);
+  const BARE = patchedEngine([['mintAdapterId(mod.kind, avoid, { bare: !tb.unread })', 'mintAdapterId(mod.kind, avoid)']]);
+  const u1r = await unreadScene(BARE, 'b5ab4-unread-red');
+  ok(u1r.unreadId === 'gmail', `RED V1 (the tip's mint on the unread road, in a copy): the new record is born over the earlier archive's bare id (${u1r.unreadId}) — that archive is held under a live id`, u1r);
+
+  // 主开发 r14065 V2: A LINK THAT TAKES AN ARCHIVE BACK SERVES IT AT ONCE — one mailbox alone on the hub, its reader idle (as after a start
+  // where no record holds an archive): removed with its archive and linked again, its earlier rows are read and paged with no walk press
+  // and no restart
+  const aloneScene = async (E, tag) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const e = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE });
+    engines.push(e);
+    const first = await linkAs(e, 'c-d');
+    await archiveFor(e, first);
+    await e.remove(first);
+    const idle = e.store.cold.release();   // the reader ends: no account needs it (a hub after a start with no archive on any record)
+    const again = await linkAs(e, 'c-d');
+    const st = e.store.cold.stats();
+    const ready = await e.coldDoors.coldReady(recOf(e, again));
+    let rows = null;
+    try { const pg = await e.store.cold.page(again, null, 50); rows = pg && Array.isArray(pg.rows) ? pg.rows.length : (Array.isArray(pg) ? pg.length : null); } catch (err) { rows = (err && err.code) || 'threw'; }
+    return { first, again, idle, started: !!st.started, ready: ready && ready.state, rows };
+  };
+  const a1 = await aloneScene(ENG, 'b5ab4-alone');
+  ok(a1.idle && a1.again === a1.first && a1.started && a1.ready === 'ready' && a1.rows === 3,
+    `V2: the one mailbox of the hub linked again takes its archive back and it is served at once — the store started by the engine's own rule, ready, its three earlier rows paged (${a1.rows}) with no walk press and no restart`, a1);
+  const NOSTART = patchedEngine([['    if (rec.coldTakenBack) { try { coldStartOwed(); } catch { } }', '   ']]);
+  const a1r = await aloneScene(NOSTART, 'b5ab4-alone-red');
+  ok(a1r.again === a1r.first && (!a1r.started || a1r.ready !== 'ready'), `RED V2 (the reader released at the listing's end and nothing starting it again, in a copy): the archive just taken back is not served (${a1r.ready})`, a1r);
   for (const ut of todos) { try { ut.stop(); } catch { } }
 }
 

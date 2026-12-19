@@ -336,8 +336,8 @@ async function failLeg(mod) {
   const real = await failLeg(E);
   ok(real.out[0].hold === 'store-error' && real.asks === 1 && real.out.slice(1).every((v) => v.hold === 'store-error' && v.still === true),
     `the first mail's strike did not land: the run HOLDS («store-error») and asks nothing more (${real.asks} ask in four steps) until a lift`, real.out);
-  const blind = copy("    if (!(await store.oldMailWrite(account, moved, { land: a.land || a.state.retry !== undefined }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked",
-    '    await store.oldMailWrite(account, moved, { land: a.land || a.state.retry !== undefined });', 'the write\'s answer not read', 'write-blind');
+  const blind = copy("    if (!(await writeState(account, moved, { land: a.land || a.state.retry !== undefined }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked",
+    '    await writeState(account, moved, { land: a.land || a.state.retry !== undefined });', 'the write\'s answer not read', 'write-blind');
   const red = await failLeg(blind);
   ok(red.asks > 1, `RED (the write's answer not read): the run asks on over a strike that is not on disk (${red.asks} asks in four steps)`);
 }
@@ -377,6 +377,30 @@ console.log('⑦ the removal: the run\'s state and every owner mark dropped');
   ok(had.length === 2 && left.length === 0 && read.missing === true && R.runningNow() === null && /if \(why === 'removed'\) \{ \(oldMail \? oldMail\.drop\(id\) : oldMailFiles\.oldMailDrop\(id\)\)/.test(ENG),
     `a removed account's run is dropped at the removal: its state and its owner marks gone (${had.join(' ')} → none), the running place freed, a read now «missing»; the engine's dropLive calls the door at «removed»`);
   shut(o);
+}
+
+// ═══ ⑦b r14063 (B-5ab4 round 316): A REMOVAL WHILE AN ASK IS OUT ═══
+console.log('⑦b r14063: a removal while the step\'s ask is out — the step writes nothing after the drop and keeps no mark; the same id linked again (a take-back) finds no run');
+const dropMidAsk = async (mod, tag) => {
+  const dir = tmp(tag), o = openStore(dir), clock = { t: 1e6 }, b = box(['kept', 'kept']);
+  await startState(o.st);
+  const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  let dropped = false;
+  // the removal lands while the vendor's answer to the ask is still out (the engine's dropLive at «removed» calls the driver's drop)
+  const out = await R.step(ACC, doors(b, { onAsk: async () => { if (!dropped) { dropped = true; await R.drop(ACC); } } }));
+  const read = await o.st.oldMailRead(ACC);   // the run's own read door — what the next step of the same id reads
+  const next = await R.step(ACC, doors(b));
+  const r = { out, dropped, missing: read.missing === true, next, held: R.heldOf(ACC), running: R.runningNow(), asks: total(b) };
+  shut(o);
+  return r;
+};
+{
+  const g = await dropMidAsk(E, 'drop-mid-ask');
+  ok(g.dropped && g.out.dropped === true && g.missing && g.next.notStarted === true && g.held === null && g.running === null && g.asks === 1,
+    `the step whose account was dropped during its ask answers «dropped» (${J(g.out)}); the run's state stays gone (a read «missing»), nothing of it is held or running, and the same id's next step starts nothing (${J(g.next)})`, g);
+  const NOGUARD = copy('  const writeState = (a, st, o) => (droppedSince(a) ? Promise.resolve(false) : store.oldMailWrite(a, st, o));', '  const writeState = (a, st, o) => store.oldMailWrite(a, st, o);', 'a write after the drop not refused', 'write-after-drop');
+  const red = await dropMidAsk(NOGUARD, 'drop-mid-ask-red');
+  ok(red.dropped && !red.missing && red.next.notStarted !== true, `RED (the write after a drop not refused, in a copy): the dropped run's state is back under the id (a read finds it), and the same id's next step goes on with the old run (${J(red.next)})`, red);
 }
 
 // ═══ ⑧ U3c unit B, B1: ONE DRIVER A PROCESS ═══

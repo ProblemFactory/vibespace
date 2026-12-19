@@ -13278,6 +13278,7 @@ function create(deps = {}) {
     judgedRoadFor,   // lane judged-watch-state: the watch answers' judged-road line (channels-access)
     CG,              // lane grants-unify: the channel doors' rows (src/server/channels-grants.js)
     autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)
+    coldStartOwed,   // 主开发 r14065 V2 (B-5ab4 round 316): the link road starts the cold store by this rule once a record holding a taken-back archive is made
     get stopped() { return stopped; },
     get timer() { return timer; },
     get coldDoors() { return coldDoorsLate; },   // B-f37d C3 (§79): a family (auth) reads the promote doors through a getter of the root
@@ -13308,7 +13309,7 @@ function create(deps = {}) {
     connectOffer, connectOffers, connectTaught, consentChainOf,
   } = Object.assign(engineCtx, ChannelsAuth.create(engineCtx));
   // B-f37d C3 (lane hub-loop-stalls, 主开发 r8138 / r8393 / r8399): THE PROMOTE DOORS — made last, they read access's reach and auth's records
-  const { coldDoors } = ChannelsColdDoors.create(Object.assign(engineCtx, { ensureLinked, coldPassWaitMs: deps.coldPassWaitMs }));   // coldPassWaitMs: a suite's bound on a pending ready (absent: the doors' PASS_WAIT_MS)
+  const { coldDoors } = ChannelsColdDoors.create(Object.assign(engineCtx, { ensureLinked, coldPassWaitMs: deps.coldPassWaitMs, takeBackWaitMs: deps.takeBackWaitMs }));   // coldPassWaitMs: a suite's bound on a pending ready (absent: the doors' PASS_WAIT_MS)
   coldDoorsLate = coldDoors;
 
   const EXPIRY_SWEEP_MS = 60e3;

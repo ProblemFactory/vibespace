@@ -49,6 +49,16 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const goneSet = new Set();       // C4: accounts whose run ended «account-gone» in this process (nothing written: no folder) — never taken again
   const done = new Set();          // accounts whose run has ended (its end line written)
   const owners = new Map();        // account → the generation of the run's owner this process holds
+  // 主开发 r14063 (B-5ab4 round 316's read of what rides an id): A STEP WHOSE ACCOUNT WAS DROPPED WHILE IT WAS OUT (its ask in flight at a
+  // removal) WRITES NOTHING AND KEEPS NO MARK — the drop removed the state; a late write would bring it back, and a new link of the same
+  // id (a take-back) would find the run started, its cursor and no press. Each drop counts one; the step in flight holds the count it began at
+  const dropGen = new Map();       // account → how many times it was dropped in this process
+  let stepAt = null;               // the step in flight: {account, gen}
+  const droppedSince = (a) => !!stepAt && stepAt.account === a && (dropGen.get(a) || 0) !== stepAt.gen;
+  /** the step's ONE door to the state's write: refused (not landed) for an account dropped since the step began — the step ends there */
+  const writeState = (a, st, o) => (droppedSince(a) ? Promise.resolve(false) : store.oldMailWrite(a, st, o));
+  /** every mark this process keeps of an account's run, forgotten (a drop, or a step that outlived its account's drop) */
+  function forget(a) { held.delete(a); heldWords.delete(a); retryUntil.delete(a); goneSet.delete(a); done.delete(a); owners.delete(a); if (running === a) running = null; }
   const asks = [];                 // the hub's calls of this run in the last minute (its six), each at the instant it is KNOWN SENT BY — r11839 M4 below
   /** 主开发 r11839 M4 — SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE, FOR THE RUN's OWN DOORS (the ask, the live read, the read owed
    *  before an ask): a call is counted at the instant its door ANSWERED. The adapter may send a call seconds after the door was entered (its
@@ -77,11 +87,11 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (rv.none) return hold(account, why, words);
     const { retry: _r, ...rest } = st;
     if (rv.end) {
-      if (!(await store.oldMailWrite(account, { ...rest, ended: why }, { land: true }))) return hold(account, 'store-error');
+      if (!(await writeState(account, { ...rest, ended: why }, { land: true }))) return hold(account, 'store-error');
       held.delete(account); heldWords.delete(account); retryUntil.delete(account); done.add(account); if (running === account) running = null;
       return { ended: why, tries: prev + 1 };   // r11975: the streak's real count of meetings (the sixth or later)
     }
-    if (!(await store.oldMailWrite(account, { ...rest, retry: rv.retry }, { land: true }))) return hold(account, 'store-error');
+    if (!(await writeState(account, { ...rest, retry: rv.retry }, { land: true }))) return hold(account, 'store-error');
     retryUntil.set(account, rv.retry.until);
     return { ...hold(account, why, words), retry: rv.retry };
   }
@@ -111,6 +121,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (v.hold) return { hold: v.hold };
     let g = v.own;
     if (g === undefined) {
+      if (droppedSince(account)) return { hold: 'account-gone' };   // r14063: no owner mark is made in a folder the removal emptied while this step was out
       const took = await store.oldMailTake(account, v.take, me);   // the exclusive create: one taker wins
       if (took !== true) return { hold: took === 'exists' ? 'another-hub' : 'store-error' };   // r11014 T1: a write that failed is the store's, not another hub
       g = v.take;
@@ -120,6 +131,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
       if (!Array.isArray(marks) || marks.some((m) => m && m.unreadable === true)) return { hold: 'owner-unreadable' };   // r11014 T1: a mark that cannot be read back
       const back = marks.find((m) => m && m.g === g);
       if (!back || back.pid !== me.pid || back.start !== me.start || back.bootId !== me.bootId) return { hold: 'another-hub' };
+      if (droppedSince(account)) return { hold: 'account-gone' };   // r14063
       await store.oldMailPrune(account, g);
     }
     owners.set(account, g);
@@ -135,7 +147,15 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (closed) return { wait: 'closed' };
     if (busy) return { wait: 'busy' };
     busy = true;
-    try { return await stepOne(String(account), { page, ask, live, prepare }); } finally { busy = false; }
+    const a = String(account);
+    stepAt = { account: a, gen: dropGen.get(a) || 0 };
+    try {
+      const out = await stepOne(a, { page, ask, live, prepare });
+      // r14063: THE ACCOUNT WAS DROPPED WHILE THIS STEP WAS OUT — its writes were refused (writeState) and nothing it marked stands: a
+      // new link of the same id finds no run, as the removal left it
+      if (droppedSince(a)) { forget(a); return { dropped: true }; }
+      return out;
+    } finally { busy = false; stepAt = null; }
   }
   async function stepOne(account, { page, ask, live, prepare }) {
     // a HELD run asks nothing until its hold is lifted (lift(): a person's act, or U3c's own retry of a hold that lifts by itself — r10434 (iv))
@@ -154,7 +174,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (own.hold) return hold(account, own.hold);
     let st = rd.state;
     const e = OMR.stateEnd(st);
-    if (e.write) { st = { ...st, written: true }; if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error'); }
+    if (e.write) { st = { ...st, written: true }; if (!(await writeState(account, st, { land: true }))) return hold(account, 'store-error'); }
     if (e.done) { done.add(account); if (running === account) running = null; return { done: true, counts: e.counts, said: e.write }; }
     let v;
     for (let n = 0; ; n++) {
@@ -169,21 +189,21 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
         const e2 = OMR.stateEnd(st);
         if (e2.done) {
           st = { ...st, written: true };
-          if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error');
+          if (!(await writeState(account, st, { land: true }))) return hold(account, 'store-error');
           done.add(account); if (running === account) running = null;
           return { done: true, counts: e2.counts, said: e2.write };
         }
-        await store.oldMailWrite(account, st);
+        await writeState(account, st);
         continue;
       }
       if (v.advance === undefined) break;
       st = OMR.stateAfter(st, { id: v.advance, out: { skip: true }, pass: st.pass, first: true }).state;
-      await store.oldMailWrite(account, st);   // the cursor alone: owed, not awaited
+      await writeState(account, st);   // the cursor alone: owed, not awaited
       if (n + 1 >= ADVANCES_MAX) return { wait: 'pages' };
     }
     if (v.hold) return hold(account, v.hold);
     const cl = OMR.stateClamped(st, v.clamped);
-    if (cl.land) { st = cl.state; if (!(await store.oldMailWrite(account, st, { land: true }))) return hold(account, 'store-error'); }
+    if (cl.land) { st = cl.state; if (!(await writeState(account, st, { land: true }))) return hold(account, 'store-error'); }
     if (v.wait) return { wait: v.wait, until: v.until };
     if (v.done) return hold(account, 'store-error');   // the rows say done while the end does not: never guessed
     // the owner once more — no generation after ours — then THE HUB's ONE RUNNING PLACE: the verdict and its write in ONE synchronous step
@@ -247,11 +267,11 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
       // a hold that lifts by itself: its state and its count in ONE landed write; any other (the account's refusal) writes its state as
       // before — the row restored, the cursor where it stands — and holds
       if (OMR.SELF_HOLDS.includes(r.why)) return heldBy(account, a.state, r.why, r.words);
-      if (!(await store.oldMailWrite(account, a.state, { land: a.land }))) return hold(account, 'store-error');
+      if (!(await writeState(account, a.state, { land: a.land }))) return hold(account, 'store-error');
       return hold(account, r.why, r.words);
     }
     const { retry: _r0, ...moved } = a.state;
-    if (!(await store.oldMailWrite(account, moved, { land: a.land || a.state.retry !== undefined }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked
+    if (!(await writeState(account, moved, { land: a.land || a.state.retry !== undefined }))) return hold(account, 'store-error');   // an exception not on disk: nothing more is asked
     return { asked: v.ask, cls: c.cls };
   }
 
@@ -272,8 +292,8 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** the account REMOVED (line 2): its run and its state dropped at the removal — the running place freed */
   async function drop(account) {
     const a = String(account);
-    held.delete(a); heldWords.delete(a); retryUntil.delete(a); goneSet.delete(a); done.delete(a); owners.delete(a);
-    if (running === a) running = null;
+    dropGen.set(a, (dropGen.get(a) || 0) + 1);   // r14063: a step of this account in flight now writes nothing more and keeps no mark
+    forget(a);
     return store.oldMailDrop(a);
   }
   return { step, lift, retryDue, drop, noteCall, close, callsMade: () => made, runningNow: () => running, heldOf: (a) => held.get(String(a)) || null,
