@@ -253,14 +253,25 @@ function create(engineCtx) {
     log.warn(`[channels] ${rec.id}: its id's grant rows could not be cleared at a link (grants-not-cleared) — a fresh id is taken`);
     rec.id = mintAdapterId(mod.kind, { adapters: [...recs.adapters, { id: rec.id }] }, { bare }); delete rec.archive; delete rec.coldTakenBack;   // r14065 V1: never the bare kind on an unread listing
     cl = CG.removeAccount(rec.id, { by: 'link' });
-    if (!(cl && cl.ok)) throw httpErr(500, 'grants-not-cleared', 'the grants store could not be written — nothing was connected (a new account never carries grants an earlier one left)');
+    if (!(cl && cl.ok)) throw httpErr(503, cl && /^store_(owed|unreadable)$/.test(String(cl.code)) ? cl.code : 'grants-not-cleared', 'the grants store could not be written — nothing was connected (a new account never carries grants an earlier one left)');   // r14105 W4: by the store's own name, never a 500
+  }
+  /** 主开发 r14105 W4: THE GRANTS STORE JUDGED BEFORE A LINK SPENDS ANYTHING — while it is owed (its boot step at a start) or unreadable,
+   *  no id's rows can be cleared, so the link is refused by the store's own name (503) BEFORE a finished sign-in is taken: the person
+   *  tries again with the same sign-in. → the refusal, or null */
+  function grantsStoreRefusal() {
+    let s = null; try { s = CG.store(); } catch { s = null; }
+    if (!s) return httpErr(503, 'store_unreadable', 'the grants store is not available — nothing was connected; the sign-in is kept: try again in a moment');
+    let h = null; try { h = typeof s.health === 'function' ? s.health() : null; } catch { h = null; }
+    if (h && h.owed) return httpErr(503, 'store_owed', `${h.why} — nothing was connected; the sign-in is kept: try again in a moment`);
+    if (h && h.readable === false) return httpErr(503, 'store_unreadable', `${h.why} — nothing was connected; the sign-in is kept: try again once it reads`);
+    return null;
   }
   /** B-5ab4 (主开发 r13975): THE ARCHIVE A NEW LINK TAKES BACK, or null — only for a kind whose row says so, only with the identity the
    *  vendor stated at THIS consent; the cold store judges every orphan (src/channel-cold-store.js orphansOf). Never throws */
   async function takeBackOf(mod, p) {
     const none = { back: null, avoid: [], unread: false };
+    if (!(mod && mod.caps && mod.caps.archiveTakeBack === true)) return none;
     try {
-      if (!(mod && mod.caps && mod.caps.archiveTakeBack === true)) return none;
       const doors = engineCtx.coldDoors;
       if (!doors || typeof doors.orphanFor !== 'function') return none;
       // r13977 K2: the listing is asked even when this consent states no identity — every id whose folder holds an archive is avoided
@@ -268,7 +279,7 @@ function create(engineCtx) {
       const r = await doors.orphanFor(mod.kind, identity, adapterRecords().adapters.map((x) => x.id));
       const list = identity && Array.isArray(r.orphans) ? r.orphans : [];
       return { back: list.length ? { ...list[0], others: list.slice(1) } : null, avoid: Array.isArray(r.ids) ? r.ids : [], unread: r.unread === true };
-    } catch { return none; }
+    } catch { return { ...none, unread: true }; }   // 主开发 r14105 W1: a listing that threw is NOT READ (a random id, the card says so) — never «nothing found»
   }
   function newRecord(mod, { id = mod.kind, credentialKey = null } = {}) {
     const c = mod.caps;
@@ -927,6 +938,7 @@ function create(engineCtx) {
     // rule): a record nobody can connect is never minted.
     normalizeOptions(mod, b.options, {});   // verify r2: the options first — a body refused on them never opens a mount's secret
     const choice = clientChoice(mod, b);
+    { const g = grantsStoreRefusal(); if (g) throw g; }   // r14105 W4: by the store's own name, before a record or a consent begins
     const tb0 = await takeBackOf(mod, null);   // r13977 K2: no identity yet on this road — only the ids whose folder holds an archive, avoided
     const avoid0 = { adapters: [...adapterRecords().adapters, ...tb0.avoid.map((id) => ({ id }))] };
     const rec = newRecord(mod, { id: mintAdapterId(kind, avoid0, { bare: !tb0.unread }), credentialKey: choice.credentialKey });   // r14065 V1: an unread listing never hands out the bare kind
@@ -978,6 +990,7 @@ function create(engineCtx) {
     if (named && (named.credentialKey !== p.choice.credentialKey || (named.credentialKey === CUSTOM_KEY && (String(named.credential.appId) !== String(p.choice.credential.appId) || box.dec(named.credential.appSecretEnc) !== box.dec(p.choice.credential.appSecretEnc))))) {
       throw mismatch(named.fromMount ? `the client of storage mount "${named.fromMount.name}"` : named.credentialKey);
     }
+    { const g = grantsStoreRefusal(); if (g) throw g; }   // 主开发 r14105 W4: the grants store judged BEFORE the finished sign-in is spent (kept for another try)
     pendingFlows.delete(p.flowId);   // taken ONCE — after every refusal above
     endLandedAsk(p, 'it was connected');   // B-8edd: and every older landed sign-in of its type — the person chose this one
     for (const q of landedBefore(p)) endLandedAsk(q, 'a newer sign-in of its type was connected');

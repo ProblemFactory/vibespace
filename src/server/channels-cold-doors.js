@@ -417,7 +417,7 @@ function create(ctx) {
     // the reader this link started alone ends once ITS listing has ended (now, or late) — never while an account needs it (release judges)
     if (startedHere && typeof cold.release === 'function') asked.then(() => { try { cold.release(); } catch { } });
     if (r === null) return { ...none, unread: true };
-    return { orphans: Array.isArray(r.orphans) ? r.orphans : [], ids: Array.isArray(r.ids) ? r.ids : [], unread: false };
+    return { orphans: Array.isArray(r.orphans) ? r.orphans : [], ids: Array.isArray(r.ids) ? r.ids : [], unread: r.unread === true };   // r14105 W1: the store's «not read» (a rejected call, a failed listing, a store stopped) carried on, never «nothing found»
   }
   return { coldDoors: { orphanFor, has, ownerOf, coldReady, coldState, refreshHeads, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
 }

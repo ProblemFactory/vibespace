@@ -500,6 +500,35 @@ console.log('㉑ C5 THE START: the engine\'s own ledger road — each account st
   ok(!!red.later, 'RED (no ledger read): the start runs again and writes the later account\'s state — never once');
 }
 
+console.log('㉑b r14105 W3: THE START IS A WRITER OF THE SAME STATE — an account removed while the start is out is given no state (a take-back of its id finds no run)');
+{
+  const MR = require(path.join(REPO, 'src/migration-runner.js'));
+  const W3_LINE = '              if ((oldMailDrops.get(id) || 0) !== drops0.get(id)) continue;\n';
+  ok(ESRC.split(W3_LINE).length === 2, 'control setup: the start\'s drop check is ONE line of the engine');
+  const ENG_noW3 = MK.load('src/server/channels-engine.js', ESRC.replace(W3_LINE, () => ''), 'start-past-a-drop');
+  const startDropLeg = async (eng, tag) => {
+    const lines = [];
+    const h = await rig(tag, { on: true, eng, own: false, log: { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() {} } });
+    const run0 = MR.runMigrations;
+    let held = false, letGo = null; const gate = new Promise((z) => { letGo = z; });
+    // ONE seam: the start's migration waits at its run — its accounts already read — until the leg lets it go
+    MR.runMigrations = (opts) => run0({ ...opts, migrations: opts.migrations.map((m) => ({ ...m, run: async (...a) => { held = true; await gate; return m.run(...a); } })) });
+    let state = null, said = null;
+    try {
+      await ticks(h, 1);   // the step answers «not started»: the start goes out and is held at its run
+      for (let i = 0; i < 2000 && !held; i++) await new Promise((z) => setImmediate(z));
+      await h.e2.remove('gmail');   // the removal lands while the start is out
+      letGo();
+      for (let i = 0; i < 2000 && !(said = lines.find((l) => /the older mails' run: \d+ account\(s\) given their state/.test(l))); i++) await new Promise((z) => setTimeout(z, 2));
+      state = stateOf(h.dir);
+    } finally { MR.runMigrations = run0; close(h); }
+    return { held, said: said || null, state };
+  };
+  const real = await startDropLeg(ENG, 'start-drop'), red = await startDropLeg(ENG_noW3, 'start-drop-red');
+  ok(real.held && real.state === null && /: 0 account\(s\) given their state/.test(String(real.said)), `the start held while the account was removed gives it nothing (${real.said}) — no state stands under the id`, real);
+  ok(red.held && !!red.state, `RED (the start without its drop check, in a copy): the removed account's state is written after its drop (${red.said})`, red);
+}
+
 console.log('㉒ C1–C3 THE ACCOUNT\'s OWN PAGE through the real row: dark, nothing; the working line; the end lines; the spend road; a person\'s hold and its lift');
 {
   const rowOf = (h) => (h.e2.digest({ scope: 'accounts' }).adapters || []).find((a) => a.id === 'gmail') || null;

@@ -342,6 +342,30 @@ try {
     ok(ro.some((x) => x.acct === 'gmail:bbbb2222'), 'RED (the owner cut, in a copy): ANOTHER mailbox\'s archive is offered by its kind and id alone');
     const rl = await cut('|| live.has(acct) ||', '||', 'b5ab4-live-id');
     ok(rl.some((x) => x.acct === 'gmail:cccc3333'), 'RED (the live check cut, in a copy): an archive a live record holds is offered');
+    // 主开发 r14105 W1: «NOT READ» IS ITS OWN ANSWER — a store not started, a folder listing that fails (the folder is a file here), a manifest
+    // that stands and cannot be read (a folder in its place): `unread`, never «read, nothing found»; W5: a folder whose manifest does not
+    // parse still gives its id to the ids a plain mint skips
+    const notRead = async (mod) => {
+      const fair = await storeAt(leg, {}, mod).start().archivesOf('gmail', { owner: OWN, liveIds: LIVE });
+      const notStarted = await storeAt(leg, {}, mod).archivesOf('gmail', { owner: OWN, liveIds: LIVE });
+      const fileDir = path.join(ROOT, 'e2-orph-file'); if (!fs.existsSync(fileDir)) fs.writeFileSync(fileDir, 'a file where the channels folder stands');
+      const sf = mod.createColdStore({ dir: fileDir, writer: Wr, log: LOG, segOf: safeSeg }); stores.push(sf);
+      const notDir = await sf.start().archivesOf('gmail', { owner: OWN, liveIds: LIVE });
+      const leg2 = 'e2-orph-bad';
+      if (!fs.existsSync(coldOf(leg2, 'gmail'))) { const s2 = storeAt(leg2).start(); await s2.ready('gmail', { owner: OWN, linkedAt: 10 }); await s2.land('gmail', range(0, 3)); await s2.settled('gmail'); fs.mkdirSync(path.join(coldOf(leg2, 'gmail:eeee5555'), 'manifest.json'), { recursive: true }); }
+      const badMan = await storeAt(leg2, {}, mod).start().archivesOf('gmail', { owner: OWN, liveIds: [] });
+      return { fair: { unread: fair.unread, ids: fair.ids }, notStarted: notStarted.unread, notDir: { unread: notDir.unread, failed: notDir.failed }, badMan: { unread: badMan.unread, failed: badMan.failed, orphans: badMan.orphans.length } };
+    };
+    const nr = await notRead(CS);
+    ok(nr.fair.unread === false && nr.notStarted === true && nr.notDir.unread === true && nr.badMan.unread === true && nr.badMan.orphans === 0,
+      `W1: a listing that answers says so (unread false); a store not started, a folder listing that failed (${nr.notDir.failed}) and a manifest that stands but cannot be read (${nr.badMan.failed}) each answer «not read» — nothing offered, nothing read as empty`, nr);
+    ok(nr.fair.ids.includes('gmail:dddd4444'), `W5: the folder whose manifest does not parse still gives its id (gmail:dddd4444) to the ids a plain mint skips (${J(nr.fair.ids)})`, nr.fair);
+    const W1RED = storeCopy(anchored(STORE_SRC, "    if (rejected || !r || !Array.isArray(r.list) || r.failed) return { orphans: [], ids: [], unread: true, ...(r && r.failed ? { failed: String(r.failed) } : {}) };", '    if (rejected || !r || !Array.isArray(r.list)) return { orphans: [], ids: [] };', 'w1-failed-read-as-empty'), 'w1-failed-read-as-empty');
+    const nrr = await notRead(W1RED);
+    ok(nrr.notDir.unread !== true && nrr.badMan.unread !== true, 'RED W1 (a failed listing read as answered, in a copy): the folder that could not be listed and the manifest that could not be read are read as «nothing found»', nrr);
+    const W5RED = storeCopy(anchored(STORE_SRC, '        if (back && (back === kind || back.startsWith(`${kind}:`)) && folderOf(back) === path.join(dir, String(e.name), COLD)) ids.push(back);', '        void back;', 'w5-unparsed-not-avoided'), 'w5-unparsed-not-avoided');
+    const n5 = await storeAt(leg, {}, W5RED).start().archivesOf('gmail', { owner: OWN, liveIds: LIVE });
+    ok(!n5.ids.includes('gmail:dddd4444'), 'RED W5 (the unparsed folder skipped, in a copy): its id is not avoided — a plain mint could land on its segments', n5.ids);
     // THE RE-BIND: the record that took «gmail:aaaa1111» back names the earlier link it took it from (20) — the manifest is bound to the
     // new link (99) once, then counted and landed on; a record naming another earlier link, or another owner, is judged as before
     const rb = storeAt(leg).start();

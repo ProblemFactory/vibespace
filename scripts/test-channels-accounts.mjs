@@ -1360,6 +1360,9 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     const tierSet = !!((await plantTier(e, first)) || {}).ok && apiRowsOf(e, first) === 1;   // r13977 K1 (a): a raw-API tier the person gave the earlier link
     await e.store.files.put({ ...SPEC(first), stream: require('stream').Readable.from([Buffer.from('DECK!')]) });
     const hadGrant = (e.adapterView(recOf(e, first)).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    // the removal refuses an account still referenced (account-referenced, by design): the person releases the agent's access first;
+    // what a removal does NOT count — the raw-API tier row — is what K1 (a) proves gone with it
+    await e.setAccess(first, { kind: 'account' }, []);
     const log0 = logLines.length;
     await e.remove(first);
     const tierAfterRemoval = apiRowsOf(e, first);   // K1 (a): none — a removed account keeps no grant of any kind
@@ -1541,6 +1544,83 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const NOSTART = patchedEngine([['    if (rec.coldTakenBack) { try { coldStartOwed(); } catch { } }', '   ']]);
   const a1r = await aloneScene(NOSTART, 'b5ab4-alone-red');
   ok(a1r.again === a1r.first && (!a1r.started || a1r.ready !== 'ready'), `RED V2 (the reader released at the listing's end and nothing starting it again, in a copy): the archive just taken back is not served (${a1r.ready})`, a1r);
+
+  // 主开发 r14105 W1: A LISTING NOT READ IS NEVER «NOTHING FOUND» — member.d's archive stands in the bare kind's folder and the cold store is
+  // STOPPED (its reader cannot list): ANOTHER mailbox's link takes a random id and the card says «not read now»; the hub started again (the
+  // reader idle), member.d links and takes its archive back. (The store's own answer and its red: test-channel-cold-store e2, W1.)
+  const stoppedScene = async (E, tag) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const boot = () => { const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE }); engines.push(x); return x; };
+    const e = boot();
+    const first = await linkAs(e, 'c-d');   // alone: the bare kind
+    await archiveFor(e, first);
+    await e.remove(first);
+    await e.store.cold.stop();
+    const otherId = await linkAs(e, 'c-b');
+    const said = !!(recOf(e, otherId) || {}).coldTakeBackUnread;
+    try { e.stop(); } catch { }
+    const e2 = boot();   // the hub started again over the same folder
+    const backId = await linkAs(e2, 'c-d');
+    return { first, otherId, said, backId, takenBack: !!(recOf(e2, backId) || {}).coldTakenBack };
+  };
+  const w1 = await stoppedScene(ENG, 'b5ab4-stopped');
+  ok(w1.first === 'gmail' && w1.otherId !== 'gmail' && w1.said && w1.backId === 'gmail' && w1.takenBack,
+    `W1: with the store stopped, another mailbox's link takes a random id (${w1.otherId}) and says «not read now»; the earlier archive stays an orphan, and member.d's link after a start takes it back (${w1.backId})`, w1);
+  const w1r = await stoppedScene(patchedEngine([['mintAdapterId(mod.kind, avoid, { bare: !tb.unread })', 'mintAdapterId(mod.kind, avoid)']]), 'b5ab4-stopped-red');
+  ok(w1r.otherId === 'gmail' && w1r.backId !== 'gmail', `RED W1 (the unread answer not heeded at the mint, in a copy): another mailbox is born over the earlier archive's bare id (${w1r.otherId}) and member.d cannot take it back (${w1r.backId})`, w1r);
+
+  // 主开发 r14105 W2: THE CONFIRM SPEAKS OF WHAT IS TRUE NOW — its memo keeps the listing's FACT (the largest earlier archive's rows) and each
+  // view compares it with THIS archive's present rows by the same measure; the memo of a kind is asked again when an account of it is removed
+  const CCm = require(path.join(REPO, 'src/channel-caps.js'));
+  const walkOf = (e, id) => ((e.digest().adapters || []).find((x) => x.id === id) || {}).walk || null;
+  const confirmOf = async (e, id) => { const w = await until(() => { const x = walkOf(e, id); return x && x.archiveTruth && x.archiveTruth.fuller !== null ? x : null; }, 5000, '⑳ W2 the confirm\'s memo read'); return w ? { fuller: w.archiveTruth.fuller, again: /if this same mailbox is added back, it is shown again/.test(String(CCm.archiveKeptText({ walk: w }) || '')) } : null; };
+  const plantOrphan = async (e, owner, acct, n, linkedAt) => { await e.store.cold.ready(acct, { owner, linkedAt }); await e.store.cold.land(acct, Array.from({ length: n }, (_, i) => ({ id: `orph_${acct.slice(-4)}_${i}`, title: `Made-up held thread ${i}`, participants: 'userL, userW', lastAt: linkedAt - (i + 1) * 3600e3 }))); await e.store.cold.settled(acct); };
+  const fullerScene = async (E, tag) => {
+    const { e } = mkEng(E, tag);
+    const X = await linkAs(e, 'c-d');
+    const LT = await archiveFor(e, X, 1);
+    const owner = CDm.ownerOf(recOf(e, X));
+    await plantOrphan(e, owner, 'gmail:0000aaaa', 3, LT - 86400e3);   // an earlier link of the same mailbox: 3 threads, its record long gone
+    await e.coldDoors.coldReady(recOf(e, X));
+    const s1 = await confirmOf(e, X);   // this archive 1 row, the earlier one 3: a re-add takes THAT one — «nothing shows it again»
+    await e.store.cold.land(X, [1, 2, 3, 4].map((i) => ({ id: `old_${i}`, title: `Made-up older thread ${i}`, participants: 'userL, userW', lastAt: LT - (i + 1) * 3600e3 })));
+    await e.store.cold.settled(X);
+    const s2 = await until(async () => { const c = await confirmOf(e, X); return c && c.fuller === false ? c : null; }, 5000, '⑳ W2 the grown archive judged again') || await confirmOf(e, X);   // 5 rows now: THIS one is taken back
+    // scene 2: a FULLER earlier archive of the same mailbox becomes an orphan — another account of the kind is removed (the only road a
+    // new orphan has): the memo is asked again
+    const H = await linkAs(e, 'c-a');
+    await plantOrphan(e, owner, 'gmail:0000bbbb', 9, LT - 2 * 86400e3);
+    await e.remove(H);
+    const s3 = await until(async () => { const c = await confirmOf(e, X); return c && c.fuller === true ? c : null; }, 5000, '⑳ W2 the new orphan judged') || await confirmOf(e, X);
+    return { s1, s2, s3 };
+  };
+  const w2 = await fullerScene(ENG, 'b5ab4-fuller');
+  ok(w2.s1 && w2.s1.fuller === true && !w2.s1.again && w2.s2 && w2.s2.fuller === false && w2.s2.again && w2.s3 && w2.s3.fuller === true && !w2.s3.again,
+    'W2: the confirm says «nothing shows it again» while a fuller earlier archive stands, «shown again» once THIS archive is the fuller, and «nothing shows it again» once a fuller one becomes an orphan — each the sentence that is true then', w2);
+  const STUCK = patchedEngine([['    const mine = cold.rowsOf(rec.id);\n    return mine === null ? null : m.largest > mine;', '    if (m.first === undefined) m.first = (cold.rowsOf(rec.id) || 0) < m.largest;\n    return m.first;']]);
+  const w2r = await fullerScene(STUCK, 'b5ab4-fuller-red');
+  ok(!(w2r.s2 && w2r.s2.again), 'RED W2 (the answer of its first view kept, as the tip\'s memo, in a copy): the grown archive still reads «nothing shows it again» — and a re-add takes it back', w2r);
+
+  // 主开发 r14105 W4: A LINK IS REFUSED BEFORE THE FINISHED SIGN-IN IS SPENT — the grants store owed (its boot step at a start): the link is
+  // refused by the store's own name (503 store_owed) and its sign-in is KEPT; once the store settles, the same sign-in connects
+  const GSm = require(path.join(REPO, 'src/server/grants-store.js'));
+  const owedScene = async (E, tag) => {
+    const { e } = mkEng(E, tag);
+    const gs = GSm.forDir(path.join(ROOT, tag));
+    const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, 'c-b', { eng: e });
+    gs.owe('the test: data/grants.json waits for its boot step');
+    const tryConnect = async () => { try { const c = await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true }); return { ok: true, id: c.adapter.id }; } catch (err) { return { status: err.status, code: err.code }; } };
+    const first = await tryConnect();
+    gs.settle();
+    const again = await tryConnect();
+    return { first, again };
+  };
+  const w4 = await owedScene(ENG, 'b5ab4-owed');
+  ok(w4.first.status === 503 && w4.first.code === 'store_owed' && w4.again.ok === true,
+    `W4: a link while the grants store is owed is refused by the store's own name (${w4.first.status} ${w4.first.code}) before the sign-in is spent; the same sign-in connects once it settles (${w4.again.id})`, w4);
+  const SPENT = patchedEngine([['    { const g = grantsStoreRefusal(); if (g) throw g; }   // 主开发 r14105 W4: the grants store judged BEFORE the finished sign-in is spent (kept for another try)', '   ']]);
+  const w4r = await owedScene(SPENT, 'b5ab4-owed-red');
+  ok(w4r.again.ok !== true && w4r.again.code === 'no-flow', `RED W4 (the store judged only after the sign-in was taken, in a copy): the refused link spent the sign-in — the next try answers ${w4r.again.code}`, w4r);
   for (const ut of todos) { try { ut.stop(); } catch { } }
 }
 

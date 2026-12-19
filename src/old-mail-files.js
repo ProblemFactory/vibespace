@@ -110,7 +110,14 @@ function createOldMailFiles({ dir, writer = () => require('./store-writer.js').s
     }
     return true;
   }
-  return { oldMailRead, oldMailWrite, oldMailOwners, oldMailTake, oldMailOwnerAfter, oldMailPrune, oldMailDrop };
+  /** 主开发 r14105 W6: the ONE mark a step took, removed — its account was dropped while the exclusive create was in flight (the drop's
+   *  own listing could not see a mark not yet on disk) → whether it was there */
+  async function oldMailUntake(id, g) {
+    const file = ownerFile(id, g);
+    try { W().forget(file); } catch { }
+    try { await fs.promises.unlink(file); return true; } catch { return false; }
+  }
+  return { oldMailRead, oldMailWrite, oldMailOwners, oldMailTake, oldMailOwnerAfter, oldMailPrune, oldMailDrop, oldMailUntake };
 }
 
 module.exports = { createOldMailFiles };

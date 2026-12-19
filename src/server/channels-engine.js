@@ -646,6 +646,7 @@ function create(deps = {}) {
   const oldMailCounts = new Map();      // account → {owed: n | null, at, counting} — the owed conversations after the cursor
   let oldMailSince = null;              // L10: the driver's start — an account's first ask only after its own live pass since then
   let oldMailStarting = false;          // C5: the start's one road, in flight
+  const oldMailDrops = new Map();       // 主开发 r14105 W3: account → its removals in this process (the start writes no state past one)
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
   const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
@@ -6545,6 +6546,8 @@ function create(deps = {}) {
     // account — a disconnect or a removal forgets it, file and all (a later sign-in may be someone else)
     if (why === 'disconnected' || why === 'removed') { forgetSearchMemo(id); forgetFeedMemo(id); }   // lane lark-search-miss: the miss memo too
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
+    if (why === 'removed') { const r0 = adapterRecords().adapters.find((x) => x.id === id); fullerForget(r0 ? r0.kind : String(id).split(':')[0]); }   // r14105 W2: a new orphan of the kind may stand now
+    if (why === 'removed') oldMailDrops.set(id, (oldMailDrops.get(id) || 0) + 1);   // r14105 W3: the older mails' start writes no state past this drop
     if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account
     if (why === 'removed') { (oldMail ? oldMail.drop(id) : oldMailFiles.oldMailDrop(id)).catch(() => { }); oldMailForget(id); }   // U3c unit B (r10956 note): through the live driver's own drop, on the SAME files instance   // r9873 U3b (主开发 r10434 line 2): a removed account drops the older mails' run's state and its owner marks at the removal
     if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); censusBuilding.delete(id); censusRestarts.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
@@ -7275,21 +7278,39 @@ function create(deps = {}) {
   }
   /** The card's view: the walk's state, the RATE (r9356 (1): threads a day at this share, from numbers the hub holds — no total),
    *  the archive's facts, and the owner's identity known or not (never a token, never a title). */
-  // 主开发 r13977 K3: per account, does an earlier archive of the SAME mailbox hold MORE threads (that one would be taken back at a
-  // re-add, and this one stay held)? Asked ONCE off the loop (the store's own listing) and kept for the account's link; null until known
-  const fullerMemo = new Map();
-  function fullerHeldOf(rec, mine) {
-    const m = fullerMemo.get(rec.id);
-    if (m && m.linkedAt === rec.linkedAt && !m.asking) return m.fuller;
-    if (m && m.asking) return null;
+  // 主开发 r13977 K3, r14105 W2: does an earlier archive of the SAME mailbox hold MORE rows (a re-add would take THAT one back, and this
+  // one stay held)? The memo keeps the LISTING's FACT — per kind and owner mark, the rows of the largest earlier archive by the take-back's
+  // own measure (a manifest's segments not torn) — and EVERY view compares it with THIS archive's present rows by the same measure
+  // (store.cold.rowsOf). It is dropped for a kind when an account of that kind is removed (the only way a new orphan appears); a listing
+  // not read leaves «not known» (the release's words) and is asked again after a minute; one still asking reads «not known»
+  const fullerMemo = new Map();   // `${kind}|${owner}` → { asking, largest: rows (0 = none) | null (not known), at }
+  const FULLER_RETRY_MS = 60e3;
+  function fullerHeldOf(rec) {
     const cold = store.cold, doors = coldOf();
-    if (!cold || typeof cold.archivesOf !== 'function' || !doors) return null;
-    fullerMemo.set(rec.id, { asking: true, linkedAt: rec.linkedAt, fuller: null });
-    cold.archivesOf(rec.kind, { owner: doors.ownerOf(rec), liveIds: adapterRecords().adapters.map((x) => x.id) })
-      .then((r) => { fullerMemo.set(rec.id, { asking: false, linkedAt: rec.linkedAt, fuller: !!(r && Array.isArray(r.orphans) && r.orphans.some((o) => o.threads > mine)) }); notify([]); })
-      .catch(() => { fullerMemo.delete(rec.id); });
-    return null;
+    if (!cold || typeof cold.archivesOf !== 'function' || typeof cold.rowsOf !== 'function' || !doors) return null;
+    const owner = doors.ownerOf(rec);
+    if (!owner) return null;
+    const key = `${rec.kind}|${owner}`;
+    const m = fullerMemo.get(key);
+    if (!m || (!m.asking && m.largest === null && now() - m.at >= FULLER_RETRY_MS)) {
+      const ask = { asking: true, largest: null, at: now() };
+      fullerMemo.set(key, ask);
+      cold.archivesOf(rec.kind, { owner, liveIds: adapterRecords().adapters.map((x) => x.id) })
+        .then((r) => {
+          if (fullerMemo.get(key) !== ask) return;   // dropped (an account of the kind removed) or asked again meanwhile: this answer is old
+          const read = !!r && r.unread !== true;
+          fullerMemo.set(key, { asking: false, largest: read ? (Array.isArray(r.orphans) ? r.orphans : []).reduce((k, o) => Math.max(k, Number(o.threads) || 0), 0) : null, at: now() });
+          notify([]);
+        })
+        .catch(() => { if (fullerMemo.get(key) === ask) fullerMemo.set(key, { asking: false, largest: null, at: now() }); });
+      return null;
+    }
+    if (m.asking || m.largest === null) return null;
+    const mine = cold.rowsOf(rec.id);
+    return mine === null ? null : m.largest > mine;
   }
+  /** r14105 W2: an account of `kind` removed — a new orphan may stand now: every memo of the kind is asked again at its next view */
+  function fullerForget(kind) { const p = `${kind}|`; for (const k of [...fullerMemo.keys()]) if (k.startsWith(p)) fullerMemo.delete(k); }
   function coldWalkView(rec) {
     const w = coldWalkOf(rec);
     const pct = walkBudgetSharePct();
@@ -7309,9 +7330,8 @@ function create(deps = {}) {
         const c = store.cold; if (!c || typeof c.verdictOf !== 'function') return { read: false, served: false, markKnown: false, fuller: null };
         const v = c.verdictOf(rec.id), mark = typeof c.ownerMarkOf === 'function' ? c.ownerMarkOf(rec.id) : undefined;
         const served = !!v && v.verdict === null, markKnown = typeof mark === 'string';
-        let mine = 0; try { const k = c.counts(rec.id); mine = k && Number(k.live) || 0; } catch { mine = 0; }
         let take = false; try { take = registry.capsOf(rec.kind).archiveTakeBack === true; } catch { take = false; }
-        return { read: !!v, served, markKnown, fuller: take && served && markKnown ? fullerHeldOf(rec, mine) : null };
+        return { read: !!v, served, markKnown, fuller: take && served && markKnown ? fullerHeldOf(rec) : null };   // r14105 W2: like counts, asked again as orphans change
       })(),
       takeBackUnread: !!(rec.coldTakeBackUnread && !(w && (w.on || w.phase))),   // r13977 K5: an earlier archive may stand and was not read at the link
       takenBack: rec.coldTakenBack && !(w && (w.on || w.phase)) ? { bytes: Number(rec.coldTakenBack.bytes) || 0, heldOthers: (Array.isArray(rec.coldTakenBack.heldOthers) ? rec.coldTakenBack.heldOthers : []).map((o) => ({ bytes: Number(o && o.bytes) || 0 })) } : null,
@@ -8652,6 +8672,7 @@ function create(deps = {}) {
     try {
       if (typeof store.oldAttachmentsMoved !== 'function' || (await store.oldAttachmentsMoved(OLD_MAIL_START_ID))) return;   // the ledger read OFF the loop: once recorded, nothing more
       const accounts = adapterRecords().adapters.filter((r) => oldMailAdapter(r)).map((r) => r.id);
+      const drops0 = new Map(accounts.map((id) => [id, oldMailDrops.get(id) || 0]));   // r14105 W3: the count each account stood at when it was read
       let ran = null;   // the runner records a stepped migration when it ENDS and returns at once: the start stays in flight until then
       require('../migration-runner.js').runMigrations({
         ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l),
@@ -8661,6 +8682,9 @@ function create(deps = {}) {
             for (const id of accounts) {
               const was = OldMailRun.stateRead(await oldMailFiles.oldMailRead(id));
               if (!was.missing) continue;   // a state there already (another start, a run under way): never written again
+              // r14105 W3: THE START IS A WRITER OF THE SAME STATE — an account removed since it was read (its drop counted) is given
+              // nothing: the check and the write's call in ONE synchronous step (no await between), so a drop lands before or after both
+              if ((oldMailDrops.get(id) || 0) !== drops0.get(id)) continue;
               if (!(await oldMailFiles.oldMailWrite(id, OldMailRun.stateNew(), { land: true }))) throw new Error(`the state of ${id} did not land`);   // a start not on disk is not recorded: tried again at the next tick
               wrote++;
             }

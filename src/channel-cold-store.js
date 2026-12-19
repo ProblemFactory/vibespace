@@ -835,6 +835,9 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
   /** 主开发 r13977 K3: the owner mark THIS archive's manifest names, as read (null: not known; undefined: not read in this process) */
   const ownerMarkOf = (acct) => { const A = accts.get(acct); return A && A.manifest ? A.manifest.owner : undefined; };
+  /** 主开发 r14105 W2: THIS archive's rows by the take-back's own measure (its manifest's segments not torn, as archivesOf counts an
+   *  orphan) — the newest manifest this process holds (a write owed counts), null when none is read */
+  const rowsOf = (acct) => { const A = accts.get(acct); const m = A ? (A.want || A.manifest) : null; if (!m || !Array.isArray(m.segs)) return null; const torn = new Set((Array.isArray(m.torn) ? m.torn : []).map((t) => t.seg)); return m.segs.filter((x) => !torn.has(x.seg)).reduce((k, x) => k + (Number(x.rows) || 0), 0); };
   const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
@@ -849,16 +852,27 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
    *  and `ids`: EVERY account id of this kind whose folder holds a manifest that parses, whatever its owner (K2: a plain mint never
    *  hands such an id to another mailbox). A store not started answers none of either */
   let listing = 0;
+  /** a folder name back to the account id it was made from (safeSeg's two-digit escapes), or null — judged by the round trip below */
+  const unSeg = (s) => { try { return String(s).replace(/%([0-9a-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); } catch { return null; } };
   async function archivesOf(kind, { owner = null, liveIds = [] } = {}) {
-    if (!started || stopped) return { orphans: [], ids: [] };
+    // 主开发 r14105 W1: «NOT READ» IS ITS OWN ANSWER, END TO END — a store stopped or not started, a rejected call, a listing that failed,
+    // a manifest that stands and could not be read: `unread` (the link then mints a random id and says so; nothing is memoized from it)
+    if (!started || stopped) return { orphans: [], ids: [], unread: true };
     const mark = owner != null && /^[0-9a-f]{16}$/.test(String(owner)) ? String(owner) : null;
     const live = new Set(liveIds);
-    let r = null;
+    let r = null, rejected = false;
     listing++;
-    try { r = await call('orphans', { dir }); } catch { r = null; } finally { listing--; }   // the worker lists and reads (the main thread touches no byte)
+    try { r = await call('orphans', { dir }); } catch { rejected = true; } finally { listing--; }   // the worker lists and reads (the main thread touches no byte)
+    if (rejected || !r || !Array.isArray(r.list) || r.failed) return { orphans: [], ids: [], unread: true, ...(r && r.failed ? { failed: String(r.failed) } : {}) };
     const out = [], ids = [];
-    for (const e of (r && Array.isArray(r.list) ? r.list : [])) {
-      if (!e || e.unparsed || !e.json || typeof e.json !== 'object') continue;
+    for (const e of r.list) {
+      if (!e) continue;
+      if (e.unparsed || !e.json || typeof e.json !== 'object') {
+        // W5: a folder whose manifest does not parse still holds segments — its id joins the ids a plain mint skips (never offered)
+        const back = unSeg(e.name);
+        if (back && (back === kind || back.startsWith(`${kind}:`)) && folderOf(back) === path.join(dir, String(e.name), COLD)) ids.push(back);
+        continue;
+      }
       const acct = typeof e.json.acct === 'string' ? e.json.acct : '';
       if (!(acct === kind || acct.startsWith(`${kind}:`)) || folderOf(acct) !== path.join(dir, String(e.name), COLD)) continue;
       ids.push(acct);
@@ -870,7 +884,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       if (!threads) continue;   // K6: never «… is shown again» over nothing
       out.push({ acct, linkedAt: m.linkedAt, next: m.next, threads, bytes: segs.reduce((k, x) => k + x.bytes, 0) });
     }
-    return { orphans: out.sort((a, b) => (b.threads - a.threads) || (b.linkedAt - a.linkedAt)), ids };
+    return { orphans: out.sort((a, b) => (b.threads - a.threads) || (b.linkedAt - a.linkedAt)), ids, unread: false };
   }
   /** 主开发 r13977 K5: A READER STARTED FOR A LINK's LISTING ALONE ENDS AFTER IT when no account needs it (no account's state, no other
    *  listing in flight) — the store is left as before the link (not started; a later need starts it again). → whether it ended */
@@ -881,7 +895,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     return true;
   }
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, runGone, runTailPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
-    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold, orphansOf, archivesOf, release, ownerMarkOf,   // + C3's (the promote doors)
+    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold, orphansOf, archivesOf, release, ownerMarkOf, rowsOf,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
     runPage,   // + C5 unit B's (a long run's page, its order the reader's)
     scanPlan, scanSeg, scanSteps };   // + C4b's (the search)

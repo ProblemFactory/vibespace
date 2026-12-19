@@ -403,6 +403,30 @@ const dropMidAsk = async (mod, tag) => {
   ok(red.dropped && !red.missing && red.next.notStarted !== true, `RED (the write after a drop not refused, in a copy): the dropped run's state is back under the id (a read finds it), and the same id's next step goes on with the old run (${J(red.next)})`, red);
 }
 
+// ═══ ⑦c r14105 W6: THE OWNER MARK IN FLIGHT ═══
+console.log('⑦c r14105 W6: the drop lands while the owner mark\'s exclusive create is out — the mark the step made is removed: a dropped run keeps no mark');
+const dropMidTake = async (mod, tag) => {
+  const dir = tmp(tag), o = openStore(dir), clock = { t: 1e6 }, b = box(['kept']);
+  await startState(o.st);
+  let R = null;
+  // the run's files as the hub hands them, with ONE seam: the removal lands while the create is out (its own listing saw no mark yet)
+  const files = { ...o.st, oldMailTake: async (id, g, mark) => { await R.drop(id); return o.st.oldMailTake(id, g, mark); } };
+  R = runsOf(mod, { files, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+  const out = await R.step(ACC, doors(b));
+  const d = path.join(dir, ACC);
+  const marks = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.startsWith(OMR.OWNER_PREFIX)) : [];
+  const r = { out, marks, asks: total(b) };
+  shut(o);
+  return r;
+};
+{
+  const g = await dropMidTake(E, 'drop-mid-take');
+  ok(g.marks.length === 0 && g.asks === 0 && (g.out.dropped === true || g.out.hold === 'account-gone'), `the step whose account was dropped while its mark's create was out removes that mark (${J(g.marks)} left) and asks nothing (${J(g.out)})`, g);
+  const KEEPS = copy("      if (took === true && droppedSince(account)) { if (typeof store.oldMailUntake === 'function') { try { await store.oldMailUntake(account, v.take); } catch { } } return { hold: 'account-gone' }; }\n", '', 'the mark in flight kept', 'mark-in-flight');
+  const red = await dropMidTake(KEEPS, 'drop-mid-take-red');
+  ok(red.marks.length === 1, `RED (the mark in flight not removed, in a copy): the dropped run's folder keeps the mark the step made (${J(red.marks)})`, red);
+}
+
 // ═══ ⑧ U3c unit B, B1: ONE DRIVER A PROCESS ═══
 console.log('⑧ B1 one driver a process: a second refused by name; closed, its slot is free; two would each count their own six');
 const ONE_SLOT = "  if (liveDriver) throw Object.assign(new Error('the older mails\\' run has its one driver in this process already: a second is refused'), { code: DRIVER_EXISTS });\n";

@@ -155,14 +155,17 @@ const OPS = {
   /** B-5ab4 (主开发 r13975): every account folder's cold manifest under the channels folder `m.dir` (a removed account's archive stays
    *  under its id): [{name, json} | {name, unparsed}] — a folder with no manifest is left out; judged by the store, never here */
   async orphans(m) {
+    // 主开发 r14105 W1: «NOT READ» IS ITS OWN ANSWER — a listing that failed for any cause but «no such folder», or a manifest that stands
+    // and could not be read, answers `failed` (its code): never an empty list read as «nothing found»
     let names = [];
-    try { names = await fs.promises.readdir(m.dir); } catch { return { list: [] }; }
+    try { names = await fs.promises.readdir(m.dir); } catch (e) { return e && e.code === 'ENOENT' ? { list: [] } : { list: [], failed: (e && e.code) || 'listing-failed' }; }
     const list = [];
+    let failed = null;
     for (const name of names) {
-      let buf; try { buf = await readRange(path.join(m.dir, name, 'cold', MANIFEST)); } catch { continue; }
+      let buf; try { buf = await readRange(path.join(m.dir, name, 'cold', MANIFEST)); } catch (e) { if (!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) failed = failed || (e && e.code) || 'manifest-unreadable'; continue; }
       try { list.push({ name, json: JSON.parse(buf.toString('utf8')) }); } catch { list.push({ name, unparsed: true }); }
     }
-    return { list };
+    return failed ? { list, failed } : { list };
   },
   /** the generation from every listed segment; a torn one named and left out (its number stays used) */
   async build(m) {

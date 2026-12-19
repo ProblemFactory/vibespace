@@ -123,6 +123,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (g === undefined) {
       if (droppedSince(account)) return { hold: 'account-gone' };   // r14063: no owner mark is made in a folder the removal emptied while this step was out
       const took = await store.oldMailTake(account, v.take, me);   // the exclusive create: one taker wins
+      // 主开发 r14105 W6: THE MARK IN FLIGHT — the account dropped while the create was out: the mark it made is removed (the drop's own
+      // listing could not see it), so a dropped run keeps no mark
+      if (took === true && droppedSince(account)) { if (typeof store.oldMailUntake === 'function') { try { await store.oldMailUntake(account, v.take); } catch { } } return { hold: 'account-gone' }; }
       if (took !== true) return { hold: took === 'exists' ? 'another-hub' : 'store-error' };   // r11014 T1: a write that failed is the store's, not another hub
       g = v.take;
       // r10956 S3 — THE MARK READ BACK after the take, compared with this process before the generation is owned (where the file system has no
