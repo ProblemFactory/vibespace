@@ -240,17 +240,32 @@ function create(engineCtx) {
     for (let i = 0; i < 16; i++) { const id = `${kind}:${crypto.randomBytes(4).toString('hex')}`; if (!taken.has(id)) return id; }
     throw new Error(`could not mint a free adapter id for ${kind}`);
   }
+  /** 主开发 r13977 K1 (b) (round 316): THE ID A LINK IS ABOUT TO CARRY CARRIES NO GRANT — every row still keyed by it (what an older
+   *  removal left: reach, watch, the raw-API tiers, their exceptions) is cleared before the record is made. A refused write means
+   *  that id is NOT taken: a fresh id (an archive stays held), cleared in turn; a second refusal refuses the link by name. The
+   *  journal names the id and a code word only. Mutates `rec` (its id; a take-back's archive dropped) */
+  function clearIdGrants(rec, mod, recs) {
+    let cl = CG.removeAccount(rec.id, { by: 'link' });
+    if (cl && cl.ok) return;
+    log.warn(`[channels] ${rec.id}: its id's grant rows could not be cleared at a link (grants-not-cleared) — a fresh id is taken`);
+    rec.id = mintAdapterId(mod.kind, { adapters: [...recs.adapters, { id: rec.id }] }); delete rec.archive; delete rec.coldTakenBack;
+    cl = CG.removeAccount(rec.id, { by: 'link' });
+    if (!(cl && cl.ok)) throw httpErr(500, 'grants-not-cleared', 'the grants store could not be written — nothing was connected (a new account never carries grants an earlier one left)');
+  }
   /** B-5ab4 (主开发 r13975): THE ARCHIVE A NEW LINK TAKES BACK, or null — only for a kind whose row says so, only with the identity the
    *  vendor stated at THIS consent; the cold store judges every orphan (src/channel-cold-store.js orphansOf). Never throws */
   async function takeBackOf(mod, p) {
+    const none = { back: null, avoid: [], unread: false };
     try {
-      if (!(mod && mod.caps && mod.caps.archiveTakeBack === true) || !p || !p.identity || typeof p.identity !== 'object' || !Object.keys(p.identity).length) return null;
+      if (!(mod && mod.caps && mod.caps.archiveTakeBack === true)) return none;
       const doors = engineCtx.coldDoors;
-      if (!doors || typeof doors.orphanFor !== 'function') return null;
-      const list = await doors.orphanFor(mod.kind, p.identity, adapterRecords().adapters.map((r) => r.id));
-      if (!list.length) return null;
-      return { ...list[0], others: list.slice(1) };
-    } catch { return null; }
+      if (!doors || typeof doors.orphanFor !== 'function') return none;
+      // r13977 K2: the listing is asked even when this consent states no identity — every id whose folder holds an archive is avoided
+      const identity = p && p.identity && typeof p.identity === 'object' && Object.keys(p.identity).length ? p.identity : null;
+      const r = await doors.orphanFor(mod.kind, identity, adapterRecords().adapters.map((x) => x.id));
+      const list = identity && Array.isArray(r.orphans) ? r.orphans : [];
+      return { back: list.length ? { ...list[0], others: list.slice(1) } : null, avoid: Array.isArray(r.ids) ? r.ids : [], unread: r.unread === true };
+    } catch { return none; }
   }
   function newRecord(mod, { id = mod.kind, credentialKey = null } = {}) {
     const c = mod.caps;
@@ -909,7 +924,10 @@ function create(engineCtx) {
     // rule): a record nobody can connect is never minted.
     normalizeOptions(mod, b.options, {});   // verify r2: the options first — a body refused on them never opens a mount's secret
     const choice = clientChoice(mod, b);
-    const rec = newRecord(mod, { id: mintAdapterId(kind, recs), credentialKey: choice.credentialKey });
+    const tb0 = await takeBackOf(mod, null);   // r13977 K2: no identity yet on this road — only the ids whose folder holds an archive, avoided
+    const avoid0 = { adapters: [...adapterRecords().adapters, ...tb0.avoid.map((id) => ({ id }))] };
+    const rec = newRecord(mod, { id: mintAdapterId(kind, avoid0), credentialKey: choice.credentialKey });
+    clearIdGrants(rec, mod, avoid0);   // r13977 K1 (b): the id carries no grant an earlier account left
     if (choice.credential) rec.credential = choice.credential;
     rec.options = normalizeOptions(mod, b.options, rec.options);
     if (b.name) rec.label = cleanLabel(b.name) || rec.label;
@@ -965,11 +983,15 @@ function create(engineCtx) {
     // consent (p.identity — never a stamp, a name or a label), no live record on its id, its manifest whole. The new record TAKES
     // that id (nothing rewritten, nothing re-salted): its archive's totals from the manifest, the earlier link's time to re-bind
     // once (the store's ready). Of two, the one holding the most threads; the rest stay held, said on the card
-    const back = await takeBackOf(mod, p);
+    const tb = await takeBackOf(mod, p), back = tb.back;
     const recs = adapterRecords();
     const backOk = !!back && !recs.adapters.some((r) => r.id === back.acct);
-    const rec = newRecord(mod, { id: backOk ? back.acct : mintAdapterId(mod.kind, recs), credentialKey: p.choice.credentialKey });
-    if (backOk) { rec.linkedAt = now(); rec.archive = { next: back.next, bytes: back.bytes, takenFrom: back.linkedAt }; rec.coldTakenBack = { at: rec.linkedAt, bytes: back.bytes, heldOthers: back.others.map((o) => ({ bytes: o.bytes })) }; }
+    // r13977 K2: a PLAIN mint never hands another mailbox an id whose folder holds an archive (of any owner)
+    const avoid = { adapters: [...recs.adapters, ...tb.avoid.filter((id) => !(backOk && id === back.acct)).map((id) => ({ id }))] };
+    const rec = newRecord(mod, { id: backOk ? back.acct : mintAdapterId(mod.kind, avoid), credentialKey: p.choice.credentialKey });
+    if (tb.unread) rec.coldTakeBackUnread = { at: now() };   // r13977 K5: an earlier archive may stand and was not read now — said on the card
+    if (backOk) { rec.linkedAt = now(); rec.archive = { next: back.next, bytes: back.bytes, takenFrom: back.linkedAt }; rec.coldTakenBack = { at: rec.linkedAt, bytes: back.bytes, threads: back.threads, heldOthers: back.others.map((o) => ({ bytes: o.bytes, threads: o.threads })) }; }
+    clearIdGrants(rec, mod, avoid);   // r13977 K1 (b): the id carries no grant an earlier account left (a refusal: a fresh id, nothing taken back)
     if (p.choice.credential) rec.credential = p.choice.credential;
     rec.options = options;
     if (b.name) rec.label = cleanLabel(b.name) || rec.label;
@@ -979,7 +1001,8 @@ function create(engineCtx) {
     // lane lark-consent-chain: a later page still walking — in the SAME synchronous step the account is made, it takes the
     // pending's newest token and becomes where the later pages write (memTokens forwards to the account's own door)
     const chained = [...chainPending.values()].includes(p);
-    await store.adapters.update((a) => { if (rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id)) { rec.id = mintAdapterId(mod.kind, a); delete rec.archive; delete rec.coldTakenBack; } if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) { rec.id = mintAdapterId(mod.kind, { adapters: [...a.adapters, ...tb.avoid.map((id) => ({ id }))] }); delete rec.archive; delete rec.coldTakenBack; const c2 = CG.removeAccount(rec.id, { by: 'link' }); if (!(c2 && c2.ok)) throw httpErr(500, 'grants-not-cleared', 'the grants store could not be written — nothing was connected'); } if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    if (rec.coldTakeBackUnread) log.warn(`[channels] ${rec.id}: the earlier archives were not read in time at its link (take-back-unread) — nothing taken back, any stays held`);   // r13977 K5: the id and a code word
     if (rec.coldTakenBack) log.log(`[channels] ${rec.id}: an earlier link's archive is taken back (take-back${rec.coldTakenBack.heldOthers.length ? `; ${rec.coldTakenBack.heldOthers.length} more held` : ''})`);   // r13975 (C): the account by its id, the verdict by a code word
     const joined = await joinedNote(rec.id);
     const e = adapterFor(rec);

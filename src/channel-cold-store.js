@@ -833,6 +833,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         basis: `an account holds at most ${OWED_MERGE_MAX} landed segments owed a merge, their lines parsed (about their bytes, estimated): at the format's maxima ${OWED_MERGE_MAX * SEG_BYTES_MAX} bytes an account holding a tail, at C0's 160 B line ${OWED_MERGE_MAX * F.MAX_ROWS * 160}`, enforced: { by: ['src/channel-cold-store.js#land'], when: `at each landing: past ${OWED_MERGE_MAX} segments owed a merge the landing waits for one (cold-merge-behind)` } }); })()];
   }
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
+  /** 主开发 r13977 K3: the owner mark THIS archive's manifest names, as read (null: not known; undefined: not read in this process) */
+  const ownerMarkOf = (acct) => { const A = accts.get(acct); return A && A.manifest ? A.manifest.owner : undefined; };
   const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
@@ -842,25 +844,44 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
    *  holds (`liveIds`), lives in that account's own folder, and names a KNOWN owner equal to `owner` (the mark of the identity the
    *  vendor stated at THIS consent). Read through the worker, off the loop; a store not started answers none. → [{acct, linkedAt,
    *  next, threads, bytes}], the one holding the MOST threads first (a tie: the newer link) — the rest stay held */
-  async function orphansOf(kind, { owner = null, liveIds = [] } = {}) {
-    if (!started || stopped || owner == null || !/^[0-9a-f]{16}$/.test(String(owner))) return [];
+  async function orphansOf(kind, opts = {}) { return (await archivesOf(kind, opts)).orphans; }
+  /** 主开发 r13977 (round 316): ONE LISTING, TWO ANSWERS — `orphans` as above (K6: an orphan holding no live thread is never offered),
+   *  and `ids`: EVERY account id of this kind whose folder holds a manifest that parses, whatever its owner (K2: a plain mint never
+   *  hands such an id to another mailbox). A store not started answers none of either */
+  let listing = 0;
+  async function archivesOf(kind, { owner = null, liveIds = [] } = {}) {
+    if (!started || stopped) return { orphans: [], ids: [] };
+    const mark = owner != null && /^[0-9a-f]{16}$/.test(String(owner)) ? String(owner) : null;
     const live = new Set(liveIds);
     let r = null;
-    try { r = await call('orphans', { dir }); } catch { r = null; }   // the worker lists and reads (the main thread touches no byte)
-    const out = [];
+    listing++;
+    try { r = await call('orphans', { dir }); } catch { r = null; } finally { listing--; }   // the worker lists and reads (the main thread touches no byte)
+    const out = [], ids = [];
     for (const e of (r && Array.isArray(r.list) ? r.list : [])) {
       if (!e || e.unparsed || !e.json || typeof e.json !== 'object') continue;
       const acct = typeof e.json.acct === 'string' ? e.json.acct : '';
-      if (!(acct === kind || acct.startsWith(`${kind}:`)) || live.has(acct) || folderOf(acct) !== path.join(dir, String(e.name), COLD) || heldWhy({ json: e.json }, acct)) continue;
+      if (!(acct === kind || acct.startsWith(`${kind}:`)) || folderOf(acct) !== path.join(dir, String(e.name), COLD)) continue;
+      ids.push(acct);
+      if (mark === null || live.has(acct) || heldWhy({ json: e.json }, acct)) continue;
       const m = e.json;
-      if (m.owner === null || m.owner !== String(owner)) continue;
+      if (m.owner === null || m.owner !== mark) continue;
       const torn = new Set(m.torn.map((t) => t.seg)), segs = m.segs.filter((x) => !torn.has(x.seg));
-      out.push({ acct, linkedAt: m.linkedAt, next: m.next, threads: segs.reduce((k, x) => k + x.rows, 0), bytes: segs.reduce((k, x) => k + x.bytes, 0) });
+      const threads = segs.reduce((k, x) => k + x.rows, 0);
+      if (!threads) continue;   // K6: never «… is shown again» over nothing
+      out.push({ acct, linkedAt: m.linkedAt, next: m.next, threads, bytes: segs.reduce((k, x) => k + x.bytes, 0) });
     }
-    return out.sort((a, b) => (b.threads - a.threads) || (b.linkedAt - a.linkedAt));
+    return { orphans: out.sort((a, b) => (b.threads - a.threads) || (b.linkedAt - a.linkedAt)), ids };
+  }
+  /** 主开发 r13977 K5: A READER STARTED FOR A LINK's LISTING ALONE ENDS AFTER IT when no account needs it (no account's state, no other
+   *  listing in flight) — the store is left as before the link (not started; a later need starts it again). → whether it ended */
+  function release() {
+    if (accts.size || listing) return false;
+    if (worker) endReader(worker, 'only a link\'s listing of earlier archives needed it');
+    started = false;
+    return true;
   }
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, runGone, runTailPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
-    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold, orphansOf,   // + C3's (the promote doors)
+    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold, orphansOf, archivesOf, release, ownerMarkOf,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
     runPage,   // + C5 unit B's (a long run's page, its order the reader's)
     scanPlan, scanSeg, scanSteps };   // + C4b's (the search)

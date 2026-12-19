@@ -143,7 +143,7 @@ const endsRun = (CGMod = CGM) => {
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [grant(A, 'read')], { by: 'user' }); R.lowered = !!r.ok && windowsOf(CG, A) === 0; }
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', B, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [], { by: 'user' }); R.windowOnly = !!r.ok && windowsOf(CG, B) === 0; }
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', B, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [grant(A, 'write-ask')], { except: [{ kind: 'agent', id: 'conv-B' }], by: 'user' }); R.exceptAdded = !!r.ok && windowsOf(CG, B) === 0; }   // r5982 (a): an exception ADDED takes the access a window-only entry came by
-  { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.removeAccount('lark-1', { by: 'user' }); R.account = !!r.ok && CG.apiWindows().length === 0 && tierA(CG) === 'write-ask'; }
+  { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const had = tierA(CG); const r = CG.removeAccount('lark-1', { by: 'user' }); R.account = had === 'write-ask' && !!r.ok && CG.apiWindows().length === 0 && tierA(CG) === null; }
   { const clock = { t: now - 2 * H }, { CG } = fresh(CGMod, GS, clock);   // opened two hours ago (the clock then), ended an hour ago (the clock now)
     CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now: clock.t, by: 'user' }), { by: 'user' }); const had = windowsOf(CG, A);
     clock.t = now; const r = CG.setApiRows('lark-1', [grant(A, 'write-auto')], { by: 'user' }); R.pruneSave = had === 1 && !!r.ok && windowsOf(CG, A) === 0;
@@ -158,13 +158,20 @@ const endsRun = (CGMod = CGM) => {
   ok(R.exceptAdded, '⑦ r5982 (a): an exception ADDED (the conversation left out of the access it came by) ends its window-only hour too', R);
   ok(R.lowered, '⑦ a save that LOWERS it (write-ask → read) ends it too', R);
   ok(R.windowOnly, '⑦ a window-only entry (its tier came another way) ends when the save takes away the access it came by', R);
-  ok(R.account, '⑦ the ACCOUNT removed: its windows end with it (its tiers stay as at the release)', R);
+  ok(R.account, '⑦ the ACCOUNT removed: its windows end with it, and its TIERS go too (主开发 r13977 K1: a removed account keeps no grant of any kind — the next record on its id inherits nothing)', R);
   ok(R.pruneSave && R.pruneDoor, '⑦ (f) an ENDED window leaves at every write of its row — a tier save, and the window door\'s own write (an entry left with nothing leaves the row)', R);
   const M7 = mutantCopies('api-window-door-m5', ROOT);
   const Keeps = M7.load('src/server/channels-grants.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/channels-grants.js'), 'utf8'), "      .map(([k, e]) => [k, { e, windows: (e.tier ? shrank(e) : othersShrank) ? [] : e.windows.filter((w) => Number(w.until) > t0) }]));",
     "      .map(([k, e]) => [k, { e, windows: e.windows }]));", 'the tier save keeps every window (the release)'), 'keeps');
   const red = endsRun(Keeps);
   ok(!red.removed && !red.lowered && !red.pruneSave, 'RED ⑦ a tier save that keeps every window: the tier removed or lowered keeps its hour, and an ended one stays', red);
+  // 主开发 r13977 K1 (a): RED — the release's removal (its hour windows end, its TIERS stay), a placed change of the tip's line in a copy
+  const KeepsTier = M7.load('src/server/channels-grants.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/channels-grants.js'), 'utf8'),
+    "    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api) list.push({ door: DOORS.api, resource: String(adapterId), to: [], except: [], removeExcept: storedExcept(s, DOORS.api, String(adapterId)) }); }",
+    "    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api && Array.isArray(api.to) && api.to.some((e) => e && Array.isArray(e.windows) && e.windows.length)) list.push({ door: DOORS.api, resource: String(adapterId), to: api.to.map((e) => { if (!Array.isArray(e.windows)) return e; const { windows, ...rest } = e; return rest; }).filter((e) => e.tier), except: Array.isArray(api.except) ? api.except : [], removeExcept: [] }); }",
+    'the removal keeps the tiers (the release)'), 'keeps-tier');
+  const redK1 = endsRun(KeepsTier);
+  ok(!redK1.account, 'RED ⑦ K1 (the release\'s removal, in a copy): the account removed keeps its tier row — the next record on its id would inherit it', redK1);
 }
 
 // r5982 (a): THE HOUR DOES NOT COME BACK WHEN ACCESS COMES BACK by a road that writes no row (a Task Group left): the first call judged

@@ -7275,6 +7275,21 @@ function create(deps = {}) {
   }
   /** The card's view: the walk's state, the RATE (r9356 (1): threads a day at this share, from numbers the hub holds — no total),
    *  the archive's facts, and the owner's identity known or not (never a token, never a title). */
+  // 主开发 r13977 K3: per account, does an earlier archive of the SAME mailbox hold MORE threads (that one would be taken back at a
+  // re-add, and this one stay held)? Asked ONCE off the loop (the store's own listing) and kept for the account's link; null until known
+  const fullerMemo = new Map();
+  function fullerHeldOf(rec, mine) {
+    const m = fullerMemo.get(rec.id);
+    if (m && m.linkedAt === rec.linkedAt && !m.asking) return m.fuller;
+    if (m && m.asking) return null;
+    const cold = store.cold, doors = coldOf();
+    if (!cold || typeof cold.archivesOf !== 'function' || !doors) return null;
+    fullerMemo.set(rec.id, { asking: true, linkedAt: rec.linkedAt, fuller: null });
+    cold.archivesOf(rec.kind, { owner: doors.ownerOf(rec), liveIds: adapterRecords().adapters.map((x) => x.id) })
+      .then((r) => { fullerMemo.set(rec.id, { asking: false, linkedAt: rec.linkedAt, fuller: !!(r && Array.isArray(r.orphans) && r.orphans.some((o) => o.threads > mine)) }); notify([]); })
+      .catch(() => { fullerMemo.delete(rec.id); });
+    return null;
+  }
   function coldWalkView(rec) {
     const w = coldWalkOf(rec);
     const pct = walkBudgetSharePct();
@@ -7288,6 +7303,17 @@ function create(deps = {}) {
       // shows this archive again (else the release's words); and THE TAKE-BACK's ONE LINE, said on this card until a walk of the new
       // link runs (its own lines carry the archive from then), with the one clause for another earlier archive of it left held
       takeBack: (() => { try { return registry.capsOf(rec.kind).archiveTakeBack === true; } catch { return false; } })(),
+      // r13977 K3: THIS ARCHIVE's OWN FACTS — read and served by the store, its manifest's owner mark known, and no fuller earlier
+      // archive of the same mailbox (then THIS one is what a re-add takes back); the confirm chooses its sentence from these
+      archiveTruth: (() => {
+        const c = store.cold; if (!c || typeof c.verdictOf !== 'function') return { read: false, served: false, markKnown: false, fuller: null };
+        const v = c.verdictOf(rec.id), mark = typeof c.ownerMarkOf === 'function' ? c.ownerMarkOf(rec.id) : undefined;
+        const served = !!v && v.verdict === null, markKnown = typeof mark === 'string';
+        let mine = 0; try { const k = c.counts(rec.id); mine = k && Number(k.live) || 0; } catch { mine = 0; }
+        let take = false; try { take = registry.capsOf(rec.kind).archiveTakeBack === true; } catch { take = false; }
+        return { read: !!v, served, markKnown, fuller: take && served && markKnown ? fullerHeldOf(rec, mine) : null };
+      })(),
+      takeBackUnread: !!(rec.coldTakeBackUnread && !(w && (w.on || w.phase))),   // r13977 K5: an earlier archive may stand and was not read at the link
       takenBack: rec.coldTakenBack && !(w && (w.on || w.phase)) ? { bytes: Number(rec.coldTakenBack.bytes) || 0, heldOthers: (Array.isArray(rec.coldTakenBack.heldOthers) ? rec.coldTakenBack.heldOthers : []).map((o) => ({ bytes: Number(o && o.bytes) || 0 })) } : null,
     };
   }

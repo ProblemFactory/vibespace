@@ -366,6 +366,43 @@ try {
     const v4 = w4.e.store.cold.verdictOf(A);
     ok(!!(v4 && v4.verdict && v4.verdict.kind === 'adoptable' && manAt(w4) === T0), `RED (the earlier link not handed to the store, in a copy): «${v4 && v4.verdict && v4.verdict.kind}», its manifest untouched — the earlier archive stays dark`);
   }
+  console.log('⑨c B-5ab4 round 316 (主开发 r13977 K7): THE ROAD FROM A CONSENT\'s IDENTITY TO THE ARCHIVE\'s OWNER MARK, fast — a change of the mark\'s rule is red here before the heavy tier');
+  {
+    const CI = require(path.join(REPO, 'src/channel-identity.js'));
+    const crypto = require('node:crypto');
+    const mark = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);   // the rule as the kb states it: 16 hex of sha1 over «key=value» lines, keys sorted
+    // a Gmail consent's token names the mailbox by its address (src/channel-identity.js identityOf: trimmed, in lower case); Lark's by three keys
+    const gm = CI.identityOf({ email: '  Member.D@Example.invalid ' }), gm2 = CI.identityOf({ email: 'member.d@example.invalid' }), other = CI.identityOf({ email: 'member.e@example.invalid' });
+    const lk = CI.identityOf({ userId: 'u_1', openId: 'ou_1', unionId: 'on_1' });
+    const STORED = { userId: 'u_1', openId: 'ou_1', unionId: 'on_1' };   // a record's identity as read back from disk, its keys in another order
+    const R = { gm: CD.ownerOf({ identity: gm }), gm2: CD.ownerOf({ identity: gm2 }), other: CD.ownerOf({ identity: other }), lark: CD.ownerOf({ identity: lk }), stored: CD.ownerOf({ identity: STORED }), empty: CD.ownerOf({ identity: {} }), none: CD.ownerOf({}) };
+    ok(R.gm === mark('email=member.d@example.invalid') && R.gm2 === R.gm && R.other !== R.gm && R.lark === mark('openId=ou_1\nunionId=on_1\nuserId=u_1') && R.stored === R.lark && R.empty === null && R.none === null,
+      'the same mailbox gives the same mark however the vendor writes its address; another mailbox another mark; Lark\'s three keys give one mark in any order; a record naming nobody has no mark (it takes nothing back)', R);
+    // RED (the keys not sorted, a placed change of the tip's ownerOf): the stored record's mark moves with the order its keys were written in
+    const NOSORT = anchored(DOORS_SRC, 'const parts = Object.keys(id).sort().filter(', 'const parts = Object.keys(id).filter(', 'b5ab4-mark-unsorted');
+    const ru = MC.load(DOORS_REL, NOSORT, 'b5ab4-mark-unsorted').ownerOf({ identity: STORED });
+    ok(ru !== R.lark, `RED (the mark's keys not sorted, in a copy): the same Lark mailbox read back in another key order gets another mark (${ru} for ${R.lark}) — its archive would never be taken back`, { ru });
+  }
+  console.log('⑨d B-5ab4 round 316 (主开发 r13977 K5): A LINK WAITS FOR THE LISTING OF EARLIER ARCHIVES A BOUNDED TIME — a listing that answers names every id a plain mint skips; one held past the bound takes nothing and says so');
+  {
+    const w = await world('takeback-bound');
+    await w.e.coldDoors.coldReady(w.rec()); await turns(8);
+    const mk = (src, tag) => (src ? MC.load(DOORS_REL, src, tag) : CD).create({ store: w.e.store, adapterRecords: w.e.adapterRecords, notify: () => {}, log: quiet, takeBackWaitMs: 40 }).coldDoors;
+    const fair = await mk(null).orphanFor(A, { ...OWN_ID }, [A]);   // the account is live: its archive is no orphan, its id is one a mint skips
+    // the listing held past the bound (the worker busy with another account's build): it answers only when the leg lets it
+    const cold = w.e.store.cold, archivesOf0 = cold.archivesOf;
+    let letGo = null; const held = new Promise((z) => { letGo = z; });
+    cold.archivesOf = async (...args) => { await held; return archivesOf0(...args); };
+    const slow = await mk(null).orphanFor(A, { ...OWN_ID }, [A]);
+    // RED (the tip without the bound — its race a placed change in a copy): the link waits for as long as the listing takes
+    const NOBOUND = anchored(DOORS_SRC, 'try { r = await Promise.race([asked, late]); } finally { clearTimeout(timer); }', 'try { r = await asked; } finally { clearTimeout(timer); }', 'b5ab4-no-bound');
+    const STILL = Symbol('still waiting');
+    const red = await Promise.race([mk(NOBOUND, 'b5ab4-no-bound').orphanFor(A, { ...OWN_ID }, [A]), new Promise((z) => setTimeout(() => z(STILL), 400))]);
+    letGo(); cold.archivesOf = archivesOf0;
+    ok(!!(fair && fair.unread === false && fair.ids.includes(A) && fair.orphans.length === 0 && slow && slow.unread === true && slow.orphans.length === 0 && slow.ids.length === 0),
+      'the listing that answers names the live account\'s id (a plain mint skips it) and offers no orphan; a listing held past the bound (40 ms here, four seconds in the product) answers «not read»: nothing taken, the archive held, the link says so', { fair, slow });
+    ok(red === STILL, 'RED (no bound, in a copy): the link still waits on the held listing after ten times the bound');
+  }
   console.log('⑪ A REMOVAL THAT FAILS HALF WAY (主开发 r8425): the record stands, its mark lifted — its doors read the archive again');
   {
     const failLeg = async (tag, eng) => {

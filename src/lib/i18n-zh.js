@@ -18650,6 +18650,7 @@ export default {
   "Its archive of older mail ({size}) stays on this server — a removal never deletes it, and if this same mailbox is added back, it is shown again.": "它的更早邮件归档（{size}）会留在这台服务器上——移除绝不会删除它；如果重新添加同一个邮箱，它会再次显示。",
   "The archive of older mail this mailbox left at an earlier link ({size}) is shown again.": "这个邮箱在更早一次连接时留下的更早邮件归档（{size}）已重新显示。",
   "Another archive of this mailbox from an earlier link ({size}) stays stored and is not shown.": "这个邮箱更早一次连接留下的另一份归档（{size}）仍存放着，但不显示。",
+  "An earlier archive of this mailbox may stand on this server; it was not read now.": "这台服务器上可能还存有这个邮箱更早一次连接留下的归档；这次没有读到它。",
   "this account's id is too long for the archive — nothing of it can be kept": "这个账号的 ID 太长，归档存不下——它的内容都无法保存",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
   "It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.": "它抓取这个账号「邮箱范围」设置所涵盖的邮件：{what}。要抓取更多，请在这个账号的设置里放宽该设置；改动从下一页起生效，已保存的内容不会被移除。",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
   "{n} threads could not be read so far": "目前有 {n} 个会话没能读取",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words

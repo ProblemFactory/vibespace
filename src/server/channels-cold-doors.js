@@ -56,6 +56,7 @@ const takenFromOf = (rec) => { const a = rec && rec.archive; return a && Number.
 /** does the RECORD say an archive exists (its check: next above zero) — read from memory; a record with none is the release's */
 const archiveOf = (rec) => { const a = rec && rec.archive; return !!(a && typeof a === 'object' && Number.isSafeInteger(a.next) && a.next > 0); };
 const AGENT_BEARER = /^Bearer\s+(vsst_|jbt_)/i;
+const TAKEBACK_WAIT_MS = 4000;   // 主开发 r13977 K5: a link waits this long at most for the listing of earlier archives (a miss: nothing taken, said)
 
 function create(ctx) {
   const { store, adapterRecords, log = console, notify } = ctx;
@@ -395,15 +396,28 @@ function create(ctx) {
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })),
     held: [...held].map(([id, m]) => ({ id, n: m.size, roads: [...new Set([...m.values()].map((h) => h.road))] })) });
-  /** B-5ab4 (主开发 r13975): THE ORPHAN ARCHIVES a new link may take back — asked with the identity the vendor stated at THIS consent
-   *  (its owner mark computed here, the store's own rule), never a stamp; [] when the store is not started or anything fails */
+  /** B-5ab4 (主开发 r13975, r13977): THE ARCHIVES a new link of `kind` meets — asked with the identity the vendor stated at THIS consent
+   *  (its owner mark computed here, the store's own rule), never a stamp. ONE listing through the worker: {orphans (the ones it may take,
+   *  the most threads first), ids (every id of the kind whose folder holds an archive — a plain mint skips them), unread (the bound passed:
+   *  nothing is taken, the archive stays held, and the miss is said)}. r9356 (4)'s rule: a link of a kind that takes back IS a person's
+   *  act, so it starts the store for this one listing; K5: THE WHOLE WAIT IS BOUNDED (the listing may queue behind another account's
+   *  build), and a reader this link started alone ends after it when no account needs it. Never throws */
   async function orphanFor(kind, identity, liveIds) {
+    const none = { orphans: [], ids: [], unread: false };
+    if (!cold || typeof cold.archivesOf !== 'function') return none;
     const owner = ownerOf({ identity });
-    if (!owner || !cold || typeof cold.orphansOf !== 'function') return [];
-    // r9356 (4)'s rule — THE STORE STARTS ONLY FOR A PERSON's ACT: a link of a kind that takes back IS one (a removed account's archive
-    // is no record's, so nothing else starts the store before it); start() only marks it, the reader is made at this first need
-    try { if (typeof cold.stats === 'function' && typeof cold.start === 'function') { const st = cold.stats(); if (!st.started && !st.stopped) cold.start(); } } catch { }
-    try { return await cold.orphansOf(String(kind), { owner, liveIds: Array.isArray(liveIds) ? liveIds : [] }); } catch { return []; }
+    let startedHere = false;
+    try { if (typeof cold.stats === 'function' && typeof cold.start === 'function') { const st = cold.stats(); if (!st.started && !st.stopped) { cold.start(); startedHere = true; } } } catch { }
+    const bound = Number(ctx.takeBackWaitMs) > 0 ? Number(ctx.takeBackWaitMs) : TAKEBACK_WAIT_MS;
+    let timer = null;
+    const late = new Promise((z) => { timer = setTimeout(() => z(null), bound); if (timer && typeof timer.unref === 'function') timer.unref(); });
+    const asked = cold.archivesOf(String(kind), { owner, liveIds: Array.isArray(liveIds) ? liveIds : [] }).catch(() => null);
+    let r = null;
+    try { r = await Promise.race([asked, late]); } finally { clearTimeout(timer); }
+    // the reader this link started alone ends once ITS listing has ended (now, or late) — never while an account needs it (release judges)
+    if (startedHere && typeof cold.release === 'function') asked.then(() => { try { cold.release(); } catch { } });
+    if (r === null) return { ...none, unread: true };
+    return { orphans: Array.isArray(r.orphans) ? r.orphans : [], ids: Array.isArray(r.ids) ? r.ids : [], unread: false };
   }
   return { coldDoors: { orphanFor, has, ownerOf, coldReady, coldState, refreshHeads, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
 }

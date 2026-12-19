@@ -1335,50 +1335,160 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const ATT_AT = now() - 3 * 86400e3, SPEC = (id) => ({ account: id, kind: 'gmail', conv: 'old_0', msg: 'm-old-0', msgAt: ATT_AT, att: 'k1', name: 'deck.pdf', mime: 'application/pdf' });
   const linkAs = async (e, code) => { const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, code, { eng: e }); return (await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true })).adapter.id; };
   const recOf = (e, id) => e.adapterRecords().adapters.find((r) => r.id === id);
+  // 主开发 r13977 K1: the raw-API tier rows keyed by an id (the grants store's own door), and a tier the person gives on that id
+  const APIm = require(path.join(REPO, 'src/channel-api.js'));
+  const apiRowsOf = (e, id) => e.apiGrants().filter((g) => g && g.scope && g.scope.id === id).length;
+  const plantTier = (e, id) => e.setApiGrants(id, [APIm.apiGrant({ principal: WORKER, cred: id, tier: 'read' })], { by: 'user' });
+  const { UserTodoManager: UTM } = require(path.join(REPO, 'src/user-todos.js'));
+  const todos = [];
   // the earlier link's archive of older mail, landed through the store as the walk lands it (three made-up threads)
-  const archiveFor = async (e, id) => {
+  const archiveFor = async (e, id, n = 3) => {
     const LT = now() - 86400e3;
     await e.store.adapters.update(() => { recOf(e, id).linkedAt = LT; });
     e.store.cold.start();
     await e.store.cold.ready(id, { owner: CDm.ownerOf(recOf(e, id)), linkedAt: LT });
-    await e.store.cold.land(id, [0, 1, 2].map((i) => ({ id: `old_${i}`, title: `Made-up older thread ${i}`, participants: 'userL, userW', lastAt: LT - (i + 1) * 3600e3 })));
+    await e.store.cold.land(id, Array.from({ length: n }, (_, i) => ({ id: `old_${i}`, title: `Made-up older thread ${i}`, participants: 'userL, userW', lastAt: LT - (i + 1) * 3600e3 })));
     await e.store.cold.settled(id);
     await e.store.adapters.update(() => { recOf(e, id).archive = { next: 1, bytes: 1 }; });
     return LT;
   };
-  const scene = async (e) => {
-    const holder = await linkAs(e, 'c1');   // another mailbox holds the bare id, so the earlier link of member.d's is «gmail:<hex>»
+  const scene = async ({ e, woke }) => {
+    const holder = await linkAs(e, 'c-a');   // another mailbox (member.a) holds the bare id, so the earlier link of member.d's is «gmail:<hex>»
     const first = await linkAs(e, 'c-d');
     const LT = await archiveFor(e, first);
     await e.setAccess(first, { kind: 'account' }, [{ principal: WORKER }]);
+    const tierSet = !!((await plantTier(e, first)) || {}).ok && apiRowsOf(e, first) === 1;   // r13977 K1 (a): a raw-API tier the person gave the earlier link
     await e.store.files.put({ ...SPEC(first), stream: require('stream').Readable.from([Buffer.from('DECK!')]) });
     const hadGrant = (e.adapterView(recOf(e, first)).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    const log0 = logLines.length;
     await e.remove(first);
+    const tierAfterRemoval = apiRowsOf(e, first);   // K1 (a): none — a removed account keeps no grant of any kind
+    // K1 (b): a tier row an OLDER removal left on the id (the release kept the tiers), planted now as a store written before this update holds it
+    const stale = !!((await plantTier(e, first)) || {}).ok && apiRowsOf(e, first) === 1;
     const again = await linkAs(e, 'c-d');   // the SAME address, added back
+    const grantNow = (e.adapterView(recOf(e, again)).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    const tierNow = apiRowsOf(e, again);
+    // r13976 (3) THE READ STATE: a watcher of the new link waits on its conversation BEFORE the archive is re-bound and served; the take-back
+    // raises no unread count and wakes nobody — and the same counters count ONE for one live message after it (the positive control)
+    await e.pass(again, { force: true });
+    const C = Object.keys(e.store.index.live()).filter((k) => k.startsWith(`${again}/`)).map((k) => k.slice(again.length + 1)).sort()[0] || null;
+    const ga = C ? await e.setGrain(again, { kind: 'account' }, { access: [{ principal: WORKER, authority: 'draft' }] }) : null;
+    const gw = C ? await e.setGrain(again, { kind: 'conversation', convId: C }, { watchers: [{ principal: WORKER, delivery: 'wake' }] }) : null;
+    const unread = () => (e.digest({ scope: 'totals' }) || {}).unreadTotal;
+    const u0 = unread(), w0 = woke();
+    await e.coldDoors.coldReady(recOf(e, again));
+    // K7: the awaited FACT, never a sleep — the taken-back archive served by the store (a copy that took nothing back has nothing to wait for)
+    if (recOf(e, again).archive) await until(() => { const x = e.store.cold.verdictOf(again); return x && x.verdict === null ? x : null; }, 5000, '⑳ the taken-back archive served');
+    await e.pass(again, { force: true }); await e.settleWakes();
+    const u1 = unread(), w1 = woke();
     const r = recOf(e, again);
-    await e.coldDoors.coldReady(r); await sleep(80);
     const v = e.store.cold.verdictOf(again);
     const row = (e.digest().adapters || []).find((a) => a.id === again) || {};
-    const grantNow = (e.adapterView(r).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
     const kb = await e.store.files.get(SPEC(again));   // the open's own kept check (channels-engine attachment): served from disk before any vendor read
     const keptBack = !!(kb && kb.file && fs.readFileSync(kb.file, 'utf8') === 'DECK!');
+    let u2 = null, w2 = null;
+    if (C) {
+      const got = e.messages(again, C, { limit: 1 }), r0 = (got.records || got)[0];
+      if (r0) {
+        await e.onFresh(recOf(e, again), C, [{ ...r0, id: `${r0.id}-live-1`, vendorId: 'live-1', at: now() + 60e3, author: { id: 'u-peer', name: 'Peer', isSelf: false, isBot: false }, text: 'a live line', replyTo: null, root: null, threadKey: null }], { origin: 'test' });
+        await e.settleWakes();
+        u2 = await until(() => { const x = unread(); return typeof x === 'number' && x > u1 ? x : null; }, 3000, '⑳ the live message counted');
+        w2 = woke();
+      }
+    }
+    const journal = logLines.slice(log0).filter((l) => /take-back/.test(l));   // K7: the journal's take-back lines — the id and a code word
     // ANOTHER MAILBOX after it: member.d's archive removed again; member.e links — nothing of it is taken
     await e.remove(again);
     const otherId = await linkAs(e, 'c-e');
     const o = recOf(e, otherId);
+    // K1 (b) THE BARE ID REUSED BY ANOTHER MAILBOX: member.a's account removed, a tier row an older removal left on «gmail», member.b links
+    await e.remove(holder);
+    const staleBare = !!((await plantTier(e, holder)) || {}).ok && apiRowsOf(e, holder) === 1;
+    const bId = await linkAs(e, 'c-b');
     return { holder, first, again, LT, keptBack, takenFrom: r && r.archive ? r.archive.takenFrom : null, served: !!(v && v.verdict === null), line: !!(row.walk && row.walk.takenBack), hadGrant, grantNow,
-      other: { id: otherId, archive: !!(o && o.archive), line: !!(((e.digest().adapters || []).find((a) => a.id === otherId) || {}).walk || {}).takenBack } };
+      tierSet, tierAfterRemoval, stale, tierNow, read: { watched: !!(ga && ga.ok && gw && gw.ok), u0, u1, u2, w0, w1, w2 }, journal,
+      other: { id: otherId, archive: !!(o && o.archive), line: !!(((e.digest().adapters || []).find((a) => a.id === otherId) || {}).walk || {}).takenBack },
+      bare: { staleBare, id: bId, tier: apiRowsOf(e, bId) } };
   };
-  const mkEng = (E, tag) => { const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true }); const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE }); engines.push(x); return x; };
+  // the wakes and notifications an engine hands its delivery (a wake, or a next-turn stash): counted, never sent anywhere
+  const mkEng = (E, tag) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const handed = [];
+    const deliver = { async deliverToConversation(cid, text, o) { handed.push({ cid, o }); return { ok: true, lane: 'message' }; }, stashFor(cid, en) { handed.push({ cid, stash: true }); return { stored: true }; } };
+    const ut = new UTM({ dataDir: d, expirySweepMs: 0 }); todos.push(ut);
+    const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, deliver, userTodos: ut, liveSessions: () => [{ cid: WORKER.id, name: WORKER.name, groups: [] }], ...FAST_PACE });
+    engines.push(x); return { e: x, woke: () => handed.length };
+  };
   const a = await scene(mkEng(ENG, 'b5ab4-takeback'));
   ok(a.first !== 'gmail' && a.again === a.first && a.takenFrom === a.LT && a.served && a.line,
     `the same address added back TAKES its earlier link's id (${a.again}) and archive: the earlier link's time named once (re-bound), served, and the card says it once`, a);
   ok(a.keptBack, `(B) an attachment of an old thread kept under the earlier link's id is the taken-back archive's again: found by the same identity under ${a.again}, its bytes as kept — nothing fetched again`, a);
   ok(a.hadGrant && !a.grantNow, 'who may use the channel is the NEW link\'s own: the earlier link\'s grant of the account (an agent) was removed with it and never comes back with the archive', a);
+  ok(a.tierSet && a.tierAfterRemoval === 0 && a.stale && a.tierNow === 0,
+    'r13977 K1: the earlier link\'s raw-API tier leaves with its removal (none after it), and a tier row an older removal left on the id is CLEARED at the take-back\'s link before the record is made — the new link carries no tier', a);
+  ok(a.bare.staleBare && a.bare.id === a.holder && a.bare.tier === 0, `r13977 K1: the bare id «${a.holder}» reused by ANOTHER mailbox (member.b) carries no tier an older removal left on it`, a.bare);
+  const R = a.read;
+  ok(R.watched && typeof R.u0 === 'number' && R.u1 === R.u0 && R.w0 === 0 && R.w1 === 0 && R.u2 === R.u1 + 1 && R.w2 === R.w1 + 1,
+    `r13975 (i) / r13976 (3) THE READ STATE: the take-back raises no unread count (${R.u0} → ${R.u1}) and wakes or notifies nobody (${R.w1}) while a watcher waits — POSITIVE CONTROL: one live message on the same conversation counts ONE on both counters (${R.u2}, ${R.w2})`, R);
+  ok(a.journal.some((l) => l.includes(`${a.again}: an earlier link's archive is taken back (take-back`)) && !a.journal.some((l) => /@/.test(l)),
+    'K7: the journal names the take-back by the account\'s id and a code word — never the mailbox\'s address', a.journal);
   ok(a.other.id !== a.first && !a.other.archive && !a.other.line, `ANOTHER mailbox linked after it takes nothing (${a.other.id}: no archive, no line) — the archive belongs to the mailbox the vendor names`, a.other);
   const REL = patchedEngine([['const backOk = !!back && !recs.adapters.some((r) => r.id === back.acct);', 'const backOk = false;']]);
   const ar = await scene(mkEng(REL, 'b5ab4-release'));
   ok(ar.again !== ar.first && !ar.line && ar.takenFrom === null && !ar.keptBack, `RED (the release: no take-back, in a copy): the same address added back gets a NEW id (${ar.again}), its earlier archive stays dark and its kept attachment is not reachable`, ar);
+  // RED K1 (b): the tip WITHOUT the clear at a link (both roads, placed changes in a copy) — the row an older removal left comes back with the id
+  const NOCLEAR = patchedEngine([['    clearIdGrants(rec, mod, avoid0);', '   '], ['    clearIdGrants(rec, mod, avoid);', '   ']]);
+  const an = await scene(mkEng(NOCLEAR, 'b5ab4-noclear'));
+  ok(an.stale && an.tierNow === 1 && an.bare.staleBare && an.bare.tier === 1, 'RED K1 (b) (the tip without the clear at a link, in a copy): the taken-back id and the reused bare id each carry the tier row an older removal left', { tierNow: an.tierNow, bare: an.bare });
+
+  // K7 HELD OTHERS, end to end: two earlier archives of the same mailbox — the fuller is taken back, the other stays held and the card says so
+  const heldScene = async ({ e }) => {
+    const first = await linkAs(e, 'c-d');
+    const LT = await archiveFor(e, first, 3);
+    const owner = CDm.ownerOf(recOf(e, first));
+    const Y = 'gmail:0000beef';   // an earlier link of the same mailbox whose record is long gone: one thread in its archive
+    await e.store.cold.ready(Y, { owner, linkedAt: LT - 86400e3 });
+    await e.store.cold.land(Y, [{ id: 'older_0', title: 'Made-up oldest thread', participants: 'userL, userW', lastAt: LT - 3 * 86400e3 }]);
+    await e.store.cold.settled(Y);
+    await e.remove(first);
+    const again = await linkAs(e, 'c-d');
+    const r = recOf(e, again);
+    await e.coldDoors.coldReady(r);
+    const row = (e.digest().adapters || []).find((x) => x.id === again) || {};
+    const tb = row.walk && row.walk.takenBack;
+    return { first, Y, again, threads: r && r.coldTakenBack ? r.coldTakenBack.threads : null, held: tb && Array.isArray(tb.heldOthers) ? tb.heldOthers.length : null };
+  };
+  const h = await heldScene(mkEng(ENG, 'b5ab4-held'));
+  ok(h.again === h.first && h.threads === 3 && h.held === 1, `K7 held others: of two earlier archives of member.d's mailbox the fuller (3 threads, ${h.first}) is taken back; the other (${h.Y}, 1 thread) stays held and the card says one more is held`, h);
+  const FEWER = patchedEngine([['back: list.length ? { ...list[0], others: list.slice(1) } : null', 'back: list.length ? { ...list[list.length - 1], others: list.slice(0, -1) } : null']]);
+  const hr = await heldScene(mkEng(FEWER, 'b5ab4-held-red'));
+  ok(hr.again !== hr.first, `RED (the last of the listing taken, in a copy): the smaller archive (${hr.again}) is taken back over the fuller one`, hr);
+
+  // K7 TWO LINKS AT ONE STEP: both connects pass their listing together and mint from the records each read — neither sees the other's yet;
+  // the update re-mints the second INSIDE the write (and clears that id's grants), so two mailboxes never share an id
+  const twoScene = async ({ e }) => {
+    const staleBare = !!((await plantTier(e, 'gmail')) || {}).ok && apiRowsOf(e, 'gmail') === 1;
+    const s1 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s1.flow, 'c-b', { eng: e });
+    const s2 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s2.flow, 'c-c', { eng: e });
+    const doors = e.coldDoors, orphanFor0 = doors.orphanFor;
+    let met = 0, open = null; const both = new Promise((z) => { open = z; });
+    const fallback = setTimeout(() => open(), 3000);   // never a hang: a connect that never lists is reported by `met`
+    doors.orphanFor = async (...args) => { const res = await orphanFor0(...args); if (++met === 2) open(); await both; return res; };
+    let ids = null, threw = null;
+    try { ids = (await Promise.all([s1, s2].map((s) => e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true })))).map((x) => x.adapter.id); }
+    catch (err) { threw = (err && err.code) || String(err); }
+    finally { clearTimeout(fallback); doors.orphanFor = orphanFor0; }
+    const live = e.adapterRecords().adapters.map((x) => x.id);
+    return { staleBare, met, ids, threw, live, tiers: (ids || []).map((id) => apiRowsOf(e, id)) };
+  };
+  const once = (t) => !!(t.ids && t.ids.length === 2 && t.ids[0] !== t.ids[1] && t.ids.every((id) => t.live.filter((x) => x === id).length === 1));
+  const t2 = await twoScene(mkEng(ENG, 'b5ab4-two'));
+  ok(t2.staleBare && t2.met === 2 && !t2.threw && once(t2) && t2.ids.includes('gmail') && t2.tiers.every((n) => n === 0),
+    'K7 two links at one step: two mailboxes, two ids (the second re-minted inside the write), each held once, neither with the tier row an older removal left on the bare id', t2);
+  const REMINT = patchedEngine([['await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) {', 'await store.adapters.update((a) => { if (rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id)) {']]);
+  const t2r = await twoScene(mkEng(REMINT, 'b5ab4-two-red'));
+  ok(t2r.met === 2 && !once(t2r), 'RED (the re-mint only for a take-back, the release\'s condition, in a copy): the two links at one step share one id', t2r);
+  for (const ut of todos) { try { ut.stop(); } catch { } }
 }
 
 for (const r of copiesCensus(MUTA.files, MUTA.dir, REPO, { minCopies: 5 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);

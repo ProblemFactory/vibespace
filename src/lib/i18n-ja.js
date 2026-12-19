@@ -18649,6 +18649,7 @@ export default {
   "Its archive of older mail ({size}) stays on this server — a removal never deletes it, and if this same mailbox is added back, it is shown again.": "以前のメールのアーカイブ（{size}）はこのサーバーに残ります。削除しても消えることはなく、同じメールボックスを追加し直すと再び表示されます。",
   "The archive of older mail this mailbox left at an earlier link ({size}) is shown again.": "このメールボックスが以前の接続で残した以前のメールのアーカイブ（{size}）を再び表示しています。",
   "Another archive of this mailbox from an earlier link ({size}) stays stored and is not shown.": "このメールボックスを以前に接続したときの別のアーカイブ（{size}）は保存されたままで、表示されません。",
+  "An earlier archive of this mailbox may stand on this server; it was not read now.": "このサーバーには、このメールボックスを以前に接続したときのアーカイブが残っている可能性があります。今回は読み取れませんでした。",
   "this account's id is too long for the archive — nothing of it can be kept": "このアカウントの ID はアーカイブには長すぎます。その内容は保存できません",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
   "It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.": "このアカウントの「メールボックス」設定が対象とするメールを取得します：{what}。もっと取得するには、このアカウントの設定でその範囲を広げてください。変更は次のページから適用され、保存済みのものは削除されません。",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
   "{n} threads could not be read so far": "これまでに {n} 件のスレッドを読み込めませんでした",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
