@@ -143,6 +143,8 @@ const HANDED = {   // the row's site hands something other than the live convers
   // B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit (no link: the conversation runs on a real account) — the guard
   // counts the move on the account it LANDS on, so wallKeyFor is asked of a stand-in naming that account
   'wallKeyFor|src/server/usage-pool-engine.js|boundMoveByPool': 'asked of a stand-in session naming the account the pool\'s own move lands on (a member-bound pool has no link)',
+  // B-4373 the move a hub stop cut (r14145): the start's road notes the cut move on the account its holder row says it LANDED on
+  'wallKeyFor|src/server/usage-pool-engine.js|resumeCutMoves': 'asked of a stand-in session naming the account the cut move landed on (its holder row\'s `to`, no live conversation: the hub just started)',
   'spendGuard.authorize|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s own login, handed as the identity (no conversation)',
   'writeCodexReading|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s reading, filed under the login it ran on (no conversation)',
 };
