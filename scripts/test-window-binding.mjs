@@ -43,6 +43,7 @@ import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHR
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9160 (1): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // 主开发 r13965: THE DOOR — the browser's start keeps the END of its output
 import { endId } from './lib/ends-by-identity.mjs';   // B-1279 (主开发 r9074): a fake daemon by its pid AND start
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -206,16 +207,29 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   const rememberPids = () => { try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const [p, start] = l.trim().split(/\s+/), pid = Number(p); if (pid) procs.add({ kill: () => endId({ pid, starttime: start }, 'SIGKILL') }); } } catch { } };   // B-1279: each by its pid AND start, read again at the signal
 
   // ── headless chrome, page A (the desktop) ──
-  const chromeLog = [];
-  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { env: oneScrub(path.join(ROOT, 'chrome-home')), stdio: ['ignore', 'ignore', 'pipe'] });
+  // 主开发 r13965 (the train's hosted first try of 12-12: «chrome exposed a CDP page target» red after 44.5 s, its detail the
+  // browser's FIRST 800 characters — dbus lines only, so its cause could not be read): the browser starts through THE DOOR
+  // (scripts/cdp-page-target.mjs) — its launcher keeps the END of the browser's output (its last 4000 characters), its waiter is
+  // handed the child (an exit ends the wait at once; a miss says what the endpoint last answered, and the browser's exit, signal or
+  // /proc state) — and the red's detail holds the browser's first lines AND its last, every address but the loopback masked
+  const chromeHead = [];
+  const maskAddr = (t) => String(t).replace(/\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b/g, '«an address»').replace(/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, '«an address»');
+  // CONTROL (主开发 r13965): the door keeps the END of a browser's output — a stand-in writes 60 numbered lines to its stderr and
+  // exits; the kept tail holds its last line, where the release's keep (the first 800 characters) never reached its last ten
+  const stand = launchChrome(process.execPath, ['-e', "for (let i = 1; i <= 60; i++) process.stderr.write('stand-in line ' + i + ' ' + 'x'.repeat(40) + '\\n')"], { env: oneScrub(), stdio: ['ignore', 'ignore', 'pipe'] });
+  const standHead = []; stand.stderr.on('data', (d) => { if (standHead.length < 40) standHead.push(d.toString()); });
+  await new Promise((r) => stand.on('close', r));
+  const keptLast = stand.lastLines(2), oldReach = Math.max(0, ...[...standHead.join('').slice(0, 800).matchAll(/stand-in line (\d+) /g)].map((m) => Number(m[1])));
+  ok(keptLast.some((l) => l.startsWith('stand-in line 60 ')) && oldReach < 51, `CONTROL: the door keeps the END of a browser's output — of a stand-in's 60 lines the kept tail ends at line ${(/stand-in line (\d+)/.exec(keptLast[keptLast.length - 1] || '') || [])[1]}, the release's first 800 characters reach line ${oldReach}`, { keptLast, oldReach });
+  const chrome = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { env: oneScrub(path.join(ROOT, 'chrome-home')), stdio: ['ignore', 'ignore', 'pipe'] });
   procs.add(chrome);
-  chrome.stderr.on('data', (d) => { if (chromeLog.length < 40) chromeLog.push(d.toString()); });
-  let target = null;
-  for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`, { signal: AbortSignal.timeout(5000) })).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
-  if (!ok(!!target, 'chrome exposed a CDP page target', chromeLog.join('').slice(0, 800))) return;
-  // r8962: the browser's state, said with every ask that ends unanswered (exited by code / signal, or still running, and its last words)
-  let chromeGone = null; chrome.on('exit', (code, signal) => { chromeGone = { code, signal }; });
-  const who = () => `chrome ${chromeGone ? `EXITED (code ${chromeGone.code}, signal ${chromeGone.signal})` : 'still running'}${chromeLog.length ? ` — its last words: ${chromeLog.join('').slice(-300).replace(/\s+/g, ' ')}` : ''}`;
+  chrome.stderr.on('data', (d) => { if (chromeHead.length < 40) chromeHead.push(d.toString()); });
+  const target = await waitPageTarget(CDP, { child: chrome, polls: 120, everyMs: 250, askMs: 5000 });
+  const chromeState = () => (chrome.exitCode !== null || chrome.signalCode ? `EXITED (code ${chrome.exitCode}, signal ${chrome.signalCode})` : 'still running');
+  if (!ok(!!target, 'chrome exposed a CDP page target', { seen: waitPageTarget.lastSeen, chrome: chromeState(), head: maskAddr(chromeHead.join('').slice(0, 400)), last: chrome.lastLines(12).map(maskAddr) })) return;
+  // r8962: the browser's state, said with every ask that ends unanswered (exited by code / signal, or still running, and its last words —
+  // the END of its output, the door's kept tail)
+  const who = () => { const last = chrome.lastLines(4).map(maskAddr).join(' ⏎ '); return `chrome ${chromeState()}${last ? ` — its last words: ${last.slice(-300)}` : ''}`; };
   /** A CDP client for a page target — bounded (cdpClient, ⓪). */
   const client = async (wsUrl, label = 'a page') => { const X = await cdpClient(wsUrl, { label, who }); await X.send('Page.enable'); await X.send('Runtime.enable'); return X; };
   const A = await client(target.webSocketDebuggerUrl, 'the desktop page');
