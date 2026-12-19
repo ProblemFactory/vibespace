@@ -14,6 +14,11 @@
 //                        // a move that begins or goes back keeps it as it stood; absent = no landing of this hub recorded one
 //     checked            // r11328 1: THE MEMBERS THE CHECK FOUND for the move in flight (ids, ≤ SET_MAX), written by beginMove inside
 //                        // its one write and dropped by land and back — the seam and settle read them with `set`
+//     pool               // B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145): written ONLY by the POOL's own move, in
+//                        // beginMove's one write — { restartOn, sid, pid, noted, at }: the account it restarts on, the session it
+//                        // ended, the pool, whether the spend guard noted it, when the move began. land and back keep it; the
+//                        // engine marks `noted` after its note and CLEARS it once its line is kept and its tell sent — a field
+//                        // still standing at the hub's start is a move a stop cut (src/server/usage-pool-engine.js resumeCutMoves)
 //   } } }
 // Its laws (memo unit 7, r10991):
 //   (1) ONE writer: this module, through the hub's store writer (off the loop, a temp and a rename, owe 'conversation-holders.write');
@@ -38,6 +43,10 @@ const clip = (s, n = 200) => (s == null ? null : String(s).replace(/[\u0000-\u00
 // this record keeps (the child refuses that many before any act — too-many-children), so it is kept as NONE and said, never cut short
 const SET_MAX = 200;
 const CONV_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** B-4373 the move a stop cut: the pool's field as the row keeps it → { restartOn, sid, pid, noted, at } | null (a malformed one reads as none) */
+const poolOf = (p) => (p && typeof p === 'object' && ACCT_RE.test(String(p.restartOn || '')) ? {
+  restartOn: String(p.restartOn), sid: p.sid ? clip(p.sid, 80) : null, pid: p.pid ? clip(p.pid, 80) : null, noted: p.noted === true, at: Number(p.at) || null,
+} : null);
 const setOf = (list, own) => {
   if (!Array.isArray(list)) return null;
   const out = [], got = new Set();
@@ -79,6 +88,7 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
     wrapper: idOf(e.wrapper), cli: idOf(e.cli), at: Number(e.at) || null, landedAt: Number(e.landedAt) || null, said: e.said ? String(e.said) : null,
     set: setOf(e.set, k.slice(k.indexOf(':') + 1)),   // r11244 A: what the last landing carried (null: none recorded)
     checked: e.state === 'moving' ? setOf(e.checked, k.slice(k.indexOf(':') + 1)) : null,   // r11328 1: the move in flight's members
+    pool: poolOf(e.pool),   // B-4373 the move a stop cut: the pool's own move's field, or null
   } : null);
   function put(k, row) { const rows = { ...doc().rows, [k]: row }; write({ v: 1, rows }); }
   /** r11128 R2 — MEMORY IS WHAT THE DISK HOLDS: a change whose bytes did not land is taken back (the row as it stood, or none), the writer owing
@@ -123,7 +133,7 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
     /** the removal fence: a 'moving' row that names this account (either end) → the row | null */
     movingWith(accountId) { const a = String(accountId || ''); return this.moving().find((r) => r.from === a || r.to === a) || null; },
     /** law 2: the 'moving' row written and ON DISK before the first move → { ok: true, row } | { ok: false, code, said } */
-    async beginMove(harness, conv, { from, to, wrapper = null, cli = null, now = null, checked } = {}) {
+    async beginMove(harness, conv, { from, to, wrapper = null, cli = null, now = null, checked, pool = null } = {}) {
       const k = keyOf(harness, conv);
       if (!k) return { ok: false, code: 'not_a_conversation', said: 'not a conversation id this record keeps' };
       if (!ACCT_RE.test(String(from || '')) || !ACCT_RE.test(String(to || '')) || String(from) === String(to)) return { ok: false, code: 'not_a_pair', said: 'the move needs two different accounts' };
@@ -132,7 +142,9 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
       const at = Number.isFinite(now) ? now : Date.now();
       const row = { holder: String(from), from: String(from), to: String(to), state: 'moving', wrapper: idOf(wrapper), cli: idOf(cli), at, landedAt: null, said: null,
         ...(was && Array.isArray(was.set) ? { set: was.set } : {}),   // r11244 A: what the LAST landing carried stands until this move lands
-        ...(setOf(checked, k.slice(k.indexOf(':') + 1)) ? { checked: setOf(checked, k.slice(k.indexOf(':') + 1)) } : {}) };   // r11328 1: in the SAME one write
+        ...(setOf(checked, k.slice(k.indexOf(':') + 1)) ? { checked: setOf(checked, k.slice(k.indexOf(':') + 1)) } : {}),   // r11328 1: in the SAME one write
+        // B-4373 the move a stop cut (r14145): the POOL's own move only — its field in the SAME one write as the 'moving' row (a person's press writes none)
+        ...(pool && typeof pool === 'object' && ACCT_RE.test(String(pool.restartOn || '')) ? { pool: { restartOn: String(pool.restartOn), sid: pool.sid ? clip(pool.sid, 80) : null, pid: pool.pid ? clip(pool.pid, 80) : null, noted: false, at } } : {}) };
       put(k, row);
       const ok = await onDisk();
       if (!ok) { restore(k, was); return { ok: false, code: 'not_durable', said: 'the record of the move could not be written to disk, so nothing was moved' }; }
@@ -155,6 +167,23 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
       if (!e || e.state !== 'moving') return false;
       const rest = { ...e }; delete rest.checked;   // r11328 1: nothing of the move stands — its check's ids go with it; the set stays as it stood
       put(k, { ...rest, holder: e.from, state: 'held', landedAt: null, said: clip(said) });
+      const ok = await onDisk(); if (!ok) restore(k, e); return ok;
+    },
+    /** B-4373 the move a stop cut (r14145): every row still carrying the pool's field (any state) — the hub's start reads them after recover() */
+    pooled() { return Object.entries(doc().rows).map(([k, e]) => rowView(k, e)).filter((r) => r && r.pool); },
+    /** …the engine's mark after the spend guard noted the move (`noted: true`) → true | false (a write that did not land is taken back) */
+    async markPoolNoted(harness, conv) {
+      const k = keyOf(harness, conv); const e = k && doc().rows[k];
+      if (!e || !poolOf(e.pool)) return false;
+      put(k, { ...e, pool: { ...e.pool, noted: true } });
+      const ok = await onDisk(); if (!ok) restore(k, e); return ok;
+    },
+    /** …and its end: the field cleared once the line is kept and the tell sent (or the start judged it) → true | false */
+    async clearPool(harness, conv) {
+      const k = keyOf(harness, conv); const e = k && doc().rows[k];
+      if (!e || !e.pool) return false;
+      const rest = { ...e }; delete rest.pool;
+      put(k, rest);
       const ok = await onDisk(); if (!ok) restore(k, e); return ok;
     },
     /** a 'moving' row FINISH could not settle stays moving: its sentence is said (resumes refused by name meanwhile) */

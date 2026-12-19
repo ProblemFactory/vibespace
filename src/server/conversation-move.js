@@ -324,6 +324,10 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   }
 
   /** ONE PRESS. → { ok: true, from, to, said, parts } | { ok: false, code, said, parts }. One move of a conversation at a time in this hub. */
+  /** B-4373 THE MOVE A HUB STOP CUT (主开发 r14145): the POOL's own move (its actor `{kind: 'pool', sid, pid}`, usage-pool-engine.js
+   *  boundMoveByPool) writes its field on the 'moving' row — the account it restarts on, the session it ends, the pool; a person's press
+   *  writes none (null) */
+  const poolFieldOf = (by, target) => (by && by.kind === 'pool' ? { restartOn: target, sid: by.sid || null, pid: by.pid || null } : null);
   async function move({ backend, id, to, by = null } = {}) {
     const k = `${String(backend || '')}:${String(id || '').toLowerCase()}`;
     if (running.has(k)) return refuse('move-in-progress');
@@ -397,7 +401,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       checked = r && Array.isArray(r.ids) ? r.ids : []; }
     if (liveAny(backend, checked)) return refuse('member-running', P);   // D8: the members the check found, before the row
     // law 2: the 'moving' row on disk BEFORE anything moves (a write that did not land is taken back in memory: r11128 R2)
-    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids.wrapper || null, cli: ids.cli || null, checked });   // r11328 1: the check's members, in the one write
+    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids.wrapper || null, cli: ids.cli || null, checked, pool: poolFieldOf(by, target) });   // r11328 1: the check's members, in the one write
     if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
     // r11128 R4: the target read AGAIN after the row (the wait for a usage read can last half a minute)
     const notBack = () => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { row: b.row }); };   // r11177 K2 / r11205 N5
@@ -454,7 +458,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
     if (!(await usageQuiet(from))) return refuse('usage-read-running', P);
     // (5) THE ROW FIRST (law 2: every create seam then refuses conversation-moving), its identities the side file's; NO checked members —
     //     a press cut before its check leaves FINISH to run its own check first (r11423 R1)
-    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids0.wrapper, cli: ids0.cli });
+    const begun = await CH.beginMove(backend, conv, { from, to: target, wrapper: ids0.wrapper, cli: ids0.cli, pool: poolFieldOf(by, target) });
     if (!begun.ok) return refuse(begun.code === 'move_in_progress' ? 'move-in-progress' : begun.code === 'not_durable' ? 'not-durable' : 'failed', P);
     // r12010 F5: EVERY ANSWER SAYS WHERE IT STANDS — a row that could not be written back: after the end it is stopped; before it, it still runs
     const notBack = (after) => { const b = backNot(CH, backend, conv); return answerOf(false, b.words === 'settled-meanwhile' ? 'settled-meanwhile' : 'unfinished', [...partsOf(b.words, { ...P, on: b.on ? nameOf(b.on) : '' }), { key: WORDS[after ? 'stopped-now' : 'still-runs'], params: P }], { row: b.row, restartOn: null, live: true }); };

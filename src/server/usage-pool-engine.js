@@ -42,6 +42,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // B-4373 step 2 (r13915): THE MOVER (src/server/conversation-move.js shared(), configured by the account routes), handed LAZILY by the
   // hub's wiring — a dep, never a require here (this file's imports stay under the reach model's composition-root line)
   conversationMove = () => null,
+  conversationHolders = () => null, resumeInFlight = () => false,   // B-4373 the move a stop cut (r14145): the holder record and the resume road, lazy (the engine stays under ROOT_MIN)
   // (B-d578 F2 cure) the machine's managed Claude settings folder a fallback move is judged against BEFORE it kills the conversation
   // (null: the platform's own folder) and the vault's state (null: the data folder's vault) — a suite hands stand-ins
   managedClaudeDir = null, vaultState = null, fallbackLandingMs = 90e3,
@@ -11275,6 +11276,9 @@ const BOUND_NEXT = i18nKey('A new card names {next}.');
 // r13970 (a): «Always», pressed when its named account has no room — the setting written, the POOL's own rule decides at once (its own move,
 // counted). r13971 (2): the press says what HAPPENED, after that move settled — moved (past tense), else the card's own sentence, else nothing
 const BOUND_POOL_MOVED = i18nKey('The pool moved it to {next} by itself.');
+// B-4373 the move a stop cut (主开发 r14145: allowed as the true form of an existing line, three languages): the pool's own move that a hub
+// stop cut and the start found held BACK on the source — the conversation's line at its next start (resumeCutMoves)
+const BOUND_CUT_BACK = i18nKey('The pool\'s move to {to} was cut, so it stays on {from}.');
 // r13972 S3: a second press while the first move of the same card is on its way — the mover's own sentence for it (conversation-move WORDS)
 const BOUND_IN_PROGRESS = i18nKey('A move of it is already in progress.');
 /** R7 (r13962, r13970): the bases on which the pool may move a conversation BY ITSELF — a held reading that shows room (read | tightest),
@@ -11436,7 +11440,8 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   // the page that holds it NOW (read before the mover's end: an ended session may keep no client to name)
   const page0 = openPageOf(session);
   let r = null;
-  try { const J = conversationMove(); r = J ? await J.move({ backend, id: conv, to, by: { kind: 'pool' } }) : null; }
+  // B-4373 the move a stop cut (r14145): the actor names the session it ends and the pool — the mover writes the pool's field on the row
+  try { const J = conversationMove(); r = J ? await J.move({ backend, id: conv, to, by: { kind: 'pool', sid, pid: b.pid } }) : null; }
   catch (e) { r = { ok: false, code: 'threw', said: e && e.message }; }
   finally { _boundMoving.delete(key); if (hold) _boundHolds.delete(hold); }
   const restarts = !!(r && r.live === true && r.restartOn);
@@ -11451,16 +11456,77 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
     if (page) tell(false);
     else if (restarts) console.log(`[pool] bound-move ${b.pid}/${sid}: it stays on ${journalWordOf(r.restartOn)}, stopped — no page holds it: opened, it waits for its Resume press there`);
     fileBoundMoveAsk(b, session, conv, to, w, Date.now(), basis);
+    try { const CH = holdersStore(); if (CH) await CH.clearPool(backend, conv); } catch { }   // B-4373 the move a stop cut: its own end said — no field stands
     return r;
   }
   try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); } catch { }
+  // B-4373 THE NOTE's ORDER, CHOSEN (主开发 r14145 (a)): the note FIRST, then the row's «noted» mark — a stop between the two leaves the
+  // mark unset, and the next start notes the move a SECOND time (resumeCutMoves). That side is kept on purpose: a restart the pool made
+  // is never counted LESS than it happened (the other order would lose a note)
+  try { const CH = holdersStore(); if (CH) await CH.markPoolNoted(backend, conv); } catch { }
   boundLanded({ poolId: b.pid, key, conv, backend, from: b.from, to, until: w && w.until ? w.until : null, sid }, r, Date.now());
   boundBroadcastMoved(backend, conv, r);
   // the restart is a PAGE's (road (a)): the page that has it open starts it on the account it landed on, nothing sent; none ⇒ it stays
   // there, stopped: opened, it waits for its Resume press (a resume lands on the account that holds it)
   if (page) tell(true);
   else console.log(`[pool] bound-move ${b.pid}/${sid}: moved to ${journalWordOf(to)} — no page holds it: it stays stopped there; opened, it waits for its Resume press`);
+  try { const CH = holdersStore(); if (CH) await CH.clearPool(backend, conv); } catch { }   // B-4373 the move a stop cut: noted, its line kept, its tell sent — the field ends
   return r;
+}
+/** B-4373 the move a stop cut: the holder record, through its lazy dep (server.js; no require of its own: the engine stays under ROOT_MIN) */
+const holdersStore = () => { try { return conversationHolders() || null; } catch { return null; } };
+/** B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145). The pool's own move writes ONE field on its holder row, in the mover's
+ *  'moving' write ({restartOn, sid, pid, noted, at}), marks it noted after the guard's note, and clears it once its line is kept and its
+ *  tell sent; a hub stop between leaves it standing. At the hub's start, AFTER the mover's recover() settled every 'moving' row
+ *  (src/server/account-usage-routes.js), each row still carrying the field is finished here, by where it stands:
+ *   · HELD ON THE TARGET (the move landed): the guard notes it ONCE if the field says it was not noted (pool-restart, the target's own
+ *     identity — never less than it happened: a stop between the note and the mark notes it twice, the chosen side, r14145 (a)); its line
+ *     is owed to the conversation's next start (feedOwedLine, as the uncut move owes it); 'conversation-moved' is said to every page;
+ *     and the restart is the uncut move's own — a 'pool-bound-moved' to the page that holds the session NOW, when one does, the field is
+ *     FRESH (younger than MEMBER_READING_FRESH_MS, the pool's own bound for acting on what it read: r14145 (b)) and no resume of the
+ *     conversation is live or in flight (never beside a person's Resume). Otherwise no restart: it waits for its Resume press, as the
+ *     uncut move with no page open does, and its line is said there.
+ *   · HELD BACK ON THE SOURCE (the move did not happen): one line owed — «The pool's move to {to} was cut, so it stays on {from}.» — no note.
+ *   · STILL 'moving' (recover() could not settle it): nothing — MOVING_NOW stands, the field with it.
+ *  The field is cleared after its acts (each step's mark makes a second stop repeat nothing that landed but the chosen note).
+ *  → [{ key, did, … }] (the journal says one line) */
+async function resumeCutMoves(now = Date.now()) {
+  const CH = holdersStore();
+  if (!CH || typeof CH.pooled !== 'function') return [];
+  let rows = []; try { rows = CH.pooled(); } catch { return []; }
+  const out = [];
+  for (const row of rows) {
+    const i = row.key.indexOf(':'), backend = row.key.slice(0, i), conv = row.key.slice(i + 1), p = row.pool;
+    if (row.state === 'moving') { out.push({ key: row.key, did: 'still-moving' }); continue; }
+    const sid = p.sid || null, a = p.pid ? accounts.get(p.pid) : null;
+    const params = boundParams({ a, pid: p.pid, from: row.from }, row.to);
+    if (row.holder === row.to) {
+      let noted = false;
+      if (!p.noted) {
+        const identity = { key: wallKeyFor({ _accountId: row.to, backend, _webuiId: sid }), name: nameOf(row.to) };
+        try { spendGuard.note({ reason: 'pool-restart', identity, now }); noted = true; } catch { }
+        try { await CH.markPoolNoted(backend, conv); } catch { }
+      }
+      _boundLinesOwed.delete(String(conv));
+      _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: sid });
+      while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
+      boundBroadcastMoved(backend, conv, { from: row.from, to: row.to });
+      const fresh = Number.isFinite(p.at) && now - p.at >= 0 && now - p.at <= MEMBER_READING_FRESH_MS;
+      let live = false; for (const [, s] of activeSessions) if (s && (s.backend || 'claude') === backend && s.backendSessionId === conv && s._webuiId !== sid) { live = true; break; }
+      try { if (!live && resumeInFlight(backend, conv)) live = true; } catch { }
+      const session = sid ? activeSessions.get(sid) : null, page = fresh && !live && session ? openPageOf(session) : null;
+      if (page) { try { page.send(JSON.stringify({ type: 'pool-bound-moved', moved: true, backend, backendSessionId: conv, webuiId: sid, restartOn: String(row.to), toName: nameOf(row.to), fromAccountName: nameOf(row.from), parts: [] })); } catch { } }
+      out.push({ key: row.key, did: 'landed', noted, restarted: !!page, why: page ? null : !fresh ? 'old' : live ? 'resumed' : 'no-page' });
+    } else {
+      _boundLinesOwed.delete(String(conv));
+      _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_CUT_BACK, params), i18n: { key: BOUND_CUT_BACK, params }, at: now, fromSid: null });
+      while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
+      out.push({ key: row.key, did: 'back' });
+    }
+    try { await CH.clearPool(backend, conv); } catch { }
+  }
+  if (out.length) console.log(`[pool] the start finished ${out.length} pool move(s) a stop cut: ${out.map((x) => `${x.key} ${x.did}${x.did === 'landed' ? (x.restarted ? ' restarted' : ` not restarted (${x.why})`) + (x.noted ? ' noted' : '') : ''}`).join('; ')}`);
+  return out;
 }
 /** A move that LANDED (the pool's own, or a person's Allow once), recorded by the MOVE's own facts (R11: a Deny or a tray close while it
  *  was in flight still leaves the account it left and the line): its card settled if it stands, the account it left remembered until that
@@ -12976,6 +13042,7 @@ function maybeStopOnFallback(session, id, from, to) {
     placeUnplaced, fileUnplacedAsk, pushSealedOrders, // (lane pool-provider-latents, q-055 M2 / M1) an UNPLACED conversation's one decision + card; the device's orders
     setConversationPin, poolPinOf, // THE CONVERSATION'S PIN (2026-09-28): the ONE writer (behind POST /api/accounts/:poolId/pin) and the reader
     noteBoundWall, feedOwedLine, boundAtTurnEnd, answerBoundMoveAsk, boundMoveAnswered, fileBoundMoveAsk, _boundAsks, _boundQuiet, _boundLeft, _boundLinesOwed, BOUND_ASK_TYPE, // B-4373 step 2 (r13915): the move at a limit on a member-bound pool
+    resumeCutMoves, BOUND_CUT_BACK, // B-4373 the move a hub stop cut (r14145): the start's road after the mover's recover()
     memberBoundPool, memberBoundPick, // B-4373 unit A: a member-bound pool (no link, no default) and its one decision, a new conversation's start
     setConversationPoolMark, // B-4373 unit B: the pool mark's own person-only road (its home: src/server/pool-marks.js)
     gatherPlan, // "Move every conversation here now", judged per conversation before anything moves (verify r1)

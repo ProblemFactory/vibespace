@@ -1291,7 +1291,9 @@ try { require('./conversation-holders.js').shared().prime(); } catch { }   // r1
 require('./conversation-move.js').configure({ dataDir: path.join(rootDir, 'data'), accounts, activeSessions, usageDoor, safeFs: () => app.locals.safeFs });   /* r11633 M1: the file door, with its deadline */   // B-4373 slice 1a: THE MOVE A PERSON PRESSES — its judge (the route below)
 // …and the boot's recovery of a move a stop cut (a 'moving' row): FINISH forward, or back on the source with nothing under the target — off the
 // boot's own turn (a child each), once
-{ const t = setTimeout(() => { try { const J = require('./conversation-move.js').shared(); if (J) J.recover().catch((e) => console.warn('[conversation-move] the boot\'s recovery:', e && e.message)); } catch { } }, 5000); if (t && t.unref) t.unref(); }
+// B-4373 THE MOVE A HUB STOP CUT (主开发 r14145): …then, once recover() settled the rows, the pool's own moves a stop cut are finished
+// (src/server/usage-pool-engine.js resumeCutMoves: the note owed, the line owed, the restart by the page's road when one holds it)
+{ const t = setTimeout(() => { try { const J = require('./conversation-move.js').shared(); if (J) J.recover().catch((e) => console.warn('[conversation-move] the boot\'s recovery:', e && e.message)).then(() => (engine && typeof engine.resumeCutMoves === 'function' ? engine.resumeCutMoves() : null)).catch((e) => console.warn('[pool] the start\'s cut moves:', e && e.message)); } catch { } }, 5000); if (t && t.unref) t.unref(); }
 require('./stream-wall.js').configure({ harnessOf: (id) => { try { return require('../harnesses').get(id); } catch { return null; } },
   cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor,
   // the wrapper's own sidecar (server.js BUFFERS_DIR/<webui id>.json): its agy `init.model` — the wall's model for a wrapper

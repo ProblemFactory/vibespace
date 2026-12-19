@@ -18877,4 +18877,5 @@ export default {
   "{to} is no longer an account of this pool, so nothing moved.": "{to} はもうこのプールのアカウントではないため、何も移しませんでした。",
   "A new card names {next}.": "新しいカードで {next} を提案しています。",
   "The pool moved it to {next} by itself.": "プールが自分で {next} に移しました。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a), r13971 (2)): «Always» at a press whose account had no room — said after the pool's move
+  "The pool's move to {to} was cut, so it stays on {from}.": "プールによる {to} への移動が中断されたため、{from} に残っています。",   // lane bl-accounts, B-4373 the move a stop cut (主开发 r14145)
 };

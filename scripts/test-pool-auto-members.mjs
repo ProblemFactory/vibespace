@@ -1218,6 +1218,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
       getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => todos || ({ add: () => ({ id: 'x' }), setStatus() { }, openItems: () => [], onStatus() { } }),
+      conversationHolders: () => require(path.resolve('src/server/conversation-holders.js')).shared(),   // B-4373 the move a stop cut: the holder record, as the hub hands it
       conversationMove: () => require(path.resolve('src/server/conversation-move.js')).shared(),   // B-4373 step 2: the hub's lazy mover dep (a leg stands one in through CM.shared)
     });
     const poolPaths = () => { const out = []; for (const d of ['mbx-subs', 'pool-links']) { let l = []; try { l = fsx.readdirSync(path.join(dataDir, d)); } catch { l = []; } for (const n of l) if (/^pool-/.test(n)) out.push(d + '/' + n); } return out; };
@@ -2227,6 +2228,93 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         ck('step 2 RED R1 a store copy whose row carries no boundMove: the dialog opens on «Ask me first» and its save back is refused as changed elsewhere — «Move without asking» cannot be turned off',
           back.code !== 200 && R.wb.am.get(R.PB).boundMove === 'allow', JSON.stringify({ code: back.code, body: back.body && back.body.code }));
         fsx.rmSync(R.wb.root, { recursive: true, force: true });
+      }
+      // B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145): the pool's own move writes ONE field on its holder row; a hub stop that
+      // cut the move leaves it; the hub's start finishes it (usage-pool-engine.js resumeCutMoves) after the mover's recover(). The rows are
+      // written through the REAL holder record (a fresh one of this leg), each scene's writes and its start in ONE chain of the loop, the
+      // clock PLACED (resumeCutMoves(now))
+      {
+        const CHm = require(path.resolve('src/server/conversation-holders.js'));
+        const R = boundWorld(), E = R.wb.eng;
+        const CH = CHm.configure({ dataDir: fsx.mkdtempSync(path.join(R.wb.root, 'holders-')), writer: null });
+        const G = guardOf(E, { ok: true, hold: 'h-cut' });
+        const T0 = Date.now(), MIN = 60e3, LINE = 'Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', BACK = 'The pool\'s move to {to} was cut, so it stays on {from}.';
+        const idOf = (c) => c.s.backendSessionId, rowOf = (c) => CH.rowOf(MBID, idOf(c));
+        const cut = async (c, { end = 'land', noted = false, at = T0 } = {}) => {   // the row a stop left: landed on Home, back on Work, or still moving
+          await CH.beginMove(MBID, idOf(c), { from: R.bWk, to: R.bHm, now: at, pool: { restartOn: R.bHm, sid: c.s._webuiId, pid: R.PB } });
+          if (noted) await CH.markPoolNoted(MBID, idOf(c));
+          if (end === 'land') await CH.land(MBID, idOf(c), {}); else if (end === 'back') await CH.back(MBID, idOf(c), { said: 'cut' });
+        };
+        const toldOf = (c) => c.page.sent.filter((m) => m.type === 'pool-bound-moved');
+        const lineOf = (c) => E._boundLinesOwed.get(idOf(c)) || null;
+        try {
+          // (1) CUT B, fresh, its page holding it: the note once, the line owed, the restart by the page's road, the field cleared
+          const c1 = R.conv(); await cut(c1);
+          const n1 = G.noted.length; const o1 = await quietB(() => E.resumeCutMoves(T0 + MIN));
+          const t1 = toldOf(c1);
+          ck('cut-move (1) a stop after the landing (cut B, the field FRESH, its page holding it): the start notes the move ONCE (pool-restart, the target\'s identity), owes its line, tells THAT page to restart it on the target (the uncut move\'s own road), and clears the field',
+            G.noted.length === n1 + 1 && G.noted[n1].reason === 'pool-restart' && t1.length === 1 && t1[0].moved === true && t1[0].restartOn === R.bHm && t1[0].webuiId === c1.s._webuiId && !!lineOf(c1) && lineOf(c1).i18n.key === LINE && rowOf(c1).pool === null && rowOf(c1).holder === R.bHm,
+            JSON.stringify({ noted: G.noted.length - n1, told: t1, line: lineOf(c1) && lineOf(c1).i18n.key, out: o1 }));
+          // (2) THE NOTE's ORDER, CHOSEN (r14145 (a)): a stop BETWEEN the guard's note and the «noted» mark — two notes, never none
+          const c2 = R.conv(); await cut(c2);
+          const n2 = G.noted.length; E.spendGuard.note({ reason: 'pool-restart', identity: { key: 'the-uncut-road', name: 'Home' } });   // the move's own note, the mark never written (the stop)
+          await quietB(() => E.resumeCutMoves(T0 + MIN));
+          ck('cut-move (2) THE NOTE\'s ORDER, CHOSEN: a stop between the guard\'s note and the row\'s «noted» mark — the start notes it AGAIN: two notes, never none (a restart the pool made is never counted less than it happened)', G.noted.length === n2 + 2, JSON.stringify({ notes: G.noted.length - n2 }));
+          // …and a stop BEFORE the note: the start's note is its only one
+          const c2b = R.conv(); await cut(c2b);
+          const n2b = G.noted.length; await quietB(() => E.resumeCutMoves(T0 + MIN));
+          ck('cut-move (2) …a stop BEFORE the note: the start\'s note is its one note (never none)', G.noted.length === n2b + 1, JSON.stringify({ notes: G.noted.length - n2b }));
+          // RED: a start that reads no field (the release: no road after recover()) — the same cut leaves the move uncounted and unsaid
+          const c2r = R.conv(); await cut(c2r);
+          const n2r = G.noted.length, realPooled = CH.pooled; CH.pooled = () => [];
+          try { await quietB(() => E.resumeCutMoves(T0 + MIN)); } finally { CH.pooled = realPooled; }
+          ck('cut-move RED (2) a start that reads no field (the release): the same cut is never noted, its line never owed, nothing restarted', G.noted.length === n2r && !lineOf(c2r) && toldOf(c2r).length === 0, JSON.stringify({ notes: G.noted.length - n2r }));
+          await CH.clearPool(MBID, idOf(c2r));
+          // (1') a field already marked noted: no second note
+          const c3n = R.conv(); await cut(c3n, { noted: true });
+          const n3n = G.noted.length; await quietB(() => E.resumeCutMoves(T0 + MIN));
+          ck('cut-move (2) a field the move already marked noted: the start notes nothing more (its line and its restart still land)', G.noted.length === n3n && toldOf(c3n).length === 1 && !!lineOf(c3n), JSON.stringify({ notes: G.noted.length - n3n }));
+          // (3) AN OLD FIELD RESTARTS NOTHING (r14145 (b)): older than MEMBER_READING_FRESH_MS, the pool's own bound for acting on what it read
+          const c4 = R.conv(); await cut(c4, { at: T0 - 11 * MIN });
+          const n4 = G.noted.length; await quietB(() => E.resumeCutMoves(T0));
+          ck('cut-move (3) AN OLD FIELD (its move began 11 min before the start — past MEMBER_READING_FRESH_MS, 10 min): its note and its line land, NO restart (the person\'s press), the field cleared',
+            E.MEMBER_READING_FRESH_MS === 10 * MIN && G.noted.length === n4 + 1 && toldOf(c4).length === 0 && !!lineOf(c4) && rowOf(c4).pool === null, JSON.stringify({ told: toldOf(c4), notes: G.noted.length - n4 }));
+          const c4f = R.conv(); await cut(c4f, { at: T0 - 9 * MIN });
+          await quietB(() => E.resumeCutMoves(T0));
+          ck('cut-move (3) …its control: the same scene 9 min old (inside the bound) restarts by the page\'s road', toldOf(c4f).length === 1, JSON.stringify(toldOf(c4f)));
+          // (4) NEVER BESIDE A PERSON's RESUME: a session of the conversation already running (the person resumed it) — no restart
+          const c5 = R.conv(); await cut(c5);
+          R.wb.sessions.set('sb-resumed', { _webuiId: 'sb-resumed', backend: MBID, backendSessionId: idOf(c5), _accountId: R.bHm, clients: new Map() });
+          const n5 = G.noted.length; await quietB(() => E.resumeCutMoves(T0 + MIN));
+          R.wb.sessions.delete('sb-resumed');
+          ck('cut-move (4) NEVER BESIDE A PERSON\'s RESUME: the conversation already running under another session — no restart told; its note and its line still land', toldOf(c5).length === 0 && G.noted.length === n5 + 1 && !!lineOf(c5) && rowOf(c5).pool === null, JSON.stringify({ told: toldOf(c5) }));
+          // (5) HELD BACK ON THE SOURCE: the move did not happen — one line, its true words, no note, no restart
+          const c6 = R.conv(); await cut(c6, { end: 'back' });
+          const n6 = G.noted.length; await quietB(() => E.resumeCutMoves(T0 + MIN));
+          const l6 = lineOf(c6);
+          ck('cut-move (5) a move the stop left HELD BACK on the source: its line «The pool\'s move to {to} was cut, so it stays on {from}.» (the names filled), no note, no restart, the field cleared',
+            !!l6 && l6.i18n.key === BACK && l6.text === `The pool's move to ${l6.i18n.params.to} was cut, so it stays on ${l6.i18n.params.from}.` && G.noted.length === n6 && toldOf(c6).length === 0 && rowOf(c6).pool === null && rowOf(c6).holder === R.bWk, JSON.stringify({ line: l6 }));
+          // (6) STILL MOVING (recover() could not settle it): nothing — the field stays, MOVING_NOW with it
+          const c7 = R.conv(); await cut(c7, { end: null });
+          const n7 = G.noted.length; await quietB(() => E.resumeCutMoves(T0 + MIN));
+          ck('cut-move (6) a row recover() left «moving»: the start does nothing (no note, no line, no restart) and the field stays', G.noted.length === n7 && !lineOf(c7) && toldOf(c7).length === 0 && !!rowOf(c7).pool && rowOf(c7).state === 'moving', JSON.stringify(rowOf(c7)));
+          // (7) A PERSON's PRESS WRITES NO FIELD: the record's own verb without one, and the mover's two calls through poolFieldOf (null but for the pool)
+          const c8 = R.conv(); await CH.beginMove(MBID, idOf(c8), { from: R.bWk, to: R.bHm });
+          const MSRC = fsx.readFileSync(path.resolve('src/server/conversation-move.js'), 'utf8');
+          ck('cut-move (7) a person\'s press carries NO field: the record\'s beginMove without one keeps none, and the mover passes poolFieldOf(by, target) at both of its row writes — null unless its actor is the pool',
+            rowOf(c8).pool === null && (MSRC.match(/pool: poolFieldOf\(by, target\) \}\);/g) || []).length === 2 && /const poolFieldOf = \(by, target\) => \(by && by\.kind === 'pool' \? \{ restartOn: target, sid: by\.sid \|\| null, pid: by\.pid \|\| null \} : null\);/.test(MSRC), JSON.stringify(rowOf(c8)));
+          // (8) THE UNCUT ROAD clears its own field: the pool's own move, its row written by the mover (a stand-in that writes the real row), noted, then cleared
+          quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'allow' }));
+          const c9 = R.conv();
+          CM.shared = () => ({ move: async (o) => { moves.push(o); await CH.beginMove(MBID, o.id, { from: R.bWk, to: o.to, pool: o.by && o.by.kind === 'pool' ? { restartOn: o.to, sid: o.by.sid, pid: o.by.pid } : null }); await CH.land(MBID, o.id, {}); return { ok: true, code: 'moved', live: true, restartOn: o.to, from: R.bWk, to: o.to }; } });
+          const d9 = atEnd(R, c9.s, R.wall); await settle(d9);
+          const m9 = moves[moves.length - 1];
+          ck('cut-move (8) THE UNCUT MOVE writes its field through the mover (its actor names the session and the pool) and CLEARS it once noted, its line kept and its tell sent — no field stands after it',
+            !!m9 && m9.by && m9.by.kind === 'pool' && m9.by.sid === c9.s._webuiId && m9.by.pid === R.PB && !!rowOf(c9) && rowOf(c9).pool === null && toldOf(c9).length === 1, JSON.stringify({ by: m9 && m9.by, row: rowOf(c9) }));
+          const ESRC2 = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
+          const iNote = ESRC2.indexOf("  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); } catch { }"), iMark = ESRC2.indexOf('if (CH) await CH.markPoolNoted(backend, conv); } catch { }', iNote);
+          ck('cut-move (8) …the order in the uncut road: the guard\'s note FIRST, the row\'s «noted» mark after it (the chosen side, named beside it)', iNote > 0 && iMark > iNote && iMark - iNote < 800 && /THE NOTE's ORDER, CHOSEN/.test(ESRC2.slice(iNote, iMark)), JSON.stringify({ iNote, iMark }));
+        } finally { G.restore(); try { fsx.rmSync(R.wb.root, { recursive: true, force: true }); } catch { } }
       }
     } finally { CM.shared = realShared; }
   }
