@@ -14,7 +14,8 @@ const END_GRACE_MS = 2000;
  * `signal` is added. → { code, error, signal }
  */
 function exitOf(code, signal, signals = require('os').constants.signals) {
-  if (code == null && signal) return { code: 128 + (Number(signals[signal]) || 0), error: `the program was ended by ${signal}`, signal };
+  // r13949 (round 310 point 4): a signal this platform's table does not number answers 1 (a failure), never a bare 128 ("signal 0")
+  if (code == null && signal) { const n = Number(signals[signal]) || 0; return { code: n > 0 ? 128 + n : 1, error: `the program was ended by ${signal}${n > 0 ? '' : ' (a signal this platform does not number)'}`, signal }; }
   return { code: code == null ? 0 : code, error: undefined, signal: null };
 }
 

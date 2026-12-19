@@ -219,10 +219,18 @@ try {
 
     // the exit of a program ended by a signal
     const t = SE.exitOf(null, 'SIGTERM'), k = SE.exitOf(null, 'SIGKILL'), z = SE.exitOf(0, null), n = SE.exitOf(3, null);
-    const REL = copyOf('the release\'s exit', "  if (code == null && signal) return { code: 128 + (Number(signals[signal]) || 0), error: `the program was ended by ${signal}`, signal };\n", '');
+    const NOW_EXIT = "  if (code == null && signal) { const n = Number(signals[signal]) || 0; return { code: n > 0 ? 128 + n : 1, error: `the program was ended by ${signal}${n > 0 ? '' : ' (a signal this platform does not number)'}`, signal }; }\n";
+    const REL = copyOf('the release\'s exit', NOW_EXIT, '');
     const r = REL.exitOf(null, 'SIGTERM');
     ok(t.code === 143 && /ended by SIGTERM/.test(String(t.error)) && t.signal === 'SIGTERM' && k.code === 137 && z.code === 0 && z.error === undefined && n.code === 3 && r.code === 0 && r.error === undefined,
       `a program ended by a signal is never a clean exit 0: SIGTERM ${t.code} «${t.error}», SIGKILL ${k.code}; a program's own exits stay (${z.code}, ${n.code}) — RED (the release's close, code ?? 0, in a copy): SIGTERM reads exit ${r.code} with no error`);
+    // r13949 (round 310 point 4): a signal this platform's table does not number answers 1 (a failure) and says so — never a bare 128
+    // («signal 0»); a numbered one keeps 128 + n. RED: a copy with the 128 floor (the release before the cure)
+    const u = SE.exitOf(null, 'SIGFAKE', { SIGTERM: 15 }), u15 = SE.exitOf(null, 'SIGTERM', { SIGTERM: 15 });
+    const FLOOR = copyOf('the 128 floor', NOW_EXIT, "  if (code == null && signal) return { code: 128 + (Number(signals[signal]) || 0), error: `the program was ended by ${signal}`, signal };\n");   // stale-pins: kept — the 128 floor put back in a copy (this leg's red), on purpose
+    const uf = FLOOR.exitOf(null, 'SIGFAKE', { SIGTERM: 15 });
+    ok(u.code === 1 && /ended by SIGFAKE/.test(String(u.error)) && /does not number/.test(String(u.error)) && u.signal === 'SIGFAKE' && u15.code === 143 && uf.code === 128,
+      `a signal the platform's table does not number: exit ${u.code} «${u.error}» (a numbered one keeps 128 + n: ${u15.code}) — RED (the 128 floor, in a copy): exit ${uf.code}`);
 
     // the polite end
     const NOTERM = copyOf('no SIGTERM', "  try { child.kill('SIGTERM'); } catch { }\n", '');

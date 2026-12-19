@@ -51,13 +51,16 @@ async function ownedSocketDirAsync(dir, { recursive = true, uid = (typeof proces
 
 /** → `{needed: false}` | socketDirDecision's answer + `use` (the folder, checked) | + `refused` (why it cannot be used: a start
  *  refuses by name, and its owner decides again at the next start — 主开发 r9530 (1)). `warn` hears the refusal's words once. */
-function decideSocketRoot({ names = null, env = null, homeDir = null, platform = process.platform, uid = (typeof process.getuid === 'function' ? process.getuid() : null), base = null, warn = null } = {}) {
+function decideSocketRoot({ names = null, env = null, homeDir = null, platform = process.platform, uid = (typeof process.getuid === 'function' ? process.getuid() : null), base = null, warn = null, look = true } = {}) {
   if (String(platform) === 'win32') return { needed: false };
   const B = require('./browser-profiles.js');
   const e = env || {}, xdg = typeof e.XDG_RUNTIME_DIR === 'string' && e.XDG_RUNTIME_DIR ? e.XDG_RUNTIME_DIR : null;
   const d = B.socketDirDecision({ names: names || B.KEEPER_SOCKET_NAMES, home: e.HOME || homeDir, xdgRuntimeDir: xdg, socketDir: null, uid, base: base || B.SOCKET_DIR_BASE });
   if (!d.needed) return d;
   if (!d.fits) return { ...d, refused: `that folder itself would make a socket path of ${d.dirBytes} bytes` };
+  // r13949 (round 310 point 1): `look: false` — the decision by NAME only, no fs call (a paired machine's agent decides at install,
+  // on its main loop); its folder is judged by lookSocketRoot (off the loop, bounded, one check in flight) before anything uses it
+  if (look === false) return { ...d };
   const r = ownedSocketDir(d.dir, { recursive: true, uid });
   if (!r.ok) { const out = { ...d, refused: r.why, refusedKind: r.kind || 'unwritable' }; if (typeof warn === 'function') { try { warn(B.socketRootRefusal(out, r.why)); } catch { /* a journal line only */ } } return out; }
   return { ...d, use: d.dir };

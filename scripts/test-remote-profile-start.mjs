@@ -69,14 +69,14 @@ servers.add(cdp);
 const CDP_PORT = await new Promise((r) => cdp.listen(0, '127.0.0.1', () => r(cdp.address().port)));
 
 // ── the FAKE MACHINES: the real op table over a runtime that launches nothing, a platform, an env and file facts ──
-function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cli = '/usr/local/bin/agent-browser', noChrome = false, failSay = null } = {}) {
+function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cli = '/usr/local/bin/agent-browser', noChrome = false, failSay = null, failErr = null } = {}) {
   const home = path.join(ROOT, 'm-' + name); fs.mkdirSync(path.join(home, '.agent-browser'), { recursive: true });
-  const st = { running: new Map(), launches: [], noChrome, failSay };   // failSay (r9527): the driver refuses the launch in its OWN words, on stdout (its JSON mode), stderr empty
+  const st = { running: new Map(), launches: [], noChrome, failSay, failErr };   // failErr (r13952): the driver refuses on STDERR, its words as given   // failSay (r9527): the driver refuses the launch in its OWN words, on stdout (its JSON mode), stderr empty
   // the name the fake machine REPORTS for its CLI — never run: `runtime` is injected (test-ci-gate's tier rule reads a quoted `cmd:` as a real program)
   const FAKE_CLI_NAME = 'agent-browser';
   const fset = new Set(files);
   const runtime = {
-    launch: async (ns) => { st.launches.push(ns); if (st.failSay) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: st.failSay }) + '\n', stderr: '', json: { success: false, error: st.failSay }, error: 'Command failed: agent-browser open about:blank' }; if (st.noChrome) return { ok: false, stderr: '✗ No Chrome binary found. Run `agent-browser install` to download Chrome from Chrome for Testing.' }; st.running.set(ns, true); return { ok: true }; },
+    launch: async (ns) => { st.launches.push(ns); if (st.failErr) return { ok: false, code: 1, stdout: '', stderr: st.failErr, json: null, error: 'Command failed: agent-browser open about:blank' }; if (st.failSay) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: st.failSay }) + '\n', stderr: '', json: { success: false, error: st.failSay }, error: 'Command failed: agent-browser open about:blank' }; if (st.noChrome) return { ok: false, stderr: '✗ No Chrome binary found. Run `agent-browser install` to download Chrome from Chrome for Testing.' }; st.running.set(ns, true); return { ok: true }; },
     info: async (ns) => ({ active: !!st.running.get(ns), pid: st.running.get(ns) ? noProcessPid(1) : null, socketDir: null, version: '0.38.1' }),
     cdpUrl: async (ns) => (st.running.get(ns) ? { ok: true, url: `ws://127.0.0.1:${CDP_PORT}/devtools/browser/x` } : { ok: false, raw: { error: 'not running' } }),
     closeAll: async (ns) => { st.running.delete(ns); return { ok: true }; },
@@ -514,11 +514,17 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
     const stub = (bin, args, opts, cb) => { seen.push({ verb: args.slice(0, 2).join(' '), sd: (opts && opts.env && opts.env.AGENT_BROWSER_SOCKET_DIR) || null }); cb(null, JSON.stringify({ success: true, data: { active: false } }) + '\n', ''); };
     const installed = (Smod, env) => Smod.install({ env: { HOME: HOME6, PATH: PATH_ENV, ...env }, homeDir: HOME6, execFileImpl: stub, socketDirBase: SB6, platform: 'linux' });
     const long6 = installed(S, {});
-    const n1 = seen.length; await long6.runtime.info('vs-bp-0000000e', {});
+    const atInstall6 = { needed: !!long6.socket.needed, use: long6.socket.use || null, made: fs.existsSync(SHORT6) };   // r13949: decided by NAME — nothing made or judged on the agent's main loop
+    const n1 = seen.length; await S.runBrowserServeOp(long6, 'status', { profileId: 'bp-0000000e' });
     const ord6 = installed(S, { XDG_RUNTIME_DIR: XDG6 });
-    const n2 = seen.length; await ord6.runtime.info('vs-bp-0000000e', {});
-    ok(long6.socket.use === SHORT6 && seen.slice(n1, n2).length > 0 && seen.slice(n1, n2).every((x) => x.sd === SHORT6) && !ord6.socket.needed && seen.slice(n2).length > 0 && seen.slice(n2).every((x) => x.sd === null),
-      '⑥ B-ae3c: the paired machine decides ONCE at install — a long home with no runtime folder: its ops run under the short folder; with a runtime folder: no variable, the release\'s environment', { long: { needed: long6.socket.needed, use: long6.socket.use }, seen });
+    const n2 = seen.length; await S.runBrowserServeOp(ord6, 'status', { profileId: 'bp-0000000e' });
+    ok(atInstall6.needed && atInstall6.use === null && atInstall6.made === false && long6.socket.use === SHORT6 && seen.slice(n1, n2).length > 0 && seen.slice(n1, n2).every((x) => x.sd === SHORT6) && !ord6.socket.needed && seen.slice(n2).length > 0 && seen.slice(n2).every((x) => x.sd === null),
+      '⑥ B-ae3c + r13949: the paired machine decides ONCE at install, by NAME (no folder made there, nothing on its main loop) — a long home with no runtime folder: its first op judges the folder by the bounded look and runs under it; with a runtime folder: no variable, the release\'s environment', { atInstall6, long: { needed: long6.socket.needed, use: long6.socket.use }, seen });
+    // RED (the release's install, r13949): a copy whose install judges the folder there — made on the main loop before any op
+    { const sSrcI6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'); fs.rmSync(SHORT6, { recursive: true, force: true });
+      const InstS = mutantCopies('rps-r13949-install', REPO).load('src/browser-serve.js', anchored(sSrcI6, "machineSocketRoot({ env, homeDir, platform, base: socketDirBase, log, look: false })", "machineSocketRoot({ env, homeDir, platform, base: socketDirBase, log, look: true })   /* RED: judged at install */", 'the install decides by name'), 'install');
+      const inst6 = installed(InstS, {});
+      ok(fs.existsSync(SHORT6) && inst6.socket.use === SHORT6, 'RED (the release\'s install: the folder judged and made at install, on the agent\'s main loop) — the folder stands before any op; the first ⑥ leg is red on it', { made: fs.existsSync(SHORT6), use: inst6.socket.use || null }); }
     const SBP6 = path.join(SB6, 'p'), elsewhere6 = path.join(SB6, 'elsewhere'); for (const d of [SBP6, elsewhere6]) fs.mkdirSync(d, { recursive: true });
     try {
       fs.symlinkSync(elsewhere6, path.join(SBP6, `vs-ab-${uid6}`));
@@ -564,8 +570,10 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
           const na = carried.length; const a = await Smod.runBrowserServeOp(bsI, 'start', { profileId: 'bp-0000000e' }); out.a = { code: a.code || null, calls: carried.slice(na) };   // the stand-in's open answers no browser: judged by the calls, as serveStarts' legs are
           bsI.lookCheck = () => new Promise(() => { }); bsI.lookBoundMs = 150;   // the temp folder stops answering
           const b = await Smod.runBrowserServeOp(bsI, 'start', { profileId: 'bp-0000000f' }); out.b = { ok: !!b.ok, code: b.code || null, error: String(b.error || '') };
-          delete bsI.lookCheck; delete bsI.lookBoundMs;
+          // r13949: the Stop while the temp folder STILL does not answer — the held root needs no look (an op that is not a start looks
+          // only where no folder is held)
           const n0 = carried.length; await Smod.runBrowserServeOp(bsI, 'stop', { profileId: 'bp-0000000e' }); out.stop = carried.slice(n0);
+          delete bsI.lookCheck; delete bsI.lookBoundMs;
         } finally { try { fs.rmSync(base, { recursive: true, force: true }); } catch { } }
         return out;
       };
@@ -575,7 +583,7 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
       ok(heldOk(KH6), '⑥ B-ae3c (r9966 (i)): ON THE PAIRED MACHINE, a look the temp folder did not answer never replaces the held root — the start that met it is refused by name, and the running browser\'s Stop still carries the short folder', KH6);
       const NoHoldS = mutantCopies('rps-r9966', REPO).load('src/browser-serve.js', anchored(sSrcK6, " if (looked.refusedKind === 'unanswered') return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(looked, looked.refused) };", "   /* RED: the unanswered look replaces the held root */", 'the held root\'s guard'), 'nohold');
       const KHR6 = await held6(keepHeld(NoHoldS, 'r'));
-      ok(!heldOk(KHR6) && KHR6.stop.some((x) => x.sd !== KHR6.short6), 'RED (the unanswered look written over the held root, the follow\'s form) — the running browser\'s Stop runs under the long folder and misses it; the leg above is red on it', KHR6);
+      ok(!heldOk(KHR6) && (KHR6.stop.length === 0 || KHR6.stop.some((x) => x.sd !== KHR6.short6)), 'RED (the unanswered look written over the held root, the follow\'s form) — the running browser\'s Stop is refused or runs under the long folder and misses it; the leg above is red on it', KHR6);
     } finally { for (const d of [SBP6, elsewhere6]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
     // RED: the release's install (no decision) — the long home's ops carry no short folder
     const sSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
@@ -583,6 +591,66 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
     const rel6 = installed(RelS, {});
     const n3 = seen.length; await rel6.runtime.info('vs-bp-0000000e', {});
     ok(!rel6.socket.use && seen.slice(n3).length > 0 && seen.slice(n3).every((x) => x.sd === null), 'RED (the release\'s install) — on the long home its ops carry no short folder (the real driver refuses the 104-byte socket); the first ⑥ leg is red on it', { seen: seen.slice(n3) });
+    // ═══ r13949 / r13952: THE FIRST LOOK — (a) refused or past its bound: the first op that is not a start is refused BY NAME (as a start
+    // is), never run with no folder and never hung, and the refusal is never kept; (b) two first ops at once share ONE look, a later start
+    // looks for itself. Each with its RED in a copy of src/browser-serve.js ═══
+    {
+      const SD7 = require('../src/socket-dir.js'), elsewhere7 = path.join(SB6, 'elsewhere7'); fs.mkdirSync(elsewhere7, { recursive: true });
+      const hold7 = async (pr) => { const keep = setInterval(() => { }, 1000); try { return await pr; } finally { clearInterval(keep); } };   // the look's bound is unref'd
+      const lookIn = (Smod, tag, { plant = false, hang = false, count = null } = {}) => {
+        const base = path.join(SB6, 'f' + tag); fs.mkdirSync(base, { recursive: true });
+        const short = path.join(base, `vs-ab-${uid6}`), calls = [], m7 = machine('first-look-' + tag);
+        const stub7 = (bin, args, opts, cb) => { calls.push({ verb: args.slice(0, 2).join(' '), sd: (opts && opts.env && opts.env.AGENT_BROWSER_SOCKET_DIR) || null }); cb(null, JSON.stringify({ success: true, data: { active: false } }) + '\n', ''); };
+        if (plant) fs.symlinkSync(elsewhere7, short);
+        const bsF = Smod.install({ env: { HOME: HOME6, PATH: PATH_ENV }, homeDir: HOME6, execFileImpl: stub7, socketDirBase: base, platform: 'linux', displayProbe: m7.bs.displayProbe });
+        bsF.facts = m7.bs.facts;
+        if (hang) { bsF.lookCheck = () => new Promise(() => { }); bsF.lookBoundMs = 150; }
+        if (count) bsF.lookCheck = async (d, o) => { count.n++; await new Promise((r) => setTimeout(r, 40)); return SD7.ownedSocketDirAsync(d, o); };
+        return { bsF, short, calls };
+      };
+      const status7 = (Smod, bsF, id = 'bp-0000000e') => Smod.runBrowserServeOp(bsF, 'status', { profileId: id });
+      const refusedFirst = async (Smod, tag) => {
+        const { bsF, short, calls } = lookIn(Smod, tag, { plant: true });
+        const r1 = await status7(Smod, bsF), c1 = calls.length;
+        fs.unlinkSync(short);   // put right
+        const r2 = await status7(Smod, bsF);
+        return { r1: { ok: !!r1.ok, code: r1.code || null, error: String(r1.error || '') }, c1, r2: { ok: !!r2.ok, code: r2.code || null }, after: calls.slice(c1), short };
+      };
+      const silentFirst = async (Smod, tag) => {
+        const { bsF, short, calls } = lookIn(Smod, tag, { hang: true });
+        const r1 = await status7(Smod, bsF), c1 = calls.length;   // it answers at all: the look's own bound ended the wait (its words say so)
+        delete bsF.lookCheck; delete bsF.lookBoundMs;
+        const r2 = await status7(Smod, bsF);
+        return { r1: { code: r1.code || null, error: String(r1.error || '') }, c1, r2: { code: r2.code || null }, after: calls.slice(c1), short };
+      };
+      const countLooks = async (Smod, tag) => {
+        const count = { n: 0 }, { bsF, short, calls } = lookIn(Smod, tag, { count });
+        const [a, b] = await Promise.all([status7(Smod, bsF, 'bp-0000000e'), status7(Smod, bsF, 'bp-0000000f')]);
+        const afterTwo = count.n;
+        await Smod.runBrowserServeOp(bsF, 'start', { profileId: 'bp-0000000e' });   // the stand-in's open answers no browser: judged by its look
+        return { afterTwo, afterStart: count.n, a: a.code || null, b: b.code || null, sd: [...new Set(calls.map((x) => x.sd))], short };
+      };
+      const refusedOk = (o) => o.r1.code === 'socket_dir_unavailable' && /SYMLINK/.test(o.r1.error) && o.c1 === 0 && o.r2.code === null && o.after.length > 0 && o.after.every((x) => x.sd === o.short);
+      const silentOk = (o) => o.r1.code === 'socket_dir_unavailable' && /did not answer in time/.test(o.r1.error) && o.c1 === 0 && o.r2.code === null && o.after.length > 0 && o.after.every((x) => x.sd === o.short);
+      const countOk = (o) => o.afterTwo === 1 && o.afterStart === 2 && !o.a && !o.b && o.sd.length === 1 && o.sd[0] === o.short;
+      const RF = await hold7(refusedFirst(S, 'refused'));
+      ok(refusedOk(RF), '⑥ r13952 (a): the FIRST op that is not a start meets a folder that is not ours — refused BY NAME as a start is (nothing asked of the driver, no op run with no folder); put right, the next op looks again and runs under the short folder (the refusal never kept)', RF);
+      const SF = await hold7(silentFirst(S, 'silent'));
+      ok(silentOk(SF), '⑥ r13952 (a): a first look past its bound — that op is refused by name WITHIN the bound (never hung on it), and the next op looks again and runs under the short folder', SF);
+      const CL = await hold7(countLooks(S, 'count'));
+      ok(countOk(CL), '⑥ r13952 (b): two first ops at once SHARE ONE look (1 check), and a later start still looks for itself (2); every call under the short folder', CL);
+      const sSrcF7 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), MF7 = mutantCopies('rps-r13952', REPO);
+      const NoFolderS = MF7.load('src/browser-serve.js', anchored(sSrcF7, " if (bs.socket && bs.socket.needed && bs.socket.fits !== false && !bs.socket.use) return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(bs.socket, bs.socket.refused) }; }", " }   /* RED: the op runs with no folder */", 'the first look\'s refusal'), 'nofolder');
+      const RFr = await hold7(refusedFirst(NoFolderS, 'refused-red'));
+      ok(!refusedOk(RFr) && RFr.c1 > 0, 'RED (a copy whose op runs after a refused first look) — the driver is asked with no folder; the (a) leg is red on it', RFr);
+      const KeptRefS = MF7.load('src/browser-serve.js', anchored(sSrcF7, "if (!d || !d.needed || d.fits === false || d.use) return null;", "if (!d || !d.needed || d.fits === false || d.use || d.refused) return null;   /* RED: the refusal kept */", 'the first look looks again'), 'keptref');
+      const RFk = await hold7(refusedFirst(KeptRefS, 'kept-red'));
+      ok(!refusedOk(RFk) && RFk.r2.code === 'socket_dir_unavailable', 'RED (a copy that keeps the first look\'s refusal) — put right, the next op is still refused; the (a) leg is red on it', RFk);
+      const EachS = MF7.load('src/browser-serve.js', anchored(anchored(sSrcF7, "  if (!bs.firstLook) {", "  if (true) {   /* RED: every op looks for itself */", 'the one look in flight'), "...(bs.lookCheck ? { check: bs.lookCheck } : {})", "...(bs.lookCheck ? { check: (...a) => bs.lookCheck(...a) } : {})   /* RED: a check of its own, never joined */", 'the look\'s check'), 'each');
+      const CLr = await hold7(countLooks(EachS, 'count-red'));
+      ok(!countOk(CLr) && CLr.afterTwo === 2, 'RED (a copy where each op starts a look of its own with a check of its own) — two first ops make two looks at once; the (b) leg is red on it', CLr);
+      try { fs.rmSync(elsewhere7, { recursive: true, force: true }); } catch { }
+    }
   } finally { try { fs.rmSync(SB6, { recursive: true, force: true }); } catch { } }
 }
 
@@ -621,7 +689,7 @@ console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s o
   const rowOk = (o) => !!o.thrown && o.thrown.code === 'launch_failed' && !o.thrown.message.includes(WORDS) && /did not start: Command failed/.test(o.thrown.message) && o.lastError === `dev-say: the browser did not start: ${WORDS}`;
   const H7 = await hubStart(K, A, 'own');
   ok(rowOk(H7), '⑦ r9527: on the HUB, the person\'s row says the machine\'s driver words (as a start on the hub says its own), while the reply an agent reads keeps today\'s words', H7);
-  const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: r.said.slice(0, 300) } : {});", ");   /* RED: the words dropped */", 'the access layer carries the words'), 'access');
+  const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: doorText(r.said, 300) } : {});", ");   /* RED: the words dropped */", 'the access layer carries the words'), 'access');
   const HA7 = await hubStart(K, AR7, 'red-access');
   const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const KR7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null;", "const row = null;   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
@@ -632,6 +700,57 @@ console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s o
   const KB7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row)", "failed(e.code || 'launch_failed', row || `${p.host}: ${e.message}`, row)   /* RED: WAY B */", 'the thrown reply\'s words'), 'wayb');
   const HB7 = await hubStart(KB7, A, 'red-wayb');
   ok(!rowOk(HB7) && !!HB7.thrown && HB7.thrown.message.includes(WORDS), 'RED (WAY B: the driver\'s words in the thrown reply) — the reply an agent reads would carry them; the hub leg above is red on it', HB7);
+}
+
+// ═══ r13949 / r13952 (c)(d): ONE MASKING, THE MASK BEFORE THE CUT — a machine's failed start whose driver words carry a sign-in (a
+// credential in a URL) straddling the cut: the agent masks before it cuts, in BOTH fields; the hub's door masks a machine's WHOLE text
+// before it bounds it; THE MIXED PAIR both ways (a new agent with an older hub, a new hub with an older agent). REDS: an agent that cuts
+// first, the release's agent and door together (no mask), a door that cuts first ═══
+console.log('— ⑧ r13949: one masking for both fields of a failed start — the mask before the cut, the hub\'s door, the mixed pair');
+{
+  const CRED = ['https://alice', ':', 'opensesame', '@', 'mail.example.com/login'].join('');   // built at run time: a URL credential (what maskSignIns masks)
+  const leaks = (t) => /alice|opens/.test(String(t || ''));
+  const STRADDLE = 'x'.repeat(285) + ' ' + CRED + ' — the rest of the line';   // the credential begins at 286: a cut at 300 falls inside it
+  const SHORT8 = 'the driver could not open ' + CRED;
+  const agentRefusal = async (Smod, words, tag) => { const m = machine('mask-' + tag, { platform: 'linux', files: ['/usr/bin/google-chrome'], failErr: words }); const r = await Smod.runBrowserServeOp(m.bs, 'start', { profileId: 'bp-0000000c' }); return { code: r.code || null, error: String(r.error || ''), said: String(r.said || '') }; };
+  const agentOk = (o) => o.code === 'launch_failed' && /^the browser did not start: x{20}/.test(o.error) && o.error.includes('https://***@') && o.said.includes('https://***@') && !leaks(o.error) && !leaks(o.said);
+  const A8 = await agentRefusal(S, STRADDLE, 'agent');
+  ok(agentOk(A8), '⑧ r13952 (c): the agent\'s refusal MASKS BEFORE IT CUTS, in both fields — a credential straddling the 300th character leaves no part of itself raw in error or said', A8);
+  const sSrc8 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), aSrc8 = fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), M8 = mutantCopies('rps-r13949-mask', REPO);
+  const ERR_NOW = "B.maskSignIns((r.stderr || r.error || r.stdout || '').trim()).slice(0, 300)";
+  const CutFirstS = M8.load('src/browser-serve.js', anchored(sSrc8, ERR_NOW, "B.maskSignIns((r.stderr || r.error || r.stdout || '').trim().slice(0, 300))   /* RED: the cut first */", 'the agent masks before it cuts'), 'cutfirst');
+  const A8c = await agentRefusal(CutFirstS, STRADDLE, 'agent-cutfirst');
+  ok(!agentOk(A8c) && leaks(A8c.error), 'RED (an agent that cuts before it masks) — the credential\'s first half stays raw in error; the leg above is red on it', A8c);
+  // the hub's door, over a device whose agent is this tree's or the release's, through this tree's door or the release's
+  const OldS = M8.load('src/browser-serve.js', anchored(sSrc8, ERR_NOW, "(r.stderr || r.error || r.stdout || '').trim().slice(0, 300)   /* the release's agent: no mask on error */", 'the agent\'s error words'), 'oldagent');
+  const OldA = M8.load('src/server/browser-access.js', anchored(anchored(aSrc8, "(r && r.error) ? doorText(r.error) : `browser-serve", "(r && r.error) || `browser-serve", 'the door\'s error words'), "{ said: doorText(r.said, 300) }", "{ said: r.said.slice(0, 300) }", 'the door\'s said words'), 'oldhub');   // stale-pins: kept — the release's door put back in a copy (the mixed pair's older hub), on purpose
+  const hubSay = async (Smod, Amod, words, tag, reply = null) => {
+    const id = 'dev-mask-' + tag, m = machine(id, { platform: 'linux', files: ['/usr/bin/google-chrome'], failErr: words });
+    MACH[id] = m; CAPS[id] = ['browser-serve'];
+    const self = { connect: async () => ({ info: { capabilities: CAPS[id] } }), _request: async ({ action, params }) => ({ result: reply ? reply : await Smod.runBrowserServeOp(m.bs, action, params) }) };
+    devices[id] = { browserServe: (action, params) => DeviceManager.prototype.browserServe.call(self, action, params) };
+    const acc = Amod.create({ hosts, env: () => ({ PATH: PATH_ENV, HOME }), homeDir: HOME, install: false, log });
+    try { await acc.call(id, 'start', { profileId: 'bp-0000000c' }); return { thrown: null }; }
+    catch (e) { return { thrown: { code: (e && e.code) || null, message: String((e && e.message) || ''), said: e && e.said != null ? String(e.said) : null } }; }
+    finally { try { acc.shutdown(); } catch { } delete devices[id]; }
+  };
+  const hubOk = (o) => !!o.thrown && o.thrown.code === 'launch_failed' && o.thrown.message.includes('https://***@') && !leaks(o.thrown.message) && !leaks(o.thrown.said);
+  const H8 = await hubSay(S, A, SHORT8, 'both-new');
+  ok(hubOk(H8), '⑧ r13949: a new agent through the new door — the thrown refusal (every reader after the door: the keeper\'s record and its thrown error, the page, the browser CLI, a journal line) carries the masked words', H8);
+  const H8a = await hubSay(S, OldA, SHORT8, 'new-agent-old-hub');
+  ok(hubOk(H8a), '⑧ r13949 THE MIXED PAIR (a new agent with an older hub): the agent masks at the source, so the release\'s door hands on masked words', H8a);
+  const H8b = await hubSay(OldS, A, SHORT8, 'old-agent-new-hub');
+  ok(hubOk(H8b), '⑧ r13949 THE MIXED PAIR (a new hub with an older agent): the agent hands its raw words; the new door masks them', H8b);
+  const H8r = await hubSay(OldS, OldA, SHORT8, 'both-old');
+  ok(!hubOk(H8r) && leaks(H8r.thrown && H8r.thrown.message), 'RED (the release\'s agent and the release\'s door together) — the credential reaches every reader raw; the two mixed-pair legs above are red on it', H8r);
+  // (c)(d) the door masks a machine's WHOLE text before it bounds it: an arbitrary refusal of 700 characters, a credential straddling 600
+  const LONG8 = 'y'.repeat(585) + ' ' + CRED + ' ' + 'z'.repeat(80), reply8 = { ok: false, code: 'launch_failed', error: LONG8 };
+  const D8 = await hubSay(S, A, '', 'door-long', reply8);
+  const doorOk = (o) => !!o.thrown && !leaks(o.thrown.message) && o.thrown.message.length <= 600 && /^y{20}/.test(o.thrown.message);
+  ok(doorOk(D8), '⑧ r13952 (c)(d): at the hub\'s door a machine\'s words are another party\'s text — the WHOLE text masked, then bounded (600): no part of a credential raw, nothing past the bound', { len: D8.thrown && D8.thrown.message.length, leaks: leaks(D8.thrown && D8.thrown.message) });
+  const CutFirstA = M8.load('src/server/browser-access.js', anchored(aSrc8, "B.maskSignIns(String(s == null ? '' : s)).slice(0, max)", "B.maskSignIns(String(s == null ? '' : s).slice(0, max))   /* RED: the cut first */", 'the door masks before it cuts'), 'doorcut');
+  const D8r = await hubSay(S, CutFirstA, '', 'door-cutfirst', reply8);
+  ok(!doorOk(D8r) && leaks(D8r.thrown && D8r.thrown.message), 'RED (a door that cuts before it masks) — the credential\'s first half reaches the readers raw; the leg above is red on it', { leaks: leaks(D8r.thrown && D8r.thrown.message) });
 }
 
 console.log(`\ntest-remote-profile-start: ${pass} passed, ${fail} failed`);

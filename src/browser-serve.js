@@ -43,7 +43,8 @@ function install({ env = process.env, homeDir = os.homedir(), log = null, cmd = 
   const facts = F.createBrowserFacts({ env, cmd, ...(execFileImpl ? { execFileImpl } : {}) });
   // 主开发 r9426 (row B-ae3c) / r9635: the root decided at install; its folder looked at again at each start (src/socket-dir.js
   // lookSocketRoot, off the main loop) — every op reads the one held now
-  const bs = { socket: machineSocketRoot({ env, homeDir, platform, base: socketDirBase, log }), log };
+  // r13949 (round 310 point 1): decided by NAME at install (no fs call on the agent's main loop); the folder is judged by the first op's look
+  const bs = { socket: machineSocketRoot({ env, homeDir, platform, base: socketDirBase, log, look: false }), log };
   const runtime = F.createBrowserRuntime({ env, cmd, log, ...(execFileImpl ? { execFileImpl } : {}), socketDir: () => (bs.socket && bs.socket.use) || null });
   // lane headless-fallback: the display probe runs HERE, where the browser runs (injectable for the gate)
   // lane remote-profile-start: the machine's platform + env + file reads (injectable: the gate's fake win32 / darwin machines)
@@ -55,8 +56,26 @@ function install({ env = process.env, homeDir = os.homedir(), log = null, cmd = 
  *  longest names, and the one folder check). Set ONLY when this machine's own root ($XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser) would put
  *  a profile's socket past the driver's 103 bytes: otherwise every op hands the driver exactly the release's environment.
  *  → socketDirDecision's answer + `use` (the folder, verified) | `refused` (why it cannot be used: a start refuses by name, and the next start's look tries again). */
-function machineSocketRoot({ env = process.env, homeDir = os.homedir(), platform = process.platform, base = null, log = null } = {}) {
-  return require('./socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES, env, homeDir, platform, base, warn: (t) => { try { if (log) (log.warn || log.log || log).call(log, `[browser-serve] ${t}`); } catch { /* a journal line only */ } } });
+function machineSocketRoot({ env = process.env, homeDir = os.homedir(), platform = process.platform, base = null, log = null, look = true } = {}) {
+  return require('./socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES, env, homeDir, platform, base, look, warn: (t) => { try { if (log) (log.warn || log.log || log).call(log, `[browser-serve] ${t}`); } catch { /* a journal line only */ } } });
+}
+/** The look's options, ONE place: the gate's seams (`lookCheck`, `lookBoundMs`) and the journal's words. */
+function lookOptsOf(bs) {
+  return { ...(bs.lookCheck ? { check: bs.lookCheck } : {}), ...(bs.lookBoundMs ? { boundMs: bs.lookBoundMs } : {}), warn: (t) => { try { if (bs.log) (bs.log.warn || bs.log.log || bs.log).call(bs.log, `[browser-serve] ${t}`); } catch { /* a journal line only */ } } };
+}
+/** r13949 (round 310 point 1): THE FIRST LOOK — the folder decided by name at install is judged (its mode, its owner, the link check)
+ *  by the SAME bounded look as every start (src/socket-dir.js lookSocketRoot: off the main loop, bounded, one check in flight a
+ *  folder) before an op that is not a start uses it; ops that come together share the one look in flight. A start looks for
+ *  itself (as before). A look refused or past its bound is never kept (r13952 (a)): the op that waited is refused by name, as a
+ *  start is, and the next op looks again. Nothing to look at (not needed, does not fit, a folder held): nothing waits. */
+function firstLook(bs) {
+  const d = bs.socket;
+  if (!d || !d.needed || d.fits === false || d.use) return null;
+  if (!bs.firstLook) {
+    const mine = require('./socket-dir.js').lookSocketRoot(d, lookOptsOf(bs)).then((x) => { if (!bs.socket || !bs.socket.use) bs.socket = x; }, () => { /* the look answers by name; nothing thrown */ }).finally(() => { if (bs.firstLook === mine) bs.firstLook = null; });
+    bs.firstLook = mine;
+  }
+  return bs.firstLook;
 }
 
 /**
@@ -224,6 +243,9 @@ async function runBrowserServeOp(bs, action, params = {}) {
   if (op === 'builds') return { ok: true, listing: BB.buildsView(BB.listBuilds({ homeDir: bs.homeDir })), ready: machineReady(bs) };
   const place = placeOf(bs, p.profileId);
   if (!place.ok) return place;
+  // r13949 / r13952 (a): the folder judged before an op uses it (a start looks for itself); a first look refused or past its bound
+  // refuses the op by name, as a start is refused — never an op run with no folder on a home that needs one
+  if (op !== 'start') { const fl = firstLook(bs); if (fl) await fl; if (bs.socket && bs.socket.needed && bs.socket.fits !== false && !bs.socket.use) return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(bs.socket, bs.socket.refused) }; }
   const { ns, dir } = place;
   if (op === 'status') {
     const info = await bs.runtime.info(ns, { dir });
@@ -247,7 +269,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
     // 主开发 r9966 (i): A LOOK THE TEMP FOLDER DID NOT ANSWER NEVER REPLACES THE HELD ROOT — the browsers running under it keep it (their Stop,
     // status and address still reach them); this start is refused by name, and the next start looks again. A refusal of the other kinds
     // (planted, another user's, unwritable) does replace it: that folder is gone or not ours, and the sockets went with it
-    if (bs.socket && bs.socket.needed) { const looked = await require('./socket-dir.js').lookSocketRoot(bs.socket, { ...(bs.lookCheck ? { check: bs.lookCheck } : {}), ...(bs.lookBoundMs ? { boundMs: bs.lookBoundMs } : {}), warn: (t) => { try { if (bs.log) (bs.log.warn || bs.log.log || bs.log).call(bs.log, `[browser-serve] ${t}`); } catch { /* a journal line only */ } } }); if (looked.refusedKind === 'unanswered') return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(looked, looked.refused) }; bs.socket = looked; }   // 主开发 r9635: the look at each start, off the main loop (gone: made again; no longer ours: refused by name, never kept)
+    if (bs.socket && bs.socket.needed) { const looked = await require('./socket-dir.js').lookSocketRoot(bs.socket, lookOptsOf(bs)); if (looked.refusedKind === 'unanswered') return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(looked, looked.refused) }; bs.socket = looked; }   // 主开发 r9635: the look at each start, off the main loop (gone: made again; no longer ours: refused by name, never kept)
     if (bs.socket && bs.socket.needed && !bs.socket.use) return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(bs.socket, bs.socket.refused) };   // B-ae3c: no root fits — by name, before anything is created here
     try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
     const headed = p.headed === true || p.headed === 'yes' ? true : (p.headed === false || p.headed === 'no' ? false : null);
@@ -269,8 +291,9 @@ async function runBrowserServeOp(bs, action, params = {}) {
     if (!r.ok && /No Chrome binary found/i.test([r.stderr, r.error, r.stdout].filter(Boolean).join('\n'))) { const step = stepFor('browser_missing', bs.platform || process.platform); return { ok: false, code: 'browser_missing', error: 'no browser can start on this machine: there is no Chrome here for it to run — the user installs one once on this machine (the Agent browser panel names the one command)', step, display: plan.fact }; }
     // 主开发 r9527 (WAY A): `error` keeps today's words (every reply an agent reads); `said` = the driver's OWN words in record 3281's order
     // (its JSON reply first) — the hub keeps them in the record's lastError (the owner's row and an agent's status read it, r9767), as it does
-    // for a start on the hub
-    if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${(r.stderr || r.error || r.stdout || '').trim().slice(0, 300)}`, said: B.driverFailText(r).text, display: plan.fact };
+    // for a start on the hub. r13949 (round 310 point 3): ONE MASKING for both fields — `error`'s words pass the same sign-in mask as `said`'s,
+    // never a person's sign-in raw beside the masked one
+    if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${B.maskSignIns((r.stderr || r.error || r.stdout || '').trim()).slice(0, 300)}`, said: B.driverFailText(r).text, display: plan.fact };
     const info = await bs.runtime.info(ns, { dir });
     if (!info.active) return { ok: false, code: 'launch_failed', error: 'the daemon did not report itself active after open', display: plan.fact };
     // …and this op's own cdp-url asks under the LAUNCH's view (the planned file, its idle, its HEADED) — a differing view

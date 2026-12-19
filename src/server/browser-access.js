@@ -49,6 +49,10 @@ function access() {
 }
 
 const named = (code, msg) => { const e = new Error(msg); e.code = code; return e; };
+/** r13952 (c)(d): a machine's words at this door are another party's text — the WHOLE text masked first (B.maskSignIns), then bounded
+ *  (the cut after the mask, never in the middle of a sign-in it would then show raw). → a string */
+const DOOR_TEXT_MAX = 600;
+const doorText = (s, max = DOOR_TEXT_MAX) => B.maskSignIns(String(s == null ? '' : s)).slice(0, max);
 
 /**
  * @param hosts   HostManager (deviceBounded / get / isLocal) or null (local only)
@@ -92,7 +96,10 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
       catch (e) { throw named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`); } // lane browser-admin 2a: an agent too old to list builds says so by name
     }
     // lane remote-profile-start: a machine's refusal keeps its ONE step (`{code, command, shell}`) for whoever says it
-    if (!r || r.ok === false) throw Object.assign(named((r && r.code) || 'op_failed', (r && r.error) || `browser-serve ${action} failed on ${hostId || 'this machine'}`), r && r.step ? { step: r.step } : {}, r && typeof r.said === 'string' && r.said ? { said: r.said.slice(0, 300) } : {});   // 主开发 r9527 / r9767: the driver's own words ride beside the refusal (the record's lastError keeps them; the message is today's)
+    // r13949 (round 310 point 3): a machine's refusal words are MASKED here, the hub's one door — an agent that predates the masked reply
+    // (a mixed pair) hands its driver's raw words; every reader after this door (the keeper's record and its thrown error, the page, the
+    // browser CLI, a journal line) reads the masked text
+    if (!r || r.ok === false) throw Object.assign(named((r && r.code) || 'op_failed', (r && r.error) ? doorText(r.error) : `browser-serve ${action} failed on ${hostId || 'this machine'}`), r && r.step ? { step: r.step } : {}, r && typeof r.said === 'string' && r.said ? { said: doorText(r.said, 300) } : {});   // 主开发 r9527 / r9767: the driver's own words ride beside the refusal (the record's lastError keeps them; the message is today's)
     return r;
   }
 
