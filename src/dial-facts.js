@@ -711,8 +711,15 @@ function dialRowStateOf(d, h) {
  * remote shell's command line (the same on the machine). `args` is the argument string, `installer` the script text.
  * → `{remote, stdin}` — the remote command never carries a token.
  */
-function sshInstallInvocation({ args = '', installer = '' } = {}) {
-  return { remote: 'bash -s', stdin: `set -- ${String(args)}\n${String(installer)}` };
+// 主开发 r13927 S0 (a): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the graduation's base (and the dial address made from it)
+// ride as ARGUMENTS: the hub hands these lists to src/remote-command.js's ARGV_SCRIPT (each encoded, decoded by sh, then exec'd); this
+// file only lists them (it rides the device bundle and requires nothing for it)
+const gradPrecheckArgv = (base) => ['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '10', `${base}/api/home`];
+const gradInstallArgv = (base, dialUrl) => ['bash', '-s', '--', '--bundle-url', `${base}/vibespace-device.js`, '--dial', String(dialUrl)];
+/** `built`: the hub's built command (gradInstallArgv through the builder) — the request-named values ride as bash's arguments and the
+ *  stdin line appends the hub-made ones after them («"$@"»); with none, the bare `bash -s` as before */
+function sshInstallInvocation({ args = '', installer = '', built = null } = {}) {
+  return { remote: built || 'bash -s', stdin: `set -- ${built ? '"$@" ' : ''}${String(args)}\n${String(installer)}` };
 }
 
 /** THE door a machine's row draws for a NEW PAIRING (lane lg-remote-hardening, unit 3's cure) — the words that send a person
@@ -730,5 +737,5 @@ module.exports = {
   hostOf, HUB_ID_RE, hubIdOf, dialUrlOf, dialBaseOfUrl, DIAL_BASE_MAX, dialAddressCandidates, dialBaseVerdict, ipv4Class, isLoopbackBase, isLoopbackAddress, bindAdmits, dialDefaultChoice, baseOfDialedHost, authorityOf,
   dialFailureOf, dialHeadersOf, parseDialHeaders, refusalSentence, nextDialStatus, dialLogLine,
   dialCheckLines, dialReasonOf, dialRowState, inPlacePushVerdict, duplicateDialVerdict, DUP_NOTE_MS, refusalBudget, refusalAddressKey, REFUSAL_BUDGET,
-  sshInstallInvocation, deviceIdOf, pairNameShown, pairNameVerdict, pairRequestVerdict, DAEMON_PLATFORMS, commandOsOf, pairingDoorOf,
+  sshInstallInvocation, gradPrecheckArgv, gradInstallArgv, deviceIdOf, pairNameShown, pairNameVerdict, pairRequestVerdict, DAEMON_PLATFORMS, commandOsOf, pairingDoorOf,
 };

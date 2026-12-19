@@ -825,9 +825,9 @@
   },
   {
    "file": "src/ws-handler.js",
-   "at": "execFile('ssh', [...hosts.sshArgs(h), '--',",
+   "at": "const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])],",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",

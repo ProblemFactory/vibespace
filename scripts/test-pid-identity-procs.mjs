@@ -424,8 +424,10 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
 {
   const WS = require(path.join(REPO, 'src/writer-sweep.js'));
   const wsSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-  const tm = /execFile\('ssh', \[\.\.\.hosts\.sshArgs\(h\), '--',\n([\s\S]*?)\],\n\s*\{ env: hosts\.sshEnv\(\), timeout: 15000 \}/.exec(wsSrc);   // lane spawn-env-debts: every ssh road hands hosts.sshEnv()
-  const sshKill = tm ? new Function('PI', 'sshSidSafe', 'data', 'return ' + tm[1].trim())(PI, 'sid-x', { sessionId: 'sid-x' }) : '';
+  // 主开发 r13927 S0 (b): the Terminate's FIXED text is src/proc-identity.js sshTerminateScript, handed on the far sh's stdin with the
+  // stripped id as its argument (src/ws-handler.js) — run here as written, «$1» set as the built command sets it
+  const tm = wsSrc.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])") && wsSrc.includes("termChild.stdin.end(PI.sshTerminateScript() + '\\n');");
+  const sshKill = tm ? `set -- sid-x\n${PI.sshTerminateScript()}` : '';
   const shCase = async (kind, startOf, given = null) => {
     const home = fs.mkdtempSync(path.join(tmp, 'home-')); const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
     const dir = path.join(home, '.vibespace/agentd/state/sessions'); fs.mkdirSync(dir, { recursive: true });
@@ -439,7 +441,7 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   const births = { true: (pid) => ({ startTime: PI.startToken(pid) }), wrong: () => ({ startTime: 'l1' }), none: () => ({}) };
   const runs = await Promise.all(['sweep', 'ssh'].flatMap((k) => Object.entries(births).map(async ([b, f]) => [k + ':' + b, await shCase(k, f)])));
   const R = Object.fromEntries(runs);
-  ok(!!tm && /vs_same_proc "\$P" "\$T"/.test(sshKill) && sshKill.startsWith('vs_same_proc() {'), 'the ssh kill embeds the sh twin and compares before both of its signals (template read off src/ws-handler.js)');
+  ok(!!tm && /vs_same_proc "\$P" "\$T"/.test(sshKill) && PI.sshTerminateScript().startsWith('vs_same_proc() {'), 'the ssh kill embeds the sh twin and compares before both of its signals (template read off src/ws-handler.js)');
   ok(!R['sweep:true'].lived && R['sweep:true'].out === `SWEPT:${R['sweep:true'].pid}`, `writer sweep, the TRUE startTime: SWEPT (${R['sweep:true'].out})`);
   ok(R['sweep:wrong'].lived && R['sweep:wrong'].out === `REFUSED:${R['sweep:wrong'].pid}:pid-recycled`, `writer sweep, a WRONG startTime: REFUSED by name, the sleep lives (${R['sweep:wrong'].out})`);
   // B-0bd4 U1: a birth-less meta whose pid answers is UNPROVEN — never signalled, and the resume it guards is refused by name

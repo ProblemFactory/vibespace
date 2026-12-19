@@ -695,6 +695,16 @@ function identityFromToken(pid, token, bootId) {
  *  unknown-identity | unknown. Linux: /proc/<pid>/stat field 22 counted from the LAST ') ' (comm may hold one) +
  *  /proc/sys/kernel/random/boot_id; else `ps -o lstart= -p`. Embedded verbatim by the writer sweep and the ssh kill,
  *  exactly as cliIdentityShellFns() is; test-pid-identity drives it against a REAL scratch sleep. */
+// 主开发 r13927 S0 (b): THE ssh TERMINATE's FIXED TEXT — the far sh reads it on its STANDARD INPUT (src/ws-handler.js) and takes the
+// session's id as its FIRST ARGUMENT («$1»: the stripped id, handed by the one builder as an encoded argument), never as text of it — the
+// state file, the keeper's stop and the token file's removal all take that one id. B-5ee1 / B-0bd4 U1 as they were: the recorded birth
+// compared before either signal (vs_same_proc), a birth-less pid that answers said UNPROVEN and never signalled
+function sshTerminateScript() {
+  return `${procIdentityShellFns()}\nM="$HOME/.vibespace/agentd/state/sessions/$1.json"; P=$(grep -o '"childPid":[0-9]*' "$M" 2>/dev/null | cut -d: -f2); T=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$M" 2>/dev/null | head -1); `
+    + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi; [ -n "$P" ] && kill $P 2>/dev/null; `
+    + `node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$1" 2>/dev/null; `
+    + `sleep 2; [ -n "$P" ] && vs_same_proc "$P" "$T" && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-$1"`;
+}
 function procIdentityShellFns() {
   return `vs_same_proc() {
   VS_SAME_WHY=unknown-identity
@@ -833,7 +843,7 @@ module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
-  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
+  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,
   wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS, powershellPath, startTokenOf, birthOf, psBirthEnv,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };

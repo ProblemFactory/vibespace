@@ -609,9 +609,44 @@ const GRAD_ARGS = '--bundle-url "http://hub.example:3456/vibespace-device.js" --
   ok(inv.remote === 'bash -s' && !/vs[dh]t_/.test(inv.remote), 'verify-r3 B-grad: the remote command (the local ssh\'s argv, the remote shell\'s command line) is the bare `bash -s` — no token', inv.remote);
   ok(verdictOf(inv.stdin.startsWith('set -- ' + GRAD_ARGS + '\n#!/usr/bin/env bash\n')), 'verify-r3 B-grad: the arguments ride stdin as ONE `set -- …` line before the installer\'s text');
   const wsrc = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(gateOf(/const inv = require\('\.\.\/dial-facts\.js'\)\.sshInstallInvocation\(\{ args, installer \}\);/.test(wsrc)) && gateOf(/execFile\('ssh', \[\.\.\.hosts\.sshArgs\(h, \{ multiplex: true \}\), '--', inv\.remote\]/.test(wsrc)) && gateOf(/child\.stdin\.end\(inv\.stdin\);/.test(wsrc)) && !/bash -s -- \$\{args\}/.test(wsrc), 'WIRING (B-grad): graduateHostToDial runs ssh with inv.remote and writes inv.stdin (no `bash -s -- ${args}` left)');
+  ok(gateOf(/const inv = DFG\.sshInstallInvocation\(\{ args, installer, built: RCG\.remoteCommand\(RCG\.ARGV_SCRIPT, DFG\.gradInstallArgv\(base, dialUrl\)\) \}\);/.test(wsrc)) && gateOf(/execFile\('ssh', \[\.\.\.hosts\.sshArgs\(h, \{ multiplex: true \}\), '--', inv\.remote\]/.test(wsrc)) && gateOf(/child\.stdin\.end\(inv\.stdin\);/.test(wsrc)) && !/bash -s -- \$\{args\}/.test(wsrc), 'WIRING (B-grad): graduateHostToDial runs ssh with inv.remote and writes inv.stdin (no `bash -s -- ${args}` left)');
 }
 
+// ── 主开发 r13927 S0 (a): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the graduation's base. The route judges a base the body
+//    names by the ONE verdict on every road (the relay's too); the precheck and the installer hand it (and the dial address made from it)
+//    as ARGUMENTS of the builder's ARGV_SCRIPT. Each command is run AS BUILT by a real sh (as the far login shell would), over a scratch
+//    home, with stand-in curl / installer that write what they were handed; each base holds a dollar-paren, a backquote or a double quote
+//    that would make a WITNESS file — none may appear, and each program gets the base byte for byte. RED (the release's forms, copies): the
+//    base between JSON's double quotes in the precheck's text and in the installer's `set --` line — the dollar-paren's and the
+//    backquote's witnesses appear (JSON's escape holds a double quote: that red does not form, said by name)
+{
+  console.log('r13927 S0 (a)');
+  const RCa = require(path.join(REPO, 'src/remote-command.js')), CP = require('node:child_process'), OS = require('node:os');
+  const wsrcA = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  const scr = fs.mkdtempSync(path.join(OS.tmpdir(), 'vs-dial-facts-s0-')), bin = path.join(scr, 'bin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'curl'), '#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done > "$HOME/curl-args"\nprintf 200\n'); fs.chmodSync(path.join(bin, 'curl'), 0o755);
+  const BASES = [['a dollar-paren', 'http://hub.example:3456$(touch $HOME/W1)', 'W1'], ['a backquote', 'http://hub.example:3456' + '`' + 'touch $HOME/W2' + '`', 'W2'], ['a double quote', 'http://hub.example:3456";touch "$HOME/W3";"', 'W3']];
+  const home = () => fs.mkdtempSync(path.join(scr, 'home-'));
+  const run = (cmd, input, h) => CP.spawnSync('sh', ['-c', cmd], { input: input || '', encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: h, PATH: `${bin}:${process.env.PATH}` } });
+  const INSTALLER = '#!/usr/bin/env bash\nfor a in "$@"; do printf "%s\\n" "$a"; done > "$HOME/inst-args"\n';
+  const HUBMADE = '--dial-token vsdt_x --host-token vsht_y --allow fs';
+  const pre = BASES.map(([what, b, w]) => { const h = home(); const r = run(RCa.remoteCommand(RCa.ARGV_SCRIPT, DF.gradPrecheckArgv(b)), '', h); let got = null; try { got = fs.readFileSync(path.join(h, 'curl-args'), 'utf8').split('\n').filter(Boolean).pop(); } catch { }
+    return { what, witness: fs.existsSync(path.join(h, w)), exact: got === `${b}/api/home`, out: String(r.stdout).trim() }; });
+  const dialOf = (b) => `${b.replace(/^http/, 'ws')}/api/device-dial?device=grad-host-1`;
+  const inst = BASES.map(([what, b, w]) => { const h = home(); const inv = DF.sshInstallInvocation({ args: HUBMADE, installer: INSTALLER, built: RCa.remoteCommand(RCa.ARGV_SCRIPT, DF.gradInstallArgv(b, dialOf(b))) }); run(inv.remote, inv.stdin, h);
+    let got = []; try { got = fs.readFileSync(path.join(h, 'inst-args'), 'utf8').split('\n').filter(Boolean); } catch { }
+    return { what, witness: fs.existsSync(path.join(h, w)), exact: JSON.stringify(got) === JSON.stringify(['--bundle-url', `${b}/vibespace-device.js`, '--dial', dialOf(b), ...HUBMADE.split(' ')]), tokenless: !/vs[dh]t_/.test(inv.remote) && RCa.isBuilt(inv.remote) }; });
+  const prRel = BASES.map(([what, b, w]) => { const h = home(); run(`curl -s -o /dev/null -w '%{http_code}' --max-time 10 ${JSON.stringify(b + '/api/home')} 2>/dev/null || echo 000`, '', h); return { what, witness: fs.existsSync(path.join(h, w)) }; });   // stale-pins: kept — the RED: the release's precheck text
+  const inRel = BASES.map(([what, b, w]) => { const h = home(); const inv = DF.sshInstallInvocation({ args: `--bundle-url ${JSON.stringify(b + '/vibespace-device.js')} --dial ${JSON.stringify(dialOf(b))} ${HUBMADE}`, installer: INSTALLER }); run(inv.remote, inv.stdin, h); return { what, witness: fs.existsSync(path.join(h, w)) }; });   // stale-pins: kept — the RED: the release's `set --` line
+  const verdicts = BASES.map(([what, b]) => ({ what, ok: DF.dialBaseVerdict(b).ok }));
+  ok(pre.every((x) => !x.witness && x.exact && x.out === '200') && inst.every((x) => !x.witness && x.exact && x.tokenless),
+    `r13927 S0 (a): the precheck and the installer run AS BUILT under a real sh, the base an argument — the precheck: ${pre.map((x) => `${x.what}: witness ${x.witness ? 'MADE' : 'none'}, curl got it ${x.exact ? 'whole' : 'CHANGED'}`).join(' · ')}; the installer: ${inst.map((x) => `${x.what}: witness ${x.witness ? 'MADE' : 'none'}, its arguments ${x.exact ? 'whole' : 'CHANGED'}, the remote command ${x.tokenless ? 'built and tokenless' : 'NOT built or holds a token'}`).join(' · ')}`, JSON.stringify({ pre, inst }));
+  ok(prRel.slice(0, 2).every((x) => x.witness) && inRel.slice(0, 2).every((x) => x.witness),
+    `r13927 S0 (a) RED (the release's forms, copies): the precheck's text ${prRel.map((x) => `${x.what}: witness ${x.witness ? 'made' : 'none'}`).join(' · ')}; the installer's set line ${inRel.map((x) => `${x.what}: witness ${x.witness ? 'made' : 'none'}`).join(' · ')} (JSON's escape holds a double quote: no witness there)`, JSON.stringify({ prRel, inRel }));
+  ok(verdicts.every((x) => !x.ok) && gateOf(wsrcA.includes("    if (serverUrl) { const v = require('../dial-facts.js').dialBaseVerdict(serverUrl);")) && !wsrcA.includes('if (serverUrl && !req.body?.viaRelay)') && gateOf(wsrcA.includes('const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);')),
+    `r13927 S0 (a): the route judges a base the body names by the one verdict on every road, the relay's too — each hostile base refused (${verdicts.map((x) => `${x.what}: ${x.ok ? 'PASSED' : 'refused'}`).join(' · ')}); the precheck's line hands the built command`);
+  fs.rmSync(scr, { recursive: true, force: true });
+}
 // ── verify-r3 B-inst: no token in any argv on the DEVICE — the pasted command, the installers' children, the daemon ──
 {
   console.log('verify-r3 B-inst (wiring pins; the runtime proof is test-device-install-check + test-pair-dialog-ui)');
@@ -1006,7 +1041,7 @@ console.log('controls (patched copies)');
     ok(bh.hit('198.51.100.2', 'mac', 1e12 + 6000).log === false, 'CONTROL (h): a ceiling counting knocks lets one noisy address mute a paired device on another address — the lines leg goes red');
   }
   // (i) verify-r3 B-grad: r2's composition — the arguments (both tokens) in the remote command, i.e. the local ssh's argv
-  const i2 = editAnchor(src, "return { remote: 'bash -s', stdin: `set -- ${String(args)}\\n${String(installer)}` };", "return { remote: `bash -s -- ${String(args)}`, stdin: String(installer) };", "src/dial-facts.js");
+  const i2 = editAnchor(src, "return { remote: built || 'bash -s', stdin: `set -- ${built ? '\"$@\" ' : ''}${String(args)}\\n${String(installer)}` };", "return { remote: `bash -s -- ${String(args)}`, stdin: String(installer) };", "src/dial-facts.js");
   ok(i2 !== src, '(i) the patch applies');
   const I2 = M.load('src/dial-facts.js', i2, 'argvinstall');
   ok(verdictOf(/vsdt_/.test(I2.sshInstallInvocation({ args: GRAD_ARGS, installer: '#!/usr/bin/env bash' }).remote)), 'CONTROL (i): r2\'s composition puts the dial token in the ssh remote command (the argv) — the B-grad leg goes red');

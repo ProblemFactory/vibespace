@@ -321,7 +321,7 @@ try {
       'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
-      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 1, 'src/writer-sweep.js': 1,
+      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 1,   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
     const FIX = JSON.parse(readRel('scripts/fixtures/remote-command-census.json'));

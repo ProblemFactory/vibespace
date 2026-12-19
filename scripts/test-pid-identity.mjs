@@ -221,13 +221,38 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   const cRel = await serveCase(() => ({}), OC.createServeLocator);
   ok(cRel.sent.length === 1, `CONTROL: the release's birth-less rung signals that serve (${cRel.sent.length} signal) — RED`);
 }
+// ── 主开发 r13927 S0 (b): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the ssh Terminate's id. The command src/ws-handler.js
+//    builds (the builder's ARGV_SCRIPT running «sh -s <the stripped id>») is run AS BUILT by a real sh, as the far login shell would, with
+//    the Terminate's fixed text on its stdin, over a scratch home holding the token file of the stripped id; each client id holds a
+//    dollar-paren, a backquote or a double quote that would make a WITNESS file — none may appear, and the stripped id's token file goes.
+//    RED (the release's form, a copy): the raw id in the rm's double quotes, the text read by the login shell — each witness appears
+{
+  const RCs0 = require(path.join(REPO, 'src/remote-command.js'));
+  const wsSrcS0 = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
+  const STRIP = "const sshSidSafe = String(session.keeperSid || data.sessionId).replace(/[^\\w-]/g, '');";
+  const stripOf = (id) => String(id).replace(/[^\w-]/g, '');
+  const stand = fs.mkdtempSync(path.join(tmp, 's0-bin-'));
+  for (const prog of ['sleep', 'node']) { fs.writeFileSync(path.join(stand, prog), '#!/bin/sh\nexit 0\n'); fs.chmodSync(path.join(stand, prog), 0o755); }   // the 2 s wait and the keeper's stop: stand-ins
+  const IDS = [['a dollar-paren', 'sid$(touch $HOME/W1)x', 'W1'], ['a backquote', 'sid' + '`' + 'touch $HOME/W2' + '`' + 'x', 'W2'], ['a double quote', 'sid";touch "$HOME/W3";"x', 'W3']];
+  const runTerm = (cmd, stdin, home) => spawnSync('sh', ['-c', cmd], { input: stdin, encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, PATH: `${stand}:${process.env.PATH}` } });
+  const scene = (id) => { const home = fs.mkdtempSync(path.join(tmp, 's0-home-')); fs.mkdirSync(path.join(home, '.vibespace', 'bin'), { recursive: true }); fs.writeFileSync(path.join(home, '.vibespace', 'bin', `.tok-${stripOf(id)}`), 't'); return home; };
+  const tip = IDS.map(([what, id, w]) => { const home = scene(id); const r = runTerm(RCs0.remoteCommand(RCs0.ARGV_SCRIPT, ['sh', '-s', stripOf(id)]), PI.sshTerminateScript() + '\n', home);
+    return { what, w, witness: fs.existsSync(path.join(home, w)), tokGone: !fs.existsSync(path.join(home, '.vibespace', 'bin', `.tok-${stripOf(id)}`)), status: r.status }; });
+  const relText = (id) => `set -- ${stripOf(id)}\n` + PI.sshTerminateScript().replace('rm -f "$HOME/.vibespace/bin/.tok-$1"', `rm -f "$HOME/.vibespace/bin/.tok-${id}"`);   // stale-pins: kept — the RED: the release's raw id
+  const rel = IDS.map(([what, id, w]) => { const home = scene(id); runTerm(relText(id), '', home); return { what, w, witness: fs.existsSync(path.join(home, w)) }; });
+  ok(wsSrcS0.includes(STRIP) && wsSrcS0.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])") && !wsSrcS0.includes('.tok-${data.sessionId}') && wsSrcS0.includes("dm.runCmd('sh', ['-c', 'rm -f \"$HOME/.vibespace/bin/.tok-$1\"', 'sh', sidSafe]")
+    && tip.every((x) => !x.witness && x.tokGone && x.status === 0) && rel.every((x) => x.witness),
+    `r13927 S0 (b): the ssh Terminate run AS BUILT under a real sh, its fixed text on stdin, the id an argument — ${tip.map((x) => `${x.what}: witness ${x.witness ? 'MADE' : 'none'}, the token file ${x.tokGone ? 'gone' : 'STANDS'}`).join(' · ')}; the dial road's rm hands the id as sh's argument — RED (the release's raw id in the rm, a copy): ${rel.map((x) => `${x.what}: witness ${x.witness ? 'made' : 'NONE'}`).join(' · ')}`, JSON.stringify({ tip, rel }));
+}
 // ── r7403 (2) THE FAST TWIN OF test-pid-identity-procs' SETUP: that heavy suite runs rarely, so the premises its real-process legs stand
 //    on are read HERE at every gate — the ssh kill template found by its own reading, the sweep's printed words, the keeper's fields
 {
   const wsSrcT = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-  const tmT = /execFile\('ssh', \[\.\.\.hosts\.sshArgs\(h\), '--',\n([\s\S]*?)\],\n\s*\{ env: hosts\.sshEnv\(\), timeout: 15000 \}/.exec(wsSrcT);   // the heavy suite's own reading
-  const sshKillT = tmT ? new Function('PI', 'sshSidSafe', 'data', 'return ' + tmT[1].trim())(PI, 'sid-x', { sessionId: 'sid-x' }) : '';
-  ok(!!tmT && sshKillT.startsWith('vs_same_proc() {') && /vs_same_proc "\$P" "\$T"/.test(sshKillT) && sshKillT.includes('kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"'), 'FAST TWIN (r7403): the ssh kill template test-pid-identity-procs runs is found by its own reading, embeds the sh twin, compares before its signals and says UNPROVEN for a birthless record');
+  // 主开发 r13927 S0 (b): the Terminate's FIXED text lives in src/proc-identity.js (sshTerminateScript), read by the far sh on its stdin
+  // with the stripped id as its argument — the reader sets «$1» as the built command does
+  const tmT = wsSrcT.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])") && wsSrcT.includes("termChild.stdin.end(PI.sshTerminateScript() + '\\n');");
+  const sshKillT = tmT ? `set -- sid-x\n${PI.sshTerminateScript()}` : '';
+  ok(!!tmT && PI.sshTerminateScript().startsWith('vs_same_proc() {') && /vs_same_proc "\$P" "\$T"/.test(sshKillT) && sshKillT.includes('kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"'), 'FAST TWIN (r7403): the ssh kill template test-pid-identity-procs runs is found by its own reading, embeds the sh twin, compares before its signals and says UNPROVEN for a birthless record');
   const legsT = require(path.join(REPO, 'src/writer-sweep.js')).sweepSharedLegs();
   ok(/SWEPT:/.test(legsT) && /REFUSED:/.test(legsT) && legsT.includes('kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"') && /\$RID/.test(legsT), 'FAST TWIN (r7403): the writer sweep\'s shared legs the heavy suite runs over a local sh print SWEPT / REFUSED / UNPROVEN and read $RID (the plant\'s line is the one its legacy control replaces)');
   // B-0bd4 U2: the words the heavy suite's restated keeper legs read (a birth-less record never signalled, the may-run mark, its way out)

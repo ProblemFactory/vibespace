@@ -726,7 +726,9 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
     }
     if (!base) throw new Error('no reachable base URL: set agentd.publicUrl, pass serverUrl, or use viaRelay (frp plugin)');
     // reachability PRECHECK from the HOST (any HTTP status = reachable; 000 = not)
-    const chk = await sshRun(`curl -s -o /dev/null -w '%{http_code}' --max-time 10 ${JSON.stringify(base + '/api/home')} 2>/dev/null || echo 000`, 20000);
+    // 主开发 r13927 S0 (a): the base rides as an ARGUMENT of the builder's fixed ARGV_SCRIPT, never as text (a «000» on any failure, as before)
+    const RCG = require('../remote-command.js'), DFG = require('../dial-facts.js');
+    const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);
     const code = (chk.out.trim().match(/\d{3}$/) || ['000'])[0];
     if (code === '000') throw new Error(`the machine cannot reach ${base} — graduation aborted (staying on ssh). If this instance is behind NAT, use viaRelay.`);
     // mint onto the EXISTING ssh record (deviceId first so setDialToken finds it)
@@ -753,8 +755,9 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
       const installer = fs.readFileSync(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8');
       // lane device-allow-flags: the graduated machine's allow list = this instance kind's default (a cluster's: no socks / lan / input)
       const allowDefault = require('../device-policy.js').defaultAllow({ cluster: !!process.env.VIBESPACE_INSTANCE_NAME });
-      const args = `--bundle-url ${JSON.stringify(base + '/vibespace-device.js')} --dial ${JSON.stringify(dialUrl)} --dial-token ${pair.dialToken} --host-token ${pair.hostToken} --allow ${require('../device-policy.js').allowArg(allowDefault)}`;
-      const inv = require('../dial-facts.js').sshInstallInvocation({ args, installer });
+      // 主开发 r13927 S0 (a): the base and the dial address ride as bash's ARGUMENTS (built); the stdin line keeps only the hub-made ones
+      const args = `--dial-token ${pair.dialToken} --host-token ${pair.hostToken} --allow ${require('../device-policy.js').allowArg(allowDefault)}`;
+      const inv = DFG.sshInstallInvocation({ args, installer, built: RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradInstallArgv(base, dialUrl)) });
       inst = await new Promise((resolve) => {
         const { execFile } = require('child_process');
         const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],
@@ -830,7 +833,8 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
     }
     // lane-pairing ①: the chosen address (the pairing dialog's list) — judged by the ONE verdict before anything runs
     let serverUrl = req.body?.base ?? req.body?.serverUrl;
-    if (serverUrl && !req.body?.viaRelay) { const v = require('../dial-facts.js').dialBaseVerdict(serverUrl); if (!v.ok) return res.status(400).json({ error: `not an address the machine can dial (${v.code})`, code: 'bad_base', why: v.code }); serverUrl = v.base; }
+    // 主开发 r13927 S0 (a): a base the body names is judged by the ONE verdict on every road, the relay's too (it skipped it there)
+    if (serverUrl) { const v = require('../dial-facts.js').dialBaseVerdict(serverUrl); if (!v.ok) return res.status(400).json({ error: `not an address the machine can dial (${v.code})`, code: 'bad_base', why: v.code }); serverUrl = v.base; }
     const out = await graduateHostToDial(h, { serverUrl, viaRelay: req.body?.viaRelay, by: require('../device-audit.js').byOfReq(req), from: (req.socket && req.socket.remoteAddress) || '' });
     res.json(out);
   } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // a held machines list keeps its 503 and its name (the page words it); every other refusal 400 with its code as well as its words (lane lg-remote-hardening)

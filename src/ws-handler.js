@@ -829,7 +829,7 @@ function registerWsHandler(wss, ctx) {
                 let outcome = 'unconfirmed';
                 // B-0bd4 U1: the answer the Terminate asked for FIRST (above) is read here — the agent is never asked twice
                 try { outcome = PI.killAnswerOutcome(session._killAnswered || await dm.killPipeSession(sidSafe)); } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
-                try { await dm.runCmd('sh', ['-c', `rm -f "$HOME/.vibespace/bin/.tok-${sidSafe}"`], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}
+                try { await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', sidSafe], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}   // r13927 S0 (b): the id as sh's argument, never text
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${session.host}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name, { host: session.host, conv: data.sessionId }); }
                 else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name, { host: session.host, outcome });   // B-ae8c step two (E11): the outcome, by its code
@@ -853,11 +853,12 @@ function registerWsHandler(wss, ctx) {
             // B-5ee1: the meta's childPid is signalled only while its recorded birth (agentd's startTime) names
             // it — vs_same_proc, the sh twin; a mismatch prints REFUSED:<pid>:<why> and kills nothing (the keeper
             // stop prints its own); B-0bd4 U1: a birth-less meta whose pid answers prints UNPROVEN:<pid> and is NEVER signalled
-            execFile('ssh', [...hosts.sshArgs(h), '--',
-              `${PI.procIdentityShellFns()}\nM="$HOME/.vibespace/agentd/state/sessions/${sshSidSafe}.json"; P=$(grep -o '"childPid":[0-9]*' "$M" 2>/dev/null | cut -d: -f2); T=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$M" 2>/dev/null | head -1); `
-              + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi; [ -n "$P" ] && kill $P 2>/dev/null; `
-              + `node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop ${sshSidSafe} 2>/dev/null; `
-              + `sleep 2; [ -n "$P" ] && vs_same_proc "$P" "$T" && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-${data.sessionId}"`],
+            // 主开发 r13927 S0 (b): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the far sh reads the Terminate's FIXED text
+            // (PI.sshTerminateScript) on its standard input and takes the session's id as its ARGUMENT: the stripped id, the one the state
+            // file and the keeper take, encoded by the one builder (src/remote-command.js ARGV_SCRIPT runs «sh -s <id>»); the client's
+            // sessionId, raw, no longer reaches the token file's removal
+            const RCT = require('./remote-command.js');
+            const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])],
               { env: hosts.sshEnv(), timeout: 15000 }, (err, stdout) => {
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 try { sayKillWithheld(stdout, h.name, session); } catch {}
@@ -866,6 +867,7 @@ function registerWsHandler(wss, ctx) {
                 // the terminate worked (2.271.0 T1-3).
                 if (err) { console.warn('[remote] terminate teardown failed:', err.message); notifyKillUnconfirmed(h.name, { host: session.host }); }
               });
+            if (termChild && termChild.stdin) { termChild.stdin.on('error', () => { }); termChild.stdin.end(PI.sshTerminateScript() + '\n'); }   // r13927 S0 (b): the fixed text on stdin
           } else {
             setTimeout(() => { try { hosts.invalidateDiscovery(session.host); } catch {} }, 2000);
           }
