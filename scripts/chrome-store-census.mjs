@@ -56,17 +56,36 @@ const onlyHeadless = (arr) => arr.elements.every((e) => !e || !MARK.test(strOf(e
  *  it is kept here by that text, as homeSitesOf keeps its own; each caller gets its OWN copy (structuredClone), so no caller's change
  *  to an answer reaches another's. A text never seen is parsed as before: a planted control's text is its own key. */
 const LAUNCHES = new Map();
+/** the home census's parse options (homeSitesOf): census() parses with them, so one tree serves both readers */
+const HOME_OPTS = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, locations: true });
+/** ONE PARSE A TEXT FOR BOTH READERS (主开发 r13797, lane bl-ci): census() is the scope's first whole pass, and homeCensus() walks the
+ *  same files later; each had parsed every file. A text either reader has not seen is parsed ONCE here, as a module with the home
+ *  census's options, and that tree feeds launchesOf's answer and homeSitesOf's (each kept as before: by text, by file and text); no tree
+ *  is kept (the scope is about 116 MB of source: two thousand trees with locations would not fit beside the suite). The tree is the same
+ *  for the store census: its walk skips `loc`, and the shebang is the parser's hashbang either way, so every offset is the same. A text
+ *  that does not parse as a module is answered by each reader's own road (launchesOf: unparsed; homeSitesOf: module, then script). */
+function launchesSharedOf(f, src, acorn) {
+  const text = String(src), needL = !LAUNCHES.has(text), needH = !HOME_SITES.has(`${f}\0${src}`);
+  if (needL || needH) {
+    let tree = null; try { tree = acorn.parse(text, HOME_OPTS('module')); } catch { }
+    if (needL) LAUNCHES.set(text, launchesOfText(text, { acorn, tree }));
+    if (needH) { try { homeSitesOf(f, src, acorn, tree); } catch { } }   // a throw keeps nothing: homeCensus() meets it as before
+  }
+  return launchesOf(text, { acorn });
+}
 export function launchesOf(src, { acorn }) {
   const key = String(src);
   let v = LAUNCHES.get(key);
   if (v === undefined) { v = launchesOfText(key, { acorn }); LAUNCHES.set(key, v); }
   return structuredClone(v);
 }
-function launchesOfText(src, { acorn }) {
+function launchesOfText(src, { acorn, tree = null }) {
   const code = String(src).replace(/^#!.*/, (m) => ' '.repeat(m.length));
-  let ast;
-  try { ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowAwaitOutsideFunction: true, allowReturnOutsideFunction: true, allowHashBang: true }); }
-  catch (e) { return { launches: [], unread: [], parsed: false, error: e.message }; }
+  let ast = tree;   // a module tree census() parsed once for both readers (r13797), or none: parsed here as before
+  if (!ast) {
+    try { ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowAwaitOutsideFunction: true, allowReturnOutsideFunction: true, allowHashBang: true }); }
+    catch (e) { return { launches: [], unread: [], parsed: false, error: e.message }; }
+  }
   const arrays = new Map();   // a variable → the array literal it is declared with (one file, by name)
   walk(ast, (n) => { if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && n.init.type === 'ArrayExpression') arrays.set(n.id.name, n.init); });
   // r5779 MUST 1 (the door census is not passed by spelling): THE PORT SWITCH is read as a literal, a template, a `+` join read by its
@@ -350,14 +369,14 @@ const calleeName = (c) => (c && c.type === 'Identifier' ? c.name : c && c.type =
  *  unpinned: [file], stale: [file], unparsed: [file] } */
 // ONE analysis per file text (a census is called with a file patched or planted: only that file is read again)
 const HOME_SITES = new Map();
-function homeSitesOf(f, src, acorn) {
+function homeSitesOf(f, src, acorn, tree = null) {
   const key = `${f}\0${src}`;
   if (HOME_SITES.has(key)) return HOME_SITES.get(key);
   const cnt = { configured: 0, attaches: 0, versionReads: 0, chromeSpawns: 0 };
   const LINES = src.split('\n'), lineText = (n) => (LINES[n - 1] || '').trim().slice(0, 160);
   const r = (() => {
-      let ast = null;
-      for (const sourceType of ['module', 'script']) { try { ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, locations: true }); break; } catch { } }
+      let ast = tree;   // the module tree census() parsed once for both readers (r13797), or none: module, then script, as before
+      if (!ast) for (const sourceType of ['module', 'script']) { try { ast = acorn.parse(src, HOME_OPTS(sourceType)); break; } catch { } }
       if (!ast) return { unparsed: true };
       // pass 1: every binding, in the scope that declares it, with the ancestors it was declared under (its init is resolved there)
       const decls = new Map(), bindOf = (scope) => { if (!decls.has(scope)) decls.set(scope, new Map()); return decls.get(scope); };
@@ -518,7 +537,7 @@ export function census(repo, { acorn = null, patch = {}, extra = {}, rows = ROWS
   const out = { files: 0, launches: 0, rows: 0, bad: [], loud: [], wrapped: [], exempt: [], unparsed: [], unread: [], uncovered: [], stale: [], unnamed: [], named: [], namesText: [], namesStale: [], perFile: {} };
   for (const f of [...filesOf(repo), ...Object.keys(extra)]) {
     const src = f in extra ? extra[f] : f in patch ? patch[f] : fs.readFileSync(path.join(repo, f), 'utf8');
-    const r = launchesOf(src, { acorn: A });
+    const r = launchesSharedOf(f, src, A);
     if (!r.parsed) { out.unparsed.push(f); continue; }
     const marked = TEXT_MARK.test(src), launched = r.launches.length > 0 || r.unread.length > 0;
     { const names = NAMES_SWITCH.test(src); if (names_[f]) { if (!names) out.namesStale.push(f); } else if (names) out.namesText.push(f); }   // B-9dd0 r3727
