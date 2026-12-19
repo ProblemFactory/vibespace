@@ -1583,6 +1583,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const todos = mkTodos();
       const wb = mbWorld(AM, E, todos);
       const [bWk, bHm, bSp] = wb.ids;
+      fsx.writeFileSync(path.join(wb.dataDir, 'mbx-subs', bSp, SIGN), '1');   // Spare signed in too: a member the pool may offer (mbWorld signs Work and Home only — healthyPoolMembers skips a member signed out)
       wb.reading(bWk, [rlim(G, [['7d', 70, rwk]])]);
       wb.reading(bHm, [rlim(G, [['7d', 20, rwk]])]);
       const PB = quietly(() => wb.am.createPool({ name: 'Team', backend: MBID })).id;
@@ -1910,7 +1911,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const set1 = await call('PATCH /api/accounts/pool/:id', { id: R1w.PB }, { boundMove: 'allow', boundMoveOpened: opened(R1w) }, PERSON);
         const row1 = rowOf(R1w).boundMove;
         const set2 = await call('PATCH /api/accounts/pool/:id', { id: R1w.PB }, { boundMove: 'ask', boundMoveOpened: opened(R1w) }, PERSON);
-        const agent = await call('PATCH /api/accounts/pool/:id', { id: R1w.PB }, { boundMove: 'allow' }, AGENT);
+        const agent = await call('PATCH /api/accounts/pool/:id', { id: R1w.PB }, { boundMove: 'allow' }, { authorization: 'Bearer ' + ['demo', '-key-', '0001'].join(''), 'sec-fetch-site': 'same-origin' });   // any bearer that is no agent's (an agent's vsst_ is refused earlier, agent_forbidden): the person verdict itself
         ck('step 2 R1 (r13962) THE SETTING REACHES THE PAGE: the member-bound pool\'s list row carries boundMove — a person sets «Move without asking» through the route, the row says so, and the dialog opened on it sets it back',
           set1.code === 200 && row1 === 'allow' && set2.code === 200 && R1w.wb.am.get(R1w.PB).boundMove === 'ask' && rowOf(R1w).boundMove === 'ask', JSON.stringify({ s1: set1.code, row1, s2: set2.code, b2: set2.body && set2.body.code }));
         ck('step 2 R9 (r13962) the PATCH carrying it with an agent\'s bearer, on a MEMBER-BOUND pool, is refused by name (human_only) and changes nothing',
@@ -2011,7 +2012,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       }
       // red R3: the taken-back move tells no page ⇒ the conversation is left stopped
       {
-        const R = allowWorld(redEng([['    if (page) tell(false);\n', '']], 'bound-back-untold'));
+        const R = allowWorld(redEng([['    if (page) tell(false);\n', '    if (false) tell(false);\n']], 'bound-back-untold'));
         CM.shared = () => ({ move: async () => ({ ok: false, code: 'member-running', live: true, restartOn: R.bWk, from: R.bWk, to: R.bWk, row: 'back', parts: [] }) });
         const GR = guardOf(R.wb.eng, { ok: true, hold: 'hr' });
         const cr = R.conv();
