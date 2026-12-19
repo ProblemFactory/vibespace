@@ -11459,22 +11459,26 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
     try { const CH = holdersStore(); if (CH) await CH.clearPool(backend, conv); } catch { }   // B-4373 the move a stop cut: its own end said — no field stands
     return r;
   }
-  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); } catch { }
+  let notedOk = false;
+  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); notedOk = true; }
+  catch { console.log(`[pool] bound-move ${b.pid}/${sid}: the move's note threw (guard-threw) — its field stands for the next start`); }
   // B-4373 THE NOTE's ORDER, CHOSEN (主开发 r14145 (a)): the note FIRST, then the row's «noted» mark — a stop between the two leaves the
   // mark unset, and the next start notes the move a SECOND time (resumeCutMoves). That side is kept on purpose: a restart the pool made
-  // is never counted LESS than it happened (the other order would lose a note)
-  try { const CH = holdersStore(); if (CH) await CH.markPoolNoted(backend, conv); } catch { }
+  // is never counted LESS than it happened (the other order would lose a note). r14152 (1): THE MARK NEVER FOLLOWS A NOTE THAT FAILED —
+  // a note that threw leaves the row unmarked AND its field standing (not cleared below), so the next start notes it
+  if (notedOk) { try { const CH = holdersStore(); if (CH) await CH.markPoolNoted(backend, conv); } catch { } }
   boundLanded({ poolId: b.pid, key, conv, backend, from: b.from, to, until: w && w.until ? w.until : null, sid }, r, Date.now());
   boundBroadcastMoved(backend, conv, r);
   // the restart is a PAGE's (road (a)): the page that has it open starts it on the account it landed on, nothing sent; none ⇒ it stays
   // there, stopped: opened, it waits for its Resume press (a resume lands on the account that holds it)
   if (page) tell(true);
   else console.log(`[pool] bound-move ${b.pid}/${sid}: moved to ${journalWordOf(to)} — no page holds it: it stays stopped there; opened, it waits for its Resume press`);
-  try { const CH = holdersStore(); if (CH) await CH.clearPool(backend, conv); } catch { }   // B-4373 the move a stop cut: noted, its line kept, its tell sent — the field ends
+  if (notedOk) { try { const CH = holdersStore(); if (CH) await CH.clearPool(backend, conv); } catch { } }   // B-4373 the move a stop cut: noted, its line kept, its tell sent — the field ends (r14152 (1): a note that threw keeps it)
   return r;
 }
 /** B-4373 the move a stop cut: the holder record, through its lazy dep (server.js; no require of its own: the engine stays under ROOT_MIN) */
 const holdersStore = () => { try { return conversationHolders() || null; } catch { return null; } };
+const _cutNoteSaid = new Set();   // r14152 (1): a row whose start note threw, said ONCE by its code (guard-threw)
 /** B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145). The pool's own move writes ONE field on its holder row, in the mover's
  *  'moving' write ({restartOn, sid, pid, noted, at}), marks it noted after the guard's note, and clears it once its line is kept and its
  *  tell sent; a hub stop between leaves it standing. At the hub's start, AFTER the mover's recover() settled every 'moving' row
@@ -11488,6 +11492,8 @@ const holdersStore = () => { try { return conversationHolders() || null; } catch
  *     uncut move with no page open does, and its line is said there.
  *   · HELD BACK ON THE SOURCE (the move did not happen): one line owed — «The pool's move to {to} was cut, so it stays on {from}.» — no note.
  *   · STILL 'moving' (recover() could not settle it): nothing — MOVING_NOW stands, the field with it.
+ *  A NOTE THAT THREW (r14152 (1)) leaves the row as it stands — no mark, no line, no restart, the field kept — for the next start,
+ *  said ONCE a row by its code (guard-threw); the uncut road keeps its field the same way when its own note threw.
  *  The field is cleared after its acts (each step's mark makes a second stop repeat nothing that landed but the chosen note).
  *  → [{ key, did, … }] (the journal says one line) */
 async function resumeCutMoves(now = Date.now()) {
@@ -11505,6 +11511,13 @@ async function resumeCutMoves(now = Date.now()) {
       if (!p.noted) {
         const identity = { key: wallKeyFor({ _accountId: row.to, backend, _webuiId: sid }), name: nameOf(row.to) };
         try { spendGuard.note({ reason: 'pool-restart', identity, now }); noted = true; } catch { }
+        // r14152 (1): THE MARK NEVER FOLLOWS A NOTE THAT FAILED — a note that threw leaves the row as it stands (no mark, no line, no
+        // restart, the field NOT cleared): the next start takes the whole row again; said ONCE a row by its code (guard-threw), no words
+        if (!noted) {
+          if (!_cutNoteSaid.has(row.key)) { _cutNoteSaid.add(row.key); console.log(`[pool] the start's cut move ${row.key}: its note threw (guard-threw) — the field stands for the next start`); }
+          out.push({ key: row.key, did: 'note-threw' });
+          continue;
+        }
         try { await CH.markPoolNoted(backend, conv); } catch { }
       }
       _boundLinesOwed.delete(String(conv));

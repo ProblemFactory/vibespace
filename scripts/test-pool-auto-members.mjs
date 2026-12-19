@@ -2312,8 +2312,31 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           ck('cut-move (8) THE UNCUT MOVE writes its field through the mover (its actor names the session and the pool) and CLEARS it once noted, its line kept and its tell sent — no field stands after it',
             !!m9 && m9.by && m9.by.kind === 'pool' && m9.by.sid === c9.s._webuiId && m9.by.pid === R.PB && !!rowOf(c9) && rowOf(c9).pool === null && toldOf(c9).length === 1, JSON.stringify({ by: m9 && m9.by, row: rowOf(c9) }));
           const ESRC2 = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
-          const iNote = ESRC2.indexOf("  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); } catch { }"), iMark = ESRC2.indexOf('if (CH) await CH.markPoolNoted(backend, conv); } catch { }', iNote);
-          ck('cut-move (8) …the order in the uncut road: the guard\'s note FIRST, the row\'s «noted» mark after it (the chosen side, named beside it)', iNote > 0 && iMark > iNote && iMark - iNote < 800 && /THE NOTE's ORDER, CHOSEN/.test(ESRC2.slice(iNote, iMark)), JSON.stringify({ iNote, iMark }));
+          const iNote = ESRC2.indexOf("  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); notedOk = true; }"), iMark = ESRC2.indexOf('if (notedOk) { try { const CH = holdersStore(); if (CH) await CH.markPoolNoted(backend, conv); } catch { } }', iNote);
+          ck('cut-move (8) …the order in the uncut road: the guard\'s note FIRST, the row\'s «noted» mark after it and only after a note that RETURNED (the chosen side, named beside it)', iNote > 0 && iMark > iNote && iMark - iNote < 1200 && /THE NOTE's ORDER, CHOSEN/.test(ESRC2.slice(iNote, iMark)), JSON.stringify({ iNote, iMark }));
+          // (9) r14152 (1): THE MARK NEVER FOLLOWS A NOTE THAT FAILED — the START's guard throws once: the field stands as it was (no mark,
+          // no line, no restart); the next start notes it ONCE and finishes it
+          const c10 = R.conv(); await cut(c10);
+          const SG = E.spendGuard, noteWas = SG.note; let throws = 1;
+          SG.note = (o) => { if (throws-- > 0) throw new Error('the guard is down'); return noteWas.call(SG, o); };
+          const n10 = G.noted.length;
+          try {
+            await quietB(() => E.resumeCutMoves(T0 + MIN));
+            const stood = rowOf(c10).pool, line10 = lineOf(c10), told10 = toldOf(c10).length;
+            await quietB(() => E.resumeCutMoves(T0 + 2 * MIN));
+            ck('cut-move (9) THE MARK NEVER FOLLOWS A NOTE THAT FAILED: the start\'s note throws once — the field STANDS unmarked (no line, no restart); the next start notes it ONCE and finishes it (its line, its restart, the field cleared)',
+              !!stood && stood.noted === false && !line10 && told10 === 0 && G.noted.length === n10 + 1 && rowOf(c10).pool === null && toldOf(c10).length === 1 && !!lineOf(c10), JSON.stringify({ stood, notes: G.noted.length - n10 }));
+          } finally { SG.note = noteWas; }
+          // …and the UNCUT road's note throws: its field stands unmarked (never cleared), and the start notes it once
+          const c11 = R.conv(); let throws11 = 1;
+          SG.note = (o) => { if (throws11-- > 0) throw new Error('the guard is down'); return noteWas.call(SG, o); };
+          try {
+            const d11 = atEnd(R, c11.s, R.wall); await settle(d11);
+            const stood11 = rowOf(c11) && rowOf(c11).pool, n11 = G.noted.length;
+            c11.page.sent.length = 0;
+            await quietB(() => E.resumeCutMoves(Date.now()));
+            ck('cut-move (9) …the UNCUT road\'s note throws: the field stands unmarked (not cleared), and the next start notes the move once', !!stood11 && stood11.noted === false && G.noted.length === n11 + 1 && rowOf(c11).pool === null, JSON.stringify({ stood11, notes: G.noted.length - n11 }));
+          } finally { SG.note = noteWas; }
         } finally { G.restore(); try { fsx.rmSync(R.wb.root, { recursive: true, force: true }); } catch { } }
       }
     } finally { CM.shared = realShared; }
