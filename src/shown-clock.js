@@ -174,8 +174,26 @@ function offSince(session) {
   if (!session || shownNow(session)) return null;
   const end = session._shown ? Number(session._shown.endAt) || 0 : 0;
   if (end > 0) return end;
-  const at = Number(session._loadedAt) || Number(session._ringAt) || 0;   // never shown: since it loaded, or since its ring draw
+  const at = Number(session._loadedAt) || Number(session._ringAt) || Number(session._unseenAt) || 0;   // never shown: since it loaded, its ring draw, or (never drawn either) the release's first pass that saw it (noteUnseen)
   return at > 0 ? at : null;
+}
+
+/** B-54e3 unit 1 (主开发 r13917, lane hub-loop-stalls): THE NEVER-DRAWN CLOCK. A chat conversation no page has shown and nothing has drawn
+ *  since the hub started — boot-restore made its manager empty and the live feed fills it with no page attached (r9049's third door:
+ *  `residentKind` counts its growth from 0) — had no moment to be off screen from: `offSince` answered null, `letGoBar` 'recent' for
+ *  ever, and it was NEVER let go. The release's pass calls this for every conversation it sees: such a conversation's moment is the
+ *  FIRST pass that sees it (`_unseenAt`; never the ring stamp, whose one writer stays the rebuild, r9049 (3)); `offSince` reads it
+ *  last, after a showing's end, a load and a ring draw, so the floor counts from there. → true when it stamped now */
+function noteUnseen(session, now) {
+  const s = session;
+  if (!s || typeof s !== 'object' || s.mode !== 'chat' || !s._normalizer) return false;   // the third door's own facts
+  if (s._historyLoaded === true || s._historyNotLoaded != null) return false;   // loaded whole, drawn from its ring, or a reader's cause: their own moments
+  if (shownNow(s) || (s._shown && Number(s._shown.endAt) > 0)) return false;   // a showing (now, or its end) is the moment
+  if (Number(s._loadedAt) > 0 || Number(s._ringAt) > 0 || Number(s._unseenAt) > 0) return false;   // one stamp, the first
+  const at = Number(now) || 0;
+  if (!(at > 0)) return false;
+  s._unseenAt = at;
+  return true;
 }
 
 /** WHY a loaded history may NOT be let go at `now` — or null when it may (memo 2's C3 candidate, 主开发 r8894 (4)). The facts in the
@@ -243,4 +261,4 @@ function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs 
 }
 
 module.exports = { OFF_SCREEN_FLOOR_MS, shownClock, noteShown, noteCreator, noteGone, shownNow, offScreenFor, heldVerdict, factsOf, askingNow, offScreenPart,
-  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, RING_MARGIN, budgetOf, budgetWords, floorOf, offSince, residentKind, letGoBar, releaseOrder };
+  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, RING_MARGIN, budgetOf, budgetWords, floorOf, offSince, noteUnseen, residentKind, letGoBar, releaseOrder };

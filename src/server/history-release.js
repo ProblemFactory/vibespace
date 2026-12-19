@@ -128,6 +128,8 @@ async function pass() {
     // a loaded history with no load moment and no showing's end (a conversation BORN here — ws-create marks it loaded at its birth):
     // its moment is the first pass that sees it, so the floor counts from then (later, never earlier, than its birth)
     if (s._historyLoaded === true && !(Number(s._loadedAt) > 0) && !(s._shown && Number(s._shown.endAt) > 0)) s._loadedAt = now();
+    // B-54e3 unit 1 (主开发 r13917): a chat conversation never shown nor drawn since the hub started — its moment, the first pass that sees it
+    SHOWN.noteUnseen(s, now());
   }
   const plan = SHOWN.releaseOrder(sessions.values(), now(), { budget, floorMs, weightOf, ringOk, readable });
   let resident = plan.loadedChars, stop = plan.stop, n = 0;

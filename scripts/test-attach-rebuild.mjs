@@ -908,10 +908,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         c.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, shown: false }));
         await until(() => R.attached(c, sid).length === 1, 4000);
         const t = c.texts.find((x) => x.startsWith('{"type":"attached"')) || '';
-        return { len: t.length, at: t.indexOf('"historyNotLoaded":"not_shown"'), messages: ((R.attached(c, sid)[0] || {}).messages || []).length, full: R.cnt.full };
+        return { len: t.length, causeAt: t.indexOf('"historyNotLoaded":"not_shown"'), messages: ((R.attached(c, sid)[0] || {}).messages || []).length, full: R.cnt.full };
       })();
-      ok(twin.len > 65536 && twin.at > 0 && twin.at < 4000 && twin.messages > 0 && twin.full === 0,
-        `STAGE B — r7403 (2), the heavy read's premise: a hidden window's answer carrying its ring (${twin.messages} messages) is a frame over 64 KB (${twin.len} bytes) whose cause stands in its first 4000 bytes (at ${twin.at}) — where test-boot-resume-shape reads it`, JSON.stringify(twin));
+      ok(twin.len > 65536 && twin.causeAt > 0 && twin.causeAt < 4000 && twin.messages > 0 && twin.full === 0,   // a BYTE offset into the frame, never a time
+        `STAGE B — r7403 (2), the heavy read's premise: a hidden window's answer carrying its ring (${twin.messages} messages) is a frame over 64 KB (${twin.len} bytes) whose cause stands in its first 4000 bytes (at ${twin.causeAt}) — where test-boot-resume-shape reads it`, JSON.stringify(twin));
       // ── C2 OF STAGE C (memo 2's «budget» unit 2; r7067 «C2 stands»): THE HUB LEARNS WHAT IS ON SCREEN — the shown clock on the real
       // attach. The first value is the attach's OWN word; the END of a showing is stamped on every way out: the page's view-shown false, the
       // socket closing while showing, a replacing attach that says hidden. A word from a socket not attached is ignored; an older page's
@@ -1202,6 +1202,38 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           ok(D.a.c === D.a.w && D.a.c > 0 && D.a.at > 0 && D.whole.c === null && D.whole.at === 0 && D.whole.loaded === true && D.b.c === D.b.w && D.b.w > D.a.w
             && !/_ringChars\s*=/.test(hrSrc2.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')) && !Number.isFinite(DR.a.c) && !Number.isFinite(DR.b.c),
             `C3 SECOND FOLLOW (r9049 (3)): THE RING STAMP's ONE WRITER is the rebuild — a draw from the ring stamps the weight it was drawn at (${D.a.c}), a whole load clears it (${D.whole.c}, ${D.whole.at}), the next draw stamps afresh (${D.b.c}); the act writes none of its own; RED CONTROL (a rebuild that stamps nothing, as before): a draw leaves no stamp`, JSON.stringify({ D, red: DR }));
+        }
+        // B-54e3 unit 1 (主开发 r13917, lane hub-loop-stalls): THE NEVER-DRAWN CLOCK OVER A HUB — N conversations restored at boot, each
+        // manager made empty and FED LIVE with NO page ever attached (no showing, no load, no ring draw). THE MEASURE: the hub's own census
+        // (historyCensus, its resident characters) before the passes and after: the first pass stamps each one's moment and lets none go
+        // (off screen for less than the floor), a pass past the floor lets them go to the budget. RED: the pass without its stamp (the
+        // release's road) lets none go — every one's live output since its start stays resident.
+        {
+          const ND = 12, NDK = 220, NDBUDGET = 4 * 1048576;
+          const SHOWNc = require(path.join(REPO, 'src/shown-clock.js'));
+          const neverDrawn = (sid) => {
+            const s = { backend: 'claude', mode: 'chat', name: sid, claudeSessionId: 'c-' + sid, cwd: '/srv/stand-in', buffer: ringOf(sid, 3), clients: new Map(), _normalizer: NZ.createMessageManager('claude', sid) };
+            for (let k = 0; k < NDK; k++) NZ.feedLive(s, { type: 'assistant', uuid: `${sid}-live-${k}`, timestamp: new Date(1788600000000 + k * 1000).toISOString(), message: { id: `msg_${sid}_live_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `${sid} ${k} ` + 'w'.repeat(4000) }] } });
+            return s;
+          };
+          const measure = async (HRx, tag) => {
+            const m = new Map();
+            for (let i = 0; i < ND; i++) m.set(`c3nd-${tag}-${i}`, neverDrawn(`c3nd-${tag}-${i}`));
+            const census = () => HWc.historyCensus([...m.values()]).chars;
+            const before = census(), grown = [...m.values()].filter((s) => SHOWNc.residentKind(s, HWc.historyCensus([s]).chars) === 'grown').length;
+            await runPass(HRx, m, NDBUDGET, { at: CLK });
+            const mid = census(), stamped = [...m.values()].filter((s) => Number(s._unseenAt) === CLK).length;
+            const p2 = await runPass(HRx, m, NDBUDGET, { at: CLK + 11 * MINS });
+            const after = census(), gone = [...m.values()].filter((s) => s._historyNotLoaded === 'not_shown').length;
+            return { before, grown, mid, stamped, after, gone, said: p2.log.slice(-1) };
+          };
+          const NDG = await measure(HR, 'cure');
+          const NDNOCLOCK = require(mcS2('nd-no-stamp', REPO).write('src/server/history-release.js', anchS2(hrSrc2, '    SHOWN.noteUnseen(s, now());\n', '', "the pass without the never-drawn stamp (the release's road)"), 'nd-no-stamp'));
+          const NDR = await measure(NDNOCLOCK, 'red');
+          ok(NDG.grown === ND && NDG.stamped === ND && NDG.mid === NDG.before && NDG.gone >= 1 && NDG.after <= NDBUDGET && NDG.after < NDG.before
+            && NDR.grown === ND && NDR.stamped === 0 && NDR.gone === 0 && NDR.after === NDR.before,
+            `B-54e3 unit 1 (r13917): THE NEVER-DRAWN CLOCK over a hub of ${ND} conversations restored, fed live (${NDK} records each) with no page — THE MEASURE, the hub's own census: ${NDG.before} resident characters before, ${NDG.mid} after the first pass (each stamped at its first sight: ${NDG.stamped}; none let go inside the floor), ${NDG.after} after a pass past the floor (${NDG.gone} let go, the budget ${NDBUDGET}); RED (the pass without the stamp, the release's road): ${NDR.before} before, ${NDR.after} after, ${NDR.gone} let go — every one's live output stays resident`,
+            JSON.stringify({ NDG, NDR }));
         }
         // THE PACE (r9049 (1)): one act, then the loop's turn — the loop's LONGEST TURN (a setImmediate chain's widest gap) in one act at
         // the ring's bound (its parse by the real ring reader, then its rebuild) and in a first pass over 300 candidates
@@ -2105,7 +2137,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const R1 = plan(red("  cands.sort((a, b) => (a.since - b.since) || (b.w - a.w));", "  cands.sort((a, b) => (b.since - a.since));   // C3 RED: newest first", 'c3-newest-first'), 1000);
   const R2 = plan(red("  if (loadedChars <= budget) return out('under');\n", "  if (loadedChars <= budget) return out('under');\n  if (heldChars > budget) return out('held-over');   // C3 RED: the held-over stop back\n", 'c3-pure-held-over-back'), 600);
   const R3 = plan(red("  if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';", "  if (since == null) return 'recent';   // C3 RED: no floor", 'c3-no-floor'), 1000);
-  const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || Number(session._ringAt) || 0;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
+  const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || Number(session._ringAt) || Number(session._unseenAt) || 0;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
   const R5 = plan(red("if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "if (!c) return 'old-page';   /* C3 RED: the caps word not read */", 'c3-no-caps'), 1000);
   ok(JSON.stringify(R1.order) === '["b","a","d","g"]' && R2.stop === 'held-over' && R2.order.length === 0 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
     'C3 RED CONTROLS: newest first lets go of the window hidden last; with the held-over stop back NOTHING goes (the red of r9049); without the floor the window loaded 2 min ago goes; «never shown = off for ever» lets the just-loaded one go; without the caps word an older page\'s window goes',
@@ -2133,6 +2165,23 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     const noDoor = red("  const drawn = s._historyNotLoaded === 'not_shown' || (s._historyNotLoaded == null && s.mode === 'chat' && !!s._normalizer);", "  const drawn = s._historyNotLoaded === 'not_shown';   // C3 RED: the never-drawn door shut", 'c3-no-never-drawn');
     ok(K.past === 'grown' && K.within === null && K.terminal === null && K.noMgr === null && K.refused === null && K.bar === null && noDoor.residentKind(never, 2e6) === null,
       'C3 SECOND FOLLOW (PURE, r9049): a chat conversation whose manager was NEVER drawn since the hub started is a candidate past one ring of growth from 0 (its bar null when off screen past the floor); not within one ring, not a terminal, not one with no manager, not one whose reader refused; RED CONTROL (the door shut): it stays where nobody looks', JSON.stringify(K));
+  }
+  // B-54e3 unit 1 (主开发 r13917, lane hub-loop-stalls): THE NEVER-DRAWN CLOCK — the leg above PLANTS a showing that ended; a conversation
+  // restored at boot and never shown nor drawn has NO showing and no stamp: offSince knew no moment for it, letGoBar answered 'recent' for
+  // ever and it was never let go. The release's pass stamps its moment at the FIRST pass that sees it (noteUnseen, one stamp, never the ring
+  // stamp); offSince reads it last; the floor counts from there. RED: offSince without the stamp (the release's road)
+  {
+    const truly = () => ({ mode: 'chat', _normalizer: {}, clients: cl() });
+    const barOf = (s, at, M = SC) => M.letGoBar(s, at, { floorMs: FLOOR, ringOk: true, weight: 2e6 });
+    const n0 = truly(), before = barOf(n0, T0);
+    const n1 = truly(), first = SC.noteUnseen(n1, T0 - 30 * MIN), again = SC.noteUnseen(n1, T0 - 5 * MIN), since = SC.offSince(n1), past = barOf(n1, T0);
+    const n2 = truly(); SC.noteUnseen(n2, T0 - 2 * MIN); const within = barOf(n2, T0);
+    const not = { loaded: SC.noteUnseen({ ...truly(), _historyLoaded: true }, T0), ring: SC.noteUnseen({ ...truly(), _historyNotLoaded: 'not_shown', _ringAt: T0 - MIN }, T0),
+      ended: SC.noteUnseen({ ...truly(), _shown: hid(30 * MIN) }, T0), terminal: SC.noteUnseen({ mode: 'terminal', _normalizer: {} }, T0), noMgr: SC.noteUnseen({ mode: 'chat' }, T0) };
+    const noClock = red("  const at = Number(session._loadedAt) || Number(session._ringAt) || Number(session._unseenAt) || 0;", "  const at = Number(session._loadedAt) || Number(session._ringAt) || 0;   // C3 RED: no moment for a never-drawn conversation", 'nd-no-clock');
+    const n3 = truly(); SC.noteUnseen(n3, T0 - 30 * MIN); const redBar = barOf(n3, T0, noClock);
+    ok(before === 'recent' && first === true && again === false && since === T0 - 30 * MIN && past === null && within === 'recent' && Object.values(not).every((v) => v === false) && redBar === 'recent',
+      'B-54e3 unit 1 (PURE, r13917): a TRULY never-shown, never-drawn chat conversation (no showing, no stamp) stood «recent» for ever; its first sight stamps ONE moment (a second sight keeps the first), offSince reads it, and past the floor its bar is null — inside the floor still «recent»; nothing else is stamped (a load, a ring draw, an ended showing, a terminal, no manager: their own moments); RED CONTROL (offSince without the stamp): «recent» for ever', JSON.stringify({ before, first, again, since: since && T0 - since, past, within, not, redBar }));
   }
   // r9049 (4): THE WORDS — the System row counts only the conversations that HOLD a history (a weight above 0); the Settings row's note
   // says «in memory» as the row does; the row says what of it cannot be let go now (r9049 (1), from the part's `held`)
