@@ -643,7 +643,7 @@ try {
     // said, the move keeps its source; RED (the source tar's failure unsaid, a copy): the source removed, its unread file LOST
     const ROOTED = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads any file: an unreadable source has no meaning there
     const NOT_SH = (SHELLS.find(([n]) => n === 'zsh') || SHELLS.find(([n]) => n === 'bash') || SHELLS.find(([n]) => n !== 'sh') || [null])[0];
-    const FRNOSRC = MC.load(FR_REL, anchored(readRel(FR_REL), ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;', '; } | ( ${merge} )`;', 'the source tar\'s failure said') + '\nmodule.exports.__doMove = doMove;\n', 'files-no-src');
+    const FRNOSRC = MC.load(FR_REL, anchored(readRel(FR_REL), ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} ); fi`;', '; } | ( ${merge} ); fi`;', 'the source tar\'s failure said') + '\nmodule.exports.__doMove = doMove;\n', 'files-no-src');
     const rows = [];
     // (主开发 r12439 (1)) the staged start's RED: a copy handing the same script with its names as words of a «set --» line, quoted into the
     // script text and handed as a string the builder did not make (the train form's ledger debt, before this unit)

@@ -1825,6 +1825,9 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     'if [ -e "$T" ] || [ -L "$T" ]; then :; else ci=$(inode_of "$S/$B"); mv -- "$S/$B" "$T" || exit 1; if [ "$(inode_of "$T")" = "$ci" ]; then :; else cn=$T/$B; [ "$(inode_of "$cn")" = "$ci" ] && rm -rf -- "$cn"; said "a name was made at $D meanwhile: nothing was copied"; exit 3; fi; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
     'tcheck',
     // M1: a LINKED (or non-folder) copy root is never walked on the destination: renamed in where nothing stands, else refused
+    // 主开发 r13963: A BELT, NO ROAD REACHES IT ANY MORE — under FORM H «$S/$B» is a folder this script made itself (mkdir, the extract
+    // INSIDE it) and a linked root goes the link road first (carryLinkRoot; the pack refuses a link); it stays as a belt: no leg reaches
+    // it, so nothing pins it and nothing cures it (test-folder-copy-merge ⑪'s RED cuts the guard that holds, the link road's)
     'c=; [ -L "$S/$B" ] && c=1; [ -d "$S/$B" ] || c=1; if [ -n "$c" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi',
     // the copy's ROOT opened in the stage when its owner may not enter it (an archive read by a more privileged user): its own mode is
     // never put on anything (the standing folder keeps its own)

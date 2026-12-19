@@ -120,7 +120,7 @@ try {
   else {
     const sc = scene(), m = machine(sc), bad = path.join(sc.from, 'sub', 'y.txt'); fs.chmodSync(bad, 0o000);
     const res = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
-    const NO_SRC = anchored(FILES, ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} )`;', '; } | ( ${merge} )`;', 'the source tar\'s failure said');   // B-3972 (ii-b): the reader and the merge one script
+    const NO_SRC = anchored(FILES, ' || echo "VS-SRC-FAILED $?" >&2; } | ( ${merge} ); fi`;', '; } | ( ${merge} ); fi`;', 'the source tar\'s failure said');   // B-3972 (ii-b): the reader and the merge one script
     const r = scene(), rb = path.join(r.from, 'sub', 'y.txt'); fs.chmodSync(rb, 0o000);
     const red = await call(routes(NO_SRC, 'no-src').__doMove, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
     const keptY = fs.existsSync(bad); if (keptY) fs.chmodSync(bad, 0o644);
@@ -504,15 +504,20 @@ try {
       && m2.code === 400 && /the copy of lnk is a link or a file: it is not merged into the folder/.test(String(m2.error)) && m2.t === null && m2.keep === 'kept\n' && m2r.t === 't\n',
       `a backslash name merged (x.txt ${m1.x === 'new x\n' ? 'replaced' : 'NOT'}, keep.txt ${m1.keep === 'kept\n' ? 'stays' : 'LOST'}) — RED (the release's pack, a copy): «${m1r.error}»; a linked root onto a standing folder: «${m2.error}», nothing of its target landed — RED (its branch cut, a copy): the link FOLLOWED, t.txt ${m2r.t === 't\n' ? 'landed' : 'not landed'}`, { m1, m1r, m2, m2r });
     // 主开发 r13936 (THE MUST) on ONE far machine: a LINK to a folder MOVED to a new name, named «lnk/» — the link moved, its target as written,
-    // the folder it pointed to standing whole where it stood; RED (the door's strip cut, a copy: the release's form): the far road named the
-    // FOLDER through the slash
+    // the folder it pointed to standing whole where it stood. THE RELEASE HELD THIS ROAD ALREADY: sameHostStagedCopy strips its source's slashes
+    // itself (主开发 r9578 (4)), so the door is its SECOND guard (the first box reading, c7559133d, showed the door's cut alone forms nothing).
+    // RED (BOTH strips cut, a copy): the far staged script is handed «lnk/» and its rename refuses it by itself (GNU and busybox mv: «Not a
+    // directory», the 12-19 probe) — the move FAILS where the link moved: what a person meets is a move that should move the link and does
+    // not (主开发 r13990). THE HARM'S OWN RED (a folder emptied through a slash-named link) stands on the road where the release did NOT
+    // hold: test-folder-copy-merge ㉝ (A) a5, the move between two machines with its far removal run as built; r9578 (4)'s own leg stood
+    // when that guard was taken
     const mvl = async (rt) => { const sc = scene(); tree(sc.home, { 'tgt/t.txt': 't\n' }); fs.symlinkSync('tgt', path.join(sc.home, 'lnk'));
       const res = await call(rt.__doMove, { host: 'm1', src: path.join(sc.home, 'lnk') + '/', dest: path.join(sc.home, 'moved') }, { rfs: machine(sc) });
       const lk = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : null; } catch { return null; } };
       return { code: res.code, error: res.body && res.body.error, moved: lk(path.join(sc.home, 'moved')), srcLink: lk(path.join(sc.home, 'lnk')), t: read(path.join(sc.home, 'tgt', 't.txt')) }; };
-    const m3 = await mvl(LIVE), m3r = await mvl(routes(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), 'h-same-nodoor'));   // stale-pins: kept — the RED
+    const m3 = await mvl(LIVE), m3r = await mvl(routes(anchored(anchored(FILES, "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };", 'const srcAtDoor = () => { };', 'the door\'s strip'), "  from = String(from).replace(/(.)\\/+$/, '$1'); to = String(to)", '  to = String(to)', 'the staged move\'s own strip (r9578 (4))'), 'h-same-nodoor'));   // stale-pins: kept — the RED
     ok(m3.code === 200 && m3.moved === 'tgt' && m3.srcLink === null && m3.t === 't\n' && !(m3r.moved === 'tgt' && m3r.srcLink === null && m3r.t === 't\n'),
-      `r13936: a link moved on one far machine named «lnk/»: «moved» is ${m3.moved === 'tgt' ? 'the link, its target as written' : `NOT the link (${JSON.stringify(m3)})`}, the source link ${m3.srcLink === null ? 'gone' : 'STANDS'}, its folder ${m3.t === 't\n' ? 'whole where it stood' : 'MOVED OR EMPTIED'} — RED (the door's strip cut, a copy): ${JSON.stringify(m3r)}`, { m3, m3r });
+      `r13936: a link moved on one far machine named «lnk/»: «moved» is ${m3.moved === 'tgt' ? 'the link, its target as written' : `NOT the link (${JSON.stringify(m3)})`}, the source link ${m3.srcLink === null ? 'gone' : 'STANDS'}, its folder ${m3.t === 't\n' ? 'whole where it stood' : 'MOVED OR EMPTIED'} — RED (both strips cut, a copy: the door and the staged move's own, r9578 (4); the harm's own red is test-folder-copy-merge ㉝ (A) a5): ${m3r.code === 200 ? `answered 200 — ${JSON.stringify(m3r)}` : `the move refused («${m3r.error}»), the link ${m3r.srcLink === 'tgt' ? 'standing' : 'GONE'}, nothing moved`}`, { m3, m3r });
   }
   // 主开发 r13941 (d): THE DELETE ROUTE's DOOR. (1) A LINK to a folder deleted on a far machine named «lnk/» — the real RemoteFs.remove, its
   // removal run as built under a real sh: the link gone, the folder it pointed to WHOLE; RED (the door's strip cut, a copy: the release's

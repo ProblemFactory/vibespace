@@ -132,7 +132,7 @@ try {
     // THE HOLD (a fact, never a timer): THIS machine's setup — its mkdir of the destination's parent — waits until every reader this copy
     // has started has EXITED and the tick after its exit has run (Node resumes an untouched output then); a reader not started yet is not
     // waited for. The readers: this machine's `tar -cf`, the stand-in machine's `tar -cf` / `cat` (its sh). 60 s: a ceiling, never the judge
-    const reads = (c, a) => (c === 'tar' && Array.isArray(a) && a[0] === '-cf') || (c === 'sh' && Array.isArray(a) && /(^|&& |; )(tar -cf|cat) /.test(String(a[1] || '')));
+    const reads = (c, a) => (c === 'tar' && Array.isArray(a) && a[0] === '-cf') || (c === 'sh' && Array.isArray(a) && /(^|&& |; )(exec )?(tar -cf|cat) /.test(String(a[1] || '')));
     const run = async (cht, tag, file, from = false) => {
       const sc = sceneOf(), readers = [], held = [], spawn0 = cp.spawn, mk0 = fs.promises.mkdir, mt0 = fs.promises.mkdtemp;
       cp.spawn = function (c, a, ...o) { const k = spawn0.call(this, c, a, ...o); if (reads(c, a)) readers.push(new Promise((r) => k.once('exit', () => setImmediate(r)))); return k; };
@@ -215,9 +215,9 @@ try {
       BUFFERED('an archive extracted at once', "execFile(cmd, args, { timeout: 10 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 }, (err, _o, stderr) => {"),
       { what: 'a folder merged on another machine', start: "destChild = spawn(" + "'ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('xB', 1)};", consumers: [{ text: "destChild.stdout?.on('data'", skip: ROAD_HERE }] },
       { what: 'a folder extracted on another machine', start: "destChild = spawn(" + "'ssh', [...inst.hosts.sshArgs(h), '--', RC.remoteCommand(`${dec('g', 1)};", consumers: [{ text: "destChild.stderr?.on('data'", skip: ROAD_HERE }] },
-      { what: 'a folder extracted on THIS machine', start: "if (!destHost) destChild = spawn('tar', ['-xf', '-', '-C', stageLocal]);", consumers: [{ text: "destChild.stderr?.on('data'" }] },
-      { what: 'a folder read on another machine', start: "srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; cd \"$d\" && tar -cf -", consumers: SRC_READ },
-      { what: 'a folder read on THIS machine', start: "srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)]", consumers: SRC_READ },
+      { what: 'a folder extracted on THIS machine', start: "if (!destHost) destChild = spawn('tar', ['-xf', '-'], { cwd: path.join(stageLocal, base) });", consumers: [{ text: "destChild.stderr?.on('data'" }] },
+      { what: 'a folder read on another machine', start: "srcChild = inst._spawn(srcHost, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; ${dec('b', 2)}; ${PACK_INSIDE}`, [srcParent, base]));", consumers: SRC_READ },
+      { what: 'a folder read on THIS machine', start: "srcChild = spawn('tar', ['-cf', '-', '.'], { cwd: sp });", consumers: SRC_READ },
       { what: 'a file read on another machine', start: "const rc = inst._spawn(srcHost, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; cat \"$f\"`, [src]));", consumers: [{ text: "rc.stderr?.on('data'" }, { text: "rc.on('close'" }, ...FILE_READ] },
       { what: 'a file read on THIS machine', start: 'reader = fs.createReadStream(safePath(src));', consumers: FILE_READ },
       { what: 'a file written on another machine', start: "const w = spawn(" + "'ssh', [...inst.hosts.sshArgs(h), '--',", consumers: [{ text: "w.stderr?.on('data'" }] },

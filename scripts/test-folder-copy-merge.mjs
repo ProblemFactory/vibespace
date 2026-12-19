@@ -152,13 +152,17 @@ try {
       const s = scene(), from = path.join(s.d, 'from'), realDir = path.join(from, 'real'), src = path.join(from, 'tree'), P = path.join(s.d, 'into'), site = path.join(P, 'site');
       tree(realDir, { 'x.txt': 'new x\n' }); fs.symlinkSync(realDir, src); tree(site, { 'keep.txt': 'k\n' });
       const res = await transfer(LIVE, s, { src, dest: site, local });
-      const NO_M1 = local ? FILES : anchored(FILES, "    'c=; [ -L \"$S/$B\" ] && c=1; [ -d \"$S/$B\" ] || c=1; if [ -n \"$c\" ]; then said \"the copy of $B is a link or a file: it is not merged into the folder $D\"; exit 3; fi',\n", '', 'the remote linked root');
+      // 主开发 r13935 (A) FORM H: a linked root goes the LINK ROAD before any pack (the pack's own belt refuses a link, the stage's root is a
+      // folder the hub made), so the guard that holds here is that road's refusal of a standing name — the RED cuts it (its folder and its
+      // file refusals): the link is then MADE INSIDE the standing folder
+      const NO_M1 = local ? FILES : anchored(FILES, 'if [ -d "$t" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi; if [ -e "$t" ]; then said "a file stands at $D: a folder is not copied over it"; exit 3; fi; ', '', 'the link road\'s standing-name refusals');   // stale-pins: kept — the RED
       const r = scene(), rFrom = path.join(r.d, 'from'), rReal = path.join(rFrom, 'real'), rSrc = path.join(rFrom, 'tree'), rSite = path.join(r.d, 'into', 'site');
+      const lk11 = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : null; } catch { return null; } };
       tree(rReal, { 'x.txt': 'new x\n' }); fs.symlinkSync(rReal, rSrc); tree(rSite, { 'keep.txt': 'k\n' });
       if (!local) await transfer(load(NO_M1, 'no-m1-false'), r, { src: rSrc, dest: rSite, local });   // this machine: a witness — the worker reads the copy's root by lstat (a link is never walked), no one guard to cut
       ok(res.code === 400 && /the copy of tree is a link or a file: it is not merged into the folder /.test(String(res.body && res.body.error)) && read(path.join(realDir, 'x.txt')) === 'new x\n' && !fs.existsSync(path.join(site, 'x.txt')) && !stages(site).length && !stages(P).length
-        && (local || (!fs.existsSync(path.join(rReal, 'x.txt')) && read(path.join(rSite, 'x.txt')) === 'new x\n')),
-        `«${res.body && res.body.error}», the folder the link names untouched; ${local ? 'this machine a witness (the worker reads the root by lstat: no one guard to cut)' : 'RED (the check cut, in a copy): walked THROUGH the link — the file MOVED out of the folder it names'}`, res.body);
+        && (local || (lk11(path.join(rSite, 'real')) === rReal && read(path.join(rReal, 'x.txt')) === 'new x\n')),
+        `«${res.body && res.body.error}», the folder the link names untouched; ${local ? 'this machine a witness (the worker reads the root by lstat: no one guard to cut)' : `RED (the link road's standing-name refusals cut, in a copy): the link MADE INSIDE the standing folder (${lk11(path.join(rSite, 'real')) === rReal ? 'site/real, its target as written' : 'NOT made'})`}`, res.body);
     }
     console.log(`⑫ (${where}) M2 + M3: a read-only folder inside the copy lands (writable in the stage only); the folders the merge makes keep the copy's modes`);
     if (ROOTED) console.log('    · ⑫ SKIP — run as root, a read-only folder refuses nothing');
@@ -441,10 +445,13 @@ try {
     const SHQ = anchored(FILES, "${dec('xB', 1)}; ${dec('xP', 2)}; ${atHome('xP')}; ${dec('xT', 3)}; ${atHome('xT')};", "${dec('xB', 1)}; ${dec('xP', 2)}; ${dec('xT', 3)};", 'the paths read as written, no home resolved (B-3972 (ii-b): the builder\'s form resolves it inside the script)');
     const r = scene(), rSrc = path.join(r.d, 'from', 'tree'), rSite = path.join(r.d, 'into', 'site'); tree(rSrc, { 'x.txt': 'new x\n' }); tree(rSite, { 'x.txt': 'old x\n', 'keep.txt': 'k\n' });
     const red = await transfer(load(SHQ, 'shq-paths'), r, { src: rSrc, dest: '~/into/site' });
-    ok(asked.code === 409 && asked.body && asked.body.error === 'exists' && askedOld.r.code === 200 && askedOld.nested
+    // 主开发 r13934 FORM H: the far landing now judges the name itself (a name that stands is refused by name), so the release's probe no
+    // longer NESTS the copy — it asks no question and the copy goes on, refused only by the landing's own check (the release: nested)
+    const LANDED_NOT = /a name was made at .* meanwhile: nothing was copied/;
+    ok(asked.code === 409 && asked.body && asked.body.error === 'exists' && askedOld.r.code === 400 && LANDED_NOT.test(String(askedOld.r.body && askedOld.r.body.error)) && !askedOld.nested
       && res.code === 200 && read(path.join(site, 'x.txt')) === 'new x\n' && read(path.join(site, 'sub/y.txt')) === 'new y\n' && read(path.join(site, 'keep.txt')) === 'k\n' && !fs.existsSync(path.join(s.d, '~')) && !stages(site).length
       && red.code === 200 && read(path.join(rSite, 'x.txt')) === 'old x\n' && read(path.join(r.d, '~', 'into', 'site', 'x.txt')) === 'new x\n',
-      `without Replace the probe found that machine's ~/into/site: the page's question (409); with it, merged there, no ./~ made; RED (the release's probe, in a copy): no question — the copy NESTED as site/tree; RED (the release's quoting of the paths, in a copy): the copy LANDED in a literal ./~/into/site`, { res: res.body, red: red.body });
+      `without Replace the probe found that machine's ~/into/site: the page's question (409); with it, merged there, no ./~ made; RED (the release's probe, in a copy): no question — the copy went on, refused only by the landing's own check («${askedOld.r.body && askedOld.r.body.error}»; the release NESTED it as site/tree); RED (the release's quoting of the paths, in a copy): the copy LANDED in a literal ./~/into/site`, { res: res.body, red: red.body, askedOld: askedOld.r.body });
   }
   console.log('⑱ another machine, r6159: a probe that cannot run is SAID — never read as «nothing stands there»');
   {
@@ -455,8 +462,8 @@ try {
     const r = scene({ PROBE_FAIL: '1' }), rSrc = path.join(r.d, 'from', 'tree'), rSite = path.join(r.d, 'into', 'site'); tree(rSrc, { 'x.txt': 'new x\n' }); tree(rSite, { 'keep.txt': 'k\n' });
     const red = await transfer(load(OLD_PROBE, 'old-probe'), r, { src: rSrc, dest: rSite, overwrite: false });
     ok(res.code === 400 && /Connection refused/.test(String(res.body && res.body.error)) && JSON.stringify(fs.readdirSync(site)) === '["keep.txt"]'
-      && red.code === 200 && read(path.join(rSite, 'tree', 'x.txt')) === 'new x\n',
-      `said: «${res.body && res.body.error}», the folder untouched; RED (the release's probe, in a copy): a failure read as «absent» — the copy NESTED as site/tree with no question asked`, { res: res.body, red: red.body });
+      && red.code === 400 && /a name was made at .* meanwhile: nothing was copied/.test(String(red.body && red.body.error)) && !fs.existsSync(path.join(rSite, 'tree')),
+      `said: «${res.body && res.body.error}», the folder untouched; RED (the release's probe, in a copy): a failure read as «absent» — no question asked, the copy went on and only the landing's own check (FORM H) refused it («${red.body && red.body.error}»; the release NESTED it as site/tree)`, { res: res.body, red: red.body });
   }
   console.log('㉓ another machine, M-3: an extract that fails (its stage\'s sync) with a read-only folder in the copy — the stage removed whole');
   if (ROOTED) console.log('    · ㉓ SKIP — run as root, a read-only folder refuses nothing');

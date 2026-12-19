@@ -239,14 +239,16 @@ try {
     ok(mvi.res.code === 400 && /into itself/.test(String(mvi.res.body && mvi.res.body.error)) && mvi.kept === 'f00.txt,f01.txt,f02.txt' && !/into itself/.test(String(mvir.res.body && mvir.res.body.error)),
       `(v) a move into itself: «${mvi.res.body && mvi.res.body.error}», nothing built — RED (the door cut, in a copy): «${mvir.res.body && mvir.res.body.error}»`);
     // (w) 主开发 r9578 (4): a source named with a TRAILING SLASH that is a LINK to a folder («lnk/») is moved as the link — the slash cut before anything is
-    // built, the folder it names untouched — RED (the slash kept, in a copy): read as the folder, copied as a folder and its link's target walked by the move
+    // built, the folder it names untouched — RED (the slash kept, in a copy): read as the folder, copied as a folder and its link's target walked by the move.
+    // 主开发 r13936 / r13990: the route's DOOR (srcAtDoor, FORM H) strips the same slashes first, so this road has TWO guards now — the red cuts BOTH
+    // (the door's cut alone, or this one's alone, forms nothing: the read of e7cd5a545-20261219095543-box)
     const slashMove = async (R) => { const d = scene(), tdir = path.join(d, 'tdir'); filesOf(tdir, 2); fs.symlinkSync('tdir', path.join(d, 'lnk'));
       const m = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), ''); const op = running(path.join(d, 'moved')); op.farSeam = { xdev: true };
       const res = answer(); await R.__doMove({ body: { src: `${path.join(d, 'lnk')}/`, dest: path.join(d, 'moved'), host: 'm1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, res);
       return { res, target: fs.existsSync(tdir) ? fs.readdirSync(tdir).sort().join(',') : 'gone', movedLink: isLink(path.join(d, 'moved')) }; };
-    const slm = await slashMove(LIVE), slmr = await slashMove(routes(anchored(FILES, "  from = String(from).replace(/(.)\\/+$/, '$1'); to = String(to).replace(/(.)\\/+$/, '$1');   // 主开发 r9578 (4): «link/» read as its folder would let a move empty the link's target\n", '', 'the trailing slash cut'), 'slashcut'));
+    const slm = await slashMove(LIVE), slmr = await slashMove(routes(anchored(anchored(FILES, "  from = String(from).replace(/(.)\\/+$/, '$1'); to = String(to).replace(/(.)\\/+$/, '$1');   // 主开发 r9578 (4): «link/» read as its folder would let a move empty the link's target\n", '', 'the trailing slash cut'), "const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };", 'const srcAtDoor = () => { };', 'the door\'s strip (r13936)'), 'slashcut'));
     ok(slm.res.code === 200 && slm.movedLink && slm.target === 'f00.txt,f01.txt' && !slmr.movedLink,
-      `(w) «lnk/» moved as the link, its folder untouched (${slm.target}) — RED (the slash kept, in a copy): moved as a folder (its target now ${slmr.target})`, JSON.stringify({ res: slm.res.body, red: slmr.res.body }));
+      `(w) «lnk/» moved as the link, its folder untouched (${slm.target}) — RED (the slash kept, in a copy: both strips cut, the door's and this road's own): moved as a folder (its target now ${slmr.target})`, JSON.stringify({ res: slm.res.body, red: slmr.res.body }));
     // (x) 主开发 r9578 (5): the cleanup's recursive chmod is never given a LINK — a link's copy whose link to the hub is lost at its first dot: its trap removes
     // the link stage and asks no chmod of it (a chmod stand-in on PATH logs its arguments) — RED (the guard cut, in a copy): chmod -R is given the link
     const chmodLog = path.join(ROOT, 'chmod.log'), chShim = path.join(ROOT, 'chmod-shim'), realChmod = ['/bin/chmod', '/usr/bin/chmod'].find((x) => fs.existsSync(x)) || 'chmod';

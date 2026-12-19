@@ -69,7 +69,7 @@ const ROWS = [
   ['src/desktop-display.js', 2, 'asked upstream', 'the app\'s start and its display: its launch asked the door (src/desktop-serve.js, the keeper\'s gate — ②)'],
   ['src/desktop-serve.js', 1, 'asks', 'the app\'s start: asked at its launch through the keeper\'s gate (②)'],
   ['src/opencode-serve.js', 1, 'exempt', SELF],
-  ['src/routes/files.js', 3, 'exempt', 'the Files window\'s archive tools: bounded, on a path the files routes\' own guard (src/mount-door.js) judged first — no start a person keeps running'],
+  ['src/routes/files.js', 4, 'exempt', 'the Files window\'s archive tools: bounded, on a path the files routes\' own guard (src/mount-door.js) judged first — no start a person keeps running; the packed folder road\'s own tar on THIS machine (主开发 r13934 FORM H: the pack runs INSIDE the source folder, the extract INSIDE the stage folder the hub made — a copy\'s pipe, ended with its transfer)'],
   ['src/routes/vault.js', 1, 'asked upstream', 'the vault run: its door asks (src/server/vault-run-door.js run — ②)'],
   ['src/server/browser-attach-launch.js', 1, 'exempt', 'a browser profile\'s own folder under the data folder'],
   ['src/server/browser-cli-install.js', 1, 'exempt', 'the hub\'s own install prefix'],
