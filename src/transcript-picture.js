@@ -158,7 +158,7 @@ function trackLine(ix, tr, buf, node, off, len) {
     if (L && L.length) {
       let pics = []; try { pics = picturesOf(ix.shape, buf, node); } catch { pics = []; }
       if (b.amb.has(id)) { /* counted when the look met two open calls */ }
-      else if (pics.length === L.length) { L.forEach((lid, i) => { ix.keys.set(lid, [off, len, i, id]); }); b.counts.bound += L.length; b.counts.callsBound++; }
+      else if (pics.length === L.length) { L.forEach((lid, i) => { const own = ix.keys.get(lid); if (!(own && !own[3])) ix.keys.set(lid, [off, len, i, id]); }); b.counts.bound += L.length; b.counts.callsBound++; }   // r14020 H6: never an alias over a look's own line
       else b.counts.countsDisagree++;
     }
     b.open.delete(id); b.looks.delete(id); b.amb.delete(id);
@@ -168,7 +168,10 @@ const rescuedOf = (shape, b, root) => { try { return typeof shape.rescued === 'f
 
 function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
   const indexes = new Map();   // fp → {fp, backend, dev, ino, to, keys: Map(key → [off, len]), chain, passes, rebuilt}
-  const stats = { passes: 0, rebuilt: 0, extended: 0, bytesScanned: 0, maxRowsBetweenAwaits: 0 };   // r14012: the longest stretch a pass holds the loop, in rows parsed between two reads
+  const stats = { passes: 0, rebuilt: 0, extended: 0, bytesScanned: 0, maxRowsBetweenAwaits: 0, markBytes: 0 };   // r14012: the longest stretch a pass holds the loop, in rows parsed between two reads; r14023: the bytes the picture-mark test looked at
+  // 主开发 r14023: «THIS LINE HOLDS A PICTURE MARK» LOOKS INSIDE THE LINE ALONE — a view of the read from the line's start to its end (no
+  // copy). A search from the line start with no end ran to the end of the READ for every call line of a conversation with few pictures
+  const lineHasMark = (buf, s, nl, mks) => { const v = buf.subarray(s, nl); stats.markBytes += v.length * mks.length; return mks.some((mk) => v.indexOf(mk) >= 0); };
   function indexFor(fp, backend, shape) {
     let ix = indexes.get(fp);
     if (ix && ix.backend === backend) { indexes.delete(fp); indexes.set(fp, ix); return ix; }
@@ -219,7 +222,9 @@ function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
           try {
             const { node } = parse(buf, s, nl);
             const key = keyOf(ix.shape, buf, node);
-            if (key && KEY_RE.test(key) && !(ix.keys.get(key) || [])[3]) ix.keys.set(key, [base + s, nl - s]);   // never over a look's alias
+            // r14020 H5: THE PLAIN KEY AS THE RELEASE SET IT — only a line that holds a PICTURE mark (the track marks feed the binder alone);
+            // H6: a look's own line wins over any alias of its id
+            if (key && KEY_RE.test(key) && lineHasMark(buf, s, nl, ix.shape.marks)) ix.keys.set(key, [base + s, nl - s]);
             const tr = trackOf(ix.shape, buf, node);
             if (tr) trackLine(ix, tr, buf, node, base + s, nl - s);
           } catch { /* not a record: nothing indexed */ }

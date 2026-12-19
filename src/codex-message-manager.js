@@ -1656,7 +1656,9 @@ class CodexMessageManager extends MessageWindow {
     // both under the look's own item id (data/bin/codex-chat-wrapper.js) — IS A LIVE LOOK: its card gets its place from what it
     // already knows (the look's own id; in code mode the exec-<uuid> id the record reader binds to its call's pictures), as
     // _processViewImageEvent gives it. A wrapper started before an update keeps writing this pair, so the cure holds here, in the hub
-    if (typeof raw === 'string' && !images.length && !item.is_error && !item.error) {
+    // r14020 H3: ONLY THE WRAPPER's OWN WORD of a look («viewed <path>») — a failed look's output is the vendor's error TEXT with no
+    // error flag, and it never gets a place (the record holds no picture for it)
+    if (typeof raw === 'string' && /^viewed /.test(raw) && !images.length && !item.is_error && !item.error) {
       const pend = this.pendingToolCalls.get(toolCallId);
       if (pend && pend.rawName === 'view_image') { const pl = this._lookPlace(toolCallId); if (pl) images.push({ mediaType: '', bytes: 0, place: pl }); }
     }

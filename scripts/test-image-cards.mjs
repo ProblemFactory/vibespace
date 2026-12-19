@@ -348,7 +348,7 @@ console.log('— 主开发 r13555 / r13558: A CARD OF A LOOK SHOWS WHAT WAS LOOK
   const cv = read('src/lib/chat-view.js');
   const nxt = cv.slice(cv.indexOf('  _recordPictureNext(img) {'), cv.indexOf('  _recordPictureFailed(img, rec) {'));
   ok('…THE MIRROR in the delegate: a record that does not answer draws the path ONCE meanwhile and is asked again by a fetch (never through the picture), the card the record\'s when it answers; both failed: the record\'s own words',
-    gateOf(nxt.includes("if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; this._sayRoad(img, 'finding'); (this._lookPathCards || (this._lookPathCards = new Set())).add(img); img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }"))
+    gateOf(nxt.includes("if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; img.dataset.recordSrc = img.dataset.recordSrc || rec; (this._lookPathCards || (this._lookPathCards = new Set())).add(img); img.src = pathSrc; this._sayRoad(img, 'finding'); this._recordPictureLater(img, rec, 0); return true; }"))
       && gateOf(nxt.includes("fetch(rec, { cache: 'no-store' })")) && verdictOf(nxt.includes('this._recordPictureFailed(img, rec);   // both roads failed')));
 }
 
@@ -400,16 +400,101 @@ console.log('— B-38ce (主开发 r13978 / r13980 / r14012): A LOOK INSIDE A CA
   // picture line among many call lines
   const big = 'A'.repeat(3 * 1024 * 1024);
   const many = write('long-line.jsonl', [turn('task_started'), ...Array.from({ length: 4000 }, (_, i) => [call('function_call', 'shell', `call_S${i}`), L({ type: 'response_item', payload: { type: 'function_call_output', call_id: `call_S${i}`, output: 'ok' } })]).flat(), call('custom_tool_call', 'exec', 'call_BIG'), look(U(60)), out('custom_tool_call_output', 'call_BIG', [big]), turn('task_complete')]);
-  const RM = TP.create();
+  // r14020 H8 (b): THE MEASURE DISCRIMINATES — a record of SEVERAL reads (a read of 256 KiB here) holds the loop for at most one read's rows
+  // between two awaits; its RED, a pass that reads the whole file at once, parses every row in one stretch
+  const totalRows = 2 + 2 * 4000 + 3;
+  const RM = TP.create({ chunk: 256 * 1024 }), RW = TP.create({ chunk: 64 * 1024 * 1024 });
   const bigPic = await pic(RM, many, U(60)), rows = RM.held().maxRowsBetweenAwaits;
-  // C3 (r13978 (3) (4)): THE PAGE — a look drawn by its path SAYS so (one line, its code worded), and every such card asks the record
-  // again at the turn's end (a long cell's picture lands when the call ends); the asks' end says «missing» (source pins: the page has no
-  // node harness of its own here)
+  await pic(RW, many, U(60)); const rowsWhole = RW.held().maxRowsBetweenAwaits;
+  ok(`the MEASURE (r14012 / r14020): over 8 000 call lines and one 3 MiB picture line, reads of 256 KiB parse at most ${rows} rows between two awaits (the product's own read is ${TP.CHUNK} bytes); the long line's look answers — RED (the whole file in one read): ${rowsWhole} rows in one stretch`, bigPic.length === big.length && rows > 0 && rows < rowsWhole && rowsWhole >= totalRows - 2);
+  // 主开发 r14023: THE PICTURE-MARK TEST LOOKS INSIDE THE LINE — an ordinary Codex record (thousands of call lines, ONE picture at its far
+  // end), judged by the bytes the test looked at; its RED, the line as it stood at 81e6d9fca (a search from the line start with no end)
+  const ordinary = write('ordinary.jsonl', [turn('task_started'), ...Array.from({ length: 3000 }, (_, i) => [call('function_call', 'shell', `call_O${i}`), L({ type: 'response_item', payload: { type: 'function_call_output', call_id: `call_O${i}`, output: 'ok '.repeat(40) } })]).flat(), call('custom_tool_call', 'exec', 'call_END'), look(U(70)), out('custom_tool_call_output', 'call_END', [P[1]]), turn('task_complete')]);
+  const RO = TP.create(); const endPic = await pic(RO, ordinary, U(70)); const looked = RO.held().markBytes, fileBytes = fs.statSync(ordinary).size;
+  const OLDMARK = MK2.load(TP_REL, anchored(TP_SRC, 'const v = buf.subarray(s, nl); stats.markBytes += v.length * mks.length; return mks.some((mk) => v.indexOf(mk) >= 0);', 'let hit = false; for (const mk of mks) { const at = buf.indexOf(mk, s); stats.markBytes += (at < 0 ? buf.length : at) - s; if (at >= 0 && at < nl) hit = true; } return hit;', '81e6d9fca: the search with no end'), 'b38ce-old-mark').create();
+  await pic(OLDMARK, ordinary, U(70)); const lookedOld = OLDMARK.held().markBytes;
+  ok(`the picture-mark test looks inside each line alone: ${looked} bytes looked at over a ${fileBytes}-byte record of 6 000 call lines and one picture, the far look answers — RED (81e6d9fca's search with no end): ${lookedOld} bytes`, endPic === P[1] && looked <= fileBytes && lookedOld > 10 * looked);
+  // C3 (r13978 (3) (4), r14020): THE PAGE's source pins beside its behaviour leg — the path drawn THEN its road line, the record's address
+  // kept with the card, the asks' end says missing, the record's answer clears the line, the turn's end asks again after the collab freeze
   const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), CR = fs.readFileSync(path.join(REPO, 'src/lib/chat-renderers.js'), 'utf8');
-  ok('the page: the path drawn says the road (finding), the asks\' end says missing, the record\'s answer hides the line, and the turn\'s end asks again',
-    /this\._sayRoad\(img, 'finding'\);[^\n]*img\.src = pathSrc;/.test(CV) && /if \(tries >= 8\) \{ this\._sayRoad\(img, 'missing'\); return; \}/.test(CV) && /if \(r\.ok\) \{ this\._sayRoad\(img, null\);/.test(CV)
+  ok('the page\'s pins: the path drawn then «not yet», the record\'s address kept with the card, the asks\' end «missing», the record\'s answer clears the line, the turn\'s end asks again',
+    /img\.dataset\.recordSrc = img\.dataset\.recordSrc \|\| rec;[^\n]*img\.src = pathSrc; this\._sayRoad\(img, 'finding'\);/.test(CV) && /if \(tries >= 8\) \{ end\(\); this\._sayRoad\(img, 'missing'\); return; \}/.test(CV) && /if \(r\.ok\) \{ end\(\); this\._sayRoad\(img, null\);/.test(CV)
       && /_hideTyping\(\) \{[\s\S]{0,600}this\._freezeCollab\(\);\n\s+try \{ this\._lookPathAgain\(\); \} catch \{ \}/.test(CV) && /recordSrc && pathSrc \? '<span class="chat-media-road" hidden><\/span>'/.test(CR));
-  ok(`the MEASURE (r14012): over 8 000 call lines and one 3 MiB picture line the pass parses at most ${rows} rows between two awaits (one read of ${TP.CHUNK} bytes), and the long line's look answers`, bigPic.length === big.length && rows > 0 && rows <= 8004);
+}
+
+console.log('— r14020 H8 (a): THE PAGE BY ITS BEHAVIOUR — the real methods of the chat view over a card from the template, four orders');
+{
+  // The chat view's own methods (_recordPictureNext, _recordPictureLater, _sayRoad, _lookPathAgain, _recordPictureFailed), lifted from its
+  // source onto a stand-in view, over a card built as imageMediaHtml builds it: the record's address FIRST (no data-record-src: it equals
+  // src), the path in data-path-src, the road line hidden. fetch and the timers are this leg's own; t is the identity. RED: fc31da9a9's
+  // own methods, the same orders
+  const { execFileSync } = require('node:child_process');
+  const methodsOf = (src) => {
+    const names = ['_recordPictureNext(img) {', '_recordPictureLater(img, rec, tries) {', '_sayRoad(img, code) {', '_lookPathAgain() {', '_recordPictureFailed(img, rec) {'];
+    const out = {};
+    for (const head of names) {
+      const at = src.indexOf('  ' + head); if (at < 0) continue;
+      const end = src.indexOf('\n  }\n', at);
+      const body = src.slice(at + 2 + head.length, end);
+      const args = head.slice(head.indexOf('(') + 1, head.indexOf(')'));
+      out[head.slice(0, head.indexOf('('))] = { args, body };
+    }
+    return out;
+  };
+  const viewOf = (M, net) => {
+    const v = { timers: [] };
+    const fetchStub = (url) => { const a = net.shift() || { status: 503 }; return Promise.resolve({ ok: a.status === 200, status: a.status, json: async () => (a.body || {}) }); };
+    const st = (fn) => { v.timers.push(fn); return v.timers.length; };
+    for (const [name, m] of Object.entries(M)) v[name] = new Function('fetch', 'setTimeout', 't', `return function (${m.args}) {${m.body}\n};`)(fetchStub, st, (x) => x);
+    return v;
+  };
+  const cardOf = () => {
+    const cls = new Set(), road = { hidden: true, textContent: '', dataset: {} }, miss = { textContent: '' };
+    const box = { classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) }, querySelector: (q) => (q === '.chat-media-road' ? road : q === '.chat-media-missing' ? miss : null) };
+    const REC = '/api/chat-picture/codex/thr-1/exec-1/0', PATH = '/api/files/raw?path=%2Fw%2Fshot.png';
+    const img = { dataset: { pathSrc: PATH }, isConnected: true, _src: REC, getAttribute(k) { return k === 'src' ? this._src : null; }, get src() { return this._src; }, set src(x) { this._src = x; }, closest: () => box };
+    return { img, road, box, REC, PATH, broken: () => cls.has('chat-media-broken') };
+  };
+  const settle = () => new Promise((z) => setTimeout(z, 0));
+  const runOrders = async (M) => {
+    const R = {};
+    // (1) the record does not answer yet: the path is drawn, the line says «not yet»
+    { const c = cardOf(), net = [{ status: 503 }], v = viewOf(M, net); v._recordPictureNext(c.img); await settle();
+      R.one = c.img.src === c.PATH && !c.road.hidden && c.road.dataset.road === 'finding';
+      // (2) the record answers later: the picture swapped to the record's, the line gone
+      net.push({ status: 200 }); const tm = v.timers.shift(); if (tm) tm(); await settle(); await settle();
+      R.two = c.img.src === c.REC && c.road.hidden === true; }
+    // (3) both roads fail: the record fails, then the path fails too — the card broken, NO road line over nothing
+    { const c = cardOf(), net = [{ status: 503 }, { status: 410, body: { why: 'missing' } }], v = viewOf(M, net); v._recordPictureNext(c.img); await settle();
+      v._recordPictureNext(c.img); await settle(); await settle();
+      R.three = c.broken() && c.road.hidden === true; }
+    // (4) the asks ended on the path (a long cell), then the turn ends: the record asked afresh and the picture swapped
+    { const c = cardOf(), net = [{ status: 503 }], v = viewOf(M, net); v._lookPathCards = undefined; v._recordPictureNext(c.img); await settle();
+      for (let i = 0; i < 9 && v.timers.length; i++) { net.push({ status: 503 }); v.timers.shift()(); await settle(); }
+      const said = c.road.dataset.road;
+      net.push({ status: 200 }); v._lookPathAgain(); await settle(); await settle();
+      R.four = said === 'missing' && c.img.src === c.REC && c.road.hidden === true; }
+    return R;
+  };
+  const NOW = methodsOf(fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'));
+  const r = await runOrders(NOW);
+  ok(`the page by its behaviour: (1) not yet → the path drawn, the line «not yet»; (2) the record later → its picture, no line; (3) both roads fail → no line over nothing; (4) the asks ended, the turn's end asks again → the record's picture (${JSON.stringify(r)})`, r.one && r.two && r.three && r.four);
+  let OLD = null; try { OLD = methodsOf(execFileSync('git', ['show', 'fc31da9a9:src/lib/chat-view.js'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { OLD = null; }
+  if (OLD) { const ro = await runOrders(OLD); ok(`RED (fc31da9a9's own methods): the turn's end never asks (4) and a road line stands over a broken card (3) — ${JSON.stringify(ro)}`, !ro.four && !ro.three); }
+  else ok('RED (fc31da9a9\'s own methods): SKIPPED — the history is not present here (a shallow tree)', true);
+}
+console.log('— r14020 H3: A FAILED DIRECT LOOK GETS NO PLACE — the vendor\'s error text is not the wrapper\'s word');
+{
+  const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+  const mm = new CodexMessageManager('h3'); mm._threadId = 'thr-h3';
+  const cards = mm.convertHistory([
+    { type: 'response_item', payload: { type: 'function_call', name: 'view_image', arguments: JSON.stringify({ path: '/w/gone.png' }), call_id: 'call_gone' } },
+    { type: 'response_item', payload: { type: 'function_call_output', call_id: 'call_gone', output: 'unable to locate image at `/w/gone.png`: No such file or directory (os error 2)' } },
+    { type: 'response_item', payload: { type: 'function_call', name: 'view_image', arguments: JSON.stringify({ path: '/w/here.png' }), call_id: 'call_here' } },
+    { type: 'response_item', payload: { type: 'function_call_output', call_id: 'call_here', output: 'viewed /w/here.png' } },
+  ]).filter((m) => m.role === 'tool');
+  const im = (id) => { const c = cards.find((m) => m.toolCallId === id); return c && c.content && c.content[0] && Array.isArray(c.content[0].images) ? c.content[0].images : []; };
+  ok('a failed look (the vendor\'s error text, no error flag) gets NO place; the wrapper\'s own word «viewed <path>» does', im('call_gone').length === 0 && !!(im('call_here')[0] && im('call_here')[0].place && im('call_here')[0].place.key === 'call_here'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
