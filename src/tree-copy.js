@@ -64,7 +64,13 @@ function copyTree(src, dest, { exist = 'refuse', links = 'resolved' } = {}) {
       for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
       continue;
     }
-    if (!l.isFile() && !l.isSymbolicLink()) { out.leftOut++; continue; }   // a pipe, a socket, a device: left out, counted
+    if (!l.isFile() && !l.isSymbolicLink()) {   // a pipe, a socket, a device: left out, counted
+      out.leftOut++;
+      // 主开发 r13909 (1), round 310: the FIRST item left out, as the walk met it — its path under the source and its kind — so a caller that
+      // refuses for it (the device agent's move across drives) names WHICH item, never a count alone
+      if (!out.leftAt) out.leftAt = { rel: path.relative(a, s), kind: l.isFIFO() ? 'a pipe' : l.isSocket() ? 'a socket' : 'a device' };
+      continue;
+    }
     if (at) {
       if (at.isDirectory()) throw coded(`${d} stands as a folder where the copy has a file`, 'ERR_FS_CP_NON_DIR_TO_DIR', d);
       if (exist === 'keep') { out.kept++; continue; }

@@ -115,20 +115,31 @@ const FS_ACTIONS = {
   // r12900: a link copied AS WRITTEN, as the paired machine's own copy writes it (one result whatever the machine)
   copy: (m) => { const r = require('../tree-copy.js').copyTree(m.path, String(m.to), { exist: 'keep', links: 'written' }); return { ok: true, ...(r.leftOut ? { leftOut: r.leftOut } : {}) }; }, // = cp -rn: an existing name is kept
   move: (m) => {
-    const f = require('fs'), to = String(m.to); let leftOut = 0;
+    const f = require('fs'), to = String(m.to); let leftOut = 0, leftAt = null;
     if (f.existsSync(to)) { const e = new Error('already exists: ' + to); e.code = 'EEXIST'; throw e; } // = mv -n, said
     try { f.renameSync(m.path, to); } catch (e) {
       if (e.code !== 'EXDEV') throw e; // another volume (C: → D:): copy, then remove the source
       // verify-r2: a failure on the way SAYS what is left where — never a raw errno (the destination did not exist a moment ago)
       const why = (x) => FS_WHY[x && x.code] || 'the device refused it';
-      try { leftOut = require('../tree-copy.js').copyTree(m.path, to, { exist: 'refuse', links: 'written' }).leftOut; } catch (ce) {   // r12904: the shared walk, an existing name refused
+      // 主开发 r13909 (1), round 310: NOTHING A REFUSED MOVE MADE STAYS — the walk makes the target's missing parent folders (r13014 B2);
+      // the topmost of them is read BEFORE it, and a move that does not land takes back its copy, then those folders, deepest first, each
+      // only while it is EMPTY (rmdir: never a thing another program put there; the first that does not go ends it)
+      const pt = require('path'); let made = null;
+      for (let p = pt.dirname(pt.resolve(to)); ; p = pt.dirname(p)) { let stands = true; try { f.lstatSync(p); } catch (le) { stands = !(le && le.code === 'ENOENT'); } if (stands || pt.dirname(p) === p) break; made = p; }
+      const takeBack = () => {
         let left = 'nothing was moved'; try { f.rmSync(to, { recursive: true, force: true }); } catch { left = `a partial copy is left at ${to}`; }
+        if (made) for (let p = pt.dirname(pt.resolve(to)); ; p = pt.dirname(p)) { try { f.rmdirSync(p); } catch { break; } if (p === made) break; }
+        return left;
+      };
+      try { const r = require('../tree-copy.js').copyTree(m.path, to, { exist: 'refuse', links: 'written' }); leftOut = r.leftOut; leftAt = r.leftAt || null; } catch (ce) {   // r12904: the shared walk, an existing name refused
+        const left = takeBack();
         throw Object.assign(new Error(`could not copy to the other drive (${why(ce)}) — ${left}; ${m.path} is unchanged`), { code: 'move_copy_failed' });
       }
       // 主开发 r13111 (C): A MOVE REMOVES FROM ITS SOURCE ONLY WHAT LANDED — a pipe, a socket or a device the walk left out stands only at the
       // source (one may belong to a running program): the move is REFUSED, the copy just made taken back, nothing of the source removed,
       // by the walk's code
-      if (leftOut) { let left = 'nothing was moved'; try { f.rmSync(to, { recursive: true, force: true }); } catch { left = `a partial copy is left at ${to}`; } throw Object.assign(new Error(`could not move to the other drive: ${m.path} holds ${leftOut} item(s) that cannot be copied (a pipe, a socket or a device) — ${left}; ${m.path} is unchanged`), { code: 'ESPECIAL' }); }
+      // 主开发 r13909 (1): the refusal NAMES the item it met — the walk's first left out, its path under the source and its kind
+      if (leftOut) { const left = takeBack(); throw Object.assign(new Error(`could not move to the other drive: ${m.path} holds ${leftOut} item(s) that cannot be copied (a pipe, a socket or a device)${leftAt ? `, the first ${leftAt.rel} (${leftAt.kind})` : ''} — ${left}; ${m.path} is unchanged`), { code: 'ESPECIAL' }); }
       try { f.rmSync(m.path, { recursive: true, force: true }); } catch (re) {
         throw Object.assign(new Error(`moved a full copy to ${to}, but removing ${m.path} stopped (${why(re)}) — what could not be removed is still at ${m.path}`), { code: 'move_source_kept' });
       }
