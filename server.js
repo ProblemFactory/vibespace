@@ -1799,6 +1799,7 @@ function shutdownNow() {
   try { hubMemory.stop(); } catch {} // r12252: the mark's clean stop, rank 0 — landed by the exit flush below
   try { const SW0 = require('./src/store-writer.js').storeWriter(); SW0.beginExit(); SW0.exitFlush({ only: 'rank0' }); } catch {} const tDebt = Date.now(); try { spendGuard.flush(); } catch {} try { require('./src/server/local-index.js').stop(); } catch {} // lane human-cli: the index says the hub STOPPED (a reader tells a clean stop from a crash) · the unattended-spend ledger FIRST (a debounced-only write would hand the next boot a fresh hour — the whole point of persisting it) · lane hub-loop-stalls commit 2: the store writer's exit BEGINS here (a store's own flush only marks it dirty; exitFlush writes all, rank 0 first, with no bound of ours — r6: the manager's grace is the only one)
   bridgeWatch.endAttachPtys(); // THE teardown of every attach pty — shared with the crash path (lane-dead-bridge)
+  try { mounts.endDirectRuns('hub-exit'); } catch {} // B-1e09: an orderly exit ends every direct rclone run by its handle (its group, at once)
   // SyncStores + layouts persist on a debounce — flush so changes made within
   // the last couple seconds aren't lost across a restart
   for (const store of Object.values(syncStores)) { try { store.flush(); } catch {} }

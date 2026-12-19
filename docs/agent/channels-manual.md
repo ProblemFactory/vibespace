@@ -898,6 +898,28 @@ vibespace-channels api log <cred>                # your own calls on that creden
   address, fetch that the same way. A `99991679` answer names the permission this sign-in lacks: ask the user to
   Re-authorize the account (its card says what one Re-authorize adds).
 
+### A storage, directly: `api mount:<id> rclone …` (B-1e09)
+
+A connected storage the user granted you in API access… can be used DIRECTLY with rclone, without its mounted folder. VibeSpace runs rclone with the storage's own saved sign-in; the sign-in never reaches you, only the output does.
+
+- `vibespace-channels api creds` lists each storage you hold: its roads (`rclone`, and `http` for a Google storage with its own client) and ITS REMOTE AS RCLONE NAMES IT, for example `VS:bucket/prefix`. Write your rclone paths with that remote.
+- `vibespace-channels api docs mount:<id>` prints the commands by class with their reasons, the bounds, two examples and the limits.
+- `vibespace-channels api mount:<id> [--why "…"] [--wait] [--out file] rclone <command> <paths…> [flags…]`. Everything after the word `rclone` is rclone's own, exactly as rclone takes it; this CLI's own flags come before it. Write the paths first and the flags after them, because a copy is read as a download only so.
+- The classes follow your tier:
+  - **Reads run at Read:** about, cat, check, checksum, hashsum, ls, lsd, lsf, lsjson, lsl, md5sum, sha1sum, size, tree, version, and a `copy` or `copyto` FROM the storage to a local path (a download).
+  - **Changes** (copy or copyto into the storage, copyurl, mkdir, move or moveto within the storage, touch) need «Read + write». Under «ask each» a change waits for the user's card.
+  - **Sensitive commands** always ask unless you hold Full trust: delete, deletefile, purge, rmdir, rmdirs, sync, bisync, dedupe, cleanup, link, backend, settier, and a move or moveto that takes files OUT of the storage.
+- **Refused by name:** authorize, config, obscure, mount, nfsmount, serve, rcd, rc, ncdu, selfupdate, rcat, completion, gendocs, gitannex and test. Among flags, --config, --password-command, --dump…, --rc… and -i / --interactive. On a storage whose provider sets a pace, your own --tpslimit, --tpslimit-burst or --disable-http2 is refused, because VibeSpace sets them.
+- **Listings:** ls, lsl and tree recurse by default. Without a depth (--max-depth, --level for tree, -R) they get a depth of one, and the answer says so.
+- **The answer:** stdout, the tail of stderr, rclone's exit status (this command exits with it), bytes, and whether stdout was cut (at 4 MiB; for a large file, copy it to a local path instead).
+- **Refusals:** `api_rclone_refused`, `storage_busy` (at most three runs at once, or one on a paced storage), `storage_limited` (its provider is limiting it now), `vault_locked`, `device_road_later` (a conversation on another machine is not served yet) and the usual `api_not_granted`, `api_tier_read`, `api_pending` and `api_budget`.
+- **Limits, said plainly:**
+  - You can do on the storage whatever its saved sign-in can do; the tier decides what runs without asking, it does not narrow the sign-in. A remote you write in the command yourself is your own reach, not the storage's.
+  - Agents run as the same user as VibeSpace, so the sign-in can be read from a running rclone. VibeSpace keeps it out of answers, cards and logs, which stops mistakes.
+  - The output is filtered for the saved values. A part of one, a short one, or a sign-in renewed during the run can pass.
+  - Direct runs share the provider's request allowance with the mounted folder, and a busy agent can make the folder read «limited». A change shows in the mounted folder after the folder's own next refresh.
+  - One run ends after 50 minutes.
+
 ## Cost + etiquette
 
 - A message you propose is sent under the USER's name on channels that

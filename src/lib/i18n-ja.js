@@ -18805,4 +18805,9 @@ export default {
   "Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.": "割り込み — {sender} が Antigravity のプロセスを終了しました（最後の手段）：すでに行ったことは残ります。メッセージを同じ会話の新しいプロセスで今実行します。",   // row B-60a0 U2 (主开发 r12997 / r13004, lane card-door-in-chat): the receiver's notice of a message that jumped the queue
   "Nothing was open, so it stopped at once — Antigravity's stream does not show thinking.": "進行中のステップがなかったため、すぐに停止しました — Antigravity のストリームには思考が表示されません。",   // row B-60a0 U2 (主开发 r12997 / r13004, lane card-door-in-chat): the receiver's notice of a message that jumped the queue
   "Its child processes could not be listed on this machine — only the Antigravity process was ended.": "このマシンでは子プロセスを一覧できませんでした — Antigravity のプロセスだけを終了しました。",   // row B-60a0 U2 (主开发 r12997 / r13004, lane card-door-in-chat): the receiver's notice of a message that jumped the queue
+  "Agents may use it directly: {n}": "エージェントが直接使用可能：{n}",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "Agents: through the folder only": "エージェント：マウントしたフォルダー経由のみ",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "Who may use \"{name}\" directly…": "「{name}」を直接使用できるユーザー…",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "This credential is not available here any more — there is nothing to grant": "この認証情報はここでは利用できなくなりました — 許可できるものはありません",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.": "ここに追加したエージェントは、マウントしたフォルダーを経由せずにこのストレージで直接 rclone を実行できます。保存済みのサインイン情報は VibeSpace が提供します。そのサインイン情報で届く範囲すべてにアクセスできます。",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
 };

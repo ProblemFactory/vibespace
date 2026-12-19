@@ -2218,6 +2218,181 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
   }
 }
 
+// ═══ B-1e09 (主开发 r14128 / r14129): A STORAGE USED DIRECTLY — rclone over the storage's own remote ═══
+console.log('⑪ B-1e09: the PURE lists — every command of the pinned rclone in ONE class; the flags refused by name; the download and the move judged fail-closed');
+{
+  const RC = { id: 'mount:s1', rclone: { name: 'VS', remote: 'VS:bucket' } };
+  const judge = (Mod, args, paced = []) => Mod.validateRclone(RC, args, { paced });
+  const pure = (Mod) => {
+    const r = {};
+    const all = [...Mod.RCLONE_READ, ...Mod.RCLONE_CHANGE, ...Mod.RCLONE_SENSITIVE, ...Object.keys(Mod.RCLONE_REFUSED)];
+    r.oneClass = all.length === 53 && new Set(all).size === 53 && Mod.RCLONE_COMMANDS.length === 53;
+    const cs = (a) => { const v = judge(Mod, a); return v.ok ? `${v.cls}${v.sensitive ? `:${v.sensitive}` : ''}` : v.code; };
+    r.classes = { lsf: cs(['lsf', 'VS:bucket']), download: cs(['copy', 'VS:bucket/a', './a']), upload: cs(['copy', './a', 'VS:bucket/a']), flagFirst: cs(['copy', '--transfers=2', 'VS:bucket/a', './a']), within: cs(['moveto', 'VS:bucket/a', 'VS:bucket/b']), leaves: cs(['move', 'VS:bucket/a', './a']), moveFlagFirst: cs(['move', '-v', 'VS:bucket/a', 'VS:bucket/b']), settier: cs(['settier', 'STANDARD_IA', 'VS:bucket']), del: cs(['delete', 'VS:bucket/a']), mount: cs(['mount', 'VS:bucket', '/mnt/x']), other: cs(['frobnicate']) };
+    const flag = (a, p) => { const v = judge(Mod, ['lsf', 'VS:bucket', ...a], p); return v.ok ? 'ok' : (v.flag || v.code); };
+    r.flags = { config: flag(['--config=/tmp/x']), configSpaced: flag(['--config', '/tmp/x']), rc: flag(['--rc-addr=:5572']), dump: flag(['--dump-bodies']), i: flag(['-i']), vi: flag(['-vi']), v: flag(['-v']), F: flag(['-Ftsp']), tps: flag(['--tpslimit=9']), tpsPaced: flag(['--tpslimit=9'], ['--tpslimit', '--tpslimit-burst']) };
+    r.depth = { ls: !!judge(Mod, ['ls', 'VS:bucket']).depthAdded, lsDeep: !!judge(Mod, ['ls', 'VS:bucket', '--max-depth', '3']).depthAdded, treeLevel: !!judge(Mod, ['tree', 'VS:bucket', '--level=2']).depthAdded, lsf: !!judge(Mod, ['lsf', 'VS:bucket']).depthAdded };
+    const words = ['copy', 'my file.txt', "it's", '', 'x\'y"z', '--exclude=a b', 'VS:bucket/中文'];
+    r.roundTrip = JSON.stringify(Mod.parseCommandLine(Mod.commandLine(words))) === JSON.stringify(words);
+    r.argv = JSON.stringify(Mod.rcloneArgv(['ls', 'VS:bucket', '-v'], { pace: ['--tpslimit=2', '--tpslimit-burst=4'], depthAdded: true }));
+    return r;
+  };
+  const p = pure(F);
+  ok(p.oneClass, 'every one of rclone v1.69.3\'s 53 commands is in exactly ONE class (read, change, sensitive, refused by name)', p);
+  ok(JSON.stringify(p.classes) === JSON.stringify({ lsf: 'read', download: 'read', upload: 'write', flagFirst: 'write', within: 'write', leaves: 'write:leaves', moveFlagFirst: 'write:leaves', settier: 'write:command', del: 'write:command', mount: 'api_rclone_refused', other: 'api_rclone_refused' }),
+    'a copy from the storage to elsewhere is a download (read), into it a change; what cannot be read paths-first fails closed (a copy a change, a move sensitive); a move out of the storage and settier are sensitive; mount and an unknown command are refused by name', p.classes);
+  ok(JSON.stringify(p.flags) === JSON.stringify({ config: '--config', configSpaced: '--config', rc: '--rc-addr', dump: '--dump-bodies', i: '-i', vi: '-vi', v: 'ok', F: 'ok', tps: 'ok', tpsPaced: '--tpslimit' }),
+    'every flag passes but --config (both forms), --rc…, --dump…, -i (also inside a cluster of switches) — and on a paced row the agent\'s own copy of the pace flags', p.flags);
+  ok(p.depth.ls && !p.depth.lsDeep && !p.depth.treeLevel && !p.depth.lsf, 'a listing that recurses by default gets a depth of one only when none is given (tree\'s own word --level counts)', p.depth);
+  ok(p.roundTrip, 'the command line is reversible: spaces, quotes, an empty word and unicode come back word for word (the digest covers every word)');
+  ok(p.argv === JSON.stringify(['ls', '--tpslimit=2', '--tpslimit-burst=4', '--max-depth=1', 'VS:bucket', '-v']), 'the hub\'s own flags are written FIRST, right after the command word, in the joined form (r14129 (2))', p.argv);
+  // THE REDS, each a placed change of the tip's own fence
+  const red = (a, b, tag) => pure(MUT.load('src/channel-api.js', mutate(SRC, a, b), tag));
+  const r1 = red("'rmdir', 'rmdirs', 'settier', 'sync']", "'rmdir', 'rmdirs', 'sync']", 'rclone-settier-plain');
+  ok(r1.classes.settier !== 'write:command', 'RED (settier taken out of the sensitive list, in a copy): settier no longer asks', r1.classes);
+  const r2 = red('readable && onStorage(src, remoteName) && !onStorage(dst, remoteName) ? { cls: \'read\'', 'readable && onStorage(src, remoteName) ? { cls: \'read\'', 'rclone-download-any');
+  ok(r2.classes.within === 'write' && pure(MUT.load('src/channel-api.js', mutate(SRC, 'readable && onStorage(src, remoteName) && !onStorage(dst, remoteName) ? { cls: \'read\'', 'readable && onStorage(src, remoteName) ? { cls: \'read\''), 'rclone-download-any2')).classes.download === 'read' && F.validateRclone(RC, ['copy', 'VS:bucket/a', 'VS:bucket/b']).cls === 'write' && MUT.load('src/channel-api.js', mutate(SRC, 'readable && onStorage(src, remoteName) && !onStorage(dst, remoteName) ? { cls: \'read\'', 'readable && onStorage(src, remoteName) ? { cls: \'read\''), 'rclone-download-any3').validateRclone(RC, ['copy', 'VS:bucket/a', 'VS:bucket/b']).cls === 'read',
+    'RED (the download rule without its destination check, in a copy): a copy within the storage reads as a download');
+  const r3 = red("  if (/^-[A-Za-z]{2,}$/.test(a) && a.includes('i')", "  if (false && /^-[A-Za-z]{2,}$/.test(a) && a.includes('i')", 'rclone-cluster-i');
+  ok(r3.flags.vi === 'ok', 'RED (the cluster rule removed, in a copy): -vi asks on a terminal that is not there', r3.flags);
+  const r4 = red('  if (paced.includes(name)) return', '  if (false && paced.includes(name)) return', 'rclone-paced-copy');
+  ok(r4.flags.tpsPaced === 'ok', 'RED (the paced copy let through, in a copy): the agent\'s --tpslimit would undo the storage\'s own pace (the last wins)', r4.flags);
+  const r5 = red("  return [args[0], ...pace, ...(depthAdded ? ['--max-depth=1'] : []), ...args.slice(1)];", "  return [...args, ...pace, ...(depthAdded ? ['--max-depth=1'] : [])];", 'rclone-pace-last');
+  ok(r5.argv !== p.argv, 'RED (the hub\'s flags written last, in a copy): a dangling flag of the agent\'s or a bare -- would take them', r5.argv);
+}
+
+console.log('⑪b B-1e09: THE DOOR over a stand-in rclone — the remote in the child\'s environment, no stored value on argv, the config sealed, the mark, the tiers, the card, the pace, the bounds, the lock\'s kill, the masker');
+{
+  const SECRET = 'S3CRET-standin-' + 'value-XYZ987';
+  const LOGF = path.join(tmpRoot, 'standin-rclone.log');
+  const STANDIN = path.join(tmpRoot, 'standin-rclone');
+  fs.writeFileSync(STANDIN, `#!${process.execPath}
+const fs = require('fs'); const a = process.argv.slice(2); const flag = (n) => { const w = a.find((x) => x.startsWith(n + '=')); return w ? w.slice(n.length + 1) : null; };
+fs.appendFileSync(process.env.STANDIN_LOG, JSON.stringify({ argv: a, config: process.env.RCLONE_CONFIG || null, mark: process.env.VS_DIRECT_RUN || null, cwd: process.cwd(), secretOnArgv: a.some((x) => x.includes(process.env.RCLONE_CONFIG_VS_SECRET_ACCESS_KEY || '\\u0000')), configExists: process.env.RCLONE_CONFIG ? fs.existsSync(process.env.RCLONE_CONFIG) : null }) + '\\n');
+process.stderr.write('2026/12/19 21:00:00 NOTICE: Config file "' + (process.env.RCLONE_CONFIG || '') + '" not found - using defaults\\nother words\\n');
+const big = Number(flag('--standin-big')) || 0; if (big) process.stdout.write('x'.repeat(big));
+if (a[0] === 'lsf' || a[0] === 'ls') process.stdout.write('a.txt\\nb/\\nthe key is ' + process.env.RCLONE_CONFIG_VS_SECRET_ACCESS_KEY + '\\n');
+const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => process.exit(Number(flag('--standin-exit')) || 0), ms);
+`);
+  fs.chmodSync(STANDIN, 0o755);
+  const logs = () => { try { return fs.readFileSync(LOGF, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const mkMgr = (MM, { type = 's3', limited = false, locked = false } = {}) => {
+    const m = Object.create(MM.prototype);
+    m._state = { mounts: [{ id: 's1', type, name: 'Bucket' }, { id: 'g1', type: 'gmail', name: 'Mail' }] };
+    m.dataDir = fs.mkdtempSync(path.join(tmpRoot, 'mm-'));
+    m._liveness = new Map(limited ? [['s1', { verdict: 'limited' }]] : []);
+    m._getSetting = () => undefined; m._rcloneHasFlag = () => false; m.rcloneBin = () => STANDIN; m._connOf = (x) => x; m._dec = (x) => x; m.unreadWords = () => null;
+    m._rcloneFor = () => { if (locked) { const e = new Error('the vault is locked'); e.code = 'vault_locked'; throw e; } return { env: { PATH: process.env.PATH, STANDIN_LOG: LOGF, RCLONE_CONFIG_VS_TYPE: type, RCLONE_CONFIG_VS_SECRET_ACCESS_KEY: SECRET }, remote: 'VS:bucket' }; };
+    return m;
+  };
+  const P = { kind: 'agent', id: 'conv-A', name: 'Agent A' };
+  const world = async (opts = {}, OM = ORCH, MM = MountManager) => {
+    const mgr = mkMgr(MM, opts), eng = fakeEngine();
+    const api = OM.create({ dataDir: fs.mkdtempSync(path.join(tmpRoot, 'd-')), engine: eng, getMounts: () => mgr, fetchFn, broadcast: () => {}, writer: LW() });
+    const grant = (tier) => api.setTiers('mount:s1', tier ? [{ principal: P, tier }] : []);
+    return { mgr, eng, api, grant };
+  };
+  const call = (api, args, extra = {}) => api.call(A, { cred: 'mount:s1', rclone: args, cwd: tmpRoot, ...extra });
+  const door = async (OM = ORCH, MM = MountManager) => {
+    const r = {};
+    const w = await world({}, OM, MM);
+    await w.grant('read');
+    const cr = await w.api.creds(A);
+    r.creds = (cr.creds || []).map((c) => `${c.id}|${(c.roads || []).join('+')}|${c.remote || ''}`).join(',');
+    fs.rmSync(LOGF, { force: true });
+    const rd = await call(w.api, ['lsf', 'VS:bucket']);
+    const l0 = logs()[0] || {};
+    r.read = { ok: rd.ok, exit: rd.exit, listed: /a\.txt/.test(rd.stdout || ''), secretOut: (rd.stdout || '').includes(SECRET), notice: /NOTICE: Config file/.test(rd.stderr || ''), other: /other words/.test(rd.stderr || ''), argv: l0.argv, sealed: !!l0.config && l0.configExists === false, mark: /^\d+\.[^:]*:[0-9a-f]{12}$/.test(l0.mark || ''), secretOnArgv: l0.secretOnArgv, cwd: l0.cwd === tmpRoot };
+    r.tierRead = (await call(w.api, ['copy', './x', 'VS:bucket/x'])).code;
+    r.refused = [(await call(w.api, ['config', 'show'])).code, (await call(w.api, ['lsf', 'VS:bucket', '--config=/tmp/x'])).code, (await call(w.api, ['lsf', 'VS:bucket'], { remote: true })).code];
+    await w.grant('write-ask');
+    fs.rmSync(LOGF, { force: true });
+    const pend = await call(w.api, ['copy', './x', 'VS:bucket/x']);
+    r.ask = { code: pend.code, ran: logs().length };
+    const ap = pend.proposal ? await w.api.approve(pend.proposal.id, { digest: pend.proposal.digest }) : null;
+    const l1 = logs()[0] || {};
+    r.approved = { ok: !!(ap && ap.ok), argv: l1.argv, cwd: l1.cwd === tmpRoot };
+    await w.grant('write-auto');
+    r.sensitive = [(await call(w.api, ['delete', 'VS:bucket/a'])).code, (await call(w.api, ['move', 'VS:bucket/a', './a'])).code, (await call(w.api, ['moveto', 'VS:bucket/a', 'VS:bucket/b'])).ok];
+    await w.grant('write-all');
+    r.fullTrust = (await call(w.api, ['delete', 'VS:bucket/a'])).ok;
+    // the tier asked AGAIN after the await: the access taken away during a run answers as no access (it ran)
+    await w.grant('read');
+    const slow = call(w.api, ['lsf', 'VS:bucket', '--standin-sleep=400']);
+    await new Promise((z) => setTimeout(z, 120)); await w.grant(null);
+    r.revoked = (await slow).code;
+    // the lock's kill: a run in flight ends by its handle
+    await w.grant('read');
+    const held = call(w.api, ['lsf', 'VS:bucket', '--standin-sleep=4000']);
+    await new Promise((z) => setTimeout(z, 150)); w.mgr.endDirectRuns('vault-locked');
+    const hk = await held; r.lockKill = { ok: hk.ok, ended: hk.ended || null };
+    return r;
+  };
+  const d = await door();
+  ok(d.creds === 'mount:s1|rclone|VS:bucket', `api creds lists the storage with its road and ITS REMOTE AS RCLONE NAMES IT; Gmail (no rclone remote) is not a credential (${d.creds})`, d.creds);
+  ok(d.read.ok && d.read.exit === 0 && d.read.listed && JSON.stringify(d.read.argv) === JSON.stringify(['lsf', 'VS:bucket']) && d.read.sealed && d.read.mark && d.read.secretOnArgv === false && d.read.cwd,
+    'a read under Read runs ONE child: the agent\'s words as given (no stored value on argv), RCLONE_CONFIG sealed to a path that does not exist, THIS door\'s mark (the hub\'s identity and the run), in the caller\'s directory', d.read);
+  ok(!d.read.secretOut && !d.read.notice && d.read.other, 'the output passes the run masker (the storage\'s secret never reaches the answer); the sealed config\'s one notice is dropped from the stderr tail, the rest kept', d.read);
+  ok(d.tierRead === 'api_tier_read' && JSON.stringify(d.refused) === JSON.stringify(['api_rclone_refused', 'api_rclone_refused', 'device_road_later']), 'a change under Read is refused; config and --config are refused by name; a conversation on another machine is not served yet', { tierRead: d.tierRead, refused: d.refused });
+  ok(d.ask.code === 'api_pending' && d.ask.ran === 0 && d.approved.ok && JSON.stringify(d.approved.argv) === JSON.stringify(['copy', './x', 'VS:bucket/x']) && d.approved.cwd,
+    'a change under «ask each» waits for its card (nothing ran); Approve runs the frozen command word for word, in the directory it was asked from', { ask: d.ask, approved: d.approved });
+  ok(JSON.stringify(d.sensitive) === JSON.stringify(['api_pending', 'api_pending', true]) && d.fullTrust === true, 'under «auto» a delete and a move out of the storage still ask, a move within runs; Full trust runs a delete', { sensitive: d.sensitive, fullTrust: d.fullTrust });
+  ok(d.revoked === 'api_not_granted', 'the tier is asked again after the run: access taken away during it answers as no access', d.revoked);
+  ok(d.lockKill.ok === false && d.lockKill.ended === 'vault-locked', 'a lock ends a run in flight by its handle (its group), said', d.lockKill);
+  // THE ROW's OWN PACE, the busy door, «limited», the vault locked, the bounds — over the stand-in mounts directly where the door adds nothing
+  const od = await world({ type: 'onedrive' });
+  await od.grant('write-all');
+  fs.rmSync(LOGF, { force: true });
+  const paced = await call(od.api, ['ls', 'VS:bucket']);
+  const pl = logs()[0] || {};
+  const busy1 = call(od.api, ['lsf', 'VS:bucket', '--standin-sleep=500']);
+  await new Promise((z) => setTimeout(z, 100));
+  const busy2 = await call(od.api, ['lsf', 'VS:bucket']);
+  await busy1;
+  const own = await call(od.api, ['lsf', 'VS:bucket', '--tpslimit=9']);
+  ok(JSON.stringify(pl.argv) === JSON.stringify(['ls', '--tpslimit=2', '--tpslimit-burst=4', '--max-depth=1', 'VS:bucket']) && /depth of one was added/.test(paced.depthSays || ''),
+    'a paced row\'s rate is written FIRST in the joined form, and a bare listing gets its depth of one — said in the answer', { argv: pl.argv, depthSays: paced.depthSays });
+  ok(busy2.code === 'storage_busy' && own.code === 'api_rclone_refused', 'on a paced row one direct run at a time (storage_busy says so); the agent\'s own --tpslimit there is refused by name', { busy: busy2.code, own: own.code });
+  ok((await call((await (async () => { const x = await world({ limited: true }); await x.grant('read'); return x; })()).api, ['lsf', 'VS:bucket'])).code === 'storage_limited', 'refused while the folder reads «limited» (storage_limited)');
+  ok((await call((await (async () => { const x = await world({ locked: true }); await x.grant('read'); return x; })()).api, ['lsf', 'VS:bucket'])).code === 'vault_locked', 'the vault locked: vault_locked by name, never swallowed');
+  const bm = mkMgr(MountManager);
+  const bound = await bm.runDirect('s1', ['lsf', 'VS:bucket', '--standin-sleep=3000'], { totalMs: 200 });
+  const cut = await bm.runDirect('s1', ['size', 'VS:bucket', '--standin-big=5000'], { outMax: 100 });
+  ok(bound.ended === 'bound' && bound.ok === false && cut.truncated === true && cut.stdout.length === 100 && cut.bytes >= 5000, 'a run past its bound is ended (said); stdout past its bound is cut and the cut said, its whole count kept', { bound: bound.ended, truncated: cut.truncated, len: cut.stdout.length, bytes: cut.bytes });
+  // THE REDS of the door, each a placed change of the tip's own source
+  const MSRC = textOf('src/mounts.js');
+  const unsealed = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, "    env.RCLONE_CONFIG = path.join(this.dataDir || os.tmpdir(), '.rclone-direct-config-never-made', 'rclone.conf');", '    // (the config not sealed)'), 'rclone-unsealed').MountManager);
+  ok(unsealed.read.sealed === false, 'RED (the config not sealed, in a copy): the child would read the user\'s own rclone config', unsealed.read);
+  const unmasked = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, '      secrets = this._directSecrets(m, env);', '      secrets = [];'), 'rclone-unmasked').MountManager);
+  ok(unmasked.read.secretOut === true, 'RED (the masker seeded with nothing, in a copy): the storage\'s secret reaches the answer', unmasked.read);
+  const noRecheck = await door(MUT.load('src/server/channel-api.js', mutate(OSRC, "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: r && r.exit != null }) };   // the access taken away during the run: «it ran»", '    // (the tier not asked again)'), 'rclone-no-recheck'), MountManager);
+  ok(noRecheck.revoked !== 'api_not_granted', 'RED (the tier not asked again after the run, in a copy): access taken away during the run still answers the output', noRecheck.revoked);
+  const noLock = await door(ORCH, MUT.load('src/mounts.js', mutate(MSRC, "  endDirectRuns(why = 'hub-exit') { for (const set of this._directLive().values()) for (const rec of [...set]) { try { if (why === 'hub-exit') rec.killNow(why); else rec.stop(why); } catch { } } }", "  endDirectRuns(why = 'hub-exit') { }"), 'rclone-no-lock-kill').MountManager);
+  ok(noLock.lockKill.ended !== 'vault-locked', 'RED (a lock that ends nothing, in a copy): the run goes on with the sign-in after the lock', noLock.lockKill);
+}
+
+console.log('⑪c B-1e09: ONE real-binary leg on a local folder (no network, no mount) — a named skip where no rclone binary stands');
+{
+  const cands = [path.join(REPO, 'data', 'bin', 'rclone'), ...String(process.env.PATH || '').split(path.delimiter).map((d) => path.join(d, 'rclone'))];
+  const bin = cands.find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }) || null;
+  if (!bin) console.log('  · SKIPPED (named): no rclone binary stands on this machine — the real-binary leg reads on the box (主开发 r14128 §6)');
+  else {
+    const { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(tmpRoot, 'local-')); fs.mkdirSync(path.join(dir, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(dir, 'top.txt'), 'x'); fs.writeFileSync(path.join(dir, 'a', 'b', 'deep.txt'), 'y');
+    const env = { PATH: process.env.PATH, HOME: dir, RCLONE_CONFIG: path.join(dir, 'never-made', 'rclone.conf'), RCLONE_CONFIG_VS_TYPE: 'local' };
+    const run = (argv) => { try { return execFileSync(bin, argv, { env, cwd: dir, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return `ERR ${e.status}`; } };
+    const lines = (s) => String(s).trim().split('\n').filter(Boolean).sort();
+    const shallow = lines(run(F.rcloneArgv(['ls', `VS:${dir}`], { depthAdded: true })));
+    const version = run(['version']);
+    const help = run(['help']);
+    const listed = (help.match(/^\s{2}([a-z0-9]+)\s/gm) || []).map((s) => s.trim());
+    const pinned = /rclone v1\.69\.3/.test(version);
+    ok(shallow.length === 1 && /top\.txt/.test(shallow[0]) && !fs.existsSync(env.RCLONE_CONFIG), `the real rclone with the environment's remote and a sealed config: a first --max-depth=1 lists to depth one (${shallow.join(' | ')}), nothing is created at the config's path`, shallow);
+    if (pinned) ok(JSON.stringify([...new Set(listed)].sort()) === JSON.stringify([...F.RCLONE_COMMANDS].sort()), 'THE CENSUS: the table holds exactly the pinned binary\'s own command list', { missing: listed.filter((c) => !F.RCLONE_COMMANDS.includes(c)), extra: F.RCLONE_COMMANDS.filter((c) => !listed.includes(c)) });
+    else console.log(`  · SKIPPED (named): the census compares the table with rclone v1.69.3's own list — this binary is ${String(version).split('\n')[0].slice(0, 60)}`);
+  }
+}
+
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 20, label: '' })) ok(verdictOf(c.pass), c.name, c.detail);
 vendor.close();
 fs.rmSync(tmpRoot, { recursive: true, force: true });

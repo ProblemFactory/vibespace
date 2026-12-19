@@ -18806,4 +18806,9 @@ export default {
   "Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.": "插队 —— {sender} 结束了 Antigravity 进程（最后手段）：已完成的内容保留，这条消息现在在同一对话的新进程上运行。",   // row B-60a0 U2 (主开发 r12997 / r13004, lane card-door-in-chat): the receiver's notice of a message that jumped the queue
   "Nothing was open, so it stopped at once — Antigravity's stream does not show thinking.": "当时没有进行中的步骤，所以立即停下 —— Antigravity 的输出流不显示思考过程。",   // row B-60a0 U2 (主开发 r12997 / r13004, lane card-door-in-chat): the receiver's notice of a message that jumped the queue
   "Its child processes could not be listed on this machine — only the Antigravity process was ended.": "这台机器无法列出它的子进程 —— 只结束了 Antigravity 进程本身。",   // row B-60a0 U2 (主开发 r12997 / r13004, lane card-door-in-chat): the receiver's notice of a message that jumped the queue
+  "Agents may use it directly: {n}": "Agent 可直接使用：{n}",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "Agents: through the folder only": "Agent：只能通过挂载的文件夹",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "Who may use \"{name}\" directly…": "谁可以直接使用「{name}」…",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "This credential is not available here any more — there is nothing to grant": "这个凭据在这里已不可用 —— 没有可授权的内容",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.": "你在这里添加的 agent 可以直接对这个存储运行 rclone，不经过挂载的文件夹；VibeSpace 会代为提供保存的登录凭据。它能访问该登录凭据能访问的一切。",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
 };

@@ -81,3 +81,41 @@ Nothing else: not the fence, not the orchestrator, not the card, not the CLI (te
 
 **The manual** an agent reads is the declared row: `vibespace-channels api docs <cred>` prints the row's `label`, `docs`, `hosts` and the fence lists (`readByPost`, `sensitive`, the generic sensitive class, the budget).
 
+
+## 9. A storage used directly — rclone over the storage's own remote (B-1e09, as built; 主开发 r14128 / r14129, lane lg-providers, 2026-12-19)
+
+**It supersedes section 4's sentence** that a storage's files stay on the mounted folder alone. The owner, 2026-12-19, marked urgent: «给我们的remote mount功能（rclone后端）提供一下允许agent直接调用API/rclone cli的相关权限吧». The founding word stands: THE HUB PASSES THE SIGN-IN THROUGH, and keeps no map of what rclone means beyond three small lists.
+
+- **The person** sets, on a connected storage, who may use it directly and at which level. This is the EXISTING «API access» dialog with its EXISTING tiers, on the EXISTING grant door `channel-api`, resource `mount:<id>`.
+  - Every top-level storage rclone runs is such a credential; Gmail and CephFS have no rclone remote, and a submount is not one.
+  - The storage row carries ONE line, «Agents: through the folder only» / «Agents may use it directly: {n}», whose press opens that dialog on THAT storage. A named credential that is missing refuses; it never opens another's.
+  - The dialog says one sentence on a storage, and its «always asks» list reads the sensitive commands below. A Google storage with its own client keeps its raw http road under the same tier and shows both lists.
+- **The agent** sends `vibespace-channels api mount:<id> rclone <command…>`: an rclone command as rclone takes it, paths first and flags after.
+  - `api creds` lists each storage's roads and ITS REMOTE AS RCLONE NAMES IT (`VS:` and its root). `api docs` prints the lists with their reasons, the bounds, two examples and the said limits.
+  - The answer is ok, exit, stdout, a stderr tail, bytes, truncated and ms; every string passes the door's belt and the run masker.
+  - New refusals: `api_rclone_refused` (a command or a flag, with its reason), `storage_busy`, `storage_limited`, and `device_road_later` for a conversation on another machine. These sit beside `api_not_granted`, `api_tier_read`, `api_pending`, `api_budget`, `vault_locked` and `storage_unread`.
+- **The run.** The HUB spawns, never the CLI, ONE child per command.
+  - Its environment is `_rcloneFor`'s (serviceEnv with the rclone keep list and the egress door, plus the remote), with the call-site cell V2_AUTH. RCLONE_CONFIG is sealed to a path that does not exist (measured: the environment's remote works and nothing is created). It carries THIS door's mark `VS_DIRECT_RUN`.
+  - No stored value rides argv, stdin is closed, and the agent hands no environment.
+  - The child runs in its own process group: SIGTERM, then SIGKILL after five seconds. A vault lock and an orderly exit end it by its handle. The next start's sweep SIGKILLs only a process carrying this mark of a hub that is provably gone.
+  - **Bounds:** 50 minutes (the streamed read's whole bound), stdout up to the door's 4 MiB with the cut said, a tail of stderr (rclone's one «Config file … not found» notice dropped), and `--out` keeps stdout as a file under the CLI's write fence.
+  - **Pacing:** the row's own rate (`--tpslimit=N --tpslimit-burst=M`) and http form (`--disable-http2`) are written FIRST, right after the command word, in the joined form. On such a row the agent's own copy of those flags is refused by name. First, because of a flag given twice the LAST wins: a dangling valued flag of the agent's would swallow a last one, and a bare `--` would make it a path.
+  - One direct run at a time on a row that declares a rate, three otherwise (`storage_busy`). The door's existing budget counts each run.
+  - Refused while the folder reads «limited» (`storage_limited`); NOT refused while it is unmounted, parked or blocked.
+  - ls, lsl and tree recurse by default: with no depth given (`--max-depth`, tree's `--level`, `-R`) they get `--max-depth=1`, and the answer says so.
+- **The lists** (PURE `src/channel-api.js`, rclone v1.69.3's 53 commands, every one in exactly one class; another version's command is refused by name):
+  - READ: about cat check checksum cryptcheck cryptdecode hashsum help listremotes ls lsd lsf lsjson lsl md5sum sha1sum size tree version, AND a copy or copyto from the storage to elsewhere (a download, judged fail-closed from the first two words).
+  - CHANGE: copy copyto copyurl mkdir move moveto touch.
+  - SENSITIVE: backend bisync cleanup dedupe delete deletefile link purge rmdir rmdirs settier sync, AND a move or moveto whose storage copy leaves the storage (r14129 (4)).
+  - REFUSED by name with a reason: authorize config obscure mount nfsmount serve rcd rc ncdu selfupdate rcat completion gendocs gitannex test.
+  - FLAGS: every flag passes except --config, --password-command, --dump… and --rc… by their heads, and -i / --interactive (also inside a cluster of switches).
+- **The card** is the existing proposal over the frozen record. Its method is `RCLONE`, its host the credential, its path the command line (each word quoted reversibly, so the digest covers every word), and a header carrying the caller's directory, which the digest covers. Approve runs the thawed command by the same road; «always allow this shape» is only for a change that is not sensitive.
+- **The journal** names the storage by its id, the command's first word and a code. The audit ring keeps method RCLONE, the command and its paths, never content.
+- **Said limits** (the agent manual):
+  - The tier decides what runs without asking; it does not narrow the sign-in. A remote written in the command itself is the agent's own reach.
+  - Agents run as the same user as VibeSpace, so one set on it can read the sign-in from a running rclone: hygiene and an audit boundary, not isolation.
+  - The output is filtered for the saved values; a part of one, a value under 8 bytes, or a sign-in renewed during the run can pass.
+  - Direct runs share the provider's allowance with the folder. A direct change shows in the folder after its next refresh.
+  - One run ends after 50 minutes, and a conversation on another machine is not served yet.
+- **Not measured:** what a provider does to the daemon's sign-in when a second process renews its own copy; what rclone prints or saves on a renewal under the sealed config; whether a direct run sees uploads the daemon has not finished.
+- **Waits (later units):** runs past the bound; conversations on other machines; raw API rows for more providers; grants on a submount; --dry-run read as a read; a renewed token kept.

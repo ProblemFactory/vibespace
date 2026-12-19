@@ -1124,6 +1124,10 @@ const mounts = new MountManager({
     if (msg?.type === 'mounts-updated') { try { require('./sync-fs-witness.js').create().refresh(); } catch { } } // lane hub-fuse-sync-guard: the guard's roots follow the registry (a row added / removed / mounted)
   },
 });
+// B-1e09 (主开发 r14128 / r14129): A STORAGE USED DIRECTLY — a lock ends every direct run by its handle (the sign-in it carries is the
+// vault's), and this start's sweep ends a direct run a hub that is GONE left behind (THIS door's mark only; off the loop)
+if (typeof vault.onLock === 'function') vault.onLock(() => { try { mounts.endDirectRuns('vault-locked'); } catch { /* the run's own end */ } });
+setImmediate(() => { try { mounts.sweepDirectOrphans().catch(() => { }); } catch { } });
 // The task store regenerated TASK.md at boot BEFORE mounts existed (its shadow
 // predicate answered null) — redo it now that isMounted() can answer.
 try { onMountsUpdated?.(); } catch (e) { console.warn('[mounts] boot ctx resync failed:', e.message); }

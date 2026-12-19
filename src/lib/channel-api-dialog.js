@@ -34,8 +34,9 @@ export async function showApiAccessDialog(app, cred) {
   let view;
   try { view = await fetchJson('/api/channels/api'); } catch (e) { showToast(String((e && e.message) || e)); return; }
   const creds = view.creds || [];
-  let cur = creds.find((c) => c.id === cred) || creds[0];
-  if (!cur) { showToast(t('Agents cannot call this API until you grant it')); return; }
+  // B-1e09 (主开发 r14129 (5)): a NAMED credential that is not here refuses — never another one's dialog (a storage's line opens ITS own)
+  let cur = cred ? creds.find((c) => c.id === cred) : creds[0];
+  if (!cur) { showToast(cred ? t('This credential is not available here any more — there is nothing to grant') : t('Agents cannot call this API until you grant it')); return; }
   // lane dialog-unsaved-guard: a grant's tier / cap / tick changed and not saved ⇒ ✕ or the backdrop asks
   let grantsNow = () => ''; let grantsBase = ''; let saveGrants = async () => true;
   const { body, dialog, close, raised } = createModalShell({ id: 'chan-api-dialog', key: cur.id, title: t('API access'), dialogClass: 'chan-api-dialog', minWidth: 'min(560px, 96vw)',
@@ -124,6 +125,8 @@ export async function showApiAccessDialog(app, cred) {
     for (const c of creds) { const o = el('option', '', `${c.source === 'mount' ? t('Storage mount') : t('Channels')} · ${c.label}`); o.value = c.id; if (c.id === cur.id) o.selected = true; pick.appendChild(o); }
     pick.addEventListener('change', () => { cur = creds.find((c) => c.id === pick.value) || cur; draw(); });
     body.append(el('div', 'dialog-label', t('Credential')), pick);
+    // B-1e09 (主开发 r14128 §2): ON A STORAGE ONLY, one sentence — what a grant here lets an agent do (the said limits live in the agent manual)
+    if (Array.isArray(cur.roads) && cur.roads.includes('rclone')) body.appendChild(el('div', 'chan-api-direct chat-status-dim', t('An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.')));
     // WHO, AT WHICH TIER
     const rows = (cur.grants || []).map((g) => ({ key: `${g.principal.kind}:${g.principal.id}`, principal: g.principal, tier: g.tier, perDay: g.perDay, allWrite: g.principal.kind === 'everyone' && g.tier !== 'read', onlyWas: g.principal.kind === 'group' && g.principal.only === true }));
     // the chain's cure (C): a Task Group row's «仅本组» rides its principal — true, or false for one stored on and switched off
@@ -188,6 +191,8 @@ export async function showApiAccessDialog(app, cred) {
     const sens = el('div', 'chan-api-sensitive chat-status-dim', t('Deletes and a few sensitive calls always ask you first.'));
     const sensFold = techFold(['DELETE', ...(cur.sensitive || []).map(sensitiveWords)], { mono: true });
     if (sensFold) sens.appendChild(sensFold);
+    // B-1e09: a storage's direct road — its sentence, and its rclone commands that always ask (a Google storage with its own client: both lists)
+    if (Array.isArray(cur.rcloneSensitive)) { const rf = techFold(cur.rcloneSensitive.map((x) => `rclone ${x}`), { mono: true }); if (rf) sens.appendChild(rf); }
     body.appendChild(sens);
     // ALWAYS ALLOWED (per conversation, revocable)
     body.appendChild(el('div', 'dialog-label', t('Always allowed')));

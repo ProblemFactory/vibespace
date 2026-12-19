@@ -102,6 +102,10 @@ if (require.main !== module) { module.exports = { ATTACH_EXT, extForMime, agentA
 const API = process.env.VIBESPACE_API;
 const args = process.argv.slice(2);
 const verb = args[0];
+// B-1e09 (主开发 r14128): `api <cred> [this CLI's flags] rclone <command…>` — every word after «rclone» is rclone's own, never this
+// CLI's: it is cut off HERE, before the word scan and the flag law, and handed to the hub whole (rclone takes its own flags)
+let RCLONE_TAIL = null;
+{ const ri = verb === 'api' ? args.indexOf('rclone', 2) : -1; if (ri > 1) { RCLONE_TAIL = args.slice(ri + 1); args.splice(ri + 1); } }
 const SESS = process.env.VIBESPACE_SESSION_TOKEN || (verb === 'withdraw' ? process.env.VIBESPACE_JOB_TOKEN : null);
 if (!API || !SESS) { console.error('vibespace-channels: not inside a VibeSpace session (VIBESPACE_API / token missing)'); process.exit(2); }
 
@@ -1088,7 +1092,14 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     let pid = sub === 'wait' ? word(2) : null;
     if (sub === 'wait' && !pid) { console.error('usage: vibespace-channels api wait <proposal id> [--timeout 120]'); process.exit(1); }
     let r = null;
-    if (!pid) {
+    // B-1e09: THE STORAGE's DIRECT ROAD — an rclone command as rclone takes it; the hub runs it with the storage's own remote (the
+    // sign-in never reaches this process) and answers its output. It may run up to the streamed read's bound (50 minutes)
+    if (!pid && RCLONE_TAIL) {
+      if (!word(1) || !RCLONE_TAIL.length) { console.error('usage: vibespace-channels api <storage cred> [--why "…"] [--wait] [--out file] rclone <command> [paths first, then flags]   (api creds lists each storage\'s remote; api docs <cred> its commands)'); process.exit(1); }
+      r = await apiReq('POST', '/api/agent/channels/api', { cred: word(1), rclone: RCLONE_TAIL, cwd: process.cwd(), ...(flag('--why') ? { why: flag('--why') } : {}), collect: args.includes('--wait') }, { ms: STREAM_CALL_MS });
+      if (r.code === 'api_pending' && r.proposal) pid = r.proposal.id;
+    }
+    if (!pid && !RCLONE_TAIL) {
       const [cred, method, p] = [word(1), word(2), word(3)];
       if (!cred || !method || !p) { console.error('usage: vibespace-channels api <cred> METHOD /path [--host h] [--header k:v]… [--json \'{…}\' | --body @file | --body -] [--why "…"] [--out file] [--stream --out file] [--wait]'); process.exit(1); }
       const fs = require('fs');
@@ -1122,6 +1133,22 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const owedSay = () => { if (r && r.logOwed) console.error(`${r.logOwedWhy || 'its line in the API log is not on disk yet'} [${r.logOwed}]`); };
     if (r.error && r.receipt) console.error(r.receipt);   // a decided proposal that did not run: the card's words, then the code
     if (r.error) { console.error(r.error + ' [' + r.code + ']'); owedSay(); process.exit(r.code === 'api_pending' ? 4 : 1); }
+    // B-1e09: A DIRECT RUN's ANSWER — rclone's stdout on stdout (or kept as the --out file, under this project, the temp dir or
+    // ~/Downloads), the tail of its stderr and the door's own notes on stderr, and rclone's own exit status as this command's
+    if (r && r.road === 'rclone') {
+      const outFile = flag('--out');
+      if (outFile) {
+        const fs = require('fs'), path = require('path'), os = require('os');
+        const dest = path.resolve(outFile), roots = [process.cwd(), os.tmpdir(), path.join(os.homedir(), 'Downloads')].map((d) => path.resolve(d) + path.sep);
+        if (!roots.some((x) => dest.startsWith(x))) { console.error('write_path_refused: --out goes under this project, the temp dir or ~/Downloads'); process.exit(1); }
+        fs.writeFileSync(dest, String(r.stdout || ''), { mode: 0o600 });
+        console.error(`stdout kept as ${dest} (${Buffer.byteLength(String(r.stdout || ''))} bytes${r.truncated ? ', cut — see below' : ''})`);
+      } else if (r.stdout) process.stdout.write(String(r.stdout).endsWith('\n') ? r.stdout : r.stdout + '\n');
+      if (r.stderr) process.stderr.write(String(r.stderr).endsWith('\n') ? r.stderr : r.stderr + '\n');
+      for (const note of [r.depthSays, r.truncatedSays, r.ended]) if (note) console.error(`note: ${note}`);
+      owedSay();
+      process.exit(Number.isInteger(r.exit) ? Math.min(255, Math.max(0, r.exit)) : (r.ok ? 0 : 1));
+    }
     const out = flag('--out');
     const outOk = (dest) => { const path = require('path'), os = require('os'); const roots = [process.cwd(), os.tmpdir(), path.join(os.homedir(), 'Downloads')].map((d) => path.resolve(d) + path.sep); return roots.some((d) => dest.startsWith(d)); };   // --out's allow list, ONE for both roads
     // B-3774 (b), lane lg-providers (主开发 r7855 (5)): THE KEPT FILE, fetched by the ATTACHMENT verb's road, step for step — the size the
