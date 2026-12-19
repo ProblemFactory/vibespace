@@ -164,8 +164,9 @@ try {
     return { shown, sameOk, shownErr, sameErr, display, hiddenOk, hiddenErr };
   })()`);
   const ev = (x) => x === 'load' || x === 'error' || x === 'nothing';
-  check(`the facts read in a real page — a source set to the value it holds: after a load «${facts && facts.sameOk}», after a failure «${facts && facts.sameErr}»; a picture the broken card hides (display ${facts && facts.display}): «${facts && facts.hiddenOk}» and «${facts && facts.hiddenErr}»`,
-    !!facts && facts.shown === 'load' && facts.shownErr === 'error' && ev(facts.sameOk) && ev(facts.sameErr) && facts.display === 'none', facts);
+  // r14088's word: the same-value set is a READING, not a check — it accepts every outcome, so it is printed and never counted
+  console.log(`  · the facts read in a real page — a source set to the value it holds: after a load «${facts && facts.sameOk}», after a failure «${facts && facts.sameErr}»; a picture the broken card hides (display ${facts && facts.display}): «${facts && facts.hiddenOk}» and «${facts && facts.hiddenErr}»`);
+  check('the facts were read in a real page — a shown picture loaded and failed as asked, and the broken card\'s rule hid it (display none)', !!facts && facts.shown === 'load' && facts.shownErr === 'error' && facts.display === 'none', facts);
   check('A HIDDEN PICTURE STILL LOADS AND FAILS — a set on a card the broken rule hides is heard (its load or its error), so a road that sets a broken card\'s source is never left waiting on nothing', !!facts && facts.hiddenOk === 'load' && facts.hiddenErr === 'error', facts);
 } catch (e) {
   check('the run did not throw', false, e && e.stack);

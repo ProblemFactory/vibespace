@@ -640,6 +640,13 @@ class ChatView {
       if (this._recordPictureNext(img)) return;
       img.closest('.chat-media')?.classList.add('chat-media-broken');
     }, true);
+    // r14088 N3 (B-38ce, the one-owner unit's follow): a look card's picture that LOADED — the record's picture, whichever road drew it,
+    // takes the card out of the turn-end set and ends a failed road that drew it (_lookLoaded); `load` does not bubble either
+    this._messageList.addEventListener('load', (e) => {
+      const img = e.target;
+      if (img?.tagName !== 'IMG' || !img.classList?.contains('chat-tool-img')) return;
+      this._lookLoaded(img);
+    }, true);
     // Consecutive thinking/Bash run collapse (chat.collapseRuns, default ON —
     // TUI-style): a MutationObserver keeps the decoration current across live
     // appends, edits, virtual-scroll trims and jumps without touching any of
@@ -8723,7 +8730,7 @@ class ChatView {
     fetch(rec, { cache: 'no-store' }).then((r) => {
       if (!mine()) return;   // r14036: an answer for a card another start owns now
       if (!img.isConnected) { end(); this._lookPathCards?.delete(img); return; }   // the element replaced while the ask was out
-      if (r.ok) { end(); img.closest('.chat-media')?.classList.remove('chat-media-broken'); this._sayRoad(img, null); this._lookPathCards?.delete(img); img.src = rec; return; }   // the record answers: the look's own picture (r14029 L1: a card both roads marked broken is shown again before its picture is set)
+      if (r.ok) { end(); img.closest('.chat-media')?.classList.remove('chat-media-broken'); this._sayRoad(img, null); img.src = rec; return; }   // the record answers: the look's own picture (r14029 L1: a card both roads marked broken is shown again before its picture is set)
       if (r.status === 503 || r.status === 410) setTimeout(() => { if (mine()) this._recordPictureLater(img, rec, tries + 1); }, Math.min(2000 * (tries + 1), 10000));   // r14036: the timer carries its own mark (a later chain's flag is never its own)
       else { end(); this._sayRoad(img, 'missing'); }
     }).catch(() => { if (!mine()) return; end(); this._sayRoad(img, 'missing'); });   // r14029 L5: a fetch that throws ends the asks — the final sentence, never «not yet» with nothing asking
@@ -8751,7 +8758,7 @@ class ChatView {
     for (const img of [...this._lookPathCards]) {
       if (!img.isConnected) { this._lookPathCards.delete(img); continue; }
       const rec = img.dataset?.recordSrc || '';
-      if (!rec || img.dataset.recordChain) continue;   // r14020 H7: a chain still runs — its own asks
+      if (!rec || img.dataset.recordChain || img.dataset.failedRun) continue;   // r14020 H7: a chain still runs — its own asks; r14088 N1: a failed road still runs — its own asks and its own final words
       // r14036 (round 323's word): a card whose record has not answered after LOOK_TURN_ASKS turn ends is asked no more
       const n = Number(img.dataset.lookTurns || 0);
       if (n >= LOOK_TURN_ASKS) { this._lookPathCards.delete(img); continue; }
@@ -8769,6 +8776,15 @@ class ChatView {
     img.dataset.lookGen = g;
     return g;
   }
+  /** r14088 N3 / N1: a look card's picture LOADED. The record's picture (any /api/chat-picture/ address, whichever road drew it): the
+   *  card leaves the turn-end set — never before that load — and a failed road that drew it runs no more. The path loaded: nothing
+   *  changes (the card still asks the record at a turn's end). */
+  _lookLoaded(img) {
+    const src = img.getAttribute('src') || '';
+    if (!src.startsWith('/api/chat-picture/')) return;
+    this._lookPathCards?.delete(img);
+    if (img.dataset.failedRun) img.dataset.failedRun = '';
+  }
   /** The record's answer, in words the card shows: gone (why), still being found (asked again, a few times), an older agent
    *  on that machine, no such conversation here — never a broken image without a reason. */
   _recordPictureFailed(img, rec) {
@@ -8776,24 +8792,28 @@ class ChatView {
     // every continuation below does nothing once the mark has moved again or the element was replaced
     const g = this._lookStart(img); img.dataset.recordChain = '';
     const mine = () => img.dataset.lookGen === g && img.isConnected;
+    // r14088 N1: THE FAILED ROAD's OWN RUNNING MARK — set here, cleared at each of its FINAL words and at the load of the picture it
+    // drew (_lookLoaded), only by the road that set it; a turn's end starts no chain while it stands (_lookPathAgain)
+    img.dataset.failedRun = g;
+    const done = () => { if (img.dataset.failedRun === g) img.dataset.failedRun = ''; };
     this._sayRoad(img, null);   // r14020 H2: both roads failed — no «file as it is now» over nothing
     const box = img.closest('.chat-media');
-    const say = (words) => { if (!mine()) return; const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
+    const say = (words, final = true) => { if (!mine()) return; if (final) done(); const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
     const base = rec.replace(/[?&]try=\d+$/, '');
     const tries = Number(img.dataset.recordTries || 0);
     fetch(rec, { cache: 'no-store' }).then(async (r) => {
       const j = r.ok ? {} : await r.json().catch(() => ({}));
       if (!mine()) return;   // r14036: an answer for a card another start owns now
-      if (r.ok && tries < 8) { img.dataset.recordTries = String(tries + 1); this._lookPathCards?.delete(img); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); return; }   // it answers now: draw it (r14029 L6: eight tries at most; r14036, round 323's word: drawn by the failed road, the card leaves the turn-end set)
+      if (r.ok && tries < 8) { img.dataset.recordTries = String(tries + 1); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); return; }   // it answers now: draw it (r14029 L6: eight tries at most; r14088 N3: the card leaves the turn-end set at that picture's LOAD, _lookLoaded)
       if (r.ok) return say(t('This picture could not be read from the conversation\'s record'));   // r14029 L6: an answer that never draws ends on true words
       if (r.status === 503 && tries < 8) {
-        say(t('Still finding this picture in the conversation…'));
+        say(t('Still finding this picture in the conversation…'), false);   // r14088 N1: not a final word — the road runs on
         setTimeout(() => { if (!mine()) return; img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, Math.min(10000, Number(j.retryMs) || 2000));
         return;
       }
       if (r.status === 410 && j.why === 'missing' && !img.dataset.recordAgain) {   // a live line may not be in the file yet: ONE more ask
         img.dataset.recordAgain = '1';
-        say(t('Still finding this picture in the conversation…'));
+        say(t('Still finding this picture in the conversation…'), false);   // r14088 N1: not a final word — the road runs on
         setTimeout(() => { if (!mine()) return; img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, 3000);   // r14036: the try counted here too — the next set never repeats the value the card holds
         return;
       }
