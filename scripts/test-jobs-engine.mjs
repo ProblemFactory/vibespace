@@ -3,7 +3,7 @@
 // the repo's production data/). Pins: spawn→adopt-by-stamp across engine
 // generations, single-engine lock refusal, verified handle-kill, until-output
 // completion, rm-refuses-live, GC-never-on-live, cron notify fire.
-import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
+import { freePort } from './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 process.env.VIBESPACE_JOBS_GRACE_MS = '1000';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -498,7 +498,7 @@ try {
     const pdir = path.join(dir, 'pub');
     fs.mkdirSync(path.join(pdir, 'bin'), { recursive: true });
     fs.copyFileSync(new URL('../data/bin/job-wrapper.js', import.meta.url), path.join(pdir, 'bin', 'job-wrapper.js'));
-    const P = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+    const P = await freePort();   // a port the late server listens on — 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     const answers = () => new Promise((res) => { const s = net.connect(P, '127.0.0.1'); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); });
     const calls = []; let seq = 0;
     const fakePlugins = {

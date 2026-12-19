@@ -61,7 +61,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, vncEnv, driverArgs, DRIVER_NAMES } from './scratch.mjs';
+import { scratch, vncEnv, driverArgs, DRIVER_NAMES, freePort } from './scratch.mjs';
 import { socketPlaces, driverEnv, SOCKET_BASE_ENV, HARNESS_OWN } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
 import { idOf, endId, endChild, PI, graceOnRoad } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
@@ -934,7 +934,7 @@ console.log('\nⓒ two real sessions on a real server (the exit criterion)');
   // root; no session bus and no display of the invoking shell rides in (at its env, below)
   const hxdg = path.join(hroot, 'x'), htmp = path.join(hroot, 't');
   for (const d of [hxdg, htmp]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-  const freePort = () => new Promise((res, rej) => { const sv = net.createServer(); sv.once('error', rej); sv.listen(0, '127.0.0.1', () => { const pp = sv.address().port; sv.close(() => res(pp)); }); });
+  // freePort is scratch.mjs's — 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const PORT = await freePort();
   let hub = null, ws = null, sids = [];
   const msgs = [], outs = new Map();   // every message; each session's terminal output, as it came

@@ -21,7 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
+import { scratch, scratchHome, vncEnv, endRootedProcesses, freePort } from './scratch.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K2): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -38,7 +38,7 @@ const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for 
 const require = createRequire(import.meta.url);
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const PORT = await freePort();
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ack-smoke-'));
 const wt = path.join(tmpRoot, 'wt');

@@ -24,7 +24,7 @@
 //    code on hosts.sshEnv() (a fake ssh / rsync records its env; a patched _ssh with no env ⇒ RED); a REAL ControlMaster on a
 //    private sshd whose birth env (its ProxyCommand) holds no planted name.
 import { createRequire } from 'module';
-import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
+import { freePort } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const { agentEnv } = require('../src/ws-handler.js');
@@ -241,7 +241,7 @@ const { SSH_ENV_KEEP, EGRESS_ENV, RCLONE_ENV_KEEP } = require('../src/agent-env.
     const run = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'pipe', 'pipe'], ...o });
     run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(R, 'hostkey')]); run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(R, 'userkey')]);
     fs.copyFileSync(path.join(R, 'userkey.pub'), path.join(R, 'authorized_keys')); fs.chmodSync(path.join(R, 'authorized_keys'), 0o600);
-    const net = require('net'); const port = await new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+    const net = require('net'); const port = await freePort();   // 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     fs.writeFileSync(path.join(R, 'sshd_config'), `Port ${port}\nListenAddress 127.0.0.1\nHostKey ${R}/hostkey\nPidFile ${R}/sshd.pid\nAuthorizedKeysFile ${R}/authorized_keys\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nStrictModes no\n`);
     fs.writeFileSync(path.join(R, 'relay.cjs'), `const fs = require('fs'), net = require('net'), c = require('crypto'), [h, p, w] = process.argv.slice(2);\nfs.writeFileSync(w + '/born.' + process.pid, JSON.stringify(Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, c.createHash('sha256').update(v).digest('hex')]))));\nconst s = net.connect(Number(p), h); process.stdin.pipe(s); s.pipe(process.stdout); s.on('close', () => process.exit(0));\n`);
     const shim = (tag, extra) => { const f = path.join(R, 'shim', tag); fs.mkdirSync(f); fs.writeFileSync(path.join(f, 'ssh'), `#!/bin/sh\nexec ${realSsh} -F /dev/null -o UserKnownHostsFile=${R}/kh ${extra} -o "ProxyCommand=${process.execPath} ${R}/relay.cjs %h %p ${R}/w" "$@"\n`); fs.chmodSync(path.join(f, 'ssh'), 0o755); return f; };

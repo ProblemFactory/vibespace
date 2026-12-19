@@ -13,7 +13,7 @@ import net from 'node:net';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, deadPort as pickDead } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -105,7 +105,7 @@ try {
   check('domain CONNECT (socks5h — DNS resolves on the device) works', verdictOf(respDom.includes('EGRESS_OK:/dom')), JSON.stringify(respDom.slice(0, 80)));
 
   // 4) a CONNECT to a dead port must get a SOCKS failure reply, not a hang
-  const deadPort = await new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', function () { const p = this.address().port; s.close(() => r(p)); }); });
+  const deadPort = await pickDead();   // 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   let refused = '';
   try { await socksHttpGet('127.0.0.1', deadPort, '/x', false); } catch (e) { refused = e.message; }
   check('CONNECT to a dead port returns a SOCKS failure (no hang)', verdictOf(/reply code/.test(refused)), refused);

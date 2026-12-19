@@ -27,7 +27,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, endDaemonsAndWait } from './scratch.mjs';   // r5404: + the harness's own end-and-wait
+import { scratch, endDaemonsAndWait, deadPort } from './scratch.mjs';   // r5404: + the harness's own end-and-wait
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -103,7 +103,7 @@ const DIAL = `ws://127.0.0.1:${PORT}/api/device-dial?device=icdev`;
 // a plain http server that is NOT VibeSpace (answers every request 404), and a closed port
 const plain = http.createServer((req, res) => { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not Found'); });
 await new Promise((r) => plain.listen(0, '127.0.0.1', r));
-const closedPort = await new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const closedPort = await deadPort();   // 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 
 const run = (args, { env = {}, cwd = S } = {}) => new Promise((resolve) => {
   const out = [];

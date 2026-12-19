@@ -6,7 +6,7 @@
 // (it caught the deviceMgr live-read gap the empty-data boot smoke could not).
 // NEVER run server.js from the repo dir for smokes: the repo's data/ is
 // PRODUCTION and restoreSessions would attach to live sessions (#127 class).
-import { vncEnv, scratch, endRootedProcesses, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { vncEnv, scratch, endRootedProcesses, withoutVendorKeys, CSP_REPORTS_ENV, freePort } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9160 (1): THE ONE SCRUB of every hub and Chrome this suite starts
 import { WebSocket } from 'ws';
 import { spawn, execFileSync } from 'child_process';
@@ -25,7 +25,7 @@ const wt = `/tmp/vs-restore-smoke-${process.pid}`;
 // orphaned throwaway server on :3987 took this suite down along with two
 // others (the split's own field notes). Nothing outside this process needs to
 // know the number, so nothing outside this process gets to collide with it.
-const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const PORT = await freePort();
 execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' });
 // Overlay the WORKING TREE's code (2.335.1, after this smoke passed while an

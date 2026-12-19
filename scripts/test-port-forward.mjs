@@ -268,7 +268,7 @@ try {
   //    and lost its subdomain). A fake frp plugin decides like the real one (hint, else probe → unreachable = http).
   {
     const { probeProto } = require('../src/plugins.js');
-    const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+    const { freePort } = await import('./scratch.mjs');   // 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     const P = await freePort();
     let srv = null;
     const up = (kind) => new Promise((res) => {

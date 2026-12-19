@@ -58,7 +58,7 @@ import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
 import { spawn as spawnChild, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -85,7 +85,7 @@ if (process.argv.includes('--hub')) { await hubLegs(); process.exit(failed ? 1 :
 async function hubChild(tag, args = [], plant = {}) {
   const root = scratch(tag);
   fs.mkdirSync(path.join(root, 'home'), { recursive: true });
-  const port = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+  const port = await freePort();   // its own frpc admin port — 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^VIBESPACE_(FRPS_|FRP_|RELAY_|INSTANCE_NAME$)/.test(k)));
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--hub', ...args], { stdio: 'inherit', env: { ...env, ...plant, HOME: path.join(root, 'home'), FRP_HUB_ROOT: root, VIBESPACE_FRP_ADMIN_PORT: String(port), VIBESPACE_SKIP_AGENT_HOOKS: '1' }, timeout: 300e3 });
   try { fs.rmSync(root, { recursive: true, force: true }); } catch { }

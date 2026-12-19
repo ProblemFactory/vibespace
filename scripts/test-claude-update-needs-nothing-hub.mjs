@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-import { scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
+import { scratch, scratchHome, vncEnv, endRootedProcesses, freePort } from './scratch.mjs';
 import { writeStandIn, neverSeen } from './claude-catalog-stand-in.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -26,7 +26,7 @@ import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow 
 const SCRUB_TMP = scrubTmpOf('stmp-claude-update-needs-nothing-hub'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv();
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r14041: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? ' — ' + e : '')); } };
