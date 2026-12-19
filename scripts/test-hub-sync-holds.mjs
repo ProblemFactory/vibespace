@@ -34,7 +34,13 @@ process.env.HOME = path.join(tmp, 'home'); fs.mkdirSync(process.env.HOME, { recu
 const BIN = path.join(tmp, 'bin'); fs.mkdirSync(BIN);
 const SLOW_MS = 1500; // ≫ the 250 ms loop bound: a child this slow would be seen on the loop at once
 const STANDLOG = path.join(tmp, 'stand-ins.log'); // each stand-in says it started (round 2: an abandoned ask starts nothing more)
-fs.writeFileSync(path.join(BIN, 'pgrep'), `#!/bin/sh\necho pgrep >> '${STANDLOG}'\nexec sleep \${HSH_PGREP_SLEEP:-${SLOW_MS / 1000}}\n`, { mode: 0o755 }); // every status read runs it first; exec'd, so a kill leaves no orphan
+// 主开发 r14070 (lane bl-tests-a): THE STAND-IN's SLEEP IS A FILE the suite writes, read by the shell's own `read` — never an env name:
+// the hub's child starter is born with serviceEnv and hands its child PATH alone, so HSH_PGREP_SLEEP never reached the stand-in (every
+// pgrep slept 1.5 s, and round 2's 1 s pgrep against its 1.4 s window could not see a late child). The stand-in says what it slept.
+const PGREP_SLEEP = path.join(tmp, 'pgrep-sleep'), PGREP_SLEPT = path.join(tmp, 'pgrep-slept.log');
+const pgrepSleep = (sec) => (sec == null ? fs.rmSync(PGREP_SLEEP, { force: true }) : fs.writeFileSync(PGREP_SLEEP, `${sec}\n`));
+const slept = () => { try { return fs.readFileSync(PGREP_SLEPT, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+fs.writeFileSync(path.join(BIN, 'pgrep'), `#!/bin/sh\necho pgrep >> '${STANDLOG}'\nS=${SLOW_MS / 1000}\n[ -r '${PGREP_SLEEP}' ] && read S < '${PGREP_SLEEP}'\necho "$S" >> '${PGREP_SLEPT}'\nexec sleep "$S"\n`, { mode: 0o755 }); // every status read runs it first; exec'd, so a kill leaves no orphan
 fs.writeFileSync(path.join(BIN, 'sudo'), `#!/bin/sh\necho sudo >> '${STANDLOG}'\nexit 1\n`, { mode: 0o755 }); // no sudo here — a stand-in that says no at once
 process.env.PATH = `${BIN}:${process.env.PATH}`;
 // THE LOOP'S LONGEST TURN while `fn` runs (and its own await): a 10 ms beat's worst lateness, and the histogram's max
@@ -115,22 +121,37 @@ console.log('§13 rank 13 — a plugin snapshot runs no synchronous child; its s
     fs.symlinkSync('/usr/bin/which', path.join(NOCLI, 'which')); for (const n of ['pgrep', 'sudo']) fs.symlinkSync(path.join(BIN, n), path.join(NOCLI, n));
     const daemon = spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1e6)', 'tailscaled'], { stdio: 'ignore' }); // its cmdline names tailscaled
     fs.writeFileSync(path.join(TSD, 'tailscaled.pid'), String(daemon.pid));
-    const pathWas = process.env.PATH; process.env.PATH = NOCLI; process.env.HSH_PGREP_SLEEP = '0';
+    const pathWas = process.env.PATH; process.env.PATH = NOCLI; pgrepSleep(0);
     let row = null, rejected = null;
     try {
       const pm = new PluginManager({ dataDir: fs.mkdtempSync(path.join(tmp, 'nocli-')), plugins: [REAL] });
       try { row = await pm.refreshStatus('tailscale'); } catch (e) { rejected = e.message; }
-    } finally { process.env.PATH = pathWas; delete process.env.HSH_PGREP_SLEEP; daemon.kill('SIGKILL'); fs.rmSync(path.join(TSD, 'tailscaled.pid'), { force: true }); }
+    } finally { process.env.PATH = pathWas; pgrepSleep(null); daemon.kill('SIGKILL'); fs.rmSync(path.join(TSD, 'tailscaled.pid'), { force: true }); }
     ok('§13 our daemon RUNNING and no tailscale command anywhere: the refresh ANSWERS (running, cli: false) — never a rejection that leaves the row «Checking…» with its switch disabled', !rejected && !!row && row.running === true && row.cli === false && row.checking === undefined && !row.statusError, { rejected, row: row && { running: row.running, cli: row.cli, checking: row.checking, statusError: row.statusError } });
   }
   { // 2. an ask abandoned at its bound STARTS NOTHING MORE and WRITES NOTHING (a 1 s stand-in pgrep against a 300 ms bound)
-    fs.writeFileSync(STANDLOG, ''); process.env.HSH_PGREP_SLEEP = '1';
+    fs.writeFileSync(STANDLOG, ''); fs.writeFileSync(PGREP_SLEPT, ''); pgrepSleep(1);
     const pm = new PluginManager({ dataDir: fs.mkdtempSync(path.join(tmp, 'bound-')), plugins: [REAL], statusBoundMs: 300 });
     const hold = setInterval(() => { }, 1000);
     const t0 = Date.now(); const st = await pm.refreshStatus('tailscale'); const took = Date.now() - t0;
-    await sleep(Math.max(0, 1400 - (Date.now() - t0))); clearInterval(hold); delete process.env.HSH_PGREP_SLEEP;
+    await sleep(Math.max(0, 1400 - (Date.now() - t0))); clearInterval(hold); pgrepSleep(null);
     const after = pm.status('tailscale'); const log = standLog();
     ok('§13 an ask abandoned at its bound STARTS NOTHING MORE and WRITES NOTHING: ended at 300 ms (statusError), and 1.4 s on its 1 s pgrep was the last child it ever started (no sudo after it) and the row is still the pre-answer one (checking), not a late write', !!st.statusError && gateOf(/took over 300 ms/.test(st.statusError.why)) && log.filter((l) => l === 'pgrep').length === 1 && !log.includes('sudo') && after.checking === true, { took, statusError: st.statusError, log, checking: after.checking });
+  }
+  // 主开发 r14070: round 2's window means what it says — its pgrep slept the 1 s the leg names (the stand-in's own word)
+  ok('§13 round 2\'s window means what it says: its pgrep slept 1 s (the stand-in\'s own word), so a child started after it lands inside the 1.4 s', slept().length === 1 && slept()[0] === '1', { slept: slept() });
+  { // 2b. 主开发 r14070 (lane bl-tests-a): THE LEVER REACHES THE STAND-IN. RED FORMED AT WILL: the old lever — an env name set on the hub —
+    // through the same starter: the stand-in reads its DEFAULT (the starter hands its child PATH alone). CONTROL: the file lever, the same road
+    const OLDBIN = path.join(tmp, 'old-lever'), OLD_SAID = path.join(tmp, 'old-lever.log'); fs.mkdirSync(OLDBIN);
+    fs.writeFileSync(path.join(OLDBIN, 'pgrep'), `#!/bin/sh\necho "\${HSH_PGREP_SLEEP:-0.05}" >> '${OLD_SAID}'\nexit 1\n`, { mode: 0o755 });
+    const pathWas = process.env.PATH; process.env.PATH = `${OLDBIN}:${pathWas}`; process.env.HSH_PGREP_SLEEP = '0.2';
+    try { await new PluginManager({ dataDir: fs.mkdtempSync(path.join(tmp, 'old-lever-')), plugins: [REAL] }).refreshStatus('tailscale'); } catch { /* its answer is not this leg's */ }
+    finally { process.env.PATH = pathWas; delete process.env.HSH_PGREP_SLEEP; }
+    const oldSaid = (() => { try { return fs.readFileSync(OLD_SAID, 'utf8').split('\n').filter(Boolean); } catch { return []; } })();
+    ok('RED FORMED AT WILL (主开发 r14070, round 2 blind): the old lever, HSH_PGREP_SLEEP=0.2 set on the hub, never reached the stand-in through the starter — it read its default 0.05 (so round 2\'s «1 s» pgrep slept 1.5 s, past its own 1.4 s window)', oldSaid.length >= 1 && oldSaid.every((x) => x === '0.05'), { oldSaid });
+    fs.writeFileSync(PGREP_SLEPT, ''); pgrepSleep(0.2);
+    try { await new PluginManager({ dataDir: fs.mkdtempSync(path.join(tmp, 'file-lever-')), plugins: [REAL] }).refreshStatus('tailscale'); } catch { /* its answer is not this leg's */ } finally { pgrepSleep(null); }
+    ok('§13 THE LEVER REACHES THE STAND-IN (a file the suite writes, a road the starter cannot drop): its pgrep slept 0.2, the value set', slept().length >= 1 && slept().every((x) => x === '0.2'), { slept: slept() });
   }
   { // 3. frp before its first `which`: «Checking…», never «not installed» + Install over the PATH's frpc
     const FBIN3 = path.join(tmp, 'frp-path-3'); fs.mkdirSync(FBIN3); fs.writeFileSync(path.join(FBIN3, 'frpc'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
