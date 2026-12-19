@@ -89,7 +89,11 @@ const callsNow = () => { try { return fs.readFileSync(path.join(ST, 'calls.log')
 const launches = () => { try { return fs.readFileSync(path.join(ST, 'launches.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const startOf = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] || null; } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const waitGone = (pid, ms = 3000) => until(() => !alive(pid), ms);
+// 主开发 r13907 (record 4357's law): the suite's ONE named bound for a process's end. A process this suite ended is read gone by
+// this wait, a fact — never by one alive() read at once: a child of the suite's own that was killed stands as a ZOMBIE that
+// kill(pid, 0) still sees until node reaps it (pick 6's hosted first try read «ended» and «alive» together that way)
+const GONE_MS = 3000;
+const waitGone = (pid) => until(() => !alive(pid), GONE_MS);
 // what this run started, HELD by its own identity (pid + start) — ended at the end by that identity (B-1279's shared end), nothing else
 const held = createHeld();
 const hold = (pid) => { const id = Number.isInteger(pid) ? held.proc.idOf(pid) : null; if (id) held.add(id, 'a stand-in daemon', 'this run'); };
@@ -125,7 +129,7 @@ const namedFail = async (Kmod, tag, extra = {}) => {
   const n0 = launches().length;
   const r = await start(kk, p.id);
   const l = launches().slice(n0).find((x) => x.ns === `vs-${p.id}`) || launches().slice(n0)[0] || null; if (l) hold(l.pid);
-  const gone = l ? await waitGone(l.pid, 3000) : null;
+  const gone = l ? await waitGone(l.pid) : null;
   const rec = recOf(kk, p.id);
   let row = null; try { row = rowLine((kk.list().browsers || {})[p.id]); } catch (e) { row = 'threw ' + String(e && e.message); }   // what the named row draws (list(), the panel's own read)
   const out = { thrown: r.thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, lastError: rec && rec.lastError, journal: journalOf(p.id), row };
@@ -152,7 +156,7 @@ const ephFail = async (Kmod, tag) => {
   const n0 = launches().length;
   let thrown = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-d62d-' + tag, envPairs: env.pairs, sessionName: 'd62d ' + tag, variant: env.variant }); } catch (e) { thrown = { code: e && e.code, message: String(e && e.message) }; }
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
-  const gone = l ? await waitGone(l.pid, 3000) : null;
+  const gone = l ? await waitGone(l.pid) : null;
   const rec = Object.values(kk._reg().browsers || {}).find((x) => x && x.state === 'failed') || null;
   const row = rowLine(kk.ephemeralFor(KEY));   // what the conversation's own row draws (the keeper's ephemerals() row)
   const out = { thrown, daemon: l && l.pid, gone, openLeft: rec && rec.openLeft, row };
@@ -181,7 +185,7 @@ const silent = async (Kmod, tag) => {
   const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, aliveAfter: l ? alive(l.pid) : null, runDir: l && l.runDir, kept: { socketDir: rec.socketDir || null, starttime: rec.starttime == null ? null : String(rec.starttime), unresolved: !!rec.openUnresolved, pid: rec.pid || null }, daemonStart: l ? startOf(l.pid) : null, openLeft: rec.openLeft };
   setMode('info', null);   // it answers now
   let stopErr = null; try { await kk.stop(p.id, { why: 'user' }); } catch (e) { stopErr = String(e && e.message); }
-  out.goneAfterStop = l ? await waitGone(l.pid, 3000) : null; out.stopErr = stopErr;
+  out.goneAfterStop = l ? await waitGone(l.pid) : null; out.stopErr = stopErr;
   kk.shutdown();
   return out;
 };
@@ -194,7 +198,7 @@ ok(keepNothing.goneAfterStop === false, 'RED (a copy that keeps nothing) — no 
 
 // ── (d) a daemon born BEFORE the open: left, said as found ──
 console.log('— (d) a daemon in that folder born before the open: not proven, left, said');
-const before = async (Kmod, tag) => {
+const before = async (Kmod, tag, { gone = false } = {}) => {   // gone: its red reads the older daemon's END, by the wait
   fresh();
   const kk = mk(Kmod, tag); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Before ' + tag }, { owner: { kind: 'instance', id: null } });
@@ -209,14 +213,14 @@ const before = async (Kmod, tag) => {
   setMode('open', 'fail-after-daemon');
   const r = await start(kk, p.id);
   const rec = recOf(kk, p.id) || {};
-  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: alive(c0.pid), launched: launches().length - n0, openLeft: rec.openLeft, journal: journalOf(p.id) };
+  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: gone ? !(await waitGone(c0.pid)) : alive(c0.pid), launched: launches().length - n0, openLeft: rec.openLeft, journal: journalOf(p.id) };
   kk.shutdown();
   return out;
 };
 const D = await before(K, 'd');
 ok(D.thrown === 'launch_failed' && D.launched === 0 && D.aliveAfter === true && verdictOf(!!D.openLeft && D.openLeft.what === 'found') && /not proven this start's .* left as found/.test(D.journal.join(' ')),
   '(d) a daemon born BEFORE the open, in that folder: not proven this start\'s — left running, said as found', D);
-const noStart = await before(copyOf('no-start-check', [["O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true })", "O.namespaceVerdict([a], { runDir, recStart: null, tableRead: true })   /* RED: no start check */", 'the start check']]), 'rd');
+const noStart = await before(copyOf('no-start-check', [["O.namespaceVerdict([a], { runDir, recStart: openAt, tableRead: true })", "O.namespaceVerdict([a], { runDir, recStart: null, tableRead: true })   /* RED: no start check */", 'the start check']]), 'rd', { gone: true });
 ok(noStart.aliveAfter === false, 'RED (a copy without the start check) — the older daemon is ENDED as this start\'s; the (d) leg is red on it', noStart);
 
 // ── LAW 1: the proof's window is closed by the start's own lock ──
@@ -235,9 +239,11 @@ const law1 = async (Kmod, tag) => {
   const second = await start(kk, p.id);
   const pid2 = second.thrown ? null : ((recOf(kk, p.id) || {}).pid || null);   // the daemon the second start runs on, if it ran
   await first;
-  await sleep(1200);   // anything the first start still does, done
   for (const l of launches().slice(n0)) hold(l.pid);
-  const out = { asking, second: second.thrown ? second.thrown.code : 'started', pid2, secondAlive: pid2 ? alive(pid2) : null, launches: launches().slice(n0).map((x) => ({ pid: x.pid, alive: alive(x.pid) })) };
+  // 主开发 r13907: the two ENDS this leg judges (the first start's daemon in LAW 1, the second start's in its red) are read by the
+  // suite's wait under GONE_MS, a fact — never alive() once after a fixed 1200 ms
+  const ls = launches().slice(n0), firstGone = ls[0] ? await waitGone(ls[0].pid) : null;
+  const out = { asking, second: second.thrown ? second.thrown.code : 'started', pid2, secondAlive: pid2 ? !(await waitGone(pid2)) : null, launches: ls.map((x, i) => ({ pid: x.pid, alive: i === 0 ? !firstGone : alive(x.pid) })) };
   kk.shutdown();
   return out;
 };
@@ -261,7 +267,7 @@ const law2 = async (Kmod, tag) => {
   const kept2 = (recOf(kk, p.id) || {}).starttime;
   setMode('info', null);   // the first daemon answers only now
   try { await kk.stop(p.id, { why: 'user' }); } catch { }
-  const out = { r1: r1.thrown && r1.thrown.code, r2: r2.thrown && r2.thrown.code, daemon: first && first.pid, kept1: kept1 == null ? null : String(kept1), kept2: kept2 == null ? null : String(kept2), goneAfterStop: first ? await waitGone(first.pid, 3000) : null };
+  const out = { r1: r1.thrown && r1.thrown.code, r2: r2.thrown && r2.thrown.code, daemon: first && first.pid, kept1: kept1 == null ? null : String(kept1), kept2: kept2 == null ? null : String(kept2), goneAfterStop: first ? await waitGone(first.pid) : null };
   kk.shutdown();
   return out;
 };
@@ -303,7 +309,7 @@ const namedInactive = async (Kmod, tag) => {
   const n0 = launches().length;
   const r = await start(kk, p.id);
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
-  const gone = l ? await waitGone(l.pid, 3000) : null;
+  const gone = l ? await waitGone(l.pid) : null;
   const rec = recOf(kk, p.id) || {};
   const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, gone, openLeft: rec.openLeft, lastError: rec.lastError };
   kk.shutdown();
@@ -321,7 +327,7 @@ const ephInactive = async (Kmod, tag) => {
   const n0 = launches().length;
   let thrown = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-d62d-' + tag, envPairs: env.pairs, sessionName: 'd62d ' + tag, variant: env.variant }); } catch (e) { thrown = { code: e && e.code, message: String(e && e.message) }; }
   const l = launches().slice(n0)[0] || null; if (l) hold(l.pid);
-  const gone = l ? await waitGone(l.pid, 3000) : null;
+  const gone = l ? await waitGone(l.pid) : null;
   const out = { thrown, daemon: l && l.pid, gone, row: rowLine(kk.ephemeralFor(KEY)) };
   kk.shutdown();
   return out;
@@ -368,7 +374,7 @@ const unreadLeg = async (Kmod, tag) => {
   const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, aliveAfterStart: l ? alive(l.pid) : null, kept: { socketDir: rec.socketDir || null, unresolved: !!rec.openUnresolved }, openLeft: rec.openLeft, journal: journalOf(p.id) };
   setMode('info', null);   // it answers now
   try { await kk.stop(p.id, { why: 'user' }); } catch { }
-  out.aliveAfterStop = l ? !(await waitGone(l.pid, 1500)) : null;
+  out.aliveAfterStop = l ? !(await waitGone(l.pid)) : null;
   kk.shutdown();
   return out;
 };
@@ -380,7 +386,7 @@ ok(unreadKeeps.kept.socketDir != null && unreadKeeps.aliveAfterStop === false, '
 
 // ── 主开发 r10204 (6): ONE CLOCK — an uptime that reads earlier than this hub's own start is not a moment ──
 console.log('— (6) the two clocks disagree (an uptime earlier than the hub\'s own start): never proven');
-const clockLeg = async (Kmod, tag) => {
+const clockLeg = async (Kmod, tag, { gone = false } = {}) => {   // gone: its red reads the older daemon's END, by the wait
   fresh();
   const kk = mk(Kmod, tag, { uptimeRead: async () => '1.00 1.00\n' }); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Clock ' + tag }, { owner: { kind: 'instance', id: null } });
@@ -391,13 +397,13 @@ const clockLeg = async (Kmod, tag) => {
   setMode('open', 'fail-after-daemon');
   const r = await start(kk, p.id);
   const rec = recOf(kk, p.id) || {};
-  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: alive(c0.pid), openLeft: rec.openLeft, said: lines.filter((x) => /the two clocks disagree/.test(x)).length };
+  const out = { thrown: r.thrown && r.thrown.code, older: c0.pid, aliveAfter: gone ? !(await waitGone(c0.pid)) : alive(c0.pid), openLeft: rec.openLeft, said: lines.filter((x) => /the two clocks disagree/.test(x)).length };
   kk.shutdown();
   return out;
 };
 const CL = await clockLeg(K, 'cl');
 ok(CL.thrown === 'launch_failed' && CL.aliveAfter === true && verdictOf(!!CL.openLeft && CL.openLeft.what === 'unread') && CL.said >= 1, '(6) an uptime that reads EARLIER than this hub\'s own start (an overlay, not the kernel\'s clock): no moment — the daemon in the run folder is never proven by it, and the disagreement is said', CL);
-const noGuard = await clockLeg(copyOf('no-clock-guard', [['    if (ticks < own) {', '    if (false) {   /* RED: no clock guard */', 'the clock guard']])   /* r10382 (6): the guard after its own-start read */, 'rcl');
+const noGuard = await clockLeg(copyOf('no-clock-guard', [['    if (ticks < own) {', '    if (false) {   /* RED: no clock guard */', 'the clock guard']])   /* r10382 (6): the guard after its own-start read */, 'rcl', { gone: true });
 ok(noGuard.aliveAfter === false, 'RED (no clock guard) — the tiny moment proves the daemon born long before the open and ENDS it; the (6) leg is red on it', noGuard);
 
 // ── 主开发 r10204 (3): the moment in WHOLE ticks — never a float floored one tick low ──
@@ -469,7 +475,7 @@ const inherit = async (Kmod, tag) => {
   const out = { r1: r1.thrown && r1.thrown.code, r2: r2.thrown && r2.thrown.code, daemon: first && first.pid, kept1: kept1 == null ? null : String(kept1), kept2: rec2.starttime == null ? null : String(rec2.starttime), unresolved: !!rec2.openUnresolved, pid2: rec2.pid == null ? null : rec2.pid, what2: rec2.openLeft && rec2.openLeft.what };
   setMode('info', null);   // the first daemon answers only now
   try { await kk.stop(p.id, { why: 'user' }); } catch { }
-  out.goneAfterStop = first ? await waitGone(first.pid, 3000) : null;
+  out.goneAfterStop = first ? await waitGone(first.pid) : null;
   kk.shutdown();
   return out;
 };
