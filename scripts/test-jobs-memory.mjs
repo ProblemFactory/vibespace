@@ -1943,7 +1943,7 @@ leg('§3 IN-PROCESS ⑲ A KILL TIMER BELONGS TO ITS RUN — a stop\'s kill step 
     const G = 'if (this._runLive(job, run)) this._escalate(job, scope, this._graceWords(), run); }, this._killStepMs(scope));';
     const JMg = mutantCopies('t19-guard', REPO).load('src/jobs.js', anchored(fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8'), G, 'this._escalate(job, scope, this._graceWords()); }, this._killStepMs(scope));   /* RED: the step reaches whatever runs now (its run guard and its run cut: ef0012b5) */', 'the timing unit: the kill step without its run guard')).JobManager;
     const dirG = tmp('vs-jobs-mem-'), EG = engine(dirG, {}, () => { }, JMg), jg = deadJob(dirG, 'jb-timer002', { kind: 'service' }); EG.jobs.set(jg.id, jg);
-    const kg = []; EG._killGroup = (j, sig) => { kg.push(sig); return true; }; EG._killStepMs = () => 60;
+    const kg = []; EG._killGroup = (j, sig, word, o = {}) => { kg.push(sig); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; }; EG._killStepMs = () => 60;   // the union's signature (a153a2a8c): its act's words when it is done — the force's words are said there (B-6eab)
     EG.stop(jg);
     // 主开发 r13848 (the same class as ㉛'s red): the old form's read formed by ORDER — the step's escalation HELD by the leg (the step
     // reaches it through _escalate; the SIGTERM goes by _killGroup) and the SIGTERM awaited as a fact — never a 30 ms window that
