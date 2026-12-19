@@ -172,7 +172,10 @@ section('TWICE — r14151: a turn the kill ended ends ONCE at the reader: the en
   };
   const GUARD_LINE = "    { const kd = params?.turn?.id || params?.turnId || null; if (kd && jumpKilledTurns.has(kd)) { log(`turn/completed for ${kd} read after the kill's made-up end — no second end record (r14151)`); return; } }   // B-60a0 U4: a turn the kill ended ends ONCE";
   const [T0, TR] = await Promise.all([scene('twice', []), scene('twice-red', [[GUARD_LINE + '\n', '']])]);
-  const ends = (w) => [...w.events('turn_aborted'), ...w.events('task_complete'), ...w.events('task_failed')].length;
+  // the KILLED turn's ends only: in the copy the old process lives on, and its queue starts the jump's message by itself — that turn's own
+  // end (its own id) is another turn's; the killed turn's made-up end names it, a second end of it carries its id or none (the made-up end
+  // cleared the running turn)
+  const ends = (w) => { const ab = w.events('turn_aborted').find((x) => x.jump && x.jump.level === 'kill'); const meant = ab ? ab.turn_id : undefined; return [...w.events('turn_aborted'), ...w.events('task_complete'), ...w.events('task_failed')].filter((x) => x.turn_id === meant || x.turn_id == null).length; };
   ok(T0.ran && ends(T0.w) === 1 && T0.w.events('turn_aborted')[0].jump && T0.w.events('turn_aborted')[0].jump.level === 'kill' && T0.w.log().includes('no second end record'), 'ONE end at the reader: the made-up end (named the kill\'s), and the ended process\'s own completed record of the same turn writes none — the delivery\'s turn count and the pool\'s evaluation see one end', { ends: ends(T0.w) });
   await T0.w.end();
   ok(ends(TR.w) === 2, 'RED CONTROL (the guard removed, in a copy): the same turn ends TWICE at the reader — a second end for the pool\'s evaluation and the delivery\'s turn count', { ends: ends(TR.w) });
