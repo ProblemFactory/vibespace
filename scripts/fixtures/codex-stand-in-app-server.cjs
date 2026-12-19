@@ -11,6 +11,16 @@
 // only the FIRST call of each named request is refused. $STAND_IN_LATE_INTERRUPT_MS=<n>: turn/interrupt is answered and the turn ends as
 // interrupted n ms LATER. $STAND_IN_INTERRUPT_REPLY_AT_END=1: the turn ends first, then the interrupt is answered (the source's order:
 // «Reply when the target completes or aborts», r14081 Q1). $STAND_IN_START_SILENT=1: thread/queue/start answers a turn and starts none.
+// B-60a0 U4 KILL: $STAND_IN_STATE_DIR keeps the THREAD across processes (its queue, goal and turn numbers: the queue outlives the process,
+// measured — the wrapper's own comment), so a new process resumes what the ended one held. thread/goal/get | set (status active |
+// paused; $STAND_IN_GOAL_ACTIVE=<objective> an Active goal at the first start; $STAND_IN_GOAL_REFUSE=<status> a set to it refused;
+// $STAND_IN_GOAL_CHANGE_AT_RESUME=<objective> the person changed it while the process was replaced: paused, another objective). A RESUME
+// is idle at once (r14081 Q4): an Active goal continues FIRST (the case the kill's pause is for — their order is not established), then the
+// queue's head. Setting a goal Active on an idle thread starts a goal turn (Q5). $STAND_IN_ROLLOUT=1: every item a line of
+// <state>/rollout.jsonl; a resume skips a torn line and appends the missing newline (Q3's reader). $STAND_IN_ARGV_LOG also gets the
+// order of events: {pid, ev: 'begin' | 'goal' | 'resume', …}. $STAND_IN_GOAL_DOOR=none: thread/goal/get and set answered as a method the
+// server does not know — JSON-RPC's -32601 «Method not found»; =variant: the -32600 «unknown variant» of a request parser (r14144 K1: both
+// NOT MEASURED on a real app-server).
 //   initialize                → {userAgent: 'codex_cli_rs/0.177.3 (stand-in)'}
 //   thread/start | thread/resume → {thread: {id}}   thread/goal/get → {goal: null}
 //   turn/start {input}        → {turn: {id}}; then turn/started, an agentMessage, and (unless it holds) turn/completed {status:'completed'}
@@ -38,12 +48,20 @@ const LATE_MS = Number(process.env.STAND_IN_LATE_INTERRUPT_MS) || 0;
 const REPLY_AT_END = process.env.STAND_IN_INTERRUPT_REPLY_AT_END === '1';
 const START_SILENT = process.env.STAND_IN_START_SILENT === '1';
 let interrupted = false;    // the last turn ended by an interrupt and nothing has started since
+const STATE_DIR = process.env.STAND_IN_STATE_DIR || '';
+const STATE = STATE_DIR ? path.join(STATE_DIR, 'state.json') : '';
+const ROLLOUT = STATE_DIR && process.env.STAND_IN_ROLLOUT === '1' ? path.join(STATE_DIR, 'rollout.jsonl') : '';
+const GOAL_REFUSE = process.env.STAND_IN_GOAL_REFUSE || '';
+let goal = null;            // { objective, status }
+const evLog = (o) => { if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, ...o }) + '\n'); };
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const note = (method, params) => out({ method, params });
 let threadId = null, turnSeq = 0, itemSeq = 0, qSeq = 0;
 let turn = null;            // the running turn: { id, text, timer }
 let queue = [];             // [{ id, input, clientUserMessageId }]
 const textOf = (input) => (Array.isArray(input) ? input.filter((x) => x && x.type === 'text').map((x) => x.text).join(' ') : '');
+function save() { if (!STATE) return; try { fs.writeFileSync(STATE, JSON.stringify({ queue, qSeq, turnSeq, itemSeq, goal, interrupted })); } catch { } }
+function load() { if (!STATE) return; try { const s = JSON.parse(fs.readFileSync(STATE, 'utf8')); queue = s.queue || []; qSeq = s.qSeq || 0; turnSeq = s.turnSeq || 0; itemSeq = s.itemSeq || 0; goal = s.goal || null; interrupted = !!s.interrupted; } catch { } }
 function begin(input, cid = null) {
   const id = 'turn-' + (++turnSeq);
   const text = textOf(input);
@@ -52,6 +70,9 @@ function begin(input, cid = null) {
   note('turn/started', { threadId, turn: { id, status: 'inProgress' } });
   note('item/started', { threadId, turnId: id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: input, ...(cid ? { clientId: cid } : {}) } });
   note('item/completed', { threadId, turnId: id, item: { type: 'agentMessage', id: 'item-' + (++itemSeq), text: 'working on: ' + text } });
+  evLog({ ev: 'begin', text });
+  if (ROLLOUT) try { fs.appendFileSync(ROLLOUT, JSON.stringify({ turnId: id, text }) + '\n'); } catch { }
+  save();
   const holdMs = /HOLDMS-(\d+)-/.exec(text);
   if (holdMs) turn.timer = setTimeout(() => end('completed'), Number(holdMs[1]));
   else if (!/HOLD-/.test(text)) turn.timer = setTimeout(() => end('completed'), 5);
@@ -63,7 +84,8 @@ function end(status) {
   const id = turn.id;
   turn = null;
   note('turn/completed', { threadId, turn: { id, status } });
-  if (status === 'interrupted' && NO_DRAIN_ON_INTERRUPT) { interrupted = true; return; }
+  if (status === 'interrupted' && NO_DRAIN_ON_INTERRUPT) { interrupted = true; save(); return; }
+  save();
   drain();
 }
 function drain() {
@@ -71,6 +93,19 @@ function drain() {
   const q = queue.shift();
   note('thread/queue/changed', { threadId });
   begin(q.input, q.clientUserMessageId);
+}
+load();
+if (!goal && process.env.STAND_IN_GOAL_ACTIVE) { goal = { objective: process.env.STAND_IN_GOAL_ACTIVE, status: 'active' }; save(); }
+/** a resume (r14081 Q4): the rollout read as the source reads it, then idle at once — an Active goal continues first, then the queue's head */
+function resumed() {
+  let torn = 0;
+  if (ROLLOUT) try { const raw = fs.readFileSync(ROLLOUT, 'utf8'); for (const l of raw.split('\n')) { if (!l) continue; try { JSON.parse(l); } catch { torn++; } } if (raw && !raw.endsWith('\n')) fs.appendFileSync(ROLLOUT, '\n'); } catch { }
+  if (process.env.STAND_IN_GOAL_CHANGE_AT_RESUME) { goal = { objective: process.env.STAND_IN_GOAL_CHANGE_AT_RESUME, status: 'paused' }; save(); }
+  evLog({ ev: 'resume', torn });
+  setImmediate(() => {
+    if (!turn && goal && goal.status === 'active') begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]);
+    if (!turn && !interrupted) drain();
+  });
 }
 let buf = '';
 process.stdin.setEncoding('utf8');
@@ -84,13 +119,24 @@ process.stdin.on('data', (d) => {
     if (m.id === undefined || !m.method) continue;   // a notification (initialized) or a reply to a request of ours
     const p = m.params || {};
     const reply = (result) => out({ id: m.id, result });
+    if (/^thread\/goal\//.test(m.method) && process.env.STAND_IN_GOAL_DOOR) { out({ id: m.id, error: process.env.STAND_IN_GOAL_DOOR === 'variant' ? { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`` } : { code: -32601, message: 'Method not found' } }); continue; }
     if (REFUSE.has(m.method)) { out({ id: m.id, error: { code: -32603, message: `${m.method} refused by the stand-in` } }); continue; }
     if (REFUSE_ONCE.has(m.method)) { REFUSE_ONCE.delete(m.method); out({ id: m.id, error: { code: -32603, message: `${m.method} refused once by the stand-in` } }); continue; }
     switch (m.method) {
       case 'initialize': reply({ userAgent: 'codex_cli_rs/0.177.3 (stand-in)' }); break;
       case 'thread/start': threadId = 'th-stand-in'; reply({ thread: { id: threadId } }); break;
-      case 'thread/resume': threadId = p.threadId; reply({ thread: { id: threadId } }); break;
-      case 'thread/goal/get': reply({ goal: null }); break;
+      case 'thread/resume': threadId = p.threadId; reply({ thread: { id: threadId } }); resumed(); break;
+      case 'thread/goal/get': reply({ goal: goal ? { objective: goal.objective, status: goal.status } : null }); break;
+      case 'thread/goal/set': {
+        if (GOAL_REFUSE && p.status === GOAL_REFUSE) { out({ id: m.id, error: { code: -32603, message: `a goal set to ${p.status} refused by the stand-in` } }); break; }
+        goal = { objective: typeof p.objective === 'string' ? p.objective : (goal ? goal.objective : ''), status: p.status || (goal ? goal.status : 'active') };
+        save();
+        reply({ goal });
+        note('thread/goal/updated', { threadId, goal });
+        evLog({ ev: 'goal', status: goal.status });
+        if (goal.status === 'active' && !turn) begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]);
+        break;
+      }
       case 'turn/start': { const id = begin(p.input || []); reply({ turn: { id } }); break; }
       case 'turn/interrupt': {
         const hit = !!turn && turn.id === p.turnId;
@@ -102,6 +148,7 @@ process.stdin.on('data', (d) => {
       }
       case 'turn/steer': reply({ turnId: turn ? turn.id : null }); break;
       case 'thread/queue/add': {
+        setImmediate(save);
         if (ADD_FAIL && String(p.clientUserMessageId || '').startsWith(ADD_FAIL)) { out({ id: m.id, error: { code: -32603, message: 'the add failed in the stand-in' } }); break; }
         const q = { id: 'qs-' + (++qSeq), input: p.input || [], clientUserMessageId: p.clientUserMessageId || null };
         queue.push(q);
@@ -116,6 +163,7 @@ process.stdin.on('data', (d) => {
       case 'thread/queue/start': { if (START_SILENT) { reply({ turn: { id: 'turn-silent' } }); break; } if (START_REFUSE_INTERRUPTED && interrupted) { out({ id: m.id, error: { code: -32600, message: 'the thread was interrupted' } }); break; } if (turn) { out({ id: m.id, error: { code: -32600, message: 'a turn is running' } }); break; } const q = p.queuedSubmissionId ? queue.find((x) => x.id === p.queuedSubmissionId) : queue[0]; if (q) { queue = queue.filter((x) => x !== q); const id = begin(q.input, q.clientUserMessageId); reply({ turn: { id } }); } else reply({ turn: null }); break; }
       default: reply({});
     }
+    if (/^thread\/queue\//.test(m.method)) save();
   }
 });
 process.stdin.on('end', () => process.exit(0));

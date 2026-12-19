@@ -73,6 +73,7 @@ function jumpNoticeText(j) {
   if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');
   if ((j.back || []).includes('add-dir')) parts.push('Folders added with /add-dir were not carried to the new process.');
   if ((j.back || []).includes('mode')) parts.push('The permission mode was not carried as it was to the new process.');
+  if ((j.back || []).includes('goal-paused')) parts.push('The running goal was paused for the message and could not be set going again — resume it to go on with it.');   // B-60a0 U4 (r14081 R5 (b)): the pause a Codex kill made could not be given back
   return parts.join(' ');
 }
 /** B-60a0 U3 (r13973 J6 / r13989): THE «DID NOT RUN» LINE — a jump the receiver was told about that did not run, by its code; said by

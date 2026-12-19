@@ -104,7 +104,7 @@ async function raceScene(tag, { script = undefined, alone = false } = {}) {
   return { w, ran, meant };
 }
 section('RACE — the turn the jump meant ended by itself before the interrupt: none is sent, the person\'s turn runs on', async (ok) => {
-  const [R0, RR, RA, RAR] = await Promise.all([raceScene('race'), raceScene('race-red', { script: mutAll([['  const runs = () => !!meant && meta.activeTurnId === meant && !completedTurns.has(meant);', '  const runs = () => !!meant && !!meta.activeTurnId;'], ['    if (!(await interruptTurn(meant)) && jumpAct', '    if (!(await interruptTurn(meta.activeTurnId)) && jumpAct']], 'next-turn') }),
+  const [R0, RR, RA, RAR] = await Promise.all([raceScene('race'), raceScene('race-red', { script: mutAll([['  const runs = () => !!meant && meta.activeTurnId === meant && !completedTurns.has(meant);', '  const runs = () => !!meant && !!meta.activeTurnId;'], ['    if (!(await interruptTurn(meant))) {', '    if (!(await interruptTurn(meta.activeTurnId))) {']], 'next-turn') }),
     raceScene('race-alone', { alone: true }), raceScene('race-alone-red', { alone: true, script: mut("input: encodeUserInput(c.text, []), clientUserMessageId: entry.cid }, 30000); }", "input: encodeUserInput(JK.jumpHead(level, sender) + '\\n' + c.text, []), clientUserMessageId: entry.cid }, 30000); }", 'line-at-add') })]);
   const { w, ran, meant } = R0;
   const p = answer(w), cid = jumpCid(w);
@@ -159,16 +159,16 @@ section('IDLE / REFUSED / ADVERT — the wake it is; a level it does not serve; 
   const w = start('idle');
   await w.up();
   const caps = (recOf(w.meta) || {}).caps || {};
-  ok(JSON.stringify(caps.jumpLevels) === JSON.stringify(['now']), 'the side file adverts the level this wrapper serves: «now» (U2\'s contract: the hub reads it)', caps.jumpLevels);
+  ok(JSON.stringify(caps.jumpLevels) === JSON.stringify(['now', 'kill']), 'the side file adverts the levels this wrapper serves: «now» and «kill» (U2\'s contract: the hub reads it)', caps.jumpLevels);
   w.send(frame('now'));
   await until(() => !!answer(w), 6000);
   const p = answer(w);
   ok(!!p && p.mode === 'turn' && p.jump.did === 'ran' && !methods(w, 'turn/interrupt').length && !notices(w).length && methods(w, 'turn/start').some((r) => userText(r) === TEXT), 'no turn runs: the message runs at once as the wake it is (turn/start of its words, no head line, no notice)', p);
-  w.send(frame('kill', TEXT + ' (kill)'));
+  w.send(frame('gap', TEXT + ' (gap)'));
   w.send({ ...frame('now', TEXT + ' (notification)'), kind: 'notification' });
   await until(() => w.events('peer_message_result').filter((x) => x.ok === false && x.mode === 'undelivered').length >= 2, 6000);
   const refused = w.events('peer_message_result').filter((x) => x.ok === false && x.mode === 'undelivered');
-  ok(refused.length === 2 && refused.every((x) => /serves no «(kill|now)» jump/.test(x.reason) && x.text.startsWith(TEXT)), 'a level it does not serve («kill», until its restart is built) and a notification carrying a jump: each REFUSED by name, its words back', refused);
+  ok(refused.length === 2 && refused.every((x) => /serves no «(gap|now)» jump/.test(x.reason) && x.text.startsWith(TEXT)), 'a level it does not serve («gap») and a notification carrying a jump: each REFUSED by name, its words back', refused);
   await w.end();
   const r = start('remote', { env: { VIBESPACE_REMOTE_SID: 'remote-leg' } });
   await until(() => !!recOf(r.meta), 6000);
@@ -226,8 +226,23 @@ async function refusedScene(tag, { script = undefined } = {}) {
   await until(() => idxOf(w, 'working on: P-after') >= 0, 6000);
   return { w, ran };
 }
+async function refusedStopScene(tag, { script = undefined } = {}) {   // r14102: the jump's interrupt refused, then the person's own Stop of that turn
+  const w = start(tag, { script, env: { STAND_IN_REFUSE_ONCE: 'turn/interrupt' } });
+  await w.up();
+  const ran = await w.running('HOLD-S the turn the person stops after a refused jump');
+  w.send(frame('now'));
+  await until(() => !!back(w) && !!lostLine(w), 6000);
+  w.send({ type: 'interrupt' });
+  await until(() => w.events('turn_aborted').length >= 1, 6000);
+  return { w, ran };
+}
 section('M1 — the interrupt refused after «stopped» was said: the act ends by ONE road — the row deleted first, ONE hand-back, ONE more line; it never runs as well', async (ok) => {
-  const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant)) && jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound');", '    await interruptTurn(meant);', 'refusal-unread') })]);
+  const [P0, PR] = await Promise.all([refusedStopScene('refused-stop'), refusedStopScene('refused-stop-red', { script: mut('    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (', '    if (!(await interruptTurn(meant))) { if (', 'refused-kept') })]);
+  const pa = P0.w.events('turn_aborted')[0], pr = PR.w.events('turn_aborted')[0];
+  ok(P0.ran && !!pa && !pa.jump && methods(P0.w, 'turn/interrupt').length === 2, 'r14102: the jump\'s interrupt REFUSED stopped nothing — so the person\'s own later Stop of that same turn is drawn as the person\'s (its end names no jump)', pa);
+  ok(!!pr && !!pr.jump, 'RED CONTROL (the refused turn left in the kept set, in a copy): the person\'s own Stop is drawn as the jump\'s', pr);
+  await P0.w.end(); await PR.w.end();
+  const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own", '    await interruptTurn(meant);', 'refusal-unread') })]);
   const { w, ran } = F0;
   const backs = answers(w).filter((p) => p.ok === false && p.text === TEXT), lines = notices(w).filter((x) => x.jump && x.jump.lost);
   ok(ran && !!answer(w) && answer(w).jump.did === 'stopped' && methods(w, 'turn/interrupt').length === 1, 'the answer «stopped» went, then the interrupt was refused (the stand-in answered it with an error; the turn ran on)', answer(w));

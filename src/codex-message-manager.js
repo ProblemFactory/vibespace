@@ -366,7 +366,7 @@ const SKIPPED_EVENT_TYPES = new Set([
   // announce genuine upstream additions (round-2 verifier).
   // reset_credit_sent (lane reset-path) = the wrapper saying the consume left for the app-server:
   // the pool engine arms its floor on it; never a card
-  'rate_limits_updated', 'goal_updated', 'goal_cleared', 'thread_goal_updated', 'thread_queue_changed', '_remote_state', 'peer_message_result', 'jump_result', 'reset_credit_result', 'reset_credit_sent', 'permission_rules',
+  'rate_limits_updated', 'goal_updated', 'goal_cleared', 'thread_goal_updated', 'thread_queue_changed', '_remote_state', 'peer_message_result', 'jump_result', 'jump_restart', 'reset_credit_result', 'reset_credit_sent', 'permission_rules',
   // webui_user_retracted = the wrapper telling the READER that a user record it
   // already wrote will never be committed by the app-server (round 3). It is a
   // merge-time fact about the claim ledger (mergeCodexRecords), never a card:

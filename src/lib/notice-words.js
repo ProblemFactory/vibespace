@@ -134,6 +134,7 @@ export function jumpNoticeWords(jump, t) {
   if (back.includes('goal')) parts.push(t('The running goal was cleared — set it again to go on with it.'));
   if (back.includes('add-dir')) parts.push(t('Folders added with /add-dir were not carried to the new process.'));
   if (back.includes('mode')) parts.push(t('The permission mode was not carried as it was to the new process.'));   // r13983 N7
+  if (back.includes('goal-paused')) parts.push(t('The running goal was paused for the message and could not be set going again — resume it to go on with it.'));   // B-60a0 U4 (r14081 R5 (b))
   return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
 }
 

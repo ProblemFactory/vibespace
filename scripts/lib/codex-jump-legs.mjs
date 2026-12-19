@@ -42,9 +42,11 @@ export function makeStart(root) {
     k.stdout.setEncoding('utf8');
     k.stdout.on('data', (c) => { out += c; let i; while ((i = out.indexOf('\n')) >= 0) { const l = out.slice(0, i); out = out.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
     const w = {
-      d, k, recs, meta, starts: () => lines(argvLog),
+      d, k, recs, meta, starts: () => lines(argvLog).filter((x) => x && !x.ev),
+      /** B-60a0 U4 KILL: the stand-in's events, in their order ({pid, ev: 'begin' | 'goal' | 'resume', …}) */
+      evs: () => lines(argvLog).filter((x) => x && x.ev),
       /** every JSON-RPC request the stand-in process `pid` got (the first process when none named) */
-      rpc: (pid = null) => { const st = lines(argvLog); const p = pid || (st[0] && st[0].pid); return p ? lines(path.join(caps, p + '.jsonl')).filter((x) => x && x.method) : []; },
+      rpc: (pid = null) => { const st = lines(argvLog).filter((x) => x && !x.ev); const p = pid || (st[0] && st[0].pid); return p ? lines(path.join(caps, p + '.jsonl')).filter((x) => x && x.method) : []; },
       events: (type) => recs.map(ev).filter((p) => p && p.type === type),
       send: (o) => k.stdin.write(JSON.stringify(o) + '\n'),
       log: () => { try { return fs.readFileSync(path.join(d, 'codex-chat-wrapper.log'), 'utf8'); } catch { return ''; } },

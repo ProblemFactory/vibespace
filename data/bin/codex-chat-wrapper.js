@@ -495,7 +495,7 @@ if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this 
 // (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). None on a paired machine's
 // transport (U5 carries a level over that road).
 let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
-const JUMP_SERVED = REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' || typeof JK.jumpNoticeText !== 'function' ? [] : ['now'];
+const JUMP_SERVED = REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' || typeof JK.jumpNoticeText !== 'function' ? [] : typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now'];   // r14085 (5): «kill» — the one kill road is in the file
 if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;
 // THE FENCE (row B-cd4b — src/said-journal.js; the hub's half is src/server/session-stdout.js setupSessionPty `fence`): the answer to
 // a restoring hub's `webui_fence` is in the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it
@@ -2613,7 +2613,7 @@ const jumpStops = new Set();   // r14090 Q2: the turns a jump interrupted — a 
 function noteJumpStop(turnId) { if (!turnId) return; jumpStops.add(turnId); if (jumpStops.size > 50) jumpStops.delete(jumpStops.values().next().value); }
 function sayJump(entry) {
   entry.told = true;   // the receiver was told it runs now: if it then does not, the page says so too
-  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME };
+  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, ...(entry.kill && entry.kill.noList ? { noList: true } : {}), ...(entry.goalStuck ? { back: ['goal-paused'] } : {}) };   // a kill's facts (r14081 R5 (b))
   record('event_msg', { type: 'jump_notice', jump: j, text: JK.jumpNoticeText(j) });
 }
 function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }
@@ -2630,7 +2630,7 @@ function jumpLeft(entry, why, code) {
 /** The jump's message entered a turn (the app-server's witness: its userMessage item names the cid): its act ends. */
 function jumpWritten(cid) {
   const i = jumpsQueued.indexOf(cid); if (i >= 0) jumpsQueued.splice(i, 1);
-  if (jumpAct && jumpAct.entry.cid === cid) actOff(jumpAct.entry);
+  if (jumpAct && jumpAct.entry.cid === cid) { const entry = jumpAct.entry; actOff(entry); if (entry.level === 'kill') jumpKillRan(entry); }   // a kill's message began: the pause given back, then its notice
 }
 /** The jump at the queue's head, behind the jumps already there — the order computed from a FRESH full list (the reorder's discipline:
  *  a list read to its end, or nothing is moved). → true ONLY when the message stands first behind earlier jumps alone (r14080 M4); a
@@ -2672,6 +2672,7 @@ async function jumpEnd(entry, meant, why, code) {
   entry.ending = true;
   actOff(entry);
   if (cidTurns.has(entry.cid)) return;   // its own turn began meanwhile: it runs
+  if (entry.level === 'kill') { await jumpGoalBack(entry); if (!entry.told) sayJump(entry); }   // a kill's end: the pause given back, its ONE notice before its one more line
   const verdict = await jumpRowGone(entry, meant);
   if (verdict === 'gone' && !cidTurns.has(entry.cid) && !entry.left) {
     queueMeta.delete(entry.cid);
@@ -2696,6 +2697,7 @@ function jumpStopBound(entry) {
 /** The turn the jump meant is over (r14081 R1): the message's own turn begins by the app-server's drain within JUMP_RUN_BOUND_MS, or the
  *  wrapper starts its row. → true when it was the act's turn (its record carries the jump: the page and the hub read it) */
 function jumpMeantEnded(turnId) {
+  if (jumpRestart && turnId && turnId === jumpRestart.meant) return true;   // a kill's turn: its end is the restart's (jumpEndKilledTurn)
   if (!jumpAct || jumpAct.ended || !turnId || turnId !== jumpAct.turnId) return false;
   const entry = jumpAct.entry;
   jumpAct.ended = true;
@@ -2728,6 +2730,7 @@ async function jumpRunBound(entry) {
 /** THE FRAME → the answer, with what it did: ran (no turn of its own to stop: an idle conversation runs it now; another jump acting:
  *  behind it; the turn it meant already over, or the message not first: in its place) · stopped. `c.answered` once the answer went. */
 async function takeJumpFrame(msg, c) {
+  while (jumpRestartHold) await jumpRestartHold.promise;   // a kill's new process first (one start, one child)
   const level = String(msg.jump).slice(0, 12);
   const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
   if (c.peerKind !== 'peer' || !JUMP_SERVED.includes(level)) { refuse(`this agent's wrapper serves no «${level}» jump`); return; }
@@ -2742,6 +2745,10 @@ async function takeJumpFrame(msg, c) {
     return;
   }
   const meant = jumpAct ? null : meta.activeTurnId;   // another jump acting: this one waits behind it — nothing more to stop
+  if (level === 'kill' && meant) {   // r14081 R5 (b): an Active goal paused on the old process first — refused ⇒ the kill does not go on
+    try { entry.paused = await jumpGoalPause(); }
+    catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }
+  }
   entry.cid = `jump-${process.pid}-${nextId++}`;
   noteQueued(entry.cid, { kind: 'peer', msgId: '', from: c.fromName, text: c.text, via: 'peer', jump: entry });
   noteRecordedUserCid(entry.cid);
@@ -2749,7 +2756,7 @@ async function takeJumpFrame(msg, c) {
   // r14090 Q4: THE PLAIN WORDS FIRST — the head line (it says a turn was stopped) is set only once the row stands first, right before the
   // interrupt: a turn that ends by itself during the add, the list or the reorder drains a row that claims nothing
   try { added = await request('thread/queue/add', { threadId: meta.threadId, input: encodeUserInput(c.text, []), clientUserMessageId: entry.cid }, 30000); }
-  catch (e) { queueMeta.delete(entry.cid); recordedUserCids.delete(entry.cid); throw e; }   // r14080: a refused add leaves no noted cid behind (its words go back: the caller)
+  catch (e) { queueMeta.delete(entry.cid); recordedUserCids.delete(entry.cid); if (entry.paused) await jumpGoalBack(entry); throw e; }   // r14080: a refused add leaves no noted cid behind (its words go back: the caller); a kill's pause goes back
   entry.qid = asString(added?.queuedSubmission?.id);
   jumpsQueued.push(entry.cid);
   let placed = false;
@@ -2768,6 +2775,7 @@ async function takeJumpFrame(msg, c) {
   }
   if (lined) {
     c.record(false, entry.cid, headed);
+    if (level === 'kill') { jumpKill(entry, meant, c); return; }   // the line set, the message first: the process ends (the new one's resume refreshes the queue)
     jumpAct = { entry, turnId: meant, ended: false, bound: setTimeout(() => { jumpStopBound(entry); }, JUMP_STOP_BOUND_MS) };
     if (jumpAct.bound.unref) jumpAct.bound.unref();
     sayJump(entry);
@@ -2775,17 +2783,176 @@ async function takeJumpFrame(msg, c) {
     emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level, did: 'stopped' } });
     log(`jump now: the turn ${meant} is interrupted — the message runs first when it ends (the queue kept behind it)`);
     noteJumpStop(meant);   // r14090 Q2: its end, whenever it comes, is a jump's stop
-    if (!(await interruptTurn(meant)) && jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound');
+    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own
     refreshQueue();
     return;
   }
   // r14067 (1) / r14080 M4 / r14090 Q3: THE TURN IT MEANT IS OVER, THE MESSAGE NOT FIRST, or another jump acts: no interrupt — the message
   // runs where it stands, its plain words; the answer says whether that is first (a placed one stays first: it runs next)
+  if (entry.paused) await jumpGoalBack(entry);   // nothing was ended: the pause this act made goes back at once
   c.record(false, entry.cid, c.text);
   c.answered = true;
   emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level, did: 'ran', first: placed } });
   log(`jump now: ${!meant ? 'another jump is acting' : !placed ? 'the message could not be placed first — none sent' : `the turn it meant (${meant}) ended by itself before the interrupt — none sent`}; the message runs ${placed ? 'first' : 'in its place'} in the queue`);
   refreshQueue();
+}
+
+// ── B-60a0 U4 KILL (主开发 r14060 / r14085 (5); the vendor quotes r14081 R3-R6) ──
+// «Kill», the last resort: the app-server ended by the one kill road (src/jump-kill.js killWithDescendants: what it started listed
+// first, it by its handle, the listed by identity), ONE new one through the ordinary start (startChild: the same program, arguments,
+// folder and environment), the thread resumed with the CURRENT settings (the permission, the model, the style: never wider), and the
+// message — placed at the queue's head BEFORE the end, as «now» places it (the queue belongs to the thread and outlives the process:
+// measured, «A user message gets its bubble» above; a resume starts its head: r14081 Q4) — runs first on it, by the app-server's own
+// start or, past JUMP_RUN_BOUND_MS, the wrapper's (R1). R5 (b): a resume continues an Active goal at once, before the message — so the goal
+// is PAUSED on the old process first (thread/goal/set paused: refused ⇒ the kill does not go on, nothing ended) and the very pause this act
+// made is GIVEN BACK once the message's turn has begun (read first: a goal the person changed meanwhile is never set again); a give-back
+// that fails is the notice's goal fact («goal-paused»). The notice is said once its facts are known — the message's turn begun — or at the
+// act's end, before its one more line. Every frame that arrives meanwhile waits for the new process (one start, one child). R3: the
+// notice promises nothing of a command still running; R4: nothing of the record's last item.
+let jumpRestart = null;       // { old (the ended process), entry, meant, started } from the kill until the new process holds the thread
+let jumpRestartHold = null;   // { promise, open } — every frame waits on it while the process is replaced
+const JUMP_RESTART_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_RESTART_MS) || 60000);   // the new process's resume, at most
+const JUMP_EXIT_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_EXIT_MS) || 10000);   // r14144: the ended process's exit, at most — no frame waits for ever
+/** r14144 K1: AN APP-SERVER WITH NO GOAL DOOR (the boot's own read treats the call's failure as a log line: the wrapper serves CLIs on which
+ *  it does not exist). Its answer to a method it does not know — JSON-RPC's own -32601, or the -32600 its request parser gives naming the
+ *  method as an unknown variant — is «nothing to pause», and the kill goes on. NOT MEASURED on any version (no quote covers it); every
+ *  other failure of the read, and any failure of the pause, refuses as built. */
+const noGoalDoor = (e) => !!e && (e.rpcCode === -32601 || (e.rpcCode === -32600 && /unknown variant/i.test(String(e.message || ''))));
+function holdForRestart() { let open = null; const promise = new Promise((r) => { open = r; }); jumpRestartHold = { promise, open }; }
+function openAfterRestart() { const h = jumpRestartHold; jumpRestartHold = null; if (h) h.open(); }
+/** R5 (b): an Active goal is paused on the old process before the end → the pause this act made ({objective}), or null (none Active) */
+async function jumpGoalPause() {
+  let got = null;
+  try { got = await request('thread/goal/get', { threadId: meta.threadId }, 10000); }
+  catch (e) { if (noGoalDoor(e)) { log(`jump kill: this app-server has no goal door (${e.message}) — nothing to pause, the kill goes on`); return null; } throw e; }
+  const goal = got && got.goal;
+  if (!goal || goal.status !== 'active') return null;
+  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000);
+  log('jump kill: the running goal is paused for the message (a resume would continue it first)');
+  return { objective: typeof goal.objective === 'string' ? goal.objective : '', back: false };
+}
+/** R5 (b): THE PAUSE THIS ACT MADE, GIVEN BACK — read first: only a goal still paused, of the same objective, is set active again (on a
+ *  busy thread that starts nothing; the goal goes on at the next idle). A failure is the notice's goal fact. */
+async function jumpGoalBack(entry) {
+  const p = entry.paused;
+  if (!p || p.back) return;
+  p.back = true;
+  try {
+    const got = await request('thread/goal/get', { threadId: meta.threadId }, 10000);
+    const goal = got && got.goal;
+    if (!goal || goal.status !== 'paused' || String(goal.objective || '') !== p.objective) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return; }
+    await request('thread/goal/set', { threadId: meta.threadId, status: 'active' }, 15000);
+    log('jump kill: the goal paused for the message is active again');
+  } catch (e) { entry.goalStuck = true; log(`jump kill: the goal paused for the message could not be set active again (${(e && e.message) || 'error'})`); }
+}
+/** the kill's message entered its turn: the pause given back, then the ONE notice (its facts known now) */
+async function jumpKillRan(entry) {
+  await jumpGoalBack(entry);
+  if (!entry.told && !entry.left) sayJump(entry);
+}
+/** THE KILL — the message already first in the queue, the goal paused: the process ended, its frames held, its answer «killed». */
+function jumpKill(entry, meant, c) {
+  const old = child;
+  jumpAct = { entry, turnId: meant, ended: false, bound: null };
+  jumpRestart = { old, entry, meant, started: false };
+  holdForRestart();
+  const k = JK.killWithDescendants(old, { PI, log });
+  entry.kill = k;
+  const rr = jumpRestart;
+  rr.exitBound = setTimeout(() => { jumpRestartNoExit(rr); }, JUMP_EXIT_BOUND_MS);   // r14144: an exit that never comes ends the act by its failure road
+  if (rr.exitBound.unref) rr.exitBound.unref();
+  c.answered = true;
+  emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level: 'kill', did: 'killed', kill: { listed: k.listed, ended: k.ended, noList: !!k.noList, cut: !!k.cut } } });
+  try { old.stdin.destroy(); } catch { }
+  for (const [id, p] of pendingRequests) { pendingRequests.delete(id); try { p.reject(new Error('the app-server was ended by a jump')); } catch { } }   // nothing waits on the ended process
+  log(`jump kill: the app-server ended by its handle (${k.killed ? 'signalled' : 'it had already ended'}); ${k.noList ? 'no process list on this machine: only the app-server' : `${k.listed} it started listed, ${k.ended} ended by identity`} — one new process follows`);
+}
+/** fence 3: the killed turn's made-up end — no money in it; its asks can never be answered now (the turn end's own sweep) */
+function jumpEndKilledTurn(meant) {
+  if (meant && !completedTurns.has(meant)) {
+    completedTurns.add(meant);
+    emitTaskEvent('turn_aborted', { turn_id: meant, jump: { level: 'kill' } });   // r14080 (ii): the page draws no cancel of the person's, the hub continues nothing
+  }
+  meta.activeTurnId = null;
+  meta.streaming = false;
+  activeTurnOwned = false;
+  currentTurnId = null;
+  for (const [rid] of pendingServerRequests) { record('server_request_resolved', { id: rid, decision: 'stale_turn_end', answers: null }); delete meta.pendingRequests[String(rid)]; }
+  pendingServerRequests.clear();
+  scheduleMeta();
+}
+/** A SUITE's HOLD (as the Claude wrapper's): $CODEX_WEBUI_JUMP_RESTART_HOLD naming a file — the new process waits until it exists (polled
+ *  every 20 ms, 60 s at most), so what arrives meanwhile meets the window by fact. Unset: at once. */
+function restartHeldThen(fn) {
+  const f = process.env.CODEX_WEBUI_JUMP_RESTART_HOLD || '';
+  if (!f) { fn(); return; }
+  const until = Date.now() + 60000;
+  const poll = () => { if (fs.existsSync(f) || Date.now() > until || shuttingDown) fn(); else { const t = setTimeout(poll, 20); if (t.unref) t.unref(); } };
+  poll();
+}
+/** fence 1 + 5: the ended process's exit → ONE new process through the ordinary start, the thread resumed with the current settings */
+function jumpRestartExited(old) {
+  const r = jumpRestart;
+  if (!r || r.old !== old || r.started) return;
+  r.started = true;
+  clearTimeout(r.exitBound);
+  jumpEndKilledTurn(r.meant);
+  // its pipes read to their end first (its last lines are the killed turn's — never the new process's first), never waited on for ever
+  let went = false;
+  const go = () => { if (went) return; went = true; restartHeldThen(() => { jumpRestartGo(r).catch((e) => jumpRestartFailed(r, e)); }); };
+  old.once('close', go);
+  const t = setTimeout(go, 1000); if (t.unref) t.unref();
+}
+async function jumpRestartGo(r) {
+  if (shuttingDown) return;
+  lineParts = []; lineLen = 0; lineOver = false;   // the ended process's cut last line is never the new one's first
+  startChild();
+  persistMeta();   // the new process's number and birth are what every reader of the side file reads from now on
+  await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
+  notify('initialized');
+  const params = { cwd: baseCwd, approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox, threadId: meta.threadId };   // the CURRENT settings — never wider
+  if (personality) params.personality = personality;
+  if (meta.model || model) params.model = meta.model || model;
+  if (asksExcludeTurns()) params.excludeTurns = true;
+  const resp = await request('thread/resume', params, JUMP_RESTART_BOUND_MS);
+  updateMetaFromThread(resp || {});
+  if (jumpRestart === r) jumpRestart = null;
+  record('event_msg', { type: 'jump_restart', at: Date.now() });
+  log(`jump kill: one new app-server (pid ${child && child.pid}) holds the conversation — the message runs first`);
+  openAfterRestart();
+  const entry = r.entry;
+  if (jumpAct && jumpAct.entry === entry && !cidTurns.has(entry.cid)) {   // R1: the app-server's own start of its head, else the wrapper's
+    jumpAct.ended = true;
+    jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);
+    if (jumpAct.bound.unref) jumpAct.bound.unref();
+  }
+  refreshQueue();
+}
+/** r14144: the ended process never exited within the bound — no new process can be started beside it (one start, one child): the act's
+ *  failure road, with no process to ask (its row stays in the thread's queue, said), then the wrapper ends */
+function jumpRestartNoExit(r) {
+  if (jumpRestart !== r || r.started) return;
+  r.started = true;
+  log(`jump kill: the ended app-server did not exit within ${JUMP_EXIT_BOUND_MS} ms — no second process beside it; the wrapper ends`);
+  jumpEndKilledTurn(r.meant);
+  jumpRestartFailed(r, new Error(`the ended process did not exit within ${JUMP_EXIT_BOUND_MS} ms`), { noProcess: true });
+}
+/** the new process could not take the conversation: the act ends by its one road on whatever answers, then the wrapper ends as at a
+ *  failed boot (what cannot be known gone stays where it is, said) */
+async function jumpRestartFailed(r, e, { noProcess = false } = {}) {
+  log(`jump kill: the new app-server could not take the conversation (${(e && e.message) || 'error'})`);
+  if (jumpRestart === r) jumpRestart = null;
+  openAfterRestart();
+  if (noProcess) {   // nothing answers: the notice, and the row said kept where it is (it runs at the conversation's next start)
+    const entry = r.entry;
+    if (jumpAct && jumpAct.entry === entry) actOff(entry);
+    if (!entry.told && !entry.left) sayJump(entry);
+    emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'kept', why: `${(e && e.message) || 'error'}; no process could take it back from the queue — it runs at the conversation's next start`, at: Date.now() });
+  } else try { await jumpEnd(r.entry, r.meant, `the new process could not take the conversation (${(e && e.message) || 'error'})`, 'ended'); } catch { }
+  record('event_msg', { type: 'task_failed', error: `the agent's process was ended for a message that jumped the queue, and the new one could not take the conversation (${(e && e.message) || 'error'})` });
+  persistBuffer();
+  persistMeta();
+  endChildThen(() => process.exit(1));
 }
 
 /** EDIT BY EXCLUSION (design-harness-features §2.1 / owner decision 1): the
@@ -3307,6 +3474,7 @@ async function handleInput(msg) {
     if (held) heldMessages++;
     try { await readyPromise; } finally { if (held) heldMessages--; }
   }
+  while (jumpRestartHold) await jumpRestartHold.promise;   // B-60a0 U4: a jump's kill is replacing the process — every frame waits for the new one
   if (msg.type === 'chat-input') {
     const normalized = normalizeChatInput(msg.text || '');
     const attachments = [...normalized.attachments, ...(msg.attachments || [])];
@@ -3907,7 +4075,7 @@ function handleStdoutLine(line) {
     const pending = pendingRequests.get(msg.id);
     if (!pending) return;
     pendingRequests.delete(msg.id);
-    if (msg.error) pending.reject(new Error(msg.error.message || `JSON-RPC ${msg.id} failed`));
+    if (msg.error) pending.reject(Object.assign(new Error(msg.error.message || `JSON-RPC ${msg.id} failed`), { rpcCode: msg.error.code }));   // B-60a0 U4 (r14144 K1): the error's own code kept beside its words
     else pending.resolve(msg.result);
     return;
   }
@@ -4070,6 +4238,7 @@ function startChild() {
   // 主开发 r7736: the transport's input has an error listener from its spawn — a write that meets a transport already gone is said by
   // the write's own callback (writeLine) and takes the reconnect road; with no listener that stream error ended the wrapper with 1
   child.stdin.on('error', () => { });
+  const me = child;   // B-60a0 U4: this process — a jump's kill takes ITS exit, never a later one's
 
   meta.childPid = child.pid;
   { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
@@ -4105,6 +4274,7 @@ function startChild() {
     childExit = { code: code ?? null, signal: signal || null };
     log(`Child exited with code ${code} signal ${signal || null}`);
     if (childEnding) return;   // r12897 B2: the wrapper's own end road (endChildThen) owns this exit and its code
+    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump's kill owns this exit — one new process follows
     // remote + no sentinel + not told to die = TRANSPORT death → reconnect
     if (REMOTE_SID && remoteExited === null && !shuttingDown) {
       meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now() };
