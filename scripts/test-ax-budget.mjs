@@ -743,8 +743,10 @@ const RANGE_SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers:
 // THE SEEDED OPEN (the attach unit's pick form, 主开发 r10056; E4 line 8, NO MIXING): a resident not seeded at its stamp draws EVERY
 // older page by E1, said «unseeded». At the train's default (the switch OFF) this scene's first open with the switch ON is the
 // fixture's first walk, and its seed cannot be won inside the attach's 250 ms then; the walk goes on after the window closes. So the
-// scene opens AGAIN until its attach IS seeded — judged by the route's own word on that open's first page-up (anything but
-// «unseeded») — at most SEED_OPENS opens; one that never is seeded is not formed, said below
+// scene opens AGAIN until its attach IS seeded — judged by the route's own word on that open's first page-up: «range», and only
+// «range» (主开发 r13932: «slab» — the range's pass later than its own wait — draws no range card either, so it opens again as
+// «unseeded» does; the release's hosted first try, a four-core runner, read five «unseeded» and a «slab» and was judged as seeded)
+// — at most SEED_OPENS opens; a run where no open ever answered «range» is not formed, said below with each open's road
 const SEED_OPENS = 6;
 if (T2 && census) {
   let said = false, rec = null;
@@ -763,15 +765,15 @@ if (T2 && census) {
       const mine = await evaljs(`JSON.stringify((window.__gapRoads || []).slice(${n0}))`).then((x) => JSON.parse(x)).catch(() => []);
       const road = mine.length ? mine[mine.length - 1] : null;
       firstRoads.push(road);
-      if (road !== 'unseeded') break;
+      if (road === 'range') break;   // r13932: seeded only by the range's own word
     }
-    console.log(`  range cards ON: ${opens} open(s) until the attach was seeded — each open's first page-up road ${JSON.stringify(firstRoads)}`);
+    console.log(`  range cards ON: ${opens} open(s); seeded (its first page-up by the range): ${firstRoads.includes('range') ? `open ${opens}` : 'none'} — each open's first page-up road ${JSON.stringify(firstRoads)}`);
     // THE SLAB's RESULTS (主开发 r10436 / r10571): a runner on which NO open is seeded (the attach's seed past its 250 ms: the measure
     // of r10436) cannot form the range's landing place — a counted NOT FORMED skip, said by name, never three crosses; ④c and ④d at
     // E1's landing are ④'s own, and E1's older pages draw every call with its result (test-slab-results)
-    const seededNever = !!o?.ok && opens >= SEED_OPENS && firstRoads.length === opens && firstRoads.every((x) => x === 'unseeded');
+    const seededNever = !!o?.ok && opens >= SEED_OPENS && firstRoads.length === opens && !firstRoads.includes('range');   // r13932: no open answered «range»
     if (!o?.ok) check('④f the second landing place: history.rangeCards said ON and the fixture window opened', false, JSON.stringify({ said, o }));
-    else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} seeded)`); console.log(`  ⊘ SKIP ④f: NOT FORMED — no open of ${opens} was seeded (each open's first page-up road ${JSON.stringify(firstRoads)}: the attach's seed past its bound on this runner, 主开发 r10436), so the range's landing place cannot form; ④f's three legs are not judged — ④c and ④d at E1's landing are ④'s own`); }
+    else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} answered «range»: ${JSON.stringify(firstRoads)})`); console.log(`  ⊘ SKIP ④f: NOT FORMED — no open of ${opens} answered «range» (each open's first page-up road ${JSON.stringify(firstRoads)}: the attach's seed past its bound on this runner, 主开发 r10436 / r13932), so the range's landing place cannot form; ④f's three legs are not judged — ④c and ④d at E1's landing are ④'s own`); }
     else {
       const R1 = await measure('range cards ON, teleport + 1 slab', { band: true });
       const q2 = await gapPageUp();
