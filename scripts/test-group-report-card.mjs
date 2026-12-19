@@ -47,6 +47,8 @@ const [PORT, CDP_PORT] = await freePorts(2);
 const wt = scratch('grpcard-wt');
 const fakeHome = scratchHome('grpcard-home', fs);
 const stubDir = scratch('grpcard-stub');
+// 主开发 r13965 (record 4357's law): the ONE named bound under which ③ and ④ wait on the stand-in's answers before they read its hook lines
+const FACT_MS = 15000;
 fs.rmSync(stubDir, { recursive: true, force: true });
 fs.mkdirSync(stubDir, { recursive: true });
 const CWD = { alpha: path.join(fakeHome, 'alpha'), beta: path.join(fakeHome, 'beta') };
@@ -89,6 +91,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function hook(k) {
   let body = '';
   try { const r = await fetch(process.env.VIBESPACE_API + '/api/agent/prompt-context', { headers: { Authorization: 'Bearer ' + process.env.VIBESPACE_SESSION_TOKEN } }); body = String((await r.json()).context || ''); } catch (e) { body = 'HOOK FAILED ' + e.message; }
+  // 主开发 r13965 (③'s RED): while the suite's hold file for this conversation stands, its hook line waits (60 s at most)
+  const hold = path.join(DIR, 'ctx-hold-' + SID);
+  for (let i = 0; i < 3000 && fs.existsSync(hold); i++) await wait(20);
   fs.appendFileSync(path.join(DIR, 'ctx-' + SID + '.log'), JSON.stringify({ k, context: body }) + '\\n');
 }
 async function reply(k, text) {
@@ -258,10 +263,19 @@ try {
 
   // ── ③ the owner's turn to beta: the report rides it, the card is drawn ──
   console.log('③ the owner types to beta: the report rides that turn, and the chat SHOWS it');
+  // 主开发 r13965 (the train's hosted first try of 12-12 read [] here): the card is the HUB's word when it answers beta's hook; the hook's
+  // line is the STAND-IN's, written once that answer reaches it — a read at the card's moment can come first. The read is taken after
+  // beta's «noted» answer, which the stand-in writes only after its hook's line (its typed(): the hook, the line, the answer).
+  // RED, by order: the stand-in's write of that line is HELD by a file the leg removes — at the card's moment the old read finds none.
+  const HOLD3 = path.join(stubDir, 'ctx-hold-' + who.beta.sid);
+  fs.writeFileSync(HOLD3, '');
   await evalJs(`app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(who.beta.wid)}, text: 'hi beta' }); true`);
   check('ONE group card appears in beta\'s chat', verdictOf(await waitFor(`${CARDS(who.beta.wid)}.filter((c) => c.g).length === 1`, 20000)), await evalJs(CARDS(who.beta.wid)).catch(() => null));
-  check('…and beta\'s turn DID get the report (its hook\'s answer holds alpha\'s words)', gateOf(await waitFor(`true`, 1)) && verdictOf(ctxLog(who.beta.sid).some((x) => x.k === 'typed:hi beta' && x.context.includes('URGENT: is the deploy blocked on your side?') && x.context.includes('### Group messages since your last turn'))), ctxLog(who.beta.sid).map((x) => ({ k: x.k, has: x.context.includes('URGENT') })));
-  await waitFor(`${CARDS(who.beta.wid)}.some((c) => c.a && /noted: hi beta/.test(c.a))`, 15000);
+  const atCard3 = ctxLog(who.beta.sid).filter((x) => x.k === 'typed:hi beta');
+  fs.rmSync(HOLD3, { force: true });
+  const noted3 = await waitFor(`${CARDS(who.beta.wid)}.some((c) => c.a && /noted: hi beta/.test(c.a))`, FACT_MS);
+  check('③ RED (the old read, taken at the card\'s moment with the stand-in\'s hook line held): it finds no line — a read there comes before the line it judges', atCard3.length === 0, atCard3);
+  check('…and beta\'s turn DID get the report (its hook\'s answer holds alpha\'s words — read after beta\'s «noted» answer, which comes only after that line)', gateOf(!!noted3) && verdictOf(ctxLog(who.beta.sid).some((x) => x.k === 'typed:hi beta' && x.context.includes('URGENT: is the deploy blocked on your side?') && x.context.includes('### Group messages since your last turn'))), { noted: !!noted3, rows: ctxLog(who.beta.sid).map((x) => ({ k: x.k, has: x.context.includes('URGENT') })) });
   const c3 = await evalJs(CARDS(who.beta.wid));
   const gi = c3.findIndex((c) => c.g), ui = c3.findIndex((c) => c.u && /hi beta/.test(c.u)), ai = c3.findIndex((c) => c.a && /noted: hi beta/.test(c.a));
   check(`the card is "alpha → ${gname}" with alpha's words (its own line breaks), "delivered with this turn" on its head`, gi >= 0 && c3[gi].g === `alpha → ${gname}` && gateOf(c3[gi].body.includes('URGENT: is the deploy blocked on your side?')) && gateOf(c3[gi].body.includes('It fails at step 3.')) && verdictOf(/delivered with this turn/.test(c3[gi].tip)), c3[gi]);
@@ -283,14 +297,19 @@ try {
   check('beta\'s CLI inbox received the post', gateOf(await waitFor('true', 1)) && verdictOf(await (async () => { for (let i = 0; i < 40; i++) { try { if (fs.readFileSync(path.join(stubDir, 'inbox-' + who.beta.sid + '.log'), 'utf8').includes('still blocked')) return true; } catch {} await sleep(250); } return false; })()));
   check('a SECOND group card: alpha\'s wake, "it woke this agent" on its head', gateOf(await waitFor(`${CARDS(who.beta.wid)}.filter((c) => c.g).length === 2`, 15000)) && verdictOf(await evalJs(`(() => { const g = ${CARDS(who.beta.wid)}.filter((c) => c.g)[1]; return g.g === ${JSON.stringify(`alpha → ${gname}`)} && g.body.includes(${JSON.stringify(MSG2)}) && /woke this agent/.test(g.tip); })()`)),
     await evalJs(CARDS(who.beta.wid)).catch(() => null));
-  check('…the wake turn\'s own hook got NO report (a machine turn) — the message was the wake\'s', verdictOf(ctxLog(who.beta.sid).filter((x) => x.k === 'inbox').every((x) => !x.context.includes(MSG2))), ctxLog(who.beta.sid).filter((x) => x.k === 'inbox'));
-  await waitFor(`${CARDS(who.beta.wid)}.some((c) => c.a && /on it \\(woken\\)/.test(c.a))`, 15000);
+  // 主开发 r13965: the wake turn's hook line is read after the wake's answer (the stand-in's inbox(): the hook, its line, the answer), and
+  // the judge stands only where such a line stands — an every() over no line judges nothing (the release's form read it green)
+  const woken4 = await waitFor(`${CARDS(who.beta.wid)}.some((c) => c.a && /on it \\(woken\\)/.test(c.a))`, FACT_MS);
+  const noReport = (rows) => rows.length > 0 && rows.every((x) => !x.context.includes(MSG2));
+  const wakeRows = ctxLog(who.beta.sid).filter((x) => x.k === 'inbox');
+  check(`…the wake turn's own hook got NO report (a machine turn) — the message was the wake's (its hook's line read after its answer: ${wakeRows.length} line(s))`, gateOf(!!woken4) && verdictOf(noReport(wakeRows)), wakeRows);
+  check('④ CONTROL: the judge over NO hook line is red, where the release\'s every() read it green', noReport([]) === false && [].every((x) => !String(x).includes(MSG2)) === true);
   await evalJs(`(() => { const e = [...(${VIEW(who.beta.wid)})._messageList.querySelectorAll('.chat-group-message')][1]; e.id = 'gc-card2'; e.scrollIntoView({ block: 'center' }); return true; })()`);
   await sleep(200);
   await shot('wake-card', '#gc-card2', 8);
   await evalJs(`app.ws.send({ type: 'chat-input', sessionId: ${JSON.stringify(who.beta.wid)}, text: 'second turn' }); true`);
   await waitFor(`${CARDS(who.beta.wid)}.some((c) => c.a && /noted: second turn/.test(c.a))`, 15000);
-  check('the owner\'s next message to beta draws NO second card for the woken message', (await evalJs(CARDS(who.beta.wid))).filter((c) => c.g).length === 2 && !ctxLog(who.beta.sid).some((x) => x.k === 'typed:second turn' && x.context.includes(MSG2)), await evalJs(CARDS(who.beta.wid)));
+  check('the owner\'s next message to beta draws NO second card for the woken message (its turn\'s hook line stands and holds no report of it)', (await evalJs(CARDS(who.beta.wid))).filter((c) => c.g).length === 2 && ctxLog(who.beta.sid).some((x) => x.k === 'typed:second turn') && !ctxLog(who.beta.sid).some((x) => x.k === 'typed:second turn' && x.context.includes(MSG2)), { cards: await evalJs(CARDS(who.beta.wid)), rows: ctxLog(who.beta.sid).map((x) => x.k) });
 
   // ── ⑤ restart ──
   console.log('⑤ SIGKILL + restart; a fresh page: both cards are still there, once each, in their places');
