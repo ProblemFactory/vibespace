@@ -109,6 +109,7 @@ const SELF_READERS = {
   'test-notify-retry.mjs': ['anchors'],
   'test-oauth-loopback.mjs': ['absence'],
   'test-peer-text-census.mjs': ['anchors'],
+  'test-progress-archive.mjs': ['anchors'],   // §T: the lines its heavy twin test-progress-archive-imports holds (主开发 r13943)
   'test-record-shape.mjs': ['counts'],
   'test-store-write-census-scenes.mjs': ['counts'],
   'test-store-write-census.mjs': ['anchors'],
