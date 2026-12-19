@@ -46,7 +46,7 @@ let legEnd = () => {};
 const turns = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((z) => setImmediate(z)); };   // a few turns of the loop — never a clock
 
 /** an engine over its own data folder, the cold store started; `archive`: land N threads and say so in the record */
-async function world(tag, { archive = true, eng = null } = {}) {
+async function world(tag, { archive = true, eng = null, keep = false } = {}) {   // keep: a RESTART over the same folder keeps the record's own link time
   const ENG = eng || require(path.join(REPO, 'src/server/channels-engine.js'));
   const dataDir = path.join(ROOT, tag);
   const sent = [];
@@ -54,7 +54,7 @@ async function world(tag, { archive = true, eng = null } = {}) {
     liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }] });
   stores.push(e);
   const rec = () => e.adapterRecords().adapters.find((r) => r.id === A);
-  await e.store.adapters.update(() => { const r = rec(); r.identity = { ...OWN_ID }; r.linkedAt = T0; });
+  await e.store.adapters.update(() => { const r = rec(); r.identity = { ...OWN_ID }; if (!(keep && Number(r.linkedAt) > 0)) r.linkedAt = T0; });
   e.store.cold.start();
   if (archive && !(rec().archive)) {
     await e.store.cold.ready(A, { owner: CD.ownerOf(rec()), linkedAt: T0 });
@@ -352,7 +352,7 @@ try {
     await w2.e.coldDoors.removed(A); await newLink(w2);
     const unbound = manAt(w2);
     w2.e.stop();
-    const w3 = await world('takeback-restart');
+    const w3 = await world('takeback-restart', { keep: true });   // the hub started again: the record as it was written (its new link, takenFrom)
     await w3.e.coldDoors.coldReady(w3.rec()); await turns(8);
     const v3 = w3.e.store.cold.verdictOf(A);
     ok(!!(unbound === T0 && v3 && v3.verdict === null && manAt(w3) === T0 + 5000), `a restart between the record (taken back) and the re-bind: the manifest still named the earlier link (${unbound}); the next start re-bound it (${manAt(w3)}) and serves it`, { v3 });

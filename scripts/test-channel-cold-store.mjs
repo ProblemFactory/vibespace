@@ -336,9 +336,9 @@ try {
     ok(J(await storeAt(leg).orphansOf('gmail', { owner: OWN, liveIds: LIVE })) === '[]', 'a store not started: none (nothing read)');
     // THE REDS, each one proof cut in a copy of the store
     const cut = async (from, to, tag) => storeAt(leg, {}, storeCopy(anchored(STORE_SRC, from, to, tag), tag)).start().orphansOf('gmail', { owner: OWN, liveIds: LIVE });
-    const rk = await cut('      if (!(acct === kind || acct.startsWith(`${kind}:`)) || live.has(acct)', '      if (live.has(acct)', 'b5ab4-any-kind');
+    const rk = await cut('      if (!(acct === kind || acct.startsWith(`${kind}:`)) || folderOf(acct)', '      if (folderOf(acct)', 'b5ab4-any-kind');   // r13977: the kind check now leads the listing's one walk (archivesOf)
     ok(rk.some((x) => x.acct === 'slack'), 'RED (the kind cut, in a copy): another kind\'s archive under the same owner mark is offered');
-    const ro = await cut("      if (m.owner === null || m.owner !== String(owner)) continue;\n", '', 'b5ab4-any-owner');
+    const ro = await cut("      if (m.owner === null || m.owner !== mark) continue;\n", '', 'b5ab4-any-owner');
     ok(ro.some((x) => x.acct === 'gmail:bbbb2222'), 'RED (the owner cut, in a copy): ANOTHER mailbox\'s archive is offered by its kind and id alone');
     const rl = await cut('|| live.has(acct) ||', '||', 'b5ab4-live-id');
     ok(rl.some((x) => x.acct === 'gmail:cccc3333'), 'RED (the live check cut, in a copy): an archive a live record holds is offered');
