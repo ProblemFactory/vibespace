@@ -4022,9 +4022,11 @@ function noteTurnEnd(session, rec = null) {
     // switch's queued continue (paceContinue, B-9a24 U2b-2) finds the session armed
     try { onWalledTurn(session, sigs, closingLine); } catch (e) { console.warn('[wall] blocked-entry failed:', e.message); }
     clearRefile();
+    try { boundAtTurnEnd(session); } catch (e) { console.warn('[pool] bound-move failed:', e.message); }   // B-4373 step 2 (r13915): a member-bound pool's one decision at a wall
     return;
   }
   clearRefile();
+  try { boundAtTurnEnd(session); } catch (e) { console.warn('[pool] bound-move failed:', e.message); }   // B-4373 step 2 (r13915): the wall the stream named this turn, decided at its end
   _unknownWalls.delete(session._webuiId);   // L2 r8297 (2): a turn that completed ends a row of refusals booked on no account
   maybePoolAutoSwitch(session, { stop: true }); // the per-turn pool evaluation this boundary always ran — and the FIRST STOP a soft-deferred move waits for
   // a normally-completed turn is sufficient proof the session is not blocked —
@@ -11206,9 +11208,16 @@ function reconcileCrossAsks() {
   if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) { if (!_crossAtRead && typeof t.whenRead === 'function') { _crossAtRead = true; t.whenRead(() => { _crossAtRead = false; reconcileCrossAsks(); }, 'the cross-provider asks reconcile'); } return; }
   _crossReconciled = true;
   try { for (const it of t.openItems() || []) if (it && it.action && it.action.type === CROSS_ASK_TYPE && !_crossAsks.has(String(it.action.askId || ''))) t.setStatus(it.id, 'done', 'ask-over'); } catch { }
+  // B-4373 step 2 (r13915): a bound-move card the hub no longer holds (a restart forgot its ask) is over the same way
+  try { for (const it of t.openItems() || []) if (it && it.action && it.action.type === BOUND_ASK_TYPE && !_boundAskById.has(String(it.action.askId || ''))) t.setStatus(it.id, 'done', 'ask-over'); } catch { }
   // the item leaving 'open' by another door (dismissed in the tray) settles its ask as a Deny
   try {
     if (typeof t.onStatus === 'function') t.onStatus((it, { status } = {}) => {
+      if (it && it.action && it.action.type === BOUND_ASK_TYPE && status !== 'open') {   // B-4373 step 2: a bound card closed in the tray is a Deny, held until its limit lifts
+        const bk = _boundAskById.get(String(it.action.askId || '')), bq = bk ? _boundAsks.get(bk) : null;
+        if (bq && bq.todoId === String(it.id)) { _boundAsks.delete(bq.key); _boundAskById.delete(bq.askId); const now = Date.now(); _boundQuiet.set(bq.key, bq.until && bq.until > now ? bq.until : now + CROSS_ASK_QUIET_MS); }
+        return;
+      }
       if (!it || !it.action || it.action.type !== CROSS_ASK_TYPE || status === 'open') return;
       const q = _crossAsks.get(String(it.action.askId || ''));
       if (q && q.todoId === String(it.id)) { _crossAsks.delete(q.askId); _crossAskByKey.delete(q.key); _crossAskQuiet.set(q.key, Date.now() + CROSS_ASK_QUIET_MS); }
@@ -11217,6 +11226,188 @@ function reconcileCrossAsks() {
       if (fq && fq.todoId === String(it.id)) { _fbAsks.delete(fq.key); _fbAskById.delete(fq.askId); _fbAskQuiet.set(fq.key, Date.now() + CROSS_ASK_QUIET_MS); }
     });
   } catch { }
+}
+// ── B-4373 STEP 2's LAST PIECE: THE MOVE AT A LIMIT ON A MEMBER-BOUND POOL (主开发 r13912 / r13915 / r13916; the owner's decision of
+// 2026-11-30, «A 两步都做»: at a limit the conversation moves to another account of the pool, ASKED EACH TIME BY DEFAULT with a card, and
+// the pool's setting may make it automatic) ────────────────────────────────────────────────────────────────────────────────────────────
+// A conversation of a MEMBER-BOUND pool (its harness's caps: memberBound — keyed on what the descriptor declares, never on its name; its
+// account a real member, its pool a MARK) that meets its WALL (the stream names it: src/server/stream-wall.js writes it as the account's
+// reading and the consumer tells noteBoundWall) is, at its turn's END, given ONE decision: decideBoundMove (account-pool-auto, PURE) over
+// the readings ALREADY HELD (THE reading door) — no read is made and nothing is asked of the vendor. Another member with room ⇒
+//   · 'ask' (the default, the pool's boundMove): ONE card a conversation (Allow once · Always for this pool · Deny); a second wall while
+//     it stands files nothing more; a Deny (or the card closed in the tray) holds until the limit lifts (the wall's stated reset);
+//   · 'allow': the POOL moves it by itself, through the spend guard's hourly limit ('pool-restart', counted on the account it lands on).
+// Either way the move is the EXISTING mover's (src/server/conversation-move.js, its idle-live road: the CLI ended and proven gone, its files
+// RENAMED under the other account's root — never copied; a sign-in file only STAT'ed; one account at a time) and the restart is a PAGE's
+// (road (a), r13915: a resume on the account it landed on, NOTHING SENT — no continue is added and no resume verb is armed; the hub starts
+// nothing itself). The conversation's line says so (owed in _boundLinesOwed, fed with its template when the restarted CLI names its conversation).
+const BOUND_ASK_TYPE = 'pool-bound-move';
+const BOUND_ASK_TITLE = i18nKey('A conversation of Pool "{pool}" reached its limit on {from}. Move it to {to}?');
+const BOUND_ASK_ONCE = i18nKey('Allow once moves it to {to} now. It is ready there, and nothing is sent until you type.');
+const BOUND_ASK_ALWAYS = i18nKey('Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool\'s hourly limit.');
+const BOUND_ASK_DENY = i18nKey('Deny keeps it on {from}, and you are not asked again about it until its limit lifts.');
+const BOUND_LINE = i18nKey('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.');
+const _boundAsks = new Map();      // conversation key `${backend}:${conv}` → {askId, key, poolId, sid, conv, backend, from, to, todoId, at, until}
+const _boundAskById = new Map();   // askId → conversation key
+const _boundQuiet = new Map();     // conversation key → until (ms): a Deny, held until its limit lifts
+const _boundLeft = new Map();      // conversation key → [{account, until (s)}]: the accounts it left at a wall (never offered again before that reset)
+const _boundMoving = new Set();    // conversation keys the pool's own move holds now (one move at a time a conversation)
+const _boundLinesOwed = new Map(); // conversation id → {text, i18n, at, fromSid}: the line owed to the RESTARTED conversation (its template carried: the page says it in its own language)
+const boundKeyOf = (backend, conv) => `${backend || 'claude'}:${conv}`;
+/** The member-bound pool a LIVE conversation belongs to, with the account it runs on — or null (no mark, not member-bound, another
+ *  harness's pool, or an account the pool does not list). */
+function boundPoolOf(session) {
+  const pid = session && session._poolMark && session._poolMark.pool ? String(session._poolMark.pool) : null;
+  if (!pid) return null;
+  const a = accounts.get(pid);
+  if (!memberBoundPool(a) || (a.backend || 'claude') !== (session.backend || 'claude')) return null;
+  const from = session._accountId ? String(session._accountId) : null;
+  if (!from || !(poolMembershipOf(pid) || []).includes(from)) return null;
+  return { pid, a, from };
+}
+/** The consumer's word: the stream named a WALL for this conversation's own account (`wall` = {limitId, resetsAtMs}). Decided at its
+ *  turn's end; a wall whose line came after that end is decided now. */
+function noteBoundWall(session, wall = {}) {
+  if (!session || !boundPoolOf(session)) return;
+  const until = Number(wall && wall.resetsAtMs) > Date.now() ? Number(wall.resetsAtMs) : null;
+  session._boundWall = { at: Date.now(), until, limitId: wall && wall.limitId ? String(wall.limitId) : null };
+  if (!session._isStreaming) boundAtTurnEnd(session);
+}
+/** The one decision at the turn's end (see above). */
+function boundAtTurnEnd(session, now = Date.now()) {
+  const w = session && session._boundWall;
+  if (!w) return null;
+  session._boundWall = null;   // one wall, one decision
+  const b = boundPoolOf(session);
+  const conv = session.backendSessionId ? String(session.backendSessionId) : null;
+  if (!b || !conv) return null;
+  const key = boundKeyOf(session.backend, conv);
+  if (_boundAsks.has(key)) return null;   // r13915: one card a conversation — a second wall while it stands files nothing more
+  if (_boundMoving.has(key)) return null;
+  const quiet = _boundQuiet.get(key);
+  if (quiet && quiet > now) return null;   // a Deny holds until the limit lifts
+  if (quiet) _boundQuiet.delete(key);
+  let limitIdOf = null; try { limitIdOf = require('../harnesses').get(b.a.backend)?.quota?.limitIdOf || null; } catch { limitIdOf = null; }
+  let limitId = w.limitId || null;
+  if (!limitId) { try { const model = sessionModelFor(session); limitId = model && typeof limitIdOf === 'function' ? (limitIdOf(model) || null) : null; } catch { limitId = null; } }
+  const rd = poolReadReading();   // THE reading door: what is already held — no read is made for it
+  const members = healthyPoolMembers(b.pid).map((m) => { const r = rd(m.id); return { id: m.id, limits: r && Array.isArray(r.limits) ? r.limits : [] }; });
+  const nowSec = nowSecOf(now);
+  const left = (_boundLeft.get(key) || []).filter((x) => x && (x.until == null || x.until > nowSec));
+  const d = require('../account-pool-auto.js').decideBoundMove({ members, limitId, walls: [], left, pinned: false, from: b.from, nowSec });
+  if (!d || !d.member) { console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: ${journalWordOf(b.from)} met its limit — no other member has room; nothing is asked`); return null; }
+  if (require('../account-pool-auto.js').boundMoveMode(b.a.boundMove) === 'allow') { boundMoveByPool(b, session, conv, d.member, w, now).catch((e) => console.warn('[pool] bound-move (the pool\'s own) failed:', e && e.message)); return { by: 'pool', to: d.member }; }
+  const askId = fileBoundMoveAsk(b, session, conv, d.member, w, now);
+  return askId ? { by: 'ask', to: d.member, askId } : null;
+}
+function boundParams(b, to) { return { pool: (b.a && b.a.name) || b.pid, from: nameOf(b.from), to: nameOf(to) }; }
+const boundFill = (tpl, params) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
+/** The card (the default): ONE a conversation, filed under the conversation's own key. → askId | null */
+function fileBoundMoveAsk(b, session, conv, to, w, now = Date.now()) {
+  const key = boundKeyOf(session.backend, conv);
+  if (_boundAsks.has(key)) return _boundAsks.get(key).askId;
+  let todos = null; try { todos = getUserTodos(); } catch { }
+  if (!todos || typeof todos.add !== 'function') return null;
+  const askId = crypto.randomBytes(12).toString('hex');
+  const params = boundParams(b, to);
+  const details = [BOUND_ASK_ONCE, BOUND_ASK_ALWAYS, BOUND_ASK_DENY];
+  try {
+    const it = todos.add(key, {
+      origin: 'pool', kind: 'action', urgency: 'high', sessionName: convName(session, session._webuiId),
+      text: boundFill(BOUND_ASK_TITLE, params), detail: details.map((k) => boundFill(k, params)).join(' '),
+      i18n: { text: { key: BOUND_ASK_TITLE, params }, detail: details.map((k) => ({ key: k, params })) },
+      action: { type: 'pool-bound-move', askId, poolId: b.pid }, // = BOUND_ASK_TYPE (a literal: the approval census reads it)
+    });
+    const q = { askId, key, poolId: b.pid, sid: session._webuiId, conv, backend: session.backend || 'claude', from: b.from, to, todoId: it && it.id ? String(it.id) : null, at: now, until: w && w.until ? w.until : null };
+    _boundAsks.set(key, q); _boundAskById.set(askId, key);
+    console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: ${journalWordOf(b.from)} met its limit — the owner is asked to move it to ${journalWordOf(to)} (For you)`);
+    return askId;
+  } catch (e) { console.warn('[pool] bound-move: the For-you card could not be filed:', e.message); return null; }
+}
+function settleBoundAsk(q, status = 'done', by = 'answered') {
+  if (_boundAsks.get(q.key) === q) _boundAsks.delete(q.key);
+  if (_boundAskById.get(q.askId) === q.key) _boundAskById.delete(q.askId);
+  if (q.todoId) { try { const t = getUserTodos(); if (t && typeof t.setStatus === 'function') t.setStatus(q.todoId, status, by); } catch { } }
+}
+/** Under 'allow': the POOL's own move — the spend guard first (the hourly limit, counted on the account it lands on), then the mover. A
+ *  refusal of either files the card instead (the person can still move it). */
+async function boundMoveByPool(b, session, conv, to, w, now = Date.now()) {
+  const key = boundKeyOf(session.backend, conv);
+  if (_boundMoving.has(key)) return null;
+  const identity = { key: wallKeyFor({ _accountId: to, backend: session.backend || 'claude', _webuiId: session._webuiId }), name: nameOf(to) };
+  let av = null;
+  try { av = spendGuard.authorize({ reason: 'pool-restart', session, sessionId: session._webuiId, sessionName: session.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
+  if (!av || !av.ok) {
+    console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: the pool's own move to ${journalWordOf(to)} waits — ${(av && av.why) || 'refused'}; the owner is asked instead`);
+    fileBoundMoveAsk(b, session, conv, to, w, now);
+    return null;
+  }
+  _boundMoving.add(key);
+  let r = null;
+  try { const J = require('./conversation-move.js').shared(); r = J ? await J.move({ backend: session.backend || 'claude', id: conv, to, by: { kind: 'pool' } }) : null; }
+  catch (e) { r = { ok: false, code: 'threw', said: e && e.message }; }
+  finally { _boundMoving.delete(key); }
+  if (!r || !r.ok) {
+    try { spendGuard.release({ hold: av.hold }); } catch { }
+    console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: the pool's own move to ${journalWordOf(to)} did not happen (${(r && r.code) || 'no mover'}); the owner is asked instead`);
+    fileBoundMoveAsk(b, session, conv, to, w, Date.now());
+    return r;
+  }
+  try { spendGuard.note({ reason: 'pool-restart', session, identity, hold: av.hold }); } catch { }
+  boundLanded({ poolId: b.pid, key, conv, backend: session.backend || 'claude', from: b.from, to, until: w && w.until ? w.until : null, sid: session._webuiId }, r, Date.now());
+  // the restart is a PAGE's (road (a)): the page that has it open starts it on the account it landed on, nothing sent; none ⇒ it stays
+  // there, stopped, and starts when it is opened
+  const page = r.live === true && r.restartOn ? openPageOf(session) : null;
+  if (page) { try { page.send(JSON.stringify({ type: 'pool-bound-moved', backend: session.backend || 'claude', backendSessionId: conv, webuiId: session._webuiId, restartOn: String(r.restartOn), toName: nameOf(to), fromName: nameOf(b.from) })); } catch { } }
+  else console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: moved to ${journalWordOf(to)} — no page holds it, so it starts when it is opened`);
+  return r;
+}
+/** A move that LANDED (the pool's own, or a person's Allow once): its card settled, the account it left remembered until that reset, the
+ *  conversation's line owed to it (fed when the restarted CLI names its conversation). */
+function boundLanded(q, r, now = Date.now()) {
+  const open = _boundAsks.get(q.key);
+  if (open) settleBoundAsk(open, 'done', 'moved');
+  const list = (_boundLeft.get(q.key) || []).filter((x) => x && x.account !== q.from);
+  list.push({ account: q.from, until: q.until ? Math.floor(q.until / 1000) : null });
+  _boundLeft.set(q.key, list);
+  const a = accounts.get(q.poolId);
+  const params = boundParams({ a, pid: q.poolId, from: q.from }, q.to);
+  _boundLinesOwed.set(String(q.conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: q.sid });
+  console.log(`[pool] bound-move ${q.poolId}/${q.sid}: ${journalWordOf(q.from)} → ${journalWordOf(q.to)} — moved (${(r && r.code) || 'moved'})`);
+}
+/** THE PERSON's answer (the cookie route): once / always / deny. A move is the route's to make (the mover, as the person's press); this
+ *  answers what to move. → {ok, state: 'denied'} | {ok, state: 'move', backend, conv, to, from, poolId, askId} | a named refusal. */
+function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
+  const k = _boundAskById.get(String(askId || '')), q = k ? _boundAsks.get(k) : null;
+  if (!q) return { ok: false, status: 404, code: 'ask_over', error: 'this ask is over — the conversation was moved or ended' };
+  if (!['once', 'always', 'deny'].includes(answer)) return { ok: false, status: 400, code: 'bad_args', error: 'the answer is once, always or deny' };
+  if (answer === 'deny') {
+    settleBoundAsk(q, 'done', 'denied');
+    _boundQuiet.set(q.key, q.until && q.until > now ? q.until : now + CROSS_ASK_QUIET_MS);   // until its limit lifts (a wall with no stated reset: the cross card's own quiet)
+    return { ok: true, state: 'denied' };
+  }
+  if (answer === 'always') { try { accounts.updatePool(q.poolId, { boundMove: 'allow' }); } catch (e) { return { ok: false, status: 409, code: e.code || 'pool_refused', error: e.message }; } }
+  return { ok: true, state: 'move', backend: q.backend, conv: q.conv, to: q.to, from: q.from, poolId: q.poolId, askId: q.askId, sid: q.sid, fromName: nameOf(q.from), toName: nameOf(q.to) };
+}
+/** The route's word after the person's move: landed ⇒ as boundLanded; not landed ⇒ the card stands (the person may answer again). */
+function boundMoveAnswered(askId, r, now = Date.now()) {
+  const k = _boundAskById.get(String(askId || '')), q = k ? _boundAsks.get(k) : null;
+  if (!q || !r || !r.ok) return false;
+  boundLanded(q, r, now);
+  return true;
+}
+/** The consumer's word when a restarted CLI names its conversation: the line a move owes it, ONCE, into the RESTARTED conversation (any
+ *  server id but the one it left), with its template beside its words (the page says it in its own language). A member-bound pool runs no
+ *  pass, so the consumer feeds it here; a restart that never came owes nothing (the cross carry's own life). */
+function feedOwedLine(session) {
+  if (!session || !_boundLinesOwed.size) return;
+  const bsid = session.backendSessionId ? String(session.backendSessionId) : null;
+  const owed = bsid ? _boundLinesOwed.get(bsid) : null;
+  if (!owed) return;
+  if (Date.now() - owed.at > CROSS_CARRY_MS) { _boundLinesOwed.delete(bsid); return; }
+  if (session._webuiId === owed.fromSid) return;   // still the process the move ended — the line belongs to the restarted one
+  _boundLinesOwed.delete(bsid);
+  try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: owed.text, i18n: owed.i18n }); } catch { }
 }
 // ── UNPLACED BY A DELETION (lane pool-provider-latents, design q-055 M2) ─────────────────────────────────────────────
 // A conversation whose account was DELETED with nobody of its provider left to take it is UNPLACED by the store (its
@@ -12631,6 +12822,7 @@ function maybeStopOnFallback(session, id, from, to) {
     judgeFallbackReturns, fallbackBackTarget, fallbackBackVerdict, fallbackMoveBack, fallbackStatus, fallbackFactOf, tellFallbackFacts, _fbFactSig, fallbackMoveOf, _fbMovedRecently, FALLBACK_DWELL_MS, _fbDwell, sweepFallbackDwell, stampFallbackDwell, tellFallbackStatus, _fbStatusSig, // B-d578 F3a: coming back; F3b: the row's counts
     placeUnplaced, fileUnplacedAsk, pushSealedOrders, // (lane pool-provider-latents, q-055 M2 / M1) an UNPLACED conversation's one decision + card; the device's orders
     setConversationPin, poolPinOf, // THE CONVERSATION'S PIN (2026-09-28): the ONE writer (behind POST /api/accounts/:poolId/pin) and the reader
+    noteBoundWall, feedOwedLine, boundAtTurnEnd, answerBoundMoveAsk, boundMoveAnswered, fileBoundMoveAsk, _boundAsks, _boundQuiet, _boundLeft, _boundLinesOwed, BOUND_ASK_TYPE, // B-4373 step 2 (r13915): the move at a limit on a member-bound pool
     memberBoundPool, memberBoundPick, // B-4373 unit A: a member-bound pool (no link, no default) and its one decision, a new conversation's start
     setConversationPoolMark, // B-4373 unit B: the pool mark's own person-only road (its home: src/server/pool-marks.js)
     gatherPlan, // "Move every conversation here now", judged per conversation before anything moves (verify r1)

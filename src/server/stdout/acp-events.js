@@ -35,7 +35,7 @@ function poolMarkUnsavedNotice(why) {
 function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // sessionModelFor: the session's OWN model (lane agy-wall-signal r2 — the wall's group; server.js's literal must carry
   // every name destructured here: test-fable-cap-pool-storm §10)
-  const { noteTurnEnd, sessionModelFor, noteTurnRunning, noteTurnStart, recordIsLate } = engine;   // noteTurnRunning + recordIsLate: lane auto-resume-bulk; noteTurnStart: B-f276 r5188
+  const { noteTurnEnd, sessionModelFor, noteTurnRunning, noteTurnStart, recordIsLate, noteBoundWall, feedOwedLine } = engine;   // noteTurnRunning + recordIsLate: lane auto-resume-bulk; noteTurnStart: B-f276 r5188; noteBoundWall + feedOwedLine: B-4373 step 2 (r13915)
   function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos }) {
     let lineBuf = '';
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
@@ -110,6 +110,8 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               // the room rides WHICHEVER record carries the wall first (notice or error prompt_end — the chat draws both;
               // agy's stdout result can be read before its stderr line): one wall, one sentence
               if (w && w.wallRoom) msg.wallRoom = w.wallRoom;
+              // B-4373 step 2 (主开发 r13915): a wall written for a member-bound pool's conversation is the engine's one decision at the turn's end
+              if (w && w.wall) { try { noteBoundWall?.(session, w.wall); } catch (e) { console.warn(`[acp] bound-move note failed: ${e.message}`); } }
             } catch (e) { console.warn(`[acp] usage wall not read: ${e.message}`); }
           }
           let newLabel = null;
@@ -137,6 +139,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
               try { deliverRef?.noteAttached?.(session); } catch (e) { console.warn(`[deliver] ${id}: queue re-ask failed: ${e.message}`); }   // the id is known now (queued-is-not-woke)
             }
             if (msg.sessionId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it
+            if (msg.sessionId) { try { feedOwedLine?.(session); } catch (e) { console.warn(`[acp] owed line not fed: ${e.message}`); } }   // B-4373 step 2 (r13915): the line a move owes the restarted conversation, once
             if (msg.cwd && session.cwd !== msg.cwd) { session.cwd = msg.cwd; changed = true; }
             if (changed && session.sockName) {
               writeSessionMeta(session.sockName, {

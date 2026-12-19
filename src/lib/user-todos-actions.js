@@ -701,6 +701,22 @@ export function inboxModel(app) {
       showToast(r && r.code === 'ask_unknown' ? t('That request is gone') : (r && r.error) || t('server unreachable'), { type: 'error' });
       return false;
     }
+    if (rec && rec.action && rec.action.type === 'pool-bound-move') {
+      // B-4373 step 2 (主开发 r13915): THE owner's answer on a member-bound pool's card «Move it to …?» (cookie route; any bearer refused) —
+      // once (the person's own move, now) / always (also: the pool's boundMove = allow) / deny (not asked again until its limit lifts). A
+      // move that landed is started again by THIS page's own tail (road (a): a resume on the account it landed on, nothing sent)
+      const r = await fetchJson(`/api/accounts/pool-bound/asks/${encodeURIComponent(rec.action.askId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) });
+      if (r && r.ok && r.state === 'denied') { showToast(t('denied')); return true; }
+      if (r && r.ok) {
+        const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromName: r.fromName, toName: r.toName }) : false;
+        if (!started) showToast(t('Moved to {to}. Resume it there.', { to: String(r.toName || '') }));
+        return true;
+      }
+      // the move's own words (the mover's answer: where it stands and why), else the refusal's
+      const said = r && Array.isArray(r.parts) && r.parts.length ? r.parts.map((x) => t(x.key, x.params || {})).join(' ') : null;
+      showToast(r && r.code === 'ask_over' ? t('That request is gone') : said || (r && (r.error || r.said)) || t('server unreachable'), { type: 'error' });
+      return false;
+    }
     if (rec && rec.action && rec.action.type === 'automation-ask') {
       // design q-046 (lane automation-keys-core): THE person's answer to an automation call held for a grant (cookie route;
       // any bearer is refused human_only) — once (this call) / always (the key granted to that conversation) / deny.

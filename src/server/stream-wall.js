@@ -188,7 +188,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
   }
 
   /** One wrapper record of `session` (`modelOf` = the session's model; `say`, handed a record = a line into its chat).
-   *  → { wallRoom, oneShot } when a wall was written, else null. */
+   *  → { wallRoom, oneShot, wall: {limitId, resetsAtMs} } when a wall was written, else null. */
   function onRecord(session, rec, { modelOf = null, say = null } = {}) {
     if (!session || !rec || typeof rec !== 'object') return null;
     if (rec.kind === 'usage' && typeof rec.model === 'string' && rec.model) { lastModel.set(session, rec.model); return null; }
@@ -237,7 +237,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     const room = roomOf(w.limits, sig.limitId, t);
     const od = quota.onDemand;
     const oneShot = door && od && od.onWallSignal === true && Math.abs(t - sig.measuredAt) <= LIVE_MS ? readOnce(key, sig, room ? null : say) : null;
-    return { wallRoom: room, oneShot };
+    return { wallRoom: room, oneShot, wall: { limitId: sig.limitId, resetsAtMs: sig.resetsAt * 1000 } };   // B-4373 step 2 (r13915): the wall's own facts, for a member-bound pool's one decision at the turn's end
   }
   return { onRecord, onAttach };
 }

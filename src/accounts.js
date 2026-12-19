@@ -105,6 +105,9 @@ const CROSS_PROVIDER_VALUES = Object.freeze(['never', 'allow']); // a pool's cro
 // B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool's billedLastResort — 'allow' (absent: the
 // built behaviour, a member that bills is the last resort) or 'never' (the pool never lands on a member that bills by itself; it waits)
 const BILLED_LAST_RESORT_VALUES = Object.freeze(['allow', 'never']);
+// B-4373 step 2 (主开发 r13915, the owner's decision of 2026-11-30): a MEMBER-BOUND pool's boundMove — 'ask' (absent: a card asks each time
+// a conversation meets its wall) or 'allow' (the pool moves it by itself, each move counted in the hourly limit); the twin of crossProvider
+const BOUND_MOVE_VALUES = Object.freeze(['ask', 'allow']);
 const FALLBACK_PROVIDERS_MAX = 8; // a pool's fallbackProviders (B-d578, the fallback member): at most 8 third-party providers
 // The long-lived-token lifetime has ONE definition (2026-09-07 r2): the panel
 // and the readings repair must date an oat's death exactly the way the spawn
@@ -3574,7 +3577,7 @@ class AccountManager {
   // membership narrows. `auto` is ALWAYS true now: a pool is placed automatically
   // or by its priority, never pinned by hand as a whole — `auto:false` is ignored
   // (said once in the journal; the record keeps `auto` for old clients).
-  updatePool(id, { members, auto, hot, priority, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened } = {}, { chooseMember = null } = {}) {
+  updatePool(id, { members, auto, hot, priority, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened, boundMove, boundMoveOpened } = {}, { chooseMember = null } = {}) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
     // (B-d578) a third-party provider is never a MEMBER — it is a fallback (below); judged before anything is written
@@ -3593,6 +3596,10 @@ class AccountManager {
     // B-87fd (1), the owner's setting: a stale dialog's choice is refused by name the same way (its value at the dialog's opening, not the record's now)
     if (billedLastResort !== undefined && billedLastResortOpened !== undefined && (a.billedLastResort === 'never' ? 'never' : 'allow') !== (billedLastResortOpened === 'never' ? 'never' : 'allow')) {
       const e = new Error(`«When no account with quota left can take the work» was changed on another page (it is now ${a.billedLastResort === 'never' ? '«Wait for a reset»' : '«Go on, billed»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; e.field = 'billedLastResort'; throw e;
+    }
+    // B-4373 step 2 (主开发 r13915): the member-bound pool's «When a conversation reaches its limit», refused by name the same way
+    if (boundMove !== undefined && boundMoveOpened !== undefined && (a.boundMove === 'allow' ? 'allow' : 'ask') !== (boundMoveOpened === 'allow' ? 'allow' : 'ask')) {
+      const e = new Error(`«When a conversation reaches its limit» was changed on another page (it is now ${a.boundMove === 'allow' ? '«Move without asking»' : '«Ask me first»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; e.field = 'boundMove'; throw e;
     }
     if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {
       const e = new Error('the pool\'s fallback providers were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; throw e;
@@ -3620,6 +3627,13 @@ class AccountManager {
     if (billedLastResort !== undefined) {
       if (!BILLED_LAST_RESORT_VALUES.includes(billedLastResort)) throw new Error("billedLastResort must be 'allow' or 'never'");
       a.billedLastResort = billedLastResort;
+    }
+    // B-4373 step 2 (主开发 r13915): a MEMBER-BOUND pool's boundMove — 'ask' (a card each time) or 'allow' (the pool moves the conversation
+    // by itself); a link pool has no such move, so it is refused by name there; anything else is refused by name
+    if (boundMove !== undefined) {
+      if (!this.memberBoundPool(a)) throw Object.assign(new Error(`pool "${a.name}" moves no conversation between its own accounts — «When a conversation reaches its limit» is a setting of a pool that starts each conversation on one of its accounts`), { code: 'member_bound_only' });
+      if (!BOUND_MOVE_VALUES.includes(boundMove)) throw new Error("boundMove must be 'ask' or 'allow'");
+      a.boundMove = boundMove;
     }
     // (B-d578) the pool's FALLBACK PROVIDERS — used only when every member is out (poolFallbacksOf); absent = none
     if (fallbackList !== undefined) { if (fallbackList) a.fallbackProviders = fallbackList; else delete a.fallbackProviders; }

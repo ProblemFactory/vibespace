@@ -78,7 +78,29 @@ export function installSessionLifecycle(App, ctx = {}) {
 
   /** B-c87d r558: THE START OF A PERSON'S OPEN, read now — for a road outside this file that reads it where the person's act starts
    *  the open, before its own awaits, and hands it on as `openAt` (layout.js: a desktop switch's replay, a preset the person loads) */
-  _openStartNow() { return openStart(this); },   // B-c87d r673: the ONE fact { at, by } — the person's act now, else unhanded
+  _openStartNow() { return openStart(this); },
+  /** B-4373 step 2 (主开发 r13915): a conversation of a member-bound pool MOVED at its limit — the card's Allow once (this page's own press)
+   *  or the pool's own move under its setting (the hub hands it to ONE page that has it open) — is started again by THIS page's tail, as the
+   *  move's own press is (showBillingSwitcher's): a resume on the account it landed on (road (a): NOTHING SENT). No window or row here holds
+   *  it ⇒ nothing starts (it stays moved, stopped, and starts when it is opened). → true when a resume was asked */
+  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromName = '', toName = '' } = {}) {
+    if (!backendSessionId || !webuiId || !restartOn) return false;
+    let win = null;
+    for (const [wid, term] of this.sessions || []) if (term && term.sessionId === webuiId) { win = this.wm?.windows?.get(wid) || null; break; }
+    const live = (this.sidebar?._allSessions || []).find((s) => s.webuiId === webuiId) || null;
+    if (!win && !live) return false;
+    const spec = (win && win._openSpec) || {};
+    const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
+    const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;
+    const to = String(toName || restartOn);
+    this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(),
+      onCreateResult: (started) => {
+        if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromName || '') }));
+        else showToast(t('It is on {name} now, but it did not start again — resume it there.', { name: to }), { type: 'error' });
+      } });
+    this.sidebar?.refresh?.();
+    return true;
+  },   // B-c87d r673: the ONE fact { at, by } — the person's act now, else unhanded
 
   createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start

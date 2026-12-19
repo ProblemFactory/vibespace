@@ -432,6 +432,9 @@ class App {
         // client acting would race duplicate resumes.
         for (const sess of msg.affected) { try { this._poolColdRestart(sess, msg.poolId); } catch {} }
       }
+      // B-4373 step 2 (主开发 r13915): a member-bound pool MOVED a conversation at its limit by itself (its setting) and picked THIS client
+      // (exactly one: the page that has it open) to start it there — a resume on the account it landed on, nothing sent
+      if (msg.type === 'pool-bound-moved' && msg.backendSessionId) { try { this._poolBoundRestart(msg); } catch {} }
       // B-f698: a conversation exited unexpectedly while working and the server picked THIS client (exactly one)
       // to resume it once — the sidebar Resume's own path; nothing is sent into it (src/server/unexpected-exit.js)
       if (msg.type === 'unexpected-exit-respawn' && msg.session) { try { this._respawnAfterExit(msg.session); } catch {} }

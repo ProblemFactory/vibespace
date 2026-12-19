@@ -525,8 +525,8 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
     // (r3886 (D)) THE TWO SPEND FIELDS ARE A PERSON's: a request that carries the switch or the fallback list asks the tree's ONE verdict,
     // as the press does (no bearer of any kind, this instance's own page); a request with neither is judged as before
-    // (B-87fd (1)) the owner's never-bill setting is a person's field too, judged by the same verdict
-    if (req.body && (req.body.crossProvider !== undefined || req.body.fallbackProviders !== undefined || req.body.billedLastResort !== undefined)) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ ok: false, code: who.code || 'human_only', error: 'the pool\'s fallback switch and list are set by a person on this page only' }); }
+    // (B-87fd (1)) the owner's never-bill setting is a person's field too, judged by the same verdict — and B-4373 step 2's boundMove (r13915)
+    if (req.body && (req.body.crossProvider !== undefined || req.body.fallbackProviders !== undefined || req.body.billedLastResort !== undefined || req.body.boundMove !== undefined)) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ ok: false, code: who.code || 'human_only', error: 'the pool\'s fallback switch and list are set by a person on this page only' }); }
     // Narrowing the member list away from the CURRENT target makes updatePool
     // re-point IMMEDIATELY (symlink swap) — a running claude re-reads the
     // credential file mid-session, so this must mirror /target's contract
@@ -548,7 +548,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // validated by the store (members only, deduped, ≤ 40); `auto:false` is ignored —
     // the whole-pool manual switch is retired, so the device reflex stays armed
     // (B-d578) `fallbackProviders` = the third-party providers the pool uses only when every member is out — judged by the store, by name
-    accounts.updatePool(id, { members: req.body?.members, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
+    accounts.updatePool(id, { members: req.body?.members, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
     // (B-d578 F2 cure, r2939 MUST) a change of the pool's setting empties its POOL-MADE fallback moves at once (a person's press stays)
     if (req.body?.crossProvider !== undefined && typeof engine.purgePoolMadeMoves === 'function') { try { engine.purgePoolMadeMoves(id); } catch { } }
     let membersAfter = [];
@@ -767,6 +767,26 @@ app.post('/api/accounts/pool-cross/asks/:askId', (req, res) => {
     const r = engine.answerCrossProviderAsk(String(req.params.askId || ''), { answer: b.answer, sid: typeof b.sid === 'string' ? b.sid : null, pressed: press, toPage });   // (r3918 (a)) the conversation's own «Move to»: the same answer with ONE conversation named
     if (!r || !r.ok) return res.status((r && r.status) || 400).json({ ok: false, code: (r && r.code) || 'failed', error: (r && r.error) || 'nothing changed' });
     res.json({ ...r, restart: handed.affected.length ? handed : null });   // restart: what the press handed to THIS page (it runs it)
+  } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
+});
+// B-4373 step 2 (主开发 r13915): THE ANSWER on a member-bound pool's card «Move it to …?» — a person's press only (personVerdict, as the move
+// itself). once / always: the move is the person's own (the mover's live road, the press's own actor — never counted: a person's press is not),
+// and its answer's `restartOn` names where THIS page's own switch-and-restart tail starts it (road (a): a resume, nothing sent); always also
+// sets the pool's boundMove to 'allow'. deny: nothing moves; not asked again about that conversation until its limit lifts. {answer}
+app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
+  try {
+    const who = require('../routes/vault.js').personVerdict(req);
+    if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
+    if (typeof engine.answerBoundMoveAsk !== 'function') return res.status(503).json({ error: 'pool engine unavailable', code: 'no_engine' });
+    const askId = String(req.params.askId || '');
+    const a = engine.answerBoundMoveAsk(askId, { answer: (req.body || {}).answer });
+    if (!a || !a.ok) return res.status((a && a.status) || 400).json({ ok: false, code: (a && a.code) || 'failed', error: (a && a.error) || 'nothing changed' });
+    if (a.state !== 'move') return res.json(a);
+    const J = require('./conversation-move.js').shared();
+    if (!J) return res.status(503).json({ ok: false, code: 'unavailable', error: 'the move is not wired on this hub' });
+    const r = await J.move({ backend: a.backend, id: a.conv, to: a.to, by: { kind: 'human', personPage: true, actBy: require('../device-audit.js').byOfReq(req) } });
+    if (r && r.ok) { try { engine.boundMoveAnswered(askId, r); } catch { } try { broadcastAll({ type: 'conversation-moved', backend: a.backend, id: String(a.conv).toLowerCase(), from: r.from, to: r.to }); } catch { } }
+    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', backend: a.backend, backendSessionId: a.conv, webuiId: a.sid, fromName: a.fromName, toName: a.toName });
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): THE PRESS on the terminal notice — a person press only (personVerdict: every bearer, an

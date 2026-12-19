@@ -414,6 +414,8 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     'auto-always': () => actBtn('auto-always', UI_ICONS.check, t('Always for this conversation'), t('Grants the key to this conversation — the Vault window lists it; take it back there'), 'iw-act-exit'),
     // q-053 P0b (decision ①): a pool's move to another provider — Always lets THIS pool make such a move by itself from now on
     'pool-always': () => actBtn('pool-always', UI_ICONS.check, t('Always for this pool'), t('Lets this pool move a conversation to another provider by itself from now on, with a line in the conversation each time'), 'iw-act-exit'),
+    // B-4373 step 2 (主开发 r13915): a member-bound pool's move at a limit — Always lets THIS pool move a conversation by itself (each move counted)
+    'pool-bound-always': () => actBtn('pool-bound-always', UI_ICONS.check, t('Always for this pool'), t('Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool\'s hourly limit.'), 'iw-act-exit'),
     // lane vault-standing-request r7: «Allow for 1 hour» — where the card has no hosts «Always»: this conversation uses it in any
     // run for one hour, each use a notice (never filed here) — the second password again first
     'shape-window': () => actBtn('shape-window', UI_ICONS.check, t('Allow for 1 hour'), t('For 1 hour this conversation uses this secret without asking; each use shows a notice (never filed in For you); then it asks again.'), 'iw-act-exit'),
@@ -900,11 +902,11 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       if (await model.runAction(it, a === 'proposal-approve' ? 'approve' : 'reject')) advance(id);
       return;
     }
-      if (a === 'hub-once' || a === 'hub-always' || a === 'hub-deny' || a === 'auto-always' || a === 'pool-always' || a === 'shape-always' || a === 'shape-window' || a === 'grant-8h' || a === 'grant-standing' || a === 'words-allow' || a === 'job-allow') {
+      if (a === 'hub-once' || a === 'hub-always' || a === 'hub-deny' || a === 'auto-always' || a === 'pool-always' || a === 'pool-bound-always' || a === 'shape-always' || a === 'shape-window' || a === 'grant-8h' || a === 'grant-standing' || a === 'words-allow' || a === 'job-allow') {
       // lane hub-act-ask: the same arm as every Allow (a pane shown ARM_MS ago or less is not the one the user read)
       if (a !== 'hub-deny') { const pv = pressVerdict({ since: st.armId === id ? st.armAt : null, now: performance.now() }); if (!pv.ok) { showToast(t('That Allow moved under the pointer just now — read it, then press it again')); return; } }
         const reachPick = st.cur && st.cur.id === id ? st.cur.reach.querySelector('input:checked') : null;   // lane key-instance-scope: the pane's picked reach rides an automation answer
-        if (await model.runAction(it, a === 'auto-always' || a === 'pool-always' || a === 'shape-always' ? 'always' : a === 'shape-window' ? 'window' : a === 'grant-8h' ? '8h' : a === 'grant-standing' ? 'standing' : a === 'words-allow' || a === 'job-allow' ? 'allow' : a.slice(4), reachPick ? { reach: reachPick.value } : {})) advance(id);
+        if (await model.runAction(it, a === 'auto-always' || a === 'pool-always' || a === 'pool-bound-always' || a === 'shape-always' ? 'always' : a === 'shape-window' ? 'window' : a === 'grant-8h' ? '8h' : a === 'grant-standing' ? 'standing' : a === 'words-allow' || a === 'job-allow' ? 'allow' : a.slice(4), reachPick ? { reach: reachPick.value } : {})) advance(id);
       return;
     }
     if (a === 'secret-paste') { showSecretPasteDialog(model, it, { words: model.wordsOf(it), detail: model.detailOf(it) }); return; }   // lane vault-paste-request: the box as a dialog (the store resolves the item — the pane follows)

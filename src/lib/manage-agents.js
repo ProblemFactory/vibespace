@@ -329,8 +329,10 @@ const sameIds = (a, b) => (Array.isArray(a) ? a : []).join('\n') === (Array.isAr
 /** (r3886 (A)) THE DIALOG's SAVE SENDS WHAT THE PERSON CHANGED: the members and their order always (as at the base); the switch only
  *  when it differs from its value at the dialog's opening, the list only when it differs from the opening list — a members-only save
  *  carries neither (the pool's setting and its queued moves are left alone). → the PATCH body */
-export function poolSaveBody({ members, priority, codex = false, cross, fb, cross0, fb0, crossTouched = false, fbTouched = false, billing, billing0, billingTouched = false } = {}) {
+export function poolSaveBody({ members, priority, codex = false, cross, fb, cross0, fb0, crossTouched = false, fbTouched = false, billing, billing0, billingTouched = false, boundMove, boundMove0, boundMoveTouched = false } = {}) {
   const body = { members, priority };
+  // B-4373 step 2 (r13915): a member-bound pool's «When a conversation reaches its limit» — sent only when touched, with its opening value
+  if (boundMove !== undefined && (boundMoveTouched || boundMove !== boundMove0)) { body.boundMove = boundMove === 'allow' ? 'allow' : 'ask'; body.boundMoveOpened = boundMove0 === 'allow' ? 'allow' : 'ask'; }
   if (codex) return body;
   // (r3908 (1)) a field the person TOUCHED is sent (even changed and changed back) WITH the value the dialog opened with: the hub refuses
   // by name when its stored value is no longer that one (changed on another page) — never a stale value written over a newer one
@@ -369,6 +371,21 @@ export function billingRowHtml({ codex = false, billing = 'allow' } = {}, t, esc
     </div>
     <div class="usage-note pool-bill-why">${esc(t("An account is used for its plan's quota like every other; this choice is only about what happens when every account's quota is used up."))}</div>
     <div class="usage-note pool-bill-note">${esc(never ? t('The pool never moves a conversation, or starts one, on an account that bills by itself: it waits at the wall and goes on at the reset. A pin, or a press of yours, still spends.') + ' ' + t('A paired device that cannot reach the hub keeps the list it last had, so a usage-credits account inside its quota there can go past its quota before the hub hands it a new list.') : t('When every account with quota left is out, the pool goes on with an account that bills — paid overage, or usage credits past their quota — and says so.'))} ${esc(t('An account counts as billing only when its usage reading says so (extra usage turned on, or in use); an account whose reading does not say is treated as an ordinary account, as it is today.'))}</div>
+  </div>`;
+}
+/** B-4373 step 2 (主开发 r13915, the owner's decision of 2026-11-30): a MEMBER-BOUND pool's ONE radio row — «When a conversation reaches its
+ *  limit»: «Ask me first» (the default — a card asks each time) or «Move without asking» (the pool moves it by itself, each move counted
+ *  in the pool's hourly limit). A link pool draws no row (the hub refuses the field there by name). Under the values one plain line. PURE */
+export function boundMoveRowHtml({ bound = false, boundMove = 'ask' } = {}, t, esc) {
+  if (!bound) return '';
+  const allow = boundMove === 'allow';
+  const head = t('When a conversation reaches its limit');
+  return `<div class="pool-fb-section pool-bound-section"><div class="pool-fb-head">${esc(head)}</div>
+    <div class="pool-place-row pool-bound-switch" role="radiogroup" aria-label="${esc(head)}">
+      <label><input type="radio" name="pool-bound-mode" value="ask" ${allow ? '' : 'checked'}> ${esc(t('Ask me first'))}</label>
+      <label><input type="radio" name="pool-bound-mode" value="allow" ${allow ? 'checked' : ''}> ${esc(t('Move without asking'))}</label>
+    </div>
+    <div class="usage-note pool-bound-note">${esc(allow ? t('The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool\'s hourly limit. It is ready there, and nothing is sent until you type.') : t('A card in For you asks each time before a conversation moves to another of the pool\'s accounts.'))}</div>
   </div>`;
 }
 /** B-4373 unit C (主开发 r7362): WHICH PARTS «Members & placement…» DRAWS for a pool — `bound` is the hub's row (backend-caps
@@ -2055,6 +2072,7 @@ export function installManageAgents(App, ctx = {}) {
       order: Array.isArray(fresh.priority) ? fresh.priority.slice() : [],
       cross: fresh.crossProvider === 'allow' ? 'allow' : 'never',   // (B-d578 F3b) «Ask me first» stays the default (r3316 (4))
       billing: fresh.billedLastResort === 'never' ? 'never' : 'allow',   // (B-87fd (1)) «Go on, billed» stays the default (r5472)
+      boundMove: fresh.boundMove === 'allow' ? 'allow' : 'ask',   // B-4373 step 2 (r13915): «Ask me first» stays the default (a member-bound pool's row only)
       fb: Array.isArray(fresh.fallbackProviders) ? fresh.fallbackProviders.map((x) => x.id) : [],
     };
     const fbChoices = codex ? [] : fallbackChoicesWithListed(list?.providerRows, be, fresh.fallbackProviders);   // (r3886 (C)) every listed provider shown, a gone one with its word
@@ -2064,7 +2082,8 @@ export function installManageAgents(App, ctx = {}) {
     const fbLock = fbUnread || fbDamaged ? fallbackLockWords({ unread: fbUnread, damaged: fbDamaged }, t) : null;
     const cross0 = st.cross, fb0 = st.fb.slice();   // (r3886 (A)) the switch and the list as the dialog OPENED: a save sends only what changed
     const billing0 = st.billing;   // (B-87fd (1)) the owner's setting as the dialog OPENED
-    let crossTouched = false, fbTouched = false, billingTouched = false;   // (r3908 (1)) what the person touched is sent with its opening value
+    const boundMove0 = st.boundMove;   // B-4373 step 2 (r13915): the member-bound pool's row as the dialog OPENED
+    let crossTouched = false, fbTouched = false, billingTouched = false, boundMoveTouched = false;   // (r3908 (1)) what the person touched is sent with its opening value
     const st0 = JSON.stringify(st);
     const nowSec = () => Date.now() / 1000;
     const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return (bound ? boundMemberState : memberState)({ serve: x.serve || null, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
@@ -2093,6 +2112,7 @@ export function installManageAgents(App, ctx = {}) {
         ${subs.length ? '' : `<div class="empty-hint">${escHtml(t('No subscription accounts yet'))}</div>`}</div>
       ${!parts.keys ? '' : fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged }, t, escHtml)}
       ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}
+      ${boundMoveRowHtml({ bound, boundMove: st.boundMove }, t, escHtml)}
       <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save">${escHtml(t('Save'))}</button></div>`;
       wire(rows);
     };
@@ -2100,6 +2120,7 @@ export function installManageAgents(App, ctx = {}) {
       // (B-d578 F3b) the section: the switch, the list (≤ FALLBACK_MAX; the ninth refused in words; a provider that cannot start says why)
       for (const r of body.querySelectorAll('input[name="pool-fb-mode"]')) r.onchange = () => { st.cross = r.value === 'allow' ? 'allow' : 'never'; crossTouched = true; draw(); };
       for (const r of body.querySelectorAll('input[name="pool-bill-mode"]')) r.onchange = () => { st.billing = r.value === 'never' ? 'never' : 'allow'; billingTouched = true; draw(); };
+      for (const r of body.querySelectorAll('input[name="pool-bound-mode"]')) r.onchange = () => { st.boundMove = r.value === 'allow' ? 'allow' : 'ask'; boundMoveTouched = true; draw(); };   // B-4373 step 2 (r13915)
       for (const cb of body.querySelectorAll('.pool-fb-cb')) cb.onchange = () => {
         const id = cb.dataset.id, c = fbChoices.find((x) => x.id === id);
         if (fbLock) { cb.checked = st.fb.includes(id); showToast(fbLock, { type: 'error' }); return; }   // (r3886 (B), r3908 (2)) no change of the list while the store cannot be read — the hub's own fact, its words
@@ -2172,8 +2193,8 @@ export function installManageAgents(App, ctx = {}) {
       if (st.mode === 'priority' && !priority.length) { showToast(t('Put at least one member in the order (or choose Automatic)'), { type: 'error' }); return; }
       let r;
       try {
-        r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched })) });   // (B-d578 F3b) the switch and the list ride the same save
-        if (r?.code === 'pool_changed_elsewhere') { showToast(r?.field === 'billedLastResort' ? t('«When no account with quota left can take the work» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now') : t('This pool\'s fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now'), { type: 'error', duration: 8000 }); close(); this._poolMembersDialog(poolId, a, refresh); return; }   // (r3908 (1)) the person chooses again on what is true
+        r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched, boundMove: bound ? st.boundMove : undefined, boundMove0, boundMoveTouched })) });   // (B-d578 F3b) the switch and the list ride the same save
+        if (r?.code === 'pool_changed_elsewhere') { showToast(r?.field === 'billedLastResort' ? t('«When no account with quota left can take the work» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now') : r?.field === 'boundMove' ? t('«When a conversation reaches its limit» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now') : t('This pool\'s fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now'), { type: 'error', duration: 8000 }); close(); this._poolMembersDialog(poolId, a, refresh); return; }   // (r3908 (1)) the person chooses again on what is true
         if (r?.error) { showToast(r.error, { type: 'error' }); return; }
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
       close(); refresh?.();

@@ -370,6 +370,11 @@ console.log('§P THE PROVIDER: the owner\'s card for a move to ANOTHER provider 
   ok(JSON.stringify(v.actions.slice(0, 3)) === '["hub-once","pool-always","hub-deny"]' && gateOf(v.hubAsk) && v.hubAsk.type === 'pool-cross-provider' && v.hubAsk.askId === 'q1',
     'the card answers the three held-ask ways, FIRST: Allow once · Always for this pool · Deny (never a typed reply)', v.actions);
   ok(!L.itemView({ ...card, status: 'done' }, { t: tEn }).actions.includes('hub-once'), 'a resolved card has no answer buttons');
+  // B-4373 step 2 (主开发 r13915): the member-bound pool's at-limit card answers the same three ways — its Always sets the POOL's
+  // «Move without asking» (its own button: the press answers 'always' on ITS door, never the cross card's)
+  const bound = L.itemView({ ...card, id: 'ut-b', action: { type: 'pool-bound-move', askId: 'b1', poolId: 'pool-1' } }, { t: tEn });
+  ok(JSON.stringify(bound.actions.slice(0, 3)) === '["hub-once","pool-bound-always","hub-deny"]' && gateOf(bound.hubAsk) && bound.hubAsk.type === 'pool-bound-move' && bound.hubAsk.askId === 'b1',
+    'B-4373: the bound pool\'s at-limit card answers Allow once · Always for this pool · Deny, FIRST — its Always its own button', bound.actions);
   const TEXT = 'Moving "{title}" to {member} ({provider}) needs your OK — it restarts the conversation and its model becomes {model}';
   const LINE = 'Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}';
   const p = { title: 'Fix the build', member: 'DeepSeek row', provider: 'DeepSeek', model: 'deepseek-chat' };

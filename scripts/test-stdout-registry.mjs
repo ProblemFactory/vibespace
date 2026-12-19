@@ -63,6 +63,7 @@ const engine = {
   noteTurnStopped() { }, // 2026-09-22: the authoritative idle record is a soft-deferred pool move's FIRST STOP (warm-soft-defer)
   noteTurnError() { }, noteTurnRunning() { }, // lane auto-resume-bulk: the turn's typed error (the stop verdict reads it) + a turn that starts ends the stop
   noteTurnStart() { }, // B-f276 r5188: a turn's start ends the held mark of the slot ledger (codex task_started, ACP prompt_start destructure it)
+  noteBoundWall() { }, feedOwedLine() { }, // B-4373 step 2 (主开发 r13915): the ACP consumer's word of a written wall (a member-bound pool's one decision) and the line a move owes the restarted conversation
   noteStreamRecord() { }, recordIsLate: () => false, // lane-hot-switch: the late-record rule's clock + the odometer's question (a live stub: nothing here is a backlog)
   settleTurnLane() { }, // r3: the consumer binds it on the session so session-stdout's TEARDOWN can close the per-turn lane decision (a turn that ends by the wrapper dying emits no `result`)
   // r3-r2: the target-less lock latch asks the engine whether the model that

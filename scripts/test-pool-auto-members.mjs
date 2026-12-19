@@ -1202,7 +1202,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     ck('unit A r6904: the hunt\'s readings hang on the run\'s own clock — Home on the run\'s day and three hours later alike (the engine legs read the real clock)',
       at(runForm, RUN).member === 'Home' && at(runForm, RUN + 3 * 3600).member === 'Home' && at(runForm, RUN).basis === 'read');
   }
-  const mbWorld = (AM = AccountManager, E = null) => {   // E: an engine module (a red's copy)
+  const mbWorld = (AM = AccountManager, E = null, todos = null) => {   // E: an engine module (a red's copy); todos: B-4373 step 2's For-you stub (r13915)
     const root = fsx.mkdtempSync(path.join(scr, 'mb-')), dataDir = path.join(root, 'data');
     const am = new AM({ dataDir });
     const ids = ['Work', 'Home', 'Spare'].map((name) => am.createHomeSubscription(MBID, { name }).id);
@@ -1217,7 +1217,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       getHosts: () => ({ device: async () => ({ poolOrders: async (o) => { orders.push(o); }, ackPoolOrdersLog() { } }) }),
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
-      getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => ({ add: () => ({ id: 'x' }), setStatus() { }, openItems: () => [], onStatus() { } }),
+      getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => todos || ({ add: () => ({ id: 'x' }), setStatus() { }, openItems: () => [], onStatus() { } }),
     });
     const poolPaths = () => { const out = []; for (const d of ['mbx-subs', 'pool-links']) { let l = []; try { l = fsx.readdirSync(path.join(dataDir, d)); } catch { l = []; } for (const n of l) if (/^pool-/.test(n)) out.push(d + '/' + n); } return out; };
     return { root, dataDir, am, ids, eng, reading, poolPaths, orders, sessions };
@@ -1560,6 +1560,174 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     SESS._noteSweptRows([]);
     homes(path.join(scr, 'marks-end'));
     fsx.rmSync(sw0.root, { recursive: true, force: true }); fsx.rmSync(sw2.root, { recursive: true, force: true });
+  }
+  // ── B-4373 STEP 2's LAST PIECE (主开发 r13912 / r13915 / r13916): THE MOVE AT A LIMIT ON A MEMBER-BOUND POOL ────────────────────
+  // At a turn's end a member-bound pool's conversation that met its wall gets ONE decision over the readings already held (decideBoundMove):
+  // by default a card (one a conversation; Allow once / Always for this pool / Deny — a Deny holds until the limit lifts), under the pool's
+  // boundMove 'allow' the POOL's own move (the spend guard's hourly limit asked first, 'pool-restart'; then the existing mover, as the pool;
+  // the page that has it open starts it there — road (a): nothing sent). Each law with its red (an engine copy).
+  {
+    console.log('— B-4373 step 2: the move at a limit on a member-bound pool');
+    const { mutantCopies: mcB } = await import('./mutant-copy.mjs');
+    const { anchored: anB } = await import('./scratch.mjs');
+    const CM = require(path.resolve('src/server/conversation-move.js'));
+    const realShared = CM.shared;
+    const tick = () => new Promise((r) => setImmediate(r));
+    const TITLE = (pool, from, to) => `A conversation of Pool "${pool}" reached its limit on ${from}. Move it to ${to}?`;
+    const LINE = (to, from) => `Moved to ${to} after reaching its limit on ${from}. It is ready there; nothing was sent.`;
+    const mkTodos = () => ({ added: [], statuses: [], add(k, o) { this.added.push({ k, o }); return { id: 'it' + this.added.length }; }, setStatus(id, st, by) { this.statuses.push({ id, st, by }); }, openItems: () => [], onStatus() { } });
+    // a member-bound world: Work (G 70 % used) and Home (G 20 % used) signed in; a conversation on Work, its pool marked
+    const boundWorld = (E = null) => {
+      const todos = mkTodos();
+      const wb = mbWorld(AccountManager, E, todos);
+      const [bWk, bHm, bSp] = wb.ids;
+      wb.reading(bWk, [rlim(G, [['7d', 70, rwk]])]);
+      wb.reading(bHm, [rlim(G, [['7d', 20, rwk]])]);
+      const PB = quietly(() => wb.am.createPool({ name: 'Team', backend: MBID })).id;
+      let n = 0;
+      const conv = (over = {}) => {   // a live conversation of the pool, on Work, idle; its page open (a fake page that keeps what it is sent)
+        n++;
+        const page = { readyState: 1, sent: [], send(m) { this.sent.push(JSON.parse(m)); } };
+        const s = { _webuiId: `sb-${n}`, backend: MBID, backendSessionId: `1111111${n}-2222-3333-4444-555555555555`, _accountId: bWk, _poolMark: { pool: PB }, name: `Bound ${n}`, _isStreaming: false, clients: new Map([[page, true]]), ...over };
+        wb.sessions.set(s._webuiId, s);
+        return { s, page };
+      };
+      const wall = { limitId: G, resetsAtMs: Date.now() + 3600e3 };
+      return { wb, todos, PB, bWk, bHm, bSp, conv, wall };
+    };
+    // the mover and the spend guard, as each leg names them (restored after)
+    const moves = [];
+    const fakeMover = (answer = null) => { CM.shared = () => ({ move: async (o) => { moves.push(o); return answer || { ok: true, code: 'moved', live: true, restartOn: o.to, from: 'w', to: o.to }; } }); };
+    const guardOf = (eng, verdict) => { const SG = eng.spendGuard, was = { authorize: SG.authorize, note: SG.note, release: SG.release }, asked = [], noted = [];
+      SG.authorize = (o) => { asked.push(o); return verdict; }; SG.note = (o) => { noted.push(o); }; SG.release = () => { };
+      return { asked, noted, restore: () => Object.assign(SG, was) }; };
+    try {
+      const B = boundWorld();
+      // (1) THE CARD BY DEFAULT — at a wall the stream named after the turn's end (decided at once)
+      const c1 = B.conv();
+      quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
+      const it1 = B.todos.added[0], a1 = it1 && it1.o && it1.o.action;
+      ck('step 2 (1) a wall on a member-bound pool files ONE card «Move it to …?» — to the member with the most room (Home), words from the hub\'s own facts',
+        B.todos.added.length === 1 && !!a1 && a1.type === 'pool-bound-move' && a1.poolId === B.PB && it1.o.text === TITLE('Team', 'Work', 'Home') && it1.o.i18n.text.key === 'A conversation of Pool "{pool}" reached its limit on {from}. Move it to {to}?', JSON.stringify(it1 && it1.o.text));
+      ck('step 2 (1) the card\'s three sentences say the move, the ready state and «nothing is sent until you type» — never «starts again» or «continues» (r13916, byte for byte)',
+        !!it1 && it1.o.detail === 'Allow once moves it to Home now. It is ready there, and nothing is sent until you type. Always lets this pool move a conversation by itself when it reaches a limit, each move counted in the pool\'s hourly limit. Deny keeps it on Work, and you are not asked again about it until its limit lifts.' && !/start(s)? again|continu/i.test(it1.o.detail), it1 && it1.o.detail);
+      // (2) ONE CARD A CONVERSATION
+      quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
+      ck('step 2 (2) a second wall of the same conversation while its card stands files nothing more', B.todos.added.length === 1);
+      // (3) DENY
+      fakeMover(); moves.length = 0;
+      const d3 = quietly(() => B.wb.eng.answerBoundMoveAsk(a1.askId, { answer: 'deny' }));
+      quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
+      ck('bound card: Deny ⇒ nothing moves — the card settled «denied», and a new wall before the limit lifts asks nothing',
+        !!d3 && d3.ok && d3.state === 'denied' && moves.length === 0 && B.todos.added.length === 1 && B.todos.statuses.some((x) => x.by === 'denied') && (B.wb.eng._boundQuiet.get(`${MBID}:${c1.s.backendSessionId}`) || 0) > Date.now());
+      // the limit lifted (its Deny's hold over): the next wall asks again
+      B.wb.eng._boundQuiet.clear();
+      quietly(() => B.wb.eng.noteBoundWall(c1.s, B.wall));
+      const a2 = B.todos.added[1] && B.todos.added[1].o.action;
+      ck('step 2 (3) once its limit lifted, the next wall asks again (a new card)', B.todos.added.length === 2 && !!a2 && a2.askId !== a1.askId);
+      // (4) ALLOW ONCE — the person's own move (the route makes it, as the press; the answer names what to move)
+      const r4 = quietly(() => B.wb.eng.answerBoundMoveAsk(a2.askId, { answer: 'once' }));
+      const landed = quietly(() => B.wb.eng.boundMoveAnswered(a2.askId, { ok: true, code: 'moved', live: true, restartOn: B.bHm }));
+      const ckey = String(c1.s.backendSessionId);
+      ck('bound card: Allow once ⇒ a person moves it — the answer names the conversation, the member it offered (Home) and its page; once landed the card settles «moved»',
+        !!r4 && r4.ok && r4.state === 'move' && r4.to === B.bHm && r4.from === B.bWk && r4.conv === ckey && r4.sid === c1.s._webuiId && r4.toName === 'Home' && r4.fromName === 'Work' && landed === true && B.todos.statuses.some((x) => x.by === 'moved'), JSON.stringify(r4));
+      const owed = B.wb.eng._boundLinesOwed.get(ckey), left = B.wb.eng._boundLeft.get(`${MBID}:${ckey}`) || [];
+      ck('step 2 (4) the line it owes the restarted conversation says it is moved and READY, nothing sent (its template beside it); Work is remembered as left until its reset',
+        !!owed && owed.text === LINE('Home', 'Work') && owed.i18n && owed.i18n.key === 'Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.' && left.some((x) => x.account === B.bWk && x.until > Math.floor(Date.now() / 1000)), JSON.stringify(owed));
+      B.wb.eng.feedOwedLine(c1.s);   // the process the move ended: not fed to it
+      const keptForRestart = B.wb.eng._boundLinesOwed.has(ckey);
+      B.wb.eng.feedOwedLine({ _webuiId: 'sb-restarted', backendSessionId: ckey });
+      ck('step 2 (4) the line is fed ONCE, to the restarted conversation (never to the process the move ended)', keptForRestart && !B.wb.eng._boundLinesOwed.has(ckey));
+      // (5) ALWAYS FOR THIS POOL / THE SETTING 'allow' — the pool's own move: the guard first, then the mover as the pool, then ONE page
+      quietly(() => B.wb.am.updatePool(B.PB, { boundMove: 'allow' }));
+      fakeMover(); moves.length = 0;
+      const G5 = guardOf(B.wb.eng, { ok: true, hold: 'h5' });
+      const before5 = B.todos.added.length;
+      const c5 = B.conv();
+      quietly(() => B.wb.eng.noteBoundWall(c5.s, B.wall));
+      await tick(); await tick();
+      G5.restore();
+      const m5 = moves[0], p5 = c5.page.sent[0];
+      ck('step 2 (5) under «Move without asking» the POOL moves it: the spend guard asked FIRST for «pool-restart» on the account it lands on (Home), counted after; the mover as the pool, to Home; no card',
+        G5.asked.length === 1 && G5.asked[0].reason === 'pool-restart' && G5.asked[0].identity && G5.asked[0].identity.name === 'Home' && G5.noted.length === 1 && G5.noted[0].reason === 'pool-restart'
+        && !!m5 && m5.by && m5.by.kind === 'pool' && m5.to === B.bHm && m5.id === c5.s.backendSessionId && B.todos.added.length === before5, JSON.stringify({ asked: G5.asked.length, noted: G5.noted.length, m5 }));
+      ck('step 2 (5) …and the page that has it open is told to start it there (road (a): a resume on Home, nothing sent)',
+        !!p5 && p5.type === 'pool-bound-moved' && p5.restartOn === B.bHm && p5.backendSessionId === c5.s.backendSessionId && p5.webuiId === c5.s._webuiId, JSON.stringify(p5));
+      // (6) the guard refuses ⇒ nothing moves; the card asks instead
+      moves.length = 0;
+      const G6 = guardOf(B.wb.eng, { ok: false, why: 'hour-cap' });
+      const before6 = B.todos.added.length;
+      const c6 = B.conv();
+      quietly(() => B.wb.eng.noteBoundWall(c6.s, B.wall));
+      await tick(); await tick();
+      G6.restore();
+      ck('step 2 (6) the hourly limit refuses the pool\'s own move ⇒ nothing moves, the owner is asked instead (one card)', moves.length === 0 && B.todos.added.length === before6 + 1 && c6.page.sent.length === 0);
+      // (7) no other member with room ⇒ nothing asked, nothing moved; a conversation with no pool mark ⇒ nothing
+      quietly(() => B.wb.am.updatePool(B.PB, { boundMove: 'ask' }));
+      B.wb.reading(B.bHm, [rlim(G, [['7d', 100, rwk]])]); B.wb.reading(B.bSp, [rlim(G, [['7d', 100, rwk]])]);   // every other member at its limit (Spare's reading too: the fixture's harness states no login lifetime, so it is a candidate)
+      const before7 = B.todos.added.length;
+      const c7 = B.conv(), c7b = B.conv({ _poolMark: null });
+      quietly(() => { B.wb.eng.noteBoundWall(c7.s, B.wall); B.wb.eng.noteBoundWall(c7b.s, B.wall); });
+      ck('step 2 (7) no other member has room ⇒ nothing is asked; a conversation the pool does not mark ⇒ nothing', B.todos.added.length === before7);
+      // (8) THE STORE: the setting is a member-bound pool's, refused by name otherwise; a stale dialog refused by name
+      let e8a = null, e8b = null;
+      try { quietly(() => B.wb.am.updatePool(B.PB, { boundMove: 'sometimes' })); } catch (e) { e8a = e; }
+      try { quietly(() => B.wb.am.updatePool(B.PB, { boundMove: 'allow', boundMoveOpened: 'allow' })); } catch (e) { e8b = e; }
+      ck('step 2 (8) the store keeps boundMove as chosen; another value is refused by name; a stale dialog\'s edit is refused by name (field boundMove)',
+        B.wb.am.get(B.PB).boundMove === 'ask' && !!e8a && /boundMove must be 'ask' or 'allow'/.test(e8a.message) && !!e8b && e8b.code === 'pool_changed_elsewhere' && e8b.field === 'boundMove');
+      ck('step 2 (8) the pure mode: anything but «allow» reads as the default, «ask»', APA.boundMoveMode(undefined) === 'ask' && APA.boundMoveMode('allow') === 'allow' && APA.boundMoveMode('x') === 'ask');
+      fsx.rmSync(B.wb.root, { recursive: true, force: true });
+
+      // ── THE REDS: an engine copy per law
+      const MUb = mcB('bound-move-red', path.resolve('.'));
+      const ESRC = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
+      const redEng = (edits, name) => MUb.load('src/server/usage-pool-engine.js', edits.reduce((t, [a, b]) => anB(t, a, b, name), ESRC), name);
+      // red (2): one card a conversation — both guards out ⇒ a second wall files a second card
+      {
+        const E = redEng([["  if (_boundAsks.has(key)) return null;   // r13915: one card a conversation — a second wall while it stands files nothing more\n", ''],
+          ['  if (_boundAsks.has(key)) return _boundAsks.get(key).askId;\n', '']], 'bound-two-cards');
+        const R = boundWorld(E), cr = R.conv();
+        quietly(() => { R.wb.eng.noteBoundWall(cr.s, R.wall); R.wb.eng.noteBoundWall(cr.s, R.wall); });
+        ck('step 2 RED (2) a copy without «one card a conversation»: a second wall files a SECOND card (the leg above can fail)', R.todos.added.length === 2);
+        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+      }
+      // red (3): the Deny's hold out ⇒ a new wall asks again before the limit lifts
+      {
+        const E = redEng([['  if (quiet && quiet > now) return null;   // a Deny holds until the limit lifts\n', '']], 'bound-deny-hold');
+        const R = boundWorld(E), cr = R.conv();
+        quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall));
+        const q = R.todos.added[0] && R.todos.added[0].o.action;
+        quietly(() => { R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'deny' }); R.wb.eng.noteBoundWall(cr.s, R.wall); });
+        ck('step 2 RED (3) a copy whose Deny holds nothing: a new wall asks AGAIN before the limit lifts', R.todos.added.length === 2);
+        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+      }
+      // red (5a): the setting ignored ⇒ under «allow» a card is filed and nothing moves
+      {
+        const E = redEng([["  if (require('../account-pool-auto.js').boundMoveMode(b.a.boundMove) === 'allow') { boundMoveByPool(b, session, conv, d.member, w, now); return { by: 'pool', to: d.member }; }\n", '']], 'bound-mode-ignored');
+        const R = boundWorld(E);
+        quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'allow' }));
+        fakeMover(); moves.length = 0;
+        const cr = R.conv();
+        quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall));
+        await tick(); await tick();
+        ck('step 2 RED (5a) a copy that ignores the pool\'s setting: under «Move without asking» it still asks and nothing moves', R.todos.added.length === 1 && moves.length === 0);
+        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+      }
+      // red (5b): the pool's own move without the spend guard ⇒ the guard is never asked (the leg's «asked first» reads it)
+      {
+        const E = redEng([["  try { av = spendGuard.authorize({ reason: 'pool-restart', session, sessionId: session._webuiId, sessionName: session.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }\n", '  av = { ok: true, hold: null };\n']], 'bound-no-guard');
+        const R = boundWorld(E);
+        quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'allow' }));
+        fakeMover(); moves.length = 0;
+        const GR = guardOf(R.wb.eng, { ok: true, hold: 'hr' });
+        const cr = R.conv();
+        quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall));
+        await tick(); await tick();
+        GR.restore();
+        ck('step 2 RED (5b) a copy whose pool move asks no spend guard: it moves with the guard never asked (the hourly limit would count nothing)', moves.length === 1 && GR.asked.length === 0);
+        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+      }
+    } finally { CM.shared = realShared; }
   }
   fsx.rmSync(w.root, { recursive: true, force: true });
   H.unregister(MBID);

@@ -118,7 +118,7 @@ console.log('— ④ the roster rows say why a provider cannot start');
 console.log('— ⑤ the wiring');
 {
   const S = read('src/lib/manage-agents.js'), R = read('src/server/account-usage-routes.js');
-  ok(S.includes("body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched })) });")
+  ok(S.includes("body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched, boundMove: bound ? st.boundMove : undefined, boundMove0, boundMoveTouched })) });")
     && S.includes("cross: fresh.crossProvider === 'allow' ? 'allow' : 'never',") && S.includes("if (st.fb.length >= FALLBACK_MAX) { cb.checked = false; showToast(t('A pool lists at most {n} pay-as-you-go API keys — remove one first', { n: FALLBACK_MAX })")
     && S.includes("if (c && !c.ready) { const why = fallbackNotReadyWords(c.notReady, t); if (why) showToast(why"),
     '⑤ the switch and the list ride the dialog\'s ONE save (Claude pools only), the switch starts from the pool\'s own (never unless allow), the ninth is refused in words, a provider that cannot start says why at its press');
@@ -219,7 +219,9 @@ const lawD = async (MOD) => {
   const afterPage = am.get(P).crossProvider || 'never';
   const pressBearer = await call('POST /api/accounts/:poolId/fallback/move-back', { poolId: P }, {}, { authorization: BEARER });
   const pressPage = await call('POST /api/accounts/:poolId/fallback/move-back', { poolId: P }, {}, PAGE);
-  return { bearerSwitch, afterBearer, bearerMembers: bearerMembers.code, page: page.code, afterPage, pressBearer, pressPage };
+  // (B-4373 step 2, r13915) the pool's «Move without asking» on a member-bound pool is a person's field too
+  const bearerBound = await call('PATCH /api/accounts/pool/:id', { id: P }, { boundMove: 'allow' }, { authorization: BEARER });
+  return { bearerSwitch, afterBearer, bearerMembers: bearerMembers.code, page: page.code, afterPage, pressBearer, pressPage, bearerBound };
 };
 console.log('— ⑦ the hub\'s own laws, by the store and by requests (r3886 (B) (C) (D) (F))');
 {
@@ -233,6 +235,8 @@ console.log('— ⑦ the hub\'s own laws, by the store and by requests (r3886 (B
   ok(d.bearerSwitch.code === 403 && d.bearerSwitch.body && d.bearerSwitch.body.code === 'human_only' && d.afterBearer === 'never' && d.bearerMembers === 200 && d.page === 200 && d.afterPage === 'allow'
     && d.pressBearer.code === 403 && d.pressBearer.body && d.pressBearer.body.code === 'human_only' && d.pressPage.code === 200 && d.pressPage.body && d.pressPage.body.queued === 1,
     '⑦ (r3886 (D)) BY REQUESTS through the real routes: a PATCH carrying the switch with a bearer is refused (human_only) and changes nothing; a members-only PATCH with it is judged as before; the page\'s own PATCH sets it; the press with a bearer is refused, the page\'s press queues', d);
+  ok(d.bearerBound.code === 403 && d.bearerBound.body && d.bearerBound.body.code === 'human_only',
+    '⑦ (B-4373 step 2) a PATCH carrying the bound pool\'s move setting with a bearer is refused by the same verdict (human_only)', d.bearerBound);
   // (F) TWO PAGES: a change saved on one page rides the push every open page redraws from
   const pushes = [], dir = scratchDir('pool-fallback-page-two'), am = new AccountManager({ dataDir: dir, onChange: (l) => pushes.push(l) });
   const A = am.createSubscription({ name: 'Two' }).id; login(am, A);
@@ -435,10 +439,11 @@ console.log('— RED COPIES (each LOADED, its leg RUN on it — r3886 (E))');
   const cx = lawC(noKeep);
   ok(cx.kept !== 'ok', 'CONTROL (loaded, run): a store copy that refuses a listed id the store does not know refuses the person\'s save ⇒ ⑦\'s (C) leg goes RED', cx);
   const AURS = read('src/server/account-usage-routes.js');
-  const VERDICT = "    if (req.body && (req.body.crossProvider !== undefined || req.body.fallbackProviders !== undefined || req.body.billedLastResort !== undefined)) { const who = require('../routes/vault.js').personVerdict(req);";   // (B-87fd (1)) the owner's never-bill setting joined the verdict's fields
+  const VERDICT = "    if (req.body && (req.body.crossProvider !== undefined || req.body.fallbackProviders !== undefined || req.body.billedLastResort !== undefined || req.body.boundMove !== undefined)) { const who = require('../routes/vault.js').personVerdict(req);";   // (B-87fd (1)) the owner's never-bill setting joined the verdict's fields
   const noVerdict = M.load('src/server/account-usage-routes.js', anchored(AURS, VERDICT, "    if (false) { const who = require('../routes/vault.js').personVerdict(req);", 'the PATCH\'s verdict cut'), 'no-verdict');
   const dx = await lawD(noVerdict);
   ok(dx.bearerSwitch.code === 200 && dx.afterBearer === 'allow', 'CONTROL (loaded, run): a routes copy without the PATCH\'s verdict lets a bearer turn «Move without asking» on ⇒ ⑦\'s (D) leg goes RED', { code: dx.bearerSwitch.code, after: dx.afterBearer });
+  ok(!(dx.bearerBound.body && dx.bearerBound.body.code === 'human_only'), 'CONTROL (loaded, run): the same copy lets a bearer\'s bound-move setting through to the store ⇒ ⑦\'s B-4373 leg goes RED', dx.bearerBound);
 }
 
 report();

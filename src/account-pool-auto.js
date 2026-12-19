@@ -384,6 +384,11 @@ function spareLaneRemaining(cache, nowSec) { const l = spareLaneOf(cache, nowSec
 // aliases, defaultModel, modelsSource}); once src/model-providers.js lands, these two delegate to its servesModel / resolveModel.
 const CROSS_PROVIDER_MODES = Object.freeze(['never', 'allow']);
 function crossProviderMode(v) { return CROSS_PROVIDER_MODES.includes(v) ? v : 'never'; }
+// B-4373 step 2's last piece (主开发 r13915, the owner's decision of 2026-11-30): a MEMBER-BOUND pool's conversation that meets its
+// wall is moved to another member with room — ASKED EACH TIME by default (a card: 'ask'), or by the pool itself under 'allow'
+// (each move counted in the hourly limit; a person's own press is not). Anything else reads as the default.
+const BOUND_MOVE_MODES = Object.freeze(['ask', 'allow']);
+function boundMoveMode(v) { return BOUND_MOVE_MODES.includes(v) ? v : 'ask'; }
 function providerKey(p) {
   if (p && typeof p === 'object') return String(p.id || p.kind || '') || null;
   return typeof p === 'string' && p ? p : null;
@@ -2462,6 +2467,6 @@ module.exports = {
   said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS, UNPLACEABLE_PLURALS, unplaceablePluralsOf,   // 主开发 r8329 / r8373: the pool's words as templates
   wallDoor, evalGateOpen, EVAL_GATE_MS,
   quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
-  CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
+  CROSS_PROVIDER_MODES, crossProviderMode, BOUND_MOVE_MODES, boundMoveMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
   classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf,
   nameKindOf, journalWordOf, journalTextOf, FREE_TEXT_HEAD, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE
