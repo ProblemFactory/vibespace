@@ -67,6 +67,13 @@ const READ_AGAIN_MS = 10_000;   // cure r1: a read again past this is said slow;
 // r11226 S2: at most LOG_OWED_PER_SWEEP owed last lines asked a sweep — 4: two slots' worth twice over, so a first start after the
 // update asks them a few at a time and none waits a whole bound behind the others
 const LOG_READ_BOUND_MS = 5000, LOG_READS_OUT_MAX = 2, LOG_LINE_MAX = 8, LOG_OWED_PER_SWEEP = 4;
+// row B-1ec1 slice A (主开发 r14077 (a) / r14113): A RUN's TWO RECORDS (its process record pid.json, its bound bound.json) ARE READ OFF THE
+// LOOP on a line of THEIR OWN — never the log readers' (a person's log read never waits behind a start's housekeeping): at most
+// REC_READS_OUT_MAX of ALL runs' record reads out at once (1: with the log line's 2, the runtime's pool of four keeps one thread for
+// the rest of the hub on a data folder that hangs), each asker answered within REC_READ_BOUND_MS, at most REC_LINE_MAX waiting (past
+// it: «not read» at once); a run's record is read ONCE (whole) and kept with the run in memory. Each a deps seam for a fast suite
+const REC_READS_OUT_MAX = 1, REC_READ_BOUND_MS = 5000, REC_LINE_MAX = 64;
+const REC_BOUND_LOOK_MS = 60000;   // 主开发 r14118 S3: past the start's own look (START_LOOK_MS), this much more — an ANSWERED absent bound record asked after both is FINAL for its run (job-wrapper.js writes it once, at most two gated rungs of 3 s after its stamp; a write that failed is never written again)
 /** r11096 MUST A: the clear's two marks — a clear that lands between a read's ask and its landing moves this; a run the clear COVERS
  *  (started at or before it) keeps and serves nothing of its log */
 const clearMarkOf = (job) => Math.max(Number(job && job.clearedAt) || 0, Number(job && job.reclearedAt) || 0);
@@ -283,7 +290,14 @@ const KILL_ACT_SETTLE_MS = 100;   // B-6eab (c): an act's shape asks end this mu
 const SHAPES_KEPT = 4096;   // B-6eab: shapes kept by number and start (live only, never saved; the oldest go first)
 const SHAPE_CUT_MS = 50;   // B-6eab's follow (主开发 r11626 K5): a shape ask's child is cut this much before its caller's bound — what it handed before the cut arrives inside it
 // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the words of a stop refused because the job's main process IS this hub
+const REC_NAMES = new Set(['pid.json', 'bound.json']);   // row B-1ec1 slice A: the run's records kept in memory
+const recWhole = (name, v) => name !== 'pid.json' || (Number(v && v.pid) > 1 && (Number(v.starttime) > 0 || !!(v && v.lstart)));
+const recHeld = (k) => !!k && ((k.state === 'data' && !k.notWhole) || !!k.final);   // 主开发 r14210 M3: KEPT is a whole record (or S3's final absent); a stamp that parses is still answered as data
+const REC_UNANSWERED = new Set(['not read yet', 'ETIMEDOUT', 'EWAITED', 'ELINE']);   // r14210 M2: NOT ANSWERED — not read yet, the read's bound, the wait's bound, the line full
+const recWaits = (a) => !!a && a.state === 'unreadable' && !!a.waiting;
+const REC_WAIT_DOUBT = 'its process record has not been read yet';   // r14222 e: _runDoubt's words for a record not answered — never a saved doubt   // an ANSWERED failure (torn bytes, an errno not absent) is no wait: the base's own road   // a stamp with a start (or its listing's start text)
 const HUB_MAIN_WORDS = 'this job is the running VibeSpace: it is not stopped here';
+const HUB_UNREAD_RECORD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (its process record has not been read yet): it is not stopped here';   // row B-1ec1 slice A
 const HUB_UNREAD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';   // 主开发 r13809: the main door where its read did not answer
 // B-2c5c (主开发 01:57Z): the errnos of a scope list that no longer EXISTS — read as an EMPTY scope (data/bin/job-wrapper.js holds the same set)
 const GONE_LIST = new Set(['ENOENT', 'ENOTDIR', 'ENODEV']);
@@ -1282,6 +1296,26 @@ class JobManager {
    *  read-modify-write to lose. ONE archive write, ONE store flush and ONE
    *  broadcast per sweep, never per record — IN THAT ORDER: the store is
    *  flushed only after the archive copy is durable. `now` is injectable. */
+  /** row B-1ec1 slice A (主开发 r14247, the root): THE ARCHIVE's RECORDS before its sweep — the last run's process record of each record
+   *  the clock releases (archiveVerdict) is asked and awaited (the promise form, the line's own bound) unless it already answered (any
+   *  answer: the sweep's stamp check reads it); null when there is none to ask. The pass awaits it when the archive is due; a sweep
+   *  whose records are not read yet KEEPS those records (unknown), never archives them */
+  archiveReady({ now: at = now() } = {}) {
+    const pol = this._archivePolicy(), rows = [];
+    for (const job of this.jobs.values()) {
+      const v = M.archiveVerdict(job, { now: at, doneAfterMs: pol.doneAfterMs, failedAfterMs: pol.failedAfterMs, alive: false, cronParentActive: this._cronParentActive(job) });
+      const run = v.archive && job.runs && job.runs[job.runs.length - 1], k = run && run._rec && run._rec['pid.json'];
+      if (run && !(k && !recWaits(k))) rows.push([job, run]);
+    }
+    if (!rows.length) return null;
+    const most = this.d.recLineMax || REC_LINE_MAX;   // never more asked at once than the line holds (an ELINE answer keeps a record «not read»)
+    return (async () => {
+      for (let i = 0; i < rows.length; i += most) {
+        const ans = await Promise.all(rows.slice(i, i + most).map(([j, r]) => this._recWait(j, r, 'pid.json')));
+        if (ans.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'))) return;   // a folder that met the read's bound: the rest wait for the next pass
+      }
+    })();
+  }
   archiveSweep({ now: at = now(), why = 'tick', answer = null, listing } = {}) {   // listing: the sweep pass's ONE (r12779 B1; none: unknown where there is no procfs)
     // r1908 (4): `answer` hears EVERY end — at the landing when records were handed, at once on each early return (nothing moved, all
     // handed already, a refusal)
@@ -2864,7 +2898,7 @@ class JobManager {
     const f = path.join(this._ctlDir(job, run.startedAt), 'pid.json'), holds = this._stampHolds || (this._stampHolds = new Map());
     const h = holds.get(f);
     if (h) return { state: 'unknown', code: h.code, held: true };   // no read while held: the hold reads, off the loop
-    const a = this._ctlAnswer(job, run, 'pid.json');
+    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot' });   // row B-1ec1 slice A: the boot's read before the first turn; every other road the kept record
     if (a.state === 'data') return { state: 'data', stamp: a.value };
     if (a.state === 'missing') return { state: 'missing', stamp: null };
     const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
@@ -3340,6 +3374,7 @@ class JobManager {
     if (latch.has(run)) return true;   // its read (SHOULD 3): proven once, true for this process's life — a wrapper killed later moves our parent, not the fact
     if (run.hubMain && run.hubMainAt === this._bootAt) return true;   // B-2c5c unit 2: proven by THIS process (its boot) — the persisted fact, this generation's
     const st = this._readStamp(job);
+    if (!st && act && !this._waitsForDisk(run) && recWaits(this._recKept(job, run, 'pid.json'))) return 'unread';   // a run that only waits for the disk has no process: passed, as the base passed it   // row B-1ec1 slice A (r14077 (d)): a record not read is never «not the hub» at a door
     if (!st || !(Number(st.pid) > 1) || st.bootId !== bootId()) return false;
     // its read (SHOULD 2): the hub IS the main, or runs UNDER it (a launcher: `./run.sh`, `npm start` — a stop of the launcher ends or
     // orphans this hub): this process's own parent chain reaches the run's wrapper by its identity (pid + start). A fast suite's stand-in
@@ -3380,7 +3415,8 @@ class JobManager {
   /** B-2c5c (THE MAIN DOOR): the refusal by name — said once a run and a road in the run's own log and the hub's; the job is not said
    *  stopped or ended (no stop asked, no grace, no kill step) */
   _hubMainRefusal(job, run, what = 'the stop', unread = false) {   // unread (主开发 r13809): the act's listing did not answer — refused by name, nothing signalled
-    const words = unread ? HUB_UNREAD_WORDS : HUB_MAIN_WORDS, key = unread ? `${what} (unread)` : what;
+    const recNo = unread && !(run && run._rec && run._rec['pid.json'] && run._rec['pid.json'].state === 'data');   // slice A: its record unread, not the listing
+    const words = recNo ? HUB_UNREAD_RECORD_WORDS : unread ? HUB_UNREAD_WORDS : HUB_MAIN_WORDS, key = unread ? `${what} (${recNo ? 'record unread' : 'unread'})` : what;   // 主开发 r14210 should 5: one said-once key each
     const said = this._hubMainSaid || (this._hubMainSaid = new WeakMap()), roads = said.get(run) || new Set();
     if (run && !roads.has(key)) { roads.add(key); said.set(run, roads); this.d.log(`[jobs] ${job.id}: ${what} refused — ${words}`); this._runLogLine(this._runLogFile(job), `[jobs] ${what}: refused — ${words}`); this._touch(job, { what: `${what} refused — ${words}` }); }   // its readers' should: said on the row too (a limit refused left the row silent)
     return { error: words, code: 'hub-is-main', ...(unread ? { unread: true } : {}) };   // the one code: every reader refuses alike (a removal, the panel, the batch stop)
@@ -3823,6 +3859,7 @@ class JobManager {
     return p;
   }
   async _reapOnce(job, run) {
+    { const w = this._recAwait([[job, run, 'bound.json']]); if (w) await w; }   // row B-1ec1 slice A (主开发 r14247, the root): the reap CAN wait — its bound record answered before its scope is read (never «not read yet» for «could not be read»)
     const scope = this._runScope(job, run);
     if (scope && scope.unread) {   // r9287 (3): its bound record not read — never «nothing to reap»: said once, read again at the next pass
       const st = run._reap || (run._reap = {});
@@ -3988,8 +4025,12 @@ class JobManager {
     return p;
   }
   async _clearKeptOnce(job, run, l) {
+    // 主开发 r14210 M4: THE CLEAR CAN WAIT — both records awaited (the promise form, the line's own bound); a cut below only for an ANSWERED
+    // failure or the read's bound itself (ETIMEDOUT); a wait in the line or a full line defers and saves nothing (the next decision asks again)
+    { const w = this._recAwait([[job, run, 'bound.json'], [job, run, 'pid.json']]); if (w) { const ans = await w; if (ans.some((a) => recWaits(a) && a.code !== 'ETIMEDOUT')) return; } }   // an answer already in hand awaits nothing (the clear's own order, as the base's)
     const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
     if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again
+    { const pa = this._recKept(job, run, 'pid.json'); if (pa.state === 'unreadable') { if (!l.cut) l.cut = { at: now(), why: `its process record could not be read (${pa.code}) — what it left is not judged` }; this._dirty = true; return; } }   // row B-1ec1 slice A (r14077 (d)): not read is never «nothing left»
     let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)
     const recorded = (l.pids || []).map(([pid, starttime]) => ({ pid, starttime, bootId: l.boot || '' }));
     const sent = new Map(); // pid → identity: every process its SIGTERM reached (a pid is never an identity — B-1cc6: read and proven by the one module)
@@ -4210,6 +4251,8 @@ class JobManager {
     // when its job's last run has a PROVEN end — its exit code, a run never spawned, or an end a listing judged; a person's press keeps its one read
     if (trigger !== 'manual' && this._listingRoad()) { const r0 = job.runs && job.runs[job.runs.length - 1]; if (!r0 || this._endProven(r0)) return false; }
     const stamp = this._readStamp(job);
+    { const r0 = job.runs && job.runs[job.runs.length - 1], a = !stamp && r0 && !r0.endedAt ? this._recKept(job, r0, 'pid.json') : null;   // row B-1ec1 slice A (r14077 (d)): NOT READ MAY STILL RUN
+      if (a && a.state === 'unreadable') { const what = recWaits(a) ? `its last run's process record has not been read yet${a.code === 'not read yet' ? '' : ` (${a.code})`} — not started beside it (${trigger}) until it reads` : `its last run's process record could not be read (${a.code}) — not started beside it (${trigger}): it may still run (a Stop ends that run on purpose)`; if (job._besideSaid !== 'unread') { job._besideSaid = 'unread'; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); } return true; } }
     if (!this._verifyAlive(stamp)) return false;
     const what = `its last run's wrapper still runs (pid ${stamp.pid}) — not started beside it (${trigger}); stop it, then start it again`;
     if (job._besideSaid !== stamp.pid) { job._besideSaid = stamp.pid; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); }
@@ -4224,6 +4267,7 @@ class JobManager {
     if (cut) return cut;
     if (run._scopeEmpty) return '';
     if (this._readExit(job, run)) return '';
+    { const pa = this._recKept(job, run, 'pid.json'); if (recWaits(pa)) return `${REC_WAIT_DOUBT}${pa.code === 'not read yet' ? '' : ` (${pa.code})`}`; }   // 主开发 r14210: never «unreadable» for «not read yet»
     const why = this._wrapperUnproven(this._ctlJson(job, run, 'pid.json'));
     return why === 'alive' ? '' : why;
   }
@@ -4242,9 +4286,17 @@ class JobManager {
     return scope && scope.unit ? `systemctl --user kill --signal=KILL ${scope.unit} (or vibespace-job stop ${job.id})` : `vibespace-job stop ${job.id}`;   // r9404 (c): an unread bound record names no unit — the stop door alone
   }
   _doorWords(job, run, why) { return `cannot prove the previous run is gone (${why}) — not restarted; if it is gone: ${this._ifGone(job, run)}, then start it again; if it runs: it keeps running`; }
+  /** 主开发 r14222 (e): a start's decision met a record NOT ANSWERED — said by name (once a run and a cause), no saved doubt and no
+   *  For-you notice (a record never read is no doubt): the next decision asks again */
+  _recWaitSaid(job, run, trigger, subject) {
+    const what = `not started (${trigger}): ${subject} not been read yet — asked again at the next start (nothing is decided from it meanwhile)`;
+    if (run._recWaitSaid !== what) { run._recWaitSaid = what; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); }
+    return true;
+  }
   _doubtBlocks(job, run, trigger) {
     const why = this._runDoubt(job, run);
     if (!why) return false;
+    if (why.startsWith(REC_WAIT_DOUBT)) return this._recWaitSaid(job, run, trigger, 'its last run\'s process record has');   // r14222 e: no saved doubt for «not answered»
     const ifGone = this._ifGone(job, run), what = this._doorWords(job, run, why);
     if (run._doubtSaid !== why) { run._doubtSaid = why; this.d.log(`[jobs] ${job.id} ${what} (${trigger})`); this._touch(job, { what }); }
     if (!run.doubtNoticed) {
@@ -4265,6 +4317,7 @@ class JobManager {
       this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
       return;
     }
+    { const w = this._recAwait([[job, run, 'bound.json']]); if (w) await w; }   // 主开发 r14210 M4: its scope read awaits the bound record's answer when it has none (never «not read yet» for «no scope»)
     const scope = this._runScope(job, run);
     const ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
     const killed = scope && scope.dir ? await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), 2 * (this.d.reapReadMs ?? REAP_READ_MS)) : null;   // r9178: twice the read's bound (its own list read answers first)
@@ -4310,6 +4363,7 @@ class JobManager {
     // clock: the grace runs from the start asked, the clear's inside it
     const until = now() + this._graceMs();
     await this._clearKept(job, run).catch(() => { });
+    { const w = this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json']]); if (w) await w; }   // 主开发 r14210 / r14247: the wait CAN wait — the last run's two records answered before its doubt and its scope are read (a start whose records are not answered is PENDING: _runDoubt, _runScope's unread form)
     for (;;) {
       const l = run.left, kept = !!(l && l.kept && !l.cleared && !l.gone && !(l.cut && run.doubtOver)); // a cut the person's stop ended: not held
       if (kept && l.cut) { this._doubtBlocks(job, run, trigger); return false; } // a cut walk's answer — refused at once, by the doubt's door
@@ -4317,7 +4371,7 @@ class JobManager {
       if (!kept && reaped && !this._runDoubt(job, run)) return true;
       if (now() >= until) {
         if (this._doubtBlocks(job, run, trigger)) return false; // round 8: never «did not answer» for a scope that answered
-        if (kept) return false;
+        if (kept) { if (recWaits(run._rec && run._rec['bound.json']) || recWaits(run._rec && run._rec['pid.json'])) this._recWaitSaid(job, run, trigger, 'what its last run left is not judged yet: its records have'); return false; }   // 主开发 r14222 e: the deferral said by name
         const last = (run._reap && run._reap.last) || { why: 'unread' }; // round 8: the cause the last attempt met, worded
         // r11925 (W2): every word a try can write has its own words here (test-marked-walk's census) — a try whose kill was still judging is never «did not answer a read»
         const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : last.why === 'bound' ? `its last run's bound record could not be read (${last.code})` : last.why === 'judging' ? `its last run's processes were still being judged when its reap's try ended` : last.why === 'unproven' ? `its last run's wrapper is not proven gone` : last.why === 'unread' ? `its last run's scope did not answer a read` : `its last run's scope was not reaped (${last.why})`;
@@ -4442,13 +4496,21 @@ class JobManager {
     if (!job || !this._vaultLive(job)) return false;
     // a SCHEDULE's approval is the cron's (D4): its run that is up holds the value too — stopped with it (the second adversarial
     // read: stop() of a cron settles only its WAITING runs)
-    if (job.kind === 'cron') for (const k of [...this.jobs.values()]) if (k.cronParent === job.id && ['up', 'starting', 'awaiting-user'].includes(k.state)) this.stop(k);
-    const s = this.stop(job);
+    // row B-1ec1 slice A (主开发 r14118 S1): a stop that WAITS for its run's process record changes nothing of the job — no person presses this
+    // one again, so its wait is OWED: kept while the record is not read and tried again at the next read (_stopWaitAnswered)
+    const owe = (j, a) => { const r = a && a.waits === 'record' && j.runs && j.runs[j.runs.length - 1]; if (r && r._stopWaits) r._stopWaits.owed = String(words || 'its vault value was taken back'); return a; };
+    if (job.kind === 'cron') for (const k of [...this.jobs.values()]) if (k.cronParent === job.id && ['up', 'starting', 'awaiting-user'].includes(k.state)) owe(k, this.stop(k));
+    const s = owe(job, this.stop(job));
     if (s && s.code === 'hub-is-main' && s.unread) {   // 主开发 r13954 R5: NOT READ — the stop STAYS OWED (the sweep asks its door again at the paced pass, R2's road); the owner told once
       if (job.kind === 'service' || job.kind === 'cron') job.desiredUp = false;
       job._stopRequested = true;
       const w = `${String(words || 'its vault value was taken back')} — it still runs: this machine did not list its processes; it is stopped when it does`;
       this._touch(job, { what: w, alarm: true }); this._notifyOwner(job, { what: w }); this._save();
+      return false;
+    }
+    if (s && s.waits === 'record') {   // row B-1ec1 slice A: its stop waits for the run's process record — it still runs, never said «stopped»; the owner told once
+      const w = `${String(words || 'its vault value was taken back')} — it still runs: its process record has not been read yet; it is stopped when it reads (nothing is signalled before; a VibeSpace restart before then forgets this stop: stop it by hand then)`;
+      this._touch(job, { what: w, alarm: true }); this._notifyOwner(job, { what: w });
       return false;
     }
     if (s && s.code === 'hub-is-main') return false;   // B-2c5c: the hub running as this job is never stopped from inside — never said «stopped» (its approval is taken back all the same)
@@ -4925,7 +4987,18 @@ class JobManager {
       job.proc = { pid: run.startPid }; if (job.state === 'starting') { job.state = 'up'; if (job.kind === 'service' && job.publish && (job.ports || []).length) this._ensurePublish(job); } this._touch(job);
       return { ok: true };
     }
-    const st = this._ctlJson(job, run, 'pid.json');
+    // 主开发 r14210 M1: THE THIRD ROAD CAN WAIT — the starter's answer lost, the run's own stamp decides: awaited (the promise form, the
+    // line's own bound); an answered absent takes the failed start and the bounded look as before; a record NOT READ, or read and FAILED,
+    // keeps the run UNKNOWN — never failed on it, nothing signalled
+    if (r && r.unknown && /^no starter$/.test(String(r.why || ''))) return this._startStamped(job, run, specPath, trigger, r, { state: 'missing' });   // the request never sent: no wrapper exists, nothing to await
+    return this._recWait(job, run, 'pid.json').then((a) => this._startStamped(job, run, specPath, trigger, r, a))
+      .catch((e) => { this.d.log(`[jobs] ${job.id}: its start's answer could not be judged: ${(e && e.message) || e}`); return { error: `spawn failed: ${(e && e.message) || e}` }; });   // 主开发 r14219 / r14222 a: the base's try, on the awaited chain
+  }
+  /** the third road's verdict, on the record's ANSWER (r14210 M1) */
+  _startStamped(job, run, specPath, trigger, r, a) {
+    const live = this.jobs.get(job.id) === job && job.runs && job.runs[job.runs.length - 1] === run;   // read again after the wait
+    const st = a && a.state === 'data' ? a.value : null;
+    if (a && a.state === 'unreadable' && !(st)) { run.ask = 'unknown'; const what = `its start's answer was lost and its process record ${recWaits(a) ? 'has not been read yet' : 'could not be read'} (${a.code}) — its wrapper may have started: the run is kept unknown, judged once the record reads (${recWaits(a) ? 'a Stop waits for the record' : 'a Stop ends it on purpose'})`; if (live) { this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); } else { run.startFailed = 'its job was removed while its start was answered'; this._lateLook(job, run); } return { error: `its start is unknown: ${what}` }; }   // 主开发 r14222 N2: by branch; d: a removed job's wrapper held by the late look
     if (st && this._verifyAlive(st)) {   // the pipe lost its answer, the wrapper did not: the start happened — its own stamp says so
       run.ask = 'stamped'; run._stamped = true; run._spawnMono = monoNow();   // r12907 MUST: the THIRD road's monotonic stamp, at the moment its stamp is proven alive (errs only toward unknown, one margin)
       if (live) { job.proc = { pid: Number(st.pid) }; if (job.state === 'starting') job.state = 'up'; this._touch(job); }
@@ -5042,7 +5115,7 @@ class JobManager {
    *  failed start; data/ may sit on a network mount) */
   async _lateStamp(l) { try { return JSON.parse(await fs.promises.readFile(path.join(this._ctlDir(l.job, l.run.startedAt), 'pid.json'), 'utf-8')); } catch { return null; } }
   /** the bounded look's fact: the run's pid record is ABSENT (ENOENT) — a read that fails any other way is no «never wrote» */
-  _noPidFile(job, run) { try { fs.statSync(path.join(this._ctlDir(job, run.startedAt), 'pid.json')); return false; } catch (e) { return !!(e && e.code === 'ENOENT'); } }
+  _noPidFile(job, run) { const a = this._recKept(job, run, 'pid.json'); return a.state === 'missing' && a.askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS); }   // row B-1ec1 slice A (A4): only an ANSWERED absent asked after the bound — never «not read»
   async _lateSweep(L) {   // L: the sweep pass's ONE listing (r12779 B1)
     if (!this._lateStarts || !this._lateStarts.size) return;
     for (const [ctl, l] of [...this._lateStarts]) {
@@ -5686,14 +5759,113 @@ class JobManager {
   /** B-f276 (lane bl-proposals s1126): THE STORE READ of a run's own record → { state: 'data', value } | { state: 'missing' } |
    *  { state: 'unreadable' | 'corrupt', code } — only ENOENT is «absent» (the release answered null for a read that failed and for torn
    *  bytes alike: «no exit record», saved into the job's record) */
-  _ctlAnswer(job, run, name) {
+  _ctlAnswer(job, run, name, { sync = false } = {}) {   // sync (row B-1ec1 slice A): the boot's own read, before the first turn
     if (!run) return { state: 'missing' };
     const f = path.join(this._ctlDir(job, run.startedAt), name);
+    const kept = REC_NAMES.has(name);   // slice A: a run's process record and its bound — read off the loop ONCE, kept with the run
+    if (kept && recHeld(run._rec && run._rec[name])) return run._rec[name];   // 主开发 r14210 should 2: a KEPT record answers first, whatever the caller (no read on the loop)
+    if (kept && !sync && !(this._ctlPre && this._ctlPre.has(f))) return this._recKept(job, run, name);
     let read;
     if (this._ctlPre && this._ctlPre.has(f)) { const v = this._ctlPre.get(f); read = v == null ? { error: Object.assign(new Error('absent'), { code: 'ENOENT' }) } : typeof v === 'object' ? { error: v.error } : { text: v }; }   // B-f276 cure r2: read off the loop
     else { try { read = { text: fs.readFileSync(f, 'utf-8') }; } catch (error) { read = { error }; } }
     const ctlA = SR.storeAnswer(read, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v) });
+    if (kept && ctlA.state === 'data' && recWhole(name, ctlA.value)) (run._rec || (run._rec = {}))[name] = { state: 'data', value: ctlA.value };   // the boot's (or the late read's) WHOLE answer is kept too
     return ctlA;
+  }
+  /** row B-1ec1 slice A (主开发 r14077): A RUN's RECORD FROM MEMORY — its first WHOLE answer is kept with the run (`run._rec`, runtime only:
+   *  never saved); until then ONE read of it is asked OFF the loop on the records' own line (_recAsk) and the LAST answer is given:
+   *  { state: 'data', value } | { state: 'missing', askedAt } (an ANSWERED absent, its ask's time) | { state: 'unreadable', code } — «not read
+   *  yet», a failed read, torn bytes, a record not whole (a stamp with no start): NOT READ IS NEVER ABSENT, NEVER NOUGHT (r14077 (d)). A
+   *  kept record names its own run's process (pid and start): the judge still asks the process table for it — a kept record spares only
+   *  the FILE read (r14077 (b)); a new run is a new object with nothing kept */
+  _recKept(job, run, name) {
+    const r = run._rec || (run._rec = {}), k = r[name];
+    if (recHeld(k)) return k;   // kept: a WHOLE record, or (主开发 r14118 S3) a FINAL absent
+    this._recRead(job, run, name);
+    return k || { state: 'unreadable', code: 'not read yet', waiting: true };
+  }
+  /** 主开发 r14210 (round 336, THE ROOT): THE PROMISE FORM — a road that CAN wait awaits the record's next answer (a kept one at once)
+   *  inside the line's own bound, then judges on data, an answered absent or an ANSWERED failure; never on «not read yet» */
+  /** 主开发 r14247 (THE ROOT AGAIN): A PRESS's OWN DOOR CAN WAIT — the job's last run's two records awaited (the promise form, inside the
+   *  line's own bound) before a press's synchronous verdict; null when both are kept (the door goes on at once, as before). Every door that
+   *  serves a person's or an agent's press calls it (the page's and the agent command's stop, start, restart and rm); «not read yet» at a
+   *  press then means the data folder did not answer within its bound. The synchronous verbs stay as they are for callers that cannot wait */
+  pressReady(job) {
+    const run = job && job.runs && job.runs[job.runs.length - 1];
+    return run ? this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json']], { fresh: true }) : null;
+  }
+  _recWait(job, run, name) {
+    const k = run._rec && run._rec[name];
+    return recHeld(k) ? Promise.resolve(k) : this._recRead(job, run, name);
+  }
+  /** a road's records to await ([job, run, name] rows): a record never answered, or whose last answer was no answer (its bound, a wait,
+   *  a full line); `fresh` (a press: pressReady) — every record not KEPT, so a press reads an absent stamp anew. Null when none is owed:
+   *  such a road awaits nothing (its timing as before; an earlier answer is read, the kept read asks again beside it) */
+  _recAwait(rows, { fresh = false } = {}) {
+    const owed = (k) => (fresh ? !recHeld(k) : !k || recWaits(k));
+    const ps = rows.filter(([, run, name]) => run && owed(run._rec && run._rec[name])).map(([job, run, name]) => this._recWait(job, run, name));
+    return ps.length ? Promise.all(ps) : null;
+  }
+  /** ONE read in flight a run and a name, on the records' line; its promise resolves with the answer it stores. NOT ANSWERED (its
+   *  bound, a wait, a full line) is `waiting`; an ANSWERED failure (torn bytes, an errno that is not absent) is not; a stamp that parses
+   *  is answered as data to its reader (r14210 M3: «whole» is a rule of what is KEPT) and kept only whole (the others are asked again) */
+  _recRead(job, run, name) {
+    const asks = run._recAsk || (run._recAsk = new Map());
+    if (asks.has(name)) return asks.get(name);
+    const r = run._rec || (run._rec = {});
+    const f = path.join(this._ctlDir(job, run.startedAt), name), askedAt = now();
+    const p = this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8').then((text) => ({ text }), (error) => ({ error }))).then((read) => {   // d.recFs: a suite's stand-in file layer (readFile)
+      asks.delete(name);
+      if (recHeld(r[name])) return r[name];   // kept meanwhile (the boot's read)
+      const a = SR.storeAnswer(read, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v) });
+      const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
+      r[name] = a.state === 'data' ? { state: 'data', value: a.value, ...(recWhole(name, a.value) ? {} : { notWhole: true }) }
+        : a.state === 'missing' ? { state: 'missing', askedAt, ...(name === 'bound.json' && askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS) + (this.d.recBoundLookMs || REC_BOUND_LOOK_MS) ? { final: true } : {}) }
+          : { state: 'unreadable', code, askedAt, ...(REC_UNANSWERED.has(code) ? { waiting: true } : {}) };
+      try { this._recAnswered(job, run, name, r[name]); } catch (e) { this.d.log(`[jobs] ${job.id}: the answer of its ${name} could not be taken: ${(e && e.message) || e}`); }   // 主开发 r14222 b: the stored answer still resolves every awaiter
+      return r[name];
+    });
+    asks.set(name, p);
+    return p;
+  }
+  /** row B-1ec1 slice A (r14077 (c)): a record's answer — a Stop that WAITED for this run's process record is taken now (主开发 r14118 S1,
+   *  _stopWaitAnswered); a stop accepted earlier (its job's pending mark: a stop before the stamp existed) that met «not read» is said ONCE
+   *  by name: the job could not be reached and nothing was signalled (asked again at the next pass) */
+  _recAnswered(job, run, name, a) {
+    if (name !== 'pid.json') return;
+    const w = run._stopWaits;
+    if (w) { delete run._stopWaits; return this._stopWaitAnswered(job, run, w, a); }
+    if (a.state === 'data' || !job._stopRequested || run._recStopSaid || run.endedAt) return;
+    run._recStopSaid = true;
+    const what = `the stop could not reach the job: its process record ${a.state === 'missing' ? 'is not written yet' : `was not read (${a.code})`} — nothing was signalled; it is tried again when the record reads`;
+    this.d.log(`[jobs] ${job.id}: ${what}`); this._runLogLine(this._runLogFile(job), `[jobs] stop: ${what}`); this._touch(job, { what });   // an event: it ends no job in failure
+  }
+  /** row B-1ec1 slice A (r14077 (a) / r14113): THE RECORDS' LINE — one queue for ALL runs' record reads, at most REC_READS_OUT_MAX out at
+   *  once, each asker answered within REC_READ_BOUND_MS ({ error } ETIMEDOUT: «not read within 5 s»; EWAITED: it only waited), at most
+   *  REC_LINE_MAX waiting (ELINE at once); a read that returns after its asker was answered is dropped; the verdict waits past this turn's
+   *  I/O (the log line's r11226 S1: the bound measures the read, never the hub's own loop) */
+  _recAsk(fn) {
+    const q = this._recQ || (this._recQ = []), most = this.d.recLineMax || REC_LINE_MAX, bound = this.d.recReadBoundMs || REC_READ_BOUND_MS;
+    if (q.length >= most) return Promise.resolve({ error: Object.assign(new Error(`${q.length} record reads already wait`), { code: 'ELINE' }) });
+    return new Promise((resolve) => {
+      const a = { fn, done: false, out: false };
+      a.answer = (v) => { if (a.done) return; a.done = true; clearTimeout(a.timer); resolve(v); };
+      a.timer = setTimeout(() => { const waited = !a.out; setImmediate(() => {
+        if (a.done) return;
+        const i = q.indexOf(a); if (i >= 0) q.splice(i, 1);
+        a.answer({ error: Object.assign(new Error(waited ? 'it waited on a record read that has not returned' : 'the data folder did not answer'), { code: waited ? 'EWAITED' : 'ETIMEDOUT' }) });
+      }); }, bound);
+      if (typeof a.timer.unref === 'function') a.timer.unref();
+      q.push(a); this._recPump();
+    });
+  }
+  _recPump() {
+    const q = this._recQ, most = this.d.recReadsOutMax || REC_READS_OUT_MAX;
+    while (q && q.length && (this._recOut || 0) < most) {
+      const a = q.shift(); if (a.done) continue;
+      a.out = true; this._recOut = (this._recOut || 0) + 1;
+      Promise.resolve().then(a.fn).then((v) => v, (error) => ({ error })).then((v) => { this._recOut--; a.answer(v); this._recPump(); });
+    }
   }
   /** B-f276 (lane bl-proposals s1126): A GONE WRAPPER's RUN IS JUDGED FROM ITS EXIT RECORD — the two roads that SAVE that judgement (the
    *  boot's adoption, the sweep's) ask it here. A record whose read FAILED, or torn bytes, is HELD — never «no exit record» (the release
@@ -6177,6 +6349,14 @@ class JobManager {
   }
   async _sweepPass() {
     if (this.readOnly) return;
+    // 主开发 r14210 (round 336, THE ROOT): THE PASS CAN WAIT — every live run's process record it reads is asked and AWAITED first (the
+    // promise form, the line's own bound), then the bound record of each run whose stamp answered; the pass judges on answers, never on
+    // «not read yet» (one pass judges an end, as before). Only records not yet kept are awaited: a pass over kept records awaits nothing
+    { const live = [...this.jobs.values()].filter((j) => ['up', 'starting', 'awaiting-user'].includes(j.state) && !(this._setAside && this._setAside.has(j))).map((j) => [j, j.runs && j.runs[j.runs.length - 1]]).filter(([j, r]) => r && !r.endedAt && !(this._stampHolds && this._stampHolds.has(path.join(this._ctlDir(j, r.startedAt), 'pid.json'))));
+      const w1 = this._recAwait(live.map(([j, r]) => [j, r, 'pid.json'])), a1 = w1 ? await w1 : []; if (this.readOnly || this._unreadStopped) return;   // 主开发 r14222 c: a pass resumed after the engine stopped judges nothing
+      const met = a1.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'));   // r14222 (smaller): a folder that met the read's bound is not awaited a second time this pass
+      const w2 = met ? null : this._recAwait(live.filter(([, r]) => r._rec && r._rec['pid.json'] && r._rec['pid.json'].state === 'data').map(([j, r]) => [j, r, 'bound.json'])); if (w2) { await w2; if (this.readOnly || this._unreadStopped) return; } }
+      if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS) { const wa = this.archiveReady({ now: now() }); if (wa) { await wa; if (this.readOnly || this._unreadStopped) return; } }   // r14247: the archive's records answered before its sweep
     // 主开发 r12779 B1: WHERE THERE IS NO PROCESS FILE SYSTEM, ONE LISTING THIS PASS, asked as a child and awaited, FIRST — the archive
     // sweep, the late look and every run's judge below read it alone (no child a record); on a procfs nothing is asked, nothing awaited
     // (asked only when the pass has a process to judge: a run in a live state, a record set aside, a late look, the archive's turn)
@@ -6390,6 +6570,11 @@ class JobManager {
     let owedLanding = false;   // B-8228: a catch-up fired this tick, its slot not yet landed (one flush after the loop)
     // r12779 B1: where there is no procfs, a tick that may fire asks ONE listing first (the fire's check of the previous run reads it)
     const mayFire = (j) => j.kind === 'cron' && j.desiredUp && j.nextFireAt != null && (now() >= j.nextFireAt || (j.missedSlot && this._catchUpOwed && this._catchUpOwed.has(j.id)));
+    // 主开发 r14210 should 3: a fire's check of its previous run reads that run's process record — asked and AWAITED first (the promise form,
+    // the line's own bound): «not read yet» never skips a fire; the guards are read again after the wait
+    { const kids = [...this.jobs.values()].filter(mayFire).map((j) => [...this.jobs.values()].find((x) => x.cronParent === j.id)).filter((k) => k && ['up', 'starting', 'awaiting-user'].includes(k.state)).map((k) => [k, k.runs && k.runs[k.runs.length - 1], 'pid.json']).filter(([, r]) => r && !r.endedAt);
+      const w = this._recAwait(kids);
+      if (w) { if (this._tickRecWaits) return; this._tickRecWaits = true; try { await w; } finally { this._tickRecWaits = false; } if (this.readOnly || this._unreadStopped) return; if (this._cronHeld) { const L2 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L2.ok) { this._heldDue(L2.why); return; } this._cronHeld = null; } } }
     let PL;   // (PL: the loop below has an L of its own, the slot's landing)
     if (this._listingRoad() && [...this.jobs.values()].some(mayFire)) {
       // r12854 R3 (b): AT MOST ONE TICK WAITS ON A LISTING — a tick that finds one waited on does nothing (the next comes in thirty seconds);
@@ -7075,16 +7260,48 @@ class JobManager {
     if (!this._runLive(job, run)) return this.start(job, { caller });
     const s = this.stop(job);
     if (s && s.error) return s;
+    if (s && s.waits === 'record' && run._stopWaits && run._stopWaits.owed) return Object.assign(s, { words: `its stop (${run._stopWaits.owed}) waits for its process record — it is stopped when it reads, not started again (a VibeSpace restart before then forgets it: stop it by hand then)` });   // 主开发 r14222 f: an OWED stop stays a stop
+    if (s && s.waits === 'record') { if (run._stopWaits) Object.assign(run._stopWaits, { verb: 'restart', caller }); return Object.assign(this._startReply(job, { stopWords: s.words.replace('the stop waits', 'the restart waits').replace('then the stop is taken as pressed', 'then the restart is taken as pressed').replace('press Stop again', 'press restart again') }), { waits: 'record' }); }   // 主开发 r14118 S1: no remembered start on the job — the wait mark alone
     // a live run whose stop reached no process yet (no pid stamp; its wrapper gone, not judged yet) still ends: the sweep honours
     // the stop once the stamp exists, or judges the run — the start waits for that end too (never «already running»)
     job._startAfterStop = true;
     return this._startReply(job, { stopWords: 'stopping — it starts again when the stop ends (a VibeSpace restart before then forgets it: start it again)' });   // 主开发 21:46Z (b): the runtime-only ask SAID where the person is told
+  }
+  /** row B-1ec1 slice A (r14077 (c)) / 主开发 r14118 S1: A STOP WHOSE RUN's PROCESS RECORD IS NOT READ — never silent, and it CHANGES NOTHING
+   *  OF THE JOB: it keeps only its own wait mark on the run (`run._stopWaits`, runtime only: a `_` key is never saved — a VibeSpace restart
+   *  forgets it, said in its words); no stop is asked, nothing is signalled, the job is not said stopping, no service is marked down, nothing
+   *  is saved. It says at once that it waits and why (journal, run log, the row). At the record's answer (_stopWaitAnswered) the press is
+   *  taken by its own road from its top — the main door first */
+  _stopWaitsForRecord(job, run, force, pa) {
+    { const was = run._stopWaits; run._stopWaits = { verb: 'stop', force: !!force, caller: null, at: now(), ...(was && was.owed ? { owed: was.owed } : {}) }; }   // r14210 should 1: a replacing press carries an OWED mark over   // the latest press wins: a Stop after a waiting restart is a Stop
+    const words = `the stop waits: its process record has not been read yet (${pa.code === 'not read yet' ? 'this machine\'s data folder has not answered' : pa.code}) — nothing is signalled and nothing of the job changes until it reads; then the stop is taken as pressed (a VibeSpace restart before then forgets it: press Stop again)`;
+    this.d.log(`[jobs] ${job.id}: ${words}`); this._runLogLine(this._runLogFile(job), `[jobs] stop: ${words}`); this._touch(job, { what: words });
+    return { ok: true, waits: 'record', words };
+  }
+  /** 主开发 r14118 S1: THE RECORD A WAITING PRESS WAITED FOR HAS ANSWERED — read (whole, or an answered absent: the release's road for a
+   *  press before the stamp exists) ⇒ the press is taken by its own road from its top: stop() (or restart()), whose main door refuses the
+   *  hub's own job by name with nothing changed; any other job stops as an ordinary press. Not read (a failed read, torn bytes, a stamp
+   *  not whole, its bound) while its run lives ⇒ said ONCE by name: the job could not be reached, nothing was signalled, nothing changed */
+  _stopWaitAnswered(job, run, w, a) {
+    if (this.jobs.get(job.id) !== job) return;   // removed meanwhile: nothing to take
+    if (recWaits(a) && !run.endedAt) {   // 主开发 r14210 M2: NOT ANSWERED — an ANSWERED failure goes on to stop()'s top: the base's way out
+      if (w.owed) { run._stopWaits = w; if (!w.said) { w.said = true; const what = `its stop (${w.owed}) waits: its process record was not read (${a.code}) — nothing was signalled; it is tried again at the next read`; this.d.log(`[jobs] ${job.id}: ${what}`); this._runLogLine(this._runLogFile(job), `[jobs] stop: ${what}`); this._touch(job, { what }); } return; }   // an OWED stop (a vault value taken back: no person presses it again) is kept, tried at the next read
+      const what = `the ${w.verb} that waited could not reach the job: its process record was not read (${a.code}) — nothing was signalled and nothing of the job changed; press ${w.verb === 'restart' ? 'restart' : 'Stop'} again`;
+      this.d.log(`[jobs] ${job.id}: ${what}`); this._runLogLine(this._runLogFile(job), `[jobs] ${w.verb}: ${what}`); this._touch(job, { what });   // an event: it ends no job in failure
+      return;
+    }
+    { const last = job.runs && job.runs[job.runs.length - 1]; if (w.verb === 'restart' && last !== run && this._runLive(job, last)) { const what = 'the restart that waited for its process record: its run ended and another run stands — nothing more is started'; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); return; } }   // 主开发 r14210 should 4
+    const r = w.verb === 'restart' ? this.restart(job, { caller: w.caller }) : this.stop(job, { force: w.force });   // its own road from its top: the main door first
+    if (r && r.error && r.code !== 'hub-is-main') { const what = `the ${w.verb} that waited for its process record: ${r.error}`; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); }   // the main door says its own refusal
   }
   stop(job, { force } = {}) {
     if (this.readOnly) return { error: this._roWords() };
     { const r0 = job.runs && job.runs[job.runs.length - 1]; if (r0 && r0._stopIntent && r0._stopIntent.landed !== null) delete r0._stopIntent; }   // 主开发 r9488: a NEW press never carries an earlier stop's words
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main process IS this hub — refused by name before anything changes (the job is
     // not said stopping, its service not marked down); the press and the agent's stop are answered with the words
+    { const r0 = job.runs && job.runs[job.runs.length - 1];   // row B-1ec1 slice A (r14077 (c)): ITS PROCESS RECORD NOT READ YET — the Stop WAITS for it, said at once
+      const hubKnown = !!r0 && this._hubIsMain(job, r0) === true;   // the hub's own run, proven before: the main door's, never a wait
+      if (this._runLive(job, r0) && !hubKnown && !this._waitsForDisk(r0)) { const pa = this._recKept(job, r0, 'pid.json'); if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa); } }   // 主开发 r14210 M2: only a record NOT ANSWERED waits — an ANSWERED failure goes on to the base's way out (_stopUnread)
     { const run0 = job.runs && job.runs[job.runs.length - 1]; const hm = this._runLive(job, run0) && this._hubIsMain(job, run0, { act: true, press: true }); if (hm) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop', hm === 'unread'); }   // 主开发 r13954 R3: a person's press takes its own read through the pace
     delete job._startAfterStop;   // B-cac2: a stop pressed after a remembered start (or a restart) means stopped — it starts no more
     delete job._press;   // B-b14a r931: a Stop ends the presses waiting on a start — the next press retakes the snapshot (its undo never restores over this Stop)
@@ -7119,7 +7336,7 @@ class JobManager {
     // round 5 (the ruling): a service whose last run ENDED keeping what it left — its stop stops them, said
     // round 8: the person's word ends a doubt — round 9: after its clear (ONE walk of /proc per decision: a doubt over what it
     // kept is ended by the walk just made, never a second)
-    if (run && run.endedAt) this._clearKept(job, run).then(() => { if (this._runDoubt(job, run)) return this._stopDoubt(job, run); }).catch(() => { });
+    if (run && run.endedAt) this._clearKept(job, run).then(() => this._recWait(job, run, 'pid.json')).then(() => { if (this._runDoubt(job, run)) return this._stopDoubt(job, run); }).catch(() => { });   // 主开发 r14210 M4: the record answered before the doubt
     if (!hadProc && job.kind === 'cron') { job.state = 'down'; }
     if (job.state === 'waiting') { job.state = job.kind === 'task' ? 'interrupted' : 'down'; delete job.waitFor; } // lane vault-job-road: it never ran — it waits no more
     if (job.kind === 'cron') for (const k of this.jobs.values()) if (k.cronParent === job.id) this._settleWait(k, 'its schedule was stopped'); // …nor does its scheduled run
@@ -7134,6 +7351,7 @@ class JobManager {
     // B-cac2 (fb-f4a0c70a84): a START while a STOP's grace runs is no «already running» (the service then ended down and a second
     // start was needed) — it is REMEMBERED and done when the stop ends (_finalizeRun), said with the grace left
     const run0 = job.runs && job.runs[job.runs.length - 1];
+    if (run0 && run0._stopWaits && !run0._stopWaits.owed) { const what = `the ${run0._stopWaits.verb} that waited for its process record is dropped: a start was pressed after it`; delete run0._stopWaits; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); }   // 主开发 r14118 S1: the latest press wins
     if ((job._termAt || job._stopForce || (this._unreadStops && this._unreadStops.has(run0))) && this._runLive(job, run0)) {   // the stamp unit: a way-out Stop's forward too
       job._startAfterStop = true;
       this.d.log(`[jobs] ${job.id}: a start asked while its stop runs — it starts when the stop ends`);
@@ -7365,13 +7583,14 @@ class JobManager {
     // not be taken down, and an unknown row is kept (never read as removed); the stop is not refused
     // r3327: only a service that can own a row (it asks to publish, or holds one); a remove-with-stop STOPS it and refuses only the removal
     if (this._mayOwnForward(job) && this._portsHeld()) {
+      { const r0 = job.runs && job.runs[job.runs.length - 1]; if (stop && r0 && !r0.endedAt && recWaits(this._recKept(job, r0, 'pid.json'))) return { error: `${RM_PORTS_HELD} — and its process record has not been read yet, so its stop was not asked: ask again in a moment`, code: 'ports_unread', waits: 'record' }; }   // 主开发 r14210 should 6
       if (stop && this._verifyAlive(this._readStamp(job))) { const s = this.stop(job, { force: false }); if (s && s.error) return s; return { error: RM_PORTS_HELD_STOPPED, code: 'ports_unread', stopped: true }; }   // r3660: «stopped» only when the stop happened (else its own words)
       return ['up', 'starting'].includes(job.state) ? { error: RM_PORTS_HELD, code: 'ports_unread' } : { error: RM_PORTS_HELD_STOPPED, code: 'ports_unread', stopped: true };
     }
     if (this._notifsUnread && job && job.clearedAt) return { error: this._notifsClearedWords(job.id), code: 'notifs-unread' };   // the B-f276 remainder (5), its read r2 (M2)
-    const sa = this._stampAnswer(job), lastRun = job.runs && job.runs[job.runs.length - 1], unknown = sa.state === 'unknown' && !!lastRun && !lastRun.endedAt;   // B-f276, the stamp unit (d)
+    const sa = this._stampAnswer(job), lastRun = job.runs && job.runs[job.runs.length - 1], unknown = sa.state === 'unknown' && !!lastRun && !lastRun.endedAt && !this._waitsForDisk(lastRun);   // B-f276, the stamp unit (d)
     if (unknown && !orphan && !stop) return { error: `${job.id}'s last run's process record could not be read (${sa.code}) — it may still run, so its record is not removed; VibeSpace reads it again by itself. A person may stop it (vibespace-job stop ${job.id}: ends that run on purpose, nothing signalled from the record), then remove it; or remove it with --orphan (whatever it left runs on, tracked nowhere)` };
-    if (unknown && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; }   // the way out first: that run ended on purpose
+    if (unknown && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; if (s && s.waits === 'record') return { error: `${job.id}: a stop was asked, but its process record has not been read yet — nothing was signalled and its record is kept: it is not removed. Remove it once it is seen stopped, or remove it with --orphan (whatever it left runs on, tracked nowhere)`, code: 'record_unread', waits: 'record' }; }   // the way out first: that run ended on purpose (主开发 r14118 S1: a stop that WAITS removes nothing)
     if (unknown && orphan) this.d.log(`[jobs] ${job.id} ORPHANED by request — its process record unread, whatever its run left abandoned`);
     // r12854 R1: A REMOVAL NEVER READS «NOT KNOWN» AS «NOT ALIVE» — an act read that did not answer takes the unknown record's roads beside it
     // 主开发 r12979 (a): a last run PROVEN ended asks no act read where that read is a child (the listing road: one synchronous ps, up to its

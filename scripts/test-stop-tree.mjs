@@ -751,6 +751,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
     fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: wid.pid, starttime: wid.starttime, bootId: wid.bootId, argvHash: '0', startedAt: T }));
     const doors = [];
     for (const k of ['_termRun', '_killGroup', '_escalate']) { const f = J[k]; J[k] = function (...a) { doors.push(k); return f.apply(this, a); }; }
+    await J.pressReady(job);   // row B-1ec1 slice A (主开发 r14247): the run's two records answered first, as its door makes them (a press: pressReady; a timer's door: the pass that awaits them)
     let answer = null;
     if (act === 'stop') answer = J.stop(job);
     else if (act === 'force') answer = J.stop(job, { force: true });

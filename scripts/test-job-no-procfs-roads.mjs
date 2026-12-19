@@ -162,13 +162,13 @@ T('§9 phase F (F-F)');
 // ════════ §9 主开发 r12907 F-F: THE ROUND's MUST (the «stamped» road's monotonic stamp, and ONE invariant over every road) · K1–K5 ════════
 setRow(process.pid, {});
 // THE CLOSED TABLE: every line of src/jobs.js that writes a state the sweep judges, by its method and its road — a fifth road is red by name
-const ROADS = { _spawn: 'the start: inside its answer\'s bound (ask «asked»)', _spawnRun: 'the direct spawn: _spawnMono', _startAnswered: 'the starter\'s «started» and the «stamped» road: _spawnMono', _sweepPass: 'the stamp seen while the answer is pending (inside its bound); a person\'s answer toggled back', clearJobs: 'a toggle of a run already judged', ask: 'a toggle', withdrawAsk: 'a toggle', answerPanel: 'a toggle' };
+const ROADS = { _spawn: 'the start: inside its answer\'s bound (ask «asked»)', _spawnRun: 'the direct spawn: _spawnMono', _startAnswered: 'the starter\'s «started» road: _spawnMono', _startStamped: 'the «stamped» road, its record answered (row B-1ec1 slice A, r14210 M1): _spawnMono', _sweepPass: 'the stamp seen while the answer is pending (inside its bound); a person\'s answer toggled back', clearJobs: 'a toggle of a run already judged', ask: 'a toggle', withdrawAsk: 'a toggle', answerPanel: 'a toggle' };
 // F-G (r12979): THE TABLE's COUNT, BY ITS WORDS — per method (the last method head above the line), a count of the lines matching `re`
 const byMethod = (text, re) => { const out = {}; let fn = ''; for (const line of text.split('\n')) { const m = /^  (?:async )?([_a-zA-Z][_a-zA-Z0-9]*)\(.*\) *\{/.exec(line); if (m) fn = m[1]; const n = (line.match(re) || []).length; if (n) out[fn] = (out[fn] || 0) + n; } return out; };
 // it counts ASSIGNMENTS of a judged state (`state = 'up' | 'starting' | 'awaiting-user'`)
 const tableOf = (text) => byMethod(text, /state = '(?:up|starting|awaiting-user)'/g);
 const statesAt = tableOf(JSRC);
-const WANT_STATES = { clearJobs: 1, _spawn: 1, _spawnRun: 1, _startAnswered: 2, _sweepPass: 2, ask: 1, withdrawAsk: 1, answerPanel: 1 };
+const WANT_STATES = { clearJobs: 1, _spawn: 1, _spawnRun: 1, _startAnswered: 1, _startStamped: 1, _sweepPass: 2, ask: 1, withdrawAsk: 1, answerPanel: 1 };
 // …and it does NOT count the one LITERAL write of a judged state: the schedule fire's child record (_fireCron: `state: 'starting'` in its
 // object, with no run — _spawn follows in the same tick, and a record with no run is never judged). Named and pinned apart: a second
 // literal write is red by name too
@@ -195,7 +195,7 @@ async function stampedScene(JM, tag) {
     e.jm.init();
     const rec = fbRec(dd, id, T0, ctl); rec.state = 'starting'; rec.runs[0] = { startedAt: T0, trigger: 'manual', ask: 'asked', log: path.join(ctl, 'current.log'), _waitsHere: true };
     e.jm.jobs.set(id, rec); const job = e.jm.jobs.get(id), run = job.runs[0];
-    e.jm._startAnswered(job, run, path.join(ctl, `spec.${T0}.json`), 'manual', null);   // the starter's answer lost: the stamp proves the start
+    await e.jm._startAnswered(job, run, path.join(ctl, `spec.${T0}.json`), 'manual', null);   // row B-1ec1 slice A (r14210 M1): the third road awaits the run's record   // the starter's answer lost: the stamp proves the start
     out.road = run.ask; out.mono = Number.isFinite(run._spawnMono);
     out.pair = !!run._waitsHere && (out.mono || run.ask === 'asked');   // THE INVARIANT on this road
     await ended(ww.w, 5000); await sleep(STAMP_OLD);
@@ -257,6 +257,7 @@ async function unconfScene(JM, tag) {
   try {
     e.jm.init();
     const before = asksOf(ww.w.pid);
+    await e.jm.pressReady(e.jm.jobs.get(id));   // row B-1ec1 slice A (主开发 r14247): the boot's replay reads its run's records answered (_startAfter awaits them first)
     const [beside, n] = listedDuring(() => e.jm._besideLive(e.jm.jobs.get(id), 'boot'));   // R5's own road, as the boot's replay asks it (that replay's reap holds the start first on this machine)
     out.beside = beside;
     out.reads = asksOf(ww.w.pid) - before + n;   // r13812: the act's listing, beside its `-p` asks
@@ -275,7 +276,7 @@ async function lateMonoScene(JM, tag) {
     e.jm.init();
     const rec = fbRec(dd, id, T0, ctl); rec.state = 'starting'; rec.runs[0] = { startedAt: T0, trigger: 'manual', ask: 'asked', log: path.join(ctl, 'current.log'), _waitsHere: true };
     e.jm.jobs.set(id, rec); const job = e.jm.jobs.get(id), run = job.runs[0];
-    e.jm._startAnswered(job, run, path.join(ctl, `spec.${T0}.json`), 'manual', { unknown: true, why: 'a planted lost answer' });   // the failure branch: ask 'unknown', a failed start, its late look — no mark
+    await e.jm._startAnswered(job, run, path.join(ctl, `spec.${T0}.json`), 'manual', { unknown: true, why: 'a planted lost answer' });   // r14210 M1: awaited   // the failure branch: ask 'unknown', a failed start, its late look — no mark
     out.failed = run.ask === 'unknown' && !!run.endedAt && !Number.isFinite(run._spawnMono) && e.jm._lateStarts.size === 1;
     const ww = await wrapperScene(`fg-late-${tag}`, NOPROC, {}, { argv: ['sh', '-c', 'exit 0'], ctl, waitEnd: true });   // it stamps and ends
     out.stamped = !!ww.stamp;
@@ -366,7 +367,8 @@ ok(gL.failed && gL.stamped && gL.kept1 && gL.mono && gL.gone && gL.more === 0, '
 ok(gLR.failed && gLR.stamped && !gLR.gone && gLR.more >= 1, 'RED (cc272b808, in a copy): the look stays past its window for the hub\'s life, a listing asked at every pass with no job running — the law above bites', gLR);
 ok(gT.n === 6 && gT.ended === 6 && gT.left === 0, 'F-G (b) (r12979): THE ENGINE\'s SHUTDOWN ENDS ITS SIX BOOT TIMERS — a shutdown that is not the process\'s end never sweeps a dead engine', gT);
 ok(gTR.n === 6 && gTR.ended === 0, 'RED (cc272b808, in a copy): the six boot timers live on after the shutdown (a dead engine swept every 5 s) — the law above bites', gTR);
-ok(gA.ready && gA.pre.verdict === 'archive' && gA.pre.stamp === 'data' && gA.stamped && gA.kept1 && gA.mono && gA.a1.archived === 0 && gA.archived, 'F-G THE CENTRAL FORM (r12989), THE ARCHIVE SWEEP: a failed start\'s record, acknowledged and released by its clock, its wrapper stamped after its look\'s window — the first pass reads it unknown (the judge\'s own mark set then), the next ARCHIVES it by the known answer', gA);
+// row B-1ec1 slice A (主开发 r14247), restated by name: the scene's own pre-read is synchronous — the record not read yet there (the pass that asks it reads it off the loop); the archive's own road reads it answered
+ok(gA.ready && gA.pre.verdict === 'archive' && (gA.pre.stamp === 'data' || gA.pre.code === 'not read yet') && gA.stamped && gA.kept1 && gA.mono && gA.a1.archived === 0 && gA.archived, 'F-G THE CENTRAL FORM (r12989), THE ARCHIVE SWEEP: a failed start\'s record, acknowledged and released by its clock, its wrapper stamped after its look\'s window — the first pass reads it unknown (the judge\'s own mark set then), the next ARCHIVES it by the known answer', gA);
 ok(gAR.ready && gAR.stamped && gAR.kept1 && !gAR.mono && gAR.trace.filter((t) => 'judged' in t).length >= 2 && gAR.trace.filter((t) => 'judged' in t).every((t) => t.judged === null) && !gAR.archived, 'RED (d751de0c7, in a copy: no mark in the judge): the record is kept at every pass, never archived for the hub\'s life — the law above bites', gAR);
 
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'B-8e39 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));

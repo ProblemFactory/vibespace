@@ -227,6 +227,7 @@ async function hubScene(tag, wrapperText) {
     out.sweepAsksP = asksOf(wb.w.pid);   // r12779 B1: the wrapper's own ask alone — three passes read B from their listings
     // its policy's restart: armed by the end (state down, still wanted up — M.onServiceExit's backoff), never waited out here
     out.kept = { state: B.state, ended: !!B.runs[0].endedAt, desiredUp: B.desiredUp === true, runs: B.runs.length, spawns };
+    if (A) await jm.pressReady(A);   // row B-1ec1 slice A (主开发 r14247): the removal as its door makes it — the run's records answered first
     const r = A ? jm.rm(A) : null; out.rm = (r && r.error) || '';
     out.removed = !jm.jobs.has(idA);
     for (const j of [A, B]) if (j && jm.jobs.has(j.id)) { try { jm.stop(j); } catch { } }

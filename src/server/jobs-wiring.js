@@ -427,6 +427,9 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   });
   app.post('/api/jobs/:id/:act', (req, res) => {
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting') });   // B-f276 (s1126, r4994): the lock's hold by name — never «no such job» for a job it could not look for
+    // row B-1ec1 slice A (主开发 r14247): A PRESS's OWN DOOR CAN WAIT — stop, start, restart and rm first await the job's last run's two
+    // records (pressReady: the promise form, inside the line's own bound; kept records await nothing), then the act below, its judges read anew
+    const pressAct = () => {
     const job = jm.jobs.get(req.params.id);
     const act = req.params.act;
     if (!job) {
@@ -475,6 +478,9 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       if (act === 'stop') return void jm.stopIntentAnswer(job, r, reply);   // 主开发 r9287 (B-574d unit 1 (d)): the Stop's reply waits its intent at most the intent's bound, and says it where it did not land
       reply();
     } catch (e) { res.status(400).json({ error: e.message }); }   // 主开发 r12779 s4: no act of the engine throws «not on disk» any more — a start refused because its run could not be saved first is its ANSWER's not-on-disk code (the start's branch above): the old 503 branch for a throw went
+    };
+    { const j0 = ['stop', 'start', 'restart', 'rm'].includes(req.params.act) && typeof jm.pressReady === 'function' ? jm.jobs.get(req.params.id) : null, p = j0 ? jm.pressReady(j0) : null; if (p) return void p.then(pressAct, pressAct); }
+    return pressAct();
   });
   // B-e3fe follow-up (主开发 04:02Z: THE HOLD IS NOT SILENT): an unreadable data/msg-queued.json is said in For you, with the person's
   // «Set it aside» — the ladder (deliver) holds the record, this wiring holds the For-you store and the app (server.js gains no line)

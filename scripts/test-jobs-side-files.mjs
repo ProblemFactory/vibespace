@@ -265,10 +265,14 @@ console.log('③ a gone wrapper\'s exit record that could not be read judges not
   // the SWEEP's road: the engine runs, then the wrapper is found gone
   const sweep = async (JM) => {
     // the wrapper ALIVE at the boot (the stand-in process: adopted, nothing judged), then gone — its stamp now names a dead process
-    const w = setup('exit-sweep', EXIT, { pid: kid.pid, starttime: PI.starttimeOf(kid.pid), bootId: PI.bootIdOf() }), { jm, logs } = engine(JM, w.dir);
+    const sk = liveKid(); await until(() => PI.starttimeOf(sk.pid) > 0, 'the sweep scene\'s own stand-in wrapper is up');
+    const skId = { pid: sk.pid, starttime: PI.starttimeOf(sk.pid), bootId: PI.bootIdOf() };
+    const w = setup('exit-sweep', EXIT, skId), { jm, logs } = engine(JM, w.dir);
     jm.init(); quiet(jm);
     const j = jm.jobs.get(w.id), run = j.runs[j.runs.length - 1];
-    fs.writeFileSync(w.pidF, JSON.stringify({ pid: 4194001, starttime: 1, bootId: PI.bootIdOf() }));
+    // row B-1ec1 slice A (主开发 r14247): the boot KEPT that whole stamp (a wrapper writes it once; it is never read again) — «then gone» is
+    // its process ending, never a rewritten file
+    sk.kill('SIGKILL'); await until(() => PI.aliveIdentity(skId) !== true, 'the sweep scene\'s stand-in wrapper is gone');
     refused.add(w.exitF);
     await jm._sweepPass().catch(() => { });
     const n1 = asked.get(w.exitF) || 0;
@@ -417,7 +421,7 @@ console.log('⑦ every caller of the engine\'s lookups and every not-ready gate 
 // reached only past a door that asks it · VIEW: a name or a list only, nothing decided, closed or written · KEPT: «cannot say», the
 // thing kept, never released or closed on a guess · LEFT: refuses or omits, not by name — with its why)
 const S1_ROWS = {
-  'src/agent-routes.js': [8, 'HOLD jobAuth, the token gate, the agent docs gate, pageAuth (tokenHeldAnswer) · PAST a cron parent and the create\'s three lines, after jobAuth'],
+  'src/agent-routes.js': [9, 'HOLD jobAuth, the token gate, the agent docs gate, pageAuth (tokenHeldAnswer) · PAST a cron parent and the create\'s three lines, after jobAuth · PAST the act door\'s look after its wait (row B-1ec1 slice A, r14247: a job removed during pressReady answered not visible), after jobAuth'],
   'src/browser-job-principal.js': [1, 'KEPT jobRunningIn: jobsUnknownCode says jobs_lock_unread, the handle kept'],
   'src/routes/browser.js': [3, 'HOLD jobFactsOf (its gate) · VIEW the children\'s names, a job\'s label in its facts'],
   'src/routes/design.js': [1, 'HOLD tokenHeldAnswer'], 'src/routes/feedback.js': [1, 'HOLD tokenHeldAnswer'],
@@ -428,7 +432,7 @@ const S1_ROWS = {
   'src/server/connection-door.js': [1, 'HOLD callerOf (row B-2565 U3: a job\'s bearer at the connection door — tokenHeldAnswer by name; not ready: the lock\'s words)'],
   'src/routes/connections.js': [1, 'VIEW nameOfJob (row B-2565 U4: a record line\'s job label by jm.labelOf, read live — while the engine holds: no name, the page says VibeSpace cannot name the job now)'],
   'src/server/end-proposals.js': [3, 'HOLD jobOwnerReader answers a held engine BY ITS WORDS (r5074 (2)): an end card\'s press with wake ticks, a wake card\'s filing and a grant\'s change refuse by the hold\'s name, nothing written · VIEW wakeRowsReader (a card drawn while held lists no job rows)'],
-  'src/server/jobs-wiring.js': [5, 'HOLD the detail, seen and acts (their gates) · PAST the create, after its gate · HOLD initAfterListen\'s one boot line of a VibeSpace started inside a job '
+  'src/server/jobs-wiring.js': [6, 'HOLD the detail, seen and acts (their gates) · PAST the act door\'s look of its job for pressReady (row B-1ec1 slice A, r14247), after its gate · PAST the create, after its gate · HOLD initAfterListen\'s one boot line of a VibeSpace started inside a job '
     + '(B-2c5c; r5680): it asks the engine WHY it holds (heldReason: its lock, or its records, could not be read) and names that, never «a job this VibeSpace does not hold now»; the line is said again ONCE the records read (afterRead), with the job\'s facts'],
   'src/server/mounts-plugins-wiring.js': [1, 'VIEW jobName (the browser keeper\'s label; its own rule keeps the handle while the engine cannot say)'],
   'src/server/vault-job-door.js': [8, 'HOLD answer and revokeAll (r5017), the single revoke (r5074 (1): its guard asks the hold before its first lookup) · PAST ask, fileCards (the engine\'s own, never while held) · VIEW refOf (an audit\'s name), rowFacts\'s two (the rows view) · KEPT entryGone (r5074 (1): a deleted entry\'s jobs\' stop OWED while held, done at the lock\'s lift — afterLift)'],
@@ -477,6 +481,7 @@ const TipTornLift = cut("if (facts && facts.setAside) { this._stampTornLift(job,
 const TipStartWords = cut("      if (sa && sa.state === 'unknown') return { error: `${job.id} is already running — its process record could not be read (${sa.code}): Stop it to end that run on purpose (nothing is signalled from that record), then start it again` };\n", '', 'a Start refused on an unknown record with no way out named (a20dcc4b9)');
 const TipSweep = cut("      if (run && !run.endedAt && this._stampHolds && this._stampHolds.has(path.join(this._ctlDir(job, run.startedAt), 'pid.json'))) continue;\n", '', 'a sweep tick that reads a held run on the loop (a20dcc4b9)');
 const TipAskOver = cut("      this._vaultAskOver(job);   // r5291's should: a stopped job's approval card is over, as on the ordinary Stop (after the forward)\n", '', 'a way-out Stop that leaves the approval card open (a20dcc4b9)');
+const TipSyncRec = cut("    if (kept && recHeld(run._rec && run._rec[name])) return run._rec[name];   // 主开发 r14210 should 2: a KEPT record answers first, whatever the caller (no read on the loop)\n    if (kept && !sync && !(this._ctlPre && this._ctlPre.has(f))) return this._recKept(job, run, name);\n", '', 'row B-1ec1 slice A cut: a run record read ON the loop at every reader (the base)');
 const TipTwice = cut(": force ? this._killGroup(job, 'SIGKILL', null, { onDone: forcedLeft }) : this._termRun(job, run, sa); // round 7", ": force ? this._killGroup(job, 'SIGKILL', null, { onDone: forcedLeft }) : this._termRun(job, run); // round 7", 'a stop that reads the record again before its signal (the unit as first built)');   // stale-pins: kept — the replacement is the unit as first built (the red copy)
 const TipFire = cut("        if (sa.state === 'unknown') { this._fireSkipUnread(job, child, sa); return; }\n", '', 'a cron fire beside an unknown run (the tip)');
 const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    if (false) return { error:", 'a removal of a run whose record is unknown (the tip)');
@@ -530,6 +535,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     const snap = jm.snapshot(j), mark = run.tornRecord || null;
     after.clause = /a time limit still ends it through the run's own scope \(with none, only a Stop does\)/.test(words);
     after.mark = !!(mark && /^pid\.json\.corrupt-/.test(String(mark.aside)) && snap && snap.run && snap.run.tornRecord && snap.run.tornRecord.aside === mark.aside);
+    await jm.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the removal as its door makes it — the live file still torn: an ANSWERED failure
     const r = jm.rm(j), kept = jm.jobs.has(w.id);
     const out = { heldAtBoot, copies, after, rm: r && r.error ? String(r.error).slice(0, 200) : r, kept };
     end(jm); return out;
@@ -550,22 +556,24 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     refused.delete(w.pidF);
     const before = asked.get(w.pidF) || 0;
     await jm._sweepPass().catch(() => { });
-    const tick = { reads: (asked.get(w.pidF) || 0) - before, ended: !!run.endedAt };
+    const tick = { reads: (asked.get(w.pidF) || 0) - before, ended: !!run.endedAt, recAsked: !!((run._recAsk && run._recAsk.size) || (run._rec && run._rec['pid.json'])) };   // row B-1ec1 slice A: a record read off the loop is ASKED (the kept read)
     const h = jm._stampHolds && [...jm._stampHolds.values()][0];
     const lifted = h ? await h.hold.again() : null;
     const out = { tick, lifted, ended: !!run.endedAt, hit: hitsOf(w.pidF) };
     end(jm); return out;
   };
   const s8 = await sweepHeld(JobManager), s8r = await sweepHeld(TipSweep);
-  judged(s8.hit > 0, !!(s8.tick.reads === 0 && !s8.tick.ended && s8.lifted === true && s8.ended),
+  judged(s8.hit > 0, !!(s8.tick.reads === 0 && !s8.tick.recAsked && !s8.tick.ended && s8.lifted === true && s8.ended),
     '⑧ (a-sweep) r5291: a sweep tick reads NOTHING of a run the boot holds (no read on the loop beside the hold\'s own); the hold\'s lift alone judges it', s8);
-  judged(s8r.hit > 0, !!(s8r.tick.reads >= 1), 'RED — the sweep as a20dcc4b9 had it (a copy): the tick reads the held run\'s record on the loop', s8r);
+  judged(s8r.hit > 0, !!(s8r.tick.reads >= 1 || s8r.tick.recAsked), 'RED — the sweep as a20dcc4b9 had it (a copy): the tick reads (row B-1ec1 slice A: or asks off the loop) the held run\'s record beside the hold\'s own read', s8r);
   // (a-start) r5291's should, word (b): a person's Start on a live job whose record is unknown names the way out, not only «already running»
   const startWords = async (JM) => {
     const w = setup8('stamp-startw', ALIVE()), { jm } = engine(JM, w.dir);
     jm._spawn = () => { }; jm._startAfter = () => Promise.resolve();
+    refused.add(w.pidF);   // row B-1ec1 slice A (主开发 r14222 g): planted BEFORE the boot — a record read once whole is kept and never read again
     jm.init(); quiet(jm);
-    const j = jm.jobs.get(w.id); refused.add(w.pidF);
+    const j = jm.jobs.get(w.id);
+    await jm.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the record's answer (the plant: a read that FAILED, the base's road) read first
     let st = null; try { st = jm.start(j); } finally { refused.delete(w.pidF); }
     const out = { st, hit: hitsOf(w.pidF) }; end(jm); return out;
   };
@@ -577,10 +585,11 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
   const wayOut = async (JM) => {
     const w = setup8('stamp-stop', ALIVE()), { jm } = engine(JM, w.dir);
     const asked = []; jm._spawn = (job, trig) => { asked.push(trig); }; jm._startAfter = (job, why) => { asked.push(why); return Promise.resolve(); };
+    refused.add(w.pidF);   // row B-1ec1 slice A (主开发 r14222 g): planted BEFORE the boot — a record read once whole is kept and never read again
     jm.init(); quiet(jm);
     let askOver = 0; jm._vaultAskOver = () => { askOver++; };   // r5291's should: the approval card's close, counted
     const j = jm.jobs.get(w.id), run = j.runs[j.runs.length - 1];
-    refused.add(w.pidF);
+    await jm.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the record's answer (the plant: a read that FAILED, the base's road) read first
     const s = jm.stop(j);
     await until(() => !(jm._unreadStops && jm._unreadStops.has(run)) && (!run.endedAt || !!run.doubtOver), 'the way-out Stop\'s forward made and its end recorded (or no such stop began)');
     const st = jm.start(j);
@@ -599,6 +608,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
   const forwardFirst = async (JM) => {
     const w = setup8('stamp-order', ALIVE()), { jm, logs } = engine(JM, w.dir);
     jm._spawn = () => { }; jm._startAfter = () => Promise.resolve();
+    refused.add(w.pidF);   // row B-1ec1 slice A (主开发 r14222 g): planted BEFORE the boot — a record read once whole is kept and never read again
     jm.init(); quiet(jm);
     const j = jm.jobs.get(w.id), run = j.runs[j.runs.length - 1];
     const mk = liveKid(), id = { pid: mk.pid, starttime: PI.starttimeOf(mk.pid), bootId: PI.bootIdOf() };
@@ -606,8 +616,8 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     const said = () => logs.filter((l) => l.includes('stopped by its owner while its process record could not be read')).length;
     const seen = [], realSig = PI.signalIdentity;
     PI.signalIdentity = function (who, sig, ...r) { if (who && Number(who.pid) === mk.pid) seen.push({ sig, ended: !!run.endedAt, said: said() }); return realSig.call(this, who, sig, ...r); };
-    refused.add(w.pidF);
     let s = null;
+    await jm.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the record's answer (the plant: a read that FAILED, the base's road) read first
     try { s = jm.stop(j); await until(() => seen.length > 0 && !(jm._unreadStops && jm._unreadStops.has(run)), 'the marked process signalled and the forward made', 3000); }
     finally { PI.signalIdentity = realSig; refused.delete(w.pidF); }
     const out = { s, walked, seen: seen.slice(), ended: !!run.endedAt, said: said(), hit: hitsOf(w.pidF) };
@@ -630,21 +640,24 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     const out = { s: s && { ok: s.ok, hadProc: s.hadProc }, live: !run.endedAt, reads };
     end(jm); return out;
   };
-  const r8 = await stopReads(JobManager), r8r = await stopReads(TipTwice);
-  judged(r8r.reads > 0 && r8.reads > 0, !!(r8.s && r8.s.ok && r8.s.hadProc && r8.reads === r8r.reads - 1),
-    '⑧ (b3) r5238 law 6: a live job\'s Stop reads its process record ONE time fewer than the unit as first built — the way-out question\'s read is the one the signal takes', { now: r8, first: r8r });
-  judged(r8r.reads > 0, !!(r8r.reads === r8.reads + 1), 'RED — the unit as first built (a copy): the Stop reads the record once more before its signal', r8r);
+  // row B-1ec1 slice A (主开发 r14247), restated by name: the record is read ONCE, off the loop (the boot keeps it whole) — a live job's Stop reads
+  // its process record NO time on the loop; RED: a copy whose readers read it on the loop again (the base's road)
+  const r8 = await stopReads(JobManager), r8r = await stopReads(TipSyncRec);
+  judged(r8r.reads > 0, !!(r8.s && r8.s.ok && r8.s.hadProc && r8.reads === 0),
+    '⑧ (b3) r5238 law 6 / row B-1ec1 slice A: a live job\'s Stop reads its process record NO time on the loop — the record kept from its one read off it; the signal takes that answer', { now: r8, red: r8r });
+  judged(r8r.reads > 0, !!(r8r.reads > r8.reads), 'RED — readers that read the record on the loop (a copy, the base): the Stop reads it there', r8r);
   // (b4) A START PRESSED WHILE THE WAY OUT's FORWARD RUNS is remembered and done once the run has ended (B-cac2's road, as during a
   // stop's grace) — never «already running». The plant: the walk HELD (a placed hold, opened by the leg); the witness: the walk was asked
   const startDuring = async (JM) => {
     const w = setup8('stamp-start', ALIVE()), { jm, logs } = engine(JM, w.dir);
     jm._spawn = () => { }; jm._startAfter = () => Promise.resolve();
+    refused.add(w.pidF);   // row B-1ec1 slice A (主开发 r14222 g): planted BEFORE the boot — a record read once whole is kept and never read again
     jm.init(); quiet(jm);
     const j = jm.jobs.get(w.id), run = j.runs[j.runs.length - 1];
     let open = () => { }, walked = 0; const gate = new Promise((r) => { open = r; });
     jm._walkMarked = async () => { walked++; await gate; return Object.assign([], { scan: {} }); }; jm._hubTest = () => () => false;
-    refused.add(w.pidF);
     let st = null, endedAtPress = null;
+    await jm.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the record's answer (the plant: a read that FAILED, the base's road) read first
     try {
       jm.stop(j); await until(() => walked > 0, 'the way out reached its walk', 2000);
       endedAtPress = !!run.endedAt; st = jm.start(j); open();
@@ -679,8 +692,10 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
   // (d) A REMOVAL of a job whose live run's record cannot be read
   const rmScene = async (JM) => {
     const w = setup8('stamp-rm', ALIVE()), { jm } = engine(JM, w.dir);
+    refused.add(w.pidF);   // row B-1ec1 slice A (主开发 r14222 g): planted BEFORE the boot — a record read once whole is kept and never read again
     jm.init(); quiet(jm);
-    const j = jm.jobs.get(w.id); refused.add(w.pidF);
+    const j = jm.jobs.get(w.id);
+    await jm.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the record's answer (the plant: a read that FAILED, the base's road) read first
     const r1 = jm.rm(j), kept = jm.jobs.has(w.id);
     const r2 = kept ? jm.rm(j, { orphan: true }) : null, gone = !jm.jobs.has(w.id);
     refused.delete(w.pidF);

@@ -3271,6 +3271,9 @@ app.post('/api/agent/jobs/:ref/:act', (req, res) => {
   // or user only (docs/design-background-work.md §7); a conversation that can merely view the job (its Task Group's default) is refused
   if (!a.selfJob && act === 'ask' && !jobModel.canEdit(job, a.caller)) return res.status(403).json({ error: `${job.id}'s questions are asked by the job itself or by its owner conversation — never by another conversation, one that holds control included`, code: 'not-the-owner' });   // findVisible proved view
   if (!a.selfJob && needsControl.includes(act) && !jobModel.canControl(job, a.caller)) return res.status(404).json({ error: NOT_VISIBLE(ref) });
+  // row B-1ec1 slice A (主开发 r14247): A PRESS's OWN DOOR CAN WAIT — stop, start, restart and rm first await the job's last run's two
+  // records (pressReady: the promise form, inside the line's own bound; kept records await nothing), then the act below, its judges read anew
+  const pressAct = () => {
   if (!a.selfJob && (act === 'access' || act === 'notify' || act === 'memory')) {
     if (!jobModel.canEdit(job, a.caller)) return res.status(404).json({ error: NOT_VISIBLE(ref) });
     if (act === 'access' && job.access && job.access.lockedBy === 'user') return res.status(403).json({ error: "the user pinned this job's access — ask in chat instead of changing it" });
@@ -3314,6 +3317,9 @@ app.post('/api/agent/jobs/:ref/:act', (req, res) => {
     if (act === 'stop') return void a.jm.stopIntentAnswer(job, r, reply);   // 主开发 r9287 (B-574d unit 1 (d)): the Stop's reply waits its intent at most the intent's bound, and says it where it did not land
     reply();
   } catch (e) { res.status(400).json({ error: e.message }); }
+  };
+  { const p = ['stop', 'start', 'restart', 'rm'].includes(act) && typeof a.jm.pressReady === 'function' ? a.jm.pressReady(job) : null; const go = () => (a.jm.jobs.get(job.id) === job ? pressAct() : res.status(404).json({ error: NOT_VISIBLE(ref) })); if (p) return void p.then(go, go); }   // a job removed during the wait: not visible
+  return pressAct();
 });
 }
 

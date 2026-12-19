@@ -283,6 +283,7 @@ async function owedStopScene(JM, tag) {
 async function revokeScene(JM, tag) {
   const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0);
   const told = []; const N0 = w.jm._notifyOwner.bind(w.jm); w.jm._notifyOwner = (j, ev) => { told.push(ev && ev.what); return N0(j, ev); };
+  await w.jm.pressReady(job);   // row B-1ec1 slice A (主开发 r14247): a running job's record answered (its passes keep it) — the revoke meets the LISTING's road, not the record's wait
   let n = 0; w.jm.d.hubListing = (rows) => (++n === 1 ? null : rows);
   const r = w.jm.vaultRevoked(job.id, 'its vault value was taken back');
   const owed = !!job._stopRequested;

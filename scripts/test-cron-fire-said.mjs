@@ -87,13 +87,13 @@ const aliveWords = (at, child, after) => `its fire due at ${hhmm(at)} was not de
 const AFTER_ONCE = 'the next fire tries again; a VibeSpace restart before it catches this one up once';
 const failWords = (at) => `its fire due at ${hhmm(at)} failed — ${FAULT} (the next tick tries it again; a VibeSpace restart before it is delivered catches it up once)`;
 // one skip of the alive scene's kind on a fresh engine: slot 1 delivered (its run open), slot 2 beside it alive — the kept slot
-function skipOnce(name, JM, spec = {}) {
+async function skipOnce(name, JM, spec = {}) {   // row B-1ec1 slice A (主开发 r14247): the tick AWAITS its fire's previous run's record (a road that can wait) — each tick awaited
   const E1 = engine(name, JM);
   const cron = mkCron(E1.jm, { name: 'evening digest', action: TASK, ...spec });
-  due(cron); E1.jm._cronTick();
+  due(cron); await E1.jm._cronTick();
   const child = [...E1.jm.jobs.values()].find((j) => j.cronParent === cron.id);
   alive(E1, true);
-  const at = due(cron); E1.jm._cronTick();
+  const at = due(cron); await E1.jm._cronTick();
   return { E1, cron, child, at, plant: E1.starts.length === 1 && !!child };
 }
 const bootWith = (name, JM, before = null) => engine(name, JM, before);
@@ -103,7 +103,7 @@ const catchUps = (E, id) => E.jm.events.filter((e) => e.jobId === id && /^catchi
 const SCENES = {
   // ALIVE: slot 1 delivered; slots 2 and 3 while that run is still alive; then THE NEXT START (that run gone: its stamp read for real)
   async alive(JM) {
-    const name = `alive-${++runN}`, { E1, cron, child, at, plant } = skipOnce(name, JM);
+    const name = `alive-${++runN}`, { E1, cron, child, at, plant } = await skipOnce(name, JM);
     const m0 = { j: 0, e: 0, t: 0, s: 1 };
     const r = { id: cron.id, child: child ? child.id : null, plant, due: at };
     Object.assign(r, since(E1, m0, cron.id));
@@ -126,14 +126,14 @@ const SCENES = {
   },
   // catch-up «none»: the skip said all the same, no slot kept
   async none(JM) {
-    const { E1, cron, child, at, plant } = skipOnce(`none-${++runN}`, JM, { catchUp: 'none' });
+    const { E1, cron, child, at, plant } = await skipOnce(`none-${++runN}`, JM, { catchUp: 'none' });
     const r = { plant, journal: E1.journal.filter((l) => l.includes(cron.id) && /was not delivered/.test(l)), want: `[jobs] ${cron.id} ${aliveWords(at, child && child.id, 'the next fire tries again')}`, slot: cron.missedSlot || null, disk: diskRow(E1.dir, cron.id).missedSlot || null };
     E1.jm.shutdown();
     return r;
   },
   // DUE: one skip kept, then a start whose regular slot is ALSO due (the hub was down over it): ONE fire, the regular one
   async due(JM) {
-    const name = `due-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    const name = `due-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     const kept = !!diskRow(E1.dir, cron.id).missedSlot;
     E1.jm.shutdown();
     const E2 = bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) c.nextFireAt = Date.now() - 1000; return out; }; });
@@ -145,7 +145,7 @@ const SCENES = {
   },
   // NEAR: one skip kept, then a start five minutes before the regular slot: NO catch-up now (its regular fire is the one)
   async near(JM) {
-    const name = `near-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    const name = `near-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     const kept = !!diskRow(E1.dir, cron.id).missedSlot;
     E1.jm.shutdown();
     let set = false;
@@ -296,7 +296,7 @@ const SCENES = {
   },
   // AGAIN: a skip kept, then a person's Stop and start again — no slot owed, and the next start fires nothing for it
   async again(JM) {
-    const name = `again-${++runN}`, { E1, cron, plant } = skipOnce(name, JM);
+    const name = `again-${++runN}`, { E1, cron, plant } = await skipOnce(name, JM);
     const kept = !!cron.missedSlot;
     alive(E1, false);   // the stand-in off for the act (a Stop reads the schedule's own record: it has none)
     E1.jm.stop(cron); const st = E1.jm.start(cron);
@@ -311,10 +311,11 @@ const SCENES = {
   // GUARD: a skip kept, then the next start's catch-up meets its previous run STILL ALIVE (job runs survive a hub restart) — said, and
   // the slot is not kept again (once a start)
   async guard(JM) {
-    const name = `guard-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    const name = `guard-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     E1.jm.shutdown();
     const E2 = bootWith(name, JM, (jm) => { jm._stampAnswer = () => ({ state: 'data', stamp: { pid: 999999, starttime: 1, bootId: 'stand-in' } }); jm._verifyAlive = () => true; jm._hubIsMain = () => false; });
     const c2 = E2.jm.jobs.get(cron.id);
+    for (let i = 0; i < 300 && !catchUps(E2, cron.id).length; i++) await tick(10);   // row B-1ec1 slice A (主开发 r14247): the boot's tick AWAITS its fire's previous run's record first — the scene waits for that tick's catch-up (its fact, bounded)
     // (its alive skip is the same cause the first engine said today: counted on the record, not said again — the law of MUST 1)
     const r = { caught: catchUps(E2, cron.id).length, starts: E2.starts.length, n: c2 && c2.skipSaid && c2.skipSaid.alive ? c2.skipSaid.alive.n : 0, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
     E2.jm.shutdown();
@@ -322,7 +323,7 @@ const SCENES = {
   },
   // LANDING: a skip kept, then the next start's catch-up fires while the storage holds (the stand-in) — the next fires are held
   async landing(JM) {
-    const name = `landing-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    const name = `landing-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     E1.jm.shutdown();
     const asked = [];
     const E2 = bootWith(name, JM, (jm) => { jm._onDisk = (f, what) => { asked.push(String(what)); return { ok: false, why: HOLD }; }; });

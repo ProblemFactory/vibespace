@@ -50,7 +50,7 @@ const landedU4 = () => { const r = SWu4.storeWriter().flushSync(); if (r.deferre
 // B-0248 step 3 (lane bl-loop-b): the archive rides the store writer — a sweep's records leave the store at its LANDING; the suite
 // lands it at once (the process's writer, twice: the archive, then jobs.json's save its landing made) and reads the landing's answer
 const flushU4 = () => { try { SWu4.storeWriter().flushSync(); } catch { /* a held store's own refusal */ } };
-const sweepNow = (eng, o = {}) => { let out = null; const h = eng.archiveSweep({ ...o, answer: (x) => { out = x; } }); flushU4(); flushU4(); return out || h; };
+const sweepNow = async (eng, o = {}) => { if (typeof eng.archiveReady === 'function') await eng.archiveReady({ now: o.now });   /* row B-1ec1 slice A (主开发 r14247): the archive's records read as the pass reads them */ let out = null; const h = eng.archiveSweep({ ...o, answer: (x) => { out = x; } }); flushU4(); flushU4(); return out || h; };
 const readStore = (d) => { landedU4(); return JSON.parse(fs.readFileSync(path.join(d, 'jobs.json'), 'utf-8')); };
 const readArchive = (d) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'jobs-archive.json'), 'utf-8')); } catch { return null; } };
 
@@ -157,7 +157,7 @@ ok(drained.length >= 1 && verdictOf(byKind('stash').filter((id) => jm.jobs.get(i
 console.log('§3 archival: who archives, who stays, one broadcast per sweep');
 policy.doneAfterHours = 24; policy.failedAfterDays = 7;
 bc1.length = 0;
-const r25 = sweepNow(jm, { now: T0 + 25 * H });
+const r25 = await sweepNow(jm, { now: T0 + 25 * H });
 const doneIds = fx.jobs.filter((j) => j.kind === 'task' && j.state === 'done' && !j.cronParent).map((j) => j.id);
 ok(r25.archived.length === doneIds.length && verdictOf(doneIds.every((id) => r25.archived.includes(id))), `+25 h: exactly the ${doneIds.length} done one-shots archive`);
 ok(verdictOf(failedIds.every((id) => jm.jobs.has(id))), 'no failed row archives at +25 h (the failed clock is 7 d after the ACK)');
@@ -166,26 +166,26 @@ ok(bc1.filter((m) => m.type === 'jobs-updated' && Array.isArray(m.archived)).len
 const store25 = readStore(dir1), arch25 = readArchive(dir1);
 ok(!store25.some((j) => doneIds.includes(j.id)) && verdictOf(doneIds.every((id) => arch25.some((r) => r.id === id))), 'EXIT: the done rows are gone from jobs.json and present in jobs-archive.json');
 ok(verdictOf(arch25.every((r) => r.archivedAt === T0 + 25 * H && r.archivedWhy === 'done' && r.runs && r.notifyLog)), 'an archived record keeps runs/notifyLog and gains archivedAt + archivedWhy');
-ok(sweepNow(jm, { now: T0 + 25 * H + 1 }).archived.length === 0, 'a second sweep at the same clock moves nothing (idempotent)');
+ok((await sweepNow(jm, { now: T0 + 25 * H + 1 })).archived.length === 0, 'a second sweep at the same clock moves nothing (idempotent)');
 // acked failures: 7 d after the ACK; unacked: never
-const r8d = sweepNow(jm, { now: T0 + 8 * D + H });
+const r8d = await sweepNow(jm, { now: T0 + 8 * D + H });
 ok(verdictOf(ackedAtBoot.concat([target]).every((id) => r8d.archived.includes(id))), '+8 d: every ACKNOWLEDGED failure (notified / agent-read / user-opened, incl. the /seen one) archives with why=failed-acknowledged');
 ok(verdictOf(r8d.archived.every((id) => jm.archivedById(id).archivedWhy === 'failed-acknowledged')), '…each carrying why=failed-acknowledged');
 const stillUnacked = failedIds.filter((id) => jm.jobs.has(id));
 ok(gateOf(stillUnacked.length) && verdictOf(stillUnacked.every((id) => ackBy(id) === null)), `the ${stillUnacked.length} unacknowledged failures stay`);
-ok(sweepNow(jm, { now: T0 + 400 * D }).archived.filter((id) => stillUnacked.includes(id)).length === 0 && verdictOf(stillUnacked.every((id) => jm.jobs.has(id))), 'an UNACKNOWLEDGED failure never archives — not at +400 d either');
+ok((await sweepNow(jm, { now: T0 + 400 * D })).archived.filter((id) => stillUnacked.includes(id)).length === 0 && verdictOf(stillUnacked.every((id) => jm.jobs.has(id))), 'an UNACKNOWLEDGED failure never archives — not at +400 d either');
 // the cron child follows its schedule
 ok(verdictOf(jm.jobs.has(fx.ids.cronChild)), 'the cron child stayed while its parent schedules fires (it IS the run ring)');
 jm.jobs.get(fx.ids.cron).desiredUp = false;
-ok(verdictOf(sweepNow(jm, { now: T0 + 400 * D }).archived.includes(fx.ids.cronChild)), '…and archives once the schedule is stopped');
+ok(verdictOf((await sweepNow(jm, { now: T0 + 400 * D })).archived.includes(fx.ids.cronChild)), '…and archives once the schedule is stopped');
 // 0 = never
 policy.doneAfterHours = 0;
 {
   const j = { ...strip(fx.jobs[0]), id: 'jb-zero0', name: 'export-zero' };
   jm.jobs.set(j.id, j);
-  ok(sweepNow(jm, { now: T0 + 400 * D }).archived.length === 0 && verdictOf(jm.jobs.has(j.id)), 'jobs.archiveDoneAfterHours = 0 archives no done record');
+  ok((await sweepNow(jm, { now: T0 + 400 * D })).archived.length === 0 && verdictOf(jm.jobs.has(j.id)), 'jobs.archiveDoneAfterHours = 0 archives no done record');
   policy.doneAfterHours = 24;
-  ok(verdictOf(sweepNow(jm, { now: T0 + 400 * D }).archived.includes(j.id)), '…and the default policy archives it');
+  ok(verdictOf((await sweepNow(jm, { now: T0 + 400 * D })).archived.includes(j.id)), '…and the default policy archives it');
 }
 // 主开发 r13029: A VALUE THAT IS NOTHING TAKES THE DEFAULT — the archive policy's reader (src/jobs.js _archivePolicy, read alone): null,
 // undefined, an empty and a blank text (a cleared settings field) read as the defaults (24 h, 7 d); an explicit nought, the number or its
@@ -208,11 +208,11 @@ policy.doneAfterHours = 0;
   policy.doneAfterHours = '';
   const j = { ...strip(fx.jobs[0]), id: 'jb-empty0', name: 'export-empty' };
   jm.jobs.set(j.id, j);
-  ok(verdictOf(sweepNow(jm, { now: T0 + 400 * D }).archived.includes(j.id)), 'r13029 …through the engine: a cleared field (an empty text) archives a done record by the default (24 h)');
+  ok(verdictOf((await sweepNow(jm, { now: T0 + 400 * D })).archived.includes(j.id)), 'r13029 …through the engine: a cleared field (an empty text) archives a done record by the default (24 h)');
   policy.doneAfterHours = 24;
 }
 // live pid / open interaction never archive (the pure verdict, pinned through the engine)
-ok(gateOf(jm.jobs.has(fx.ids.awaiting)) && sweepNow(jm, { now: T0 + 400 * D }).archived.length === 0, 'an awaiting-user job with an open panel is never archived');
+ok(gateOf(jm.jobs.has(fx.ids.awaiting)) && (await sweepNow(jm, { now: T0 + 400 * D })).archived.length === 0, 'an awaiting-user job with an open panel is never archived');
 
 // ── §4 read-through: a held id never 404s; the same shape ──
 console.log('§4 read-through + routes');
@@ -584,7 +584,7 @@ console.log('§12 B-ef97: the torn store\'s skeletons are on disk, and a restart
   fs.writeFileSync(path.join(d12s, 'jobs-archive.json'), JSON.stringify([{ id: 'jb-5ke1e7s1', kind: 'task', name: 'the real one', state: 'done', owner: {}, access: { view: 'session', control: 'session' }, runs: [{ startedAt: T0 - 9 * D, endedAt: T0 - 9 * D + 1 }], archivedAt: T0 - 8 * D, archivedWhy: 'done' }]));
   const { jm: Sw } = boot(d12s);
   Sw.jobs.set('jb-5ke1e7s1', { ...oldSkel('jb-5ke1e7s1'), access: { view: 'session', control: 'session' }, ack: { by: 'user-opened', at: T0 - 10 * D } });
-  const swr = sweepNow(Sw, { now: T0 });
+  const swr = await sweepNow(Sw, { now: T0 });
   const realOne = Sw._loadArchive().find((r) => r.id === 'jb-5ke1e7s1');
   ok(!swr.archived.length && gateOf(realOne) && realOne.name === 'the real one' && !Sw.jobs.has('jb-5ke1e7s1'), 'B-ef97: an acknowledged skeleton whose id the archive holds leaves the store — it never replaces the archived record', { swr, name: realOne && realOne.name });
   Sw.shutdown();
@@ -617,7 +617,7 @@ console.log('§12 B-ef97: the torn store\'s skeletons are on disk, and a restart
   fs.writeFileSync(path.join(dXs, 'jobs-archive.json'), JSON.stringify([{ id: 'jb-5ke1e7s1', kind: 'task', name: 'the real one', state: 'done', owner: {}, access: { view: 'session', control: 'session' }, runs: [{ startedAt: T0 - 9 * D, endedAt: T0 - 9 * D + 1 }], archivedAt: T0 - 8 * D, archivedWhy: 'done' }]));
   const XS = new JMod.JobManager({ dataDir: dXs, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy }); XS.init();
   XS.jobs.set('jb-5ke1e7s1', { ...oldSkel('jb-5ke1e7s1'), ack: { by: 'user-opened', at: T0 - 10 * D } });
-  sweepNow(XS, { now: T0 });
+  await sweepNow(XS, { now: T0 });
   const xReal = XS._loadArchive().find((r) => r.id === 'jb-5ke1e7s1');
   ok(gateOf(xReal) && xReal.name === 'jb-5ke1e7s1', 'B-ef97 CONTROL (no guard, in a copy): the acknowledged skeleton is archived OVER the real record (its name is gone)', xReal && xReal.name);
   XS.shutdown();
@@ -816,7 +816,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   ok(gateOf(Bj._unread.archive) && Bj._unread.archive.code === 'EISDIR' && gateOf(fs.statSync(AF).isDirectory()) && asides(dB, 'jobs-archive.json').length === 0 && gateOf(Bj.jobs.has('jb-f2760b01')) && verdictOf(lB.some((l) => /NOT archived — the store keeps them/.test(l))), 'B-f276: an archive whose read fails (EISDIR) is not set aside and not written over — the boot sweep\'s record stays in the store', { unread: Bj._unread.archive, asides: asides(dB, 'jobs-archive.json') });
   fs.rmdirSync(AF); fs.writeFileSync(AF, JSON.stringify([{ ...rec('jb-f2760b02'), archivedAt: T0 - D, archivedWhy: 'done' }]));
   const backB = await until(() => !Bj._unread.archive && Bj.archive && Bj.archive.some((r) => r.id === 'jb-f2760b02'));
-  const sw = backB ? sweepNow(Bj, { now: T0 }) : null;
+  const sw = backB ? await sweepNow(Bj, { now: T0 }) : null;
   const onDiskB = (() => { try { return JSON.parse(fs.readFileSync(AF, 'utf-8')).map((r) => r.id).sort().join(); } catch (e) { return e.code; } })();
   ok(gateOf(backB) && gateOf(sw) && gateOf(sw.archived.includes('jb-f2760b01')) && onDiskB === 'jb-f2760b01,jb-f2760b02', 'B-f276: the archive is read again; the next sweep archives beside what it held (nothing lost)', { backB, onDiskB });
   if (Bj._logsNoteP) await Bj._logsNoteP;
@@ -996,7 +996,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify([rec('jb-f2760o01')]));
     fs.mkdirSync(AF2);
     const J = engine({ JobManager }, d, lo, { unreadRetry: { firstMs: 3600e3, maxMs: 3600e3 } });
-    sweepNow(J, { now: T0 }); sweepNow(J, { now: T0 + 1 }); sweepNow(J, { now: T0 + 2 });
+    await sweepNow(J, { now: T0 }); await sweepNow(J, { now: T0 + 1 }); await sweepNow(J, { now: T0 + 2 });
     const cl = J.clearJobs(['jb-f2760o01'], { allow: () => true });
     ok(lo.filter((l) => /released but NOT archived/.test(l)).length === 1 && verdictOf(J.jobs.has('jb-f2760o01')), 'B-f276 cure r2: while the archive cannot be read its sweep\'s refusal is said ONCE a hold, not every sweep — the record stays in the store', lo.filter((l) => /NOT archived/.test(l)));
     ok(gateOf(cl) && verdictOf(/archived records could not be reached, so their words were not cleared — clear them again once it reads — jobs-archive\.json in VibeSpace's data folder could not be read \(EISDIR\)/.test(cl.archiveUnread || '')), 'B-f276 cure r2: a clear that cannot reach a held archive SAYS so in its answer', cl);

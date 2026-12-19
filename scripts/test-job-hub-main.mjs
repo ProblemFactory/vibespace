@@ -114,7 +114,7 @@ async function hubEndScene(wrapperText, tag, capMs, { launcher = false } = {}) {
   // THE ENGINE: never a reap of what a hub-main run left — its three roads (the boot's adopt, the sweep's judged end, the reap itself),
   // compiled from its own source over a stand-in run (nothing signalled)
   const JM = require(path.join(ROOT, 'src/jobs.js')).JobManager;
-  const self = (exit) => ({ _runDoubt: () => '', _runScope: () => ({ dir: '/nonexistent/scope', unit: 'vs-job-x.scope' }), _reapLater: new Map(), _readExit: () => exit, _hubMainOf: JM.prototype._hubMainOf });
+  const self = (exit) => ({ _recAwait: () => null /* row B-1ec1 slice A: the reap awaits its bound record — here given, nothing to await */, _runDoubt: () => '', _runScope: () => ({ dir: '/nonexistent/scope', unit: 'vs-job-x.scope' }), _reapLater: new Map(), _readExit: () => exit, _hubMainOf: JM.prototype._hubMainOf });
   const run = { endedAt: 1 };
   ok(JM.prototype._pending.call(self({ code: 0, hubMain: true }), {}, run) === false && JM.prototype._pending.call(self({ code: 0 }), {}, run) === true,
     'the engine\'s wait before a next start: a hub-main run\'s scope is nothing to wait for (an ordinary run\'s unmeasured scope is)');

@@ -451,6 +451,7 @@ console.log('⑨ R2 + R3 — «not read» in the run history and the archived li
   const src = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
   ok(verdictOf(/this\._lastLinesOwed\(\);/.test(src) && /lastLineNot = 'its last line was not read before the job was archived'/.test(src)), 'R3: the sweep asks the owed lines each pass, and a job archived before its line was read keeps «not read» in the archive');
   const arch = mkJob('jb-9a9a0002', { state: 'done', desiredUp: false }); arch.runs[0].endedAt = T0 - 3 * 86400e3; arch.runs[0].exit = 0; arch.runs[0].cause = 'ok'; J.jobs.set(arch.id, arch);
+  await J.archiveReady({ now: T0 + 3 * 86400e3 });   // row B-1ec1 slice A (主开发 r14247): the archive's records read as the pass reads them
   J.archiveSweep({ now: T0 + 3 * 86400e3 });
   const rec = J.archivedById ? (J._archivePending || J.archive || []).find((r) => r && r.id === arch.id) : null;
   const ar = rec && rec.runs && rec.runs[rec.runs.length - 1];
@@ -468,6 +469,7 @@ console.log('⑩ R6 — the windows, the until scan\'s guards, the rotated branc
   const u = mkJob('jb-aaaa0002', { untilOutput: 'MARK-AT-THE-END' }); J.jobs.set(u.id, u);
   const ubody = Buffer.concat([lines(15000, 'pad'), Buffer.from('MARK-AT-THE-END\n')]); files.set(logOf(J, u), { buf: ubody, ino: 102 });
   const cursors = [];
+  await J.pressReady(u);   // row B-1ec1 slice A (主开发 r14247): the run's records answered, as the pass that scans reads them (its pre-read) — the marker's door meets an answer
   for (let i = 0; i < 6 && !u._untilHit; i++) { J._untilScan(u, u.runs[0]); await waitFact(() => !u.runs[0]._untilReading); cursors.push(u._untilCursor); }
   for (const t of u._killSteps || []) clearTimeout(t);
   ok(verdictOf(u._untilHit === true && cursors[0] === 65536 && cursors.length === Math.ceil(ubody.length / 65536)), `the until scan reads 64 KB a tick across a ${ubody.length}-byte log and meets its marker at the end (cursors ${cursors.join(', ')})`, cursors);
@@ -674,6 +676,298 @@ console.log('⑬ r11345 — a refusal at the door is a wait; whether an asker st
   const gB = await atBound({ JobManager }, 'g'), rB = await atBound(C.waitAtVerdict, 'r');
   ok(verdictOf(/b 2/.test(gB.a || '') && gB.opens === 2 && gB.kept === null && gB.owed), `SHOULD: an asker still WAITING when its bound fired is a wait though its read went out in that very turn — nothing kept, owed (${gB.opens} reads started)`, gB);
   ok(gateOf(/the disk did not answer/.test(rB.kept || '') && !rB.owed && rB.opens === 2), `RED (this tip, a copy: «still waiting» read at the deferred verdict): kept «${rB.kept}» for good after a read of nought milliseconds`, rB);
+}
+
+console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s process record and its bound read OFF the loop on a line of their own, once, kept with the run; not read stays unknown');
+{
+  const T1 = Date.now() - 120e3;
+  // a stand-in file layer for the records (the engine's recFs seam): a HELD read never answers — a data folder that does not answer
+  const recOf = (held) => { const R = { reads: 0, out: 0, most: 0 }; R.readFile = async (p) => { R.reads++; R.out++; R.most = Math.max(R.most, R.out); if (held && held(p)) return new Promise(() => { }); try { return await fs.promises.readFile(p, 'utf-8'); } finally { R.out--; } }; return R; };
+  const MOD = { JobManager };
+  const ON_LOG_LINE = copy([["this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8')", "this._logAsk(job, () => (this.d.recFs || fs.promises).readFile(f, 'utf-8')"]]);   // MUTANT: the records on the log line
+  const WIDE = copy([['const REC_READS_OUT_MAX = 1,', 'const REC_READS_OUT_MAX = 8,']]);   // MUTANT: no cap of one
+  const ANY_WHOLE = copy([["const recWhole = (name, v) => name !== 'pid.json' || (", "const recWhole = (name, v) => true || ("]]);   // MUTANT: a stamp with no start kept
+  const NO_WAIT = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa);", "if (false) return this._stopWaitsForRecord(job, r0, force, pa);"]]);   // MUTANT: the Stop does not wait
+  const OLD_NOPID = copy([["  _noPidFile(job, run) { const a = this._recKept(job, run, 'pid.json'); return a.state === 'missing' && a.askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS); }", "  _noPidFile(job, run) { try { fs.statSync(path.join(this._ctlDir(job, run.startedAt), 'pid.json')); return false; } catch (e) { return !!(e && e.code === 'ENOENT'); } }"]]);   // MUTANT: the tip's stat
+  const OLD_BESIDE = copy([["      if (a && a.state === 'unreadable') { const what = recWaits(a) ?", "      if (false) { const what = recWaits(a) ?"]]);   // MUTANT: not read taken for «nothing beside»
+  const OLD_DOOR = copy([["    if (!st && act && !this._waitsForDisk(run) && recWaits(this._recKept(job, run, 'pid.json'))) return 'unread';", ""]]);   // MUTANT: not read taken for «not the hub»
+
+  // (a) THE LINE: five runs' first record reads HELD; a person's log read asked meanwhile is served at once; one record read out in all
+  const sceneA = async (Mod, tag) => {
+    const dir = mkDir('slicea-line-' + tag), R = recOf(() => true);
+    const J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 60000 }));
+    const jobs = [0, 1, 2, 3, 4].map((i) => { const j = mkJob('jb-1ec1a00' + i, { runs: [{ startedAt: T1 + i, trigger: 'manual' }] }); J.jobs.set(j.id, j); return j; });
+    for (const j of jobs) J._readStamp(j);
+    const lp = logOf(J, jobs[0]); fs.mkdirSync(path.dirname(lp), { recursive: true }); fs.writeFileSync(lp, 'line 1\nline 2\n');
+    const r = await Promise.race([J._logAsk(jobs[0], () => J._logWindow(lp, { max: 4096 })), new Promise((x) => { const t = setTimeout(() => x(null), 1500); t.unref?.(); })]);
+    const out = { served: !!r && r.ok !== false, most: R.most, out: J._recOut || 0 };
+    try { J.shutdown(); } catch { }
+    return out;
+  };
+  // (b) A RECORD KEPT ONLY WHOLE: absent (answered), then a stamp with no start (not kept), then whole (kept: never read again)
+  const sceneB = async (Mod, tag) => {
+    const dir = mkDir('slicea-whole-' + tag), J = started(engineOf(Mod, dir, undefined, {}));
+    const j = mkJob('jb-1ec1b001', { runs: [{ startedAt: T1, trigger: 'manual' }] }); J.jobs.set(j.id, j); const run = j.runs[0];
+    const ctl = J._ctlDir(j, run.startedAt), pf = path.join(ctl, 'pid.json'); fs.mkdirSync(ctl, { recursive: true });
+    const settle = () => waitFact(() => !run._recAsk || !run._recAsk.size, 3000);
+    const s0 = J._recKept(j, run, 'pid.json').state; await settle(); const s1 = J._recKept(j, run, 'pid.json'); await settle(); const np1 = J._noPidFile(j, run);
+    fs.writeFileSync(pf, JSON.stringify({ pid: process.pid, starttime: 0 })); J._recKept(j, run, 'pid.json'); await settle(); const s2 = J._recKept(j, run, 'pid.json'); await settle();
+    fs.writeFileSync(pf, JSON.stringify({ pid: process.pid, starttime: 12345, bootId: 'b' })); J._recKept(j, run, 'pid.json'); await settle(); const s3a = J._recKept(j, run, 'pid.json'), s3 = s3a.state, s3start = s3a.value && s3a.value.starttime;
+    fs.rmSync(pf); const s4 = J._recKept(j, run, 'pid.json').state;
+    try { J.shutdown(); } catch { }
+    return { s0, s1: s1.state, np1, s2: s2.state, s2notWhole: !!s2.notWhole, s3, s3start, s4 };
+  };
+  // (c) A STOP BEFORE THE FIRST ANSWER: it waits, said at once; at the read's bound, said by name that the job could not be reached
+  const sceneC = async (Mod, tag) => {
+    const dir = mkDir('slicea-stop-' + tag), R = recOf(() => true);
+    const J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 150 }));
+    const j = mkJob('jb-1ec1c001', { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+    const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); };
+    const r = J.stop(j) || {};
+    await waitFact(() => said.some((w) => /could not reach the job/.test(w)), 2000);
+    const out = { waits: r.waits || null, words: r.words || r.error || '', pending: !!j._stopRequested, down: j.desiredUp === false, reached: said.filter((w) => /could not reach the job/.test(w)).length };
+    try { J.shutdown(); } catch { }
+    return out;
+  };
+  // (d) THE READERS WHILE NOT READ: the failed start's judge, the start beside a run, the main door
+  const sceneD = async (Mod, tag) => {
+    const dir = mkDir('slicea-unread-' + tag), R = recOf(() => true);
+    const J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 60000, startLookMs: 1 }));
+    const j = mkJob('jb-1ec1d001', { runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1, ask: 'started' }] }); J.jobs.set(j.id, j); const run = j.runs[0];
+    const out = { noPid: J._noPidFile(j, run), beside: J._besideLive(j, 'boot'), door: J._hubIsMain(j, run, { act: true }) };
+    try { J.shutdown(); } catch { }
+    return out;
+  };
+  // (e) 主开发 r14118 S1: A STOP THAT WAITED NEVER CHANGES THE HUB's OWN JOB. Two processes of this suite's own making (detached: a group
+  // of their own, ended by the scene) stand for two runs' wrappers; the engine's fast seam (`hubParentPid`) names the first as this hub's
+  // parent. Every record read waits until the scene opens the folder. Every signal of the engine is COUNTED and NEVER DELIVERED (the one
+  // signal door, proc-identity's signalIdentity, held for the scene). Presses while unread: the hub's own job's Stop, its restart (a second
+  // job of the same run's process), its removal with a stop (a third), and another job's Stop
+  const PI = require(path.join(ROOT, 'src/proc-identity.js'));
+  const { spawn } = require('node:child_process');
+  const AS_BUILT = copy([["    { const was = run._stopWaits; run._stopWaits = { verb: 'stop', force: !!force, caller: null, at: now(), ...(was && was.owed ? { owed: was.owed } : {}) }; }", "    delete job._startAfterStop; delete job._press;\n    if (job.kind === 'service' || job.kind === 'cron') job.desiredUp = false;\n    job._stopRequested = true; if (force) job._stopForce = true; delete run._recStopSaid;"]]);   // MUTANT: the wait road as built (the job marked)
+  const sceneE = async (Mod, tag) => {
+    const kids = [0, 1].map(() => spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' }));
+    const sig0 = PI.signalIdentity, sigs = [];
+    PI.signalIdentity = (id, s) => { sigs.push({ pid: Number(id && id.pid), s }); return { ok: true }; };   // counted, never delivered
+    let open = null; const opened = new Promise((r) => { open = r; });
+    const R = { readFile: async (f) => { await opened; return fs.promises.readFile(f, 'utf-8'); } };
+    const dir = mkDir('slicea-s1-' + tag);
+    let J = null;
+    try {
+      await waitFact(() => kids.every((k) => !!PI.identityOf(k.pid)), 2000);
+      const [hubW, other] = kids.map((k) => PI.identityOf(k.pid));
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 60000, hubParentPid: hubW.pid }));
+      const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(jb.id + ' ' + ev.what); return T0f(jb, ev); };
+      const mk = (id, st) => { const j = mkJob(id, { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j); const ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(st)); return j; };
+      const H = mk('jb-1ec1e001', hubW), H2 = mk('jb-1ec1e002', hubW), H3 = mk('jb-1ec1e003', hubW), O = mk('jb-1ec1e004', other), V = mk('jb-1ec1e005', hubW);
+      const VL = J._vaultLive.bind(J); J._vaultLive = (j) => j === V || VL(j);   // V: a job whose vault value is taken back while its record is not read
+      let saves = 0; const S0 = J._save.bind(J); J._save = (...x) => { saves++; return S0(...x); };
+      const pH = J.stop(H) || {}, pR = J.restart(H2) || {}, pRm = J.rm(H3, { stop: true }) || {}, pO = J.stop(O) || {}, pV = J.vaultRevoked(V.id, 'its vault value was taken back');
+      const atPress = { saves, marked: [H, H2, H3, O, V].filter((j) => j._stopRequested || j.desiredUp === false || j._startAfterStop).map((j) => j.id), sigs: sigs.length };
+      open();
+      const settled = await waitFact(() => [H, H2, H3, O, V].every((j) => j.runs[0]._rec && j.runs[0]._rec['pid.json'] && j.runs[0]._rec['pid.json'].state === 'data' && !j.runs[0]._stopWaits), 3000);
+      await waitFact(() => sigs.some((x) => x.pid === other.pid), Mod === MOD ? 3000 : 300);   // the other job's SIGTERM goes at its stop intent's landing (_termRun's pending road)
+      const toPid = (n) => sigs.filter((x) => x.pid === n).length;
+      return { pH: pH.waits || pH.error || null, pR: pR.pending ? 'pending' : pR.error || null, pRwords: pR.words || '', pRm: pRm.code || pRm.error || null, pO: pO.waits || null, atPress, settled,
+        refusedH: said.filter((w) => w.startsWith(H.id + ' ') && /refused — this job is the running VibeSpace/.test(w)).length,
+        refusedH2: said.filter((w) => w.startsWith(H2.id + ' ') && /refused — this job is the running VibeSpace/.test(w)).length,
+        hubSigs: toPid(hubW.pid), otherSigs: toPid(other.pid),
+        pV, vSaid: said.some((w) => w.startsWith(V.id + ' ') && /it still runs: its process record has not been read yet/.test(w)), vStopped: said.some((w) => w.startsWith(V.id + ' stopped')),
+        refusedV: said.filter((w) => w.startsWith(V.id + ' ') && /refused — this job is the running VibeSpace/.test(w)).length, V: { stopping: !!V._stopRequested, down: V.desiredUp === false },
+        H: { stopping: !!H._stopRequested, down: H.desiredUp === false, state: H.state }, H2: { startAfter: !!H2._startAfterStop, down: H2.desiredUp === false, stopping: !!H2._stopRequested },
+        H3: { kept: J.jobs.has(H3.id), stopping: !!H3._stopRequested, down: H3.desiredUp === false }, O: { stopping: !!O._stopRequested, down: O.desiredUp === false } };
+    } finally {
+      PI.signalIdentity = sig0;
+      if (J) { for (const j of J.jobs.values()) for (const x of j._killSteps || []) clearTimeout(x); try { J.shutdown(); } catch { } }
+      for (const k of kids) { try { k.kill('SIGKILL'); } catch { } }
+    }
+  };
+  // (f) 主开发 r14118 S3: A BOUND RECORD NEVER WRITTEN (job-wrapper.js writeBound's failed write, never written again) IS NOT READ EVERY
+  // PASS — an ANSWERED absent asked past its run's look (the start's look and REC_BOUND_LOOK_MS more) is FINAL; inside the look an absent
+  // is asked again, and the record that lands then is kept
+  const FINAL_GONE = copy([["const recHeld = (k) => !!k && ((k.state === 'data' && !k.notWhole) || !!k.final);", "const recHeld = (k) => !!k && ((k.state === 'data' && !k.notWhole) || false);"]]);   // MUTANT: no final absent
+  const sceneF = async (Mod, tag) => {
+    const dir = mkDir('slicea-bound-' + tag), R = recOf(null);
+    const J = started(engineOf(Mod, dir, undefined, { recFs: R, startLookMs: 1000, recBoundLookMs: 1000 }));
+    const now0 = Date.now();
+    const old = mkJob('jb-1ec1f001', { runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }), young = mkJob('jb-1ec1f002', { runs: [{ startedAt: now0, trigger: 'manual', spawnedAt: now0 }] });
+    for (const j of [old, young]) { J.jobs.set(j.id, j); fs.mkdirSync(J._ctlDir(j, j.runs[0].startedAt), { recursive: true }); }
+    const settle = (run) => waitFact(() => !run._recAsk || !run._recAsk.size, 3000);
+    const reads = async (j, n) => { const r0 = R.reads; for (let i = 0; i < n; i++) { J._ctlJson(j, j.runs[0], 'bound.json'); await settle(j.runs[0]); } return R.reads - r0; };
+    const oldReads = await reads(old, 5), youngReads = await reads(young, 3);
+    fs.writeFileSync(path.join(J._ctlDir(young, young.runs[0].startedAt), 'bound.json'), JSON.stringify({ mb: 0, by: 'none', why: 'made-up' }));
+    J._ctlJson(young, young.runs[0], 'bound.json'); await settle(young.runs[0]);
+    const youngKept = !!J._ctlJson(young, young.runs[0], 'bound.json');
+    const st = J._recKept(old, old.runs[0], 'bound.json');
+    try { J.shutdown(); } catch { }
+    return { oldReads, youngReads, youngKept, oldState: st.state, oldFinal: !!st.final };
+  };
+  // (g) 主开发 r14118 S4: MORE LIVE RUNS THAN THE LINE HOLDS — 100 live runs met by the pass at once, each with its process record and its
+  // bound record to read (200 reads; the line takes REC_LINE_MAX waiting and one out; the rest are refused at once, ELINE: «not read»,
+  // asked again at the next pass). Counted: the passes until every run's bound record is read and adopted; at every pass, no run judged
+  const ELINE_ABSENT = copy([["        : a.state === 'missing' ? { state: 'missing', askedAt,", "        : a.state !== 'data' ? { state: 'missing', askedAt,"]]);   // MUTANT: «not read» (a full line) taken for an answered absent
+  const sceneG = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('slicea-many-' + tag), R = recOf(null);
+    let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      const st = PI.identityOf(kid.pid);
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, startLookMs: 1 }));
+      const jobs = Array.from({ length: 100 }, (_, i) => { const at = T1 + i, j = mkJob('jb-1ec1g' + String(i).padStart(3, '0'), { runs: [{ startedAt: at, trigger: 'manual', spawnedAt: T1, ask: 'started' }] }); J.jobs.set(j.id, j); const ctl = J._ctlDir(j, at); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(st)); fs.writeFileSync(path.join(ctl, 'bound.json'), JSON.stringify({ mb: 0, by: 'none', why: 'made-up' })); return j; });
+      const passes = [];
+      for (let n = 1; n <= 8; n++) {
+        await J._sweep();
+        await waitFact(() => !(J._recQ && J._recQ.length) && !J._recOut, 3000);
+        const judged = jobs.filter((j) => j.state !== 'up' || j.runs[0].endedAt || j.runs.length > 1).length;
+        passes.push({ n, bound: jobs.filter((j) => j.runs[0].memoryBound).length, judged });
+        if (judged || jobs.every((j) => j.runs[0].memoryBound)) break;
+      }
+      return { passes, all: jobs.every((j) => j.runs[0].memoryBound), judged: passes[passes.length - 1].judged, most: R.most };
+    } finally {
+      if (J) { try { J.shutdown(); } catch { } }
+      try { kid.kill('SIGKILL'); } catch { }
+    }
+  };
+  // (h) 主开发 r14210 M1: THE STARTER's ANSWER LOST, the stamp on disk, its first ask NOT ANSWERED YET — the third road AWAITS the record:
+  // the run is not failed, nothing signalled; when the record reads, the start is proven by its stamp. A process of this suite's own making
+  // stands for the wrapper (detached); every signal of the engine counted and never delivered
+  const OLD_THIRD = copy([["    return this._recWait(job, run, 'pid.json').then((a) => this._startStamped(job, run, specPath, trigger, r, a))\n", "    return Promise.resolve(this._ctlJson(job, run, 'pid.json')).then((st0) => this._startStamped(job, run, specPath, trigger, r, st0 ? { state: 'data', value: st0 } : { state: 'missing' }))\n"]]);   // MUTANT: the tip's synchronous read on the third road
+  const sceneH = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const sig0 = PI.signalIdentity, sigs = []; PI.signalIdentity = (id, s) => { sigs.push(s); return { ok: true }; };   // counted, never delivered
+    let open = null; const opened = new Promise((r) => { open = r; });
+    const R = { readFile: async (f) => { await opened; return fs.promises.readFile(f, 'utf-8'); } };
+    const dir = mkDir('slicea-m1-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 60000 }));
+      const j = mkJob('jb-1ec1h001', { kind: 'service', state: 'starting', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1, ask: 'asked' }] }); J.jobs.set(j.id, j);
+      const ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      const pend = Promise.resolve(J._startAnswered(j, j.runs[0], path.join(ctl, 'spec.json'), 'manual', { unknown: true, why: 'a planted lost answer' }));
+      const atAsk = { failed: j.state === 'failed' || !!j.runs[0].endedAt, sigs: sigs.length };
+      open(); const a = await pend;
+      return { atAsk, ask: j.runs[0].ask, state: j.state, ended: !!j.runs[0].endedAt, late: (J._lateStarts && J._lateStarts.size) || 0, sigs: sigs.length, answer: a && (a.ok ? 'ok' : a.error) };
+    } finally { PI.signalIdentity = sig0; if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (i) 主开发 r14210 M2: THE WAY OUT — a record that ANSWERED a failure (torn bytes; EACCES) is not «not read yet»: one Stop ends that run on
+  // purpose by the base's road (nothing signalled from the record); a record NOT ANSWERED YET: the Stop waits
+  const ANY_WAITS = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa);", "if (pa.state === 'unreadable') return this._stopWaitsForRecord(job, r0, force, pa);"]]);   // MUTANT: the tip's wait on any record unreadable
+  const sceneI = async (Mod, tag) => {
+    const R = { readFile: async (f) => { if (f.includes('jb-1ec1i001')) return '{"pid": 12'; if (f.includes('jb-1ec1i002')) throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); return new Promise(() => { }); } };
+    const dir = mkDir('slicea-m2-' + tag), J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 300 }));   // C's read never answers: its line's one slot is cut at its bound (A's and B's way out reads their bound records after it)
+    const mk = (id) => { const j = mkJob(id, { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j); return j; };
+    const A = mk('jb-1ec1i001'), B = mk('jb-1ec1i002'), C = mk('jb-1ec1i003');   // torn, EACCES, never answers
+    for (const j of [A, B, C]) J._recKept(j, j.runs[0], 'pid.json');   // the first asks
+    const answered = await waitFact(() => [A, B].every((j) => { const k = j.runs[0]._rec && j.runs[0]._rec['pid.json']; return k && k.state === 'unreadable' && !k.waiting; }), 2000);
+    const sA = J.stop(A) || {}, sB = J.stop(B) || {}, sC = J.stop(C) || {};
+    await waitFact(() => !!A.runs[0].endedAt && !!B.runs[0].endedAt, Mod === MOD ? 3000 : 300);   // the way out ends the run after its forward
+    const out = { answered, a: { waits: sA.waits || null, ended: !!A.runs[0].endedAt }, b: { waits: sB.waits || null, ended: !!B.runs[0].endedAt }, c: { waits: sC.waits || null, ended: !!C.runs[0].endedAt } };
+    try { J.shutdown(); } catch { }
+    return out;
+  };
+  // (j) 主开发 r14210 M3: «WHOLE» IS A RULE OF WHAT IS KEPT — a stamp that parses with no start (a refused wrapper's where there is no
+  // procfs) is ANSWERED as data to its reader, as the base did, and not kept (asked again)
+  const WHOLE_ANSWER = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, ...(recWhole(name, a.value) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' && recWhole(name, a.value) ? { state: 'data', value: a.value } : a.state === 'data' ? { state: 'unreadable', code: 'not whole yet', askedAt }"]]);   // MUTANT: the tip — such a stamp answered «not whole yet»
+  const sceneJ = async (Mod, tag) => {
+    const dir = mkDir('slicea-m3-' + tag), J = started(engineOf(Mod, dir, undefined, {}));
+    const j = mkJob('jb-1ec1j001', { runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j); const run = j.runs[0];
+    const ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: 4321, bootId: 'b' }));
+    J._recKept(j, run, 'pid.json'); await waitFact(() => !run._recAsk.size, 2000);
+    const st = J._readStamp(j), k = run._rec['pid.json'];
+    J._recKept(j, run, 'pid.json'); const askedAgain = run._recAsk.size === 1;
+    await waitFact(() => !run._recAsk.size, 2000);
+    try { J.shutdown(); } catch { }
+    return { stamp: !!st && st.pid === 4321, kept: !!(k && k.state === 'data' && !k.notWhole), askedAgain };
+  };
+  // (k) 主开发 r14210 M4: AFTER A RESTART a down service whose last run KEPT a process: the clear AWAITS its run's two records (never a cut
+  // on a first «not read yet»), signals the kept process (a process of this suite's own making, detached) and clears; nothing saved as a cut
+  const NO_AWAIT_CLEAR = copy([["    { const w = this._recAwait([[job, run, 'bound.json'], [job, run, 'pid.json']]); if (w) { const ans = await w; if (ans.some((a) => recWaits(a) && a.code !== 'ETIMEDOUT')) return; } }   // an answer already in hand awaits nothing (the clear's own order, as the base's)\n", ""]]);   // MUTANT: the tip's clear (no wait)
+  const sceneK = async (Mod, tag) => {
+    // the kept process: a sleep ORPHANED by a detached sh (its own group, never under this hub — the hub test spares what runs under the hub)
+    const sh = spawn('sh', ['-c', 'sleep 60 >/dev/null 2>&1 & echo $!'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    let shOut = ''; sh.stdout.on('data', (b) => { shOut += b; });
+    const dir = mkDir('slicea-m4-' + tag); let J = null, id = null;
+    try {
+      await waitFact(() => /^\d+\s*$/.test(shOut), 2000);
+      const kpid = Number(shOut.trim()); await waitFact(() => !!PI.identityOf(kpid), 2000);
+      id = PI.identityOf(kpid);
+      J = started(engineOf(Mod, dir, undefined, {}));
+      const run = { startedAt: T1, trigger: 'manual', spawnedAt: T1, endedAt: T1 + 1000, left: { kept: true, n: 1, pids: [[id.pid, id.starttime]], boot: id.bootId } };
+      const j = mkJob('jb-1ec1k001', { kind: 'service', state: 'down', desiredUp: true, runs: [run] }); J.jobs.set(j.id, j);
+      const ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: 999999, starttime: 1, bootId: id.bootId }));   // its wrapper: long gone
+      await J._clearKept(j, run);
+      const killed = await waitFact(() => PI.aliveIdentity(id) !== true, Mod === MOD ? 3000 : 300);
+      return { cut: run.left.cut ? run.left.cut.why : null, cleared: !!(run.left.cleared || run.left.gone), killed };
+    } finally { if (J) { try { J.shutdown(); } catch { } } if (id && PI.aliveIdentity(id) === true) PI.signalIdentity(id, 'SIGKILL'); }   // this suite's own sleep, by its identity
+  };
+  // (l) 主开发 r14247: A PRESS's OWN DOOR CAN WAIT — a Stop right after its run's record appears, pressed AS ITS DOOR PRESSES IT (pressReady
+  // first): on a healthy file layer it stops AT ONCE (the base's verdict, its signal counted, never delivered); with the file layer held it
+  // waits past the line's bound and says so (nothing signalled). RED: the door without its helper — the healthy press waits on «not read yet»
+  const NO_HELPER = copy([["    return run ? this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json']], { fresh: true }) : null;", "    return null;"]]);   // MUTANT: no helper at the door
+  const sceneL = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const sig0 = PI.signalIdentity, sigs = []; PI.signalIdentity = (id, s) => { sigs.push(s); return { ok: true }; };   // counted, never delivered
+    let held = false; const R = { readFile: async (f) => (held ? new Promise(() => { }) : fs.promises.readFile(f, 'utf-8')) };
+    const dir = mkDir('slicea-press-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 200 }));
+      const mk = (id) => { const j = mkJob(id, { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j); const ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid))); return j; };
+      const A = mk('jb-1ec1l001');
+      await (J.pressReady(A) || null); const sA = J.stop(A) || {};
+      const healthy = { waits: sA.waits || null, stopping: !!A._stopRequested };
+      await waitFact(() => sigs.length > 0, Mod === MOD ? 3000 : 300); healthy.sigs = sigs.length;
+      held = true; const B = mk('jb-1ec1l002');
+      await (J.pressReady(B) || null); const sB = J.stop(B) || {};
+      return { healthy, held: { waits: sB.waits || null, words: sB.words || '', stopping: !!B._stopRequested } };
+    } finally { PI.signalIdentity = sig0; if (J) { for (const j of J.jobs.values()) for (const x of j._killSteps || []) clearTimeout(x); try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  const a = await sceneA(MOD, 'real'), aL = await sceneA(ON_LOG_LINE, 'red-line'), aW = await sceneA(WIDE, 'red-wide');
+  ok(a.served && a.most === 1, `(a) r14113: five runs' first record reads HELD (a data folder that does not answer) — a person's log read asked meanwhile is SERVED at once, and ONE record read is out in all (${a.most})`, a);
+  ok(!aL.served, 'RED (the records on the log line, a copy): the log read waits behind a run\'s held record read — the law above bites', aL);
+  ok(aW.most > 1, `RED (no cap of one, a copy): ${aW.most} record reads out at once on a folder that hangs — the law above bites`, aW);
+  const b = await sceneB(MOD, 'real'), bR = await sceneB(ANY_WHOLE, 'red');
+  ok(b.s0 === 'unreadable' && b.s1 === 'missing' && b.np1 === true && b.s2 === 'data' && b.s2notWhole && b.s3 === 'data' && b.s3start === 12345 && b.s4 === 'data', '(b) A RUN\'s PROCESS RECORD is unknown until it answers; an ANSWERED absent asked past the look is the failed start\'s (A4); a stamp with no start is ANSWERED as data to its reader and NOT kept (asked again: r14210 M3); the whole one is kept and never read again (its file gone, still the kept record)', b);
+  ok(bR.s3start === 0, 'RED (any record kept, a copy): a stamp with no start kept for good — the whole one written after is never read — the law above bites', bR);
+  const c = await sceneC(MOD, 'real'), cR = await sceneC(NO_WAIT, 'red');
+  ok(c.waits === 'record' && /its process record has not been read yet/.test(c.words) && /a VibeSpace restart before then forgets it/.test(c.words) && !c.pending && !c.down && c.reached === 1, '(c) r14077 / r14118 S1: A STOP BEFORE ITS RUN\'s RECORD ANSWERS waits, said at once (a restart forgets it, said) and marks NOTHING of the job (not stopping, its service not down); at the read\'s bound it says ONCE by name that the job could not be reached — nothing signalled', c);
+  ok(cR.waits !== 'record', 'RED (a Stop that does not wait, a copy): its press is never told it waits for the record — the law above bites', cR);
+  const d = await sceneD(MOD, 'real'), dN = await sceneD(OLD_NOPID, 'red-nopid'), dB = await sceneD(OLD_BESIDE, 'red-beside'), dD = await sceneD(OLD_DOOR, 'red-door');
+  ok(d.noPid === false && d.beside === true && d.door === 'unread', '(d) r14077: WHILE NOT READ the failed start is never judged, the start beside a run reads «may still run», and the main door answers «not read», never «not the hub»', d);
+  ok(dN.noPid === true, 'RED (the tip\'s stat, a copy): a record not read yet taken for «no pid file» — a live run judged a failed start', dN);
+  ok(dB.beside === false, 'RED (not read taken for «nothing beside», a copy): a second child would start beside a run whose record is not read', dB);
+  ok(dD.door === false, 'RED (not read taken for «not the hub», a copy): a door would let a stop through on a record not read', dD);
+  const e = await sceneE(MOD, 'real'), eR = await sceneE(AS_BUILT, 'red');
+  ok(e.pH === 'record' && e.pR === 'pending' && /the restart waits/.test(e.pRwords) && e.pRm === 'record_unread' && e.pO === 'record' && e.pV === false && e.vSaid && !e.vStopped && e.atPress.saves === 0 && e.atPress.marked.length === 0 && e.atPress.sigs === 0,
+    '(e) 主开发 r14118 S1: WHILE THE RECORD IS NOT READ every press WAITS, said — a Stop, a restart, a removal with a stop (refused by name: the job and its record kept), a vault value taken back (it still runs, said: never «stopped») — and marks NOTHING of any job (no stop asked, no service down, no start remembered), saves nothing, signals nothing', e);
+  ok(e.settled && e.refusedH === 1 && e.refusedH2 === 1 && e.hubSigs === 0 && !e.H.stopping && !e.H.down && e.H.state === 'up' && !e.H2.startAfter && !e.H2.down && !e.H2.stopping && e.H3.kept && !e.H3.stopping && !e.H3.down && e.refusedV === 1 && !e.V.stopping && !e.V.down,
+    '(e) S1: WHEN THE RECORD READS WHOLE each press is taken by its own road from its top — the main door refuses the hub\'s own job BY NAME (its Stop, its restart, the removal\'s stop, the vault\'s owed stop): nothing signalled, the job not stopping, its service not down, no start remembered, the removed one kept', e);
+  ok(e.otherSigs === 1 && e.O.stopping && e.O.down, '(e) S1: the same press on ANOTHER job stops it ONCE, as an ordinary press (one signal, its service down)', e);
+  ok(eR.H.stopping || eR.H.down, 'RED (the wait road as built, a copy): a Stop that waited marked the hub\'s own job stopping and its service down — the law above bites', eR);
+  const f = await sceneF(MOD, 'real'), fR = await sceneF(FINAL_GONE, 'red');
+  ok(f.oldReads === 1 && f.oldState === 'missing' && f.oldFinal && f.youngReads === 3 && f.youngKept, `(f) 主开发 r14118 S3: a bound record ANSWERED absent past its run's look is FINAL (asked once in five asks: ${f.oldReads}); inside the look an absent is asked again (${f.youngReads} of 3) and the record that lands then is kept`, f);
+  ok(fR.oldReads === 5, `RED (no final absent, a copy): a bound record never written is read at every ask (${fR.oldReads} of 5) — the law above bites`, fR);
+  const g = await sceneG(MOD, 'real'), gR = await sceneG(ELINE_ABSENT, 'red');
+  const want = Math.ceil(100 / (64 + 1));   // r14210: the pass AWAITS its records — each pass reads up to 65 process records, then up to 65 bound records of the runs whose stamp answered
+  ok(g.all && g.judged === 0 && g.passes.every((x) => x.judged === 0) && g.passes.length === want && g.most === 1, `(g) 主开发 r14118 S4: 100 live runs, more than the line holds — every bound record read and adopted in ${g.passes.length} passes (${want} by the line's count: the pass awaits 65 process records, then their 65 bound records), ONE read out at a time, and at no pass a run judged before its own record read (${g.passes.map((x) => x.bound).join(' → ')} adopted)`, g);
+  ok(gR.judged > 0, `RED («not read» taken for an answered absent, a copy): ${gR.judged} of 100 live runs judged failed starts at a full line — the law above bites`, gR);
+  const h = await sceneH(MOD, 'real'), hR = await sceneH(OLD_THIRD, 'red');
+  ok(!h.atAsk.failed && h.atAsk.sigs === 0 && h.ask === 'stamped' && h.state === 'up' && !h.ended && h.late === 0 && h.sigs === 0 && h.answer === 'ok', '(h) 主开发 r14210 M1: THE STARTER\'s ANSWER LOST, its record not answered yet — the third road AWAITS it: not failed while it waits, then proven by its stamp (started, up), no late look, nothing signalled', h);
+  ok(hR.ended || hR.state === 'failed', 'RED (the tip\'s synchronous read on the third road, a copy): a run that DID start judged a failed start on a record never read (its late look armed) — the law above bites', hR);
+  const i = await sceneI(MOD, 'real'), iR = await sceneI(ANY_WAITS, 'red');
+  ok(i.answered && !i.a.waits && i.a.ended && !i.b.waits && i.b.ended && i.c.waits === 'record' && !i.c.ended, '(i) 主开发 r14210 M2: THE WAY OUT — a record that ANSWERED a failure (torn bytes; EACCES) is no wait: ONE Stop ends that run on purpose (the base\'s road, nothing signalled from the record); a record not answered yet: the Stop waits', i);
+  ok(iR.a.waits === 'record' && iR.b.waits === 'record' && !iR.a.ended, 'RED (the tip\'s wait on any unreadable record, a copy): a torn record\'s Stop waits for ever — the person wedged — the law above bites', iR);
+  const jj = await sceneJ(MOD, 'real'), jR = await sceneJ(WHOLE_ANSWER, 'red');
+  ok(jj.stamp && !jj.kept && jj.askedAgain, '(j) 主开发 r14210 M3: a stamp that parses with no start is ANSWERED as data to its reader (a refused wrapper\'s, where there is no procfs: its run is judged as the base judged it) and NOT kept — asked again', jj);
+  ok(!jR.stamp, 'RED (the tip: «not whole yet» answered, a copy): the reader gets no stamp — a refused wrapper\'s run never ended — the law above bites', jR);
+  const k = await sceneK(MOD, 'real'), kR = await sceneK(NO_AWAIT_CLEAR, 'red');
+  ok(!k.cut && k.cleared && k.killed, `(k) 主开发 r14210 M4: AFTER A RESTART the clear AWAITS its run's two records — the kept process signalled and cleared, no cut saved (${JSON.stringify(k)})`, k);
+  ok(!!kR.cut && /not read yet/.test(kR.cut) && !kR.killed, 'RED (the tip\'s clear, no wait, a copy): a first «not read yet» saved as a cut — the wanted service stays down behind the doubt door — the law above bites', kR);
+  const l = await sceneL(MOD, 'real'), lR = await sceneL(NO_HELPER, 'red');
+  ok(!l.healthy.waits && l.healthy.stopping && l.healthy.sigs >= 1 && l.held.waits === 'record' && /has not been read yet/.test(l.held.words) && !l.held.stopping, '(l) 主开发 r14247: A PRESS\'s OWN DOOR CAN WAIT — a Stop right after its run\'s record appears, pressed through pressReady, stops AT ONCE on a healthy file layer (the base\'s verdict); with the file layer held it waits past the line\'s bound and says so, nothing signalled', l);
+  ok(lR.healthy.waits === 'record', 'RED (the door without its helper, a copy): a Stop pressed right after its run\'s record appears says «the stop waits» on a healthy disk — the law above bites', lR);
 }
 
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'r11096 / r11226 / r11345 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));

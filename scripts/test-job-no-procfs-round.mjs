@@ -314,6 +314,7 @@ function turnScene(JM, tag) {
 async function doorScene(JM, tag, held, waitMs) {   // waitMs: how long «nothing signalled» is watched (an end comes at once where one is sent)
   const w = await fbWorld(JM, tag), wp = w.ws[0].w.pid;
   if (held) w.jm.d.hubListing = (rows) => { const m = new Map(rows), me = m.get(process.pid); if (me) m.set(process.pid, { ...me, ppid: wp }); return m; };
+  await w.jm.pressReady(w.job(0));   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
   const r = w.jm.stop(w.job(0)) || {};
   const signalled = await ended(w.ws[0].w, waitMs);
   const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', signalled };

@@ -161,6 +161,7 @@ const noReadRm = (fn) => { const P = process.env.PATH; process.env.PATH = NOWHER
 // R1: a removal over an act read that does not answer (its one read cannot start: noReadRm — no answer) is REFUSED, the record kept. RED: today's line (null read as «not alive»: the record deleted)
 async function rmScene(JM, tag, opts = {}) {
   const w = await fbWorld(JM, tag), pid = w.ws[0].w.pid;
+  await w.jm.pressReady(w.job(0));   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first (a file read: no ps)
   const r = noReadRm(() => w.jm.rm(w.job(0), opts)) || {};   // r12879 (b): its one read cannot start (no answer) — the same «not known» as a read past its bound, without its 3 s
   const out = { error: r.error || '', code: r.code || null, unread: r.unread === true, stopped: r.stopped === true, kept: w.jm.jobs.has(w.ids[0]), stopAsked: !!w.job(0) && !!w.job(0)._stopRequested };
   await w.end();
@@ -175,6 +176,7 @@ async function provenRmScene(JM, tag) {
   const w = await fbWorld(JM, tag), pid = w.ws[0].w.pid;
   const run = w.run(0); run.endedAt = Date.now(); run.exit = 0; w.job(0).state = 'down';
   const R0 = PI.readOnce; let reads = 0; PI.readOnce = (...a) => { reads++; return R0(...a); };   // r12979 (a): the act's one read, counted
+  await w.jm.pressReady(w.job(0));   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it
   let r = {}; try { r = noReadRm(() => w.jm.rm(w.job(0))) || {}; } finally { PI.readOnce = R0; }   // r12879 (b): its one read, if asked, cannot start (no answer)
   const out = { error: r.error || '', removed: !w.jm.jobs.has(w.ids[0]), reads };
   await w.end();

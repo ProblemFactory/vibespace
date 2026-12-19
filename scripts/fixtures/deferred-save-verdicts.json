@@ -1,6 +1,6 @@
 [
  {
-  "key": "jobs · src/agent-routes.js · setupAgentRoutes > route:POST /api/agent/jobs/:ref/:act · _save()",
+  "key": "jobs · src/agent-routes.js · setupAgentRoutes > route:POST /api/agent/jobs/:ref/:act > pressAct · _save()",
   "verdict": "waits",
   "why": "access and notify both answer through a.jm.persisted() after _touch+_save — the agent is told only once both files landed (or notOnDisk is said).",
   "at": "src/agent-routes.js:return void a.jm.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); res.json({ success: true, access: job.access, ...(saved ? {} : { notOnDisk: true }) }); } catch { } });   // an authority change: answered once on disk",
@@ -1185,7 +1185,7 @@
   "stops": "the person's «done»: it says not on disk"
  },
  {
-  "key": "jobs · src/server/jobs-wiring.js · create > route:POST /api/jobs/:id/:act · _save()",
+  "key": "jobs · src/server/jobs-wiring.js · create > route:POST /api/jobs/:id/:act > pressAct · _save()",
   "verdict": "waits",
   "why": "the answer waits for the store (persisted)",
   "at": "src/server/jobs-wiring.js:res.json({ success: true, changed, ack: M.ackState(job), ...(saved ? {} : { notOnDisk: true }) })",

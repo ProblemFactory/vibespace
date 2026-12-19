@@ -66,6 +66,7 @@ const jobScene = async (wrapperText, tag, { force = false, argv = null, signalAl
   const held = spawnSync('flock', ['-n', marker, 'true']).status !== 0;
   const pre = before ? await before({ dd, stamp, tree, jm }) : null;   // r1979: a scene's before may wait on its own state (escScene's settle)
   const heldOut = !!stamp && PI.keptOut([]).some((x) => x[0] === Number(stamp.pid));   // the engine keeps its wrappers out of other stops' walks
+  if (!signalAlone && typeof jm.pressReady === 'function') await jm.pressReady(job);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's two records answered first
   if (signalAlone) process.kill(Number(stamp.pid), 'SIGTERM'); else jm.stop(job, { force });
   const logNow = () => { try { const run = job.runs[job.runs.length - 1]; return fs.readFileSync(path.join(dd, 'job-logs', job.id, String(run.startedAt), 'current.log'), 'utf8'); } catch { return ''; } };
   if (refusal) await until(() => refusal.test(logNow()), 4000);   // B-2c5c r1263: a REFUSED stop is read by its line — the job runs on (never waited out)

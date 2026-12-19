@@ -227,6 +227,7 @@ async function c2Scene(JM, tag) {
   const T1 = Date.now() - 100, idD = `jb-fb${tag}d`, ctlD = path.join(w.dd, 'job-logs', idD, String(T1));
   const wd = await wrapperScene(`fb-${tag}-d`, NOPROC, {}, { argv: ['sleep', '30'], ctl: ctlD, waitEnd: false });
   w.jm.jobs.set(idD, fbRec(w.dd, idD, T1, ctlD));
+  await w.jm.pressReady(w.jm.jobs.get(idD));   // row B-1ec1 slice A (主开发 r14247): the pass awaits its runs' records BEFORE its listing — a run added after that point is judged by this pass only once its record answered (here: before the held pass resumes)
   fs.rmSync(HOLDA, { force: true });
   await p.catch(() => { });
   setA(null);
@@ -240,6 +241,7 @@ async function c2Scene(JM, tag) {
 // shared by its judge and its signal. RED: the tip's act (the judge and the signal each read)
 async function actScene(JM, tag) {
   const w = await fbWorld(JM, tag);
+  await w.jm.pressReady(w.job(0));   // row B-1ec1 slice A (主开发 r14247): the act's road reads an answered record (a press: pressReady; a pass: its pre-read)
   const pid = w.ws[0].w.pid, a0 = asksOf(pid);
   const [ok1, n1] = listedDuring(() => w.jm._signalWrapper(w.job(0), 0));
   await new Promise((r) => setImmediate(r));

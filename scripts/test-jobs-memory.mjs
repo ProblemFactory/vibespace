@@ -583,6 +583,12 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       ["    // B-6eab (主开发 r11363 (b)): a process it kept that it could not judge (its shape unread: never signalled blind) may still run — the\n    // record is never «cleared» over it: stamped as a cut (the doubt's door says it at the next start; a later decision asks again)\n    if (unshapedN) { l.cut = { at: now(), why: `${unshapedN} process${unshapedN === 1 ? '' : 'es'} it left could not be judged (${unshapedN === 1 ? 'its' : 'their'} shape could not be read: never signalled blind)${stoppedN ? `; ${stoppedN} found and stopped` : ''}${held ? `; not stopped: ${heldParts}` : ''}` }; this._dirty = true; if (owed) { l.cut.why += `; ${owed}`; this._handOver(job, run, 'clear'); } return; }   // the follow's K6 (\u4e3b\u5f00\u53d1 r11626): a kill the force could not write is HANDED to the reap first (the owed branch below is never reached)\n",
         ""],
     ];
+    // row B-1ec1 slice A (主开发 r14077 / r14210 M4): this unit's own lines in today's clear — its records awaited first, and a process record
+    // not read held — undone FIRST, before every hunk below (the method's sha-256 checks the whole)
+    const UNDO_1EC1 = [
+      ["    // 主开发 r14210 M4: THE CLEAR CAN WAIT — both records awaited (the promise form, the line's own bound); a cut below only for an ANSWERED\n    // failure or the read's bound itself (ETIMEDOUT); a wait in the line or a full line defers and saves nothing (the next decision asks again)\n    { const w = this._recAwait([[job, run, 'bound.json'], [job, run, 'pid.json']]); if (w) { const ans = await w; if (ans.some((a) => recWaits(a) && a.code !== 'ETIMEDOUT')) return; } }   // an answer already in hand awaits nothing (the clear's own order, as the base's)\n", ''],
+      ["    { const pa = this._recKept(job, run, 'pid.json'); if (pa.state === 'unreadable') { if (!l.cut) l.cut = { at: now(), why: `its process record could not be read (${pa.code}) — what it left is not judged` }; this._dirty = true; return; } }   // row B-1ec1 slice A (r14077 (d)): not read is never «nothing left»\n", ''],
+    ];
     const UNDO_EW = [
       ["    let notStopped = 0, notRead = 0;   // 主开发 r8777 / r8803 (b): of what the group road's hard end met, what still stood after its bounded wait, and what could not be read\n    // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it\n    const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;\n",
         ""],
@@ -605,6 +611,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
     ];
     // each commit's hunks against today's clear (from, to), applied in order — built from git, checked here by the method's sha-256
     const REL = asItStood("2.369.430 (the release)", [
+      ...UNDO_1EC1,
       ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
         ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
       ...UNDO_6EAB,
@@ -637,6 +644,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "3346c0916e003cc01269114ac0a85490742b039db188e85ff14172d097a04ac9");
     const C04B = asItStood("04b431490", [
+      ...UNDO_1EC1,
       ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
         ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
       ...UNDO_6EAB,
@@ -669,6 +677,7 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "6f0a450d2badab4d440cbcdcb8c23e3c67b56e0a508a72baa0a4f412686b1b8b");
     const C35AC = asItStood("35ac26fc7", [
+      ...UNDO_1EC1,
       ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
         ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
       ...UNDO_6EAB,
@@ -1055,6 +1064,7 @@ leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boo
     const jk = deadJob(dirK, 'jb-inpass01', { scope: K, exit: { code: 0, signal: null, endedAt: Date.now() - 30000 } }), rk = jk.runs[0];
     EK.jobs.set(jk.id, jk);
     (EK._unreadSince || (EK._unreadSince = new Map())).set(K.unit, Date.now() - 60000);
+    await EK.pressReady(jk);   // row B-1ec1 slice A (主开发 r14247): the run's records answered first, as the pass that hands it to the reap read them — the reap's own await then awaits nothing and the planted order holds
     const done = await EK._reapScope(jk, rk);
     const oldForm = !!(rk._reap && rk._reap.killed), fact = !K.procs().length;
     ok(done === true && !oldForm && fact && /its list could not be read for 6\d s: its scope was killed all the same/.test(rk.forced || ''),
@@ -1930,6 +1940,7 @@ leg('§3 IN-PROCESS ⑲ A KILL TIMER BELONGS TO ITS RUN — a stop\'s kill step 
   // the timing unit (主开发 r12974): judged when the kill step HAS FIRED — its timer leaves the run's set (_armKillStep) — never after
   // a fixed 30 ms (a stall could judge before the step ran: a green that read nothing)
   const stepFired = (j) => !!j._killSteps && j._killSteps.size === 0;
+  await E.pressReady(job);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
   E.stop(job);
   const armed = !!job._killSteps && job._killSteps.size === 1;
   const run1 = job.runs[0];
@@ -1944,12 +1955,14 @@ leg('§3 IN-PROCESS ⑲ A KILL TIMER BELONGS TO ITS RUN — a stop\'s kill step 
     const JMg = mutantCopies('t19-guard', REPO).load('src/jobs.js', anchored(fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8'), G, 'this._escalate(job, scope, this._graceWords()); }, this._killStepMs(scope));   /* RED: the step reaches whatever runs now (its run guard and its run cut: ef0012b5) */', 'the timing unit: the kill step without its run guard')).JobManager;
     const dirG = tmp('vs-jobs-mem-'), EG = engine(dirG, {}, () => { }, JMg), jg = deadJob(dirG, 'jb-timer002', { kind: 'service' }); EG.jobs.set(jg.id, jg);
     const kg = []; EG._killGroup = (j, sig, word, o = {}) => { kg.push(sig); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; }; EG._killStepMs = () => 60;   // the union's signature (a153a2a8c): its act's words when it is done — the force's words are said there (B-6eab)
+    await EG.pressReady(jg);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
     EG.stop(jg);
     // 主开发 r13848 (the same class as ㉛'s red): the old form's read formed by ORDER — the step's escalation HELD by the leg (the step
     // reaches it through _escalate; the SIGTERM goes by _killGroup) and the SIGTERM awaited as a fact — never a 30 ms window that
     // starts after stop()'s synchronous work, against a 60 ms step armed inside it
     const heldG = gate(), escG = EG._escalate.bind(EG); EG._escalate = (...a) => heldG.p.then(() => escG(...a));
     Object.assign(jg.runs[0], { endedAt: Date.now(), cause: 'interrupted' }); jg.runs.push({ startedAt: Date.now() + 1, trigger: 'manual' }); jg.state = 'up';
+    await EG.pressReady(jg);   // row B-1ec1 slice A (主开发 r14247): the new run's records answered (its pass reads a live run's) — the held escalation's door meets an answer, never «not read»
     await until(() => kg.includes('SIGTERM'), FACT_MS, 5); const atOld = [...kg];   // the old form's read: the SIGTERM there, the step not yet escalated
     heldG.open();
     const firedG = await until(() => stepFired(jg) && kg.slice(1).some((s) => /KILL/.test(s)), FACT_MS, 5);
@@ -2137,6 +2150,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
   const told = [], tellRoad = (eng) => { eng._deliverTo = (cid, job, ev, o) => { told.push({ eng, cid, id: job.id, what: String((ev && ev.what) || ''), text: String((o && o.text) || '') }); }; };
   const KEPT_FIRST = /^what its last run left running is checked and stopped first — it starts once that is proven, else it is not started and you are told why$/;
   tellRoad(E);
+  await E.pressReady(j); await E.pressReady(k);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
   const r1 = E.start(j, { caller: STARTER }), walked1 = walks[j.id]; E.start(k); await until(() => !j._starting && !k._starting, FACT_MS, 5);
   const l = j.runs[0].left, toldJ = told.filter((x) => x.eng === E && x.id === j.id), toldK = told.filter((x) => x.eng === E && x.id === k.id);
   ok(walked1 === 1 && r1.ok && KEPT_FIRST.test(r1.after || '') && walks[j.id] === 1 && !l.gone && !l.cleared && l.cut && l.cut.at > 0 && E._pending(j, j.runs[0]) && !E.spawned.length && E.events.filter((e) => e.jobId === j.id && doorW(j).test(e.what || '')).length === 1 && notices(j) === 1 && !!asked && JSON.stringify(asked.first) === JSON.stringify([DEAD])
@@ -2151,6 +2165,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
       tellRoad(E2);
       const c = deadJob(dir2, 'jb-cutscan3', { kind: 'service', state: 'down', desiredUp: false }); Object.assign(c.runs[0], { endedAt: Date.now() - 1000, cause: 'ok', left: { n: 1, kept: true, pids: [[DEAD, 12345]], boot: BOOT } }); E2.jobs.set(c.id, c);
       MEMBERS.set(c.id, () => Object.assign([], { scan: { scanned: 3000, total: 3100, unreadable: 0, others: 0, cut: true } }));
+      await E2.pressReady(c);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
       const rc = E2.start(c, { caller: STARTER }); await until(() => !c._starting, FACT_MS, 5);
       const toldC = told.filter((x) => x.eng === E2);
       ok(rc.ok && KEPT_FIRST.test(rc.after || '') && !E2.spawned.length && E2.events.filter((e) => e.jobId === c.id && doorW(c).test(e.what || '')).length === 1 && !toldC.length,
@@ -2161,6 +2176,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
   // r2228 (2): a press behind a standing stamp walks through the clear ALONE (no _startAfter): the leg waits on the engine's own
   // in-flight clear — its answer settles before the next press (a press inside it joins it, by design)
   const clearing = (x) => !!(E._clearing && E._clearing.has(x.runs[0]));
+  await E.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it
   const r2 = E.start(j, { caller: STARTER }), walked2 = walks[j.id]; await until(() => !j._starting && !clearing(j), FACT_MS, 5);
   ok(walked2 === 2 && doorW(j).test(r2.error || '') && !r2.ok && !E.spawned.length && notices(j) === 1 && E.events.filter((e) => e.jobId === j.id && doorW(j).test(e.what || '')).length === 1 && told.filter((x) => x.eng === E && x.id === j.id).length === 1,
     `a later start is a new decision: ONE walk more — still cut, its answer the refusal («${r2.error}»), nothing said twice, no second notice, its starter (answered by the refusal itself) not told again (8ad58d8b: «ok — it starts only once it is», and nothing walked again)`, { walked2, r2 });
@@ -2171,6 +2187,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
   // had just called «not restarted»
   // the timing unit (主开发 r12974): «nothing started from it» is judged when NOTHING IS LEFT TO START IT — its clear settled and no start
   // waits on it (a kept press holds _starting until its clear answers, then spawns in that same step) — never after a 150 ms window
+  await E.pressReady(j);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it
   const r3 = E.start(j, { caller: STARTER }); await until(() => !clearing(j) && !j._starting, FACT_MS, 5);
   ok(!r3.ok && doorW(j).test(r3.error || '') && walks[j.id] === 3 && l.gone > 0 && !l.cut && !E.spawned.length && journal(E, j, /^what its last run left running had already ended — nothing stopped \(its mark searched in 3100 processes; unreadable: 2 of other users, 1 process of ours \(in uninterruptible sleep, inside an exec, or not dumpable\)\)$/) && told.filter((x) => x.eng === E && x.id === j.id).length === 1,
     `r2228 (2): THE THIRD PRESS READS ITS OWN REPLY — «${r3.error}»: refused and not kept; its walk once more FINISHED (\`gone\`, the stamp lifted, what it could not read said by owner — «of other users» only for theirs) and nothing started from it`, { r3, left: l, spawned: E.spawned });
@@ -2245,13 +2262,15 @@ leg('§3 IN-PROCESS ㊼ A STOP STEP IS IDEMPOTENT, AND A STOP GOES ONCE — Stop
   PIM.signalIdentity = (id, sig, o = {}) => (Number(id && id.pid) === FAKE ? (calls.push({ sig, group: !!o.group }), { ok: true, target: o.group ? -FAKE : FAKE }) : real(id, sig, o));
   try {
     const live = (id) => { const j = deadJob(dir, id); fs.writeFileSync(path.join(path.dirname(j.runs[0].log), 'pid.json'), JSON.stringify({ pid: FAKE, starttime: 1, bootId: BOOT, startedAt: j.runs[0].startedAt })); E.jobs.set(j.id, j); return j; };
-    const a = live('jb-stoptwice'), r1 = E.stop(a), r2 = E.stop(a);
+    const a = live('jb-stoptwice'); await E.pressReady(a);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
+    const r1 = E.stop(a), r2 = E.stop(a);
     const landed = (j) => E._writer().whenDurable([path.join(path.dirname(j.runs[0].log), 'stop.json')]);   // 主开发 r9287 (d): the SIGTERM rides its intent's landing
     await landed(a);
     ok(r1.ok && r1.hadProc && !r1.already && r2.ok && /^already stopping \(\d+ s left\)$/.test(r2.already || '') && calls.length === 1 && calls[0].group && calls[0].sig === 'SIGTERM',
       `pressed twice: ONE SIGTERM to its group (${calls.length} sent), the second press «${r2.already}» (8ad58d8b: 2 — the group signalled again)`, { r1, r2, calls: [...calls] });
     const b = live('jb-stopalone'), ctl = path.dirname(b.runs[0].log); calls.length = 0;
     fs.writeFileSync(path.join(ctl, 'stopping.json'), JSON.stringify({ at: Date.now(), by: 'drain' })); // the wrapper drains what its ended job left
+    await E.pressReady(b);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it
     const r3 = E.stop(b); await landed(b);
     const intent = JSON.parse(fs.readFileSync(path.join(ctl, 'stop.json'), 'utf8'));
     ok(r3.ok && r3.hadProc && calls.length === 1 && !calls[0].group && calls[0].sig === 'SIGTERM' && intent.alone === true,

@@ -181,6 +181,7 @@ async function pressScene(JM, tag) {
   MEASURE.set('hog', 6000);
   await landed(j1); await j1._sampleUse();
   const before = JSON.stringify({ desiredUp: s1.desiredUp, supervise: s1.supervise, state: s1.state, runs: s1.runs.length });
+  await j1.pressReady(s1);   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the last run's records answered first
   const press = j1.start(s1, { caller: PERSON });
   const after = JSON.stringify({ desiredUp: s1.desiredUp, supervise: s1.supervise, state: s1.state, runs: s1.runs.length });
   const lock = j1.lockFile;
@@ -188,6 +189,7 @@ async function pressScene(JM, tag) {
   const unlocked = await until(() => !fs.existsSync(lock), 5000);
   const j2 = engine(name, { limit: lim, JM });   // THE NEXT HUB: the same data folder, its boot's replay (nothing measured)
   const s2 = j2.jobs.get(s1.id);
+  await until(() => !s2 || !s2._starting, 5000);   // row B-1ec1 slice A (主开发 r14247): a replay whose last run's records are not read yet at the next hub takes its deferred road (it awaits them) — the scene waits for that decision, its fact
   return { code: press.code, error: press.error || '', same: before === after, before, after, unlocked, readOnly: !!j2.readOnly, state2: s2 && s2.state, runs2: s2 && s2.runs.length, runs1: s1.runs.length };
 }
 // B-91aa's remainder (r4591): a job's start is ASKED of the starter — «it starts» is a run asked (starting, its ask out) or answered (up)
@@ -371,6 +373,7 @@ const jm = engine('pod', { limit: limitDir(MB12G) });
   let ladder = null;
   if (sj) {
     endRun(sj, 'down'); sj.desiredUp = true;
+    await jm.pressReady(sj);   // row B-1ec1 slice A (主开发 r14247): its run's records answered, as the pass that judged its end read them (its pre-read) — the restart policy's start then goes at once
     for (let i = 0; i < M.SUPERVISE.failCap; i++) { try { jm._startAfter(sj, 'restart-policy', () => sj.desiredUp && sj.state === 'down'); } catch (e) { if (e && e.code === 'memory-budget') jm._budgetLadder(sj, e); } }
     const copy = said.filter((n) => n.jobId === sj.id && n.fact === 'parked-budget');
     ladder = { state: sj.state, fails: sj.supervise && sj.supervise.consecutiveFails, runs: sj.runs.length, parks: evOf(jm, sj).filter((w) => /^parked: not restarted/.test(w)), copies: copy.length, params: copy[0] && copy[0].words && copy[0].words.params, crashLoop: said.some((n) => n.jobId === sj.id && n.fact === 'parked') };
