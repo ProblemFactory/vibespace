@@ -42,7 +42,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { scratchDir, scratchHome } from './scratch.mjs';
+import { scratchDir, scratchHome, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { NONE_BODY } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
@@ -120,9 +120,9 @@ function world(tag, body = NONE_BODY) {
   W.json = (f) => { try { return JSON.parse(fs.readFileSync(path.join(W.META, f), 'utf8')); } catch { return null; } };
   return W;
 }
-function api(W, { notes = [], active = new Map() } = {}) {
+function api(W, { notes = [], active = new Map(), BRx = BRm } = {}) {   // BRx: a boot-restore copy (a section's red)
   const meta = (s) => { try { return JSON.parse(fs.readFileSync(path.join(W.META, s + '.json'), 'utf8')); } catch { return {}; } };
-  return BRm.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+  return BRx.create({ rootDir: W.d, PORT: 0, BUFFERS_DIR: W.BUF, META_DIR: W.META, SOCKETS_DIR: W.SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
     activeSessions: active, sessionCounterRef: { value: 0 }, attachToDtach: () => {}, setupSessionPty: () => {},
     readSessionMeta: meta, writeSessionMeta: (s, m) => fs.writeFileSync(path.join(W.META, s + '.json'), J(m)), deleteSessionMeta: (s) => { try { fs.unlinkSync(path.join(W.META, s + '.json')); } catch {} },
     broadcastToSession: () => {}, broadcastActiveSessions: () => {}, refreshWebuiPids: () => {}, sbNoteServerOp: () => {}, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: (l) => notes.push(l) });
@@ -884,6 +884,40 @@ await section('§12 THE RE-ATTACH LADDER\'s END (主开发 r6507 / r6510) — bo
   ok(gateOf(WHY.includes("if (reason === 'process-gone') return t('Its process ended outside VibeSpace.');")) && gateOf(CV.includes("} else if (msg.reason === 'process_gone') {")) && gateOf(KEYS.slice(1).every((k) => CV.includes(`t('${k}'`))) && verdictOf([ZH, JA].every((D) => KEYS.every((k) => D.includes(`  "${k}": "`)))),
     '§12 (7) THE WORDS: the stopped row says «Its process ended outside VibeSpace.», the chat window\'s exited notice says the process ended and what never reached it — each through t(), in en, zh and ja', KEYS.filter((k) => ![ZH, JA].every((D) => D.includes(`  "${k}": "`))));
   try { fs.rmSync(W.d, { recursive: true, force: true }); } catch { }
+});
+
+await section('§13 THE FORK FACTS OF A DEAD SOCKET (主开发 r13787 (1)) — the boot\'s copy takes the builder\'s answer to who mints', async () => {
+  // A TERMINAL Codex session an older release made under the fork word (its spawn is the vendor's resume of the source: no minter) and a Codex
+  // CHAT fork whose own id never came, both dead when the hub starts (each thread's rollout exists: the copies' own locate keeps them). The
+  // terminal one's copy keeps no fork word and no source — its record is filed by its id, as its run-time end is — its chain kept; the chat
+  // fork's keeps its facts (its own socket's record, pending). RED (the release's copy, the live meta spread whoever mints): the terminal
+  // session's record filed under its socket, pending — never the conversation's
+  const THR_T = 'c0d3c0d3-0000-4000-8000-00000000d0a1', THR_C = 'c0d3c0d3-0000-4000-8000-00000000d0a2';
+  const rdir = path.join(HOME, '.codex', 'sessions', '2026', '12', '19'); fs.mkdirSync(rdir, { recursive: true });
+  for (const t of [THR_T, THR_C]) fs.writeFileSync(path.join(rdir, `rollout-2026-12-19T00-00-00-${t}.jsonl`), J({ timestamp: '2026-12-19T00:00:00.000Z', type: 'session_meta', payload: { id: t, cwd: '/srv/u/fk' } }) + '\n');
+  const BR_TXT = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+  const RELEASE = mutantCopies('dsk-fork-facts', REPO).load('src/server/boot-restore.js', anchored(BR_TXT, ": { ...forkFactsKeptOf(dm), status: 'stopped', stoppedAt: deadAt,", ": { ...dm, status: 'stopped', stoppedAt: deadAt,", 'r13787 (1): the release\'s copy'), 'release-copy');
+  const scene = async (BRx, tag) => {
+    const W = world('ff-' + tag);
+    const term = W.add(41, { name: 'A terminal «fork» (the source resumed)', cwd: '/srv/u/fk', backend: 'codex', mode: 'terminal', backendSessionId: THR_T, forkRequested: true, forkSourceId: THR_T, forkedFrom: ['thr-older'], accountId: 'acct-t' });
+    const chat = W.add(42, { name: 'A chat fork that never landed', cwd: '/srv/u/fk', backend: 'codex', mode: 'chat', backendSessionId: THR_C, forkRequested: true, forkSourceId: THR_C, accountId: 'acct-c' });
+    const A = api(W, { BRx });
+    await withPath(W, () => quiet(async () => { await A.probeSockets(); A.restoreSessions(); await A.stoppedSettled(); }));
+    const kt = W.json(term + '.json.stopped'), kc = W.json(chat + '.json.stopped');
+    const rec = await A.keptRecordOf(`codex:${THR_T}`), rows = await A.stoppedSessions();
+    const rowOf = (sock) => rows.find((r) => r.kept === sock) || null;
+    const out = { kept: !!kt, termFacts: kt ? { req: kt.forkRequested === true, src: kt.forkSourceId || null, chain: kt.forkedFrom || null, acct: kt.accountId || null, reason: kt.stopReason } : null,
+      byId: !!(rec && rec.sockFile === term), termPending: !!(rowOf(term) && rowOf(term).forkPending), chatFacts: kc ? { req: kc.forkRequested === true, src: kc.forkSourceId || null } : null, chatPending: !!(rowOf(chat) && rowOf(chat).forkPending) };
+    try { fs.rmSync(W.d, { recursive: true, force: true }); } catch { }
+    return out;
+  };
+  const a = await scene(BRm, 'now'), r = await scene(RELEASE, 'release');
+  ok(!!(a.kept && a.termFacts && !a.termFacts.req && !a.termFacts.src && J(a.termFacts.chain) === J(['thr-older']) && a.termFacts.acct === 'acct-t' && a.termFacts.reason === 'dead-socket-at-boot' && a.byId && !a.termPending),
+    '§13 a TERMINAL Codex session under the fork word, dead at the start: its copy keeps no fork word nor source (its chain, account and reason as they were), filed by its conversation\'s id, no pending mark — as its run-time end files it', a);
+  ok(!!(a.chatFacts && a.chatFacts.req && a.chatFacts.src === THR_C && a.chatPending),
+    '§13 …and a Codex CHAT fork whose own id never came keeps its facts: its own socket\'s record, pending (the builder\'s answer: the adapter mints there)', a);
+  ok(!!(r.kept && r.termFacts && r.termFacts.req && r.termFacts.src === THR_T && !r.byId && r.termPending),
+    '§13 RED (the release\'s copy, the live meta spread whoever mints): the terminal session\'s record filed under its socket and pending — never its conversation\'s', r);
 });
 
 for (const p of [W2 && W2.d]) if (p) try { fs.rmSync(p, { recursive: true, force: true }); } catch {}

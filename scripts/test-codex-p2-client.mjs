@@ -52,7 +52,8 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const caps = require(path.join(REPO, 'src/backend-caps.js'));
 ok(caps.capsOf('claude').fork === true && caps.capsOf('codex').fork === true && caps.capsOf('shell').fork === false && caps.capsOf('nope').fork === false, 'backend-caps carries fork per harness (claude/codex yes, shell/unknown no)');
 const wsc = read('src/ws-create.js');
-ok(gateOf(/_forkRequested: !!data\.fork && !!capsOf\(backend\)\.fork/.test(wsc)) && verdictOf(/require\('\.\/backend-caps'\)/.test(wsc)), 'ws-create honours a fork request per harness caps (no claude-only branch)');
+// 主开发 r13787: the create asks WHO MINTS (forkMinterHere over src/backend-caps.js forkMinterOfSession — the harness's row), never a claude-only branch
+ok(gateOf(/_forkRequested: !!data\.fork && !!forkMinterHere\(data, backend\)/.test(wsc)) && verdictOf(/forkMinterOfSession \} = require\('\.\/backend-caps'\)/.test(wsc)) && verdictOf(/const who = forkMinterOfSession\(backend, /.test(wsc)), 'ws-create honours a fork request per harness caps (no claude-only branch)');
 const metaSrc = read('src/lib/agent-meta.js');
 const { BACKEND_META } = await import(path.join(REPO, 'src/lib/agent-meta.js'));
 {

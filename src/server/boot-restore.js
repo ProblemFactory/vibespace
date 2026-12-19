@@ -164,9 +164,19 @@ function keptMetaOfSession(s, id) {
  *  caps) — a terminal whose spawn is the vendor's resume of the id (Codex: forkTerminal false) IS a resume of its source, and its end is
  *  filed by the source's id, as the release files it (a session a release before the fork door made under the fork word) */
 function forkFactsOf(s) {
-  if (!require('../backend-caps.js').forkMinterOf(capsOf(s.backend || 'claude'), s.mode || 'terminal', !s.host)) return {};
+  if (!require('../backend-caps.js').forkMinterOfSession(s.backend || 'claude', s.mode || 'terminal', !s.host)) return {};
   return { ...(s._forkRequested === true ? { forkRequested: true } : {}), ...(typeof s._forkSourceId === 'string' && s._forkSourceId ? { forkSourceId: s._forkSourceId } : {}),
     ...(Array.isArray(s.forkedFrom) && s.forkedFrom.length ? { forkedFrom: s.forkedFrom.filter((x) => typeof x === 'string' && x) } : {}) };
+}
+/** 主开发 r13787 (1): THE BOOT's COPY OF A DEAD SOCKET's LIVE META takes the builder's answer (forkFactsOf: who mints, src/backend-caps.js
+ *  forkMinterOfSession) — where nothing mints a fork for its mode and machine, the fork word and the source a release before the fork door
+ *  wrote in the meta are not its record's: its end is filed by its own id, as its run-time end is (a terminal Codex session made under the
+ *  fork word IS its source's conversation, resumed). Its chain stays (the harness's own history reads it). PURE: the meta, or a copy of it */
+function forkFactsKeptOf(m) {
+  if (!m || typeof m !== 'object' || (!m.forkRequested && !m.forkSourceId)) return m;
+  if (require('../backend-caps.js').forkMinterOfSession(m.backend || 'claude', m.mode || 'terminal', !m.host)) return m;
+  const { forkRequested, forkSourceId, ...rest } = m;
+  return rest;
 }
 /** B-882d — THE KEPT RECORD OF AN EXIT AFTER THE VENDOR's ERROR, PURE: the error's words (another party's text, bounded), the exit's code,
  *  and the COUNT of such exits since a turn of it last ended well (1 = the first: a waiting delivery may start it ONCE). */
@@ -847,9 +857,9 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       const rk = runKept !== undefined ? runKept : (runKeptNow && runKeptNow.has(sockFile) ? runKeptNow.get(sockFile) : runKeptInMemory(sockFile));
       if (rk && rk.unread) console.warn(`    ↳ ${sockFile}: its stopped copy could not be read (${rk.unread}) — how it ended is not known; nothing starts it by itself`);
       if (rk && rk.record && !(f && f.fact)) console.log(`    ↳ ${sockFile}: its record «${rk.record.stopReason}», kept while the hub ran, stands — not a restart's`);
-      const kept = f && f.fact ? (() => { const r = exitedAfterErrorRecordOf(dm, f.fact, 1, deadAt); r.afterError.dead = true; return r; })()
+      const kept = f && f.fact ? (() => { const r = exitedAfterErrorRecordOf(forkFactsKeptOf(dm), f.fact, 1, deadAt); r.afterError.dead = true; return r; })()
         : rk && rk.record ? rk.record   // the record the hub saw stands (line 5)
-        : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET, ...((f && f.unread) || (rk && rk.unread) ? { deadFacts: 'unread' } : {}) };
+        : { ...forkFactsKeptOf(dm), status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET, ...((f && f.unread) || (rk && rk.unread) ? { deadFacts: 'unread' } : {}) };   // r13787 (1): the builder's minter answer
       // B-574d: the copy is THE STORE WRITER's (never a write on the boot's loop — a machine's reboot retires every local
       // conversation in one pass); the dead socket and the live meta (its ONE delete road) go only AFTER the copy LANDED — or when
       // its owner removes the copy (a forget runs every step that waits on that file's landing: a superseded or consumed copy).
@@ -1500,7 +1510,7 @@ function keepGoneStopped({ id, session } = {}) {
   const cid = resumeIdOf(dm);
   if (!cid) { console.log(`[boot-restore] ${sockFile}: its process is gone — it names no conversation: nothing to keep as stopped`); return { kept: false, why: 'no-conversation' }; }
   const file = keptFile(sockFile);
-  const kept = { ...dm, status: 'stopped', stoppedAt: Date.now(), stopReason: STOP_PROCESS_GONE };
+  const kept = { ...forkFactsKeptOf(dm), status: 'stopped', stoppedAt: Date.now(), stopReason: STOP_PROCESS_GONE };   // r13787 (1): the builder's minter answer, as the boot's road
   try { keepCopy(file, { whole: kept, memoryFirst: true }, (why) => console.warn(`[boot-restore] ${sockFile}: its stopped copy is not written yet (${why}) — the store writer retries it`)); }
   catch (e) { console.warn(`[boot-restore] ${sockFile}: its stopped copy could not be written (${keptWhy(e)})`); return { kept: false, why: 'write' }; }
   keepStopped(sockFile, kept, cid);
@@ -2817,7 +2827,7 @@ function restoreScript() {
 }
 
 module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
-  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
+  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),

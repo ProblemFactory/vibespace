@@ -15,7 +15,7 @@ const MANAGED = require('./managed-claude-settings.js'); // lane lg-providers (�
 const BILLPICK = require('./billing-pick.js'); // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE)
 const { ensureGitIdentity } = require('./server/git-identity.js');   // lane door-day-one-landing: git's name / email default from the sign-in's account
 const { MessageManager } = require('./message-manager');
-const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs, forkMinterOf } = require('./backend-caps');
+const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs, forkMinterOfSession } = require('./backend-caps');
 const { spawnGroupIds } = require('./new-session-spec'); // PURE (lane new-session-form): the Task Groups a new session joins, in selection order
 const { get: harnessOf, rewindFilesRoad } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn · B-437e U1: the files road
 const FC = require('./file-checkpoints.js'); // PURE (row B-437e U1): the files switch's plan at a CLI's start
@@ -1406,8 +1406,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // Claude --fork-session mints a NEW session id at startup; this arms
             // the stdout parser to adopt it (so the fork becomes its own session
             // instead of shadowing the parent). One-shot, cleared on adoption.
-            _forkRequested: !!data.fork && !!capsOf(backend).fork && !!forkSourceOf(data), // per-harness (codex thread/fork since 2.369.21); 主开发 r13676 (2) / r13680 (2a): only where a minter stands (a fork nothing mints is refused above, forkRefusalOf) AND the one source rule names a source — a fork word with no source is a new conversation with no fork fact
-            _forkSourceId: capsOf(backend).fork ? forkSourceOf(data) : null,   // B-5a4d root (r3282): the conversation a fork was made FROM, on the LIVE session too (the meta's forkSourceId below, the same rule); r3330: asked of the harness's fork capability as the request flag above is
+            _forkRequested: !!data.fork && !!forkMinterHere(data, backend) && !!forkSourceOf(data), // per-harness (codex thread/fork since 2.369.21); 主开发 r13676 (2) / r13680 (2a): only where a minter stands (a fork nothing mints is refused above, forkRefusalOf) AND the one source rule names a source — a fork word with no source is a new conversation with no fork fact
+            _forkSourceId: forkMinterHere(data, backend) ? forkSourceOf(data) : null,   // 主开发 r13787 (1) (2): WHO MINTS, the one answer the flag above and the refusal ask (an OpenCode fork made before the serve's lazy probe keeps its source too); B-5a4d root (r3282): the conversation a fork was made FROM, on the LIVE session too (the meta's forkSourceId below, the same rule); r3330: asked of the harness's fork capability as the request flag above is
             // resume spawn marker (2.219.0): lets the parser adopt claude's
             // IMPLICIT fork (locked-conversation resume mints a new id)
             _resumeSpawn: !!SP.resumeMayFork && !!(data.resume && data.resumeId),
@@ -2149,7 +2149,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // browser (measured, the round-5 finding). Carried forward by every
             // later write's spread; an opencode fork is minted BEFORE the spawn,
             // so its id already differs from this source and binds at once.
-            forkSourceId: (data.fork && (data.forkedFromId || data.resumeId)) ? String(data.forkedFromId || data.resumeId) : undefined,
+            forkSourceId: session._forkSourceId || undefined,   // 主开发 r13787 (1): the LIVE session's source (the one minter answer above), never written whoever mints
             // AGENT BROWSER (P0 r7): the conversation the browser key was
             // DECIDED for — a resume's resumeId (the ladder looked THAT id up,
             // or minted for it). A resume whose harness announces a DIFFERENT
@@ -2510,8 +2510,7 @@ function forkMinterHere(data, backend) {
   // descriptor's function mint WHETHER OR NOT the serve's lazy probe has verified the cap in this hub's life (a hub just restarted has
   // not, while a page open before the restart still offers Fork); the mint answers for itself — a failed mint is refused by the
   // store's own words, never a resume. The page stays on its copy of the caps (it offers nothing it was not told)
-  const caps = capsOf(backend);
-  const who = forkMinterOf(caps.forkBy === 'store' ? { ...caps, fork: true } : caps, data && data.mode === 'chat' ? 'chat' : 'terminal', !(data && data.hostId));
+  const who = forkMinterOfSession(backend, data && data.mode === 'chat' ? 'chat' : 'terminal', !(data && data.hostId));   // 主开发 r13787: the ONE answer (src/backend-caps.js), the store's lift in it
   if (who !== 'store') return who;
   let store = null; try { store = harnessOf(backend).store; } catch { store = null; }
   return store && typeof store.forkSession === 'function' ? 'store' : null;

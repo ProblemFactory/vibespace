@@ -159,7 +159,11 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   // origin write, and every other producer spreads the previous record so the
   // statement survives to the adoption write that finally binds the fork.
   const wc = readCreate();
-  ok(/forkSourceId: \(data\.fork && \(data\.forkedFromId \|\| data\.resumeId\)\) \? String\(data\.forkedFromId \|\| data\.resumeId\) : undefined,/.test(wc), 'ws-create\'s first meta write states forkSourceId = the id the fork was asked to resume (forkedFromId when the store minted the fork before the spawn, else resumeId), only under data.fork');
+  // 主开发 r13787 (1): the origin write states the LIVE session's source, which ws-create sets by the one source rule (claude-lock-capture
+  // forkSourceOf: forkedFromId, else resumeId, only under data.fork) where a minter stands (forkMinterHere) — the same statement, one rule
+  const lcSrc = read('src/claude-lock-capture.js');
+  ok(/forkSourceId: session\._forkSourceId \|\| undefined,/.test(wc) && /_forkSourceId: forkMinterHere\(data, backend\) \? forkSourceOf\(data\) : null,/.test(wc)
+    && /return data && data\.fork && \(data\.forkedFromId \|\| data\.resumeId\) \? String\(data\.forkedFromId \|\| data\.resumeId\) : null;/.test(lcSrc), 'ws-create\'s first meta write states forkSourceId = the id the fork was asked to resume (forkedFromId when the store minted the fork before the spawn, else resumeId), only under data.fork');
   // A census reads CODE: whole-line comments are blanked first (the origin
   // write's own comments spell parentheses and semicolons), and each site is
   // judged on ITS OWN argument text — up to the call's `);` — never on a

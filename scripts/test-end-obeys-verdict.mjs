@@ -542,6 +542,43 @@ console.log('⑧c 主开发 r13676 (1): a person\'s end of a fork whose own id n
     'a person\'s end of a fork that never landed is noted under its own server id alone — the pool\'s restart of its SOURCE hears no person\'s end (from the page\'s frame, and from a frame naming the source\'s id); the fork\'s own name finds it — RED (the release\'s note, the borrowed id kept): the source\'s restart hears the fork\'s end and would keep «ended by a person» on the source', { p1, p2, r1, r2 });
 }
 
+console.log('⑧d 主开发 r13787 (3): the note for a Claude fork still holding its source\'s id, and the note with the record for a terminal Codex session under the fork word');
+{
+  // (i) A CLAUDE fork whose own id never came: --fork-session resumed the SOURCE's id (claudeSessionId = the source's), the live fields
+  // ws-create sets. A person ends it; the pool's restart of the source hears NO person's end — RED (the release's note): it hears one.
+  // (ii) A TERMINAL Codex session an older release made under the fork word (its spawn is the vendor's resume of the source — no minter):
+  // its record and its note BOTH stand under the source's id, as the release files it — the record carries no fork fact (never pending,
+  // filed by its id) and the source's restart hears the person's end (it IS that conversation). The record's own red is termScene's
+  // (test-agy-exit-after-error, the facts whoever mints)
+  const SRCL = 'e2e00000-0000-4000-8000-0000000000fe', SRCT = 'e2e00000-0000-4000-8000-0000000000ff';
+  const OPS_REL8 = 'src/server/conversation-ops.js', OPS_TXT8 = fs.readFileSync(path.join(REPO, OPS_REL8), 'utf8');
+  const OPSr8 = mutantCopies('fork-end-note-8d', REPO).load(OPS_REL8, anchored(OPS_TXT8, '      if (borrowed) for (let i = 0; i < ids.length; i++) if (ids[i] === borrowed) ids[i] = null;\n', '', 'r13787 (3): the release\'s note'), 'fork-end-note-8d');
+  const LC8 = require(path.join(REPO, 'src/claude-lock-capture.js'));
+  let n8d = 0;
+  const endOf = async (OPx, forkLive, srcLive) => {
+    const k = ++n8d, wid = `sess-8d${k}`;
+    active.set(wid, session({ ...forkLive, sockName: `cw-8${k}-1794880000080` }));
+    const fork = active.get(wid), since = Date.now();
+    let kept = null;
+    const o = OPx.forDeps({ endSession, activeSessions: active, keepEnded: async (sock, meta) => { kept = meta; return null; }, endFactsBefore: api.endFactsBefore, keyNameOf: (id) => KEYS[id] || null });
+    await o.endConversation({ sessionId: wid }, { kind: 'human', actBy: 'person@sign-in', personPage: true });
+    const src = session({ ...srcLive, sockName: `cw-9${k}-1794880000090` });
+    const heard = await o.personEndDuring(src, `sess-8dsrc${k}`, since, { keep: false });
+    const own = await o.personEndDuring(fork, wid, since, { keep: false });
+    return { gone: !active.has(wid), heard: !!heard, own: !!own, pending: kept ? LC8.restoredForkPending(kept) : null, facts: kept ? { req: kept.forkRequested === true, src: kept.forkSourceId || null } : null };
+  };
+  const claudeFork = { backend: 'claude', claudeSessionId: SRCL, backendSessionId: SRCL, name: 'A Claude fork that never landed', _forkRequested: true, _forkSourceId: SRCL, mode: 'chat' };
+  const claudeSrc = { backend: 'claude', claudeSessionId: SRCL, backendSessionId: SRCL, name: 'The source', mode: 'chat' };
+  const c = await endOf(OPS, claudeFork, claudeSrc), cr = await endOf(OPSr8, claudeFork, claudeSrc);
+  ok(!!(c.gone && !c.heard && c.own && c.pending === true && cr.heard),
+    `⑧d (i) a person's end of a CLAUDE fork still holding its source's id (claudeSessionId set) is noted under its own server id alone — the source's restart hears none; its record is its own (pending) — RED (the release's note): the source hears it (${cr.heard})`, { c, cr });
+  const termFork = { backend: 'codex', backendSessionId: SRCT, claudeSessionId: null, name: 'A terminal «fork» (the source resumed)', _forkRequested: true, _forkSourceId: SRCT, mode: 'terminal' };
+  const termSrc = { backend: 'codex', backendSessionId: SRCT, claudeSessionId: null, name: 'The source', mode: 'terminal' };
+  const t = await endOf(OPS, termFork, termSrc);
+  ok(!!(t.gone && t.heard && t.pending === false && t.facts && !t.facts.req && !t.facts.src),   // (the source's restart took the note: one end, heard once)
+    '⑧d (ii) a TERMINAL Codex session under the fork word: its record carries no fork fact (filed by the source\'s id, never pending) and its note stands under that id too — the source\'s restart hears the person\'s end (it IS that conversation, resumed)', t);
+}
+
 console.log('⑤ the words and the census of stopReason readers');
 {
   const SW = await import(path.join(REPO, 'src/lib/stopped-why.js'));

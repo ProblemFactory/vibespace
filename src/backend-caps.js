@@ -1033,8 +1033,17 @@ function forkMinterOf(caps, mode, onThisMachine) {
   if ((mode || 'chat') !== 'chat' && c.forkTerminal === false) return null;
   return 'adapter';
 }
+// 主开发 r13787 (1) (2) (lane lg-providers): WHO MINTS A SESSION's FORK, AS THE HUB READS IT — ONE answer for the create (src/ws-create.js
+// forkMinterHere: the refusal, the live flag and source, the meta's source), the run-time kept record (src/server/boot-restore.js
+// forkFactsOf) and the boot's copy of a dead socket's live meta: forkMinterOf over the harness's row, the store's fork LIFTED (主开发
+// r13536: a row that says the store mints mints whether or not the serve's lazy probe has verified the cap in this hub's life — an
+// OpenCode fork made right after a hub start keeps its source as one made later does). PURE over the rows
+function forkMinterOfSession(backend, mode, onThisMachine) {
+  const caps = capsOf(backend);
+  return forkMinterOf(caps.forkBy === 'store' ? { ...caps, fork: true } : caps, mode === 'chat' ? 'chat' : 'terminal', onThisMachine);
+}
 
-module.exports = { SEND_DOOR_TABLE, forkMinterOf, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
+module.exports = { SEND_DOOR_TABLE, forkMinterOf, forkMinterOfSession, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,
   AUTO_RESUME_FORMS, NO_AUTO_RESUME, deriveAutoResume, deriveMemberBound,
   NO_WORKTREE, worktreeCaps, worktreeRefusal, worktreeSpawnArgs, worktreePick, worktreeLatchWrite,
   NO_CHECKPOINTS, checkpointsRowOf, CLAUDE_CHECKPOINTS,

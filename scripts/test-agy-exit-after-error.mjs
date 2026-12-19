@@ -833,7 +833,7 @@ console.log('⑫ 主开发 r13621: a fork whose own id never came — its kept r
   // terminal spawn is the vendor's resume of the source, so it IS the source's conversation) keeps its end by the SOURCE's id, as the release
   // files it; the CHAT fork that never landed keeps its own (THE ROW above). RED: the fork facts spread whoever mints — the source's own run
   // filed by its socket and swept
-  const MINTANY = MUT.load(BR_REL, anchored(BR_SRC, "  if (!require('../backend-caps.js').forkMinterOf(capsOf(s.backend || 'claude'), s.mode || 'terminal', !s.host)) return {};\n", '', 'r13680 (2b): the facts whoever mints'), 'mintany');
+  const MINTANY = MUT.load(BR_REL, anchored(BR_SRC, "  if (!require('../backend-caps.js').forkMinterOfSession(s.backend || 'claude', s.mode || 'terminal', !s.host)) return {};\n", '', 'r13680 (2b): the facts whoever mints'), 'mintany');
   const termScene = async (BRx) => {
     const { h } = await fresh(BRx, 'term'), t = srcOf({ mode: 'terminal', name: 'a terminal «fork» (the source resumed)', _forkRequested: true, _forkSourceId: SRC });
     await quietly(() => h.br.keepEnded(t.sockName, metaOf(h, t), PERSON, null));
@@ -863,6 +863,56 @@ console.log('⑫ 主开发 r13621: a fork whose own id never came — its kept r
     ok(!!(l.key === key && !l.pending && l.stands && lr.pending && !lr.stands),
       `r13676 (3): a LANDED ${what} fork keeps its record by its OWN id (${l.key}), no pending mark, and it stands after the next start — RED (any fork fact read as pending): filed by its socket and swept`, { l, lr });
   }
+  // 主开发 r13787 (1) (2) (3): ONE ANSWER to who mints (src/backend-caps.js forkMinterOfSession) — the run-time builder, the boot's copy of a
+  // dead socket's live meta and the create all ask it
+  const BCk = require(path.join(REPO, 'src/backend-caps.js')), ocWas = BCk.capsOf('opencode').fork;
+  const ONE = "require('../backend-caps.js').forkMinterOfSession(s.backend || 'claude', s.mode || 'terminal', !s.host)";
+  // (3) A FORK ON A PAIRED MACHINE: Claude's adapter mints there too — the facts are kept (the record under its own socket while its id
+  // has not come); OpenCode's store fork is made only on this machine — none. RED: a builder that keeps the facts on this machine only
+  const HERE = MUT.load(BR_REL, anchored(BR_SRC, ONE + ') return {};', ONE + ' || s.host) return {};', 'r13787 (3): the facts on this machine only'), 'hereonly');
+  const SRCP = 'c0d3c0d3-0000-4000-8000-00000000f0c5';
+  const pairedClaude = { backend: 'claude', claudeSessionId: SRCP, backendSessionId: SRCP, mode: 'chat', cwd: '/w/fork', host: 'h-lab', name: 'a Claude fork on a paired machine', _forkRequested: true, _forkSourceId: SRCP };
+  const pairedOc = { backend: 'opencode', backendSessionId: 'ses_own_1', mode: 'chat', cwd: '/w/fork', host: 'h-lab', name: 'an OpenCode fork asked for a paired machine', _forkRequested: true, _forkSourceId: 'ses_src_1' };
+  const pc = BRK.keptMetaOfSession(pairedClaude, 'sess-pc'), pcr = HERE.keptMetaOfSession(pairedClaude, 'sess-pc'), po = BRK.keptMetaOfSession(pairedOc, 'sess-po');
+  ok(!!(pc.forkRequested === true && pc.forkSourceId === SRCP && pc.host === 'h-lab' && require(path.join(REPO, 'src/claude-lock-capture.js')).restoredForkPending(pc) && !('forkSourceId' in po) && !('forkRequested' in po) && !pcr.forkSourceId),
+    'r13787 (3): forkFactsOf with a machine set — a Claude fork on a paired machine (the adapter mints there) keeps its flag and source, pending under its own socket; an OpenCode fork asked for a paired machine keeps none (the store mints only here) — RED (the facts on this machine only): the Claude fork\'s record names no source', { pc, po, pcr });
+  // (2) AN OpenCode FORK MADE RIGHT AFTER A HUB START (the serve's lazy probe has not verified the cap): its run-time record keeps its source
+  // as one made later does; its key is unchanged — its own id, minted before the spawn (no pending mark). RED (the release's builder: the raw
+  // row asked): no source fact in its kept record
+  const RAW = MUT.load(BR_REL, anchored(BR_SRC, ONE, "require('../backend-caps.js').forkMinterOf(capsOf(s.backend || 'claude'), s.mode || 'terminal', !s.host)", 'r13787 (2): the release\'s builder, the raw row'), 'rawrow');
+  const OCOWN = 'ses_oc_fork_own', OCSRC = 'ses_oc_fork_src';
+  const ocScene = async (BRx) => {
+    BCk.setVerifiedCap('opencode', 'fork', false);
+    const { h } = await fresh(BRx, 'oc'), f = { backend: 'opencode', backendSessionId: OCOWN, mode: 'chat', cwd: '/w/oc', host: null, name: 'an OpenCode fork', _accountId: null, createdAt: 1793600000000, sockName: `cw-${++seq}-1793600000000`, _forkRequested: true, _forkSourceId: OCSRC };
+    await quietly(() => h.br.keepEnded(f.sockName, h.BRm.keptMetaOfSession(f, `sess-${seq}`), PERSON, null));
+    const rec = await h.br.keptRecordOf(`opencode:${OCOWN}`), row = (await quietly(() => h.br.stoppedSessions())).find((r) => r.kept === f.sockName) || null;
+    return { source: rec && rec.meta ? rec.meta.forkSourceId || null : null, byOwnId: !!(rec && rec.sockFile === f.sockName), pending: !!(row && row.forkPending) };
+  };
+  const oc = await ocScene(BRK), ocr = await ocScene(RAW);
+  BCk.setVerifiedCap('opencode', 'fork', ocWas);
+  ok(!!(oc.source === OCSRC && oc.byOwnId && !oc.pending && ocr.source === null && ocr.byOwnId),
+    `r13787 (2): an OpenCode fork made before the serve's probe verified its cap keeps its source («${oc.source}») in its kept record, filed by its own id, no pending mark — RED (the raw row): ${ocr.source}`, { oc, ocr });
+  // (1) THE BOOT's COPY OF A DEAD SOCKET's LIVE META (forkFactsKeptOf, PURE): a terminal Codex session an older release made under the fork
+  // word keeps no fork word and no source — its end is filed by its id, as its run-time end (termScene above) — its chain and everything
+  // else as the meta has them; a chat fork that never landed, a Claude fork on a paired machine and an OpenCode fork on this machine keep theirs
+  BCk.setVerifiedCap('opencode', 'fork', false);
+  const K = BRK.forkFactsKeptOf, LCK = require(path.join(REPO, 'src/claude-lock-capture.js'));
+  const termM = { backend: 'codex', backendSessionId: SRC, mode: 'terminal', name: 'a terminal «fork»', cwd: '/w', forkRequested: true, forkSourceId: SRC, forkedFrom: ['thr-older'], accountId: 'acct-t' };
+  const kt = K(termM), chatM = { ...termM, mode: 'chat' }, claudeM = { backend: 'claude', claudeSessionId: SRCP, mode: 'chat', host: 'h-lab', forkRequested: true, forkSourceId: SRCP };
+  const ocHere = { backend: 'opencode', backendSessionId: OCOWN, mode: 'chat', forkRequested: true, forkSourceId: OCSRC }, ocThere = { ...ocHere, host: 'h-lab' }, plainM = { backend: 'codex', backendSessionId: SRC, mode: 'terminal', name: 'x' };
+  const ktOk = !('forkRequested' in kt) && !('forkSourceId' in kt) && JSON.stringify(kt.forkedFrom) === JSON.stringify(['thr-older']) && kt.name === termM.name && kt.accountId === 'acct-t' && !LCK.restoredForkPending(kt) && LCK.restoredForkPending(termM);
+  const keep = K(chatM) === chatM && K(claudeM) === claudeM && K(ocHere) === ocHere && K(plainM) === plainM;
+  const there = K(ocThere);
+  BCk.setVerifiedCap('opencode', 'fork', ocWas);
+  ok(!!(ktOk && keep && !('forkSourceId' in there) && termM.forkRequested === true),
+    'r13787 (1): the boot\'s copy takes the builder\'s answer — a terminal Codex session under the fork word keeps no fork word nor source (not pending: filed by its id), its chain, name and account as they were; a chat fork, a Claude fork on a paired machine and an OpenCode fork here keep theirs; the meta itself is never changed', { kt, there });
+  // THE COPIES' CENSUS: every whole copy of a live meta into a stopped record (the boot's dead socket, its after-error record, the ladder's
+  // process-gone) goes through forkFactsKeptOf — CONTROL: the release's three copies read red
+  const census = (t) => ({ spread: (t.match(/\{ \.\.\.forkFactsKeptOf\(dm\), status: 'stopped'/g) || []).length, err: (t.match(/exitedAfterErrorRecordOf\(forkFactsKeptOf\(dm\), /g) || []).length, raw: (t.match(/\{ \.\.\.dm, status: 'stopped'|exitedAfterErrorRecordOf\(dm, /g) || []).length });
+  const relT = BR_SRC.split('{ ...forkFactsKeptOf(dm), status').join('{ ...dm, status').split('exitedAfterErrorRecordOf(forkFactsKeptOf(dm), ').join('exitedAfterErrorRecordOf(dm, ');
+  const cc = census(BR_SRC), ccr = census(relT);
+  ok(!!(cc.spread === 2 && cc.err === 1 && cc.raw === 0 && ccr.raw === 3 && ccr.spread === 0),
+    `r13787 (1): THE COPIES' CENSUS — the boot's dead-socket record, its after-error record and the ladder's process-gone record each take forkFactsKeptOf (${cc.spread + cc.err} of 3, none raw) — CONTROL (the release's text): ${ccr.raw} raw copies`, { cc, ccr });
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

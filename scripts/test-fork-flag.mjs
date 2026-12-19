@@ -150,8 +150,9 @@ const wcSrc = read('src/ws-create.js');
 // THE TIP's FORM (8ee3f5b90): who mints read off the flag alone — the red of every leg below that names it
 const TIP_FORM = editAnchor(wcSrc, 'function forkMinterHere(data, backend) {\n', "function forkMinterHere(data, backend) {\n  return data && data.fork ? 'adapter' : null;\n", 'src/ws-create.js');
 const WCtip = M.load('src/ws-create.js', TIP_FORM, 'fork-minter-is-the-flag');
-// THE FOLLOW's TIP FORM (90485e4a4, r13536's red): the hub's store minter read off the lazily verified cap
-const CAP_FORM = editAnchor(wcSrc, "forkMinterOf(caps.forkBy === 'store' ? { ...caps, fork: true } : caps, ", 'forkMinterOf(caps, ', 'src/ws-create.js');
+// THE FOLLOW's TIP FORM (90485e4a4, r13536's red): the hub's store minter read off the lazily verified cap (主开发 r13787: the lift lives in
+// the one answer, src/backend-caps.js forkMinterOfSession — the red asks the raw row in its place)
+const CAP_FORM = editAnchor(wcSrc, 'const who = forkMinterOfSession(backend, ', "const who = require('./backend-caps').forkMinterOf(capsOf(backend), ", 'src/ws-create.js');
 const WCcap = M.load('src/ws-create.js', CAP_FORM, 'store-minter-reads-the-cap');
 const ocWas = BC.capsOf('opencode').fork, ocPageWas = AM.BACKEND_META.opencode.caps.fork;
 {
@@ -316,9 +317,9 @@ console.log('— ⑤ the fork\'s facts at the create: the flag only where a mint
   // new conversation of its own (Codex thread/start) and carries no fork fact. RED: the release's line — the flag with no source, read as
   // pending for life (live, at the boot, at its end) and its stopped row swept at the next start
   const LC = require(path.join(REPO, 'src/claude-lock-capture.js'));
-  const flagLine = (t) => { const m = /\n\s+_forkRequested: ([^\n]+?), \/\/ per-harness/.exec(t); return m ? new Function('data', 'backend', 'capsOf', 'forkSourceOf', `return ${m[1]};`) : null; };
+  const flagLine = (t) => { const m = /\n\s+_forkRequested: ([^\n]+?), \/\/ per-harness/.exec(t); return m ? new Function('data', 'backend', 'capsOf', 'forkSourceOf', 'forkMinterHere', `return ${m[1]};`) : null; };   // r13787: the create asks forkMinterHere
   const now = flagLine(wcSrc), was = flagLine(editAnchor(wcSrc, ' && !!forkSourceOf(data), // per-harness', ', // per-harness', 'src/ws-create.js'));
-  const ask = (f, data, b = 'codex') => (f ? f(data, b, BC.capsOf, LC.forkSourceOf) : null);
+  const ask = (f, data, b = 'codex') => (f ? f(data, b, BC.capsOf, LC.forkSourceOf, WC.forkMinterHere) : null);
   const withSrc = ask(now, { fork: true, resume: true, resumeId: 'p-1', mode: 'chat' }), viaFrom = ask(now, { fork: true, forkedFromId: 'p-2', mode: 'chat' });
   const noSrc = ask(now, { fork: true, mode: 'chat' }), claudeNo = ask(now, { fork: true, mode: 'chat' }, 'claude'), plain = ask(now, { resume: true, resumeId: 'p-3', mode: 'chat' });
   const red = ask(was, { fork: true, mode: 'chat' });
@@ -326,6 +327,51 @@ console.log('— ⑤ the fork\'s facts at the create: the flag only where a mint
     `⑤ the create's flag: a fork naming its source (by resumeId or forkedFromId) is flagged; a fork word with NO source — Codex and Claude alike — carries no fork fact; a plain resume none — RED (the release's line): the flag with no source (${red})`, { withSrc, viaFrom, noSrc, claudeNo, plain, red });
   ok(WC.forkRefusalOf({ fork: true, mode: 'chat' }, 'codex') === null,
     '⑤ such a create is not refused (a harness that mints, in its mode): it runs as a new conversation of its own, with no fork fact — never «pending» for its life');
+}
+
+console.log('— ⑥ ONE ANSWER to who mints a session\'s fork — the create, the run-time record and the boot\'s copy ask it (主开发 r13787 (1) (2))');
+{
+  // src/backend-caps.js forkMinterOfSession: the hub's refusal (forkMinterHere), the create's flag and source, boot-restore's forkFactsOf and
+  // its copy of a dead socket's live meta all read it — so a session's fork facts cannot part between the road that makes them and the
+  // roads that keep them. OpenCode's fork is the STORE's: lifted as the hub lifts it, verified by the serve's lazy probe or not (r13536)
+  const ids = [...new Set([...Object.keys(BC.BACKEND_CAPS), ...Object.keys(AM.BACKEND_META)])];
+  const rows = () => ids.flatMap((b) => ['chat', 'terminal'].flatMap((mode) => [true, false].map((here) => ({ b, mode, here, one: BC.forkMinterOfSession(b, mode, here), hub: WC.forkMinterHere({ fork: true, mode, ...(here ? {} : { hostId: 'h-x' }) }, b) }))));
+  BC.setVerifiedCap('opencode', 'fork', false);
+  const cold = rows();
+  BC.setVerifiedCap('opencode', 'fork', true);
+  const warm = rows();
+  BC.setVerifiedCap('opencode', 'fork', false);
+  const at = (t, b, mode, here) => (t.find((r) => r.b === b && r.mode === mode && r.here === here) || {}).one;
+  const parted = [...cold, ...warm].filter((r) => r.one !== r.hub);
+  ok(parted.length === 0 && at(cold, 'opencode', 'chat', true) === 'store' && at(cold, 'opencode', 'chat', false) === null && at(cold, 'codex', 'terminal', true) === null
+    && at(cold, 'codex', 'chat', false) === 'adapter' && at(cold, 'claude', 'terminal', false) === 'adapter' && at(cold, 'antigravity', 'chat', true) === null,
+    `⑥ the ONE answer equals the hub's own for every harness (${ids.length}), both modes, this machine and a paired one, before the serve's probe and after it — OpenCode's store fork on this machine is the store's either way; a Codex terminal, a paired machine's store fork and a harness that states no fork: none`, parted);
+  const BCnolift = M.load('src/backend-caps.js', editAnchor(read('src/backend-caps.js'), "  return forkMinterOf(caps.forkBy === 'store' ? { ...caps, fork: true } : caps, mode === 'chat'", "  return forkMinterOf(caps, mode === 'chat'", 'src/backend-caps.js'), 'one-answer-reads-the-cap');
+  ok(BCnolift.forkMinterOfSession('opencode', 'chat', true) === null && BCnolift.forkMinterOfSession('codex', 'chat', true) === 'adapter',
+    '⑥ RED (the raw row, the lazy cap unverified): OpenCode\'s fork made right after a hub start has no minter — its source would not be kept');
+  // THE CREATE's TWO LINES, run as written, for an OpenCode fork made before the serve's probe verified the cap: flagged, its source kept —
+  // RED (the release's lines: asked of the raw cap): no flag, no source (its kept record would keep no source fact)
+  const lineOf = (t, head) => { const m = new RegExp('\\n\\s+' + head + ': ([^\\n]+?), +// ').exec(t); return m ? new Function('data', 'backend', 'capsOf', 'forkSourceOf', 'forkMinterHere', `return ${m[1]};`) : null; };
+  const RELEASE = editAnchor(editAnchor(wcSrc, '_forkRequested: !!data.fork && !!forkMinterHere(data, backend) && ', '_forkRequested: !!data.fork && !!capsOf(backend).fork && ', 'src/ws-create.js'), '_forkSourceId: forkMinterHere(data, backend) ? ', '_forkSourceId: capsOf(backend).fork ? ', 'src/ws-create.js');
+  const run = (t, head) => { const f = lineOf(t, head); return f ? f({ fork: true, resume: true, resumeId: 'ses_parent', mode: 'chat' }, 'opencode', BC.capsOf, LC6.forkSourceOf, WC.forkMinterHere) : 'no line'; };
+  const LC6 = require(path.join(REPO, 'src/claude-lock-capture.js'));
+  const flag = run(wcSrc, '_forkRequested'), src = run(wcSrc, '_forkSourceId'), flagR = run(RELEASE, '_forkRequested'), srcR = run(RELEASE, '_forkSourceId');
+  ok(flag === true && src === 'ses_parent' && flagR === false && srcR === null,
+    `⑥ the create of an OpenCode fork before the serve's probe: flagged (${flag}), its source kept («${src}») — RED (the release's lines, the raw cap): ${flagR} / ${srcR}`, { flag, src, flagR, srcR });
+  ok(/\n\s+forkSourceId: session\._forkSourceId \|\| undefined,/.test(wcSrc),
+    '⑥ the meta\'s source is the live session\'s (the one answer above), never written whoever mints');
+  // (3) THE PAGE's OWN CREATE NAMES ITS SOURCE: the fork press's request (src/lib/session-lifecycle.js, its createSession literal run as
+  // written over a card's facts) carries the fork word AND the conversation it forks — the one source rule reads it, so the create's two
+  // lines flag it and keep that source. RED: the literal without the conversation it resumes — a fork word with no source, no fork fact
+  const slSrc = read('src/lib/session-lifecycle.js');
+  const litOf = (t) => { const m = /const forkGroups = forkGroupPlan\([^\n]*\n\s+this\.createSession\((\{[\s\S]*?\n {4}\})\);/.exec(t); return m ? new Function('sessionInfo', 'forkName', 'resumeId', 'mode', 'openAt', 'backend', 'forkWorktree', 'initialMessage', 'resumeAt', 'forkGroups', `return (${m[1]});`) : null; };
+  const reqOf = (t) => { const f = litOf(t); return f ? f({ cwd: '/w', host: null }, 'the card (forked)', 'thr-card-1', 'chat', null, 'codex', null, '', null, { taskId: null, pendingBinds: [] }) : null; };
+  const pageReq = reqOf(slSrc), pageReqR = reqOf(editAnchor(slSrc, '      resumeId,\n      mode,\n      openAt,\n      backend,\n      backendSessionId: resumeId,\n      fork: true,', '      mode,\n      openAt,\n      backend,\n      fork: true,', 'src/lib/session-lifecycle.js'));
+  const facts = (req) => { if (!req) return null; const f = lineOf(wcSrc, '_forkRequested'), g = lineOf(wcSrc, '_forkSourceId'); return f && g ? { flag: f(req, req.backend, BC.capsOf, LC6.forkSourceOf, WC.forkMinterHere), src: g(req, req.backend, BC.capsOf, LC6.forkSourceOf, WC.forkMinterHere) } : null; };
+  const pf = facts(pageReq), pfr = facts(pageReqR);
+  ok(!!(pageReq && pageReq.fork === true && pageReq.resumeId === 'thr-card-1' && LC6.forkSourceOf(pageReq) === 'thr-card-1' && pf && pf.flag === true && pf.src === 'thr-card-1' && WC.forkRefusalOf(pageReq, 'codex') === null && pfr && pfr.flag === false && pfr.src === null),
+    `⑥ the page's own create (the fork press) names its source («${pageReq && pageReq.resumeId}»): the create flags it and keeps that source — RED (the literal without the conversation it resumes): ${pfr && pfr.flag} / ${pfr && pfr.src}`, { pageReq, pf, pfr });
+  BC.setVerifiedCap('opencode', 'fork', ocWas);
 }
 
 console.log(`\ntest-fork-flag: ${pass} passed, ${fail} failed`);
