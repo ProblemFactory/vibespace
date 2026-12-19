@@ -302,6 +302,8 @@ export const ROWS = Object.freeze([
   // B-4373 step 2 (r13915): a member-bound pool's own move at a limit — counted on the account it lands on (its identity, named once)
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'boundMoveByPool', 'spend', 1],
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'boundMoveByPool', 'spend', 1],
+  // B-4373 the move a hub stop cut (r14145): the start's road — the cut move's one note, counted on the account it landed on
+  ['wallKeyFor', 'src/server/usage-pool-engine.js', 'resumeCutMoves', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'dispatcher', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'setupAgentRoutes', 'spend', 1],
   ['spendGuard.authorize', 'src/server/conversation-ops.js', 'openConversation', 'spend', 1],
@@ -740,6 +742,7 @@ export const CONSUMERS = Object.freeze({
   "walkLadderAfterCredit": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Runs the switch rung and notes a wall signal keyed by liveQuotaKeyFor(s), a decision and a write; returns nothing."},
   "writeResetCreditViaHelper": {"file": "src/server/usage-pool-engine.js", "fields": ["identity"], "why": "Helper-path credit spend: writeCodexReading files the read-first reading; the returned identity is the guard's echo of the input key."},
   "boundMoveByPool": {"file": "src/server/usage-pool-engine.js", "fields": ["from", "to", "restartOn"], "why": "B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit — wallKeyFor names the account it lands on, whose hourly limit counts the move (spendGuard.authorize 'pool-restart'); returns the mover's answer (from, to, restartOn name accounts), which its one caller never reads (a .catch only)"},
+  "resumeCutMoves": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 the move a hub stop cut (r14145): the hub's start finishes a pool's own move a stop cut — wallKeyFor names the account the cut move LANDED on, whose hourly limit its one note counts (spendGuard.note 'pool-restart', hold null: the hold died with the stopped hub); returns the rows it finished (their keys and outcomes, no account field), which its one caller never reads (a .catch only)"},
 });
 {
   const ENGF = 'src/server/usage-pool-engine.js';

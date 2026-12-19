@@ -11510,7 +11510,8 @@ async function resumeCutMoves(now = Date.now()) {
       let noted = false;
       if (!p.noted) {
         const identity = { key: wallKeyFor({ _accountId: row.to, backend, _webuiId: sid }), name: nameOf(row.to) };
-        try { spendGuard.note({ reason: 'pool-restart', identity, now }); noted = true; } catch { }
+        // hold: null — the move's hold died with the stopped hub (the guard keeps holds in memory only): nothing to convert, said as such
+        try { spendGuard.note({ reason: 'pool-restart', identity, hold: null, now }); noted = true; } catch { }
         // r14152 (1): THE MARK NEVER FOLLOWS A NOTE THAT FAILED — a note that threw leaves the row as it stands (no mark, no line, no
         // restart, the field NOT cleared): the next start takes the whole row again; said ONCE a row by its code (guard-threw), no words
         if (!noted) {
