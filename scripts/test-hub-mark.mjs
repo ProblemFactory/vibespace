@@ -2172,11 +2172,13 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   ok(LFr.stamped === true, 'RED (any folder of this data folder its words name, as this tip compared) — the browser in another folder is proven «in THIS data folder\'s attach folder»; the F5 leg is red on it', LFr);
   // F2 — THE DRIVER ROAD's ENVIRONMENT, OFF THE LOOP, IN ONE CHILD A PASS
   const HMKE = require('../src/server/hub-mark-env.js');
+  let envCfg = null;   // the scene's daemon and the config it names (the gated stand-in's reply, (a) below)
   const envScene = async (Kmod, tag, kopts = {}) => {
     const { D, k } = await freshKeeper(K, 'env-' + tag);
     const P = k.createProfile({ label: `Env ${tag}` }, { owner: { kind: 'instance', id: null } }); flush(); k.shutdown(); flush();
     const cfg = path.join(fs.realpathSync(D), 'browser-env', `machine-${P.id}.json`); fs.writeFileSync(cfg, '{}\n');
     const dm = await walkDaemon(cfg);
+    envCfg = { pid: dm.pid, cfg };
     fs.writeFileSync(path.join(AB, `vs-${P.id}.json`), JSON.stringify({ pid: dm.pid, version: '0.38.1' }));   // the stand-in driver answers session info for it
     walkPlant(D, { profileId: P.id, ns: `vs-${P.id}`, state: 'ready', pid: dm.pid, starttime: dm.start, socketDir: null, startedAt: Date.now() - 60e3, mark: P.id, launch: 'driver', cdpUrl: null });   // unstamped: a release's
     const t0 = Date.now(), kB = mk(Kmod, D, { ...walkOpts('driver', [], { daemon: dm }), ...kopts }); await kB.boot();
@@ -2190,14 +2192,39 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   HMKE.setRunImpl(() => new Promise(() => { }));   // a child that never answers (the starter's run never settles)
   let E1 = null; try { E1 = await envScene(K, 'never', { envReadMs: 300 }); } finally { HMKE.setRunImpl(null); }
   ok(E1.held === 'unproven' && !E1.stamped && E1.alive && E1.ms < 6000, `主开发 r11213 F2: the environment read NEVER answers — the hub's start is not held (${E1.ms} ms), the record «not proven» at the reads' close, nothing ended`, E1);
-  // (a) F1's law for the child: the reply arrived while the loop was held past the bound — taken
-  const realRC = HMKE.readConfigs; let envBegun = 0;
-  HMKE.readConfigs = (o) => { const pr = realRC(o); if (!envBegun++) setTimeout(() => fs.stat(ROOT, () => holdLoop(1500)), 0); return pr; };   // the hold: inside an I/O answer's callback, the child's run begun
-  let E2 = null; try { E2 = await envScene(K, 'held', { envReadMs: 400 }); } finally { HMKE.readConfigs = realRC; }
-  ok(E2.held === null && E2.stamped && envBegun >= 1, '主开发 r11217 (a): the child\'s reply arrived while the hub\'s loop was held past the bound — taken: proven, stamped', { ...E2, envBegun });
-  HMKE.readConfigs = (o) => { const pr = realRC(o); setTimeout(() => fs.stat(ROOT, () => holdLoop(1500)), 0); return pr; };
-  let E2r = null; try { E2r = await envScene(oldBound, 'held-red', { envReadMs: 400, pathReadMs: 300 }); } finally { HMKE.readConfigs = realRC; }
-  ok(E2r.held === 'unproven', 'RED (the bound raced on the loop) — the child\'s reply that had arrived is thrown away: the release\'s daemon set aside; the (a) leg is red on it', E2r);
+  // (a) F1's law for the child: the reply arrived while the loop was held past the bound — taken.
+  // 主开发 r14156 (lane hub-loop-stalls): THE REPLY IS GATED BEHIND THE HOLD's START. The hold was left to the loop's order (a zero timer,
+  // then a file stat's callback): on a loaded machine the child's reply could share the hold's poll batch, run right after the hold in
+  // that same poll phase, before any timer, and the release's copy looked right (the hotfix's desktop run at 51b4b9cba: the red control
+  // «not formed», green on the retry). Now the read's stand-in run (setRunImpl) answers through a child of its own (cat): one line out and
+  // back, and IN that echo's callback — an I/O answer's callback, the scene's own place — the reply is written and the loop held. The
+  // reply's echo is then an I/O event the loop can meet only in a LATER poll batch, after the bound's timer is due: taken by the bound
+  // that measures the read, thrown away by the release's race — by construction, on every run, never by the loop's order.
+  const HOLD_A = 1500;
+  const gatedRun = (g) => (cmd, args) => new Promise((resolve) => {
+    const ids = String(args[args.length - 1] || '').split(',').filter(Boolean).map((x) => x.split(':'));
+    const reply = JSON.stringify({ rows: ids.map(([pid, start]) => [Number(pid), start, envCfg && Number(pid) === envCfg.pid ? envCfg.cfg : null]) });
+    const c = spawn('cat', [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = '', echoed = false;
+    c.stdout.on('data', (d) => {
+      if (echoed) { out += d; return; }
+      echoed = true;   // the first line came back: write the reply, then hold the loop past the bound IN this callback
+      c.stdin.write(reply + '\n'); c.stdin.end();
+      g.heldAt = Date.now(); holdLoop(HOLD_A); g.heldTo = Date.now();
+    });
+    c.on('close', () => { g.answeredAt = Date.now(); resolve({ stdout: out }); });
+    c.stdin.write('x\n');
+  });
+  const gatedScene = async (Kmod, tag, kopts) => {
+    const g = { heldAt: null, heldTo: null, answeredAt: null };
+    HMKE.setRunImpl(gatedRun(g));
+    let r = null; try { r = await envScene(Kmod, tag, kopts); } finally { HMKE.setRunImpl(null); }
+    return { ...r, gate: !!(g.heldAt && g.heldTo - g.heldAt >= HOLD_A - 50 && g.answeredAt >= g.heldTo), heldMs: g.heldTo && g.heldAt ? g.heldTo - g.heldAt : null };
+  };
+  const E2 = await gatedScene(K, 'held', { envReadMs: 400 });   // its bound: the read's 400 + the starter's 1000 (browser-keeper.js ENV_READ_MS + 1000), under the hold
+  ok(E2.held === null && E2.stamped && E2.gate, `主开发 r11217 (a): the child's reply arrived while the hub's loop was held ${HOLD_A} ms past the bound (gated behind the hold's start, r14156) — taken: proven, stamped`, E2);
+  const E2r = await gatedScene(oldBound, 'held-red', { envReadMs: 400, pathReadMs: 300 });
+  ok(E2r.held === 'unproven' && E2r.gate, 'RED (the bound raced on the loop) — the child\'s reply that had arrived is thrown away: the release\'s daemon set aside; the (a) leg is red on it', E2r);
   // THE CHILD's WHOLE OUTPUT: numbers, a start and ONE path — no other value of the environment it read
   {
     const SECRET = ['never-leaves', 'the-child', String(process.pid)].join('-'), CFG = path.join(ROOT, 'f2-out', 'browser-env', 'machine-x.json');
