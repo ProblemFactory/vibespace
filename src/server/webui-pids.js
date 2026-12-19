@@ -136,5 +136,8 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
 /** for a reader in another module: the pass in flight (none: resolved now) / whether one is */
 const settled = () => (current ? current.settled() : Promise.resolve());
 const pending = () => !!(current && current.pending());
+/** B-60a0 U3 (主开发 r13950 (3)): a pass now, asked from another module — a chat wrapper started a NEW CLI inside itself (a jump's kill):
+ *  its side file names the new child, and each session's _childPid / _childIdentity follow it when the pass lands */
+const refresh = () => (current ? current.refresh() : Promise.resolve());
 
-module.exports = { create, foldPass, settled, pending, READ_MS };
+module.exports = { create, foldPass, settled, pending, refresh, READ_MS };

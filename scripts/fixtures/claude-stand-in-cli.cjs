@@ -95,6 +95,17 @@
 // follow-up's result says N tokens of OTHER calls in model_usage_since_last_result (a background agent's, as the 2.1.312 recording
 // shows: never in the result's own `usage`). All five unset: the shape every older leg drives (nothing is sent inside FOLLOW_MS,
 // nothing billed).
+// B-60a0 U3 (scripts/test-claude-jump.mjs — a peer's message that jumps the queue; the chat wrapper ends this process and starts
+// another on the same conversation): five shapes, each keyed by a name no older leg sets —
+//   $STAND_IN_ARGV_LOG  every start of this process, appended: {pid, argv, mark: $STAND_IN_MARK} (a restart's list and env, read)
+//   `HOLD-`             a turn that runs until it is interrupted or its process ends (no clock ends it)
+//   `ASK-`              …and asks a permission first (control_request can_use_tool, request_id ask-<turn>): the person's answer
+//                       (a control_response naming it) ends the turn in success
+//   $STAND_IN_ANSWER_CONTROLS=1  every other control_request is answered success — set_permission_mode to a mode in
+//                       $STAND_IN_REFUSE_MODES (comma list) answered error (the real CLI refuses bypass on a session not
+//                       started bypass-capable, verified on 2.1.215)
+//   $STAND_IN_DEAF=1    an interrupt is answered and ends nothing (a CLI that never stops its turn)
+//   $STAND_IN_CAPTURE_DIR  every stdin line, appended to <dir>/<pid>.jsonl (what EACH process got)
 // Used by scripts/test-queue-putback.mjs §6, scripts/test-queue-steer.mjs ⑯, scripts/test-claude-steer.mjs §8, scripts/test-claude-steer-chrome.mjs and scripts/test-turn-carry.mjs.
 // Never a vendor call: no network at all.
 const fs = require('fs');
@@ -134,6 +145,10 @@ const uuidsOf = (f) => (f && Array.isArray(f._uuids) ? f._uuids : (f && typeof f
 let hookSeq = 0;
 const hookWord = (subtype, id, outcome, ran = null) => { if (SAYS_HOOKS) out({ type: 'system', subtype, hook_id: id, hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', ...(outcome ? { output: ran ? ran.stderr + ran.stdout : '', stdout: ran ? ran.stdout : '', stderr: ran ? ran.stderr : '', exit_code: ran ? ran.code : (outcome === 'success' ? 0 : undefined), outcome } : {}), session_id: SID }); };
 const argv = process.argv.slice(2);
+if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, argv, mark: process.env.STAND_IN_MARK || null }) + '\n');   // B-60a0 U3
+const ANSWER_CONTROLS = process.env.STAND_IN_ANSWER_CONTROLS === '1';
+const REFUSE_MODES = String(process.env.STAND_IN_REFUSE_MODES || '').split(',').filter(Boolean);
+const DEAF = process.env.STAND_IN_DEAF === '1';
 const argAfter = (flag) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] ? argv[i + 1] : null; };
 const SID = argAfter('--session-id') || argAfter('--resume') || '00000000-0000-4000-8000-00000000c0de';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -299,6 +314,9 @@ function begin(f, { follow = false } = {}) {
   }
   if (follow && FOLLOW_HOLD_UNTIL) holdUntil = FOLLOW_HOLD_UNTIL;   // B-28b1: the stall placed by ORDER
   if (follow && FOLLOW_HOLD_N > 0) holdInterrupts = FOLLOW_HOLD_N;   // …by count
+  // B-60a0 U3: a HOLD- turn runs until an interrupt or its process's end; an ASK- one asks first, and the answer ends it
+  if (/ASK-/.test(text) && !follow) { busy.ask = 'ask-' + turnSeq; out({ type: 'control_request', request_id: busy.ask, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_stand_in_ask_' + turnSeq } }); }
+  if ((/HOLD-/.test(text) || /ASK-/.test(text)) && !follow) { say('working on: ' + text); return; }
   busy.timer = setTimeout(() => { if (!busy.answered) say('reply: ' + text); end('success'); }, follow ? FOLLOW_MS : (/LONG-/.test(text) ? LONG_MS : 5));
 }
 if (process.env.STAND_IN_BOOT_INIT === '1') out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: CLI_VERSION });
@@ -317,11 +335,20 @@ function readLines() {
     const line = buf.slice(0, i); buf = buf.slice(i + 1);
     if (!line.trim()) continue;
     if (CAP) fs.appendFileSync(CAP, line + '\n');
+    if (process.env.STAND_IN_CAPTURE_DIR) fs.appendFileSync(process.env.STAND_IN_CAPTURE_DIR + '/' + process.pid + '.jsonl', line + '\n');   // B-60a0 U3
     let f; try { f = JSON.parse(line); } catch { continue; }
     if (f.type === 'control_request' && f.request && f.request.subtype === 'interrupt') {
       out({ type: 'control_response', response: { subtype: 'success', request_id: f.request_id } });
+      if (DEAF) continue;   // B-60a0 U3: answered, nothing ended
       if (busy && busy.hook) { cancelHook(); continue; }
       end('error_during_execution');
+      continue;
+    }
+    // B-60a0 U3: the person's answer to an ASK- turn's ask ends it; every other control answered when the leg asks it
+    if (f.type === 'control_response' && f.response && busy && busy.ask && f.response.request_id === busy.ask) { busy.ask = null; end('success'); continue; }
+    if (ANSWER_CONTROLS && f.type === 'control_request' && f.request) {
+      const refuse = f.request.subtype === 'set_permission_mode' && REFUSE_MODES.includes(String(f.request.mode));
+      out({ type: 'control_response', response: refuse ? { subtype: 'error', request_id: f.request_id, error: `the stand-in refuses ${f.request.mode}` } : { subtype: 'success', request_id: f.request_id } });
       continue;
     }
     if (f.type !== 'user') continue;

@@ -114,11 +114,16 @@ export function stepErrorWords(stepError, t) {
  *  a sub-agent ends with the stopped CLI). `sender` is another party's name: shown, never obeyed. Sentences join with a space, none after 。！？. PURE */
 export function jumpNoticeWords(jump, t) {
   const j = jump || {}, sender = String(j.sender || '').slice(0, 120);
+  const claude = j.cli === 'claude';   // B-60a0 U3: the Claude chat wrapper's notice names its own CLI
   const parts = [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
     : j.level === 'now' ? t('Jumped — {sender} stopped the running turn: what it already did stays, and the message runs now.', { sender })
-      : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
+      : claude ? t('Jumped — {sender} ended the Claude Code process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })
+        : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
   if (j.once) parts.push(t('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.'));
-  if (j.noList) parts.push(t('Its child processes could not be listed on this machine — only the Antigravity process was ended.'));
+  if (j.noList) parts.push(claude ? t('Its child processes could not be listed on this machine — only the Claude Code process was ended.') : t('Its child processes could not be listed on this machine — only the Antigravity process was ended.'));
+  const back = Array.isArray(j.back) ? j.back : [];   // B-60a0 U3 (r13950 (2)): what did not survive the stop, each by name
+  if (back.includes('goal')) parts.push(t('The running goal was cleared — set it again to go on with it.'));
+  if (back.includes('add-dir')) parts.push(t('Folders added with /add-dir were not carried to the new process.'));
   return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
 }
 

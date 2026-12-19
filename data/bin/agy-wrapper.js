@@ -1240,7 +1240,7 @@ function subCardsOpen(turnId) {
 }
 let waitingGaps = [];   // the «gap» jumps waiting for the running turn's close: { entry, level, jumpId, sender, since }
 /** the agent's line before the message (English: what an agent reads, r12997 (4)) */
-const jumpHead = (level, sender) => `[jump · ${level} · from ${sender}: your running turn was stopped; what it did stays]`;
+const jumpHead = JK.jumpHead;   // B-60a0 U3: ONE spelling (src/jump-kill.js) — the Claude chat wrapper and the hub's sent record read it too
 /** THE RECEIVER's NOTICE (主开发 r12997 / r13004 — the owner's eyes at U2's line): the sentence of its level, then the clauses that are
  *  true. The page words the same facts in its own language (`jump` on the record: src/lib/notice-words.js jumpNoticeWords); this
  *  English text is the same sentence. r13264 (MEASURED, CLI 1.5.32): a sub-agent of the stopped turn does not go on — it runs inside

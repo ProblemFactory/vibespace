@@ -404,6 +404,7 @@ const META_NOTE_RE = /^\s*(?:\[Image source: |Base directory for this skill: |Ca
 //   nudge      the safety stop's nudge (PURE safety-stop): it joins the stop card — no bubble, no turn
 //   peer       {po, said}: a peer delivery's name + PATH (peerOriginOf) and the words it carried (applyPeerOrigin)
 const SP = require('./sent-provenance.js'); // B-9a2e + B-3d90 item 2 (PURE): what VibeSpace itself sent — no match is today's answer
+const { jumpHeadOff } = require('./jump-kill.js'); // B-60a0 U3 (PURE here): a jump frame's words past the agent's line
 function userRecordOf(raw) {
   const content = raw.message?.content;
   const blocks = Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }];
@@ -417,7 +418,8 @@ function userRecordOf(raw) {
   // B-3d90 item 2: a record VibeSpace's own record names (equal digest, inside the window after its send) — the auto-resume
   // continue a rebuild read as typed is VibeSpace's again; a typed one stays typed; anything else is today's answer
   const sentKind = raw.originKind || raw._fromWebui ? null : SP.kindFor({ conv: raw.sessionId, at: Date.parse(raw.timestamp), text });
-  const typed = !!((raw.promptSource && !wakeup && sentKind !== 'auto-resume') || raw._fromWebui || sentKind === 'typed');
+  // B-60a0 U3: a frame VibeSpace's chat-jump rung handed the CLI (kind 'peer' in its sent record) is the PEER's, never typed
+  const typed = !!((raw.promptSource && !wakeup && sentKind !== 'auto-resume' && sentKind !== 'peer') || raw._fromWebui || sentKind === 'typed');
   const companion = raw.isMeta === true && !raw.origin && !typed && META_NOTE_RE.test(text);
   // THE SAFETY STOP'S NUDGE (lane classifier-stop-card): the CLI's note to the MODEL after a classifier stop (isMeta +
   // turnCompanion in the transcript, isSynthetic on the stream). Read from the census TEXT (a transport may drop the
@@ -440,13 +442,15 @@ function userRecordOf(raw) {
     // fell into the invisible-meta path — the turn appeared to start from nothing. Same provenance law as
     // task-notification: origin.kind wins, render a distinct card.
     : raw.origin?.kind === 'peer' ? { originKind: 'peer-message' }
+    // B-60a0 U3: a peer's message a Claude chat wrapper wrote for a jump — the transcript keeps no origin; VibeSpace's own record names it
+    : sentKind === 'peer' ? { originKind: 'peer-message' }
     // VibeSpace's own continue prompt (auto-resume) — labelled, never a "you typed this" bubble (2.369.32)
     : raw.originKind === 'auto-resume' || sentKind === 'auto-resume' ? { originKind: 'auto-resume', typed: false, ...(typeof raw.originNote === 'string' && raw.originNote ? { originNote: raw.originNote } : {}) }
     : wakeup ? { originKind: 'wakeup' }
     : typed ? { typed: true } : {};
   const said = stamps.originKind === 'peer-message' ? ((raw.message && (typeof content === 'string' ? content : (content || []).map((b) => b.text || '').join('\n'))) || '') : null;
   return { text, stamps, synthetic: !!(raw.isSynthetic || companion), companion, nudge: stop && stop.kind === 'nudge' ? stop : null,
-    peer: said === null ? null : { po: peerOriginOf(raw.origin, said), said } };
+    peer: said === null ? null : { po: peerOriginOf(raw.origin, sentKind === 'peer' ? jumpHeadOff(said) : said), said } };   // B-60a0 U3: the sender read past a jump's line
 }
 /** How many leading blocks of a batched user record (from `off`) are THIS copy's (lane claude-steer-inject r5) — its blocks
  *  in order: each text trim-equal (the CLI joins a batch with a newline), a picture's place a picture or the CLI's line
@@ -1133,6 +1137,7 @@ class MessageManager extends MessageWindow {
       case 'queue_dropped': return this._processQueueDropped(raw, emit); // Stop's put-back (the base's one method)
       case 'input_handover': return this._processInputHandover(raw, emit); // 2.369.361: a frame handed to the running turn
       case 'queue_settle': return this._processQueueSettle(raw, emit); // r5: the held frames wait on a window the CLI owes a turn
+      case 'jump_notice': return this._processJumpNotice(raw, emit); // B-60a0 U3: the receiver's ONE notice of a message that jumped the queue
       // the transcript's persisted PR pointer {prNumber, prUrl, prRepository} =
       // the same fact as system/code_change_published (design-unknown-records)
       case 'pr-link': return this._processCodeChange({ provider: null, url: raw.prUrl, repo: raw.prRepository, identifier: raw.prNumber != null ? String(raw.prNumber) : null, action: null }, emit);
@@ -2207,6 +2212,18 @@ class MessageManager extends MessageWindow {
     }
   }
 
+  /** B-60a0 U3 (主开发 r13948): THE RECEIVER's NOTICE of a peer's message that jumped the queue — the chat wrapper's `jump_notice`: its
+   *  facts (the level, the sender's name — another party's text, bounded —, the harness, no process list, what did not survive the stop)
+   *  ride the line, the page words them in its own language (src/lib/notice-words.js jumpNoticeWords); the record's English is the same. */
+  _processJumpNotice(raw, emit) {
+    const j = raw && raw.jump && typeof raw.jump === 'object' ? raw.jump : null;
+    if (!j || !['now', 'kill', 'gap'].includes(String(j.level))) return;
+    const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir') : [];
+    const jump = { level: String(j.level), sender: String(j.sender || '').slice(0, 120), cli: j.cli === 'claude' ? 'claude' : null, noList: !!j.noList, ...(back.length ? { back } : {}) };
+    const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'jump', content: [{ type: 'text', text: String(raw.text || '').slice(0, 2000), jump }] });
+    if (emit) this._emit({ op: 'create', message: msg });
+  }
+
   /** `queue_settle` (lane claude-steer-inject r5, THE BACKSTOP SPEAKS — the deadline-card law): while a window in which the CLI
    *  owes a turn is open (a Stop's follow-up, a turn it owes for handed frames) the frames held behind it are not simply
    *  «Queued»: their chip says «held — the turn is settling» and counts down to the backstop (`until`, epoch ms; null while
@@ -3238,6 +3255,7 @@ const KNOWN_IGNORED_RECORD_TYPES = new Set([
   'tool_progress', 'set_in_progress_tool_use_ids', 'rate_limit_event', 'compact_progress', 'command_lifecycle', 'stream_event', 'keep_alive',
   '_fence',   // B-cd4b: a wrapper's answer to a restoring hub's fence (src/said-journal.js) — the catch-up's mark, never content
   '_stdin_ack', '_stdin_nack', '_remote_state',   // _stdin_nack: a torn stdin line's receipt (lane human-cli r2) — its warning is a system/informational record
+  'peer_result', 'jump_result', 'jump_restart',   // B-60a0 U3: the chat wrapper's jump answers — money and the CLI's identity (claude-stream-json reads them), never a conversation row
   // transcript bookkeeping (JSONL-only rows the CLI writes beside the conversation)
   'custom-title', 'agent-name', 'permission-mode', 'mode', 'atis-latch', // (pr-link is ROUTED since 2026-09-21 — the same fact as system/code_change_published; last-prompt since B-437e: a rewound:true row is the CLI's rewind anchor)
   'file-history-snapshot', 'file-history-delta', 'cost-state', 'summary', 'progress',

@@ -26,6 +26,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // a pending fork carries its PARENT's id, and the raw lookups below (rung 1.5, the charged identity; the since-removed
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
+const { jumpHead } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
 const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
@@ -2369,21 +2370,26 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // in its own sidecar (capability law: gate on what the process wrote, never
   // on version guesses; negative verdicts are never cached — this is a fresh
   // stateless read per attempt).
-  function findRpcPeer(cid) {
+  // B-60a0 U3: ONE finder for the wrapper a frame is written into — the exclusions are every rung's and every verdict's (r13239 (2)),
+  // the lane and the process's own word the only difference: findRpcPeer (the rpc-queue lane, a wrapper that takes a peer frame) and
+  // findChatJumper (Claude's cli-inbox lane — its CLI inbox carries every other message — a chat wrapper that adverts a jump level).
+  function findWrapperPeer(cid, lane, takes) {
     if (!activeSessions) return null;
     try {
       for (const [wid, s] of activeSessions) {
         if (addressableId(s) !== cid) continue;   // verify r6: a pending fork (its parent's id) is never the wrapper this frame is written into
-        if (s.mode !== 'chat' || !s.pty || s.host) continue;
+        if (s.mode !== 'chat' || !s.pty || s.host) continue;   // B-60a0 U3 fence 7: a TERMINAL conversation has no chat wrapper — no level
         if (s._moveHold) continue;   // r11718 U2 (L1): a conversation being MOVED takes no frame — held (liveStateOf: cause 'moving')
-        if (capsOf(s.backend).peerDelivery !== 'rpc-queue') continue;
+        if (capsOf(s.backend).peerDelivery !== lane) continue;
         const wc = wrapperCaps(path.join(dataDir, 'session-buffers'), wid, s.socketPath);
-        if (!wc.peerMessage) continue;
+        if (!takes(wc)) continue;
         return { wid, s, wc };
       }
     } catch { }
     return null;
   }
+  function findRpcPeer(cid) { return findWrapperPeer(cid, 'rpc-queue', (wc) => !!wc.peerMessage); }
+  function findChatJumper(cid) { return findWrapperPeer(cid, 'cli-inbox', (wc) => Array.isArray(wc.jumpLevels) && wc.jumpLevels.length > 0); }
 
   // THE MISS SAYS WHICH (lane agy-peer-wake, 2026-10-24 — the owner's wake of a LIVE Antigravity conversation answered
   // «no live inbox … on any reachable machine», read everywhere as "not running"): a conversation that IS running here
@@ -2823,6 +2829,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // rung that writes the wrapper's own frame); the advert is the process's word, never its harness's name. r13239 (2): the rung's own predicate
     const rpc = findRpcPeer(cid);
     if (rpc && (rpc.wc.jumpLevels || []).includes(level)) return { ok: true, outcome: 'jump' };
+    // B-60a0 U3: a Claude conversation's RUNNING chat wrapper that adverts the level serves it by its own road (the chat-jump rung's predicate)
+    const cj = rpc ? null : findChatJumper(cid);
+    if (cj && cj.wc.jumpLevels.includes(level)) return { ok: true, outcome: 'jump' };
     return { ok: false, code: 'jump-unserved', why: `its turn is running and its harness cannot take a «${level}» jump yet — nothing was sent; send it without --jump and it goes the way this conversation takes any message` };
   }
 
@@ -3117,6 +3126,35 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           }
           else { spent(); afterWrite('settle note', () => noteFrameWritten(cid, null)); }
           return { ok: true, lane: 'rpc-queue', kind, steered: steersIntoRunningTurn, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
+        }
+      }
+      // B-60a0 U3 (主开发 r13948 / r13950): THE CHAT-JUMP RUNG — a Claude conversation whose RUNNING chat wrapper adverts the level (its own
+      // side file's caps.jumpLevels) takes the jump by that wrapper's road: ONE `peer-message` frame with the level and the posted record's
+      // id, written into the wrapper — never also its CLI inbox (rung 1 skipped a served jump above: the message rides the jump frame
+      // ALONE). The target is busy here (the verdict served the level): the frame waits for the stop, so its money is the queued road's
+      // own — the authorization becomes the RESERVATION (queued.noteWritten), settled by the wrapper's `peer_result` (the claude reader
+      // feeds it, as acp-events does): carried when the frame's turn starts (ONE billed turn), returned when it is handed back. Claude's
+      // CLI echoes no stdin prompt, so the live card is this rung's (cardOk); the transcript's own record of the frame is told by the
+      // sent record (kind 'peer', both spellings: the wrapper writes the agent's line before the words when its jump stopped a turn).
+      const cj = jumpServed ? findChatJumper(cid) : null;
+      if (cj && cj.wc.jumpLevels.includes(jumpServed)) {
+        const queuedFull = queued.full(cid);
+        if (queuedFull) return { ok: false, lane: 'chat-jump', kind, refused: 'queued-full', reason: queuedFull };
+        let written = false;
+        try {
+          cj.s.pty.write(JSON.stringify({ type: 'peer-message', text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, jump: jumpServed, jumpId: opts.jumpId != null ? String(opts.jumpId).slice(0, 80) : null }) + '\n');
+          written = true;
+        } catch (e) { log('[deliver] chat-jump write failed: ' + e.message); }
+        if (written) {
+          const afterWrite = (what, fn, fallback = null) => { try { return fn(); } catch (e) { log(`[deliver] chat-jump: the ${what} after a written frame failed (${(e && (e.code || e.name)) || 'an error'}) — the frame stands, nothing is handed on`); return fallback; } };
+          machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
+          const since = Number.isFinite(cj.s._turnOpenedAt) ? cj.s._turnOpenedAt : null;
+          const sender = opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session';   // the wrapper's own spelling of the sender
+          afterWrite('sent record', () => { const SRD = require('./sent-record.js'); SRD.noteFor(cj.s, { text, kind: 'peer' }); SRD.noteFor(cj.s, { text: `${jumpHead(jumpServed, sender)}\n${text}`, kind: 'peer' }); });
+          const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: cj.s.name || null, holder: cj.wc && cj.wc.pid ? String(cj.wc.pid) : null, waitKey: `${cj.s.backend || 'claude'}:${cid}` }));
+          afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined));
+          afterWrite('card', cardOk);
+          return { ok: true, lane: 'chat-jump', kind, steered: false, queued: true, since, peerName: cj.s.name || null, jumpHanded: jumpServed };
         }
       }
       // B-60a0 U2: a jump its wrapper serves that the rpc rung did not take (its frame not written) is refused here by the door's own

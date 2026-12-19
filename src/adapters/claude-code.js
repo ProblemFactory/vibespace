@@ -13,7 +13,7 @@
  */
 
 const { BackendAdapter } = require('./base');
-const { CHAT_TRANSPORT_ARGS } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too)
+const { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, claudeRestartArgs } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too) — B-60a0 U3: the fork / resume flags and the in-wrapper restart's list (claudeRestartArgs) with it
 const { worktreeSpawnArgs, toolAllowlistArgs } = require('../backend-caps');
 const { claudeAllowRules, claudeAskRulesFor, spawnPermissionMode } = require('../agent-tool-rules.js'); // lane L: VibeSpace's own agent tools never ask per command (publish asks in a mode that asks anyway)
 // PURE (imports nothing): `parseGetUsageResponse` marks whether its own parse
@@ -62,13 +62,13 @@ const os = require('os');
 // the CLI RESUMED the parent: a second writer on its transcript (the B-4058
 // class). A copy of either flag in extraArgs (a stale client, a caller) is
 // dropped, so the flag is never spelled twice and never without the fact.
-const FORK_FLAGS = new Set(['--fork-session', '--resume-session-at']);
+const FORK_FLAGS = new Set([CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG]);   // B-60a0 U3: spelled once (claude-transport) — the restart drops the same two
 /** PURE: the fork flags of one claude spawn. A fork point that is not an
  *  id-shaped token is dropped (never an argv token from a free string). */
 function claudeForkArgs({ resumeId, fork, forkAt } = {}) {
   if (!resumeId || !fork) return [];
   const at = typeof forkAt === 'string' && /^[0-9a-f][0-9a-f-]{7,63}$/i.test(forkAt) ? forkAt : '';
-  return at ? ['--fork-session', '--resume-session-at', at] : ['--fork-session'];
+  return at ? [CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, at] : [CLAUDE_FORK_FLAG];
 }
 
 /** PURE: the person's extra args as the spawn reads them — a fork flag dropped (the fork fact owns it), `--settings=<v>` split
@@ -189,7 +189,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
     const standDown = (kind, what) => { settingsNotes.push(kind); notes.push(`${what} stands down: the session's own --settings ${JSON.stringify(String(xa[xa.indexOf('--settings') + 1] || ''))} is not inline JSON, so its file governs`); };
 
     if (resumeId) {
-      args.push('--resume', resumeId);
+      args.push(CLAUDE_RESUME_FLAG, resumeId);   // B-60a0 U3: spelled once (claude-transport) — the in-wrapper restart puts the same flag first
     }
     args.push(...claudeForkArgs({ resumeId, fork: options.fork, forkAt: options.forkAt }));
     if (sessionName && this.config.supportsName) args.push('--name', sessionName);
@@ -909,4 +909,4 @@ class ClaudeCodeAdapter extends BackendAdapter {
   }
 }
 
-module.exports = { ClaudeCodeAdapter, claudeForkArgs, settingsFileIn, normalizeExtraArgs, BASH_EDIT_DIFF_VAR };
+module.exports = { ClaudeCodeAdapter, claudeForkArgs, claudeRestartArgs /* B-60a0 U3: the in-wrapper restart's list, beside the fork flags (its home: src/harnesses/claude-transport.js) */, settingsFileIn, normalizeExtraArgs, BASH_EDIT_DIFF_VAR };

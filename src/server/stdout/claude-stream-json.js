@@ -41,6 +41,30 @@ const { feedPeerCard, seedHelperView, noteHelperResults } = require('../../norma
 const CONTROL_RECORD_TYPES = new Set(['control_request', 'control_response', 'control_cancel_request']);
 // a sub-agent record's uuid that names THAT record — never the stdout PLACEHOLDER (…-000000000001, src/message-manager.js recordKey's
 // rule: many stdout records carry it while their JSONL copies carry the real one); only such a uuid is asked or marked as told
+/** B-60a0 U3 (主开发 r13948 / r13950): THE CHAT WRAPPER's JUMP ANSWERS — the ladder's chat-jump rung (src/server/conversation-deliver.js)
+ *  wrote a frame this conversation's chat wrapper answers as every frame of the rpc lane (acp-events' three handlers): its `peer_result`
+ *  settles the money (a mode: the frame's own answer; no mode + its words: an earlier frame handed back — its slot returned, the words on
+ *  the next turn); its queue as it stands and the turns that start (the CLI's main init) and end (its main result) tell the reservation
+ *  when the frame's turn CARRIED it. `jump_restart`: a NEW CLI runs inside the wrapper (a kill) — the hub's record of the CLI's identity
+ *  follows it (r13950 (3)): the old one dropped at once (never signalled again), a pass reading the new one from the side file the
+ *  wrapper wrote before it said this. Called for every record of a claude session; `refreshPids` = the pid pass (a suite's own). */
+function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => require('../webui-pids.js').refresh() } = {}) {
+  if (!session || !msg || typeof msg.type !== 'string') return;
+  const qcid = session.claudeSessionId || session.backendSessionId || null;
+  const main = !msg.parent_tool_use_id && !msg.isSidechain;
+  if (msg.type === 'queue_changed' && Array.isArray(msg.items)) { try { if (qcid) deliverRef?.noteQueueItems?.(qcid, msg.items, { fresh: msg.fresh === true }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
+  if (main && msg.type === 'system' && msg.subtype === 'init') { session._turnOpenedAt = Date.now(); try { if (qcid) deliverRef?.noteTurnStarted?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); } }
+  if (main && msg.type === 'result') { try { if (qcid) deliverRef?.noteTurnEnded?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); } }
+  if (msg.type === 'peer_result') {
+    if (msg.ok === false && msg.text) {
+      let ours = false;   // a frame the ladder holds is stashed BY the ladder (with the ref its drain answers) — never twice
+      if (!msg.mode) { try { if (qcid) ours = deliverRef?.noteHandedBack?.(qcid, String(msg.text), msg.reason || null) === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); } }
+      if (!ours) { try { if (qcid) deliverRef?.stashFor?.(qcid, { source: 'agent', kind: msg.peerKind || null, fromName: msg.fromName || null, text: String(msg.text) }); } catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); } }
+    }
+    try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }
+  }
+  if (msg.type === 'jump_restart') { session._childPid = null; session._childIdentity = null; try { refreshPids(); } catch (e) { console.warn(`[claude] ${id}: the pid pass after a jump's restart failed: ${e.message}`); } }
+}
 const toldUuid = (u) => typeof u === 'string' && u !== '' && !/-0{11,}1?$/.test(u);
 const SUBAGENT_TAIL_BYTES = 64;   // r2874 (1): the bytes just before a watcher's offset, kept to know the file is still the one read
 // THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980): a watch the RESTORE re-arms starts at its transcript's END. Its earlier
@@ -180,7 +204,7 @@ function noteDroppedLine(session, id, kind, line, err) {
 }
 
 function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes, USAGE_SCANNER_PATH,
-  checkClaudeGoalStatus, noteModelSeen, sbSeenFirst, hosts, usageHistory, pagesRef, brainRef = null }) {
+  checkClaudeGoalStatus, noteModelSeen, sbSeenFirst, hosts, usageHistory, pagesRef, brainRef = null, deliverRef = null }) {   // deliverRef: B-60a0 U3 — the chat wrapper's jump answers settle there
   const { _vsuPending, armWorkflowUsageWatcher, kickPoolEval, markLimitBanner,
     maybeRepinLockedModel, maybeStopOnFallback, notePoolAuthFailure,
     noteCompacted,
@@ -797,6 +821,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // (f) r6410: THE ADVERT MOVED — the claude wrapper's own publication of its verbs (queue_changed `verbs`, written to its side file
           // just before: chat-wrapper proveState adds the steer pair at the CLI's first state word): a difference renews the held caps
           if (msg.type === 'queue_changed' && Array.isArray(msg.verbs)) { try { WF.noteAdvertVerbs(id, msg.verbs); } catch { } }
+          noteJumpRecords(session, id, msg, deliverRef);   // B-60a0 U3: the chat wrapper's jump answers, its queue, the turns, the restart
           if (msg.type === '_fence') continue;   // B-cd4b: a wrapper's fence record (src/said-journal.js), read back from its file — the restore's mark, never the stream's   // a nack (a torn line, lane human-cli r2) proves the pipe too; its warning rides a system/informational record
           // Remote transport state from the chat-wrapper (2.125.0): the ssh
           // pipe died and the wrapper is reconnecting to the host-side keeper
@@ -1829,3 +1854,4 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
   return { protocol, attach };
 }
 module.exports = { protocol, create, setHelperRearm };
+module.exports.noteJumpRecords = noteJumpRecords;   // B-60a0 U3: the chat wrapper's jump records — the suite chains the real wrapper, this and the real ladder

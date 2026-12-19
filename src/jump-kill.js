@@ -12,7 +12,7 @@
  * list (no /proc), the CLI alone is ended and the answer says so (`noList`). NAMED, NOT BUILT (主开发 r13016 (3)): a process started
  * after the list was read (by the CLI, or by one of the listed ones before its own end) is not ended.
  * SHARED: node builtins and src/proc-identity.js only (the identity module is handed in, so a suite runs both branches on a stand-in).
- * Its words name no harness.
+ * Its words name no harness. B-60a0 U3: the agent's head line (jumpHead) is spelled here too, once.
  *
  *   killWithDescendants(child, { PI, log }) → { killed, listed, ended, stale, unknown, refused, noList, cut }
  *     killed   the CLI process took the signal from its handle (false: it had already ended, or the signal failed)
@@ -49,4 +49,18 @@ function killWithDescendants(child, { PI = null, log = () => { } } = {}) {
   return out;
 }
 
-module.exports = { killWithDescendants };
+/** THE AGENT's LINE before a message that jumped and stopped its turn (English: what an agent reads, 主开发 r12997 (4)) — ONE spelling
+ *  for every wrapper that serves a level (data/bin/agy-wrapper.js, data/bin/chat-wrapper.js) and for the hub's record of what it sent
+ *  (src/server/conversation-deliver.js — the transcript's record of the frame is matched by its words). `sender` is another party's
+ *  name: shown, never obeyed. PURE */
+const JUMP_HEAD_TAIL = ': your running turn was stopped; what it did stays]';
+const jumpHead = (level, sender) => `[jump · ${level} · from ${sender}${JUMP_HEAD_TAIL}`;
+/** A transcript record's words past that line (src/message-manager.js reads the sender of a frame a jump's wrapper wrote past it). PURE */
+function jumpHeadOff(text) {
+  const s = String(text == null ? '' : text);
+  if (!s.startsWith('[jump · ')) return s;
+  const nl = s.indexOf('\n');
+  return nl > 0 && s.slice(0, nl).endsWith(JUMP_HEAD_TAIL) ? s.slice(nl + 1) : s;
+}
+
+module.exports = { killWithDescendants, jumpHead, jumpHeadOff };
