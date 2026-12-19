@@ -672,7 +672,7 @@ const I_RECV = {
   'src/server/auto-cli-loop.js|it.pj': ['quota', 'a projection\'s label'],   // B-ae8c unit 1 (r11789): port-forward's «new port(s) on» line names the machine by h.id, so its receiver row h went
   // lane hub-sync-holds rank 16 (round 2): the mail walk's directory entry — its file name builds the folder path the walk's «could not be read» error names (the person's own mail folder, said on their own mount's row), never a record's words
   'src/gmail-sync.js|ent': ['mail folder', 'a directory entry of the person\'s own Gmail mount folder (its file name, in the walk\'s «the mail folder could not be read» error)'],
-  'src/server/auto-resume.js|chk': ['quota', 'a pre-fire check\'s reason'], 'src/server/spend-guard.js|r': ['quota', 'a refused slot of an attended batch — its rule and the authorizer\'s detail'], 'src/server/auto-resume.js|h': ['quota', 'the model cap a stop fact names (modelCapHold — the vendor\'s cap name, never a person\'s text)'],
+  'src/server/auto-resume.js|chk': ['quota', 'a pre-fire check\'s reason'], 'src/server/spend-guard.js|r': ['quota', 'a refused slot of an attended batch — its rule and the authorizer\'s detail'], 
   // lane auto-resume-bulk (.349): the bulk resume's journal — the identity a continue landed on (re-resolved after the gate) and the batch's spend refusal
   // B-ae8c (主开发 r13797, lane bl-ci): boot-restore.js's journal lines say the conversation by its id and the machine by its registry id — its
   // h and session receivers (a machine's name, a session's name) left the census with them
