@@ -26,12 +26,14 @@
 //   ⑤c verify r1: gates for the parts a revert left green (the takeover refusal of a direct stop, a cut verb is not a
 //      timeout, loop-cleared on a tab close, the boot drop of a gone conversation's proposal, the quiet clock)
 //   ⑥ SEVEN patched-copy controls (scripts/mutant-copy.mjs) — each reddens a row above
+//   ⑦ B-fad2 (主开发 r14015): `open … --size WxH` in the conversation's own managed browser takes that size the FIRST time (the
+//      stand-in's set viewport), never [not_attached]; RED: the release's open (its size asked for the browser by its record's id)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
@@ -46,6 +48,7 @@ const PR = require('../src/server/browser-propose.js');
 const HB = require('../src/server/browser-handback.js');
 const N = require('../src/normalizers.js');
 const RT = require('../src/routes/browser.js');
+const BS = require('../src/server/browser-stream.js');   // B-fad2 (主开发 r14015): the size route's seam is the live view bridge's setFixed
 const { UserTodoManager } = require('../src/user-todos.js');
 const express = require('express');
 const { WebSocketServer } = require('ws');
@@ -176,6 +179,7 @@ const cardOps = (sid, id) => opsOf.get(sid).filter((o) => (o.op === 'create' && 
 const keeper = K.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 }); // one driver at a time (owner ruling A): the claim lapses after 0.2 s quiet here, 90 s in the product
 const holdersOf = (profileId) => { const out = (keeper.list().leases || []).filter((l) => l && l.profileId === profileId && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral })); return out; };
 let worldQuietMs; // verify r1: one block shortens the watch's quiet rule (the product's 8 s) — every other row keeps it
+const bridges = []; // B-fad2: one live view bridge a world (its setFixed is the size route's seam, as mounts-plugins-wiring hands it), shut at the end
 const agentTabSeen = []; // row B-1202 (r7948): what the route hands the live view's bridge (production: mounts-plugins-wiring → noteAgentTab)
 function mkWorld({ Dmod = D, PRmod = PR, RTmod = RT } = {}) {
   const dialogs = Dmod.create({ keeper, log: quiet, holdersOf, leaseCountOf: (pid) => new Set(holdersOf(pid).map((h) => h.browserKey)).size, captureTimeoutMs: 800, ...(worldQuietMs ? { quietMs: worldQuietMs } : {}) }); // the product's 4 s bound, shortened for the fast tier (the heavy suite runs it at 4 s)
@@ -195,7 +199,8 @@ function mkWorld({ Dmod = D, PRmod = PR, RTmod = RT } = {}) {
     clearSite: PRmod.siteResetClearer({ dialogs, keeper }) });
   N.setProposalCardSource(({ session = null } = {}) => (session && session._browserKey ? runner.cardsFor(session._browserKey) : []));
   const app = express(); app.use(express.json());
-  RTmod.setup({ keeper, activeSessions: active, dialogs, browserEnv: () => null, tasksForSession: () => [], persistPin: () => {}, notice: () => {}, agentTab: (q) => { agentTabSeen.push({ ...q }); },
+  const bridge = BS.create({ keeper, activeSessions: active, requestAuthed: () => true, log: quiet }); bridges.push(bridge);
+  RTmod.setup({ keeper, activeSessions: active, dialogs, browserEnv: () => null, tasksForSession: () => [], persistPin: () => {}, notice: () => {}, browserFixed: (q) => bridge.setFixed(q), agentTab: (q) => { agentTabSeen.push({ ...q }); },
     proposals: { filed: (r) => runner.filed(r), approve: (id, o) => runner.approve(id, o), reject: (id, o) => runner.reject(id, o), rejectionFor: (q) => runner.rejectionFor(q) },
     siteResets: { propose: ({ f, t, host, url }) => runner.fileSiteReset({ profileId: t.profileId, host, url, browserKey: f.browserKey, sessionId: f.sessionId }) } });
   app.use(RTmod.router);
@@ -736,6 +741,31 @@ try {
     ok(keeper.proposalEntry(pidC) === null && !!keeper.proposalEntry(pid3), 'the boot reconcile drops the proposal of a conversation that is gone and keeps a live one\'s', { gone: keeper.proposalEntry(pidC), kept: !!keeper.proposalEntry(pid3) });
   }
 
+  // ═══ ⑦ B-fad2 (主开发 r14015): `open … --size WxH` in the conversation's OWN managed browser takes that size the FIRST time ═══
+  // (the agent's report, fb-cffe6edb76: «open --size 390x844 returned not_attached, the window 500 wide; size 390x844 alone then
+  // right»). The release asked the size for the browser named by its RECORD's id — no name the size route knows (it knows the
+  // conversation's own browser unnamed, or as ~ephemeral) — so every first try was refused [not_attached] and the page kept its own
+  // width; `size` alone names none and worked. A conversation with its own spawn pairs (its managed browser), the shipped CLI.
+  console.log('— ⑦ B-fad2: `open --size` in the conversation\'s own browser takes the size the first time');
+  {
+    const pairsOf = (bk) => [`AGENT_BROWSER_SESSION=vs-${bk}`, `AGENT_BROWSER_NAMESPACE=vs-${bk}`];
+    const setsIn = (bk, w, h) => fake.sets().filter((x) => x.ns === `vs-${bk}` && x.w === w && x.h === h).length;
+    const bkZ = 'bk-0000e5e5', sZ = mkSession('sess-z', bkZ, 'Phone size', { _browserEnv: pairsOf(bkZ) });
+    const o = await cli(sZ, ['open', 'https://phone.test/', '--size', '390x844']);
+    ok(o.code === 0 && /picture size fixed at 390×844/.test(o.out) && !/not_attached/.test(o.out + o.err) && setsIn(bkZ, 390, 844) >= 1,
+      `⑦ \`open https://phone.test/ --size 390x844\` in the conversation's own browser: exit ${o.code}, the size fixed at 390×844 and SET on its browser (the stand-in's set viewport 390 844, ${setsIn(bkZ, 390, 844)} time(s)) — no [not_attached]`,
+      { code: o.code, out: o.out.slice(-300), err: o.err.slice(-300), sets: fake.sets().filter((x) => x.ns === `vs-${bkZ}`) });
+    // RED: the release's open — its size asked for the browser named by the record's id (that one line back, a patched copy of the CLI)
+    const SRC_CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
+    const releaseOpen = anchored(SRC_CLI, 'applySize(cls.size, sizeRefOf(r, profileId, handle), { waitMs: OPEN_SIZE_WAIT_MS })', 'applySize(cls.size, profileId || handle || null)', 'B-fad2: the release\'s open --size');
+    const binR = MUT.write('data/bin/vibespace-browser', releaseOpen, 'fad2-release');
+    const bkY = 'bk-0000f6f6', sY = mkSession('sess-y', bkY, 'Phone size, the release', { _browserEnv: pairsOf(bkY) });
+    const r0 = await cli(sY, ['open', 'https://phone.test/', '--size', '414x896'], { bin: binR });
+    ok(r0.code !== 0 && /\[not_attached\]/.test(r0.err) && setsIn(bkY, 414, 896) === 0,
+      `RED ⑦ (the release's open --size): exit ${r0.code}, refused [not_attached] and no size set on its browser (${setsIn(bkY, 414, 896)}) — the page keeps its own width`,
+      { code: r0.code, out: r0.out.slice(-300), err: r0.err.slice(-300) });
+  }
+
   // ═══ ⑥ CONTROLS (a patched copy each) ═══
   console.log('— ⑥ controls: each rule removed alone reddens its row');
   const rel = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
@@ -809,6 +839,6 @@ try {
     chrome.holdEnable = null;
     ok(heldOld.landed === 0 && heldNew.x && heldNew.x.ok && heldNew.landed === 1, `PLACED (law 3): S8's enable held — the old fixed 80 ms wait lands ${heldOld.landed} stop(s) (the control would go red with nothing wrong); the waits on the facts land ${heldNew.landed} once the hold is let go`, { heldOld, heldNew }); }
   for (const row of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 7, label: 'mutant copies: ' })) ok(row.pass, row.name, row.detail);
-} finally { fake.reap(); for (const s of servers) { try { s.close(); } catch { } } }
+} finally { fake.reap(); for (const b of bridges) { try { b.shutdown(); } catch { } } for (const s of servers) { try { s.close(); } catch { } } }
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

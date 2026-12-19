@@ -76,6 +76,9 @@ if (a === 'tab' && b && b !== 'new' && b !== 'list' && b !== 'close') { const o 
 if (a === 'tab' && b === 'list') { const opens = (() => { try { return fs.readFileSync(path.join(st, 'opens.log'), 'utf8').trim().split('\\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } })().filter((o) => o.ns === ns); const sess = process.env.AGENT_BROWSER_SESSION || null; const mine = opens.filter((o) => o.session === sess); const act = mine.length ? mine[mine.length - 1].targetId : null; out({ success: true, data: { tabs: opens.map((o, i) => ({ active: o.targetId === act, label: null, tabId: 't' + (i + 1), targetId: o.targetId, title: '', type: 'page', url: o.url })) } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:' + (process.env.FAKE_AB_CDP_PORT || '19222') + '/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+// B-fad2 (主开发 r14015): «set viewport W H» under a running browser's pairs — logged (sets.log: the namespace, the session, the size), answered
+// as the driver does; with no browser running it fails, as the driver's own set would launch one and the keeper never asks it then
+if (a === 'set' && b === 'viewport') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } fs.appendFileSync(path.join(st, 'sets.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, w: Number(argv[2]), h: Number(argv[3]) }) + '\\n'); out({ success: true, data: { width: Number(argv[2]), height: Number(argv[3]) } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + raw.join(' ') }); process.exit(1);
 `, { mode: 0o755 });
   const cloakExe = path.join(binDir, 'cloak-chrome');
@@ -83,7 +86,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + raw.join(' ')
   const readLog = (name) => { try { return fs.readFileSync(path.join(stateDir, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   return {
     bin: path.join(binDir, 'agent-browser'), cloakExe,
-    launches: () => readLog('launches.log'), opens: () => readLog('opens.log'), closes: () => readLog('closes.log'), calls: () => readLog('calls.log'), restarts: () => readLog('restarts.log'),
+    launches: () => readLog('launches.log'), opens: () => readLog('opens.log'), closes: () => readLog('closes.log'), calls: () => readLog('calls.log'), restarts: () => readLog('restarts.log'), sets: () => readLog('sets.log'),
     /** SIGKILL every daemon the fake started (the suite's exit hook). */
     reap: () => { for (const l of readLog('launches.log')) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } } },
   };
