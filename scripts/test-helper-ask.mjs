@@ -420,6 +420,10 @@ async function consumerLeg(consumer, { withAgentId = true } = {}) {
     for (let i = 0; i < upto; i++) h.data(JSON.stringify(recs[i]) + '\n');
     await new Promise((res) => setTimeout(res, 60));
     const ptuid = agentCallOf(fetchAsk.request.agent_id);
+    // B-54e3 unit 2 (主开发 r13944): a helper's view is built when a VIEWER OPENS it (never at once) — this leg's helper view is OPEN, built
+    // the way the page handler's branch builds it (its kept records, then the parent's unanswered asks seeded), so its asks route into it
+    // live as before; on the release's road the view stands already and this does nothing
+    if (!(s._subNormalizers && s._subNormalizers.has(ptuid))) { const v = new MessageManager(`sub-${ptuid}`); v.convertHistory((s.subagentBuffers && s.subagentBuffers.get(ptuid)) || []); if (!s._subNormalizers) s._subNormalizers = new Map(); s._subNormalizers.set(ptuid, v); N.seedHelperView(s, ptuid, v); }
     const future = { ...fetchAsk, parent_tool_use_id: ptuid, request: withAgentId ? fetchAsk.request : (({ agent_id, ...rest }) => rest)(fetchAsk.request) };
     h.data(JSON.stringify(future) + '\n');
     await new Promise((res) => setTimeout(res, 60));

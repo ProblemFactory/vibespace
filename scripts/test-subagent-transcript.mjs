@@ -1131,6 +1131,77 @@ console.log('⑭ THE HELPER WATCH (incident hotfix H3, 主开发 r6977 / r6980):
     ok(/this\._lastAttachedAt = Date\.now\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*this\.setHeadNote\(headLineText\(msg\)\);/.test(CV) && roDraws(CV) && !roDraws(roRed) && !CV.includes('view._renderers.appendSystem(notShown)'),   // stale-pins: kept — the absence check of the tip's append
       'every road draws it: the view\'s OWN attached handler sets the head line from every attach (the first open, a restored window, a re-attach after a restart), the LIVE handler and the READ-ONLY one a helper\'s viewer registers — nothing appends it into the list; RED: a read-only handler without its attached branch');
   }
+  // ── B-54e3 unit 2 (主开发 r13917 / r13944, lane hub-loop-stalls): EVERY HELPER ON THE RE-ARMED ROAD — a helper watched from its START
+  // keeps the bound (the oldest dropped and counted), builds no view until one is opened, its frames carry the running total, and its
+  // viewer reads the earlier part from disk. THE MEASURE (r13944 (d)): a running helper of thousands of records, the hub's own census
+  // (historyCensus counts a helper's view) and its kept records, the release's road beside it. RED: the copy without the mark at the
+  // watcher's start — the release's growth (every record kept, the view built at once). And r13944 (a): a record the parent's stream told
+  // before the helper's file holds it is never dropped (RED: the bound that does not wait for the file).
+  {
+    const HC = require(path.join(REPO, 'src/history-weight.js'));
+    const CSRC = fs.readFileSync(CS_PATH, 'utf-8');
+    const UW = 'f0000000000000f7', TUw = `tu-${UW}`, SUBVw = `sub-${TUw}`, uw = agent(SUB, UW, 0.1), NW = 5000;
+    const out = []; for (let j = 0; j < NW; j++) out.push(J({ type: 'assistant', uuid: `w-${j}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `a step of the run ${j} ` + 'x'.repeat(200) }] } }) + '\n');
+    fs.appendFileSync(uw.fp, out.join(''));
+    const TOLD = uw.lines + NW;
+    const markOf = (consumer, s, tu) => (typeof consumer.markOf === 'function' ? consumer.markOf(s, tu) : (s._helperRearm && s._helperRearm.get(tu))) || null;   // the module's own read (a watched mark lives in its WeakMap)
+    const watchRun = async (consumer) => {
+      const H = harness(consumer), sess = H.session(k++);
+      sess._startSubagentWatcher(TUw, UW);   // FROM ITS START: no restore, the watcher reads every record of the running helper
+      for (let i = 0; i < 1500 && H.told(UW) < TOLD; i++) await sleep(10);
+      const rq = markOf(consumer, sess, TUw), last = H.frames().filter((m) => m.type === 'subagent-message' && m.parentToolUseId === TUw).pop() || {};
+      return { H, sess, told: H.told(UW), kept: (sess.subagentBuffers.get(TUw) || []).length, trimmed: rq ? rq.trimmed : 0, inRearm: !!(sess._helperRearm && sess._helperRearm.has(TUw)),
+        view: !!(sess._subNormalizers && sess._subNormalizers.has(TUw)), census: HC.historyCensus([sess]).chars, total: last.total };
+    };
+    const W = await watchRun(require(CS_PATH));
+    const noMark = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CSRC, "      else if (attempt === 0 && found === undefined) markWatched(session, toolUseId, agentId);   // B-54e3 unit 2: a helper watched from its start\n", '', "the mark at the watcher's start (the release's road)"), 'no-watched-mark');
+    const R = await watchRun(noMark);
+    const fig = (x) => ({ told: x.told, kept: x.kept, trimmed: x.trimmed, inRearm: x.inRearm, view: x.view, census: x.census, total: x.total });
+    ok(W.told === TOLD && W.kept === 2000 && W.trimmed === TOLD - 2000 && W.inRearm && !W.view && W.total === TOLD && W.census < R.census
+      && R.told === TOLD && R.kept === TOLD && R.view && R.census > 0,
+      `B-54e3 unit 2 (r13944): a helper watched from its START told ${W.told} records while it runs, no viewer — THE MEASURE, the hub's own census: ${R.census} characters resident on the release's road (RED: every record kept, ${R.kept}; its view built at once, ${R.view}) → ${W.census} with the mark (${W.kept} kept, ${W.trimmed} dropped and counted, no view until one is opened; its frames carry the total ${W.total}; the mark joined the re-armed map at its first drop, ${W.inRearm})`,
+      JSON.stringify({ W: fig(W), R: fig(R) }));
+    // THE VIEWER opened mid-run (the page handler's mark road, unchanged): the earlier part read from disk, joined with the kept records
+    const openW = async (WSH, parent) => {
+      if (!(parent.clients instanceof Map)) parent.clients = new Map();   // the page handler writes the viewer's entry there (the harness's session carries none)
+      const Hh = hub(WSH, { activeSessions: new Map([['sess-ww', parent]]), broadcastToSession: () => { } }), sock = Hh.connect();
+      sock.send({ type: 'attach', sessionId: SUBVw, parentSessionId: 'sess-ww', claudeSessionId: SID, cwd: CWD });
+      for (let i = 0; i < 400 && !sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBVw); i++) await sleep(25);
+      return sock.frames.find((x) => x.type === 'attached' && x.sessionId === SUBVw) || null;
+    };
+    // cards are no records (a run of assistant records with no message id is one card): the kept records' own view is the measure
+    const keptView = new (require(path.join(REPO, 'src/message-manager.js')).MessageManager)('kept-only'); keptView.convertHistory((W.sess.subagentBuffers.get(TUw) || []).slice());
+    const keptCards = keptView.total;
+    T._resetForTest();
+    const atW = await openW(require(WSH_PATH), W.sess);
+    ok(!!atW && atW.totalCount > keptCards && !atW.earlierNotShown, `…opened mid-run, its view reads the earlier part from disk and answers its whole log (${atW && atW.totalCount} cards, where the ${W.kept} kept records alone draw ${keptCards}; nothing said missing)`, atW && JSON.stringify({ n: atW.totalCount, keptCards, ens: atW.earlierNotShown || null }));
+    W.H.close(); R.H.close();
+    // r13944 (a): THE FILE BEHIND THE STREAM — records the parent's stream tells before the helper's file holds them are NEVER dropped; once
+    // the file holds them (the watcher reads them) the bound drops the oldest again, every one a record the viewer's disk read gives back
+    const sceneA = async (consumer, UA) => {
+      const TUa = `tu-${UA}`, ua = agent(SUB, UA, 0.01), H = harness(consumer), sess = H.session(k++), N2 = 2100;
+      sess._startSubagentWatcher(TUa, UA);
+      for (let i = 0; i < 300 && H.told(UA) < ua.lines; i++) await sleep(10);
+      const recs = []; for (let j = 0; j < N2; j++) recs.push({ type: 'assistant', parent_tool_use_id: TUa, uuid: `${UA}-ahead-${j}`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `told first on the parent's stream ${j}` }] } });
+      for (const r of recs) sess.__feed(r);
+      const rqA = markOf(consumer, sess, TUa), now = () => ({ kept: (sess.subagentBuffers.get(TUa) || []).length, trimmed: rqA ? rqA.trimmed : -1, ahead: rqA && rqA.ahead ? rqA.ahead.size : 0 });
+      const behind = now();
+      fs.appendFileSync(ua.fp, recs.map((r) => J({ type: r.type, uuid: r.uuid, message: r.message }) + '\n').join(''));   // the file catches up
+      for (let i = 0; i < 600 && rqA && rqA.ahead && rqA.ahead.size > 0; i++) await sleep(10);
+      sess.__feed({ type: 'assistant', parent_tool_use_id: TUa, uuid: `${UA}-next`, message: { role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: 'one more on the stream' }] } });
+      const caught = now();
+      H.close();
+      return { lines: ua.lines, N2, behind, caught };
+    };
+    const A = await sceneA(require(CS_PATH), 'f0000000000000f8');
+    const noWait = MUT.load('src/server/stdout/claude-stream-json.js', anchored(CSRC, " && !(rq.ahead && b[0] && rq.ahead.has(b[0].uuid))) {", ") {", 'the bound that waits for the file'), 'no-ahead-wait');
+    const AR = await sceneA(noWait, 'f0000000000000f9');
+    // the file's own records stand first and are dropped (the disk holds them); NOT ONE record ahead of the file is
+    ok(A.behind.trimmed === A.lines && A.behind.kept === A.N2 && A.behind.ahead === A.N2 && A.caught.ahead <= 1 && A.caught.kept === 2000 && A.caught.trimmed === A.lines + A.N2 + 1 - 2000
+      && AR.behind.trimmed > AR.lines && AR.behind.kept === 2000,
+      `r13944 (a): THE FILE BEHIND THE STREAM — ${A.N2} records told on the parent's stream before the helper's file holds them: NONE of them dropped (${A.behind.kept} kept past the bound, ${A.behind.ahead} ahead of the file; only the file's own ${A.behind.trimmed} dropped, the disk holds those); the file caught up, the bound drops the oldest again (${A.caught.kept} kept, ${A.caught.trimmed} dropped — each one the disk gives back); RED CONTROL (the bound that does not wait for the file): ${AR.behind.trimmed - AR.lines} dropped while the file did not hold them — gone unsaid`,
+      JSON.stringify({ A, AR }));
+  }
   T._resetForTest();
 }
 

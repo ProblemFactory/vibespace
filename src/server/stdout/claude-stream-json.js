@@ -104,14 +104,47 @@ function feedStoredHelperView(view, msg) {
   view.processLive(msg);
 }
 function keepRearmed(session, tuid, len, uuid) {
-  const rq = session._helperRearm?.get(tuid);
+  const rq = session._helperRearm?.get(tuid) || markOf(session, tuid);
   if (!rq) return null;
   rq.told = (rq.told || 0) + 1;
   if (rq.pending && rq.toldUuids && toldUuid(uuid)) rq.toldUuids.add(uuid);   // told before the count's end: the count passes it over (once in the number)
   const b = session.subagentBuffers?.get(tuid);
-  if (b) { rq.sizes.push(len); rq.bytes += len; while (b.length > REARM_KEEP_RECORDS || (rq.bytes > REARM_KEEP_BYTES && b.length > 1)) { b.shift(); rq.bytes -= rq.sizes.shift() || 0; rq.trimmed++; } }
+  if (b) {
+    rq.sizes.push(len); rq.bytes += len;
+    // B-54e3 unit 2 (主开发 r13944 (a)): NOTHING IS LET GO UNSAID — a record told on the parent's stream that the helper's file does not hold
+    // yet (`ahead`) is never dropped: the bound waits for the file (the watcher's read clears it), so a dropped record is always one
+    // the viewer's disk read gives back
+    while ((b.length > REARM_KEEP_RECORDS || (rq.bytes > REARM_KEEP_BYTES && b.length > 1)) && !(rq.ahead && b[0] && rq.ahead.has(b[0].uuid))) { b.shift(); rq.bytes -= rq.sizes.shift() || 0; rq.trimmed++; }
+    // a helper watched from its start joins the re-armed map at its FIRST drop: from then on its viewer reads the earlier part from disk
+    // (the page handler's mark road) and a read that fails says how many it does not show — never before (nothing earlier to say)
+    const wm = watchedMarks.get(session);
+    if (rq.trimmed > 0 && wm && wm.get(tuid) === rq) { if (!session._helperRearm) session._helperRearm = new Map(); session._helperRearm.set(tuid, rq); wm.delete(tuid); }
+  }
   return rq;
 }
+/** B-54e3 unit 2 (主开发 r13917 / r13944, lane hub-loop-stalls): EVERY HELPER ON THE RE-ARMED ROAD. A helper watched from its START (its
+ *  watcher's first call, the agent id from task_started) is marked as a re-armed one is — but in this module's own map (`watchedMarks`, a
+ *  WeakMap by session: never a session field) until the
+ *  bound first drops a record: its records keep the bound on BOTH roads (REARM_KEEP_RECORDS / REARM_KEEP_BYTES, the oldest dropped and
+ *  counted), its view is built when a viewer opens it (never at once), its frames carry the running total. Nothing earlier to count:
+ *  earlier 0, not pending. A conversation on a PAIRED machine is not marked (its helper's file is the device's, out of the hub's finder:
+ *  kept whole as today). THE SEAM off (VIBESPACE_HELPER_REARM=off): none — the release's road. → its mark | null */
+const watchedMarks = new WeakMap();   // session → Map(tuid → its mark) while no record was dropped (then it is the re-armed map's)
+/** a helper's mark — the re-armed map's, else a watched one's (read by the suites too) → its mark | null */
+const markOf = (session, tuid) => (session && (session._helperRearm?.get(tuid) || watchedMarks.get(session)?.get(tuid))) || null;
+function markWatched(session, tuid, agentId) {
+  if (!helperRearm || !tuid || session.host) return null;
+  const was = markOf(session, tuid);
+  if (was) return was;   // a restore's mark (or an earlier call's) stands
+  let wm = watchedMarks.get(session);
+  if (!wm) { wm = new Map(); watchedMarks.set(session, wm); }
+  const rq = { agentId: agentId || null, earlier: 0, partial: false, pending: false, told: 0, toldUuids: null, trimmed: 0, bytes: 0, sizes: [], notShown: null, ahead: new Set(), watched: true };
+  wm.set(tuid, rq);
+  return rq;
+}
+/** r13944 (a): the parent's stream told this helper record before its file holds it — `ahead` until the watcher reads it from the file */
+const noteAhead = (session, tuid, uuid) => { const rq = markOf(session, tuid); if (rq && toldUuid(uuid)) { if (!rq.ahead) rq.ahead = new Set(); rq.ahead.add(uuid); } };
+const noteInFile = (session, tuid, uuid) => { const rq = markOf(session, tuid); if (rq && rq.ahead && rq.ahead.size) rq.ahead.delete(uuid); };
 const totalOf = (rq) => (rq ? { total: (Number(rq.earlier) || 0) + (rq.told || 0), partial: !!rq.partial || !!rq.pending } : {});   // pending: its earlier records not counted yet — «N+»
 // THE PENDING MARK (主开发 r7108 MUST 1): a helper a restore WILL re-arm is marked from the restore itself (the parent's attach, before
 // its stream is read; and at the start of any re-arm) — both roads bound it and build no view for it from that instant, and its viewer
@@ -430,6 +463,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
     const startSubagentWatcher = (toolUseId, agentId, attempt = 0, found = undefined, opts = null) => {   // opts.fromEnd: a RESTORE's re-arm (H3)
       if (session.subagentWatchers.has(toolUseId)) return;
       if (opts && opts.fromEnd && attempt === 0 && found === undefined) markRearm(session, toolUseId, agentId);   // r7108: marked at the re-arm's first call (a mark the restore set stays); r7140: a late finder's or a retry's call makes none again
+      else if (attempt === 0 && found === undefined) markWatched(session, toolUseId, agentId);   // B-54e3 unit 2: a helper watched from its start
       // THE FINDER (lane lg-recovery, 主开发 r2374, the unit's commit 2; wholly in src/server/subagent-transcript.js since r2874):
       // the place kept and the cwd's folder first, then the hub's ONE listing of the projects root — asynchronous, shared, at most
       // once a second for the hub, bounded (r2881), each place judged by its real path below its project folder (r2865, r2991). The
@@ -543,6 +577,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             if (!trimmed) continue;
             try {
               const msg = JSON.parse(trimmed);
+              noteInFile(session, toolUseId, msg.uuid);   // r13944 (a): a record the parent's stream told first is in the file now
               if (toldUuid(msg.uuid) && emitted.has(msg.uuid)) continue; // already sent via stream-json
               if (msg.type !== 'user' && msg.type !== 'assistant' && msg.type !== 'result') continue;
               browserHelpers.observe(session, msg, toolUseId); // MULTIVIEW §4: the sub-agent's own JSONL carries its `new-child` call too
@@ -550,15 +585,16 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (!session.subagentBuffers.has(toolUseId)) session.subagentBuffers.set(toolUseId, []);
               session.subagentBuffers.get(toolUseId).push(msg);
               // H3, law 3: a re-armed helper keeps at most REARM_KEEP_RECORDS records and REARM_KEEP_BYTES of their text (keepRearmed)
-              const rq = fromEnd ? keepRearmed(session, toolUseId, trimmed.length, msg.uuid) : null;
+              const rq = keepRearmed(session, toolUseId, trimmed.length, msg.uuid);   // B-54e3 unit 2: every marked helper (re-armed or watched from its start)
               noteHelperResults(session, msg); // verify r3: the helper's tool_result for an ASKED call settles the parent's ask (the table's result rows)
               broadcastToSession(session, id, { type: 'subagent-message', sessionId: id, parentToolUseId: toolUseId, message: msg, ...totalOf(rq) });
               if (toldUuid(msg.uuid)) emitted.add(msg.uuid);   // marked once TOLD: a record passed over here, or one whose telling threw, is still the stream's
               // Normalize for subagent viewers
               if (!session._subNormalizers) session._subNormalizers = new Map();
               if (!session._subNormalizers.has(toolUseId)) {
-                // H3: a RE-ARMED helper's view is built only when a viewer opens it (its earlier part read from disk there) — never here
-                if (fromEnd) continue;
+                // H3: a RE-ARMED helper's view is built only when a viewer opens it (its earlier part read from disk there) — never here;
+                // B-54e3 unit 2: so is every marked helper's (one watched from its start)
+                if (fromEnd || rq) continue;
                 const subMM = new MessageManager(`sub-${toolUseId}`);
                 subMM.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: `sub-${toolUseId}`, ...op }));
                 session._subNormalizers.set(toolUseId, subMM);
@@ -1729,6 +1765,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             session.subagentEmittedUuids?.delete?.(tuid);
             session._subNormalizers?.delete?.(tuid);
             session._helperRearm?.delete?.(tuid);   // H3: a re-armed helper's count and its trim go with its buffers
+            watchedMarks.get(session)?.delete(tuid);   // B-54e3 unit 2: so does a watched helper's mark
           }, 60000);
           if (msg.type === 'system' && msg.subtype === 'task_notification' && msg.tool_use_id) {
             stopSubagentWatcher(msg.tool_use_id);
@@ -1820,6 +1857,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // Buffer
               if (!session.subagentBuffers.has(ptuid)) session.subagentBuffers.set(ptuid, []);
               session.subagentBuffers.get(ptuid).push(msg);
+              noteAhead(session, ptuid, msg.uuid);   // r13944 (a): told before the helper's file holds it
               rqS = keepRearmed(session, ptuid, line.length, msg.uuid);
               noteHelperResults(session, msg); // verify r3 (see the watcher's twin above)
             }
@@ -1866,3 +1904,4 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
 }
 module.exports = { protocol, create, setHelperRearm };
 module.exports.noteJumpRecords = noteJumpRecords;   // B-60a0 U3: the chat wrapper's jump records — the suite chains the real wrapper, this and the real ladder
+module.exports.markOf = markOf;   // B-54e3 unit 2: a helper's mark, read by the suites (a watched one lives in this module's WeakMap)
