@@ -714,7 +714,9 @@ else {
   const m10 = before[at(before, 'AGM')] || {};
   ok(at(before, 'AGM') === before.length - 1 && at(before, 'AGM') > lastAt(before, 'spawn') && at(before, 'AG1') < at(before, 'spawn') && at(before, 'said:AG1') < 0, '⑩ BEFORE THE LANDING: the message the agent has not been handed is drawn BELOW the subagent\'s row the turn made after it was sent — the last row (RED: today it is drawn by its send time, above that row)', tags(before));
   // B-f3d9 U2b (主开发 r10243 (2)) RESTATED: the title also says the wait's age and the one subagent start this turn showed
-  ok(m10.chipText === 'Queued' && /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\) — pressing it stops that turn and sends this now$/.test(m10.chipTitle || ''), '⑩ …its chip says «Queued», and its title the TRUE thing on this harness: pressing it stops the running turn (RED: «steering it injects it now»); since U2b, the wait\'s age and the witnessed start ride it', m10);
+  // B-f3d9 W4 (主开发 r14074): the wrapper's own count rides the line — «· 1 still working» while its spawn is looked for, «· none still
+  // working» once the look ends; the leg pins the FORM (the count itself is test-midturn-order §18's and test-agy-harness-wrappers ㉜'s)
+  ok(m10.chipText === 'Queued' && /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started · (?:1|none) still working\) — pressing it stops that turn and sends this now$/.test(m10.chipTitle || ''), '⑩ …its chip says «Queued», and its title the TRUE thing on this harness: pressing it stops the running turn (RED: «steering it injects it now»); since U2b, the wait\'s age and the witnessed start ride it', m10);
   await shot('agy-before-landing');
   // U1b in the page: the chip's press ASKS before it stops the running turn — Cancel, and nothing is sent
   const DIALOG = `[...document.querySelectorAll('.dialog')].find((d) => (d.textContent || '').includes('Stop the running turn and send this now?'))`;
@@ -791,17 +793,17 @@ else {
   await typeSend('U2M a message pushed while that turn runs');
   ok(verdictOf(await until(async () => { const o = await u2Rows(); const r = o[u2At(o, 'U2M')]; return !!r && r.chip === 'queued'; }, 20000)), '⑪ the wrapper holds the pushed message («Queued»)', u2Tags(await u2Rows()));
   // THE WAIT's WORDS (U2b): the chip's title and the strip's head say the wait and its age, and the ONE subagent start this turn showed
-  const WAITED = /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\) — pressing it stops that turn and sends this now$/;
+  const WAITED = /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started · (?:1|none) still working\) — pressing it stops that turn and sends this now$/;   // B-f3d9 W4: the wrapper's count (the form)
   const HEAD = `document.querySelector('[data-mto="1"] .chat-queue-head [data-wait-since]')?.textContent || null`;
   const pushed = await u2Rows(), mPush = pushed[u2At(pushed, 'U2M')] || {};
   const head0 = await ev(HEAD);
-  ok(mPush.chipText === 'Queued' && WAITED.test(mPush.chipTitle || '') && /^1 queued — waiting for the running turn to end \(running [^)]+ · 1 subagent started\)$/.test(head0 || '') && u2At(pushed, 'U2M') === pushed.length - 1,
+  ok(mPush.chipText === 'Queued' && WAITED.test(mPush.chipTitle || '') && /^1 queued — waiting for the running turn to end \(running [^)]+ · 1 subagent started · (?:1|none) still working\)$/.test(head0 || '') && u2At(pushed, 'U2M') === pushed.length - 1,
     '⑪ PUSHED, WAITING: the bubble is the last row, «Queued»; its title and the strip\'s head say the wait, the running turn\'s age and the one subagent start this turn showed — nothing about the agent being alive (RED at 9d272c0a0: «Waiting for the running turn to end — pressing it…», «1 queued — runs after this turn»)', { chip: mPush, head: head0 });
   // its follow (主开发 r10403 (3)): THE STRIP HEAD's AGE ADVANCES — the head is chat-input's queue strip (in its input area, the ChatInput's
   // `element`), which chat-view appends into its own `_container`: the node the one-second ticker searches for `[data-wait-since]`. Read
   // once, then the DOM waited on for another age within a named bound: the same words, a later age
   const HEAD_AGE_BOUND_MS = 5000;   // five ticks of the one-second ticker
-  const HEAD_AGE = /^1 queued — waiting for the running turn to end \(running ([^)·]+?)(?: · 1 subagent started)?\)$/;
+  const HEAD_AGE = /^1 queued — waiting for the running turn to end \(running ([^)·]+?)(?: · 1 subagent started)?(?: · (?:1|none) still working)?\)$/;   // B-f3d9 W4: the wrapper's count may follow
   const ageOf = (h) => (HEAD_AGE.exec(h || '') || [])[1] || null;
   const ageMoved = await until(async () => { const h = await ev(HEAD); return !!ageOf(h) && ageOf(h) !== ageOf(head0); }, HEAD_AGE_BOUND_MS);
   const head1 = await ev(HEAD);
@@ -954,7 +956,7 @@ else {
   const afloat = await until(async () => { const o = u3Core(await u3Rows()); const f = o[u3At(o, 'frame')]; return !!f && f.chip === 'queued' && u3At(o, 'frame') === o.length - 1; }, FRAME_BOUND_MS);
   const before = u3Core(await u3Rows()), fr = before[u3At(before, 'frame')] || {};
   console.log(`  AFLOAT: ${u3Tags(before).join(' · ')}`);
-  ok(verdictOf(afloat) && u3At(before, 'frame') > u3LastAt(before, 'spawn') && u3At(before, 'said:U3T') < 0 && fr.chipText === 'Queued' && fr.chipPress === false && /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started\)$/.test(fr.chipTitle || ''),
+  ok(verdictOf(afloat) && u3At(before, 'frame') > u3LastAt(before, 'spawn') && u3At(before, 'said:U3T') < 0 && fr.chipText === 'Queued' && fr.chipPress === false && /^Waiting for the running turn to end \(running [^)]+ · 1 subagent started · (?:1|none) still working\)$/.test(fr.chipTitle || ''),
     '⑫ THE FRAME WAITS AFLOAT: the peer\'s card is the LAST row, below the held turn\'s cards, «Queued» with the wait\'s words (the turn\'s age, its one subagent start) and NO press — the chip a state mark only (RED at c480c91d0: the card stands inside the running turn, no chip)', { rows: u3Tags(before), chip: fr, boundMs: FRAME_BOUND_MS });
   const vA = await cardInView(FRAME_PICK);
   ok(!!vA && vA.shown && vA.top >= 0 && vA.bottom >= 0, '⑫ …the waiting frame is in the list\'s view for the picture', vA);
