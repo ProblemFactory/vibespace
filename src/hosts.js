@@ -1708,7 +1708,7 @@ class HostManager {
   }
 
   // 主开发 r14049 (B-3972 S1): `input` — the text a built `sh -s` reads on its standard input (a fixed script; the values ride as its
-  // encoded arguments), written once and closed
+  // encoded arguments), fed once by feedStdin and closed
   _ssh(h, remoteCmd, { timeoutMs = 15000, maxBuffer = 4 * 1024 * 1024, encoding, fresh = false, connectTimeoutS = 0, input = null } = {}) {
     return new Promise((resolve, reject) => {
       const child = execFile('ssh', [...(connectTimeoutS ? ['-o', `ConnectTimeout=${connectTimeoutS}`] : []), ...this.sshArgs(h, { multiplex: !fresh }), '--', remoteCmd], { env: this.sshEnv(), timeout: timeoutMs, maxBuffer, ...(encoding !== undefined ? { encoding } : {}) }, (err, stdout, stderr) => {
@@ -1719,7 +1719,7 @@ class HostManager {
         }
         resolve(stdout);
       });
-      if (input != null && child && child.stdin) { child.stdin.on('error', () => { }); child.stdin.end(input); }
+      if (input != null) feedStdin(child, input);   // THE ONE STDIN FEED (§101): its error listened before the first write
     });
   }
 

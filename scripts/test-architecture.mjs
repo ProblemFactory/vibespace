@@ -7746,7 +7746,7 @@ await section(async () => {
 await section(async () => {
   console.log('\n§101 no child\'s stdin is ever unlistened on a machine road (lane hub-dies-dead-ssh-host): ONE feed, hosts.js feedStdin');
   const strip101 = (t) => String(t).replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
-  const ROADS101 = { 'src/hosts.js': 5, 'src/remote-fs.js': 1, 'src/machine-mounts.js': 1, 'src/server/dial-pairing.js': 0, 'src/remote-shell.js': 0 };
+  const ROADS101 = { 'src/hosts.js': 6, 'src/remote-fs.js': 1, 'src/machine-mounts.js': 1, 'src/server/dial-pairing.js': 0, 'src/remote-shell.js': 0 };   // B-3972 S1 (主开发 r14049): hosts.js 5 → 6 — _ssh's `input` (the folder field's fixed script on a built `sh -s`'s input)
   const DEBT101 = {
     'src/agentd/stream-mac.js': [2, 'the device daemon: the Mac capture helper\'s command lines'],
     'src/agentd/stream-screen.js': [1, 'the device daemon: the screen encoder\'s frames'],

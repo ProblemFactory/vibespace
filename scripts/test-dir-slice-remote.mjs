@@ -97,12 +97,17 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
     if (built && c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(script); }
     const iv = mark ? setInterval(() => { let t = ''; try { t = fs.readFileSync(mark, 'utf8'); } catch { } if (t.trim()) { clearInterval(iv); try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); c.kill('SIGTERM'); } catch { } } }, 10) : null;   // its stall planted: the run ends there — its read: the pipes let go FIRST (the stall's sleep holds them, and execFile answers at their close), as execFile's own timeout and hosts.js's resolveAlias timer do
   });
+  // 主开发 r14049 (B-3972 S1): a run's paths ride its ARGUMENTS now — decoded from the built command, and shown for the legs' matchers in
+  // the release's own script words (ls1 / pr with its quoting), the run itself the fixed text on its input
+  const argsOfBuilt = (cmd) => { const i = cmd.indexOf(" sh 'sh' '-s' '--'"); if (i < 0) return []; return [...cmd.slice(i + " sh 'sh' '-s' '--'".length).matchAll(/'([^']*)'/g)].map((m) => Buffer.from(m[1].replace(/\\0([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8))), 'latin1').toString('utf8')); };
+  const qpOld = (p) => { const q = (x) => `'${x.replace(/'/g, `'\\''`)}'`; if (p === '~') return '"$H"'; if (p.startsWith('~/')) return '"$H"' + q(p.slice(1)); return q(p); };
+  const legacyView = (args) => { const F = String(args[0] || '000')[0]; return args.slice(1).map((a) => (a[0] === 'L' ? `ls1 ${qpOld(a.slice(1))} ${F} ${a.slice(1) === '~' ? 1 : 0}` : a[0] === 'P' ? `pr ${qpOld(a.slice(1))}` : '')).filter(Boolean).join('\n'); };
   const mkHm = (id) => {
     const hm = new HostManager({ dataDir: path.join(TMP, 'hub-data-' + id) });
     hm._state.hosts.push({ id, name: 'nas-' + id, host: id + '.example.test', user: 'me', port: 22, transport: 'ssh' });
     hm.refuseUnreachable = async () => {};
     hm._clock = 1_800_000_000_000; hm._now = () => hm._clock;
-    hm._ssh = (h, cmd, o = {}) => { const sc = o.input != null ? o.input : unwrap(cmd), r = { id: h.id, sc, plain: RCx.isBuilt(cmd) && cmd.includes(" sh 'sh' '-s' '--'") && o.input != null, settled: false }; runs.push(r); let p; try { const atPlant = h.id === 'h-99c' || (h.id === 'h-99d' && !fs.existsSync(NOSTALL)); p = shOf(plant(sc), atPlant ? 20e3 : runtOf(h.id), { atPlant, built: o.input != null ? cmd : null }); } catch (e) { r.settled = true; throw e; } p.then(() => { r.settled = true; }, () => { r.settled = true; }); return p; };   // the run's own bound there; `settled` — the run ended (r2574: ①'s order)
+    hm._ssh = (h, cmd, o = {}) => { const text = o.input != null ? o.input : unwrap(cmd), r = { id: h.id, sc: o.input != null ? legacyView(argsOfBuilt(cmd)) : text, plain: RCx.isBuilt(cmd) && cmd.includes(" sh 'sh' '-s' '--'") && o.input != null, settled: false }; runs.push(r); let p; try { const atPlant = h.id === 'h-99c' || (h.id === 'h-99d' && !fs.existsSync(NOSTALL)); p = shOf(plant(text), atPlant ? 20e3 : runtOf(h.id), { atPlant, built: o.input != null ? cmd : null }); } catch (e) { r.settled = true; throw e; } p.then(() => { r.settled = true; }, () => { r.settled = true; }); return p; };   // the run's own bound there; `settled` — the run ended (r2574: ①'s order)
     return hm;
   };
   const alive = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return !/^\d+ \(.*\) [ZX]/.test(st) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('sleep'); } catch { return false; } };

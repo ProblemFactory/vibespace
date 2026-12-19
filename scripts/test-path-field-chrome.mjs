@@ -102,7 +102,7 @@ const express = require('express');
 const { HostManager } = require('../src/hosts.js');
 const hm = new HostManager({ dataDir: path.join(TMP, 'hub-data') });
 hm._state.hosts.push({ id: 'h-mac', name: 'my-mac', host: 'mac.example.test', user: 'me', port: 22, transport: 'ssh' });
-hm._ssh = (h, cmd) => new Promise((resolve, reject) => execFile('sh', ['-c', cmd], { env: { HOME: MAC, PATH: `${BIN}:/usr/bin:/bin` }, timeout: 8000, maxBuffer: 8 << 20 }, (e, out) => (e ? reject(e) : resolve(out))));
+hm._ssh = (h, cmd, o = {}) => new Promise((resolve, reject) => { const c = execFile('sh', ['-c', cmd], { env: { HOME: MAC, PATH: `${BIN}:/usr/bin:/bin` }, timeout: 8000, maxBuffer: 8 << 20 }, (e, out) => (e ? reject(e) : resolve(out))); if (o.input != null && c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(o.input); } });   // 主开发 r14049 (B-3972 S1): the folder field's fixed text on the built `sh -s`'s input, fed as the hub feeds it
 const jsonList = (v) => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const app = express();
 app.use(express.json());

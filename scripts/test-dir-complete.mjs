@@ -1009,7 +1009,8 @@ await section('⑤', async () => {
   const hm = new HostManager({ dataDir: path.join(TMP, 'hub-data') });
   hm._state.hosts.push({ id: 'h-mac', name: 'my-mac', host: 'mac.example.test', user: 'me', port: 22, transport: 'ssh' });
   const ran = [];
-  hm._ssh = (h, cmd) => new Promise((resolve, reject) => { ran.push(h.id); execFile('sh', ['-c', cmd], { env: { HOME: MAC, PATH: `${BIN}:/usr/bin:/bin` }, timeout: 8000, maxBuffer: 8 << 20 }, (e, out) => (e ? reject(e) : resolve(out))); });
+  // 主开发 r14049 (B-3972 S1): the ssh rung's command is the builder's `sh -s`, the folder field's fixed text on its input — fed here as the hub feeds it
+  hm._ssh = (h, cmd, o = {}) => new Promise((resolve, reject) => { ran.push(h.id); const c = execFile('sh', ['-c', cmd], { env: { HOME: MAC, PATH: `${BIN}:/usr/bin:/bin` }, timeout: 8000, maxBuffer: 8 << 20 }, (e, out) => (e ? reject(e) : resolve(out))); if (o.input != null && c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(o.input); } });
   const a = await hm.dirSlice('h-mac', { text: '', bases: ['~/work/investor-relations', '~'], probe: ['~/work/investor-relations', '~/work/investor-relations/共享资料', '~/work/compute-deal', '~/work/investor-relations/payments', '~/payments'] });
   ok('one sh round trip over the ssh rung answers that machine\'s home + listing', ran.length >= 1 && a.listing.home === MAC && a.listing.machine === 'h-mac' && a.os === 'Darwin' && verdictOf((a.listing.dirs['~'] || {}).kids?.includes('Projects')), { ran, home: a.listing.home, os: a.os });
   ok('the OS display names (mdls on a Mac): ~/Documents = 文稿, ~/Downloads = 下载', a.listing.localized['~/Documents'] === '文稿' && a.listing.localized['~/Downloads'] === '下载', a.listing.localized);
@@ -1080,7 +1081,7 @@ await section('⑦ unreachable', async () => {
     ok('…and GET /api/dir-complete?host= says `unreachable` (the path field\'s words: the machine\'s name + ssh\'s line)', gateOf(viaRoute.unreachable) && viaRoute.unreachable.host === 'my-mac' && gateOf(/Could not resolve hostname/.test(viaRoute.unreachable.line)) && gateOf(Array.isArray(viaRoute.suggestions)) && !viaRoute.suggestions.length, viaRoute);
     const reachable = new HostManager({ dataDir: path.join(TMP, 'hub-data-alive') });
     reachable._state.hosts.push({ id: 'h-up', name: 'up', host: 'up.example.test', user: 'me', port: 22, transport: 'ssh' });
-    reachable._ssh = (h, cmd) => new Promise((resolve, reject) => execFile('sh', ['-c', cmd], { env: { HOME: TMP, PATH: '/usr/bin:/bin' }, timeout: 8000 }, (e, o) => (e ? reject(e) : resolve(o))));
+    reachable._ssh = (h, cmd, opt = {}) => new Promise((resolve, reject) => { const c = execFile('sh', ['-c', cmd], { env: { HOME: TMP, PATH: '/usr/bin:/bin' }, timeout: 8000 }, (e, o) => (e ? reject(e) : resolve(o))); if (opt.input != null && c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(opt.input); } });   // 主开发 r14049: the fixed text on the built `sh -s`'s input
     const up = await reachable.dirSlice('h-up', { text: '', bases: ['~'] });
     ok('a machine that answers keeps its rung (the probe rides the same _ssh road; the listing comes back)', gateOf(up) && gateOf(up.listing) && up.listing.home === TMP && !!(await reachable.reachable('h-up')).ok, up && up.listing && up.listing.home);
     const fixed = await roadsOf(HostManager, 'fixed');
