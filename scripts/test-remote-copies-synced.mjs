@@ -218,13 +218,15 @@ try {
       return { ...r, log: s.log().map((l) => l.replace(/\.user\.json\.[A-Za-z0-9]+/g, '.user.json.T')), now: fs.readFileSync(path.join(dir, 'user.json'), 'utf8'), temps: left(dir, /^\.user\.json\./) };
     };
     const TEXT = '{"tweaks":{"a":1}}';
-    const live = (dir) => DE.remoteUserWriteScript(dir, TEXT);
+    // B-3972 slice 2 (主开发 r14161): the script is FIXED text — the folder and the bytes' base64 ride as the one builder's arguments
+    const RCW = require(path.join(REPO, 'src/remote-command.js')), B64 = Buffer.from(TEXT, 'utf8').toString('base64');
+    const live = (dir) => RCW.remoteCommand(DE.remoteUserWriteScript(), [dir, B64]);
     const u1 = write(live), u2 = write(live, { SYNC_FAIL_ON: '.user.json.' }), u3 = write(live, { UNAME: 'Darwin', SYNC_BSD: '1' });
-    ok(String(live('/x')).split('\n')[0] === IS.SYNC_FILE, 'the remote script opens with the ONE helper, byte for byte');
+    ok(DE.remoteUserWriteScript().startsWith(IS.SYNC_FILE + '; '), 'the remote script opens with the ONE helper, byte for byte');
     ok(/@@OK/.test(u1.out) && u1.now === TEXT && u1.log.join(' · ') === 'sync -d -- ./.user.json.T · mv -f -- ./.user.json.T user.json', `the write: its data synced on THAT machine, then renamed (${u1.log.join(' · ')})`, u1);
     ok(/@@FAIL/.test(u2.out) && u2.now === '{"old":true}' && u2.temps.length === 0 && !u2.log.some((l) => /^mv /.test(l)), 'its sync FAILED: @@FAIL (the engine\'s failed write), the user.json from before stands, no temp left', u2);
     ok(/@@OK/.test(u3.out) && u3.now === TEXT && !u3.log.some((l) => /sync/.test(l)), 'a machine whose uname is not Linux: no sync asked at all, and the write lands', u3);
-    const rel = (dir) => anchored(live(dir), ' && sync_file "$t"', '', 'the release\'s remote write');
+    const rel = (dir) => RCW.remoteCommand(anchored(DE.remoteUserWriteScript(), ' && sync_file "$t"', '', 'the release\'s remote write'), [dir, B64]);
     const u0 = write(rel);
     ok(/@@OK/.test(u0.out) && u0.log.join(' · ') === 'mv -f -- ./.user.json.T user.json', `RED (the release's script, in a copy): renamed with NO sync (${u0.log.join(' · ')})`, u0.log);
   }

@@ -663,21 +663,21 @@
   },
   {
    "file": "src/server/design-engine.js",
-   "at": "try { out = await rfs.runScript(host, remoteReadScript(dir), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }",
+   "at": "try { out = await rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }   // B-3972 slice 2: built (a refusal of the builder: t",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/design-engine.js",
-   "at": "try { out = await rfs.runScript(h, remoteMetaScript(d), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }",
+   "at": "try { out = await rfs._run(h, RC.remoteCommand(remoteMetaScript(), [d]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/design-engine.js",
-   "at": "try { out = await rfs.runScript(h, remoteUserWriteScript(d, text), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }",
+   "at": "try { out = await rfs._run(h, RC.remoteCommand(remoteUserWriteScript(), [d, userBytesArg(text)]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",

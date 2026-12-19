@@ -109,12 +109,13 @@ try {
   console.log('⑦ a design read on another machine (src/server/design-engine.js): every «@@F» line whole, its time digits or 0');
   {
     const DE = 'src/server/design-engine.js', d = path.join(ROOT, 'design'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'design.json'), '{"made":"up"}');
-    const at = (modPath, bin, kind) => { const m = require(modPath), r = run(kind === 'meta' ? m.remoteMetaScript(d) : m.remoteReadScript(d), bin); return { ...r, parsed: m.parseRemoteRead(r.out) }; };
+    const RCF = require(path.join(REPO, 'src/remote-command.js'));   // B-3972 slice 2: each script FIXED text, the folder the one builder's argument
+    const at = (modPath, bin, kind) => { const m = require(modPath), r = run(RCF.remoteCommand(kind === 'meta' ? m.remoteMetaScript() : m.remoteReadScript(), [d]), bin); return { ...r, parsed: m.parseRemoteRead(r.out) }; };
     const live = path.join(REPO, DE), rn = at(live, NOC, 'read'), mn = at(live, NOC, 'meta'), rb = at(live, BSD, 'read');
     ok(rn.parsed.ok && rn.parsed.files.has('design.json') && /@@F \d+ 0 /.test(rn.out) && /@@F \d+ 0 /.test(mn.out) && rb.parsed.ok && new RegExp(`@@F \\d+ ${mtimeOf(path.join(d, 'design.json'))} `).test(rb.out), 'a stat without -c: the read parses, its time 0 (read and meta); a BSD stat: the time read', { rn: rn.out.slice(0, 200), mn: mn.out.slice(0, 200) });
     if (PREMISE) {
-      const T = anchored(anchored(src(DE), 'm=$(stat -c %Y -- "$1" 2>/dev/null); case $m in ""|*[!0-9]*) m=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $m in ""|*[!0-9]*) m=0 ;; esac;', 'm=$(stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null || echo 0);', 'the read\'s time as taken'),   // stale-pins: kept — the RED restores both
-        'm=$(stat -c %Y -- "$f" 2>/dev/null); case $m in ""|*[!0-9]*) m=$(stat -f %m -- "$f" 2>/dev/null) ;; esac; case $m in ""|*[!0-9]*) m=0 ;; esac;', 'm=$(stat -c %Y -- "$f" 2>/dev/null || stat -f %m -- "$f" 2>/dev/null || echo 0);', 'the meta\'s time as taken');   // stale-pins: kept — the RED restores both
+      const T = anchored(anchored(src(DE), 'm=$(stat -c %Y -- "$1" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=$(stat -f %m -- "$1" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=0;', 'm=$(stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null || echo 0);', 'the read\'s time as taken'),   // stale-pins: kept — the RED restores both
+        'm=$(stat -c %Y -- "$f" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=$(stat -f %m -- "$f" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=0;', 'm=$(stat -c %Y -- "$f" 2>/dev/null || stat -f %m -- "$f" 2>/dev/null || echo 0);', 'the meta\'s time as taken');   // stale-pins: kept — the RED restores both
       const tm = MC.write(DE, T, 'design-taken'), tr = at(tm, NOC, 'read'), tmm = at(tm, NOC, 'meta');
       ok((!tr.parsed.ok || !tr.parsed.files.has('design.json')) && !/@@F \d+ \d+ /.test(tmm.out), `RED (the times as taken): the design's file is not read (${tr.parsed.ok ? 'no design.json' : tr.parsed.error || tr.parsed.code || 'a failed read'}) and the meta's «@@F» line breaks`, { tr: tr.out.slice(0, 200) });
     }

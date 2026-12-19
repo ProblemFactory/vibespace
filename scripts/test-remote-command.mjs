@@ -320,7 +320,7 @@ try {
       'src/hosts.js': 28, 'src/remote-fs.js': 4,   // B-3972 slice 1 of the order by harm (主开发 r14161): hosts 29 → 28 (findKeeperFor built); B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
       'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
-      'src/ws-create.js': 0, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built); B-3972 S3 (主开发 r14049, built on S2 by r14124): 1 → 0 (the worktree preflight built)
+      'src/ws-create.js': 0, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 0, 'src/server/boot-restore.js': 1,   // B-3972 slice 2 of the order by harm (主开发 r14161): design-engine 3 → 0 (the sh rung's read, meta and user.json write built); (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built); B-3972 S3 (主开发 r14049, built on S2 by r14124): 1 → 0 (the worktree preflight built)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 1,   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
@@ -769,6 +769,50 @@ try {
       const shBash = out.filter((x) => x.sname === 'sh' || x.sname === 'bash');
       ok(out.every((x) => x.repo && x.odd && !x.marked) && shBash.length > 0 && shBash.every((x) => x.relWrong),
         `⑨c under ${out.map((x) => x.sname).join(', ')}: «-repo» answers repo and hook (the grep from inside it), a folder named with a quote, a dollar-paren and a backquote answers no repo, no marker — RED (the release's text, a copy): under ${shBash.map((x) => x.sname).join(' and ')} «-repo» ${shBash.every((x) => x.relWrong) ? 'answered no repo, no hook (cd read it as an option)' : 'ANSWERED RIGHT'}; the other shells, as read: ${out.filter((x) => !shBash.includes(x)).map((x) => `${x.sname} ${x.relWrong ? 'wrong' : 'right'}`).join(', ') || 'none here'}`, out);
+    }
+  }
+  console.log('⑮ B-3972, slice 2 of the order by harm (主开发 r14161, r14163): the Design window\'s read on a machine without the agent, through the builder — driven for real on the ssh road under each login shell');
+  {
+    // the REAL design engine over the REAL RemoteFs's ssh road: a stand-in ssh on PATH runs its last argument as sshd does, by each login shell
+    // this machine holds (⑨'s form); the machine has no agent, so the engine takes its sh rung. A design folder holding design.json and one
+    // artboard and NO image of any kind: the read answers ok with both files read, its command the builder's. RED (the builder cut, a copy: the
+    // read's script handed to the login shell as text through runScript, the release's road): under zsh the first kind of file the folder does
+    // not hold aborts the whole read, and the window is told the machine did not answer (主开发 r14163: the zsh red is the unit's own); the
+    // release's road under every other shell is said as read. The Tweaks meta read and the user.json write carry no bare glob: their built
+    // commands are read as one under the fish and csh MODELS here, and run for real by test-design-routes and test-remote-copies-synced
+    const DE_REL = 'src/server/design-engine.js', DE_SRC = readRel(DE_REL), DEm = require(path.join(REPO, DE_REL));
+    const RED15 = MC.load(DE_REL, anchored(DE_SRC, 'rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), ', 'rfs.runScript(host, `set -- ${JSON.stringify(dir)}; ${remoteReadScript()}`, ', 'the design read as text to the login shell'), 'design-read-text');
+    const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+    const NOTIMERS = { setInterval: () => ({ unref() { } }), clearInterval: () => { }, setTimeout: () => ({ unref() { } }) };
+    const read15 = async (DEX, argv) => {
+      const d = freshDir('design15'), dir = path.join(d, 'work', 'designs', 'plain'), bin = path.join(d, 'bin'), dataDir = path.join(d, 'data'), sentLog = path.join(d, 'sent');
+      fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(bin); fs.mkdirSync(dataDir);
+      fs.writeFileSync(path.join(dir, 'design.json'), JSON.stringify({ title: 'Plain' }));
+      fs.writeFileSync(path.join(dir, 'Main.html'), '<!doctype html><html><head><meta charset="utf-8"></head><body><p>plain</p></body></html>');
+      fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nfor a; do last=$a; done\nprintf '%s\\0' "$last" >> '${sentLog}'\ncd '${d}' && exec ${argv.join(' ')} -c "$last"\n`, { mode: 0o755 });
+      const env = { ...ENV, PATH: `${bin}:${ENV.PATH}`, HOME: d };
+      const hosts = { get: (id) => (id === 'm15' ? { id, name: 'm15', transport: 'ssh' } : null), sshArgs: () => ['m15'], sshEnv: () => env, dataPlaneOn: () => false };
+      const rfs = new RemoteFs(hosts); rfs._win = async () => null; rfs._dev = async () => null;
+      const eng = DEX.create({ dataDir, rootDir: d, getRemoteFs: () => rfs, timers: NOTIMERS, log: () => { } });
+      let r; try { r = await eng.read('m15', dir); } catch (e) { r = { ok: false, code: 'threw', error: String((e && e.message) || e) }; }
+      const sent = fs.existsSync(sentLog) ? fs.readFileSync(sentLog, 'utf8').split('\0').filter(Boolean) : [];
+      return { ok: !!(r && r.ok), names: r && r.mtimes ? Object.keys(r.mtimes).sort() : [], code: (r && r.code) || null, err: r && r.error ? String(r.error).slice(0, 80) : null, sent };
+    };
+    const said = (x) => (x.ok ? `ok (${x.names.join(', ')})` : `${x.code}${x.err ? ` (${x.err})` : ''}`);
+    if (!SHELLS.length) notFormed('⑮ the design read', 'no shell found on this machine');
+    else {
+      const rows = [];
+      for (const [sname, argv] of SHELLS) rows.push({ sname, live: await read15(DEm, argv), red: await read15(RED15, argv) });
+      const M = globalThis.__vsB3972Models;
+      const one = (c) => !!M && M.fishModel(c).cmds?.length === 1 && !M.cshModel(c).error && M.cshModel(c).cmds?.length === 1;
+      const others = [rows[0] && rows[0].live.sent[0], RC.remoteCommand(DEm.remoteMetaScript(), ['/w/designs/x']), RC.remoteCommand(DEm.remoteUserWriteScript(), ['/w/designs/x', Buffer.from('{"tweaks":{}}').toString('base64')])].filter(Boolean);
+      const right = rows.every((x) => x.live.ok && x.live.names.join() === 'Main.html,design.json' && x.live.sent.length === 1 && RC.isBuilt(x.live.sent[0]));
+      const z = rows.find((x) => x.sname === 'zsh');
+      if (!z) notFormed('⑮ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
+      const elsewhere = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.red)}`).join('; ');
+      ok(right && others.length === 3 && others.every(one) && (!z || (!z.red.ok && z.red.code === 'host_unreachable')),
+        `under ${rows.map((x) => x.sname).join(', ')}, the read built (the folder its encoded argument): a design folder with design.json and one artboard and no image answers ok, both read, in ONE command; the read's, the meta's and the write's commands read as one under the fish and csh MODELS — RED (the builder cut, a copy: the read as text to the login shell)${z ? `: under zsh ${said(z.red)} — the window told the machine did not answer` : ' under zsh: NOT FORMED'}; under the others, as read: ${elsewhere || 'none'}`,
+        rows.map((x) => ({ sname: x.sname, live: said(x.live), sent: x.live.sent.length, built: x.live.sent.every((c) => RC.isBuilt(c)) })));
     }
   }
   console.log('⑩ THE RUNNER LAST (ii-a): remote-fs\'s _run and _spawn take only the builder\'s form; a bare string refused by name');

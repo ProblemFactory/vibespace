@@ -11,7 +11,7 @@
  *   READ       `read(host, dir)` = ONE operation per machine through ONE implementation, src/design-fs.js (dc-twins M1):
  *              async, bounded fs reads (readdir, then each file through an O_NOFOLLOW handle — a symlink is never
  *              followed out of the folder), in-process for this machine and as the daemon's `design-fs` op elsewhere
- *              (a Windows agent included); only a daemon-less ssh host gets the fallback rung, ONE remote command (RemoteFs.runScript) that lists and base64-cats the folder's artboards, manifest and
+ *              (a Windows agent included); only a daemon-less ssh host gets the fallback rung, ONE remote command (the one builder's, through RemoteFs._run — B-3972 slice 2) that lists and base64-cats the folder's artboards, manifest and
  *              images under the same caps — never 40 ssh round trips. Caps: 40 artboards, 2 MiB a file, 24 MB a read
  *              ⇒ `too_big` by name. The result is the model's: the manifest (or its refusals), every frame laid out
  *              with its verdict, the artboards inlined by THE ONE bundler.
@@ -72,6 +72,7 @@ const path = require('path');
 const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const crypto = require('crypto');
 const M = require('../design-model.js');
+const RC = require('../remote-command.js');   // B-3972 slice 2 (主开发 r14161): the sh rung's three commands, built — the folder (and the user layer's bytes) encoded arguments
 const { SYNC_FILE } = require('../install-slot.js');   // B-bcb8 slice 1 (主开发 r5680): the remote user.json's data synced on THAT machine before its name
 const UL = require('../design-user-layer.js');   // lane design-tweaks: THE USER'S LAYER (user.json)
 const DFS = require('../design-fs.js'); // dc-twins M1: THE folder reads + the user.json write, run where the folder lives
@@ -128,20 +129,25 @@ const isWatchable = (n) => n === M.MANIFEST_FILE || n === M.USER_FILE || M.isArt
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const HTML_GLOB = '*.[hH][tT][mM][lL]';
 const IMAGE_GLOBS = ['*.[pP][nN][gG]', '*.[jJ][pP][gG]', '*.[jJ][pP][eE][gG]', '*.[gG][iI][fF]', '*.[wW][eE][bB][pP]', '*.[sS][vV][gG]'];
-/** The one remote command: list the folder, base64-cat the manifest + every artboard (then the images) under the
- *  per-file and per-read caps, frame lines naming each file (its name base64'd — any byte is safe). POSIX sh. */
-function remoteReadScript(dir) {
+/** The one remote command's FIXED script: list the folder, base64-cat the manifest + every artboard (then the images) under the
+ *  per-file and per-read caps, frame lines naming each file (its name base64'd — any byte is safe). POSIX sh. B-3972 slice 2 (主开发
+ *  r14161 / r14163): the folder is argument 1, encoded by the one builder (RC.remoteCommand(remoteReadScript(), [dir])), so the script
+ *  runs under sh on every login: handed to the login shell as text, a zsh login (a Mac's default) aborted the whole read at the first
+ *  kind of file the folder did not hold (seven bare globs), and the window said the machine did not answer. One line (the builder's
+ *  alphabet): no «!» — a link is skipped by its own test, a time is digits by `-ge 0` (the built fetchWorkflowState's form). */
+function remoteReadScript() {
   return [
-    `cd -- ${shq(dir)} 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
+    RC.decodeArg('d', 1),
+    `cd -- "$d" 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
     `[ -d . ] || { printf '@@NODIR\\n'; exit 0; }`,
     `printf '@@VSD1\\n'; t=0; h=0; a=0`,
-    `emit() { s=$(wc -c < "$1" 2>/dev/null | tr -d ' '); [ -n "$s" ] || return 0; m=$(stat -c %Y -- "$1" 2>/dev/null); case $m in ""|*[!0-9]*) m=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $m in ""|*[!0-9]*) m=0 ;; esac; nb=$(printf '%s' "$1" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ] && [ $((t + s)) -le ${M.LIMITS.readBytes} ]; then t=$((t + s)); printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$1"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; }`,
+    `emit() { s=$(wc -c < "$1" 2>/dev/null | tr -d ' '); [ -n "$s" ] || return 0; m=$(stat -c %Y -- "$1" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=$(stat -f %m -- "$1" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=0; nb=$(printf '%s' "$1" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ] && [ $((t + s)) -le ${M.LIMITS.readBytes} ]; then t=$((t + s)); printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$1"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; }`,
     `[ -L ${M.USER_FILE} ] && printf '@@ULINK\\n'`,
-    `for f in design.json ${M.USER_FILE} ${HTML_GLOB}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; case "$f" in design.json|${M.USER_FILE}) ;; *) h=$((h + 1)) ;; esac; [ $h -le ${M.LIMITS.artboards} ] && emit "$f"; done`,
-    `for f in ${IMAGE_GLOBS.join(' ')}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; a=$((a + 1)); [ $a -le ${ASSETS_PER_READ} ] && emit "$f"; done`,
-    `[ -f ${DT.TOKENS_FILE} ] && [ ! -L ${DT.TOKENS_FILE} ] && emit ${DT.TOKENS_FILE}`,   // lane design-systems-home: the token check
+    `for f in design.json ${M.USER_FILE} ${HTML_GLOB}; do [ -f "$f" ] || continue; [ -L "$f" ] && continue; case "$f" in design.json|${M.USER_FILE}) ;; *) h=$((h + 1)) ;; esac; [ $h -le ${M.LIMITS.artboards} ] && emit "$f"; done`,
+    `for f in ${IMAGE_GLOBS.join(' ')}; do [ -f "$f" ] || continue; [ -L "$f" ] && continue; a=$((a + 1)); [ $a -le ${ASSETS_PER_READ} ] && emit "$f"; done`,
+    `[ -f ${DT.TOKENS_FILE} ] && { [ -L ${DT.TOKENS_FILE} ] || emit ${DT.TOKENS_FILE}; }`,   // lane design-systems-home: the token check
     `printf '@@HTML %s\\n@@END\\n' "$h"`,
-  ].join('\n');
+  ].join('; ');
 }
 /** The command's output → {ok, files: Map(name → {size, mtime, bytes|null}), html} | a refusal. */
 function parseRemoteRead(out) {
@@ -171,29 +177,37 @@ function parseRemoteRead(out) {
 }
 
 // ── the user's layer (lane design-tweaks): user.json beside design.json, written only by the hub ─────────────────────
-/** The Tweaks read on an ssh host: design.json + user.json in ONE command (the read's frame lines; a link said apart). */
-function remoteMetaScript(dir) {
+/** The Tweaks read on an ssh host: design.json + user.json in ONE command (the read's frame lines; a link said apart). B-3972 slice 2:
+ *  FIXED text, the folder argument 1 of the one builder (RC.remoteCommand(remoteMetaScript(), [dir])); one line, no «!». */
+function remoteMetaScript() {
   return [
-    `cd -- ${shq(dir)} 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
+    RC.decodeArg('d', 1),
+    `cd -- "$d" 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
     `printf '@@VSD1\\n'`,
     `[ -L ${M.USER_FILE} ] && printf '@@ULINK\\n'`,
-    `for f in ${M.MANIFEST_FILE} ${M.USER_FILE}; do [ -f "$f" ] && [ ! -L "$f" ] || continue; s=$(wc -c < "$f" 2>/dev/null | tr -d ' '); [ -n "$s" ] || continue; m=$(stat -c %Y -- "$f" 2>/dev/null); case $m in ""|*[!0-9]*) m=$(stat -f %m -- "$f" 2>/dev/null) ;; esac; case $m in ""|*[!0-9]*) m=0 ;; esac; nb=$(printf '%s' "$f" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ]; then printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$f"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; done`,
+    `for f in ${M.MANIFEST_FILE} ${M.USER_FILE}; do [ -f "$f" ] || continue; [ -L "$f" ] && continue; s=$(wc -c < "$f" 2>/dev/null | tr -d ' '); [ -n "$s" ] || continue; m=$(stat -c %Y -- "$f" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=$(stat -f %m -- "$f" 2>/dev/null); [ -n "$m" ] && [ "$m" -ge 0 ] 2>/dev/null || m=0; nb=$(printf '%s' "$f" | base64 | tr -d '\\n'); if [ "$s" -le ${M.LIMITS.artboardBytes} ]; then printf '@@F %s %s %s 1\\n' "$s" "$m" "$nb"; base64 < "$f"; printf '@@E\\n'; else printf '@@F %s %s %s 0\\n' "$s" "$m" "$nb"; fi; done`,
     `printf '@@HTML 0\\n@@END\\n'`,
-  ].join('\n');
+  ].join('; ');
 }
 /** The one remote command that writes user.json: a link or a non-file is refused by name, then mktemp beside it, the
- *  bytes base64'd in the command, its DATA synced there (sync_file, the ONE helper: by file argument on Linux, else no sync,
- *  said — B-bcb8 slice 1), mv (a rename replaces the name — never a file a link points at); a failed sync is @@FAIL. */
-function remoteUserWriteScript(dir, text) {
-  const b64 = Buffer.from(String(text), 'utf8').toString('base64');
+ *  bytes base64'd, its DATA synced there (sync_file, the ONE helper: by file argument on Linux, else no sync,
+ *  said — B-bcb8 slice 1), mv (a rename replaces the name — never a file a link points at); a failed sync is @@FAIL. B-3972 slice 2:
+ *  FIXED text — the folder argument 1 and the bytes' base64 argument 2 of the one builder (RC.remoteCommand(remoteUserWriteScript(),
+ *  [dir, base64])); one line, no «!». */
+function remoteUserWriteScript() {
   return [
     SYNC_FILE,
-    `cd -- ${shq(dir)} 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
-    `if [ -L ${M.USER_FILE} ] || { [ -e ${M.USER_FILE} ] && [ ! -f ${M.USER_FILE} ]; }; then printf '@@NOTFILE\\n'; exit 0; fi`,
+    RC.decodeArg('d', 1),
+    RC.decodeArg('b', 2),
+    `cd -- "$d" 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
+    `[ -L ${M.USER_FILE} ] && { printf '@@NOTFILE\\n'; exit 0; }`,
+    `[ -e ${M.USER_FILE} ] && { [ -f ${M.USER_FILE} ] || { printf '@@NOTFILE\\n'; exit 0; }; }`,
     `t=$(mktemp ./.user.json.XXXXXX 2>/dev/null) || { printf '@@FAIL\\n'; exit 0; }`,
-    `if printf '%s' ${shq(b64)} | base64 -d > "$t" 2>/dev/null && sync_file "$t" && mv -f -- "$t" ${M.USER_FILE}; then printf '@@OK\\n'; else rm -f -- "$t"; printf '@@FAIL\\n'; fi`,
-  ].join('\n');
+    `if printf '%s' "$b" | base64 -d > "$t" 2>/dev/null && sync_file "$t" && mv -f -- "$t" ${M.USER_FILE}; then printf '@@OK\\n'; else rm -f -- "$t"; printf '@@FAIL\\n'; fi`,
+  ].join('; ');
 }
+/** user.json's bytes → the write's second argument (base64: the builder encodes it as any other name) */
+const userBytesArg = (text) => Buffer.from(String(text), 'utf8').toString('base64');
 /** A read's user.json record → {set: the user's values that fit, values: every declared knob's, warnings}. A link, an
  *  unreadable or an invalid file is SAID (a warning by name) and the defaults show. */
 function userLayerFrom(rec, manifest) {
@@ -321,9 +335,9 @@ function create({
   /** The sh rung (a daemon-less ssh host): ONE command through RemoteFs. */
   async function readRemote(host, dir) {
     const rfs = getRemoteFs();
-    if (!rfs || typeof rfs.runScript !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
+    if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
     let out;
-    try { out = await rfs.runScript(host, remoteReadScript(dir), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }
+    try { out = await rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }   // B-3972 slice 2: built (a refusal of the builder: the read's failure, as before)
     catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
     const r = parseRemoteRead(out);
     if (!r.ok) return r;
@@ -790,9 +804,9 @@ function create({
       files = viaFs.files;
     } else {
       const rfs = getRemoteFs();
-      if (!rfs || typeof rfs.runScript !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
+      if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
       let out;
-      try { out = await rfs.runScript(h, remoteMetaScript(d), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }
+      try { out = await rfs._run(h, RC.remoteCommand(remoteMetaScript(), [d]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }
       catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
       const raw = parseRemoteRead(out);
       if (!raw.ok) return raw;
@@ -862,9 +876,9 @@ function create({
   /** user.json on a daemon-less ssh host (the sh rung): ONE command through RemoteFs (remoteUserWriteScript). */
   async function writeUserRemote(h, d, text) {
     const rfs = getRemoteFs();
-    if (!rfs || typeof rfs.runScript !== 'function') return fail('no_remote', 'writing on another machine is not available on this server');
+    if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'writing on another machine is not available on this server');
     let out;
-    try { out = await rfs.runScript(h, remoteUserWriteScript(d, text), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }
+    try { out = await rfs._run(h, RC.remoteCommand(remoteUserWriteScript(), [d, userBytesArg(text)]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }
     catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
     const said = (Buffer.isBuffer(out) ? out.toString('utf8') : String(out || '')).split('\n')[0].trim();
     if (said === '@@OK') return { ok: true };
