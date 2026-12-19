@@ -271,7 +271,9 @@ console.log('⑤ the index\'s cost — measured');
   const dls = dl.api.stats(); dl.close();
   ok(gateOf(st12.every((x) => x === 503)) && ran === ROUTES.MAX_AT_ONCE && dls.ran === ROUTES.MAX_AT_ONCE && dls.left === 12 - ROUTES.MAX_AT_ONCE, 'a request answered at its DEADLINE withdraws its job if it has not started — twelve asks past a 25 ms deadline run only the 3 readings already started (the reader\'s minor: all 12 ran, 9 for nobody)', { st12, ran, dls });
   const cv = read('src/lib/chat-view.js');
-  ok(verdictOf(/r\.status === 503 && tries < 8\) \{\s*say\(t\('Still finding this picture in the conversation…'\)\);\s*setTimeout\(/.test(cv)), 'the view says it is still being found and asks again (a few times, then «could not be found in time»)');
+  // r14088 N1 (the look card's one-owner follow): the failed road's «Still finding» is not a final word — it passes `false`, so the road's
+  // running mark stands while its retry waits
+  ok(verdictOf(/r\.status === 503 && tries < 8\) \{\s*say\(t\('Still finding this picture in the conversation…'\), false\);[^\n]*\n\s*setTimeout\(/.test(cv)), 'the view says it is still being found and asks again (a few times, then «could not be found in time»)');
 }
 
 console.log('⑥ many at once');
