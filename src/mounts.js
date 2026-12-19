@@ -1254,7 +1254,7 @@ class MountManager {
    * path). Every text passes the run masker seeded with what the vault sealed (_directSecrets).
    * → { ok, exit, signal, stdout, stderr (a tail), bytes, truncated, ms, ended } | { ok: false, code, error } before a start.
    */
-  async runDirect(id, argv, { cwd = null, outMax = 4 * 1024 * 1024, errTail = 16 * 1024, totalMs = 50 * 60e3, graceMs = 5000, pipeGraceMs = 2000, endAtCut = false, signal = null, spawnImpl = spawn, onStart = null, onExit = null, mayStart = null, killImpl = (p, sig) => process.kill(p, sig) } = {}) {
+  async runDirect(id, argv, { cwd = null, outMax = 4 * 1024 * 1024, errTail = 16 * 1024, totalMs = 50 * 60e3, graceMs = 5000, pipeGraceMs = 2000, endAtCut = false, signal = null, spawnImpl = spawn, onStart = null, onExit = null, mayStart = null, killImpl = null } = {}) {
     // a stop's reason is a WORD of ours (caller-gone, access-ended, …) only when it carries one — a bare abort's DOMException code is a number
     const stopWord = (sg) => (sg && sg.reason && typeof sg.reason.code === 'string' && sg.reason.code ? sg.reason.code : 'caller-gone');
     // r14130 M4: THE RUN's FOLDER — absolute, or refused by name (never the hub's own folder); judged BEFORE the spawn exactly as the vault
@@ -1295,7 +1295,7 @@ class MountManager {
     set.add(rec); live.set(m.id, set);
     // 主开发 r14162 N2: the group is signalled ONLY while its leader is unreaped — after the leader's «exit» every signal is a no-op (the
     // number may already be another's); the pipe grace's window included
-    const killGroup = (sig) => { if (rec.exited || !child || !child.pid) return; try { killImpl(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } };
+    const killGroup = (sig) => { if (rec.exited || !child || !child.pid) return; try { if (typeof killImpl === 'function') killImpl(-child.pid, sig); else process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } };   // killImpl: a suite's counting seam only
     rec.stop = (why) => { if (rec.ended || rec.exited) return; rec.ended = why; killGroup('SIGTERM'); rec.hard = setTimeout(() => killGroup('SIGKILL'), graceMs); rec.hard.unref?.(); };
     rec.killNow = (why) => { if (rec.exited) return; rec.ended = rec.ended || why; killGroup('SIGKILL'); };   // the hub's orderly exit: no grace timer outlives the process
     const bound = setTimeout(() => rec.stop('bound'), totalMs); bound.unref?.();

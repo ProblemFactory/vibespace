@@ -129,7 +129,7 @@ const PINS = [
   ['src/jobs.js', 'if (this._storageGate(job, trigger, fire) === false) return;', 'a job\'s run asks at its ONE spawn, before the budget'],
   ['src/jobs.js', 'w = CW.askNow(String(cwd));', 'the run\'s gate asks the one verdict'],
   ['src/server/vault-run-door.js', 'w = await CW.ask(place); if (w) { note(\'storage_blocked\');', 'a vault run asks before its spawn — AFTER its own fence (r8170 (9)), of the fenced folder'],
-  ['src/mounts.js', 'try { w = await CW.ask(cwd); } catch { w = null; } if (w) return { ok: false, code: \'storage_blocked\'', 'a storage\'s direct run asks before its spawn (B-1e09, r14130 M4)'],
+  ['src/mounts.js', 'try { w = await (this._cwdAsk || CW.ask)(cwd); } catch { w = null; } if (w) return { ok: false, code: \'storage_blocked\'', 'a storage\'s direct run asks before its spawn (B-1e09, r14130 M4; _cwdAsk: a suite\'s seam)'],
   ['src/server/desktop-app-keeper.js', 'const localCwdGate = async (cwd) => { const CW = require(\'./cwd-wait.js\'), w = await CW.ask(String(cwd));', 'this machine\'s ONE gate of an app\'s folder'],
   ['src/server/desktop-app-keeper.js', 'o.cwdGate = localCwdGate;', 'a launch hands it'],
   ['src/server/desktop-app-keeper.js', 'cwdGate: localCwdGate });', 'a Scale ▸ RELAUNCH hands it too (r8170 (5))'],
