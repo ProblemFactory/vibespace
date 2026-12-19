@@ -105,7 +105,7 @@ function resumed() {
   evLog({ ev: 'resume', torn });
   setImmediate(() => {
     if (!turn && goal && goal.status === 'active') begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]);
-    if (!turn && !interrupted) drain();
+    if (!turn && !interrupted && process.env.STAND_IN_RESUME_NO_DRAIN !== '1') drain();   // $STAND_IN_RESUME_NO_DRAIN=1: the resume starts nothing of the queue (the wrapper's own start of its row then runs: r14198 F4.4)
   });
 }
 let buf = '';

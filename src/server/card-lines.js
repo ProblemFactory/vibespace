@@ -438,6 +438,7 @@ const SESSION_NO_CARD = [
   ["_turnOpenSaidAt", "a time"],
   ["_turnOpenedAt", "a time in ms"],
   ["_turnOpenerFaults", "a count"],
+  ["_turnPersonStop", "a yes or no"],
   ["_turnReadingSlot", "a slot key, a flag and a time"],
   ["_turnStartedAt", "a time in ms"],
   ["_turnState", "a state word"],

@@ -54,6 +54,7 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
   const main = !msg.parent_tool_use_id && !msg.isSidechain;
   if (msg.type === 'queue_changed' && Array.isArray(msg.items)) { try { if (qcid) deliverRef?.noteQueueItems?.(qcid, msg.items, { fresh: msg.fresh === true }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
   if (main && msg.type === 'system' && msg.subtype === 'init') { session._turnOpenedAt = Date.now(); try { if (qcid) deliverRef?.noteTurnStarted?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); } }
+  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark
   if (main && msg.type === 'result') { try { if (qcid) deliverRef?.noteTurnEnded?.(qcid); } catch (e) { console.warn(`[deliver] ${id}: turn-end note failed: ${e.message}`); } }
   if (msg.type === 'peer_result') {
     if (msg.ok === false && msg.text) {

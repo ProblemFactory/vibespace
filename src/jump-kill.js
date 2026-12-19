@@ -67,7 +67,9 @@ function jumpHeadOff(text) {
  *  data (never compared). `back` = what did not survive the stop, each by name. PURE */
 function jumpNoticeText(j) {
   const s = j.sender;
-  const parts = [j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`
+  const parts = j.held ? [] : [j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`   // r14198 F1: held — nothing was ended, the goal's fact alone
+    : j.stayed === 'no-exit' ? `Jumped — ${s} asked the ${j.cliName} process to end (the last resort), and it did not exit: the message stays queued and runs at the conversation's next start.`   // r14198 F2: the words by road
+    : j.stayed === 'no-resume' ? `Jumped — ${s} ended the ${j.cliName} process (the last resort), and the new process could not take the conversation.`
     : `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
   if (j.noList) parts.push(`Its child processes could not be listed on this machine — only the ${j.cliName} process was ended.`);
   if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');

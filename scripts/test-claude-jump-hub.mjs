@@ -345,13 +345,15 @@ console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wa
     sessions.set('wj', s); am.ensureSessionPoolLink(P, 'wj', A);
     const journal = [];
     /** ONE turn that meets its wall on the slot it runs on; `jump`: a jump stopped it (the CLI's interrupted result, marked) */
-    const turn = (jump) => {
+    const turn = (jump, { person = false, init = false } = {}) => {
       const l0 = console.log, w0 = console.warn;
       console.log = console.warn = (...x) => journal.push(x.join(' '));
       try {
+        if (init) NJx(s, 'wj', { type: 'system', subtype: 'init', session_id: s.claudeSessionId }, null, { refreshPids: () => { } });   // the turn's start (the reader at its main init)
+        if (person) s._turnPersonStop = true;   // r14198 F5: the ws door's mark — a person pressed Stop on this turn
         const slot = am.poolCurrentFor(P, 'wj');
         eng.noteWallSignal(s, { resetsAtMs: RESET * 1000, bucket: 'fiveHour', key: slot, slot: true });
-        const end = jump ? { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_streaming', session_id: s.claudeSessionId, webui_jump: { level: 'now' } } : { type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets 2pm", session_id: s.claudeSessionId };
+        const end = jump ? { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_streaming', session_id: s.claudeSessionId, webui_jump: { level: 'now' } } : person ? { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_streaming', session_id: s.claudeSessionId } : { type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets 2pm", session_id: s.claudeSessionId };
         NJx(s, 'wj', end, null, { refreshPids: () => { } });   // the reader's pass: its mark first …
         eng.noteTurnEnd(s, end);                                  // … then the pool's turn end, in the same record's pass
         NJx(s, 'wj', { type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: s.claudeSessionId }, null, { refreshPids: () => { } });
@@ -380,6 +382,36 @@ console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wa
     const NJC = M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') session._turnJumpStop = true;\n", "  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') { session._turnWallSigs = []; session._turnWorkAfterSig = 0; }\n", CSJ), 'reader-clears').noteJumpRecords;
     const Ra = poolWorld({ NJx: NJC });
     Ra.turn(true);
+    // ── F5 (主开发 r14198 / r14201): A TURN THE PERSON STOPPED ARMS NO CONTINUE — the wall kept, nothing armed; both readers; one door ──
+    const PERSON_LINE = '    if (session._turnPersonStop === true) { console.log(`[wall] ${id}: walled turn stopped by the person — its wall stands, no continue armed`); return; }\n';
+    const Pw = poolWorld();
+    const sp = Pw.turn(false, { person: true, init: true });
+    ok(sp === Pw.A && Pw.readCache(Pw.A).source === 'wall' && String(JSON.stringify(Pw.s._stoppedBy || null)).includes(Pw.A) && Pw.arms() === 0 && Pw.journal.some((l) => /\[wall\] wj: walled turn stopped by the person — its wall stands, no continue armed/.test(l)), 'r14198 F5: a walled turn the PERSON stopped (the CLI\'s interrupted result, unmarked by any jump) keeps its wall — the member demoted, the stop\'s fact — and arms NO continue; the journal line by the conversation\'s id, in the jump line\'s form', { arms: Pw.asks.map((x) => x[0]) });
+    Pw.turn(false, { init: true });
+    ok(Pw.s._turnPersonStop === false && Pw.arms() === 1, 'r14198 F5: the mark dies at the next turn\'s start (the reader\'s main init) — the next walled turn arms exactly as the release (ONE continue); the CONTROL: a walled turn not stopped arms', { arms: Pw.asks.map((x) => x[0]) });
+    const Pr = poolWorld({ ENG: M.load(ENGP, editAnchor(ESRC, PERSON_LINE, '', ENGP), 'person-arms') });
+    Pr.turn(false, { person: true, init: true });
+    ok(Pr.arms() === 1, 'RED CONTROL (the engine without the person mark\'s read, in a copy): a walled turn the person stopped ARMS a continue — a billed turn after a Stop');
+    const Pk = poolWorld({ NJx: M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark\n", '', CSJ), 'person-kept') });
+    Pk.turn(false, { person: true, init: true }); Pk.turn(false, { init: true });
+    ok(Pk.arms() === 0, 'RED CONTROL (the reader without the clear at its init, in a copy): the mark outlives its turn — the next walled turn, no Stop in it, arms nothing');
+    { const CEP = 'src/server/stdout/codex-events.js', CESRC5 = read(CEP);
+      const codexMark = async (CEm) => {
+        const seen = [];
+        const engine = new Proxy({}, { get: (_, k) => (k === 'noteTurnEnd' ? (s, rec) => { seen.push({ type: rec && rec.payload ? rec.payload.type : null, person: s._turnPersonStop === true }); } : () => { }) });
+        let feed = null; const S5 = { backend: 'codex', backendSessionId: 'th-f5', mode: 'chat' };
+        CEm.create({ engine, deliverRef: new Proxy({}, { get: () => () => undefined }), permissionRulesRef: null }).attach(S5, 'w-f5', { onData: (cb) => { feed = cb; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+        const rec = (p) => { if (feed) feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: p }) + '\n'); };
+        rec({ type: 'task_started' }); S5._turnPersonStop = true; rec({ type: 'turn_aborted', turn_id: 't-f5' }); rec({ type: 'task_started' }); rec({ type: 'task_complete' });
+        return seen;
+      };
+      const cm = await codexMark(require(path.join(REPO, CEP)));
+      ok(JSON.stringify(cm) === JSON.stringify([{ type: 'turn_aborted', person: true }, { type: 'task_complete', person: false }]), 'r14198 F5 (Codex): the turn the person stopped ends at its own turn_aborted WITH the mark (the same engine read: no continue), and the next turn\'s start clears it', cm);
+      const cmR = await codexMark(M.load(CEP, editAnchor(CESRC5, "                if (session._turnPersonStop && !recordIsLate?.(session, msg)) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark", '', CEP), 'codex-person-kept'));
+      ok(!!cmR[1] && cmR[1].person === true, 'RED CONTROL (the Codex reader without the clear, in a copy): the next turn\'s end still reads the mark — its own wall would arm nothing', cmR); }
+    { const walk = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.(js|mjs|cjs)$/.test(e.name) ? [path.join(d, e.name)] : []));
+      const setters = [...walk('src'), ...walk('data/bin').filter((f) => !/node_modules/.test(f)), 'server.js'].filter((f) => { try { return read(f).includes('_turnPersonStop = true'); } catch { return false; } });
+      ok(JSON.stringify(setters) === JSON.stringify(['src/ws-handler.js']) && /if \(ws\._personPage === true\) session\._turnPersonStop = true;/.test(read('src/ws-handler.js')), 'r14198 F5: ONE door sets the mark — the page\'s Stop press, a person proven at the handshake (ws._personPage); the engine\'s fallback stop and a jump\'s interrupt set nothing', setters); }
     ok(Ra.readCache(Ra.A).source !== 'wall' && !String(JSON.stringify(Ra.s._stoppedBy || null)).includes(Ra.A), 'RED CONTROL (a) (the reader that empties the turn\'s wall signals — the line as it stood, in a copy): the TRUE wall is lost — no demotion, the rejection on no slot, the turn booked as completed', { cache: Ra.readCache(Ra.A).source });
   }
 }

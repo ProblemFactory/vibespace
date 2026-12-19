@@ -1671,6 +1671,7 @@ function registerWsHandler(wss, ctx) {
           if (session?.pty && session.mode === 'chat') {
             const adapter = adapterRegistry.get(session.backend);
             if (adapter) {
+              if (ws._personPage === true) session._turnPersonStop = true;   // B-60a0 U4 follow (主开发 r14198 F5 / r14201): a PERSON's press — the turn it stops keeps its wall and arms no continue (onWalledTurn); cleared at the next turn's start
               session.pty.write(adapter.formatInterrupt() + '\n');
               // B-0bd4 U1: a withheld second step is said where the Stop was pressed (every page; not kept: each conversation once, by its adapter)
               adapter.postInterrupt(session, data.sessionId, { say: (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } } });

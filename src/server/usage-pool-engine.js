@@ -4526,6 +4526,7 @@ function onWalledTurn(session, sigs, said = null) {
     // B-60a0 U3 (r13983 N3 / r13987): A TURN A JUMP STOPPED ON PURPOSE (the claude reader's mark `_turnJumpStop`) keeps its wall above
     // (demotion, attribution, the stop's fact) and arms no continue; the finally still runs — wanted: the pool's switch, a held restart
     if (session._turnJumpStop === true) { console.log(`[wall] ${id}: walled turn stopped on purpose by a jump — its wall stands, no continue armed`); return; }
+    if (session._turnPersonStop === true) { console.log(`[wall] ${id}: walled turn stopped by the person — its wall stands, no continue armed`); return; }
     const ar = getAutoResume();
     if (!ar?.armIfEnabled) return;
     // L2, r8297 (2): NO LOOP AFTER A REFUSAL BOOKED ON NO ACCOUNT — nothing the hub holds says where a next try would be served: the stop

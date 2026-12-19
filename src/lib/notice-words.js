@@ -124,8 +124,10 @@ export function jumpNoticeWords(jump, t) {
     : j.lost === 'goal' ? t("The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'unstarted' ? t("The message from {sender} did not run: its turn did not start after the stop. It reaches this conversation on its next turn.", { sender })
     : t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender });
-  const parts = [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
+  const parts = j.held ? [] : [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
     : j.level === 'now' ? t('Jumped — {sender} stopped the running turn: what it already did stays, and the message runs now.', { sender })
+      : cli && j.stayed === 'no-exit' ? t("Jumped — {sender} asked the {cli} process to end (the last resort), and it did not exit: the message stays queued and runs at the conversation's next start.", { sender, cli })   // r14198 F2
+      : cli && j.stayed === 'no-resume' ? t('Jumped — {sender} ended the {cli} process (the last resort), and the new process could not take the conversation.', { sender, cli })
       : cli ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender, cli })
         : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
   if (j.once) parts.push(t('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.'));

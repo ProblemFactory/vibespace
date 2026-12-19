@@ -3255,7 +3255,7 @@ function jumpNoticeFacts(j) {
   if (!j || typeof j !== 'object' || !['now', 'kill', 'gap'].includes(String(j.level))) return null;
   const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir' || b === 'mode' || b === 'goal-paused') : [];   // r13983 N7: «the mode» the notice names rides its facts too; U4: «goal-paused» (r14081 R5 (b))
   const lost = ['bound', 'stop', 'removed', 'ended', 'goal', 'unstarted'].includes(j.lost) ? j.lost : null;   // r13973 J6: a jump it was told about did not run (U4: «unstarted», r14081 R1)
-  return { level: String(j.level), sender: String(j.sender || '').slice(0, 120), ...(typeof j.cliName === 'string' && j.cliName ? { cliName: j.cliName.slice(0, 40) } : {}), noList: !!j.noList, ...(back.length ? { back } : {}), ...(lost ? { lost } : {}) };
+  return { level: String(j.level), sender: String(j.sender || '').slice(0, 120), ...(typeof j.cliName === 'string' && j.cliName ? { cliName: j.cliName.slice(0, 40) } : {}), noList: !!j.noList, ...(back.length ? { back } : {}), ...(lost ? { lost } : {}), ...(j.held === true ? { held: true } : {}), ...(j.stayed === 'no-exit' || j.stayed === 'no-resume' ? { stayed: j.stayed } : {}) };   // r14198 F1 / F2
 }
 const KNOWN_IGNORED_RECORD_TYPES = new Set([
   // live stream, consumed by the server consumer
