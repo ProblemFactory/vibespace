@@ -1413,32 +1413,150 @@ export function fixtureSid(suffix) {
   return FIXTURE_SID_PREFIX + suffix.padStart(12, '0');
 }
 
-const listen0 = () => new Promise((res, rej) => {
+// THE PORT BAND (主开发 r13736 / r13738 / r13756, lane bl-tests-a, 2026-12-18). A number this file LET GO went back to the kernel's
+// local port range, and the kernel hands that range to every listen on port 0 and to every outbound connection's local port
+// on the box: in the gap between a pick and its use, another suite's stand-in could be handed it. Run 3268ca630 (UTC zone):
+// test-browser-providers' «dead» CDP port, dialed by the product under test, reached test-msg-cli-groups' stub, which read
+// «GET /devtools/browser/fake-vs-bp-…» as its own last request. The picks now come from OUTSIDE the box's own range
+// (/proc/sys/net/ipv4/ip_local_port_range, read once a run), random over their band (never a walk from its low end), each
+// bind-tested and held until all are chosen: the kernel never hands such a number to anyone, so only another explicit pick
+// can meet it. LIVE picks (freePorts: a port a hub, a browser or a stand-in will listen on) come from ABOVE the range (61000–
+// 65535 on a box whose range ends at 60999): the product's port watch ignores a listener above 32767 as ephemeral (src/port-
+// forward.js — at or below it a NEW listener on this machine is toasted to every hub's page), and no product band stands
+// there. DEAD picks (deadPorts: a port to dial and be refused) come from 10000–19999, under every product band read at
+// ec8321d6a — the agent door listens at random in 20000–32767 (src/server/agent-listener.js), frp's public ports are
+// 20000–25000 on its server — and nothing ever listens on them. Two picks of one number in their gaps are what THE CLAIM
+// below ends (主开发 r13926): no two live processes hold one number. A box with no room above its range, or a range that covers the dead band, or no
+// range file at all, falls back to the old road (a listen on port 0) for that kind, said by name once a run, never silent and
+// never a red by itself. test-architecture §81b reads where the picks come from every run, with its red.
+export const DEAD_BAND = Object.freeze([10000, 19999]);   // under every product band (the agent door's 20000–32767, frp's 20000–25000)
+const TOP_PORT = 65535, ROOM = 2000;   // a band narrower than ROOM ports is no band (two picks would meet too often)
+/** The bands for a local port range's text («lo<TAB>hi»): { range, live, dead, fallback: { live, dead } } — a band is an inclusive
+ *  [a, b], or null with its fallback's why. */
+export function portBandOf(rangeText) {
+  const out = { range: null, live: null, dead: null, fallback: { live: null, dead: null } };
+  if (rangeText == null) { out.fallback.live = out.fallback.dead = 'no local port range file (/proc/sys/net/ipv4/ip_local_port_range)'; return out; }
+  const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(String(rangeText));
+  if (!m) { out.fallback.live = out.fallback.dead = `an unreadable local port range (${JSON.stringify(String(rangeText).slice(0, 40))})`; return out; }
+  const lo = Number(m[1]), hi = Number(m[2]);
+  out.range = [lo, hi];
+  if (TOP_PORT - hi >= ROOM) out.live = [hi + 1, TOP_PORT];
+  else out.fallback.live = `the local port range ends at ${hi}: no room above it (fewer than ${ROOM} ports)`;
+  if (lo > DEAD_BAND[1] || hi < DEAD_BAND[0]) out.dead = [...DEAD_BAND];
+  else out.fallback.dead = `the local port range ${lo}–${hi} covers the dead band ${DEAD_BAND.join('–')}`;
+  return out;
+}
+let PORT_BAND = null;
+/** This box's bands, read once a run; a fallback is said by name, once. */
+export function portBand() {
+  if (PORT_BAND) return PORT_BAND;
+  let text = null;
+  try { text = fs.readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf-8'); } catch { text = null; }
+  PORT_BAND = portBandOf(text);
+  const fb = PORT_BAND.fallback, said = [fb.live && `live picks: ${fb.live}`, fb.dead && `dead picks: ${fb.dead}`].filter(Boolean);
+  if (said.length) process.stderr.write(`[scratch] PORTS FALL BACK — ${said.join('; ')} — picked by the old road (a listen on port 0: a number let go can be handed to another listen in its gap)\n`);
+  return PORT_BAND;
+}
+// THE CLAIM (主开发 r13904 / r13926, lane bl-tests-a, 2026-12-19). The band keeps the kernel off a pick; it did not keep another
+// suite's pick off it: two picks of one number could meet while both stood in their gaps (r13772: about 1 in 2 000 rows at twelve
+// lanes, loud — a release tier cannot carry it). So each band pick is CLAIMED before it is returned: an ABSTRACT unix socket named
+// for the port ('\0' + CLAIM_NAME + <port>), bound by the picking process and held for that process's whole life (unref'd: it never
+// keeps a suite alive). A name is exclusive in the machine's network namespace — the scope a TCP port has — so a second claim of the
+// number fails (EADDRINUSE) and that pick takes another number; a process never hands its own claimed number to a second pick
+// either. The kernel ends a claim with its process, however it ends (SIGKILL included): no file is written, nothing is left, nothing
+// is reaped, and a recycled pid can never hold a stale claim (Node binds an abstract name from v20.8.0: «it will disappear
+// automatically when all open references to the socket are closed» — its own net docs). THE FIRST PICK OF A PROCESS PROVES the claim
+// before using it: two different probe names held at once, the first claimed again (it must fail EADDRINUSE), closed, and claimed
+// again (it must be free). Anything else — not Linux, a Node before 20.8 — turns the claims OFF for the run, said by name once
+// («[scratch] PORT CLAIMS OFF — <why>»): the band pick, unclaimed. test-architecture §81c reads the claim with its red at will and
+// its death leg; §81d keeps every suite on these picks (no listen on port 0 then close of its own).
+export const CLAIM_NAME = 'vibespace-port-claim-';   // the abstract name is '\0' + CLAIM_NAME + <port>
+const CLAIMS = new Map();   // port → its claim's server, held for this process's life
+let CLAIM_STATE = null;     // { on: true } | { on: false, why } — proved once, at the first pick
+const bindName = (name) => new Promise((res, rej) => {
   const s = net.createServer(); s.unref(); s.once('error', rej);
-  s.listen(0, '127.0.0.1', () => res(s));
+  s.listen({ path: '\0' + name }, () => res(s));
 });
-
-/** N distinct free loopback ports. Every listener is held open until ALL are
- *  chosen (closing each before the next listen(0) may hand the same port back). */
-export async function freePorts(n) {
-  const servers = [];
-  for (let i = 0; i < n; i++) servers.push(await listen0());
+const closeServer = (s) => new Promise((r) => s.close(() => r()));
+async function claimState() {
+  if (CLAIM_STATE) return CLAIM_STATE;
+  let why = null;
+  if (process.platform !== 'linux') why = `not Linux (${process.platform}): no abstract socket names`;
+  else {
+    const tag = `${CLAIM_NAME}probe-${process.pid}-${Math.random().toString(36).slice(2, 10)}-`, held = [];
+    try {
+      held.push(await bindName(tag + 'a'), await bindName(tag + 'b'));   // two different names at once
+      let again = null;
+      try { again = await bindName(tag + 'a'); } catch (e) { again = e; }
+      if (!(again instanceof Error)) { held.push(again); why = 'a second claim of one name was granted (it must fail: the address in use)'; }
+      else if (again.code !== 'EADDRINUSE') why = `a second claim of one name failed with ${again.code || again.message} (it must be: the address in use)`;
+      else { await closeServer(held.shift()); held.push(await bindName(tag + 'a')); }   // closed, the name is free again
+    } catch (e) { why = `an abstract name could not be held (${(e && (e.code || e.message)) || e})`; }
+    await Promise.all(held.map(closeServer));
+  }
+  CLAIM_STATE = why ? { on: false, why } : { on: true };
+  if (why) process.stderr.write(`[scratch] PORT CLAIMS OFF — ${why} — the band picks stand unclaimed (two picks of one number can meet in their gaps)\n`);
+  return CLAIM_STATE;
+}
+/** Claim `port` for this process's life: true (held now), false (another live process holds it, or this one did already), null
+ *  (the claims are off on this box). */
+export async function claimPort(port) {
+  if (!(await claimState()).on) return null;
+  if (CLAIMS.has(port)) return false;   // never a second pick of one number in one process
+  try { CLAIMS.set(port, await bindName(CLAIM_NAME + port)); return true; } catch (e) { if (e && e.code === 'EADDRINUSE') return false; throw e; }
+}
+/** Give a claimed number back before this process ends — nothing needs to: the claim ends with the process. */
+export async function releasePort(port) {
+  const s = CLAIMS.get(port);
+  if (!s) return false;
+  CLAIMS.delete(port); await closeServer(s); return true;
+}
+/** Where the claims stand: { on, why, held } — test-architecture §81c reads it. */
+export async function portClaims() { const st = await claimState(); return { on: st.on, why: st.why || null, held: [...CLAIMS.keys()] }; }
+const listenOn = (port) => new Promise((res, rej) => {
+  const s = net.createServer(); s.unref(); s.once('error', rej);
+  s.listen(port, '127.0.0.1', () => res(s));
+});
+const listen0 = () => listenOn(0);
+const PICK_TRIES = 64;
+async function pickIn([a, b], { random = Math.random, claim = true } = {}) {
+  for (let i = 0; i < PICK_TRIES; i++) {
+    const port = a + Math.floor(random() * (b - a + 1));   // random over the whole band, each try
+    if (claim && (await claimPort(port)) === false) continue;   // another live process claims it — or this one picked it already
+    try { return await listenOn(port); } catch (e) { if (claim) await releasePort(port); if (e.code !== 'EADDRINUSE' && e.code !== 'EACCES') throw e; }
+  }
+  throw new Error(`scratch ports: ${PICK_TRIES} random ports in ${a}–${b} were all held or claimed — this box's band is full`);
+}
+/** THE PICK, with its seams (test-architecture §81c): `random` the band's random source; `claim: false` the pick as the band unit
+ *  stood, unclaimed — the red at will's copy. Every caller in this file hands neither. */
+export async function picksWith(n, kind, opts = {}) {
+  const band = portBand(), servers = [];
+  try { for (let i = 0; i < n; i++) servers.push(band[kind] ? await pickIn(band[kind], opts) : await listen0()); }
+  catch (e) {
+    if (band[kind] && opts.claim !== false) await Promise.all(servers.map((s) => releasePort(s.address().port)));
+    await Promise.all(servers.map((s) => new Promise((r) => s.close(r)))); throw e;
+  }
   const ports = servers.map((s) => s.address().port);
   await Promise.all(servers.map((s) => new Promise((r) => s.close(r))));
   return ports;
 }
+const picks = (n, kind) => picksWith(n, kind);
+
+/** N distinct free loopback ports to LISTEN on, from the live band (above the kernel's range). Every listener is held open until
+ *  ALL are chosen (closing each before the next pick may hand the same port back). */
+export async function freePorts(n) { return picks(n, 'live'); }
 
 export async function freePort() { return (await freePorts(1))[0]; }
 
-/** A DEAD loopback port: bound on 127.0.0.1:0, read, closed — a port the kernel just released and nothing on this
- *  box holds, so a connect is refused. Dead for the NEXT SECONDS only: use it at once, never write it down. NEVER a
+/** A DEAD loopback port: bound, read, closed — a port nothing on this box holds, from the DEAD band (10000–19999: under
+ *  every product band, outside the kernel's local port range, so no listen on port 0 is ever handed it): a connect is refused. Dead for the NEXT SECONDS only: use it at once, never write it down. NEVER a
  *  fixed "nobody listens on 19888" literal (2026-10-06, mirror-green-220: test-browser-ephemeral's fake answered
  *  `get cdp-url` with ws://127.0.0.1:19888 — another project's workbench listened there on the dev box and answered
  *  404, the product read "answered", the local heavy stayed green while the runner was red). test-architecture §81
  *  is the census: no suite names a literal loopback endpoint. */
-export async function deadPort() { return (await freePorts(1))[0]; }
-/** N distinct dead ports (all held until every one is chosen — see freePorts). */
-export async function deadPorts(n) { return freePorts(n); }
+export async function deadPort() { return (await picks(1, 'dead'))[0]; }
+/** N distinct dead ports from the dead band (all held until every one is chosen — see freePorts). */
+export async function deadPorts(n) { return picks(n, 'dead'); }
 /** `${scheme}://127.0.0.1:<deadPort>${rest}` — a URL nothing answers. */
 export async function deadUrl(scheme = 'http', rest = '') { return `${scheme}://127.0.0.1:${await deadPort()}${rest}`; }
 

@@ -5716,6 +5716,138 @@ await section(async () => {
   ];
   ok(verdictOf(r81.every(([, got, want]) => got === want)), `§81 CONTROLS: ${r81.map(([n, got, want]) => `${n} (${got === want ? (want ? 'RED' : 'quiet') : 'WRONG'})`).join(', ')}`);
 });
+// §81b THE PICKS COME FROM OUTSIDE THE BOX'S LOCAL PORT RANGE (主开发 r13736 / r13738 / r13756, lane bl-tests-a, 2026-12-18). A
+// port scratch.mjs let go went back to the kernel's range, which the kernel hands to every listen on port 0: in run 3268ca630
+// (UTC) test-browser-providers' «dead» CDP port, dialed by the product, reached test-msg-cli-groups' stub. scratch.mjs now picks
+// LIVE ports above the box's own range (read at run time; the product's port watch ignores a listener above 32767) and DEAD
+// ports from 10000–19999 (under every product band). THE CENSUS LINE says where the picks come from; the leg reads eight live
+// and eight dead picks in their bands. THE RED AT WILL is a fact, not a replayed race: the pick as it was (a listen on port 0,
+// read, closed) lies INSIDE the range the kernel hands to every listen on port 0. Forcing the kernel to hand one chosen number
+// to another listen is not something a suite can do, so the collision itself is not replayed.
+console.log('§81b the port picks come from outside the box\'s own local port range (scratch.mjs freePorts / deadPorts)');
+await section(async () => {
+  const S = await import('./scratch.mjs');
+  const net81 = (await import('node:net')).default;
+  const inBand = (p, [a, b]) => Number.isInteger(p) && p >= a && p <= b;
+  const band = S.portBand();
+  if (!band.live || !band.dead) console.log(`  ⊘ §81b SKIP — the picks FALL BACK on this box (live: ${band.fallback.live || 'its band'}; dead: ${band.fallback.dead || 'its band'}): the old road, a listen on port 0`);
+  else {
+    const live = await S.freePorts(8), dead = await S.deadPorts(8);
+    console.log(`  · §81b THE CENSUS LINE: this box's local port range ${band.range.join('–')} (read at run time); live picks from ${band.live.join('–')} (above it: the port watch ignores a listener above 32767), dead picks from ${band.dead.join('–')} (under the agent door's 20000–32767), random over each band`);
+    ok(live.every((p) => inBand(p, band.live)) && dead.every((p) => inBand(p, band.dead)) && new Set(live).size === 8 && new Set(dead).size === 8,
+      '§81b eight live picks in the live band and eight dead picks in the dead band, none inside the range — none can be handed to another listen on port 0', { live, dead, band });
+    const was = await new Promise((res, rej) => { const srv = net81.createServer(); srv.once('error', rej); srv.listen(0, '127.0.0.1', () => { const port = srv.address().port; srv.close(() => res(port)); }); });
+    ok(band.range !== null && inBand(was, band.range), `RED FORMED AT WILL (主开发 r13736, the 3268ca630 stray): the pick as it was — a listen on port 0, read, closed — lies INSIDE the range the kernel hands to every listen on port 0 (${was} in ${band.range && band.range.join('–')}): a number let go there could be handed to another suite's stand-in (the collision itself is not replayed)`);
+  }
+  const c1 = S.portBandOf(null), c2 = S.portBandOf('1024\t65535\n'), c3 = S.portBandOf('32768\t60999\n'), c4 = S.portBandOf('not a range');
+  ok(!c1.live && !c1.dead && !!c1.fallback.live && !c2.live && !c2.dead && !!c2.fallback.live && !!c2.fallback.dead && !c4.live && !!c4.fallback.dead
+    && c3.live !== null && c3.live[0] === 61000 && c3.live[1] === 65535 && c3.dead !== null && c3.dead[0] === 10000 && c3.dead[1] === 19999,
+    `§81b CONTROLS: no range file, a range 1024–65535 (no room above it, the dead band inside it) and an unreadable one each fall back by name; 32768–60999 gives live ${c3.live && c3.live.join('–')} and dead ${c3.dead && c3.dead.join('–')}`, { c1, c2, c3, c4 });
+});
+// §81c A PORT PICK IS CLAIMED FOR ITS PICKER'S LIFE (主开发 r13904 / r13926, lane bl-tests-a, 2026-12-19). The band (§81b) keeps the
+// kernel off a pick; two picks of one number could still meet in their gaps (r13772: about 1 in 2 000 rows at twelve lanes). scratch.mjs
+// claims each band pick with an ABSTRACT unix socket named for the port, held by the picking process for its life: exclusive in the
+// machine's network namespace (the scope a TCP port has), and ended by the kernel with its process — nothing left, nothing reaped. THE
+// LEGS, with a CHILD process holding one claim: the helper as it is never returns that number, even when its random source offers it
+// first; RED FORMED AT WILL: the pick as the band unit stood (claim: false) returns it while the child holds it — two picks hold one
+// number. THE DEATH LEG: the child ended by its own handle (SIGKILL), the number is claimable at once. Where the claims are OFF (not
+// Linux, a Node before 20.8) the section says so by name, a SKIP; a child that never holds its claim is NOT FORMED by name.
+console.log('§81c a port pick is CLAIMED for its picker\'s life (scratch.mjs claimPort: an abstract socket name, ended by the kernel with its process)');
+await section(async () => {
+  const S = await import('./scratch.mjs');
+  const { spawn: spawn81c } = await import('node:child_process');
+  const st = await S.portClaims(), band = S.portBand();
+  if (!st.on || !band.live) { console.log(`  ⊘ §81c SKIP — ${!st.on ? `the claims are OFF on this box (${st.why})` : 'the live picks FALL BACK on this box (§81b)'}`); return; }
+  // CONTROLS in this process: a picked number stays claimed by its picker; given back, it is claimed again
+  const [n0] = await S.freePorts(1);
+  const twice = await S.claimPort(n0), back = await S.releasePort(n0), again = await S.claimPort(n0);
+  await S.releasePort(n0);
+  ok(twice === false && back === true && again === true, `§81c CONTROLS: a picked number stays claimed by its picker (a second claim: ${twice}); given back (${back}), it is claimed again (${again})`, { n0, twice, back, again });
+  // a CHILD process holds the claim of one live number (picked, bind-tested and given back by this process first)
+  const [n] = await S.freePorts(1);
+  await S.releasePort(n);
+  const CHILD = "const s = require('node:net').createServer(); s.on('error', (e) => { process.stdout.write('error ' + e.code + '\\n'); process.exit(3); }); s.listen({ path: '\\0' + process.argv[1] }, () => process.stdout.write('held\\n')); process.stdin.on('end', () => process.exit(0)); process.stdin.resume();";
+  const child = spawn81c(process.execPath, ['-e', CHILD, S.CLAIM_NAME + n], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const gone = new Promise((r) => child.once('exit', (code, sig) => r({ code, sig })));
+  const said = await new Promise((r) => {
+    let out = '';
+    const t = setTimeout(() => r('no word in 20 s'), 20000); t.unref();
+    child.stdout.on('data', (d) => { out += d; if (out.includes('\n')) { clearTimeout(t); r(out.trim()); } });
+    child.once('exit', () => { clearTimeout(t); r(out.trim() || 'exited'); });
+  });
+  if (said !== 'held') { child.kill('SIGKILL'); await gone; console.log(`  ⊘ §81c NOT FORMED — the child did not hold the claim of ${n} (it said «${said}»): its legs are not read`); return; }
+  const [a, b] = band.live;
+  const offer = (first) => { let k = 0; return () => (k++ === 0 ? (first - a + 0.5) / (b - a + 1) : Math.random()); };   // the band's random source, offering `first` first
+  const [asIs] = await S.picksWith(1, 'live', { random: offer(n) });
+  await S.releasePort(asIs);
+  ok(asIs !== n && asIs >= a && asIs <= b, `§81c the helper as it is never returns a number another process claims: offered ${n} first (the child holds it), it picked ${asIs}`, { n, asIs });
+  const [was] = await S.picksWith(1, 'live', { random: offer(n), claim: false });
+  ok(was === n, `RED FORMED AT WILL (主开发 r13772's residue): the pick as the band unit stood (no claim) returns ${was} while the child holds its claim — two picks hold one number`, { n, was });
+  const whileAlive = await S.claimPort(n);
+  child.kill('SIGKILL');   // the child ended by its own handle
+  const end = await gone;
+  const free = await S.claimPort(n);
+  if (free === true) await S.releasePort(n);
+  ok(whileAlive === false && end.sig === 'SIGKILL' && free === true, `§81c THE DEATH LEG: while the child lived its claim stood (a claim here: ${whileAlive}); ended by its own handle (${end.sig}), the number is claimable at once (${free}) — nothing is left, nothing is reaped`, { n, whileAlive, end, free });
+});
+// §81d NO SUITE PICKS A PORT BY ITS OWN LISTEN-THEN-CLOSE (主开发 r13926 (2), lane bl-tests-a, 2026-12-19). The band and the claim
+// (§81b, §81c) hold only for picks made through scratch.mjs: a suite that listens on port 0, reads the number and CLOSES it before
+// its use keeps the old gap — the kernel may hand that number to another listen in it. THE CENSUS: one statement with a listen on
+// port 0, its address read, and a close whose callback hands the number back (a close kept as a later function, `close: () => …`,
+// is no pick), in scripts/test-*.mjs and scripts/*-stub*.mjs. The DEBT list (46 suites at d427c402a, each with its count) may only
+// SHRINK: a suite past its count, or a new one, is RED; a row that counts more than its suite holds is DEAD (red too: the list
+// shrinks with the suite). The suites join by calling scratch.mjs freePort / deadPort, in later units (主开发 r13926 (2)).
+console.log('§81d no suite picks a port by its own listen on port 0 then close (scratch.mjs freePort / deadPort) — the debt list may only shrink:');
+await section(async () => {
+  const SHAPE = new RegExp('listen\\(0\\b(?:(?!close:).)*address\\(\\)(?:(?!close:).)*\\.close\\(\\s*(\\(\\)\\s*=>\\s*\\w+\\(\\s*\\w+\\s*\\)|\\w+\\s*\\))');
+  const DEBT = {
+    'test-agent-env.mjs': 1, 'test-agentd-socks.mjs': 1, 'test-attach-ack.mjs': 1, 'test-attach-rescue.mjs': 1,
+    'test-browser-human.mjs': 1, 'test-browser-keeper.mjs': 1, 'test-browser-lease-unread-bound.mjs': 1,
+    'test-browser-peer-driver-premise.mjs': 1, 'test-browser-resources.mjs': 1, 'test-browser-settings-held.mjs': 1,
+    'test-browser-unresponsive.mjs': 1, 'test-chat-attachments-chrome.mjs': 1, 'test-chat-enter-ime-chrome.mjs': 1,
+    'test-claude-update-needs-nothing-hub.mjs': 1, 'test-client-boot.mjs': 1, 'test-collab-live-counter.mjs': 1,
+    'test-connection-door.mjs': 1, 'test-consent-road.mjs': 1, 'test-decision-budget.mjs': 1, 'test-desktop-display.mjs': 1,
+    'test-device-install-check.mjs': 1, 'test-door-state-writes.mjs': 1, 'test-effort-menu-chrome.mjs': 1, 'test-engine-fleet-live.mjs': 1,
+    'test-frp-plugin.mjs': 1, 'test-host-key-pin-real.mjs': 1, 'test-hub-boot-port-gap.mjs': 1, 'test-hub-boot.mjs': 2,
+    'test-init-frame.mjs': 1, 'test-jobs-engine.mjs': 1, 'test-menu-bounds-chrome.mjs': 1, 'test-opencode-plugin.mjs': 1,
+    'test-opencode-s9.mjs': 2, 'test-plugin-git-clone.mjs': 1, 'test-port-forward.mjs': 1, 'test-provider-models.mjs': 1,
+    'test-proxy-post.mjs': 1, 'test-queue-steer.mjs': 4, 'test-readings-attribution.mjs': 1, 'test-relay-unpublish-owed.mjs': 1,
+    'test-restore-smoke.mjs': 1, 'test-run-collapse-fold.mjs': 1, 'test-tailnet-browsers.mjs': 1, 'test-tailnet-reach-chrome.mjs': 1,
+    'test-vnc-view.mjs': 2, 'test-worktree-userchan-ui.mjs': 1
+  };
+  const EXEMPT = { 'test-architecture.mjs': [1, '§81b\'s red at will forms the pick as it was, on purpose'] };
+  const pickers = (src) => src.split('\n').filter((l) => SHAPE.test(l)).length;
+  const judge81d = (files, debt, exempt) => {
+    const red = [], dead = [], names = new Set(files.map(([f]) => f));
+    for (const [f, src] of files) {
+      const c = pickers(src), row = debt[f] !== undefined ? debt[f] : (exempt[f] ? exempt[f][0] : 0);
+      if (c > row) red.push(`${f}: ${c} (its row ${row})`);
+      else if (c < row) dead.push(`${f}: ${c} (its row ${row})`);
+    }
+    for (const f of [...Object.keys(debt), ...Object.keys(exempt)]) if (!names.has(f)) dead.push(`${f}: no such suite`);
+    return { red, dead };
+  };
+  const files81d = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f) || /-stub.*\.mjs$/.test(f)).sort()
+    .map((f) => [f, fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')]);
+  const j81d = judge81d(files81d, DEBT, EXEMPT);
+  const owed = Object.values(DEBT).reduce((x, y) => x + y, 0);
+  ok(j81d.red.length === 0, `§81d ${files81d.length} suites: no new own picker — the debt list holds ${Object.keys(DEBT).length} suites (${owed} pickers) that join scratch.mjs in later units${j81d.red.length ? ' — RED (take the port from scratch.mjs freePort / deadPort): ' + j81d.red.join(' · ') : ''}`, j81d.red);
+  ok(j81d.dead.length === 0, `§81d every debt row counts what its suite holds (the list only shrinks)${j81d.dead.length ? ' — DEAD: ' + j81d.dead.join(' · ') : ''}`, j81d.dead);
+  // CONTROLS: the shapes are built in pieces, so this file's own text never holds one
+  const L0 = 'listen(' + '0';
+  const named = `const freePort = () => new Promise((r) => { const s = net.createServer(); s.${L0}, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });\n`;
+  const thenReturn = `const oldPort = await (async () => { const s = net.createServer(); const p = await new Promise((r) => s.${L0}, '127.0.0.1', () => r(s.address().port))); await new Promise((r) => s.close(r)); return p; })();\n`;
+  const kept = `return new Promise((r) => { const srv = app.${L0}, '127.0.0.1', () => r({ srv, port: srv.address().port, close: () => new Promise((c) => srv.close(c)) })); });\n`;
+  const c = (name, src, debt = DEBT) => judge81d([[name, src]], debt, {});
+  const r81d = [
+    ['a named picker planted into a clean suite', c('test-x.mjs', named).red.length === 1, true],
+    ['a close-then-return picker', c('test-x.mjs', thenReturn).red.length === 1, true],
+    ['a listener kept, its close a later function', c('test-x.mjs', kept).red.length === 0, true],
+    ['a debt suite past its count', c('test-x.mjs', named + named, { 'test-x.mjs': 1 }).red.length === 1, true],
+    ['a row counting more than its suite holds', c('test-x.mjs', named, { 'test-x.mjs': 2 }).dead.length === 1, true],
+  ];
+  ok(verdictOf(r81d.every(([, got, want]) => got === want)), `§81d CONTROLS: ${r81d.map(([n, got, want]) => `${n} (${got === want ? 'as judged' : 'WRONG'})`).join(', ')}`);
+});
 // §82 CLAUDE.md IS AN INDEX OF ≤ 100 000 BYTES (lane claude-md-diet, B-23e7, 2.369.235). Every agent session pays the
 // auto-loaded CLAUDE.md at its start AND again after each compaction: ≈ 115K tokens a copy with ~30 lane workers a day
 // was several million tokens a day before any work. The per-file lines ("## File Structure", ~574) and the per-incident
