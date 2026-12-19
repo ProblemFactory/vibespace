@@ -231,11 +231,15 @@ try {
   }
   // ── S: B-574d S-mounts (lane nl-mounts, 主开发 r12116 / r12117 / r12120) — A PERSON's ACT AWAITS ITS LANDING, THE LOOP TURNS MEANWHILE ──
   // Each scene on its OWN real writer (the stand-in thread; the store's next write HELD until released — placed, never the machine's
-  // load; its sync bound 200 ms: graceMs 600, a third), so the stop's scene ends only its own writer.
+  // load; its sync bound 200 ms: graceMs 600, a third, where a leg judges THE BOUND), so the stop's scene ends only its own writer.
+  // A scene that RELEASES its hold and judges the road after the landing states RELEASED instead (a bound of 5 s, as ITEM SIX's
+  // m._bound): with 200 ms its poll and its release raced the bound on a loaded box, and the act answered at the bound with today's
+  // miss — a road the leg never meant (lane lg-store-writes, two one-zone reds on 2026-12-19: S1's signal scene and S7's red control).
   console.log('S B-574d S-mounts: a person\'s act AWAITS its landing — the loop turns meanwhile; its step and its answer come after it, once');
   {
     const quietLog = { log() { }, info() { }, warn() { }, error() { } };
-    const heldW = () => SW.create({ log: quietLog, workerPath: STAND.path, durableMs: 60000, graceMs: 600 });
+    const heldW = (graceMs = 600) => SW.create({ log: quietLog, workerPath: STAND.path, durableMs: 60000, graceMs });
+    const RELEASED = 15000;   // a released scene's grace: its sync bound 5 s, far from the hold's length — the release is the leg's fact, never the bound
     const until = async (fn, what, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error(`S waited ${ms} ms for ${what}`); await tick(5); } };
     const resOf = () => { const r = { n: 0, code: 200, body: null, headersSent: false, status(c) { r.code = c; return r; }, json(b) { r.n++; r.body = b; r.headersSent = true; return r; }, setHeader() { } }; return r; };
     const inflight = (W, f) => W.stats().some((x) => x.file === f && x.inflight);
@@ -254,7 +258,7 @@ try {
 
     // S1 mounts.json — the route's road (POST /api/mounts: add, then replySaved)
     const s1 = async (M, tag) => {
-      const W = heldW(), ev = [];
+      const W = heldW(RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         STAND.holdUntil('mounts.json');
@@ -291,7 +295,7 @@ try {
       'S1 THE BOUND (today\'s: the writer\'s sync bound, 200 ms here) still held: answered with today\'s miss (400, «Saved, but not on disk yet …»), nothing broadcast; released — it lands, its broadcast runs ONCE at that landing, the person is never answered twice', t1b);
 
     const s1c = async (M, tag) => {   // R3: pressed TWICE while held, then the hub's stop while held
-      const W = heldW(), ev = [];
+      const W = heldW(RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         STAND.holdUntil('mounts.json');
@@ -313,7 +317,7 @@ try {
 
     // S2 mounts.json — an EDIT of a connected storage: the reconnect is the step after the landing
     const s2 = async (M, tag, { bound = false } = {}) => {
-      const W = heldW(), ev = [];
+      const W = heldW(bound ? 600 : RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         const id = m._state.mounts[0].id; m._state.mounts[0].desired = 'mounted'; m.isMounted = () => false;   // connected by the person: its edit reconnects it after the edit
@@ -342,7 +346,7 @@ try {
 
     // S3 machine-mounts.json — a PULL added: its up is the step after the landing (and no other road brings it up before)
     const s3scene = async (MX, tag, { removeMeanwhile = false } = {}) => {
-      const W = heldW();
+      const W = heldW(RELEASED);
       try {
         const w = machineWorld(MX, W, (d) => [pull(1, d)]);
         w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
@@ -374,7 +378,7 @@ try {
 
     // S4 machine-mounts.json — a mount REMOVED (server.js passes now): answered and broadcast after the landing
     const s4 = async (MX, tag, { stop = false, bound = false } = {}) => {
-      const W = heldW();
+      const W = heldW(bound ? 600 : RELEASED);
       try {
         const w = machineWorld(MX, W, (d) => [pull(1, d), pull(2, d)]);
         let notes = 0; const n0 = w.m._notify.bind(w.m); w.m._notify = () => { notes++; n0(); };
@@ -403,7 +407,7 @@ try {
     // then the answer (mounts.importedAnswer, the route's one call). The bound: today's not-on-disk words and NOTHING mounted
     const RC = (n) => ({ name: `made-up-rc${n}`, type: 'webdav', params: { url: `https://dav.example.test/rc${n}` } });
     const s5 = async (M, tag, { bound = false } = {}) => {
-      const W = heldW(), ev = [];
+      const W = heldW(bound ? 600 : RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };   // the mount itself (a daemon) is not this suite's: its CALL is the step
@@ -439,7 +443,7 @@ try {
     // (主开发 r12293) THE HUB's STOP while the import's write is held: the exit's flush lands it and the import is answered INSIDE that flush
     // with its added list — and NOTHING is mounted (the writer's own word that its exit began)
     const s5s = async (M, tag) => {
-      const W = heldW(), ev = [];
+      const W = heldW(RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };
@@ -463,7 +467,7 @@ try {
 
     // S6 (r12289 S1) machine-mounts.json — WHILE a machine's removal runs (its landing held), a pull for that machine is refused by name
     const s6 = async (MX, tag) => {
-      const W = heldW();
+      const W = heldW(RELEASED);
       try {
         const w = machineWorld(MX, W, (d) => [pull(1, d)]);
         w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
@@ -493,7 +497,7 @@ try {
 
     // S7 (r12289 S2) mounts.json — an EDIT whose storage was removed (another page) while its landing waited: said by name, nothing reconnected
     const s7 = async (M, tag) => {
-      const W = heldW(), ev = [];
+      const W = heldW(RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         const id = m._state.mounts[0].id; m._state.mounts[0].desired = 'mounted'; m.isMounted = () => false;
@@ -569,7 +573,7 @@ try {
 
     // S1 (r12394) THE HUB's SIGNAL while the first storage mounts — its settle window, no exit mark yet: nothing more is mounted, answered
     const s1f = async (M, tag) => {
-      const W = heldW(), ev = [];
+      const W = heldW(RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         const mounted = []; m.mount = async (id) => { mounted.push(id); if (mounted.length === 1) W.noteSignal(); return true; };
@@ -592,7 +596,7 @@ try {
 
     // S2 (r12394) a storage removed by another page while the import's landing waited: neither mounted nor counted
     const s2f = async (M, tag) => {
-      const W = heldW(), ev = [];
+      const W = heldW(RELEASED), ev = [];
       try {
         const { m, file } = await mountsAt(M, W, tag, ev);
         const mounted = []; m.mount = async (id) => { mounted.push(id); return true; };
@@ -624,7 +628,7 @@ try {
     // S4 (r12394) THE PULL's RECORD-TIME GUARD: the removal begins AFTER the pull passed its entry — refused where its record is made,
     // no record, and NO stray map entry (its real path is kept only after the guards)
     const s4pull = async (MX, tag) => {
-      const W = heldW();
+      const W = heldW(RELEASED);
       try {
         const w = machineWorld(MX, W, (d) => [pull(1, d)]);
         w.m.hosts = { ...HOSTS(), get: () => ({ id: 'host-made', name: 'made' }) };
@@ -1297,6 +1301,9 @@ try {
       const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
+        // the edit's OWN record lands inside a bound far from the hold's length (a loaded box never reads it as past: it answered
+        // not-durable before the removal was even handed, 2026-12-19); the removal's wait keeps the WRITER's bound, the leg's fact
+        const writerBound = W.flushDeadline() - W.flushDeadline(0); m._bound = () => 5000; m._cursorBound = () => writerBound;
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         let done = false, err = null; await m.update('gm-made', { query: 'in:anywhere' }).then(() => { done = true; }, (e) => { err = e; });
         const atBound = { done, err: err && err.code, words: err && err.message, connects: connects.length, cursorStands: fs.existsSync(SF), held: STAND.applied(CUR).includes('hold') };
@@ -1437,7 +1444,7 @@ try {
       const W = heldW(), ev = [];
       try {
         const { m, SF, connects } = await sixWorld(M, W, tag, ev);
-        m._bound = () => 300;
+        m._bound = () => 5000; m._cursorBound = () => 300;   // the edit's own record: a bound far from any hold; the removal's wait: the scene's 300 ms
         m._state.mounts.find((x) => x.id === 'gm-made').desired = 'unmounted';
         STAND.clearApplied(CUR); STAND.holdUntil(CUR);
         const edit = await m.update('gm-made', { query: 'in:anywhere' }).then(() => 'answered', (e) => e.code || e.message);
