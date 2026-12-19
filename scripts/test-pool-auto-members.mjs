@@ -2170,7 +2170,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       }
       // red R11: the owed line on a clock ⇒ two hours later it is gone before the conversation starts again
       {
-        const R = boundWorld(redEng([['  if (!owed) return;\n', '  if (!owed) return;\n  if (Date.now() - owed.at > 30 * 60e3) { _boundLinesOwed.delete(bsid); return; }\n']], 'bound-line-clock'));
+        const R = boundWorld(redEng([['  if (!owed) return;\n  if (session._webuiId === owed.fromSid) return;', '  if (!owed) return;\n  if (Date.now() - owed.at > 30 * 60e3) { _boundLinesOwed.delete(bsid); return; }\n  if (session._webuiId === owed.fromSid) return;']], 'bound-line-clock'));   // the pair: «if (!owed) return;» alone stands twice
         const cr = R.conv();
         quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall));
         const q = R.todos.added[0].o.action;
