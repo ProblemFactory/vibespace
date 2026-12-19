@@ -515,7 +515,10 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
         const h4 = restart(R); const hv4 = await h4.housekeeping(); h4.shutdown();
         ok(!!fm && fm.ok === true && !!hv4.forgottenDamaged && hv4.forgottenDamaged.copy === hvD.forgottenDamaged.copy && verdictOf((hv4.forgotten || []).some((r) => r.id === fm.ledger.id)), `${pl.name}: a Forget after the lift, then a restart: the mark is still there (every save carries it) beside the new row`, JSON.stringify({ forget: fm && (fm.error || fm.to), damaged: hv4.forgottenDamaged || null }));
       }
-      // …and the mark is GONE once a list without it is read (the person mended the file by hand, then restarted)
+      // …and the mark is GONE once a list without it is read (the person mended the file by hand, then restarted). B-574d «browser-trace»
+      // follow: these scenes share ONE browser home across two data folders (hc's set-aside folder sits unnamed beside this ledger), so a
+      // listing files it again here — the mend is written once the process's store writer has landed this file (never under a pending write)
+      await require('../src/store-writer.js').storeWriter().durable(h.forgottenFile);
       fs.writeFileSync(h.forgottenFile, good);
       const h3 = restart(R); const hvM = await h3.housekeeping(); h3.shutdown();
       ok(!hvM.forgottenDamaged && verdictOf((hvM.forgotten || []).some((r) => r.id === seededId)), `${pl.name}: a mended list (no mark) read at a start clears the note and answers its rows`, JSON.stringify({ damaged: hvM.forgottenDamaged || null, rows: (hvM.forgotten || []).map((r) => r.id) }));
@@ -601,6 +604,53 @@ console.log('— ③c the ledger through the store writer: the order, and a land
   const x = await scene(RNA, true);
   ok([x.forget, x.orphan, x.delete].every((y) => y.code === null && !y.notOnDisk && !y.atAnswer.inFile),
     'CONTROL ③c: presses that do not await their row\'s landing — each answered done (no code) while its row is not on disk — RED', { forget: x.forget.atAnswer, orphan: x.orphan.atAnswer, delete: x.delete.atAnswer });
+}
+
+// ═══ ③d A SET-ASIDE FOLDER NO ROW NAMES IS LISTED AGAIN (B-574d «browser-trace» follow, 主开发 r14083 (2)) ═══
+// A crash between a Forget's move aside and its row's landing leaves a `.forgotten-` folder the ledger never names, and the orphan list
+// skips that name: at the release nothing listed it again. Now the listing files it AGAIN as a ledger row (its origin and set-aside time
+// from its own name), once; its Delete permanently is the person's press; never while the ledger is HELD. RED: the release's skip — the
+// folder in neither list (no orphan row, no ledger row)
+console.log('— ③d a set-aside folder no row names is listed again');
+{
+  const SWRd = require('../src/store-writer.js'), STANDd = require('./fixtures/store-stand-writer.cjs');
+  const REPOD = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const SRCD = fs.readFileSync(path.join(REPOD, 'src/server/browser-trace.js'), 'utf8');
+  const RSKIP = mutantCopies('hk-unnamed-skip', REPOD).load('src/server/browser-trace.js', anchored(SRCD,
+    "    refileUnnamed(names);   // B-574d «browser-trace» follow: a set-aside folder no row names — filed again in the ledger (its Delete the person's)\n", '', 'hk-unnamed-skip'), 'unnamed-skipped');
+  const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`); await new Promise((r) => setTimeout(r, 10)); } };
+  let k = 0;
+  const lost = async (Mod, { held = false } = {}) => {
+    const tag = `d${++k}`, D = path.join(ROOT, 'unnamed-' + tag); fs.mkdirSync(D, { recursive: true });
+    const at = clock - 3 * 86400000, from = dirOf('lost-' + tag), to = from + T.FORGOTTEN_SUFFIX + at;   // what the crash left: moved aside, no row
+    fs.mkdirSync(to, { recursive: true }); fs.writeFileSync(path.join(to, 'Local State'), '{}');
+    const F = path.join(D, 'browser-forgotten.json'); fs.writeFileSync(F, JSON.stringify({ version: 1, forgotten: [] }));
+    if (held) fs.chmodSync(F, 0o000);   // a ledger this process may not read: its emptiness is no evidence
+    const S = STANDd.make(path.join(D, 'stand')), W = SWRd.create({ log: quiet, workerPath: S.path, durableMs: 60000, graceMs: 15000 });
+    const tr = Mod.create({ dataDir: D, homeDir: HOME, keeper: stubKeeper, bridge, serverSetting: (x) => settings[x], broadcast: () => { }, log: quiet, now, execFileImpl: fakeDu, sweepEveryMs: 0, storeWriter: W });
+    const out = { tag };
+    try {
+      const v = await tr.housekeeping();
+      const rows = (v.forgotten || []).filter((r) => r.dir === to);
+      out.listed = rows.length; out.asOrphan = (v.orphans || []).some((o) => o.dir === to);
+      out.row = rows[0] ? { from: rows[0].from, at: rows[0].at, label: rows[0].label, why: rows[0].why } : null;
+      out.unread = !!v.forgottenUnread;
+      if (!held && rows[0]) {
+        await until(() => { try { return JSON.parse(fs.readFileSync(F, 'utf8')).forgotten.some((r) => r.dir === to); } catch { return false; } }, 'the filed-again row on disk');
+        out.onDisk = true;
+        const again = await tr.housekeeping(); out.once = again.forgotten.filter((r) => r.dir === to).length === 1;
+        const d = await tr.deleteForgotten(rows[0].id); out.deleted = d.ok === true && !fs.existsSync(to);
+      }
+    } finally { try { fs.chmodSync(F, 0o600); } catch { } try { tr.shutdown(); } catch { } try { W.stop(); } catch { } try { fs.rmSync(to, { recursive: true, force: true }); } catch { } }
+    return out;
+  };
+  const a = await lost(R);
+  ok(a.listed === 1 && !a.asOrphan && !!a.row && a.row.from === dirOf('lost-' + a.tag) && a.row.at === clock - 3 * 86400000 && a.row.label === 'lost-' + a.tag && /listed again/.test(a.row.why) && a.onDisk && a.once && a.deleted,
+    '③d a set-aside folder no row names (what a crash between the move and the row\'s landing leaves) is listed AGAIN — filed as a ledger row with its origin and its set-aside time read from its own name, on disk, once; never shown as an orphan; the person\'s Delete permanently removes it', a);
+  const h = await lost(R, { held: true });
+  ok(h.unread && h.listed === 0, '③d …never while the ledger is HELD (unreadable): its emptiness is no evidence — nothing filed, the hold said', h);
+  const x = await lost(RSKIP);
+  ok(x.listed === 0 && !x.asOrphan, 'CONTROL ③d: the release\'s skip — the set-aside folder is in NEITHER list (no orphan row, no ledger row): nothing a person can act on — RED', x);
 }
 
 // ═══ ④ THE ROUTES in-process ════════════════════════════════════════════════

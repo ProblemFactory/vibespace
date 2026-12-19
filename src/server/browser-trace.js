@@ -1096,9 +1096,9 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     catch (e) { log.warn?.(`[browser-trace] forgotten ledger not saved: ${e && e.message}`); return Promise.resolve(false); }
     return Promise.resolve(w.durable(forgottenFile, { timeoutMs: ledgerBound() })).catch(() => false);
   }
-  /** a row into the ledger → `{ row, landing }` (the landing: saveForgotten's) */
-  function fileForgotten({ profileId = null, label = '', dir, to, bytes = null, why = 'forgotten' }) {
-    const row = { id: 'fg-' + crypto.randomBytes(4).toString('hex'), profileId, label, from: dir, dir: to, bytes, at: now(), why, deletedAt: null };
+  /** a row into the ledger → `{ row, landing }` (the landing: saveForgotten's); `at` — when it was set aside (now, unless a folder found says it) */
+  function fileForgotten({ profileId = null, label = '', dir, to, bytes = null, why = 'forgotten', at = null }) {
+    const row = { id: 'fg-' + crypto.randomBytes(4).toString('hex'), profileId, label, from: dir, dir: to, bytes, at: Number.isFinite(at) && at > 0 ? at : now(), why, deletedAt: null };
     loadForgotten().push(row);
     return { row, landing: saveForgotten() };
   }
@@ -1173,6 +1173,28 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const rowLanded = rowLanding ? await rowLanding : true;
     return { ok: true, removed: r.removed, from: p.dir, to, ledger: row, ...(left ? { left } : {}), ...(m ? { machine: m } : {}), ...(L && !L.landed ? { notOnDisk: true, code: 'finishes-on-landing' } : rowLanded ? {} : SET_ASIDE_NOT_ON_DISK) };   // never «done» said for a removal still queued (the move's hunt, C)
   }
+  /** B-574d «browser-trace» follow (主开发 r14083 (2)): A SET-ASIDE FOLDER NO ROW NAMES IS LISTED AGAIN. A crash between a Forget's move
+   *  aside and its row's landing leaves a `.forgotten-` folder the ledger never names — and the orphan list skips that name, so nothing
+   *  listed it again (its sign-ins on disk, out of every press's reach). The list names it: each such folder under the browser base is
+   *  filed AGAIN as a row of the ledger — its origin and its set-aside time read from its own name, its Delete permanently the person's
+   *  press —, once (filed, it is named). Never while the ledger is HELD: its emptiness is no evidence (the store-read law). → how many */
+  function refileUnnamed(names) {
+    loadForgotten();
+    if (fgHold.held()) return 0;
+    const named = new Set(loadForgotten().map((r) => r.dir).filter(Boolean));
+    let n = 0;
+    for (const nm of names) {
+      if (!nm || !nm.isDir || !T.isForgottenName(nm.name)) continue;
+      const to = path.join(abBase, nm.name);
+      if (named.has(to)) continue;
+      const i = to.lastIndexOf(T.FORGOTTEN_SUFFIX), from = i > 0 ? to.slice(0, i) : to, at = i > 0 ? Number(to.slice(i + T.FORGOTTEN_SUFFIX.length)) : NaN;
+      const { row } = fileForgotten({ profileId: null, label: path.basename(from), dir: from, to, why: 'found set aside with no row naming it (its row did not reach the disk before a restart) — listed again', at });
+      named.add(to); n += 1;
+      log.warn?.(`[browser-trace] a set-aside folder no row named is listed again (ledger ${row.id})`);
+    }
+    if (n) bc({ type: 'browser-housekeeping-updated' });
+    return n;
+  }
   /** the B-f276 remainder (bl-jobs): while the profile registry is HELD (unread) nothing here may read its emptiness as «no profile
    *  names this folder» — Housekeeping listed EVERY named profile's folder as an orphan, Forget moved it aside, Delete removed it */
   const refuseIfKeeperHeld = () => { if (keeper && typeof keeper.held === 'function' && keeper.held()) throw namedError('store_unread', keeper.heldWords()); };
@@ -1241,6 +1263,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       rows.push({ name: n.name, isDir: true, markers, mtime: dirMtime(full) });
     }
     refuseIfKeeperHeld();   // the B-f276 remainder: no folder is an orphan of an UNREAD registry
+    refileUnnamed(names);   // B-574d «browser-trace» follow: a set-aside folder no row names — filed again in the ledger (its Delete the person's)
     const registered = keeper ? keeper._reg().profiles.map((p) => p.dir).filter(Boolean) : [];
     const cands = T.orphanCandidates({ names: rows, registeredDirs: registered, base: abBase, now: now() });
     const sizes = await duBatch(cands.map((c) => c.dir));
