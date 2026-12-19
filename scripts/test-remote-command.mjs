@@ -317,7 +317,7 @@ try {
     //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 29, 'src/remote-fs.js': 4,   // B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
+      'src/hosts.js': 28, 'src/remote-fs.js': 4,   // B-3972 slice 1 of the order by harm (主开发 r14161): hosts 29 → 28 (findKeeperFor built); B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
       'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 3, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 3, 'src/server/boot-restore.js': 1,   // (ii-c): boot-restore 3 → 1 (the restore, its probe)
@@ -1162,6 +1162,48 @@ try {
         ok(h0.members.includes('-x') && h0.content === 'the dash member\n' && h1.content !== 'the dash member\n',
           `F5: a member named «-x» previewed through a real unzip: its own bytes — RED (the escape cut, a copy): ${JSON.stringify(h1.content)}${h1.err ? ` (${h1.err.slice(0, 80)})` : ''}`, JSON.stringify({ h0, h1 }));
       }
+    }
+  }
+  console.log('⑭ B-3972, the first slice of the order by harm (主开发 r14161, r14163): findKeeperFor, the Resume\'s keeper probe, through the builder — driven for real under each login shell');
+  {
+    // the REAL findKeeperFor on a stand-in machine whose _hostShell runs the command it is handed under each login shell this machine holds, in
+    // a scratch home, and REJECTS on a status that is not 0 (as _ssh does): (i) an agent store holding this conversation's live session (its
+    // child the suite's own process) and no old keeper folder answers that session; (ii) a home with no store at all answers no keeper (null),
+    // never the probe's failure. RED (the builder cut, a copy: the same script handed to the login shell as text, the release's road): under zsh
+    // the first glob that matched nothing aborts the whole text, and both answer the failure sentinel the Resume refuses as the machine not
+    // responding (主开发 r14163: the zsh red is the unit's own); the release's road under every other shell is said as read
+    const H_REL = 'src/hosts.js', H_SRC = readRel(H_REL), { HostManager } = require(path.join(REPO, H_REL));
+    const RED14 = MC.load(H_REL, anchored(H_SRC, 'RC.remoteCommand(script, [conversationId])', '`set -- ${JSON.stringify(conversationId)}; ${script}`', 'the keeper probe as text to the login shell'), 'hosts-keeper-text').HostManager;
+    const CID = 'b3972_cid-14', SID = 'agentd-sid-14';
+    const drive = async (HM, argv, withStore) => {
+      const home = freshDir('kp14');
+      if (withStore) {
+        const d = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'); fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(path.join(d, `${SID}.json`), JSON.stringify({ sid: SID, args: ['--resume', CID], childPid: process.pid }));
+      }
+      let sent = null;
+      const fake = { get: (id) => ({ id, name: id }), _hostShell: async (h, cmd) => { sent = cmd; const r = runIn(argv, cmd, [], { cwd: home, home }); if (r.status !== 0) throw new Error(String(r.stderr || '').trim().slice(0, 120) || `status ${r.status}`); return String(r.stdout || ''); } };
+      let val; try { val = await HM.prototype.findKeeperFor.call(fake, 'h14', CID); } catch (e) { val = { threw: String((e && e.message) || e) }; }
+      return { val, sent };
+    };
+    const said = (v) => (v == null ? 'none' : v.error ? `the failure sentinel (${String(v.reason || '').slice(0, 60)})` : v.threw ? `a throw (${v.threw.slice(0, 60)})` : `${v.kind}|${v.sid}`);
+    if (!SHELLS.length) notFormed('⑭ the keeper probe', 'no shell found on this machine');
+    else {
+      const rows = [];
+      for (const [sname, argv] of SHELLS) {
+        const live = await drive(HostManager, argv, true), none = await drive(HostManager, argv, false);
+        const rLive = await drive(RED14, argv, true), rNone = await drive(RED14, argv, false);
+        rows.push({ sname, live: live.val, none: none.val, sent: live.sent || '', rLive: rLive.val, rNone: rNone.val });
+      }
+      const M = globalThis.__vsB3972Models, sent = rows[0].sent;
+      const modelsOne = !!M && M.fishModel(sent).cmds?.length === 1 && !M.cshModel(sent).error && M.cshModel(sent).cmds?.length === 1;
+      const right = rows.every((x) => x.live && x.live.kind === 'agentd' && x.live.sid === SID && x.none === null && RC.isBuilt(x.sent));
+      const z = rows.find((x) => x.sname === 'zsh');
+      if (!z) notFormed('⑭ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
+      const others = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.rLive)} / ${said(x.rNone)}`).join('; ');
+      ok(right && modelsOne && (!z || (!!(z.rLive && z.rLive.error) && !!(z.rNone && z.rNone.error))),
+        `under ${rows.map((x) => x.sname).join(', ')}, the probe built (the id its encoded argument): an agent store holding the conversation's live session and no old keeper folder answers agentd|${SID}; a home with no store answers none, never the failure; its command reads as one under the fish and csh MODELS — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.rLive)} / ${said(z.rNone)} (the Resume refused as the machine not responding)` : ' under zsh: NOT FORMED'}; under the others, as read: ${others || 'none'}`,
+        rows.map((x) => ({ sname: x.sname, live: said(x.live), none: said(x.none), built: RC.isBuilt(x.sent) })));
     }
   }
 } catch (e) { ok(false, `the suite itself failed: ${(e && e.stack) || e}`); }

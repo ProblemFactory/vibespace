@@ -2957,7 +2957,6 @@ class HostManager {
     if (!/^[\w-]+$/.test(conversationId)) return null;
     const h = this.get(id);
     if (!h) return null;
-    const cid = JSON.stringify(conversationId);
     // ONE scan over BOTH stores, returning {sid, kind} (2.247.3): the old ssh
     // leg read only legacy ~/.vibespace/run — it never saw agentd pipe
     // sessions at all — and matching by grep-in-state-json only found RESUMED
@@ -2968,14 +2967,16 @@ class HostManager {
     // consumer WHICH attach transport the sid belongs to — tagging a legacy
     // keeper sid as agentd (or vice versa) routes the adopt into a binary
     // that has never heard of it.
-    const script = `scan() { for f in "$1"/*.json; do [ -e "$f" ] || continue
-      grep -q '"exited"' "$f" 2>/dev/null && continue
-      cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$f" | head -1)
-      [ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null || continue
-      if grep -l ${cid} "$f" >/dev/null 2>&1 || grep -l ${cid} "$HOME/.claude/sessions/$cpid.json" >/dev/null 2>&1; then echo "$2|$(basename "$f" .json)"; fi
-    done; }
-    for d in "$HOME"/.vibespace/*/state/sessions; do [ -d "$d" ] && scan "$d" agentd; done
-    scan "$HOME/.vibespace/run" keeper`;
+    // 主开发 r14161 (B-3972, the first slice of the order by harm): THE SCAN GOES THROUGH THE ONE BUILDER, the conversation id its one encoded
+    // argument, so its script runs under sh on every machine. Handed to the login shell as text, a zsh login (a Mac's default) aborted it at
+    // the first glob that matched nothing (a store holding no file — the old keeper folder usually), _ssh rejected on that status, and the
+    // Resume was refused as the machine not responding, every time. One line joined with «;» (the builder's alphabet); grep takes the id after -e
+    const script = `${RC.decodeArg('c', 1)}; scan() { for f in "$1"/*.json; do [ -e "$f" ] || continue; `
+      + `grep -q '"exited"' "$f" 2>/dev/null && continue; `
+      + `cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$f" | head -1); `
+      + `[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null || continue; `
+      + `if grep -l -e "$c" "$f" >/dev/null 2>&1 || grep -l -e "$c" "$HOME/.claude/sessions/$cpid.json" >/dev/null 2>&1; then echo "$2|$(basename "$f" .json)"; fi; `
+      + `done; }; for d in "$HOME"/.vibespace/*/state/sessions; do [ -d "$d" ] && scan "$d" agentd; done; scan "$HOME/.vibespace/run" keeper`;
     try {
       // SESSION-ESTABLISHING (review catch, do not re-bound BELOW 15s): this
       // probe decides ADOPT-a-live-claude vs sweep+respawn — a deadline here
@@ -2983,7 +2984,7 @@ class HostManager {
       // healthy claude the full ladder would have adopted. 15s per the
       // documented invariant (the ssh leg was 10s, below the bar the dial
       // leg already honored — 2.271.0 audit T1-1/T1-7).
-      const out = String(await this._hostShell(h, script, { timeoutMs: 15000 }) || '');
+      const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000 }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
       const hits = out.trim().split('\n').map((l) => l.trim()).filter((l) => /^(agentd|keeper)\|[\w][\w-]*$/.test(l))
         .map((l) => { const [kind, sid] = l.split('|'); return { kind, sid }; });
       // newest-transport first: an agentd hit wins over a legacy keeper one
