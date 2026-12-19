@@ -18603,7 +18603,7 @@ export default {
   "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.": "新しい会話は {login} アカウントのうち残りが最も多いものから始まります。各会話は、そこで上限に達するまで始まったアカウントに留まります。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362) — B-4373 step 2 R5 (r13960 (1), r13962): restated
   "starts each conversation on the account with the most room": "各会話を残りが最も多いアカウントで始めます",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "no account of the pool is signed in — it can start no conversation": "プールにサインイン済みのアカウントがありません — 会話を始められません",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
-  "Pooled account — each conversation starts on one of your {login} accounts and stays there": "プールアカウント — 各会話は {login} アカウントのいずれかで始まり、そこに留まります",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Pooled account — each conversation starts on one of your {login} accounts and stays on it until it reaches a limit there": "プールアカウント — 各会話は {login} アカウントのいずれかで始まり、そこで上限に達するまでそこに留まります",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.": "「{name}」をプールのメンバー一覧から外します。プールの新しい会話はそこで始まらなくなり、すでにそこにある会話はそのまま留まります。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "None of the selected members is signed in — the pool could start no conversation. Sign one in first.": "選択したメンバーはどれもサインインしていません — プールは会話を始められません。先にどれかにサインインしてください。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "All {login} accounts": "すべての {login} アカウント",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
@@ -18876,5 +18876,5 @@ export default {
   "{to} has no room left for it now, so nothing moved.": "{to} には今それを受け入れる余裕がないため、何も移しませんでした。",
   "{to} is no longer an account of this pool, so nothing moved.": "{to} はもうこのプールのアカウントではないため、何も移しませんでした。",
   "A new card names {next}.": "新しいカードで {next} を提案しています。",
-  "The pool moves it to {next} by itself.": "プールが自分で {next} に移します。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a)): «Always» at a press whose account has no room
+  "The pool moved it to {next} by itself.": "プールが自分で {next} に移しました。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a), r13971 (2)): «Always» at a press whose account had no room — said after the pool's move
 };

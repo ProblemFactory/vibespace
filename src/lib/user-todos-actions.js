@@ -731,8 +731,8 @@ export function inboxModel(app) {
     // tail (road (a): a resume on the account it landed on, nothing sent); one that did not says the mover's own words (where it stands)
     const moveAnswered = (r) => {
       if (r.ok && r.state === 'denied') { showToast(t('denied')); return true; }
-      // r13970 (a): «Always», pressed when its named account had no room — the pool's own rule moves it elsewhere (its page is told by the hub)
-      if (r.ok && r.state === 'pool-moves') { showToast((Array.isArray(r.parts) ? r.parts : []).map((x) => t(x.key, x.params || {})).join(' ')); return true; }
+      // r13970 (a) / r13971 (2): «Always», pressed when its named account had no room — the pool's own rule moved it elsewhere (its page is told by the hub; the reply came after the move)
+      if (r.ok && r.state === 'pool-moved') { showToast((Array.isArray(r.parts) ? r.parts : []).map((x) => t(x.key, x.params || {})).join(' ')); return true; }
       if (r.ok) {
         const started = r.live === true && r.restartOn ? app._poolBoundRestart?.({ backend: r.backend, backendSessionId: r.backendSessionId, webuiId: r.webuiId, restartOn: r.restartOn, fromAccountName: r.fromAccountName, toName: r.toName }) : false;
         if (!started) showToast(t('Moved to {to}. Resume it there.', { to: String(r.toName || '') }));

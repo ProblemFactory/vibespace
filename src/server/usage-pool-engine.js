@@ -11273,8 +11273,10 @@ const BOUND_NO_ROOM = i18nKey('{to} has no room left for it now, so nothing move
 const BOUND_NOT_MEMBER = i18nKey('{to} is no longer an account of this pool, so nothing moved.');
 const BOUND_NEXT = i18nKey('A new card names {next}.');
 // r13970 (a): «Always», pressed when its named account has no room — the setting written, the POOL's own rule decides at once (its own move,
-// counted); the press says where the pool moves it (the words to 主开发 with the follow, three languages)
-const BOUND_POOL_MOVES = i18nKey('The pool moves it to {next} by itself.');
+// counted). r13971 (2): the press says what HAPPENED, after that move settled — moved (past tense), else the card's own sentence, else nothing
+const BOUND_POOL_MOVED = i18nKey('The pool moved it to {next} by itself.');
+// r13972 S3: a second press while the first move of the same card is on its way — the mover's own sentence for it (conversation-move WORDS)
+const BOUND_IN_PROGRESS = i18nKey('A move of it is already in progress.');
 /** R7 (r13962, r13970): the bases on which the pool may move a conversation BY ITSELF — a held reading that shows room (read | tightest),
  *  or one whose stated reset has passed (lifted-unread); a member never read (unread) is the card's alone */
 const boundShown = (basis) => basis === 'read' || basis === 'tightest' || basis === 'lifted-unread';
@@ -11442,7 +11444,9 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   const tell = (moved) => { try { page.send(JSON.stringify({ type: 'pool-bound-moved', moved, backend, backendSessionId: conv, webuiId: sid, restartOn: String(r.restartOn), toName: nameOf(to), fromAccountName: nameOf(b.from), parts: moved ? [] : (Array.isArray(r.parts) ? r.parts : []) })); } catch { } };
   if (!r || !r.ok) {
     try { spendGuard.release({ hold: av.hold }); } catch { }
-    if (!(r && r.live === true)) _boundEnded.delete(String(sid));   // the CLI was not ended: the session runs on, its next wall decides again
+    // r13972 S1: a reply that names no account to restart on (refused BEFORE the CLI's end: the target changed, a line after the hold, the
+    // session replaced, a turn began, still runs, not proven) leaves the session running under the same id: its next wall decides again
+    if (!(r && r.restartOn)) _boundEnded.delete(String(sid));
     console.log(`[pool] bound-move ${b.pid}/${sid}: the pool's own move to ${journalWordOf(to)} did not happen (${(r && r.code) || 'no mover'}); the owner is asked instead`);
     if (page) tell(false);
     else if (restarts) console.log(`[pool] bound-move ${b.pid}/${sid}: it stays on ${journalWordOf(r.restartOn)}, stopped — no page holds it: opened, it waits for its Resume press there`);
@@ -11494,6 +11498,9 @@ function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
     _boundQuiet.set(q.key, q.until && q.until > now ? q.until : now + CROSS_ASK_QUIET_MS);   // until its limit lifts (a wall with no stated reset: the cross card's own quiet)
     return { ok: true, state: 'denied' };
   }
+  // r13972 S3: the card's first press marked it IN FLIGHT — a second press (once / always) is refused by name before any second call of the
+  // mover, and never touches the first move's marks (a Deny meanwhile stays the person's: R11)
+  if (q.inFlight) return { ok: false, status: 409, code: 'move_in_progress', state: 'not-moved', toName: nameOf(q.to), next: null, parts: [{ key: BOUND_IN_PROGRESS, params: {} }], error: 'a move of it is already in progress' };
   if (answer === 'always') { try { accounts.updatePool(q.poolId, { boundMove: 'allow' }); } catch (e) { return { ok: false, status: 409, code: e.code || 'pool_refused', error: e.message }; } }
   const v = boundRoomAt(q, now);
   if (!v.ok) {
@@ -11502,6 +11509,7 @@ function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
     // said «always» is not asked again where the pool itself may act: the setting written, the POOL's own rule decides at once, as at a
     // wall under that setting (the guard first, counted; a member never read gets the card; none: said, nothing moved)
     let next = null, poolTo = null, done = null;
+    const to = nameOf(q.to), refusal = { key: v.code === 'not_member' ? BOUND_NOT_MEMBER : BOUND_NO_ROOM, params: { to } };
     const s = activeSessions.get(q.sid), b = s ? boundPoolOf(s) : null;
     if (s && b) {
       const nowSec = nowSecOf(now);
@@ -11509,18 +11517,25 @@ function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
       const wall = { until: q.until, limitId: q.limitId };
       if (nx && nx.member && answer === 'always' && boundShown(nx.basis)) {
         poolTo = nx.member;
-        done = boundMoveByPool(b, s, q.conv, nx.member, wall, now, nx.basis).catch((e) => { console.warn('[pool] bound-move (the pool\'s own, at an «always») failed:', e && e.message); return null; });
+        const nm = nameOf(nx.member);
+        // r13971 (2): the press's reply WAITS for the pool's move and says what HAPPENED — moved (past tense); the guard or the mover refused
+        // (the pool filed the card instead): the card's own sentence; else that nothing could be moved
+        done = boundMoveByPool(b, s, q.conv, nx.member, wall, now, nx.basis).catch((e) => { console.warn('[pool] bound-move (the pool\'s own, at an «always») failed:', e && e.message); return null; }).then((r) => {
+          if (r && r.ok) return { ok: true, state: 'pool-moved', code: v.code, toName: to, next: nm, parts: [refusal, { key: BOUND_POOL_MOVED, params: { next: nm } }] };
+          const card = _boundAsks.get(q.key), cardTo = card ? nameOf(card.to) : null;
+          return { ok: false, status: 409, code: v.code, state: 'not-moved', toName: to, next: cardTo, parts: [refusal, ...(cardTo ? [{ key: BOUND_NEXT, params: { next: cardTo } }] : [])] };
+        });
       } else if (nx && nx.member && fileBoundMoveAsk(b, s, q.conv, nx.member, wall, now, nx.basis)) next = nameOf(nx.member);
     }
-    console.log(`[pool] bound-move ${q.poolId}/${q.sid}: the press named ${journalWordOf(q.to)}, which ${v.code === 'not_member' ? 'the pool no longer lists' : 'has no room by the readings held'} — nothing moved there${poolTo ? `; the pool moves it to ${journalWordOf(poolTo)} by itself` : next ? '; a new card is filed' : ''}`);
-    const to = nameOf(q.to), refusal = { key: v.code === 'not_member' ? BOUND_NOT_MEMBER : BOUND_NO_ROOM, params: { to } };
+    console.log(`[pool] bound-move ${q.poolId}/${q.sid}: the press named ${journalWordOf(q.to)}, which ${v.code === 'not_member' ? 'the pool no longer lists' : 'has no room by the readings held'} — nothing moved there${poolTo ? `; the pool's own move to ${journalWordOf(poolTo)} is asked` : next ? '; a new card is filed' : ''}`);
     if (poolTo) {
-      const ans = { ok: true, state: 'pool-moves', code: v.code, toName: to, next: nameOf(poolTo), parts: [refusal, { key: BOUND_POOL_MOVES, params: { next: nameOf(poolTo) } }] };
-      Object.defineProperty(ans, 'done', { value: done, enumerable: false });   // the pool's move's promise (a leg awaits it; never serialized)
+      const ans = { ok: true, state: 'pool-moving', code: v.code, toName: to };
+      Object.defineProperty(ans, 'done', { value: done, enumerable: false });   // the FINAL answer once the pool's move settled (the route awaits it; never serialized)
       return ans;
     }
     return { ok: false, status: 409, code: v.code, state: 'not-moved', toName: to, next, parts: [refusal, ...(next ? [{ key: BOUND_NEXT, params: { next } }] : [])] };
   }
+  q.inFlight = true;   // S3: from here a second press of this card is refused by name until the move settles
   markBoundEnded(q.sid, now);   // R4: from here a wall on this session decides nothing
   return { ok: true, state: 'move', backend: q.backend, conv: q.conv, key: q.key, to: q.to, from: q.from, poolId: q.poolId, askId: q.askId, sid: q.sid, until: q.until || null, fromAccountName: nameOf(q.from), toName: nameOf(q.to) };
 }
@@ -11528,7 +11543,9 @@ function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
  *  the card stands (the person may answer again), and a session the mover did not end decides its next wall again. */
 function boundMoveAnswered(a, r, now = Date.now()) {
   if (!a || a.state !== 'move') return false;
-  if (!r || !r.ok) { if (!(r && r.live === true)) _boundEnded.delete(String(a.sid)); return false; }
+  { const k = _boundAskById.get(String(a.askId || '')), q = k ? _boundAsks.get(k) : null; if (q) q.inFlight = false; }   // S3: the move settled
+  // r13972 S1: a reply that names no account to restart on (refused before the CLI's end) leaves the session running: its next wall decides
+  if (!r || !r.ok) { if (!(r && r.restartOn)) _boundEnded.delete(String(a.sid)); return false; }
   boundLanded({ poolId: a.poolId, key: a.key || boundKeyOf(a.backend, a.conv), conv: a.conv, backend: a.backend, from: a.from, to: a.to, until: a.until || null, sid: a.sid }, r, now);
   return true;
 }
@@ -12455,8 +12472,8 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
   try {
     if (!poolId) return;
     const a = accounts.get(poolId);
+    if (a && a.type === 'pooled' && memberBoundPool(a)) { reconcileBoundAsks(); return; }   // B-4373 unit A: no engine pass decides anything for a member-bound pool (no default, no switch) — step 2 R2 / r13972 S4: but its cards' reconcile runs here, BEFORE the «auto» test
     if (!a || a.type !== 'pooled' || !a.auto) return;
-    if (memberBoundPool(a)) { reconcileBoundAsks(); return; }   // B-4373 unit A: no engine pass decides anything for a member-bound pool (no default, no switch) — B-4373 step 2 R2: but its cards' reconcile runs here
     if (_wholeLedger.holds()) return; // lane ledger-dedup-law r2: the estimate + dark-host pessimism below would read half the ledger — decided again at the warm's end
     const now = nowIn != null ? nowIn : Date.now(); // the pre-fire gate's ONE clock when it asks (pool-silent-members R4)
     // `force` passes this gate, which throttles per-RECORD kicks only. Six callers force it, each by design (B-403e's

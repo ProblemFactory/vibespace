@@ -779,7 +779,9 @@ app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
     if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s press only' });
     if (typeof engine.answerBoundMoveAsk !== 'function') return res.status(503).json({ error: 'pool engine unavailable', code: 'no_engine' });
     const askId = String(req.params.askId || '');
-    const a = engine.answerBoundMoveAsk(askId, { answer: (req.body || {}).answer });
+    const a0 = engine.answerBoundMoveAsk(askId, { answer: (req.body || {}).answer });
+    // (r13971 (2)) a press the POOL's own move answers («always» at a full account) WAITS for that move and replies what happened
+    const a = a0 && a0.done ? await a0.done : a0;
     // (round 313 R6) a press the engine judged again and refused (the named account has no room, or the pool no longer lists it) answers
     // its own words (`parts`) and the new card it filed (`next`) — nothing moved
     if (!a || !a.ok) return res.status((a && a.status) || 400).json({ ok: false, code: (a && a.code) || 'failed', error: (a && a.error) || 'nothing changed', ...(a && a.state ? { state: a.state, parts: a.parts || [], next: a.next || null, toName: a.toName } : {}) });

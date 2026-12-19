@@ -434,7 +434,7 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
   }
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const KEYS = ['A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.', 'starts each conversation on the account with the most room',
-    'no account of the pool is signed in — it can start no conversation', 'Pooled account — each conversation starts on one of your {login} accounts and stays there',
+    'no account of the pool is signed in — it can start no conversation', 'Pooled account — each conversation starts on one of your {login} accounts and stays on it until it reaches a limit there',
     'Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.',
     'None of the selected members is signed in — the pool could start no conversation. Sign one in first.', 'All {login} accounts', 'Every {login} account is in the pool, including ones you add later', 'Pool set to all {login} accounts (incl. future ones)'];
   const missing = KEYS.filter((k) => !zh.includes(`\n  ${JSON.stringify(k)}:`) || !ja.includes(`\n  ${JSON.stringify(k)}:`));

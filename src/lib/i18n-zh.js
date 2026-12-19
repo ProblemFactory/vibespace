@@ -18604,7 +18604,7 @@ export default {
   "A new conversation starts on whichever of your {login} accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.": "新会话从你的 {login} 账号中用量余量最多的那个开始；每个会话一直留在它开始时的账号上，直到在那里达到额度上限。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362) — B-4373 step 2 R5 (r13960 (1), r13962): restated
   "starts each conversation on the account with the most room": "每个会话从用量余量最多的账号开始",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "no account of the pool is signed in — it can start no conversation": "池里没有已登录的账号——它无法开始任何会话",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
-  "Pooled account — each conversation starts on one of your {login} accounts and stays there": "池账号——每个会话从你的某个 {login} 账号开始，并一直留在那里",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
+  "Pooled account — each conversation starts on one of your {login} accounts and stays on it until it reaches a limit there": "池账号——每个会话从你的某个 {login} 账号开始，并一直留在那里，直到在那里达到额度上限",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.": "把「{name}」从池的成员列表中移除：池的新会话不再从它开始；已经在它上面的会话留在那里。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "None of the selected members is signed in — the pool could start no conversation. Sign one in first.": "选中的成员都没有登录——这个池无法开始任何会话。请先登录其中一个。",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
   "All {login} accounts": "所有 {login} 账号",   // lane bl-accounts, B-4373 unit C: the pool's pages (主开发 r7362)
@@ -18877,5 +18877,5 @@ export default {
   "{to} has no room left for it now, so nothing moved.": "{to} 现在已没有余量容纳它，所以什么都没有移动。",
   "{to} is no longer an account of this pool, so nothing moved.": "{to} 已不再是这个号池的账号，所以什么都没有移动。",
   "A new card names {next}.": "一张新卡片提议了 {next}。",
-  "The pool moves it to {next} by itself.": "号池会自行把它移到 {next}。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a)): «Always» at a press whose account has no room
+  "The pool moved it to {next} by itself.": "号池已自行把它移到 {next}。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a), r13971 (2)): «Always» at a press whose account had no room — said after the pool's move
 };
