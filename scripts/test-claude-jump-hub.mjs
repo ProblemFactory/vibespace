@@ -395,6 +395,13 @@ console.log('W — the page words each jump line by code exactly as the wrapper\
   const cases = [{ level: 'now' }, { level: 'kill' }, { level: 'kill', noList: true }, { level: 'kill', back: ['goal'] }, { level: 'kill', back: ['add-dir'] }, { level: 'kill', back: ['mode'] }, { level: 'now', back: ['goal'] }, { level: 'kill', noList: true, back: ['goal', 'add-dir', 'mode'] }].map((c) => ({ sender: FROM, cliName: 'Claude Code', ...c }));
   const miss = cases.filter((c) => NW.jumpNoticeWords(c, t) !== WR.jumpNoticeText(c));
   ok(typeof WR.jumpLostText === 'function' && !/const JUMP_LOST = Object\.freeze/.test(CWSRC) && miss.length === 0, `the notice: ${cases.length} cases (each level, no process list, what did not survive — r13983 N7 the mode among them) — the page's words by code equal the wrapper's English; the lost words live once, in src/jump-kill.js`, miss.map((c) => [NW.jumpNoticeWords(c, t), WR.jumpNoticeText(c)]));
+  // r13983 N7 THROUGH THE REAL NORMALIZER: the notice's «mode» survives the facts the page words (the words leg above hands the facts in)
+  const MMP = 'src/message-manager.js', MMS = read(MMP);
+  const drawnBack = (MMx) => { const mm = new MMx.MessageManager('w-n7-' + Math.random().toString(36).slice(2)); mm.processLive({ type: 'jump_notice', jump: { level: 'kill', sender: FROM, cliName: 'Claude Code', back: ['goal', 'mode'] }, text: 'x' }); const m = mm.messages.find((x) => x.noticeKind === 'jump'); return m ? m.content[0].jump : null; };
+  const jn = drawnBack(require(path.join(REPO, MMP)));
+  ok(!!jn && JSON.stringify(jn.back) === JSON.stringify(['goal', 'mode']) && /The permission mode was not carried as it was/.test(NW.jumpNoticeWords(jn, t)), 'r13983 N7 through the REAL normalizer: the notice keeps «the mode» among the facts it hands the page, and the page words it', jn);
+  const jr = drawnBack(M.load(MMP, editAnchor(MMS, "b === 'goal' || b === 'add-dir' || b === 'mode'", "b === 'goal' || b === 'add-dir'", MMP), 'n7-dropped'));
+  ok(!!jr && JSON.stringify(jr.back) === JSON.stringify(['goal']), 'RED CONTROL (the facts as cae58fe28 kept them, in a copy): «the mode» is dropped before the page — the person is never told the wider mode is gone', jr);
   const lost = ['bound', 'stop', 'removed', 'ended', 'goal'].map((code) => ({ level: 'now', sender: FROM, cliName: 'Claude Code', lost: code }));
   const lmiss = lost.filter((c) => NW.jumpNoticeWords(c, t) !== WR.jumpLostText(c));
   ok(lmiss.length === 0 && new Set(lost.map((c) => WR.jumpLostText(c))).size === 5, 'r13973 J6: the lost line — its five codes, each its own sentence, the page\'s words equal the wrapper\'s English', lmiss.map((c) => [NW.jumpNoticeWords(c, t), WR.jumpLostText(c)]));

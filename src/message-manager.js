@@ -2218,7 +2218,7 @@ class MessageManager extends MessageWindow {
   _processJumpNotice(raw, emit) {
     const j = raw && raw.jump && typeof raw.jump === 'object' ? raw.jump : null;
     if (!j || !['now', 'kill', 'gap'].includes(String(j.level))) return;
-    const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir') : [];
+    const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir' || b === 'mode') : [];   // r13983 N7: «the mode» the notice names rides its facts too
     const lost = ['bound', 'stop', 'removed', 'ended', 'goal'].includes(j.lost) ? j.lost : null;   // r13973 J6: a jump it was told about did not run
     const jump = { level: String(j.level), sender: String(j.sender || '').slice(0, 120), ...(typeof j.cliName === 'string' && j.cliName ? { cliName: j.cliName.slice(0, 40) } : {}), noList: !!j.noList, ...(back.length ? { back } : {}), ...(lost ? { lost } : {}) };
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'jump', content: [{ type: 'text', text: String(raw.text || '').slice(0, 2000), jump }] });
