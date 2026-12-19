@@ -647,7 +647,13 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
   // past it (250 ms): cut by the tick's word, its fire deferred to the next tick — and right after it a pool's fire and a bulk resume
   // pressed are each delivered on their own bound (the tick's cut sets no shared flag). A tick whose ONE landing outlasts its whole bound
   // is a stall, not a cut (F1's shared refusal, M3)
-  const pressRun = async (Mod) => {
+  // 主开发 r13959 (lane bl-tests-a): THE ORDER, NOT A WINDOW (r13735's law). This scene PLACES the writer's clock (flushDeadline), and the
+  // product bounds a landing's durable answer by that bound — so after the tick, the pool's fire and the bulk resume waited on the REAL
+  // disk under the placed 200 ms, and a loaded runner moved it (the port claim's whole tier 3, 1a9c22694-20261219064829-both, box zone:
+  // «pDelivered» false, «bulkSent» [] — the fire's record not on disk in 200 ms, its hold skipping the bulk). After the tick each
+  // landing's answer is waited on as the fact it is, under the suite's own wait bound; the tick's own scene (its placed cut) is untouched
+  const LAND_WAIT_MS = 10000;   // the suite's own wait bound (its waitFor's), for a landing's answer after the tick
+  const pressRun = async (Mod, { heldMs = 0, byFact = true } = {}) => {
     const d = dirOf(Mod === AR ? 'tb' : 'tbx'), W = mkW({ graceMs: 600 });
     let clock = 0; const realFlush = W.flushSync.bind(W);
     W.flushDeadline = (b = 200) => clock + b;
@@ -673,14 +679,25 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
     hush(() => ar.tick(resets + 1000 + AR.GRACE_MS + 1));   // t2's stamp lands (80 ms); t3's is cut by the tick's bound: the tick's own refusal
     await ar.whenSettled();
     const afterTick = sent.slice();
-    const fired = hush(() => ar.fireNow('p1', 'a pool move'));
-    await ar.whenSettled();
-    let st = null; const r0 = hush(() => ar.resumeBatch({}));
-    await waitFor(() => { st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the bulk resume to end');
-    return { afterTick, fired, pDelivered: sent.includes('p1'), bulkSent: sent.filter((x) => x === 'b1' || x === 'b2'), failed: ((st && st.failed) || []).map((f) => f.why) };
+    if (byFact) { const realDurable = W.durable.bind(W); W.durable = (file, o = {}) => realDurable(file, { ...o, timeoutMs: LAND_WAIT_MS }); }
+    if (heldMs) { SAND.clearApplied('auto-resume.json'); SAND.hold('auto-resume.json', heldMs); }   // the red at will: the disk's answer held past the placed bound
+    try {
+      const fired = hush(() => ar.fireNow('p1', 'a pool move'));
+      await ar.whenSettled();
+      let st = null; const r0 = hush(() => ar.resumeBatch({}));
+      await waitFor(() => { st = ar.batchStatus(r0.batchId); return !!(st && st.done); }, 10000, 'the bulk resume to end');
+      return { afterTick, fired, pDelivered: sent.includes('p1'), bulkSent: sent.filter((x) => x === 'b1' || x === 'b2'), failed: ((st && st.failed) || []).map((f) => f.why), held: heldMs ? applied('hold') : null };
+    } finally { if (heldMs) SAND.unhold('auto-resume.json'); }
   };
   const tb = await pressRun(AR);
   ok(!tb.afterTick.includes('t3') && tb.fired === true && tb.pDelivered && tb.bulkSent.length === 2 && tb.failed.length === 0, 'TB r6226 M2 (restated): right after a tick whose stamp its own bound cut, a pool\'s fire is delivered and a bulk resume delivers every row on its own bound — the tick\'s cut refuses no landing that is not the tick\'s', tb);
+  // 主开发 r13959: THE RED AT WILL — the disk's answer held 300 ms on the stand-in's thread, past the scene's placed 200 ms (a loaded
+  // runner's disk): the scene as it was (each landing after the tick bounded by the placed clock) loses the pool's fire and skips the
+  // bulk — tier 3's red; the scene as it is (each landing's answer waited on as a fact) delivers both under the same hold
+  const tbWas = await pressRun(AR, { heldMs: 300, byFact: false });
+  ok(tbWas.held > 0 && !(tbWas.pDelivered && tbWas.bulkSent.length === 2), `RED FORMED AT WILL (主开发 r13959, the port claim's whole tier 3, box zone): the disk's answer held 300 ms past the scene's placed 200 ms — as it was, the pool's fire ${tbWas.pDelivered ? 'delivered' : 'NOT delivered'}, the bulk sent ${tbWas.bulkSent.length} of 2`, tbWas);
+  const tbHeld = await pressRun(AR, { heldMs: 300 });
+  ok(tbHeld.held > 0 && !tbHeld.afterTick.includes('t3') && tbHeld.fired === true && tbHeld.pDelivered && tbHeld.bulkSent.length === 2 && tbHeld.failed.length === 0, 'TB UNDER THE SAME HOLD (each landing\'s answer waited on as a fact): right after the tick\'s cut, the pool\'s fire is delivered and the bulk resume delivers every row', tbHeld);
   const TBSRC = anchored(ARSRC, "    if (!landed && tick && budget < tick.bound && !(r && r.deferred) && waited + 1 >= budget) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); laneCut = true; }", "   " + MARK('TB') + " if (false) { }", 'the tick refusal as a shared flag');
   plantWindow(); const tbx = await pressRun(MUT.load('src/server/auto-resume.js', TBSRC, 'shared-flag'));
   redIf(plantRead('TB') > 0, `the copy's line read ${plantRead('TB')} time(s)`, !(tbx.fired === true && tbx.pDelivered && tbx.bulkSent.length === 2), 'RED CONTROL (the tick\'s cut sets the shared flag, as the tip\'s did): the pool\'s fire or the bulk resume is refused after it', tbx);
