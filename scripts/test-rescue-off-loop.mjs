@@ -169,12 +169,12 @@ console.log('⑧ the follow\'s data laws (主开发 r10557 R1 / R2 / R3)');
     'r10557 R2: a backup copied short of the size it read is a failed backup, said, removed, the transcript as it was — RED (the count cut, a copy): the short copy taken as the backup', JSON.stringify({ rc: rc.err && rc.err.message, rd: rd.err && rd.err.message, dBackup }));
   // R3: the rewrite's own bound — its step held (r10792 P1: the rewrite is the worker's; a seam holds it): ended at the bound, said, the mark ended
   const holdOp = (opName) => { let go = null; const call = inPlace(W, async (op) => (op === opName ? new Promise((res, rej) => { go = { res, rej }; }) : undefined)); return { call, release: (v) => { if (go) go.rej(Object.assign(new Error('released'), { code: 'RELEASED' })); else if (v) v(); } }; };
-  const e = scene(), he = holdOp('rewrite');
-  const re = await tryRescue(e, { ask: nobody, call: he.call, bounds: { rewriteMs: 300 } });
+  const e = scene(), heldRewrite = holdOp('rewrite');
+  const re = await tryRescue(e, { ask: nobody, call: heldRewrite.call, bounds: { rewriteMs: 300 } });
   const ve = TSM.rescuesView()[e.cid];
   ok(!!re.err && re.err.code === 'RESCUE_REWRITE_BOUND' && /its rewrite did not end within its bound/.test(re.err.message) && !!ve && ve.state === 'ended' && !left(e).some(isTmp) && fs.readFileSync(e.fp, 'utf8') === e.bytes,
     'r10557 R3: a rewrite whose step is held ends at its own bound — said, the transcript as it was, its mark ENDED (no card left «Rescuing»)', JSON.stringify({ re: re.err && re.err.message, ve }));
-  he.release(); await sleep(50);
+  heldRewrite.release(); await sleep(50);
   const NO_BOUND = MR.write(TS_REL, anchored(TSS, "    try { rw = await ctx.step('rewrite', 'rewrite', {", "    try { rw = await ((n, op, q) => ctx.run(op, q, {}))('rewrite', 'rewrite', {", 'the rewrite\'s own bound'), 'rewrite-unbounded');
   const TSNB = require(NO_BOUND), svcNB = TSNB.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
   const f = scene(), hf = holdOp('rewrite'), pf = tryRescue(f, { ask: nobody, call: hf.call, bounds: { rewriteMs: 300 } }, svcNB);
