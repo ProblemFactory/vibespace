@@ -140,6 +140,9 @@ const HANDED = {   // the row's site hands something other than the live convers
   'wallKeyFor|src/server/usage-pool-engine.js|sendColdRestart': 'asked of a stand-in session naming where the restart lands: the identity the guard judges the restart under',
   'linkMemberOf|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s landing, as the page road\'s: the move\'s target, else the link a cold restart reads',
   'wallKeyFor|src/server/usage-pool-engine.js|hubStart': 'asked of a stand-in session naming where the hub\'s restart lands',
+  // B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit (no link: the conversation runs on a real account) — the guard
+  // counts the move on the account it LANDS on, so wallKeyFor is asked of a stand-in naming that account
+  'wallKeyFor|src/server/usage-pool-engine.js|boundMoveByPool': 'asked of a stand-in session naming the account the pool\'s own move lands on (a member-bound pool has no link)',
   'spendGuard.authorize|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s own login, handed as the identity (no conversation)',
   'writeCodexReading|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s reading, filed under the login it ran on (no conversation)',
 };
