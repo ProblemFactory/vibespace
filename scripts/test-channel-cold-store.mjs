@@ -813,10 +813,13 @@ try {
     const files = [];
     const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = `${d}/${e.name}`; if (e.isDirectory()) walk(rel); else if (/\.(c|m)?js$/.test(e.name)) files.push(rel); } };
     walk('src'); files.push('server.js');
+    // B-5ab4's take-back (主开发 r13975, r13976 (1), round 316) adds TWO sites, each pinned in its ONE function below: a link of a kind
+    // that takes back starts the store for its ONE listing of the manifests (the doors' orphanFor), and the record that takes an
+    // archive back is written with that archive's check (channels-auth connectFromFlow)
     const RULES = [
-      ['starts the cold store', [/\bcold\.start\(/, /createColdStore\([^)]*\)\s*\.start\(/, /\bcoldStore\.start\(/], ['src/server/channels-engine.js']],
+      ['starts the cold store', [/\bcold\.start\(/, /createColdStore\([^)]*\)\s*\.start\(/, /\bcoldStore\.start\(/], ['src/server/channels-engine.js', 'src/server/channels-cold-doors.js']],
       ['lands a segment', [/\bcold\.land\(/, /\bcoldStore\.land\(/], ['src/server/channels-engine.js']],
-      ['writes a record\'s archive', [/\.archive\s*=\s*\{\s*next\b/, /\barchive\s*:\s*\{\s*next\b/, /\.archive\.(next|rows)\s*([+\-]?=[^=]|\+\+|--)/], ['src/server/channels-engine.js']],
+      ['writes a record\'s archive', [/\.archive\s*=\s*\{\s*next\b/, /\barchive\s*:\s*\{\s*next\b/, /\.archive\.(next|rows)\s*([+\-]?=[^=]|\+\+|--)/], ['src/server/channels-engine.js', 'src/server/channels-auth.js']],
     ];
     const strip = (src) => src.split('\n').map((l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l.replace(/\s\/\/ .*$/, ''))).join('\n');
     const sites = (texts) => RULES.map(([what, res, allowed]) => [what, Object.entries(texts).filter(([, t]) => res.some((re) => re.test(strip(t)))).map(([f]) => f).filter((f) => !allowed.includes(f))]);
@@ -837,6 +840,19 @@ try {
     };
     const ENG_REL = 'src/server/channels-engine.js', ie = inEngine(texts[ENG_REL]);
     ok(ie.starts === 1 && ie.startsOwed && ie.lands && ie.archive, `the engine: ONE start of the cold store, inside coldStartOwed; ONE landing, inside coldWalkLand; ONE write of the record's check, inside coldCheckTo`, ie);
+    // B-5ab4 round 316: the doors' ONE start, inside orphanFor (a link's listing); channels-auth's ONE archive write, inside connectFromFlow
+    // (the record that takes an archive back) — a start or a write planted in any other function of those files is named
+    const DOORS_REL = 'src/server/channels-cold-doors.js', AUTH_REL = 'src/server/channels-auth.js';
+    const inFamily = (doors, auth) => {
+      const dc = strip(doors), ac = strip(auth);
+      const n = (code, re) => (code.match(new RegExp(re.source, 'g')) || []).length;
+      const ofd = strip(bodyOf(doors, '  async function orphanFor(kind, identity, liveIds) {')), ofa = strip(bodyOf(auth, '  async function connectFromFlow(mod, b) {'));
+      return { doorStart: n(dc, /\bcold\.start\(/) === 1 && /\bcold\.start\(/.test(ofd), authArchive: n(ac, /\.archive\s*=\s*\{\s*next\b/) === 1 && /\.archive\s*=\s*\{\s*next\b/.test(ofa) && !/\barchive\s*:\s*\{\s*next\b/.test(ac) };
+    };
+    const fam = inFamily(texts[DOORS_REL], texts[AUTH_REL]);
+    ok(fam.doorStart && fam.authArchive, 'B-5ab4 round 316: the doors start the cold store ONCE, inside orphanFor (a link\'s one listing); channels-auth writes a record\'s archive ONCE, inside connectFromFlow (the take-back)', fam);
+    const famRed = inFamily(texts[DOORS_REL].replace('  function coldReady(rec, { retry = false } = {}) {\n', '  function coldReady(rec, { retry = false } = {}) {\n    store.cold.start();\n'), texts[AUTH_REL].replace('  function newRecord(mod, { id = mod.kind, credentialKey = null } = {}) {\n', '  function newRecord(mod, { id = mod.kind, credentialKey = null } = {}) {\n    const z = {}; z.archive = { next: 1 };\n'));
+    ok(!famRed.doorStart && !famRed.authArchive, 'RED (a start planted in the doors\' coldReady and an archive write in channels-auth\'s newRecord, in the text): both named', famRed);
     const strayStart = texts[ENG_REL].replace('  function coldWalkResume() {\n', '  function coldWalkResume() {\n    store.cold.start();\n');
     const ir = strayStart !== texts[ENG_REL] ? inEngine(strayStart) : null;
     ok(!!(ir && ir.starts === 2 && !ir.startsOwed), 'RED (a start planted at the boot\'s resume, outside coldStartOwed): named', ir);
