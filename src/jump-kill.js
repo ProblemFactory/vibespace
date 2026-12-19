@@ -62,6 +62,19 @@ function jumpHeadOff(text) {
   return nl > 0 && s.slice(0, nl).endsWith(JUMP_HEAD_TAIL) ? s.slice(nl + 1) : s;
 }
 
+/** B-60a0 U3 / U4 (r13948, r14060): THE RECEIVER's NOTICE of a message that jumped the queue — the English every wrapper writes in its
+ *  record (the page words the same facts in its own language: src/lib/notice-words.js jumpNoticeWords); `cliName` names the program as
+ *  data (never compared). `back` = what did not survive the stop, each by name. PURE */
+function jumpNoticeText(j) {
+  const s = j.sender;
+  const parts = [j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`
+    : `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
+  if (j.noList) parts.push(`Its child processes could not be listed on this machine — only the ${j.cliName} process was ended.`);
+  if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');
+  if ((j.back || []).includes('add-dir')) parts.push('Folders added with /add-dir were not carried to the new process.');
+  if ((j.back || []).includes('mode')) parts.push('The permission mode was not carried as it was to the new process.');
+  return parts.join(' ');
+}
 /** B-60a0 U3 (r13973 J6 / r13989): THE «DID NOT RUN» LINE — a jump the receiver was told about that did not run, by its code; said by
  *  the wrapper that held it (its own hand-back) or, where that wrapper ended without a word (a signal, a crash, a machine gone), by
  *  the hub's own hand-back — ONE line a jump, these words both times (the page words the same code in its own language). PURE */
@@ -71,7 +84,8 @@ const JUMP_LOST = Object.freeze({
   removed: 'it was removed from the queue',
   ended: 'the agent ended before it could',
   goal: 'clearing the running goal did not end in time',
+  unstarted: 'its turn did not start after the stop',   // B-60a0 U4 (r14081 R1): the stopped turn ended and the app-server started nothing, nor let the wrapper start it
 });
 const jumpLostText = (j) => `The message from ${j.sender} did not run: ${JUMP_LOST[j.lost] || JUMP_LOST.ended}. It reaches this conversation on its next turn.`;
 
-module.exports = { killWithDescendants, jumpHead, jumpHeadOff, JUMP_LOST, jumpLostText };
+module.exports = { killWithDescendants, jumpHead, jumpHeadOff, JUMP_LOST, jumpLostText, jumpNoticeText };

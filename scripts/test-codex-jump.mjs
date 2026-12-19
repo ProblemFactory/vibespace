@@ -1,0 +1,410 @@
+#!/usr/bin/env node
+// B-60a0 U4 (主开发 r14060 / r14067, lane card-door-in-chat): A MESSAGE THAT JUMPS THE QUEUE — CODEX's CHAT WRAPPER serves «now». Gate row
+// `test-codex-jump`, fast. The REAL data/bin/codex-chat-wrapper.js over the stand-in app-server (scripts/lib/codex-jump-legs.mjs — no real
+// codex in any leg), each leg its own wrapper in its own folder; every red judged by an absence has its POSITIVE control.
+//   NOW   the message queued with the agent's head line, moved to the queue's HEAD, then the turn interrupted — never the person's Stop's
+//         sweep (the person's queued row stays, behind the message); the answer (did «stopped»); ONE notice (cliName Codex)
+//   RACE  r14067 (1): the turn the jump meant ended by itself before the interrupt — NONE is sent (never the turn the queue drained after:
+//         the person's own message), the head line leaves the queued text, the answer says nothing stopped
+//   BOUND a turn that never ends after the interrupt: the message goes back, said (the receiver told it did not run)
+//   STOP  a person's Stop while the jump waits: its words back, ONE more line
+//   IDLE / REFUSED / ADVERT  the wake it is; a level not served, a notification, a paired machine's wrapper (no advert)
+//   PAGE  through the REAL Codex normalizer: the notice and the lost line, their facts; the page's words equal the wrapper's English
+//   M1-M4 (主开发 r14080): a refused interrupt ends the act by ONE road; a hand-back only for a row KNOWN gone; the act never outlives its
+//         cause — with no drain after the interrupt (0.177.3's source, r14081 R1) the wrapper starts the message's own row, a refused
+//         start is the act's end; no interrupt unless the message stands first
+//   TWO   two jumps at once: one interrupt, one notice (the frames one at a time)   DRAWN  the stopped turn's end (r14080 (ii), fence 2)
+//   round 326 (r14090): the plain words queued, the head line set only on a row that stands first (Q4); not placed = out of the head list
+//         (Q3); a late end of an interrupted turn still a jump's stop (Q2); the wrapper's start judged by its turn's witness (Q5); the drawn
+//         leg fed by the real wrapper's own records (Q6); the interrupt answered at the turn's end, as the source says (Q5's order)
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { scratch } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { REPO, read, until, sleep, recOf, FROM, TEXT, HEAD, frame, person, answers, answer, back, notices, lostLine, userText, makeStart, anchorOf, runSections } from './lib/codex-jump-legs.mjs';
+const require = createRequire(import.meta.url);
+let pass = 0, fail = 0;
+const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok() was handed a ${typeof c} as its condition (arguments swapped, or not a verdict): ${n}`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 900) : '')); } };
+const editAnchor = anchorOf(ok);
+const ROOT = scratch('codex-jump');
+fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+const M = mutantCopies('codex-jump', REPO);
+const WREL = 'data/bin/codex-chat-wrapper.js', WSRC = read(WREL);
+const mut = (from, to, tag) => M.write(WREL, editAnchor(WSRC, from, to, WREL), tag);
+const mutAll = (pairs, tag) => M.write(WREL, pairs.reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), tag);
+const idxOf = (w, s) => w.recs.findIndex((r) => JSON.stringify(r).includes(s));
+const start = makeStart(ROOT);
+const SECTIONS = [];
+const section = (title, fn) => SECTIONS.push([title, fn]);
+const methods = (w, name) => w.rpc().filter((r) => r.method === name);
+const listAfter = (w, name) => { const r = w.rpc(); const i = r.map((x) => x.method).lastIndexOf(name); return i >= 0 && r.slice(i + 1).some((x) => x.method === 'thread/queue/list'); };   // an ORDER: a list asked after `name` — any call the frame made before its refresh is already in
+const updOf = (w) => methods(w, 'thread/queue/update').filter((r) => r.params && r.params.input);
+const jumpCid = (w) => { const a = methods(w, 'thread/queue/add').find((r) => String(r.params.clientUserMessageId || '').startsWith('jump-')); return a ? a.params.clientUserMessageId : null; };
+
+// ── NOW ──
+async function nowScene(tag, { script = undefined, env = {} } = {}) {
+  const w = start(tag, { script, env });
+  await w.up();
+  const ran = await w.running('HOLD-N the long thing');
+  const meant = (recOf(w.meta) || {}).activeTurnId || null;
+  w.send(person('HOLD-P the person\'s next thing, queued', 'm-p'));
+  await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-p'), 6000);
+  w.send(frame('now'));
+  await until(() => !!answer(w) && w.events('task_started').length >= 3, 8000);   // the interrupted turn, the jump's message, the person's row
+  await sleep(100);
+  return { w, ran, meant };
+}
+section('NOW — the message at the queue\'s head, the turn it meant interrupted, the person\'s row kept behind it; ONE notice', async (ok) => {
+  const [N0, NR, NE] = await Promise.all([nowScene('now'), nowScene('now-red-head', { script: mut("  try { placed = await jumpToHead(entry); } catch (e) {", "  try { placed = true; } catch (e) {", 'no-head') }), nowScene('now-reply-at-end', { env: { STAND_IN_INTERRUPT_REPLY_AT_END: '1' } })]);
+  const { w, ran, meant } = N0;
+  const p = answer(w), cid = jumpCid(w);
+  ok(ran && !!p && p.ok === true && p.mode === 'queued' && p.jump.level === 'now' && p.jump.did === 'stopped', 'the answer: ok, mode queued (its money waits for the frame\'s turn), did «stopped»', p);
+  const add = methods(w, 'thread/queue/add').find((r) => r.params.clientUserMessageId === cid);
+  const rp = w.rpc(), iU = rp.findIndex((r) => r.method === 'thread/queue/update' && userText(r) === `${HEAD('now')}\n${TEXT}`), iI = rp.findIndex((r) => r.method === 'turn/interrupt');
+  ok(!!add && userText(add) === TEXT && iU >= 0 && iI > iU, 'r14090 Q4: the message is queued with its PLAIN words; the agent\'s head line is set on it (thread/queue/update) only once it stands first, right before the interrupt', { add: add && userText(add), iU, iI });
+  const ints = methods(w, 'turn/interrupt');
+  ok(ints.length === 1 && ints[0].params.turnId === meant && !methods(w, 'thread/queue/delete').length, 'ONE turn/interrupt, naming the turn the jump meant — and NO sweep: nothing deleted from the queue', ints.map((r) => r.params));
+  const reorder = methods(w, 'thread/queue/reorder').pop();
+  ok(!!reorder && reorder.params.queuedSubmissionIds.length === 2, 'the message moved to the HEAD of the queue (a full order from a fresh list), the person\'s row behind it', reorder && reorder.params);
+  const iJ = idxOf(w, 'working on: ' + HEAD('now')), iP = idxOf(w, 'working on: HOLD-P');
+  ok(iJ >= 0 && iP > iJ, 'the queue drained the jump\'s message FIRST after the interrupted turn, then the person\'s row (kept, never swept)', { iJ, iP });
+  const n = notices(w).find((x) => x.jump && !x.jump.lost);
+  ok(!!n && n.jump.level === 'now' && n.jump.sender === FROM && n.jump.cliName === 'Codex' && /^Jumped — alpha · crew stopped the running turn/.test(n.text), 'ONE notice — the level, the sender, the program named as data (Codex)', n);
+  ok(!methods(w, 'thread/queue/start').length, 'the app-server\'s own drain began the message\'s turn: the wrapper started NOTHING beside it (r14081 R1: never a second start)', methods(w, 'thread/queue/start').map((r) => r.params));
+  { const e = NE.w, pe = answer(e), jE = idxOf(e, 'working on: ' + HEAD('now')), pE = idxOf(e, 'working on: HOLD-P');
+    ok(!!pe && pe.jump.did === 'stopped' && methods(e, 'turn/interrupt').length === 1 && jE >= 0 && pE > jE && !methods(e, 'thread/queue/start').length, 'r14090 Q5\'s ORDER: the interrupt answered only at the turn\'s end (the source\'s order) — the same: «stopped», the message first, the person\'s row behind it, no start beside the drain', { pe, jE, pE });
+    await e.end(); }
+  await w.end();
+  const rJ = idxOf(NR.w, 'working on: ' + HEAD('now')), rP = idxOf(NR.w, 'working on: HOLD-P');
+  ok(!!answer(NR.w) && !methods(NR.w, 'thread/queue/reorder').length && rP >= 0 && (rJ < 0 || rJ > rP), 'RED CONTROL (no move to the head, in a copy; it took the jump): the person\'s queued row runs FIRST — the message waits behind it', { rJ, rP });
+  await NR.w.end();
+});
+
+// ── RACE: the interrupt names the turn it meant (r14067 (1)) ──
+async function raceScene(tag, { script = undefined, alone = false } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_END_ON_ADD: 'jump-' } });
+  await w.up();
+  const ran = await w.running('HOLD-R the long thing');
+  const meant = (recOf(w.meta) || {}).activeTurnId || null;
+  if (alone) {   // r14090 Q4: no row before it — the turn ends at its add and the queue drains the jump's OWN row at once
+    w.send(frame('now'));
+    await until(() => !!answer(w) && (idxOf(w, 'working on: ' + TEXT) >= 0 || idxOf(w, 'working on: ' + HEAD('now')) >= 0), 8000);
+    return { w, ran, meant };
+  }
+  w.send(person('HOLD-Q the person\'s own message', 'm-q'));
+  await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-q'), 6000);
+  // the person's row is the queue's head: the stand-in ends the running turn at the jump's add, and drains the person's row FIRST
+  w.send(frame('now'));
+  await until(() => !!answer(w), 8000);
+  await sleep(150);
+  return { w, ran, meant };
+}
+section('RACE — the turn the jump meant ended by itself before the interrupt: none is sent, the person\'s turn runs on', async (ok) => {
+  const [R0, RR, RA, RAR] = await Promise.all([raceScene('race'), raceScene('race-red', { script: mutAll([['  const runs = () => !!meant && meta.activeTurnId === meant && !completedTurns.has(meant);', '  const runs = () => !!meant && !!meta.activeTurnId;'], ['    if (!(await interruptTurn(meant)) && jumpAct', '    if (!(await interruptTurn(meta.activeTurnId)) && jumpAct']], 'next-turn') }),
+    raceScene('race-alone', { alone: true }), raceScene('race-alone-red', { alone: true, script: mut("input: encodeUserInput(c.text, []), clientUserMessageId: entry.cid }, 30000); }", "input: encodeUserInput(JK.jumpHead(level, sender) + '\\n' + c.text, []), clientUserMessageId: entry.cid }, 30000); }", 'line-at-add') })]);
+  const { w, ran, meant } = R0;
+  const p = answer(w), cid = jumpCid(w);
+  const add = methods(w, 'thread/queue/add').find((r) => r.params.clientUserMessageId === cid);
+  ok(ran && !!meant && !methods(w, 'turn/interrupt').length && !!p && p.jump.did === 'ran' && p.mode === 'queued' && p.jump.first === true, 'NO turn/interrupt (the turn it meant was over; the turn running now is the person\'s own) — the answer says nothing stopped: did «ran», and where it stands: first (r14090 Q3: a placed one stays first, it runs next)', { ints: methods(w, 'turn/interrupt').length, p });
+  ok(!!add && userText(add) === TEXT && !updOf(w).length && !notices(w).some((x) => x.jump && !x.jump.lost), 'r14090 Q4: its PLAIN words were queued and never given the head line (it stopped nothing) — no update, no «stopped» notice', { add: add && userText(add), upd: updOf(w).map(userText) });
+  await w.end();
+  const ints = methods(RR.w, 'turn/interrupt');
+  ok(ints.length === 1 && ints[0].params.turnId !== RR.meant, 'RED CONTROL (the interrupt aimed at whatever runs now, in a copy): the NEXT turn — the person\'s own message — is interrupted', ints.map((r) => r.params));
+  await RR.w.end();
+  ok(idxOf(RA.w, 'working on: ' + TEXT) >= 0 && idxOf(RA.w, 'working on: ' + HEAD('now')) < 0 && answer(RA.w).jump.did === 'ran', 'r14090 Q4: the turn ended by itself DURING the add and the queue drained the jump\'s own row at once — with its plain words: nothing claimed a stop', { a: answer(RA.w) });
+  await RA.w.end();
+  ok(idxOf(RAR.w, 'working on: ' + HEAD('now')) >= 0, 'RED CONTROL (the head line queued with the add, in a copy): the row the turn\'s own end drained says a turn was stopped — nothing was');
+  await RAR.w.end();
+});
+
+// ── BOUND and the person's STOP ──
+async function deafScene(tag, { script = undefined, personStop = false, redWait = false, late = false } = {}) {
+  const w = start(tag, { script, env: late ? { STAND_IN_LATE_INTERRUPT_MS: '900', CODEX_WEBUI_JUMP_STOP_MS: '300' } : { STAND_IN_DEAF: '1', CODEX_WEBUI_JUMP_STOP_MS: personStop ? '60000' : '300' } });
+  await w.up();
+  const ran = await w.running('HOLD-D the deaf turn');
+  w.send(frame('now'));
+  await until(() => !!answer(w), 6000);
+  if (personStop) w.send({ type: 'interrupt' });
+  await until(() => !!back(w) && !!lostLine(w), redWait ? 1500 : 6000);
+  if (late) await until(() => w.events('turn_aborted').length >= 1, 6000);   // the interrupted turn ends LATE — past the act's bound
+  return { w, ran };
+}
+section('BOUND — a turn that never ends after the interrupt sends the message back, said; a person\'s Stop while it waits', async (ok) => {
+  const [D0, DR, DS, DL, DLR] = await Promise.all([deafScene('deaf'), deafScene('deaf-red', { redWait: true, script: mut('bound: setTimeout(() => { jumpStopBound(entry); }, JUMP_STOP_BOUND_MS) };', 'bound: setTimeout(() => { }, JUMP_STOP_BOUND_MS) };', 'no-bound') }), deafScene('deaf-stop', { personStop: true }),
+    deafScene('late', { late: true }), deafScene('late-red', { late: true, script: mut('    const jumpStopped = [jumpMeantEnded(jumpDone), jumpStops.delete(jumpDone)].some(Boolean);', '    const jumpStopped = jumpMeantEnded(jumpDone);', 'late-unmarked') })]);
+  const { w, ran } = D0;
+  const b = back(D0.w), lost = D0.w.events('jump_result')[0], line = lostLine(D0.w);
+  ok(ran && !!b && b.fromName === FROM && !!lost && lost.did === 'lost' && /did not stop/.test(lost.why) && methods(w, 'thread/queue/delete').length === 1, 'past the bound: the queued message is deleted, its words go back (no mode: the hub returns its slot), said once (jump_result lost)', { b, lost });
+  ok(!!line && line.jump.lost === 'bound' && line.jump.cliName === 'Codex' && /did not run: the running turn did not stop in time/.test(line.text), 'the receiver, told it runs now, reads ONE more line — it did not (by its code)', line);
+  await w.end();
+  ok(!!answer(DR.w) && !back(DR.w), 'RED CONTROL (a bound that does nothing, in a copy; it took the jump): the message waits behind a turn that never ends — for ever');
+  await DR.w.end();
+  const ls = lostLine(DS.w);
+  ok(!!back(DS.w) && /dropped by Stop/.test(back(DS.w).reason || '') && !!ls && ls.jump.lost === 'stop', 'a person\'s Stop while the jump waits: the sweep hands its words back as for any peer row, and the receiver reads ONE more line (a Stop dropped it)', { back: back(DS.w), ls });
+  await DS.w.end();
+  const la = DL.w.events('turn_aborted')[0];
+  ok(!!back(DL.w) && !!lostLine(DL.w) && !!la && !!la.jump, 'r14090 Q2: the act ended at its bound (the words back, one more line) and the turn the jump interrupted ended LATER — its end still names the jump (never the person\'s own cancel)', la);
+  await DL.w.end();
+  const lr = DLR.w.events('turn_aborted')[0];
+  ok(!!lr && !lr.jump, 'RED CONTROL (only the act\'s own turn marked, in a copy): the late end carries no mark — drawn as the person\'s own cancel, ended by the hub as one', lr);
+  await DLR.w.end();
+});
+
+// ── IDLE, REFUSED, the ADVERT ──
+section('IDLE / REFUSED / ADVERT — the wake it is; a level it does not serve; the advert; a paired machine\'s wrapper', async (ok) => {
+  const w = start('idle');
+  await w.up();
+  const caps = (recOf(w.meta) || {}).caps || {};
+  ok(JSON.stringify(caps.jumpLevels) === JSON.stringify(['now']), 'the side file adverts the level this wrapper serves: «now» (U2\'s contract: the hub reads it)', caps.jumpLevels);
+  w.send(frame('now'));
+  await until(() => !!answer(w), 6000);
+  const p = answer(w);
+  ok(!!p && p.mode === 'turn' && p.jump.did === 'ran' && !methods(w, 'turn/interrupt').length && !notices(w).length && methods(w, 'turn/start').some((r) => userText(r) === TEXT), 'no turn runs: the message runs at once as the wake it is (turn/start of its words, no head line, no notice)', p);
+  w.send(frame('kill', TEXT + ' (kill)'));
+  w.send({ ...frame('now', TEXT + ' (notification)'), kind: 'notification' });
+  await until(() => w.events('peer_message_result').filter((x) => x.ok === false && x.mode === 'undelivered').length >= 2, 6000);
+  const refused = w.events('peer_message_result').filter((x) => x.ok === false && x.mode === 'undelivered');
+  ok(refused.length === 2 && refused.every((x) => /serves no «(kill|now)» jump/.test(x.reason) && x.text.startsWith(TEXT)), 'a level it does not serve («kill», until its restart is built) and a notification carrying a jump: each REFUSED by name, its words back', refused);
+  await w.end();
+  const r = start('remote', { env: { VIBESPACE_REMOTE_SID: 'remote-leg' } });
+  await until(() => !!recOf(r.meta), 6000);
+  ok(!((recOf(r.meta) || {}).caps || {}).jumpLevels, 'a wrapper whose program runs on another machine adverts no level (U5 carries one over that road)');
+  await r.end();
+});
+
+// ── PAGE: the REAL Codex normalizer; the words ──
+section('PAGE — through the REAL Codex normalizer: the notice and the lost line; the page\'s words equal the wrapper\'s English', async (ok) => {
+  const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
+  const JK = require(path.join(REPO, 'src/jump-kill.js'));
+  const NW = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
+  const t = (k, p = {}) => String(k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
+  const mm = new CodexMessageManager('cx-jump');
+  const j1 = { level: 'now', sender: FROM, cliName: 'Codex' }, j2 = { level: 'now', sender: FROM, cliName: 'Codex', lost: 'bound' };
+  for (const [j, text] of [[j1, JK.jumpNoticeText(j1)], [j2, JK.jumpLostText(j2)]]) mm.processLive({ type: 'event_msg', payload: { type: 'jump_notice', jump: j, text } });
+  const drawn = mm.messages.filter((m) => m.noticeKind === 'jump').map((m) => m.content[0]);
+  ok(drawn.length === 2 && drawn[0].jump.cliName === 'Codex' && !drawn[0].jump.lost && drawn[1].jump.lost === 'bound', 'two jump lines on the page — the act, then its loss by code — each with its facts (the program named as data)', drawn.map((c) => c.jump));
+  ok(drawn.every((c) => NW.jumpNoticeWords(c.jump, t) === c.text), 'the page\'s words by code equal the wrapper\'s English (src/jump-kill.js: the same words every wrapper writes)', drawn.map((c) => [NW.jumpNoticeWords(c.jump, t), c.text]));
+  mm.processLive({ type: 'event_msg', payload: { type: 'jump_result', did: 'lost', why: 'x' } });
+  ok(!mm.messages.some((m) => m.noticeKind === 'unknown-record' || m.noticeKind === 'unknown-fields'), 'jump_result draws no card and no «unknown record» (the wrapper\'s answer to the hub, skipped by name)');
+});
+
+// ── HUB: the Codex reader settles with what the jump did ──
+section('HUB — the Codex reader hands the ladder what the jump did (r13989: road (ii) tells a told jump by it)', async (ok) => {
+  const CE = 'src/server/stdout/codex-events.js', CESRC = read(CE);
+  const engineAny = new Proxy({}, { get: () => () => { } });
+  const settleOf = async (CEm) => {
+    const calls = [];
+    const L = new Proxy({}, { get: (_, k) => (k === 'settleRpcDelivery' ? (cid, o) => { calls.push({ cid, ...o }); } : () => undefined) });
+    let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
+    const S = { backend: 'codex', backendSessionId: 'th-hub', mode: 'chat' };
+    CEm.create({ engine: engineAny, deliverRef: L, permissionRulesRef: null }).attach(S, 'w-hub', pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+    if (feed) feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'peer_message_result', ok: true, mode: 'queued', jump: { level: 'now', did: 'stopped' } } }) + '\n');
+    await sleep(40);
+    return calls;
+  };
+  const real = await settleOf(require(path.join(REPO, CE)));
+  ok(real.length === 1 && real[0].cid === 'th-hub' && real[0].mode === 'queued' && real[0].did === 'stopped', 'the REAL Codex reader settles the jump\'s answer with its mode AND what it did (stopped: the receiver was told)', real);
+  const cut = await settleOf(M.load(CE, editAnchor(CESRC, ", did: msg.payload.jump && typeof msg.payload.jump.did === 'string' ? msg.payload.jump.did : null }); }", ' }); }', CE), 'no-did'));
+  ok(cut.length === 1 && cut[0].did === undefined, 'RED CONTROL (the reader without what it did, in a copy): the ladder cannot tell a told jump — the hub\'s own hand-back would say no line', cut);
+  const LS = read('src/server/conversation-deliver.js');
+  ok(/waitKey: `\$\{rpc\.s\.backend \|\| 'claude'\}:\$\{cid\}`, \.\.\.\(jumpServed \? \{ jump: \{ level: jumpServed, sender: /.test(LS), 'the rpc rung\'s queued note keeps the jump\'s level and sender (the entry the told mark and the hub\'s line read)');
+});
+
+// ── M1: the interrupt refused after the answer went (r14080 M1) ──
+async function refusedScene(tag, { script = undefined } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_REFUSE: 'turn/interrupt', CODEX_WEBUI_JUMP_STOP_MS: '4000' } });
+  await w.up();
+  const ran = await w.running('HOLDMS-900- the turn that refuses the interrupt');
+  w.send(frame('now'));
+  await until(() => !!answer(w), 6000);
+  await until(() => w.events('task_complete').length >= 1, 5000);   // the turn ends by itself
+  w.send(person('P-after the order fence', 'm-fence'));   // r14090 Q6: an ORDER, not a sleep — a row left standing drained at the turn's end, before this
+  await until(() => idxOf(w, 'working on: P-after') >= 0, 6000);
+  return { w, ran };
+}
+section('M1 — the interrupt refused after «stopped» was said: the act ends by ONE road — the row deleted first, ONE hand-back, ONE more line; it never runs as well', async (ok) => {
+  const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant)) && jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound');", '    await interruptTurn(meant);', 'refusal-unread') })]);
+  const { w, ran } = F0;
+  const backs = answers(w).filter((p) => p.ok === false && p.text === TEXT), lines = notices(w).filter((x) => x.jump && x.jump.lost);
+  ok(ran && !!answer(w) && answer(w).jump.did === 'stopped' && methods(w, 'turn/interrupt').length === 1, 'the answer «stopped» went, then the interrupt was refused (the stand-in answered it with an error; the turn ran on)', answer(w));
+  ok(backs.length === 1 && methods(w, 'thread/queue/delete').length === 1 && idxOf(w, 'working on: ' + TEXT) < 0 && idxOf(w, 'working on: ' + HEAD('now')) < 0 && idxOf(w, 'working on: P-after') >= 0, 'ONE hand-back with the queued row deleted first — and when the turn ended by itself the message did NOT run as well (the person\'s next message ran with nothing before it)', { backs: backs.length, deletes: methods(w, 'thread/queue/delete').length });
+  ok(lines.length === 1 && lines[0].jump.lost === 'bound' && w.events('jump_result').filter((x) => x.did === 'lost').length === 1, 'the told receiver reads ONE more line (the running turn did not stop), said once', lines);
+  await w.end();
+  const rb = answers(FR.w).filter((p) => p.ok === false && p.text === TEXT);
+  const rJ = idxOf(FR.w, 'working on: ' + HEAD('now')), rP = idxOf(FR.w, 'working on: P-after');
+  ok(rb.length === 0 && rJ >= 0 && rP > rJ && !lostLine(FR.w), 'RED CONTROL (the refusal unread, in a copy): the row stands at the head and runs when the turn ends by itself, before the person\'s next message — the receiver, told it stopped the turn, reads nothing else', { rb: rb.length, rJ, rP });
+  await FR.w.end();
+});
+
+// ── M2: a hand-back only when the row is known gone (r14080 M2) ──
+async function keptScene(tag, { script = undefined } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_DEAF: '1', STAND_IN_REFUSE: 'thread/queue/delete', CODEX_WEBUI_JUMP_STOP_MS: '300' } });
+  await w.up();
+  const ran = await w.running('HOLDMS-1400- the deaf turn that ends by itself');
+  w.send(frame('now'));
+  await until(() => !!answer(w), 6000);
+  await until(() => idxOf(w, 'working on: ' + HEAD('now')) >= 0, 6000);
+  await sleep(200);
+  return { w, ran };
+}
+section('M2 — past the bound the queued row cannot be deleted: NO hand-back — the message stays where it is, said, and runs ONCE', async (ok) => {
+  const [K0, KR] = await Promise.all([keptScene('kept'), keptScene('kept-red', { script: mut("    } catch (e) { log(`jump: thread/queue/delete failed for ${entry.qid} (${(e && (e.code || e.message)) || 'error'}) — a fresh list says where it is`); }", "    } catch (e) { return 'gone'; }", 'gone-unknown') })]);
+  const { w, ran } = K0;
+  const kept = w.events('jump_result').find((x) => x.did === 'kept');
+  ok(ran && methods(w, 'thread/queue/delete').length === 1 && methods(w, 'thread/queue/list').length >= 2 && !!kept && /could not be taken back/.test(kept.why), 'the bound asked the delete (refused) and a FRESH list still held the row: said — jump_result «kept», with why', kept);
+  ok(!answers(w).some((p) => p.ok === false && p.text === TEXT) && !lostLine(w) && idxOf(w, 'working on: ' + HEAD('now')) >= 0, 'NO hand-back and no «did not run» line — the message stays and runs ONCE when the turn ends by itself');
+  await w.end();
+  ok(answers(KR.w).some((p) => p.ok === false && p.text === TEXT) && idxOf(KR.w, 'working on: ' + HEAD('now')) >= 0, 'RED CONTROL (a failed delete taken for gone, in a copy): the words go back AND the row still runs — one message delivered twice');
+  await KR.w.end();
+});
+
+// ── M3: the act never outlives its cause (r14080 M3 / r14081 R1) ──
+async function drainScene(tag, { script = undefined, refuse = false, silent = false } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_NO_DRAIN_ON_INTERRUPT: '1', CODEX_WEBUI_JUMP_RUN_MS: '300', ...(refuse ? { STAND_IN_START_REFUSE_INTERRUPTED: '1' } : {}), ...(silent ? { STAND_IN_START_SILENT: '1' } : {}) } });
+  await w.up();
+  const ran = await w.running('HOLD-M the turn the jump stops');
+  w.send(frame('now'));
+  await until(() => !!answer(w), 6000);
+  await until(() => idxOf(w, 'working on: ' + HEAD('now')) >= 0 || !!back(w), 2500);
+  if (silent) return { w, ran };
+  await until(() => w.events('task_complete').length >= 1 || !!back(w), 1500);   // the message's own turn over (or its words back): the thread idle again
+  const ran2 = await w.running('HOLD-L a later long turn', 'm-later');   // a later «now»: does the act still stand?
+  w.send(frame('now', TEXT + ' (later)', { jumpId: 'agent-groups:g-00000001:gm-2' }));
+  await until(() => answers(w).filter((p) => p.jump).length >= 2, 6000);
+  await sleep(100);
+  return { w, ran, ran2 };
+}
+section('M3 — no drain after the interrupt (0.177.3\'s source): the wrapper starts the message\'s own row; a refused start ends the act by its one road; a later «now» stops again', async (ok) => {
+  const [S0, SF, SR, SS, SSR] = await Promise.all([drainScene('nodrain'), drainScene('nodrain-refused', { refuse: true }), drainScene('nodrain-red', { script: mut('  jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);', '  jumpAct.bound = setTimeout(() => { }, JUMP_RUN_BOUND_MS);', 'no-run-bound') }),
+    drainScene('silent', { silent: true }), drainScene('silent-red', { silent: true, script: mut("  // r14090 Q5: THE START's SUCCESS IS ITS TURN's WITNESS (the answer's shape is not established): no turn of it within the bound ⇒ the act's end\n", '  if (asString(r?.turn?.id)) { actOff(entry); return; }\n', 'answer-trusted') })]);
+  const starts = methods(S0.w, 'thread/queue/start');
+  ok(S0.ran && starts.length >= 1 && /^qs-/.test(String(starts[0].params.queuedSubmissionId || '')), 'the turn it meant ended by the interrupt and the app-server started nothing: past the bound the wrapper starts the message\'s OWN row (thread/queue/start naming it — never the whole queue)', starts.map((r) => r.params));
+  ok(idxOf(S0.w, 'working on: ' + HEAD('now')) >= 0 && !back(S0.w), 'the message ran (its own turn began: the act ended) — nothing handed back');
+  const p2 = answers(S0.w).filter((p) => p.jump)[1];
+  ok(S0.ran2 && !!p2 && p2.jump.did === 'stopped', 'a LATER «now» stops the running turn again — the act ended with its cause', p2);
+  await S0.w.end();
+  const b = back(SF.w), line = lostLine(SF.w), f2 = answers(SF.w).filter((p) => p.jump)[1];
+  ok(!!b && methods(SF.w, 'thread/queue/start').length >= 1 && methods(SF.w, 'thread/queue/delete').length >= 1 && idxOf(SF.w, 'working on: ' + HEAD('now')) < 0 && !!line && line.jump.lost === 'unstarted' && /its turn did not start after the stop/.test(line.text), 'the start REFUSED (an interrupted thread, in the stand-in): the act ends by its one road — the row deleted, ONE hand-back, ONE more line (its turn did not start)', { b, line });
+  ok(!!f2 && f2.jump.did === 'stopped', '…and a later «now» stops again', f2);
+  await SF.w.end();
+  const r2 = answers(SR.w).filter((p) => p.jump)[1];
+  ok(idxOf(SR.w, 'working on: ' + HEAD('now')) < 0 && !methods(SR.w, 'thread/queue/start').length && !!r2 && r2.jump.did === 'ran', 'RED CONTROL (no bound after the stop, in a copy): the message never runs, and a later «now» reads «another jump is acting» and stops nothing', r2);
+  await SR.w.end();
+  const sb = back(SS.w), sl = lostLine(SS.w);
+  ok(methods(SS.w, 'thread/queue/start').length === 1 && !!sb && !!sl && sl.jump.lost === 'unstarted' && idxOf(SS.w, 'working on: ' + HEAD('now')) < 0, 'r14090 Q5: the start ANSWERED and began nothing (the stand-in) — judged by its turn\'s witness, not the answer: the act ends by its one road, the words back, one more line', { sb, sl });
+  await SS.w.end();
+  ok(methods(SSR.w, 'thread/queue/start').length === 1 && !back(SSR.w) && idxOf(SSR.w, 'working on: ' + HEAD('now')) < 0, 'RED CONTROL (the answer\'s field taken for the turn, in a copy): the act ends in silence — the message never runs and nothing goes back');
+  await SSR.w.end();
+});
+
+// ── M4: no interrupt unless the message stands first (r14080 M4) ──
+async function unplacedScene(tag, { script = undefined } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_REFUSE: 'thread/queue/reorder' } });
+  await w.up();
+  const ran = await w.running('HOLD-U the long thing');
+  w.send(person('HOLD-V the person\'s next thing, queued', 'm-v'));
+  await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-v'), 6000);
+  w.send(frame('now'));
+  await until(() => !!answer(w) && listAfter(w, 'thread/queue/reorder'), 6000);   // r14090 Q6: an ORDER — the refresh after the frame's last call
+  return { w, ran };
+}
+async function headListScene(tag, { script = undefined } = {}) {   // r14090 Q3: a jump not placed, then one that is
+  const w = start(tag, { script, env: { STAND_IN_REFUSE_ONCE: 'thread/queue/reorder' } });
+  await w.up();
+  const ran = await w.running('HOLD-H the long thing');
+  w.send(person('HOLD-P the person\'s row', 'm-h'));
+  await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-h'), 6000);
+  w.send(frame('now', TEXT + ' (A)', { jumpId: 'agent-groups:g-00000001:gm-a' }));
+  await until(() => answers(w).filter((x) => x.jump).length >= 1, 6000);
+  w.send(frame('now', TEXT + ' (B)', { jumpId: 'agent-groups:g-00000001:gm-b' }));
+  await until(() => answers(w).filter((x) => x.jump).length >= 2 && (idxOf(w, 'working on: HOLD-P') >= 0 || idxOf(w, 'working on: ' + TEXT + ' (A)') >= 0), 8000);
+  return { w, ran };
+}
+section('M4 — the reorder refused: the message does not stand first, so NOTHING is stopped — the head line leaves, the answer says it runs in its place', async (ok) => {
+  const [U0, UR, H0, HR] = await Promise.all([unplacedScene('unplaced'), unplacedScene('unplaced-red', { script: mut('  if (placed && entry.qid && runs()) {', '  if (entry.qid && runs()) {', 'stop-unplaced') }),
+    headListScene('headlist'), headListScene('headlist-red', { script: mut('  if (!placed) { const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1); }', '  if (false) { }', 'kept-in-head') })]);
+  const { w, ran } = U0;
+  const p = answer(w);
+  ok(ran && methods(w, 'thread/queue/reorder').length === 1 && !methods(w, 'turn/interrupt').length && !!p && p.jump.did === 'ran' && p.jump.first === false, 'the reorder was asked and refused: NO turn/interrupt — the answer says it runs in its place (did «ran», not first)', p);
+  ok(!updOf(w).length && !notices(w).length, 'r14090 Q4: its plain words stand as queued — no head line was ever set (no update), and no notice claims a stop', updOf(w).map(userText));
+  await w.end();
+  ok(methods(UR.w, 'turn/interrupt').length === 1 && notices(UR.w).some((x) => x.jump && !x.jump.lost), 'RED CONTROL (the stop not gated on its place, in a copy): the turn is stopped and the notice says it runs now — while the person\'s row stands first');
+  await UR.w.end();
+  { const hw = H0.w, a = answers(hw).filter((x) => x.jump), iB = idxOf(hw, 'working on: ' + HEAD('now')), iP = idxOf(hw, 'working on: HOLD-P'), iA = idxOf(hw, 'working on: ' + TEXT + ' (A)');
+    ok(a.length === 2 && a[0].jump.did === 'ran' && a[0].jump.first === false && a[1].jump.did === 'stopped' && iB >= 0 && iP > iB && (iA < 0 || iA > iP), 'r14090 Q3: A, not placed («in its place»), stays out of the head list — the next jump B goes first and the person\'s row keeps its place ahead of A', { a: a.map((x) => x.jump), iB, iP, iA });
+    await hw.end(); }
+  { const hr = HR.w, iA = idxOf(hr, 'working on: ' + TEXT + ' (A)'), iP = idxOf(hr, 'working on: HOLD-P');
+    ok(iA >= 0 && (iP < 0 || iA < iP), 'RED CONTROL (A left in the head list, in a copy): the next jump\'s reorder moves A ahead of the person\'s row although its answer said «in its place»', { iA, iP });
+    await hr.end(); }
+});
+
+// ── TWO jumps at once (r14080 (i)) ──
+async function twoScene(tag, { script = undefined } = {}) {
+  const w = start(tag, { script, env: { STAND_IN_DEAF: '1' } });
+  await w.up();
+  const ran = await w.running('HOLDMS-900- the long thing');
+  w.k.stdin.write(JSON.stringify(frame('now')) + '\n' + JSON.stringify(frame('now', TEXT + ' (second)', { jumpId: 'agent-groups:g-00000001:gm-2' })) + '\n');   // one write: two frames
+  await until(() => answers(w).filter((p) => p.jump).length >= 2, 6000);
+  await until(() => w.events('task_started').length >= 3, 5000);   // the long turn, then the two messages' own
+  await sleep(100);
+  return { w, ran };
+}
+section('TWO — two jumps at once: the frames are taken one at a time — ONE interrupt, ONE notice «stopped», the second right behind the first', async (ok) => {
+  const [T0, TR] = await Promise.all([twoScene('two'), twoScene('two-red', { script: mut('      const turn = jumpTurnstile.then(take, take);', '      const turn = take();', 'no-turnstile') })]);
+  const { w, ran } = T0;
+  const ps = answers(w).filter((p) => p.jump);
+  ok(ran && ps.length === 2 && ps.filter((p) => p.jump.did === 'stopped').length === 1 && ps.filter((p) => p.jump.did === 'ran').length === 1, 'one answer «stopped», the other «ran» (behind it: nothing more to stop)', ps.map((p) => p.jump));
+  ok(methods(w, 'turn/interrupt').length === 1 && notices(w).filter((x) => x.jump && !x.jump.lost).length === 1, 'ONE interrupt and ONE notice for the one stop', notices(w));
+  const iA = idxOf(w, 'working on: ' + HEAD('now')), iB = idxOf(w, 'working on: ' + TEXT + ' (second)');
+  ok(iA >= 0 && iB > iA, 'the first runs first, the second right behind it', { iA, iB });
+  await w.end();
+  const rs = answers(TR.w).filter((p) => p.jump);
+  ok(rs.filter((p) => p.jump.did === 'stopped').length === 2 && notices(TR.w).filter((x) => x.jump && !x.jump.lost).length === 2, 'RED CONTROL (each frame taken as it comes, in a copy): both read the same running turn — two notices «stopped» for one stop', rs.map((p) => p.jump));
+  await TR.w.end();
+});
+
+// ── DRAWN: the end of a turn a jump stopped (r14080 (ii), fence 2) ──
+section('DRAWN — a turn a jump stopped: its record names the jump; no «Interrupted» of the person\'s on the page (Codex, Claude); the Codex reader ends that turn under the jump\'s mark', async (ok) => {
+  const w = start('drawn');
+  await w.up();
+  await w.running('HOLD-W the turn the jump stops');
+  w.send(frame('now'));
+  await until(() => w.events('turn_aborted').length >= 1 && idxOf(w, 'working on: ' + HEAD('now')) >= 0 && w.events('task_complete').length >= 1, 6000);   // the message's own turn over: the thread idle
+  const ab = w.events('turn_aborted')[0];
+  ok(!!ab && !!ab.jump && ab.jump.level === 'now', 'the jump-stopped turn\'s turn_aborted names the jump (the page and the hub read it)', ab);
+  await w.running('HOLD-X the person stops this one', 'm-x');
+  w.send({ type: 'interrupt' });
+  await until(() => w.events('turn_aborted').length >= 2, 6000);
+  ok(w.events('turn_aborted').length === 2 && !w.events('turn_aborted')[1].jump, 'a person\'s own Stop\'s turn_aborted names none', w.events('turn_aborted'));
+  await w.end();
+  const CMR = 'src/codex-message-manager.js';
+  const RECS = w.recs.slice();   // r14090 Q6: THIS RUN's OWN RECORDS — the real wrapper's, fed to the normalizer and the hub's reader
+  const cancels = (MM) => { const mm = new MM('cx-drawn-' + Math.random().toString(36).slice(2)); for (const r of RECS) { try { mm.processLive(r); } catch { } } return mm.messages.filter((m) => m.status === 'interrupted').length; };
+  ok(cancels(require(path.join(REPO, CMR)).CodexMessageManager) === 1, 'the REAL Codex normalizer over this run\'s own records: the jump-stopped turn draws NO «Interrupted» (the person\'s own cancel\'s row — the jump\'s notice is that stop\'s line); the person\'s Stop draws its one');
+  ok(cancels(M.load(CMR, editAnchor(read(CMR), " && !(event.jump && typeof event.jump === 'object')) {", ') {', CMR), 'cancel-row').CodexMessageManager) === 2, 'RED CONTROL (the Codex normalizer without the mark, in a copy): the same records draw the jump\'s stop as the person\'s own cancel');
+  // (the Claude normalizer's same rule is legged in scripts/test-claude-jump.mjs over ITS real wrapper's records)
+  const CE = 'src/server/stdout/codex-events.js', CESRC = read(CE);
+  const endsOf = async (CEm) => {
+    const ends = [];
+    const engine = new Proxy({}, { get: (_, k) => (k === 'noteTurnEnd' ? (s, rec) => { ends.push({ mark: s._turnJumpStop === true, type: rec && rec.payload ? rec.payload.type : null }); } : () => { }) });
+    const L = new Proxy({}, { get: (_, k) => (k === 'noteTurnEnded' ? () => { ends.push({ delivery: true }); } : () => undefined) });   // the delivery's turn end (the Claude reader's own)
+    let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
+    const S = { backend: 'codex', backendSessionId: 'th-drawn', mode: 'chat' };
+    CEm.create({ engine, deliverRef: L, permissionRulesRef: null }).attach(S, 'w-drawn', pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+    for (const r of RECS) if (feed) feed(JSON.stringify(r) + '\n');   // r14090 Q6: the run's own records, in their order
+    await until(() => ends.filter((x) => x.delivery).length >= 3, 2000);   // three turn ends reached the reader (an event, not a sleep)
+    const turnEnds = ends.filter((x) => !x.delivery);
+    const firstEnd = ends.findIndex((x) => x.delivery);
+    return { ends: turnEnds, all: ends, deliveryFirst: firstEnd >= 0 && ends[firstEnd + 1] && ends[firstEnd + 1].type === 'turn_aborted', markAfter: S._turnJumpStop === true };
+  };
+  const real = await endsOf(require(path.join(REPO, CE)));
+  ok(real.ends.length === 2 && real.ends[0].type === 'turn_aborted' && real.ends[0].mark === true && real.ends[1].type === 'task_complete' && real.ends[1].mark === false && !real.markAfter && real.all.filter((x) => x.delivery).length === 3 && real.deliveryFirst, 'the REAL Codex reader over this run\'s own records: at the jump-stopped turn\'s end, the delivery\'s turn end once, then the engine\'s turn end under the mark (r14090: the side effects the Claude reader\'s end has — the lane settled, the per-turn state cleared, the pool\'s evaluation, noteRecovered, the stopped-by cleared — are that one function\'s; a walled one keeps its wall and arms no continue, U3\'s onWalledTurn read); the mark dies at the next record, the message\'s own turn ends unmarked; a person\'s Stop: as before', real);
+  const cut = await endsOf(M.load(CE, editAnchor(CESRC, '            session._turnJumpStop = true;\n            try { noteTurnEnd?.(session, msg); } catch {}\n', '', CE), 'no-jump-end'));
+  ok(cut.ends.length === 1 && cut.ends[0].type === 'task_complete', 'RED CONTROL (the reader without the branch, in a copy): the stopped turn never ends its own state — its walls ride into the message\'s turn, whose end is the one the engine reads', cut);
+});
+
+await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11]], ok);
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

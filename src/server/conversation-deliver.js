@@ -3128,7 +3128,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
             // waiting, the group's mark held, the charge OWED until a turn carries it (or released when it is handed back)
             machineTurn(); lastPostAt.set(cid, clock.now()); money.settled = true;
             const since = Number.isFinite(rpc.s._turnOpenedAt) ? rpc.s._turnOpenedAt : null;   // the turn it waits behind (acp-events / codex-events stamp it)
-            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}` }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
+            const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: rpc.s.name || null, holder: rpc.wc && rpc.wc.pid ? String(rpc.wc.pid) : null, waitKey: `${rpc.s.backend || 'claude'}:${cid}`, ...(jumpServed ? { jump: { level: jumpServed, sender: opts.fromName ? String(opts.fromName).slice(0, 200) : 'another session' } } : {}) }));   // the hold becomes the RESERVATION; the holder = the wrapper process that took it (round 2)
             afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined));
             return { ok: true, lane: 'rpc-queue', kind, steered: false, queued: true, since, peerName: rpc.s.name || null, ...(jumpServed ? { jumpHanded: jumpServed } : {}) };
           }

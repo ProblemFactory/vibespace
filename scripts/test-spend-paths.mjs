@@ -3555,15 +3555,33 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
   // nothing. The rule is the PRODUCER's, so the census below derives it.
   {
     const wrapper = read('data/bin/codex-chat-wrapper.js');
-    const emitters = [...wrapper.matchAll(/emitTaskEvent\('peer_message_result', \{([^}]*)\}/g)].map((m) => m[1]);
-    ok('§5b the wrapper has all six peer_message_result emitters (an unreadable census makes the next two vacuous)',
-      emitters.length === 6, String(emitters.length));
+    // B-60a0 U4 (主开发 r14090 Q1): THE CENSUS BY PRODUCER — every emitter named by what it answers (a new one is red until it is named
+    // here); the line's own prefix tells apart the two failures in the same words (the jump frame's catch speaks only while its answer did
+    // not go)
+    const emitters = [...wrapper.matchAll(/([^\n]{0,40})emitTaskEvent\('peer_message_result', \{([^}]*)\}/g)].map((m) => ({ pre: m[1], body: m[2] }));
+    const PRODUCERS = [
+      ['the Stop sweep hands a dropped queued peer row back — an EARLIER message', (e) => /^ ok: false, reason: 'dropped by Stop before it was delivered', text: /.test(e.body)],
+      ['the queue remove hands a removed peer row back — an EARLIER message', (e) => /^ ok: false, reason: 'removed from the queue before it was delivered', text: /.test(e.body)],
+      ['a peer frame steered into the running turn', (e) => /^ ok: true, mode: 'steered'\s*$/.test(e.body)],
+      ['a peer frame queued, or a steer that fell back to the queue', (e) => /^ ok: true, mode: 'queued', \.\.\.fell/.test(e.body)],
+      ['a peer frame that opened its own turn', (e) => /^ ok: true, mode: 'turn', \.\.\.fell/.test(e.body)],
+      ['the peer road\'s own failure — its words back', (e) => !/c\.answered/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind\s*$/.test(e.body)],
+      ['B-60a0 U4: a jump\'s act ended unrun, its row known gone — its words back (jumpEnd)', (e) => /^ ok: false, reason: why, text: entry\.text/.test(e.body)],
+      ['B-60a0 U4: this jump frame refused — mode «undelivered» (the settle gives its slot back)', (e) => /^ ok: false, mode: 'undelivered', reason, text: c\.text/.test(e.body)],
+      ['B-60a0 U4: a jump on an idle conversation — the wake it is', (e) => /^ ok: true, mode: 'turn', jump: \{ level, did: 'ran'\s*$/.test(e.body)],
+      ['B-60a0 U4: a jump that stopped the turn it meant', (e) => /^ ok: true, mode: 'queued', jump: \{ level, did: 'stopped'\s*$/.test(e.body)],
+      ['B-60a0 U4: a jump that runs where it stands — nothing stopped', (e) => /^ ok: true, mode: 'queued', jump: \{ level, did: 'ran', first: placed\s*$/.test(e.body)],
+      ['B-60a0 U4: a jump frame\'s failure while its answer had not gone — its words back', (e) => /if \(!c\.answered\) $/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind\s*$/.test(e.body)],
+    ];
+    const named = PRODUCERS.map(([n, f]) => [n, emitters.filter(f).length]);
+    ok('§5b THE CENSUS BY PRODUCER (r14090 Q1): the wrapper has exactly the twelve named peer_message_result emitters, each once (an unreadable census makes the next two vacuous)',
+      emitters.length === PRODUCERS.length && verdictOf(named.every(([, n]) => n === 1)), JSON.stringify({ count: emitters.length, named, unnamed: emitters.filter((e) => !PRODUCERS.some(([, f]) => f(e))).map((e) => e.body.slice(0, 90)) }));
     ok('§5b every ok:TRUE answer carries a `mode` — that is what makes it an answer about the frame we just wrote',
-      emitters.filter((e) => /ok: true/.test(e)).length === 3 && verdictOf(emitters.filter((e) => /ok: true/.test(e)).every((e) => /mode: '/.test(e))));
-    ok('§5b …and every ok:FALSE answer carries `text` and NO mode — two of the three are about a DIFFERENT, earlier message',
-      emitters.filter((e) => /ok: false/.test(e)).length === 3
-      && verdictOf(emitters.filter((e) => /ok: false/.test(e)).every((e) => /(?:^|[\s,])text\b/.test(e) && !/mode: '/.test(e))),
-      JSON.stringify(emitters.filter((e) => /ok: false/.test(e))));
+      emitters.filter((e) => /ok: true/.test(e.body)).length === 6 && verdictOf(emitters.filter((e) => /ok: true/.test(e.body)).every((e) => /mode: '/.test(e.body))));
+    ok('§5b …and every ok:FALSE answer is EITHER this frame\'s own refusal (mode «undelivered») OR mode-less with its text (a hand-back, or an answer about another frame)',
+      emitters.filter((e) => /ok: false/.test(e.body)).length === 6
+      && verdictOf(emitters.filter((e) => /ok: false/.test(e.body)).every((e) => /(?:^|[\s,])text\b/.test(e.body) && (/mode: 'undelivered'/.test(e.body) || !/mode: '/.test(e.body)))),
+      JSON.stringify(emitters.filter((e) => /ok: false/.test(e.body)).map((e) => e.body)));
     const L = mkLadder();
     await L.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' });
     ok('§5b a Stop dropping an EARLIER queued item settles nothing here (it is not about this frame)',
@@ -3571,6 +3589,12 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       && L.deliver._unsettledCount('cid-1') === 1);
     ok('§5b …so OUR answer still arrives, and a queue-add is charged (PRE-FIX: this stayed at 0 — a billed turn made free)',
       L.deliver.settleRpcDelivery('cid-1', { ok: true, mode: 'queued' }) === 'charged' && L.charged() === 1);
+    // B-60a0 U4 (r14090 Q1): THIS FRAME's OWN REFUSAL ({ok:false, mode «undelivered»} — the jump frame refused) settles as «undelivered»
+    // and charges nothing: its hold goes back
+    const L3 = mkLadder();
+    await L3.deliver.deliverToConversation('cid-1', 'job', { kind: 'notification', spendReason: 'job-notification' });
+    ok('§5b the frame\'s own refusal ({ok:false, mode «undelivered»}) answers «undelivered» and charges nothing — its hold given back, nothing left to settle',
+      L3.deliver.settleRpcDelivery('cid-1', { ok: false, mode: 'undelivered' }) === 'undelivered' && L3.charged() === 0 && L3.deliver._unsettledCount('cid-1') === 0, String(L3.charged()));
   }
   {   // …and the queue holds EVERY frame, so an earlier answer cannot take a later frame's entry
     const L = mkLadder();

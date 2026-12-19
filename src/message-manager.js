@@ -2216,11 +2216,8 @@ class MessageManager extends MessageWindow {
    *  facts (the level, the sender's name — another party's text, bounded —, the harness, no process list, what did not survive the stop)
    *  ride the line, the page words them in its own language (src/lib/notice-words.js jumpNoticeWords); the record's English is the same. */
   _processJumpNotice(raw, emit) {
-    const j = raw && raw.jump && typeof raw.jump === 'object' ? raw.jump : null;
-    if (!j || !['now', 'kill', 'gap'].includes(String(j.level))) return;
-    const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir' || b === 'mode') : [];   // r13983 N7: «the mode» the notice names rides its facts too
-    const lost = ['bound', 'stop', 'removed', 'ended', 'goal'].includes(j.lost) ? j.lost : null;   // r13973 J6: a jump it was told about did not run
-    const jump = { level: String(j.level), sender: String(j.sender || '').slice(0, 120), ...(typeof j.cliName === 'string' && j.cliName ? { cliName: j.cliName.slice(0, 40) } : {}), noList: !!j.noList, ...(back.length ? { back } : {}), ...(lost ? { lost } : {}) };
+    const jump = jumpNoticeFacts(raw && raw.jump);
+    if (!jump) return;
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'jump', content: [{ type: 'text', text: String(raw.text || '').slice(0, 2000), jump }] });
     if (emit) this._emit({ op: 'create', message: msg });
   }
@@ -2799,7 +2796,7 @@ class MessageManager extends MessageWindow {
     // (`text` empty, `stopLate.own`): the renderer says them in the reader's language, so search, an export or a preview never
     // shows another language's sentence.
     const lateRaw = raw.webui_stop_late && typeof raw.webui_stop_late === 'object' ? raw.webui_stop_late : null;
-    const drawsRow = !!(raw.is_error || (raw.subtype && raw.subtype !== 'success'));
+    const drawsRow = !!(raw.is_error || (raw.subtype && raw.subtype !== 'success')) && !(raw.webui_jump && typeof raw.webui_jump === 'object');   // B-60a0 U4 (r14080 (ii)): a turn a JUMP stopped draws no «Interrupted» (the person's own cancel's row) — the jump's notice is that stop's one line
     const stopLate = lateRaw ? { how: lateRaw.how === 'answered' ? 'answered' : 'billed', cut: lateRaw.cut !== false } : null;
     // B-fcd6 (r5807's first law): a turn the CLI began by itself after a Stop, interrupted on its init — said ONCE the same way: beside
     // the result's own row, else as a row of its own (no words stored: the renderer says them in the reader's language)
@@ -3252,6 +3249,14 @@ function unknownRecordJson(raw) {
 // no conversation (2026-09-20 census of 30 transcripts + every live buffer).
 // Anything NOT here and not in _processMessage's switch is an unknown-record
 // card — adding a type here is a DECISION that it deserves no card.
+/** B-60a0 U3 / U4: THE NOTICE's FACTS as a normalizer keeps them — bounded (the sender is another party's text), each fact by name; ONE
+ *  reader (src/codex-message-manager.js draws Codex's notice through it). → the facts, or null (not a jump's notice) */
+function jumpNoticeFacts(j) {
+  if (!j || typeof j !== 'object' || !['now', 'kill', 'gap'].includes(String(j.level))) return null;
+  const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir' || b === 'mode') : [];   // r13983 N7: «the mode» the notice names rides its facts too
+  const lost = ['bound', 'stop', 'removed', 'ended', 'goal', 'unstarted'].includes(j.lost) ? j.lost : null;   // r13973 J6: a jump it was told about did not run (U4: «unstarted», r14081 R1)
+  return { level: String(j.level), sender: String(j.sender || '').slice(0, 120), ...(typeof j.cliName === 'string' && j.cliName ? { cliName: j.cliName.slice(0, 40) } : {}), noList: !!j.noList, ...(back.length ? { back } : {}), ...(lost ? { lost } : {}) };
+}
 const KNOWN_IGNORED_RECORD_TYPES = new Set([
   // live stream, consumed by the server consumer
   'tool_progress', 'set_in_progress_tool_use_ids', 'rate_limit_event', 'compact_progress', 'command_lifecycle', 'stream_event', 'keep_alive',
@@ -3315,4 +3320,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

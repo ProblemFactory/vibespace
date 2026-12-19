@@ -491,6 +491,12 @@ let writeTimer = null;
 let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
 const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;
 if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate)
+// B-60a0 U4 (主开发 r14060): A MESSAGE THAT JUMPS THE QUEUE — the agent's head line, the words and the one kill road are src/jump-kill.js
+// (PURE, every wrapper's); the advert names the levels this wrapper serves (U2's contract: the hub reads it). None on a paired machine's
+// transport (U5 carries a level over that road).
+let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
+const JUMP_SERVED = REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' || typeof JK.jumpNoticeText !== 'function' ? [] : ['now'];
+if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;
 // THE FENCE (row B-cd4b — src/said-journal.js; the hub's half is src/server/session-stdout.js setupSessionPty `fence`): the answer to
 // a restoring hub's `webui_fence` is in the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it
 // (src/codex-message-manager.js skips the record).
@@ -1418,11 +1424,13 @@ function handleNotification(method, params) {
   if (method === 'turn/completed') {
     const status = params?.status || params?.turn?.status || 'completed';
     { const doneId = params?.turn?.id || params?.turnId || currentTurnId; if (doneId) { completedTurns.add(doneId); if (completedTurns.size > 50) completedTurns.delete(completedTurns.values().next().value); } }
+    const jumpDone = params?.turn?.id || params?.turnId || currentTurnId;
+    const jumpStopped = [jumpMeantEnded(jumpDone), jumpStops.delete(jumpDone)].some(Boolean);   // B-60a0 U4 (r14081 R1 / r14090 Q2): a turn a jump interrupted — however late its end
     const normalEnd = status === 'completed' || status === 'success' || !status;
     meta.activeTurnId = null;
     meta.streaming = false;
     activeTurnOwned = false; // the next turn/started decides its own ownership
-    if (status === 'interrupted' || status === 'cancelled' || status === 'canceled') emitTaskEvent('turn_aborted', { turn_id: currentTurnId });
+    if (status === 'interrupted' || status === 'cancelled' || status === 'canceled') emitTaskEvent('turn_aborted', { turn_id: currentTurnId, ...(jumpStopped ? { jump: { level: 'now' } } : {}) });   // B-60a0 U4 (r14080 (ii)): a jump stopped it — the page draws no cancel of the person's, the hub continues nothing
     // THE ERROR LIVES ON THE TURN, NOT ON THE PARAMS (measured 2026-09-08 against
     // the 0.153.4 schema: TurnCompletedNotification is {threadId, turn} and
     // Turn.error — "Only populated when the Turn's status is failed" — is the
@@ -2086,6 +2094,7 @@ function noteCidTurn(cid, turnId) {
   const c = asString(cid), t = asString(turnId);
   if (!c || !t) return;
   cidTurns.delete(c); cidTurns.set(c, t);
+  if (jumpsQueued.includes(c)) jumpWritten(c);   // B-60a0 U4: a jump's message is the turn's now — its act ends
   if (cidTurns.size > 200) cidTurns.delete(cidTurns.keys().next().value);
   for (const w of cidTurnWaiters.splice(0)) w();
 }
@@ -2383,8 +2392,9 @@ async function deleteQueuedItem(id, timeoutMs = 15000) {
 
 /** STOP CLEARS THE QUEUE (owner decision 2026-09-07 — every harness now, the
  *  ACP wrapper already did). The app-server DRAINS its own queue when a turn
- *  ends, including a turn ended by turn/interrupt (measured: the drained item
- *  starts a turn with no turn/start from us), so a Stop used to be followed
+ *  ends, including a turn ended by turn/interrupt (measured on 0.153.4: the drained item
+ *  starts a turn with no turn/start from us; the vendor's source at 0.177.3 says the queue starts nothing after an interrupt —
+ *  r14081 Q2, not measured here: the sweep's order is harmless under both), so a Stop used to be followed
  *  instantly by whatever was queued behind it. Two orderings are load-bearing:
  *   (a) the deletes run BEFORE turn/interrupt, or the drain wins the race;
  *   (b) each removal result is emitted BEFORE the emptied republish, because
@@ -2511,6 +2521,7 @@ async function _clearQueueForStop() {
       // ok:false hands the text back to the delivery ladder, which re-stashes it
       // for next-turn injection (the explicit `remove` path's rule, verbatim).
       if (known?.kind === 'peer' && known.text) emitTaskEvent('peer_message_result', { ok: false, reason: 'dropped by Stop before it was delivered', text: known.text, fromName: known.from || null, kind: known.via || null });
+      if (known?.jump) jumpLeft(known.jump, 'a Stop dropped it before it ran', 'stop');   // B-60a0 U4: said once; a told one, one more line
     }
     // THE DRAINED ROWS (lane codex-interrupted-putback — the owner, 2026-10-25 «可以 按照你推荐来»): a row the app-server
     // drained opened its own turn. If that turn is the one this Stop interrupts, the person's message was cut off before
@@ -2567,10 +2578,214 @@ function interruptTurn(turnId) {
   }
   const entry = { turnId, promise: null };
   entry.promise = request('turn/interrupt', { threadId: meta.threadId, turnId }, 30000)
-    .catch((e) => { log(`turn/interrupt failed for ${turnId}: ${e.message}`); })
-    .then(() => { if (interruptInFlight === entry) interruptInFlight = null; });
+    .then(() => true, (e) => { log(`turn/interrupt failed for ${turnId}: ${e.message}`); return false; })   // B-60a0 U4 (r14080 M1): → whether it was answered (a jump's act reads it; a Stop does not)
+    .then((answered) => { if (interruptInFlight === entry) interruptInFlight = null; return answered; });
   interruptInFlight = entry;
   return entry.promise;
+}
+
+// ── B-60a0 U4 (主开发 r14060 / r14067 / r14080 / r14081): «NOW» — CODEX's WRAPPER ──
+// U2's contract: the answer says what really happened (peer_message_result {ok, mode, jump:{level, did}}); the receiver reads ONE notice
+// (jump_notice, the words of src/jump-kill.js, cliName 'Codex'); a jump it was told about that does not run gets ONE more line. Codex's
+// queue is the APP-SERVER's own. Whether it starts its head after a turn ended BY AN INTERRUPT differs by version: the Stop's comment
+// above measured a drain on 0.153.4; the vendor's source at 0.177.3 says no (r14081 Q2: the queue's idle hook returns on the cause
+// «Interrupted»). «Now» holds under both (r14081 R1).
+// «Now» is: the message queued with the agent's head line and moved to the queue's head (behind the jumps already there); ONLY a message
+// that stands first stops anything (r14080 M4: a reorder that fails, a list not read to its end — nothing is stopped, the head line
+// leaves, the answer says it runs in its place); then the turn interrupted — NEVER the person's Stop's sweep (the person's queued rows
+// stay, behind it). THE INTERRUPT NAMES THE TURN IT MEANT (r14067 (1)): that turn over by itself first, none is sent. ONCE THE ANSWER
+// «stopped» WENT (r14080 M1) the act ends by ONE road, exactly once: the message's own turn begins (the app-server's witness: its
+// userMessage item names the cid), or THE ACT's END (jumpEnd) — the queued row KNOWN GONE first (M2: our delete answered; or, the delete
+// failed, a fresh full list lacks it while no turn could have taken it), then ONE hand-back and the ONE more line; a row that left by the
+// drain ran (nothing goes back); one that cannot be taken back stays, said (jump_result kept). THE ACT NEVER OUTLIVES ITS CAUSE (M3 / R1):
+// the turn it meant over, the message's turn begins by the drain within JUMP_RUN_BOUND_MS, or the wrapper starts its own row
+// (thread/queue/start with its id — never beside a drain that began); a refusal is the act's end. A refused interrupt is too. The jump
+// frames are taken ONE AT A TIME to their end (r14080 (i): stdin frames are not awaited one by one). The goal: «now» does nothing to it
+// (r14081 R5 (a): an interrupt changes no goal and starts no goal turn).
+const CLI_NAME = 'Codex';   // the notice names the program as data, never an id it compares
+const JUMP_STOP_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_STOP_MS) || 10000);
+const JUMP_RUN_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_RUN_MS) || 2000);   // r14081 R1: the drain's own chance after the stop
+let jumpSeq = 0;
+const jumpsQueued = [];   // the cids of the jumps this wrapper placed at the queue's head, in arrival order — until their turn starts or they go back
+let jumpAct = null;       // a «now» acting: { entry, turnId (the turn it meant), ended (that turn is over), bound }
+let jumpTurnstile = Promise.resolve();   // r14080 (i): ONE jump frame at a time, to its end
+const jumpStops = new Set();   // r14090 Q2: the turns a jump interrupted — a late end (past the act) is still a jump's stop; bounded
+function noteJumpStop(turnId) { if (!turnId) return; jumpStops.add(turnId); if (jumpStops.size > 50) jumpStops.delete(jumpStops.values().next().value); }
+function sayJump(entry) {
+  entry.told = true;   // the receiver was told it runs now: if it then does not, the page says so too
+  const j = { level: entry.level, sender: entry.sender, cliName: CLI_NAME };
+  record('event_msg', { type: 'jump_notice', jump: j, text: JK.jumpNoticeText(j) });
+}
+function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }
+/** A waiting jump leaves unrun (a person's Stop or remove — whose own road already handed its words back —, or the act's end): its act
+ *  ends, it is said once (jump_result lost) and, where the receiver was told, ONE more line (by its code). */
+function jumpLeft(entry, why, code) {
+  const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1);
+  actOff(entry);
+  if (entry.left) return;
+  entry.left = true;
+  emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'lost', why: String(why), at: Date.now() });
+  if (entry.told) { const n = { level: entry.level, sender: entry.sender, cliName: CLI_NAME, lost: Object.prototype.hasOwnProperty.call(JK.JUMP_LOST, code) ? code : 'ended' }; record('event_msg', { type: 'jump_notice', jump: n, text: JK.jumpLostText(n) }); }
+}
+/** The jump's message entered a turn (the app-server's witness: its userMessage item names the cid): its act ends. */
+function jumpWritten(cid) {
+  const i = jumpsQueued.indexOf(cid); if (i >= 0) jumpsQueued.splice(i, 1);
+  if (jumpAct && jumpAct.entry.cid === cid) actOff(jumpAct.entry);
+}
+/** The jump at the queue's head, behind the jumps already there — the order computed from a FRESH full list (the reorder's discipline:
+ *  a list read to its end, or nothing is moved). → true ONLY when the message stands first behind earlier jumps alone (r14080 M4); a
+ *  reorder that fails throws (the caller: not placed). */
+async function jumpToHead(entry) {
+  const { rows, complete } = await listQueueAll({ timeoutMs: 15000 });
+  if (!complete) { log('jump: the queue could not be read to its end — the message stays where the app-server placed it'); return false; }
+  const ids = rows.map((q) => asString(q?.id)).filter(Boolean);
+  const byCid = new Map(rows.map((q) => [asString(q?.clientUserMessageId), asString(q?.id)]));
+  const head = jumpsQueued.map((c) => byCid.get(c)).filter(Boolean);
+  if (!head.includes(byCid.get(entry.cid))) { log(`jump: ${entry.cid} is not in the queue the app-server listed — nothing is moved`); return false; }
+  const order = [...head, ...ids.filter((id) => !head.includes(id))];
+  if (order.join('\n') !== ids.join('\n')) await request('thread/queue/reorder', { threadId: meta.threadId, queuedSubmissionIds: order }, 15000);
+  return true;
+}
+/** IS THE QUEUED ROW KNOWN GONE (r14080 M2)? 'gone' — our delete answered (it never ran: the remove road's own verdict), or the delete
+ *  failed and a FRESH full list lacks it while no turn could have taken it (none of its own witnessed, none begun but the one it meant);
+ *  'left' — it left the queue by the drain ({deleted:false}: it ran — deleteQueuedItem's verdict), or the list lacks it while a turn could
+ *  have taken it: nothing goes back; 'kept' — it could not be taken back: it stays where it is. */
+async function jumpRowGone(entry, meant) {
+  if (entry.qid) {
+    try {
+      if (await deleteQueuedItem(entry.qid)) return 'gone';
+      log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — it left the queue (it ran)`);
+      return 'left';
+    } catch (e) { log(`jump: thread/queue/delete failed for ${entry.qid} (${(e && (e.code || e.message)) || 'error'}) — a fresh list says where it is`); }
+  }
+  try {
+    const { rows, complete } = await listQueueAll({ timeoutMs: 15000 });
+    if (!complete || rows.some((q) => asString(q?.clientUserMessageId) === entry.cid || (!!entry.qid && asString(q?.id) === entry.qid))) return 'kept';
+    return cidTurns.has(entry.cid) || (!!meta.activeTurnId && meta.activeTurnId !== meant) ? 'left' : 'gone';
+  } catch (e) { log(`jump: thread/queue/list failed (${(e && (e.code || e.message)) || 'error'}) — where the message is cannot be told`); return 'kept'; }
+}
+/** THE ACT's END (r14080 M1 / M2): once the answer went, a jump that will not run as said ends HERE, exactly once — the row KNOWN GONE
+ *  first, then ONE hand-back and the ONE more line (by its code); a row that left by the drain ran (nothing goes back); one that cannot
+ *  be taken back stays where it is, said (jump_result kept). */
+async function jumpEnd(entry, meant, why, code) {
+  if (entry.ending || entry.left) return;
+  entry.ending = true;
+  actOff(entry);
+  if (cidTurns.has(entry.cid)) return;   // its own turn began meanwhile: it runs
+  const verdict = await jumpRowGone(entry, meant);
+  if (verdict === 'gone' && !cidTurns.has(entry.cid) && !entry.left) {
+    queueMeta.delete(entry.cid);
+    retractUserRecord(entry.cid, why);   // it never reaches the app-server: its bubble claims no twin (the remove road's rule)
+    emitTaskEvent('peer_message_result', { ok: false, reason: why, text: entry.text, fromName: entry.fromName, kind: 'peer' });
+    jumpLeft(entry, why, code);
+  } else if (verdict === 'kept') {
+    log(`jump: ${why} — the queued message could not be taken back: it stays where it is and runs when the queue reaches it`);
+    emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'kept', why: `${why}; it could not be taken back from the queue — it stays there and runs when the queue reaches it`, at: Date.now() });
+  } else if (verdict === 'left') {
+    const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1);
+    log(`jump: ${why} — the queued message already left the queue (it ran): nothing goes back`);
+  }
+  refreshQueue();
+}
+/** the stop's bound: the turn it meant never ended after the interrupt — the act's end */
+function jumpStopBound(entry) {
+  if (!jumpAct || jumpAct.entry !== entry || jumpAct.ended) return;
+  log(`jump now: the running turn did not end within ${JUMP_STOP_BOUND_MS} ms of the interrupt — the act ends (the message back where it can be taken back)`);
+  jumpEnd(entry, jumpAct.turnId, `the running turn did not stop within ${JUMP_STOP_BOUND_MS} ms of the interrupt`, 'bound');
+}
+/** The turn the jump meant is over (r14081 R1): the message's own turn begins by the app-server's drain within JUMP_RUN_BOUND_MS, or the
+ *  wrapper starts its row. → true when it was the act's turn (its record carries the jump: the page and the hub read it) */
+function jumpMeantEnded(turnId) {
+  if (!jumpAct || jumpAct.ended || !turnId || turnId !== jumpAct.turnId) return false;
+  const entry = jumpAct.entry;
+  jumpAct.ended = true;
+  clearTimeout(jumpAct.bound);
+  jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);
+  if (jumpAct.bound.unref) jumpAct.bound.unref();
+  return true;
+}
+async function jumpRunBound(entry) {
+  if (!jumpAct || jumpAct.entry !== entry || cidTurns.has(entry.cid)) return;
+  const meant = jumpAct.turnId;
+  if (meta.activeTurnId) {   // a turn began — its own witness may still be on its way: never a second start beside a drain that began
+    await awaitCidTurns([entry.cid], Date.now() + JUMP_RUN_BOUND_MS);
+    if (cidTurns.has(entry.cid) || !jumpAct || jumpAct.entry !== entry) return;
+    actOff(entry);
+    log(`jump now: the turn ${meant} ended and another turn began before the message's own — it waits at the queue's head`);
+    emitTaskEvent('jump_result', { jumpId: entry.jumpId, level: entry.level, did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });
+    return;
+  }
+  if (!entry.qid) { await jumpEnd(entry, meant, 'the app-server named no queued row of it to start after the stop', 'unstarted'); return; }
+  log(`jump now: the turn ${meant} ended ${JUMP_RUN_BOUND_MS} ms ago and the app-server started nothing — the wrapper starts the message's row (r14081 R1)`);
+  let r = null;
+  try { r = await request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: entry.qid }, JUMP_STOP_BOUND_MS); }
+  catch (e) { if (!cidTurns.has(entry.cid)) await jumpEnd(entry, meant, `the app-server did not start it after the stop (${(e && e.message) || 'error'})`, 'unstarted'); return; }
+  // r14090 Q5: THE START's SUCCESS IS ITS TURN's WITNESS (the answer's shape is not established): no turn of it within the bound ⇒ the act's end
+  if (!cidTurns.has(entry.cid)) await awaitCidTurns([entry.cid], Date.now() + JUMP_RUN_BOUND_MS);
+  if (cidTurns.has(entry.cid) || !jumpAct || jumpAct.entry !== entry) return;
+  await jumpEnd(entry, meant, `its turn did not begin after the wrapper's start`, 'unstarted');
+}
+/** THE FRAME → the answer, with what it did: ran (no turn of its own to stop: an idle conversation runs it now; another jump acting:
+ *  behind it; the turn it meant already over, or the message not first: in its place) · stopped. `c.answered` once the answer went. */
+async function takeJumpFrame(msg, c) {
+  const level = String(msg.jump).slice(0, 12);
+  const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
+  if (c.peerKind !== 'peer' || !JUMP_SERVED.includes(level)) { refuse(`this agent's wrapper serves no «${level}» jump`); return; }
+  if (!meta.threadId) { refuse('its conversation has not started yet'); return; }
+  const sender = c.fromName || 'another session';
+  const entry = { level, jumpId: typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null, sender, fromName: c.fromName, text: c.text, n: ++jumpSeq, cid: '', qid: '', told: false, left: false, ending: false };
+  if (!meta.activeTurnId && !jumpAct) {   // no turn runs: the wake it is, its level unused
+    await startTurn(c.text);
+    c.record(true, '', c.text);
+    c.answered = true;
+    emitTaskEvent('peer_message_result', { ok: true, mode: 'turn', jump: { level, did: 'ran' } });
+    return;
+  }
+  const meant = jumpAct ? null : meta.activeTurnId;   // another jump acting: this one waits behind it — nothing more to stop
+  entry.cid = `jump-${process.pid}-${nextId++}`;
+  noteQueued(entry.cid, { kind: 'peer', msgId: '', from: c.fromName, text: c.text, via: 'peer', jump: entry });
+  noteRecordedUserCid(entry.cid);
+  let added = null;
+  // r14090 Q4: THE PLAIN WORDS FIRST — the head line (it says a turn was stopped) is set only once the row stands first, right before the
+  // interrupt: a turn that ends by itself during the add, the list or the reorder drains a row that claims nothing
+  try { added = await request('thread/queue/add', { threadId: meta.threadId, input: encodeUserInput(c.text, []), clientUserMessageId: entry.cid }, 30000); }
+  catch (e) { queueMeta.delete(entry.cid); recordedUserCids.delete(entry.cid); throw e; }   // r14080: a refused add leaves no noted cid behind (its words go back: the caller)
+  entry.qid = asString(added?.queuedSubmission?.id);
+  jumpsQueued.push(entry.cid);
+  let placed = false;
+  try { placed = await jumpToHead(entry); } catch (e) { log(`jump: thread/queue/reorder failed (${(e && (e.code || e.name)) || 'error'}) — the message does not stand first: nothing is stopped`); }
+  if (!placed) { const i = jumpsQueued.indexOf(entry.cid); if (i >= 0) jumpsQueued.splice(i, 1); }   // r14090 Q3: not placed — no later jump moves it to the head either
+  const runs = () => !!meant && meta.activeTurnId === meant && !completedTurns.has(meant);
+  const headed = `${JK.jumpHead(level, sender)}\n${c.text}`;
+  let lined = false;
+  if (placed && entry.qid && runs()) {   // r14090 Q4: one call more on the stop road — the line only on a row that stands first, the turn it meant still running
+    try { await request('thread/queue/update', { threadId: meta.threadId, queuedSubmissionId: entry.qid, input: encodeUserInput(headed, []) }, 15000); lined = true; }
+    catch (e) { log(`jump: the head line could not be set on the queued text (${(e && (e.code || e.name)) || 'error'}) — nothing is stopped`); }
+    if (lined && !runs()) {   // the turn it meant ended during the update: the line leaves again while it can (a row drained meanwhile ran with it: named)
+      lined = false;
+      try { await request('thread/queue/update', { threadId: meta.threadId, queuedSubmissionId: entry.qid, input: encodeUserInput(c.text, []) }, 15000); } catch (e) { log(`jump: the head line could not leave the queued text (${(e && (e.code || e.name)) || 'error'}) — it already ran`); }
+    }
+  }
+  if (lined) {
+    c.record(false, entry.cid, headed);
+    jumpAct = { entry, turnId: meant, ended: false, bound: setTimeout(() => { jumpStopBound(entry); }, JUMP_STOP_BOUND_MS) };
+    if (jumpAct.bound.unref) jumpAct.bound.unref();
+    sayJump(entry);
+    c.answered = true;
+    emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level, did: 'stopped' } });
+    log(`jump now: the turn ${meant} is interrupted — the message runs first when it ends (the queue kept behind it)`);
+    noteJumpStop(meant);   // r14090 Q2: its end, whenever it comes, is a jump's stop
+    if (!(await interruptTurn(meant)) && jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound');
+    refreshQueue();
+    return;
+  }
+  // r14067 (1) / r14080 M4 / r14090 Q3: THE TURN IT MEANT IS OVER, THE MESSAGE NOT FIRST, or another jump acts: no interrupt — the message
+  // runs where it stands, its plain words; the answer says whether that is first (a placed one stays first: it runs next)
+  c.record(false, entry.cid, c.text);
+  c.answered = true;
+  emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', jump: { level, did: 'ran', first: placed } });
+  log(`jump now: ${!meant ? 'another jump is acting' : !placed ? 'the message could not be placed first — none sent' : `the turn it meant (${meant}) ended by itself before the interrupt — none sent`}; the message runs ${placed ? 'first' : 'in its place'} in the queue`);
+  refreshQueue();
 }
 
 /** EDIT BY EXCLUSION (design-harness-features §2.1 / owner decision 1): the
@@ -2651,6 +2866,7 @@ async function handleQueueOp(msg) {
       // ok:'queued') — removing it must give the text back to the ladder, which
       // re-stashes it for next-turn injection. Never a silent loss.
       if (known?.kind === 'peer' && known.text) emitTaskEvent('peer_message_result', { ok: false, reason: 'removed from the queue before it was delivered', text: known.text, fromName: known.from || null, kind: known.via || null });
+      if (known?.jump) jumpLeft(known.jump, 'it was removed from the queue before it ran', 'removed');   // B-60a0 U4
       // It left the queue WITHOUT running, so the app-server will never commit
       // its own copy: whatever bubble we wrote for it claims a twin that can
       // no longer arrive (round 3).
@@ -3278,12 +3494,23 @@ async function handleInput(msg) {
     // item can RETRACT this record by name, and two peer messages with the
     // SAME text inside one turn stop colliding on the content key (the
     // round-1 major, still open for the one producer that minted no id).
-    const recordPeerMessage = (afterCommit, queueCid) => record('response_item', {
-      type: 'message', role: 'user', content: [{ type: 'input_text', text }],
-      webui_peer: { name: fromName, body: cardText, kind: peerKind, ...(peerChannel ? { channel: peerChannel } : {}), ...(peerGroup ? { group: peerGroup } : {}) }, // kind = the PATH the words took (S3 verify F3): a peer is never drawn as a VibeSpace notice, whatever it is called or says; group = a group wake's sender → group (lane group-report-card)
+    const recordPeerMessage = (afterCommit, queueCid, sent = text) => record('response_item', {
+      type: 'message', role: 'user', content: [{ type: 'input_text', text: sent }],   // B-60a0 U4: what the model received (a jump's head line + its words)
+      webui_peer: { name: fromName, body: cardText || (sent !== text ? text : null), kind: peerKind, ...(peerChannel ? { channel: peerChannel } : {}), ...(peerGroup ? { group: peerGroup } : {}) }, // kind = the PATH the words took (S3 verify F3): a peer is never drawn as a VibeSpace notice, whatever it is called or says; group = a group wake's sender → group (lane group-report-card)
       ...(queueCid ? { webui_queue_id: queueCid } : {}),
       ...(afterCommit ? { webui_after_commit: true } : {}),
     });
+    if (msg.jump != null) {   // B-60a0 U4: a message that jumps the queue (U2's contract) — never the plain peer road
+      const c = { text, fromName, cardText, peerKind, record: recordPeerMessage, answered: false };
+      const take = () => takeJumpFrame(msg, c).catch((e) => {
+        log('jump: delivery failed: ' + e.message);
+        if (!c.answered) emitTaskEvent('peer_message_result', { ok: false, reason: e.message, text, fromName, kind: peerKind });   // r14080 M1: never for a frame whose answer went — its act ends by its own road
+      });
+      const turn = jumpTurnstile.then(take, take);   // r14080 (i): ONE jump frame at a time, to its end
+      jumpTurnstile = turn;
+      await turn;
+      return;
+    }
     try {
       // A steer that is REFUSED is a designed path (the turn ended between
       // our check and the RPC; a review/compact turn is not steerable), and

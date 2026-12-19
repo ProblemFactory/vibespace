@@ -147,6 +147,12 @@ section('now — the interrupt and the Stop\'s window, the held queue KEPT, no h
   ok(N4.jumped && N4.w.delivered().some((x) => /task-notification/.test(x.text)) && !!own && own.subtype === 'success' && !own.webui_stop_hold, 'NO HOLD: a turn the CLI begins by itself after the jump (a helper\'s end, no person\'s frame after the jump) runs — a jump is not the person\'s Stop', own);
   await N4.w.end();
   ok(turnText(w, 'HOLD-N the long thing') === 1, 'FENCE 2: the stopped turn\'s message ran once — never again');
+  // B-60a0 U4 (主开发 r14080 (ii) / r14090 Q6): THE REAL WRAPPER's RECORDS through the REAL normalizer — the turn a «now» stopped draws no
+  // «Interrupted» (the person's own cancel's row); the jump's notice is that stop's one line
+  const cancels = (MMx) => { const mm = new MMx('cj-drawn-' + Math.random().toString(36).slice(2)); for (const r of w.recs) { try { mm.processLive(r); } catch { } } return mm.messages.filter((x) => x.status === 'interrupted').length; };
+  const MMP = 'src/message-manager.js';
+  ok(cancels(MessageManager) === 0, 'r14080 (ii): the turn the «now» stopped draws NO «Interrupted» on the page (this run\'s own records, the real normalizer)');
+  ok(cancels(M.load(MMP, editAnchor(read(MMP), " && !(raw.webui_jump && typeof raw.webui_jump === 'object');", ';', MMP), 'cancel-row').MessageManager) === 1, 'RED CONTROL (the normalizer without the jump\'s mark, in a copy): the same records draw the jump\'s stop as the person\'s own cancel');
   await w.end();
   const dropped = N1.w.recs.find((r) => r.type === 'queue_dropped' && Array.isArray(r.items) && r.items.length);
   ok(!!dropped && JSON.stringify(dropped.items).includes('the next thing, held') && turnText(N1.w, 'the next thing, held') === 0, 'RED CONTROL (the Stop\'s whole drop, in a copy): the held frame is put back into the composer and never runs (the jump\'s own entry goes back with it)', dropped && dropped.items);

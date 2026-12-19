@@ -122,6 +122,7 @@ export function jumpNoticeWords(jump, t) {
     : j.lost === 'removed' ? t("The message from {sender} did not run: it was removed from the queue. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'ended' ? t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'goal' ? t("The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.", { sender })
+    : j.lost === 'unstarted' ? t("The message from {sender} did not run: its turn did not start after the stop. It reaches this conversation on its next turn.", { sender })
     : t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender });
   const parts = [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
     : j.level === 'now' ? t('Jumped — {sender} stopped the running turn: what it already did stays, and the message runs now.', { sender })

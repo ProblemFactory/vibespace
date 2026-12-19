@@ -1527,16 +1527,7 @@ function restoreGoal(q) {
 }
 /** THE RECEIVER's NOTICE — U2's facts and words (the page words the same facts in its own language: src/lib/notice-words.js
  *  jumpNoticeWords), `cli` naming this harness; `back` = what did not survive the stop, each by name (r13950 (2)). */
-function jumpNoticeText(j) {
-  const s = j.sender;
-  const parts = [j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`
-    : `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
-  if (j.noList) parts.push(`Its child processes could not be listed on this machine — only the ${j.cliName} process was ended.`);
-  if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');
-  if ((j.back || []).includes('add-dir')) parts.push('Folders added with /add-dir were not carried to the new process.');
-  if ((j.back || []).includes('mode')) parts.push('The permission mode was not carried as it was to the new process.');   // r13983 N7
-  return parts.join(' ');
-}
+const jumpNoticeText = (j) => (JK && typeof JK.jumpNoticeText === 'function' ? JK.jumpNoticeText(j) : '');   // B-60a0 U4: the words ONCE, in src/jump-kill.js (Codex's wrapper says them too)
 /** r13973 J6: THE ONE MORE LINE when a jump the receiver was told about did not run — by its code (the page words the same code in its
  *  own language: src/lib/notice-words.js jumpNoticeWords `lost`); the words then ride the conversation's next turn (the hub's hand-back) */
 const JUMP_LOST = (JK && JK.JUMP_LOST) || {};   // r13989: the words ONCE, in src/jump-kill.js — the hub's own hand-back says the same line

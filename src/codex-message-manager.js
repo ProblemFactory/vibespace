@@ -366,7 +366,7 @@ const SKIPPED_EVENT_TYPES = new Set([
   // announce genuine upstream additions (round-2 verifier).
   // reset_credit_sent (lane reset-path) = the wrapper saying the consume left for the app-server:
   // the pool engine arms its floor on it; never a card
-  'rate_limits_updated', 'goal_updated', 'goal_cleared', 'thread_goal_updated', 'thread_queue_changed', '_remote_state', 'peer_message_result', 'reset_credit_result', 'reset_credit_sent', 'permission_rules',
+  'rate_limits_updated', 'goal_updated', 'goal_cleared', 'thread_goal_updated', 'thread_queue_changed', '_remote_state', 'peer_message_result', 'jump_result', 'reset_credit_result', 'reset_credit_sent', 'permission_rules',
   // webui_user_retracted = the wrapper telling the READER that a user record it
   // already wrote will never be committed by the app-server (round 3). It is a
   // merge-time fact about the claim ledger (mergeCodexRecords), never a card:
@@ -759,6 +759,7 @@ class CodexMessageManager extends MessageWindow {
       return;
     }
     if (record.type === 'event_msg') {
+      if (record.payload && record.payload.type === 'jump_notice') { this._processJumpNotice(record.payload, emit); return; }   // B-60a0 U4
       this._processEvent(record.payload || {}, emit);
       return;
     }
@@ -781,6 +782,16 @@ class CodexMessageManager extends MessageWindow {
     }
     if (SKIPPED_RECORD_TYPES.has(record.type)) return;
     this._noteUnknown('record', record.type, record, emit);
+  }
+
+  /** B-60a0 U4 (主开发 r14060): THE RECEIVER's NOTICE of a peer's message that jumped the queue — the Codex wrapper's `jump_notice`, its
+   *  facts read by the ONE reader (src/message-manager.js jumpNoticeFacts) so the page words them in its own language; the record's
+   *  English is the same (src/jump-kill.js jumpNoticeText / jumpLostText). */
+  _processJumpNotice(p, emit) {
+    const jump = require('./message-manager').jumpNoticeFacts(p && p.jump);
+    if (!jump) return;
+    const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'jump', content: [{ type: 'text', text: String(p.text || '').slice(0, 2000), jump }] });
+    if (emit) this._emit({ op: 'create', message: msg });
   }
 
   // 0.153 per-response ledger record {thread_id, turn_id, response_id:'resp_…',
@@ -2280,7 +2291,7 @@ class CodexMessageManager extends MessageWindow {
           if (refusal) this._refusedTurn = { model: refusal.model };
           if (emit) this._emit({ op: 'create', message: msg });
         }
-      } else if (type === 'turn_aborted') {
+      } else if (type === 'turn_aborted' && !(event.jump && typeof event.jump === 'object')) {   // B-60a0 U4 (r14080 (ii)): a turn a JUMP stopped draws no «Interrupted» (the person's own cancel's row) — the jump's notice is that stop's one line
         const msg = this._create({
           role: 'system',
           status: 'interrupted',
