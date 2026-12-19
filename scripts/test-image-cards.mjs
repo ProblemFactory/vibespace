@@ -481,7 +481,7 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
     // (4) the asks end on the path (a long cell), then the turn's end asks again and swaps
     { const c = cardOf(), net = [{ status: 503 }], v = viewOf(M, net); v._recordPictureNext(c.img); await settle();
       for (let i = 0; i < 9 && v.timers.length; i++) { net.push({ status: 503 }); v.timers.shift()(); await settle(); }
-      const said = c.road.dataset.road; net.push({ status: 200 }); v._lookPathAgain(); await settle();
+      const said = c.road.dataset.road; net.length = 0; net.push({ status: 200 }); v._lookPathAgain(); await settle();   // the last timer asks nothing (tries 8): its pushed answer is no answer
       R2.four = said === 'missing' && c.img.src === c.REC && c.road.hidden === true; }
     // (L4 i) ONE CHAIN A CARD: the turn's end while a chain still runs asks nothing more
     { const c = cardOf(), net = [{ status: 503 }], k = { n: 0 }, v = viewOf(M, net, k); v._recordPictureNext(c.img); await settle(); const before = k.n; v._lookPathAgain(); await settle();
@@ -519,7 +519,9 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
   const RED = (from, to, tag) => methodsOf(anchored(CVS_TIP, from, to, tag));
   const rH1 = await runOrders(RED('img.dataset.recordSrc = img.dataset.recordSrc || rec; ', '', 'the tip without H1'));
   ok(`RED (the tip without H1, a placed change): the turn's end never asks (${JSON.stringify({ four: rH1.four, threeL1: rH1.threeL1 })})`, !rH1.four && !rH1.threeL1);
-  const rH2 = await runOrders(RED('    this._sayRoad(img, null);   // r14020 H2: both roads failed', '    //', 'the tip without H2'));
+  // the tip without BOTH clears of a broken card (H2's at the failed road's start, and P1's in its own «say», r14033) — the one alone is
+  // held by the other since P1
+  const rH2 = await runOrders(methodsOf(anchored(anchored(CVS_TIP, '    this._sayRoad(img, null);   // r14020 H2: both roads failed', '    //', 'the tip without H2'), " box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };", " box?.classList.add('chat-media-broken'); };", 'and without P1\'s clear')));
   ok('RED (the tip without H2\'s clear, a placed change): a road line stands over a broken card', !rH2.three);
   const rL1 = await runOrders(RED("img.closest('.chat-media')?.classList.remove('chat-media-broken'); this._sayRoad(img, null);", 'this._sayRoad(img, null);', 'the tip without L1'));
   ok('RED (the tip without L1, a placed change): the record\'s picture set on a card still marked broken', !rL1.threeL1);
