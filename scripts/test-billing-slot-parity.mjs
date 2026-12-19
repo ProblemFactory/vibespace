@@ -304,6 +304,8 @@ export const ROWS = Object.freeze([
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'boundMoveByPool', 'spend', 1],
   // B-4373 the move a hub stop cut (r14145): the start's road — the cut move's one note, counted on the account it landed on
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'resumeCutMoves', 'spend', 1],
+  // r14190 (B) 2: an earlier pool move's note still owed (it landed, its note threw), noted before a later move writes over its field
+  ['wallKeyFor', 'src/server/usage-pool-engine.js', 'notePriorField', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'dispatcher', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'setupAgentRoutes', 'spend', 1],
   ['spendGuard.authorize', 'src/server/conversation-ops.js', 'openConversation', 'spend', 1],
@@ -743,6 +745,7 @@ export const CONSUMERS = Object.freeze({
   "writeResetCreditViaHelper": {"file": "src/server/usage-pool-engine.js", "fields": ["identity"], "why": "Helper-path credit spend: writeCodexReading files the read-first reading; the returned identity is the guard's echo of the input key."},
   "boundMoveByPool": {"file": "src/server/usage-pool-engine.js", "fields": ["from", "to", "restartOn"], "why": "B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit — wallKeyFor names the account it lands on, whose hourly limit counts the move (spendGuard.authorize 'pool-restart'); returns the mover's answer (from, to, restartOn name accounts), which its one caller never reads (a .catch only)"},
   "resumeCutMoves": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 the move a hub stop cut (r14145): the hub's start finishes a pool's own move a stop cut — wallKeyFor names the account the cut move LANDED on, whose hourly limit its one note counts (spendGuard.note 'pool-restart', hold null: the hold died with the stopped hub); returns the rows it finished (their keys and outcomes, no account field), which its one caller never reads (a .catch only)"},
+  "notePriorField": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4373 r14190 (B) 2: before the pool's next own move of a conversation writes its holder row, an earlier move that LANDED and whose note threw is noted — wallKeyFor names the account that move landed on (the field's restartOn), whose hourly limit the note counts (spendGuard.note 'pool-restart', hold null); returns true or false (noted or nothing owed / threw again), no account field"},
 });
 {
   const ENGF = 'src/server/usage-pool-engine.js';

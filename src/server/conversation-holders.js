@@ -15,8 +15,9 @@
 //     checked            // r11328 1: THE MEMBERS THE CHECK FOUND for the move in flight (ids, ≤ SET_MAX), written by beginMove inside
 //                        // its one write and dropped by land and back — the seam and settle read them with `set`
 //     pool               // B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145): written ONLY by the POOL's own move, in
-//                        // beginMove's one write — { restartOn, sid, pid, noted, at }: the account it restarts on, the session it
-//                        // ended, the pool, whether the spend guard noted it, when the move began. land and back keep it; the
+//                        // beginMove's one write — { restartOn, sid, pid, until, noted, at }: the account it restarts on, the session
+//                        // it ended, the pool, the wall's reset it left (r14190 (B) 1: the start remembers the account it left until
+//                        // then, as the uncut move does), whether the spend guard noted it, when the move began. land and back keep it; the
 //                        // engine marks `noted` after its note and CLEARS it once its line is kept and its tell sent — a field
 //                        // still standing at the hub's start is a move a stop cut (src/server/usage-pool-engine.js resumeCutMoves)
 //   } } }
@@ -43,9 +44,9 @@ const clip = (s, n = 200) => (s == null ? null : String(s).replace(/[\u0000-\u00
 // this record keeps (the child refuses that many before any act — too-many-children), so it is kept as NONE and said, never cut short
 const SET_MAX = 200;
 const CONV_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** B-4373 the move a stop cut: the pool's field as the row keeps it → { restartOn, sid, pid, noted, at } | null (a malformed one reads as none) */
+/** B-4373 the move a stop cut: the pool's field as the row keeps it → { restartOn, sid, pid, until, noted, at } | null (a malformed one reads as none) */
 const poolOf = (p) => (p && typeof p === 'object' && ACCT_RE.test(String(p.restartOn || '')) ? {
-  restartOn: String(p.restartOn), sid: p.sid ? clip(p.sid, 80) : null, pid: p.pid ? clip(p.pid, 80) : null, noted: p.noted === true, at: Number(p.at) || null,
+  restartOn: String(p.restartOn), sid: p.sid ? clip(p.sid, 80) : null, pid: p.pid ? clip(p.pid, 80) : null, until: Number(p.until) || null, noted: p.noted === true, at: Number(p.at) || null,
 } : null);
 const setOf = (list, own) => {
   if (!Array.isArray(list)) return null;
@@ -144,7 +145,7 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
         ...(was && Array.isArray(was.set) ? { set: was.set } : {}),   // r11244 A: what the LAST landing carried stands until this move lands
         ...(setOf(checked, k.slice(k.indexOf(':') + 1)) ? { checked: setOf(checked, k.slice(k.indexOf(':') + 1)) } : {}),   // r11328 1: in the SAME one write
         // B-4373 the move a stop cut (r14145): the POOL's own move only — its field in the SAME one write as the 'moving' row (a person's press writes none)
-        ...(pool && typeof pool === 'object' && ACCT_RE.test(String(pool.restartOn || '')) ? { pool: { restartOn: String(pool.restartOn), sid: pool.sid ? clip(pool.sid, 80) : null, pid: pool.pid ? clip(pool.pid, 80) : null, noted: false, at } } : {}) };
+        ...(pool && typeof pool === 'object' && ACCT_RE.test(String(pool.restartOn || '')) ? { pool: { restartOn: String(pool.restartOn), sid: pool.sid ? clip(pool.sid, 80) : null, pid: pool.pid ? clip(pool.pid, 80) : null, until: Number(pool.until) || null, noted: false, at } } : {}) };
       put(k, row);
       const ok = await onDisk();
       if (!ok) { restore(k, was); return { ok: false, code: 'not_durable', said: 'the record of the move could not be written to disk, so nothing was moved' }; }

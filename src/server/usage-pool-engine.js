@@ -11433,6 +11433,16 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   }
   _boundMoving.add(key);
   boundKeeper();
+  // r14190 (B) 2: A FIELD STILL UN-NOTED — an earlier pool move of this conversation that LANDED and whose note threw — is noted NOW,
+  // before this move's row is written over it (law 2: a restart the pool made is never counted less); a note that throws again keeps
+  // that field as it stands, and this move waits: the owner is asked instead
+  if (!(await notePriorField(backend, conv, now))) {
+    _boundMoving.delete(key);
+    try { spendGuard.release({ hold: av.hold }); } catch { }
+    console.log(`[pool] bound-move ${b.pid}/${sid}: an earlier move's note still owed threw again (guard-threw) — this move waits; the owner is asked instead`);
+    fileBoundMoveAsk(b, session, conv, to, w, now, basis);
+    return null;
+  }
   const hold = av.hold != null ? String(av.hold) : null;
   if (hold) _boundHolds.add(hold);
   markBoundEnded(sid, now);   // R4: from here a wall on this session decides nothing
@@ -11441,7 +11451,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   const page0 = openPageOf(session);
   let r = null;
   // B-4373 the move a stop cut (r14145): the actor names the session it ends and the pool — the mover writes the pool's field on the row
-  try { const J = conversationMove(); r = J ? await J.move({ backend, id: conv, to, by: { kind: 'pool', sid, pid: b.pid } }) : null; }
+  try { const J = conversationMove(); r = J ? await J.move({ backend, id: conv, to, by: { kind: 'pool', sid, pid: b.pid, until: w && w.until ? w.until : null } }) : null; }
   catch (e) { r = { ok: false, code: 'threw', said: e && e.message }; }
   finally { _boundMoving.delete(key); if (hold) _boundHolds.delete(hold); }
   const restarts = !!(r && r.live === true && r.restartOn);
@@ -11479,12 +11489,33 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
 /** B-4373 the move a stop cut: the holder record, through its lazy dep (server.js; no require of its own: the engine stays under ROOT_MIN) */
 const holdersStore = () => { try { return conversationHolders() || null; } catch { return null; } };
 const _cutNoteSaid = new Set();   // r14152 (1): a row whose start note threw, said ONCE by its code (guard-threw)
+/** r14190 (B) 2: the conversation's row still carrying a field its move never got noted (the move LANDED on the field's account, the note
+ *  threw) is noted here, once, and marked → true (nothing owed, or noted now) | false (the note threw again: the field stands as it was) */
+async function notePriorField(backend, conv, now = Date.now()) {
+  const CH = holdersStore();
+  if (!CH || typeof CH.rowOf !== 'function') return true;
+  let row = null; try { row = CH.rowOf(backend, conv); } catch { return true; }
+  const p = row && !row.memberOf ? row.pool : null;
+  if (!p || p.noted || row.state === 'moving' || row.holder !== p.restartOn) return true;
+  const identity = { key: wallKeyFor({ _accountId: p.restartOn, backend, _webuiId: p.sid || null }), name: nameOf(p.restartOn) };
+  try { spendGuard.note({ reason: 'pool-restart', identity, hold: null, now }); } catch { return false; }   // hold: null — that move's hold was converted or released long ago
+  try { await CH.markPoolNoted(backend, conv); } catch { }
+  return true;
+}
+/** the account a conversation LEFT at a wall, remembered until that reset (never offered again before it) — the uncut move's landing
+ *  and the start's cut move that landed (r14190 (B) 1) */
+function boundLeftNote(key, from, untilMs) {
+  const list = (_boundLeft.get(key) || []).filter((x) => x && x.account !== from);
+  list.push({ account: from, until: untilMs ? Math.floor(untilMs / 1000) : null });
+  _boundLeft.set(key, list);
+}
 /** B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145). The pool's own move writes ONE field on its holder row, in the mover's
- *  'moving' write ({restartOn, sid, pid, noted, at}), marks it noted after the guard's note, and clears it once its line is kept and its
+ *  'moving' write ({restartOn, sid, pid, until, noted, at}), marks it noted after the guard's note, and clears it once its line is kept and its
  *  tell sent; a hub stop between leaves it standing. At the hub's start, AFTER the mover's recover() settled every 'moving' row
  *  (src/server/account-usage-routes.js), each row still carrying the field is finished here, by where it stands:
  *   · HELD ON THE TARGET (the move landed): the guard notes it ONCE if the field says it was not noted (pool-restart, the target's own
- *     identity — never less than it happened: a stop between the note and the mark notes it twice, the chosen side, r14145 (a)); its line
+ *     identity — never less than it happened: a stop between the note and the mark notes it twice, the chosen side, r14145 (a)); the
+ *     account it LEFT is remembered until the wall's reset the field carries (r14190 (B) 1, as the uncut landing does); its line
  *     is owed to the conversation's next start (feedOwedLine, as the uncut move owes it); 'conversation-moved' is said to every page;
  *     and the restart is the uncut move's own — a 'pool-bound-moved' to the page that holds the session NOW, when one does, the field is
  *     FRESH (younger than MEMBER_READING_FRESH_MS, the pool's own bound for acting on what it read: r14145 (b)) and no resume of the
@@ -11521,6 +11552,7 @@ async function resumeCutMoves(now = Date.now()) {
         }
         try { await CH.markPoolNoted(backend, conv); } catch { }
       }
+      boundLeftNote(boundKeyOf(backend, conv), row.from, p.until);   // r14190 (B) 1: it LEFT the source — never moved straight back before that reset
       _boundLinesOwed.delete(String(conv));
       _boundLinesOwed.set(String(conv), { text: boundFill(BOUND_LINE, params), i18n: { key: BOUND_LINE, params }, at: now, fromSid: sid });
       while (_boundLinesOwed.size > BOUND_LINES_MAX) _boundLinesOwed.delete(_boundLinesOwed.keys().next().value);
@@ -11548,9 +11580,7 @@ async function resumeCutMoves(now = Date.now()) {
 function boundLanded(q, r, now = Date.now()) {
   const open = _boundAsks.get(q.key);
   if (open) settleBoundAsk(open, 'done', 'moved');
-  const list = (_boundLeft.get(q.key) || []).filter((x) => x && x.account !== q.from);
-  list.push({ account: q.from, until: q.until ? Math.floor(q.until / 1000) : null });
-  _boundLeft.set(q.key, list);
+  boundLeftNote(q.key, q.from, q.until);
   const a = accounts.get(q.poolId);
   const params = boundParams({ a, pid: q.poolId, from: q.from }, q.to);
   _boundLinesOwed.delete(String(q.conv));

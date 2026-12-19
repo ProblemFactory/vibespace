@@ -145,6 +145,8 @@ const HANDED = {   // the row's site hands something other than the live convers
   'wallKeyFor|src/server/usage-pool-engine.js|boundMoveByPool': 'asked of a stand-in session naming the account the pool\'s own move lands on (a member-bound pool has no link)',
   // B-4373 the move a hub stop cut (r14145): the start's road notes the cut move on the account its holder row says it LANDED on
   'wallKeyFor|src/server/usage-pool-engine.js|resumeCutMoves': 'asked of a stand-in session naming the account the cut move landed on (its holder row\'s `to`, no live conversation: the hub just started)',
+  // r14190 (B) 2: an earlier move's note still owed, noted on the account that move LANDED on (its field's restartOn) before a later move
+  'wallKeyFor|src/server/usage-pool-engine.js|notePriorField': 'asked of a stand-in session naming the account the earlier move landed on (its holder row field\'s restartOn; the session that move ended)',
   'spendGuard.authorize|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s own login, handed as the identity (no conversation)',
   'writeCodexReading|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s reading, filed under the login it ran on (no conversation)',
 };

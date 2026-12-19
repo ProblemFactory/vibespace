@@ -327,7 +327,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   /** B-4373 THE MOVE A HUB STOP CUT (主开发 r14145): the POOL's own move (its actor `{kind: 'pool', sid, pid}`, usage-pool-engine.js
    *  boundMoveByPool) writes its field on the 'moving' row — the account it restarts on, the session it ends, the pool; a person's press
    *  writes none (null) */
-  const poolFieldOf = (by, target) => (by && by.kind === 'pool' ? { restartOn: target, sid: by.sid || null, pid: by.pid || null } : null);
+  const poolFieldOf = (by, target) => (by && by.kind === 'pool' ? { restartOn: target, sid: by.sid || null, pid: by.pid || null, until: by.until || null } : null);
   async function move({ backend, id, to, by = null } = {}) {
     const k = `${String(backend || '')}:${String(id || '').toLowerCase()}`;
     if (running.has(k)) return refuse('move-in-progress');
