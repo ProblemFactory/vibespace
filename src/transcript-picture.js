@@ -133,15 +133,46 @@ function picturesOf(shape, b, root) {
   return out;
 }
 const keyOf = (shape, b, root) => { try { const k = shape.keyOf(lineView(b, root)); return typeof k === 'string' ? k : null; } catch { return null; } };
+/** 主开发 r13978 R2: the shape's own reading of a line on the road of looks inside a call — {open} | {close} | {look} | null */
+const trackOf = (shape, b, root) => { try { return typeof shape.track === 'function' ? shape.track(lineView(b, root)) : null; } catch { return null; } };
+/** the binder's state of one file's pass (kept across extensions, cleared with the keys): the calls open now, the looks seen while ONE
+ *  call was open (per call, in order), the calls a look met while another was open too, and the counts by kind */
+const freshBind = () => ({ open: new Set(), looks: new Map(), amb: new Set(), counts: { bound: 0, callsBound: 0, countsDisagree: 0, ambiguous: 0, noCall: 0, cutCalls: 0 } });
+/** One tracked line: a call opens (its looks begin), a look lands on the ONE open call (two open: that call binds nothing; none: no call
+ *  to bind), a call's output line closes it and binds its looks IN ORDER to its pictures when the counts agree — an alias per look:
+ *  [off, len, n, via] where via is the call's id (the line's own key) — else nothing (the honest «missing») */
+function trackLine(ix, tr, buf, node, off, len) {
+  const b = ix.bind;
+  // r14012: THE RECORD's OWN TURN BOUNDARY closes every call still open (one that never got its output line: a turn stopped, a process
+  // ended inside it) — its looks bind nothing (missing), and a later call binds again
+  if (tr.turn) { b.counts.cutCalls += b.open.size; b.open.clear(); b.looks.clear(); b.amb.clear(); return; }
+  if (tr.open) { if (KEY_RE.test(tr.open)) { b.open.add(tr.open); b.looks.set(tr.open, []); } return; }
+  if (tr.look) {
+    if (!KEY_RE.test(tr.look)) return;
+    if (b.open.size === 1) { b.looks.get([...b.open][0]).push(tr.look); return; }
+    if (b.open.size > 1) { for (const c of b.open) b.amb.add(c); b.counts.ambiguous++; return; }
+    b.counts.noCall++; return;
+  }
+  if (tr.close) {
+    const id = tr.close, L = b.looks.get(id);
+    if (L && L.length) {
+      let pics = []; try { pics = picturesOf(ix.shape, buf, node); } catch { pics = []; }
+      if (b.amb.has(id)) { /* counted when the look met two open calls */ }
+      else if (pics.length === L.length) { L.forEach((lid, i) => { ix.keys.set(lid, [off, len, i, id]); }); b.counts.bound += L.length; b.counts.callsBound++; }
+      else b.counts.countsDisagree++;
+    }
+    b.open.delete(id); b.looks.delete(id); b.amb.delete(id);
+  }
+}
 const rescuedOf = (shape, b, root) => { try { return typeof shape.rescued === 'function' && !!shape.rescued(lineView(b, root)); } catch { return false; } };
 
 function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
   const indexes = new Map();   // fp → {fp, backend, dev, ino, to, keys: Map(key → [off, len]), chain, passes, rebuilt}
-  const stats = { passes: 0, rebuilt: 0, extended: 0, bytesScanned: 0 };
+  const stats = { passes: 0, rebuilt: 0, extended: 0, bytesScanned: 0, maxRowsBetweenAwaits: 0 };   // r14012: the longest stretch a pass holds the loop, in rows parsed between two reads
   function indexFor(fp, backend, shape) {
     let ix = indexes.get(fp);
     if (ix && ix.backend === backend) { indexes.delete(fp); indexes.set(fp, ix); return ix; }
-    ix = { fp, backend, shape, dev: null, ino: null, to: 0, keys: new Map(), chain: Promise.resolve() };
+    ix = { fp, backend, shape, dev: null, ino: null, to: 0, keys: new Map(), bind: freshBind(), chain: Promise.resolve() };
     indexes.set(fp, ix);
     while (indexes.size > indexMax) indexes.delete(indexes.keys().next().value);   // the least recently asked goes
     return ix;
@@ -153,11 +184,11 @@ function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
       const st = await fh.stat();
       if (st.ino !== ix.ino || st.dev !== ix.dev || st.size < ix.to) {
         if (ix.ino !== null) { stats.rebuilt++; }
-        ix.keys.clear(); ix.to = 0; ix.ino = st.ino; ix.dev = st.dev;
+        ix.keys.clear(); ix.bind = freshBind(); ix.to = 0; ix.ino = st.ino; ix.dev = st.dev;
       }
       if (st.size <= ix.to) return;
       if (ix.to > 0) stats.extended++; else stats.passes++;
-      const marks = ix.shape.marks;
+      const marks = [...ix.shape.marks, ...(Array.isArray(ix.shape.trackMarks) ? ix.shape.trackMarks : [])];   // r13978 R2: the road of looks inside a call too
       let pos = ix.to, lineAt = ix.to, skipping = false;
       // ONE work buffer for the pass: an unfinished line is moved to its front and the next read lands right after it
       // (no buffer per read, no concatenation); it grows only for a line longer than a read
@@ -177,19 +208,24 @@ function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
         const buf = work.subarray(s0, end);
         let ls = 0, open = -1;
         const nextMark = markFinder(buf, marks);
+        let rows = 0;   // r14012: rows parsed in this stretch (between this read and the next await)
         for (;;) {
           const m = nextMark(ls);
           if (m < 0) break;
           const s = buf.lastIndexOf(0x0a, m) + 1;
           const nl = buf.indexOf(0x0a, m);
           if (nl < 0) { open = s; break; }   // its line goes on in the next read
+          rows++;
           try {
             const { node } = parse(buf, s, nl);
             const key = keyOf(ix.shape, buf, node);
-            if (key && KEY_RE.test(key)) ix.keys.set(key, [base + s, nl - s]);
+            if (key && KEY_RE.test(key) && !(ix.keys.get(key) || [])[3]) ix.keys.set(key, [base + s, nl - s]);   // never over a look's alias
+            const tr = trackOf(ix.shape, buf, node);
+            if (tr) trackLine(ix, tr, buf, node, base + s, nl - s);
           } catch { /* not a record: nothing indexed */ }
           ls = nl + 1;
         }
+        if (rows > stats.maxRowsBetweenAwaits) stats.maxRowsBetweenAwaits = rows;
         const restAt = open >= 0 ? open : buf.lastIndexOf(0x0a) + 1;
         lineAt = base + restAt;
         have = 0;
@@ -219,7 +255,7 @@ function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
       await settle(ix);
       const at = ix.keys.get(key);
       if (!at) return { gone: 'missing' };
-      const [off, len] = at;
+      const [off, len, aliasN, via] = at;   // r13978 R2: an alias names its call's line (via) and its picture there (aliasN)
       const fh = await fs.open(fp, 'r');
       let buf;
       try {
@@ -231,10 +267,11 @@ function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
       } finally { await fh.close(); }
       let root;
       try { root = parse(buf, 0, len).node; } catch { ix.ino = null; continue; }
-      if (keyOf(shape, buf, root) !== key) { ix.ino = null; continue; }   // another record at that place now: index again
+      if (keyOf(shape, buf, root) !== (via || key)) { ix.ino = null; continue; }   // another record at that place now: index again
       let pics; try { pics = picturesOf(shape, buf, root); } catch { pics = []; }
-      if (n >= pics.length) return { gone: rescuedOf(shape, buf, root) ? 'rescued' : 'shortened' };
-      const p = pics[n];
+      const nn = via ? aliasN : n;   // a look inside a call: ITS picture of the call's line, whatever n the card asked (its place says 0)
+      if (nn >= pics.length) return { gone: rescuedOf(shape, buf, root) ? 'rescued' : 'shortened' };
+      const p = pics[nn];
       if (!p || p.e <= p.s) return { gone: 'no-bytes' };
       const escaped = buf.indexOf(0x5c, p.s) >= 0 && buf.indexOf(0x5c, p.s) < p.e;
       const out = { ok: true, mediaType: p.mediaType, start: off + p.s, end: off + p.e, dev: ix.dev, ino: ix.ino };
@@ -249,7 +286,17 @@ function create({ fs = fsp, indexMax = INDEX_MAX, chunk = CHUNK } = {}) {
     for (const ix of indexes.values()) { keys += ix.keys.size; for (const k of ix.keys.keys()) bytes += 2 * k.length + 64; bytes += 2 * ix.fp.length + 200; }
     return { files: indexes.size, keys, bytes, ...stats };
   }
-  return { find, held, indexMax };
+  /** 主开发 r13980: WHAT THE BINDER RESOLVED in one file, as counts of kinds only (no id, no path, no byte) — for a run over a real
+   *  record: {bound (looks answered by their call's picture), callsBound, countsDisagree (calls whose pictures and looks differ in
+   *  number), ambiguous (looks met while two calls were open), noCall (looks with no call open), keys (every key the file answers)} */
+  async function lookCounts({ fp, backend = 'codex' }) {
+    const shape = shapeOf(backend);
+    if (!shape) return null;
+    const ix = indexFor(fp, backend, shape);
+    await settle(ix);
+    return { ...ix.bind.counts, keys: ix.keys.size };
+  }
+  return { find, held, lookCounts, indexMax };
 }
 
 /**

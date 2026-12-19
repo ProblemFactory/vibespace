@@ -1652,8 +1652,23 @@ class CodexMessageManager extends MessageWindow {
         return b && typeof b === 'object' ? (b.text ?? '') : String(b ?? '');
       }).join('')
         : JSON.stringify(raw ?? '');
+    // 主开发 r13978 C1 (B-38ce): THE PAIR THE WRAPPER WRITES TODAY — a function_call view_image, then a TEXT output «viewed <path>»,
+    // both under the look's own item id (data/bin/codex-chat-wrapper.js) — IS A LIVE LOOK: its card gets its place from what it
+    // already knows (the look's own id; in code mode the exec-<uuid> id the record reader binds to its call's pictures), as
+    // _processViewImageEvent gives it. A wrapper started before an update keeps writing this pair, so the cure holds here, in the hub
+    if (typeof raw === 'string' && !images.length && !item.is_error && !item.error) {
+      const pend = this.pendingToolCalls.get(toolCallId);
+      if (pend && pend.rawName === 'view_image') { const pl = this._lookPlace(toolCallId); if (pl) images.push({ mediaType: '', bytes: 0, place: pl }); }
+    }
     const isError = !!item.is_error || !!item.error;
     this._finalizeToolCall(toolCallId, { output, isError, images }, emit);
+  }
+  /** 主开发 r13978 C1: A LOOK's PLACE in its record — its conversation and the look's OWN id (the record reader answers a direct look by
+   *  its output line and a look inside a call by that call's pictures, src/transcript-picture.js), picture 0; null when either is
+   *  not a plain id */
+  _lookPlace(callId) {
+    const tx = this._recordThreadId || this._threadId, RE = /^[A-Za-z0-9_-]{1,128}$/;
+    return tx && RE.test(String(tx)) && RE.test(String(callId)) ? { b: 'codex', tx: String(tx), key: String(callId), n: 0 } : null;
   }
 
   // THE image-view card path — every carrier of "the agent looked at this
@@ -1687,8 +1702,7 @@ class CodexMessageManager extends MessageWindow {
     // record reader's layout: the function_call_output's input_image, src/harnesses/codex.js), and this card holds that id and its
     // conversation: its place at once. While the record does not yet hold the line the route says «finding» and the page draws the path
     // meanwhile; when the record holds it, the card is the record's
-    const placeTx = this._recordThreadId || this._threadId, LOOK_RE = /^[A-Za-z0-9_-]{1,128}$/;
-    const place = placeTx && LOOK_RE.test(String(placeTx)) && LOOK_RE.test(String(toolCallId)) ? { b: 'codex', tx: String(placeTx), key: String(toolCallId), n: 0 } : null;
+    const place = this._lookPlace(toolCallId);   // r13978 C1: the one helper the pair's road shares
     this._finalizeToolCall(toolCallId, { output: `viewed ${path || 'image'}`, isError: false, extraInput: { path }, rawName: 'view_image', ...(place ? { images: [{ mediaType: '', bytes: 0, place }] } : {}) }, emit);
   }
 

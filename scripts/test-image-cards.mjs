@@ -25,7 +25,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { anchored } from './scratch.mjs';
+import { anchored, scratch } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -348,8 +348,68 @@ console.log('— 主开发 r13555 / r13558: A CARD OF A LOOK SHOWS WHAT WAS LOOK
   const cv = read('src/lib/chat-view.js');
   const nxt = cv.slice(cv.indexOf('  _recordPictureNext(img) {'), cv.indexOf('  _recordPictureFailed(img, rec) {'));
   ok('…THE MIRROR in the delegate: a record that does not answer draws the path ONCE meanwhile and is asked again by a fetch (never through the picture), the card the record\'s when it answers; both failed: the record\'s own words',
-    gateOf(nxt.includes("if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }"))
+    gateOf(nxt.includes("if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; this._sayRoad(img, 'finding'); (this._lookPathCards || (this._lookPathCards = new Set())).add(img); img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }"))
       && gateOf(nxt.includes("fetch(rec, { cache: 'no-store' })")) && verdictOf(nxt.includes('this._recordPictureFailed(img, rec);   // both roads failed')));
+}
+
+console.log('— B-38ce (主开发 r13978 / r13980 / r14012): A LOOK INSIDE A CALL ANSWERS BY ITS OWN ID — a rollout in the tag\'s own shapes, built by hand');
+{
+  // THE TAG's SHAPES (rust-v0.177.3, quoted in the brief): a custom_tool_call «exec» opens a cell; each look inside it is an event_msg
+  // item_completed ImageView line with an «exec-<uuid>» id; the pictures land on THAT call's custom_tool_call_output, an array of
+  // input_text and input_image items; a cell the wait tool continued is a function_call whose function_call_output holds them; a turn
+  // starts and ends with event_msg task_started / task_complete (turn_aborted). Each picture's bytes differ, so «which one» is checkable
+  const TP_REL = 'src/transcript-picture.js', TP_SRC = fs.readFileSync(path.join(REPO, TP_REL), 'utf8');
+  const TP = require(path.join(REPO, TP_REL));
+  const dir = scratch('b38ce-rollouts'); fs.mkdirSync(dir, { recursive: true });
+  const L = (o) => JSON.stringify({ timestamp: '2026-12-19T00:00:00.000Z', ...o });
+  const turn = (t) => L({ type: 'event_msg', payload: { type: t } });
+  const call = (kind, name, id) => L({ type: 'response_item', payload: { type: kind, name, call_id: id, ...(kind === 'custom_tool_call' ? { input: 'const p = await tools.view_image({ path: "/w/shot.png" });' } : { arguments: '{}' }) } });
+  const look = (id) => L({ type: 'event_msg', payload: { type: 'item_completed', item: { type: 'ImageView', id, path: '/w/shot.png' } } });
+  const out = (kind, id, pics) => L({ type: 'response_item', payload: { type: kind, call_id: id, output: [{ type: 'input_text', text: 'looked' }, ...pics.map((b) => ({ type: 'input_image', image_url: `data:image/png;base64,${b}` }))] } });
+  const U = (n) => `exec-${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`;
+  const write = (name, lines) => { const fp = path.join(dir, name); fs.writeFileSync(fp, lines.join('\n') + '\n'); return fp; };
+  const pic = async (R, fp, key) => { const r = await R.find({ fp, backend: 'codex', key, n: 0, withText: true }); return r && r.ok ? r.b64 : `(${r && r.gone})`; };
+  const P = ['QUFB', 'QkJC', 'Q0ND', 'RERE', 'RUVF', 'RkZG'];
+  const oneCell = write('one-cell.jsonl', [turn('task_started'), call('custom_tool_call', 'exec', 'call_A'), look(U(1)), look(U(2)), look(U(3)), out('custom_tool_call_output', 'call_A', P.slice(0, 3)), turn('task_complete')]);
+  const cells = write('three-cells.jsonl', [turn('task_started'), ...[0, 1, 2].flatMap((i) => [call('custom_tool_call', 'exec', `call_C${i}`), look(U(10 + i)), out('custom_tool_call_output', `call_C${i}`, [P[i]])]), turn('task_complete')]);
+  const waitRoad = write('wait-road.jsonl', [turn('task_started'), call('function_call', 'wait', 'call_W'), look(U(20)), out('function_call_output', 'call_W', [P[3]]), turn('task_complete')]);
+  const direct = write('direct.jsonl', [turn('task_started'), call('function_call', 'view_image', 'call_D'), out('function_call_output', 'call_D', [P[4]]), turn('task_complete')]);
+  const legacy = write('legacy.jsonl', [call('custom_tool_call', 'exec', 'call_G'), out('custom_tool_call_output', 'call_G', [P[0]])]);
+  const disagree = write('disagree.jsonl', [turn('task_started'), call('custom_tool_call', 'exec', 'call_X'), look(U(30)), look(U(31)), out('custom_tool_call_output', 'call_X', P.slice(0, 3)), turn('task_complete')]);
+  const cut = write('cut-call.jsonl', [turn('task_started'), call('custom_tool_call', 'exec', 'call_CUT'), look(U(40)), turn('turn_aborted'), turn('task_started'), call('custom_tool_call', 'exec', 'call_Y'), look(U(41)), look(U(42)), out('custom_tool_call_output', 'call_Y', [P[4], P[5]]), turn('task_complete')]);
+  const R = TP.create();
+  const a = [await pic(R, oneCell, U(1)), await pic(R, oneCell, U(2)), await pic(R, oneCell, U(3))];
+  ok(`three looks at ONE rewritten path in ONE cell answer by their own ids with three DIFFERENT pictures, in order (${a.join(' / ')})`, a[0] === P[0] && a[1] === P[1] && a[2] === P[2]);
+  const c = [await pic(R, cells, U(10)), await pic(R, cells, U(11)), await pic(R, cells, U(12))];
+  ok(`three cells, a look each: three different pictures by the record (${c.join(' / ')})`, c[0] === P[0] && c[1] === P[1] && c[2] === P[2]);
+  ok('the WAIT road (r13980): a look in a cell the wait tool continued binds to that function call\'s pictures', (await pic(R, waitRoad, U(20))) === P[3]);
+  ok('the DIRECT mode: a look whose id is its call id answers by its output line, as before', (await pic(R, direct, 'call_D')) === P[4]);
+  ok('the LEGACY record (no item_completed lines): the look\'s id answers missing, honestly — never another picture', (await pic(R, legacy, U(50))) === '(missing)');
+  const d = [await pic(R, disagree, U(30)), await pic(R, disagree, U(31))], dk = await R.lookCounts({ fp: disagree, backend: 'codex' });
+  ok(`counts that do not agree (two looks, three pictures): both missing, never a guess (${d.join(' / ')})`, d.every((x) => x === '(missing)') && dk.countsDisagree === 1 && dk.bound === 0);
+  const k = await R.lookCounts({ fp: cut, backend: 'codex' }), y = [await pic(R, cut, U(41)), await pic(R, cut, U(42))];
+  ok(`r14012: a call CUT with no output line is closed at the turn boundary (cutCalls ${k.cutCalls}); the later call with two looks binds both (${y.join(' / ')})`, k.cutCalls === 1 && y[0] === P[4] && y[1] === P[5] && k.ambiguous === 0);
+  // THE REDS, each in a copy of the reader: the release (no binder: «missing» for every look inside a call), and no turn close (the cut call
+  // stays open: every later look ambiguous)
+  const MK2 = mutantCopies('image-cards-b38ce', REPO);
+  const RELEASE = MK2.load(TP_REL, anchored(TP_SRC, '            if (tr) trackLine(ix, tr, buf, node, base + s, nl - s);\n', '', 'the release: no binder'), 'b38ce-release').create();
+  ok('RED (the release, in a copy): the three looks of one cell answer missing', (await pic(RELEASE, oneCell, U(1))) === '(missing)' && (await pic(RELEASE, oneCell, U(2))) === '(missing)');
+  const NOTURN = MK2.load(TP_REL, anchored(TP_SRC, '  if (tr.turn) { b.counts.cutCalls += b.open.size; b.open.clear(); b.looks.clear(); b.amb.clear(); return; }\n', '', 'no turn close'), 'b38ce-no-turn').create();
+  ok('RED (no turn close, in a copy): after a cut call nothing binds again — the later looks answer missing', (await pic(NOTURN, cut, U(41))) === '(missing)');
+  // r14012's MEASURE: the longest stretch the first pass holds the loop, in rows parsed between two awaits — over a record with a very long
+  // picture line among many call lines
+  const big = 'A'.repeat(3 * 1024 * 1024);
+  const many = write('long-line.jsonl', [turn('task_started'), ...Array.from({ length: 4000 }, (_, i) => [call('function_call', 'shell', `call_S${i}`), L({ type: 'response_item', payload: { type: 'function_call_output', call_id: `call_S${i}`, output: 'ok' } })]).flat(), call('custom_tool_call', 'exec', 'call_BIG'), look(U(60)), out('custom_tool_call_output', 'call_BIG', [big]), turn('task_complete')]);
+  const RM = TP.create();
+  const bigPic = await pic(RM, many, U(60)), rows = RM.held().maxRowsBetweenAwaits;
+  // C3 (r13978 (3) (4)): THE PAGE — a look drawn by its path SAYS so (one line, its code worded), and every such card asks the record
+  // again at the turn's end (a long cell's picture lands when the call ends); the asks' end says «missing» (source pins: the page has no
+  // node harness of its own here)
+  const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'), CR = fs.readFileSync(path.join(REPO, 'src/lib/chat-renderers.js'), 'utf8');
+  ok('the page: the path drawn says the road (finding), the asks\' end says missing, the record\'s answer hides the line, and the turn\'s end asks again',
+    /this\._sayRoad\(img, 'finding'\);[^\n]*img\.src = pathSrc;/.test(CV) && /if \(tries >= 8\) \{ this\._sayRoad\(img, 'missing'\); return; \}/.test(CV) && /if \(r\.ok\) \{ this\._sayRoad\(img, null\);/.test(CV)
+      && /_hideTyping\(\) \{[\s\S]{0,600}this\._freezeCollab\(\);\n\s+try \{ this\._lookPathAgain\(\); \} catch \{ \}/.test(CV) && /recordSrc && pathSrc \? '<span class="chat-media-road" hidden><\/span>'/.test(CR));
+  ok(`the MEASURE (r14012): over 8 000 call lines and one 3 MiB picture line the pass parses at most ${rows} rows between two awaits (one read of ${TP.CHUNK} bytes), and the long line's look answers`, bigPic.length === big.length && rows > 0 && rows <= 8004);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

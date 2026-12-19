@@ -193,6 +193,22 @@ module.exports = {
         }
         return out;
       },
+      // 主开发 r13978 / r13980 R2 (B-38ce): THE LOOKS INSIDE A CALL — in code mode a look runs inside the custom tool «exec» (or a cell
+      // the wait tool continued: a function call); its id is the event_msg item_completed ImageView line's `exec-<uuid>`, and its
+      // picture lands on THAT call's output line (custom_tool_call_output / function_call_output, the call's own call_id). The reader
+      // binds the looks seen while ONE call is open, IN ORDER, to that call's pictures; counts that do not agree, two calls open at
+      // once, or a look with no call open bind nothing (src/transcript-picture.js)
+      // r14012: A CALL THAT NEVER GOT ITS OUTPUT LINE (a turn stopped, a process ended inside it) is closed at the record's own turn
+      // boundary — the event_msg task_started / task_complete / turn_aborted / task_failed line — so a later call binds again
+      trackMarks: ['"custom_tool_call', '"function_call', '"ImageView"', '"task_started"', '"task_complete"', '"turn_aborted"', '"task_failed"'],
+      track: (r) => {
+        const p = r.get(r.root, 'payload'), t = r.str(r.get(p, 'type'));
+        if (t === 'custom_tool_call' || t === 'function_call') return { open: r.str(r.get(p, 'call_id')) };
+        if (t === 'custom_tool_call_output' || t === 'function_call_output') return { close: r.str(r.get(p, 'call_id')) };
+        if (t === 'item_completed') { const it = r.get(p, 'item'); if (r.str(r.get(it, 'type')) === 'ImageView') return { look: r.str(r.get(it, 'id')) }; }
+        if (t === 'task_started' || t === 'task_complete' || t === 'turn_aborted' || t === 'task_failed') return { turn: true };
+        return null;
+      },
     },
     resumeIdOf: (meta) => (meta && typeof meta.backendSessionId === 'string' && meta.backendSessionId) || null, // THE RESUMABLE ID (boot-restore): the thread id
     createReader: (session, sessionId, opts) => new codexStore.CodexSessionMessages(session, sessionId, opts || {}),

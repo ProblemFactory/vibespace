@@ -501,7 +501,7 @@ console.log('⑩ the sync-fs guard + RED controls');
   ok(b1 > 0 && M.held().bytesScanned - b1 > Buffer.byteLength(more), 'RED CONTROL: a reader that starts every pass from the beginning reads more than what was appended — what the LAW 3 leg catches', { b1, after: M.held().bytesScanned });
   // RED CONTROL 3: a reader with no key check — the swap leg must see it (the reader's M3)
   {
-    const KEYCHK = "if (keyOf(shape, buf, root) !== key) { ix.ino = null; continue; }";
+    const KEYCHK = "if (keyOf(shape, buf, root) !== (via || key)) { ix.ino = null; continue; }";   // r13978: an alias checks its call's key
     ok(verdictOf(src.includes(KEYCHK)), 'the key check is in the reader (the third mutant\'s anchor)');
     fs.writeFileSync(path.join(mdir, 'tp3.js'), editAnchor(src, KEYCHK, '', "src/transcript-picture.js"));
     const M3 = require(path.join(mdir, 'tp3.js')).create();

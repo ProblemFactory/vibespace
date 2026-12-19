@@ -4781,6 +4781,8 @@ export default {
   "Removed {n} files ({size})": "{n} 個のファイル（{size}）を削除しました",
   "Could not check whether {n} conversations still exist — their files are kept": "{n} 件の会話がまだ存在するか確認できませんでした。それらのファイルは残します",
   "Still finding this picture in the conversation…": "会話の記録でこの画像を探しています…",
+  "This is the file as it is now — the look's own picture is not in the conversation's record yet.": "これは現在のファイルです。この閲覧で見た画像は、まだ会話の記録にありません。",
+  "This is the file as it is now — the conversation's record holds no picture for this look.": "これは現在のファイルです。会話の記録には、この閲覧の画像がありません。",
   "This picture was removed from the conversation's record when the record was rescued": "会話の記録を修復したときに、この画像は記録から取り除かれました",
   "This picture is no longer in the conversation's record": "この画像はもう会話の記録にありません",
   "That machine's agent is older — update it to see pictures from the conversation's record": "そのマシンのエージェントは古いバージョンです。更新すると会話の記録から画像を表示できます",

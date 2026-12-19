@@ -7270,6 +7270,7 @@ class ChatView {
     // FREEZES to its absolute span (a ticking "last 3s ago" on a finished turn
     // is a lie the user would read as progress).
     this._freezeCollab();
+    try { this._lookPathAgain(); } catch { }   // r13978 C3: a look still drawn by its path asks the record again at the turn's end
     if (this._chatInput) { this._chatInput.hideTyping(); return; }
     // readOnly fallback
     if (!this._streamStatus) return;
@@ -8699,7 +8700,7 @@ class ChatView {
     // (still finding, a live line not written yet) draws the PATH once meanwhile (its address this look's own), and the record is asked
     // again by a fetch, never through this picture, so a path that shows is never swapped for a broken record
     const pathSrc = img.dataset?.pathSrc || '';
-    if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }
+    if (src.startsWith('/api/chat-picture/') && pathSrc && !img.dataset.pathTried) { img.dataset.pathTried = '1'; this._sayRoad(img, 'finding'); (this._lookPathCards || (this._lookPathCards = new Set())).add(img); img.src = pathSrc; this._recordPictureLater(img, rec, 0); return true; }
     if (!src.startsWith('/api/chat-picture/') && src !== pathSrc && !img.dataset.recordTried) { img.dataset.recordTried = '1'; img.src = rec; return true; }   // an inline picture's fallback
     this._recordPictureFailed(img, rec);   // both roads failed: the record's own why (the words true in both orders)
     return true;
@@ -8707,11 +8708,34 @@ class ChatView {
   /** r13558: the path shows meanwhile; the record is asked again (a fetch, never this picture) until it answers — then the card is the
    *  record's. Bounded: eight asks, the same spacing as the record's own «finding» answer */
   _recordPictureLater(img, rec, tries) {
-    if (tries >= 8 || !img.isConnected) return;
+    if (!img.isConnected) { this._lookPathCards?.delete(img); return; }
+    if (tries >= 8) { this._sayRoad(img, 'missing'); return; }   // r13978 C3: the asks end — the card says the file is the one as it is NOW
     fetch(rec, { cache: 'no-store' }).then((r) => {
-      if (r.ok) { img.src = rec; return; }
+      if (r.ok) { this._sayRoad(img, null); this._lookPathCards?.delete(img); img.src = rec; return; }   // the record answers: the look's own picture
       if (r.status === 503 || r.status === 410) setTimeout(() => this._recordPictureLater(img, rec, tries + 1), Math.min(2000 * (tries + 1), 10000));
+      else this._sayRoad(img, 'missing');
     }).catch(() => { });
+  }
+  /** 主开发 r13978 C3 (B-38ce): THE CARD SAYS WHICH ROAD IT TOOK — a look drawn by its PATH is the file as it is now, not the look's own
+   *  picture: one line on the card, its reason by a code the page words (`finding`: the record does not hold it yet; `missing`: the
+   *  record holds no picture for this look); null hides it (the record's own picture is drawn) */
+  _sayRoad(img, code) {
+    const road = img.closest('.chat-media')?.querySelector('.chat-media-road');
+    if (!road) return;
+    if (!code) { road.hidden = true; road.textContent = ''; road.dataset.road = ''; return; }
+    road.dataset.road = code;
+    road.textContent = code === 'missing' ? t('This is the file as it is now — the conversation\'s record holds no picture for this look.') : t('This is the file as it is now — the look\'s own picture is not in the conversation\'s record yet.');
+    road.hidden = false;
+  }
+  /** 主开发 r13978 C3: A LONG CELL IS WAITED FOR — the picture's line lands when the call ends, which can be minutes after the look: at
+   *  the turn's end every card still drawn by its path asks the record again (its asks begin afresh) */
+  _lookPathAgain() {
+    if (!this._lookPathCards || !this._lookPathCards.size) return;
+    for (const img of [...this._lookPathCards]) {
+      if (!img.isConnected) { this._lookPathCards.delete(img); continue; }
+      const rec = img.dataset?.recordSrc || '';
+      if (rec) this._recordPictureLater(img, rec.replace(/[?&]try=\d+$/, ''), 0);
+    }
   }
   /** The record's answer, in words the card shows: gone (why), still being found (asked again, a few times), an older agent
    *  on that machine, no such conversation here — never a broken image without a reason. */

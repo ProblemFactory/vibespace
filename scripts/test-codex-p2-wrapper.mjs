@@ -25,6 +25,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { stopWrapper, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -237,6 +238,26 @@ ok(verdictOf(await waitFor(() => bufRecords().some((r) => r.type === 'event_msg'
 { const wse = bufRecords().find((r) => r.type === 'event_msg' && r.payload?.type === 'web_search_end'); ok(gateOf(wse) && Object.keys(wse.payload).join(',') === 'type,call_id,query,action,results', `web_search_end key order mirrors codex-rs (fingerprint dedup with the rollout copy): ${wse && Object.keys(wse.payload).join(',')}`); }
 ok(!bufRecords().some((r) => r.payload?.type === 'function_call_output' && r.payload.call_id === 'ws-1'), 'no function_call_output twin for the search (one completion record, one edit)');
 ok(verdictOf(await waitFor(() => bufRecords().some((r) => r.payload?.type === 'function_call' && r.payload.name === 'view_image' && /shot\.png/.test(r.payload.arguments)))), 'an imageView item is a visible view_image call');
+// 主开发 r13978 C1 (B-38ce): THE WRAPPER's REAL OUTPUT for that look (its exec-<uuid> id: a look inside a code-mode cell), read as the hub
+// reads it: the look card gets its PLACE by the look's own id — its first address is the record's, never the path. RED (2.369.448's
+// manager, in a copy): no place on the pair's road
+{
+  const LOOK_ID = 'exec-fc9387a4-6df5-4b06-9f60-ed7b69463d26';
+  const CMM_REL = 'src/codex-message-manager.js', CMM_SRC = fs.readFileSync(path.join(REPO, CMM_REL), 'utf8');
+  const pair = bufRecords().filter((r) => r.payload && r.payload.call_id === LOOK_ID);
+  const placeOf = (CMM) => { const mm = new CMM.CodexMessageManager('b38ce'); mm._threadId = 'thr-b38ce'; const card = mm.convertHistory(pair).find((m) => m.role === 'tool' && m.toolCallId === LOOK_ID); const im = card && card.content && card.content[0] && card.content[0].images; return Array.isArray(im) && im[0] ? im[0].place || null : null; };
+  const pl = placeOf(require(path.join(REPO, CMM_REL)));
+  ok(!!(pair.length === 2 && pl && pl.b === 'codex' && pl.tx === 'thr-b38ce' && pl.key === LOOK_ID && pl.n === 0), `the wrapper's real pair for an imageView item (a call and a «viewed <path>» output, ${pair.length} records) gives the look card its place by the look's own id`, { pair: pair.map((r) => r.payload.type), pl });
+  const REL = mutantCopies('codex-p2-wrapper-b38ce', REPO).load(CMM_REL, anchored(CMM_SRC, "    if (typeof raw === 'string' && !images.length && !item.is_error && !item.error) {\n      const pend = this.pendingToolCalls.get(toolCallId);\n      if (pend && pend.rawName === 'view_image') { const pl = this._lookPlace(toolCallId); if (pl) images.push({ mediaType: '', bytes: 0, place: pl }); }\n    }\n", '', '2.369.448: no place on the pair\'s road'), 'b38ce-release');
+  ok(placeOf(REL) === null, 'RED (2.369.448\'s manager, in a copy): the same pair leaves the card with no place — the page draws the path');
+  // A CONVERSATION REBUILT FROM BUFFER AND ROLLOUT TOGETHER: the pair, then the rollout's own ImageView line of the same id — ONE card for
+  // the look, its place kept
+  const iv = { type: 'event_msg', payload: { type: 'item_completed', item: { type: 'ImageView', id: LOOK_ID, path: 'file:///tmp/shot.png' } } };
+  const mmR = new (require(path.join(REPO, CMM_REL)).CodexMessageManager)('b38ce-r'); mmR._threadId = 'thr-b38ce';
+  const cardsR = mmR.convertHistory([...pair, iv]).filter((m) => m.role === 'tool' && m.toolCallId === LOOK_ID);
+  const plR = cardsR[0] && cardsR[0].content && cardsR[0].content[0] && (cardsR[0].content[0].images || [])[0];
+  ok(cardsR.length === 1 && !!(plR && plR.place && plR.place.key === LOOK_ID), `rebuilt from the buffer's pair and the rollout's ImageView line together: ONE card for the look (${cardsR.length}), its place kept`, cardsR.map((m) => m.status));
+}
 // live and rebuilt must render the SAME card: the rollout's ImageView item is routed with file:// stripped,
 // so the live copy strips it too — otherwise the one card (same item id) rewrote its own text on re-attach
 { const fc = bufRecords().find((r) => r.payload?.type === 'function_call' && r.payload.name === 'view_image');

@@ -4782,6 +4782,8 @@ export default {
   "Removed {n} files ({size})": "已删除 {n} 个文件（{size}）",
   "Could not check whether {n} conversations still exist — their files are kept": "无法确认 {n} 个对话是否还存在——它们的文件会保留",
   "Still finding this picture in the conversation…": "仍在对话记录里查找这张图片…",
+  "This is the file as it is now — the look's own picture is not in the conversation's record yet.": "这是该文件现在的样子——这次查看时看到的图片还没有出现在对话记录里。",
+  "This is the file as it is now — the conversation's record holds no picture for this look.": "这是该文件现在的样子——对话记录里没有这次查看的图片。",
   "This picture was removed from the conversation's record when the record was rescued": "这张图片在修复对话记录时已从记录中移除",
   "This picture is no longer in the conversation's record": "这张图片已不在对话记录里",
   "That machine's agent is older — update it to see pictures from the conversation's record": "那台机器上的代理版本较旧——更新后即可从对话记录中查看图片",
