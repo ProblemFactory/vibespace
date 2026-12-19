@@ -429,6 +429,11 @@ console.log('— B-38ce (主开发 r13978 / r13980 / r14012): A LOOK INSIDE A CA
   ok('the page\'s pins: the path drawn then «not yet», the record\'s address kept with the card, the asks\' end «missing», the record\'s answer clears the line, the turn\'s end asks again',
     /img\.dataset\.recordSrc = img\.dataset\.recordSrc \|\| rec;[^\n]*img\.src = pathSrc; this\._sayRoad\(img, 'finding'\);/.test(CV) && /if \(tries >= 8\) \{ end\(\); this\._sayRoad\(img, 'missing'\); return; \}/.test(CV) && /if \(r\.ok\) \{ end\(\); img\.closest\('\.chat-media'\)\?\.classList\.remove\('chat-media-broken'\); this\._sayRoad\(img, null\);/.test(CV)
       && /_hideTyping\(\) \{[\s\S]{0,600}this\._freezeCollab\(\);\n\s+try \{ this\._lookPathAgain\(\); \} catch \{ \}/.test(CV) && /recordSrc && pathSrc \? '<span class="chat-media-road" hidden><\/span>'/.test(CR));
+  // r14097 (a): THE LOAD LISTENER ITSELF — the behaviour legs call _lookLoaded directly, so only this pin holds the page's capture `load`
+  // listener on the list, its filter (the look's picture: img.chat-tool-img) and its call; RED a copy with the listener renamed away
+  const LOAD_PIN = /this\._messageList\.addEventListener\('load', \(e\) => \{\n\s+const img = e\.target;\n\s+if \(img\?\.tagName !== 'IMG' \|\| !img\.classList\?\.contains\('chat-tool-img'\)\) return;\n\s+this\._lookLoaded\(img\);\n\s+\}, true\);/;
+  const NO_LISTENER = anchored(CV, "    this._messageList.addEventListener('load', (e) => {\n", "    this._messageList.addEventListener('loaded-never', (e) => {\n", 'r14097: the load listener renamed away');
+  ok('r14097 (a): the page registers a capture LOAD listener on its list, filtered to the look\'s picture (img.chat-tool-img), that calls _lookLoaded — RED (a placed change: the listener renamed away) the pin reads false', LOAD_PIN.test(CV) && !LOAD_PIN.test(NO_LISTENER));
 }
 
 console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real methods of the chat view over a card from the REAL template');

@@ -163,7 +163,6 @@ try {
     box.remove();
     return { shown, sameOk, shownErr, sameErr, display, hiddenOk, hiddenErr };
   })()`);
-  const ev = (x) => x === 'load' || x === 'error' || x === 'nothing';
   // r14088's word: the same-value set is a READING, not a check — it accepts every outcome, so it is printed and never counted
   console.log(`  · the facts read in a real page — a source set to the value it holds: after a load «${facts && facts.sameOk}», after a failure «${facts && facts.sameErr}»; a picture the broken card hides (display ${facts && facts.display}): «${facts && facts.hiddenOk}» and «${facts && facts.hiddenErr}»`);
   check('the facts were read in a real page — a shown picture loaded and failed as asked, and the broken card\'s rule hid it (display none)', !!facts && facts.shown === 'load' && facts.shownErr === 'error' && facts.display === 'none', facts);

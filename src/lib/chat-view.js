@@ -8778,7 +8778,9 @@ class ChatView {
   }
   /** r14088 N3 / N1: a look card's picture LOADED. The record's picture (any /api/chat-picture/ address, whichever road drew it): the
    *  card leaves the turn-end set — never before that load — and a failed road that drew it runs no more. The path loaded: nothing
-   *  changes (the card still asks the record at a turn's end). */
+   *  changes (the card still asks the record at a turn's end). r14097 (b): the running mark is cleared here WITHOUT a compare, because
+   *  at a load it can only be the mark of the road that set this source: a failed road starts only at an error event (this source's
+   *  load is instead of its error) and no chain starts while the mark stands. */
   _lookLoaded(img) {
     const src = img.getAttribute('src') || '';
     if (!src.startsWith('/api/chat-picture/')) return;
