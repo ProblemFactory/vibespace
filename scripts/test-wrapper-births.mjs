@@ -154,7 +154,7 @@ try {
     const CENSUS = {
       'data/bin/pty-wrapper.js': { fns: ['spawnChild'], sites: { 'spawnChild();': 'the wrapper\'s start', 'try { spawnChild(); } catch (err) {': 'a remote terminal\'s retry, after its child ENDED (onChildExit)' } },
       'data/bin/acp-wrapper.js': { fns: ['startChild'], sites: { 'startChild();': 'the wrapper\'s start (boot)' } },
-      'data/bin/codex-chat-wrapper.js': { fns: ['startChild'], sites: { 'reconnectTimer = setTimeout(startChild, delay);': 'the REMOTE road\'s reconnect, after its ssh transport ENDED', 'startChild();': 'the wrapper\'s start (boot)' } },
+      'data/bin/codex-chat-wrapper.js': { fns: ['startChild'], sites: { 'reconnectTimer = setTimeout(startChild, delay);': 'the REMOTE road\'s reconnect, after its ssh transport ENDED', 'startChild();': 'the wrapper\'s start (boot)', 'startChild(); persistMeta();': 'a jump\'s kill (B-60a0 U4): the ONE new process, on the ended one\'s exit and the end of its pipes — never beside it' } },
       'data/bin/agy-wrapper.js': { fns: ['startChild', 'restartChild'], sites: {
         'if (!child) { if (!childEnding) startChild(); return; }': 'restartChild with NO child (nothing to end, nothing to forward)',
         "old.once('exit', () => { restarting = false; if (!shuttingDown) startChild(); });": 'restartChild: the new child on the OLD child\'s EXIT (after the forward)',

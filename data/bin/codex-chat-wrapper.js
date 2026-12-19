@@ -1422,6 +1422,7 @@ function handleNotification(method, params) {
     return;
   }
   if (method === 'turn/completed') {
+    { const kd = params?.turn?.id || params?.turnId || null; if (kd && jumpKilledTurns.has(kd)) { log(`turn/completed for ${kd} read after the kill's made-up end — no second end record (r14151)`); return; } }   // B-60a0 U4: a turn the kill ended ends ONCE
     const status = params?.status || params?.turn?.status || 'completed';
     { const doneId = params?.turn?.id || params?.turnId || currentTurnId; if (doneId) { completedTurns.add(doneId); if (completedTurns.size > 50) completedTurns.delete(completedTurns.values().next().value); } }
     const jumpDone = params?.turn?.id || params?.turnId || currentTurnId;
@@ -2610,6 +2611,7 @@ const jumpsQueued = [];   // the cids of the jumps this wrapper placed at the qu
 let jumpAct = null;       // a «now» acting: { entry, turnId (the turn it meant), ended (that turn is over), bound }
 let jumpTurnstile = Promise.resolve();   // r14080 (i): ONE jump frame at a time, to its end
 const jumpStops = new Set();   // r14090 Q2: the turns a jump interrupted — a late end (past the act) is still a jump's stop; bounded
+const jumpKilledTurns = new Set();   // r14151: the turns a kill's made-up end already ended — a completed record of one read later writes no second end; bounded
 function noteJumpStop(turnId) { if (!turnId) return; jumpStops.add(turnId); if (jumpStops.size > 50) jumpStops.delete(jumpStops.values().next().value); }
 function sayJump(entry) {
   entry.told = true;   // the receiver was told it runs now: if it then does not, the page says so too
@@ -2813,11 +2815,13 @@ let jumpRestart = null;       // { old (the ended process), entry, meant, starte
 let jumpRestartHold = null;   // { promise, open } — every frame waits on it while the process is replaced
 const JUMP_RESTART_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_RESTART_MS) || 60000);   // the new process's resume, at most
 const JUMP_EXIT_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_EXIT_MS) || 10000);   // r14144: the ended process's exit, at most — no frame waits for ever
-/** r14144 K1: AN APP-SERVER WITH NO GOAL DOOR (the boot's own read treats the call's failure as a log line: the wrapper serves CLIs on which
- *  it does not exist). Its answer to a method it does not know — JSON-RPC's own -32601, or the -32600 its request parser gives naming the
- *  method as an unknown variant — is «nothing to pause», and the kill goes on. NOT MEASURED on any version (no quote covers it); every
- *  other failure of the read, and any failure of the pause, refuses as built. */
-const noGoalDoor = (e) => !!e && (e.rpcCode === -32601 || (e.rpcCode === -32600 && /unknown variant/i.test(String(e.message || ''))));
+/** r14144 K1 / r14150: AN APP-SERVER WITH NO GOAL DOOR (the boot's own read treats the call's failure as a log line: the wrapper serves CLIs
+ *  on which no goal can be Active). At the READ, -32600 with (a) the words «goals feature is disabled» — the goals switch off: QUOTED at
+ *  rust-v0.177.3 (thread_goal_processor.rs) — or (b) the unknown-method answer of a CLI older than the goal methods (absent before 0.128.0):
+ *  «Invalid request: …» naming the method or saying unknown variant — INFERRED from the source's request parser (message_processor.rs /
+ *  common.rs), its text not seen. -32601 is kept, never the ground (the source answers it for one other thing). NOTHING MEASURED on a
+ *  running CLI. «Nothing to pause»: the kill goes on. Every other refusal of the read, and any failure of the pause, refuses as built. */
+const noGoalDoor = (e) => { if (!e) return false; const w = String(e.message || ''); return e.rpcCode === -32601 || (e.rpcCode === -32600 && (/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w) && (/unknown variant/i.test(w) || w.includes('thread/goal/get'))))); };
 function holdForRestart() { let open = null; const promise = new Promise((r) => { open = r; }); jumpRestartHold = { promise, open }; }
 function openAfterRestart() { const h = jumpRestartHold; jumpRestartHold = null; if (h) h.open(); }
 /** R5 (b): an Active goal is paused on the old process before the end → the pause this act made ({objective}), or null (none Active) */
@@ -2869,6 +2873,7 @@ function jumpKill(entry, meant, c) {
 }
 /** fence 3: the killed turn's made-up end — no money in it; its asks can never be answered now (the turn end's own sweep) */
 function jumpEndKilledTurn(meant) {
+  if (meant) { jumpKilledTurns.add(meant); if (jumpKilledTurns.size > 50) jumpKilledTurns.delete(jumpKilledTurns.values().next().value); }
   if (meant && !completedTurns.has(meant)) {
     completedTurns.add(meant);
     emitTaskEvent('turn_aborted', { turn_id: meant, jump: { level: 'kill' } });   // r14080 (ii): the page draws no cancel of the person's, the hub continues nothing
@@ -2906,8 +2911,7 @@ function jumpRestartExited(old) {
 async function jumpRestartGo(r) {
   if (shuttingDown) return;
   lineParts = []; lineLen = 0; lineOver = false;   // the ended process's cut last line is never the new one's first
-  startChild();
-  persistMeta();   // the new process's number and birth are what every reader of the side file reads from now on
+  startChild(); persistMeta();   // the ONE new process; its number and birth are what every reader of the side file reads from now on
   await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
   notify('initialized');
   const params = { cwd: baseCwd, approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox, threadId: meta.threadId };   // the CURRENT settings — never wider
@@ -2952,7 +2956,7 @@ async function jumpRestartFailed(r, e, { noProcess = false } = {}) {
   record('event_msg', { type: 'task_failed', error: `the agent's process was ended for a message that jumped the queue, and the new one could not take the conversation (${(e && e.message) || 'error'})` });
   persistBuffer();
   persistMeta();
-  endChildThen(() => process.exit(1));
+  endChildThen(() => process.exit(1));   // as at a failed boot (the boot catch's own line stays its one spelling)
 }
 
 /** EDIT BY EXCLUSION (design-harness-features §2.1 / owner decision 1): the

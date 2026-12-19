@@ -116,6 +116,7 @@ function saidUnlinkFailure(sockFile, err) {
  *  no failure). Anything not proven keeps the copy for the sweep's road. */
 function turnRan(rec, session) {
   if (rec && typeof rec === 'object' && (rec.is_error === true || (typeof rec.subtype === 'string' && rec.subtype !== 'success'))) return false;
+  if (rec && typeof rec === 'object' && rec.payload && rec.payload.type === 'turn_aborted') return false;   // B-60a0 U4: codex's aborted turn (a person's Stop, a jump's) proves no resume — as the claude interrupted result
   const stop = session && session._promptStopReason;
   return stop !== 'error' && stop !== 'cancelled';
 }

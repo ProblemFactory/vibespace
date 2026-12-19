@@ -8,8 +8,9 @@
 //   GOAL    a pause refused ends nothing; a give-back refused is the notice's goal fact; a goal changed meanwhile is never set again; no
 //           Active goal is not touched
 //   WINDOW  what arrives while the process is replaced waits for the new one (fence 1); the record's last line torn (R4)
-//   DOOR    r14144 K1: an app-server with no goal door lets the kill go on (its unknown-method answer: nothing to pause); any other
-//           failure of the read refuses; the ended process's exit is waited on within a bound (no frame waits for ever)
+//   DOOR    r14144 K1 / r14150: an app-server with no goal door lets the kill go on (the goals switch off: quoted; an older CLI's
+//           unknown method: inferred); any other refusal of the read refuses; the ended process's exit is waited on within a bound
+//   TWICE   r14151: a turn the kill ended ends ONCE at the reader (its own late completed record writes no second end)
 import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';
@@ -119,20 +120,26 @@ section('KILL — the window: what arrives while the process is replaced waits f
   await WR.w.end();
 });
 
-section('DOOR — r14144 K1: no goal door lets the kill go on; any other failure of the read refuses; the exit waited on within a bound', async (ok) => {
+section('DOOR — r14144 K1 / r14150: no goal door lets the kill go on (the goals switch off: quoted; an older CLI\'s unknown method: inferred); any other refusal of the read refuses; the exit waited on within a bound', async (ok) => {
   const noKill = "  const k = { killed: false, listed: 0, ended: 0, stale: 0, unknown: 0, refused: 0, noList: true, cut: false };";
-  const [D1, D2, DR, DG, DX, DXR] = await Promise.all([
+  const [D1, D2, D3, D4, D4R, DR, DG, DX, DXR] = await Promise.all([
     killScene('door-none', { person: false, env: { STAND_IN_GOAL_DOOR: 'none' } }),
     killScene('door-variant', { person: false, env: { STAND_IN_GOAL_DOOR: 'variant' } }),
-    killScene('door-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'none' }, script: mut("const noGoalDoor = (e) => !!e && (e.rpcCode === -32601 || (e.rpcCode === -32600 && /unknown variant/i.test(String(e.message || ''))));", 'const noGoalDoor = (e) => false;', 'door-unread') }),
+    killScene('door-named', { person: false, env: { STAND_IN_GOAL_DOOR: 'named' } }),
+    killScene('door-disabled', { person: false, env: { STAND_IN_GOAL_DOOR: 'disabled' } }),
+    killScene('door-disabled-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'disabled' }, script: mut("(/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w)", "((/^Invalid request: /.test(w)", 'switch-unread') }),
+    killScene('door-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'variant' }, script: mut("const noGoalDoor = (e) => { if (!e) return false; const w = String(e.message || ''); return e.rpcCode === -32601 || (e.rpcCode === -32600 && (/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w) && (/unknown variant/i.test(w) || w.includes('thread/goal/get'))))); };", 'const noGoalDoor = (e) => false;', 'door-unread') }),
     killScene('door-get-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/goal/get' } }),
-    killScene('no-exit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: mut('  const k = JK.killWithDescendants(old, { PI, log });', noKill, 'no-kill') }),
-    killScene('no-exit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, ['  rr.exitBound = setTimeout(() => { jumpRestartNoExit(rr); }, JUMP_EXIT_BOUND_MS);   // r14144: an exit that never comes ends the act by its failure road', '  const k = JK.killWithDescendants(old, { PI, log });'].reduce((t, a, i) => editAnchor(t, a, i === 0 ? '  rr.exitBound = setTimeout(() => { }, JUMP_EXIT_BOUND_MS);' : noKill, WREL), WSRC), 'no-exit-unbound') })]);
-  for (const [D, what] of [[D1, '-32601 «Method not found»'], [D2, 'the -32600 «unknown variant»']]) {
+    killScene('no-exit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, [['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  ']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'no-kill') }),   // its input left open: it lives on
+    killScene('no-exit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, [['  rr.exitBound = setTimeout(() => { jumpRestartNoExit(rr); }, JUMP_EXIT_BOUND_MS);   // r14144: an exit that never comes ends the act by its failure road', '  rr.exitBound = setTimeout(() => { }, JUMP_EXIT_BOUND_MS);'], ['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  ']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'no-exit-unbound') })]);
+  for (const [D, what] of [[D1, '-32601 «Method not found» (kept, never the ground)'], [D2, 'the -32600 «unknown variant» (inferred)'], [D3, 'a -32600 «Invalid request» naming the method (inferred)'], [D4, 'the -32600 «goals feature is disabled» (QUOTED at rust-v0.177.3)']]) {
     const p = answer(D.w), r1 = D.w.rpc(D.w.starts()[0] && D.w.starts()[0].pid);
     ok(!!p && p.jump.did === 'killed' && D.w.starts().length === 2 && !r1.some((r) => r.method === 'thread/goal/set'), `no goal door (${what}): nothing to pause — the kill goes on, one new process, no goal set`, p);
     await D.w.end();
   }
+  const r4 = D4R.w.events('peer_message_result').find((x) => x.mode === 'undelivered');
+  ok(!!r4 && /could not be paused/.test(r4.reason) && D4R.w.starts().length === 1, 'RED CONTROL (the goals switch\'s words unread, in a copy): on a CLI whose goals switch is off «kill» is refused every time — for a goal that cannot be Active', r4);
+  await D4R.w.end();
   const rr = DR.w.events('peer_message_result').find((x) => x.mode === 'undelivered');
   ok(!!rr && /could not be paused/.test(rr.reason) && DR.w.starts().length === 1, 'RED CONTROL (every failure of the read taken as a refusal, in a copy): on an app-server with no goal door «kill» is refused every time, in words that are false', rr);
   await DR.w.end();
@@ -148,6 +155,30 @@ section('DOOR — r14144 K1: no goal door lets the kill go on; any other failure
   await DXR.w.end();
 });
 
-await runSections(SECTIONS, [[0, 2], [1, 3]], ok);
+section('TWICE — r14151: a turn the kill ended ends ONCE at the reader: the ended process\'s own completed record read AFTER the made-up end writes no second end', async (ok) => {
+  // the made-up end placed at once (in a copy: the kill road a no-op, the made-up end right after it), so the ended process's OWN completed
+  // record of the same turn (its turn ends by itself at 600 ms; its input left open so it lives to say it) is read after it — the order a
+  // pipe read past the exit gives
+  const earlyEnd = '  const k = { killed: false, listed: 0, ended: 0, stale: 0, unknown: 0, refused: 0, noList: true, cut: false }; jumpEndKilledTurn(meant);';
+  const scene = async (tag, extra) => {
+    const state = path.join(ROOT, tag + '-state'); fs.mkdirSync(state, { recursive: true });
+    const w = start(tag, { env: { STAND_IN_STATE_DIR: state, CODEX_WEBUI_JUMP_EXIT_MS: '4000' }, script: M.write(WREL, [['  const k = JK.killWithDescendants(old, { PI, log });', earlyEnd], ['  try { old.stdin.destroy(); } catch { }', '  '], ...extra].reduce((t2, [a2, b2]) => editAnchor(t2, a2, b2, WREL), WSRC), tag) });
+    await w.up();
+    const ran = await w.running('HOLDMS-600- the turn the kill ends, which ends by itself too');
+    w.send(frame('kill'));
+    await until(() => w.events('turn_aborted').length >= 1, 4000);
+    await until(() => w.log().includes(`turn/completed for `) || w.events('task_complete').length >= 1, 3000);   // its own completed record read (an event, not a sleep)
+    return { w, ran };
+  };
+  const GUARD_LINE = "    { const kd = params?.turn?.id || params?.turnId || null; if (kd && jumpKilledTurns.has(kd)) { log(`turn/completed for ${kd} read after the kill's made-up end — no second end record (r14151)`); return; } }   // B-60a0 U4: a turn the kill ended ends ONCE";
+  const [T0, TR] = await Promise.all([scene('twice', []), scene('twice-red', [[GUARD_LINE + '\n', '']])]);
+  const ends = (w) => [...w.events('turn_aborted'), ...w.events('task_complete'), ...w.events('task_failed')].length;
+  ok(T0.ran && ends(T0.w) === 1 && T0.w.events('turn_aborted')[0].jump && T0.w.events('turn_aborted')[0].jump.level === 'kill' && T0.w.log().includes('no second end record'), 'ONE end at the reader: the made-up end (named the kill\'s), and the ended process\'s own completed record of the same turn writes none — the delivery\'s turn count and the pool\'s evaluation see one end', { ends: ends(T0.w) });
+  await T0.w.end();
+  ok(ends(TR.w) === 2, 'RED CONTROL (the guard removed, in a copy): the same turn ends TWICE at the reader — a second end for the pool\'s evaluation and the delivery\'s turn count', { ends: ends(TR.w) });
+  await TR.w.end();
+});
+
+await runSections(SECTIONS, [[0, 2, 4], [1, 3]], ok);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

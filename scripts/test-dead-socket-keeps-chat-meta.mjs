@@ -572,8 +572,8 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
     let endsC = 0;
     require(path.join(REPO, 'src/server/stdout/codex-events.js')).create({ engine: { noteTurnEnd: () => { endsC++; } } }).attach(sC, 'pC', { onData: (cb) => { feedC = cb; } }, sinks());
     for (const t of ['task_started', 'turn_aborted', 'task_failed', 'task_complete']) { feedC(J({ type: 'event_msg', payload: { type: t } }) + '\n'); seenC.push(endsC); }
-    ok(J(seenC) === J([0, 0, 0, 1]) && gateOf(BRm.turnRan({ type: 'event_msg', payload: { type: 'task_complete' } }, sC)) && verdictOf(BRm.turnRan(undefined, sC)),
-      '§10 (2) codex: only task_complete is a turn end (its record proves the turn ran); an aborted or failed turn calls nothing — the copy stays', seenC);
+    ok(J(seenC) === J([0, 1, 1, 2]) && gateOf(BRm.turnRan({ type: 'event_msg', payload: { type: 'task_complete' } }, sC)) && verdictOf(BRm.turnRan(undefined, sC)) && !BRm.turnRan({ type: 'event_msg', payload: { type: 'turn_aborted' } }, sC),
+      '§10 (2) codex: task_complete AND an aborted turn are turn ends (B-60a0 U4: an aborted one ends its per-turn state at its own record, as the claude reader ends every result) — but only task_complete proves the resume ran (turnRan refuses an aborted record, as the claude interrupted result); a failed turn calls nothing — the copy stays', seenC);
     const seenL = [], stub = () => { };
     const CL = require(path.join(REPO, 'src/server/stdout/claude-stream-json.js')).create({
       activeSessions: new Map(), CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus: stub,

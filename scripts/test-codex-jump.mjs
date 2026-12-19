@@ -294,7 +294,7 @@ async function drainScene(tag, { script = undefined, refuse = false, silent = fa
   return { w, ran, ran2 };
 }
 section('M3 — no drain after the interrupt (0.177.3\'s source): the wrapper starts the message\'s own row; a refused start ends the act by its one road; a later «now» stops again', async (ok) => {
-  const [S0, SF, SR, SS, SSR] = await Promise.all([drainScene('nodrain'), drainScene('nodrain-refused', { refuse: true }), drainScene('nodrain-red', { script: mut('  jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);', '  jumpAct.bound = setTimeout(() => { }, JUMP_RUN_BOUND_MS);', 'no-run-bound') }),
+  const [S0, SF, SR, SS, SSR] = await Promise.all([drainScene('nodrain'), drainScene('nodrain-refused', { refuse: true }), drainScene('nodrain-red', { script: mut('  clearTimeout(jumpAct.bound);\n  jumpAct.bound = setTimeout(() => { jumpRunBound(entry); }, JUMP_RUN_BOUND_MS);', '  clearTimeout(jumpAct.bound);\n  jumpAct.bound = setTimeout(() => { }, JUMP_RUN_BOUND_MS);', 'no-run-bound') }),
     drainScene('silent', { silent: true }), drainScene('silent-red', { silent: true, script: mut("  // r14090 Q5: THE START's SUCCESS IS ITS TURN's WITNESS (the answer's shape is not established): no turn of it within the bound ⇒ the act's end\n", '  if (asString(r?.turn?.id)) { actOff(entry); return; }\n', 'answer-trusted') })]);
   const starts = methods(S0.w, 'thread/queue/start');
   ok(S0.ran && starts.length >= 1 && /^qs-/.test(String(starts[0].params.queuedSubmissionId || '')), 'the turn it meant ended by the interrupt and the app-server started nothing: past the bound the wrapper starts the message\'s OWN row (thread/queue/start naming it — never the whole queue)', starts.map((r) => r.params));

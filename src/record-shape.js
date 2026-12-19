@@ -609,7 +609,7 @@ Object.assign(SHAPES, {
   'codex:rollout:event/token_count': sh(['type', 'info', 'rate_limits'], { nested: { info: CODEX_TOKEN_INFO, rate_limits: CODEX_RATE_LIMITS } }),
   'codex:rollout:event/task_started': sh(['type', 'turn_id', 'started_at', 'model_context_window', 'collaboration_mode_kind']),
   'codex:rollout:event/task_complete': sh(['type', 'turn_id', 'last_agent_message', 'started_at', 'completed_at', 'duration_ms', 'time_to_first_token_ms', 'error']),
-  'codex:rollout:event/turn_aborted': sh(['type', 'turn_id', 'reason', 'started_at', 'completed_at', 'duration_ms']),
+  'codex:rollout:event/turn_aborted': sh(['type', 'turn_id', 'reason', 'started_at', 'completed_at', 'duration_ms', 'jump']),   // `jump`: the wrapper names a jump that stopped the turn (B-60a0 U4)
   'codex:rollout:event/thread_settings_applied': sh(['type', 'thread_id', 'thread_settings']),
   'codex:rollout:event/item_completed': sh(['type', 'thread_id', 'turn_id', 'item', 'started_at_ms', 'completed_at_ms']), // `item` is judged by item/<type> below
   'codex:rollout:event/rate_limits_updated': sh(['type', 'rateLimits', 'resetCredits', 'onDemand', 'error']),

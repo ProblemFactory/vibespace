@@ -19,8 +19,9 @@
 // queue's head. Setting a goal Active on an idle thread starts a goal turn (Q5). $STAND_IN_ROLLOUT=1: every item a line of
 // <state>/rollout.jsonl; a resume skips a torn line and appends the missing newline (Q3's reader). $STAND_IN_ARGV_LOG also gets the
 // order of events: {pid, ev: 'begin' | 'goal' | 'resume', …}. $STAND_IN_GOAL_DOOR=none: thread/goal/get and set answered as a method the
-// server does not know — JSON-RPC's -32601 «Method not found»; =variant: the -32600 «unknown variant» of a request parser (r14144 K1: both
-// NOT MEASURED on a real app-server).
+// server does not know — JSON-RPC's -32601 «Method not found»; =variant: the -32600 «unknown variant» of a request parser; =named: a -32600
+// «Invalid request: …» naming the method (both INFERRED from the vendor's parser, r14150); =disabled: -32600 «goals feature is disabled»
+// (the goals switch off: QUOTED at rust-v0.177.3).
 //   initialize                → {userAgent: 'codex_cli_rs/0.177.3 (stand-in)'}
 //   thread/start | thread/resume → {thread: {id}}   thread/goal/get → {goal: null}
 //   turn/start {input}        → {turn: {id}}; then turn/started, an agentMessage, and (unless it holds) turn/completed {status:'completed'}
@@ -119,7 +120,11 @@ process.stdin.on('data', (d) => {
     if (m.id === undefined || !m.method) continue;   // a notification (initialized) or a reply to a request of ours
     const p = m.params || {};
     const reply = (result) => out({ id: m.id, result });
-    if (/^thread\/goal\//.test(m.method) && process.env.STAND_IN_GOAL_DOOR) { out({ id: m.id, error: process.env.STAND_IN_GOAL_DOOR === 'variant' ? { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`` } : { code: -32601, message: 'Method not found' } }); continue; }
+    if (/^thread\/goal\//.test(m.method) && process.env.STAND_IN_GOAL_DOOR) {   // r14150: disabled = the goals switch off (QUOTED words); variant | named = an older CLI's unknown method (INFERRED text); none = -32601
+      const door = process.env.STAND_IN_GOAL_DOOR;
+      out({ id: m.id, error: door === 'disabled' ? { code: -32600, message: 'goals feature is disabled' } : door === 'variant' ? { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`` } : door === 'named' ? { code: -32600, message: `Invalid request: no method ${m.method}` } : { code: -32601, message: 'Method not found' } });
+      continue;
+    }
     if (REFUSE.has(m.method)) { out({ id: m.id, error: { code: -32603, message: `${m.method} refused by the stand-in` } }); continue; }
     if (REFUSE_ONCE.has(m.method)) { REFUSE_ONCE.delete(m.method); out({ id: m.id, error: { code: -32603, message: `${m.method} refused once by the stand-in` } }); continue; }
     switch (m.method) {
