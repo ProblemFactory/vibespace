@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+// test-census-turn — THE CENSUS's ROW CLOCK IN ONE TURN (lane hub-loop-stalls, 主开发 r13997 (a) / r14004). After a start a real hub's
+// loop-hold line named a hold past the 250 ms law inside the scheduler card's clock census: one sample, rowClock (src/channel-census.js)
+// ← censusJudge ← censusAdd (src/server/channels-engine.js), nothing printed above (a line says three frames). censusAdd runs over a
+// whole account in ONE turn on two callers, and the first minute after a start reaches both:
+//   - the first digest's warm-up at its bound (digestWarmFinish — B-dfa4 r5450 (iii): the reader finished the rows left of its three
+//     walks in its own turn; the census walk is the last of the three);
+//   - clockIndexed's whole build of an account's index (a standing index a whole-map write staled, whose lane or tier settings
+//     changed, whose clock went back or that a mass write passed the rebuild line) — and, before the warm-up landed, a broadcast
+//     carrying side patches (reactions, a thread's count, a revised record, an author's alias) went out at once and built every
+//     account's index whole in its turn.
+// Each claim «the turn stays short» is a COUNT read through a seam at two sizes TEN TIMES APART — 2 000 and 20 000 rows, the cold
+// store's scale gate's own sizes (test-channel-cold-scale) — with the walk's one-turn line at 500 rows through the engine's seam (the
+// product's WALK_SYNC_ROWS 4 000: the same code). The cure's count is the same at both sizes; each RED is the release's road as a
+// copy, its count growing with the account:
+//   ① THE BOUND, PAST THE LINE: the warm-up held at its census walk's first seam, the bound's passing placed — the census rows the
+//      bound's own turn judged: none; the reader waits and is answered at the walk's landing; the landed census equals the walk
+//      (schedulerExact). RED the release's bound: every row left judged in that turn.
+//   ② A STANDING INDEX REBUILT IN SLICES: after the warm-up and a read, a whole-map write; the next read's own turn judges no row and
+//      answers the counts AS THEY STOOD; the rebuild lands in slices and the census then equals the walk. RED the release's build:
+//      every row of the account in the read's turn. ②b a write during the rebuild (a row's last message, a poll stamp — rows the
+//      rebuild had read) is re-read at its landing; RED a landing that forgets the rows touched meanwhile. ②c a whole-map write that
+//      bears a row during the rebuild starts it again (the born row counted); RED a rebuild deaf to whole touches.
+//   ③ THE SIDE PATCHES WAIT TOO: two broadcasts carrying patches during the warm-up — no row judged and nothing sent in their turn;
+//      ONE broadcast at the landing carrying both patches merged, the re-read list and both keys. RED the release's road: they go
+//      out at once and the first builds the account's census whole in its turn.
+// The loop's own instrument at a size past the law: the heavy twin test-census-turn-live (the hub's watchdog, its [loop-hold] line).
+// Run: node scripts/test-census-turn.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { engineSource } from './channels-engine-src.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
+const M = mutantCopies('census-turn', REPO);
+
+const { ok, report } = checker();
+const info = (l) => console.log('  · ' + l);
+const ROOT = scratch('census-turn');
+fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+const quiet = { log() { }, info() { }, warn() { }, error() { } };
+const T = Date.UTC(2026, 11, 19, 12, 0, 0);
+const H = 3600e3;
+const LINE = 500;               // the walk's one-turn line, through the engine's seam (walk.syncRows)
+const SIZES = [2000, 20000];    // the cold store's scale gate's two sizes, ten times apart
+/** a wait for what happened: bounded, and red by name when it never does */
+async function until(what, cond, ms = 20000) {
+  const a = Date.now();
+  while (!cond()) { if (Date.now() - a > ms) throw new Error(`waited ${ms} ms for ${what} — it never happened`); await new Promise((r) => setTimeout(r, 2)); }
+}
+const turns = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((z) => setImmediate(z)); };
+const copyOf = (tpl, name) => { const d = path.join(ROOT, name); fs.cpSync(tpl, d, { recursive: true }); return d; };
+const A = 'mail';
+const mkEng = (EM, dataDir, walk, clock = null, bcast = null) => EM.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: bcast || (() => {}), now: clock ? () => clock.t : () => T, log: quiet, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], censusTimer: () => ({ cancel() {} }), walk });
+const rowShape = (i) => ({ title: `Thread ${i}`, kind: 'dm', lastAt: T - (i % 200) * H, unread: 0, readAt: T - 86400e3, listedAt: T - 86400e3, lane: { via: 'poll', lastPollAt: T - (i % 48) * 1800e3 - 40 * H, firstSeenByPoll: 1, firstSeenTotal: 1 } });
+const counts = (s) => (s ? `${s.hot}/${s.warm}/${s.cold}/${s.due}` : 'none');
+const sentOf = (bc) => bc.filter((m) => m && m.type === 'channels-updated').length;
+
+/** ONE fake-poll account of `n` rows, written through the engine's own index (its stand-in rows: no channel behind them) */
+async function template(n) {
+  const D = path.join(ROOT, `tpl-${n}`);
+  fs.mkdirSync(path.join(D, 'channels'), { recursive: true });
+  fs.writeFileSync(path.join(D, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: A, kind: 'fake-poll', label: A, enabled: true, options: {}, state: {}, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0 }] }));
+  const e0 = mkEng(ENG, D, { syncRows: 1e9 });
+  const ix = e0.store.index;
+  await ix.update(() => { for (let i = 0; i < n; i++) Object.assign(ix.entry(A, `m-${i}`), rowShape(i)); });
+  ix.flush();
+  try { await e0.store.close?.(); } catch { }
+  try { e0.stop(); } catch { }
+  return D;
+}
+const TPL = {};
+for (const n of SIZES) TPL[n] = await template(n);
+const SRC = engineSource(REPO);
+const copy = (anchor, to, name) => M.load('src/server/channels-engine.js', anchored(SRC, anchor, to, name), name.replace(/[^\w]+/g, '-').slice(0, 40));
+const scale = (f) => `${f(SIZES[0])} at ${SIZES[0]} rows, ${f(SIZES[1])} at ${SIZES[1]}`;
+
+// ═══ ① THE BOUND, PAST THE LINE ═══
+console.log(`① the warm-up's bound with more rows left than the walk's one-turn line (${LINE} here): nothing judged in its turn, the reader answered at the landing`);
+async function boundLeg(EM, n, tag) {
+  const timers = [];
+  let release = null, stalledAt = null;
+  const gate = new Promise((r) => { release = r; });
+  const e = mkEng(EM, copyOf(TPL[n], `b-${tag}-${n}`), { syncRows: LINE, sliceMs: 0, digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { if (what === 'census' && stalledAt === null) { stalledAt = i; await gate; } } });
+  const warm = e.digestWarm();
+  await until('the warm-up held at its census walk\'s first seam', () => stalledAt !== null);
+  let ready = 'waiting';
+  e.digestReady().then((v) => { ready = v; });   // the route's reader: its bound armed
+  await turns();
+  const c0 = e.censusIndexStats().rowsRead, s0 = e.digestWarmStats();
+  for (const h of timers.splice(0)) if (h.live) h.fn();   // THE BOUND PASSES — placed
+  const inTurn = e.censusIndexStats().rowsRead - c0;     // the census rows the bound's own turn judged
+  await turns();
+  const atBound = ready, s1 = e.digestWarmStats();
+  release();
+  await warm;
+  await turns();
+  const t = T + 60e3;
+  const out = { n, left: n - stalledAt, inTurn, atBound, atLanding: ready, waits: s1.boundWaits - s0.boundWaits, finished: s1.finished - s0.finished, idx: counts(e.schedulerIndexed(A, t)), exact: counts(e.schedulerExact(A, t)) };
+  e.stop();
+  return out;
+}
+{
+  const cure = {}, red = {};
+  const EMr = copy('    if (warmLeft(job.state) > WALK.syncRows) { digestWarmStats.boundWaits++; digestWarmStats.boundLeft = warmLeft(job.state); return false; }\n', '', 'the release\'s bound: every row left in its turn');
+  for (const n of SIZES) { cure[n] = await boundLeg(ENG, n, 'cure'); red[n] = await boundLeg(EMr, n, 'red'); }
+  ok(SIZES.every((n) => cure[n].inTurn === 0 && cure[n].finished === 0 && cure[n].waits === 1 && cure[n].atBound === 'waiting' && cure[n].atLanding === true && cure[n].idx === cure[n].exact),
+    `① THE BOUND, PAST THE LINE: the census rows the bound's own turn judged — ${scale((n) => cure[n].inTurn)} (${scale((n) => cure[n].left)} left); the reader still waited at the bound and was answered at the walk's own landing; the landed census equals the walk (${scale((n) => cure[n].idx)})`, cure);
+  ok(SIZES.every((n) => red[n].inTurn === red[n].left && red[n].finished === 1 && red[n].atBound === true) && red[SIZES[1]].inTurn >= 9 * red[SIZES[0]].inTurn,
+    `① RED (the release's bound: every row left in its turn): ${scale((n) => red[n].inTurn)} census rows judged in the bound's one turn — it grows with the account — the leg above would go red`, red);
+}
+
+// ═══ ② A STANDING INDEX REBUILT IN SLICES ═══
+console.log('② a whole-map write staled a big account\'s census index: the next read judges no row in its turn, answers the counts as they stood; the rebuild lands in slices');
+async function rebuildLeg(EM, n, tag, { place = null, holdAt = 10 } = {}) {
+  const clock = { t: T };
+  let heldAt = null, release = null;
+  const gate = new Promise((r) => { release = r; });
+  const e = mkEng(EM, copyOf(TPL[n], `r-${tag}-${n}`), { syncRows: LINE, sliceMs: 0, onSlice: async (i, what) => { if (place && what === 'census-rebuild' && heldAt === null && i >= holdAt) { heldAt = i; await place(e); await gate; } } }, clock);
+  clock.t = T + 1000;
+  const before = counts(e.schedulerIndexed(A, clock.t));   // the account's index: built whole by this first read (the setup — the warm-up is ①'s)
+  await e.store.index.update((x) => { void x.conversations; });   // a WHOLE-MAP write: the account's census index is stale
+  clock.t = T + 2000;
+  const st0 = e.censusIndexStats();
+  const answered = counts(e.schedulerIndexed(A, clock.t));   // the read after it — its own turn counted
+  const st1 = e.censusIndexStats();
+  if (place) { await until('the rebuild held at its seam', () => heldAt !== null); release(); }
+  if (st1.slicedBuilds > st0.slicedBuilds) {
+    await until('the rebuild ended', () => { const s = e.censusIndexStats(); return s.slicedLanded > st0.slicedLanded || s.slicedEnded > st0.slicedEnded; });
+    if (e.censusIndexStats().slicedLanded === st0.slicedLanded) {   // ended without a landing (a whole touch): the next read starts it again
+      clock.t = T + 2500;
+      e.schedulerIndexed(A, clock.t);
+      await until('the second rebuild landed', () => e.censusIndexStats().slicedLanded > st0.slicedLanded);
+    }
+  }
+  clock.t = T + 3000;
+  const after = counts(e.schedulerIndexed(A, clock.t)), exact = counts(e.schedulerExact(A, clock.t));
+  const st2 = e.censusIndexStats();
+  e.stop();
+  return { n, inTurn: st1.rowsRead - st0.rowsRead, before, answered, after, exact, started: st2.slicedBuilds - st0.slicedBuilds, landed: st2.slicedLanded - st0.slicedLanded, wholeBuilds: st1.builds - st0.builds };
+}
+{
+  const cure = {}, red = {};
+  const EMr = copy('      if (cx && (censusBuilding.has(rec.id) || (censusBig(cx) && censusRebuild(rec, T, lane, sig, t)))) { censusIxStats.stood++; return { ...cx.kept }; }\n', '', 'the release\'s build: the whole account in the read\'s turn');
+  for (const n of SIZES) { cure[n] = await rebuildLeg(ENG, n, 'cure'); red[n] = await rebuildLeg(EMr, n, 'red'); }
+  ok(SIZES.every((n) => cure[n].inTurn === 0 && cure[n].answered === cure[n].before && cure[n].started === 1 && cure[n].landed === 1 && cure[n].wholeBuilds === 0 && cure[n].after === cure[n].exact),
+    `② A STANDING INDEX REBUILT IN SLICES: the rows the read's own turn judged after a whole-map write — ${scale((n) => cure[n].inTurn)}; it answered the counts as they stood (${scale((n) => cure[n].answered)}); one rebuild started and landed in slices; the census then equals the walk (${scale((n) => cure[n].after)})`, cure);
+  ok(SIZES.every((n) => red[n].inTurn >= n && red[n].wholeBuilds === 1 && red[n].after === red[n].exact) && red[SIZES[1]].inTurn >= 9 * red[SIZES[0]].inTurn,
+    `② RED (the release's build): ${scale((n) => red[n].inTurn)} rows judged in the read's one turn — the whole account — the leg above would go red`, red);
+}
+{
+  const n = SIZES[0];
+  // ②b rows the rebuild had read (held at its 10th seam), written meanwhile: m-5's last message now (warm → hot), m-7 polled now (due → not)
+  const placeWrite = async (e) => { await e.store.index.update(() => { e.store.index.entry(A, 'm-5', { create: false }).lastAt = T + 1500; }); e.store.stamps.set(`${A}/m-7`, { lastPollAt: T + 1500 }); };
+  const w = await rebuildLeg(ENG, n, 'write', { place: placeWrite });
+  ok(w.inTurn === 0 && w.landed === 1 && w.after === w.exact && w.after !== w.before, `②b A WRITE DURING THE REBUILD (two rows it had read: a last message, a poll stamp): re-read at its landing — the census equals the walk (${w.after}; before the writes ${w.before})`, w);
+  const EMf = copy('        for (const k of job.touched) nx.dirty.add(k);\n', '', 'a landing that forgets the rows touched meanwhile');
+  const wf = await rebuildLeg(EMf, n, 'write-red', { place: placeWrite });
+  ok(wf.landed === 1 && wf.after !== wf.exact, `②b RED (a landing that forgets the rows touched meanwhile): the census ${wf.after}, the walk ${wf.exact} — the leg above would go red`, wf);
+  // ②c a whole-map write that bears a row during the rebuild: the rebuild starts again; the born row is counted
+  const placeWhole = async (e) => { await e.store.index.update((x) => { void x.conversations; Object.assign(e.store.index.entry(A, 'm-born'), rowShape(0), { lastAt: T + 1500 }); }); };
+  const h = await rebuildLeg(ENG, n, 'whole', { place: placeWhole });
+  ok(h.inTurn === 0 && h.started === 2 && h.landed === 1 && h.after === h.exact, `②c A WHOLE-MAP WRITE DURING THE REBUILD (a row born in it): the rebuild started again (${h.started} started, ${h.landed} landed) — the census equals the walk with the born row (${h.after})`, h);
+  const EMd = copy("    const tap = (k) => { if (k === null) job.whole = true; else if (k.startsWith(pre)) job.touched.add(k); };\n", "    const tap = (k) => { if (k !== null && k.startsWith(pre)) job.touched.add(k); };\n", 'a rebuild deaf to whole touches');
+  const hd = await rebuildLeg(EMd, n, 'whole-red', { place: placeWhole });
+  ok(hd.started === 1 && hd.after !== hd.exact, `②c RED (a rebuild deaf to whole touches): it landed its old snapshot — the census ${hd.after}, the walk ${hd.exact} (the born row missed) — the leg above would go red`, hd);
+}
+
+// ═══ ③ THE SIDE PATCHES WAIT TOO ═══
+console.log('③ broadcasts carrying side patches during the warm-up: nothing judged or sent in their turn; one broadcast at the landing, the patches merged');
+async function patchLeg(EM, n, tag) {
+  const bc = [];
+  let release = null, held = false;
+  const gate = new Promise((r) => { release = r; });
+  const e = mkEng(EM, copyOf(TPL[n], `p-${tag}-${n}`), { syncRows: LINE, sliceMs: 0, digestTimer: () => ({ cancel() {} }), onSlice: async (i, what) => { if (what === 'row-facts' && !held) { held = true; await gate; } } }, null, (m) => bc.push(m));
+  const warm = e.digestWarm();
+  await until('the warm-up held in its first walk', () => held);
+  const k1 = `${A}/m-1`, k2 = `${A}/m-2`;
+  const c0 = e.censusIndexStats().rowsRead, n0 = sentOf(bc);
+  e.notify([k1], { full: false, extra: { patches: { [k1]: { v1: { reactions: [{ emoji: 'ok', count: 1 }] } } } } });
+  e.notify([k2], { full: false, extra: { patches: { [k1]: { v2: { reactions: [{ emoji: 'up', count: 2 }] } } }, rereadReactions: [k2] } });
+  const inTurn = e.censusIndexStats().rowsRead - c0, sentInTurn = sentOf(bc) - n0;
+  release();
+  await warm;
+  await turns();
+  const msgs = bc.filter((m) => m && m.type === 'channels-updated');
+  const last = msgs[msgs.length - 1] || {};
+  e.stop();
+  return { n, inTurn, sentInTurn, sentAfter: msgs.length - n0 - sentInTurn, merged: !!(last.patches && last.patches[k1] && last.patches[k1].v1 && last.patches[k1].v2), reread: JSON.stringify(last.rereadReactions || []), keys: JSON.stringify((last.changedKeys || []).slice().sort()) };
+}
+{
+  const cure = {}, red = {};
+  const EMr = copy('    if (digestWarm) {\n', '    if (digestWarm && !extra) {\n', 'the release\'s road: side patches go out at once');
+  for (const n of SIZES) { cure[n] = await patchLeg(ENG, n, 'cure'); red[n] = await patchLeg(EMr, n, 'red'); }
+  ok(SIZES.every((n) => cure[n].inTurn === 0 && cure[n].sentInTurn === 0 && cure[n].sentAfter === 1 && cure[n].merged && cure[n].reread === JSON.stringify([`${A}/m-2`]) && cure[n].keys === JSON.stringify([`${A}/m-1`, `${A}/m-2`])),
+    `③ THE SIDE PATCHES WAIT TOO: in the two broadcasts' own turn ${scale((n) => cure[n].inTurn)} census rows judged, ${scale((n) => cure[n].sentInTurn)} sent; at the landing ONE broadcast carrying both patches merged, the re-read list and both keys`, cure);
+  ok(SIZES.every((n) => red[n].sentInTurn === 2 && red[n].inTurn >= n) && red[SIZES[1]].inTurn >= 9 * red[SIZES[0]].inTurn,
+    `③ RED (the release's road: side patches go out at once): ${scale((n) => red[n].sentInTurn)} sent in their turn, the first building the account's census whole — ${scale((n) => red[n].inTurn)} rows judged — the leg above would go red`, red);
+}
+
+report();

@@ -5656,7 +5656,7 @@ function create(deps = {}) {
    *  settings; the lane — the due index's signature) / the clock went back / a mass write (as the due index). */
   // `rowsRead` = every row a census looked at, either path (the build counts too — the gates' work meter); since B-dfa4 cut 1 a
   // build reads its OWN account's rows (rowsOf), so it counts those, never another account's
-  const censusIxStats = { builds: 0, rejudged: 0, rowsRead: 0, lastBuildMs: 0, merges: 0, crossedMerges: 0 };
+  const censusIxStats = { builds: 0, rejudged: 0, rowsRead: 0, lastBuildMs: 0, merges: 0, crossedMerges: 0, slicedBuilds: 0, slicedLanded: 0, slicedEnded: 0, stood: 0, lastLandMs: 0, slices: {} };   // r13997 (a): the sliced rebuilds (started, landed, ended unlanded), the reads answered as they stood, its slices (walkSliced's counters)
   function censusJudge(rec, lane, en, t, T) {
     if (!en || en.adapterId !== rec.id || en.unlistedAt) return null;
     const cad = caps.cadenceFor(registry.capsOf(rec.kind), lane, en, t, { tiers: T, watched: isWatched(en.key, t) });
@@ -5716,6 +5716,66 @@ function create(deps = {}) {
     if (j.at !== Infinity) cx.order.push(j);
   }
   const censusSig = (T, lane) => JSON.stringify([T, lane.via, lane.pollCadence, lane.why || null, lane.feedSeconds || null]);
+  // lane hub-loop-stalls, 主开发 r13997 (a) — THE CENSUS's ROW CLOCK HELD THE LOOP past the 250 ms law in the first minute after a
+  // start (one sample: rowClock ← censusJudge ← censusAdd). censusAdd runs over a whole account in ONE turn on two callers: the
+  // warm-up's finish at its bound (digestWarmFinish: now only when the rows left are few) and this build. A STANDING INDEX of a big
+  // account (more than the walk's one-turn line) that a whole-map write staled, whose lane or tier settings changed, whose clock went
+  // back or that a mass write passed the rebuild line is REBUILT IN SLICES (walkSliced over the account's rows at `t`, a stated
+  // snapshot): its reads meanwhile answer the counts AS THEY STOOD (the old index's), the rows touched since the snapshot (index
+  // writes, poll stamps, watch starts: markDue) are the new index's dirty rows at its landing; a whole touch during it starts it
+  // again — CENSUS_RESTARTS times in a row, then the next read builds whole in its turn (said once). An account with NO index yet
+  // (its first census) builds whole as before — at a start that is the warm-up's, sliced.
+  const CENSUS_RESTARTS = 3;
+  const censusBuilding = new Map();   // adapterId -> { touched: Set<key>, whole, promise }
+  const censusRestarts = new Map();   // adapterId -> rebuilds a whole touch ended, in a row
+  const censusBig = (cx) => Math.max(cx.rows.size, cx.dirty.size) > WALK.syncRows;
+  function censusRebuild(rec, T, lane, sig, t) {
+    if (censusBuilding.has(rec.id)) return true;
+    if (stopped) return false;
+    if ((censusRestarts.get(rec.id) || 0) >= CENSUS_RESTARTS) {
+      censusRestarts.delete(rec.id);
+      log.warn(`[channels] ${rec.id}: the census index's rebuild was started again ${CENSUS_RESTARTS} times by whole-map writes — this read builds it whole`);
+      return false;
+    }
+    const job = { touched: new Set(), whole: false, promise: null };
+    censusBuilding.set(rec.id, job);
+    const pre = rec.id + '/';
+    const tap = (k) => { if (k === null) job.whole = true; else if (k.startsWith(pre)) job.touched.add(k); };
+    markDueTaps.add(tap);   // the rebuild hears every due signal of its account (an index write, a stamp, a watch start)
+    // the stated snapshot: the account's KEPT keys (the store's per-account map — never keysOf, which builds every account's keys in
+    // its caller's turn when a whole touch voided them; keysKept answers null then and starts their sliced build) and the live rows
+    const censusSnapshot = () => { const kk = store.index.keysKept(rec.id); return kk ? { keys: [...kk.keys.keys(), ...(kk.odd ? kk.odd.keys() : [])], rows: store.index.rows() } : null; };
+    const nx = { sig, t, lane, kept: Census.emptyCounts(), rows: new Map(), order: [], dirty: new Set(), stale: false };
+    const alive = () => !stopped && censusBuilding.get(rec.id) === job && !job.whole;
+    const restarted = () => { if (job.whole && !stopped) censusRestarts.set(rec.id, (censusRestarts.get(rec.id) || 0) + 1); };
+    censusIxStats.slicedBuilds++;
+    let landed = false;
+    job.promise = (async () => {
+      try {
+        await new Promise((z) => setImmediate(z));   // nothing of it in the reader's turn — the snapshot is taken a turn later
+        if (!alive()) { restarted(); return; }
+        let snap = null;
+        for (let i = 0; i < 8 && !snap; i++) {   // the per-account keys being built in slices: waited for (a whole touch voids them: built again)
+          snap = censusSnapshot();
+          if (!snap) { await store.index.keysReady(); await new Promise((z) => setImmediate(z)); if (!alive()) { restarted(); return; } }
+        }
+        if (!snap) { job.whole = true; restarted(); return; }   // never kept: counted as a restart (three ⇒ the read builds whole)
+        const { keys, rows } = snap;
+        const r = await walkSliced(keys, (k) => censusAdd(rec, nx, rows[k], t, T), { what: 'census-rebuild', sliceMs: WALK.sliceMs, onSlice: WALK.onSlice, stats: censusIxStats.slices, alive });
+        if (!r.done || !alive()) { restarted(); return; }
+        const l0 = Date.now();
+        nx.order.sort(Census.untilCmp);
+        for (const k of job.touched) nx.dirty.add(k);
+        censusIx.set(rec.id, nx); landed = true;
+        censusRestarts.delete(rec.id);
+        censusIxStats.builds++; censusIxStats.slicedLanded++; censusIxStats.lastLandMs = Date.now() - l0;
+      } catch (err) {
+        log.warn(`[channels] ${rec.id}: the census index's rebuild failed (${(err && err.message) || err}) — the next read builds it whole`);
+        censusIx.delete(rec.id);
+      } finally { markDueTaps.delete(tap); if (censusBuilding.get(rec.id) === job) censusBuilding.delete(rec.id); if (!landed) censusIxStats.slicedEnded++; }
+    })();
+    return true;
+  }
   /** The account's clock counters at `t` ({hot, warm, cold, due} — what `schedulerScan` counts), from the index. */
   function clockIndexed(rec, t) {
     const T = tiers();
@@ -5723,6 +5783,8 @@ function create(deps = {}) {
     const sig = censusSig(T, lane);
     let cx = censusIx.get(rec.id);
     if (!cx || cx.stale || cx.sig !== sig || t < cx.t || cx.dirty.size > (cx.rows.size >> 3) + 256) {
+      // r13997 (a): a big account's standing index — rebuilt in slices, its counts answered as they stood meanwhile
+      if (cx && (censusBuilding.has(rec.id) || (censusBig(cx) && censusRebuild(rec, T, lane, sig, t)))) { censusIxStats.stood++; return { ...cx.kept }; }
       const t0 = Date.now();
       cx = { sig, t, lane, kept: Census.emptyCounts(), rows: new Map(), order: [], dirty: new Set(), stale: false };
       for (const en of store.index.rowsOf(rec.id)) censusAdd(rec, cx, en, t, T);   // B-dfa4 cut 1: the build reads this account's rows (at boot: once per account, each its own)
@@ -5780,7 +5842,18 @@ function create(deps = {}) {
   // /api/channels awaits digestReady() (bounded); a broadcast asked meanwhile is made ONCE at the landing (the changed keys
   // merged); a synchronous digest() before the landing builds whole — the release's road, never a partial answer.
   const DIGEST_WARM_RESTARTS = 3;
-  const digestWarmStats = { sliced: 0, slices: 0, maxSliceMs: 0, walkMs: 0, restarts: 0, gaveUp: 0, deferred: 0, reread: 0, landMs: 0, notifyMs: 0, boundPassed: 0, finished: 0, finishRows: 0, finishMs: 0 };   // landMs / notifyMs: the landing turn's own cost (its sorts; the deferred broadcast)
+  const digestWarmStats = { sliced: 0, slices: 0, maxSliceMs: 0, walkMs: 0, restarts: 0, gaveUp: 0, deferred: 0, reread: 0, landMs: 0, notifyMs: 0, boundPassed: 0, finished: 0, finishRows: 0, finishMs: 0, boundWaits: 0, boundLeft: 0 };   // landMs / notifyMs: the landing turn's own cost (its sorts; the deferred broadcast)
+  /** r13997 (a): side patches asked during the warm-up, merged for its one broadcast — a list is joined, a map's entries merged
+   *  one level down (the later wins: a conversation's reactions, a thread's count, a revised record, an author's alias). */
+  function mergeExtra(into, extra) {
+    const out = into || {};
+    for (const [k, v] of Object.entries(extra || {})) {
+      if (Array.isArray(v)) out[k] = [...new Set([...(Array.isArray(out[k]) ? out[k] : []), ...v])];
+      else if (v && typeof v === 'object') { const m = out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? out[k] : (out[k] = {}); for (const [a, va] of Object.entries(v)) m[a] = va && typeof va === 'object' && !Array.isArray(va) && m[a] && typeof m[a] === 'object' && !Array.isArray(m[a]) ? { ...m[a], ...va } : va; }
+      else out[k] = v;
+    }
+    return out;
+  }
   let digestWarm = null;   // { touched: Set<key>, whole, promise, pending: {changed: Set, full} }
   store.index.onTouch((k) => { if (!digestWarm) return; if (k === null) digestWarm.whole = true; else digestWarm.touched.add(String(k)); });
   /** Resolves when the first digest's indexes are warm (at once when no warm-up runs). */
@@ -5790,25 +5863,29 @@ function create(deps = {}) {
   // the bound's TIMER (a suite's `walk.digestTimer(fn, ms) → {cancel}`, as censusTimer: a leg PLACES the bound's passing, never
   // waits it out on the wall clock); the default an unref'd setTimeout
   const digestTimer = (walk && typeof walk.digestTimer === 'function') ? walk.digestTimer : (fn, ms) => { const tm = setTimeout(fn, ms); if (tm.unref) tm.unref(); return { cancel: () => clearTimeout(tm) }; };
-  /** Resolves true when the first digest's indexes are warm (at once when no warm-up runs), false at `boundMs` (the reader
-   *  then builds whole — the release's road, never a partial answer). */
+  /** Resolves true when the first digest's indexes are warm (at once when no warm-up runs). At `boundMs` the reader finishes
+   *  the rows left in its turn only when they are at most the walk's one-turn line; else it waits for the landing (r13997 (a)). */
   const digestReady = ({ boundMs = null } = {}) => {
     if (!digestWarm) return Promise.resolve(true);
-    if (digestWarm.boundPassed) return Promise.resolve(false);   // the bound has passed: the readers build whole now
     const landed = digestWarm.promise.then(() => true, () => true);
     if (boundMs === null) boundMs = Math.max(0, digestWarm.startedAt + DIGEST_WAIT_MS - Date.now());   // ONE deadline: the warm-up's start + the bound
     if (!Number.isFinite(boundMs)) return landed;
     let tm = null;
     const job = digestWarm;   // B-dfa4 r5450 hold (iii): AT THE BOUND the reader FINISHES the warm-up's rows left in its own turn (never a second whole pass)
-    return Promise.race([landed, new Promise((r) => { tm = digestTimer(() => r(digestWarm !== job ? !!job.finished : digestWarmFinish(job)), boundMs); })]).finally(() => { if (tm) tm.cancel(); });
+    return Promise.race([landed, new Promise((r) => { tm = digestTimer(() => { if (digestWarm !== job) r(!!job.finished); else if (digestWarmFinish(job)) r(true); }, boundMs); })]).finally(() => { if (tm) tm.cancel(); });   // r13997 (a): not finished at the bound ⇒ the landing answers
   };
   /** B-dfa4 (主开发 r5450, hold (iii): 1.1–1.3 s five seconds after a start on the owner's hub): AT THE BOUND THE READER FINISHES THE
    *  WARM-UP's ROWS LEFT in its own turn — the current walk from its next row, then the walks not begun, each over the attempt's own
    *  STATED SNAPSHOT — and lands them (the rows touched since the snapshot each index's dirty rows, as the async landing): never a
    *  second whole pass, the same answer. The broadcasts asked meanwhile go out at once, on the landed indexes. → true when it landed;
-   *  false (the release's road: the reader builds whole) when no attempt stands or a whole touch has staled its snapshot. */
+   *  false when no attempt stands, a whole touch has staled its snapshot, or (lane hub-loop-stalls, 主开发 r13997 (a): a hold of the
+   *  census's row clock in the first minute after a start, past the 250 ms law) MORE ROWS ARE LEFT THAN THE WALK's ONE-TURN LINE
+   *  (WALK.syncRows, counted over the walks not ended): then nothing of them runs in the bound's turn — the walk goes on in its
+   *  slices and its readers and the broadcasts asked meanwhile are answered at its landing (or its end), never by a whole build. */
+  const warmLeft = (st) => (st.phase >= st.phases.length ? 0 : (st.keys.length - st.next) + (st.phases.length - 1 - st.phase) * st.keys.length);
   function digestWarmFinish(job) {
     if (!job || digestWarm !== job || stopped || job.finished || job.whole || !job.state || !job.state.land) return false;
+    if (warmLeft(job.state) > WALK.syncRows) { digestWarmStats.boundWaits++; digestWarmStats.boundLeft = warmLeft(job.state); return false; }
     const st = job.state, f0 = Date.now();
     let n = 0;
     for (let p = st.phase; p < st.phases.length; p++) {
@@ -5822,7 +5899,7 @@ function create(deps = {}) {
     digestWarmStats.finished++; digestWarmStats.finishRows += n; digestWarmStats.finishMs = Date.now() - f0;
     if (job.boundTimer) { job.boundTimer.cancel(); job.boundTimer = null; }
     const p = job.pending; job.pending = null;
-    if (p && !stopped) notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false) });   // the broadcasts asked meanwhile: ONE, now
+    if (p && !stopped) notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false), extra: p.extra || null });   // the broadcasts asked meanwhile: ONE, now
     return true;
   }
   function digestWarmStart({ syncRows = WALK.syncRows, sliceMs = WALK.sliceMs, onSlice = WALK.onSlice } = {}) {
@@ -5831,7 +5908,7 @@ function create(deps = {}) {
     // not known takes the warm-up's road
     const cnt = typeof store.index.count === 'function' ? store.index.count() : NaN;
     if (Number.isFinite(cnt) && cnt <= syncRows) return Promise.resolve(false);   // a small index: its first read builds in its own turn, as before
-    const job = { touched: new Set(), dueOnly: new Set(), whole: false, pending: null, promise: null, boundTimer: null, boundPassed: false, startedAt: Date.now() };
+    const job = { touched: new Set(), dueOnly: new Set(), whole: false, pending: null, promise: null, boundTimer: null, startedAt: Date.now() };
     digestWarm = job;
     const tap = (k) => { if (digestWarm !== job) return; if (k === null) job.whole = true; else job.dueOnly.add(k); };   // r829 (2): the census's alone (a stamp, a watch: nothing the row facts or the first read reads)
     markDueTaps.add(tap);
@@ -5901,20 +5978,22 @@ function create(deps = {}) {
         if (job.boundTimer) { job.boundTimer.cancel(); job.boundTimer = null; }
         if (digestWarm === job) digestWarm = null;
         const p = job.pending; job.pending = null;
-        if (p && !stopped) { const n0 = Date.now(); notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false) }); digestWarmStats.notifyMs = Date.now() - n0; }   // the broadcasts asked meanwhile: ONE, now
+        if (p && !stopped) { const n0 = Date.now(); notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false), extra: p.extra || null }); digestWarmStats.notifyMs = Date.now() - n0; }   // the broadcasts asked meanwhile: ONE, now
       }
     })();
     return job.promise;
   }
   function notify(changed = [], { full = null, extra = null } = {}) {
     // B-dfa4 cut 4: during the first digest's warm-up a broadcast waits for its landing (merged: the changed keys, full if any
-    // asked full) — never a whole build of its indexes in this turn; one carrying side patches (`extra`) goes now
-    if (digestWarm && !extra && !digestWarm.boundPassed) {
-      if (!digestWarm.pending) {   // r829 (1): the first deferred ask arms the bound — past it the asks go out now (whole), the rest unwaited
+    // asked full) — never a whole build of its indexes in this turn. r13997 (a): one carrying side patches (`extra`) waits too,
+    // its patches merged into the one broadcast at the landing (it went now and built every index whole in its turn)
+    if (digestWarm) {
+      if (!digestWarm.pending) {   // r829 (1): the first deferred ask arms the bound — at it the rows left are finished when few (r13997 (a))
         const job = digestWarm;
-        job.boundTimer = digestTimer(() => { if (digestWarm !== job) return; digestWarmStats.boundPassed++; if (digestWarmFinish(job)) return; job.boundPassed = true; const q = job.pending; job.pending = null; if (q && !stopped) notify([...q.changed], { full: q.full ? true : (q.asked || !q.changed.size ? null : false) }); }, Math.max(0, job.startedAt + DIGEST_WAIT_MS - Date.now()));
+        job.boundTimer = digestTimer(() => { if (digestWarm !== job) return; digestWarmStats.boundPassed++; digestWarmFinish(job); }, Math.max(0, job.startedAt + DIGEST_WAIT_MS - Date.now()));
       }
-      const p = digestWarm.pending || (digestWarm.pending = { changed: new Set(), full: false, asked: false });
+      const p = digestWarm.pending || (digestWarm.pending = { changed: new Set(), full: false, asked: false, extra: null });
+      if (extra) p.extra = mergeExtra(p.extra, extra);
       for (const c of Array.isArray(changed) ? changed : []) if (c) p.changed.add(String(c));
       if (full === true || (full === null && !(Array.isArray(changed) && changed.length))) p.full = true;
       if (full === null) p.asked = true;   // an ask that left the choice to notify's own rule (keys that resolve to nothing ⇒ whole)
@@ -6443,7 +6522,7 @@ function create(deps = {}) {
     if (why === 'removed') walkForget(id);   // U1's cure (r7111): a removed account's walk timer and memories go with it
     if (why === 'removed') autoForget(id);   // B-5ab4 unit 2 (r7503 (2)): nothing of the fetch by itself stays of a removed account
     if (why === 'removed') { (oldMail ? oldMail.drop(id) : oldMailFiles.oldMailDrop(id)).catch(() => { }); oldMailForget(id); }   // U3c unit B (r10956 note): through the live driver's own drop, on the SAME files instance   // r9873 U3b (主开发 r10434 line 2): a removed account drops the older mails' run's state and its owner marks at the removal
-    if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
+    if (why === 'removed') { dueRestarts.delete(id); dueFailed.delete(id); dueMerging.delete(id); dueIx.delete(id); dueBuilding.delete(id); censusIx.delete(id); censusBuilding.delete(id); censusRestarts.delete(id); try { dueRechecking.delete(id); } catch { } }   // B-dfa4 cut 3c: the due index's per-account maps
     if (why === 'removed') { firstKept.heads.delete(id); rowKept.by.delete(id); }   // 主开发 r7461 (lane bl-ci's r7458 table, rows 4 and 5): the first screen's kept heads and the per-account sums of a removed account go too — read over live accounts only, never kept
     if (why === 'removed') for (const [kid, kr] of keptRows) if (kr.id === id) keptRows.delete(kid);   // 2.369.429 (主开发 r7449 (B)): a removed account's kept sets go with its other per-account maps (since B-f37d A3 its removal touches the index by key, never the whole map)
     const e = live.get(id);
@@ -14092,7 +14171,7 @@ function create(deps = {}) {
     schedulerExact: (adapterId, t = now()) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); return rec ? schedulerScan(rec, t) : null; },
     censusStats: () => Object.fromEntries(censusCount),
     // lane scheduler-census-index: the census index's work — O(rows) builds, rows re-judged, rows read in all
-    censusIndexStats: () => ({ ...censusIxStats }), CENSUS_INDEX_PROOF,
+    censusIndexStats: () => ({ ...censusIxStats, slices: { ...censusIxStats.slices } }), CENSUS_INDEX_PROOF,
     schedulerIndexed: (adapterId, t = now()) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId); return rec ? schedulerOf(rec, clockIndexed(rec, t)) : null; },
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),

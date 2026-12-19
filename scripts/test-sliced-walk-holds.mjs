@@ -11,9 +11,11 @@
 //   (k) THE GAP BEFORE A LANDING (r5495 (3)): a whole-map touch placed between a walk's last slice and its landing (one microtask
 //       from the walk's last seam, witnessed at the touch) restarts the walk — the re-sum (k1) and the warm-up (k2), on their own
 //       600-row stand-in; RED: each landing without its look again.
-//   (j) AT THE BOUND THE READER FINISHES THE ROWS LEFT of a stalled warm-up in its own turn (hold (iii)) — counted as rows (the census
-//       walk's left, or a walk's left plus those not begun; never the row facts again), the same answer, a write during the stall
-//       re-read; RED: the bound finishes nothing (the reader builds whole).
+//   (j) AT THE BOUND THE READER FINISHES THE ROWS LEFT of a stalled warm-up in its own turn (hold (iii)) — WHEN THEY ARE AT MOST THE
+//       WALK's ONE-TURN LINE (lane hub-loop-stalls, 主开发 r13997 (a)) — counted as rows (the census walk's left; never the row facts
+//       again), the same answer, a write during the stall re-read; RED: the bound finishes nothing (the reader then waits). PAST THE
+//       LINE (a walk's left plus those not begun) nothing runs in the bound's turn: the reader is answered at the landing, the same
+//       answer; RED: the release's bound (every row left in its turn).
 // Run: node scripts/test-sliced-walk-holds.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -217,9 +219,12 @@ async function gapLeg(EM, tag, road) {
 // The warm-up STALLED behind its bound — placed by a gate in a slice's seam, never load — and the bound's passing placed through the
 // timer seam: the reader the route is FINISHES the warm-up's rows left in its own turn (the current walk from its next row, the walks
 // not begun) over the attempt's own stated snapshot and lands them: never a second whole pass. Counted as rows (digestWarmStats
-// finishRows; the row facts' own reads, rowResumStats().rowsRead), never timed.
-console.log('(j) the bound passed on a stalled warm-up: the reader finishes the rows left in its turn — counted — the same answer, a write meanwhile re-read');
-async function finishLeg(EM, tag, { at = 'census', stallAt = 700, place = null } = {}) {
+// finishRows; the row facts' own reads, rowResumStats().rowsRead), never timed. Lane hub-loop-stalls, 主开发 r13997 (a) (the census's
+// row clock held a real hub's loop past the 250 ms law in the first minute after a start): the reader finishes them ONLY WHEN THEY ARE
+// AT MOST THE WALK's ONE-TURN LINE (here 500 rows: the census walk stalled at row 1200 of 1500); past it (j2) nothing runs in the
+// bound's turn and the reader is answered at the landing (the walk released after the bound) — the digest read after its answer.
+console.log('(j) the bound passed on a stalled warm-up: the reader finishes the rows left in its turn when few — counted — else waits for the landing; the same answer, a write meanwhile re-read');
+async function finishLeg(EM, tag, { at = 'census', stallAt = 1200, place = null } = {}) {
   const bc = [], timers = [];
   const turns = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((z) => setImmediate(z)); };
   let release = null, stalledAt = null;
@@ -230,33 +235,40 @@ async function finishLeg(EM, tag, { at = 'census', stallAt = 700, place = null }
   let ready = 'waiting';
   e.digestReady().then((v) => { ready = v; });   // the route's reader: its bound armed
   await turns();
-  const r0 = e.rowResumStats().rowsRead, s0 = e.digestWarmStats();
+  const r0 = e.rowResumStats().rowsRead, s0 = e.digestWarmStats(), c0 = e.censusIndexStats().rowsRead;
   for (const h of timers.splice(0)) if (h.live) h.fn();   // THE BOUND PASSES — placed
+  const censusAtBound = e.censusIndexStats().rowsRead - c0;   // the census rows the bound's own turn judged
   await turns();
   const readyAtBound = ready;
-  const got = digestOf(e);   // what the reader reads after the bound
+  let got = readyAtBound === 'waiting' ? null : digestOf(e);   // what the reader reads after the bound (r13997 (a): after its answer)
   const rowsAtBound = e.rowResumStats().rowsRead - r0, s1 = e.digestWarmStats();
   release();
   await warm;
   await turns();
+  const readyAtLanding = ready;
+  if (got === null) got = digestOf(e);
   const s2 = e.digestWarmStats(), fkBuilds = e.firstReadParity().stats.builds;
   e.stop();
   let whole = null;
   if (place) { const w = mkEng(ENG, copyOf(TPL_D, `j-${tag}-whole`), { syncRows: 1e9 }); await place(w); whole = digestOf(w); w.stop(); }
   else whole = plainDigest();
-  return { ready: readyAtBound, stalledAt, finished: s1.finished - s0.finished, finishRows: s1.finishRows - s0.finishRows, rowsAtBound, same: got === whole, fkBuilds, slicedAfter: s2.sliced, restarts: s2.restarts };
+  return { ready: readyAtBound, readyAtLanding, stalledAt, finished: s1.finished - s0.finished, finishRows: s1.finishRows - s0.finishRows, rowsAtBound, censusAtBound, waits: s1.boundWaits - s0.boundWaits, left: s1.boundLeft, same: got === whole, fkBuilds, slicedAfter: s2.sliced, restarts: s2.restarts };
 }
 {
   const r = await finishLeg(ENG, 'census-late');
-  ok(r.ready === true && r.finished === 1 && r.finishRows === ND - 700 && r.rowsAtBound === 0 && r.same && r.fkBuilds === 1 && r.slicedAfter === 0 && r.restarts === 0, `(j1) THE ROWS LEFT: the warm-up stalled in its census walk at row ${r.stalledAt}; at the bound the reader was answered «landed» (${r.ready}) after its turn finished ${r.finishRows} row(s) — the census walk's rows left, ${ND} − 700 — and read 0 of the row facts (${r.rowsAtBound}); the first read built once (${r.fkBuilds}: the landed one, no second whole pass), the digest a whole build's; the stalled walk then stopped by itself (no restart, no second landing)`, r);
+  ok(r.ready === true && r.finished === 1 && r.finishRows === ND - 1200 && r.rowsAtBound === 0 && r.same && r.fkBuilds === 1 && r.slicedAfter === 0 && r.restarts === 0, `(j1) THE ROWS LEFT, FEW: the warm-up stalled in its census walk at row ${r.stalledAt}; at the bound the reader was answered «landed» (${r.ready}) after its turn finished ${r.finishRows} row(s) — the census walk's rows left, ${ND} − 1200, at most the walk's one-turn line (500 here) — and read 0 of the row facts (${r.rowsAtBound}); the first read built once (${r.fkBuilds}: the landed one, no second whole pass), the digest a whole build's; the stalled walk then stopped by itself (no restart, no second landing)`, r);
   const rf = await finishLeg(ENG, 'first-read', { at: 'first-read', stallAt: 400 });
-  ok(rf.ready === true && rf.finished === 1 && rf.finishRows === (ND - 400) + ND && rf.rowsAtBound === 0 && rf.same, `(j2) a stall in the first-read walk at row ${rf.stalledAt}: the reader's turn finished ${rf.finishRows} row(s) — that walk's rows left and the census walk not begun, (${ND} − 400) + ${ND} — never the row facts again (${rf.rowsAtBound}); the digest a whole build's`, rf);
+  ok(rf.ready === 'waiting' && rf.finished === 0 && rf.waits === 1 && rf.left === (ND - 400) + ND && rf.censusAtBound === 0 && rf.rowsAtBound === 0 && rf.readyAtLanding === true && rf.same && rf.slicedAfter === 1, `(j2) PAST THE LINE (r13997 (a)): a stall in the first-read walk at row ${rf.stalledAt} — ${rf.left} row(s) left, (${ND} − 400) + ${ND}, past the walk's one-turn line: the bound's turn finished none (${rf.finished}; the census judged ${rf.censusAtBound} row(s) in it, the row facts ${rf.rowsAtBound}), the reader still waited at the bound (${rf.ready}) and was answered at the walk's own landing (${rf.readyAtLanding}, sliced ${rf.slicedAfter}); the digest a whole build's`, rf);
   const rp = await finishLeg(ENG, 'placed', { place: async (e) => { await e.store.index.update(() => { e.store.index.entry(A, 'm-0', { create: false }).unread = 6; Object.assign(e.store.index.entry(A, 'm-born-j'), rowShape(0), { lastAt: T, unread: 2 }); }); } });
   ok(rp.ready === true && rp.finished === 1 && rp.same, `(j3) THE STATED SNAPSHOT KEPT, THE ROWS TOUCHED MEANWHILE RE-READ: a write during the stall (a row behind the walk, a row born) — the finished landing's digest equals a whole build's after the same writes`, rp);
-  // RED CONTROL: the release's bound — the reader answered false and builds every index WHOLE in its turn (the warm-up's slices thrown away)
+  // RED CONTROL: a bound that finishes nothing — the reader then waits for the landing even when few rows are left
   const EMr = M.load('src/server/channels-engine.js', anchored(engineSource(REPO), '    if (!job || digestWarm !== job || stopped || job.finished || job.whole || !job.state || !job.state.land) return false;', '    return false;', 'the bound finishes nothing'), 'bound-whole');
   const rr = await finishLeg(EMr, 'red-whole');
-  ok(rr.ready === false && rr.finished === 0 && rr.rowsAtBound >= ND, `(j1) RED CONTROL: the bound finishes nothing — the reader answered ${rr.ready} and its digest re-summed ${rr.rowsAtBound} rows of the row facts alone in its turn (a whole pass, the slices thrown away) — the leg above would go red`, rr);
+  ok(rr.ready === 'waiting' && rr.finished === 0, `(j1) RED CONTROL: the bound finishes nothing — the reader still waited at the bound (${rr.ready}) with ${ND - 1200} row(s) left — the leg above would go red`, rr);
+  // RED CONTROL (r13997 (a)): the release's bound — every row left finished in the bound's turn, past the line too
+  const EMl = M.load('src/server/channels-engine.js', anchored(engineSource(REPO), '    if (warmLeft(job.state) > WALK.syncRows) { digestWarmStats.boundWaits++; digestWarmStats.boundLeft = warmLeft(job.state); return false; }\n', '', 'the release\'s bound: every row left in its turn'), 'bound-all-left');
+  const rl = await finishLeg(EMl, 'red-all-left', { at: 'first-read', stallAt: 400 });
+  ok(rl.ready === true && rl.finished === 1 && rl.finishRows === (ND - 400) + ND && rl.censusAtBound >= ND, `(j2) RED CONTROL (the release's bound): the bound's turn finished ${rl.finishRows} row(s) — the census judged ${rl.censusAtBound} of them in that one turn — the leg above would go red`, rl);
 }
 
 report();

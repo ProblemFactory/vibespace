@@ -58,6 +58,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "censusSnapshot": {
+    "n": 2,
+    "kind": "paused-road"
+   },
    "clockIndexed": {
     "n": 2,
     "kind": "paused-road"

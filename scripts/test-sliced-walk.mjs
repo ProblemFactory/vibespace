@@ -41,6 +41,8 @@
 //   r829 (after cut 4): (h8) THE BOUND — the route's reader and a broadcast asked during a held warm-up answered at the bound,
 //       whole; (h9) a slice that throws — waiters released, a broadcast at once, the first read whole; three red controls.
 //   B-dfa4 r5450 (hold (iii), 2026-11-27): (h8) reads the reader answered «landed» at the bound (the reader finishes the warm-up's rows left).
+//   Lane hub-loop-stalls, 主开发 r13997 (a): the reader finishes them only when at most the walk's one-turn line — (h8) holds its warm-up
+//   in the census walk with 100 rows left (the line here 500); past the line the bound waits (test-sliced-walk-holds (j2), test-census-turn).
 //   The legs of B-dfa4's three holds and of their follow — (i) THE ROW FACTS' RE-SUM AFTER A VOID, (j) AT THE BOUND THE READER FINISHES
 //   THE ROWS LEFT, (k) THE GAP BEFORE A LANDING — run in their own suite, scripts/test-sliced-walk-holds.mjs (主开发 r5518: split word for word).
 //   cut 3d: (c7) the turn's cap during a merge (more said, the three budgets held — a pending row served while the rows
@@ -810,7 +812,8 @@ const placeWarm = async (e) => { await e.store.index.update(() => { e.store.inde
   ok(rt.warmed === true && rt.placed !== null && !rt.same, `(h7) RED CONTROL: the warm-up deaf to markDue — the landed census counts the stamped row as before the stamp: the digest is NOT the whole build's — the leg above would go red`, { stats: rt.stats });
 }
 
-// (h8) THE BOUND (r829): a warm-up HELD past the bound — the bound's passing PLACED through the engine's timer seam
+// (h8) THE BOUND (r829): a warm-up HELD past the bound — in its census walk, 100 rows left (r13997 (a): at most the walk's one-turn
+// line, so the bound finishes them) — the bound's passing PLACED through the engine's timer seam
 // (`walk.digestTimer`, as censusTimer: the leg fires it, never waits it out): the reader the route is answers at the bound
 // (digestReady() → false) and the digest it then reads is a whole build's; a broadcast asked meanwhile goes out AT the bound
 // (one), never only at the landing; the landing then sends none for asks already made. RED CONTROLS: the bound ignored (the
@@ -820,9 +823,10 @@ async function boundLeg(EM, tag, { only = null } = {}) {   // `only`: 'ready' / 
   const turns = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((z) => setImmediate(z)); };
   let release = null;
   const gate = new Promise((r) => { release = r; });
-  const e = mkEng(EM, copyOf(TPL_D, `h8-${tag}`), { syncRows: 500, sliceMs: 0, digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { if (what === 'row-facts' && i === 1) await gate; } }, quiet, null, (m) => bc.push(m));
+  let held = false;
+  const e = mkEng(EM, copyOf(TPL_D, `h8-${tag}`), { syncRows: 500, sliceMs: 0, digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { if (what === 'census' && i === ND - 100) { held = true; await gate; } } }, quiet, null, (m) => bc.push(m));
   const warm = e.digestWarm();
-  await turns();
+  await until('the warm-up held in its census walk, 100 rows left', () => held);
   if (only !== 'ready') e.notify(['m-1'], { full: false });   // the first deferred ask arms the broadcast's bound
   let ready = 'waiting';
   if (only !== 'bcast') e.digestReady().then((v) => { ready = v; });   // the route's reader: its bound armed
