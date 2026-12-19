@@ -8,7 +8,8 @@
 // children), the release's road beside the cure (a copy with the release's line planted back):
 //   ① THE BOUND: the first digest's warm-up held at its census walk's first seam, the bound's passing placed;
 //   ② A STANDING INDEX: after the warm-up and a read, a whole-map write, then the next census read;
-//   ③ THE SIDE PATCHES: a broadcast carrying reactions during the warm-up.
+//   ③ THE SIDE PATCHES: a broadcast carrying reactions during the warm-up — held at the census walk's seam, and (③b, r14069) at the
+//      row facts' walk's, which at 40 000 rows has seams only with the 2 ms slice budget the scene hands digestWarm.
 // JUDGED BY THE COUNTS (r10457's law: no wall clock is judged): the census rows the scene's own turn judged — none on the cure, the
 // account's rows on the release's road. PRINTED, NEVER JUDGED: every hold the watchdog kept in the scene (its ms, its verdict, its
 // line — the release's names rowClock ← censusJudge ← censusAdd as the real hub's did), and the walk's longest slice.
@@ -56,6 +57,7 @@ const SRC = engineSource(REPO);
 const RED = {
   bound: M.write('src/server/channels-engine.js', anchored(SRC, '    if (warmLeft(job.state) > WALK.syncRows) { digestWarmStats.boundWaits++; digestWarmStats.boundLeft = warmLeft(job.state); return false; }\n', '', 'the release\'s bound'), 'release-bound'),
   rebuild: M.write('src/server/channels-engine.js', anchored(SRC, '      if (cx && (censusBuilding.has(rec.id) || (censusBig(cx) && censusRebuild(rec, T, lane, sig, t)))) { censusIxStats.stood++; return { ...cx.kept }; }\n', '', 'the release\'s build'), 'release-build'),
+  get 'patch-rf'() { return this.patch; },
   patch: M.write('src/server/channels-engine.js', anchored(SRC, '    if (digestWarm) {\n', '    if (digestWarm && !extra && !digestWarm.boundPassed) {\n', 'the release\'s side patches'), 'release-patch'),   // r14011 T4: the release's line word for word
 };
 
@@ -70,7 +72,7 @@ const quiet = { log() {}, info() {}, warn() {}, error() {} };
 const timers = [], bc = [];
 let held = null, release = null;
 const gate = new Promise((r) => { release = r; });
-const holdAt = cfg.scene === 'bound' || cfg.scene === 'patch' ? 'census' : null;   // gate 2 (b8b9fef32): at the product's 25 ms slices the row facts' and the first read's walks end 40 000 rows inside ONE slice — no seam; the census walk has them
+const holdAt = cfg.scene === 'bound' || cfg.scene === 'patch' ? 'census' : cfg.scene === 'patch-rf' ? 'row-facts' : null;   // gate 2 (b8b9fef32): at the product's 25 ms slices the row facts' and the first read's walks end 40 000 rows inside ONE slice — no seam; the census walk has them
 const seams = {};   // r14007 (1): each walk's seams — its first and last (row, instant): its rate on a quiet loop
 const walk = { digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { const t = performance.now(); const s = seams[what] || (seams[what] = { i0: i, t0: t, i1: i, t1: t, n: 0 }); s.i1 = i; s.t1 = t; s.n++; if (holdAt && what === holdAt && held === null) { held = i; await gate; } } };
 const e = EM.create({ dataDir: cfg.data, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: (m) => bc.push(m), now: () => T, log: quiet, liveSessions: () => [], censusTimer: () => ({ cancel() {} }), walk });
@@ -80,7 +82,9 @@ const until = async (cond, ms = 60000) => { const a = Date.now(); while (!cond()
   W.start();
   let warm = null;
   if (cfg.scene === 'rebuild') { await e.digestWarm(); e.schedulerIndexed(A, T + 1000); await e.store.index.update((x) => { void x.conversations; }); }
-  else { warm = e.digestWarm(); await until(() => held !== null); }
+  // r14069 (2): the side patch at the ROW FACTS' walk too — that walk ends 40 000 stand-in rows inside one 25 ms slice, so this scene
+  // alone hands the warm-up a 2 ms slice budget through its own parameter (src/server/channels-engine.js digestWarmStart's sliceMs)
+  else { warm = e.digestWarm(cfg.scene === 'patch-rf' ? { sliceMs: 2 } : undefined); await until(() => held !== null); }
   await new Promise((r) => setTimeout(r, 800));   // the setup's own holds end before the scene
   const seen = new Set(W.holds().report().holds.map((h) => h.at));
   const c0 = e.censusIndexStats().rowsRead, n0 = bc.length, r0 = performance.now();
@@ -131,7 +135,8 @@ const say = (tag, r) => {
 const SCENES = [
   { scene: 'bound', what: '① THE BOUND (the warm-up held at its census walk\'s first seam, the bound\'s passing placed)', redCond: (r) => r.warm.finished === 1 && r.inTurn === ROWS - r.held && r.inTurn > 4000, cureCond: (r) => r.inTurn === 0 && r.warm.boundWaits === 1 && r.warm.finished === 0 },
   { scene: 'rebuild', what: '② A STANDING INDEX (a whole-map write after the warm-up, then the next census read)', redCond: (r) => r.inTurn >= ROWS, cureCond: (r) => r.inTurn === 0 && r.census.slicedBuilds === 1 && r.census.slicedLanded === 1 },
-  { scene: 'patch', what: '③ THE SIDE PATCHES (a broadcast carrying reactions during the warm-up)', redCond: (r) => r.inTurn >= ROWS && r.sent === 1, cureCond: (r) => r.inTurn === 0 && r.sent === 0 },
+  { scene: 'patch', what: '③ THE SIDE PATCHES (a broadcast carrying reactions during the warm-up, held at its census walk)', redCond: (r) => r.inTurn >= ROWS && r.sent === 1, cureCond: (r) => r.inTurn === 0 && r.sent === 0 },
+  { scene: 'patch-rf', what: '③b THE SIDE PATCHES AT THE ROW FACTS (the warm-up held at its row facts\' walk, its slices 2 ms)', redCond: (r) => r.inTurn >= ROWS && r.sent === 1, cureCond: (r) => r.inTurn === 0 && r.sent === 0 },
 ];
 for (const s of SCENES) {
   console.log(`${s.what} — ${ROWS} stand-in rows`);
