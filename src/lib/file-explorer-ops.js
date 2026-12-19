@@ -128,6 +128,8 @@ export function fsErrorText(d) {
   if (d && d.code === 'kind_stands') return p.kind === 'folder' ? t('{name} is a folder, not a file — nothing was replaced', { name: p.name || '' }) : p.kind === 'file' ? t('{name} is a file, not a folder — nothing was replaced', { name: p.name || '' }) : t('{name} is a link, not a folder (a copy never writes through a link) — nothing was replaced', { name: p.name || '' });
   if (d && d.code === 'replace_not_here') return p.keeps === false ? t('«{name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first', { name: p.name || '' }) : t('«{name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first, or copy without Replace, which adds the new files and keeps those standing', { name: p.name || '' });   // fresh read 3 (M4): a dialled machine's copy nests — no advice it would betray
   if (d && d.code === 'rename_case_kept') return t('«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one', { name: p.name || '' });   // B-32f1 (r6556): a case-blind disk under a Linux hub kept the case
+  // 主开发 r14051 F1: the delete's door refusal (src/routes/files.js), in the reader's language
+  if (d && d.code === 'delete_target_refused') return t('«{name}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted', { name: p.name || '' });
   if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first', { name: p.name || '' });
   // 主开发 r6632 (5): the file road between machines (src/routes/files.js crossHostTransfer) — its refusals by code, in the reader's language
   if (d && d.code === 'src_gone') return p.move ? t('the file {src} is no longer there: nothing was moved', { src: p.src || '' }) : t('the file {src} is no longer there: nothing was copied', { src: p.src || '' });
@@ -769,12 +771,12 @@ export function installExplorerOps(FileExplorer) {
     const here = this._here(); // verify-r6 E1: what the confirm names is what is deleted — the folder and machine shown NOW
     const ok = await showConfirmDialog({ title: t('Delete'), message: names.length === 1 ? t('Delete "{name}"?', { name: names[0] }) : t('Delete {n} items? Folders are removed with all contents.', { n: names.length }), confirmText: t('Delete'), danger: true });
     if (!ok) return;
-    let failed = 0;
+    let failed = 0, why = '';
     for (const n of names) {
       const r = await fetch(`/api/file?path=${encodeURIComponent(here.path(n))}${here.hp}`, { method: 'DELETE' }).catch(() => null);
-      if (!r?.ok) failed++;
+      if (!r?.ok) { failed++; if (!why && r) { const d = await r.json().catch(() => null); if (d?.error) why = fsErrorText(d); } }   // 主开发 r14051 F1: the first refusal's reason, said
     }
-    if (failed) showToast(t('Delete failed for {n} item(s)', { n: failed }), { type: 'error' });
+    if (failed) showToast(t('Delete failed for {n} item(s)', { n: failed }) + (why ? `: ${why}` : ''), { type: 'error' });
     this._selection.clear();
     this.refresh();
   },
@@ -840,7 +842,7 @@ export function installExplorerOps(FileExplorer) {
     const ok = await showConfirmDialog({ title: isDir ? t('Delete Folder') : t('Delete File'), message: t('Delete "{name}"?', { name }) + (isDir ? t(' All contents will be removed.') : ''), confirmText: t('Delete'), danger: true });
     if (!ok) return;
     const r = await fetch(`/api/file?path=${encodeURIComponent(here.path(name))}${here.hp}`, { method: 'DELETE' }).catch(() => null);
-    if (!r?.ok) showToast(t('Delete failed'), { type: 'error' });
+    if (!r?.ok) { const d = r ? await r.json().catch(() => null) : null; showToast(t('Delete failed') + (d?.error ? `: ${fsErrorText(d)}` : ''), { type: 'error', action: fsErrorAction(d, here.host) }); }   // 主开发 r14051 F1: the hub's reason, as the rename's failure says it
     this.refresh();
   },
   // ── Published pages (2.364.0 "接管artifact") ──────────────────────────

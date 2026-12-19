@@ -801,8 +801,8 @@ console.log('controls (patched copies)');
   // CONTROL (e1): the pre-fix explorer delete — the folder and the machine read after the confirm
   const rel = 'src/lib/file-explorer-ops.js';
   const src = readRepo(rel);
-  const mut = src.replace("const r = await fetch(`/api/file?path=${encodeURIComponent(here.path(name))}${here.hp}`, { method: 'DELETE' }).catch(() => null);\n    if (!r?.ok) showToast(t('Delete failed'), { type: 'error' });",
-    "const r = await fetch(`/api/file?path=${encodeURIComponent(this.currentPath + '/' + name)}${this._hp()}`, { method: 'DELETE' }).catch(() => null);\n    if (!r?.ok) showToast(t('Delete failed'), { type: 'error' });");
+  const mut = src.replace("const r = await fetch(`/api/file?path=${encodeURIComponent(here.path(name))}${here.hp}`, { method: 'DELETE' }).catch(() => null);\n    if (!r?.ok) { const d = r ? await r.json().catch(() => null) : null; showToast(t('Delete failed') + (d?.error ? `: ${fsErrorText(d)}` : ''), { type: 'error', action: fsErrorAction(d, here.host) }); }   // 主开发 r14051 F1: the hub's reason, as the rename's failure says it",
+    "const r = await fetch(`/api/file?path=${encodeURIComponent(this.currentPath + '/' + name)}${this._hp()}`, { method: 'DELETE' }).catch(() => null);\n    if (!r?.ok) { const d = r ? await r.json().catch(() => null) : null; showToast(t('Delete failed') + (d?.error ? `: ${fsErrorText(d)}` : ''), { type: 'error', action: fsErrorAction(d, here.host) }); }   // 主开发 r14051 F1: the hub's reason, as the rename's failure says it");
   ok(mut !== src, 'CONTROL (e1): the patch applies');
   const copy = M.write(rel, mut, 'e1');
   const c = captureCensus((f) => (f === rel ? fs.readFileSync(copy, 'utf8') : readRepo(f)), LIB);

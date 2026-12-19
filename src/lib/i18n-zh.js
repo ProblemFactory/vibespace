@@ -2520,6 +2520,7 @@ export default {
   "Delete Folder": "删除文件夹",
   "Delete failed": "删除失败",
   "Delete failed for {n} item(s)": "{n} 个项目删除失败",
+  "«{name}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted": "«{name}» 被拒绝：删除只按条目自己的名字指定一个条目——从不是主目录、根目录，也不是含有「.」或「..」部分的路径；什么也没有删除",
   "Delete {n} items": "删除 {n} 个项目",
   "Delete {n} items? Folders are removed with all contents.": "删除 {n} 个项目？文件夹将连同其全部内容一起删除。",
   "Destination folder": "目标文件夹",

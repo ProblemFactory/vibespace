@@ -2520,6 +2520,7 @@ export default {
   "Delete Folder": "フォルダを削除",
   "Delete failed": "削除に失敗しました",
   "Delete failed for {n} item(s)": "{n} 個の項目の削除に失敗しました",
+  "«{name}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted": "«{name}» は拒否されました：削除は一つの項目をその名前で指します — ホーム、ルート、「.」や「..」を含むパスは対象になりません。何も削除されていません",
   "Delete {n} items": "{n} 個の項目を削除",
   "Delete {n} items? Folders are removed with all contents.": "{n} 個の項目を削除しますか？フォルダは中身ごと削除されます。",
   "Destination folder": "展開先フォルダ",

@@ -46,8 +46,16 @@ const remotePath = (p) => String(p || '~');
 // that folder and leaves the link standing. So no later line (the folder test, the count, the pack, the link's probe, a rename, the
 // removal of a move's source or of a deleted path, on every road) can name a link through a slash. Only a hand-made request names one:
 // the page builds every source and every deleted path as «<folder>/<entry>» (主开发 r13937)
-const slashesOffAtDoor = (p) => (typeof p === 'string' && /[^/]\/+$/.test(p) ? p.replace(/\/+$/, '') : p);
+// 主开发 r14051 F4: A WINDOWS DRIVE ROOT IS A ROOT — «C:/» is never stripped to «C:» (on that system the drive's current folder)
+const slashesOffAtDoor = (p) => (typeof p === 'string' && /[^/]\/+$/.test(p) && !/^[A-Za-z]:\/+$/.test(p) ? p.replace(/\/+$/, '') : p);
 const srcAtDoor = (req) => { const b = req && req.body; if (b && typeof b.src === 'string') b.src = slashesOffAtDoor(b.src); };
+// 主开发 r14051 F3: A SOURCE THAT IS NOT ONE PATH is refused at the door, by name, before anything reads it (an array passed the door and
+// became a string behind it)
+const srcNotOnePath = (req, move) => { const b = req && req.body; return b && b.src != null && typeof b.src !== 'string' ? { error: `the source is not one path: nothing was ${move ? 'moved' : 'copied'}`, code: 'src_not_one_path' } : null; };
+// 主开发 r14051 F2: A REMOTE FOLDER IS OPENED BY ITS PLAIN PATH — «.» and «..» parts folded by name, as the ssh road's own `cd` and `pwd`
+// fold them; a paired device's listing and a Windows agent's answered the path as given, and every delete inside such a folder was
+// refused by the delete's door. Absolute paths and a drive's («C:/…»); a `~` path is folded by the page's own path field
+const plainPath = (p) => { const s = String(p); if (!/(^|\/)\.\.?(\/|$)/.test(s)) return s; const dr = /^[A-Za-z]:(?=\/)/.exec(s); if (dr) return dr[0] + path.posix.normalize(s.slice(2)); return s.startsWith('/') ? path.posix.normalize(s) : s; };
 // A remote STREAM helper that throws synchronously inside an async route is a
 // request NEVER ANSWERED: express 4 does not see a rejected handler and
 // server.js's unhandledRejection only logs. It happened twice — the dial
@@ -407,7 +415,7 @@ router.get('/api/dir-complete', async (req, res) => {
 
 router.get('/api/files', async (req, res) => {
   const R = rfs(req);
-  if (R) { try { return res.json(await R.fs.list(R.host, remotePath(req.query.path))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
+  if (R) { try { return res.json(await R.fs.list(R.host, plainPath(remotePath(req.query.path)))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }   // 主开发 r14051 F2: opened by its plain path
   const dirPath = safePath(req.query.path || os.homedir());
   try {
     const { items } = await sfs(req).call('listDir', { path: dirPath });
@@ -721,7 +729,8 @@ router.delete('/api/file', async (req, res) => {
   // itself), the root (slashes alone) and a path with a «.» or «..» part («~/.» is the home there too) are refused by name, nothing run
   const named = slashesOffAtDoor(req.query.path);
   if (typeof named !== 'string' || !named) return res.status(400).json({ error: 'path required' });
-  if (named === '~' || /^\/+$/.test(named) || /(^|\/)\.\.?(\/|$)/.test(named)) return res.status(400).json({ error: `«${named}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted`, code: 'delete_target_refused', params: { name: named } });
+  // 主开发 r14051 F4: a Windows drive root in either spelling («C:», «C:/», «C:\») is the root of that system
+  if (named === '~' || /^\/+$/.test(named) || /^[A-Za-z]:[\\/]*$/.test(named) || /(^|\/)\.\.?(\/|$)/.test(named)) return res.status(400).json({ error: `«${named}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted`, code: 'delete_target_refused', params: { name: named } });
   const R = rfs(req);
   if (R) { try { return res.json(await R.fs.remove(R.host, remotePath(named))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
   const filePath = safePath(named);
@@ -2281,6 +2290,7 @@ async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDi
  *  (standsAt); any other failure is that storage's own refusal, never «a file». → body | null */
 const sameHostChain = async (R, from, to, move, dir) => { let destIsDir = false; try { destIsDir = !!(await R.fs.info(R.host, to)).isDirectory; } catch (e) { let there = true; try { there = await R.fs.standsAt(R.host, to); } catch (e2) { return fsErrorBody(e2); } if (there) return fsErrorBody(e); } const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
 async function crossHostTransfer(req, res, { move }) {
+  { const no = srcNotOnePath(req, move); if (no) return res.status(400).json(no); }   // 主开发 r14051 F3
   srcAtDoor(req);   // 主开发 r13936: its own door too (its callers' doors strip first)
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
@@ -2660,6 +2670,7 @@ const MACHINES_DISAGREE = { error: 'this request names two different machines (h
 // words in three languages (fsNoteText `left_out`), in the answer and on the transfer row (carried there, drawn in the paste's end toast), by the copied item's name and the count
 const leftOutNote = (name, count) => ({ code: 'left_out', name, count });
 async function doCopy(req, res) {
+  { const no = srcNotOnePath(req, false); if (no) return res.status(400).json(no); }   // 主开发 r14051 F3
   srcAtDoor(req);   // 主开发 r13936: the source's trailing slashes gone before anything reads it
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;
@@ -2739,6 +2750,7 @@ router.post('/api/file/copy', async (req, res) => {
 
 // Move file/dir. dest is the FULL target path. Falls back to copy+rm across devices.
 async function doMove(req, res) {
+  { const no = srcNotOnePath(req, true); if (no) return res.status(400).json(no); }   // 主开发 r14051 F3
   srcAtDoor(req);   // 主开发 r13936: the source's trailing slashes gone before anything reads it
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;

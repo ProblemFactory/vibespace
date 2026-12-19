@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
 import { scratch, anchored } from './scratch.mjs';
@@ -533,7 +533,7 @@ try {
     const recorder = (sc) => { const m = machine(sc); m._run = async (id, cmd) => { sc.calls.push(cmd); return Buffer.from(''); }; return m; };   // never runs what it is handed
     const recPool = (sc) => ({ call: async (op) => { sc.calls.push(op); return {}; } });   // never runs what it is handed
     const device = (sc, home) => {   // a paired device's road through the real RemoteFs: its home asked once, its removal recorded, never run
-      const dm = { status: () => ({ info: { platform: 'linux', capabilities: [] } }), runCmd: async () => { sc.calls.push('device home'); return { stdout: home + '\n' }; }, fsRm: async (p, rec) => { sc.calls.push(`device rm ${rec ? '-r ' : ''}${p}`); return {}; } };
+      const dm = { status: () => ({ info: { platform: 'linux', capabilities: [] } }), runCmd: async () => { sc.calls.push('device home'); return { stdout: home + '\n' }; }, fsRm: async (p, rec) => { sc.calls.push(`device rm ${rec ? '-r ' : ''}${p}`); return {}; }, fsList: async (p) => { sc.calls.push(`device list ${p}`); return { entries: [] }; } };
       const m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: 'dial' }), dataPlaneOn: () => false, deviceBounded: async () => dm });
       m._win = async () => null; m._run = async (id, cmd) => { sc.calls.push(cmd); return Buffer.from(''); }; return m; };
     const lk = (p) => { try { return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : 'not a link'; } catch { return null; } };
@@ -557,13 +557,59 @@ try {
     ok(d2.far.code === 400 && d2.far.error === 'path required' && d2.dev.code === 400 && d2.dev.error === 'path required' && d2.here.code === 400 && d2.here.error === 'path required' && d2.acts === 0
       && d2r.farActs === 1 && JSON.stringify(d2r.devRm) === '["its HOME, recursively"]' && d2r.here.threw,
       `r13941 (b), r13951: a delete naming no path: far ${d2.far.code} «${d2.far.error}», a paired device ${d2.dev.code} «${d2.dev.error}», here ${d2.here.code} «${d2.here.error}», ${d2.acts} act(s) run — RED (its refusal cut, a copy): the far shell handed ${d2r.farActs} removal (the tilde), the paired device asked to remove ${d2r.devRm.join(', ') || 'nothing'} (recorded, never run), this machine's road ${d2r.here.threw ? 'threw before its answer' : `answered ${d2r.here.code}`}`, { d2, d2r });
-    const TARGETS = ['~', '~/', '/', '//', '~/.', '/srv/x/..', '.', '..'];
+    const TARGETS = ['~', '~/', '/', '//', '~/.', '/srv/x/..', '.', '..', 'C:', 'C:/', 'C:\\'];
     const tg = async (mod) => { const out = []; for (const p of TARGETS) { const sc = scene(); const far = await del(mod, { host: 'm1', path: p }, { rfs: recorder(sc) }); const here = await del(mod, { path: p }, { P: recPool(sc) });
       out.push({ p, far: far.code, farCode: far.body && far.body.code, here: here.code, hereCode: here.body && here.body.code, acts: sc.calls.length }); } return out; };
-    const d3 = await tg(LIVE), d3r = await tg(routes(anchored(FILES, '  if (named === \'~\' || /^\\/+$/.test(named) || /(^|\\/)\\.\\.?(\\/|$)/.test(named)) return res.status(400).json({ error: `«${named}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted`, code: \'delete_target_refused\', params: { name: named } });\n', '', 'the target refusal'), 'h-del-notarget'));   // stale-pins: kept — the RED
+    const d3 = await tg(LIVE), d3r = await tg(routes(anchored(FILES, '  if (named === \'~\' || /^\\/+$/.test(named) || /^[A-Za-z]:[\\\\/]*$/.test(named) || /(^|\\/)\\.\\.?(\\/|$)/.test(named)) return res.status(400).json({ error: `«${named}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted`, code: \'delete_target_refused\', params: { name: named } });\n', '', 'the target refusal'), 'h-del-notarget'));   // stale-pins: kept — the RED
     const refused = (x) => x.far === 400 && x.farCode === 'delete_target_refused' && x.here === 400 && x.hereCode === 'delete_target_refused' && x.acts === 0;
     ok(d3.every(refused) && d3r.every((x) => x.acts === 2),
       `r13941 (c): the home, the root and a «.» or «..» part refused by name on both roads, nothing run: ${d3.filter(refused).map((x) => `«${x.p}»`).join(' ')}${d3.every(refused) ? '' : ` — NOT: ${JSON.stringify(d3.filter((x) => !refused(x)))}`} — RED (its refusal cut, a copy): handed to both roads ${d3r.filter((x) => x.acts === 2).length} of ${TARGETS.length}`, { d3, d3r });
+    // 主开发 r14051 F4 (round 325's follow): A WINDOWS DRIVE ROOT IS A ROOT on the Windows road's stand-in (the device's own rm, recorded) —
+    // «C:/», «C:\», «C:» refused by name with NOTHING handed to the device; RED (both F4 lines cut, a copy: the strip's guard and the
+    // delete's drive refusal): «C:/» handed to the device as «C:», that system's current folder of the drive. NOT MEASURED on a real one
+    const NO_DRIVE = routes(anchored(anchored(FILES, ' && !/^[A-Za-z]:\\/+$/.test(p)', '', 'the strip\'s drive guard'), ' || /^[A-Za-z]:[\\\\/]*$/.test(named)', '', 'the delete\'s drive refusal'), 'h-del-nodrive');   // stale-pins: kept — the RED
+    const drive = async (mod) => { const out = []; for (const p of ['C:/', 'C:\\', 'C:']) { const sc = scene(); const win = { ...agent(sc), fsRm: async (q) => { sc.calls.push(q); return {}; } };
+      const r = await del(mod, { host: 'm1', path: p }, { rfs: machine(sc, { win }) }); out.push({ p, code: r.code, rc: r.body && r.body.code, handed: sc.calls.slice() }); } return out; };
+    const dv = await drive(LIVE), dvr = await drive(NO_DRIVE), slashRed = dvr.find((x) => x.p === 'C:/');
+    ok(dv.every((x) => x.code === 400 && x.rc === 'delete_target_refused' && !x.handed.length) && slashRed && JSON.stringify(slashRed.handed) === '["C:"]',
+      `r14051 F4: a drive root on the Windows road refused by name, nothing handed: ${dv.map((x) => `«${x.p}» ${x.code}/${x.handed.length}`).join(' ')} — RED (both F4 lines cut, a copy): «C:/» handed as ${JSON.stringify(slashRed && slashRed.handed)}`, { dv, dvr });
+    // 主开发 r14051 F3: A SOURCE THAT IS NOT ONE PATH (an array) refused at the copy's and the move's door, NOTHING run; RED (the check cut,
+    // a copy): it goes on past the door
+    const NO_ONE = routes(anchored(FILES, 'const srcNotOnePath = (req, move) => { const b = req && req.body; return b && b.src != null && typeof b.src !== \'string\' ? { error: `the source is not one path: nothing was ${move ? \'moved\' : \'copied\'}`, code: \'src_not_one_path\' } : null; };', 'const srcNotOnePath = () => null;', 'the one-path check'), 'h-src-noone');   // stale-pins: kept — the RED
+    const arr = async (mod) => { const out = []; for (const [fn, what] of [[mod.__doCopy, 'copy'], [mod.__doMove, 'move']]) { const sc = scene();
+      const r = await call(fn, { host: 'm1', src: [path.join(sc.home, 'proj'), path.join(sc.home, 'site')], dest: path.join(sc.home, 'into') }, { rfs: recorder(sc) }); out.push({ what, code: r.code, rc: r.body && r.body.code, error: r.body && r.body.error, acts: sc.calls.length }); } return out; };
+    const a3 = await arr(LIVE), a3r = await arr(NO_ONE);
+    ok(a3.every((x) => x.code === 400 && x.rc === 'src_not_one_path' && x.acts === 0) && a3r.every((x) => x.rc !== 'src_not_one_path'),
+      `r14051 F3: an array as the source: ${a3.map((x) => `${x.what} ${x.code} «${x.error}», ${x.acts} act(s)`).join(' · ')} — RED (the check cut, a copy): ${a3r.map((x) => `${x.what} went on (${x.code})`).join(' · ')}`, { a3, a3r });
+    // 主开发 r14051 F2: A FOLDER OPENED ON A PAIRED DEVICE BY «…/a/../b» (the real RemoteFs over a stand-in device) answers its PLAIN path «…/b»,
+    // and a delete inside it passes the door to the device; RED (plainPath cut, a copy): the listing keeps the dot part, and the delete
+    // inside that folder is refused by the door
+    const NO_PLAIN = routes(anchored(FILES, 'const plainPath = (p) => { const s = String(p); if (!/(^|\\/)\\.\\.?(\\/|$)/.test(s)) return s; const dr = /^[A-Za-z]:(?=\\/)/.exec(s); if (dr) return dr[0] + path.posix.normalize(s.slice(2)); return s.startsWith(\'/\') ? path.posix.normalize(s) : s; };', 'const plainPath = (p) => p;', 'the plain path'), 'h-list-noplain');   // stale-pins: kept — the RED
+    const listOf = (mod) => mod.stack.find((l) => l.route && l.route.path === '/api/files' && l.route.methods.get).route.stack[0].handle;
+    const opened = async (mod) => { const sc = scene(), ds = { calls: [] }, dev = device(ds, path.join(sc.d, 'device-home')), dotted = `${sc.home}/a/../b`;
+      const lr = answer(); await listOf(mod)({ body: {}, query: { host: 'm1', path: dotted }, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => dev, safeFs: pool(W_LIVE) } } }, lr);
+      const at = lr.body && lr.body.path; const dr = await del(mod, { host: 'm1', path: `${at}/f.txt` }, { rfs: dev });
+      return { at: at === `${sc.home}/b` ? 'the plain path' : at === dotted ? 'the dotted path' : `other (${at})`, del: dr.code, rc: dr.body && dr.body.code, removed: ds.calls.filter((c) => c.startsWith('device rm')).length }; };
+    const f2 = await opened(LIVE), f2r = await opened(NO_PLAIN);
+    ok(f2.at === 'the plain path' && f2.del === 200 && f2.removed === 1 && f2r.at === 'the dotted path' && f2r.rc === 'delete_target_refused' && f2r.removed === 0,
+      `r14051 F2: a folder opened on a paired device by «…/a/../b» answers ${f2.at}; a delete inside it ${f2.del === 200 ? 'reaches the device' : `answered ${f2.del}`} — RED (plainPath cut, a copy): ${f2r.at} kept, the delete inside it ${f2r.rc || f2r.del}`, { f2, f2r });
+    // 主开发 r14051 F1: A REFUSED DELETE REACHES THE PERSON WITH ITS REASON — the explorer's two delete roads say the hub's answer through
+    // fsErrorText, which words delete_target_refused in the reader's language (the page's own bundle, built here); RED (its mapping cut at the
+    // bundle, a copy): zh and ja say only the hub's English
+    {
+      const esbuild = require('esbuild'), OPS = 'src/lib/file-explorer-ops.js', OPS_SRC = fs.readFileSync(path.join(REPO, OPS), 'utf8');
+      const MAP = '  if (d && d.code === \'delete_target_refused\') return t(\'«{name}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted\', { name: p.name || \'\' });\n';
+      const bv = { name: 'build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'bv', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
+      const cut = { name: 'cut-map', setup(b) { b.onLoad({ filter: /file-explorer-ops\.js$/ }, () => ({ contents: anchored(OPS_SRC, MAP, '', 'the delete refusal\'s words'), loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } };   // stale-pins: kept — the RED
+      const bundle = async (tag, plugins) => { const out = path.join(ROOT, `fet-${tag}.mjs`); await esbuild.build({ stdin: { contents: "export { fsErrorText } from './src/lib/file-explorer-ops.js';", resolveDir: REPO, loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent', loader: { '.css': 'text' }, plugins }); return out; };
+      const body = { error: 'the hub’s English', code: 'delete_target_refused', params: { name: '~' } };
+      const say = async (out) => { const o = {}; for (const lang of ['zh', 'ja', 'en']) { globalThis.localStorage = { getItem: () => lang, setItem() {}, removeItem() {} }; const { fsErrorText } = await import(pathToFileURL(out).href + '?lang=' + lang); o[lang] = fsErrorText(body); } delete globalThis.localStorage; return o; };
+      const live = await say(await bundle('live', [bv])), red = await say(await bundle('cut', [bv, cut]));
+      const ROADS = ["showToast(t('Delete failed') + (d?.error ? `: ${fsErrorText(d)}` : ''), { type: 'error', action: fsErrorAction(d, here.host) }); }", "if (d?.error) why = fsErrorText(d); } }", "showToast(t('Delete failed for {n} item(s)', { n: failed }) + (why ? `: ${why}` : ''), { type: 'error' });"];
+      const roads = ROADS.map((x) => OPS_SRC.split(x).length - 1);
+      ok(roads.every((n) => n === 1) && live.en.startsWith('«~» is refused: a delete names one entry by its own name') && ['zh', 'ja'].every((l) => live[l] !== live.en && live[l].includes('~') && !live[l].includes('English')) && red.zh === 'the hub’s English' && red.ja === 'the hub’s English',
+        `r14051 F1: the explorer's delete roads say the hub's reason (${roads.join('/')} of 3 lines); en «${live.en}», zh «${live.zh}», ja «${live.ja}» — RED (the mapping cut at the bundle, a copy): zh «${red.zh}», ja «${red.ja}»`, { roads, live, red });
+    }
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();
