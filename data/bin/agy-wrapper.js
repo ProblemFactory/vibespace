@@ -794,7 +794,10 @@ function handleEvent(line, from = null) {
       unseenSteps.add(String(s.step_type));
       log(`agy step type not drawn: ${clip(String(s.step_type), 60)} (step ${s.step_index}, state ${clip(String(s.state || ''), 20)}) — said once a process`);   // B-2063 (r9724 (6)): never silent, never on the page
     }
-    if (s.usage && typeof s.usage === 'object') { meta.usage = { ...s.usage, at: Date.now() }; scheduleMeta(); }
+    // B-f3d9 (主开发 r9903 / r13999): A NUMBER IS FILED UNDER WHAT IT COUNTS — a step's usage counts ONE model call (the 1.5.25 capture:
+    // each agent_response step's own tokens), never the conversation's running total, which only a result writes into meta.usage (the
+    // attach's odometer, src/acp-message-manager.js sidecarTotals); it stood there mid-turn and the bar's total read one call's tokens
+    if (s.usage && typeof s.usage === 'object') { meta.stepUsage = { ...s.usage, step: Number.isInteger(s.step_index) ? s.step_index : null, at: Date.now() }; scheduleMeta(); }
     if (closes) jumpCheck('close', { kind: closes, step: Number.isInteger(s.step_index) ? s.step_index : null });   // B-60a0 U2: a waiting gap acts AT this close, after the step's own records
     return;
   }

@@ -198,7 +198,13 @@ async function turn(text) {
     // excepted (this process said its own at its start); a suite runs it with --conversation the fixture's parent id. Nothing invented
     turns++;
     const lines = fs.readFileSync(path.join(__dirname, 'antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).slice(1);
-    for (const l of lines) { process.stdout.write(l + '\n'); await sleep(5); }
+    // B-f3d9 usage (主开发 r13999): $AGY_STUB_RESULT_GATE HOLDS the measured result line until that file exists — a suite reads the
+    // sidecar between the turn's steps and its result (the lines stay verbatim; only their timing is held)
+    const held = process.env.AGY_STUB_RESULT_GATE || '';
+    for (const l of lines) {
+      if (held && l.startsWith('{"event": "result"')) for (let k = 0; k < 750 && !fs.existsSync(held); k++) await sleep(20);   // 15 s cap
+      process.stdout.write(l + '\n'); await sleep(5);
+    }
     return;
   }
   turns++;

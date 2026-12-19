@@ -2379,5 +2379,41 @@ console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its 
   for (const [n, c, e] of [...judge('heavy', LEG, OWN, OTHER), ...controls('heavy', LEG, OWN, OTHER)]) ok(n, verdictOf(c), e);
 }
 
+{
+  // B-f3d9 (主开发 r9903 / r13999): THE USAGE FAULT — a step's usage counts ONE model call; only a result writes the conversation's running
+  // total into the sidecar (meta.usage: the attach's odometer, src/acp-message-manager.js sidecarTotals). The measured 1.5.25 turn with its
+  // result HELD (the fake agy's $AGY_STUB_RESULT_GATE): the sidecar read between the turn's steps and its result, then after it
+  const P0u = '00000001-0000-4000-8000-000000000001';
+  const capLines = fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const stepUs = capLines.filter((o) => o.step_update && o.step_update.usage).map((o) => o.step_update);
+  const lastStep = stepUs[stepUs.length - 1], resultU = capLines.find((o) => o.event === 'result').result.usage;
+  const srcU = fs.readFileSync(WRAPPER, 'utf8');
+  const STEP_WRITE = "    if (s.usage && typeof s.usage === 'object') { meta.stepUsage = { ...s.usage, step: Number.isInteger(s.step_index) ? s.step_index : null, at: Date.now() }; scheduleMeta(); }";
+  const OVER = path.join(MUTBIN, 'agy-wrapper-f3d9-step-over-total.js');   // the release: a step's usage written over the running total
+  fs.writeFileSync(OVER, anchored(srcU, STEP_WRITE, "    if (s.usage && typeof s.usage === 'object') { meta.usage = { ...s.usage, at: Date.now() }; scheduleMeta(); }", 'B-f3d9 a step over the total'));
+  const usageRun = async (name, wrapper) => {
+    const home = path.join(ROOT, name);
+    fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli', 'brain', P0u, '.system_generated', 'subagents'), { recursive: true });
+    const gate = path.join(ROOT, name + '.result-gate');
+    const w = startWrapper({ env: { HOME: home, AGY_WEBUI_RESUME_ID: P0u, AGY_WEBUI_SUB_TAIL_MS: '200', AGY_WEBUI_SUB_LOOK_MS: '1000', AGY_STUB_RESULT_GATE: gate }, wrapper });
+    const side = () => { try { return JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { return null; } };
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'measured1525', msgId: 'mu1' });
+      const mid = await w.until(() => { const m = side(); return m && ((m.stepUsage && m.stepUsage.step === lastStep.step_index) || (m.usage && m.usage.total_tokens === lastStep.usage.total_tokens)) ? m : null; }, 8000, 'the last step on the sidecar').catch(() => side());
+      fs.writeFileSync(gate, '1');
+      await w.until(() => w.find('prompt_end'), 8000, 'the measured turn');
+      const after = await w.until(() => { const m = side(); return m && m.usage && m.usage.total_tokens === resultU.total_tokens ? m : null; }, 3000, 'the result on the sidecar').catch(() => side());
+      return { mid, after };
+    } finally { await w.stop(); }
+  };
+  const [U, UR] = await Promise.all([usageRun('f3d9-usage', WRAPPER), usageRun('f3d9-usage-red', OVER)]);
+  const odometer = (m) => (m && m.usage ? Number(m.usage.total_tokens) : null);
+  ok('B-f3d9 THE USAGE FAULT: between the measured turn\'s steps and its result, the sidecar\'s running total (meta.usage, the odometer a page reads when it attaches) is NOT one step\'s usage — the last step\'s own tokens are filed under stepUsage, what they count',
+    !!U.mid && !!U.mid.stepUsage && U.mid.stepUsage.total_tokens === lastStep.usage.total_tokens && U.mid.stepUsage.step === lastStep.step_index && odometer(U.mid) !== lastStep.usage.total_tokens, { mid: U.mid && { usage: U.mid.usage, stepUsage: U.mid.stepUsage } });
+  ok('B-f3d9 …and after the result the sidecar\'s usage IS the result\'s running total', odometer(U.after) === Number(resultU.total_tokens), { after: U.after && U.after.usage, want: resultU.total_tokens });
+  ok('B-f3d9 RED (the release: a step\'s usage written over the total): mid-turn the sidecar\'s odometer reads ONE call\'s tokens — the figure a page attached then showed as the conversation\'s total', odometer(UR.mid) === Number(lastStep.usage.total_tokens), { mid: UR.mid && UR.mid.usage });
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
