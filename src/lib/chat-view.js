@@ -8715,10 +8715,10 @@ class ChatView {
     if (!img.isConnected) { end(); this._lookPathCards?.delete(img); return; }
     if (tries >= 8) { end(); this._sayRoad(img, 'missing'); return; }   // r13978 C3: the asks end — the card says the file is the one as it is NOW
     fetch(rec, { cache: 'no-store' }).then((r) => {
-      if (r.ok) { end(); this._sayRoad(img, null); this._lookPathCards?.delete(img); img.src = rec; return; }   // the record answers: the look's own picture
+      if (r.ok) { end(); img.closest('.chat-media')?.classList.remove('chat-media-broken'); this._sayRoad(img, null); this._lookPathCards?.delete(img); img.src = rec; return; }   // the record answers: the look's own picture (r14029 L1: a card both roads marked broken is shown again before its picture is set)
       if (r.status === 503 || r.status === 410) setTimeout(() => this._recordPictureLater(img, rec, tries + 1), Math.min(2000 * (tries + 1), 10000));
       else { end(); this._sayRoad(img, 'missing'); }
-    }).catch(() => { end(); });
+    }).catch(() => { end(); this._sayRoad(img, 'missing'); });   // r14029 L5: a fetch that throws ends the asks — the final sentence, never «not yet» with nothing asking
   }
   /** 主开发 r13978 C3 (B-38ce): THE CARD SAYS WHICH ROAD IT TOOK — a look drawn by its PATH is the file as it is now, not the look's own
    *  picture: one line on the card, its reason by a code the page words (`finding`: the record does not hold it yet; `missing`: the
@@ -8756,7 +8756,8 @@ class ChatView {
     const tries = Number(img.dataset.recordTries || 0);
     fetch(rec, { cache: 'no-store' }).then(async (r) => {
       const j = r.ok ? {} : await r.json().catch(() => ({}));
-      if (r.ok) { img.dataset.recordTries = String(tries + 1); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); return; }   // it answers now: draw it
+      if (r.ok && tries < 8) { img.dataset.recordTries = String(tries + 1); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); return; }   // it answers now: draw it (r14029 L6: eight tries at most)
+      if (r.ok) return say(t('This picture could not be read from the conversation\'s record'));   // r14029 L6: an answer that never draws ends on true words
       if (r.status === 503 && tries < 8) {
         say(t('Still finding this picture in the conversation…'));
         setTimeout(() => { img.dataset.recordTries = String(tries + 1); box?.classList.remove('chat-media-broken'); img.src = base + (base.includes('?') ? '&' : '?') + 'try=' + (tries + 1); }, Math.min(10000, Number(j.retryMs) || 2000));
