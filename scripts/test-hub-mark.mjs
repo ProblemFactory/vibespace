@@ -2212,13 +2212,16 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
       c.stdin.write(reply + '\n'); c.stdin.end();
       g.heldAt = Date.now(); holdLoop(HOLD_A); g.heldTo = Date.now();
     });
-    c.on('close', () => { g.answeredAt = Date.now(); resolve({ stdout: out }); });
+    g.closed = new Promise((z) => c.on('close', () => { g.answeredAt = Date.now(); resolve({ stdout: out }); z(); }));
     c.stdin.write('x\n');
   });
   const gatedScene = async (Kmod, tag, kopts) => {
     const g = { heldAt: null, heldTo: null, answeredAt: null };
     HMKE.setRunImpl(gatedRun(g));
     let r = null; try { r = await envScene(Kmod, tag, kopts); } finally { HMKE.setRunImpl(null); }
+    // the release's copy stops waiting at its timer, so its scene ends before the echo's child closes: the gate is judged once that child
+    // has closed (bounded) — the reply's echo then known to have come after the hold
+    if (g.closed) await Promise.race([g.closed, sleep(5000)]);
     return { ...r, gate: !!(g.heldAt && g.heldTo - g.heldAt >= HOLD_A - 50 && g.answeredAt >= g.heldTo), heldMs: g.heldTo && g.heldAt ? g.heldTo - g.heldAt : null };
   };
   const E2 = await gatedScene(K, 'held', { envReadMs: 400 });   // its bound: the read's 400 + the starter's 1000 (browser-keeper.js ENV_READ_MS + 1000), under the hold
