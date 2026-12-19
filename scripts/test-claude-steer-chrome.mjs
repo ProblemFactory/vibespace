@@ -72,6 +72,9 @@ const skip = (name, why) => { skipped++; console.log(`  ○ SKIP ${name} — ${w
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 10000, step = 40) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch { } await sleep(step); } try { return !!(await fn()); } catch { return false; } };
 const S = JSON.stringify;
+// 主开发 r13965 (record 4357's law): the ONE named bound under which ⑪'s own-stop scene judges each of its facts — a fact comes
+// when it comes; the bound only names how long the scene waits for it before it is said NOT FORMED
+const FACT_MS = 15000;
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const ad = new ClaudeCodeAdapter({ buffersDir: os.tmpdir() });
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')); // r5 ⑲: the person's view of the wrapper's records
@@ -346,16 +349,34 @@ async function legRide(wp) {
   return out;
 }
 /** ⑪ (r2) …and Stop while B's OWN turn runs a tool: that is a stopped turn, no message is kept. */
+// 主开发 r13965 (the hosted first try of 12-15 read no record at all for B: own, drops and follow-ups empty): B was said 200 ms
+// after A by the suite's clock — but the wrapper hands a steer over only once its CLI has said a state word (data/bin/chat-wrapper.js
+// stateProven), and before that word B is a plain next turn: never handed, so no own-turn. Each step now waits on its FACT under
+// FACT_MS: A's init (the stand-in says its state word first, the wrapper reads its lines in order — the word is said by then), B's
+// handed record, B's own turn running its tool; and the Stop's read is taken once the Stop has settled (the wrapper's «stop settled»).
 async function legOwnStop(wp) {
   const h = await boot(wp, 'ownstop', { toolMs: 1500 });
   h.say('LONG-A a text turn', 'm-a');
-  await sleep(200);
+  const aInit = await until(() => h.recs.some((r) => r.type === 'system' && r.subtype === 'init'), FACT_MS);
   h.say('TOOL-B handed with no tool result left', 'm-b', { steer: true });
-  await until(h.toolUse, 6000);
-  await sleep(200);
+  const handed = await until(() => h.hand('handed').some((r) => (r.msg_ids || []).includes('m-b')), FACT_MS);
+  const bTool = await until(h.toolUse, FACT_MS);
   h.stop();
-  await sleep(800);
-  const out = { own: h.hand('own-turn').flatMap((r) => r.msg_ids || []), drops: h.drops(), follows: h.follows() };
+  const settled = await until(() => /stop settled/.test(h.log()), FACT_MS);
+  const out = { formed: { aInit, handed, bTool, settled }, own: h.hand('own-turn').flatMap((r) => r.msg_ids || []), drops: h.drops(), follows: h.follows() };
+  await h.kill();
+  return out;
+}
+/** ⑪'s RED AT WILL (主开发 r13965): the hosted first try's order, BY ORDER — A and B reach the wrapper in ONE write, so it reads both
+ *  lines in one pass before its CLI can say a state word: B is a plain next turn, never handed. Its own turn runs its tool, Stop,
+ *  the Stop settles — and the record holds no own-turn for B, exactly the red's read. */
+async function legOwnStopRed(wp) {
+  const h = await boot(wp, 'ownstop-red', { toolMs: 1500 });
+  h.write(ad.formatChatInput('LONG-A a text turn', 'm-a').stdinPayload + '\n' + ad.formatChatInput('TOOL-B handed with no tool result left', 'm-b', { steer: true }).stdinPayload);
+  const bTool = await until(h.toolUse, FACT_MS);
+  h.stop();
+  const settled = await until(() => /stop settled/.test(h.log()), FACT_MS);
+  const out = { formed: { bTool, settled }, handed: h.hand('handed').flatMap((r) => r.msg_ids || []), own: h.hand('own-turn').flatMap((r) => r.msg_ids || []), drops: h.drops(), follows: h.follows() };
   await h.kill();
   return out;
 }
@@ -628,13 +649,14 @@ const [wedged, lone, loneCtl, wedgedCtl, secondStop, secondStopCtl] = await Prom
   leg(legSecondStop(LANE_WRAPPER, 'second-stop')),
   rawSecondStop ? leg(legSecondStop(rawSecondStop, 'second-stop-ctl')) : null,
 ]);
-const [noState, late0, lateAfter, split, ride, ownStop, origin, bound, sameTick, sameTickCtl] = await Promise.all([
+const [noState, late0, lateAfter, split, ride, ownStop, ownStopRed, origin, bound, sameTick, sameTickCtl] = await Promise.all([
   leg(legNoState(LANE_WRAPPER)),
   leg(legLateC(LANE_WRAPPER, 'late0', { delay: 0 })),
   leg(legLateC(LANE_WRAPPER, 'late-after', { delay: 400 })),
   leg(legSplit(LANE_WRAPPER)),
   leg(legRide(LANE_WRAPPER)),
   leg(legOwnStop(LANE_WRAPPER)),
+  leg(legOwnStopRed(LANE_WRAPPER)),
   leg(legOrigin(LANE_WRAPPER)),
   leg(legBound(LANE_WRAPPER)),
   leg(legSameTick(LANE_WRAPPER, 'sametick')),
@@ -684,7 +706,10 @@ ok(!lateAfter.cHeld && !lateAfter.cHanded && gateOf(lateAfter.cOwnTurn) && lateA
 ok(split.follows === 2 && !split.answered && S(split.drops?.map((x) => x.keptIds)) === S([['m-b1', 'm-b2']]) && verdictOf(split.settled), '⑩ the split shape: the CLI started a follow-up turn PER held frame — EVERY one interrupted on its init (eeece327: the second was answered); one record, kept 2', split);
 ok(!!ride.premise && gateOf(ride.premise.toolResult) && ride.premise.results === 0 && verdictOf(ride.premise.postHeld), '⑪ PREMISE: at the Stop B\'s tool result had come and the model had NOT spoken (its answer HELD by the leg\'s file, 0 results) — a fact, not a clock (a broken premise is said here)', ride.premise || ride);
 ok(S(ride.tookIn) === S(['B handed mid tool']) && S(ride.drops) === S([{ items: [], kept: 1, keptIds: ['m-b'], landed: 0, landedIds: [] }]) && ride.follows === 0 && S(ride.landedAfter) === S(['m-b']), '⑪ (r4) Stop after B RODE the tool result, before the model spoke: not proven read, so the record KEEPS it (its follow-up would be interrupted) — no follow-up came, so the settle says `landed` afterwards (chip «Steered»)', ride);
-ok(S(ownStop.own) === S(['m-b']) && !ownStop.drops?.length && ownStop.follows === 0, '⑪ Stop while B\'s OWN turn runs a tool: a stopped turn — no record counts B as kept (eeece327: kept 1)', ownStop);
+const ownStopReads = (x) => !!x && S(x.own) === S(['m-b']) && !x.drops?.length && x.follows === 0;
+const unformed = (x) => Object.entries((x && x.formed) || {}).filter(([, v]) => !v).map(([k]) => k);
+ok(unformed(ownStop).length === 0 && ownStopReads(ownStop), `⑪ Stop while B's OWN turn runs a tool: a stopped turn — no record counts B as kept (eeece327: kept 1)${unformed(ownStop).length ? ` — NOT FORMED under ${FACT_MS} ms: ${unformed(ownStop).join(', ')}` : ' — A\'s init, B handed, B\'s tool, the Stop settled, each a fact'}`, ownStop);
+ok(unformed(ownStopRed).length === 0 && !ownStopRed.handed.includes('m-b') && !ownStopRed.own.length && !ownStopReads(ownStopRed), `⑪ RED (the hosted first try's order, by order — B reaches the wrapper before its CLI's first state word): B is never handed, no own-turn — the judge above reads it red${unformed(ownStopRed).length ? ` — NOT FORMED under ${FACT_MS} ms: ${unformed(ownStopRed).join(', ')}` : ''}`, ownStopRed);
 ok(origin.steerable === false && S(origin.res) === S(['false:not-steerable:origin']), '⑫ a row VibeSpace typed: `steerable: false` on the row (no ⚡) and the wrapper refuses «VibeSpace\'s own message runs between turns» (eeece327: handed it)', origin);
 ok(!!bound.premise && gateOf(bound.premise.toolResult) && bound.premise.results === 0 && gateOf(bound.premise.postHeld) && verdictOf(bound.premise.helperHeld), '⑬ PREMISE: at the Stop the A turn was in its post-tool window (its tool result came, no result yet: the answer HELD by the leg\'s file) and its helper still worked (HELD by the leg\'s file) — facts, not clocks (a broken premise is said here)', bound.premise || bound);
 ok(gateOf(bound.cHeld) && bound.reachedMs >= 1500 && bound.reachedMs < 4000 && bound.boundLines === 1, '⑬ the Stop window is BOUNDED where the CLI owes nothing: no idle came (a helper kept the CLI running) — 2 s after the last result ONE log line says why it closed, and the frame held in it runs', bound);
