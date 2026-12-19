@@ -219,6 +219,7 @@ const SESSION_NO_CARD = [
   ["_birthBind", "Task Group ids and an automation caller"],
   ["_bookkeptAt", "a time in ms"],
   ["_bornHere", "a yes or no"],
+  ["_boundWall", "a time, a reset time and a limit id"],
   ["_bridgeCatchUp", "catch-up state words and a note function"],
   ["_bridgeEmptyHeals", "a count"],
   ["_bridgeHeals", "times in ms"],

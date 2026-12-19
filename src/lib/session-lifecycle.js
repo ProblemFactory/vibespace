@@ -83,7 +83,7 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  or the pool's own move under its setting (the hub hands it to ONE page that has it open) — is started again by THIS page's tail, as the
    *  move's own press is (showBillingSwitcher's): a resume on the account it landed on (road (a): NOTHING SENT). No window or row here holds
    *  it ⇒ nothing starts (it stays moved, stopped, and starts when it is opened). → true when a resume was asked */
-  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromName = '', toName = '' } = {}) {
+  _poolBoundRestart({ backend, backendSessionId, webuiId, restartOn, fromAccountName = '', toName = '' } = {}) {
     if (!backendSessionId || !webuiId || !restartOn) return false;
     let win = null;
     for (const [wid, term] of this.sessions || []) if (term && term.sessionId === webuiId) { win = this.wm?.windows?.get(wid) || null; break; }
@@ -95,7 +95,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const to = String(toName || restartOn);
     this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(),
       onCreateResult: (started) => {
-        if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromName || '') }));
+        if (started) showToast(t('Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.', { to, from: String(fromAccountName || '') }));
         else showToast(t('It is on {name} now, but it did not start again — resume it there.', { name: to }), { type: 'error' });
       } });
     this.sidebar?.refresh?.();

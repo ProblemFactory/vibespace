@@ -604,6 +604,11 @@ const I_RECV = {
   'src/server/usage-pool-engine.js|claim': ['account', '主开发 r8606 (the five-hour hotfix): a held five-hour claim — its `from` is a member key the journal line names through nameOf'],
   'src/server/conversation-move.js|row': ['account', 'B-4373 slice 1a (主开发 r11084): a holder record row (src/server/conversation-holders.js) — its `from` / `to` are the product\'s own account ids, never a display name nor a person\'s text, printed in the move\'s [conversation-move] journal lines when a press settles a cut move'],
   'src/server/usage-pool-engine.js|mv': ['account', '…the conversation\'s last move onto the member — its `from` is a member key, named through nameOf'],
+  // B-4373 step 2 (主开发 r13915): the member-bound pool's at-limit move — `b` = boundPoolOf's answer ({pid, a, from}), `q` = the
+  // card's ask / a landed move ({from, to, poolId, …}): `from` is the account the conversation runs on, a member key, journaled
+  // through journalWordOf (its code, never a name a person gave)
+  'src/server/usage-pool-engine.js|b': ['account', 'B-4373 step 2: the bound pool and the account a conversation met its wall on — `from` a member key, journaled through journalWordOf'],
+  'src/server/usage-pool-engine.js|q': ['account', 'B-4373 step 2: the bound card\'s ask / a landed move — `from` a member key, journaled through journalWordOf'],
   'server.js|extra': ['words', '主开发 r8373: the auto-resume card\'s extra — its keyed words (extra.i18n: the engine\'s own sentence key and its params) and the reset-credit offer, never a record\'s text'],
   'src/server/usage-pool-engine.js|d.spareLane': ['quota', 'B-ae8c step two (U23, 主开发 r12077): the spare lane a move kept — its `label` is the usage bucket\'s own name from the vendor\'s cache (PURE account-pool-auto spareLaneOf: b.name), a code of the vendor, never a name a person gave; the notice\'s journal twin prints it'],
   'src/server/usage-pool-engine.js|ck': ['words', 'the pool card\'s calm line while a check runs (PURE account-pool-auto poolCheckingNotice) — the source of the notice, never a copy of a record'],

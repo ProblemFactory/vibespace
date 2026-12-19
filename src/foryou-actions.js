@@ -187,7 +187,7 @@ const ROWS = Object.freeze([
   { type: 'pool-cross-provider', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation' },
   // B-4373 step 2 (主开发 r13915): a MEMBER-BOUND pool's conversation met its limit — «Move it to …?», asked each time by default: Allow once
   // (the person's own move: the mover's live road, the pressing page starts it there, nothing sent), Always for this pool, Deny (until the limit lifts)
-  { type: 'pool-bound-move', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation' },
+  { type: 'pool-bound-move', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', answers: '/api/accounts/pool-bound/asks/' },   // B-4373 step 2 (r13915): the bound pool's at-limit card — its DECLARED answer door (a person's only), read off this row
   // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): a TERMINAL conversation that keeps billing paid overage — its notice carries ONE press,
   // «Move now…», a person press only: the confirm says first (the hub plan), the hub judges it again, the PRESSING page restarts it in its
   // own terminal window. A terminal window has no chat card: the For-you row and window draw it. The person ✕ stays final for the episode

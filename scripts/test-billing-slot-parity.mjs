@@ -299,6 +299,9 @@ export const ROWS = Object.freeze([
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'go', 'pool', 1],   // r6083 (d): the go asks the link still names what it named when the move was made   // …and the undo puts it back only while it still names the move's member
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // where it lands, read again at its start (r5915)
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],
+  // B-4373 step 2 (r13915): a member-bound pool's own move at a limit — counted on the account it lands on (its identity, named once)
+  ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'boundMoveByPool', 'spend', 1],
+  ['wallKeyFor', 'src/server/usage-pool-engine.js', 'boundMoveByPool', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'dispatcher', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'setupAgentRoutes', 'spend', 1],
   ['spendGuard.authorize', 'src/server/conversation-ops.js', 'openConversation', 'spend', 1],
@@ -736,6 +739,7 @@ export const CONSUMERS = Object.freeze({
   "updatePool": {"file": "src/accounts.js", "fields": ["members"], "why": "writes a pool's members and points its default at the chooser's pick (setPoolTarget); returns the pool record — its members are the accounts it may bill on, watched by §e"},
   "walkLadderAfterCredit": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Runs the switch rung and notes a wall signal keyed by liveQuotaKeyFor(s), a decision and a write; returns nothing."},
   "writeResetCreditViaHelper": {"file": "src/server/usage-pool-engine.js", "fields": ["identity"], "why": "Helper-path credit spend: writeCodexReading files the read-first reading; the returned identity is the guard's echo of the input key."},
+  "boundMoveByPool": {"file": "src/server/usage-pool-engine.js", "fields": ["from", "to", "restartOn"], "why": "B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit — wallKeyFor names the account it lands on, whose hourly limit counts the move (spendGuard.authorize 'pool-restart'); returns the mover's answer (from, to, restartOn name accounts), which its one caller never reads (a .catch only)"},
 });
 {
   const ENGF = 'src/server/usage-pool-engine.js';

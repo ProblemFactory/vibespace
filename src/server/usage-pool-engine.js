@@ -39,6 +39,9 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // answering with a model we did not ask for (r3 §7).
   getSessionMetaStore = () => null,
   getUserTodos = () => null,
+  // B-4373 step 2 (r13915): THE MOVER (src/server/conversation-move.js shared(), configured by the account routes), handed LAZILY by the
+  // hub's wiring — a dep, never a require here (this file's imports stay under the reach model's composition-root line)
+  conversationMove = () => null,
   // (B-d578 F2 cure) the machine's managed Claude settings folder a fallback move is judged against BEFORE it kills the conversation
   // (null: the platform's own folder) and the vault's state (null: the data folder's vault) — a suite hands stand-ins
   managedClaudeDir = null, vaultState = null, fallbackLandingMs = 90e3,
@@ -4009,6 +4012,9 @@ function noteTurnEnd(session, rec = null) {
   const turnSlotAtEnd = session._turnReadingSlot || null;   // r8810 (a): the turn's own slot, resolved once at the turn — read before it dies here
   session._turnReadingSlot = null;
   try { noteOatFileGen(session); } catch { } // …and the token FILE the next turn starts on (lane oat-identity-fix, verify r1 F1)
+  // B-4373 step 2 (r13915): a member-bound pool's ONE decision on the wall the stream named this turn — walled or not, here, above
+  // both exits (each exit's own order stays as pinned: the walled branch's arm, the normal branch's pass)
+  try { boundAtTurnEnd(session); } catch (e) { console.warn('[pool] bound-move failed:', e.message); }
   // …and so does the proven re-file this turn's rejection records established —
   // but only AFTER the demotion below, which is its LAST READER: the turn-end
   // pass asks the same proof for every signal that carries no window of its
@@ -4022,11 +4028,9 @@ function noteTurnEnd(session, rec = null) {
     // switch's queued continue (paceContinue, B-9a24 U2b-2) finds the session armed
     try { onWalledTurn(session, sigs, closingLine); } catch (e) { console.warn('[wall] blocked-entry failed:', e.message); }
     clearRefile();
-    try { boundAtTurnEnd(session); } catch (e) { console.warn('[pool] bound-move failed:', e.message); }   // B-4373 step 2 (r13915): a member-bound pool's one decision at a wall
     return;
   }
   clearRefile();
-  try { boundAtTurnEnd(session); } catch (e) { console.warn('[pool] bound-move failed:', e.message); }   // B-4373 step 2 (r13915): the wall the stream named this turn, decided at its end
   _unknownWalls.delete(session._webuiId);   // L2 r8297 (2): a turn that completed ends a row of refusals booked on no account
   maybePoolAutoSwitch(session, { stop: true }); // the per-turn pool evaluation this boundary always ran — and the FIRST STOP a soft-deferred move waits for
   // a normally-completed turn is sufficient proof the session is not blocked —
@@ -11344,7 +11348,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now()) {
   }
   _boundMoving.add(key);
   let r = null;
-  try { const J = require('./conversation-move.js').shared(); r = J ? await J.move({ backend: session.backend || 'claude', id: conv, to, by: { kind: 'pool' } }) : null; }
+  try { const J = conversationMove(); r = J ? await J.move({ backend: session.backend || 'claude', id: conv, to, by: { kind: 'pool' } }) : null; }
   catch (e) { r = { ok: false, code: 'threw', said: e && e.message }; }
   finally { _boundMoving.delete(key); }
   if (!r || !r.ok) {
@@ -11358,7 +11362,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now()) {
   // the restart is a PAGE's (road (a)): the page that has it open starts it on the account it landed on, nothing sent; none ⇒ it stays
   // there, stopped, and starts when it is opened
   const page = r.live === true && r.restartOn ? openPageOf(session) : null;
-  if (page) { try { page.send(JSON.stringify({ type: 'pool-bound-moved', backend: session.backend || 'claude', backendSessionId: conv, webuiId: session._webuiId, restartOn: String(r.restartOn), toName: nameOf(to), fromName: nameOf(b.from) })); } catch { } }
+  if (page) { try { page.send(JSON.stringify({ type: 'pool-bound-moved', backend: session.backend || 'claude', backendSessionId: conv, webuiId: session._webuiId, restartOn: String(r.restartOn), toName: nameOf(to), fromAccountName: nameOf(b.from) })); } catch { } }
   else console.log(`[pool] bound-move ${b.pid}/${session._webuiId}: moved to ${journalWordOf(to)} — no page holds it, so it starts when it is opened`);
   return r;
 }
@@ -11379,7 +11383,7 @@ function boundLanded(q, r, now = Date.now()) {
  *  answers what to move. → {ok, state: 'denied'} | {ok, state: 'move', backend, conv, to, from, poolId, askId} | a named refusal. */
 function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
   const k = _boundAskById.get(String(askId || '')), q = k ? _boundAsks.get(k) : null;
-  if (!q) return { ok: false, status: 404, code: 'ask_over', error: 'this ask is over — the conversation was moved or ended' };
+  if (!q) return { ok: false, status: 404, code: 'ask_unknown', error: 'this ask is over — the conversation was moved or ended' };
   if (!['once', 'always', 'deny'].includes(answer)) return { ok: false, status: 400, code: 'bad_args', error: 'the answer is once, always or deny' };
   if (answer === 'deny') {
     settleBoundAsk(q, 'done', 'denied');
@@ -11387,7 +11391,7 @@ function answerBoundMoveAsk(askId, { answer, now = Date.now() } = {}) {
     return { ok: true, state: 'denied' };
   }
   if (answer === 'always') { try { accounts.updatePool(q.poolId, { boundMove: 'allow' }); } catch (e) { return { ok: false, status: 409, code: e.code || 'pool_refused', error: e.message }; } }
-  return { ok: true, state: 'move', backend: q.backend, conv: q.conv, to: q.to, from: q.from, poolId: q.poolId, askId: q.askId, sid: q.sid, fromName: nameOf(q.from), toName: nameOf(q.to) };
+  return { ok: true, state: 'move', backend: q.backend, conv: q.conv, to: q.to, from: q.from, poolId: q.poolId, askId: q.askId, sid: q.sid, fromAccountName: nameOf(q.from), toName: nameOf(q.to) };
 }
 /** The route's word after the person's move: landed ⇒ as boundLanded; not landed ⇒ the card stands (the person may answer again). */
 function boundMoveAnswered(askId, r, now = Date.now()) {

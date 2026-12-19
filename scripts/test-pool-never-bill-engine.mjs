@@ -158,7 +158,7 @@ const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member pas
   let stale = null; try { w.am.updatePool(w.P, { billedLastResort: 'never', billedLastResortOpened: 'never' }); } catch (e) { stale = e; }
   ck('⑦ a stale dialog\'s choice is refused by name (it opened on «never», the record now says «allow»)', !!stale && stale.code === 'pool_changed_elsewhere' && /When no account with quota left can take the work/.test(stale.message) && rec().billedLastResort === 'allow', stale && stale.message);
   const R = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
-  ck('⑦ the PATCH route hands it to the store and judges it a person\'s field (the same verdict as the pool\'s other money fields)', /billedLastResort: req\.body\?\.billedLastResort, billedLastResortOpened: req\.body\?\.billedLastResortOpened/.test(R) && /req\.body\.billedLastResort !== undefined\)\) \{ const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\)/.test(R));
+  ck('⑦ the PATCH route hands it to the store and judges it a person\'s field (the same verdict as the pool\'s other money fields)', /billedLastResort: req\.body\?\.billedLastResort, billedLastResortOpened: req\.body\?\.billedLastResortOpened/.test(R) && /req\.body\.billedLastResort !== undefined(?: \|\| req\.body\.boundMove !== undefined)?\)\) \{ const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\)/.test(R));   // (B-4373 step 2) the bound pool's setting joined the same verdict after it
   const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
   const T = (s) => s, ESC = (s) => String(s);
   const allow = MA.billingRowHtml({ billing: 'allow' }, T, ESC), never = MA.billingRowHtml({ billing: 'never' }, T, ESC);

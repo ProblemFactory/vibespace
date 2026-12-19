@@ -786,7 +786,7 @@ app.post('/api/accounts/pool-bound/asks/:askId', async (req, res) => {
     if (!J) return res.status(503).json({ ok: false, code: 'unavailable', error: 'the move is not wired on this hub' });
     const r = await J.move({ backend: a.backend, id: a.conv, to: a.to, by: { kind: 'human', personPage: true, actBy: require('../device-audit.js').byOfReq(req) } });
     if (r && r.ok) { try { engine.boundMoveAnswered(askId, r); } catch { } try { broadcastAll({ type: 'conversation-moved', backend: a.backend, id: String(a.conv).toLowerCase(), from: r.from, to: r.to }); } catch { } }
-    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', backend: a.backend, backendSessionId: a.conv, webuiId: a.sid, fromName: a.fromName, toName: a.toName });
+    res.status(r && r.ok ? 200 : 409).json({ ...(r || { ok: false, code: 'failed', said: 'The move did not happen.' }), state: r && r.ok ? 'moved' : 'not-moved', backend: a.backend, backendSessionId: a.conv, webuiId: a.sid, fromAccountName: a.fromAccountName, toName: a.toName });
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
 // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): THE PRESS on the terminal notice — a person press only (personVerdict: every bearer, an

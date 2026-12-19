@@ -1218,6 +1218,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
       getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => todos || ({ add: () => ({ id: 'x' }), setStatus() { }, openItems: () => [], onStatus() { } }),
+      conversationMove: () => require(path.resolve('src/server/conversation-move.js')).shared(),   // B-4373 step 2: the hub's lazy mover dep (a leg stands one in through CM.shared)
     });
     const poolPaths = () => { const out = []; for (const d of ['mbx-subs', 'pool-links']) { let l = []; try { l = fsx.readdirSync(path.join(dataDir, d)); } catch { l = []; } for (const n of l) if (/^pool-/.test(n)) out.push(d + '/' + n); } return out; };
     return { root, dataDir, am, ids, eng, reading, poolPaths, orders, sessions };
@@ -1630,7 +1631,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const landed = quietly(() => B.wb.eng.boundMoveAnswered(a2.askId, { ok: true, code: 'moved', live: true, restartOn: B.bHm }));
       const ckey = String(c1.s.backendSessionId);
       ck('bound card: Allow once ⇒ a person moves it — the answer names the conversation, the member it offered (Home) and its page; once landed the card settles «moved»',
-        !!r4 && r4.ok && r4.state === 'move' && r4.to === B.bHm && r4.from === B.bWk && r4.conv === ckey && r4.sid === c1.s._webuiId && r4.toName === 'Home' && r4.fromName === 'Work' && landed === true && B.todos.statuses.some((x) => x.by === 'moved'), JSON.stringify(r4));
+        !!r4 && r4.ok && r4.state === 'move' && r4.to === B.bHm && r4.from === B.bWk && r4.conv === ckey && r4.sid === c1.s._webuiId && r4.toName === 'Home' && r4.fromAccountName === 'Work' && landed === true && B.todos.statuses.some((x) => x.by === 'moved'), JSON.stringify(r4));
       const owed = B.wb.eng._boundLinesOwed.get(ckey), left = B.wb.eng._boundLeft.get(`${MBID}:${ckey}`) || [];
       ck('step 2 (4) the line it owes the restarted conversation says it is moved and READY, nothing sent (its template beside it); Work is remembered as left until its reset',
         !!owed && owed.text === LINE('Home', 'Work') && owed.i18n && owed.i18n.key === 'Moved to {to} after reaching its limit on {from}. It is ready there; nothing was sent.' && left.some((x) => x.account === B.bWk && x.until > Math.floor(Date.now() / 1000)), JSON.stringify(owed));
@@ -1703,7 +1704,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       }
       // red (5a): the setting ignored ⇒ under «allow» a card is filed and nothing moves
       {
-        const E = redEng([["  if (require('../account-pool-auto.js').boundMoveMode(b.a.boundMove) === 'allow') { boundMoveByPool(b, session, conv, d.member, w, now); return { by: 'pool', to: d.member }; }\n", '']], 'bound-mode-ignored');
+        const E = redEng([["  if (require('../account-pool-auto.js').boundMoveMode(b.a.boundMove) === 'allow') { boundMoveByPool(b, session, conv, d.member, w, now).catch((e) => console.warn('[pool] bound-move (the pool\\'s own) failed:', e && e.message)); return { by: 'pool', to: d.member }; }\n", '']], 'bound-mode-ignored');
         const R = boundWorld(E);
         quietly(() => R.wb.am.updatePool(R.PB, { boundMove: 'allow' }));
         fakeMover(); moves.length = 0;
