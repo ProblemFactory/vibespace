@@ -1327,6 +1327,60 @@ console.log('⑬ lane channel-reauth-visible: a dead Gmail sign-in, end to end')
 }
 
 console.log('tree: the patched copies never touch the tree');
+console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES ITS EARLIER LINK\'s ARCHIVE BACK — by the address the vendor states at the consent; never another mailbox\'s, never the earlier link\'s grants');
+{
+  const CDm = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
+  const WORKER = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+  // (B) an attachment of an old thread KEPT under the account's id (data/channels/files: its path is the account id's, src/channel-files.js layoutOf)
+  const ATT_AT = now() - 3 * 86400e3, SPEC = (id) => ({ account: id, kind: 'gmail', conv: 'old_0', msg: 'm-old-0', msgAt: ATT_AT, att: 'k1', name: 'deck.pdf', mime: 'application/pdf' });
+  const linkAs = async (e, code) => { const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, code, { eng: e }); return (await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true })).adapter.id; };
+  const recOf = (e, id) => e.adapterRecords().adapters.find((r) => r.id === id);
+  // the earlier link's archive of older mail, landed through the store as the walk lands it (three made-up threads)
+  const archiveFor = async (e, id) => {
+    const LT = now() - 86400e3;
+    await e.store.adapters.update(() => { recOf(e, id).linkedAt = LT; });
+    e.store.cold.start();
+    await e.store.cold.ready(id, { owner: CDm.ownerOf(recOf(e, id)), linkedAt: LT });
+    await e.store.cold.land(id, [0, 1, 2].map((i) => ({ id: `old_${i}`, title: `Made-up older thread ${i}`, participants: 'userL, userW', lastAt: LT - (i + 1) * 3600e3 })));
+    await e.store.cold.settled(id);
+    await e.store.adapters.update(() => { recOf(e, id).archive = { next: 1, bytes: 1 }; });
+    return LT;
+  };
+  const scene = async (e) => {
+    const holder = await linkAs(e, 'c1');   // another mailbox holds the bare id, so the earlier link of member.d's is «gmail:<hex>»
+    const first = await linkAs(e, 'c-d');
+    const LT = await archiveFor(e, first);
+    await e.setAccess(first, { kind: 'account' }, [{ principal: WORKER }]);
+    await e.store.files.put({ ...SPEC(first), stream: require('stream').Readable.from([Buffer.from('DECK!')]) });
+    const hadGrant = (e.adapterView(recOf(e, first)).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    await e.remove(first);
+    const again = await linkAs(e, 'c-d');   // the SAME address, added back
+    const r = recOf(e, again);
+    await e.coldDoors.coldReady(r); await sleep(80);
+    const v = e.store.cold.verdictOf(again);
+    const row = (e.digest().adapters || []).find((a) => a.id === again) || {};
+    const grantNow = (e.adapterView(r).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    const kb = await e.store.files.get(SPEC(again));   // the open's own kept check (channels-engine attachment): served from disk before any vendor read
+    const keptBack = !!(kb && kb.file && fs.readFileSync(kb.file, 'utf8') === 'DECK!');
+    // ANOTHER MAILBOX after it: member.d's archive removed again; member.e links — nothing of it is taken
+    await e.remove(again);
+    const otherId = await linkAs(e, 'c-e');
+    const o = recOf(e, otherId);
+    return { holder, first, again, LT, keptBack, takenFrom: r && r.archive ? r.archive.takenFrom : null, served: !!(v && v.verdict === null), line: !!(row.walk && row.walk.takenBack), hadGrant, grantNow,
+      other: { id: otherId, archive: !!(o && o.archive), line: !!(((e.digest().adapters || []).find((a) => a.id === otherId) || {}).walk || {}).takenBack } };
+  };
+  const mkEng = (E, tag) => { const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true }); const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE }); engines.push(x); return x; };
+  const a = await scene(mkEng(ENG, 'b5ab4-takeback'));
+  ok(a.first !== 'gmail' && a.again === a.first && a.takenFrom === a.LT && a.served && a.line,
+    `the same address added back TAKES its earlier link's id (${a.again}) and archive: the earlier link's time named once (re-bound), served, and the card says it once`, a);
+  ok(a.keptBack, `(B) an attachment of an old thread kept under the earlier link's id is the taken-back archive's again: found by the same identity under ${a.again}, its bytes as kept — nothing fetched again`, a);
+  ok(a.hadGrant && !a.grantNow, 'who may use the channel is the NEW link\'s own: the earlier link\'s grant of the account (an agent) was removed with it and never comes back with the archive', a);
+  ok(a.other.id !== a.first && !a.other.archive && !a.other.line, `ANOTHER mailbox linked after it takes nothing (${a.other.id}: no archive, no line) — the archive belongs to the mailbox the vendor names`, a.other);
+  const REL = patchedEngine([['const backOk = !!back && !recs.adapters.some((r) => r.id === back.acct);', 'const backOk = false;']]);
+  const ar = await scene(mkEng(REL, 'b5ab4-release'));
+  ok(ar.again !== ar.first && !ar.line && ar.takenFrom === null && !ar.keptBack, `RED (the release: no take-back, in a copy): the same address added back gets a NEW id (${ar.again}), its earlier archive stays dark and its kept attachment is not reachable`, ar);
+}
+
 for (const r of copiesCensus(MUTA.files, MUTA.dir, REPO, { minCopies: 5 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);
 cleanup();
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

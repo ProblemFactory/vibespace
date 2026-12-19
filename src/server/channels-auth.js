@@ -240,6 +240,18 @@ function create(engineCtx) {
     for (let i = 0; i < 16; i++) { const id = `${kind}:${crypto.randomBytes(4).toString('hex')}`; if (!taken.has(id)) return id; }
     throw new Error(`could not mint a free adapter id for ${kind}`);
   }
+  /** B-5ab4 (主开发 r13975): THE ARCHIVE A NEW LINK TAKES BACK, or null — only for a kind whose row says so, only with the identity the
+   *  vendor stated at THIS consent; the cold store judges every orphan (src/channel-cold-store.js orphansOf). Never throws */
+  async function takeBackOf(mod, p) {
+    try {
+      if (!(mod && mod.caps && mod.caps.archiveTakeBack === true) || !p || !p.identity || typeof p.identity !== 'object' || !Object.keys(p.identity).length) return null;
+      const doors = engineCtx.coldDoors;
+      if (!doors || typeof doors.orphanFor !== 'function') return null;
+      const list = await doors.orphanFor(mod.kind, p.identity, adapterRecords().adapters.map((r) => r.id));
+      if (!list.length) return null;
+      return { ...list[0], others: list.slice(1) };
+    } catch { return null; }
+  }
   function newRecord(mod, { id = mod.kind, credentialKey = null } = {}) {
     const c = mod.caps;
     const options = {};
@@ -948,8 +960,16 @@ function create(engineCtx) {
     pendingFlows.delete(p.flowId);   // taken ONCE — after every refusal above
     endLandedAsk(p, 'it was connected');   // B-8edd: and every older landed sign-in of its type — the person chose this one
     for (const q of landedBefore(p)) endLandedAsk(q, 'a newer sign-in of its type was connected');
+    // B-5ab4 (主开发 r13975): THE TAKE-BACK — a kind whose row takes back (caps.archiveTakeBack) asks the cold store for an archive an
+    // earlier link of THIS mailbox left with no record: the same kind, the owner mark of the identity the vendor stated at THIS
+    // consent (p.identity — never a stamp, a name or a label), no live record on its id, its manifest whole. The new record TAKES
+    // that id (nothing rewritten, nothing re-salted): its archive's totals from the manifest, the earlier link's time to re-bind
+    // once (the store's ready). Of two, the one holding the most threads; the rest stay held, said on the card
+    const back = await takeBackOf(mod, p);
     const recs = adapterRecords();
-    const rec = newRecord(mod, { id: mintAdapterId(mod.kind, recs), credentialKey: p.choice.credentialKey });
+    const backOk = !!back && !recs.adapters.some((r) => r.id === back.acct);
+    const rec = newRecord(mod, { id: backOk ? back.acct : mintAdapterId(mod.kind, recs), credentialKey: p.choice.credentialKey });
+    if (backOk) { rec.linkedAt = now(); rec.archive = { next: back.next, bytes: back.bytes, takenFrom: back.linkedAt }; rec.coldTakenBack = { at: rec.linkedAt, bytes: back.bytes, heldOthers: back.others.map((o) => ({ bytes: o.bytes })) }; }
     if (p.choice.credential) rec.credential = p.choice.credential;
     rec.options = options;
     if (b.name) rec.label = cleanLabel(b.name) || rec.label;
@@ -959,7 +979,8 @@ function create(engineCtx) {
     // lane lark-consent-chain: a later page still walking — in the SAME synchronous step the account is made, it takes the
     // pending's newest token and becomes where the later pages write (memTokens forwards to the account's own door)
     const chained = [...chainPending.values()].includes(p);
-    await store.adapters.update((a) => { if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    await store.adapters.update((a) => { if (rec.coldTakenBack && a.adapters.some((r) => r.id === rec.id)) { rec.id = mintAdapterId(mod.kind, a); delete rec.archive; delete rec.coldTakenBack; } if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    if (rec.coldTakenBack) log.log(`[channels] ${rec.id}: an earlier link's archive is taken back (take-back${rec.coldTakenBack.heldOthers.length ? `; ${rec.coldTakenBack.heldOthers.length} more held` : ''})`);   // r13975 (C): the account by its id, the verdict by a code word
     const joined = await joinedNote(rec.id);
     const e = adapterFor(rec);
     await refreshAuth(e);

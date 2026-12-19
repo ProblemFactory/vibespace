@@ -331,6 +331,7 @@ const caps = Object.freeze({
   identityMarkingWhere: 'raw-headers',
   identityMarkingText: 'Mail sent through the Gmail API carries a Received: header naming gmailapi.google.com — invisible in mail clients, visible in "Show original".',
   tosRisk: 'none',
+  archiveTakeBack: true,           // B-5ab4 (主开发 r13975): a new link of the SAME mailbox (its address read at that consent) takes back an earlier link's archive of older mail
   idempotency: 'two-phase',        // a draft (the durable handle) is created, then sent (§9.4)
   threading: 'reply-to',
   editSent: false,

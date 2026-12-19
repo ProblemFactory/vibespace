@@ -333,6 +333,39 @@ try {
     ok(g1.ok && ad.verdict && ad.verdict.kind === 'adoptable' && ot.verdict && ot.verdict.kind === 'held' && g2.ok && w5.e.store.index.has(keyOf('arch_1')),
       `remove and link again: the same owner at another link «${ad.verdict && ad.verdict.kind}» (not served), another owner «${ot.verdict && ot.verdict.kind}»; the same link read afresh, a thread promoted before the removal opens again`);
   }
+  console.log('⑨b B-5ab4 (主开发 r13975): A TAKEN-BACK ARCHIVE through the doors — the new link\'s record names the earlier link it took the archive from: re-bound ONCE, then served; a restart between the record and the re-bind re-runs that step once');
+  {
+    // the earlier link (T0) made the archive; the removal forgot its memory; the NEW link's record took the same id (src/server/channels-auth.js
+    // takeBackOf): a later link time, the archive's totals, and «takenFrom» the earlier link's time
+    const newLink = async (w) => { await w.e.store.adapters.update(() => { const r = w.rec(); r.linkedAt = T0 + 5000; r.archive = { ...r.archive, takenFrom: T0 }; }); };
+    const manAt = (w) => JSON.parse(fs.readFileSync(path.join(w.dataDir, 'channels', A, 'cold', 'manifest.json'), 'utf8')).linkedAt;
+    const w = await world('takeback');
+    await w.e.coldDoors.coldReady(w.rec()); await turns(8);
+    await w.e.coldDoors.removed(A); await newLink(w);
+    await w.e.coldDoors.coldReady(w.rec()); await turns(8);
+    const v = w.e.store.cold.verdictOf(A), g = await w.e.coldDoors.gate(w.rec(), 'arch_3');
+    ok(!!(v && v.verdict === null && manAt(w) === T0 + 5000 && g.ok && w.e.store.index.has(keyOf('arch_3'))),
+      `the taken-back archive: its manifest bound to the new link (${manAt(w)}), served (no verdict), and a thread of the earlier link opens through the gate`, { v, g });
+    // A RESTART BETWEEN THE TWO WRITES: the new record written, the hub stopped before any ready — the next start re-binds once, then serves
+    const w2 = await world('takeback-restart');
+    await w2.e.coldDoors.coldReady(w2.rec()); await turns(8);
+    await w2.e.coldDoors.removed(A); await newLink(w2);
+    const unbound = manAt(w2);
+    w2.e.stop();
+    const w3 = await world('takeback-restart');
+    await w3.e.coldDoors.coldReady(w3.rec()); await turns(8);
+    const v3 = w3.e.store.cold.verdictOf(A);
+    ok(!!(unbound === T0 && v3 && v3.verdict === null && manAt(w3) === T0 + 5000), `a restart between the record (taken back) and the re-bind: the manifest still named the earlier link (${unbound}); the next start re-bound it (${manAt(w3)}) and serves it`, { v3 });
+    // RED (the doors not naming the earlier link, in a copy): the store is never told — the archive stays ADOPTABLE, not served
+    const NOTAKE = anchored(DOORS_SRC, ', takenFrom: takenFromOf(rec) });', ' });', 'b5ab4-no-taken-from');
+    const w4 = await world('takeback-red');
+    await w4.e.coldDoors.coldReady(w4.rec()); await turns(8);
+    await w4.e.coldDoors.removed(A); await newLink(w4);
+    const dr = MC.load(DOORS_REL, NOTAKE, 'b5ab4-no-taken-from').create({ store: w4.e.store, adapterRecords: w4.e.adapterRecords, notify: () => {}, log: quiet }).coldDoors;
+    await dr.coldReady(w4.rec()); await turns(8);
+    const v4 = w4.e.store.cold.verdictOf(A);
+    ok(!!(v4 && v4.verdict && v4.verdict.kind === 'adoptable' && manAt(w4) === T0), `RED (the earlier link not handed to the store, in a copy): «${v4 && v4.verdict && v4.verdict.kind}», its manifest untouched — the earlier archive stays dark`);
+  }
   console.log('⑪ A REMOVAL THAT FAILS HALF WAY (主开发 r8425): the record stands, its mark lifted — its doors read the archive again');
   {
     const failLeg = async (tag, eng) => {

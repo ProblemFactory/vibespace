@@ -531,6 +531,21 @@ console.log('⑨ an account\'s removal keeps its archive of older mail: the file
   ok(!!(rm && rm.ok !== false) && !W.rec() && before.length > 0 && after === before, 'the account REMOVED: its archive\'s files stay, byte for byte (the kind\'s rule: nothing of it is deleted by a removal or a Stop)', { rm: rm && (rm.ok === false ? rm.code : 'ok') });
   ok(CC.archiveKeptText({ walk: { kind: 'all-mail', archiveBytes: 0 } }) === '' && CC.archiveKeptText({ walk: { kind: 'older-pager', archiveBytes: 5e6 } }) === '' && /\(2\.5 GB\)/.test(CC.archiveKeptText({ walk: { kind: 'all-mail', archiveBytes: 2.5 * GB } })),
     'an account with no archive says nothing more; a size is said in KB, MB or GB with a no-break space');
+  // B-5ab4 (主开发 r13975 (A)): THE CONFIRM SAYS WHAT IS TRUE FOR THIS ARCHIVE — a kind whose row takes back (caps.archiveTakeBack) with its
+  // owner known: a re-added same mailbox shows it again; a kind not in scope, or an owner not known: the release's words, each by its own facts
+  const K = (walk) => CC.archiveKeptText({ walk: { kind: 'all-mail', archiveBytes: 5e6, ...walk } });
+  const back = K({ takeBack: true, ownerKnown: true }), notScope = K({ takeBack: false, ownerKnown: true }), unknown = K({ takeBack: true, ownerKnown: false });
+  ok(/^Its archive of older mail \(5 MB\) stays on this server — a removal never deletes it, and if this same mailbox is added back, it is shown again\.$/.test(back)
+      && /nothing shows it again, even if this mailbox is added back\.$/.test(notScope) && /nothing shows it again, even if this mailbox is added back\.$/.test(unknown),
+    `the confirm by the archive's own facts: a kind that takes back, its owner known — «${back}»; a kind not in scope and an owner not known keep the release's words`);
+  // THE CARD's ONE LINE (主开发 r13975 (iv) (ii)): said on the account's card until a walk of the new link runs, with the one clause for another
+  // earlier archive left held; gone once a walk runs
+  const card = (walk) => CC.walkLines({ walkKind: 'all-mail', walkBounded: false, walk: { kind: 'all-mail', share: { pct: 25, unitsPerMin: 750, of: 3000 }, perDay: 53731, ownerKnown: true, ...walk } }).lines.map((l) => l.text);
+  const tb = card({ on: false, phase: null, counts: null, takenBack: { bytes: 5e6, heldOthers: [{ bytes: 2048 }] } });
+  ok(tb[0] === 'The archive of older mail this mailbox left at an earlier link (5 MB) is shown again.' && tb[1] === 'Another archive of this mailbox from an earlier link (2 KB) stays stored and is not shown.' && /^Fetch all earlier mail/.test(tb[2]),
+    `the take-back's line on the card, then the held one's clause, then the press: «${tb.slice(0, 2).join(' / ')}»`, tb);
+  const tbOn = card({ on: true, phase: 'running', counts: { landed: 3, unnamed: 0 }, takenBack: { bytes: 5e6, heldOthers: [] } });
+  ok(!tbOn.some((l) => /left at an earlier link/.test(l)), 'once a walk of the new link runs, its own lines carry the archive: the take-back\'s line is not said again', tbOn);
   // THE TRAIN FORM (B-3774 (b) on the train moved the confirm's words into channel-caps accountRemoveWords, the confirm's ONE writer):
   // the archive's sentence is joined there, last, through the dictionary's join — the dialog itself calls it unchanged
   const DLG = fs.readFileSync(path.join(REPO, 'src/lib/channel-account-dialogs.js'), 'utf8');

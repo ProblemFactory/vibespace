@@ -152,6 +152,18 @@ const OPS = {
     let buf; try { buf = await readRange(path.join(m.dir, MANIFEST)); } catch (e0) { const e = await notFound(m.dir, e0); if (e && e.code === 'ENOENT') return { missing: true }; if (e && e.code === 'ENOFOLDER') return { missing: true, noFolder: true }; throw e; }
     try { return { json: JSON.parse(buf.toString('utf8')) }; } catch { return { unparsed: true }; }
   },
+  /** B-5ab4 (主开发 r13975): every account folder's cold manifest under the channels folder `m.dir` (a removed account's archive stays
+   *  under its id): [{name, json} | {name, unparsed}] — a folder with no manifest is left out; judged by the store, never here */
+  async orphans(m) {
+    let names = [];
+    try { names = await fs.promises.readdir(m.dir); } catch { return { list: [] }; }
+    const list = [];
+    for (const name of names) {
+      let buf; try { buf = await readRange(path.join(m.dir, name, 'cold', MANIFEST)); } catch { continue; }
+      try { list.push({ name, json: JSON.parse(buf.toString('utf8')) }); } catch { list.push({ name, unparsed: true }); }
+    }
+    return { list };
+  },
   /** the generation from every listed segment; a torn one named and left out (its number stays used) */
   async build(m) {
     const good = [], torn = [];

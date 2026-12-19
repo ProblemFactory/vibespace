@@ -463,6 +463,7 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
   // its own; an adapter that states none carries no mention (fail closed: its prepared names stay words)
   if (c.mentionId !== undefined && !(typeof c.mentionId === 'string' && c.mentionId.length <= 200 && c.mentionId.startsWith('^') && c.mentionId.endsWith('$') && (() => { try { new RegExp(c.mentionId); return true; } catch { return false; } })())) bad('caps.mentionId must be an anchored pattern (^…$, ≤ 200 characters) of the ids a prepared mention carries');
   if (c.retention !== undefined && !RETENTION_MODES.includes(c.retention)) bad(`caps.retention must be one of ${RETENTION_MODES.join('|')}`);
+  if (c.archiveTakeBack !== undefined && typeof c.archiveTakeBack !== 'boolean') bad('caps.archiveTakeBack must be a boolean (true = a new link of the same mailbox takes back an earlier link\'s archive of older mail — B-5ab4, 主开发 r13975)');
   if (c.factsOf === true && !(Array.isArray(c.facts) && c.facts.length)) bad('caps.factsOf without caps.facts (which kinds would it read?)');
   if (c.budget !== undefined) {
     const b = c.budget;

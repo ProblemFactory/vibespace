@@ -51,6 +51,8 @@ function ownerOf(rec) {
   const parts = Object.keys(id).sort().filter((k) => id[k] != null && String(id[k]) !== '').map((k) => `${k}=${String(id[k])}`);
   return parts.length ? crypto.createHash('sha1').update(parts.join('\n')).digest('hex').slice(0, 16) : null;
 }
+/** B-5ab4 (主开发 r13975): the EARLIER link's time a record took its archive back from (its record says so at its link), else null */
+const takenFromOf = (rec) => { const a = rec && rec.archive; return a && Number.isSafeInteger(a.takenFrom) ? a.takenFrom : null; };
 /** does the RECORD say an archive exists (its check: next above zero) — read from memory; a record with none is the release's */
 const archiveOf = (rec) => { const a = rec && rec.archive; return !!(a && typeof a === 'object' && Number.isSafeInteger(a.next) && a.next > 0); };
 const AGENT_BEARER = /^Bearer\s+(vsst_|jbt_)/i;
@@ -117,7 +119,7 @@ function create(ctx) {
     a.p = (async () => {
       try {
         if (typeof ctx.ensureLinked === 'function') await ctx.ensureLinked(rec);
-        const v = await cold.ready(rec.id, { check: { next: (rec.archive && rec.archive.next) || 0 }, owner, linkedAt: Number(rec.linkedAt) || 0 });
+        const v = await cold.ready(rec.id, { check: { next: (rec.archive && rec.archive.next) || 0 }, owner, linkedAt: Number(rec.linkedAt) || 0, takenFrom: takenFromOf(rec) });
         await shadowPass(rec.id);
         if (acc.get(rec.id) !== mine) return { state: 'gone' };
         if (typeof cold.fillHeads === 'function') { try { await cold.fillHeads(rec.id); } catch { } }   // C4a: the first screen's heads BEFORE the push (their own state)
@@ -393,7 +395,17 @@ function create(ctx) {
 
   const coldStats = () => ({ accounts: acc.size, inflight: inflight.size, states: [...acc].map(([id, a]) => ({ id, state: a.state, code: a.code, bornWhileNotRead: a.bornWhileNotRead, heldWhilePending: a.heldWhilePending || 0, passed: a.passed })),
     held: [...held].map(([id, m]) => ({ id, n: m.size, roads: [...new Set([...m.values()].map((h) => h.road))] })) });
-  return { coldDoors: { has, ownerOf, coldReady, coldState, refreshHeads, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
+  /** B-5ab4 (主开发 r13975): THE ORPHAN ARCHIVES a new link may take back — asked with the identity the vendor stated at THIS consent
+   *  (its owner mark computed here, the store's own rule), never a stamp; [] when the store is not started or anything fails */
+  async function orphanFor(kind, identity, liveIds) {
+    const owner = ownerOf({ identity });
+    if (!owner || !cold || typeof cold.orphansOf !== 'function') return [];
+    // r9356 (4)'s rule — THE STORE STARTS ONLY FOR A PERSON's ACT: a link of a kind that takes back IS one (a removed account's archive
+    // is no record's, so nothing else starts the store before it); start() only marks it, the reader is made at this first need
+    try { if (typeof cold.stats === 'function' && typeof cold.start === 'function') { const st = cold.stats(); if (!st.started && !st.stopped) cold.start(); } } catch { }
+    try { return await cold.orphansOf(String(kind), { owner, liveIds: Array.isArray(liveIds) ? liveIds : [] }); } catch { return []; }
+  }
+  return { coldDoors: { orphanFor, has, ownerOf, coldReady, coldState, refreshHeads, gate, promote, needsRow, forAgent, namedCold, passState, coldSplit, changedCold, fill, coldListed, removing, removingFailed, removed, reshadow, quickPass, holdsOn, heldIds: (acct) => [...((held.get(acct) || new Map()).keys())], stats: coldStats } };
 }
 
 module.exports = { create, ownerOf, archiveOf, WORDS, refusal, SLICE, PERSON_MS, AGENT_READ_MS, AGENT_WRITE_MS, PASS_WAIT_MS };

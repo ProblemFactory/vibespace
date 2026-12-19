@@ -7284,6 +7284,11 @@ function create(deps = {}) {
       kind: 'all-mail', ...(ColdWalk.viewOf(w) || { on: false, phase: null, counts: null }),
       share: { pct, unitsPerMin: shareUnits, of: budgetDecl(rec).limit }, perDay: ColdWalk.threadsPerDay({ shareUnitsPerMin: shareUnits, unitsPerThread: COLD_WALK_UNITS }),
       archived: coldArchived(rec), archiveBytes: Number(rec.archive && rec.archive.bytes) || 0, ownerKnown: !!(doors && doors.ownerOf(rec)),
+      // B-5ab4 (主开发 r13975): THE KIND TAKES BACK (its row) — with the owner known, the removal's confirm says a re-added same mailbox
+      // shows this archive again (else the release's words); and THE TAKE-BACK's ONE LINE, said on this card until a walk of the new
+      // link runs (its own lines carry the archive from then), with the one clause for another earlier archive of it left held
+      takeBack: (() => { try { return registry.capsOf(rec.kind).archiveTakeBack === true; } catch { return false; } })(),
+      takenBack: rec.coldTakenBack && !(w && (w.on || w.phase)) ? { bytes: Number(rec.coldTakenBack.bytes) || 0, heldOthers: (Array.isArray(rec.coldTakenBack.heldOthers) ? rec.coldTakenBack.heldOthers : []).map((o) => ({ bytes: Number(o && o.bytes) || 0 })) } : null,
     };
   }
   /** The record as the card and the routes read it (never a token, never a conversation's title). */

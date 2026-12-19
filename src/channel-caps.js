@@ -1146,6 +1146,9 @@ function archiveKeptText(a, { t = defaultT } = {}) {
   const b = w && w.kind === 'all-mail' ? Number(w.archiveBytes) || 0 : 0;
   if (!(b > 0)) return '';
   const size = b >= 1073741824 ? `${(b / 1073741824).toFixed(1)}\u00a0GB` : b >= 1048576 ? `${Math.max(1, Math.round(b / 1048576))}\u00a0MB` : `${Math.max(1, Math.round(b / 1024))}\u00a0KB`;
+  // B-5ab4 (主开发 r13975 (A)): WHAT IS TRUE FOR THIS ARCHIVE — a kind whose row takes back (caps.archiveTakeBack), its owner known: a
+  // re-added same mailbox shows it again (src/server/channels-auth.js takeBackOf); any other archive keeps the release's words
+  if (w.takeBack === true && w.ownerKnown === true) return t('Its archive of older mail ({size}) stays on this server — a removal never deletes it, and if this same mailbox is added back, it is shown again.', { size });
   // r9469 (f): TRUE WORDS TODAY — the archive stays on disk, and no card reaches it again (the adoption of the same mailbox is not built)
   return t('Its archive of older mail ({size}) stays on this server — a removal never deletes it, and nothing shows it again, even if this mailbox is added back.', { size });
 }
@@ -1163,6 +1166,8 @@ function coversText(o, { t = defaultT } = {}) {
   if (scope === 'query') return `${t('A search query')}: ${q || 'label:INBOX'}`;
   return t('Inbox');
 }
+/** B-5ab4 (主开发 r13975): an archive's size in the removal confirm's own form (GB / MB / KB, a no-break space) */
+const archiveSizeText = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)}\u00a0GB` : b >= 1048576 ? `${Math.max(1, Math.round(b / 1048576))}\u00a0MB` : `${Math.max(1, Math.round(b / 1024))}\u00a0KB`);
 function coldWalkLines(x, { t = defaultT, size, segsMax = 16384 } = {}) {
   const w = x.walk || {};
   const c = w.counts || {};
@@ -1210,7 +1215,12 @@ function coldWalkLines(x, { t = defaultT, size, segsMax = 16384 } = {}) {
   if (w.phase === 'stopped') return { lines: [{ text: `${t('Fetching earlier mail stopped')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${t('a new press goes on from where it stopped')}`, warn: false }, ...unreadLine(), covers, order], verb: 'start' };
   // never pressed: WHAT the press does and what it costs (the rate; the hub holds no count of the mailbox's threads), WHICH mail (the
   // account's own setting, r9469), and that it goes on until stopped (r9469 (e))
-  return { lines: [{ text: `${t("Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first")} — ${rate()}`, warn: false }, covers, order], verb: 'start' };
+  // B-5ab4 (主开发 r13975 (iv) (ii)): THE TAKE-BACK's ONE LINE, on this card until a walk of the new link runs, and the one clause for
+  // another earlier archive of this mailbox left held (stored, its size, not shown)
+  const tb = w.takenBack && typeof w.takenBack === 'object' ? w.takenBack : null;
+  const back = tb ? [{ text: t('The archive of older mail this mailbox left at an earlier link ({size}) is shown again.', { size: archiveSizeText(Number(tb.bytes) || 0) }), warn: false },
+    ...(Array.isArray(tb.heldOthers) ? tb.heldOthers : []).map((o) => ({ text: t('Another archive of this mailbox from an earlier link ({size}) stays stored and is not shown.', { size: archiveSizeText(Number(o && o.bytes) || 0) }), warn: false }))] : [];
+  return { lines: [...back, { text: `${t("Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first")} — ${rate()}`, warn: false }, covers, order], verb: 'start' };
 }
 function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString().slice(0, 10), size = (b) => `${Math.round(b / 1048576)} MB` } = {}) {
   const x = a || {};

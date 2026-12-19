@@ -318,6 +318,48 @@ try {
     ok(otr.v.verdict && otr.v.verdict.kind === 'adoptable', 'RED (the owner\'s equality cut, in a copy): ANOTHER owner\'s archive is offered for adoption');
   }
 
+  console.log('(e2) B-5ab4 (主开发 r13975): THE TAKE-BACK — the orphans a link may take, all four proofs; the re-bind of a taken-back archive, once');
+  {
+    // Five archives under one channels folder, each begun by its own link: the first link of a mailbox (the bare id, 3 threads), a
+    // later link of the SAME mailbox (5 threads), another mailbox (9), another KIND under the same owner mark (4), and the same mailbox
+    // under an id a LIVE record holds (7). Then a sixth whose manifest does not parse.
+    const OWN = '0123456789abcdef', OTHER = 'fedcba9876543210', J = JSON.stringify, leg = 'e2-orph';
+    const mk = async (acct, owner, n, linkedAt) => { const s = storeAt(leg).start(); await s.ready(acct, { owner, linkedAt }); await s.land(acct, range(0, n)); await s.settled(acct); };
+    await mk('gmail', OWN, 3, 10); await mk('gmail:aaaa1111', OWN, 5, 20); await mk('gmail:bbbb2222', OTHER, 9, 30); await mk('slack', OWN, 4, 40); await mk('gmail:cccc3333', OWN, 7, 50);
+    fs.mkdirSync(coldOf(leg, 'gmail:dddd4444'), { recursive: true }); fs.writeFileSync(manPath(leg, 'gmail:dddd4444'), '{ not json');
+    const LIVE = ['gmail:cccc3333'];
+    const so = storeAt(leg).start();
+    const list = await so.orphansOf('gmail', { owner: OWN, liveIds: LIVE });
+    ok(J(list.map((x) => x.acct)) === J(['gmail:aaaa1111', 'gmail']) && list[0].threads === 5 && list[1].threads === 3 && list[0].linkedAt === 20 && list[0].bytes > 0,
+      `the orphans a Gmail link of this mailbox may take: the same kind, the same KNOWN owner, no live record, the manifest whole — the one holding the MOST threads first (${J(list.map((x) => `${x.acct}:${x.threads}`))}); another mailbox, another kind, a live id and a manifest that does not parse are never offered`, list);
+    ok(J(await so.orphansOf('gmail', { owner: null, liveIds: LIVE })) === '[]' && J(await so.orphansOf('gmail', { owner: 'not-a-mark', liveIds: LIVE })) === '[]', 'an owner mark not known (or not a mark): none offered');
+    ok(J(await storeAt(leg).orphansOf('gmail', { owner: OWN, liveIds: LIVE })) === '[]', 'a store not started: none (nothing read)');
+    // THE REDS, each one proof cut in a copy of the store
+    const cut = async (from, to, tag) => storeAt(leg, {}, storeCopy(anchored(STORE_SRC, from, to, tag), tag)).start().orphansOf('gmail', { owner: OWN, liveIds: LIVE });
+    const rk = await cut('      if (!(acct === kind || acct.startsWith(`${kind}:`)) || live.has(acct)', '      if (live.has(acct)', 'b5ab4-any-kind');
+    ok(rk.some((x) => x.acct === 'slack'), 'RED (the kind cut, in a copy): another kind\'s archive under the same owner mark is offered');
+    const ro = await cut("      if (m.owner === null || m.owner !== String(owner)) continue;\n", '', 'b5ab4-any-owner');
+    ok(ro.some((x) => x.acct === 'gmail:bbbb2222'), 'RED (the owner cut, in a copy): ANOTHER mailbox\'s archive is offered by its kind and id alone');
+    const rl = await cut('|| live.has(acct) ||', '||', 'b5ab4-live-id');
+    ok(rl.some((x) => x.acct === 'gmail:cccc3333'), 'RED (the live check cut, in a copy): an archive a live record holds is offered');
+    // THE RE-BIND: the record that took «gmail:aaaa1111» back names the earlier link it took it from (20) — the manifest is bound to the
+    // new link (99) once, then counted and landed on; a record naming another earlier link, or another owner, is judged as before
+    const rb = storeAt(leg).start();
+    const v = await rb.ready('gmail:aaaa1111', { owner: OWN, linkedAt: 99, takenFrom: 20 });
+    const man = JSON.parse(fs.readFileSync(manPath(leg, 'gmail:aaaa1111'), 'utf8'));
+    const landed = await codeOf(rb.land('gmail:aaaa1111', range(20, 21)));
+    ok(v.verdict === null && rb.counts('gmail:aaaa1111').live === 5 && man.linkedAt === 99 && man.owner === OWN && man.acct === 'gmail:aaaa1111' && landed === 'answered',
+      `the taken-back archive is RE-BOUND to the new link (its manifest now names ${man.linkedAt}), counted (${rb.counts('gmail:aaaa1111').live} threads) and landed on («${landed}»); nothing else of it changed`, { v, man });
+    const v2 = await storeAt(leg).start().ready('gmail', { owner: OWN, linkedAt: 99, takenFrom: 7 });
+    const v3 = await storeAt(leg).start().ready('gmail:bbbb2222', { owner: OWN, linkedAt: 99, takenFrom: 30 });
+    const otherAt = () => JSON.parse(fs.readFileSync(manPath(leg, 'gmail:bbbb2222'), 'utf8')).linkedAt;
+    ok(v2.verdict && v2.verdict.kind === 'adoptable' && v3.verdict && v3.verdict.kind === 'held' && JSON.parse(fs.readFileSync(manPath(leg, 'gmail'), 'utf8')).linkedAt === 10 && otherAt() === 30,
+      'a record naming ANOTHER earlier link: ADOPTABLE as before, its manifest untouched; another owner\'s archive with a take-back named: HELD, its manifest untouched');
+    const RB = anchored(STORE_SRC, ' && m.owner !== null && A.owner !== null && m.owner === A.owner) {\n        A.want = { ...m, linkedAt: A.linkedAt };', ') {\n        A.want = { ...m, linkedAt: A.linkedAt };', 'b5ab4-rebind-any-owner');
+    const vr = await storeAt(leg, {}, storeCopy(RB, 'b5ab4-rebind-any-owner')).start().ready('gmail:bbbb2222', { owner: OWN, linkedAt: 99, takenFrom: 30 });
+    ok(otherAt() === 99, `RED (the re-bind's owner check cut, in a copy): ANOTHER mailbox's manifest is written over (bound to ${otherAt()}) — verdict ${vr.verdict && vr.verdict.kind}`);
+  }
+
   console.log('(f) A READ THAT FAILS IS NO ANSWER: nothing marked; the next need asks again');
   {
     const s = storeAt('f').start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 5)); await s.land(ACCT, range(5, 10)); await s.settled(ACCT);

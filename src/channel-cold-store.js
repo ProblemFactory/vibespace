@@ -193,7 +193,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
 
   /** THE START OF AN ACCOUNT's ARCHIVE: its manifest read, judged, its generation built — a promise (a cold key waits for it at most
    *  the deadline, then 503). check: the record's check {next}; owner: the account's owner (16 hex) or null; linkedAt: its link's time. */
-  function ready(acct, { check = null, owner = null, linkedAt = 0 } = {}) {
+  function ready(acct, { check = null, owner = null, linkedAt = 0, takenFrom = null } = {}) {
     if (!started || stopped) return Promise.reject(named('cold-not-started', 'the cold archive is not started', 503));
     const A = stateOf(acct);
     if (A.gone) return Promise.reject(goneErr());
@@ -208,6 +208,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     }
     if (A.ready) return A.ready;
     A.owner = owner == null ? null : String(owner); A.linkedAt = Number(linkedAt) || 0; A.overCeiling = false;
+    A.takenFrom = Number.isSafeInteger(takenFrom) ? takenFrom : null;   // B-5ab4 (主开发 r13975): the earlier link this record took its archive from
     const checkNext = check && Number.isSafeInteger(check.next) && check.next >= 0 ? check.next : 0;
     const p = (async () => {
       const r = await call('manifest', { dir: A.folder });
@@ -233,7 +234,19 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       }
       const why = heldWhy(r, acct);
       if (why) { A.verdict = { kind: 'held', why }; A.gen = null; A.readyDone = true; sayOnce(`held:${acct}`, `[channels] a cold archive is HELD: ${why} — nothing of it is counted, landed, deleted or rewritten`); return answerOf(A); }
-      const m = r.json;
+      let m = r.json;
+      // B-5ab4 (主开发 r13975): THE TAKE-BACK's RE-BIND — a record that took this archive's id at its link (its owner proven the same at
+      // that consent, src/server/channels-auth.js) names the EARLIER link it took it from: the manifest that still names that link and
+      // that same known owner is bound to the new link ONCE (written through the writer before anything is served; a restart between
+      // the record and this write re-runs this same step), and nothing else of it changes. Any other difference is judged below as before
+      if (A.takenFrom !== null && m.linkedAt === A.takenFrom && m.linkedAt !== A.linkedAt && m.owner !== null && A.owner !== null && m.owner === A.owner) {
+        A.want = { ...m, linkedAt: A.linkedAt }; A.onDisk = true;
+        const ok = await writeManifest(A);
+        if (A.gone) throw goneErr();
+        if (!ok) throw named('archive-unwritable', 'the taken-back archive could not be bound to its new link — nothing was marked; the next need asks again', 503);
+        note(`[channels] ${acct}: a cold archive is taken back (rebound)`);   // the account by its id and a code word only (r13975 (C))
+        m = A.want;
+      }
       if (m.linkedAt !== A.linkedAt || m.owner !== A.owner) {
         // ADOPTABLE only when the owner is KNOWN on both sides and equal (an unknown identity never equals); any other difference is HELD
         if (m.owner !== null && A.owner !== null && m.owner === A.owner) A.verdict = { kind: 'adoptable', why: 'the same owner linked it at another time: not counted until the switch' };
@@ -824,8 +837,30 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 
+  /** B-5ab4 (主开发 r13975): THE ORPHAN ARCHIVES a new link of `kind` may take back — every cold folder under the store's folder whose
+   *  manifest the store reads whole (heldWhy: none), names an account of THIS kind (the kind itself or `<kind>:…`) that no live record
+   *  holds (`liveIds`), lives in that account's own folder, and names a KNOWN owner equal to `owner` (the mark of the identity the
+   *  vendor stated at THIS consent). Read through the worker, off the loop; a store not started answers none. → [{acct, linkedAt,
+   *  next, threads, bytes}], the one holding the MOST threads first (a tie: the newer link) — the rest stay held */
+  async function orphansOf(kind, { owner = null, liveIds = [] } = {}) {
+    if (!started || stopped || owner == null || !/^[0-9a-f]{16}$/.test(String(owner))) return [];
+    const live = new Set(liveIds);
+    let r = null;
+    try { r = await call('orphans', { dir }); } catch { r = null; }   // the worker lists and reads (the main thread touches no byte)
+    const out = [];
+    for (const e of (r && Array.isArray(r.list) ? r.list : [])) {
+      if (!e || e.unparsed || !e.json || typeof e.json !== 'object') continue;
+      const acct = typeof e.json.acct === 'string' ? e.json.acct : '';
+      if (!(acct === kind || acct.startsWith(`${kind}:`)) || live.has(acct) || folderOf(acct) !== path.join(dir, String(e.name), COLD) || heldWhy({ json: e.json }, acct)) continue;
+      const m = e.json;
+      if (m.owner === null || m.owner !== String(owner)) continue;
+      const torn = new Set(m.torn.map((t) => t.seg)), segs = m.segs.filter((x) => !torn.has(x.seg));
+      out.push({ acct, linkedAt: m.linkedAt, next: m.next, threads: segs.reduce((k, x) => k + x.rows, 0), bytes: segs.reduce((k, x) => k + x.bytes, 0) });
+    }
+    return out.sort((a, b) => (b.threads - a.threads) || (b.linkedAt - a.linkedAt));
+  }
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, runGone, runTailPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
-    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
+    holds, probe, promoting, lookupMany, forgetMemory, bornOverCold, orphansOf,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
     runPage,   // + C5 unit B's (a long run's page, its order the reader's)
     scanPlan, scanSeg, scanSteps };   // + C4b's (the search)
