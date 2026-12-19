@@ -94,17 +94,20 @@ const INDEX_FILE = 'index.ndjson';
 const FILE_MODE = 0o600;
 
 const namedError = (code, msg, extra = {}) => { const e = new Error(msg); e.code = code; Object.assign(e, extra); return e; };
-function writeJsonAtomic(file, obj) {
-  const tmp = file + '.tmp-' + crypto.randomBytes(4).toString('hex');
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), { mode: FILE_MODE });
-  fs.renameSync(tmp, file);
-}
+// B-574d «browser-trace» (lane lg-store-writes, 主开发 r14072 / r14078): a press whose ledger row did not land inside its bound — the
+// folder moved (or removed) as the release does it first, the row in memory and owed (the store writer keeps trying); the code names
+// what a restart before the landing leaves (the page's sayNotOnDisk words): a folder set aside with no row naming it, or a row of a folder gone
+const SET_ASIDE_NOT_ON_DISK = Object.freeze({ notOnDisk: true, code: 'set-aside-not-on-disk' });
+const DELETE_NOT_ON_DISK = Object.freeze({ notOnDisk: true, code: 'delete-not-on-disk' });
 const SCOPE_RE = /^(bp-[0-9a-f]{8}|ephemeral)$/;
 
 function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null, serverSetting = () => undefined, broadcast = null, log = console, now = Date.now,
   execFileImpl = execFile, sweepEveryMs = SWEEP_EVERY_MS, runtime = null,
+  // B-574d «browser-trace»: the store writer — the ledger and the index's rewrite land through it (a suite hands its own; production none)
+  storeWriter = null,
   // r4522 (B-360d): a suite's PLACED hold — awaited (when given) at each slice's end ({where, scope}) and between a rewrite's temp
-  // write and its rename ({where: 'rewrite-written'}); production passes none
+  // write and its rename ({where: 'rewrite-written'}) — B-574d «browser-trace»: the bytes made, before the store writer's hand; and
+  // ({where: 'rewrite-handed'}) handed, before its landing is waited for; production passes none
   sweepHold = null,
   // r4703: the bounds, a suite's to shorten (production keeps the file's numbers)
   sweepReadBoundMs = SWEEP_READ_BOUND_MS, sweepPressBoundMs = SWEEP_PRESS_BOUND_MS,
@@ -116,6 +119,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   const forgottenFile = path.join(dataDir, T.FORGOTTEN_FILE);
   const abBase = path.join(homeDir, '.agent-browser');
   const rt = () => runtime || (keeper && keeper._runtime) || null;
+  // B-574d «browser-trace» (主开发 r14078): THE LEDGER OF THE BROWSERS SET ASIDE and THE INDEX's SWEEP REWRITE go through THE STORE WRITER —
+  // its thread writes the temp, SYNCS it and renames it (the file's own unsynced temp + rename are gone)
+  const SWr = () => storeWriter || require('../store-writer.js').storeWriter();
+  /** a press's wait for its ledger row: the writer's own sync bound (as mounts' _bound) — past it the press is answered, the row owed */
+  const ledgerBound = () => { const w = SWr(); return typeof w.flushDeadline === 'function' ? Math.max(0, w.flushDeadline() - w.flushDeadline(0)) : undefined; };
   // B-50e7 (r3747, the census of readers): while the SETTINGS are held the held view carries no browser.* row — the trace's two reads
   // took their defaults as the person's: ON for a person who turned it off (a record they refused), and the default size bound for the
   // sweep that deletes frames down to it. Each value read while they READ is noted in ONE memo of this process (memory only); held, a
@@ -298,32 +306,42 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     byId.set(entry.id, { scope, entry });
     appendLine(scope, entry);
   }
-  /** r4522: THE index rewrite (its ONE caller: the sweep). Atomic — a temp file, then the rename; off the loop, its lines built in
-   *  slices. It NEVER runs over an index it could not READ (readState: a failed or silent read); a torn line is written back raw at its
-   *  head (tornRaw, r4703). While it runs, the scope's
-   *  appends are held (appendLine) and written after the rename, in their order; a refused temp write or rename, a stop of the hub
-   *  (shutdown) or more than SWEEP_HOLD_MAX held lines end it BEFORE the rename: the old index stands, the held lines are appended
-   *  to it, the leftover temp file is removed. → true when the new index stands */
+  /** r4522: THE index rewrite (its ONE caller: the sweep). Its lines built off the loop in slices; WRITTEN BY THE STORE WRITER (B-574d
+   *  «browser-trace», 主开发 r14078: its thread writes the temp, SYNCS it, renames it — one write). It NEVER runs over an index it could
+   *  not READ (readState: a failed or silent read); a torn line is written back raw at its head (tornRaw, r4703). While it runs, the
+   *  scope's appends are held (appendLine) and written AFTER THE NEW INDEX LANDS, in their order. A stop of the hub (shutdown) or more
+   *  than SWEEP_HOLD_MAX held lines end it BEFORE the writer is handed it (the bytes made, at the 'rewrite-written' hold): the old index
+   *  stands, the held lines are appended to it. Once handed, the writer lands it (a failed write it tries again) and the held lines
+   *  follow it. MADE AGAIN by the next sweep (rederived): never rank 0 — a stop leaves it owed, unwritten, and the held lines land at once
+   *  in the index that stands (shutdown). → true when the new index stands */
   async function rewriteIndexAsync(scope, step) {
     if (readState.has(scope)) return false;
     const list = indexes.get(scope) || [];
-    const file = path.join(scopeDir(scope), INDEX_FILE), tmp = file + '.tmp-' + crypto.randomBytes(4).toString('hex');
-    const rw = { held: [], tmp, file, over: false, flushing: [] };   // flushing: the batch whose append is in flight (r4703: the stop writes it again)
+    const file = path.join(scopeDir(scope), INDEX_FILE);
+    const rw = { held: [], file, over: false, flushing: [], handed: false };   // flushing: the batch whose append is in flight (r4703: the stop writes it again)
     const torn = tornRaw.get(scope) || [];   // r4703: the scope's torn lines, raw, at the HEAD of the new index — never erased
     rewriting.set(scope, rw);
     let done = false;
     try {
       const n0 = list.length, parts = torn.slice();
       for (let k = 0; k < n0; k++) { parts.push(JSON.stringify(list[k])); await step('rewrite', scope); }
-      await fs.promises.writeFile(tmp, parts.join('\n') + (parts.length ? '\n' : ''), { mode: FILE_MODE });
-      if (typeof sweepHold === 'function') await sweepHold({ where: 'rewrite-written', scope });
+      const body = parts.join('\n') + (parts.length ? '\n' : '');
+      if (typeof sweepHold === 'function') await sweepHold({ where: 'rewrite-written', scope });   // the bytes made, the writer not handed yet
       if (sweepStopped) throw Object.assign(new Error('the hub is stopping'), { code: 'stopping' });
       if (rw.over) throw Object.assign(new Error(`more than ${SWEEP_HOLD_MAX} appends held`), { code: 'hold_full' });
-      await fs.promises.rename(tmp, file);
-      done = true;
+      const w = SWr();
+      w.dirty(file, { name: 'browser-trace-index.write', produce: () => body, mode: FILE_MODE, rederived: true });
+      rw.handed = true;
+      if (typeof sweepHold === 'function') await sweepHold({ where: 'rewrite-handed', scope });   // a suite's seam: handed, not taken yet (its pace)
+      // the landing waited for with NO bound (a failed write is tried again) — and the process HELD meanwhile, as a durable() answer holds it
+      // (the writer's thread never does): a hub has other work alive; a suite or a script has only this wait. Gone at any answer, the
+      // exit's «not landed» too
+      const keep = setInterval(() => { }, 60000);
+      let L = null; try { L = await w.afterLanding(file, () => true, { what: 'the index\'s held appends', timeoutMs: null }); } finally { clearInterval(keep); }
+      done = !!(L && L.landed);
+      if (!done) log.warn?.(`[browser-trace] index rewrite not landed (${scope}) — the stop left it owed (made again by the next sweep); the index as it stood is kept, nothing lost`);
     } catch (e) {
       log.warn?.(`[browser-trace] index rewrite not done (${scope}, ${(e && e.code) || 'failed'}) — the index as it stood is kept, nothing lost`);
-      try { await fs.promises.unlink(tmp); } catch { /* not written, or gone already */ }
     } finally {
       // the held appends, in their order, into the index that stands (the new one, or the old one kept) — still held while they land
       for (;;) {
@@ -1068,12 +1086,21 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (fgHold.held()) return [];
     forgotten = []; return forgotten;
   }
-  function saveForgotten() { if (!fgHold.writable('a row of the browsers set aside')) return; try { fs.mkdirSync(path.dirname(forgottenFile), { recursive: true }); writeJsonAtomic(forgottenFile, { version: 1, forgotten: loadForgotten(), ...(fgDamaged ? { damaged: { ...fgDamaged } } : {}) }); } catch (e) { log.warn?.(`[browser-trace] forgotten ledger not saved: ${e && e.message}`); } }
+  /** the ledger's save, THROUGH THE STORE WRITER (B-574d «browser-trace», 主开发 r14078): the newest list handed to the writer (made when the
+   *  write is due; the answer lane — a person's press waits on it), → its landing: true once on disk, false at the writer's bound (the row
+   *  stays owed: the writer keeps trying, a stop's flush writes it) or when nothing could be handed */
+  function saveForgotten() {
+    if (!fgHold.writable('a row of the browsers set aside')) return Promise.resolve(false);
+    const w = SWr();
+    try { w.dirty(forgottenFile, { name: 'browser-forgotten.write', produce: () => JSON.stringify({ version: 1, forgotten: loadForgotten(), ...(fgDamaged ? { damaged: { ...fgDamaged } } : {}) }, null, 2), mode: FILE_MODE, answers: true }); }
+    catch (e) { log.warn?.(`[browser-trace] forgotten ledger not saved: ${e && e.message}`); return Promise.resolve(false); }
+    return Promise.resolve(w.durable(forgottenFile, { timeoutMs: ledgerBound() })).catch(() => false);
+  }
+  /** a row into the ledger → `{ row, landing }` (the landing: saveForgotten's) */
   function fileForgotten({ profileId = null, label = '', dir, to, bytes = null, why = 'forgotten' }) {
     const row = { id: 'fg-' + crypto.randomBytes(4).toString('hex'), profileId, label, from: dir, dir: to, bytes, at: now(), why, deletedAt: null };
     loadForgotten().push(row);
-    saveForgotten();
-    return row;
+    return { row, landing: saveForgotten() };
   }
   /** verify r9 (T1 ④): the lineage entry follows a Forget BEFORE the rename — re-keyed and SAVED by the keeper; a refused write is a
    *  refused Forget (`forget_failed`, nothing moved, the cause named). → the keeper's `{ok, moved, key}` (no keeper / no lineage ⇒ a no-op). */
@@ -1130,25 +1157,27 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists });
     if (!r0 && typeof keeper.landNow === 'function') { try { keeper.landNow(); } catch { /* said by the reply below */ } }
     const L = L0 || (r && r.landing ? await r.landing : null);
-    let row = null, left = null;
+    let row = null, left = null, rowLanding = null;
     const moveAside = () => {
       if (exists) {
         try { fs.renameSync(p.dir, dest); to = dest; }
         catch (e) { if (mv && mv.moved) { try { keeper.moveDirLineage(mv.key, p.dir); } catch { /* said by the keeper */ } } left = `its folder could not be moved aside (${(e && e.message) || e}) — it stays at ${p.dir}; Housekeeping lists it`; }
       }
-      row = fileForgotten({ profileId: id, label: p.label, dir: p.dir, to, bytes, why: left ? `forgotten by the user — ${left}` : why });
+      ({ row, landing: rowLanding } = fileForgotten({ profileId: id, label: p.label, dir: p.dir, to, bytes, why: left ? `forgotten by the user — ${left}` : why }));
       log.log?.(`[browser-trace] profile ${id} forgotten: ${p.dir} → ${to || '(no directory)'} (ledger ${row.id})`);
       bc({ type: 'browser-housekeeping-updated', forgotten: row });
     };
     if (!L || L.landed) moveAside();
     else if (typeof keeper.whenLanded === 'function') keeper.whenLanded({ timeoutMs: null }).then((L2) => { if (L2 && L2.landed) { try { moveAside(); } catch (e) { log.warn?.(`[browser-trace] profile ${id}: its folder was not moved aside at the record's landing (${(e && e.message) || e})`); } } });
-    return { ok: true, removed: r.removed, from: p.dir, to, ledger: row, ...(left ? { left } : {}), ...(m ? { machine: m } : {}), ...(L && !L.landed ? { notOnDisk: true, code: 'finishes-on-landing' } : {}) };   // never «done» said for a removal still queued (the move's hunt, C)
+    // B-574d «browser-trace»: the move ran now ⇒ its row's landing is awaited (bounded) — not landed ⇒ said by its code, never «done» alone
+    const rowLanded = rowLanding ? await rowLanding : true;
+    return { ok: true, removed: r.removed, from: p.dir, to, ledger: row, ...(left ? { left } : {}), ...(m ? { machine: m } : {}), ...(L && !L.landed ? { notOnDisk: true, code: 'finishes-on-landing' } : rowLanded ? {} : SET_ASIDE_NOT_ON_DISK) };   // never «done» said for a removal still queued (the move's hunt, C)
   }
   /** the B-f276 remainder (bl-jobs): while the profile registry is HELD (unread) nothing here may read its emptiness as «no profile
    *  names this folder» — Housekeeping listed EVERY named profile's folder as an orphan, Forget moved it aside, Delete removed it */
   const refuseIfKeeperHeld = () => { if (keeper && typeof keeper.held === 'function' && keeper.held()) throw namedError('store_unread', keeper.heldWords()); };
-  /** `forget` an orphan directory (no record): verdict on the path → rename → ledger. */
-  function forgetOrphan(dir) {
+  /** `forget` an orphan directory (no record): verdict on the path → rename → ledger (its landing awaited, bounded — B-574d «browser-trace»). */
+  async function forgetOrphan(dir) {
     refuseIfKeeperHeld();
     loadForgotten(); fgHold.refuse('setting this folder aside');   // r3008: the ledger HELD — refused by name before anything moves
     const v = T.orphanPathVerdict({ dir, base: abBase });
@@ -1163,10 +1192,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const lineageKey = keeper && typeof keeper.lineageKeyOf === 'function' ? keeper.lineageKeyOf(dir) : ''; // verify r8 (T2 ②): asked while it exists
     const mv = moveLineageFirst(lineageKey, to, `orphan ${dir}`); // verify r9 (T1 ④): written BEFORE the rename (the orphan path never committed at all)
     try { fs.renameSync(dir, to); } catch (e) { if (mv.moved) { try { keeper.moveDirLineage(mv.key, dir); } catch { /* said by the keeper */ } } throw namedError('forget_failed', `could not move ${dir} aside (${e.message}) — nothing was removed`); }
-    const row = fileForgotten({ profileId: null, label: path.basename(dir), dir, to, bytes: sizeCache.get(dir) ? sizeCache.get(dir).bytes : null, why: 'orphan forgotten by the user (directory moved aside, never deleted by itself)' });
+    const { row, landing } = fileForgotten({ profileId: null, label: path.basename(dir), dir, to, bytes: sizeCache.get(dir) ? sizeCache.get(dir).bytes : null, why: 'orphan forgotten by the user (directory moved aside, never deleted by itself)' });
     log.log?.(`[browser-trace] orphan ${dir} forgotten → ${to} (ledger ${row.id})`);
     bc({ type: 'browser-housekeeping-updated', forgotten: row });
-    return { ok: true, from: dir, to, ledger: row };
+    const landed = await landing;
+    return { ok: true, from: dir, to, ledger: row, ...(landed ? {} : SET_ASIDE_NOT_ON_DISK) };
   }
   /** The ONE permanent deletion — a human's explicit click on a forgotten row. */
   async function deleteForgotten(fid) {
@@ -1181,10 +1211,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       try { await fs.promises.rm(row.dir, { recursive: true, force: true }); } catch (e) { throw namedError('delete_failed', `could not delete ${row.dir}: ${e.message}`); }
     }
     row.deletedAt = now();
-    saveForgotten();
+    const landing = saveForgotten();
     log.log?.(`[browser-trace] forgotten ${fid} deleted permanently (${row.dir || 'no directory'})`);
     bc({ type: 'browser-housekeeping-updated', deleted: row });
-    return { ok: true, row };
+    const landed = await landing;
+    return { ok: true, row, ...(landed ? {} : DELETE_NOT_ON_DISK) };
   }
   /** Adopt an orphan directory in place (migration step 3's "label the ones worth keeping"). */
   function adoptOrphan({ dir, label }) {
@@ -1354,7 +1385,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (keeper && typeof keeper.addDigest === 'function') keeper.addDigest(digest);
     if (keeper && typeof keeper.setInFlightReader === 'function') keeper.setInFlightReader(inFlightFor); // the owner's ruling (2026-09-27)
   }
-  function shutdown() { sweepStopped = true; for (const [sc, rw] of [...rewriting]) { rewriting.delete(sc); try { fs.unlinkSync(rw.tmp); } catch { /* not written yet, or renamed already */ } const lines = rw.flushing.concat(rw.held); try { if (lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] ${lines.length} held index line(s) not written at the stop (${sc}): ${e && e.code}`); } } /* r4522 (B-360d): at the hub's stop, a rewrite in flight never renames (sweepStopped) — its held appends are written NOW to the index that stands and its temp file removed. r4703 (the stop's two windows): the temp file goes FIRST — a rename still in the thread pool then fails and the old index stands, or it ran already and the lines land in the new one; a batch whose append is in flight is written again (a later line of an id supersedes the earlier) */ fgHold.stop(); if (timer) clearInterval(timer); timer = null; for (const tp of [...taps.values()]) { if (tp.human || tp.holder) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } try { unsubLease?.(); } catch { /* */ } unsubLease = null; }
+  function shutdown() { sweepStopped = true; for (const [sc, rw] of [...rewriting]) { rewriting.delete(sc); const lines = rw.flushing.concat(rw.held); try { if (lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] ${lines.length} held index line(s) not written at the stop (${sc}): ${e && e.code}`); } } /* r4522 (B-360d): at the hub's stop, a rewrite not yet handed to the writer never lands (sweepStopped) — its held appends are written NOW to the index that stands. B-574d «browser-trace» (the stop's windows with the writer): a HANDED rewrite is made again (rederived) — in neither of the exit's passes; one IN FLIGHT was settled by the exit's first pass (a started rename is never taken back), before this stop — so these lines land in the index that stands: the new one when it landed, the old one when it is still owed (its file keeps its previous bytes until the next sweep); a batch whose append is in flight is written again (a later line of an id supersedes the earlier) */ fgHold.stop(); if (timer) clearInterval(timer); timer = null; for (const tp of [...taps.values()]) { if (tp.human || tp.holder) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } try { unsubLease?.(); } catch { /* */ } unsubLease = null; }
 
   return {
     enabled, traceHeld /* r3941 (3) */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, watchHolder, unwatchHolder, list, entry, framePath, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,

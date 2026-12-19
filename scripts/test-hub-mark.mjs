@@ -638,7 +638,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
     const T = Tmod.create({ dataDir: D, homeDir: HOME, keeper: kO, log });
     try {
       const o = await T.orphans(); const kinds = Object.fromEntries((o.orphans || []).map((x) => [path.basename(x.dir), x.kind]));
-      let refused = null; try { T.forgetOrphan(dHeld); } catch (e) { refused = { code: e && e.code, message: String(e && e.message) }; }
+      let refused = null; try { await T.forgetOrphan(dHeld); } catch (e) { refused = { code: e && e.code, message: String(e && e.message) }; }
       return { kinds: { held: kinds[path.basename(dHeld)], another: kinds[path.basename(dAnother)], unmarked: kinds[path.basename(dUnmarked)], orphan: kinds[path.basename(dOurs)] }, refused, untouched: fs.existsSync(path.join(dHeld, 'Local State')) };
     } finally { try { T.shutdown(); } catch { } hh.kill(); }
   };

@@ -9,10 +9,12 @@
 //   (b) no synchronous file call under the data folder during a sweep — RED the first pass's;
 //   (c) the entries walked in one loop turn (a plan row each: T.entryListBytes) are at most the slice — RED the first pass's walk;
 //   (d) an action appended while the sweep is HELD between two slices of its plan is in the index after the rewrite — RED a sweep
-//       that snapshots the index at its plan and rewrites the snapshot; (d2) the same between the rewrite's temp write and its
-//       rename — RED a rewrite that does not hold the appends;
-//   (e) a failed rewrite loses nothing (a PLACED refusal of the temp write, then of the rename): the old index stands whole, the
-//       held appends land in it in their order, no temp file is left, the next pass starts clean — RED a rewrite that drops them;
+//       that snapshots the index at its plan and rewrites the snapshot; (d2) the same between the rewrite's bytes made and the store
+//       writer's hand (B-574d «browser-trace», 主开发 r14078: the new index is ONE write of the store writer) — RED a rewrite that does
+//       not hold the appends;
+//   (e) a refused rewrite loses nothing (B-574d «browser-trace»: a PLACED refusal on the store writer's thread): the old index stands
+//       whole and the held appends wait while it is refused; the writer lands it later and the held lines follow it in their order, no
+//       temp file is left, the next pass starts clean — RED a rewrite that drops them;
 //   (f) r4703: a TORN index line is kept byte for byte at the head of the new index and its scope is swept by its readable lines —
 //       RED the 162a38203 form (a torn line held its scope: never trimmed again) and the first pass's (its rewrite erases the line);
 //       an index or a session list whose read is REFUSED: NO removal for that scope, the file byte for byte, one journal line with
@@ -20,16 +22,19 @@
 //       stands until the NEXT START (the next pass still holds; a new start sweeps) — RED the 3b0547fb2 retry and a retried session list;
 //   (f2) r4739 M2: an action appended and another replaced while a failed read holds the scope stand in the index EXACTLY ONCE through
 //       a new start's sweep — RED the 3b0547fb2 retry (the two land inside its read and its rewrite erases them);
-//   (g) the hub's stop while a rewrite is in flight: it never renames, the held appends are written to the index that stands —
-//       RED a stop that does not write them;
-//   (h) the hold is bounded: past SWEEP_HOLD_MAX held appends the rewrite gives up before its rename — every line lands, in order —
-//       RED a rewrite that renames past the bound;
+//   (g) the hub's stop while a rewrite is being made: the writer is never handed it, the held appends are written to the index that
+//       stands — RED a stop that does not write them; (g2) the stop's windows with the store writer, in server.js's own order — handed
+//       and queued (made again: in neither exit pass), or in flight (settled by the exit's first pass, before the trace's stop);
+//   (h) the hold is bounded: past SWEEP_HOLD_MAX held appends the rewrite gives up before the writer's hand — every line lands, in
+//       order — RED a rewrite handed past the bound;
 //   (i) one sweep at a time; the route awaits it (within its bound); the boot does not;
 //   (j) the settings' hold lifting while a sweep runs (r4547);
 //   (k) r4703, the hung-mount class: the FIRST read that does not answer (a PLACED hang) stops the pass — RED a pass that goes on;
 //       r4739: a silent file has at most ONE read out — three passes ask it once — RED a file asked again while its read is out;
 //   (l) r4703 / r4739, the required: the Sweep press says what it did not sweep (a count, no path), a sweep that STOPPED says so, past
-//       its bound «still running» — the ROUTE driven in-process by behaviour; RED a route that drops the stopped fact.
+//       its bound «still running» — the ROUTE driven in-process by behaviour; RED a route that drops the stopped fact;
+//   (m) B-574d «browser-trace» (主开发 r14078 (2)): the press keeps its bound and its «still running» while the store writer HOLDS the
+//       new index — never a longer wait than the release's — RED a route that awaits the sweep with no bound.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -40,6 +45,13 @@ const REPO = new URL('..', import.meta.url).pathname;
 const BS = require('../src/browser-sessions.js');
 const T = require('../src/browser-trace.js');
 const R = require('../src/server/browser-trace.js');
+// B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): the new index lands through THE STORE WRITER — its stand-in thread
+// (scripts/fixtures/store-stand-writer.cjs) places a refusal or a hold on that write by the file's name, never a clock
+const SWR = require('../src/store-writer.js');
+const STANDF = require('./fixtures/store-stand-writer.cjs');
+const quietW = { log() { }, info() { }, warn() { }, error() { } };
+const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`); await new Promise((r) => setTimeout(r, 10)); } };
+const standWriter = (name) => { const S = STANDF.make(path.join(ROOT, name, 'stand')); return { S, Wr: SWR.create({ log: quietW, workerPath: S.path, durableMs: 60000 }) }; };
 
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError('ok() takes a boolean — ' + n); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 1500) : '')); } return c; };
@@ -88,7 +100,7 @@ const settings = { 'browser.traceBytesPerProfile': 64 };   // MB: the floor — 
 // line 924's rule (B-50e7, r4547): the settings' HOLD — the view the hub hands while its settings cannot be read (no browser.* row)
 const MARK = Symbol.for('vibespace.settings-held'), HELD = { kind: 'unreadable', code: 'EIO' };
 const heldNow = { on: false };
-const mkTrace = (Mod, W, { hold = null, said = null, readBound = null, pressBound = null } = {}) => Mod.create({ ...(readBound ? { sweepReadBoundMs: readBound } : {}), ...(pressBound ? { sweepPressBoundMs: pressBound } : {}), dataDir: W.DATA, homeDir: path.join(ROOT, 'home'), keeper: keeperStub, bridge: bridgeStub, serverSetting: (k) => (k === MARK ? (heldNow.on ? HELD : undefined) : heldNow.on && /^browser\./.test(k) ? undefined : settings[k]), broadcast: () => { }, log: { log() { }, info() { }, warn: (m) => { if (said) said.push(String(m)); }, error() { } }, now: () => NOW, sweepEveryMs: 0, sweepHold: hold });
+const mkTrace = (Mod, W, { hold = null, said = null, readBound = null, pressBound = null, storeWriter = null } = {}) => Mod.create({ ...(storeWriter ? { storeWriter } : {}), ...(readBound ? { sweepReadBoundMs: readBound } : {}), ...(pressBound ? { sweepPressBoundMs: pressBound } : {}), dataDir: W.DATA, homeDir: path.join(ROOT, 'home'), keeper: keeperStub, bridge: bridgeStub, serverSetting: (k) => (k === MARK ? (heldNow.on ? HELD : undefined) : heldNow.on && /^browser\./.test(k) ? undefined : settings[k]), broadcast: () => { }, log: { log() { }, info() { }, warn: (m) => { if (said) said.push(String(m)); }, error() { } }, now: () => NOW, sweepEveryMs: 0, sweepHold: hold });
 const indexText = (W, pid) => fs.readFileSync(path.join(W.DATA, T.TRACE_DIR, pid, R.INDEX_FILE), 'utf8');
 const indexIds = (W, pid) => indexText(W, pid).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l).id; } catch { return '(torn)'; } });
 const dirFiles = (d) => { try { return fs.readdirSync(d).sort(); } catch { return []; } };
@@ -141,10 +153,15 @@ const NOOUT = noOutSrc ? M.load('src/server/browser-trace.js', noOutSrc, 'silent
 const RTNOSTOP = routeNoStopSrc ? M.load('src/routes/browser-trace.js', routeNoStopSrc, 'route-drops-stopped') : null;
 // the stop's two windows (r4703): the 162a38203 order (the held lines appended, THEN the temp file removed) and a stop that writes the
 // held lines but not the batch whose append is in flight
-const unlinkLastSrc = edit(SRC, [['try { fs.unlinkSync(rw.tmp); } catch { /* not written yet, or renamed already */ } const lines', 'const lines'], ['${e && e.code}`); } } /* r4522 (B-360d): at the hub', '${e && e.code}`); } try { fs.unlinkSync(rw.tmp); } catch { /* the 162a38203 order */ } } /* r4522 (B-360d): at the hub']]);
+// B-574d «browser-trace»: the rewrite's temp file is the store writer's now — the 162a38203 order's copy went with it; a rewrite NOT made
+// again (rederived cut) is the stop's new red: the exit's rest pass then writes the bytes made before the stop's held lines over them
+const rederivedCutSrc = edit(SRC, [["mode: FILE_MODE, rederived: true });\n      rw.handed = true;", "mode: FILE_MODE });\n      rw.handed = true;"]]);
 const noFlushSrc = edit(SRC, [['const lines = rw.flushing.concat(rw.held);', 'const lines = rw.held.slice();']]);
-ok(!!unlinkLastSrc && !!noFlushSrc, 'the anchors of the two stop-window copies are in the source', { unlinkLast: !!unlinkLastSrc, noFlush: !!noFlushSrc });
-const UNLINKLAST = unlinkLastSrc ? M.load('src/server/browser-trace.js', unlinkLastSrc, 'stop-unlink-last') : null;
+ok(!!rederivedCutSrc && !!noFlushSrc, 'the anchors of the two stop-window copies are in the source', { rederivedCut: !!rederivedCutSrc, noFlush: !!noFlushSrc });
+const RDCUT = rederivedCutSrc ? M.load('src/server/browser-trace.js', rederivedCutSrc, 'rewrite-not-made-again') : null;
+const routeNoBoundSrc = edit(ROUTE_SRC, [['const r = await Promise.race([p, bound]);', 'const r = await p;']]);
+ok(!!routeNoBoundSrc, 'the anchor of the press\'s no-bound copy is in the route (B-574d «browser-trace», (m))');
+const RTNOBOUND = routeNoBoundSrc ? M.load('src/routes/browser-trace.js', routeNoBoundSrc, 'route-no-bound') : null;
 const NOFLUSH = noFlushSrc ? M.load('src/server/browser-trace.js', noFlushSrc, 'stop-no-flushing') : null;
 
 console.log('— (a) the differential: the first pass\'s sweep and the new one over the same made-up traces, three sizes and the settings held');
@@ -211,36 +228,56 @@ console.log('— (d) an action appended while the sweep is HELD is in the index 
   ok(d.appended === 1 && d.removed > 0 && d.inIndex === 1 && d.lines === 701 && d.tmp === 0, '(d) an action appended while the sweep is HELD between two slices of its plan is in the index after the rewrite — once, every other line kept', d);
   ok(!!dS && dS.appended === 1 && dS.inIndex === 0, 'CONTROL (d): a sweep that snapshots the index at its plan and rewrites the snapshot loses the appended action — RED', dS);
   const d2 = await race(R, 'rewrite-written', 'race-rename'), d2N = NOHOLD ? await race(NOHOLD, 'rewrite-written', 'race-rename-nohold') : null;
-  ok(d2.appended === 1 && d2.inIndex === 1 && d2.lines === 701 && d2.tmp === 0, '(d2) …and one appended between the rewrite\'s temp write and its rename is HELD and written after the rename — once', d2);
+  ok(d2.appended === 1 && d2.inIndex === 1 && d2.lines === 701 && d2.tmp === 0, '(d2) …and one appended between the rewrite\'s bytes made and the store writer\'s hand is HELD and written after the new index lands — once', d2);
   ok(!!d2N && d2N.appended === 1 && d2N.inIndex === 0, 'CONTROL (d2): a rewrite that does not hold the appends — the line written to the old file is renamed away — RED', d2N);
 }
 
-console.log('— (e) a failed rewrite loses nothing: a PLACED refusal of the temp write, then of the rename');
+console.log('— (e) a refused rewrite loses nothing: the store writer REFUSES the new index some times (placed on its thread), then lands it');
+// B-574d «browser-trace» (主开发 r14083 (1)): AFTER THE HAND THE HELD APPENDS HAVE NO BOUND — the hold's bound is judged before it, the landing
+// is waited for with none. A writer that keeps failing leaves: the held lines in memory (each in the live list too), the old index on disk
+// whole (nothing written into a file the writer will replace); a stop then appends them at once to that old index; a CRASH meanwhile loses
+// the lines held since the hand (the release, its rename refused, gave up at once and appended them to the old index — on that same
+// failing storage). Shown here: refused TWICE (one held append before the hand, one after each refusal), then landed — the held lines
+// follow the new index in their order, none lost, none erased by the landing. Its run starts here and is judged at the suite's end (its
+// writer's own retry pace — 1 s, then 2 s — rides beside the other legs)
+const failedRun = async (Mod, name, fails) => {
+  const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
+  const before = indexText(W, P1);
+  const { S, Wr } = standWriter(name);
+  const ids = [idOf(9, 2), idOf(9, 3), idOf(9, 9)]; let tr = null, n = 0;
+  const hold = async ({ where: w, scope }) => { if (scope === P1 && w === 'rewrite-written' && n === 0) tr._appendIndex(P1, newEntry(P1, ids[n++])); };
+  tr = mkTrace(Mod, W, { hold, storeWriter: Wr });
+  if (fails) S.failOn(R.INDEX_FILE, true);
+  const out = { fails };
+  const refusals = () => S.applied(R.INDEX_FILE).filter((x) => x === 'fail').length;
+  try {
+    let ended = false; const p1 = tr.sweep(); p1.then(() => { ended = true; }, () => { ended = true; });
+    out.whileRefused = [];
+    for (let k = 1; k <= fails; k++) {
+      await until(() => refusals() >= k, `the writer's refusal ${k} of the new index`);
+      tr._appendIndex(P1, newEntry(P1, ids[n++]));   // an action after the hand, between refusals: held
+      const t = indexText(W, P1);
+      out.whileRefused.push({ oldStands: t === before, heldNotWritten: ids.every((x) => !t.includes(x)), sweepWaits: !ended });
+    }
+    if (fails) {
+      // FOUND (said, not cured in this unit — the release's order: the pictures, the entry, then the index): the index that stands names
+      // pictures the pass removed, until the writer lands the new one
+      out.namesRemovedPictures = indexText(W, P1).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.before && !fs.existsSync(path.join(W.DATA, T.TRACE_DIR, P1, e.before.file))).length;
+      S.failOn(R.INDEX_FILE, false);   // the storage answers again: the writer's next try lands it
+    }
+    const r1 = await p1;
+    const lines = indexIds(W, P1), want = ids.slice(0, n);
+    out.removed = r1 && r1.removed;
+    out.landed = { newIndex: indexText(W, P1) !== before, tail: J(lines.slice(-want.length)) === J(want), once: want.every((x) => lines.filter((y) => y === x).length === 1), lines: lines.length, want: 40 + want.length, tmp: tmpLeft(W, P1).length };
+    await tr.sweep();
+    out.next = { tmp: tmpLeft(W, P1).length, lines: indexIds(W, P1).length, allHeld: want.every((x) => indexIds(W, P1).includes(x)) };
+  } finally { S.failOn(R.INDEX_FILE, false); try { tr.shutdown(); } catch { } try { Wr.stop(); } catch { } }
+  return out;
+};
+const ePending = failedRun(R, 'fail-write', 2).catch((err) => ({ error: (err && err.message) || String(err) }));   // judged at the end (a throw kept as its value: never an unhandled rejection meanwhile)
 {
-  const placed = (method) => { const orig = fs.promises[method]; fs.promises[method] = async function (...a) { if (String(a[0]).includes('.tmp-')) throw Object.assign(new Error('a placed refusal'), { code: 'EACCES' }); return orig.apply(fs.promises, a); }; return () => { fs.promises[method] = orig; }; };
-  const failed = async (Mod, method, name) => {
-    const W = mkWorld(name, { scopes: [{ pid: P1, n: 700 }], recordings: false });
-    const before = indexText(W, P1);
-    const ids = [idOf(9, 2), idOf(9, 3)]; let tr = null, n = 0;
-    const hold = async ({ where: w, scope }) => { if (scope === P1 && (w === 'rewrite' || w === 'rewrite-written') && n < 2) tr._appendIndex(P1, newEntry(P1, ids[n++])); };
-    tr = mkTrace(Mod, W, { hold });
-    const undo = placed(method);
-    let r1 = null; try { r1 = await tr.sweep(); } finally { undo(); }
-    const after = indexText(W, P1);
-    const appendedLines = after.slice(before.length).split('\n').filter(Boolean).map((l) => JSON.parse(l).id);
-    const out = { method, removed: r1 && r1.removed, oldStands: after.startsWith(before), heldInOrder: J(appendedLines) === J(ids), tmp: tmpLeft(W, P1).length };
-    // FOUND (said, not cured in this unit — the release's order: the pictures, the entry, then the index): the index that stands still
-    // names pictures the pass removed
-    out.namesRemovedPictures = before.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.before && !fs.existsSync(path.join(W.DATA, T.TRACE_DIR, P1, e.before.file))).length;
-    const r2 = await tr.sweep();
-    out.next = { tmp: tmpLeft(W, P1).length, lines: indexIds(W, P1).length, bothHeld: ids.every((x) => indexIds(W, P1).includes(x)), pictureNamed: indexText(W, P1).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.before && !fs.existsSync(path.join(W.DATA, T.TRACE_DIR, P1, e.before.file))).length, removedAgain: r2.removed };
-    return out;
-  };
-  const eW = await failed(R, 'writeFile', 'fail-write'), eR = await failed(R, 'rename', 'fail-rename');
-  for (const e of [eW, eR]) ok(e.removed > 0 && e.oldStands && e.heldInOrder && e.tmp === 0 && e.next.tmp === 0 && e.next.bothHeld && e.next.lines === 702, `(e) a refused ${e.method === 'writeFile' ? 'temp write' : 'rename'}: the OLD index stands whole, the two held appends land in it in their order, no temp file is left, and the next pass starts clean (its rewrite stands, both appends in it)`, e);
-  ok(eW.namesRemovedPictures > 0, `FOUND (said, not cured in this unit): after a failed rewrite the index that stands names ${eW.namesRemovedPictures} pictures the pass already removed (the release's order: the pictures, the entry, then the index); the next pass, planning from memory, finds nothing more to remove and does not rewrite it (${eW.next.pictureNamed} still named) — they stay named until a later rewrite, and a restart reads them as entries whose pictures are gone`, { found: eW.namesRemovedPictures, afterNext: eW.next.pictureNamed, removedAgain: eW.next.removedAgain });
-  const eD = DROP ? await failed(DROP, 'writeFile', 'fail-write-drop') : null;
-  ok(!!eD && !eD.heldInOrder, 'CONTROL (e): a rewrite that drops its held appends when it fails — the two actions are gone from the index — RED', eD);
+  const eD = DROP ? await failedRun(DROP, 'fail-write-drop', 0) : null;
+  ok(!!eD && !!eD.landed && !eD.landed.tail, 'CONTROL (e): a rewrite that drops its held appends — once the writer lands the new index the held action is not in it — RED', eD);
 }
 
 console.log('— (f) r4703: a TORN line is kept byte for byte and its scope swept; an index or a session list that cannot be READ: no removal for that scope, one journal line, no path');
@@ -319,8 +356,8 @@ console.log('— (f2) r4739 M2 (the exactly-once law): an action appended and an
 
 console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\'s bound; (i) one sweep at a time, the route awaits, the boot does not');
 {
-  // (g): the stop lands between the temp write and the rename, with an append held — the rename never happens, the held line is
-  // written to the index that stands, the temp file is removed
+  // (g): the stop lands while the new index's bytes are made (before the store writer's hand), with an append held — the writer is
+  // never handed it, the held line is written to the index that stands, no temp file
   const stopRun = async (Mod, name) => {
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
     const before = indexText(W, P1), sid = idOf(9, 4); let tr = null;
@@ -331,33 +368,51 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
     return { oldStands: after.startsWith(before), heldWritten: after.slice(before.length).includes(sid), tmp: tmpLeft(W, P1).length, threw };
   };
   const g = await stopRun(R, 'stop'), gR = STOPNOWRITE ? await stopRun(STOPNOWRITE, 'stop-nowrite') : null;
-  ok(g.oldStands && g.heldWritten && g.tmp === 0, '(g) the hub\'s STOP while a rewrite is in flight: the rename never happens (the index as it stood), the held append is written to it at the stop, no temp file is left', g);
+  ok(g.oldStands && g.heldWritten && g.tmp === 0, '(g) the hub\'s STOP while the new index is being made: the store writer is never handed it (the index as it stood), the held append is written to it at the stop, no temp file is left', g);
   ok(!!gR && gR.oldStands && !gR.heldWritten, 'CONTROL (g): a stop that does not write the held appends — the action is gone from the index — RED', gR);
-  // (g2) r4703, the stop's FIRST window: the rewrite's rename is in the thread pool when the stop comes — PLACED: the pool's rename lands
-  // right after the stop's first file call (the one interleave that loses at 162a38203: the held line appended to the old file, then
-  // the rename over it)
-  const renameRun = async (Mod, name) => {
+  // (g2) B-574d «browser-trace» (主开发 r14078): THE STOP's WINDOWS WITH THE STORE WRITER, in the hub's own order (server.js shutdownNow:
+  // beginExit, the exit's first pass, the modules' shutdowns — the trace's among them —, the rest pass), on a stand-in writer.
+  // (g2a) the new index HANDED, not taken yet (its pace): made again (rederived), it is in neither exit pass — the old index stands WITH the
+  // held append the trace's stop writes; RED: a rewrite NOT made again — the rest pass writes the bytes made before that append over it
+  const queuedRun = async (Mod, name) => {
     const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
-    const file = path.join(W.DATA, T.TRACE_DIR, P1, R.INDEX_FILE), sid = idOf(9, 5);
-    let tr = null, armed = false, pending = null, landed = null;
-    const hold = async ({ where: w }) => { if (w === 'rewrite-written' && tr) { tr._appendIndex(P1, newEntry(P1, sid)); armed = true; } };
-    const o = { rename: fs.promises.rename, unlinkSync: fs.unlinkSync, appendFileSync: fs.appendFileSync };
-    const land = () => { if (!pending) return; const q = pending; pending = null; try { fs.renameSync(q.from, q.to); landed = { ok: true }; } catch (e) { landed = { code: e && e.code }; } };
-    fs.unlinkSync = function (...a) { try { return o.unlinkSync.apply(fs, a); } finally { land(); } };
-    fs.appendFileSync = function (...a) { try { return o.appendFileSync.apply(fs, a); } finally { land(); } };
-    fs.promises.rename = async function (from, to) {
-      if (!(armed && String(to) === file)) return o.rename.call(fs.promises, from, to);
-      armed = false; pending = { from: String(from), to: String(to) };   // the rename sent to the pool; the stop comes before it lands
-      tr.shutdown(); land();
-      if (landed.code) throw Object.assign(new Error('the rename failed'), { code: landed.code });
-    };
-    let threw = null;
-    try { tr = mkTrace(Mod, W, { hold }); try { await tr.sweep(); } catch (e) { threw = e && e.code; } } finally { fs.promises.rename = o.rename; fs.unlinkSync = o.unlinkSync; fs.appendFileSync = o.appendFileSync; }
-    return { heldInIndex: indexIds(W, P1).includes(sid), renamed: !!(landed && landed.ok), tmp: tmpLeft(W, P1).length, threw };
+    const before = indexText(W, P1), sid = idOf(9, 5);
+    const { Wr } = standWriter(name);
+    let tr = null, staged = false;
+    const hold = async ({ where: w }) => { if (w === 'rewrite-handed' && tr && !staged) { staged = true; tr._appendIndex(P1, newEntry(P1, sid)); Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); tr.shutdown(); Wr.exitFlush(); } };
+    tr = mkTrace(Mod, W, { hold, storeWriter: Wr });
+    try { await tr.sweep(); } catch { /* the stop */ } finally { try { Wr.stop(); } catch { } }
+    return { staged, oldStands: indexText(W, P1).startsWith(before), heldInIndex: indexIds(W, P1).includes(sid), tmp: tmpLeft(W, P1).length };
   };
-  const g2 = await renameRun(R, 'stop-rename'), g2R = UNLINKLAST ? await renameRun(UNLINKLAST, 'stop-rename-old') : null;
-  ok(g2.heldInIndex && !g2.renamed && g2.tmp === 0, '(g2) r4703: the stop while the rename is in the thread pool: the temp file goes FIRST, so the rename fails and the old index stands WITH the held append; no temp file left', g2);
-  ok(!!g2R && !g2R.heldInIndex && g2R.renamed, 'CONTROL (g2): the 162a38203 order (the held lines appended, then the temp file removed) — the rename lands over them, the action is gone from the index — RED', g2R);
+  const g2a = await queuedRun(R, 'stop-queued'), g2aR = RDCUT ? await queuedRun(RDCUT, 'stop-queued-not-made-again') : null;
+  ok(g2a.staged && g2a.oldStands && g2a.heldInIndex && g2a.tmp === 0, '(g2a) the stop with the new index HANDED to the store writer, not taken yet: made again, in neither exit pass — the old index stands WITH the held append the trace\'s stop wrote; no temp file', g2a);
+  ok(!!g2aR && g2aR.staged && !g2aR.heldInIndex, 'CONTROL (g2a): a rewrite NOT made again (rederived cut) — the exit\'s rest pass writes the bytes made before the held append over it: the action is gone from the index — RED', g2aR);
+  // (g2b) the new index IN FLIGHT on the writer's thread when the stop comes (a PLACED hold of that write, 150 ms): the exit's first pass
+  // settles it (a started rename is never taken back) BEFORE the trace's stop — the held append lands in the NEW index; RED: the trace's
+  // stop ahead of the first pass (its lines into the old file, the rename over them); the order is server.js's (pinned below)
+  const flightRun = async (name, stopFirst) => {
+    const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
+    const before = indexText(W, P1), sid = idOf(9, 8);
+    const { S, Wr } = standWriter(name);
+    S.hold(R.INDEX_FILE, 150);
+    const tr = mkTrace(R, W, { storeWriter: Wr });
+    let staged = false;
+    try {
+      const p = tr.sweep(); p.catch(() => { });
+      await until(() => S.applied(R.INDEX_FILE).includes('hold'), 'the new index in flight on the writer\'s thread');
+      tr._appendIndex(P1, newEntry(P1, sid)); staged = true;   // held: the scope's rewrite is running
+      if (stopFirst) { tr.shutdown(); Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); } else { Wr.beginExit(); Wr.exitFlush({ only: 'rank0' }); tr.shutdown(); }
+      Wr.exitFlush();
+      await p;
+    } catch { /* the stop */ } finally { S.unhold(R.INDEX_FILE); try { Wr.stop(); } catch { } }
+    const after = indexText(W, P1);
+    return { staged, landed: after !== before && !after.startsWith(before), heldInIndex: indexIds(W, P1).includes(sid) };
+  };
+  const g2b = await flightRun('stop-in-flight', false), g2bR = await flightRun('stop-in-flight-first', true);
+  ok(g2b.staged && g2b.landed && g2b.heldInIndex, '(g2b) the stop with the new index IN FLIGHT on the writer\'s thread: the exit\'s first pass settles it before the trace\'s stop — the held append lands in the new index', g2b);
+  ok(g2bR.staged && g2bR.landed && !g2bR.heldInIndex, 'CONTROL (g2b): the trace\'s stop AHEAD of the exit\'s first pass — its lines go into the old file and the rename lands over them: the action is gone — RED', g2bR);
+  { const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'); const i0 = SRV.indexOf("SW0.beginExit(); SW0.exitFlush({ only: 'rank0' });"), i1 = SRV.indexOf('try { browserTrace?.shutdown(); } catch {}');
+    ok(i0 > 0 && i1 > i0 && SRV.indexOf('function shutdownNow()') < i0, '(g2b) the order is the hub\'s: server.js shutdownNow runs the writer\'s beginExit and the exit\'s first pass BEFORE browserTrace.shutdown()', { i0, i1 }); }
   // (g3) r4703, the stop's SECOND window: the rename has landed and the held batch's append is in flight when the stop comes — PLACED:
   // the stop runs inside that append, which never lands (the process exits)
   const flushRun = async (Mod, name) => {
@@ -377,7 +432,7 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
   const g3 = await flushRun(R, 'stop-flush'), g3R = NOFLUSH ? await flushRun(NOFLUSH, 'stop-flush-old') : null;
   ok(g3.renamed && g3.first >= 0 && g3.later > g3.first, '(g3) r4703: the stop while the held batch\'s append is in flight after the rename: the stop writes that batch again, then the later held lines — both in the index, in their order', g3);
   ok(!!g3R && g3R.renamed && g3R.first === -1, 'CONTROL (g3): a stop that writes only the lines still held — the batch in flight is gone from the index — RED', g3R);
-  // (h): more than SWEEP_HOLD_MAX appends held — the rewrite gives up before its rename, every held line lands in order
+  // (h): more than SWEEP_HOLD_MAX appends held — the rewrite gives up before the store writer's hand, every held line lands in order
   const many = Array.from({ length: R.SWEEP_HOLD_MAX + 1 }, (_, i) => 'tr-0a' + i.toString(16).padStart(10, '0'));
   const holdRun = async (Mod, name) => {
     const W2 = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
@@ -389,8 +444,8 @@ console.log('— (g) the hub\'s stop while a rewrite is in flight; (h) the hold\
     return { oldStands: after2.startsWith(before2), landed: landed.length, inOrder: J(landed) === J(many), tmp: tmpLeft(W2, P1).length };
   };
   const h = await holdRun(R, 'hold-max'), hR = HOLDNOTHROW ? await holdRun(HOLDNOTHROW, 'hold-max-nothrow') : null;
-  ok(typeof R.SWEEP_HOLD_MAX === 'number' && h.oldStands && h.inOrder && h.tmp === 0, `(h) past SWEEP_HOLD_MAX (${R.SWEEP_HOLD_MAX}) held appends the rewrite gives up BEFORE its rename: the old index stands and all ${many.length} held lines land in it, in order — none dropped`, { held: many.length, landed: h.landed, inOrder: h.inOrder });
-  ok(!!hR && !hR.oldStands, 'CONTROL (h): a rewrite that renames past its hold\'s bound — the old index is replaced while its appends were held — RED', hR);
+  ok(typeof R.SWEEP_HOLD_MAX === 'number' && h.oldStands && h.inOrder && h.tmp === 0, `(h) past SWEEP_HOLD_MAX (${R.SWEEP_HOLD_MAX}) held appends the rewrite gives up BEFORE the store writer's hand: the old index stands and all ${many.length} held lines land in it, in order — none dropped`, { held: many.length, landed: h.landed, inOrder: h.inOrder });
+  ok(!!hR && !hR.oldStands, 'CONTROL (h): a rewrite handed past its hold\'s bound — the old index is replaced while its appends were held — RED', hR);
   // (i)
   const W3 = mkWorld('once', { scopes: [{ pid: P1, n: 120 }], recordings: false });
   const tr3 = mkTrace(R, W3), p1 = tr3.sweep(), p2 = tr3.sweep();
@@ -489,6 +544,34 @@ console.log('— (l) r4703 / r4739, the REQUIRED: a person\'s Sweep press says w
     ok(a1.status === 200 && a1.body.ok === true && !!a1.body.running && a1.body.running.code === 'sweep_running' && a1.body.running.since === NOW && !('removed' in a1.body) && !!done && done.removed > 0 && tr.sweepRunningSince() === 0,
       '(l1) the press waits for the sweep up to its bound, then answers {running: {code: sweep_running, since}} — the sweep held, its start named, nothing claimed removed; released, that sweep finishes by itself', { a1: a1.body, removed: done && done.removed });
   }
+  // (m) B-574d «browser-trace» (主开发 r14078 (2)): THE PRESS KEEPS ITS BOUND while the STORE WRITER holds the new index — the sweep runs,
+  // its new index handed and HELD on the writer's thread (a placed hold until released); the press then waits its bound and answers
+  // «still running» while the hold is in force (the index as it stood) — the rewrite on the writer's thread never makes it wait longer;
+  // released, that sweep finishes by itself. RED: a route that awaits the sweep with no bound — answered only after the release
+  const pressHeld = async (RT, name, waitTurns) => {
+    const W = mkWorld(name, { scopes: [{ pid: P1, n: 40 }], recordings: false });
+    const before = indexText(W, P1);
+    const { S, Wr } = standWriter(name);
+    S.holdUntil(R.INDEX_FILE);
+    const tr = mkTrace(R, W, { pressBound: 30, storeWriter: Wr });
+    const m = await mount(RT, tr);
+    let a = null, atAnswer = null, released = false, done = null;
+    try {
+      const sw = tr.sweep();
+      await until(() => S.applied(R.INDEX_FILE).includes('hold'), 'the store writer holding the new index');
+      const pa = m.press().then((x) => { atAnswer = { held: !released, indexAsItStood: indexText(W, P1) === before }; return x; });
+      for (let k = 0; k < waitTurns && !atAnswer; k++) await new Promise((r) => setTimeout(r, 10));   // returns at the answer; the RED's bound (a press never answered while held) — nothing judged by it
+      released = true; S.unhold(R.INDEX_FILE);
+      a = await pa; done = await sw;
+    } finally { S.unhold(R.INDEX_FILE); m.close(); try { tr.shutdown(); } catch { } try { Wr.stop(); } catch { } }
+    return { status: a && a.status, running: a && a.body && a.body.running ? a.body.running.code : null, atAnswer, removed: done && done.removed, landed: indexText(W, P1) !== before };
+  };
+  {
+    const mm = await pressHeld(RTE, 'press-writer-held', 500), mmR = RTNOBOUND ? await pressHeld(RTNOBOUND, 'press-writer-held-nobound', 50) : null;
+    ok(mm.status === 200 && mm.running === 'sweep_running' && !!mm.atAnswer && mm.atAnswer.held && mm.atAnswer.indexAsItStood && mm.removed > 0 && mm.landed,
+      '(m) B-574d «browser-trace»: the store writer HOLDING the new index, the press answers at its bound — «still running» (sweep_running) while the hold is in force and the index stands as it was; released, the writer lands it and that sweep finishes by itself', mm);
+    ok(!!mmR && !!mmR.atAnswer && !mmR.atAnswer.held && mmR.running === null, 'CONTROL (m): a route that awaits the sweep with no bound — the press is answered only after the writer\'s hold is released — RED', mmR);
+  }
   // (l2) r4739 M1: the reviewer's scene — five profiles, the first index read silent: the pass stops; the press must say the sweep stopped
   const stopRun = async (RT, name) => {
     const W = mkWorld(name, { scopes: [P1, P2, PT, PE, PM].map((pid) => ({ pid, n: 30 })), recordings: false });
@@ -509,6 +592,12 @@ console.log('— (l) r4703 / r4739, the REQUIRED: a person\'s Sweep press says w
   const p = tr.sweep(); await new Promise((res) => setImmediate(res));
   const during = tr.sweepRunningSince(); release(); await p; const after = tr.sweepRunningSince();
   ok(during === NOW && after === 0 && tr.sweepPressBound() === R.SWEEP_PRESS_BOUND_MS, '(l) while a sweep runs the trace answers its start; none after; the press\'s bound is the file\'s number (SWEEP_PRESS_BOUND_MS)', { during, after, bound: tr.sweepPressBound() });
+}
+{ // (e), started above: the store writer refused the new index twice, then landed it
+  const e = await ePending;
+  ok(!e.error && e.removed > 0 && e.whileRefused.length === 2 && e.whileRefused.every((x) => x.oldStands && x.heldNotWritten && x.sweepWaits) && e.landed.newIndex && e.landed.tail && e.landed.once && e.landed.lines === e.landed.want && e.landed.tmp === 0 && e.next.tmp === 0 && e.next.allHeld && e.next.lines === e.landed.want,
+    '(e) B-574d «browser-trace»: the store writer REFUSES the new index twice (placed on its thread) — after each refusal the OLD index stands whole, every held append waits (none written into a file the writer will replace), the sweep waits; an action after the hand is held too (no bound past the hand); the writer tries again and lands it: the new index, then the three held lines in their order, once — none lost, none erased by the landing; no temp file; the next pass clean', e);
+  ok(!e.error && e.namesRemovedPictures > 0, `FOUND (said, not cured in this unit): while the new index is refused the index that stands names ${e.namesRemovedPictures} pictures the pass already removed (the release's order: the pictures, the entry, then the index) — until the writer lands the new one`, { namesRemovedPictures: e.namesRemovedPictures });
 }
 for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 15 })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
 console.log(`\n${pass} passed, ${fail} failed`);

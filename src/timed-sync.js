@@ -79,6 +79,9 @@ const STORES = Object.freeze({
   'browser-lineage-ledger.write': row('write', 'the browser lineage ledger (ndjson)', 'src/server/browser-keeper.js', ['lineageLedger']),   // 6/8: the lineage ledger's appends and its trim, one file lane
   'browser-env-cwd.write': row('write', 'browser-env/<key>.cwd', 'src/server/browser-env.js', ['writeCwdSidecar']),   // 7/8: a C rung's cwd record
   'browser-keeper-records.write': row('write', 'the keeper\'s records (browser-takeovers.json, known-good.json, install-running.json, verified.json)', 'src/server/browser-keeper.js', ['writeRecord']),   // 8/8: the records of the keeper's one door
+  // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): the ledger of the browsers set aside (a person's press waits for its landing) and the action index's sweep rewrite, through the store writer
+  'browser-forgotten.write': row('write', 'browser-forgotten', 'src/server/browser-trace.js', ['saveForgotten']),
+  'browser-trace-index.write': row('write', 'browser-traces/<scope>/index.ndjson', 'src/server/browser-trace.js', ['rewriteIndexAsync']),
   'channels-index.write': row('write', 'channels/index', 'src/channel-store.js', ['markDirty', 'flush']),   // through the store writer (lane hub-loop-stalls commit 2)
   'channels-index.read': row('read', 'channels/index', 'src/channel-store.js'),
   'webhook-replies.write': row('write', 'channels/webhook/replies', 'src/channels/webhook.js', ['queueAppend']),   // B-574d slice «channels-small-stores» (lane nl-journals, r4939): a poll-mode caller's reply queue — handed, its sender answered once it landed

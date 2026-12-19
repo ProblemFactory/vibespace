@@ -1028,13 +1028,12 @@ const HELD_ROWS = Object.freeze({
     reconcile: { why: 'the kept list it assigns holds every lease of a held profile: each lease no live session carries asks the judge first in the drop loop (r11584 R6 (b)), its revoke after that ask on the same road', witness: 'if (d.lease.profileId && heldFor({ profileId: d.lease.profileId })) { heldKept.push(d); continue; }' },
   }),
   'src/server/browser-trace.js': Object.freeze({
-    writeJsonAtomic: { why: 'the module\'s atomic write renames ITS OWN temp file', witness: 'fs.renameSync(tmp, file);' },
-    rewriteIndexAsync: { why: 'the trace\'s own index file', witness: 'await fs.promises.rename(tmp, file);' },
+    // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): writeJsonAtomic, rewriteIndexAsync's rename and the stop's temp unlink
+    // are gone — the ledger and the index's rewrite are the store writer's (its thread renames); their three rows went with them
     finalize: { why: 'the trace\'s own frame files', witness: 'try { fs.unlinkSync(path.join(dir, oldAfter)); }' },
     sweepNow: { why: 'the trace\'s own frame files (the size sweep)', witness: 'await fs.promises.unlink(path.join(scopeDir(sc), f));' },
     forgetOrphan: { why: 'an ORPHAN folder only: a registered profile\'s folder is refused (a held record\'s profile is registered), and a live holder too', witness: "p.dir === dir || p.dir === real)) throw namedError('leased'" },
     deleteForgotten: { why: 'a folder Forget moved aside: its record is gone, and a held profile is never forgotten (K4)', witness: 'await fs.promises.rm(row.dir, { recursive: true, force: true });' },
-    shutdown: { why: 'the trace\'s own temp files at its end', witness: 'try { fs.unlinkSync(rw.tmp); }' },
   }),
 });
 /** the OTHER files: found by the census's own grep (a call into the keeper's acting doors or the trace's Forget on a keeper-like

@@ -1397,7 +1397,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       const yes = await showConfirmDialog({ title: t('Set aside {name}?', { name: String(o.name || '') }), message: [kw && kw.confirm ? kw.confirm : '', t('The directory is moved beside itself (…forgotten-<time>) and listed under “Deleted profiles (kept aside)” below. Nothing is deleted until you click Delete permanently.')].filter(Boolean).join(' '), confirmText: t('Set aside') });
       if (!yes) return;
       const res = await act('/api/browser/orphans/forget', jsonInit('POST', { dir: o.dir }), t('Could not set aside'));
-      if (res) showToast(t('Set aside: {from} → {to}', { from: String(res.from || ''), to: String(res.to || '') }), { duration: 7000 });
+      if (res && !res.notOnDisk) showToast(t('Set aside: {from} → {to}', { from: String(res.from || ''), to: String(res.to || '') }), { duration: 7000 });   // its row not on disk: said by fetchJson's sayNotOnDisk (B-574d «browser-trace»)
       load();
     };
     row.append(adopt, aside);
@@ -1414,7 +1414,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       const yes = await showConfirmDialog({ title: t('Delete {name} permanently?', { name: String(f.label || f.name || f.from || '') }), message: t('This removes the set-aside directory for good — its cookies and logins with it. There is no undo.'), confirmText: t('Delete permanently'), danger: true });
       if (!yes) return;
       const res = await act(`/api/browser/forgotten/${encodeURIComponent(f.id)}/delete`, jsonInit('POST'), t('Could not delete'));
-      if (res) showToast(t('Deleted permanently'), { duration: 4000 });
+      if (res && !res.notOnDisk) showToast(t('Deleted permanently'), { duration: 4000 });   // its record not on disk: said by fetchJson's sayNotOnDisk (B-574d «browser-trace»)
       load();
     };
     row.appendChild(del);

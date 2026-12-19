@@ -18868,4 +18868,7 @@ export default {
   "The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool's hourly limit. It is ready there, and nothing is sent until you type.": "号池会自行把对话移到池里另一个还有额度的账号，每次移动都计入号池每小时的上限。它在那里已就绪，你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2
   "A card in For you asks each time before a conversation moves to another of the pool's accounts.": "每次把对话移到池里另一个账号之前，都会在「待你处理」里用一张卡片问你。",   // lane bl-accounts B-4373 step 2
   "«When a conversation reaches its limit» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now": "「当对话达到额度上限时」已在另一个页面被修改——没有保存任何内容；对话框会按池现在的状态重新打开",   // lane bl-accounts B-4373 step 2 (the stale dialog's toast names the row)
+  // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): a set-aside or a permanent delete whose ledger row did not land
+  "Set aside — but its row in the list of the browsers you set aside is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then leaves the folder set aside with no row naming it.": "已搁置——但它在已搁置的浏览器列表中的那一行还没写到磁盘（存储很慢或出错）。存储可以写时就会写入；在那之前重启，这个文件夹仍被搁置，却没有任何一行列出它。",
+  "Deleted permanently — but the list's record of it is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then shows its row again, for a folder that is gone — delete it again to clear the row.": "已永久删除——但列表中关于它的记录还没写到磁盘（存储很慢或出错）。存储可以写时就会写入；在那之前重启，它的那一行会再次出现，而文件夹已经不在了——再删除一次即可清除这一行。",
 };

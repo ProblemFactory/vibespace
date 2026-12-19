@@ -464,12 +464,12 @@ router.post('/api/browser/orphans/adopt', (req, res) => {
   if (!label.trim()) return res.status(400).json({ error: 'a label is required', code: 'label_required' });
   try { res.json(tr.adoptOrphan({ dir, label })); } catch (e) { fail(res, e); }
 });
-router.post('/api/browser/orphans/forget', (req, res) => {
+router.post('/api/browser/orphans/forget', async (req, res) => {
   if (refuseHost(req, res)) return;
   const tr = traceOr503(res); if (!tr) return;
   const dir = req.body?.dir == null ? '' : String(req.body.dir);
   if (!dir) return res.status(400).json({ error: 'dir is required', code: 'bad-request' });
-  try { res.json(tr.forgetOrphan(dir)); } catch (e) { fail(res, e); }
+  try { res.json(await tr.forgetOrphan(dir)); } catch (e) { fail(res, e); }   // B-574d «browser-trace»: answered once its ledger row landed (bounded)
 });
 router.post('/api/browser/forgotten/:fid/delete', async (req, res) => {
   if (refuseHost(req, res)) return;

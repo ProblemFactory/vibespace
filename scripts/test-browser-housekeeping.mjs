@@ -408,11 +408,11 @@ const hk = R.create({ dataDir: DATA, homeDir: HOME, keeper: stubKeeper, bridge, 
   ok(gateOf(f.ok) && f.removed === P3 && f.to === dirOf('idle') + T.FORGOTTEN_SUFFIX + clock && gateOf(fs.existsSync(f.to)) && !fs.existsSync(dirOf('idle')) && !profiles.some((p) => p.id === P3), 'forget = the directory RENAMED beside itself, then the record removed');
   const ledger = JSON.parse(fs.readFileSync(hk.forgottenFile, 'utf8'));
   ok(ledger.forgotten.length === 1 && ledger.forgotten[0].id === f.ledger.id && ledger.forgotten[0].from === dirOf('idle') && ledger.forgotten[0].dir === f.to && ledger.forgotten[0].deletedAt === null, 'the ledger row was filed (from → to, not deleted)');
-  const o = hk.forgetOrphan(dirOf('orphan-one'));
+  const o = await hk.forgetOrphan(dirOf('orphan-one'));
   ok(gateOf(o.ok) && gateOf(fs.existsSync(o.to)) && !fs.existsSync(dirOf('orphan-one')) && JSON.parse(fs.readFileSync(hk.forgottenFile, 'utf8')).forgotten.length === 2, 'an orphan is forgotten the same way');
-  err = null; try { hk.forgetOrphan('/etc'); } catch (e) { err = e; }
+  err = null; try { await hk.forgetOrphan('/etc'); } catch (e) { err = e; }
   ok(gateOf(err) && err.code === 'not_ours', 'a path outside ~/.agent-browser is refused not_ours');
-  err = null; try { hk.forgetOrphan(dirOf('work')); } catch (e) { err = e; }
+  err = null; try { await hk.forgetOrphan(dirOf('work')); } catch (e) { err = e; }
   ok(gateOf(err) && err.code === 'leased' && verdictOf(fs.existsSync(dirOf('work'))), 'a registered directory cannot be forgotten as an orphan');
   fs.mkdirSync(dirOf('adopt-me')); fs.mkdirSync(path.join(dirOf('adopt-me'), 'Default'));
   const a = hk.adoptOrphan({ dir: dirOf('adopt-me'), label: 'Adopted' });
@@ -461,7 +461,7 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
     const st0 = fs.statSync(h.forgottenFile);
     const bytes0 = pl.torn ? fs.readFileSync(h.forgottenFile) : null;
     const later = path.join(LAB, 'later'); fs.mkdirSync(later); fs.writeFileSync(path.join(later, 'Local State'), '{}');
-    let fr = null, ferr = null; try { fr = h.forgetOrphan(later); } catch (e) { ferr = e; }
+    let fr = null, ferr = null; try { fr = await h.forgetOrphan(later); } catch (e) { ferr = e; }
     const st1 = fs.statSync(h.forgottenFile);
     const notOver = st1.ino === st0.ino && (st1.mode & 0o777) === (st0.mode & 0o777) && (bytes0 === null || fs.readFileSync(h.forgottenFile).equals(bytes0));
     ok(verdictOf(notOver), `${pl.name}: a Forget during the failed read never writes the ledger over (the same file, its bytes and mode as placed)`, JSON.stringify({ ino: [st0.ino, st1.ino], mode: [(st0.mode & 0o777).toString(8), (st1.mode & 0o777).toString(8)], forget: fr ? { ok: fr.ok, to: fr.to } : { code: ferr && ferr.code } }));
@@ -502,7 +502,7 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
           const hc = mk(); fs.mkdirSync(path.dirname(hc.forgottenFile), { recursive: true }); fs.writeFileSync(hc.forgottenFile, bytes0);
           await hc.housekeeping(); await until(() => !hc._forgottenHold || !hc._forgottenHold.held(), 4000); const before = (await hc.housekeeping()).forgottenDamaged || null;
           const co = path.join(LAB, 'ctl-orphan'); fs.mkdirSync(co); fs.writeFileSync(path.join(co, 'Local State'), '{}');
-          let cf = null; try { cf = hc.forgetOrphan(co); } catch (e) { cf = { error: e && e.code }; }   // a save after the lift writes the new list
+          let cf = null; try { cf = await hc.forgetOrphan(co); } catch (e) { cf = { error: e && e.code }; }   // a save after the lift writes the new list
           hc.shutdown();
           const hc2 = mk(); const after = (await hc2.housekeeping()).forgottenDamaged || null; hc2.shutdown();
           ok(!!before && !!cf && cf.ok === true && !after, 'CONTROL (RED): with the note in MEMORY ONLY (a copy whose lift and save never write the mark), a Forget after the lift then a restart says nothing — the folders the old list named are seen by no list', JSON.stringify({ before, forget: cf && (cf.error || cf.to), after }));
@@ -511,7 +511,7 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
       // …and every SAVE carries it: a Forget after the lift, then a restart — still damaged with the same copy's name
       {
         const mid = path.join(LAB, 'mid'); fs.mkdirSync(mid); fs.writeFileSync(path.join(mid, 'Local State'), '{}');
-        let fm = null; try { fm = h.forgetOrphan(mid); } catch (e) { fm = { error: e && e.code }; }
+        let fm = null; try { fm = await h.forgetOrphan(mid); } catch (e) { fm = { error: e && e.code }; }
         const h4 = restart(R); const hv4 = await h4.housekeeping(); h4.shutdown();
         ok(!!fm && fm.ok === true && !!hv4.forgottenDamaged && hv4.forgottenDamaged.copy === hvD.forgottenDamaged.copy && verdictOf((hv4.forgotten || []).some((r) => r.id === fm.ledger.id)), `${pl.name}: a Forget after the lift, then a restart: the mark is still there (every save carries it) beside the new row`, JSON.stringify({ forget: fm && (fm.error || fm.to), damaged: hv4.forgottenDamaged || null }));
       }
@@ -522,11 +522,85 @@ console.log('— ③b the forgotten ledger through a failed read: never emptied,
     }
     // afterwards the ledger behaves as before: a Forget works, its row kept beside what the ledger answers
     const after = path.join(LAB, 'after'); fs.mkdirSync(after); fs.writeFileSync(path.join(after, 'Local State'), '{}');
-    let fa = null; try { fa = h.forgetOrphan(after); } catch (e) { fa = { error: e && e.code }; }
+    let fa = null; try { fa = await h.forgetOrphan(after); } catch (e) { fa = { error: e && e.code }; }
     const rowsA = (await h.housekeeping()).forgotten || [];
     ok(!!fa && fa.ok === true && gateOf(rowsA.some((r) => r.id === fa.ledger.id)) && (verdictOf(pl.torn) || verdictOf(rowsA.some((r) => r.id === seededId))), `${pl.name}: afterwards a Forget works as before — its row filed${pl.torn ? '' : ' beside the row the ledger held'}`, JSON.stringify({ fa: fa && (fa.error || fa.to), rows: rowsA.map((r) => r.id) }));
     h.shutdown();
   }
+}
+
+// ═══ ③c THE LEDGER THROUGH THE STORE WRITER (B-574d «browser-trace», lane lg-store-writes, 主开发 r14072 / r14078) ═══
+// The ledger of the browsers set aside lands through THE STORE WRITER (its thread syncs the temp before the rename); each of the three
+// presses AWAITS its row's landing. On a stand-in writer thread (scripts/fixtures/store-stand-writer.cjs) whose write of
+// browser-forgotten.json is HELD until released (a fact, never a clock), with a grace of 600 ms (the writer's sync bound 200 ms):
+//   (1) THE ORDER stays the release's — the folder moved (a Forget) or removed (the permanent Delete) FIRST, the row's landing after:
+//       read at the moment the writer holds the row's write;
+//   (2) A LANDING THAT DOES NOT COME (the bound passes, the write held): the press answers by its code — set-aside-not-on-disk (a
+//       Forget: the folder set aside, its row listed here, not on disk: a restart before the landing leaves the folder with no row
+//       naming it) or delete-not-on-disk (the folder gone, the file's row still undeleted: a restart shows it again for a folder that
+//       is gone) — never «done» alone; released, the row lands by itself. Landed inside the bound: no code, the row on disk at the answer.
+//   RED (each press): a press that does not await its row's landing — answered done while its row is not on disk
+console.log('— ③c the ledger through the store writer: the order, and a landing that does not come');
+{
+  const SWRc = require('../src/store-writer.js'), STANDc = require('./fixtures/store-stand-writer.cjs');
+  const FG = 'browser-forgotten.json';
+  const REPOC = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const SRCC = fs.readFileSync(path.join(REPOC, 'src/server/browser-trace.js'), 'utf8');
+  const MC = mutantCopies('hk-ledger-landing', REPOC);
+  const RNA = MC.load('src/server/browser-trace.js', anchored(anchored(anchored(SRCC,
+    '    const rowLanded = rowLanding ? await rowLanding : true;\n', '    const rowLanded = true;\n', 'hk-forget-no-wait'),
+    '    const landed = await landing;\n    return { ok: true, from: dir, to, ledger: row, ...(landed ? {} : SET_ASIDE_NOT_ON_DISK) };', '    const landed = true;\n    return { ok: true, from: dir, to, ledger: row, ...(landed ? {} : SET_ASIDE_NOT_ON_DISK) };', 'hk-orphan-no-wait'),
+    '    const landed = await landing;\n    return { ok: true, row, ...(landed ? {} : DELETE_NOT_ON_DISK) };', '    const landed = true;\n    return { ok: true, row, ...(landed ? {} : DELETE_NOT_ON_DISK) };', 'hk-delete-no-wait'), 'ledger-no-wait');
+  const fileRows = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).forgotten || []; } catch { return []; } };
+  const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`); await new Promise((r) => setTimeout(r, 10)); } };
+  let k = 0;
+  // one world: its own data folder (its own ledger), a stale profile to Forget and an orphan folder, both under the suite's browser base
+  const scene = async (Mod, held) => {
+    const tag = `c${++k}`, D = path.join(ROOT, 'ledger-' + tag);
+    fs.mkdirSync(D, { recursive: true });
+    const pid = 'bp-0000c' + String(k).padStart(3, '0'), pdir = dirOf('spare-' + tag), odir = dirOf('loose-' + tag);
+    for (const d of [pdir, odir]) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'Local State'), '{}'); }
+    profiles.push({ id: pid, label: 'Spare ' + tag, provider: 'chromium', dir: pdir, record: false, lastUsedAt: clock - 40 * 86400000, host: null, notes: '' });
+    reg.browsers[pid] = { state: 'ended', pid: null };
+    // held: grace 600 (the bound 200 ms — its expiry IS the leg, the hold makes it certain); landed: 15 s (a bound a loaded box never reaches)
+    const S = STANDc.make(path.join(D, 'stand')), W = SWRc.create({ log: quiet, workerPath: S.path, durableMs: 60000, graceMs: held ? 600 : 15000 });
+    const tr = Mod.create({ dataDir: D, homeDir: HOME, keeper: stubKeeper, bridge, serverSetting: (x) => settings[x], broadcast: () => { }, log: quiet, now, execFileImpl: fakeDu, sweepEveryMs: 0, storeWriter: W });
+    const F = path.join(D, FG), out = { tag };
+    const press = async (name, fn, folder) => {
+      if (held) { S.clearApplied(FG); S.holdUntil(FG); }
+      let atHold = null; const p = fn();
+      if (held) { await until(() => S.applied(FG).includes('hold'), `${name}: the row's write held on the writer's thread`); atHold = { folderAtFrom: fs.existsSync(folder) }; }
+      const r = await p;
+      const atAnswer = { inFile: fileRows(F).some((x) => x.id === (r.ledger || r.row || {}).id && (name !== 'delete' || x.deletedAt)), listed: (await tr.housekeeping()).forgotten.some((x) => x.id === (r.ledger || r.row || {}).id) };
+      if (held) { S.unhold(FG); await until(() => fileRows(F).some((x) => x.id === (r.ledger || r.row || {}).id && (name !== 'delete' || x.deletedAt)), `${name}: the row landing by itself`); }
+      return { code: r.code || null, notOnDisk: r.notOnDisk === true, atHold, atAnswer, r };
+    };
+    try {
+      const f = await press('forget', () => tr.forgetProfile(pid), pdir);
+      out.forget = { ...f, moved: !fs.existsSync(pdir) && !!f.r.to && fs.existsSync(f.r.to) };
+      const o = await press('orphan', () => tr.forgetOrphan(odir), odir);
+      out.orphan = { ...o, moved: !fs.existsSync(odir) && !!o.r.to && fs.existsSync(o.r.to) };
+      const d = await press('delete', () => tr.deleteForgotten(f.r.ledger.id), f.r.to);
+      out.delete = { ...d, removed: !fs.existsSync(f.r.to) };
+    } finally { S.unhold(FG); try { tr.shutdown(); } catch { } try { W.stop(); } catch { } }
+    return out;
+  };
+  const h = await scene(R, true);
+  const goneFirst = (x) => !!x.atHold && x.atHold.folderAtFrom === false;   // (1): at the writer's hold of the row, the folder is moved / removed already
+  ok(goneFirst(h.forget) && goneFirst(h.orphan) && goneFirst(h.delete),
+    '③c (1) THE ORDER stays the release\'s: at the moment the writer holds the row\'s write, the folder is already moved aside (Forget a browser, Forget a folder) or removed (Delete permanently) — the row lands after it', { forget: h.forget.atHold, orphan: h.orphan.atHold, delete: h.delete.atHold });
+  ok(h.forget.notOnDisk && h.forget.code === 'set-aside-not-on-disk' && h.forget.moved && h.forget.atAnswer.listed && !h.forget.atAnswer.inFile,
+    '③c (2) Forget a browser, its row\'s landing NOT come inside the bound: answered set-aside-not-on-disk — the folder set aside, its row listed here, not on disk (a restart before the landing leaves the folder with no row naming it); released, the row lands by itself', h.forget);
+  ok(h.orphan.notOnDisk && h.orphan.code === 'set-aside-not-on-disk' && h.orphan.moved && h.orphan.atAnswer.listed && !h.orphan.atAnswer.inFile,
+    '③c (2) Forget an orphan folder, the same: set-aside-not-on-disk — moved aside, listed, its row not on disk yet; released, it lands', h.orphan);
+  ok(h.delete.notOnDisk && h.delete.code === 'delete-not-on-disk' && h.delete.removed && !h.delete.atAnswer.inFile,
+    '③c (2) Delete permanently, its record\'s landing NOT come: answered delete-not-on-disk — the folder gone, the file\'s row still undeleted (a restart shows it again for a folder that is gone); released, the mark lands', h.delete);
+  const l = await scene(R, false);
+  ok([l.forget, l.orphan, l.delete].every((x) => x.code === null && !x.notOnDisk && x.atAnswer.inFile) && l.forget.moved && l.orphan.moved && l.delete.removed,
+    '③c (2) landed inside the bound: each press answers with no code, its row (its deletion mark) on disk at the answer', { forget: l.forget.code, orphan: l.orphan.code, delete: l.delete.code });
+  const x = await scene(RNA, true);
+  ok([x.forget, x.orphan, x.delete].every((y) => y.code === null && !y.notOnDisk && !y.atAnswer.inFile),
+    'CONTROL ③c: presses that do not await their row\'s landing — each answered done (no code) while its row is not on disk — RED', { forget: x.forget.atAnswer, orphan: x.orphan.atAnswer, delete: x.delete.atAnswer });
 }
 
 // ═══ ④ THE ROUTES in-process ════════════════════════════════════════════════
