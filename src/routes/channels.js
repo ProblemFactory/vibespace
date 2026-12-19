@@ -848,9 +848,10 @@ router.post('/api/channels/decision/learn', async (req, res) => {
  *  `?scope=totals` = the rail badge's two numbers. Every other row: GET /api/channels/rows. Owner-only — an agent
  *  lists through /api/agent/channels (its reach), never this. */
 const CHANNELS_LIST_IS_OWNERS = 'the channels list is the owner\'s — an agent lists conversations through vibespace-channels';
-// B-dfa4 cut 4: the first read after a boot WAITS for the digest's warm-up (its indexes built in slices), at most
-// the engine's bound (r829: one bound for the route and a deferred broadcast — the engine's DIGEST_WAIT_MS) — then reads (a
-// digest past the bound builds whole, the release's road)
+// B-dfa4 cut 4: the first read after a boot WAITS for the digest's warm-up (its indexes built in slices) — every scope. At the
+// engine's bound (r829: the engine's DIGEST_WAIT_MS) the rows left are finished in the reader's turn only when they are at most
+// the walk's one-turn line; past it the reader waits for the walk's landing (lane hub-loop-stalls, 主开发 r13997 (a)): a longer
+// wait after a start on a big store, never a whole build at the bound
 router.get('/api/channels', async (req, res) => {
   try {
     forHost(req);
@@ -858,7 +859,7 @@ router.get('/api/channels', async (req, res) => {
     const scope = req.query.scope == null || req.query.scope === '' ? 'first' : String(req.query.scope);
     if (!['first', 'accounts', 'totals'].includes(scope)) return bad(res, 400, 'scope must be first, accounts or totals', { code: 'bad-request' });
     const eng = engine();
-    if (typeof eng.digestReady === 'function') await eng.digestReady();   // the engine's one deadline (the warm-up's start + its bound)
+    if (typeof eng.digestReady === 'function') await eng.digestReady();   // the warm-up's landing (at its bound: the rows left finished in this turn only when few — r13997 (a))
     res.json(eng.digest({ scope }));
   } catch (e) { fail(res, e); }
 });

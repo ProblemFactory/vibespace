@@ -56,7 +56,7 @@ const SRC = engineSource(REPO);
 const RED = {
   bound: M.write('src/server/channels-engine.js', anchored(SRC, '    if (warmLeft(job.state) > WALK.syncRows) { digestWarmStats.boundWaits++; digestWarmStats.boundLeft = warmLeft(job.state); return false; }\n', '', 'the release\'s bound'), 'release-bound'),
   rebuild: M.write('src/server/channels-engine.js', anchored(SRC, '      if (cx && (censusBuilding.has(rec.id) || (censusBig(cx) && censusRebuild(rec, T, lane, sig, t)))) { censusIxStats.stood++; return { ...cx.kept }; }\n', '', 'the release\'s build'), 'release-build'),
-  patch: M.write('src/server/channels-engine.js', anchored(SRC, '    if (digestWarm) {\n', '    if (digestWarm && !extra) {\n', 'the release\'s side patches'), 'release-patch'),
+  patch: M.write('src/server/channels-engine.js', anchored(SRC, '    if (digestWarm) {\n', '    if (digestWarm && !extra && !digestWarm.boundPassed) {\n', 'the release\'s side patches'), 'release-patch'),   // r14011 T4: the release's line word for word
 };
 
 // THE CHILD: the engine over a copy of the store, the watchdog armed after its open, ONE scene, every hold the watchdog kept in it
@@ -120,10 +120,11 @@ const say = (tag, r) => {
   if (!r || r.error) { info(`${tag}: ${r ? r.error : 'no answer'}`); return; }
   const census = r.holds.filter((h) => /rowClock|censusJudge|censusAdd|clockIndexed/.test(h.line));
   info(`${tag}: ${r.inTurn} census row(s) judged in the scene's turn; the watchdog kept ${r.holds.length} hold(s) ≥ 100 ms in the scene${r.holds.length ? ` — the longest ${Math.max(...r.holds.map((h) => h.ms))} ms` : ''}, ${census.length} naming the census; the walk's longest slice ${Math.max(r.census.maxSliceMs, r.warm.maxSliceMs)} ms`);
-  for (const h of r.holds.slice(0, 4)) info(`  ${h.ms} ms · ${h.verdict} · ${h.samples} sample(s) · ${h.line}`);
+  // NOTE lines: tb's tails keep them (a green run keeps a suite's last line otherwise) — each under 400 characters
+  for (const h of r.holds.slice(0, 4)) console.log(`NOTE ${tag} · ${r.scene} · hold ${h.ms} ms · ${h.verdict} · ${h.samples} sample(s) · ${h.line}`.slice(0, 390));
   // r14007 (1), PRINTED: each walk's rate (rows a second between its first and last seams — on this scene's quiet loop), the
   // warm-up's whole walk and its landing turn (the sorts), its stated snapshot (the keys copied), the rebuild's landing and snapshot
-  if (r.rates && Object.keys(r.rates).length) info(`  rates (rows a second): ${Object.entries(r.rates).map(([w, n]) => `${w} ${n}`).join(' · ')}; the warm-up ${r.warm.walkMs} ms whole, its landing turn ${r.warm.landMs} ms, its snapshot ${r.warm.snapMs} ms; the rebuild's landing ${r.census.landMs} ms, its snapshot ${r.census.snapMs} ms`);
+  if (r.rates && Object.keys(r.rates).length) console.log(`NOTE ${tag} · ${r.scene} · ${ROWS} rows · rates (rows a second): ${Object.entries(r.rates).map(([w, n]) => `${w} ${n}`).join(' · ')}; the warm-up ${r.warm.walkMs} ms whole, its landing turn ${r.warm.landMs} ms, its snapshot ${r.warm.snapMs} ms; the rebuild's landing ${r.census.landMs} ms, its snapshot ${r.census.snapMs} ms; the longest slice ${Math.max(r.census.maxSliceMs, r.warm.maxSliceMs)} ms`.slice(0, 390));
 };
 
 const SCENES = [

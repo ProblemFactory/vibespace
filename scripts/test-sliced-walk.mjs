@@ -38,8 +38,9 @@
 //   (f) red; the release's old whole-map walk → (g) red; cut 3c: cut 3b's road for a mass of touched rows (the fourth build
 //   in one turn) → (c5) red; a merge whose touched rows are not judged meanwhile → (c5) red; cut 3d: the merge asked only
 //   past the rebuild line (cut 3c's) → (c6) red; one budget for the touched-since and the pending rows (cut 3c's) → (c7) red.
-//   r829 (after cut 4): (h8) THE BOUND — the route's reader and a broadcast asked during a held warm-up answered at the bound,
-//       whole; (h9) a slice that throws — waiters released, a broadcast at once, the first read whole; three red controls.
+//   r829 (after cut 4): (h8) THE BOUND — the route's reader and a broadcast asked during a held warm-up answered at the bound
+//       (r13997 (a): when the rows left are at most the walk's one-turn line — the bound finishes them; past it both wait for the
+//       landing); (h9) a slice that throws — waiters released, a broadcast at once, the first read whole; three red controls.
 //   B-dfa4 r5450 (hold (iii), 2026-11-27): (h8) reads the reader answered «landed» at the bound (the reader finishes the warm-up's rows left).
 //   Lane hub-loop-stalls, 主开发 r13997 (a): the reader finishes them only when at most the walk's one-turn line — (h8) holds its warm-up
 //   in the census walk with 100 rows left (the line here 500); past the line the bound waits (test-sliced-walk-holds (j2), test-census-turn).
@@ -815,7 +816,7 @@ const placeWarm = async (e) => { await e.store.index.update(() => { e.store.inde
 // (h8) THE BOUND (r829): a warm-up HELD past the bound — in its census walk, 100 rows left (r13997 (a): at most the walk's one-turn
 // line, so the bound finishes them) — the bound's passing PLACED through the engine's timer seam
 // (`walk.digestTimer`, as censusTimer: the leg fires it, never waits it out): the reader the route is answers at the bound
-// (digestReady() → false) and the digest it then reads is a whole build's; a broadcast asked meanwhile goes out AT the bound
+// (digestReady() → true: the rows left finished and landed in that turn) and the digest it reads is a whole build's; a broadcast asked meanwhile goes out AT the bound
 // (one), never only at the landing; the landing then sends none for asks already made. RED CONTROLS: the bound ignored (the
 // reader waits as long as the warm-up); a broadcast whose bound never arms (it waits for the landing)
 async function boundLeg(EM, tag, { only = null } = {}) {   // `only`: 'ready' / 'bcast' — a red control runs the half it proves

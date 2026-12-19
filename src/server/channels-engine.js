@@ -5841,8 +5841,9 @@ function create(deps = {}) {
   // of the rows and one clock instant; a row touched meanwhile is re-read by each index's own incremental road at its first
   // read after the landing; a whole-map touch STARTS IT AGAIN (DIGEST_WARM_RESTARTS times — then said once, and the first read
   // builds whole). THE LANDING installs each index unless a reader built it whole meanwhile. ITS READERS WAIT: GET
-  // /api/channels awaits digestReady() (bounded); a broadcast asked meanwhile is made ONCE at the landing (the changed keys
-  // merged); a synchronous digest() before the landing builds whole — the release's road, never a partial answer.
+  // /api/channels awaits digestReady() — its bound finishes the rows left only when they are at most the walk's one-turn line,
+  // else the reader is answered at the landing (r13997 (a)); the broadcasts asked meanwhile go at the landing (sendPending: the
+  // ordinary one, then the side patches' one); a synchronous digest() before the landing builds whole — never a partial answer.
   const DIGEST_WARM_RESTARTS = 3;
   const digestWarmStats = { sliced: 0, slices: 0, maxSliceMs: 0, walkMs: 0, restarts: 0, gaveUp: 0, deferred: 0, reread: 0, landMs: 0, notifyMs: 0, boundPassed: 0, finished: 0, finishRows: 0, finishMs: 0, boundWaits: 0, boundLeft: 0, snapMs: 0 };   // landMs / notifyMs: the landing turn's own cost (its sorts; the deferred broadcast)
   /** r13997 (a): side patches asked during the warm-up, merged for its one broadcast — a list is joined, a map's entries merged
@@ -5864,7 +5865,9 @@ function create(deps = {}) {
     return out;
   }
   /** The broadcasts asked during the warm-up, at its landing (or its end): the ORDINARY one as before (when any ordinary key or
-   *  ask was deferred), then ONE carrying every side patch merged (r14007 (4): never beside a key that needs its fetch). */
+   *  ask was deferred), then ONE carrying every side patch merged (r14007 (4): never beside a key that needs its fetch). Both are
+   *  sent once the warm-up no longer stands, so neither is deferred again. Every producer of a side patch asks with full false
+   *  today (r14011): an ask that carried a patch AND asked full would lose its full here — such a producer splits its ask. */
   function sendPending(p) {
     if (p.ordinary) notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false) });
     if (p.extra) notify([...p.sideKeys], { full: false, extra: p.extra });
@@ -5873,7 +5876,8 @@ function create(deps = {}) {
   store.index.onTouch((k) => { if (!digestWarm) return; if (k === null) digestWarm.whole = true; else digestWarm.touched.add(String(k)); });
   /** Resolves when the first digest's indexes are warm (at once when no warm-up runs). */
   // r829 (1): ONE BOUND for every reader that waits on it — GET /api/channels (digestReady's `boundMs`) and a broadcast asked
-  // meanwhile (made at the bound, whole, if the landing has not come): DIGEST_WAIT_MS (a suite's `walk.digestWaitMs`)
+  // meanwhile: DIGEST_WAIT_MS (a suite's `walk.digestWaitMs`). At it the rows left are finished in that turn when few; past the
+  // walk's one-turn line nothing is built at the bound and both are answered at the landing (lane hub-loop-stalls, r13997 (a))
   const DIGEST_WAIT_MS = (walk && Number.isFinite(walk.digestWaitMs)) ? walk.digestWaitMs : 5000;
   // the bound's TIMER (a suite's `walk.digestTimer(fn, ms) → {cancel}`, as censusTimer: a leg PLACES the bound's passing, never
   // waits it out on the wall clock); the default an unref'd setTimeout

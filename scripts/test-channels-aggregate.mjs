@@ -2712,7 +2712,15 @@ console.log("㉑ lane channel-feed-authority (OWNER'S LAW 2026-10-06: fetch the 
       const rows = Object.keys(eh.store.index.live()).length;
       const setupHist = historyCalls(Wh);
       let settleMs = null;
-      if (settle) { clock += 5000; const s0 = performance.now(); await eh.pass('hist'); settleMs = performance.now() - s0; }
+      if (settle) {
+        clock += 5000; const s0 = performance.now(); await eh.pass('hist');
+        // lane hub-loop-stalls (主开发 r13997 (a), r14011 T1): a STANDING census index past the rebuild line is rebuilt in SLICES since
+        // unit 3 (its reads answer the counts as they stood meanwhile) — the settle is that rebuild's landing, waited for here (bounded,
+        // red by name), so the measured pass below is a steady one, as the whole build in the settle pass made it before
+        const inFlight = () => { const s = eh.censusIndexStats ? eh.censusIndexStats() : null; return !!s && s.slicedBuilds !== undefined && s.slicedBuilds > s.slicedLanded + s.slicedEnded; };
+        for (const a0 = Date.now(); inFlight();) { if (Date.now() - a0 > 60000) throw new Error('the census index\'s sliced rebuild never landed in 60 s'); await sleep(5); }
+        settleMs = performance.now() - s0;
+      }
       if (watchId) { await eh.watch('hist', watchId); clock += 1000; await eh.pass('hist'); }   // the watch's own first read is spent here: what follows is the hot timer alone
       clock += 60e3;
       const ids = [...Wh.convs.keys()];
