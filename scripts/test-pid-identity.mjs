@@ -221,28 +221,44 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   const cRel = await serveCase(() => ({}), OC.createServeLocator);
   ok(cRel.sent.length === 1, `CONTROL: the release's birth-less rung signals that serve (${cRel.sent.length} signal) — RED`);
 }
-// ── 主开发 r13927 S0 (b): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the ssh Terminate's id. The command src/ws-handler.js
-//    builds (the builder's ARGV_SCRIPT running «sh -s <the stripped id>») is run AS BUILT by a real sh, as the far login shell would, with
-//    the Terminate's fixed text on its stdin, over a scratch home holding the token file of the stripped id; each client id holds a
-//    dollar-paren, a backquote or a double quote that would make a WITNESS file — none may appear, and the stripped id's token file goes.
-//    RED (the release's form, a copy): the raw id in the rm's double quotes, the text read by the login shell — each witness appears
+// ── 主开发 r13927 S0 (b) / r13928: A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the ssh Terminate's ids. The command
+//    src/ws-handler.js builds (the builder's ARGV_SCRIPT running «sh -s <the keeper's id> <the conversation's own>», each stripped) is run AS
+//    BUILT by a real sh, as the far login shell would, the Terminate's fixed text on its stdin, over a scratch home. (1) each client id holds
+//    a dollar-paren, a backquote or a double quote that would make a WITNESS file: none may appear, its token file goes. (2) r13928: a
+//    conversation attached to a SURVIVING keeper (its keeper's id differs): BOTH token files go, a third file stands. (3) r13928: the keeper's
+//    call reads the null device — a stand-in node that DRAINS its input leaves the rest of the text read: the wait's step and the removal
+//    reached. REDS (copies): the release's raw id in the rm (each witness appears); the one-name form (the conversation's own file stays);
+//    the keeper's call on a line of its own, its input the text (the drain eats the rest: nothing after it runs)
 {
   const RCs0 = require(path.join(REPO, 'src/remote-command.js'));
   const wsSrcS0 = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
-  const STRIP = "const sshSidSafe = String(session.keeperSid || data.sessionId).replace(/[^\\w-]/g, '');";
+  const STRIP = "const sshSidSafe = String(session.keeperSid || data.sessionId).replace(/[^\\w-]/g, '');", OWN = "convSafe = String(data.sessionId).replace(/[^\\w-]/g, '');";
   const stripOf = (id) => String(id).replace(/[^\w-]/g, '');
-  const stand = fs.mkdtempSync(path.join(tmp, 's0-bin-'));
-  for (const prog of ['sleep', 'node']) { fs.writeFileSync(path.join(stand, prog), '#!/bin/sh\nexit 0\n'); fs.chmodSync(path.join(stand, prog), 0o755); }   // the 2 s wait and the keeper's stop: stand-ins
+  const stand = fs.mkdtempSync(path.join(tmp, 's0-bin-')), drain = fs.mkdtempSync(path.join(tmp, 's0-drain-'));
+  fs.writeFileSync(path.join(stand, 'sleep'), '#!/bin/sh\n: > "$HOME/slept"\nexit 0\n'); fs.writeFileSync(path.join(stand, 'node'), '#!/bin/sh\nexit 0\n');
+  fs.writeFileSync(path.join(drain, 'sleep'), '#!/bin/sh\n: > "$HOME/slept"\nexit 0\n'); fs.writeFileSync(path.join(drain, 'node'), '#!/bin/sh\ncat > /dev/null\nexit 0\n');
+  for (const d of [stand, drain]) for (const p of ['sleep', 'node']) fs.chmodSync(path.join(d, p), 0o755);
   const IDS = [['a dollar-paren', 'sid$(touch $HOME/W1)x', 'W1'], ['a backquote', 'sid' + '`' + 'touch $HOME/W2' + '`' + 'x', 'W2'], ['a double quote', 'sid";touch "$HOME/W3";"x', 'W3']];
-  const runTerm = (cmd, stdin, home) => spawnSync('sh', ['-c', cmd], { input: stdin, encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, PATH: `${stand}:${process.env.PATH}` } });
-  const scene = (id) => { const home = fs.mkdtempSync(path.join(tmp, 's0-home-')); fs.mkdirSync(path.join(home, '.vibespace', 'bin'), { recursive: true }); fs.writeFileSync(path.join(home, '.vibespace', 'bin', `.tok-${stripOf(id)}`), 't'); return home; };
-  const tip = IDS.map(([what, id, w]) => { const home = scene(id); const r = runTerm(RCs0.remoteCommand(RCs0.ARGV_SCRIPT, ['sh', '-s', stripOf(id)]), PI.sshTerminateScript() + '\n', home);
-    return { what, w, witness: fs.existsSync(path.join(home, w)), tokGone: !fs.existsSync(path.join(home, '.vibespace', 'bin', `.tok-${stripOf(id)}`)), status: r.status }; });
-  const relText = (id) => `set -- ${stripOf(id)}\n` + PI.sshTerminateScript().replace('rm -f "$HOME/.vibespace/bin/.tok-$1"', `rm -f "$HOME/.vibespace/bin/.tok-${id}"`);   // stale-pins: kept — the RED: the release's raw id
+  const runTerm = (cmd, stdin, home, bin = stand) => spawnSync('sh', ['-c', cmd], { input: stdin, encoding: 'utf8', timeout: 20000, env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` } });
+  const tokDir = (home) => path.join(home, '.vibespace', 'bin');
+  const scene = (...ids) => { const home = fs.mkdtempSync(path.join(tmp, 's0-home-')); fs.mkdirSync(tokDir(home), { recursive: true }); for (const id of ids) fs.writeFileSync(path.join(tokDir(home), `.tok-${stripOf(id)}`), 't'); fs.writeFileSync(path.join(tokDir(home), '.tok-another'), 'kept'); return home; };
+  const built = (keeper, own) => RCs0.remoteCommand(RCs0.ARGV_SCRIPT, ['sh', '-s', stripOf(keeper), stripOf(own)]);
+  const TEXT = PI.sshTerminateScript() + '\n';
+  const has = (home, id) => fs.existsSync(path.join(tokDir(home), `.tok-${stripOf(id)}`));
+  const tip = IDS.map(([what, id, w]) => { const home = scene(id); const r = runTerm(built(id, id), TEXT, home); return { what, w, witness: fs.existsSync(path.join(home, w)), tokGone: !has(home, id), other: has(home, 'another'), status: r.status }; });
+  const relText = (id) => `set -- ${stripOf(id)} ${stripOf(id)}\n` + PI.sshTerminateScript().replace('rm -f "$HOME/.vibespace/bin/.tok-$1" "$HOME/.vibespace/bin/.tok-$2"', `rm -f "$HOME/.vibespace/bin/.tok-${id}"`);   // stale-pins: kept — the RED: the release's raw id
   const rel = IDS.map(([what, id, w]) => { const home = scene(id); runTerm(relText(id), '', home); return { what, w, witness: fs.existsSync(path.join(home, w)) }; });
-  ok(wsSrcS0.includes(STRIP) && wsSrcS0.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])") && !wsSrcS0.includes('.tok-${data.sessionId}') && wsSrcS0.includes("dm.runCmd('sh', ['-c', 'rm -f \"$HOME/.vibespace/bin/.tok-$1\"', 'sh', sidSafe]")
-    && tip.every((x) => !x.witness && x.tokGone && x.status === 0) && rel.every((x) => x.witness),
-    `r13927 S0 (b): the ssh Terminate run AS BUILT under a real sh, its fixed text on stdin, the id an argument — ${tip.map((x) => `${x.what}: witness ${x.witness ? 'MADE' : 'none'}, the token file ${x.tokGone ? 'gone' : 'STANDS'}`).join(' · ')}; the dial road's rm hands the id as sh's argument — RED (the release's raw id in the rm, a copy): ${rel.map((x) => `${x.what}: witness ${x.witness ? 'made' : 'NONE'}`).join(' · ')}`, JSON.stringify({ tip, rel }));
+  const two = (() => { const home = scene('keeper-1', 'conv-2'); runTerm(built('keeper-1', 'conv-2'), TEXT, home); return { keeper: has(home, 'keeper-1'), own: has(home, 'conv-2'), other: has(home, 'another') }; })();
+  const oneName = (() => { const home = scene('keeper-1', 'conv-2'); runTerm(built('keeper-1', 'conv-2'), PI.sshTerminateScript().replace(' "$HOME/.vibespace/bin/.tok-$2"', '') + '\n', home); return { keeper: has(home, 'keeper-1'), own: has(home, 'conv-2') }; })();   // stale-pins: kept — the RED: one name
+  const drained = (text) => { const home = scene('sid-d'); runTerm(built('sid-d', 'sid-d'), text, home, drain); return { slept: fs.existsSync(path.join(home, 'slept')), tokGone: !has(home, 'sid-d') }; };
+  const dr = drained(TEXT), drr = drained(PI.sshTerminateScript().replace('stop "$1" </dev/null 2>/dev/null; ', 'stop "$1" 2>/dev/null\n') + '\n');   // stale-pins: kept — the RED: the call on its own line, its input the text
+  ok(wsSrcS0.includes(STRIP) && wsSrcS0.includes(OWN) && wsSrcS0.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe, convSafe])") && !wsSrcS0.includes('.tok-${data.sessionId}') && wsSrcS0.includes("dm.runCmd('sh', ['-c', 'rm -f \"$HOME/.vibespace/bin/.tok-$1\"', 'sh', sidSafe]")
+    && tip.every((x) => !x.witness && x.tokGone && x.other && x.status === 0) && rel.every((x) => x.witness),
+    `r13927 S0 (b): the ssh Terminate run AS BUILT under a real sh, its fixed text on stdin, the ids arguments — ${tip.map((x) => `${x.what}: witness ${x.witness ? 'MADE' : 'none'}, its token file ${x.tokGone ? 'gone' : 'STANDS'}`).join(' · ')}; the dial road's rm hands the id as sh's argument — RED (the release's raw id in the rm, a copy): ${rel.map((x) => `${x.what}: witness ${x.witness ? 'made' : 'NONE'}`).join(' · ')}`, JSON.stringify({ tip, rel }));
+  ok(!two.keeper && !two.own && two.other && !oneName.keeper && oneName.own,
+    `r13928: a conversation attached to a surviving keeper (its ids differ) — the keeper's token file ${two.keeper ? 'STANDS' : 'gone'}, the conversation's own ${two.own ? 'STANDS' : 'gone'}, a third file ${two.other ? 'stands' : 'REMOVED'} — RED (the one-name form, a copy): the conversation's own file ${oneName.own ? 'stays' : 'GONE'}`, JSON.stringify({ two, oneName }));
+  ok(dr.slept && dr.tokGone && !(drr.slept && drr.tokGone),
+    `r13928 (1): a keeper stand-in that drains its input — the wait's step ${dr.slept ? 'reached' : 'NOT reached'}, the token file ${dr.tokGone ? 'gone' : 'STANDS'} (the call reads the null device) — RED (the call on its own line, its input the text, a copy): the wait ${drr.slept ? 'REACHED' : 'not reached'}, the token file ${drr.tokGone ? 'GONE' : 'stays'}`, JSON.stringify({ dr, drr }));
 }
 // ── r7403 (2) THE FAST TWIN OF test-pid-identity-procs' SETUP: that heavy suite runs rarely, so the premises its real-process legs stand
 //    on are read HERE at every gate — the ssh kill template found by its own reading, the sweep's printed words, the keeper's fields
@@ -250,8 +266,8 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   const wsSrcT = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   // 主开发 r13927 S0 (b): the Terminate's FIXED text lives in src/proc-identity.js (sshTerminateScript), read by the far sh on its stdin
   // with the stripped id as its argument — the reader sets «$1» as the built command does
-  const tmT = wsSrcT.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])") && wsSrcT.includes("termChild.stdin.end(PI.sshTerminateScript() + '\\n');");
-  const sshKillT = tmT ? `set -- sid-x\n${PI.sshTerminateScript()}` : '';
+  const tmT = wsSrcT.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe, convSafe])") && wsSrcT.includes("termChild.stdin.end(PI.sshTerminateScript() + '\\n');");
+  const sshKillT = tmT ? `set -- sid-x sid-x\n${PI.sshTerminateScript()}` : '';
   ok(!!tmT && PI.sshTerminateScript().startsWith('vs_same_proc() {') && /vs_same_proc "\$P" "\$T"/.test(sshKillT) && sshKillT.includes('kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"'), 'FAST TWIN (r7403): the ssh kill template test-pid-identity-procs runs is found by its own reading, embeds the sh twin, compares before its signals and says UNPROVEN for a birthless record');
   const legsT = require(path.join(REPO, 'src/writer-sweep.js')).sweepSharedLegs();
   ok(/SWEPT:/.test(legsT) && /REFUSED:/.test(legsT) && legsT.includes('kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"') && /\$RID/.test(legsT), 'FAST TWIN (r7403): the writer sweep\'s shared legs the heavy suite runs over a local sh print SWEPT / REFUSED / UNPROVEN and read $RID (the plant\'s line is the one its legacy control replaces)');

@@ -825,7 +825,7 @@
   },
   {
    "file": "src/ws-handler.js",
-   "at": "const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])],",
+   "at": "const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe, convSafe])],",
    "n": 1,
    "cls": "built"
   },

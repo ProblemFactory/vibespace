@@ -854,11 +854,12 @@ function registerWsHandler(wss, ctx) {
             // it — vs_same_proc, the sh twin; a mismatch prints REFUSED:<pid>:<why> and kills nothing (the keeper
             // stop prints its own); B-0bd4 U1: a birth-less meta whose pid answers prints UNPROVEN:<pid> and is NEVER signalled
             // 主开发 r13927 S0 (b): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the far sh reads the Terminate's FIXED text
-            // (PI.sshTerminateScript) on its standard input and takes the session's id as its ARGUMENT: the stripped id, the one the state
-            // file and the keeper take, encoded by the one builder (src/remote-command.js ARGV_SCRIPT runs «sh -s <id>»); the client's
-            // sessionId, raw, no longer reaches the token file's removal
-            const RCT = require('./remote-command.js');
-            const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe])],
+            // (PI.sshTerminateScript) on its standard input and takes the session's ids as its ARGUMENTS — the keeper's (the state file and
+            // the keeper take it) and the conversation's own (主开发 r13928: its token file, shipped at an attach too), each stripped,
+            // encoded by the one builder (src/remote-command.js ARGV_SCRIPT runs «sh -s <keeper's> <own>»); the client's sessionId, raw,
+            // no longer reaches the token files' removal
+            const RCT = require('./remote-command.js'), convSafe = String(data.sessionId).replace(/[^\w-]/g, '');
+            const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe, convSafe])],
               { env: hosts.sshEnv(), timeout: 15000 }, (err, stdout) => {
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 try { sayKillWithheld(stdout, h.name, session); } catch {}

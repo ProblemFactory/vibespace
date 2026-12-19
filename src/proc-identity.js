@@ -696,14 +696,16 @@ function identityFromToken(pid, token, bootId) {
  *  /proc/sys/kernel/random/boot_id; else `ps -o lstart= -p`. Embedded verbatim by the writer sweep and the ssh kill,
  *  exactly as cliIdentityShellFns() is; test-pid-identity drives it against a REAL scratch sleep. */
 // 主开发 r13927 S0 (b): THE ssh TERMINATE's FIXED TEXT — the far sh reads it on its STANDARD INPUT (src/ws-handler.js) and takes the
-// session's id as its FIRST ARGUMENT («$1»: the stripped id, handed by the one builder as an encoded argument), never as text of it — the
-// state file, the keeper's stop and the token file's removal all take that one id. B-5ee1 / B-0bd4 U1 as they were: the recorded birth
-// compared before either signal (vs_same_proc), a birth-less pid that answers said UNPROVEN and never signalled
+// session's ids as its ARGUMENTS, never as text of it: «$1» the keeper's id (the state file, the keeper's stop), «$2» the conversation's
+// own (主开发 r13928: an attach to a surviving keeper ships a token file under the conversation's own id too — both files go; equal ids
+// remove one file twice), each stripped and handed by the one builder as an encoded argument. The keeper's call reads the null device:
+// the text itself is the far sh's standard input. B-5ee1 / B-0bd4 U1 as they were: the recorded birth compared before either signal
+// (vs_same_proc), a birth-less pid that answers said UNPROVEN and never signalled
 function sshTerminateScript() {
   return `${procIdentityShellFns()}\nM="$HOME/.vibespace/agentd/state/sessions/$1.json"; P=$(grep -o '"childPid":[0-9]*' "$M" 2>/dev/null | cut -d: -f2); T=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$M" 2>/dev/null | head -1); `
     + `if [ -n "$P" ] && [ -n "$T" ] && ! vs_same_proc "$P" "$T"; then case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$P:$VS_SAME_WHY";; esac; P=; fi; if [ -n "$P" ] && [ -z "$T" ]; then kill -0 "$P" 2>/dev/null && echo "UNPROVEN:$P"; P=; fi; [ -n "$P" ] && kill $P 2>/dev/null; `
-    + `node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$1" 2>/dev/null; `
-    + `sleep 2; [ -n "$P" ] && vs_same_proc "$P" "$T" && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-$1"`;
+    + `node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$1" </dev/null 2>/dev/null; `
+    + `sleep 2; [ -n "$P" ] && vs_same_proc "$P" "$T" && kill -9 $P 2>/dev/null; true; rm -f "$HOME/.vibespace/bin/.tok-$1" "$HOME/.vibespace/bin/.tok-$2"`;
 }
 function procIdentityShellFns() {
   return `vs_same_proc() {
