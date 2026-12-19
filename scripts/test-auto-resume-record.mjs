@@ -61,8 +61,15 @@ if (!STALLS) console.log('(the red-control runs of the stall scenes M, M2, M4, O
 // r7512: THE REAL WRITE UNDER A PLACED CLOCK WAITS FOR ITS OWN END (the writer's exit form, deadline: Infinity) — never the real writer's
 // own wall-clock bound (a third of the grace, 200 ms in the legs of graceMs 600): only the leg's PLACED clock judges such a landing (T, TA, TB, M2, M4)
 const ownEnd = (o = {}) => ({ ...o, budgetMs: undefined, deadline: Infinity });
+// 主开发 r14121 (the release's hosted run, T3 red twice on a slow runner): a leg on the REAL clock whose fact is the record's LANDING
+// (the yes) takes a writer whose landing bound no slow machine crosses — graceMs 30000, its bound 10 s (as T4) — never the 600-grace
+// writer's 200 ms, which a loaded runner crosses between the hold and its lifting (the landing then answered NO: another road, another
+// word). PAST_THE_BOUND_MS: a pause the legs place between the in-flight read and the lifting, longer than that 200 ms
+const LANDS_GRACE_MS = 30000, PAST_THE_BOUND_MS = 300;
 /** a wait ON THE FACT the leg judges, its expiry a NAMED harness line (r4340 law 1) */
 const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(10); } };
+/** r14121: the product's own word for a continue not sent on its yes — its journal line «its record landed and nothing was sent (<word>)» */
+const whyOf = (logs, id) => { const m = logs.map((l) => new RegExp(`^\\[auto-resume\\] ${id}: its record landed and nothing was sent \\(([a-z-]+)\\)`).exec(l)).find(Boolean); return m ? m[1] : null; };
 const LAND_CHECK = "    const out = landRecordThen(`the continue of ${id}`, { tick }, (landed, why) => {";   // r11645: the record's landing, on the writer's reply road
 // 主开发 r5135 law 1: A CONTROL IS JUDGED ON THE FACT THAT ITS PLANT WAS IN FORCE. Each red copy carries its WITNESS — the planted site
 // marks itself when the product reaches it (MARK, counted here; the copy a CHILD runs appends its mark to a file — KMARK); a placed
@@ -467,7 +474,7 @@ console.log('O. r5209: LANDED is the CURRENT version WRITTEN — an older job of
 console.log('G. 主开发 r11708 (the must): A CONVERSATION THAT IS GONE GETS NOTHING BACK — forgotten while its record is out, the write then failing');
 {
   const goneRun = async (Mod) => {
-    plantWindow(); const d = dirOf('g'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    plantWindow(); const d = dirOf('g'), W = mkW({ graceMs: LANDS_GRACE_MS, durableMs: 60000 }), F = fileOf(d);   // r14121: the placed failure is what makes it not land, never the bound
     const sessions = new Map([['g1', sess()]]), sent = [];
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
@@ -549,10 +556,10 @@ console.log('X. 主开发 r11646 (ii): THE FIRING MARK COMES DOWN ON EVERY ROAD 
   // put back, and the exit's flush writes it: the next start finds the arm; the firing mark is down. (Delivered: H1; not delivered: L1, T1;
   // gone: G1 — each ends with the mark down.) RED: the fire's settle that lowers the mark removed — it stays up for good
   const exitRun = async (Mod) => {
-    plantWindow(); const d = dirOf(Mod === AR ? 'x' : 'xx'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    plantWindow(); const d = dirOf(Mod === AR ? 'x' : 'xx'), W = mkW({ graceMs: LANDS_GRACE_MS, durableMs: 60000 }), F = fileOf(d), logs = [];   // r14121: the yes lands on any machine
     const sessions = new Map([['x1', sess()]]), sent = [];
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
-      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, log: (l) => logs.push(String(l)) }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('x1', sessions.get('x1'), resets, '5h limit'));
     W.flushSync([F]); await setupLanded(W, F);
@@ -565,10 +572,10 @@ console.log('X. 主开发 r11646 (ii): THE FIRING MARK COMES DOWN ON EVERY ROAD 
     hush(() => W.exitFlush());   // the exit's flush: what is owed now is written
     await Promise.race([ar.whenSettled(), sleep(3000)]);
     let armAfter = null; try { armAfter = !!(JSON.parse(fs.readFileSync(F, 'utf8')).armed || {}).x1; } catch { armAfter = null; }
-    return { n, sent: sent.length, armAfter, mark: !!sessions.get('x1')._arFiring, read: plantRead('X') };
+    return { n, sent: sent.length, armAfter, mark: !!sessions.get('x1')._arFiring, why: whyOf(logs, 'x1'), read: plantRead('X') };
   };
   const x = await exitRun(AR);
-  ok(x.n === 1 && x.sent === 0 && x.armAfter === true && x.mark === false, 'X1 the hub stops while a record is out: its yes meets the stop — NOT delivered, the wait put back and written by the exit\'s flush (the next start continues it once); the firing mark down', x);
+  ok(x.n === 1 && x.sent === 0 && x.why === 'stopping' && x.armAfter === true && x.mark === false, 'X1 the hub stops while a record is out: its yes meets the stop (its own word, stopping) — NOT delivered, the wait put back and written by the exit\'s flush (the next start continues it once); the firing mark down', x);
   const XSRC = anchored(ARSRC, "      track(done.then(() => { }, () => { }).then(() => { pressEnd(0); session._arFiring = false; }));", "      track(done.then(() => { }, () => { }).then(() => { pressEnd(0);" + MARK('X') + " }));", 'the settle that lowers the mark');
   const xx = await exitRun(MUT.load('src/server/auto-resume.js', XSRC, 'mark-left-up'));
   redIf(xx.read > 0, `the copy's settle without the mark read ${xx.read} time(s)`, xx.mark === true, 'RED CONTROL (the fire\'s settle without lowering the mark): the firing mark stays up for good — that conversation\'s continues stopped until a restart — red', xx);
@@ -803,11 +810,11 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
   // T2: EACH CHECK MADE AGAIN ON THE YES, ALONE — the record's write held, ONE change while it is out (armed again, switched off, the account
   // moved, the person's own turn — the plain streaming half —, the hub's stop), then it lands: NOT delivered. Each red removes that ONE check
   const recheckRun = async (Mod, check) => {
-    plantWindow(); const d = dirOf('t2-' + check), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d);
+    plantWindow(); const d = dirOf('t2-' + check), W = mkW({ graceMs: LANDS_GRACE_MS, durableMs: 60000 }), F = fileOf(d), logs = [];   // r14121: the yes lands on any machine
     let on = true, key = 'A';
     const s1 = sess(), sessions = new Map([['r1', s1]]), sent = [];
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? on : undefined),
-      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, fireIdentity: () => ({ key, name: key }) }));
+      sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W, fireIdentity: () => ({ key, name: key }), log: (l) => logs.push(String(l)) }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('r1', s1, resets, '5h limit'));
     W.flushSync([F]); await setupLanded(W, F);
@@ -822,8 +829,9 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
     SAND.unhold('auto-resume.json');
     if (check === 'stopping') { await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land'); hush(() => W.exitFlush()); }
     await Promise.race([ar.whenSettled(), sleep(3000)]);
-    return { check, n, sent: sent.length, read: plantRead('T2') };
+    return { check, n, sent: sent.length, why: whyOf(logs, 'r1'), read: plantRead('T2') };
   };
+  const WHY = { 'stopping': 'stopping', 're-armed': 're-armed', 'streaming': 'its-own-turn', 'switched-off': 'switched-off', 'account-moved': 'account-moved' };   // r14121: the product's own word for each
   const CHECKS = {
     'stopping': ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", ''],
     're-armed': ["            if (armed.has(id)) return 're-armed';\n", ''],
@@ -833,7 +841,7 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
   };
   for (const [check, [line, kept]] of Object.entries(CHECKS)) {
     const t = await recheckRun(AR, check);
-    ok(t.n === 1 && t.sent === 0, `T2 (${check}) changed while the record is out: on its yes NOTHING is delivered — that check alone stops it`, t);
+    ok(t.n === 1 && t.sent === 0 && t.why === WHY[check], `T2 (${check}) changed while the record is out: on its yes NOTHING is delivered — that check alone stops it, said by its own word (${WHY[check]})`, t);
     if (STALLS) {
       const tx = await recheckRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, line, '           ' + MARK('T2') + kept + '\n', `only the ${check} check removed`), 'recheck-' + check), check);
       redIf(tx.read > 0, `the copy's yes read ${tx.read} time(s)`, tx.sent === 1, `RED CONTROL (only the ${check} check removed from the yes): the continue is delivered — red`, tx);
@@ -842,8 +850,8 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
 
   // T3: THE BULK's OWN EXIT ROAD — its record's write held, the hub's stop begins, the write lands: the yes meets the stop — nothing sent,
   // its row says «stopping», its hold given back once, the noted fire taken back, the firing mark down
-  const bulkExitRun = async (Mod) => {
-    plantWindow(); const d = dirOf('t3'), W = mkW({ graceMs: 600, durableMs: 60000 }), F = fileOf(d), sent = [], rel = [], taken = [];
+  const bulkExitRun = async (Mod, { graceMs = LANDS_GRACE_MS, pauseMs = PAST_THE_BOUND_MS, tag = 't3' } = {}) => {
+    plantWindow(); const d = dirOf(tag), W = mkW({ graceMs, durableMs: 60000 }), F = fileOf(d), sent = [], rel = [], taken = [];
     const row = { backend: 'claude', mode: 'chat', pty: {}, name: 'B3', _slot: 'A', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } };
     const rows = new Map([['b3', row]]);
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: rows, serverSetting: () => false, sendToSession: (id) => { sent.push(id); return true; }, storeWriter: W,
@@ -854,6 +862,7 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
     SAND.holdUntil('auto-resume.json');
     const r0 = hush(() => ar.resumeBatch({}));
     await waitFor(() => W.stats().some((x) => x.file === F && x.inflight), 5000, 'the bulk record\'s write to be in flight');
+    if (pauseMs) await sleep(pauseMs);   // r14121: a slow machine's pause, PLACED — past the 600-grace writer's 200 ms landing bound
     W.beginExit(); SAND.unhold('auto-resume.json');
     await waitFor(() => !W.stats().some((x) => x.file === F && x.inflight), 10000, 'the held write to land');
     hush(() => W.exitFlush());
@@ -861,7 +870,11 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
     return { sent: sent.length, failed: ((st && st.failed) || []).map((f) => f.why), held: taken.length, released: rel.length, eachOnce: new Set(rel).size === rel.length && rel.length === taken.length, fire: ar._fires.has('b3'), mark: row._arFiring === true, read: plantRead('T3') };
   };
   const t3 = await bulkExitRun(AR);
-  ok(t3.sent === 0 && t3.failed.join() === 'stopping' && t3.eachOnce && t3.fire === false && t3.mark === false, 'T3 the bulk\'s record lands inside the hub\'s stop: nothing sent, its row «stopping», every hold taken given back once, its noted fire taken back, the firing mark down', t3);
+  ok(t3.sent === 0 && t3.failed.join() === 'stopping' && t3.eachOnce && t3.fire === false && t3.mark === false, 'T3 the bulk\'s record lands inside the hub\'s stop — even after a pause past the old 200 ms bound (r14121): nothing sent, its row «stopping», every hold taken given back once, its noted fire taken back, the firing mark down', t3);
+  // r14121, THE MECHANISM OF THE HOSTED RED, as a control: the release's 600-grace writer (its landing bound 200 ms) with the same pause —
+  // the landing is answered NO at its bound, no put-back comes, and the row says storage-busy: the leg as it stood judged that window
+  const t3w = await bulkExitRun(AR, { graceMs: 600, tag: 't3w' });
+  ok(t3w.sent === 0 && t3w.failed.join() === 'storage-busy' && t3w.eachOnce && t3w.mark === false, 'RED CONTROL (the leg as it stood: the 600-grace writer, a pause past its 200 ms landing bound): the row says storage-busy, never stopping — the hosted runner\'s red, its mechanism shown; the leg above is red on it', t3w);
   if (STALLS) {
     const t3x = await bulkExitRun(MUT.load('src/server/auto-resume.js', anchored(ARSRC, '          if (stopping) { pb(); r({ putBack: null, stopping: true }); return; }\n', '         ' + MARK('T3') + '\n', 'the bulk\'s stop on the yes removed'), 'bulk-no-stop'));
     redIf(t3x.read > 0, `the copy's yes read ${t3x.read} time(s)`, t3x.sent === 1, 'RED CONTROL (the bulk\'s stop check on its yes removed): the continue is delivered inside the hub\'s stop — red', t3x);
