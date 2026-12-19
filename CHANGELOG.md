@@ -2,6 +2,11 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.449 — 2026-12-19
+
+### Fixed
+- Codex: an image the agent looked at is shown as that look saw it when the conversation's record can give it; a card that falls back to the current file says so.
+
 ## 2.369.448 — 2026-12-19
 
 ### Added
