@@ -1333,7 +1333,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const WORKER = { kind: 'agent', id: 'agent-1', name: 'Worker' };
   // (B) an attachment of an old thread KEPT under the account's id (data/channels/files: its path is the account id's, src/channel-files.js layoutOf)
   const ATT_AT = now() - 3 * 86400e3, SPEC = (id) => ({ account: id, kind: 'gmail', conv: 'old_0', msg: 'm-old-0', msgAt: ATT_AT, att: 'k1', name: 'deck.pdf', mime: 'application/pdf' });
-  const linkAs = async (e, code) => { const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, code, { eng: e }); return (await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true })).adapter.id; };
+  const linkAs = async (e, code) => { const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, code); return (await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true })).adapter.id; };
   const recOf = (e, id) => e.adapterRecords().adapters.find((r) => r.id === id);
   // 主开发 r13977 K1: the raw-API tier rows keyed by an id (the grants store's own door), and a tier the person gives on that id
   const APIm = require(path.join(REPO, 'src/channel-api.js'));
@@ -1359,7 +1359,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     await e.setAccess(first, { kind: 'account' }, [{ principal: WORKER }]);
     const tierSet = !!((await plantTier(e, first)) || {}).ok && apiRowsOf(e, first) === 1;   // r13977 K1 (a): a raw-API tier the person gave the earlier link
     await e.store.files.put({ ...SPEC(first), stream: require('stream').Readable.from([Buffer.from('DECK!')]) });
-    const hadGrant = (e.adapterView(recOf(e, first)).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    const hadGrant = (((e.adapterView(recOf(e, first)) || {}).accountGrain || {}).access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
     // the removal refuses an account still referenced (account-referenced, by design): the person releases the agent's access first;
     // what a removal does NOT count — the raw-API tier row — is what K1 (a) proves gone with it
     await e.setAccess(first, { kind: 'account' }, []);
@@ -1369,7 +1369,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     // K1 (b): a tier row an OLDER removal left on the id (the release kept the tiers), planted now as a store written before this update holds it
     const stale = !!((await plantTier(e, first)) || {}).ok && apiRowsOf(e, first) === 1;
     const again = await linkAs(e, 'c-d');   // the SAME address, added back
-    const grantNow = (e.adapterView(recOf(e, again)).accountGrain.access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
+    const grantNow = (((e.adapterView(recOf(e, again)) || {}).accountGrain || {}).access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
     const tierNow = apiRowsOf(e, again);
     // r13976 (3) THE READ STATE: a watcher of the new link waits on its conversation BEFORE the archive is re-bound and served; the take-back
     // raises no unread count and wakes nobody — and the same counters count ONE for one live message after it (the positive control)
@@ -1471,8 +1471,8 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   // the update re-mints the second INSIDE the write (and clears that id's grants), so two mailboxes never share an id
   const twoScene = async ({ e }) => {
     const staleBare = !!((await plantTier(e, 'gmail')) || {}).ok && apiRowsOf(e, 'gmail') === 1;
-    const s1 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s1.flow, 'c-b', { eng: e });
-    const s2 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s2.flow, 'c-c', { eng: e });
+    const s1 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s1.flow, 'c-b');
+    const s2 = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s2.flow, 'c-c');
     const doors = e.coldDoors, orphanFor0 = doors.orphanFor;
     let met = 0, open = null; const both = new Promise((z) => { open = z; });
     const fallback = setTimeout(() => open(), 3000);   // never a hang: a connect that never lists is reported by `met`
@@ -1607,7 +1607,7 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const owedScene = async (E, tag) => {
     const { e } = mkEng(E, tag);
     const gs = GSm.forDir(path.join(ROOT, tag));
-    const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, 'c-b', { eng: e });
+    const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }); await land(s.flow, 'c-b');
     gs.owe('the test: data/grants.json waits for its boot step');
     const tryConnect = async () => { try { const c = await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true }); return { ok: true, id: c.adapter.id }; } catch (err) { return { status: err.status, code: err.code }; } };
     const first = await tryConnect();
