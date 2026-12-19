@@ -12,7 +12,7 @@
 //   ④ (r7505, box row 2078): the rows the heavy suite drives — each argv led by its verb and admitted by the table, driven through
 //      the fake driver with the heavy suite's own reply and detail builders; RED: the release's first row and its stand-in's crash
 // Run: node scripts/test-browser-peer-driver-premise.mjs
-import { scratch } from './scratch.mjs';
+import { scratch, deadPort } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -32,7 +32,7 @@ const ROOT = scratch('peer-driver-premise');
 fs.rmSync(ROOT, { recursive: true, force: true });
 const KD = path.join(ROOT, 'data'), KH = path.join(ROOT, 'home'), KXD = path.join(ROOT, 'run'), BIN = path.join(ROOT, 'bin'), ST = path.join(ROOT, 'ab-state');
 for (const d of [KD, KH, KXD, BIN, ST]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-const deadPort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// deadPort is scratch.mjs's — 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const DEAD_CDP = await deadPort();   // the fake's cdp url: a port the kernel just released, never a fixed one (§81)
 // THE FAKE agent-browser (test-browser-handles' own, trimmed to the verbs a launch and one driver call use)
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}

@@ -31,7 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratchDir, rootedIdsOf, daemonIdsOf, anchored } from './scratch.mjs';
+import { scratchDir, rootedIdsOf, daemonIdsOf, anchored, freePort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import * as HB from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -86,7 +86,7 @@ mid.on('exit', () => http.createServer((q, s) => s.end('{}')).listen(Number(proc
   console.error('stand-in hub ' + process.pid + ' says this on stderr');
 }));
 `;
-const freePortOf = async () => { const net = await import('node:net'); return new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); }); };
+const freePortOf = () => freePort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const plant = (root) => { for (const d of ['t', 'proj', 'home', 'dev']) fs.mkdirSync(path.join(root, d), { recursive: true }); fs.writeFileSync(path.join(root, 't', 'server.js'), STANDIN); };
 const envFor = (root, tag) => ({ PATH: process.env.PATH, HOME: path.join(root, 'home'), VIBESPACE_VNC_DISPLAY: 'stand-in', VIBESPACE_VNC_PORT: 'stand-in', HB_ROOT: root, HB_OUT: OUT, HB_TAG: tag });
 const readPid = (f) => { try { return Number(fs.readFileSync(f, 'utf8')) || null; } catch { return null; } };

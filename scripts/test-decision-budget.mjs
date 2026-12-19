@@ -30,7 +30,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
-import { scratch } from './scratch.mjs';
+import { scratch, deadPort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -190,7 +190,7 @@ console.log('⑧ nothing sent ⇒ released, never settled — the judge AND the 
   const KEYOR = ['sk-or-v1-', 'b'.repeat(40)].join('');
   const fetchFailed = (cause) => Promise.reject(Object.assign(new TypeError('fetch failed'), { cause }));
   const coded = (msg, code) => Object.assign(new Error(msg), { code });
-  const closed = await new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const closed = await deadPort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   let n = 0;
   /** one judgment + one draft through the SAME engine over `fetchImpl` → what each use was charged */
   const both = async (fetchImpl, baseUrl = null) => {

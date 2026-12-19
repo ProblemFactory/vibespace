@@ -39,7 +39,7 @@ import path from 'node:path';
 import http from 'node:http';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, deadPort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { ROWS as SPAWN_ROWS } from './spawn-env-census.mjs';
@@ -127,7 +127,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const API = `http://127.0.0.1:${server.address().port}`;
-const closedPort = await new Promise((r) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const closedPort = await deadPort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 // the command the CLI starts: it says what it saw (argv + env names) and exits as asked — `wait-term` waits for a SIGTERM, `self-usr2`
 // ends by its own SIGUSR2 — through the product's identity end (src/proc-identity.js signalIdentity: the kill law, no bare pid);
 // it never stands past its own deadline (r10800 R10: a child of a child must not stand after a red)

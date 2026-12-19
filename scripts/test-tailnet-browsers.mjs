@@ -53,7 +53,7 @@ import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -469,7 +469,7 @@ let ARG = null;
   ok('N5 SCENE — the refused port refuses AS A FACT for the leg\'s whole life (held by this suite: a connect there refused ECONNREFUSED, a listen there refused EADDRINUSE, before the leg asks and after)', gateOf(rf5.ok) && verdictOf(rf5b.ok), { before: rf5, after: rf5b });
   // RED CONTROL (the release's form): a port bound and closed is TAKEN at will by a listen of this suite's own (the other process of
   // the hosted red), and a connect there then ANSWERS, so the old premise breaks; the held port refused that same listen (EADDRINUSE)
-  const oldPort = await (async () => { const s = net.createServer(); const p = await new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port))); await new Promise((r) => s.close(r)); return p; })();
+  const oldPort = await freePort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const thief = net.createServer((sock) => { sock.on('error', () => { }); sock.end(); });
   const stolen = await new Promise((res) => { thief.once('error', (e) => res((e && e.code) || String(e))); thief.listen(oldPort, '127.0.0.1', () => res('listened')); });
   const oldConnect = await new Promise((res) => { const s = net.connect(oldPort, '127.0.0.1'); s.once('connect', () => { s.destroy(); res('connected'); }); s.once('error', (e) => res((e && e.code) || String(e))); });

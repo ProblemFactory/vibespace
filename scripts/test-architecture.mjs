@@ -5794,7 +5794,7 @@ await section(async () => {
 // (§81b, §81c) hold only for picks made through scratch.mjs: a suite that listens on port 0, reads the number and CLOSES it before
 // its use keeps the old gap — the kernel may hand that number to another listen in it. THE CENSUS: one statement with a listen on
 // port 0, its address read, and a close whose callback hands the number back (a close kept as a later function, `close: () => …`,
-// is no pick), in scripts/test-*.mjs and scripts/*-stub*.mjs. The DEBT list (46 suites at d427c402a, each with its count) may only
+// is no pick), in scripts/test-*.mjs and scripts/*-stub*.mjs. The DEBT list (46 suites at d427c402a; 33 after unit B, r13959) may only
 // SHRINK: a suite past its count, or a new one, is RED; a row that counts more than its suite holds is DEAD (red too: the list
 // shrinks with the suite). The suites join by calling scratch.mjs freePort / deadPort, in later units (主开发 r13926 (2)).
 console.log('§81d no suite picks a port by its own listen on port 0 then close (scratch.mjs freePort / deadPort) — the debt list may only shrink:');
@@ -5802,17 +5802,17 @@ await section(async () => {
   const SHAPE = new RegExp('listen\\(0\\b(?:(?!close:).)*address\\(\\)(?:(?!close:).)*\\.close\\(\\s*(\\(\\)\\s*=>\\s*\\w+\\(\\s*\\w+\\s*\\)|\\w+\\s*\\))');
   const DEBT = {
     'test-agent-env.mjs': 1, 'test-agentd-socks.mjs': 1, 'test-attach-ack.mjs': 1, 'test-attach-rescue.mjs': 1,
-    'test-browser-human.mjs': 1, 'test-browser-keeper.mjs': 1, 'test-browser-lease-unread-bound.mjs': 1,
-    'test-browser-peer-driver-premise.mjs': 1, 'test-browser-resources.mjs': 1, 'test-browser-settings-held.mjs': 1,
+    'test-browser-human.mjs': 1,
+    'test-browser-resources.mjs': 1,
     'test-browser-unresponsive.mjs': 1, 'test-chat-attachments-chrome.mjs': 1, 'test-chat-enter-ime-chrome.mjs': 1,
     'test-claude-update-needs-nothing-hub.mjs': 1, 'test-client-boot.mjs': 1, 'test-collab-live-counter.mjs': 1,
-    'test-connection-door.mjs': 1, 'test-consent-road.mjs': 1, 'test-decision-budget.mjs': 1, 'test-desktop-display.mjs': 1,
-    'test-device-install-check.mjs': 1, 'test-door-state-writes.mjs': 1, 'test-effort-menu-chrome.mjs': 1, 'test-engine-fleet-live.mjs': 1,
-    'test-frp-plugin.mjs': 1, 'test-host-key-pin-real.mjs': 1, 'test-hub-boot-port-gap.mjs': 1, 'test-hub-boot.mjs': 2,
+    'test-desktop-display.mjs': 1,
+    'test-device-install-check.mjs': 1, 'test-effort-menu-chrome.mjs': 1, 'test-engine-fleet-live.mjs': 1,
+    'test-frp-plugin.mjs': 1, 'test-host-key-pin-real.mjs': 1, 'test-hub-boot.mjs': 1,
     'test-init-frame.mjs': 1, 'test-jobs-engine.mjs': 1, 'test-menu-bounds-chrome.mjs': 1, 'test-opencode-plugin.mjs': 1,
-    'test-opencode-s9.mjs': 2, 'test-plugin-git-clone.mjs': 1, 'test-port-forward.mjs': 1, 'test-provider-models.mjs': 1,
-    'test-proxy-post.mjs': 1, 'test-queue-steer.mjs': 4, 'test-readings-attribution.mjs': 1, 'test-relay-unpublish-owed.mjs': 1,
-    'test-restore-smoke.mjs': 1, 'test-run-collapse-fold.mjs': 1, 'test-tailnet-browsers.mjs': 1, 'test-tailnet-reach-chrome.mjs': 1,
+    'test-opencode-s9.mjs': 2, 'test-plugin-git-clone.mjs': 1, 'test-port-forward.mjs': 1,
+    'test-queue-steer.mjs': 4, 'test-readings-attribution.mjs': 1,
+    'test-restore-smoke.mjs': 1, 'test-run-collapse-fold.mjs': 1, 'test-tailnet-reach-chrome.mjs': 1,
     'test-vnc-view.mjs': 2, 'test-worktree-userchan-ui.mjs': 1
   };
   const EXEMPT = { 'test-architecture.mjs': [1, '§81b\'s red at will forms the pick as it was, on purpose'] };

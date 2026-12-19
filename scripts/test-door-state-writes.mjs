@@ -33,7 +33,7 @@ import net from 'node:net';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratchDir, anchored } from './scratch.mjs';
+import { scratchDir, anchored, deadPort } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -187,7 +187,7 @@ try {
     ok(!!x2 && x2.asked.length === 0, 'V2 RED CONTROL (the base\'s _record): its own synchronous temp + rename — the writer is never asked', x2 || y2);
 
     const spawnRoad = async (M) => {
-      const port = await new Promise((r) => { const s0 = net.createServer().listen(0, '127.0.0.1', () => { const p = s0.address().port; s0.close(() => r(p)); }); });   // a free port: the display's program DIED, nothing listens
+      const port = await deadPort();   // a dead port — the display's program DIED, nothing listens (主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life))
       const srv = net.createServer(), d = dirOf('vnc-spawn'), rec = recorder({ owed: true });
       const m = new M.VncManager({ dataDir: d, port, display: ':98', storeWriter: rec });
       m._findXvnc = async () => ({ path: '/made-up/Xvnc', known: true });

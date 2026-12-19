@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+import { scratchDir, anchored, freePort } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
 // A BROWSER PROFILE LEASE WHOSE TASK GROUPS CANNOT BE READ HAS A BOUND (row B-a64a, the browser profile lease part, lane lg-vault-file,
 // 主开发 r9152 / r9159 / r9163). THE LAW: an open lease never gets more than a new ask in the same state; nothing is loosened.
 //   ① THE RESOLVE (the real keeper, a lease planted on a profile its Task Group row admits, the conversation's Task Groups unread): its own
@@ -109,7 +109,7 @@ try {
   }
 
   console.log('② THE CHANNEL — past the bound every call refused by its own code, no event forwarded (the real mediator, the real keeper\'s fact)');
-  const ups = []; const fakePort = await new Promise((res) => { const s = require('node:net').createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+  const ups = []; const fakePort = await freePort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   // the fake Chrome answers HTTP (json/list, json/version) and the browser's WebSocket on ONE port; an attach answers a page session
   const httpSrv = require('node:http').createServer((q, r) => { r.setHeader('content-type', 'application/json'); if (q.url === '/json/list' || q.url === '/json') { r.end(JSON.stringify([{ id: 'T0', type: 'page', url: 'about:blank', title: 't0', webSocketDebuggerUrl: `ws://127.0.0.1:${fakePort}/devtools/page/T0` }])); return; } if (q.url === '/json/version') { r.end(JSON.stringify({ Browser: 'Chrome/158.0.0.0', webSocketDebuggerUrl: `ws://127.0.0.1:${fakePort}/devtools/browser/fake-a64a` })); return; } r.statusCode = 404; r.end('{}'); });
   await new Promise((r) => httpSrv.listen(fakePort, '127.0.0.1', r));

@@ -22,7 +22,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import './scratch.mjs';   // THE ORDER (r1857): scratch.mjs is the first import after node's own
+import { freePort } from './scratch.mjs';   // THE ORDER (r1857): scratch.mjs is the first import after node's own
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import * as HB from './hub-boot.mjs';
@@ -39,7 +39,7 @@ const SAYS = `'use strict'; ${ALIVE}
 require('http').createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), process.env.HOST || '0.0.0.0', () => console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT));
 `;
 const MUTE = `'use strict'; ${ALIVE}\n`;
-const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 /** a holder of this suite on `port`, bound as the hub binds (0.0.0.0): it refuses every connection it gets */
 const holdPort = (port) => new Promise((res, rej) => { const s = net.createServer((c) => c.destroy()); s.once('error', rej); s.listen({ port, host: '0.0.0.0', exclusive: true }, () => res(s)); });
 const plantRoot = (H, name, body) => { const root = H.mintRoot(name); for (const d of ['t', 'home']) fs.mkdirSync(path.join(root, d), { recursive: true }); fs.writeFileSync(path.join(root, 't', 'server.js'), body); return root; };

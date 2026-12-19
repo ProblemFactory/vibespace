@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort as pickFree } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -310,7 +310,7 @@ console.log('B13 the lift: the tailnet door follows the road again and the trace
   // lift the host's settingsLifted() reaches the door's follow and it opens on its KEPT port (a browser that survived the restart uses
   // that port's PAC) — the person's switch on by its default, no stored row, nothing launched
   const net = await import('node:net');
-  const freePort = await new Promise((res) => { const sv = net.createServer(); sv.listen(0, '127.0.0.1', () => { const { port } = sv.address(); sv.close(() => res(port)); }); });
+  const freePort = await pickFree();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const { PluginManager } = require('../src/plugins.js'), TD = require('../src/server/tailnet-door.js');
   const DD = path.join(ROOT, 'door-' + (++worlds)); fs.mkdirSync(DD, { recursive: true });
   fs.writeFileSync(path.join(DD, TD.STATE_FILE), JSON.stringify({ port: freePort }));

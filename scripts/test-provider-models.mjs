@@ -16,7 +16,7 @@
 //      own, a pooled one's member); the whole catalog when no query (next()); the answer never names where a key lives;
 //      the refresh door: an agent's token / another site ⇒ 403 (the fake unhit), the vault ⇒ 423, the minute ⇒ 429 +
 //      Retry-After, a person ⇒ 200
-import './scratch.mjs';
+import { deadPort } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -128,7 +128,7 @@ const bBig = await bound('big'), bStream = await bound('bigstream'), bErr = awai
 ok(bBig.code === 'too-large' && bStream.code === 'too-large', 'more than 1 MB ⇒ too-large — said by its length, and cut off mid-stream when it names none', { bBig, bStream });
 ok(bErr.code === 'http' && bErr.status === 500 && bRedir.code === 'unreachable' && bBad.code === 'bad-answer', 'a 500 ⇒ http 500; a redirect is never followed (the key stays on its host) ⇒ unreachable; not a list ⇒ bad-answer', { bErr, bRedir, bBad });
 ok(!hits.some((h) => h.url === '/elsewhere'), 'the redirect\'s target was never asked');
-const deadBase = `http://127.0.0.1:${await new Promise((r) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); })}`;
+const deadBase = `http://127.0.0.1:${await deadPort()}`;   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 put({ ...store.get('pv-or'), baseUrl: `${deadBase}/api/v1` });
 clock += 61000;
 const bDead = await press('pv-or');

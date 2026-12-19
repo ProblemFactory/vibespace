@@ -11,7 +11,7 @@
 // proxy — never an open proxy). This suite runs the REAL unblocker module in
 // the same [auth-position → skip-json → unblocker] chain shape and asserts
 // the round trip; a wiring pin holds server.js to the pattern.
-import { anchored, deadPort } from './scratch.mjs';
+import { anchored, deadPort, freePort } from './scratch.mjs';
 import http from 'http';
 import fs from 'fs';
 import net from 'net';
@@ -32,7 +32,7 @@ const ok = (name, cond, extra) => { if (typeof cond !== 'boolean') throw new Typ
 // BOX shares, and the fast tier that runs this suite is fail-fast with no
 // retry — one squatter from any of this machine's ~160 checkouts of this repo
 // turns an unrelated push red. Nothing outside this process needs the numbers.
-const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const TARGET_PORT = await freePort();
 const PROXY_PORT = await freePort();
 

@@ -110,7 +110,7 @@ import http from 'node:http';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, freePort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -142,7 +142,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const POD = 'https://pod-road.example.test';
 const ROUTE_LARK = `${POD}/api/channels/oauth/cb/lark`;
 const ROUTE_GMAIL = `${POD}/api/channels/oauth/cb/gmail`;
-const freePort = () => new Promise((r) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+// freePort is scratch.mjs's — 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const sign = (clear) => crypto.createHmac('sha256', 'consent-road-suite').update(String(clear)).digest('base64url');
 // lane oauth-relay-road: the relay pages (the fleet's admin copy, the project's public page) + the page itself, as shipped
 const FLEET = 'https://alice.fleet.example.test', ADMIN_RELAY = 'https://admin.fleet.example.test/relay/', PUBLIC_RELAY = CR.RELAY_DEFAULT;

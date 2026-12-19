@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch, deadPort, anchored } from './scratch.mjs';
+import { scratch, deadPort, freePort, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -202,7 +202,7 @@ console.log('— ⑥ lane browser-x-in-window: the picture source, the holder\'s
 {
   const { WebSocketServer } = require('ws');
   const net = require('net');
-  const freeP = () => new Promise((r) => { const s0 = net.createServer(); s0.listen(0, '127.0.0.1', () => { const pt = s0.address().port; s0.close(() => r(pt)); }); });
+  const freeP = () => freePort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   const PDIR = path.join(S, 'pic-profile');
   const INSTX = `google-chrome (${PDIR})`;
   // windowId → { xid, bounds }; two holders' windows + the launch window

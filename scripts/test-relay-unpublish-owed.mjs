@@ -45,7 +45,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { scratchDir, anchored } from './scratch.mjs';
+import { scratchDir, anchored, deadPort } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { cssRules } from './lib/css-rules.mjs';
 
@@ -64,8 +64,8 @@ const killKids = () => { for (const k of KIDS) { try { k.kill('SIGKILL'); } catc
 process.on('exit', killKids);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { killKids(); process.exit(1); });   // a run stopped from outside leaves no stand-in behind
 // a port nothing listens on (the relay client's admin port in F5: a reload there is refused)
-const freePort = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
-process.env.VIBESPACE_FRP_ADMIN_PORT = String(freePort);   // read by frp.js when it loads (below)
+const adminPort = await deadPort();   // 主开发 r13959: the helper's pick (scratch.mjs: the band, claimed for this process's life)
+process.env.VIBESPACE_FRP_ADMIN_PORT = String(adminPort);   // read by frp.js when it loads (below)
 const FRP = require(path.join(REPO, 'src/plugins/frp.js'));
 /** a stand-in relay client: a process whose command line names frpc (the plugin's own test of «a relay client»), its pid in the folder */
 // (the stand-in ends by itself within a minute)
