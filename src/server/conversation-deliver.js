@@ -2602,10 +2602,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // reservationState: the guard's word before any marked copy; stashHas: a handed-back frame's words still wait (round 4)
   const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => (stash[cid] || []).some((e) => e && e.ref === ref), log });
   // B-60a0 U3 follow (主开发 r13973 J6): a frame whose card rides its carry (the chat-jump rung's) — drawn now, once
+  // the card's kind: a notification's stays one, every other kind is drawn as a peer's (r14000: named, a limit)
   queued.onCarried((cid, pub, extra) => { if (extra && extra.card) { try { emitPeerCard?.(cid, { ...extra.card, kind: extra.card.kind === 'notification' ? 'notification' : 'peer' }); } catch (e) { log('[deliver] card emit failed:', e.message); } } });
   // r13989 road (ii): the hub's own hand-back of a TOLD jump says its «did not run» line (the wrapper's own words, src/jump-kill.js) —
   // where the wrapper ended without a word (a signal, a crash, a machine gone); ONE line a jump (queued-wakes lostOf)
-  queued.onHandedBack((cid, pub, extra) => { if (extra && extra.lost) { try { emitPeerCard?.(cid, { fromName: FROM_NAME, text: jumpLostText({ sender: extra.lost.sender, lost: 'ended' }), kind: 'notification' }); } catch (e) { log('[deliver] lost line emit failed:', e.message); } } });
+  // r14000 P3: in the page's own language — the card carries the key the page already words for this code (jumpLostText spells it, the
+  // sender a quote), its English the fallback
+  queued.onHandedBack((cid, pub, extra) => { if (extra && extra.lost) { try { emitPeerCard?.(cid, { fromName: FROM_NAME, text: jumpLostText({ sender: extra.lost.sender, lost: 'ended' }), kind: 'notification', i18n: { key: jumpLostText({ sender: '{sender}', lost: 'ended' }), params: { sender: { quote: extra.lost.sender } } } }); } catch (e) { log('[deliver] lost line emit failed:', e.message); } } });
   // B-0a33 (2): a settings write that moved the caps re-judges the frames already waiting AT ONCE (src/routes/persistence.js)
   require('./spend-guard.js').onLimitsWritten(() => { try { queued.rejudge({ fresh: true }); } catch (e) { log('[deliver] re-judging the waiting frames failed:', e.message); } });
   /** B-0a33: TAKE A WAITING FRAME BACK OUT of its wrapper's queue — the wrapper's own `remove` verb (the person's queue edit);

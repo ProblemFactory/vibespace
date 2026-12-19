@@ -325,10 +325,11 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (noteSpend && (e.reserved || how !== 'stash')) { try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id, carried: true, drain: how === 'stash' }); } catch (err) { log('[queued] the conversion mark failed (the unit stays counted):', err.message); } }
     e.reserved = false;
     remove(e); persist();   // the unit was taken at the write (the reservation) — a carry charges nothing more
-    // r13973 J6 / r13983 N1: the card rides the carry ONLY on the frame's own turn (its-turn, fifo) — a stash drain's road draws the words'
-    // card itself (src/agent-routes.js drainStashUnderCap) and a carry the guard knew of after a hub restart is the sent record's on a rebuild
-    const own = how === 'its-turn' || how === 'fifo';
-    emit('carried', e, { how, ...(e.card && own ? { card: { fromName: e.fromName || null, text: e.card.cardText || e.text, recorded: e.text, kind: e.kind, ...(e.card.channel ? { channel: e.card.channel } : {}), ...(e.card.group ? { group: e.card.group } : {}) } } : {}) });
+    // r13973 J6 / r13983 N1 / r14000 P1: the card rides EVERY carry but the two roads that must not draw it — a stash drain (its road draws
+    // the words' card itself: src/agent-routes.js drainStashUnderCap) and a carry the guard knew of after a hub restart (the sent record
+    // draws it on a rebuild); a frame the wrapper ran at once («turn»), its own turn, or a mode this module does not know draws it here
+    const draws = how !== 'stash' && how !== 'converted';
+    emit('carried', e, { how, ...(e.card && draws ? { card: { fromName: e.fromName || null, text: e.card.cardText || e.text, recorded: e.text, kind: e.kind, ...(e.card.channel ? { channel: e.card.channel } : {}), ...(e.card.group ? { group: e.card.group } : {}) } } : {}) });
   }
   function handBack(e, reason) {
     returnUnit(e);
@@ -339,7 +340,9 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   }
   /** r13989 road (ii): A TOLD JUMP THE HUB HANDS BACK SAYS ITS «DID NOT RUN» LINE — the receiver was told it runs now (the wrapper's answer:
    *  it stopped or ended the turn for it), and the wrapper ended with no word of its own (its own hand-back came through noteHandedBack:
-   *  it said the line itself). ONE line a jump: the entry knows whose hand-back it is */
+   *  it said the line itself). ONE line a jump: the entry knows whose hand-back it is. r14000 P2: said on the KNOWN road alone (handBack:
+   *  a fresh listing of its process said the frame still waited) — never on the unknown one (unknownBack: it may have run; its words
+   *  ride again under the repeat head) */
   function lostOf(e) { return e.jump && e.jump.told && e.backBy !== 'wrapper' ? { lost: { level: e.jump.level, sender: e.jump.sender } } : {}; }
 
   /** KNOWN NOT RUN — THE ONE PREDICATE every exit that returns a unit reads (round 4, MUST 1): the frame's item is in a queue
@@ -364,7 +367,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     else { e.reserved = false; remove(e); }   // nothing to mark: the unit stays in the guard (counted), the words ride the stash
     giveUp(e, reason, { stashed });   // B-0a33 (1): «gone» may be wrong — watched in its process's queue (after the entry left the live set)
     persist();
-    emit('back', e, { reason: reason || null, unknown: true, ...lostOf(e) });
+    emit('back', e, { reason: reason || null, unknown: true });   // r14000 P2: no «did not run» line where the hub cannot tell
   }
   // ── the ladder's side ───────────────────────────────────────────────────
   /** Refused at the send, by name, before any frame is written: a money record is bounded, never forgotten. */

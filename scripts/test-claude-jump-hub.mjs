@@ -11,6 +11,9 @@
 //   R   the reader (claude-stream-json noteJumpRecords): r13983 N3 its ONE mark of its own and where it dies; the cost fold counts nothing
 //       of the made-up end; J9 the restart moves the hub's record of the CLI's identity, the call pinned inside the parse loop; J8 the
 //       goal's clearing rides the sent record as the jump's
+//   r14000 (round 318): P1 a jump the wrapper ran at once draws its card (through the real ladder, its red the line as it stood); P2 the
+//       hub's line on the KNOWN road alone (a fresh listing; never the unknown road, never at a hub start); P3 the hub's line carries the
+//       page's own key; P4 the ask rules — SOME allow rule marks the merge, NEVER removed in a mode that does not ask, lists bounded at 512
 //   N   r13983 N3 / r13987: the pool ENGINE reads the reader's mark — a walled turn a jump stopped keeps its demotion, its attribution and
 //       its stop, the pool's switch is considered, and no continue is armed; the next walled turn with no jump arms as the release
 //   W   the page's words BY CODE equal the wrapper's English (the notice, its Claude branches, the lost line)
@@ -65,7 +68,11 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
       // r13987 road (a): a mode that does NOT ask — VibeSpace's ask rule comes OUT, a person's own stays (the builder's own merge)
       const hub3 = A.buildSessionArgs({ ...o, cwd: announced, resumeId: X, fork: false, forkAt: undefined, permissionMode: 'dontAsk' });
       const restart3 = T.claudeRestartArgs(startArgs, X, { permissionMode: 'dontAsk' }, ASKS);
-      if (JSON.stringify(restart3) !== JSON.stringify(withTransport(hub3.args))) misses.push({ name: name + ' +relayed dontAsk', restart: restart3, resume: withTransport(hub3.args) });
+      // r14000 P4 (b): NEVER REMOVED — a mode that does not ask keeps the START's settings as they are (the builder's resume in that mode
+      // would carry none: keeping one is never wider than the running CLI was); everything else equal to the builder's resume
+      const sOf = (a) => { const i = a.indexOf('--settings'); return i >= 0 ? a[i + 1] : null; };
+      const want3 = withTransport(hub3.args).map((x, i, a) => (i > 0 && a[i - 1] === '--settings' ? sOf(startArgs) : x));
+      if (JSON.stringify(restart3) !== JSON.stringify(want3)) misses.push({ name: name + ' +relayed dontAsk', restart: restart3, resume: want3 });
       // no word yet: a worktree start lives in a tree no word named — refused; any other start, where it was started
       const silent = T.claudeRestartCwd({ startArgs, announced: null, launch: '/w' });
       if (tree ? silent !== null : silent !== '/w') misses.push({ name: name + ' +silent', silent });
@@ -73,7 +80,7 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
     return misses;
   };
   const real = parity(AD);
-  ok(real.length === 0 && SHAPES.length === 30, `PARITY: over ${SHAPES.length} start shapes (new, resumed, forked, forked at a message, new and forked in a worktree — each permission mode and none), the restart's list equals the builder's resume of that conversation flag for flag — its settings' ask rule placed by the restart's own mode (r13987 road (a)): again with a model and an asking mode relayed, and with a mode that does not ask — and its FOLDER the hub's own (r13983 N2); a worktree start with no named folder: none`, real.slice(0, 2).map((m) => ({ name: m.name, restart: JSON.stringify(m.restart).slice(0, 300), resume: JSON.stringify(m.resume).slice(0, 300) })));
+  ok(real.length === 0 && SHAPES.length === 30, `PARITY: over ${SHAPES.length} start shapes (new, resumed, forked, forked at a message, new and forked in a worktree — each permission mode and none), the restart's list equals the builder's resume of that conversation flag for flag — its settings' ask rule placed by the restart's own mode (r13987 road (a)): again with a model and an asking mode relayed, and with a mode that does not ask (its start's settings kept as they were: never removed, r14000 P4 (b) — NOT MEASURED whether such a mode honours an ask rule) — and its FOLDER the hub's own (r13983 N2); a worktree start with no named folder: none`, real.slice(0, 2).map((m) => ({ name: m.name, restart: JSON.stringify(m.restart).slice(0, 300), resume: JSON.stringify(m.resume).slice(0, 300) })));
   const ADSRC = read('src/adapters/claude-code.js');
   const gained = M.load('src/adapters/claude-code.js', editAnchor(ADSRC, "      args.push(CLAUDE_RESUME_FLAG, resumeId);", "      args.push(CLAUDE_RESUME_FLAG, resumeId); if (!options.fork) args.push('--resume-only-flag');", 'src/adapters/claude-code.js'), 'gains');
   const g = parity(gained);
@@ -92,6 +99,15 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
   const T6 = M.load(TRANSPORT, editAnchor(TSRC, "  return placeAskRules(out, asks);\n", "  return out;\n", TRANSPORT), 'no-ask-place');
   const a6 = parity(AD, T6);
   ok(a6.length > 0 && a6.every((m) => /\+relayed/.test(m.name)), 'RED CONTROL (the start\'s settings kept whatever the restart\'s mode, in a copy): red on the shapes whose mode moved across «asks» — a publish that no longer asks after the kill (or asks where the hub\'s resume would not)', a6.length);
+  // r13996: a start the builder merged BEFORE a hub update added an allow rule (its settings hold an older, shorter allow list): still the
+  // builder's merge — a restart into an asking mode carries the ask rule
+  const older = (() => { const a = withTransport(new AD.ClaudeCodeAdapter({ supportsName: true }).buildSessionArgs({ cwd: '/w', mode: 'chat', resumeId: P0, permissionMode: 'bypassPermissions' }).args); const i = a.indexOf('--settings'); const o = JSON.parse(a[i + 1]); o.permissions.allow = o.permissions.allow.slice(0, -1); a[i + 1] = JSON.stringify(o); return a; })();
+  const askOf = (list) => { const i = list ? list.indexOf('--settings') : -1; try { return (JSON.parse(list[i + 1]).permissions || {}).ask || []; } catch { return []; } };
+  ok(ASKS.rules.length > 0 && ASKS.rules.every((r) => askOf(CT.claudeRestartArgs(older, X, { permissionMode: 'plan' }, ASKS)).includes(r)), 'r13996: a start whose settings hold an OLDER, SHORTER list of the hub\'s allow rules (merged before an update added one) is still the builder\'s merge — the restart into an asking mode carries the ask rule');
+  const T7 = M.load(TRANSPORT, editAnchor(TSRC, 'asks.allow.some((r) => perm.allow.includes(r))', 'asks.allow.every((r) => perm.allow.includes(r))', TRANSPORT), 'every-allow');
+  ok(askOf(T7.claudeRestartArgs(older, X, { permissionMode: 'plan' }, ASKS)).length === 0, 'RED CONTROL (EVERY allow rule wanted — the line as it stood, in a copy): the older start reads as not merged — no ask rule after the kill');
+  const wider = (n) => ({ ...ASKS, allow: [...ASKS.allow, ...Array.from({ length: n - ASKS.allow.length }, (_, i) => `Bash(vibespace-later-${i}:*)`)] });
+  ok(Array.isArray(CT.claudeRestartArgs(['--permission-mode', 'default'], X, { permissionMode: 'plan' }, wider(512))) && CT.claudeRestartArgs(['--permission-mode', 'default'], X, { permissionMode: 'plan' }, wider(513)) === null, `r14000 P4 (c): each list on the kill frame is bounded at 512 entries (the allow list holds ${ASKS.allow.length} today) — 512 taken, 513 refused`);
   const asked = CT.claudeRestartArgs(['--permission-mode', 'default'], X, { permissionMode: 'plan' }), same = CT.claudeRestartArgs(['--permission-mode', 'default'], X, { permissionMode: 'default' });
   ok(asked === null && Array.isArray(same), 'r13987 road (a), its fence: a restart whose mode moved since its start and NO ask rules handed — no list (the wrapper refuses «kill» by name); in the start\'s own mode its settings are the builder\'s already — a list', { asked, same });
   ok(ATR.spawnPermissionMode(['--permission-mode', 'plan', '--dangerously-skip-permissions']) === 'bypassPermissions' && ATR.spawnPermissionMode(['--permission-mode=acceptEdits']) === 'acceptEdits' && !/function spawnPermissionMode[\s\S]{0,240}--dangerously-skip-permissions/.test(read('src/agent-tool-rules.js')), 'the spawn mode is read in ONE place (src/harnesses/claude-transport.js claudeSpawnMode): the builder\'s ask rule and the restart read the same');
@@ -102,14 +118,14 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
   // J4: THE MODE NEVER COMES BACK WIDER — every spelling of the mode flag, and the skip flag, give way to the mode the CLI accepted
   const wide = withTransport(new AD.ClaudeCodeAdapter({ supportsName: true }).buildSessionArgs({ cwd: '/w', mode: 'chat', permissionMode: 'bypassPermissions', extraArgs: ['--dangerously-skip-permissions', '--permission-mode=bypassPermissions'] }).args);
   const modes = (a) => a.filter((x) => x === '--permission-mode' || x.startsWith('--permission-mode='));
-  const narrow = CT.claudeRestartArgs(wide, X, { permissionMode: 'default' });
+  const narrow = CT.claudeRestartArgs(wide, X, { permissionMode: 'default' }, ASKS);   // the mode moved: the hub's ask rules ride the kill frame (r13987)
   ok(modes(wide).length === 2 && wide.includes('--dangerously-skip-permissions') && modes(narrow).length === 1 && narrow[narrow.indexOf('--permission-mode') + 1] === 'default' && !narrow.includes('--dangerously-skip-permissions'), 'r13973 J4: a start that ran WIDE (bypass by two spellings and the skip flag), narrowed since and accepted: the restart runs in the narrowed mode — ONE mode flag, no skip flag', { wide: modes(wide), narrow: modes(narrow) });
-  const stayWide = CT.claudeRestartArgs(wide, X, { permissionMode: 'bypassPermissions' });
+  const stayWide = CT.claudeRestartArgs(wide, X, { permissionMode: 'bypassPermissions' }, ASKS);
   ok(stayWide.includes('--dangerously-skip-permissions') && modes(stayWide).length === 1, '…and a start that is still bypass keeps its skip flag (nothing narrower to keep)');
   const T2 = M.load(TRANSPORT, editAnchor(TSRC, "    if (n.permissionMode !== 'bypassPermissions') for (let i = out.length - 1; i >= 2; i--) if (out[i] === CLAUDE_SKIP_PERMISSIONS_FLAG) out.splice(i, 1);\n", '', TRANSPORT), 'skip-kept');
-  ok(T2.claudeRestartArgs(wide, X, { permissionMode: 'default' }).includes('--dangerously-skip-permissions'), 'RED CONTROL (the skip flag kept, in a copy): the restart comes back WIDE — bypass, whatever the mode flag says');
+  ok(T2.claudeRestartArgs(wide, X, { permissionMode: 'default' }, ASKS).includes('--dangerously-skip-permissions'), 'RED CONTROL (the skip flag kept, in a copy): the restart comes back WIDE — bypass, whatever the mode flag says');
   const T3 = M.load(TRANSPORT, editAnchor(TSRC, "    for (let i = out.length - 1; i >= 2; i--) {\n      if (out[i] === flag) out.splice(i, i + 1 < out.length ? 2 : 1);\n      else if (out[i].startsWith(flag + '=')) out.splice(i, 1);\n    }\n", '', TRANSPORT), 'first-only');
-  ok(modes(T3.claudeRestartArgs(wide, X, { permissionMode: 'default' })).length > 1, 'RED CONTROL (only one spelling replaced, in a copy): a second mode flag (bypass) rides the restart beside the narrowed one');
+  ok(modes(T3.claudeRestartArgs(wide, X, { permissionMode: 'default' }, ASKS)).length > 1, 'RED CONTROL (only one spelling replaced, in a copy): a second mode flag (bypass) rides the restart beside the narrowed one');
   ok(!CT.claudeRestartArgs(['--model', 'model-x', '--verbose'], X, { model: 'default' }).includes('--model') && !CT.claudeRestartArgs(['--model=model-x'], X, { model: null }).some((x) => x.startsWith('--model')), 'a relayed model of the default (or none): the restart names no model — the CLI\'s default, as the hub\'s resume of a conversation with no pick');
   ok(CT.claudeRestartArgs(['--verbose'], 'not an id') === null && CT.claudeRestartArgs(['--verbose'], null) === null, 'no conversation id ⇒ no list (a new conversation\'s CLI that never said its id is never restarted on a guess)');
   ok(!/function claudeRestartArgs|function claudeRestartCwd|function claudeModeLost|function claudeSpawnMode/.test(CWSRC) && /\(\{ claudeRestartArgs: RA, claudeRestartCwd: RCWD, claudeModeLost: RML, claudeSpawnMode: RSM \} = require\(path\.join\(__dirname, '\.\.', '\.\.', 'src', 'harnesses', 'claude-transport\.js'\)\)\)/.test(CWSRC), 'the wrapper types no flag surgery of its own: it calls the one builder (its list, its folder, what of the mode did not come back), no second spelling');
@@ -168,7 +184,7 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   await jumpTo(c1);
   const atWrite = c1.cards.length;
   c1.deliver.settleRpcDelivery(B, { ok: true, mode: 'turn' });
-  ok(atWrite === 0 && c1.cards.length === 1 && c1.cards[0].recorded === TEXT && c1.cards[0].fromName === FROM && c1.cards[0].kind === 'peer', 'r13973 J6: the jump\'s card is drawn when a turn CARRIES its frame — once, never at the write', c1.cards);
+  ok(atWrite === 0 && c1.cards.length === 1 && c1.cards[0].recorded === TEXT && c1.cards[0].fromName === FROM && c1.cards[0].kind === 'peer', 'r13973 J6 / r14000 P1: the jump\'s card is drawn when a turn CARRIES its frame — a frame the wrapper ran at once (its answer «turn»), through the real ladder: once, never at the write', c1.cards);
   const c2 = ladder();
   await jumpTo(c2);
   c2.deliver.settleRpcDelivery(B, { ok: true, mode: 'queued' });
@@ -198,16 +214,31 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   let qws = 0;
   const qwWorld = (QW) => { const dir = path.join(ROOT, 'qw' + (++qws)); fs.mkdirSync(dir, { recursive: true }); const q = QW.create({ dataDir: dir }); const ev = { carried: [], back: [] }; q.onCarried((c, p, x) => ev.carried.push(x || {})); q.onHandedBack((c, p, x) => ev.back.push(x || {})); return { q, ev }; };
   const drainedCards = (QW) => { const { q, ev } = qwWorld(QW); const e = q.noteWritten(B, { text: TEXT, kind: 'peer', fromName: FROM, mark: { gid: 'g-1', upTo: 2 }, card: { cardText: TEXT, group: { id: 'g-1' } }, jump: { level: 'now', sender: FROM } }); q.answer(e.id, { ok: true, mode: 'queued', did: 'stopped' }); q.noteHandedBack(B, TEXT, 'a Stop', () => { }); q.noteStashDrained(B, [QW.REF + e.id]); return ev.carried.filter((x) => x.card).length; };
-  const QW0 = require(path.join(REPO, QWP)), QW1 = M.load(QWP, editAnchor(QSRC, "    const own = how === 'its-turn' || how === 'fifo';\n", '    const own = true;\n', QWP), 'card-on-drain');
-  ok(drainedCards(QW0) === 0 && drainedCards(QW1) === 1, 'RED CONTROL (the card on every carry — the line as it stood, in a copy of the queue): the stash drain\'s carry draws the card AGAIN beside the drain\'s own — two cards for one message');
+  const DRAWS = "    const draws = how !== 'stash' && how !== 'converted';\n";
+  const QW0 = require(path.join(REPO, QWP)), QW1 = M.load(QWP, editAnchor(QSRC, DRAWS, '    const draws = true;\n', QWP), 'card-on-drain');
+  ok(drainedCards(QW0) === 0 && drainedCards(QW1) === 1, 'RED CONTROL (the card on every carry, a stash drain too — in a copy of the queue): the stash drain\'s carry draws the card AGAIN beside the drain\'s own — two cards for one message');
+  // r14000 P1: the red THROUGH THE REAL LADDER — a copy of the ladder over a copy of the queue with the line as it stood at 436e8ee62
+  const QW_OLD = M.write(QWP, editAnchor(QSRC, DRAWS, "    const draws = how === 'its-turn' || how === 'fifo';\n", QWP), 'own-turn-only');
+  const DQ = M.load(LADDER, editAnchor(LSRC, "require('./queued-wakes.js')", `require(${JSON.stringify(QW_OLD)})`, LADDER), 'ladder-own-turn-only');
+  const cr = ladder({ DELIVER: DQ });
+  await jumpTo(cr);
+  cr.deliver.settleRpcDelivery(B, { ok: true, mode: 'turn' });
+  ok(cr.frames.length === 1 && cr.cards.length === 0, 'RED CONTROL (the card on the frame\'s own turn only — the line as it stood at 436e8ee62, through the real ladder): a jump the wrapper ran at once draws NO card — the message runs with none on the page', { frames: cr.frames.length, cards: cr.cards.length });
   // r13989 road (ii): THE HUB's OWN HAND-BACK OF A TOLD JUMP SAYS ITS «DID NOT RUN» LINE — ONE line a jump
   const JKM = require(path.join(REPO, 'src/jump-kill.js'));
   const LINE = JKM.jumpLostText({ sender: FROM, lost: 'ended' });
   const lostCards = (L) => L.cards.filter((c) => c.kind === 'notification' && c.text === LINE);
   const told = async (did = 'killed') => { const L = ladder(); await jumpTo(L, 'kill'); L.deliver.settleRpcDelivery(B, { ok: true, mode: 'queued', did }); return L; };
   const h1 = await told();
+  h1.deliver.noteQueueItems(B, [{ id: 'q-jump-held', kind: 'peer', from: FROM }], { fresh: true });   // its process's fresh listing: the frame still waits
   h1.deliver.noteProcessGone(B, 'its process is gone');
-  ok(lostCards(h1).length === 1 && h1.deliver.stashCount(B) === 1, 'r13989 road (ii): a TOLD jump whose wrapper ended without a word (a signal, a crash): the hub\'s own hand-back says the «did not run» line — once, in the wrapper\'s own words (src/jump-kill.js) — and its words wait for the next turn', { cards: h1.cards, stash: h1.deliver.stashCount(B) });
+  ok(lostCards(h1).length === 1 && h1.deliver.stashCount(B) === 1, 'r13989 road (ii) / r14000 P2: a TOLD jump its process\'s fresh listing still held, the process then gone without a word: the hub\'s own hand-back (the KNOWN road) says the «did not run» line — once, in the wrapper\'s own words (src/jump-kill.js) — and its words wait for the next turn', { cards: h1.cards, stash: h1.deliver.stashCount(B) });
+  const NWH = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
+  const hc = lostCards(h1)[0] || {};
+  ok(!!hc.i18n && hc.i18n.key === NWH.jumpNoticeWords({ sender: '{sender}', lost: 'ended' }, (k) => k) && NWH.noticeWords({ text: hc.text, i18n: hc.i18n }, (k, p) => String(k).replace(/\{(\w+)\}/g, (_, n) => (p && n in p ? p[n] : `{${n}}`))) === hc.text, 'r14000 P3: the hub\'s line carries the KEY the page already words for this code (its sender a quote) — said in the page\'s own language; its English the same sentence', hc.i18n);
+  const h1u = await told();
+  h1u.deliver.noteProcessGone(B, 'its process is gone');
+  ok(lostCards(h1u).length === 0 && h1u.deliver.stashCount(B) === 1, 'r14000 P2: the UNKNOWN road (no fresh listing said the frame still waited — it may have run): NO line; its words ride again under the repeat head', { cards: h1u.cards, stash: h1u.deliver.stashCount(B) });
   const h2 = await told();
   h2.deliver.noteHandedBack(B, TEXT, 'its CLI ended before it ran');
   ok(lostCards(h2).length === 0, 'r13989: the wrapper\'s OWN hand-back (its lost record rides with its answer): the hub adds no line', h2.cards);
@@ -221,6 +252,18 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   const backLost = (QW) => { const { q, ev } = qwWorld(QW); const e = q.noteWritten(B, { text: TEXT, kind: 'peer', fromName: FROM, jump: { level: 'kill', sender: FROM } }); q.answer(e.id, { ok: true, mode: 'queued', did: 'killed' }); q.noteHandedBack(B, TEXT, 'its CLI ended', () => { }); return ev.back.filter((x) => x.lost).length; };
   const QW2 = M.load(QWP, editAnchor(QSRC, " && e.backBy !== 'wrapper' ? { lost:", ' ? { lost:', QWP), 'both-speak');
   ok(backLost(QW0) === 0 && backLost(QW2) === 1, 'RED CONTROL (the line said whoever handed it back, in a copy of the queue): the wrapper\'s own hand-back ALSO draws the hub\'s line — two lines for one jump');
+  // r14000 P2: A TOLD JUMP SETTLED AT A HUB START (its process gone while the hub was down): the unknown road — no line
+  const bootLost = (QW) => {
+    const dir = path.join(ROOT, 'qwboot' + (++qws)); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, QW.FILE), JSON.stringify({ v: 2, entries: [{ id: 'qw-boot-1', cid: B, at: Date.now(), kind: 'peer', text: TEXT, fromName: FROM, digest: QW.digestOf(TEXT), state: 'queued', reserved: false, holder: '2147483646', bind: [], jump: { level: 'kill', sender: FROM, told: true } }] }));
+    const q = QW.create({ dataDir: dir }); const back = [];
+    q.onHandedBack((c, p, x) => back.push(x || {}));
+    const out = q.bootSettle(B, { alive: () => false, converted: () => null, stash: () => { } });
+    return { out, lost: back.filter((x) => x.lost).length };
+  };
+  const QW3 = M.load(QWP, editAnchor(QSRC, "    emit('back', e, { reason: reason || null, unknown: true });   // r14000 P2: no «did not run» line where the hub cannot tell\n", "    emit('back', e, { reason: reason || null, unknown: true, ...lostOf(e) });\n", QWP), 'unknown-speaks');
+  const b0 = bootLost(QW0), b3 = bootLost(QW3);
+  ok(JSON.stringify(b0.out) === JSON.stringify(['unknown']) && b0.lost === 0 && b3.lost === 1, 'r14000 P2: a told jump settled at a hub start as UNKNOWN says no line; RED CONTROL (the line on the unknown road — the line as it stood at 436e8ee62, in a copy): a «did not run» line for a message that may have run', { b0, b3 });
 }
 
 // ── R: the reader ──

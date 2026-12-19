@@ -449,6 +449,7 @@ const I_RECV = {
   'src/lib/user-todos-panel.js|nameFor()': ['todo', 'a For-you item\'s label (a Background Work item\'s is the job\'s name)'],
   'src/lib/user-todos-actions.js|row': ['todo', 'an ask\'s --artifact row (its name / path — lane foryou-attachments; a clear drops the item\'s artifacts: SHAPES todo)'],
   'src/lib/user-todos-panel.js|wordsOf()': ['todo', 'a For-you item\'s words (the model\'s)'],
+  'src/server/conversation-deliver.js|extra': ['carrier', 'B-60a0 U3 (主开发 r13973 J6, r14000 P1): a queued frame\'s carry — the card the chat-jump rung kept for it (its sender and words), drawn when a turn carries the frame (queued-wakes onCarried)'],
   'src/server/conversation-deliver.js|opts': ['carrier', 'the card label + text of a delivery (a job\'s `Background Work · <name>`)'],
   'src/server/conversation-deliver.js|one': ['carrier', 'the retry park\'s single landed entry at its card (notify-retry verify r2: the card is built AFTER the post from the words as they stand — a clear that reached it mid-flight already rewrote them to the sentence)'],
   'src/server/groups-engine.js|wc': ['group-message', 'a wake\'s card words: the message that woke it, or each message its report showed (B-9fd6)'],

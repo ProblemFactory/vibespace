@@ -52,30 +52,29 @@ function claudeSpawnMode(argv) {
 }
 /** r13987 road (a): THE ASK RULES FOLLOW THE RESTART's OWN SPAWN MODE, as the builder's do (src/adapters/claude-code.js merges VibeSpace's
  *  `permissions.ask` only into a spawn whose mode asks, and only where it merged VibeSpace's allow rules). `asks` = the hub's own rules
- *  as DATA the kill frame carries — { rules, modes (the modes that ask), allow (VibeSpace's allow rules: the mark that the start's
- *  settings are the builder's merge) }. They reach the start's own --settings OBJECT by the one rule settings-merge.js applies to a rule
- *  list (unionOf: the person's own first, each spelling once) — never words of a command; for a mode that does not ask, VibeSpace's
- *  rules come out (a person's own stay). → the list, or null: no settings object to place them in where one is needed */
+ *  as DATA the kill frame carries — { rules, modes (the modes that ask), allow (VibeSpace's allow rules: SOME of them in the start's
+ *  settings mark the builder's merge) }, each list bounded at 512. They reach the start's own --settings OBJECT by the one rule
+ *  settings-merge.js applies to a rule list (unionOf: the person's own first, each spelling once) — never words of a command; a mode that
+ *  does not ask leaves the settings as they are (never removed, r14000 P4 (b)). → the list, or null: no settings object to place them in where one is needed */
 function placeAskRules(out, asks) {
   const si = out.indexOf('--settings');
   let obj = null;
   if (si >= 0 && typeof out[si + 1] === 'string') { try { obj = JSON.parse(out[si + 1]); } catch { obj = null; } }
   const perm = obj && typeof obj === 'object' && !Array.isArray(obj) && obj.permissions && typeof obj.permissions === 'object' && !Array.isArray(obj.permissions) ? obj.permissions : null;
-  const merged = !!perm && Array.isArray(perm.allow) && asks.allow.length > 0 && asks.allow.every((r) => perm.allow.includes(r));
+  // r13996: SOME of the hub's allow rules mark the builder's merge — a wrapper outlives a hub update that adds one (its start then holds an
+  // older, shorter list): never EVERY
+  const merged = !!perm && Array.isArray(perm.allow) && asks.allow.length > 0 && asks.allow.some((r) => perm.allow.includes(r));
   if (!merged) return out;   // the builder merged nothing of VibeSpace's into this start (its tools off, the person's own file): it places no ask rule either
-  const had = Array.isArray(perm.ask) ? perm.ask : null;
-  if (asks.modes.includes(claudeSpawnMode(out))) {
-    const list = had ? had.slice() : [], seen = new Set(list.map((x) => JSON.stringify(x)));
-    for (const r of asks.rules) { const k = JSON.stringify(r); if (!seen.has(k)) { seen.add(k); list.push(r); } }
-    if (list.length) perm.ask = list;
-  } else if (had) {
-    const left = had.filter((r) => !asks.rules.includes(r));
-    if (left.length) perm.ask = left; else delete perm.ask;
-  }
+  // r14000 P4 (b): NEVER REMOVED — a mode that does not ask keeps the start's settings as they are (keeping a rule is never wider than the
+  // running CLI was; a removal could take out a rule a person wrote in the same spelling). NOT MEASURED: whether such a mode honours one
+  if (!asks.modes.includes(claudeSpawnMode(out))) return out;
+  const list = Array.isArray(perm.ask) ? perm.ask.slice() : [], seen = new Set(list.map((x) => JSON.stringify(x)));
+  for (const r of asks.rules) { const k = JSON.stringify(r); if (!seen.has(k)) { seen.add(k); list.push(r); } }
+  if (list.length) perm.ask = list;
   out[si + 1] = JSON.stringify(obj);
   return out;
 }
-const asksOk = (a) => !!a && typeof a === 'object' && ['rules', 'modes', 'allow'].every((k) => Array.isArray(a[k]) && a[k].length <= 64 && a[k].every((x) => typeof x === 'string' && x.length <= 200 && !/[\r\n]/.test(x)));
+const asksOk = (a) => !!a && typeof a === 'object' && ['rules', 'modes', 'allow'].every((k) => Array.isArray(a[k]) && a[k].length <= 512 && a[k].every((x) => typeof x === 'string' && x.length <= 200 && !/[\r\n]/.test(x)));
 function claudeRestartArgs(startArgs, convId, now = {}, asks = null) {
   if (typeof convId !== 'string' || !CONV_ID_RE.test(convId) || !Array.isArray(startArgs)) return null;
   const out = [CLAUDE_RESUME_FLAG, convId];
