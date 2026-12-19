@@ -15,6 +15,10 @@
  * boot + when a machine (re)links.
  */
 'use strict';
+/** r13967 (4): THE HEAL SWEEP's PACE A FORWARD — a forward the relay refuses is asked again at most this often. src/plugins/frp.js's
+ *  unproven notice closes when no publish was asked for WANT_MS: that bound stays well above this pace (a leg pins it), so a standing
+ *  cause is never closed and filed anew between two asks. */
+const HEAL_RETRY_MS = 5 * 60000;
 
 const net = require('net');
 const fs = require('fs');
@@ -883,6 +887,27 @@ class PortForwardManager {
    *  boot-replayed frpc would serve the shared URL against a freed loopback
    *  port (silent connection-refused for everyone holding the link).
    *  Returns false on a failed publish so callers keep their retry backoff. */
+  /** r13964 / r13967 (3) (row B-81ac): a refusal of ONE CAUSE is said ONCE, however many forwards and passes meet it. The mark (`kind`:
+   *  publish | cleanup) holds each code and the forwards it was said for (their ids in memory only, never in a line, r5550); a forward
+   *  that passes, whose take-down is confirmed, or whose cause changes leaves its code's set; a code is said again only after its set
+   *  emptied (the cause over for every forward that met it) — never because ANOTHER forward passed. → true when the line is due now: the
+   *  CALLER says it, in its own words (a line the journal census reads, never a variable handed in) */
+  _saidOnce(kind, rec, code) {
+    const k = kind === 'cleanup' ? '_cleanupSaid' : '_pubSaid', m = this[k] || (this[k] = new Map());
+    for (const [c, ids] of m) if (c !== code && ids.delete(rec.id) && !ids.size) m.delete(c);   // this forward's cause changed
+    const ids = m.get(code);
+    if (ids) { ids.add(rec.id); return false; }
+    m.set(code, new Set([rec.id]));
+    return true;
+  }
+  _saidOver(kind, rec) {
+    const m = this[kind === 'cleanup' ? '_cleanupSaid' : '_pubSaid'];
+    if (m) for (const [c, ids] of m) if (ids.delete(rec.id) && !ids.size) m.delete(c);
+  }
+  _sayPublishRefusal(e, rec) {
+    const code = (e && e.code) || 'relay_publish_failed', reason = String((e && e.message) || code).slice(0, 300);
+    if (this._saidOnce('publish', rec, code)) this.log(`[ports] a forward's public address could not be published (${code}): ${reason} — said once while this cause stands`);
+  }
   async _republish(rec) {
     if (!rec.publicUrl || !this.plugins) return true;
     if (rec.unpublishOwed) return true;   // B-73c4: its address is owed a REMOVAL — never published again over it
@@ -891,14 +916,15 @@ class PortForwardManager {
     try {
       const r = await this._relayBounded(this.plugins.frpPublish(rec.id, localPort, { preferPort: rec.publicPort || 0, preferSub: rec.publicSub || '', proto: rec.protoOverride || rec.publicProto || '' }), rec, 'republish');   // r3287: bounded
       this._adoptPublish(rec, r);
+      this._saidOver('publish', rec);   // r13964 / r13967 (3): this forward's cause is over (another forward's stands)
       return true;
     } catch (e) {
       // r3287: NO ANSWER in time — the row is left as it is (no unpublish: the relay may well serve it), said on the row, retried by the heal sweep
-      if (e && e.code === 'relay_unanswered') { rec.error = 'public URL: ' + e.message + ' — kept as it is; tried again'; this.log('re-publish ' + rec.id + ': ' + e.message); return false; }
+      if (e && e.code === 'relay_unanswered') { rec.error = 'public URL: ' + e.message + ' — kept as it is; tried again'; this._sayPublishRefusal(e, rec); return false; }
       // lane frp-token-proof: THE DROPPED LOGIN is the relay's state, not this forward's — ONE journal line per episode (the
       // frp plugin's For-you item carries it), never a line per forward per sweep; the forward's error is its words
       const dropped = e && e.code === 'relay_login_dropped';
-      if (!dropped) this.log('re-publish ' + rec.id + ': ' + e.message);
+      if (!dropped) this._sayPublishRefusal(e, rec);
       else if (!this._dropSaid) { this._dropSaid = true; this.log('re-publish: ' + e.message + ' (said once — every published forward waits for it)'); }
       this._published.delete(rec.id);
       await this._relayUnpublish(rec, { owe: false, bounded: false });   // B-73c4: its failure SAID (the row still wants its address: the next republish writes its file again)
@@ -961,6 +987,7 @@ class PortForwardManager {
    *  a machine-link event still heals immediately via onMachineLinked. */
   async _healSweep() {
     let changed = false;
+    { const live = new Set(this._state.forwards.map((r) => r.id)); for (const k of ['_pubSaid', '_cleanupSaid']) if (this[k]) for (const [c, ids] of this[k]) { for (const id of [...ids]) if (!live.has(id)) ids.delete(id); if (!ids.size) this[k].delete(c); } }   // r13967 (3): a forward gone leaves the marks
     // r3660: a job's row whose job the engine KNOWS no longer asks for its address (ownerAsks false: a take-down the relay answered late
     // left the address on the row) is never published again here — the jobs engine's pass takes it down; unknown (null) keeps this road
     const jm = (() => { try { return this.getJobs && this.getJobs(); } catch { return null; } })();
@@ -973,7 +1000,7 @@ class PortForwardManager {
       if (!needStart && !needPublish) continue;
       const at = this._healRetryAt.get(rec.id) || 0;
       if (Date.now() < at) continue;
-      this._healRetryAt.set(rec.id, Date.now() + 5 * 60000);
+      this._healRetryAt.set(rec.id, Date.now() + HEAL_RETRY_MS);
       try {
         if (needStart) { await this._start(rec); rec.error = null; this._probeForward(rec); }
         const pubOk = noAsk ? true : await this._republish(rec);
@@ -1046,10 +1073,11 @@ class PortForwardManager {
       if (bounded) await this._relayBounded(call, rec, 'unpublish'); else await call;   // unbounded: a person's / the jobs engine's road (its caller judges lateness, as at the release)
       // r5550: these lines never name the row's id — a LAN forward's id holds the target host a person typed, an orphan's its file's name
       if (rec.unpublishOwed) { delete rec.unpublishOwed; this.log('[ports] a forward\'s public address is down now (its relay removal confirmed)'); }
+      this._saidOver('cleanup', rec);   // r13964 / r13967 (3): this forward's take-down confirmed
       return true;
     } catch (e) {
       const code = (e && e.code) || 'relay_unpublish_failed', reason = String((e && e.message) || code).slice(0, 300), was = rec.unpublishOwed;
-      if (!owe) { rec.error = 'the old public address could not be taken down: ' + reason; this.log(`[ports] an old public address could not be taken down (${code}): ${reason}`); return false; }   // a cleanup: said, never owed
+      if (!owe) { rec.error = 'the old public address could not be taken down: ' + reason; if (this._saidOnce('cleanup', rec, code)) this.log(`[ports] an old public address could not be taken down (${code}): ${reason} — said once while this cause stands`); return false; }   // a cleanup: said (ONCE a cause, r13964), never owed
       rec.unpublishOwed = { code, reason, since: (was && was.since) || Date.now(), ...(was && was.ownerSet ? { ownerJob: was.ownerJob || null, ownerSet: true } : {}) };   // r5421: a refused retry keeps whose old address it is
       if (!was || was.code !== code) this.log(`[ports] a forward's public address could not be taken down (${code}) — kept in Ports, owed: ${reason}`);
       return false;

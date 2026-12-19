@@ -444,10 +444,10 @@ module.exports = {
     /** THE PLUGIN'S ONE For-you door (origin plugin · frp — never a token): a name the relay refused, the dropped login, the
      *  shared token's retirement. `itemKey` = one item whatever its words say (the dropped login's count moves); `open` = the
      *  click goes to Plugins › Public URLs. → the item, or null (no store wired: the caller's journal line says it) */
-    const fileItem = (a, { itemKey = null, open = null } = {}) => {
+    const fileItem = (a, { itemKey = null, open = null, openCap = null } = {}) => {
       const ut = forYou();
       if (!ut || typeof ut.add !== 'function') return null;
-      try { return ut.add('frp', { origin: 'plugin', plugin: 'frp', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Public URLs (frp)', text: a.text, detail: a.detail, i18n: a.i18n, ...(itemKey ? { itemKey } : {}), ...(open ? { open } : {}) }); } catch (e) { console.warn('[plugins] frp: a For-you item was not filed:', e.message); return null; }
+      try { return ut.add('frp', { origin: 'plugin', plugin: 'frp', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Public URLs (frp)', text: a.text, detail: a.detail, i18n: a.i18n, ...(itemKey ? { itemKey } : {}), ...(open ? { open } : {}), ...(openCap ? { openCap } : {}) }); } catch (e) { console.warn('[plugins] frp: a For-you item was not filed:', e.message); return null; }
     };
     const PUBLIC_URLS_DOOR = { kind: 'plugin-settings', plugin: 'frp' };
     /** a public name the relay refused (name_in_use / name_not_yours) ⇒ ONE For-you item per name — never the token */
@@ -555,6 +555,48 @@ module.exports = {
         if (ut && typeof ut.isHeldUnread === 'function' && ut.isHeldUnread() && typeof ut.whenRead === 'function') ut.whenRead(close, "the relay's notice"); else close();
       }
     };
+    /** r13964 (row B-81ac): THIS INSTANCE's RELAY CLIENT IT CANNOT PROVE ITS OWN WHILE A FORWARD WANTS A PUBLIC ADDRESS ⇒ ONE For-you
+     *  item (the hub's own alert, B-a824's laws: filed with `openCap`, never refused by the limit meant for an agent that loops; not filed
+     *  is never «told» — the next judge files it; For you held unread: filed at its read), standing across passes and forwards, never
+     *  again for the same client (`relayUnprovenSaid` {pid}), and GONE BY ITSELF when the cause is over: a take-over or the client's end
+     *  (no unproven client now), or no publish asked for WANT_MS (no forward wants an address). THE VAULT LOCKED judges nothing: a publish
+     *  is refused `vault_locked` before this cause is reached, the vault's own notice speaks, and this one is neither filed nor ended
+     *  until the vault is open. Nothing is adopted, judged, restarted or signalled (the kill law, r6855 / r7640). */
+    // r13967 (4): WANT_MS = three times the heal sweep's pace a forward (src/port-forward.js HEAL_RETRY_MS, 5 min), pinned by a leg: while a
+    // forward still wants its address the sweep asks well inside it, so the notice never closes and refiles between two asks. When the
+    // sweep has nothing left to ask (no forward wants an address, or every one is published), no publish comes, and the notice closes
+    // by itself WANT_MS after the last ask — the cause is over; a forward that wants an address later meets it anew (a new notice).
+    const UNPROVEN_KEY = 'relay-run-unproven', UNPROVEN_OPEN_CAP = 500, WANT_MS = 15 * 60e3;
+    let unprovenAskAt = 0, unprovenTick = null;
+    const unprovenTicking = (on) => { if (on && !unprovenTick) { unprovenTick = setInterval(() => { try { judgeUnproven(); } catch { } }, 60e3); unprovenTick.unref?.(); } else if (!on && unprovenTick) { clearInterval(unprovenTick); unprovenTick = null; } };
+    const closeUnproven = () => {
+      const said = h.peek().relayUnprovenSaid;
+      if (!said) return;
+      const w = h.rec(); delete w.relayUnprovenSaid; h.save();
+      if (!said.itemId) return;
+      const close = () => { try { const it = forYou().get(said.itemId); if (it && it.status === 'open') forYou().setStatus(said.itemId, 'done', 'frp'); } catch { /* the owner cleared it */ } };
+      let ut = null; try { ut = forYou(); } catch { ut = null; }
+      if (ut && typeof ut.isHeldUnread === 'function' && ut.isHeldUnread() && typeof ut.whenRead === 'function') ut.whenRead(close, "the relay's unproven notice"); else close();
+      console.log('[plugins] frp: the relay client this instance could not prove its own is no longer in the way — its notice is resolved');
+    };
+    const judgeUnproven = () => {
+      if (frpCfg().vaultLocked) return;   // judged when the vault is open (the vault's own notice speaks meanwhile)
+      const pid = unprovenNow(), wants = unprovenAskAt > 0 && Date.now() - unprovenAskAt < WANT_MS, said = h.peek().relayUnprovenSaid || null;
+      if (!pid || !wants) { closeUnproven(); if (!wants) unprovenTicking(false); return; }
+      unprovenTicking(true);
+      if (said && said.pid === pid) return;   // standing: said once for this client
+      if (said) closeUnproven();   // another unproven client now: its own notice
+      let ut = null; try { ut = forYou(); } catch { ut = null; }
+      if (ut && typeof ut.isHeldUnread === 'function' && ut.isHeldUnread() && typeof ut.whenRead === 'function') { ut.whenRead(() => { try { judgeUnproven(); } catch { } }, "the relay's unproven notice"); return; }
+      const st = startOf(pid), since = (() => { try { return require('../proc-identity.js').wallStartOf(st); } catch { return null; } })();
+      const a = RT.unprovenAlertOf({ pid, since });
+      const item = fileItem(a, { itemKey: UNPROVEN_KEY, open: PUBLIC_URLS_DOOR, openCap: UNPROVEN_OPEN_CAP });
+      if (!item) return;   // NOT FILED IS NEVER TOLD: no memory written, the next judge (a minute, or the next refused publish) files it
+      const w = h.rec(); w.relayUnprovenSaid = { pid, itemId: item.id, at: Date.now() }; h.save();
+      console.warn(`[plugins] frp: ${a.message} (one For-you item, while it stands)`);
+    };
+    /** a publish refused because this home's relay client is one this instance cannot prove its own: a forward wants an address */
+    const noteUnprovenAsk = () => { unprovenAskAt = Date.now(); try { judgeUnproven(); } catch (e) { console.warn('[plugins] frp: the unproven notice was not judged:', e && e.message); } };
     /** a publish's ONE NewProxy went unanswered (neither started nor refused) — the episode's first try in this run is kept */
     const noteTry = (at) => {
       const p = h.peek(), run = runIdOf(p.frpcRun) || runScan().run;
@@ -912,6 +954,7 @@ module.exports = {
           running: !!hn.own,   // B-1217: its OWN run — another instance's client is not this instance's relay
           pid: hn.own || undefined,
           heldElsewhere: !!held,   // B-1217: another instance in this home runs the relay client (the card says so)
+          unproven: !!(held && unprovenNow()),   // r13964 (row B-81ac): it looks like this instance's run but its record holds no start — never «another instance»
           ...(held ? { held } : {}),   // its round (r2175 (1)): WHAT holds it — the process number and since when, read now (the take-over's own facts)
           enabled: frpEffectiveEnabled(),        // default-on when cluster-injected
           desiredUp: !!rec.desiredUp,
@@ -938,7 +981,8 @@ module.exports = {
         if (cfg0.vaultLocked) throw lockedRefusal(VB.wait('relay-publish'));
         if (cfg0.ident.kind === 'revoked') throw Object.assign(new Error(revokedWords), { code: 'relay_revoked' });
         if (!frpConfigured()) throw new Error('public URLs are not available — the frp relay is not configured on this instance');
-        if (heldElsewhere()) throw heldRefusal();   // B-1217: never another instance's client (its proxies folder, its reload)
+        if (heldElsewhere()) { const refusal = heldRefusal(); if (refusal.code === 'relay_run_unproven') noteUnprovenAsk(); throw refusal; }   // B-1217: never another instance's client (its proxies folder, its reload); r13964: an unproven one is SAID (one notice)
+        if (h.peek().relayUnprovenSaid) { try { judgeUnproven(); } catch { } }   // r13964: a publish that passes ends a standing notice at once
         if (!frpDaemonPid()) { verbs.start(); await new Promise((r) => setTimeout(r, 1500)); }
         try { observe(); } catch { }   // r2: no refusal before a try — publish() always tries ONE NewProxy (a proxy that runs ends the episode)
         const cfg = frpCfg();

@@ -236,6 +236,19 @@ function retiredAlertOf({ entry = 'frp:token', at = 0 } = {}) {
   const when = Number(at) > 0 ? new Date(Number(at)).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : '?';
   return { text: RETIRED_TEXT.replace('{entry}', e), detail: RETIRED_DETAIL.replace('{at}', when), i18n: { text: { key: RETIRED_TEXT, params: { entry: e } }, detail: [{ key: RETIRED_DETAIL, params: { at: when } }] } };
 }
+/** r13964 (row B-81ac): THIS INSTANCE's RELAY CLIENT IT CANNOT PROVE ITS OWN while a forward wants a public address — the ONE For-you
+ *  item's words: what does not take effect, why in one sentence, the door. `since` the client's start (an ISO minute) or nothing. */
+const UNPROVEN_TEXT = 'Public addresses are not being updated: a relay client this instance cannot prove its own is running';
+const UNPROVEN_DETAIL = 'The relay client in this home (process {pid}, running since {since}) looks like this instance\'s, but its run record holds no start, so VibeSpace never changes, restarts or ends it, and new or changed public addresses do not take effect while it runs. Take it over in Plugins › Public URLs (frp) › Take it over, or end that process on this machine.';
+const UNPROVEN_DETAIL_NO_SINCE = 'The relay client in this home (process {pid}) looks like this instance\'s, but its run record holds no start, so VibeSpace never changes, restarts or ends it, and new or changed public addresses do not take effect while it runs. Take it over in Plugins › Public URLs (frp) › Take it over, or end that process on this machine.';
+/** → { text, detail, i18n, message } — never a forward, an address or a folder */
+function unprovenAlertOf({ pid = 0, since = 0 } = {}) {
+  const p = Number.isInteger(Number(pid)) && Number(pid) > 0 ? String(Number(pid)) : '?';
+  const at = Number(since) > 0 ? new Date(Number(since)).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : null;
+  const key = at ? UNPROVEN_DETAIL : UNPROVEN_DETAIL_NO_SINCE, params = at ? { pid: p, since: at } : { pid: p };
+  const detail = key.replace('{pid}', p).replace('{since}', at || '');
+  return { text: UNPROVEN_TEXT, detail, i18n: { text: { key: UNPROVEN_TEXT }, detail: [{ key, params }] }, message: `${UNPROVEN_TEXT[0].toLowerCase()}${UNPROVEN_TEXT.slice(1)} (process ${p})` };
+}
 /** the ONE For-you item a name refusal files (never the token; the dedupe key is the text: one item per name) */
 const ALERT_DETAIL = {
   name_in_use: 'The relay refused it for this instance. Either this instance\'s relay token leaked and another login took the name, or a copy of data/ runs elsewhere. If neither is expected: Rotate the relay token in Plugins › Public URLs and send the new registration line to the relay admin.',
@@ -257,5 +270,6 @@ function alertOf(ref, { name = '' } = {}) {
 module.exports = {
   V, FILE, TOKEN_ENV, CLUSTER_TOKEN_ENV, KNOCK_ENV, RELAY_ENV_KEEP, TOKEN_PREFIX, ID_RE, TOKEN_RE, HASH_RE, LABEL_RE, SUB_RE, CLUSTER_USER_RE, PREFIXES, SUBS_MAX, REASONS, ALERTS,
   labelOf, clusterUserOf, mint, rotate, revoke, withSub, parse, serialize, identityOf, registrationLine, frpcLines, relayEnv, strippedName, nameVerdict, refusalOf, loginOf, alertOf,
-  DROP_LOGINS, DROP_WINDOW, DROP_QUIET, RECENT_KEEP, DROPPED_TEXT, DROPPED_DETAIL, RETIRED_TEXT, RETIRED_DETAIL, runOf, droppedOf, droppedAlertOf, retiredAlertOf,   // lane frp-token-proof
+  DROP_LOGINS, DROP_WINDOW, DROP_QUIET, RECENT_KEEP, DROPPED_TEXT, DROPPED_DETAIL, RETIRED_TEXT, RETIRED_DETAIL, runOf, droppedOf, droppedAlertOf, retiredAlertOf,
+  UNPROVEN_TEXT, UNPROVEN_DETAIL, UNPROVEN_DETAIL_NO_SINCE, unprovenAlertOf,   // r13964 (row B-81ac)   // lane frp-token-proof
 };

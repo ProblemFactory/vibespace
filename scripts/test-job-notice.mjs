@@ -636,7 +636,10 @@ console.log('§3 the dropped login — the Ports manager says it ONCE per episod
     ok(lines.filter((l) => /closes the connection right after/.test(l)).length === 2, 'a publish that ran ends the episode: the next drop is said again (once)');
     relay.mode = 'unreachable'; lines.length = 0;
     for (const r of recs) await pf._republish(r);
-    ok(lines.filter((l) => /^re-publish pf-/.test(l)).length === 3, 'any other failure is still said per forward (the drop alone is the relay\'s state)', JSON.stringify(lines));
+    // r13964 / r13967 (3) (row B-81ac): any other failure is still SAID — the drop's episode rule is the drop's alone — but ONCE for its
+    // cause (its code) however many forwards meet it, naming none (r5550); the release's line a forward a pass is test-frp-own-run ⑫'s red
+    ok(lines.filter((l) => /could not be published \(relay_publish_failed\)/.test(l)).length === 1 && !lines.some((l) => recs.some((r) => l.includes(r.id))),
+      'any other failure is still said — once for its cause across the three forwards, naming none (the drop alone is the relay\'s state)', JSON.stringify(lines));
     for (const r of recs) { const l = pf._live.get(r.id); if (l) { try { l.server.close(); } catch { } for (const so of l.sockets) try { so.destroy(); } catch { } } }
   } finally { for (const sv of svcs) try { sv.close(); } catch { } fs.rmSync(d3, { recursive: true, force: true }); }
 }
