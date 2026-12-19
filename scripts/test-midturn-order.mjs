@@ -1778,7 +1778,7 @@ await guard('§18 W4 the wrapper\'s facts on the bubble', async () => {
   // a NEW turn drops the earlier turn's facts until the wrapper's next record says this one's
   const NEXT = [...RECS, W.end(1), W.start(2, 'm-x', null, 60), A.preview('M the mid-turn message', 'm-m2'), A.user('M the mid-turn message', 'm-m2'), A.queue('m-m2'), A.queued('m-m2')];
   const nx = liveM(NEXT, 'mo-w4-next');
-  ok(S(byMsgId(nx.mm, 'm-m2')?.queueWait) === S({ since: T0 + 60000, subs: 0 }), '…a NEW turn never wears the earlier turn\'s wrapper facts: until its record says them, the page\'s own reading of THIS turn', byMsgId(nx.mm, 'm-m2')?.queueWait);
+  ok(S(byMsgId(nx.mm, 'm-m2')?.queueWait) === S({ since: T0 + 60000, subs: 0 }), '…a NEW turn never wears the earlier turn\'s wrapper facts: until its record says them, the page\'s own reading of THIS turn — the facts are dropped at THREE places that back each other up (a prompt_start, a prompt_end, a dead turn\'s end: round 332), so this leg goes red only with all three removed; each alone is a belt, not a leg of its own', byMsgId(nx.mm, 'm-m2')?.queueWait);
   // RED: the release's page (the record's `waitsFor` never read) — the same records wear the page's own reading, no «working»
   const REL = mutantAcp("    if (Object.prototype.hasOwnProperty.call(rec, 'waitsFor')) {", "    if (false) {", '§18 W4 the release: the record\'s waitsFor never read');
   const red = REL ? liveWith(REL, RECS, 'mo-w4-red') : null;
@@ -1814,6 +1814,16 @@ await guard('§18 W4 the words (three languages) and their carriers', async () =
   const htmlOld = ChatInput.queueStripHtml(row, stops, null, null, { wait: { since: Date.now() - AGE, subs: 2 } });
   ok(html.includes('· 2 subagents started · 1 still working)</span>') && /data-wait-working="1"/.test(html) && !/data-wait-working/.test(htmlOld),
     'THE STRIP\'s HEAD says it too and carries it for the ticker; a wait with no «working» carries no such attribute', { html: html.slice(0, 300) });
+  // round 332 (1): THE STRIP REPAINTS ON THE COUNT ALONE — setQueueWait twice with the same facts paints once; a call that differs in
+  // «working» ALONE paints again (the strip's head then says the new count). RED: the release's compare (since and subs only)
+  const paints = (CI) => { const st = { _queueWait: null, n: 0, _renderQueue() { this.n++; } }, at = Date.now() - AGE;
+    CI.prototype.setQueueWait.call(st, { since: at, subs: 2, working: 1 }); CI.prototype.setQueueWait.call(st, { since: at, subs: 2, working: 1 }); const same = st.n;
+    CI.prototype.setQueueWait.call(st, { since: at, subs: 2, working: 0 }); return { same, after: st.n, held: st._queueWait && st._queueWait.working }; };
+  const p1 = paints(ChatInput);
+  const REL_CI = await mutantPage('src/lib/chat-input.js', [["    if (was === w || (was && w && was.since === w.since && was.subs === w.subs && was.working === w.working)) return;", "    if (was === w || (was && w && was.since === w.since && was.subs === w.subs)) return;"]], '§18 W4 the release\'s strip compare (no working)');
+  const p1r = paints(REL_CI.ChatInput);
+  ok(p1.same === 1 && p1.after === 2 && p1.held === 0, 'THE STRIP REPAINTS ON THE COUNT ALONE (round 332 (1)): two calls with the same facts paint once; a third that differs in «working» alone paints again and holds the new count', p1);
+  ok(p1r.same === 1 && p1r.after === 1, '…its RED, run here: the release\'s compare (since and subs only) — the count changes and the strip never repaints (its head keeps the old «still working»)', p1r);
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const KEYS = ['running {age} · 1 subagent started · {w} still working', 'running {age} · 1 subagent started · none still working', 'running {age} · {n} subagents started · {w} still working', 'running {age} · {n} subagents started · none still working'];
   const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `)).length;

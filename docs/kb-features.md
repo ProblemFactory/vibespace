@@ -995,7 +995,9 @@ impossible rather than a review promise.
   subagent keeps), says them again when they change while a message waits, and
   the page reads them when the record carries them (a page that attaches late or
   reads a cut journal still has the wait; an older wrapper keeps the page's own
-  reading); the line then ends «· 2 still working» or «· none still working».
+  reading); the line then ends «· 2 still working» or «· none still working» —
+  «none still working» counts the subagents THIS turn started; one an earlier
+  turn started is not in it (round 332).
   How long a real subagent works, and an end its store does not say, are not
   measured. A conversation that ended with a message still
   waiting: when the page knows the session ended (its exit, or a stopped
