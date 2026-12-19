@@ -856,10 +856,11 @@ function registerWsHandler(wss, ctx) {
             // 主开发 r13927 S0 (b): A VALUE A REQUEST NAMES NEVER BECOMES TEXT OF A COMMAND — the far sh reads the Terminate's FIXED text
             // (PI.sshTerminateScript) on its standard input and takes the session's ids as its ARGUMENTS — the keeper's (the state file and
             // the keeper take it) and the conversation's own (主开发 r13928: its token file, shipped at an attach too), each stripped,
-            // encoded by the one builder (src/remote-command.js ARGV_SCRIPT runs «sh -s <keeper's> <own>»); the client's sessionId, raw,
-            // no longer reaches the token files' removal
+            // encoded by the one builder (src/remote-command.js ARGV_SCRIPT runs «sh -s -- <keeper's> <own>»); the client's sessionId, raw,
+            // no longer reaches the token files' removal. r13955 (1): the END-OF-OPTIONS word — an id keeps a leading dash through the strip, and
+            // without it the far sh read «-e» or «-x» as its own option: the first argument was then the wrong one and a token file stayed
             const RCT = require('./remote-command.js'), convSafe = String(data.sessionId).replace(/[^\w-]/g, '');
-            const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe, convSafe])],
+            const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', '--', sshSidSafe, convSafe])],
               { env: hosts.sshEnv(), timeout: 15000 }, (err, stdout) => {
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 try { sayKillWithheld(stdout, h.name, session); } catch {}

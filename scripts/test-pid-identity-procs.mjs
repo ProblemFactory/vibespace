@@ -426,7 +426,7 @@ const endDaemon = (B) => { E.endId(PI.identityFromToken(Number(B.born.childPid),
   const wsSrc = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   // 主开发 r13927 S0 (b): the Terminate's FIXED text is src/proc-identity.js sshTerminateScript, handed on the far sh's stdin with the
   // stripped id as its argument (src/ws-handler.js) — run here as written, «$1» set as the built command sets it
-  const tm = wsSrc.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', sshSidSafe, convSafe])") && wsSrc.includes("termChild.stdin.end(PI.sshTerminateScript() + '\\n');");
+  const tm = wsSrc.includes("RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', '--', sshSidSafe, convSafe])") && wsSrc.includes("termChild.stdin.end(PI.sshTerminateScript() + '\\n');");
   const sshKill = tm ? `set -- sid-x sid-x\n${PI.sshTerminateScript()}` : '';
   const shCase = async (kind, startOf, given = null) => {
     const home = fs.mkdtempSync(path.join(tmp, 'home-')); const S = sleeper(); await new Promise((r) => setTimeout(r, 50));
