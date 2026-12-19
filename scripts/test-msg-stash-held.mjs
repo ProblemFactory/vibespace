@@ -520,7 +520,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
   for (const f of [...walk(path.join(REPO, 'src')), path.join(REPO, 'server.js')]) { const t = fs.readFileSync(f, 'utf8'); if (/\bstash(For|Peek)\b/.test(t)) texts.set(path.relative(REPO, f).split(path.sep).join('/'), t); }
   const bad = census(texts);
   const n = Object.values(CALLERS).reduce((a, r) => a + (r.accept || 0) + (r.peek || 0), 0);
-  ok(bad.length === 0 && n === 35, `THE CENSUS: ${n} calls of the accept and the peek in ${Object.keys(CALLERS).length} files, each with its row (31 accepts — B-47aa U1: + the window fill's sentence; B-2565 U5: + the connection's wake; 4 peeks — two of memory, two plain that decide nothing from a refusal)`, bad);
+  ok(bad.length === 0 && n === 36, `THE CENSUS: ${n} calls of the accept and the peek in ${Object.keys(CALLERS).length} files, each with its row (32 accepts — B-47aa U1: + the window fill's sentence; B-2565 U5: + the connection's wake; B-60a0 U3: + the claude reader's re-stash of a jump handed back; 4 peeks — two of memory, two plain that decide nothing from a refusal)`, bad);
   const planted = new Map(texts); planted.set('src/server/a-new-producer.js', "deliver.stashFor(cid, { text: 'x' });");
   const planted2 = new Map(texts); planted2.set('src/server/channels-engine.js', texts.get('src/server/channels-engine.js').replace('deliver.stashPeek(cid, { memory: true })', 'deliver.stashPeek(cid)'));   // stale-pins: kept — the RED puts the plain peek back
   ok(census(planted).some((b) => /a-new-producer\.js: 1 accept/.test(b)) && census(planted2).some((b) => /channels-engine\.js: 1 plain peek/.test(b)), 'RED: a caller born without a row, and a memory peek turned into a plain one, are each named');

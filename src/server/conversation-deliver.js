@@ -26,7 +26,7 @@ const { vibespaceNoticeText, withoutNoticeHead } = require('../notification-send
 // a pending fork carries its PARENT's id, and the raw lookups below (rung 1.5, the charged identity; the since-removed
 // channel-socket rung 0 was the third) handed the parent's frame to the fork's wrapper and the parent's turn to the fork's credential slot
 const { addressableId } = require('../claude-lock-capture.js');
-const { jumpHead } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
+const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
 const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
@@ -2602,7 +2602,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // reservationState: the guard's word before any marked copy; stashHas: a handed-back frame's words still wait (round 4)
   const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => (stash[cid] || []).some((e) => e && e.ref === ref), log });
   // B-60a0 U3 follow (主开发 r13973 J6): a frame whose card rides its carry (the chat-jump rung's) — drawn now, once
-  queued.onCarried((cid, pub, extra) => { if (extra && extra.card) { try { emitPeerCard?.(cid, extra.card); } catch (e) { log('[deliver] card emit failed:', e.message); } } });
+  queued.onCarried((cid, pub, extra) => { if (extra && extra.card) { try { emitPeerCard?.(cid, { ...extra.card, kind: extra.card.kind === 'notification' ? 'notification' : 'peer' }); } catch (e) { log('[deliver] card emit failed:', e.message); } } });
+  // r13989 road (ii): the hub's own hand-back of a TOLD jump says its «did not run» line (the wrapper's own words, src/jump-kill.js) —
+  // where the wrapper ended without a word (a signal, a crash, a machine gone); ONE line a jump (queued-wakes lostOf)
+  queued.onHandedBack((cid, pub, extra) => { if (extra && extra.lost) { try { emitPeerCard?.(cid, { fromName: FROM_NAME, text: jumpLostText({ sender: extra.lost.sender, lost: 'ended' }), kind: 'notification' }); } catch (e) { log('[deliver] lost line emit failed:', e.message); } } });
   // B-0a33 (2): a settings write that moved the caps re-judges the frames already waiting AT ONCE (src/routes/persistence.js)
   require('./spend-guard.js').onLimitsWritten(() => { try { queued.rejudge({ fresh: true }); } catch (e) { log('[deliver] re-judging the waiting frames failed:', e.message); } });
   /** B-0a33: TAKE A WAITING FRAME BACK OUT of its wrapper's queue — the wrapper's own `remove` verb (the person's queue edit);
@@ -2699,7 +2702,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  Called from src/server/stdout/codex-events.js, which already consumes this
    *  record — PROPERTY ACCESS on the lazy ref, never a call (the mk() Proxy
    *  lesson). Unknown cid = no-op. */
-  function settleRpcDelivery(cid, { ok = true, mode = null, now = Date.now() } = {}) {
+  function settleRpcDelivery(cid, { ok = true, mode = null, did = null, now = Date.now() } = {}) {
     if (!mode) return 'not-ours';
     const q = unsettled.get(cid);
     if (!q || !q.length) return null;
@@ -2709,7 +2712,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     while (q.length) { const c = q.shift(); if (liveEntry(c, now)) { e = c; break; } if (c.qid) queued.unanswered(c.qid); else giveBack(c); }
     if (!q.length) unsettled.delete(cid);
     if (!e) return null;
-    if (e.qid) { const v = queued.answer(e.qid, { ok, mode }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
+    if (e.qid) { const v = queued.answer(e.qid, { ok, mode, did }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
     if (!e.withheld) return 'already-charged';
     if (ok !== false && mode !== 'steered' && noteSpend) {
       // it did NOT steer: the notification became its own turn after all
@@ -3144,7 +3147,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (queuedFull) return { ok: false, lane: 'chat-jump', kind, refused: 'queued-full', reason: queuedFull };
         let written = false;
         try {
-          cj.s.pty.write(JSON.stringify({ type: 'peer-message', text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, jump: jumpServed, jumpId: opts.jumpId != null ? String(opts.jumpId).slice(0, 80) : null }) + '\n');
+          // r13987 road (a): a KILL carries the hub's own ask rules as DATA (src/agent-tool-rules.js) — the restart's one builder places them by its own mode
+          const asks = jumpServed === 'kill' ? (() => { const AT = require('../agent-tool-rules.js'); return { rules: AT.claudeAskRules(), modes: [...AT.ASK_RULE_MODES], allow: AT.claudeAllowRules() }; })() : null;
+          cj.s.pty.write(JSON.stringify({ type: 'peer-message', text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, jump: jumpServed, jumpId: opts.jumpId != null ? String(opts.jumpId).slice(0, 80) : null, ...(asks ? { asks } : {}) }) + '\n');
           written = true;
         } catch (e) { log('[deliver] chat-jump write failed: ' + e.message); }
         if (written) {
@@ -3155,7 +3160,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           afterWrite('sent record', () => { const SRD = require('./sent-record.js'); SRD.noteFor(cj.s, { text, kind: 'peer' }); SRD.noteFor(cj.s, { text: `${jumpHead(jumpServed, sender)}\n${text}`, kind: 'peer' }); });
           // r13973 J6: ONE CARD A MESSAGE — its live card is drawn when a turn CARRIES the frame (queued.onCarried, below), never at this
           // write: a jump that never runs is handed back and its words drawn once, by the drain of the turn that carries them
-          const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: cj.s.name || null, holder: cj.wc && cj.wc.pid ? String(cj.wc.pid) : null, waitKey: `${cj.s.backend || 'claude'}:${cid}`, card: { cardText: opts.cardText || null, channel: opts.channel || null, group: opts.group || null } }));
+          const qe = afterWrite('queued note', () => queued.noteWritten(cid, { charged, text, kind, fromName: opts.fromName || null, mark: opts.wakeMark || null, since, peerName: cj.s.name || null, holder: cj.wc && cj.wc.pid ? String(cj.wc.pid) : null, waitKey: `${cj.s.backend || 'claude'}:${cid}`, jump: { level: jumpServed, sender }, card: { cardText: opts.cardText || null, channel: opts.channel || null, group: opts.group || null } }));
           afterWrite('settle note', () => noteFrameWritten(cid, null, qe ? qe.id : undefined));
           return { ok: true, lane: 'chat-jump', kind, steered: false, queued: true, since, peerName: cj.s.name || null, jumpHanded: jumpServed };
         }

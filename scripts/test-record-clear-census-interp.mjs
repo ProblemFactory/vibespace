@@ -903,6 +903,7 @@ const I_SITES = {
   'src/lib/user-todos-panel.js|toast|wordsOf()': ['ref', 'the arrival toast: the history keeps the head + {kind: todo, id} (r4 ⑤)'],
   'src/lib/user-todos-actions.js|toast|row.name': ['ref', 'the two toasts of an ask\'s attachment at open (lane foryou-attachments): gone, and its folder did not answer (B-23e5 (a), r2960): the history keeps the head + {kind: todo, id}'],
   'src/server/conversation-deliver.js|peer|opts.fromName': ['transcript', 'the card drawn when a delivery REACHED the conversation (cardOk)'],
+  'src/server/conversation-deliver.js|peer|extra.card': ['transcript', 'B-60a0 U3 (主开发 r13973 J6, r13983 N1): the card a queued jump frame keeps for its carry — drawn when its own turn CARRIES the frame (queued-wakes onCarried), its fields the ones the chat-jump rung kept at the write'],
   'src/server/conversation-deliver.js|peer|opts.cardText': ['transcript', 'the card drawn when a delivery reached the conversation'],
   // notify-retry verify r2: the retry park's landing card is built AFTER the post from the entry's words AS THEY STAND (a clear
   // that reached it mid-flight already rewrote them to the sentence — redactStash rewrites the park); `recorded` = the frame

@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { PI } from './lib/ends-by-identity.mjs';
-import { REPO, read, sleep, until, alive, hold, recOf, START, SID0, FROM, TEXT, HEAD, frame, person, pr, back, notice, lostLine, turnText, makeStart, anchorOf, runSections } from './lib/claude-jump-legs.mjs';
+import { REPO, read, sleep, until, alive, hold, recOf, START, SID0, FROM, TEXT, HEAD, frame, person, pr, back, notice, lostLine, turnText, makeStart, anchorOf, runSections, ASKS, killFrame } from './lib/claude-jump-legs.mjs';
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok() was handed a ${typeof c} as its condition (arguments swapped, or not a verdict): ${n}`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 900) : '')); } };
@@ -42,16 +42,18 @@ async function killScene(tag, { script = undefined } = {}) {
   const w = start(tag, { script, env: { STAND_IN_ANSWER_CONTROLS: '1', STAND_IN_REFUSE_MODES: 'bypassPermissions' } });
   await until(() => w.starts().length >= 1 && (recOf(w.meta) || {}).childPid > 1, 8000);
   w.holdChild();
+  w.send(person('/add-dir /tmp/elsewhere', 'm-dir'));
+  await until(() => w.delivered().some((x) => x.text === '/add-dir /tmp/elsewhere') && w.recs.filter((r) => r.type === 'result').length >= 1, 8000);
+  const ran = await w.running('HOLD-K the long thing');
+  // the relays INSIDE the running turn, after its init (gate 2: a relay before an init is overwritten by the CLI's own word of its mode —
+  // a copy that takes the refused one was masked there)
   const ask = (id, request) => w.send({ type: 'control_request', request_id: id, request });
   ask('r-model', { subtype: 'set_model', model: 'model-b' });
   ask('r-mode', { subtype: 'set_permission_mode', mode: 'plan' });
   ask('r-bypass', { subtype: 'set_permission_mode', mode: 'bypassPermissions' });   // refused by the CLI: never carried
   ask('r-effort', { subtype: 'apply_flag_settings', settings: { effortLevel: 'high', ultracode: false } });
   await until(() => ['r-model', 'r-mode', 'r-bypass', 'r-effort'].every((id) => w.recs.some((r) => r.type === 'control_response' && r.response && r.response.request_id === id)), 8000);
-  w.send(person('/add-dir /tmp/elsewhere', 'm-dir'));
-  await until(() => w.delivered().some((x) => x.text === '/add-dir /tmp/elsewhere') && w.recs.filter((r) => r.type === 'result').length >= 1, 8000);
-  const ran = await w.running('HOLD-K the long thing');
-  w.send(frame('kill'));
+  w.send(killFrame());   // the mode moved since the start: the frame carries the hub's own ask rules (r13987 road (a)), as the hub's does
   await until(() => w.gone() || (w.starts().length >= 2 && w.delivered().some((x) => x.how === 'turn' && x.text === `${HEAD('kill')}\n${TEXT}`)), 10000);   // a copy that ends with its CLI: the decisive fact
   const st = w.starts();
   if (st[1]) hold(w.k.pid, st[1].pid);
@@ -68,7 +70,7 @@ section('1 / 5 / r13950 (2)(3) / r13973 J2 — a «kill»: the CLI ended by the 
   const p = pr(w);
   ok(ran && !!p && p.ok === true && p.mode === 'queued' && p.jump.level === 'kill' && p.jump.did === 'killed' && !!p.jump.kill && p.jump.kill.noList === false, 'the answer: peer_result ok, mode queued (its money waits for the frame\'s turn), did «killed», the kill road\'s count', p);
   ok(st.length === 2 && !alive(st[0].pid) && alive(st[1].pid) && w.k.exitCode === null, 'FENCE 1: ONE start after the kill, ONE child — the ended CLI is gone, the new one runs, the wrapper stays', { starts: st.length, old: alive(st[0] && st[0].pid), now: alive(st[1] && st[1].pid), wrapper: w.k.exitCode });
-  const want = CT.claudeRestartArgs(st[0] ? st[0].argv : [], SID0, { model: 'model-b', permissionMode: 'plan' });
+  const want = CT.claudeRestartArgs(st[0] ? st[0].argv : [], SID0, { model: 'model-b', permissionMode: 'plan' }, ASKS);
   ok(!!st[1] && JSON.stringify(st[1].argv) === JSON.stringify(want) && st[1].argv.includes('plan') && !st[1].argv.includes('bypassPermissions') && st[1].mark === 'env-kill' && st[1].cwd === st[0].cwd, 'FENCE 5 + r13950 (2): the new CLI\'s list is the one builder\'s (its start list, the conversation id, the model and the mode the CLI ACCEPTED since — never the refused bypass), through the ordinary start (the same environment, the folder the CLI said)', { argv: st[1] && st[1].argv, want });
   const cap = st[1] ? w.capOf(st[1].pid) : [];
   const fi = cap.findIndex((x) => x.type === 'control_request' && x.request && x.request.subtype === 'apply_flag_settings'), ji = cap.findIndex((x) => x.type === 'user');
@@ -146,13 +148,33 @@ section('now — the interrupt and the Stop\'s window, the held queue KEPT, no h
   await N4.w.end();
   ok(turnText(w, 'HOLD-N the long thing') === 1, 'FENCE 2: the stopped turn\'s message ran once — never again');
   await w.end();
-  ok(N1.jumped && N1.w.recs.some((r) => r.type === 'queue_dropped' && Array.isArray(r.items) && r.items.some((x) => x.msgId === 'm-held')) && turnText(N1.w, 'the next thing, held') === 0, 'RED CONTROL (the Stop\'s whole drop, in a copy; its jump ran): the held frame is put back and never runs');
+  const dropped = N1.w.recs.find((r) => r.type === 'queue_dropped' && Array.isArray(r.items) && r.items.length);
+  ok(!!dropped && JSON.stringify(dropped.items).includes('the next thing, held') && turnText(N1.w, 'the next thing, held') === 0, 'RED CONTROL (the Stop\'s whole drop, in a copy): the held frame is put back into the composer and never runs (the jump\'s own entry goes back with it)', dropped && dropped.items);
   await N1.w.end();
   const own2 = N2.w.recs.filter((r) => r.type === 'result').pop();
   ok(N2.jumped && N2.w.delivered().some((x) => /task-notification/.test(x.text)) && !!own2 && !!own2.webui_stop_hold, 'RED CONTROL (a jump that opens the Stop\'s hold, in a copy; its jump ran, its helper ended): the turn the CLI begins by itself is interrupted', own2 && own2.webui_stop_hold);
   await N2.w.end();
   ok(N3.jumped && (!N3.w.starts()[0] || !N3.w.capOf(N3.w.starts()[0].pid).some((x) => x.type === 'user' && JSON.stringify(x.message).includes('/goal clear'))), 'RED CONTROL (no goal clear, in a copy; its jump ran): the CLI never gets /goal clear — its loop would carry on after the message');
   await N3.w.end();
+});
+
+// ── r13983 N3 (a): ONLY A RESULT THAT SAYS IT WAS INTERRUPTED IS THE JUMP's STOP ──
+async function walledScene(tag, { script = undefined } = {}) {
+  const w = start(tag, { script });
+  await w.up();
+  const ran = await w.running('WALLED- HOLD-W a turn that meets its wall');
+  w.send(frame('now'));
+  await until(() => w.delivered().some((x) => x.text === `${HEAD('now')}\n${TEXT}`) && w.recs.filter((r) => r.type === 'result').length >= 2, 8000);
+  return { w, ran };
+}
+section('r13983 N3 (a) — the CLI\'s own walled end already in the pipe is never marked as the jump\'s stop', async (ok) => {
+  const [V0, VR] = await Promise.all([walledScene('walled'), walledScene('walled-red', { script: mut("      if (jumpAct && msg.type === 'result' && !jumpAct.marked && saysInterrupted(msg)) {", "      if (jumpAct && msg.type === 'result' && !jumpAct.marked) {", 'mark-any') })]);
+  const own = V0.w.rec((r) => r.type === 'result' && /hit your limit/.test(String(r.result || '')));
+  ok(V0.ran && !!own && !own.webui_jump && V0.w.delivered().some((x) => x.text === `${HEAD('now')}\n${TEXT}`), 'the turn ended on its own wall before the interrupt was read: its walled result carries NO jump mark (the pool reads it as the wall it is) — and the message still ran first', own);
+  await V0.w.end();
+  const ownR = VR.w.rec((r) => r.type === 'result' && /hit your limit/.test(String(r.result || '')));
+  ok(!!ownR && !!ownR.webui_jump, 'RED CONTROL (the first result after a «now» marked whatever it is — the line as it stood, in a copy): the CLI\'s own walled end is marked a deliberate stop', ownR);
+  await VR.w.end();
 });
 
 // ── 3: nothing waits for ever — the killed turn's asks and helpers ──
@@ -201,7 +223,7 @@ async function deafScene(tag, { script = undefined, personStop = false, redWait 
   return { w, ran };
 }
 section('3 + r13973 J6 — a «now» its CLI never answers goes back, and the receiver is told', async (ok) => {
-  const [DF0, DFR] = await Promise.all([deafScene('deaf'), deafScene('deaf-red', { redWait: true, script: mut('  jumpAct = { entry, at: Date.now(), ended: false, bound: setTimeout(() => jumpStopBound(entry), JUMP_STOP_BOUND_MS) };', '  jumpAct = { entry, at: Date.now(), ended: false, bound: null };', 'no-bound') })]);
+  const [DF0, DFR] = await Promise.all([deafScene('deaf'), deafScene('deaf-red', { redWait: true, script: mut('  jumpAct = { entry, at: Date.now(), ended: false, bound: setTimeout(() => jumpStopBound(entry), JUMP_STOP_BOUND_MS) };', '  jumpAct = { entry, at: Date.now(), ended: false, bound: setTimeout(() => { }, JUMP_STOP_BOUND_MS) };', 'no-bound') })]);
   const { w, ran } = DF0;
   const b = back(w), lost = w.rec((r) => r.type === 'jump_result'), line = lostLine(w);
   ok(ran && !!b && b.text === TEXT && b.fromName === FROM && !!lost && lost.did === 'lost' && /did not stop/.test(lost.why), 'a «now» whose interrupt the CLI never answers: past its bound the message GOES BACK (its words, no mode: the hub returns its slot and it rides the next turn), said once (jump_result lost)', { b, lost });
@@ -271,7 +293,7 @@ section('6 + r13973 J6 — ONE billed turn, a slot given back, ONE card a messag
     return { w, r, spends, releases, cards, cardsAtWrite, deliver, ran, jumped: w.delivered().some((x) => x.text === `${HEAD('now')}\n${TEXT}`) };
   };
   const NJSRC = read('src/server/stdout/claude-stream-json.js');
-  const NJR = M.load('src/server/stdout/claude-stream-json.js', editAnchor(NJSRC, "    try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }\n", '', 'src/server/stdout/claude-stream-json.js'), 'no-settle').noteJumpRecords;
+  const NJR = M.load('src/server/stdout/claude-stream-json.js', editAnchor(NJSRC, "    try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null, did: msg.jump && typeof msg.jump.did === 'string' ? msg.jump.did : null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }   // r13989: told or not\n", '', 'src/server/stdout/claude-stream-json.js'), 'no-settle').noteJumpRecords;
   const [m1, m2, m3] = await Promise.all([money('carried'), money('back', { deaf: true }), money('red', { NJ: NJR })]);
   const res = m1.spends.filter((c) => c.reservation && !c.carried), conv = m1.spends.filter((c) => c.reservation && c.carried);
   ok(m1.ran && m1.r.ok === true && m1.r.jumpHanded === 'now' && res.length === 1 && conv.length === 1 && conv[0].reservation === res[0].reservation && m1.releases.length === 0, 'FENCE 6: the jump that stopped a turn is ONE billed turn — the slot RESERVED at the write, CONVERTED once when the frame\'s turn started (the wrapper\'s answer, its queue and the turn read by the real reader), nothing returned', { spends: m1.spends.map((c) => ({ reservation: c.reservation, carried: !!c.carried })), releases: m1.releases.length });
@@ -285,6 +307,6 @@ section('6 + r13973 J6 — ONE billed turn, a slot given back, ONE card a messag
   await m3.w.end();
 });
 
-await runSections(SECTIONS, [[0, 1, 2], [3, 4, 5, 6]], ok);
+await runSections(SECTIONS, [[0, 1, 2, 3], [4, 5, 6, 7]], ok);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

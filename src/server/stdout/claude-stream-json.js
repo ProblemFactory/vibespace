@@ -61,17 +61,16 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
       if (!msg.mode) { try { if (qcid) ours = deliverRef?.noteHandedBack?.(qcid, String(msg.text), msg.reason || null) === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); } }
       if (!ours) { try { if (qcid) deliverRef?.stashFor?.(qcid, { source: 'agent', kind: msg.peerKind || null, fromName: msg.fromName || null, text: String(msg.text) }); } catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); } }
     }
-    try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }
+    try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null, did: msg.jump && typeof msg.jump.did === 'string' ? msg.jump.did : null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }   // r13989: told or not
   }
   if (msg.type === 'jump_restart') { session._childPid = null; session._childIdentity = null; try { refreshPids(); } catch (e) { console.warn(`[claude] ${id}: the pid pass after a jump's restart failed: ${e.message}`); } }
-  // r13973 J2: A JUMP's STOP IS DELIBERATE ON EVERY READER — the turn's end a jump made (its «now»: the CLI's own interrupted result; its
-  // «kill»: the wrapper's made-up end, no money fact in it) is a Stop the hub asked for (`_stopAskedAt`, as a person's Stop stamps it),
-  // and the wall signals the turn gathered are not why it ended: they leave with it BEFORE the pool's turn end reads them (its walled-turn
-  // road arms a continue — fence 2: a jump's stop never causes one). Read here, early in the record's pass, before noteTurnEnd
-  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') {
-    if (!session._stopAskedAt) session._stopAskedAt = Date.now();
-    session._turnWallSigs = []; session._turnWorkAfterSig = 0;
-  }
+  // r13983 N3: A JUMP's STOP IS SAID TO THE POOL BY ONE MARK OF THE READER's OWN — the turn's end a jump made (a «now»: the CLI's own
+  // result that SAYS it was interrupted, marked by the wrapper; a «kill»: the wrapper's made-up end, no money fact in it) stamps
+  // `_turnJumpStop` here, before the pool's turn end in this record's pass reads it (src/server/usage-pool-engine.js onWalledTurn: a
+  // walled turn so marked keeps its demotion, its attribution and its stop, and arms no continue). The mark is this record's alone: the
+  // reader's next record takes it away. Nothing of the pool's own is written here.
+  if (session._turnJumpStop) session._turnJumpStop = false;
+  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') session._turnJumpStop = true;
   // r13973 J8: the running goal's clearing a jump put before its message rides VibeSpace's own sent record as the jump's (a rebuild never
   // draws it as a line the person typed)
   if (msg.type === 'jump_notice' && msg.jump && Array.isArray(msg.jump.back) && msg.jump.back.includes('goal')) { try { require('../sent-record.js').noteFor(session, { text: '/goal clear', kind: 'peer' }); } catch (e) { console.warn(`[claude] ${id}: the goal clearing's sent record failed: ${e.message}`); } }

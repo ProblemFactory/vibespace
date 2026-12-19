@@ -2,13 +2,17 @@
 // B-60a0 U3 + its follow (主开发 r13948 / r13950 / r13973, lane card-door-in-chat): A MESSAGE THAT JUMPS THE QUEUE — the PURE and HUB legs
 // of Claude's chat wrapper road. Gate row `test-claude-jump-hub`, fast, in-process (no process started). Each law with its RED (a mutant
 // copy, scripts/mutant-copy.mjs):
-//   P   r13950 (1): ONE PURE BUILDER WITH PARITY — the restart's list equals the builder's resume road flag for flag, its FOLDER the
-//       folder the hub's own resume uses (r13973 J1), every start shape; J4 the mode the CLI last accepted wins over every start flag
+//   P   r13950 (1): ONE PURE BUILDER WITH PARITY — the restart's list equals the builder's resume road flag for flag (its ask rules too:
+//       r13987 road (a), placed by the restart's own mode), its FOLDER the hub's own rule (r13983 N2), every start shape; J4 the mode the
+//       CLI last accepted wins; N7 what of the mode did not come back; the second fence (no ask rules where a restart needs them: none)
 //   H   the chat-jump rung: fence 7 (a terminal conversation adverts no level), fence 8 (nothing synchronous), (a) ONE frame, never the
-//       inbox too; r13973 J6 ONE card a message (drawn when the frame is carried)
-//   R   the reader (claude-stream-json noteJumpRecords): r13973 J2 a jump's stop is deliberate (the turn's wall signals leave with it,
-//       the cost fold counts nothing of the made-up end), J9 the restart moves the hub's record of the CLI's identity, the call pinned
-//       inside the parse loop; J8 the goal's clearing rides the sent record as the jump's
+//       inbox too; r13973 J6 / r13983 N1 ONE card a message (a group's jump handed back and drained: one); r13989 road (ii) the hub's
+//       own hand-back of a told jump says its «did not run» line — ONE line a jump
+//   R   the reader (claude-stream-json noteJumpRecords): r13983 N3 its ONE mark of its own and where it dies; the cost fold counts nothing
+//       of the made-up end; J9 the restart moves the hub's record of the CLI's identity, the call pinned inside the parse loop; J8 the
+//       goal's clearing rides the sent record as the jump's
+//   N   r13983 N3 / r13987: the pool ENGINE reads the reader's mark — a walled turn a jump stopped keeps its demotion, its attribution and
+//       its stop, the pool's switch is considered, and no continue is armed; the next walled turn with no jump arms as the release
 //   W   the page's words BY CODE equal the wrapper's English (the notice, its Claude branches, the lost line)
 //   G   r13973 J10: a group hand-over's record now draws as ONE peer card with the group's attribution after a rebuild
 //   E   r13973 J5: the replaced handle's error listener is guarded first
@@ -32,6 +36,8 @@ const AD = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const TRANSPORT = 'src/harnesses/claude-transport.js', TSRC = read(TRANSPORT);
 const X = 'a9b8c7d6-0000-4000-8000-0000000000aa', P0 = 'f2b9c1d0-1111-4222-8333-944455556666', AT = 'a1b2c3d4-0000-4000-8000-000000000001';
 const withTransport = (a) => { const out = a.slice(); for (const fl of CT.CHAT_TRANSPORT_ARGS) if (!out.includes(fl[0])) out.push(...fl); return out; };   // as the wrapper's start appends them
+const ATR = require(path.join(REPO, 'src/agent-tool-rules.js'));
+const ASKS = { rules: ATR.claudeAskRules(), modes: [...ATR.ASK_RULE_MODES], allow: ATR.claudeAllowRules() };   // r13987 road (a): what the hub's kill frame carries
 
 console.log('P — the restart\'s list and folder: ONE pure builder, equal to the builder\'s own resume road, every start shape');
 {
@@ -54,8 +60,12 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
       const restart = T.claudeRestartArgs(startArgs, X), cwd = T.claudeRestartCwd({ startArgs, announced, launch: '/w' });
       if (JSON.stringify(restart) !== JSON.stringify(withTransport(hub.args)) || cwd !== hub.cwd) misses.push({ name, restart, resume: withTransport(hub.args), cwd, hubCwd: hub.cwd });
       const hub2 = A.buildSessionArgs({ ...o, cwd: announced, resumeId: X, fork: false, forkAt: undefined, model: 'model-b', permissionMode: 'plan' });
-      const restart2 = T.claudeRestartArgs(startArgs, X, { model: 'model-b', permissionMode: 'plan' });
+      const restart2 = T.claudeRestartArgs(startArgs, X, { model: 'model-b', permissionMode: 'plan' }, ASKS);
       if (JSON.stringify(restart2) !== JSON.stringify(withTransport(hub2.args))) misses.push({ name: name + ' +relayed', restart: restart2, resume: withTransport(hub2.args) });
+      // r13987 road (a): a mode that does NOT ask — VibeSpace's ask rule comes OUT, a person's own stays (the builder's own merge)
+      const hub3 = A.buildSessionArgs({ ...o, cwd: announced, resumeId: X, fork: false, forkAt: undefined, permissionMode: 'dontAsk' });
+      const restart3 = T.claudeRestartArgs(startArgs, X, { permissionMode: 'dontAsk' }, ASKS);
+      if (JSON.stringify(restart3) !== JSON.stringify(withTransport(hub3.args))) misses.push({ name: name + ' +relayed dontAsk', restart: restart3, resume: withTransport(hub3.args) });
       // no word yet: a worktree start lives in a tree no word named — refused; any other start, where it was started
       const silent = T.claudeRestartCwd({ startArgs, announced: null, launch: '/w' });
       if (tree ? silent !== null : silent !== '/w') misses.push({ name: name + ' +silent', silent });
@@ -63,14 +73,32 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
     return misses;
   };
   const real = parity(AD);
-  ok(real.length === 0 && SHAPES.length === 30, `PARITY: over ${SHAPES.length} start shapes (new, resumed, forked, forked at a message, new and forked in a worktree — each permission mode and none), the restart's list equals the builder's resume of that conversation flag for flag and its FOLDER the one the hub's own resume uses (r13973 J1), again with a model and a mode relayed; a worktree start with no named folder: none`, real.slice(0, 2));
+  ok(real.length === 0 && SHAPES.length === 30, `PARITY: over ${SHAPES.length} start shapes (new, resumed, forked, forked at a message, new and forked in a worktree — each permission mode and none), the restart's list equals the builder's resume of that conversation flag for flag — its settings' ask rule placed by the restart's own mode (r13987 road (a)): again with a model and an asking mode relayed, and with a mode that does not ask — and its FOLDER the hub's own (r13983 N2); a worktree start with no named folder: none`, real.slice(0, 2).map((m) => ({ name: m.name, restart: JSON.stringify(m.restart).slice(0, 300), resume: JSON.stringify(m.resume).slice(0, 300) })));
   const ADSRC = read('src/adapters/claude-code.js');
   const gained = M.load('src/adapters/claude-code.js', editAnchor(ADSRC, "      args.push(CLAUDE_RESUME_FLAG, resumeId);", "      args.push(CLAUDE_RESUME_FLAG, resumeId); if (!options.fork) args.push('--resume-only-flag');", 'src/adapters/claude-code.js'), 'gains');
   const g = parity(gained);
   ok(g.length > 0 && g.every((m) => m.resume.includes('--resume-only-flag') && !m.restart.includes('--resume-only-flag')), 'RED CONTROL (the builder gains a flag on the resume road, in a copy): the parity leg is red on every shape whose start did not resume — the restart lacks it', g.length);
-  const T1 = M.load(TRANSPORT, editAnchor(TSRC, "  if (typeof announced === 'string' && announced) return announced;\n", '', TRANSPORT), 'launch-folder');
+  const TWT = "  if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return typeof announced === 'string' && announced ? announced : null;\n";
+  const T1 = M.load(TRANSPORT, editAnchor(TSRC, TWT, '', TRANSPORT), 'launch-folder');
   const f = parity(AD, T1);
-  ok(f.length > 0 && f.some((m) => m.name.includes('worktree') && m.cwd !== m.hubCwd), 'RED CONTROL (the restart in the launch folder, in a copy): red on the worktree shapes — the conversation restarts outside its tree', f.length);
+  ok(f.length > 0 && f.some((m) => m.name.includes('worktree') && m.cwd !== m.hubCwd), 'RED CONTROL (the restart in the launch folder for every start, in a copy): red on the worktree shapes — the conversation restarts outside its tree', f.length);
+  // r13983 N2: A PLAIN START whose CLI named ANOTHER folder (one the agent moved into): restarted where the hub's own resume starts it — its launch folder
+  const plain = withTransport(new AD.ClaudeCodeAdapter({ supportsName: true }).buildSessionArgs({ cwd: '/w', mode: 'chat', resumeId: P0 }).args);
+  const hubPlain = new AD.ClaudeCodeAdapter({ supportsName: true }).buildSessionArgs({ cwd: '/w', mode: 'chat', resumeId: X });
+  ok(CT.claudeRestartCwd({ startArgs: plain, announced: '/w/moved-into', launch: '/w' }) === '/w' && hubPlain.cwd === '/w', 'r13983 N2: a plain start whose CLI named a folder it moved into restarts in its LAUNCH folder — the hub\'s own resume of it starts there too (the named folder rules a worktree start only)', { hub: hubPlain.cwd });
+  const T5 = M.load(TRANSPORT, editAnchor(TSRC, TWT, "  if (typeof announced === 'string' && announced) return announced;\n  if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return null;\n", TRANSPORT), 'newest-init');
+  ok(T5.claudeRestartCwd({ startArgs: plain, announced: '/w/moved-into', launch: '/w' }) === '/w/moved-into', 'RED CONTROL (the builder as it stood — the newest init\'s folder for every start, in a copy): the plain conversation restarts where its agent moved, where its own resume never starts it');
+  // r13987 road (a): the ask rules — the builder places them; a copy that does not is red on the shapes whose mode moved across «asks»
+  const T6 = M.load(TRANSPORT, editAnchor(TSRC, "  return placeAskRules(out, asks);\n", "  return out;\n", TRANSPORT), 'no-ask-place');
+  const a6 = parity(AD, T6);
+  ok(a6.length > 0 && a6.every((m) => /\+relayed/.test(m.name)), 'RED CONTROL (the start\'s settings kept whatever the restart\'s mode, in a copy): red on the shapes whose mode moved across «asks» — a publish that no longer asks after the kill (or asks where the hub\'s resume would not)', a6.length);
+  const asked = CT.claudeRestartArgs(['--permission-mode', 'default'], X, { permissionMode: 'plan' }), same = CT.claudeRestartArgs(['--permission-mode', 'default'], X, { permissionMode: 'default' });
+  ok(asked === null && Array.isArray(same), 'r13987 road (a), its fence: a restart whose mode moved since its start and NO ask rules handed — no list (the wrapper refuses «kill» by name); in the start\'s own mode its settings are the builder\'s already — a list', { asked, same });
+  ok(ATR.spawnPermissionMode(['--permission-mode', 'plan', '--dangerously-skip-permissions']) === 'bypassPermissions' && ATR.spawnPermissionMode(['--permission-mode=acceptEdits']) === 'acceptEdits' && !/function spawnPermissionMode[\s\S]{0,240}--dangerously-skip-permissions/.test(read('src/agent-tool-rules.js')), 'the spawn mode is read in ONE place (src/harnesses/claude-transport.js claudeSpawnMode): the builder\'s ask rule and the restart read the same');
+  // r13983 N7: what of the mode did not come back as the person had it
+  const skipStart = ['--resume', X, '--dangerously-skip-permissions'], dflt = ['--resume', X, '--permission-mode', 'default'];
+  const lost = (start, now, person) => CT.claudeModeLost(start, CT.claudeRestartArgs(start, X, now, ASKS), person);
+  ok(lost(skipStart, { permissionMode: 'default' }, 'default') === true && lost(dflt, { permissionMode: 'plan' }, 'default') === true && lost(dflt, { permissionMode: 'plan' }, 'plan') === false && lost(skipStart, { permissionMode: 'bypassPermissions' }, 'bypassPermissions') === false && lost(dflt, { permissionMode: 'default' }, 'default') === false, 'r13983 N7: «the mode» is named where the skip flag is dropped (the wider mode no longer offered) or the CLI entered a mode by itself (plan, the person on default) — never where the mode came back as the person had it');
   // J4: THE MODE NEVER COMES BACK WIDER — every spelling of the mode flag, and the skip flag, give way to the mode the CLI accepted
   const wide = withTransport(new AD.ClaudeCodeAdapter({ supportsName: true }).buildSessionArgs({ cwd: '/w', mode: 'chat', permissionMode: 'bypassPermissions', extraArgs: ['--dangerously-skip-permissions', '--permission-mode=bypassPermissions'] }).args);
   const modes = (a) => a.filter((x) => x === '--permission-mode' || x.startsWith('--permission-mode='));
@@ -84,7 +112,7 @@ console.log('P — the restart\'s list and folder: ONE pure builder, equal to th
   ok(modes(T3.claudeRestartArgs(wide, X, { permissionMode: 'default' })).length > 1, 'RED CONTROL (only one spelling replaced, in a copy): a second mode flag (bypass) rides the restart beside the narrowed one');
   ok(!CT.claudeRestartArgs(['--model', 'model-x', '--verbose'], X, { model: 'default' }).includes('--model') && !CT.claudeRestartArgs(['--model=model-x'], X, { model: null }).some((x) => x.startsWith('--model')), 'a relayed model of the default (or none): the restart names no model — the CLI\'s default, as the hub\'s resume of a conversation with no pick');
   ok(CT.claudeRestartArgs(['--verbose'], 'not an id') === null && CT.claudeRestartArgs(['--verbose'], null) === null, 'no conversation id ⇒ no list (a new conversation\'s CLI that never said its id is never restarted on a guess)');
-  ok(!/function claudeRestartArgs|function claudeRestartCwd/.test(CWSRC) && /\(\{ claudeRestartArgs: RA, claudeRestartCwd: RCWD \} = require\(path\.join\(__dirname, '\.\.', '\.\.', 'src', 'harnesses', 'claude-transport\.js'\)\)\)/.test(CWSRC), 'the wrapper types no flag surgery of its own: it calls the one builder (its list and its folder), no second spelling');
+  ok(!/function claudeRestartArgs|function claudeRestartCwd|function claudeModeLost|function claudeSpawnMode/.test(CWSRC) && /\(\{ claudeRestartArgs: RA, claudeRestartCwd: RCWD, claudeModeLost: RML, claudeSpawnMode: RSM \} = require\(path\.join\(__dirname, '\.\.', '\.\.', 'src', 'harnesses', 'claude-transport\.js'\)\)\)/.test(CWSRC), 'the wrapper types no flag surgery of its own: it calls the one builder (its list, its folder, what of the mode did not come back), no second spelling');
 }
 
 // ── H: the chat-jump rung ──
@@ -152,6 +180,47 @@ const jumpTo = (L, level = 'now') => L.deliver.deliverToConversation(B, TEXT, { 
   cx.deliver.settleRpcDelivery(B, { ok: true, mode: 'queued' });
   cx.deliver.noteHandedBack(B, TEXT, 'a Stop dropped it before it ran');
   ok(cx.frames.length === 1 && cx.cards.length === 1 && cx.deliver.stashCount(B) === 1, 'RED CONTROL (the card at the write, in a copy; its frame written): a message that never ran has its card now AND its drain\'s card later — two cards for one message', { cards: cx.cards.length });
+  // r13987 road (a): a KILL frame carries the hub's own ask rules as DATA (the restart's builder places them); a «now» carries none
+  const k1 = ladder();
+  await jumpTo(k1, 'kill');
+  ok(k1.frames.length === 1 && JSON.stringify(k1.frames[0].asks) === JSON.stringify(ASKS) && !a.frames[0].asks, 'r13987 road (a): the kill frame carries the hub\'s own ask rules, the modes that ask and VibeSpace\'s allow rules (src/agent-tool-rules.js) — data the builder judges; a «now» frame carries none', k1.frames[0] && Object.keys(k1.frames[0]));
+  // r13983 N1: A GROUP's JUMP (its wake mark) HANDED BACK, THEN DRAINED BY THE HOOK's ROAD — exactly ONE card
+  const AR = require(path.join(REPO, 'src/agent-routes.js'));
+  const groupJump = (L) => L.deliver.deliverToConversation(B, TEXT, { kind: 'peer', jump: 'now', jumpShared: true, fromName: FROM, jumpId: 'agent-groups:g-00000001:gm-2', wakeMark: { gid: 'g-00000001', upTo: 2 }, cardText: TEXT, group: { id: 'g-00000001', name: 'crew', at: Date.now(), from: 'alpha', via: 'wake' } });
+  const g1 = ladder();
+  await groupJump(g1);
+  g1.deliver.settleRpcDelivery(B, { ok: true, mode: 'queued', did: 'stopped' });
+  const handedG = g1.deliver.noteHandedBack(B, TEXT, 'a Stop dropped it before it ran');
+  const atBack = g1.cards.length;
+  AR.drainStashUnderCap(g1.deliver, B, 0, () => { });
+  ok(handedG === true && atBack === 0 && g1.cards.length === 1 && g1.deliver.stashCount(B) === 0, 'r13983 N1: a group\'s jump (its wake mark: the entry keeps its card, restashed) handed back, then drained by the hook\'s own road: exactly ONE card (the drain\'s) — the carry of a stash drain draws none', g1.cards.map((c) => ({ kind: c.kind, group: !!c.group })));
+  const QWP = 'src/server/queued-wakes.js', QSRC = read(QWP);
+  let qws = 0;
+  const qwWorld = (QW) => { const dir = path.join(ROOT, 'qw' + (++qws)); fs.mkdirSync(dir, { recursive: true }); const q = QW.create({ dataDir: dir }); const ev = { carried: [], back: [] }; q.onCarried((c, p, x) => ev.carried.push(x || {})); q.onHandedBack((c, p, x) => ev.back.push(x || {})); return { q, ev }; };
+  const drainedCards = (QW) => { const { q, ev } = qwWorld(QW); const e = q.noteWritten(B, { text: TEXT, kind: 'peer', fromName: FROM, mark: { gid: 'g-1', upTo: 2 }, card: { cardText: TEXT, group: { id: 'g-1' } }, jump: { level: 'now', sender: FROM } }); q.answer(e.id, { ok: true, mode: 'queued', did: 'stopped' }); q.noteHandedBack(B, TEXT, 'a Stop', () => { }); q.noteStashDrained(B, [QW.REF + e.id]); return ev.carried.filter((x) => x.card).length; };
+  const QW0 = require(path.join(REPO, QWP)), QW1 = M.load(QWP, editAnchor(QSRC, "    const own = how === 'its-turn' || how === 'fifo';\n", '    const own = true;\n', QWP), 'card-on-drain');
+  ok(drainedCards(QW0) === 0 && drainedCards(QW1) === 1, 'RED CONTROL (the card on every carry — the line as it stood, in a copy of the queue): the stash drain\'s carry draws the card AGAIN beside the drain\'s own — two cards for one message');
+  // r13989 road (ii): THE HUB's OWN HAND-BACK OF A TOLD JUMP SAYS ITS «DID NOT RUN» LINE — ONE line a jump
+  const JKM = require(path.join(REPO, 'src/jump-kill.js'));
+  const LINE = JKM.jumpLostText({ sender: FROM, lost: 'ended' });
+  const lostCards = (L) => L.cards.filter((c) => c.kind === 'notification' && c.text === LINE);
+  const told = async (did = 'killed') => { const L = ladder(); await jumpTo(L, 'kill'); L.deliver.settleRpcDelivery(B, { ok: true, mode: 'queued', did }); return L; };
+  const h1 = await told();
+  h1.deliver.noteProcessGone(B, 'its process is gone');
+  ok(lostCards(h1).length === 1 && h1.deliver.stashCount(B) === 1, 'r13989 road (ii): a TOLD jump whose wrapper ended without a word (a signal, a crash): the hub\'s own hand-back says the «did not run» line — once, in the wrapper\'s own words (src/jump-kill.js) — and its words wait for the next turn', { cards: h1.cards, stash: h1.deliver.stashCount(B) });
+  const h2 = await told();
+  h2.deliver.noteHandedBack(B, TEXT, 'its CLI ended before it ran');
+  ok(lostCards(h2).length === 0, 'r13989: the wrapper\'s OWN hand-back (its lost record rides with its answer): the hub adds no line', h2.cards);
+  const h3 = await told();
+  h3.deliver.noteHandedBack(B, TEXT, 'its CLI ended before it ran');
+  h3.deliver.noteProcessGone(B, 'its process is gone');
+  ok(lostCards(h3).length === 0, 'r13989: BOTH could speak — the wrapper handed it back (and said its line), then its process went: the hub adds none — exactly ONE line for the jump, the wrapper\'s', h3.cards);
+  const h4 = await told('ran');
+  h4.deliver.noteProcessGone(B, 'its process is gone');
+  ok(lostCards(h4).length === 0 && h4.deliver.stashCount(B) === 1, 'r13989: a jump the receiver was never told about (it waited behind a stop already under way): handed back by the hub, no line', h4.cards);
+  const backLost = (QW) => { const { q, ev } = qwWorld(QW); const e = q.noteWritten(B, { text: TEXT, kind: 'peer', fromName: FROM, jump: { level: 'kill', sender: FROM } }); q.answer(e.id, { ok: true, mode: 'queued', did: 'killed' }); q.noteHandedBack(B, TEXT, 'its CLI ended', () => { }); return ev.back.filter((x) => x.lost).length; };
+  const QW2 = M.load(QWP, editAnchor(QSRC, " && e.backBy !== 'wrapper' ? { lost:", ' ? { lost:', QWP), 'both-speak');
+  ok(backLost(QW0) === 0 && backLost(QW2) === 1, 'RED CONTROL (the line said whoever handed it back, in a copy of the queue): the wrapper\'s own hand-back ALSO draws the hub\'s line — two lines for one jump');
 }
 
 // ── R: the reader ──
@@ -165,18 +234,14 @@ const CS = require(path.join(REPO, 'src/cost-segments.js'));
   const s1 = { claudeSessionId: B, _turnWallSigs: [{ at: 1, key: 'slot-1' }], _turnWorkAfterSig: 0 };
   const sp = spy();
   NJ(s1, 'w', made, sp.ref, { refreshPids: () => { } });
-  ok(s1._turnWallSigs.length === 0 && Number(s1._stopAskedAt) > 0 && sp.calls.filter((c) => c[0] === 'end').length === 1 && !sp.calls.some((c) => c[0] === 'start' || c[0] === 'settle'), 'r13973 J2: the kill\'s made-up end is a DELIBERATE stop — the Stop stamp the hub reads, the turn\'s wall signals gone before the pool\'s turn end reads them; it ends a turn for the queued mirror and starts none, settles nothing', { sigs: s1._turnWallSigs, stop: s1._stopAskedAt, calls: sp.calls });
+  ok(s1._turnJumpStop === true && s1._turnWallSigs.length === 1 && s1._turnWorkAfterSig === 0 && !s1._stopAskedAt && sp.calls.filter((c) => c[0] === 'end').length === 1 && !sp.calls.some((c) => c[0] === 'start' || c[0] === 'settle'), 'r13983 N3: the kill\'s made-up end — the reader stamps ONE mark of its own (_turnJumpStop) and writes nothing of the pool\'s (its wall signals, its work count, the Stop stamp untouched); it ends a turn for the queued mirror and starts none, settles nothing', { s1, calls: sp.calls });
+  NJ(s1, 'w', { type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: B }, sp.ref, { refreshPids: () => { } });
+  ok(s1._turnJumpStop === false, 'r13987 (1): WHERE THE MARK DIES — the reader\'s next record takes it away (one place: the first line of its block); it lived for its result\'s own pass, where the pool\'s turn end reads it');
   const s2 = { claudeSessionId: B, _turnWallSigs: [{ at: 1 }] };
   NJ(s2, 'w', { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_streaming', webui_jump: { level: 'now' } }, spy().ref, { refreshPids: () => { } });
   const s3 = { claudeSessionId: B, _turnWallSigs: [{ at: 1 }] };
-  NJ(s3, 'w', { type: 'result', subtype: 'success', is_error: false }, spy().ref, { refreshPids: () => { } });
-  ok(s2._turnWallSigs.length === 0 && Number(s2._stopAskedAt) > 0 && s3._turnWallSigs.length === 1 && !s3._stopAskedAt, '…and so is a «now»\'s own interrupted result (the wrapper marks it); a turn that ended by itself keeps its wall signals (the pool reads them as before)');
-  const NJR = M.load(CSJ, editAnchor(CSRC, "    session._turnWallSigs = []; session._turnWorkAfterSig = 0;\n", '', CSJ), 'walls-kept').noteJumpRecords;
-  const s4 = { claudeSessionId: B, _turnWallSigs: [{ at: 1 }] };
-  NJR(s4, 'w', made, spy().ref, { refreshPids: () => { } });
-  ok(s4._turnWallSigs.length === 1, 'RED CONTROL (the wall signals kept, in a copy): the pool\'s turn end would read the killed turn as WALLED — its road arms a continue');
-  const PE = read('src/server/usage-pool-engine.js');
-  ok(PE.includes('  const sigs = session._turnWallSigs || [];') && PE.includes('  if (sigs.length && workAfter <= 1) {') && /if \(sigs\.length && workAfter <= 1\) \{\n[^\n]*\n\s*try \{ onWalledTurn\(session, sigs, closingLine\);/.test(PE), 'the pool\'s walled-turn road is taken ONLY on the turn\'s own wall signals (src/server/usage-pool-engine.js noteTurnEnd — a spend file this unit does not change): with none, a jump\'s stop arms nothing');
+  NJ(s3, 'w', { type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets 2pm" }, spy().ref, { refreshPids: () => { } });
+  ok(s2._turnJumpStop === true && !s3._turnJumpStop && s3._turnWallSigs.length === 1, '…and so is a «now»\'s own interrupted result (the wrapper marks it); the CLI\'s own walled end (never marked) leaves no mark — the pool reads its wall as before');
   const st0 = { done: 0.5, last: 0.25, key: 'k1' };
   ok(CS.costFold(st0, made) === st0 && JSON.stringify(CS.costResume(null, [{ type: 'result', total_cost_usd: 0.25, uuid: 'a' }, made, { type: 'result', total_cost_usd: 0.1, uuid: 'b' }])) === JSON.stringify(CS.costResume(null, [{ type: 'result', total_cost_usd: 0.25, uuid: 'a' }, { type: 'result', total_cost_usd: 0.1, uuid: 'b' }])), 'r13973 J2: the made-up end counts nothing in the ONE cost fold (no total in it) — across a kill the fold equals the fold without it');
   // J9: the restart moves the hub's record of the CLI's identity
@@ -203,18 +268,90 @@ const CS = require(path.join(REPO, 'src/cost-segments.js'));
   ok(SP.kindFor({ conv: G2, at: Date.now(), text: '/goal clear' }) === null, 'RED CONTROL (no sent row for the clearing, in a copy): the clearing is nobody\'s by record — a rebuild draws it as typed');
 }
 
+// ── N: the pool ENGINE reads the reader's mark ──
+console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wall, the pool moves on, no continue is armed; the next walled turn arms as the release');
+{
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+  const ENGP = 'src/server/usage-pool-engine.js', ESRC = read(ENGP);
+  const ENG0 = require(path.join(REPO, ENGP));
+  let pools = 0;
+  /** ONE real pool (two members), the REAL engine, the REAL reader's mark; auto-resume a spy that records every ask */
+  function poolWorld({ ENG = ENG0, NJx = NJ } = {}) {
+    const root = path.join(ROOT, 'pool-' + (++pools)), dataDir = path.join(root, 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    const am = new AccountManager({ dataDir });
+    if (!am.poolSupported()) return null;
+    const login = (id) => fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r', expiresAt: Date.now() + 36e5, subscriptionType: 'max' } }), { mode: 0o600 });
+    const A = am.createSubscription({ name: 'Member F' }).id; login(A);
+    const Bm = am.createSubscription({ name: 'Member Q' }).id; login(Bm);
+    const P = am.createPool({ name: 'Pool' }).id;
+    am.setPoolTarget(P, Bm); am.updatePool(P, { auto: true, hot: true });
+    const cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
+    const nowS = Math.floor(Date.now() / 1000), RESET = nowS + 3 * 3600;
+    const writeCache = (id) => fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify({ fetchedAt: Date.now() - 60000, source: 'cli-usage', fiveHour: { utilization: 0.2, resetsAt: RESET }, sevenDay: { utilization: 0.3, resetsAt: nowS + 3 * 86400 } }));
+    writeCache(A); writeCache(Bm);
+    const readCache = (id) => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, id + '.json'), 'utf8')); } catch { return {}; } };
+    const asks = [];
+    const DEF = { noteFireOutcome: false, armedIds: [], enabledFor: true, statusFor: { armed: false }, recentFireFailures: 0, armStamp: null, tickAt: null };
+    const ar = new Proxy({}, { get: (_, k) => (typeof k !== 'string' ? undefined : (...a) => { asks.push([k, a[0]]); return Object.prototype.hasOwnProperty.call(DEF, k) ? DEF[k] : undefined; }) });
+    const sessions = new Map();
+    const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
+    const eng = ENG.create({ app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
+      serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => ar, getQuotaProbe: () => null });
+    const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: 'wj', claudeSessionId: 'd1d1d1d1-6666-4000-8000-000000000006', _accountId: P, _autoResume: true, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'wj' };
+    sessions.set('wj', s); am.ensureSessionPoolLink(P, 'wj', A);
+    const journal = [];
+    /** ONE turn that meets its wall on the slot it runs on; `jump`: a jump stopped it (the CLI's interrupted result, marked) */
+    const turn = (jump) => {
+      const l0 = console.log, w0 = console.warn;
+      console.log = console.warn = (...x) => journal.push(x.join(' '));
+      try {
+        const slot = am.poolCurrentFor(P, 'wj');
+        eng.noteWallSignal(s, { resetsAtMs: RESET * 1000, bucket: 'fiveHour', key: slot, slot: true });
+        const end = jump ? { type: 'result', subtype: 'error_during_execution', is_error: true, terminal_reason: 'aborted_streaming', session_id: s.claudeSessionId, webui_jump: { level: 'now' } } : { type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets 2pm", session_id: s.claudeSessionId };
+        NJx(s, 'wj', end, null, { refreshPids: () => { } });   // the reader's pass: its mark first …
+        eng.noteTurnEnd(s, end);                                  // … then the pool's turn end, in the same record's pass
+        NJx(s, 'wj', { type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: s.claudeSessionId }, null, { refreshPids: () => { } });
+        return slot;
+      } finally { console.log = l0; console.warn = w0; }
+    };
+    const arms = () => asks.filter(([k]) => k === 'armIfEnabled').length;
+    return { am, A, Bm, P, s, turn, arms, readCache, journal, asks };
+  }
+  const base = poolWorld();
+  if (!base) ok.note ? ok.note('  · SKIP N (pooled accounts are unsupported here)') : console.log('  · SKIP N (pooled accounts are unsupported on ' + process.platform + ')');
+  else {
+    const slot0 = base.turn(false);
+    ok(slot0 === base.A && base.readCache(base.A).source === 'wall' && base.arms() === 1, 'POSITIVE CONTROL (a walled turn no jump stopped, as the release): the member demoted on its slot and ONE continue armed', { arms: base.arms(), cache: base.readCache(base.A).source });
+    const J = poolWorld();
+    const slot1 = J.turn(true);
+    const stop = JSON.stringify(J.s._stoppedBy || null);
+    ok(slot1 === J.A && J.readCache(J.A).source === 'wall' && J.readCache(J.A).fiveHour.utilization === 1 && stop.includes(J.A) && J.arms() === 0 && !J.asks.some(([k]) => k === 'resumeBatch'), 'r13983 N3: a TRUE WALL, then a jump stopped the turn: the member is demoted on its slot (the rejection the slot\'s), the stop is booked as the wall\'s — and NO continue is armed', { arms: J.asks, stop, cache: J.readCache(J.A) });
+    ok(J.am.poolCurrentFor(J.P, 'wj') !== J.A && J.journal.some((l) => /walled turn stopped on purpose by a jump — its wall stands, no continue armed/.test(l)), 'r13987 (2): the block\'s finally still ran — the pool\'s own switch was considered and moved the conversation OFF the walled member; the engine said why no continue was armed', { now: J.am.poolCurrentFor(J.P, 'wj'), lines: J.journal.filter((l) => /\[wall\]|\[pool\]/.test(l)).slice(0, 4) });
+    const slot2 = J.turn(false);
+    ok(J.s._turnJumpStop === false && slot2 !== J.A && J.arms() === 1, 'r13987 (1): the NEXT walled turn, no jump in it: the mark is gone and it arms exactly as the release (ONE continue)', { arms: J.asks.map((x) => x[0]) });
+    const ENG1 = M.load(ENGP, editAnchor(ESRC, "    if (session._turnJumpStop === true) { console.log(`[wall] ${id}: walled turn stopped on purpose by a jump — its wall stands, no continue armed`); return; }\n", '', ENGP), 'arms-anyway');
+    const Rb = poolWorld({ ENG: ENG1 });
+    Rb.turn(true);
+    ok(Rb.arms() === 1, 'RED CONTROL (b) (the engine without the mark\'s test, in a copy): the walled turn a jump stopped ARMS a continue — a turn nobody typed after a deliberate stop');
+    const NJC = M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') session._turnJumpStop = true;\n", "  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') { session._turnWallSigs = []; session._turnWorkAfterSig = 0; }\n", CSJ), 'reader-clears').noteJumpRecords;
+    const Ra = poolWorld({ NJx: NJC });
+    Ra.turn(true);
+    ok(Ra.readCache(Ra.A).source !== 'wall' && !String(JSON.stringify(Ra.s._stoppedBy || null)).includes(Ra.A), 'RED CONTROL (a) (the reader that empties the turn\'s wall signals — the line as it stood, in a copy): the TRUE wall is lost — no demotion, the rejection on no slot, the turn booked as completed', { cache: Ra.readCache(Ra.A).source });
+  }
+}
+
 // ── W: the page's words by code equal the wrapper's English ──
 console.log('W — the page words each jump line by code exactly as the wrapper\'s English says it');
 {
   const NW = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
   const t = (k, p = {}) => String(k).replace(/\{(\w+)\}/g, (_, n) => (n in p ? p[n] : `{${n}}`));
   const fnText = (src, head) => { const a = src.indexOf(head); if (a < 0) return null; const i = src.indexOf('{', a + head.length - 1); let d = 0; for (let j = i; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) return src.slice(a, j + 1); } return null; };
-  const lostA = CWSRC.indexOf('const JUMP_LOST = Object.freeze({'), lostFnA = CWSRC.indexOf('const jumpLostText = ');
-  const body = `${fnText(CWSRC, 'function jumpNoticeText(j) {')}\n${CWSRC.slice(lostA, lostFnA)}\n${CWSRC.slice(lostFnA, CWSRC.indexOf('\n', lostFnA))}\nreturn { jumpNoticeText, jumpLostText };`;
-  const WR = new Function(body)();   // eslint-disable-line no-new-func
-  const cases = [{ level: 'now' }, { level: 'kill' }, { level: 'kill', noList: true }, { level: 'kill', back: ['goal'] }, { level: 'kill', back: ['add-dir'] }, { level: 'now', back: ['goal'] }, { level: 'kill', noList: true, back: ['goal', 'add-dir'] }].map((c) => ({ sender: FROM, cliName: 'Claude Code', ...c }));
+  const JKW = require(path.join(REPO, 'src/jump-kill.js'));   // r13989: the lost words ONCE (the wrapper and the hub's own hand-back)
+  const WR = { ...new Function(`${fnText(CWSRC, 'function jumpNoticeText(j) {')}\nreturn { jumpNoticeText };`)(), jumpLostText: JKW.jumpLostText };   // eslint-disable-line no-new-func
+  const cases = [{ level: 'now' }, { level: 'kill' }, { level: 'kill', noList: true }, { level: 'kill', back: ['goal'] }, { level: 'kill', back: ['add-dir'] }, { level: 'kill', back: ['mode'] }, { level: 'now', back: ['goal'] }, { level: 'kill', noList: true, back: ['goal', 'add-dir', 'mode'] }].map((c) => ({ sender: FROM, cliName: 'Claude Code', ...c }));
   const miss = cases.filter((c) => NW.jumpNoticeWords(c, t) !== WR.jumpNoticeText(c));
-  ok(lostA > 0 && lostFnA > lostA && miss.length === 0, `the notice: ${cases.length} cases (each level, no process list, what did not survive) — the page's words by code equal the wrapper's English`, miss.map((c) => [NW.jumpNoticeWords(c, t), WR.jumpNoticeText(c)]));
+  ok(typeof WR.jumpLostText === 'function' && !/const JUMP_LOST = Object\.freeze/.test(CWSRC) && miss.length === 0, `the notice: ${cases.length} cases (each level, no process list, what did not survive — r13983 N7 the mode among them) — the page's words by code equal the wrapper's English; the lost words live once, in src/jump-kill.js`, miss.map((c) => [NW.jumpNoticeWords(c, t), WR.jumpNoticeText(c)]));
   const lost = ['bound', 'stop', 'removed', 'ended', 'goal'].map((code) => ({ level: 'now', sender: FROM, cliName: 'Claude Code', lost: code }));
   const lmiss = lost.filter((c) => NW.jumpNoticeWords(c, t) !== WR.jumpLostText(c));
   ok(lmiss.length === 0 && new Set(lost.map((c) => WR.jumpLostText(c))).size === 5, 'r13973 J6: the lost line — its five codes, each its own sentence, the page\'s words equal the wrapper\'s English', lmiss.map((c) => [NW.jumpNoticeWords(c, t), WR.jumpLostText(c)]));

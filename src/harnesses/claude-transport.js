@@ -35,7 +35,48 @@ const CLAUDE_WORKTREE_FLAG = '--worktree';
 const CLAUDE_SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions';   // r13973 J4: a CLI started with it runs in bypass
 const RESTART_DROPS = new Map([[CLAUDE_RESUME_FLAG, 1], [CLAUDE_SESSION_ID_FLAG, 1], [CLAUDE_FORK_FLAG, 0], [CLAUDE_FORK_AT_FLAG, 1], [CLAUDE_WORKTREE_FLAG, 0]]);
 const CONV_ID_RE = /^[0-9a-f][0-9a-f-]{7,63}$/i;
-function claudeRestartArgs(startArgs, convId, now = {}) {
+/** THE PERMISSION MODE A CLAUDE ARGV SPAWNS IN, read off the argv the CLI receives: the skip flag ⇒ 'bypassPermissions' (2.1.281 makes
+ *  it the FIRST mode candidate, ahead of --permission-mode), else the LAST `--permission-mode <v>` / `--permission-mode=<v>` (commander
+ *  keeps the last value), else null — no flag: the CLI's own setting decides, unknown here. ONE spelling (src/agent-tool-rules.js
+ *  spawnPermissionMode reads it from here). PURE */
+function claudeSpawnMode(argv) {
+  if (!Array.isArray(argv)) return null;
+  if (argv.includes(CLAUDE_SKIP_PERMISSIONS_FLAG)) return 'bypassPermissions';
+  let mode = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--permission-mode' && typeof argv[i + 1] === 'string') mode = argv[++i];
+    else if (typeof a === 'string' && a.startsWith('--permission-mode=')) mode = a.slice('--permission-mode='.length);
+  }
+  return mode || null;
+}
+/** r13987 road (a): THE ASK RULES FOLLOW THE RESTART's OWN SPAWN MODE, as the builder's do (src/adapters/claude-code.js merges VibeSpace's
+ *  `permissions.ask` only into a spawn whose mode asks, and only where it merged VibeSpace's allow rules). `asks` = the hub's own rules
+ *  as DATA the kill frame carries — { rules, modes (the modes that ask), allow (VibeSpace's allow rules: the mark that the start's
+ *  settings are the builder's merge) }. They reach the start's own --settings OBJECT by the one rule settings-merge.js applies to a rule
+ *  list (unionOf: the person's own first, each spelling once) — never words of a command; for a mode that does not ask, VibeSpace's
+ *  rules come out (a person's own stay). → the list, or null: no settings object to place them in where one is needed */
+function placeAskRules(out, asks) {
+  const si = out.indexOf('--settings');
+  let obj = null;
+  if (si >= 0 && typeof out[si + 1] === 'string') { try { obj = JSON.parse(out[si + 1]); } catch { obj = null; } }
+  const perm = obj && typeof obj === 'object' && !Array.isArray(obj) && obj.permissions && typeof obj.permissions === 'object' && !Array.isArray(obj.permissions) ? obj.permissions : null;
+  const merged = !!perm && Array.isArray(perm.allow) && asks.allow.length > 0 && asks.allow.every((r) => perm.allow.includes(r));
+  if (!merged) return out;   // the builder merged nothing of VibeSpace's into this start (its tools off, the person's own file): it places no ask rule either
+  const had = Array.isArray(perm.ask) ? perm.ask : null;
+  if (asks.modes.includes(claudeSpawnMode(out))) {
+    const list = had ? had.slice() : [], seen = new Set(list.map((x) => JSON.stringify(x)));
+    for (const r of asks.rules) { const k = JSON.stringify(r); if (!seen.has(k)) { seen.add(k); list.push(r); } }
+    if (list.length) perm.ask = list;
+  } else if (had) {
+    const left = had.filter((r) => !asks.rules.includes(r));
+    if (left.length) perm.ask = left; else delete perm.ask;
+  }
+  out[si + 1] = JSON.stringify(obj);
+  return out;
+}
+const asksOk = (a) => !!a && typeof a === 'object' && ['rules', 'modes', 'allow'].every((k) => Array.isArray(a[k]) && a[k].length <= 64 && a[k].every((x) => typeof x === 'string' && x.length <= 200 && !/[\r\n]/.test(x)));
+function claudeRestartArgs(startArgs, convId, now = {}, asks = null) {
   if (typeof convId !== 'string' || !CONV_ID_RE.test(convId) || !Array.isArray(startArgs)) return null;
   const out = [CLAUDE_RESUME_FLAG, convId];
   for (let i = 0; i < startArgs.length; i++) {
@@ -66,15 +107,26 @@ function claudeRestartArgs(startArgs, convId, now = {}) {
     // mode the CLI last accepted IS bypass
     if (n.permissionMode !== 'bypassPermissions') for (let i = out.length - 1; i >= 2; i--) if (out[i] === CLAUDE_SKIP_PERMISSIONS_FLAG) out.splice(i, 1);
   }
-  return out;
+  // r13987 road (a): a restart in its start's own spawn mode keeps its start's settings (they are the builder's for that mode already);
+  // in another mode the hub's own rules are placed by that mode — and with none handed (a hub that sent none): no list (refused by name)
+  if (claudeSpawnMode(out) === claudeSpawnMode(startArgs)) return out;
+  if (!asksOk(asks)) return null;
+  return placeAskRules(out, asks);
 }
-/** B-60a0 U3 follow (主开发 r13973 J1): THE RESTART's FOLDER — where the CLI SAID it runs (its init's `cwd`: a worktree start's tree,
- *  where the hub's own resume of the conversation starts it — a stopped conversation is resumed in the folder its transcript names);
- *  before the CLI said one, the folder the wrapper was started in — except a start that asked for a worktree, which lives in a tree no
- *  word has named: null (the wrapper refuses «kill» by name). PURE */
+/** r13983 N7: WHAT DID NOT COME BACK AS THE PERSON HAD IT — the restart's mode is not the one the person last had (`personMode`: the mode
+ *  the CLI started in by the person's start, else as its first word said it; then the last one the person set that the CLI accepted),
+ *  or the restart drops the skip flag (the wider mode is then no longer offered). PURE → true when the notice must name «the mode» */
+function claudeModeLost(startArgs, list, personMode = null) {
+  if (!Array.isArray(startArgs) || !Array.isArray(list)) return false;
+  if (startArgs.includes(CLAUDE_SKIP_PERMISSIONS_FLAG) && !list.includes(CLAUDE_SKIP_PERMISSIONS_FLAG)) return true;
+  return typeof personMode === 'string' && !!personMode && claudeSpawnMode(list) !== personMode;
+}
+/** B-60a0 U3 (主开发 r13973 J1, r13983 N2): THE RESTART's FOLDER — THE HUB's OWN RULE EXACTLY: a start that asked for a worktree is
+ *  restarted in the folder its CLI named (its newest main init's `cwd`, the one the hub's own record of the tree follows — src/server/stdout/
+ *  claude-stream-json.js `_worktreePath`), and with none named yet: null (the wrapper refuses «kill» by name); ANY OTHER start in the
+ *  folder the wrapper was started in (the launch folder — never a folder the agent moved into). PURE */
 function claudeRestartCwd({ startArgs = [], announced = null, launch = null } = {}) {
-  if (typeof announced === 'string' && announced) return announced;
-  if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return null;
+  if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return typeof announced === 'string' && announced ? announced : null;
   return typeof launch === 'string' && launch ? launch : null;
 }
-module.exports = { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeRestartArgs, claudeRestartCwd };
+module.exports = { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs, claudeRestartCwd, claudeModeLost };

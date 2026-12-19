@@ -78,6 +78,7 @@ const i18nKey = (s) => s; // extraction marker (scripts/i18n-extract.mjs) — th
 // verify r6: the ONE import — the PURE hidden-character screen (F7) the Always-Allow offer consults, so the card
 // and the server's own answer (answerFromRecord, F6) withhold it by the same rule. helper-ask imports nothing.
 const { hiddenCharsOf } = require('./helper-ask.js');
+const { claudeSpawnMode } = require('./harnesses/claude-transport.js');   // B-60a0 U3 (r13987): the spawn mode's ONE spelling (PURE), read by the restart's builder too
 
 // propose-wake (the manager design's piece 7): files a card for the PERSON (one press approves the job's grant to resume its
 // conversation after an end on purpose) — like `ask`, it costs nothing, wakes nobody and decides nothing itself
@@ -196,15 +197,7 @@ const ASK_RULE_MODES = Object.freeze(['default', 'manual', 'acceptEdits', 'plan'
  *  the last value; a user's own flag lands after the session's), else null —
  *  no flag means the CLI's own setting decides, which is unknown here. */
 function spawnPermissionMode(argv) {
-  if (!Array.isArray(argv)) return null;
-  if (argv.includes('--dangerously-skip-permissions')) return 'bypassPermissions';
-  let mode = null;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--permission-mode' && typeof argv[i + 1] === 'string') mode = argv[++i];
-    else if (typeof a === 'string' && a.startsWith('--permission-mode=')) mode = a.slice('--permission-mode='.length);
-  }
-  return mode || null;
+  return claudeSpawnMode(argv);
 }
 
 /** The ask rules a spawn in `mode` carries: claudeAskRules() in a mode that

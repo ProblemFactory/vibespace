@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { idOf, endId, endChild } from './ends-by-identity.mjs';
 
 export const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -30,6 +31,10 @@ export const START = ['--resume', SID0, '--name', 'jump-leg', '--model', 'model-
 export const FROM = 'alpha · crew', TEXT = 'please look at the build output';
 export const HEAD = (level) => `[jump · ${level} · from ${FROM}: your running turn was stopped; what it did stays]`;
 export const frame = (level, text = TEXT) => ({ type: 'peer-message', text, fromName: FROM, cardText: null, kind: 'peer', jump: level, jumpId: 'agent-groups:g-00000001:gm-1' });
+/** r13987 road (a): the hub's OWN ask rules as its kill frame carries them (src/server/conversation-deliver.js reads src/agent-tool-rules.js) */
+const AT = createRequire(import.meta.url)(path.join(REPO, 'src/agent-tool-rules.js'));
+export const ASKS = { rules: AT.claudeAskRules(), modes: [...AT.ASK_RULE_MODES], allow: AT.claudeAllowRules() };
+export const killFrame = (text = TEXT) => ({ ...frame('kill', text), asks: ASKS });
 export const person = (text, msgId, extra = {}) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, webui_msg_id: msgId, ...extra });
 export const pr = (w) => w.rec((r) => r.type === 'peer_result' && r.jump);
 export const back = (w) => w.rec((r) => r.type === 'peer_result' && r.ok === false && !r.mode);

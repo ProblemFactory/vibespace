@@ -132,6 +132,7 @@ export function jumpNoticeWords(jump, t) {
   const back = Array.isArray(j.back) ? j.back : [];   // B-60a0 U3 (r13950 (2)): what did not survive the stop, each by name
   if (back.includes('goal')) parts.push(t('The running goal was cleared — set it again to go on with it.'));
   if (back.includes('add-dir')) parts.push(t('Folders added with /add-dir were not carried to the new process.'));
+  if (back.includes('mode')) parts.push(t('The permission mode was not carried as it was to the new process.'));   // r13983 N7
   return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
 }
 

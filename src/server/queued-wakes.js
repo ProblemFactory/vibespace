@@ -325,15 +325,22 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (noteSpend && (e.reserved || how !== 'stash')) { try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id, carried: true, drain: how === 'stash' }); } catch (err) { log('[queued] the conversion mark failed (the unit stays counted):', err.message); } }
     e.reserved = false;
     remove(e); persist();   // the unit was taken at the write (the reservation) — a carry charges nothing more
-    emit('carried', e, { how, ...(e.card ? { card: { fromName: e.fromName || null, text: e.card.cardText || e.text, recorded: e.text, kind: e.kind, ...(e.card.channel ? { channel: e.card.channel } : {}), ...(e.card.group ? { group: e.card.group } : {}) } } : {}) });   // r13973 J6: the card rides the carry
+    // r13973 J6 / r13983 N1: the card rides the carry ONLY on the frame's own turn (its-turn, fifo) — a stash drain's road draws the words'
+    // card itself (src/agent-routes.js drainStashUnderCap) and a carry the guard knew of after a hub restart is the sent record's on a rebuild
+    const own = how === 'its-turn' || how === 'fifo';
+    emit('carried', e, { how, ...(e.card && own ? { card: { fromName: e.fromName || null, text: e.card.cardText || e.text, recorded: e.text, kind: e.kind, ...(e.card.channel ? { channel: e.card.channel } : {}), ...(e.card.group ? { group: e.card.group } : {}) } } : {}) });
   }
   function handBack(e, reason) {
     returnUnit(e);
     if (e.mark) { e.state = 'restashed'; e.startsAt = mirrorOf(e.cid).starts; e.backAt = now(); e.backWhy = String(reason || '').slice(0, 200); }
     else remove(e);
     persist();
-    emit('back', e, { reason: reason || null });
+    emit('back', e, { reason: reason || null, ...lostOf(e) });
   }
+  /** r13989 road (ii): A TOLD JUMP THE HUB HANDS BACK SAYS ITS «DID NOT RUN» LINE — the receiver was told it runs now (the wrapper's answer:
+   *  it stopped or ended the turn for it), and the wrapper ended with no word of its own (its own hand-back came through noteHandedBack:
+   *  it said the line itself). ONE line a jump: the entry knows whose hand-back it is */
+  function lostOf(e) { return e.jump && e.jump.told && e.backBy !== 'wrapper' ? { lost: { level: e.jump.level, sender: e.jump.sender } } : {}; }
 
   /** KNOWN NOT RUN — THE ONE PREDICATE every exit that returns a unit reads (round 4, MUST 1): the frame's item is in a queue
    *  listing that is FRESH (the wrapper read it now — never a cached re-statement, never an old wrapper's unmarked list), stated
@@ -357,7 +364,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     else { e.reserved = false; remove(e); }   // nothing to mark: the unit stays in the guard (counted), the words ride the stash
     giveUp(e, reason, { stashed });   // B-0a33 (1): «gone» may be wrong — watched in its process's queue (after the entry left the live set)
     persist();
-    emit('back', e, { reason: reason || null, unknown: true });
+    emit('back', e, { reason: reason || null, unknown: true, ...lostOf(e) });
   }
   // ── the ladder's side ───────────────────────────────────────────────────
   /** Refused at the send, by name, before any frame is written: a money record is bounded, never forgotten. */
@@ -371,7 +378,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   /** A peer frame was just written to a wrapper whose conversation is in a turn. `charged` = the ladder's authorization
    *  ({reason, identity, hold, session}) — it becomes the RESERVATION here (its hold converted into a stamp named by this
    *  entry's id). `mark` = what a group wake must move when it is carried ({gid, upTo}) or null. */
-  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null, card = null } = {}) {
+  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null, card = null, jump = null } = {}) {
     const m = mirrorOf(cid);
     const e = {
       id: `qw-${boot}-${++seq}`, cid, at: now(), kind, text: String(text || ''), fromName: fromName || null, digest: digestOf(text), state: 'pending', reserved: false,
@@ -382,6 +389,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       // B-60a0 U3 follow (主开发 r13973 J6): a frame whose live card is drawn when a turn CARRIES it (Claude's chat-jump rung: its CLI echoes
       // nothing) — the card's own fields beside the words the entry already keeps; a frame handed back draws none here (its drain does)
       ...(card && typeof card === 'object' ? { card: { cardText: typeof card.cardText === 'string' && card.cardText ? card.cardText : null, channel: card.channel || null, group: card.group || null } } : {}),
+      // r13989: a jump's level and sender — the hub's own hand-back of a TOLD one says its line (lostOf)
+      ...(jump && typeof jump === 'object' && typeof jump.level === 'string' ? { jump: { level: jump.level.slice(0, 12), sender: String(jump.sender || 'another session').slice(0, 200), told: false } } : {}),
     };
     if (charged && noteSpend) {
       try { noteSpend({ reason: charged.reason || 'peer-message', identity: charged.identity || null, hold: charged.hold || null, session: charged.session || null, reservation: e.id, behind: waitKey ? { key: waitKey, name: peerName || '' } : null }); e.reserved = true; }
@@ -392,10 +401,11 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     return publicOf(e);
   }
   /** The wrapper's verdict about the frame `id` (the ladder's FIFO settle found it). → 'carried' | 'queued' | 'back' | null */
-  function answer(id, { ok = true, mode = null } = {}) {
+  function answer(id, { ok = true, mode = null, did = null } = {}) {
     const e = entries.find((x) => x.id === id);
     if (!e || e.state !== 'pending') return null;
-    if (ok === false) { handBack(e, 'the wrapper did not take it'); return 'back'; }
+    if (e.jump && (did === 'stopped' || did === 'killed')) e.jump.told = true;   // r13989: the wrapper told the receiver it runs now
+    if (ok === false) { e.backBy = 'wrapper'; handBack(e, 'the wrapper did not take it'); return 'back'; }
     if (mode === 'queued') {
       const m = mirrorOf(e.cid);
       e.state = 'queued'; e.startsAt = m.starts; e.endsAt = m.ends;
@@ -483,6 +493,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     const capHeld = !!(e.pulled && e.pulled.asked);
     const ledgerHeld = capHeld && e.pulled.why === 'ledger';   // the readers' round: the RIGHT reason is said
     try { if (typeof stash === 'function' && e.text) stash(publicOf(e), { text: e.text, fromName: e.fromName, kind: e.kind, ref: REF + e.id, ...(capHeld ? { held: { kind: 'spend-cap', why: ledgerHeld ? 'ledger-unreadable' : 'cap-lowered', capHeld: true } } : {}) }); } catch (err) { log('[queued] the hand-back stash failed:', err.message); }
+    e.backBy = 'wrapper';   // r13989: the wrapper's own hand-back — it said its line itself (its lost record follows its answer)
     handBack(e, capHeld ? (ledgerHeld ? PULL_WHY_LEDGER : PULL_WHY) : (reason || 'handed back'));   // B-0a33 (2): a take-back says why it was held (asked = marked before the ask)
     return true;
   }

@@ -432,6 +432,7 @@ const SESSION_NO_CARD = [
   ["_turnByBackground", "task ids to opener keys"],
   ["_turnLaneDefer", "rejection keys, times and windows"],
   ["_turnLastError", "an error word and text"],
+  ["_turnJumpStop", "a yes or no"],
   ["_turnLedgerHeld", "a time and a reason"],
   ["_turnLive", "a yes or no"],
   ["_turnOpenSaidAt", "a time"],

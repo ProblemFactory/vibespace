@@ -62,4 +62,16 @@ function jumpHeadOff(text) {
   return nl > 0 && s.slice(0, nl).endsWith(JUMP_HEAD_TAIL) ? s.slice(nl + 1) : s;
 }
 
-module.exports = { killWithDescendants, jumpHead, jumpHeadOff };
+/** B-60a0 U3 (r13973 J6 / r13989): THE «DID NOT RUN» LINE — a jump the receiver was told about that did not run, by its code; said by
+ *  the wrapper that held it (its own hand-back) or, where that wrapper ended without a word (a signal, a crash, a machine gone), by
+ *  the hub's own hand-back — ONE line a jump, these words both times (the page words the same code in its own language). PURE */
+const JUMP_LOST = Object.freeze({
+  bound: 'the running turn did not stop in time',
+  stop: 'a Stop dropped it',
+  removed: 'it was removed from the queue',
+  ended: 'the agent ended before it could',
+  goal: 'clearing the running goal did not end in time',
+});
+const jumpLostText = (j) => `The message from ${j.sender} did not run: ${JUMP_LOST[j.lost] || JUMP_LOST.ended}. It reaches this conversation on its next turn.`;
+
+module.exports = { killWithDescendants, jumpHead, jumpHeadOff, JUMP_LOST, jumpLostText };

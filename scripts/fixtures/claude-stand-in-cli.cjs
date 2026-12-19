@@ -112,6 +112,10 @@
 //   (r13973) `--worktree` in its argv: it moves into <its folder>/.claude/worktrees/stand-in before anything (the real CLI's tree, which
 //   its init then names); a `LATE-` turn leaves an ORPHANED writer (a subshell its own shell leaves behind, never its descendant when a
 //   kill lists them) that writes one line to its output 4 s later — the late chunk of a process a jump ended
+//   (r13983) `ENDLATE-`: the same orphan writes the CLI's OWN end of its turn (a result) 1 s later — a result the wrapper reads from the
+//   ended CLI's pipe inside a kill's restart; `WALLED-`: an interrupt read while it runs finds the turn ALREADY ended on its own wall (its
+//   walled result first, then the interrupt's answer); $STAND_IN_DIE_ON_RESTART=1: a start after the first (its start log has one before
+//   it) ends on its first user frame, before any init — a new CLI that starts and ends at once
 // Used by scripts/test-queue-putback.mjs §6, scripts/test-queue-steer.mjs ⑯, scripts/test-claude-steer.mjs §8, scripts/test-claude-steer-chrome.mjs and scripts/test-turn-carry.mjs.
 // Never a vendor call: no network at all.
 const fs = require('fs');
@@ -151,6 +155,8 @@ const uuidsOf = (f) => (f && Array.isArray(f._uuids) ? f._uuids : (f && typeof f
 let hookSeq = 0;
 const hookWord = (subtype, id, outcome, ran = null) => { if (SAYS_HOOKS) out({ type: 'system', subtype, hook_id: id, hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', ...(outcome ? { output: ran ? ran.stderr + ran.stdout : '', stdout: ran ? ran.stdout : '', stderr: ran ? ran.stderr : '', exit_code: ran ? ran.code : (outcome === 'success' ? 0 : undefined), outcome } : {}), session_id: SID }); };
 const argv = process.argv.slice(2);
+const PRIOR_STARTS = (() => { try { return process.env.STAND_IN_ARGV_LOG ? fs.readFileSync(process.env.STAND_IN_ARGV_LOG, 'utf8').split('\n').filter(Boolean).length : 0; } catch { return 0; } })();   // r13983 N6
+const DIE_ON_RESTART = process.env.STAND_IN_DIE_ON_RESTART === '1' && PRIOR_STARTS >= 1;
 if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, argv, cwd: process.cwd(), mark: process.env.STAND_IN_MARK || null }) + '\n');   // B-60a0 U3 (r13973: + its folder)
 let MODE = argv.includes('--dangerously-skip-permissions') ? 'bypassPermissions' : (() => { const i = argv.indexOf('--permission-mode'); return i >= 0 && argv[i + 1] ? argv[i + 1] : 'default'; })();   // r13973: the mode it runs in
 const HOLD_GOAL_CLEAR = process.env.STAND_IN_HOLD_GOAL_CLEAR === '1';
@@ -329,9 +335,11 @@ function begin(f, { follow = false } = {}) {
     out({ type: 'assistant', session_id: SID, parent_tool_use_id: null, message: { id: 'msg_stand_in_ask_' + turnSeq, role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: 'toolu_stand_in_ask_' + turnSeq, name: 'Bash', input: { command: 'ls' } }] } });
     out({ type: 'control_request', request_id: busy.ask, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_stand_in_ask_' + turnSeq } });
   }
+  // r13973 / r13983: the orphaned writers leave BEFORE a HOLD- turn's own return (a LATE- HOLD- turn spawned none: gate 2's red)
+  if (/(^|[^D])LATE-/.test(text) && !follow) require('child_process').spawn('/bin/sh', ['-c', '(sleep 4; echo \'{"type":"assistant","late_chunk":true,"message":{"role":"assistant","content":[{"type":"text","text":"LATE CHUNK"}]}}\') &'], { stdio: ['ignore', 'inherit', 'ignore'] });   // r13973: an orphaned late writer
+  if (/ENDLATE-/.test(text) && !follow) require('child_process').spawn('/bin/sh', ['-c', `(sleep 1; echo '${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'its own end, read after the kill', session_id: SID, endlate: true })}') &`], { stdio: ['ignore', 'inherit', 'ignore'] });   // r13983 N5
   if ((/HOLD-/.test(text) || /ASK-/.test(text)) && !follow) { say('working on: ' + text); return; }
   if (HOLD_GOAL_CLEAR && /^\s*\/goal clear\b/.test(text) && !follow) return;   // r13973: a clearing whose turn never ends by itself
-  if (/LATE-/.test(text) && !follow) require('child_process').spawn('/bin/sh', ['-c', '(sleep 4; echo \'{"type":"assistant","late_chunk":true,"message":{"role":"assistant","content":[{"type":"text","text":"LATE CHUNK"}]}}\') &'], { stdio: ['ignore', 'inherit', 'ignore'] });   // r13973: an orphaned late writer
   busy.timer = setTimeout(() => { if (!busy.answered) say('reply: ' + text); end('success'); }, follow ? FOLLOW_MS : (/LONG-/.test(text) ? LONG_MS : 5));
 }
 if (process.env.STAND_IN_BOOT_INIT === '1') out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: CLI_VERSION });
@@ -353,6 +361,8 @@ function readLines() {
     if (process.env.STAND_IN_CAPTURE_DIR) fs.appendFileSync(process.env.STAND_IN_CAPTURE_DIR + '/' + process.pid + '.jsonl', line + '\n');   // B-60a0 U3
     let f; try { f = JSON.parse(line); } catch { continue; }
     if (f.type === 'control_request' && f.request && f.request.subtype === 'interrupt') {
+      // r13983 N3: a WALLED- turn already ended on its own wall when the interrupt is read — its walled result first, then the answer
+      if (busy && /WALLED-/.test(busy.text) && !busy.follow) { clearTimeout(busy.timer); busy = null; out({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your limit · resets 2pm", session_id: SID, duration_ms: 1, total_cost_usd: 0 }); setState('idle'); out({ type: 'control_response', response: { subtype: 'success', request_id: f.request_id } }); continue; }
       out({ type: 'control_response', response: { subtype: 'success', request_id: f.request_id } });
       if (DEAF) continue;   // B-60a0 U3: answered, nothing ended
       if (busy && busy.hook) { cancelHook(); continue; }
@@ -370,6 +380,7 @@ function readLines() {
     if (f.type !== 'user') continue;
     // the real CLI ignores a frame whose content is neither a string nor an array (measured: no running, no result)
     if (!f.message || !(typeof f.message.content === 'string' || Array.isArray(f.message.content))) continue;
+    if (DIE_ON_RESTART) process.exit(3);   // r13983 N6: a new CLI that ends on its first frame, before any init
     if (busy) queued.push(f); else start(f);
   }
 }
