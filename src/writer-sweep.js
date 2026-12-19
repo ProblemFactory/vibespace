@@ -132,8 +132,11 @@ done`;
  *  Returns {swept: [pid…], via: 'device'|'ssh'}; throws if it could not run
  *  (the caller must decide: refuse the resume, or warn and continue).
  *  `sweep` = the harness descriptor's `store.writerSweep` (src/resume-store.js
- *  writerSweepOpts resolves it with the protect list). */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [] } = {}) {
+ *  writerSweepOpts resolves it with the protect list). `rc` = the one builder
+ *  (src/remote-command.js), HANDED by the hub's caller: the ssh road is the
+ *  hub's alone, and the signed device agent bundles this file — its require
+ *  graph never reaches the builder (test-remote-command ⑧). */
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], rc = null } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
   const script = sweep(rid, shq, { protectSids });
   try {
@@ -146,7 +149,21 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     if (!hostId || !execFileAsync) throw e;
     const h = hosts.get(hostId);
     if (h?.transport === 'dial') throw e;
-    const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });
+    // 主开发 r14161 (B-3972, slice 3 of the order by harm): THE ssh ROAD RUNS THE ONE BUILDER's `sh -s`, the sweep on its STANDARD INPUT
+    // and its values as ARGUMENTS — the hook is handed an ARGUMENT QUOTER (each value pushed to the list, answered as "$n"), so no value
+    // becomes text, and the text is read by sh under every login. Handed to the login shell as text, a zsh login (a Mac's default) aborted
+    // it at the agent's state glob, which matches nothing on a machine without the agent: the holders' SWEPT lines were lost with the
+    // status, the keeper leg after it never ran, and every Resume there carried the may-double-write warning. Wrapped in ONE function
+    // called with the null device as its input: no program it starts reads the rest of the text (S1's drain trap, closed by construction).
+    if (!rc || typeof rc.remoteCommand !== 'function') throw e;   // no builder handed: no ssh road (the caller's failed-sweep answer, as before)
+    const args = [], argq = (v) => { args.push(String(v)); return `"$${args.length}"`; };
+    const body = sweep(rid, argq, { protectSids });
+    // 主开发 r14193 (a must): ON THIS ROAD A LOST ARGUMENT IS A MASS STOP — an empty RID makes the shared legs' grep name EVERY record (every
+    // conversation's child ended, every keeper stopped), a lost PROTECT un-protects the live codex sessions. The function's FIRST line refuses
+    // before anything is scanned: the count exactly what the hub pushed AND the first not empty; else a status that is not nought, nothing
+    // scanned, nothing signalled — the caller's failed-sweep answer stands (the Resume's warning)
+    const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\nvs_sweep "$@" </dev/null\n`;
+    const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
     return { swept: parseSwept(out), ...sayRefused(out, hostId), via: 'ssh' };
   }
 }

@@ -56,8 +56,10 @@ elif command -v lsof >/dev/null 2>&1; then
 fi
 # argv leg: \`codex resume <threadId>\` (a TUI in an external terminal) names the thread
 # on its command line; so does an orphaned VibeSpace wrapper (CODEX_WEBUI_RESUME_ID=).
-# The sweep's own shell carries RID in argv too (sh -c <this script>) — the
-# VS_WRITER_SWEEP sentinel skips it and its subshells.
+# On the device road the sweep's own shell carries RID in argv too (sh -c <this
+# script>) — the VS_WRITER_SWEEP sentinel skips it and its subshells. On the ssh
+# road (B-3972: sh -s, this text on its input) its argv holds RID alone, which no
+# pattern below matches.
 ps -eo pid=,args= 2>/dev/null | while read -r pid args; do
   case "$args" in *VS_WRITER_SWEEP*) continue;; esac
   case "$args" in *codex*resume*"$RID"*|*"CODEX_WEBUI_RESUME_ID=$RID"*) vs_codex_kill "$pid";; esac

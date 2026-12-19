@@ -695,13 +695,13 @@
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
    "at": "const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/mounts-plugins-wiring.js",
@@ -779,7 +779,7 @@
    "file": "src/spawn/ssh.js",
    "at": "spawnCmd = 'ssh';",
    "n": 2,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/spawn/ssh.js",
@@ -813,9 +813,9 @@
   },
   {
    "file": "src/writer-sweep.js",
-   "at": "const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });",
+   "at": "const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encod",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/ws-create.js",

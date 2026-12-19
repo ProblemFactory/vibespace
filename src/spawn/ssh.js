@@ -433,7 +433,7 @@ function sshLadder(c) {
                 // carries a NEW session id, so grepping the lock for RID missed
                 // it). The pipe-meta + keeper legs clean their own bookkeeping.
                 // Codex sessions get the codex legs (open rollout / argv).
-                const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id) });
+                const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
                 if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                 sweepRefused = sweepBlock(r, h.name);
                 // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now

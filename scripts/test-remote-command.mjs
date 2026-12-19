@@ -318,10 +318,10 @@ try {
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
       'src/hosts.js': 28, 'src/remote-fs.js': 4,   // B-3972 slice 1 of the order by harm (主开发 r14161): hosts 29 → 28 (findKeeperFor built); B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
-      'src/spawn/ssh.js': 8, 'src/server/mounts-plugins-wiring.js': 5,   // (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
+      'src/spawn/ssh.js': 6, 'src/server/mounts-plugins-wiring.js': 3,   // B-3972 slice 3, THE CENSUS WORDS (主开发 r14161 / r14163): ssh.js 8 → 6 (the terminal's and the keeper road's program word, S14), mounts-plugins-wiring 5 → 3 (the graduation's precheck and installer, built by record 4445); (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 0, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 0, 'src/server/boot-restore.js': 1,   // B-3972 slice 2 of the order by harm (主开发 r14161): design-engine 3 → 0 (the sh rung's read, meta and user.json write built); (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built); B-3972 S3 (主开发 r14049, built on S2 by r14124): 1 → 0 (the worktree preflight built)
-      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 1,   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
+      'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 0,   /* B-3972 slice 3 (主开发 r14161): writer-sweep 1 → 0 (the sweep's ssh road built) */   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
       'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
     const FIX = JSON.parse(readRel('scripts/fixtures/remote-command-census.json'));
@@ -365,8 +365,17 @@ try {
     const sites = scan(texts), c = census(FIX.rows, sites);
     const rfsGate = (readRel('src/remote-fs.js').match(/^    if \(!unbuilt\) RC\.mustBeBuilt\(cmd\);/gm) || []).length === 2;   // (ii-a): _run's and _spawn's gate, both
     const mm = readRel('src/machine-mounts.js'), argvProof = mm.includes("'--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];");
+    // 主开发 r14161 / r14163 (THE CENSUS WORDS, riding the first slice built on S0): a line that names ssh as a PROGRAM, or hands a command
+    // held in a variable, whose command IS the builder's at the line that makes it — BUILT by the coordinator's word, read with its PROOF:
+    // each proof, the builder's own form at the line that makes the command, stands in that file's text now (a proof gone: the row is red)
+    const WORD_PROOF = {
+      "src/spawn/ssh.js\u0000spawnCmd = 'ssh';": ['RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])];', "'-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])];"],   // S14: the terminal's and the keeper road's program word
+      "src/server/mounts-plugins-wiring.js\u0000execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],": ['const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);'],   // row 44: the graduation's precheck, its sshRun's one call (record 4445)
+      "src/server/mounts-plugins-wiring.js\u0000const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],": ['built: RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradInstallArgv(base, dialUrl)) });'],   // row 45: the installer, inv.remote = the built command (record 4445; src/dial-facts.js sshInstallInvocation)
+    };
+    const wordOk = (r) => { const p = WORD_PROOF[`${r.file}\u0000${r.at}`], tx = (texts.find(([f]) => f === r.file) || ['', ''])[1]; return !!p && p.every((needle) => tx.includes(needle)); };
     const classOk = FIX.rows.every((r) => {
-      if (r.cls === 'built') return r.at.includes('remoteCommand(') || (r.file === 'src/machine-mounts.js' && r.at.includes(['execFile(', "'ssh', sshArgs"].join('')) && argvProof)
+      if (r.cls === 'built') return r.at.includes('remoteCommand(') || wordOk(r) || (r.file === 'src/machine-mounts.js' && r.at.includes(['execFile(', "'ssh', sshArgs"].join('')) && argvProof)
         || (r.file === 'src/remote-fs.js' && /\bthis\._(?:run|spawn)\(/.test(r.at) && !/\bunbuilt: true\b/.test(r.at) && rfsGate);   // (ii-a): its runners refuse a bare string   // the needle in two pieces: ci.mjs's tier rule reads a spawn-family call naming ssh in one literal as a run of ssh
       if (r.cls === 'argv') return r.file === 'src/machine-mounts.js' && r.at.includes('._run(') && argvProof;
       if (r.cls === 'none') return /\['-G',|'-O', 'exit'|'ProxyCommand=' \+ \['ssh'/.test(r.at) || (r.file === 'src/sysinfo.js' && /\b_run\(bin, args/.test(r.at));   // sysinfo: the hub's own starter of a LOCAL program
@@ -829,6 +838,75 @@ try {
     let spawnRefused = null; try { new RemoteFs(hostsOf())._spawn('h10', 'cat x'); } catch (e) { spawnRefused = e && e.code; }
     ok(good.every((c) => RC.isBuilt(c)) && verdicts.every((v) => v === false) && refused === 'remote_command_unbuilt' && spawnRefused === 'remote_command_unbuilt' && builtRan === 'ran' && debtRan === 'ran' && openRan === 'ran',
       `the builder's form parsed (${good.length} built, each true); ${forged.length} forged look-alikes refused by the parse (a command after the last argument, a quote inside one, a «!», a backslash before a quote, a bare command, a doubled space, past the bound); _run and _spawn refuse a bare string by name (${refused}, ${spawnRefused}), the built one runs, the census's listed debt (unbuilt: true) runs — RED (the runner without its gate, a copy): a bare string ${openRan}`, JSON.stringify({ verdicts, refused, spawnRefused, builtRan, debtRan, openRan }));
+  }
+  console.log('⑯ B-3972, slice 3 of the order by harm (主开发 r14161, r14163): the resume\'s writer sweep on an ssh machine without the agent, through the builder — driven for real under each login shell');
+  {
+    // the REAL sweepWriters (src/writer-sweep.js) with the REAL claude descriptor's sweep, on a machine whose device road fails (no agent): its
+    // ssh road runs under each login shell this machine holds (a stand-in execFileAsync runs «<shell> -c <command>» with the input on its
+    // stdin, in a scratch home, and rejects on a status that is not 0, as ws-handler's does). The home holds NO agent store, and an old
+    // keeper's record naming this conversation, its keeper program a stand-in that leaves a mark when told to stop. Built, under every shell:
+    // the sweep answers (via ssh), and the keeper is told to stop. RED (the builder cut, a copy: the script as text to the login shell, the
+    // release's road): under zsh the agent's state glob, which matches nothing here, aborts the whole text — the sweep rejects (the Resume
+    // warns of a double write) and the keeper is never told (主开发 r14163: the zsh red is the unit's own); the other shells said as read
+    const WS_REL = 'src/writer-sweep.js', WS_SRC = readRel(WS_REL), WSm = require(path.join(REPO, WS_REL));
+    const RED16 = MC.load(WS_REL, anchored(WS_SRC, "rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });", "script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });", 'the sweep as text to the login shell'), 'sweep-text');
+    const SWEEP = require(path.join(REPO, 'src/harnesses/index.js')).harnessOf('claude').store.writerSweep;
+    const shq16 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`, RID16 = 'b3972-rid-16';
+    const sweep16 = async (W, argv) => {
+      const home = freshDir('sweep16'), run = path.join(home, '.vibespace', 'run'), bin = path.join(home, '.vibespace', 'bin');
+      fs.mkdirSync(run, { recursive: true }); fs.mkdirSync(bin, { recursive: true });
+      fs.writeFileSync(path.join(run, 'kp16.json'), JSON.stringify({ sid: 'kp16', args: ['--resume', RID16] }));
+      fs.writeFileSync(path.join(bin, 'vibespace-remote-keeper'), "require('fs').writeFileSync(require('path').join(process.env.HOME, 'keeper-told-' + process.argv[3]), process.argv[2]);\n");
+      const env = { ...ENV, PATH: `${path.dirname(process.execPath)}:${ENV.PATH}`, HOME: home };
+      let fed = null;
+      const exec = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
+        fed = opts.input == null ? null : String(opts.input);
+        const c = cp.execFile(argv[0], [...argv.slice(1), '-c', args[args.length - 1]], { cwd: home, env, timeout: 20000, encoding: 'utf8' }, (err, so) => (err ? reject(err) : resolve(so)));
+        c.stdin.on('error', () => { }); c.stdin.end(opts.input == null ? '' : opts.input);
+      });
+      const hosts = { deviceBounded: async () => { throw new Error('no agent on this machine'); }, get: () => ({ id: 'h16', name: 'm16', transport: 'ssh' }), sshArgs: () => ['m16'], sshEnv: () => env };
+      let r; try { r = await W.sweepWriters(hosts, 'h16', RID16, { shq: shq16, execFileAsync: exec, rc: RC, sweep: SWEEP }); } catch (e) { r = { threw: String((e && e.message) || e).split('\n')[0].slice(0, 90) }; }
+      const told = path.join(home, 'keeper-told-kp16');
+      return { r, told: fs.existsSync(told) && fs.readFileSync(told, 'utf8') === 'stop', fed };
+    };
+    // 主开发 r14193 (a must): ON THIS ROAD A LOST ARGUMENT IS A MASS STOP — the text the road fed, run by sh with NO argument and with an
+    // EMPTY first one, in a home holding two conversations' agent records (birthless, a live pid: the leg names a record it reads as this
+    // conversation's, never signals it) and two old keepers (a stand-in leaves a mark when told to stop); every kill in the text is a
+    // printing stand-in, so nothing is signalled. Refused: a status that is not nought, no record named, no keeper told, no signal. RED
+    // (the guard line removed, a copy of the text): every record named, every keeper told
+    const lost16 = (textL, argsL) => {
+      const home = freshDir('sweep16lost'), st = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'), run = path.join(home, '.vibespace', 'run'), bin = path.join(home, '.vibespace', 'bin');
+      for (const d of [st, run, bin]) fs.mkdirSync(d, { recursive: true });
+      for (const c of ['conv-one', 'conv-two']) {
+        fs.writeFileSync(path.join(st, `${c}.json`), JSON.stringify({ sid: c, rid: c, childPid: process.pid }));
+        fs.writeFileSync(path.join(run, `k-${c}.json`), JSON.stringify({ sid: `k-${c}`, args: ['--resume', c] }));
+      }
+      fs.writeFileSync(path.join(bin, 'vibespace-remote-keeper'), "require('fs').writeFileSync(require('path').join(process.env.HOME, 'keeper-told-' + process.argv[3]), process.argv[2]);\n");
+      const env = { ...ENV, PATH: `${path.dirname(process.execPath)}:${ENV.PATH}`, HOME: home };
+      const KILL = 'kill() { case "$1" in -0) command kill -0 "$2" 2>/dev/null ;; *) echo "SIGNAL:$*" ;; esac; }\n';   // the printing stand-in
+      const r = cp.spawnSync('sh', argsL === null ? ['-s'] : ['-s', '--', ...argsL], { input: KILL + textL, cwd: home, env, encoding: 'utf8', timeout: 20000 });
+      const out = String(r.stdout || '');
+      return { rc: r.status, named: (out.match(/^(?:UNPROVEN|SWEPT|REFUSED):/gm) || []).length, signals: (out.match(/^SIGNAL:/gm) || []).length, told: fs.readdirSync(home).filter((n) => n.startsWith('keeper-told-')).length };
+    };
+    const GUARD16 = /^\[ "\$#" -eq \d+ \] && \[ -n "\$1" \] \|\| \{[^\n]*\}\n/m;
+    const said = (x) => `${x.r.threw ? `a rejection (${x.r.threw})` : `answered via ${x.r.via}`}, the keeper ${x.told ? 'told to stop' : 'NEVER told'}`;
+    if (!SHELLS.length) notFormed('⑯ the writer sweep', 'no shell found on this machine');
+    else {
+      const rows = [];
+      for (const [sname, argv] of SHELLS) rows.push({ sname, live: await sweep16(WSm, argv), red: await sweep16(RED16, argv) });
+      const right = rows.every((x) => !x.live.r.threw && x.live.r.via === 'ssh' && Array.isArray(x.live.r.swept) && x.live.told);
+      const fedText = rows[0].live.fed || '', unguarded = fedText.replace(GUARD16, '');
+      const none = lost16(fedText, null), empty = lost16(fedText, ['']), redNone = unguarded !== fedText ? lost16(unguarded, null) : null;
+      const lostSaid = (x) => `rc ${x.rc}, ${x.named} record(s) named, ${x.told} keeper(s) told, ${x.signals} signal(s)`;
+      ok(GUARD16.test(fedText) && [none, empty].every((x) => x.rc !== 0 && x.named === 0 && x.told === 0 && x.signals === 0) && !!redNone && redNone.named >= 2 && redNone.told >= 2,
+        `(主开发 r14193) A LOST ARGUMENT REFUSES THE SWEEP BEFORE ANY SCAN: the text the road fed, run with no argument (${lostSaid(none)}) and with an empty first one (${lostSaid(empty)}) — RED (the guard line removed, a copy): ${redNone ? lostSaid(redNone) : 'no guard line found to remove'}`);
+      const z = rows.find((x) => x.sname === 'zsh');
+      if (!z) notFormed('⑯ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
+      const elsewhere = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.red)}`).join('; ');
+      ok(right && (!z || (!!z.red.r.threw && !z.red.told)),
+        `under ${rows.map((x) => x.sname).join(', ')}, the sweep built (sh -s, the script on its input, the id its argument): on a machine without the agent it answers via ssh, and the old keeper naming the conversation is told to stop — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.red)} — the Resume warned of a double write` : ' under zsh: NOT FORMED'}; under the others, as read: ${elsewhere || 'none'}`,
+        rows.map((x) => ({ sname: x.sname, live: said(x.live) })));
+    }
   }
   console.log('⑪ (r11685) A NAME IS NEVER AN OPTION OF THE PROGRAM IT IS HANDED TO: the real tar and zip in this scratch, the harm a marker there');
   {

@@ -277,11 +277,18 @@ try {
 } catch (e) { threw = e; }
 ok(gateOf(threw) && verdictOf(/device link lost/.test(threw.message)), 'dial failure surfaces the DEVICE error (no bogus ssh fallback)');
 
-// ── 4. An ssh machine keeps its legacy per-op channel as the fallback ──
-let sshUsed = false;
+// ── 4. An ssh machine keeps its legacy per-op channel as the fallback — B-3972 slice 3 (主开发 r14161): the one builder's sh -s, the
+//    sweep on its STANDARD INPUT inside one function that reads the null device, its values as ARGUMENTS; no builder handed = no ssh road ──
+const RCW = require('../src/remote-command.js');
+let sshUsed = false, sshCall = null;
 const rFallback = await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc',
-  { shq, execFileAsync: async () => { sshUsed = true; return 'SWEPT:333\n'; } });
-ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333', 'ssh host falls back to the per-op channel when the device is down');
+  { shq, rc: RCW, execFileAsync: async (cmd, args, opts) => { sshUsed = true; sshCall = { cmd, args, opts }; return 'SWEPT:333\n'; } });
+const sentCmd = sshCall ? String(sshCall.args[sshCall.args.length - 1]) : '', fed = String((sshCall && sshCall.opts && sshCall.opts.input) || '');
+ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc'") && fed.startsWith('vs_sweep() {\nRID="$1"\n') && fed.endsWith('\n}\nvs_sweep "$@" </dev/null\n') && !fed.includes('rid-abc'),
+  'ssh host falls back to the per-op channel when the device is down — the one builder\'s sh -s, the sweep on its standard input, the id its argument (never in the text)');
+let noRc = null;
+try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, execFileAsync: async () => 'SWEPT:1\n' }); } catch (e) { noRc = e; }
+ok(gateOf(noRc) && verdictOf(/device link lost/.test(noRc.message)), 'no builder handed: no ssh road — the device error stands (the caller warns, as on any failed sweep)');
 
 // ── 5. LOCAL has no second channel — a down daemon must throw, not pretend ──
 threw = null;
