@@ -1495,8 +1495,8 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
   const NO_TWO = cut('notwo', EXCL, EXCL.replace(' && code !== 2;', ';'));
   const NO_SIGNAL = cut('nosignal', EXCL, EXCL.replace(' && !signal && code != null', ''));
   const NO_SHUTDOWN = cut('noshutdown', EXCL, EXCL.replace(' && !shuttingDown', ''));
-  const NO_TAIL = cut('notail', "  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } });",
-    "  child.stdout.on('end', () => { outEnded = true; outBuf = Buffer.alloc(0); });");
+  const NO_TAIL = cut('notail', "  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } endOfOutput(mine); });",
+    "  child.stdout.on('end', () => { outEnded = true; outBuf = Buffer.alloc(0); endOfOutput(mine); });");   // B-f3d9 round 324 A1: the anchor moved with the line (its endOfOutput kept)
   const SIG = { env: { AGY_STUB_NOTFOUND_SIGNAL: 'SIGTERM' } }, TAIL = { text: 'notfoundtail please' };
   // fresh read 9: the exit BEFORE the result is read (another process holds agy's stdout and writes it 300 ms after the exit; stderr ended) —
   // RED: the release's wait, on stderr alone
@@ -2465,7 +2465,33 @@ console.log('— ㉛ B-f3d9 W3 (lane bl-accounts, 主开发 r9903 / r13999): THE
       return w.all('step_unknown').map((r) => ({ stepType: r.stepType, count: r.count, firstStep: r.firstStep }));
     } finally { await w.stop(); }
   };
-  const [M, MR, S, SR, K, KR, KC] = await Promise.all([measured('f3d9-w3-m', WRAPPER), measured('f3d9-w3-mr', NO_DONE_END), stopRun('f3d9-w3-s', WRAPPER), stopRun('f3d9-w3-sr', NO_RESTART_END), unknownRun('f3d9-w3-k', WRAPPER), unknownRun('f3d9-w3-kr', PER_STEP), unknownRun('f3d9-w3-kc', CKPT_LOUD)]);
+  // ROUND 324 A1 (主开发 r14040): THE PROCESS's END ONCE ITS OUTPUT IS READ — the stand-in's `tailheld` exits with the reply's last chunk,
+  // its DONE and one more step of the invented type still unread (a grandchild holds stdout); the leg releases the holder only after the
+  // wrapper LOGGED the exit (an order the leg holds), with the wrapper's pipe wait stretched past it. RED: the end at the exit event, as it
+  // stood at 8f76a89cb
+  const EXIT_FIRST = w3mut('exitfirst', ' handleEvent(rest, mine); } endOfOutput(mine); });', ' handleEvent(rest, mine); } });');
+  fs.writeFileSync(EXIT_FIRST, anchored(fs.readFileSync(EXIT_FIRST, 'utf8'), "    meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();\n", "    meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();\n    endBubbles('exit', mine); sayUnknownSteps(mine);\n", 'B-f3d9 W3 exit first (2)'));
+  const wlogW = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
+  const tailRun = async (name, wrapper) => {
+    const home = path.join(ROOT, name); fs.mkdirSync(home, { recursive: true });
+    const release = path.join(ROOT, name + '.release');
+    const w = startWrapper({ env: { HOME: home, AGY_STUB_HOLDER_RELEASE: release, AGY_WEBUI_ERR_TAIL_MS: '8000' }, wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'tailheld please', msgId: 'tw3' });
+      const exitFirst = await w.until(() => /agy exited \(0\) — its last (stdout|stdout and stderr) words are read first/.test(wlogW(w)), 8000, 'the exit logged with stdout unread').catch(() => false);
+      fs.writeFileSync(release, '1');   // now the grandchild writes the reply's last chunk, its DONE and one more step of the invented type
+      await w.until(() => w.closed, 15000, 'the wrapper ended (its records whole)');
+      const recs = w.records.filter((r) => r.type === 'acp');
+      const first = recs.find((r) => r.kind === 'update' && r.update?.sessionUpdate === 'agent_message_chunk' && r.update.content?.text === 'Part one');
+      const id = first ? first.update.messageId : null;
+      const mm = new AcpMessageManager('w3t');
+      for (const r of recs) mm.processLive(r);
+      return { exitFirst, ends: recs.filter((r) => r.kind === 'message_end' && r.messageId === id).map((r) => r.how), bubbles: mm.messages.filter((m) => m.role === 'assistant' && m.content?.[0]?.type === 'text').map((m) => m.content[0].text),
+        unknown: recs.filter((r) => r.kind === 'step_unknown').map((r) => r.count) };
+    } finally { await w.stop(); }
+  };
+  const [M, MR, S, SR, K, KR, KC, TH, THR] = await Promise.all([measured('f3d9-w3-m', WRAPPER), measured('f3d9-w3-mr', NO_DONE_END), stopRun('f3d9-w3-s', WRAPPER), stopRun('f3d9-w3-sr', NO_RESTART_END), unknownRun('f3d9-w3-k', WRAPPER), unknownRun('f3d9-w3-kr', PER_STEP), unknownRun('f3d9-w3-kc', CKPT_LOUD), tailRun('f3d9-w3-t', WRAPPER), tailRun('f3d9-w3-tr', EXIT_FIRST)]);
   const endsOf = (recs) => recs.filter((r) => r.kind === 'message_end');
   const lastChunkAt = (recs, id) => { let k = -1; recs.forEach((r, i) => { if (r.kind === 'update' && r.update?.sessionUpdate === 'agent_message_chunk' && r.update.messageId === id) k = i; }); return k; };
   const pageAt = (recs, Mgr) => {   // the first reply bubble (step 4's) on a page fed the journal up to step 6's first chunk
@@ -2491,6 +2517,11 @@ console.log('— ㉛ B-f3d9 W3 (lane bl-accounts, 主开发 r9903 / r13999): THE
     K.length === 1 && K[0].stepType === 'stand_in_unknown_type' && K[0].count === 20000 && Number.isInteger(K[0].firstStep), K);
   ok('㉛ RED (a record a step): the same two turns write 20 000 records', KR.filter((r) => r.stepType === 'stand_in_unknown_type').length === 20000, { records: KR.length });
   ok('㉛ RED (the checkpoint an unknown type again): its own record comes, its count 2 (one a turn)', KC.some((r) => r.stepType === 'checkpoint' && r.count === 2), KC);
+  ok('㉛ A1 (r14040): the process EXITS with its reply\'s last chunk and DONE still unread (the exit logged first): exactly ONE end for that bubble («done») and ONE bubble on the page holding the whole reply',
+    TH.exitFirst === true && JSON.stringify(TH.ends) === '["done"]' && JSON.stringify(TH.bubbles) === JSON.stringify(['Part one, and the tail.']), TH);
+  ok('㉛ A1 …and the step of the invented type read after that exit joins the process\'s ONE record (its count 2), never a second record', JSON.stringify(TH.unknown) === '[2]', TH.unknown);
+  ok('㉛ RED (the end at the exit event, as at 8f76a89cb): two ends («exit», then «done»), the reply\'s tail drawn as a SECOND bubble, and a second record with the count split',
+    THR.exitFirst === true && JSON.stringify(THR.ends) === '["exit","done"]' && THR.bubbles.length === 2 && JSON.stringify(THR.unknown) === '[1,1]', THR);
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

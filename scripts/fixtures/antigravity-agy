@@ -89,6 +89,10 @@
 //                                   «N lines, M bytes» — the measured live shape, never the file's text (lane ci-351-reds)
 //       text naming `bulk`        → 300 agent_response steps of 4 000 chars (1.2 MB, 300 bubbles): the wrapper's journal passes its
 //                                   800 KB ring, whose cut takes the `session` record first (lane agy-harness-fixes-2)
+//       text naming `tailheld`    → a reply's FIRST chunk and one step of the invented type, then THIS process exits 0 while a
+//                                   grandchild holding stdout writes the reply's last chunk with its DONE and one more step of
+//                                   that type once the file $AGY_STUB_HOLDER_RELEASE exists (15 s bound): the exit comes BEFORE
+//                                   the pipe is read out, in the order the test places (B-f3d9 W3's cure, 主开发 r14040 A1)
 //       text naming `unknowntype` → 10 000 DONE steps of a type NO table names, before the reply — its name INVENTED
 //                                   (stand_in_unknown_type: no capture holds an unknown type, by its nature) — B-f3d9 W3 (主开发
 //                                   r9903): the wrapper's ONE record a type a process, with its count, never a record a step
@@ -328,6 +332,16 @@ async function turn(text) {
     const line = JSON.stringify({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error: 'NOT_FOUND (code 404): Requested entity was not found.', duration_seconds: 0.1, num_turns: turns, usage: usage(turns) } }) + '\n';
     require('child_process').spawn(process.execPath, ['-e', `setTimeout(() => process.stdout.write(${JSON.stringify(line)}), 300)`], { stdio: ['ignore', 'inherit', 'ignore'], detached: true }).unref();
     process.exit(3);
+  }
+  if (/\btailheld\b/.test(text)) {   // B-f3d9 W3's cure (主开发 r14040 A1): the exit BEFORE the reply's last chunk is read (see the header)
+    const k = step++;
+    out({ event: 'step_update', step_update: { conversation_id: cid, step_index: k, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Part one' } });
+    out({ event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'DONE', step_type: 'stand_in_unknown_type' } });
+    const tail = [{ event: 'step_update', step_update: { conversation_id: cid, step_index: k, state: 'DONE', step_type: 'agent_response', text_delta: ', and the tail.' } },
+      { event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'DONE', step_type: 'stand_in_unknown_type' } }].map((o) => JSON.stringify(o) + '\n').join('');
+    const g = require('child_process').spawn(process.execPath, ['-e', "const [f, l] = process.argv.slice(1); const t = setInterval(() => { if (!f || require('fs').existsSync(f)) { clearInterval(t); process.stdout.write(l, () => process.exit(0)); } }, 20); setTimeout(() => process.exit(0), 15000);", process.env.AGY_STUB_HOLDER_RELEASE || '', tail], { stdio: ['ignore', 'inherit', 'ignore'] });
+    logLine({ holder: g.pid });
+    process.exit(0);
   }
   if (/\bnotfoundtail\b/.test(text)) {   // r7701 (5): the result line is agy's LAST stdout bytes, with no newline — then it exits 3 at once
     process.stderr.write('AGY_ERROR: {"short_error":"NOT_FOUND (code 404): Requested entity was not found.","status":"NOT_FOUND","code":404,"retryable":false}\n');
