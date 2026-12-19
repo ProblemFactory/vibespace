@@ -143,7 +143,7 @@ export const SYNC_ROWS = Object.freeze([
   ['src/job-logs-sweep-worker.js', "'ps'", 'not-hub', 1, 'the job-log remover\'s own one-batch child (lane bl-jobs, line 140: started through the starter, it throws without --once): its parent check on a machine with no /proc — it holds that child, never the hub'],
   ['src/node-runtime.js', 'n', 'start', 1, 'the boot, a newer verified node only'],
   ['src/proc-identity.js', "'ps'", 'timer', 2, 'a recorded pid\'s identity on a hub WITHOUT /proc, read by the sweeps — KEPT: only on a hub without /proc; the file is a device-bundle input (r1363 (B))', 'hasProc(opts)|_procfs',
-    'a hub without /proc only: one `ps` (≤3 s) per recorded pid checked, ON THE MAIN LOOP, from four sweeps (the writer sweep, jobs, mounts, the browser keeper) and the start tokens of a spawn'],
+    'a hub without /proc only: one `ps` (≤3 s) per recorded pid checked, ON THE MAIN LOOP, from four sweeps (the writer sweep, jobs, mounts, the browser keeper) and the start tokens of a spawn; the jobs engine\'s acts read ONE whole listing a loop turn through the same site (psSync: actListing, 主开发 r13946 — a new call of it on a timer, named: the time limit, the until-marker and the late look reach it at their doors, paced once a minute for the whole hub after a listing that did not answer)'],
   // the paste's osascript / xclip: through the starter since line 74 (B-323e's family) — rows struck; the fonts list's fc-list and
   // the version's git (src/server/ops-routes.js) too since B-360d part 1 (主开发 r2303) — rows struck
   ['src/routes/files.js', "cmd === 'ruff' ? 'ruff' : cmd", 'press', 1, 'Format in the code editor'],

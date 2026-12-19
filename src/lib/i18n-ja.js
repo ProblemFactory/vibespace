@@ -589,6 +589,7 @@ export default {
   "Not woken — the retry park was full; its words wait in the stash for its next turn": "まだ起こしていません——再試行の待ち行列がいっぱいでした。内容は保留箱で次のターンを待ちます",
   "Could not mark them seen": "既読にできませんでした",
   "This job is the running VibeSpace: it is not stopped here": "このジョブは実行中の VibeSpace そのものです。ここでは停止しません",
+  "VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here": "このジョブが実行中の VibeSpace を抱えているか確認できませんでした（このマシンがプロセスを一覧できませんでした）。ここでは停止しません",
   "Unknown event": "不明なイベント",
   "Unknown events / new fields on known records (harness records VibeSpace does not recognize)": "不明なイベント / 既知レコードの新フィールド（VibeSpace が認識できないハーネスのレコード）",
   "{n} unknown events / new fields": "不明なイベント / 新フィールド {n} 件",

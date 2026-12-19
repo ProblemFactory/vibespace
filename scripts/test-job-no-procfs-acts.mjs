@@ -47,6 +47,19 @@ fs.writeFileSync(path.join(SB, 'ps'), [
   `const dir = ${JSON.stringify(SB)};`,
   "const a = process.argv.slice(2), pid = Number(a[a.indexOf('-p') + 1]);",
   "let t = {}; try { t = JSON.parse(fs.readFileSync(path.join(dir, 'table.json'), 'utf8')); } catch { }",
+  // 主开发 r13809 / r13812: THE ACT's ONE READ (`ps -A -o pid=,ppid=,pgid=,stat=,lstart=`: an act's judge, its signal, its main door and its
+  // in-group test) — the real rows of the table's numbers and of the hub (this stand-in's own parent: the engine runs in the suite's
+  // process), their parents and groups; only a row placed FOR THE ACT (`act: true`) acts on it (r12907 K5), counted in asks.act.<pid>
+  "if (a.includes('-A') && a.some((x) => x.includes('ppid='))) {",
+  "  const pids = [...new Set([...Object.keys(t).filter((k) => /^\\d+$/.test(k)), String(process.ppid)])];",
+  "  for (const k of pids) { const row = t[k]; if (!row || !row.act) continue; const f = path.join(dir, 'asks.act.' + k); let n = 0; try { n = Number(fs.readFileSync(f, 'utf8')) || 0; } catch { } n += 1; fs.writeFileSync(f, String(n));",
+  "    if (row.ignoreTerm) process.on('SIGTERM', () => { });",
+  "    if (row.hangWhile && fs.existsSync(row.hangWhile)) { setTimeout(() => { if (row.exitMark) fs.writeFileSync(row.exitMark, ''); process.exit(1); }, row.selfExitMs || 60000); return; }",
+  "    if (n <= (row.hang || 0)) { setTimeout(() => process.exit(1), 60000); return; }",
+  "    if (n <= (row.hang || 0) + (row.fail || 0)) process.exit(1); }",
+  "  const r = spawnSync('ps', ['-o', 'pid=,ppid=,pgid=,stat=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } });",
+  "  process.stdout.write(String(r.stdout || '')); process.exit(0);",
+  "}",
   // 主开发 r12779 F-B: THE WHOLE LISTING (`ps -A -o pid=,stat=,lstart=`, the hub's poll roads) — the rows of the table's numbers ALONE, read
   // at the ask (a picture of that moment: C2), the real listing's text; placed (`__A`): `hangWhile` never answers (its asker's bound cuts
   // it), `holdWhile` answers late with the picture taken at the ask, `cut` writes one row then hangs, `lack` leaves numbers out
@@ -149,7 +162,7 @@ const noReadRm = (fn) => { const P = process.env.PATH; process.env.PATH = NOWHER
 async function rmScene(JM, tag, opts = {}) {
   const w = await fbWorld(JM, tag), pid = w.ws[0].w.pid;
   const r = noReadRm(() => w.jm.rm(w.job(0), opts)) || {};   // r12879 (b): its one read cannot start (no answer) — the same «not known» as a read past its bound, without its 3 s
-  const out = { error: r.error || '', code: r.code || null, stopped: r.stopped === true, kept: w.jm.jobs.has(w.ids[0]), stopAsked: !!w.job(0) && !!w.job(0)._stopRequested };
+  const out = { error: r.error || '', code: r.code || null, unread: r.unread === true, stopped: r.stopped === true, kept: w.jm.jobs.has(w.ids[0]), stopAsked: !!w.job(0) && !!w.job(0)._stopRequested };
   await w.end();
   return out;
 }
@@ -173,7 +186,7 @@ const K5_SELF_EXIT_MS = 4000;
 // K5: THE ACT's READ ENDS AT ITS BOUND FOR GOOD — a read that ignores its first signal is ended (it never reaches its own exit)
 async function killReadScene(JM, tag) {
   const w = await fbWorld(JM, tag), pid = w.ws[0].w.pid, hang = H1 + '-k5' + tag, mark = path.join(D, 'ff-k5-self-exit-' + tag);
-  fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang, ignoreTerm: true, selfExitMs: K5_SELF_EXIT_MS, exitMark: mark });
+  fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang, ignoreTerm: true, selfExitMs: K5_SELF_EXIT_MS, exitMark: mark, act: true });   // r13812: placed for the act's one listing
   const ok1 = w.jm._signalWrapper(w.job(0), 0);   // signal 0: an existence ask, nothing delivered; its one read hangs and ignores SIGTERM
   await sleep(K5_SELF_EXIT_MS - 3000 + 100);   // past the read's own exit had it lived — the read returned at its 3 s bound
   const out = { ok1, selfExit: fs.existsSync(mark) };
@@ -183,10 +196,10 @@ async function killReadScene(JM, tag) {
 }
 // K5's RED (r12979): the identity module's read with its kill signal CUT (a copy) — a read that ignores its first signal reaches an exit of its own
 async function killReadRed(tag) {
-  const PIR = MJ.load('src/proc-identity.js', anchored(PSRC, "timeout: 3000, killSignal: 'SIGKILL', ", 'timeout: 3000, ', 'r12907 K5 the kill signal'), 'ff-k5-red');
+  const PIR = MJ.load('src/proc-identity.js', anchored(PSRC, "timeout: 3000, killSignal: 'SIGKILL', ", 'timeout: 3000, ', 'r12907 K5 the kill signal (主开发 r13946: the shared site\'s — psOf and the act\'s listing)'), 'ff-k5-red');
   PIR.setProcRoot(NOWHERE);
   const w = await fbWorld(REAL, tag), pid = w.ws[0].w.pid, hang = H1 + '-k5' + tag, mark = path.join(D, 'ff-k5-self-exit-' + tag);
-  fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang, ignoreTerm: true, selfExitMs: K5_SELF_EXIT_MS, exitMark: mark });
+  fs.writeFileSync(hang, ''); setRow(pid, { hangWhile: hang, ignoreTerm: true, selfExitMs: K5_SELF_EXIT_MS, exitMark: mark, act: true });   // r13812: placed for the act's one listing
   const st = JSON.parse(fs.readFileSync(path.join(w.ws[0].ctl, 'pid.json'), 'utf8'));
   PIR.readOnce(st);   // its bound's SIGTERM ignored: the read waits for the child's own exit
   const out = { selfExit: fs.existsSync(mark) };
@@ -196,7 +209,9 @@ async function killReadRed(tag) {
 }
 T('§8 R1 the removals (the act\'s one read gave nothing)');
 const eR = await rmScene(REAL, 'rm'), eRR = await rmScene(FBJ([["    const liveA = unknown || skipRead ? null : this._actLive(sa.stamp), unjudged = !unknown && liveA === null && !proven;", "    const liveA = unknown || skipRead ? null : this._verifyAlive(sa.stamp), unjudged = false;   /* RED: today's line */", 'R1 the removal']], 'fd-rm-red'), 'rm-red');
-const eS = await rmScene(REAL, 'rm-stop', { stop: true }), eSR = await rmScene(FBJ([["      return { error: `${job.id}: a stop was asked; its process could not be judged just now", "      if (false) return { error: `${job.id}: a stop was asked; its process could not be judged just now", 'r12858 (2) the refusal after the stop']], 'fd-rmstop-red'), 'rm-stop-red', { stop: true });
+// 主开发 r13809 / r13812 (b): the act's ONE read is the listing the main door reads too — where it gives nothing, the Stop is REFUSED at the
+// door by name (nothing asked: its intent would let the wrapper stop a job that may hold this hub). RED: the door taking «not read» for «not the hub»
+const eS = await rmScene(REAL, 'rm-stop', { stop: true }), eSR = await rmScene(FBJ([["      if (!c.read) return 'unread';", "      if (!c.read) return false;   /* RED: «not read» taken for «not the hub» */", 'r13809 the door\'s «not read»']], 'mdoor-unread-red'), 'rm-stop-red', { stop: true });
 T('§9 K4 a proven end is removed');
 const fP = await provenRmScene(REAL, 'k4'), fPR = await provenRmScene(FBJ([["unjudged = !unknown && liveA === null && !proven;", "unjudged = !unknown && liveA === null;   /* RED: F-D's */", 'r12907 K4']], 'ff-k4-red'), 'k4-red');
 T('§9 K5 the act\'s read ends at its bound for good');
@@ -209,8 +224,8 @@ const fXR = await killReadRed('k5-red');
 console.log('§8 r12854 F-D — R1 and r12858 (2)');
 ok(/could not be judged just now/.test(eR.error) && eR.kept, 'F-D R1 A REMOVAL over an act read that did not answer is REFUSED («it may still run») and the record KEPT — never «not known» read as «not alive»', eR);
 ok(!eRR.error && !eRR.kept, 'RED (today\'s line, in a copy): the record is deleted over a process nobody proved gone — the law above bites', eRR);
-ok(/a stop was asked; its process could not be judged just now/.test(eS.error) && eS.code === 'not_judged' && eS.kept && eS.stopAsked && !eS.stopped, 'r12858 (2) A REMOVAL WITH --stop over a read that gave nothing: the stop is ASKED (its intent kept), the removal REFUSED by name, the record KEPT, never «stopped» where nothing was signalled', eS);
-ok(!eSR.kept, 'RED (the F-D form before r12858, in a copy): the stop asked and the record DELETED anyway — a child no record names — the law above bites', eSR);
+ok(/could not tell whether this job holds the running VibeSpace/.test(eS.error) && eS.code === 'hub-is-main' && eS.unread && eS.kept && !eS.stopAsked && !eS.stopped, '主开发 r13809 (b) (r12858 (2)\'s scene) A REMOVAL WITH --stop over an act\'s listing that gave nothing: the Stop REFUSED at the main door by name (not read), nothing asked, nothing signalled, the record KEPT', eS);
+ok(/a stop was asked; its process could not be judged just now/.test(eSR.error) && eSR.stopAsked, 'RED (the door taking «not read» for «not the hub», in a copy): the stop is asked over a read that gave nothing — its intent would let the wrapper stop a job that may hold this hub — the law above bites', eSR);
 console.log('§9 r12907 F-F — K4, K5 · F-G r12979 — (a) no read over a proven end, K5\'s red');
 ok(fP.removed && !fP.error, 'F-F K4 A JOB WHOSE LAST RUN IS PROVEN ENDED is removed as before, whatever the one read answers', fP);
 ok(!fPR.removed && /could not be judged/.test(fPR.error), 'RED (F-D\'s refusal, in a copy): a job finished long ago refused as «not judged» though its run is proven ended — the law above bites', fPR);

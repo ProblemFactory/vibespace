@@ -48,6 +48,19 @@ fs.writeFileSync(path.join(SB, 'ps'), [
   `const dir = ${JSON.stringify(SB)};`,
   "const a = process.argv.slice(2), pid = Number(a[a.indexOf('-p') + 1]);",
   "let t = {}; try { t = JSON.parse(fs.readFileSync(path.join(dir, 'table.json'), 'utf8')); } catch { }",
+  // 主开发 r13809 / r13812: THE ACT's ONE READ (`ps -A -o pid=,ppid=,pgid=,stat=,lstart=`: an act's judge, its signal, its main door and its
+  // in-group test) — the real rows of the table's numbers and of the hub (this stand-in's own parent: the engine runs in the suite's
+  // process), their parents and groups; only a row placed FOR THE ACT (`act: true`) acts on it (r12907 K5), counted in asks.act.<pid>
+  "if (a.includes('-A') && a.some((x) => x.includes('ppid='))) {",
+  "  const pids = [...new Set([...Object.keys(t).filter((k) => /^\\d+$/.test(k)), String(process.ppid)])];",
+  "  for (const k of pids) { const row = t[k]; if (!row || !row.act) continue; const f = path.join(dir, 'asks.act.' + k); let n = 0; try { n = Number(fs.readFileSync(f, 'utf8')) || 0; } catch { } n += 1; fs.writeFileSync(f, String(n));",
+  "    if (row.ignoreTerm) process.on('SIGTERM', () => { });",
+  "    if (row.hangWhile && fs.existsSync(row.hangWhile)) { setTimeout(() => { if (row.exitMark) fs.writeFileSync(row.exitMark, ''); process.exit(1); }, row.selfExitMs || 60000); return; }",
+  "    if (n <= (row.hang || 0)) { setTimeout(() => process.exit(1), 60000); return; }",
+  "    if (n <= (row.hang || 0) + (row.fail || 0)) process.exit(1); }",
+  "  const r = spawnSync('ps', ['-o', 'pid=,ppid=,pgid=,stat=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } });",
+  "  process.stdout.write(String(r.stdout || '')); process.exit(0);",
+  "}",
   // 主开发 r12779 F-B: THE WHOLE LISTING (`ps -A -o pid=,stat=,lstart=`, the hub's poll roads) — the rows of the table's numbers ALONE, read
   // at the ask (a picture of that moment: C2), the real listing's text; placed (`__A`): `hangWhile` never answers (its asker's bound cuts
   // it), `holdWhile` answers late with the picture taken at the ask, `cut` writes one row then hangs, `lack` leaves numbers out
@@ -84,6 +97,9 @@ const setRow = (pid, row) => { const t = table(); if (row) t[String(pid)] = row;
 const setA = (A) => { const t = table(); if (A) t.__A = A; else delete t.__A; fs.writeFileSync(TABLE + '.tmp', JSON.stringify(t)); fs.renameSync(TABLE + '.tmp', TABLE); };   // r12779: the whole listing's placed behaviour
 const chanOf = (pid) => { try { return fs.readFileSync(path.join(SB, 'chan.' + pid), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const asksOf = (pid) => { try { return Number(fs.readFileSync(path.join(SB, 'asks.' + pid), 'utf8')) || 0; } catch { return 0; } };
+// 主开发 r13812: THE ACT's ONE READ is one LISTING (PI.readOnce, `ps -A`: it names no number) — a synchronous act's reads are counted
+// in this process while it runs (nothing else of the suite runs inside a synchronous call), beside the stand-in's count of `-p` asks
+const listedDuring = (fn) => { let n = 0; const R0 = PI.readOnce; PI.readOnce = (...x) => { n++; return R0(...x); }; try { return [fn(), n]; } finally { PI.readOnce = R0; } };
 const PATH0 = process.env.PATH || '/usr/bin:/bin';
 PI.setProcRoot(NOWHERE);   // the judge's process root pointing nowhere: every read of the identity module in this process that names none
 process.env.PATH = SB + ':' + PATH0;   // the hub's reads (psBirthEnv: PATH by name) and the wrapper's reach the stand-in first
@@ -225,11 +241,11 @@ async function c2Scene(JM, tag) {
 async function actScene(JM, tag) {
   const w = await fbWorld(JM, tag);
   const pid = w.ws[0].w.pid, a0 = asksOf(pid);
-  const ok1 = w.jm._signalWrapper(w.job(0), 0);
+  const [ok1, n1] = listedDuring(() => w.jm._signalWrapper(w.job(0), 0));
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
-  const ok2 = w.jm._signalWrapper(w.job(0), 0);
-  const out = { ok1, ok2, reads: asksOf(pid) - a0 };
+  const [ok2, n2] = listedDuring(() => w.jm._signalWrapper(w.job(0), 0));
+  const out = { ok1, ok2, reads: asksOf(pid) - a0 + n1 + n2 };   // r13812: the act's listings, beside its `-p` asks (the red's)
   await w.end();
   return out;
 }

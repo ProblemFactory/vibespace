@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // test-job-no-procfs-round — row B-8e39's short round, F-D (主开发 r12854 / r12858): the listing's own end and one waiter, never two
 // listing children. Section 8's first part (its judges: test-job-no-procfs-judges; its removals: test-job-no-procfs-acts).
+// Section 10, 主开发 r13809: the main door where there is no process file system — (a) a job that holds this hub refused, (c) one
+// that does not signalled; here, not in -acts, for -acts' ten seconds ((b) stays there, its removal scene). Its four scenes run at once.
 // Split out of test-job-no-procfs by its sections (主开发 r12879: each part under 10 s by a quiet reading); every leg moved word for word.
 // The same stand-ins as that suite: the judge's process root pointing nowhere, a stand-in `ps` first on the PATH answering only for the
 // numbers this suite started (and the hub's own), the whole listing a picture of its ask. FAST, in-process.
@@ -45,6 +47,19 @@ fs.writeFileSync(path.join(SB, 'ps'), [
   `const dir = ${JSON.stringify(SB)};`,
   "const a = process.argv.slice(2), pid = Number(a[a.indexOf('-p') + 1]);",
   "let t = {}; try { t = JSON.parse(fs.readFileSync(path.join(dir, 'table.json'), 'utf8')); } catch { }",
+  // 主开发 r13809 / r13812: THE ACT's ONE READ (`ps -A -o pid=,ppid=,pgid=,stat=,lstart=`: an act's judge, its signal, its main door and its
+  // in-group test) — the real rows of the table's numbers and of the hub (this stand-in's own parent: the engine runs in the suite's
+  // process), their parents and groups; only a row placed FOR THE ACT (`act: true`) acts on it (r12907 K5), counted in asks.act.<pid>
+  "if (a.includes('-A') && a.some((x) => x.includes('ppid='))) {",
+  "  const pids = [...new Set([...Object.keys(t).filter((k) => /^\\d+$/.test(k)), String(process.ppid)])];",
+  "  for (const k of pids) { const row = t[k]; if (!row || !row.act) continue; const f = path.join(dir, 'asks.act.' + k); let n = 0; try { n = Number(fs.readFileSync(f, 'utf8')) || 0; } catch { } n += 1; fs.writeFileSync(f, String(n));",
+  "    if (row.ignoreTerm) process.on('SIGTERM', () => { });",
+  "    if (row.hangWhile && fs.existsSync(row.hangWhile)) { setTimeout(() => { if (row.exitMark) fs.writeFileSync(row.exitMark, ''); process.exit(1); }, row.selfExitMs || 60000); return; }",
+  "    if (n <= (row.hang || 0)) { setTimeout(() => process.exit(1), 60000); return; }",
+  "    if (n <= (row.hang || 0) + (row.fail || 0)) process.exit(1); }",
+  "  const r = spawnSync('ps', ['-o', 'pid=,ppid=,pgid=,stat=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } });",
+  "  process.stdout.write(String(r.stdout || '')); process.exit(0);",
+  "}",
   // 主开发 r12779 F-B: THE WHOLE LISTING (`ps -A -o pid=,stat=,lstart=`, the hub's poll roads) — the rows of the table's numbers ALONE, read
   // at the ask (a picture of that moment: C2), the real listing's text; placed (`__A`): `hangWhile` never answers (its asker's bound cuts
   // it), `holdWhile` answers late with the picture taken at the ask, `cut` writes one row then hangs, `lack` leaves numbers out
@@ -222,8 +237,86 @@ ok(eTR.waiters >= 3, 'RED (today\'s, in a copy): every tick waited on the one li
 ok(eH.spawns === 0, 'F-D R3 (b) A TICK RESUMED AFTER ITS SCHEDULE WAS HELD fires NOTHING (its guard read again after the wait)', eH);
 ok(eHR.spawns === 1, 'RED (today\'s, in a copy): the resumed tick fired over the hold it read before its wait — the law above bites', eHR);
 
+console.log('§10 主开发 r13809 — the main door where there is no process file system (the act\'s one listing, r13812; here for -acts\' ten seconds)');
+ok(mA.code === 'hub-is-main' && !mA.unread && /this job is the running VibeSpace/.test(mA.error) && !mA.signalled, '主开发 r13809 (a) A JOB THAT HOLDS THIS HUB (its wrapper the hub\'s parent on the act\'s listing): its Stop REFUSED by the main door, nothing signalled — the job stands', mA);
+ok(mAR.code !== 'hub-is-main' && mAR.signalled, 'RED (the tip\'s door, the process file system alone, in a copy): the same Stop goes through and signals the wrapper the hub runs under — the law above bites', mAR);
+ok(mC.code !== 'hub-is-main' && mC.signalled, '主开发 r13809 (c) A JOB THAT DOES NOT HOLD THE HUB (the hub\'s chain on the act\'s listing never meets its wrapper): its Stop signals as today — it ends', mC);
+ok(mCR.code === 'hub-is-main' && !mCR.signalled, 'RED (a door that holds every job for the hub, in a copy): the same Stop refused, nothing signalled — the leg tells the two apart', mCR);
+console.log('§11 主开发 r13946 — not read never closes a door (M1), its retry paced for the whole hub (M2), one listing a loop turn (M3)');
+ok(oL.reads === 2 && !oL.first.timedOut && oL.timedOut && oL.signalled, '主开发 r13946 M1 THE TIME LIMIT over a listing that did not answer once: refused by name, NOT latched — at the next paced pass the limit acts and the run is stopped', oL);
+ok(!oLR.timedOut, 'RED (the latch, in a copy): the limit refused once is never enforced again — the law above bites', oLR);
+ok(!oM.first.hit && oM.hit, '主开发 r13946 M1 THE UNTIL-MARKER seen at an unread door stays OWED — at the next paced pass it completes (its grace begins)', oM);
+ok(!oMR.hit, 'RED (the latch, in a copy): the marker refused once never completes the run — the law above bites', oMR);
+ok(oK.first.looks === 1 && oK.looks === 0 && oK.signalled, '主开发 r13946 M1 THE LATE LOOK over a listing that did not answer once STAYS — at the next paced pass its late wrapper is stopped', oK);
+ok(!oKR.signalled, 'RED (the entry dropped, in a copy): the late wrapper is never stopped — the law above bites', oKR);
+ok(pN.reads === 1 && pN.limited === 0 && pN.latched === 0, '主开发 r13946 M2 A LISTING THAT NEVER ANSWERS: two jobs past their limit over four passes — the doors read it ONCE, then answer «not read» without a read until the pace has passed; nothing latched', pN);
+ok(pNR.reads >= 4, `RED (the pace cut, in a copy): the doors read it ${pNR.reads} times — a synchronous listing at every door of every pass`, pNR);
+ok(tN === 1, `主开发 r13946 M3 TWO STAMPS IN ONE LOOP TURN take ONE whole listing (${tN})`);
+ok(tNR === 2, `RED (the memo keyed by the stamp, in a copy): two whole listings (${tNR}) — the law above bites`);
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'B-8e39 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 endHeld();
 PI.setProcRoot(null);
+// ════════ 主开发 r13809 (round 309's required follow): THE MAIN DOOR WHERE THERE IS NO PROCESS FILE SYSTEM ════════
+// The hub's own chain and group are read on the act's ONE listing (r13812: never a second one). (a) a job that HOLDS this hub (the act's
+// listing as the stand-in hands it, the hub's row given the job's wrapper for its parent): its Stop REFUSED by the main door, nothing
+// signalled. RED: the tip's door (the process file system alone: «not reached» here). (c) a job that does not hold the hub: its Stop
+// signals as today. RED: a door that holds every job for the hub. ((b), the listing that gives nothing, is r12858 (2)'s scene in test-job-no-procfs-acts)
+// 主开发 r13946 M1: A LISTING THAT DID NOT ANSWER ONCE, THEN ANSWERS — each door that would have latched is tried again at the next paced
+// pass: the time limit acts, the until-marker completes (its sighting PLACED: the scan had seen it at an unread door), the late look
+// stops its wrapper. RED: the latch (the limit's refused mark, the marker's refused mark, the look's entry dropped)
+async function onceScene(JM, tag, road) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0);
+  if (road === 'limit') { job.kind = 'task'; job.timeoutMs = 1; }
+  if (road === 'marker') { job.kind = 'task'; job.untilOutput = 'r13946-never-printed'; run._untilOwed = true; }
+  if (road === 'look') { w.jm._lateLook(job, run); for (const l of w.jm._lateStarts.values()) l.until = Date.now() + 60000; }
+  let reads = 0; w.jm.d.hubListing = (rows) => { reads++; return reads === 1 ? null : rows; };   // the door's listing «did not answer» once, then answers
+  await w.jm._sweep().catch(() => { });
+  const first = { timedOut: !!job._timedOut, hit: !!job._untilHit, looks: w.jm._lateStarts.size };
+  await sleep(5); await w.jm._sweep().catch(() => { });
+  const out = { road, reads, first, timedOut: !!job._timedOut, hit: !!job._untilHit, looks: w.jm._lateStarts.size };
+  out.signalled = road === 'marker' ? null : await ended(w.ws[0].w, 4000);
+  await w.end();
+  return out;
+}
+// 主开发 r13946 M2: A LISTING THAT NEVER ANSWERS — two jobs past their limit, four passes: the doors read the listing ONCE, then answer «not
+// read» without a read until the pace has passed (nothing latched). RED: the pace cut (a read at every door of every pass)
+async function paceScene(JM, tag) {
+  const w = await fbWorld(JM, tag, { n: 2 });
+  for (let i = 0; i < 2; i++) { w.job(i).kind = 'task'; w.job(i).timeoutMs = 1; }
+  let reads = 0; w.jm.d.hubListing = () => { reads++; return null; };
+  for (let k = 0; k < 4; k++) await w.jm._sweep().catch(() => { });
+  const out = { reads, limited: [0, 1].filter((i) => w.job(i)._timedOut).length, latched: [0, 1].filter((i) => w.run(i)._limitRefused).length };
+  await w.end();
+  return out;
+}
+// 主开发 r13946 M3: TWO STAMPS IN ONE LOOP TURN take ONE whole listing (one a record form). RED: the memo keyed by the stamp (two)
+function turnScene(JM, tag) {
+  const dd = path.join(D, 'turn-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
+  const e = fbEngine(JM, dd); e.jm.init();
+  const t = 'Thu Jan  1 00:00:00 2026', R0 = PI.readOnce; let n = 0; PI.readOnce = (...x) => { n++; return R0(...x); };
+  try { e.jm._actRead({ pid: 2, lstart: t, lform: 'u' }); e.jm._actRead({ pid: 3, lstart: t, lform: 'u' }); } finally { PI.readOnce = R0; try { e.jm.shutdown(); } catch { } }
+  return n;
+}
+async function doorScene(JM, tag, held, waitMs) {   // waitMs: how long «nothing signalled» is watched (an end comes at once where one is sent)
+  const w = await fbWorld(JM, tag), wp = w.ws[0].w.pid;
+  if (held) w.jm.d.hubListing = (rows) => { const m = new Map(rows), me = m.get(process.pid); if (me) m.set(process.pid, { ...me, ppid: wp }); return m; };
+  const r = w.jm.stop(w.job(0)) || {};
+  const signalled = await ended(w.ws[0].w, waitMs);
+  const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', signalled };
+  await w.end();
+  return out;
+}
+T('§10 r13809 the main door');
+const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR] = await Promise.all([   // r13809 + r13946: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
+  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit'),
+  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker'),
+  onceScene(REAL, 'once-look', 'look'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }", "        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); this._lateStarts.delete(ctl); continue; }   /* RED: the entry dropped */", "r13946 M1 the look dropped"]], 'once-look-red'), 'once-look-red', 'look'),
+  paceScene(REAL, 'pace'), paceScene(FBJ([["    if (this._doorUnreadAt && now() - this._doorUnreadAt < (this.d.doorRetryMs || ID_RETRY_MS)) return", "    if (false) return   /* RED: the pace cut */", "r13946 M2 the pace"]], 'pace-red'), 'pace-red'),
+  doorScene(REAL, 'mdoor-held', true, 500),
+  doorScene(FBJ([["    else if (this._listingRoad()) {   // 主开发 r13809", "    else if (false) {   // RED (the tip's door: the process file system alone) — 主开发 r13809", 'r13809 the tip\'s door']], 'mdoor-held-red'), 'mdoor-held-red', true, 4000),
+  doorScene(REAL, 'mdoor-free', false, 4000),
+  doorScene(FBJ([["      yes = c.reached;", "      yes = true;   /* RED: every job held for the hub */", 'r13809 every job held']], 'mdoor-free-red'), 'mdoor-free-red', false, 500),
+]);
+const tN = turnScene(REAL, 'turn'), tNR = turnScene(FBJ([["    const k = stamp.lform === 'p' ? 'own' : 'birth';", "    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;   /* RED: one a stamp */", "r13946 M3 one a stamp"]], 'turn-red'), 'turn-red');   // synchronous: each counts its own reads alone
 T('end'); console.log('§T where the seconds go (ms, each section\'s own): ' + SEC.map(([n, ms]) => `${n} ${ms}`).join(' · '));
 report();

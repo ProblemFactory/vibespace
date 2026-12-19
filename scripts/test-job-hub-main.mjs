@@ -67,7 +67,9 @@ async function hubEndScene(wrapperText, tag, capMs, { launcher = false } = {}) {
   const hub = [
     "const fs = require('fs'), path = require('path');",
     `fs.writeFileSync(${JSON.stringify(path.join(dd, 'server.pid'))}, String(process.pid));`,
-    "const k = require('child_process').spawn('sleep', ['300'], { stdio: 'ignore' }); k.unref();",
+    // 主开发 r13946 (the bundle readers' follow): the hub's helper never outlives this suite — it ends once the suite's own process is
+    // gone (read on /proc where there is one; its 300 s cap kept), and a SIGTERM ends it at once (node's own default, as a sleep's); the leg ends it by its identity after its check
+    `const k = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(`const fs = require('fs'), s = ${process.pid}; setInterval(() => { if (fs.existsSync('/proc/self') && !fs.existsSync('/proc/' + s)) process.exit(0); }, 500); setTimeout(() => process.exit(0), 300000);`)}], { stdio: 'ignore' }); k.unref();`,
     `fs.writeFileSync(${JSON.stringify(kidFile)}, String(k.pid));`,
     `const logs = path.join(${JSON.stringify(path.join(dd, 'job-logs'))}, process.env.VIBESPACE_JOB_ID || '');`,
     `const latched = () => { try { return fs.readdirSync(logs).some((d) => { try { return fs.readFileSync(path.join(logs, d, 'current.log'), 'utf8').includes(${JSON.stringify(LATCH_LINE)}); } catch { return false; } }); } catch { return false; } };`,
@@ -84,6 +86,7 @@ async function hubEndScene(wrapperText, tag, capMs, { launcher = false } = {}) {
   // the drain has run (the run's end is judged after the wrapper's exit.json): is the hub's child alive? (a SIGTERM'd sleep is gone at once)
   await sleep(200);
   const alive = !!kidId && PI.aliveIdentity(kidId) === true;
+  if (kidId) { try { PI.signalIdentity(kidId, 'SIGKILL'); } catch { } }   // 主开发 r13946: ended by the identity the leg holds, at once after its one check
   const run = job.runs[job.runs.length - 1];
   const ctl = path.join(dd, 'job-logs', job.id, String(run.startedAt));
   let exit = null; try { exit = JSON.parse(fs.readFileSync(path.join(ctl, 'exit.json'), 'utf8')); } catch { }

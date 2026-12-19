@@ -85,10 +85,16 @@ function statOf(pid, opts) {
   catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ESRCH') ? null : undefined; }
 }
 /** The no-/proc rung: `ps -o stat= -o lstart= -p <pid>` → { ran, state, lstart } (lstart null = no such pid). */
+/** 主开发 r13946: THE ONE BOUNDED SYNCHRONOUS `ps` OF THE JUDGE's ROAD where there is no process file system — psOf's read of one number
+ *  and the act's one listing (actListing) share it: one place for its bound and its SIGKILL (r12907 K5). Never on a procfs (r1363 (B)) */
+function psSync(args, { own = false, opts } = {}) {
+  if (hasProc(opts)) return null;   // off a procfs alone: every caller reaches it there only (identityOf, judge, readOnce)
+  return spawnSync('ps', args, { encoding: 'utf8', timeout: 3000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024, env: own ? psOwnEnv() : psBirthEnv() });   // r12907 K5: it ends at its bound for good (a signal it cannot ignore)
+}
 function psOf(pid, opts, ownEnv) {   // ownEnv: read the release's way (this reader's own locale and zone) — an older 'p' record (r6855)
   if (opts && typeof opts.ps === 'function') return opts.ps(Number(pid));
-  const r = spawnSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 3000, killSignal: 'SIGKILL', env: ownEnv ? psOwnEnv() : psBirthEnv() });   // r12907 K5: the act's one read ends at its bound for good (a signal it cannot ignore)   // B-0bd4 U1 (L-mac): the C locale and UTC (an older 'p' record: the release's way)
-  if (r.error) return { ran: false, state: null, lstart: null };
+  const r = psSync(['-o', 'stat=', '-o', 'lstart=', '-p', String(Number(pid))], { own: ownEnv, opts });   // 主开发 r13946: the shared site   // r12907 K5: the act's one read ends at its bound for good (a signal it cannot ignore)   // B-0bd4 U1 (L-mac): the C locale and UTC (an older 'p' record: the release's way)
+  if (!r || r.error) return { ran: false, state: null, lstart: null };
   const out = String(r.stdout || '').trim();
   if (!out) return { ran: true, state: null, lstart: null };
   const sp = out.indexOf(' ');
@@ -104,9 +110,9 @@ const lstartOk = (t) => LSTART_FORM.test(String(t || '').trim().replace(/\s+/g, 
 function fromListing(rows) {
   return { ps: (pid) => { const r = rows.get(Number(pid)); return r ? { ran: true, state: r.stat, lstart: String(r.lstart).trim().replace(/\s+/g, ' ') } : { ran: true, state: null, lstart: null }; } };
 }
-/** 主开发 r12779 F-B B3: AN ACT's ONE READ — the recorded identity's process read ONCE now (its record's way: an older 'p' text in this
+/** 主开发 r12779 F-B B3 (r13812: now one whole listing, actListing — the same answer for the recorded process, its row or none): AN ACT's ONE READ — the recorded identity's process read ONCE now (its record's way: an older 'p' text in this
  *  reader's own locale and zone), handed to the act's judge AND its signal alike (opts.ps): one bounded read right before the signal */
-function readOnce(identity, opts) { if (hasProc(opts)) return {}; const p = psOf(Number(identity && identity.pid), undefined, !!identity && identity.lform === 'p'); return { ps: () => p }; }   // on a procfs: nothing handed (the judge's own reads, as before)
+function readOnce(identity, opts) { if (hasProc(opts)) return {}; const rows = actListing(!!identity && identity.lform === 'p', opts); return rows ? { ...fromListing(rows), rows } : { ps: () => ({ ran: false, state: null, lstart: null }), rows: null }; }   // 主开发 r13812: ONE listing an act (its rows: the hub's chain and group, r13809)   // on a procfs: nothing handed (the judge's own reads, as before)
 /** B-8e39 (主开发 r11620 (3) / r11752 M1): CAN THIS MACHINE SAY WHEN A PROCESS STARTED? — the hub's ONE probe, kept for its boot. A procfs
  *  answers at once, with no exec (the Linux road: nothing changes there) → { ok: true, how: 'proc' }, else null (the probe is owed). */
 function startReadableNow(opts) { return hasProc(opts) ? { ok: true, how: 'proc' } : null; }
@@ -466,6 +472,35 @@ function hubChain(hub, { procRoot = '/proc', maxHops = 64, stop = 0, stopStart =
     p = Number(r[1]);
   }
   return { pids, reached: false };
+}
+/** 主开发 r13809 / r13812 (round 309's required follow): THE ACT's ONE READ where there is no process file system — ONE listing of every
+ *  process's number, parent, group, state and start (`ps -A`: no command line, no environment), synchronous, its bound, SIGKILL at it.
+ *  An answer ran to its end with exit nought and holds this process's own row with a start (the positive control, r12779 C1); anything
+ *  else is none (null). The act's judge, its signal, the main door and the in-group test all read THIS listing: never a second one */
+function actListing(own, opts) {
+  const r = psSync(['-A', '-o', 'pid=,ppid=,pgid=,stat=,lstart='], { own, opts });   // 主开发 r13946: the shared site (its bound, SIGKILL at it)
+  if (!r || r.error || r.status !== 0 || r.signal) return null;
+  const m = new Map();
+  for (const line of String(r.stdout || '').split('\n')) { const x = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (x) m.set(Number(x[1]), { ppid: Number(x[2]), pgid: Number(x[3]), stat: x[4], lstart: x[5] }); }
+  const me = m.get(process.pid);
+  return me && lstartOk(me.lstart) ? m : null;
+}
+/** 主开发 r13809: THE HUB's OWN CHAIN AND GROUP WHERE THERE IS NO PROCESS FILE SYSTEM — hubChain's twin, walked on the act's one listing
+ *  (`rows`, actListing's Map) from the hub to `stop`, by number and by the start text the wrapper recorded; the hub's own group read on
+ *  it. NEVER «not read» FOR «not the hub»: no listing, no row of the hub's own, or no start text to match → { read: false }. A listing
+ *  that ran to its end is whole: a parent it does not hold is gone, and the chain ends there (not reached) */
+function hubChainListed(hub, { rows, stop = 0, stopStart = '', maxHops = 64 } = {}) {
+  const me = rows && rows.get(Number(hub));
+  const text = (t) => String(t || '').trim().replace(/\s+/g, ' ');
+  if (!me || !lstartOk(me.lstart) || !lstartOk(stopStart)) return { read: false, reached: false, pgid: null };
+  let p = Number(hub);
+  for (let hop = 0; hop <= maxHops && p > 1; hop++) {
+    const r = rows.get(p);
+    if (!r) break;   // gone (the listing ran to its end): the chain ends here
+    if (Number(stop) > 1 && p === Number(stop)) return { read: true, reached: text(r.lstart) === text(stopStart), pgid: me.pgid };
+    p = Number(r.ppid);
+  }
+  return { read: true, reached: false, pgid: me.pgid };
 }
 /** B-d8f4 (主开发 r2215): ONE ANSWER to «what environment does this process carry?» — proc-identity's membersOf (the engine's walks)
  *  and the job wrapper's escapee scan read THIS text. `rest` = its /proc/<pid>/stat after the comm (the state first, the flags 7th).
@@ -900,7 +935,7 @@ function hubShapedIn(pid, checkout, popts) {
   try { const at = fs.readlinkSync(`${root}/${p}/cwd`) === co; return tri ? (at ? 1 : 0) : at; } catch { return unread; }
 }
 module.exports = { hubShapedIn,
-  childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
+  childTreeOf, keptByChain, hubChain, hubChainListed, actListing, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, startReadableNow, startReadable, START_PROBE_MS, setProcRoot, LSTART_FORM, fromListing, readOnce, bootIdOf, starttimeOf, stateOf, commOf, pgidOf, ppidOf, statOf, statRest, envOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,
   bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, sshTerminateScript, withheldWords, noBirthWords, notReadWords, differsWords, secondStepWords, killAnswerOutcome, legacyOnce,

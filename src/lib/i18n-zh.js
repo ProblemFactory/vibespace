@@ -589,6 +589,7 @@ export default {
   "Not woken — the retry park was full; its words wait in the stash for its next turn": "尚未唤醒——重试队列已满；它的内容在暂存区等待下一轮带到",
   "Could not mark them seen": "无法标为已看",
   "This job is the running VibeSpace: it is not stopped here": "这个任务就是正在运行的 VibeSpace：不在这里停止它",
+  "VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here": "VibeSpace 没能确认这个任务是否承载着正在运行的 VibeSpace（这台机器没有列出它的进程）：不在这里停止它",
   "Unknown event": "未知事件",
   "Unknown events / new fields on known records (harness records VibeSpace does not recognize)": "未知事件 / 已知记录上的新字段（VibeSpace 不认识的 harness 记录）",
   "{n} unknown events / new fields": "{n} 个未知事件 / 新字段",

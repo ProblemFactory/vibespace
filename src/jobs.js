@@ -284,6 +284,7 @@ const SHAPES_KEPT = 4096;   // B-6eab: shapes kept by number and start (live onl
 const SHAPE_CUT_MS = 50;   // B-6eab's follow (主开发 r11626 K5): a shape ask's child is cut this much before its caller's bound — what it handed before the cut arrives inside it
 // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the words of a stop refused because the job's main process IS this hub
 const HUB_MAIN_WORDS = 'this job is the running VibeSpace: it is not stopped here';
+const HUB_UNREAD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';   // 主开发 r13809: the main door where its read did not answer
 // B-2c5c (主开发 01:57Z): the errnos of a scope list that no longer EXISTS — read as an EMPTY scope (data/bin/job-wrapper.js holds the same set)
 const GONE_LIST = new Set(['ENOENT', 'ENOTDIR', 'ENODEV']);
 const pause = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -2924,14 +2925,35 @@ class JobManager {
    *  of the follow is in effect: no listing asked, no await added, no read handed (the same lines as before) */
   _listingRoad() { if (this._noProcfs === undefined) this._noProcfs = !PI.hasProc(); return this._noProcfs; }
   /** 主开发 r12779 B3: AN ACT's ONE READ — where there is no process file system and the stamp carries a start text, its process is read
-   *  ONCE a loop turn (PI.readOnce: one bounded `ps -p`) and handed to every judge and signal of that turn (the turn's end forgets it):
+   *  ONCE a loop turn (PI.readOnce: one bounded listing, `ps -A`, r13812 — its rows also answer the main door, r13809) and handed to every judge and signal of that turn (the turn's end forgets it):
    *  the read right before the signal, never two for one act. On a process file system: undefined (the judge's own reads, as before) */
   _actRead(stamp) {
     if (!stamp || !stamp.pid || !stamp.lstart || !this._listingRoad()) return undefined;
-    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;
+    const k = stamp.lform === 'p' ? 'own' : 'birth';   // 主开发 r13946 M3: ONE whole listing a loop turn (one a record form: its form picks the environment), answering every stamp of the turn
     if (!this._turnReads) { const m = this._turnReads = new Map(); setImmediate(() => { if (this._turnReads === m) this._turnReads = null; }); }
     if (!this._turnReads.has(k)) this._turnReads.set(k, PI.readOnce(stamp));
     return this._turnReads.get(k);
+  }
+  /** 主开发 r13809 (round 309's required follow): THE HUB's OWN CHAIN AT A STOP's ACT where there is no process file system — read ONCE a
+   *  loop turn on the act's ONE read (r13812: _actRead's listing carries every process's parent and group — never a second listing), shared
+   *  by that act's judge, its signal, its main door and its in-group test. On a process file system it is never asked (hubChain and
+   *  pgidOf, as before). d.hubListing: a suite's stand-in, handed the act's rows and answering the rows the door reads */
+  _hubChainAct(st) {
+    // 主开发 r13946 M2: THE RETRY IS PACED FOR THE WHOLE HUB — after a listing that did not answer at a door, every door answers «not read»
+    // WITHOUT a read until the pace has passed (the identity retry's pace, ID_RETRY_MS): never one synchronous listing a tick a job
+    if (this._doorUnreadAt && now() - this._doorUnreadAt < (this.d.doorRetryMs || ID_RETRY_MS)) return { read: false, reached: false, pgid: null, paced: true };
+    const a = this._actRead(st), rows = a && a.rows ? (typeof this.d.hubListing === 'function' ? this.d.hubListing(a.rows) : a.rows) : null;   // r13812: THE act's one read, never a second listing
+    const c = PI.hubChainListed(process.pid, { rows, stop: Number(st.pid), stopStart: st.lstart });
+    if (!c.read && !rows) this._doorUnreadAt = now(); else if (rows) this._doorUnreadAt = 0;   // only a listing that did not answer starts the pace
+    return c;
+  }
+  /** B-2c5c: IS THIS HUB IN THE JOB's PROCESS GROUP (a hub started inside it: the wrapper alone is signalled, never the group)? 主开发
+   *  r13809: where there is no process file system, its group is read on the act's own listing; not read → in it (the safe branch) */
+  _hubInGroup(st) {
+    if (!st) return false;
+    if (Number(this.d.hubParentPid) || !this._listingRoad()) return PI.pgidOf(process.pid) === Number(st.pid);
+    const c = this._hubChainAct(st);
+    return !c.read || c.pgid === Number(st.pid);
   }
   /** 主开发 r12779 B1 (C1): ONE LISTING A PASS where there is no process file system — PI.processListing, the shipped whole listing: the
    *  number, the state and the start of every process and nothing else (no command line, no environment), asked as a CHILD, bounded,
@@ -3031,12 +3053,13 @@ class JobManager {
   }
   _killGroup(job, sig, word = null, { onDone = null } = {}) { // handle-kill with act-time re-verification (B-16d9 law); word: the stop's at its bound (r12417)
     const run0 = job.runs && job.runs[job.runs.length - 1];
-    if (this._hubIsMain(job, run0)) { this._hubMainRefusal(job, run0, sig === 'SIGKILL' ? 'its kill' : 'the stop'); return false; }   // B-2c5c: THE MAIN DOOR
+    const hm = this._hubIsMain(job, run0, { act: true });
+    if (hm) { this._hubMainRefusal(job, run0, sig === 'SIGKILL' ? 'its kill' : 'the stop', hm === 'unread'); return false; }   // B-2c5c: THE MAIN DOOR (主开发 r13809: «not read» refused by name)
     const stamp = this._readStamp(job);
     if (!this._verifyAlive(stamp)) return false;
     // B-2c5c: a hub started by hand inside the job may sit in the job's PROCESS GROUP — the group signal would reach this hub: the
     // wrapper alone hears it (its stop ends its group's rows — never the hub's) and, for a SIGKILL, the job's whole tree by identity
-    let inGroup = PI.pgidOf(process.pid) === Number(stamp.pid);
+    let inGroup = this._hubInGroup(stamp);   // 主开发 r13809: read on the act's listing where there is no process file system
     if (inGroup && !this._hubGroupSaid) { this._hubGroupSaid = true; this.d.log(`[jobs] ${job.id}: this VibeSpace hub runs in the job's process group (started inside it) — the job is stopped process by process, never by its group`); }
     if (sig === 'SIGKILL') return this._killAct(job, run0, stamp, inGroup, onDone);   // B-6eab: THE ACT — its judge waits for shapes read off the loop
     if (word && sig === 'SIGTERM' && !inGroup) return this._groupWithWord(job, stamp, word);   // r12417 R4: the group branch, at the act
@@ -3296,7 +3319,7 @@ class JobManager {
   /** B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): this hub IS the run's main process — VibeSpace started AS the job (a restart run as a
    *  Background Work job: its command became this hub, its wrapper our parent). No stop of that job is the engine's to make: it would end
    *  the VibeSpace everyone uses. Proven, never guessed: our parent is the run's wrapper by its stamp (pid, start, boot — alive) */
-  _hubIsMain(job, run) {
+  _hubIsMain(job, run, { act = false } = {}) {   // act: a door right before a signal (主开发 r13809) — the only callers that may read a listing
     if (!run || run.endedAt) return false;
     const latch = this._hubMainRuns || (this._hubMainRuns = new WeakSet());
     if (latch.has(run)) return true;   // its read (SHOULD 3): proven once, true for this process's life — a wrapper killed later moves our parent, not the fact
@@ -3307,7 +3330,14 @@ class JobManager {
     // orphans this hub): this process's own parent chain reaches the run's wrapper by its identity (pid + start). A fast suite's stand-in
     // parent (`d.hubParentPid`) is the one hop it names, proven alive by the stamp
     const seam = Number(this.d.hubParentPid);
-    const yes = seam ? seam === Number(st.pid) && this._verifyAlive(st) : PI.hubChain(process.pid, { stop: Number(st.pid), stopStart: Number(st.starttime) || -1 }).reached;   // r1263 (b): THE ONE RECOGNISER (the wrapper's too)
+    let yes;
+    if (seam) yes = seam === Number(st.pid) && this._verifyAlive(st);
+    else if (this._listingRoad()) {   // 主开发 r13809 (round 309): NO PROCESS FILE SYSTEM — the hub's chain read on the act's own listing; a pass
+      if (!act) return false;         // or the boot asks none (B1, B2): not proven, as before — none of them signals on it
+      const c = this._hubChainAct(st);
+      if (!c.read) return 'unread';   // NEVER «not read» FOR «not the hub» (r11626 K2): the door refuses by name; never latched, never kept
+      yes = c.reached;
+    } else yes = PI.hubChain(process.pid, { stop: Number(st.pid), stopStart: Number(st.starttime) || -1 }).reached;   // r1263 (b): THE ONE RECOGNISER (the wrapper's too)
     if (yes) { latch.add(run); if (!run.hubMain || run.hubMainAt !== this._bootAt) { run.hubMain = true; run.hubMainAt = this._bootAt; this._dirty = true; } }   // B-2c5c unit 2: kept on the run (jobs.json) — a later hub reads it after this one is gone
     return yes;
   }
@@ -3334,10 +3364,11 @@ class JobManager {
   }
   /** B-2c5c (THE MAIN DOOR): the refusal by name — said once a run and a road in the run's own log and the hub's; the job is not said
    *  stopped or ended (no stop asked, no grace, no kill step) */
-  _hubMainRefusal(job, run, what = 'the stop') {
+  _hubMainRefusal(job, run, what = 'the stop', unread = false) {   // unread (主开发 r13809): the act's listing did not answer — refused by name, nothing signalled
+    const words = unread ? HUB_UNREAD_WORDS : HUB_MAIN_WORDS, key = unread ? `${what} (unread)` : what;
     const said = this._hubMainSaid || (this._hubMainSaid = new WeakMap()), roads = said.get(run) || new Set();
-    if (run && !roads.has(what)) { roads.add(what); said.set(run, roads); this.d.log(`[jobs] ${job.id}: ${what} refused — ${HUB_MAIN_WORDS}`); this._runLogLine(this._runLogFile(job), `[jobs] ${what}: refused — ${HUB_MAIN_WORDS}`); this._touch(job, { what: `${what} refused — ${HUB_MAIN_WORDS}` }); }   // its readers' should: said on the row too (a limit refused left the row silent)
-    return { error: HUB_MAIN_WORDS, code: 'hub-is-main' };
+    if (run && !roads.has(key)) { roads.add(key); said.set(run, roads); this.d.log(`[jobs] ${job.id}: ${what} refused — ${words}`); this._runLogLine(this._runLogFile(job), `[jobs] ${what}: refused — ${words}`); this._touch(job, { what: `${what} refused — ${words}` }); }   // its readers' should: said on the row too (a limit refused left the row silent)
+    return { error: words, code: 'hub-is-main', ...(unread ? { unread: true } : {}) };   // the one code: every reader refuses alike (a removal, the panel, the batch stop)
   }
   /** B-2c5c (主开发's small 4): the hub test for ONE pass — memoised per pid, as the wrapper's keptTest is (a pass asks it of every
    *  process of a scope or of the job's mark: each walk read the same chain again) */
@@ -3501,7 +3532,8 @@ class JobManager {
   _escalate(job, scope, why, forRun) {
     if (forRun && !this._runLive(job, forRun)) return false;
     const run = forRun || (job.runs && job.runs[job.runs.length - 1]);
-    if (this._hubIsMain(job, run)) { this._hubMainRefusal(job, run, 'its kill'); return false; }   // B-2c5c: THE MAIN DOOR — never its scope, never its wrapper
+    const hm = this._hubIsMain(job, run, { act: true });
+    if (hm) { this._hubMainRefusal(job, run, 'its kill', hm === 'unread'); return false; }   // B-2c5c: THE MAIN DOOR — never its scope, never its wrapper
     const said = (what, unjudged = 0) => { if (why && run && !run.endedAt) job._forced = { run: run.startedAt, words: `${unjudged ? 'not stopped whole' : 'stopped by force'}: ${why} — ${what}` }; };   // B-6eab (b): never «stopped» while one it could not judge runs
     if (!scope || !scope.dir) return this._killGroup(job, 'SIGKILL', null, { onDone: (r) => { if (r && r.ok) said(this._actWords(r), r.unjudged); } });   // B-6eab: said when the act is done — what it did
     const k = job._scopeKilled && job._scopeKilled.unit === scope.unit ? job._scopeKilled : null;
@@ -3523,7 +3555,8 @@ class JobManager {
   _termRun(job, run, sa = null) {   // sa: the Stop's own answer of the record (r5238 law 6: read once on that road)
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main IS this hub — no intent, no signal: refused by name (a stop asked before
     // its stamp existed is no longer asked: the job is not said stopping)
-    if (this._hubIsMain(job, run)) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop'); delete job._stopRequested; return false; }
+    const hm = this._hubIsMain(job, run, { act: true });
+    if (hm) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop', hm === 'unread'); delete job._stopRequested; return false; }
     // 主开发 r12417 R8: ONE STOP IN FLIGHT A RUN — a second cause inside its window (a time limit, an until-marker; a second press is the
     // Stop's own «already stopping») JOINS the stop in flight: no second intent, no second signal; its kill step stands; said in its log
     if (run && !run.endedAt && run._stopIntent && (run._termPending || job._termAt) && this._runLive(job, run)) {
@@ -3540,7 +3573,7 @@ class JobManager {
       // member walk: procfs, the tree's own cost, bounded — the stop's signal stays in this same tick
       // B-2c5c r1 (M3): a hub in the job's PROCESS GROUP — the engine signals the wrapper alone (_killGroup), so the intent says so
       // (`alone`, `hub`): the wrapper then signals the job's processes itself, once (else it took the group as having heard the stop)
-      const st = sa && sa.state === 'data' ? sa.stamp : sa && sa.state === 'missing' ? null : this._readStamp(job), live = !!(st && this._verifyAlive(st)), hubInGroup = live && PI.pgidOf(process.pid) === Number(st.pid);
+      const st = sa && sa.state === 'data' ? sa.stamp : sa && sa.state === 'missing' ? null : this._readStamp(job), live = !!(st && this._verifyAlive(st)), hubInGroup = live && this._hubInGroup(st);
       // r9287 (3): «not stopping by itself» is never read from a record that could not be read (torn: a wrapper of an older release
       // writes it plainly) — the wrapper is then signalled ALONE (it delivers the stop to its job itself, once: never a second SIGTERM), said
       const sjA = this._ctlAnswer(job, run, 'stopping.json'), sjUnread = sjA.state === 'unreadable' || sjA.state === 'corrupt';
@@ -4996,8 +5029,10 @@ class JobManager {
       const lv = st ? this._liveOf(st, L, l.run) : false;
       if (lv === null) continue;   // r12779 B1: UNKNOWN — neither ended nor signalled; r12907 K1: the LOOK STAYS (one held entry a failed start) — the run it watches was ended or removed, so nothing else would ever stop that wrapper
       if (lv) {
-        if (this._hubIsMain(l.job, l.run)) { this._lateStarts.delete(ctl); continue; }   // B-2c5c's main door, as _killGroup's: never a signal to a run whose main is this hub
-        const hubInGroup = PI.pgidOf(process.pid) === Number(st.pid);
+        const hm = this._hubIsMain(l.job, l.run, { act: true });
+        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }   // 主开发 r13946 M1: the look STAYS while «not read» (its law: it stays while the answer is unknown)
+        if (hm) { this._lateStarts.delete(ctl); continue; }   // B-2c5c's main door, as _killGroup's: never a signal to a run whose main is this hub (主开发 r13809: nor one it could not read)
+        const hubInGroup = this._hubInGroup(st);
         const r = PI.signalIdentity(st, 'SIGTERM', { group: !hubInGroup, what: `job ${l.job.id}'s late wrapper`, ...this._actRead(st) });   // r12779 B3: the act's one read
         const what = `its wrapper started after its start was failed (${l.run.startFailed || 'its start was not confirmed'}) — stopped by its own stamp${r && r.ok ? '' : ` (the signal was refused: ${(r && r.why) || '?'})`}`;
         this.d.log(`[jobs] ${l.job.id}: ${what}`);
@@ -6192,7 +6227,8 @@ class JobManager {
       if (job.kind === 'task' && job.timeoutMs && run && !run.endedAt && !job._timedOut && !run._limitRefused && spawnOf(run) > 0 && now() - spawnOf(run) > job.timeoutMs) {   // 主开发 r9665 (line 5): from its SPAWN
         // B-2c5c: THE MAIN DOOR — no grace, no kill step; its readers' should: a REFUSED limit marks the RUN (asked once), never the
         // job's «timed out» (its end would read «timeout» for a limit that never acted)
-        if (this._hubIsMain(job, run)) { run._limitRefused = true; this._hubMainRefusal(job, run, 'its time limit'); }
+        const hm = this._hubIsMain(job, run, { act: true });
+        if (hm) { if (hm !== 'unread') run._limitRefused = true; this._hubMainRefusal(job, run, 'its time limit', hm === 'unread'); }   // 主开发 r13946 M1: «not read» never latches — the limit is tried again (paced, M2)
         else { job._timedOut = true; this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }
       }
       // THE LADDER (round 7) — a run SIGTERMed by a stop, a timeout or an until-marker: EVERY TICK while THAT run lives, a kill
@@ -6204,7 +6240,7 @@ class JobManager {
         if (now() - job._termAt >= this._killStepMs(scope)) this._escalate(job, scope, this._graceWords(), run);
       }
       // untilOutput: incremental literal scan, bounded per tick
-      if (job.kind === 'task' && job.untilOutput && run && !job._untilHit && !run._untilRefused) this._untilScan(job, run);   // B-2c5c: a refused marker stops the scan (its fresh read: 64 KB of the hub's own log a tick)
+      if (job.kind === 'task' && job.untilOutput && run && !job._untilHit && !run._untilRefused) { if (run._untilOwed) this._untilHitDoor(job, run); else this._untilScan(job, run); }   // 主开发 r13946 M1: a marker seen at an unread door is tried again, never scanned for again   // B-2c5c: a refused marker stops the scan (its fresh read: 64 KB of the hub's own log a tick)
       // panel timeout
       const p = job.interaction && job.interaction.pending;
       if (p && p.timeoutS && now() - p.postedAt > p.timeoutS * 1000) {
@@ -6297,12 +6333,24 @@ class JobManager {
       const lines = ((job._untilCarry || '') + buf.toString('utf-8', 0, got)).split('\n');
       job._untilCarry = lines[lines.length - 1].slice(-4096);
       if (lines.some((l) => l.slice(0, 4096).includes(job.untilOutput))) {
-        if (this._hubIsMain(job, run)) { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker'); return; }   // B-2c5c: THE MAIN DOOR — never said «completing», never marked hit (its end would read «until-output»); the run marked: no scan again
+        run._untilOwed = true; this._untilHitDoor(job, run); return;   // 主开发 r13946 M1: the door, then the hit — or owed while «not read»
+      }
+    } catch { }
+  }
+  /** 主开发 r13946 M1: THE UNTIL-MARKER's DOOR, for a marker seen (run._untilOwed). The hub's own run: refused, the scan stops (latched).
+   *  «Not read»: refused by name, the marker stays OWED and is tried again at the next pass (paced, M2) — never lost, never latched */
+  _untilHitDoor(job, run) {
+    try {
+      {
+        const hm = this._hubIsMain(job, run, { act: true });
+        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }
+        delete run._untilOwed;
+        if (hm) { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker'); return; }   // B-2c5c: THE MAIN DOOR — never said «completing», never marked hit (its end would read «until-output»); the run marked: no scan again
         job._untilHit = true;
         this._event(job, 'until-marker hit — completing after grace');
         const grace = Number(process.env.VIBESPACE_JOBS_GRACE_MS) || 30_000; // env knob: tests shrink the until-grace
         const steps = job._killSteps || (job._killSteps = new Set()); // round 6: bound to ITS run — a new run disarms it (_spawn)
-        const t = setTimeout(() => { steps.delete(t); if (!this._runLive(job, run)) return; if (this._hubIsMain(job, run)) { this._hubMainRefusal(job, run, 'its until-marker'); return; } this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }, grace);
+        const t = setTimeout(() => { steps.delete(t); if (!this._runLive(job, run)) return; const hm = this._hubIsMain(job, run, { act: true }); if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); job._untilHit = false; run._untilOwed = true; return; } if (hm) { this._hubMainRefusal(job, run, 'its until-marker'); return; } this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }, grace);   // 主开发 r13946 M1: «not read» leaves the completion owed (the next pass's door)
         t.unref?.(); steps.add(t);
       }
     } catch { }
@@ -7010,7 +7058,7 @@ class JobManager {
     { const r0 = job.runs && job.runs[job.runs.length - 1]; if (r0 && r0._stopIntent && r0._stopIntent.landed !== null) delete r0._stopIntent; }   // 主开发 r9488: a NEW press never carries an earlier stop's words
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main process IS this hub — refused by name before anything changes (the job is
     // not said stopping, its service not marked down); the press and the agent's stop are answered with the words
-    { const run0 = job.runs && job.runs[job.runs.length - 1]; if (this._runLive(job, run0) && this._hubIsMain(job, run0)) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop'); }
+    { const run0 = job.runs && job.runs[job.runs.length - 1]; const hm = this._runLive(job, run0) && this._hubIsMain(job, run0, { act: true }); if (hm) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop', hm === 'unread'); }
     delete job._startAfterStop;   // B-cac2: a stop pressed after a remembered start (or a restart) means stopped — it starts no more
     delete job._press;   // B-b14a r931: a Stop ends the presses waiting on a start — the next press retakes the snapshot (its undo never restores over this Stop)
     if (job.kind === 'cron') delete job._budgetSkips;   // …and a schedule's stretch of skipped fires

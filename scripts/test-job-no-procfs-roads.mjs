@@ -46,6 +46,19 @@ fs.writeFileSync(path.join(SB, 'ps'), [
   `const dir = ${JSON.stringify(SB)};`,
   "const a = process.argv.slice(2), pid = Number(a[a.indexOf('-p') + 1]);",
   "let t = {}; try { t = JSON.parse(fs.readFileSync(path.join(dir, 'table.json'), 'utf8')); } catch { }",
+  // 主开发 r13809 / r13812: THE ACT's ONE READ (`ps -A -o pid=,ppid=,pgid=,stat=,lstart=`: an act's judge, its signal, its main door and its
+  // in-group test) — the real rows of the table's numbers and of the hub (this stand-in's own parent: the engine runs in the suite's
+  // process), their parents and groups; only a row placed FOR THE ACT (`act: true`) acts on it (r12907 K5), counted in asks.act.<pid>
+  "if (a.includes('-A') && a.some((x) => x.includes('ppid='))) {",
+  "  const pids = [...new Set([...Object.keys(t).filter((k) => /^\\d+$/.test(k)), String(process.ppid)])];",
+  "  for (const k of pids) { const row = t[k]; if (!row || !row.act) continue; const f = path.join(dir, 'asks.act.' + k); let n = 0; try { n = Number(fs.readFileSync(f, 'utf8')) || 0; } catch { } n += 1; fs.writeFileSync(f, String(n));",
+  "    if (row.ignoreTerm) process.on('SIGTERM', () => { });",
+  "    if (row.hangWhile && fs.existsSync(row.hangWhile)) { setTimeout(() => { if (row.exitMark) fs.writeFileSync(row.exitMark, ''); process.exit(1); }, row.selfExitMs || 60000); return; }",
+  "    if (n <= (row.hang || 0)) { setTimeout(() => process.exit(1), 60000); return; }",
+  "    if (n <= (row.hang || 0) + (row.fail || 0)) process.exit(1); }",
+  "  const r = spawnSync('ps', ['-o', 'pid=,ppid=,pgid=,stat=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } });",
+  "  process.stdout.write(String(r.stdout || '')); process.exit(0);",
+  "}",
   // 主开发 r12779 F-B: THE WHOLE LISTING (`ps -A -o pid=,stat=,lstart=`, the hub's poll roads) — the rows of the table's numbers ALONE, read
   // at the ask (a picture of that moment: C2), the real listing's text; placed (`__A`): `hangWhile` never answers (its asker's bound cuts
   // it), `holdWhile` answers late with the picture taken at the ask, `cut` writes one row then hangs, `lack` leaves numbers out
@@ -81,6 +94,9 @@ const table = () => { try { return JSON.parse(fs.readFileSync(TABLE, 'utf8')); }
 const setRow = (pid, row) => { const t = table(); if (row) t[String(pid)] = row; else delete t[String(pid)]; fs.writeFileSync(TABLE + '.tmp', JSON.stringify(t)); fs.renameSync(TABLE + '.tmp', TABLE); fs.rmSync(path.join(SB, 'asks.' + pid), { force: true }); };   // whole (a listing reads it at any time)   // each row counts its own asks
 const setA = (A) => { const t = table(); if (A) t.__A = A; else delete t.__A; fs.writeFileSync(TABLE + '.tmp', JSON.stringify(t)); fs.renameSync(TABLE + '.tmp', TABLE); };   // r12779: the whole listing's placed behaviour
 const asksOf = (pid) => { try { return Number(fs.readFileSync(path.join(SB, 'asks.' + pid), 'utf8')) || 0; } catch { return 0; } };
+// 主开发 r13812: THE ACT's ONE READ is one LISTING (PI.readOnce, `ps -A`: it names no number) — a synchronous act's reads are counted
+// in this process while it runs (nothing else of the suite runs inside a synchronous call), beside the stand-in's count of `-p` asks
+const listedDuring = (fn) => { let n = 0; const R0 = PI.readOnce; PI.readOnce = (...x) => { n++; return R0(...x); }; try { return [fn(), n]; } finally { PI.readOnce = R0; } };
 const PATH0 = process.env.PATH || '/usr/bin:/bin';
 PI.setProcRoot(NOWHERE);   // the judge's process root pointing nowhere: every read of the identity module in this process that names none
 process.env.PATH = SB + ':' + PATH0;   // the hub's reads (psBirthEnv: PATH by name) and the wrapper's reach the stand-in first
@@ -241,8 +257,9 @@ async function unconfScene(JM, tag) {
   try {
     e.jm.init();
     const before = asksOf(ww.w.pid);
-    out.beside = e.jm._besideLive(e.jm.jobs.get(id), 'boot');   // R5's own road, as the boot's replay asks it (that replay's reap holds the start first on this machine)
-    out.reads = asksOf(ww.w.pid) - before;
+    const [beside, n] = listedDuring(() => e.jm._besideLive(e.jm.jobs.get(id), 'boot'));   // R5's own road, as the boot's replay asks it (that replay's reap holds the start first on this machine)
+    out.beside = beside;
+    out.reads = asksOf(ww.w.pid) - before + n;   // r13812: the act's listing, beside its `-p` asks
   } finally { try { e.jm.shutdown(); } catch { } }
   if (ww.w.exitCode == null && ww.w.signalCode == null) { endChild(ww.w, 'SIGKILL', { group: true }); await ended(ww.w, 3000); }
   return out;

@@ -645,7 +645,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const groupOf = async (src, inGroup) => {
     const calls = [], stamp = { pid: 4321, starttime: 9 };
     const PIs = { pgidOf: () => (inGroup ? 4321 : 999), signalIdentity: (st, sig, o) => { calls.push(`${sig} group=${!!(o && o.group)}`); return { ok: true }; } };
-    const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _actRead: () => undefined,   /* r12779 B3: the act's one read — nothing handed on a procfs (as here) */ _killTree: (j, st, o) => { calls.push(`tree group=${!!(o && o.group)}`); return Promise.resolve({ n: 0, hubInGroup: false, held: 0, unjudged: 0 }); }, d: { log: () => calls.push('said') },
+    const self = { _hubIsMain: () => false, _readStamp: () => stamp, _verifyAlive: () => true, _actRead: () => undefined, _hubInGroup: (st) => PIs.pgidOf(process.pid) === Number(st.pid),   /* 主开发 r13809: the in-group test, its procfs road (as here) */   /* r12779 B3: the act's one read — nothing handed on a procfs (as here) */ _killTree: (j, st, o) => { calls.push(`tree group=${!!(o && o.group)}`); return Promise.resolve({ n: 0, hubInGroup: false, held: 0, unjudged: 0 }); }, d: { log: () => calls.push('said') },
       // B-6eab's follow (主开发 r11626 K4/K6): the act hands its words to its presses and wakes a waiting reply — the engine's own two
       _actSay: require(path.join(ROOT, 'src/jobs.js')).JobManager.prototype._actSay, _actWake: require(path.join(ROOT, 'src/jobs.js')).JobManager.prototype._actWake, _actMarked: () => { } };
     const f = new Function('PI', 'now', `return function ${fnOf(src, '  _killGroup(job, sig, word = null, { onDone = null } = {}) {').trim()};`)(PIs, Date.now);   // eslint-disable-line no-new-func
@@ -768,11 +768,12 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
     for (const t of J._timers || []) { clearInterval(t); clearTimeout(t); }   // its read: the engine's own ticks end with the leg
     J.shutdown(); return out;
   };
-  const ENTRY = "    { const run0 = job.runs && job.runs[job.runs.length - 1]; if (this._runLive(job, run0) && this._hubIsMain(job, run0)) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop'); }\n";
-  const TRG = "    if (this._hubIsMain(job, run)) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop'); delete job._stopRequested; return false; }\n";
-  const KGG = "    if (this._hubIsMain(job, run0)) { this._hubMainRefusal(job, run0, sig === 'SIGKILL' ? 'its kill' : 'the stop'); return false; }   // B-2c5c: THE MAIN DOOR\n";
-  const ESG = "    if (this._hubIsMain(job, run)) { this._hubMainRefusal(job, run, 'its kill'); return false; }   // B-2c5c: THE MAIN DOOR — never its scope, never its wrapper\n";
-  const TOG = "        if (this._hubIsMain(job, run)) { run._limitRefused = true; this._hubMainRefusal(job, run, 'its time limit'); }\n        else { job._timedOut = true; this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }\n";
+  // 主开发 r13809: each door asks the act's answer (where there is no process file system, «not read» is refused by name too)
+  const ENTRY = "    { const run0 = job.runs && job.runs[job.runs.length - 1]; const hm = this._runLive(job, run0) && this._hubIsMain(job, run0, { act: true }); if (hm) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop', hm === 'unread'); }\n";
+  const TRG = "    const hm = this._hubIsMain(job, run, { act: true });\n    if (hm) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop', hm === 'unread'); delete job._stopRequested; return false; }\n";
+  const KGG = "    const hm = this._hubIsMain(job, run0, { act: true });\n    if (hm) { this._hubMainRefusal(job, run0, sig === 'SIGKILL' ? 'its kill' : 'the stop', hm === 'unread'); return false; }   // B-2c5c: THE MAIN DOOR (主开发 r13809: «not read» refused by name)\n";
+  const ESG = "    const hm = this._hubIsMain(job, run, { act: true });\n    if (hm) { this._hubMainRefusal(job, run, 'its kill', hm === 'unread'); return false; }   // B-2c5c: THE MAIN DOOR — never its scope, never its wrapper\n";
+  const TOG = "        const hm = this._hubIsMain(job, run, { act: true });\n        if (hm) { run._limitRefused = true; this._hubMainRefusal(job, run, 'its time limit', hm === 'unread'); }\n        else { job._timedOut = true; this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }\n";
   const RMG = "    if (alive && stop) { const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; }   // B-2c5c: never removed while it runs as this hub\n";
   ok([ENTRY, TRG, KGG, ESG, TOG, RMG].every((x) => JSRC10.split(x).length === 2), 'control setup: the engine\'s six main-door guards are found once each');
   const JM10 = require(path.join(ROOT, 'src/jobs.js'));
@@ -800,14 +801,14 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   // stamp's; the REAL road (no stand-in): this process's own parent chain — the suite's parent stamped as the wrapper (the hub IS the
   // main) and its grandparent (the hub runs UNDER the main: `./run.sh`, `npm start`) are proven, a child of ours is not; once proven,
   // it holds for the run (a wrapper killed later moves our parent, not the fact). Nothing here signals: _hubIsMain only reads
-  const mainOf = (Mod, stamp, seam) => { const self = { d: { hubParentPid: seam }, _readStamp: () => stamp(), _verifyAlive: (st) => Mod.JobManager.prototype._verifyAlive.call({ _actRead: () => undefined }, st) };   /* r12779 B3: the act's one read — nothing handed on a procfs */ const run = { startedAt: 1 }; return () => Mod.JobManager.prototype._hubIsMain.call(self, {}, run); };
+  const mainOf = (Mod, stamp, seam) => { const self = { d: { hubParentPid: seam }, _listingRoad: () => false, _readStamp: () => stamp(), _verifyAlive: (st) => Mod.JobManager.prototype._verifyAlive.call({ _actRead: () => undefined }, st) };   /* 主开发 r13809: a procfs here — the listing road never asked */   /* r12779 B3: the act's one read — nothing handed on a procfs */ const run = { startedAt: 1 }; return () => Mod.JobManager.prototype._hubIsMain.call(self, {}, run); };
   const ppid10 = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[1]); } catch { return 0; } };
   const parentId = PI10.identityOf(process.ppid), gp = ppid10(process.ppid), grandId = gp > 1 ? PI10.identityOf(gp) : null;
   const wrongStart = mainOf(JM10, () => ({ ...wid, starttime: wid.starttime + 1 }), wid.pid)(), otherParent = mainOf(JM10, () => wid, process.pid)();
   const realParent = mainOf(JM10, () => parentId, undefined)(), realGrand = grandId ? mainOf(JM10, () => grandId, undefined)() : null, ourChild = mainOf(JM10, () => wid, undefined)();
   let latchStamp = parentId; const latched = mainOf(JM10, () => latchStamp, undefined), first = latched(); latchStamp = null; const after = latched();
-  const CHAIN = '    const yes = seam ? seam === Number(st.pid) && this._verifyAlive(st) : PI.hubChain(process.pid, { stop: Number(st.pid), stopStart: Number(st.starttime) || -1 }).reached;';   // r1263 (b): the one recogniser
-  const JMchain = cut(CHAIN, '    const yes = seam ? seam === Number(st.pid) && this._verifyAlive(st) : Number(st.pid) === process.ppid && this._verifyAlive(st);', 'main-door-parent-only');
+  const CHAIN = '    } else yes = PI.hubChain(process.pid, { stop: Number(st.pid), stopStart: Number(st.starttime) || -1 }).reached;';   // r1263 (b): the one recogniser (主开发 r13809: its procfs road, the seam and the listing roads beside it)
+  const JMchain = cut(CHAIN, '    } else yes = Number(st.pid) === process.ppid && this._verifyAlive(st);', 'main-door-parent-only');
   const grandX = grandId ? mainOf(JMchain, () => grandId, undefined)() : null;
   ok(wrongStart === false && otherParent === false && realParent === true && (realGrand === true || grandId === null) && ourChild === false && first === true && after === true,
     'the engine\'s main-door proof: another start or another parent is no proof; over the REAL parent chain the hub that IS the main and the hub UNDER the main (a launcher) are proven, a process of ours is not; proven once, it holds for the run', { wrongStart, otherParent, realParent, realGrand, ourChild, first, after });
@@ -923,13 +924,14 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   // or the key fell back to the English error, silently): the code the refusal carries, the page's two readers of it, the zh / ja rows
   const PANEL = fs.readFileSync(path.join(ROOT, 'src/lib/jobs-panel.js'), 'utf8'), LIFE = fs.readFileSync(path.join(ROOT, 'src/lib/session-lifecycle.js'), 'utf8');
   const ZH10 = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), JA10 = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
-  const KEY10 = 'This job is the running VibeSpace: it is not stopped here';
-  const pinOf = (js) => { const m = /return \{ error: HUB_MAIN_WORDS, code: '([a-z-]+)' \};/.exec(js); const code = m && m[1];
-    return !!code && PANEL.includes(`if (r?.code === '${code}') r.error = t('${KEY10}');`) && LIFE.includes(`bad[0].a.code === '${code}' ? t('${KEY10}')`)
-      && ZH10.includes(JSON.stringify(KEY10) + ':') && JA10.includes(JSON.stringify(KEY10) + ':') && js.includes(`const HUB_MAIN_WORDS = '${KEY10.charAt(0).toLowerCase() + KEY10.slice(1)}';`); };
-  const PINC = "return { error: HUB_MAIN_WORDS, code: 'hub-is-main' };";
+  const KEY10 = 'This job is the running VibeSpace: it is not stopped here', UNREAD10 = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';   // 主开发 r13809: «not read», its own words
+  const pinOf = (js) => { const m = /return \{ error: words, code: '([a-z-]+)', \.\.\.\(unread \? \{ unread: true \} : \{\}\) \};/.exec(js); const code = m && m[1];
+    return !!code && PANEL.includes(`if (r?.code === '${code}') r.error = r.unread ? t('${UNREAD10}') : t('${KEY10}');`) && LIFE.includes(`bad[0].a.code === '${code}' ? (bad[0].a.unread ? t('${UNREAD10}') : t('${KEY10}'))`)
+      && [KEY10, UNREAD10].every((k) => ZH10.includes(JSON.stringify(k) + ':') && JA10.includes(JSON.stringify(k) + ':'))
+      && js.includes(`const HUB_MAIN_WORDS = '${KEY10.charAt(0).toLowerCase() + KEY10.slice(1)}';`) && js.includes(`const HUB_UNREAD_WORDS = '${UNREAD10}';`); };
+  const PINC = "return { error: words, code: 'hub-is-main', ...(unread ? { unread: true } : {}) };";
   ok(JSRC10.split(PINC).length === 2 && pinOf(JSRC10), 'the page words the engine\'s refusal by ITS code (hub-is-main): the Background Work press and «Stop these too» read that code into the reader\'s words; the key has its zh and ja rows; the engine\'s words are the key\'s');
-  ok(!pinOf(anchored(JSRC10, PINC, "return { error: HUB_MAIN_WORDS, code: 'hub-main' };", 'refusal-code-renamed')), 'CONTROL (the code renamed in a copy of the engine): the pin fails — the page would fall back to the English error — RED');
+  ok(!pinOf(anchored(JSRC10, PINC, "return { error: words, code: 'hub-main', ...(unread ? { unread: true } : {}) };", 'refusal-code-renamed')), 'CONTROL (the code renamed in a copy of the engine): the pin fails — the page would fall back to the English error — RED');
   // (l) 主开发 02:46Z — the follow-up. 1: THE FORCE'S RACE — the drain counts what is still there and hands the count to the force; the
   // last processes may end between that count and the force's own read: the force then acts on nothing and SAYS it (it answers false),
   // and the end never says «stopped by force». The REAL drainScope over a stub scope (a natural end: one process left, gone by the force)
