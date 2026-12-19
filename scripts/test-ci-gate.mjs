@@ -1279,6 +1279,61 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
   }
 }
 
+// ── §2s A GREEN SUITE'S NOTICES REACH THE HOSTED JOB'S LOG (主开发 r13905, for lane bl-tests-chrome's row B-0673: a probe line a
+// suite prints on every run, green or red, is read on the run page only if the job log carries it as the runner's notice) ──
+// On the hosted runner a green suite's own lines that open with the notice command follow its ✓ row — at most GREEN_NOTICES_MAX, each
+// cut at GREEN_NOTICE_CHARS; no other line of a green suite moves, off the runner none does, a red's row is as it was. The reader and
+// its wiring are judged here; the planted suites run for real through runSuiteAsync (its row's lines are what both tiers print) in the
+// heavy twin (B-54a9: seconds that are real children go there), with the CONTROL, a copy of ci.mjs without the seam.
+console.log('\n§2s a green suite\'s notices reach the hosted job\'s log: ten at most, each bounded (row B-0673)');
+{
+  const CI = await import('./ci.mjs');
+  const SRC0 = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+  ok(CI.greenNoticesOf('::notice::a\r\n::notices b\n::notice title=t::c\n ::notice::d\n::notice file=x.js,title=ci-browser::e\n::notice title=ci-heavy-reading,line=1::f\n::notice title=my-ci-x::g', { hosted: true }).join('|')
+      === '::notice::a|::notice title=t::c|::notice title=my-ci-x::g'
+    && CI.greenNoticesOf('::notice::a', { hosted: false }).length === 0 && CI.greenNoticesOf('', { hosted: true }).length === 0,
+  'the reader: a line that opens with «::notice::» or «::notice » counts (its carriage return dropped); «::notices», an indented one, a title «ci-…» in any place of the list and an empty output do not; off the runner nothing');
+  ok(/export function runSuiteAsync\(s, \{[^\n]*\bhosted = !!process\.env\.GITHUB_ACTIONS, envOf = laneEnv \} = \{\}\)/.test(SRC0)
+    && (SRC0.match(/greenNoticesOf\(stdout, \{ hosted \}\)/g) || []).length === 1 && /lines: \[`  ✓ \$\{s\.name\} [^\n]*`, \.\.\.greenNoticesOf\(stdout, \{ hosted \}\)\] \}\);\n/.test(SRC0),
+  'WIRING: runSuiteAsync reads GITHUB_ACTIONS unasked (its hosted option), and the notices follow the GREEN row alone — one call, inside the ✓ line');
+  if (!DEEP) inTwin('the eleven-notice green stand-in through the runner on and off the hosted runner and unasked, a red stand-in beside it, and the copy of ci.mjs without the seam');
+  else {
+    const root = mktmp('notices'), sha = 'c0ffee0123456789', MAX = CI.GREEN_NOTICES_MAX, CHARS = CI.GREEN_NOTICE_CHARS;
+    fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    const notice = (i) => `::notice title=planted ${i}::the planted notice ${i}${i === 1 ? ' ' + 'x'.repeat(CHARS) : ''}`;   // the first is longer than the bound
+    const OUT = ['§1 planted', '::warning::a planted warning', '  ::notice::a planted notice that does not open its line', '::noticed a planted near-notice', 'a planted plain line',
+      `::notice title=${CI.FIRST_TRY_TITLE}::fast 1/2 (0):`,   // the runner's own title: the run's reading counts it, a suite's never passes
+      ...Array.from({ length: MAX + 1 }, (_, i) => notice(i + 1)), '', 'ALL PASS (1)'];
+    const say = (lines, code) => lines.map((l) => `console.log(${JSON.stringify(l)});`).join('\n') + `\nprocess.exit(${code});\n`;
+    fs.writeFileSync(path.join(root, 'scripts', 'test-planted-notices.mjs'), say(OUT, 0));
+    fs.writeFileSync(path.join(root, 'scripts', 'test-planted-notices-red.mjs'), say([...OUT.slice(0, -1), '  ✗ a planted red leg', '1 FAILED'], 1));
+    const run = (M, name, lane, o = {}) => M.runSuiteAsync({ name, tier: 'fast', budgetMs: 8000 }, { root, sha, lane, ...o });
+    const logOf = (r) => r.lines.join('\n').split('\n');   // what the tiers print for a suite: console.log(r.lines.join('\n'))
+    const has = (r, i) => logOf(r).some((l) => l.startsWith(`::notice title=planted ${i}::`));
+    const shown = (r) => JSON.stringify(r.lines.map((l) => String(l).slice(0, 120)));   // one line: no notice ever opens a line of this suite's own
+    const on = await run(CI, 'test-planted-notices', 1, { hosted: true }), off = await run(CI, 'test-planted-notices', 2, { hosted: false });   // one at a time: no legs at once
+    const dflt = await run(CI, 'test-planted-notices', 3), red = await run(CI, 'test-planted-notices-red', 4, { hosted: true });
+    okd(on.ok && has(on, 1) && has(on, MAX) && !has(on, MAX + 1) && on.lines.length === 1 + MAX,
+      `on the hosted runner a green suite's notices follow its row in the job log: its first and its ${MAX}th are there, its ${MAX + 1}th is not (${MAX} at most)`, shown(on));
+    const first = logOf(on).find((l) => l.startsWith('::notice title=planted 1::')) || '';
+    okd(first.length === CHARS && first.endsWith('…') && notice(1).startsWith(first.slice(0, -1)) && logOf(on).includes(notice(MAX)),
+      `each is bounded: a notice longer than ${CHARS} characters is cut at ${CHARS} (its end «…»), a shorter one passes whole`, `${first.length} characters`);
+    const row = (r) => String(r.lines[0]).replace(/ \(\d+ms\) \[lane \d+\] load \S+/, '');
+    okd(on.lines.slice(1).every((l) => /^::notice title=planted \d+::/.test(l)) && !/planted warning|does not open|near-notice|plain line|§1 planted|ci-first-try-red/.test(on.lines.join('\n')) && row(on) === row(off),
+      'nothing else of a green suite moves: its row is the same ✓ line, and no warning, no indented notice, no near-notice, no plain line, no notice under the runner\'s own title follows it', shown(on));
+    okd(off.ok && off.lines.length === 1 && !has(off, 1), 'off the hosted runner a green suite\'s row is its ✓ line alone — no notice follows it', shown(off));
+    okd(dflt.ok && (dflt.lines.length > 1) === !!process.env.GITHUB_ACTIONS && (dflt.lines.length === 1 || has(dflt, 1)),
+      `unasked, the runner reads its own GITHUB_ACTIONS (here ${process.env.GITHUB_ACTIONS ? 'set' : 'unset'}): ${dflt.lines.length - 1} notice(s) follow the row`, shown(dflt));
+    okd(!red.ok && red.lines.length === 3 && !red.lines.some((l) => /^::notice/.test(l)), 'a RED suite\'s row is as it was (its ✗ entry, its tail, its stderr): no notice line is added beside them', shown(red));
+    // the CONTROL: ci.mjs without the seam — the same green suite on the hosted runner prints its row alone
+    const MN = mutantCopies('ci-green-notices', REPO);
+    const mut = await import(pathToFileURL(MN.write('scripts/ci.mjs', anchored(SRC0, '${egressUnreadTail(opened)}`, ...greenNoticesOf(stdout, { hosted })] });', '${egressUnreadTail(opened)}`] });', 'r13905: the seam'), 'no-notices', { esm: true })).href);   // stale-pins: kept — the CONTROL's replacement: the release's green row, the seam cut
+    const m = await run(mut, 'test-planted-notices', 5, { hosted: true });
+    okd(m.ok && m.lines.length === 1 && !has(m, 1), 'CONTROL: a copy of ci.mjs without the seam prints the same green suite\'s row alone on the hosted runner — the legs above are red without the change', shown(m));
+    for (const c of copiesCensus(MN.files, MN.dir, REPO, { minCopies: 1, label: 'green notices: ' })) ok(c.pass, c.name, c.pass ? undefined : c.detail);
+  }
+}
+
 console.log('\n§2n B-9dd0: a fast suite\'s sockets past the loopback are a red row naming each host (the runner\'s egress reader)');
 {
   const CI = await import('./ci.mjs');
