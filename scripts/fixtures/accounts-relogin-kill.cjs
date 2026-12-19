@@ -1,5 +1,5 @@
 'use strict';
-// B-574d on the 2.369.418 train (主开发 r4048): A KILL PLACED IN THE RELOGIN's RESOLVE. A child of scripts/test-accounts-store-writer.mjs
+// B-574d on the 2.369.418 train (主开发 r4048): A KILL PLACED IN THE RELOGIN's RESOLVE. A child of scripts/test-accounts-store-writer-kill.mjs
 // (section H1): argv = <accounts module path> <dataDir> <stand-in worker path> <row id>. The resolve runs to its «ask» with the
 // verdict as the ONLY stand-in (the facts could not prove whose sign-in it is) and this press's helper success; at the move into the
 // hold — between the question's save and the move — this process is KILLED (SIGKILL: no exit flush, nothing of it lands after).

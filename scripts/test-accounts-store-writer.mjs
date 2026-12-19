@@ -13,7 +13,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
 import { scratch, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -361,30 +360,20 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   ok(rx.status !== 503 || !rx.body || !(Array.isArray(rx.body.notImported) && rx.body.notImported.includes('accounts')), 'RED CONTROL (the cure\'s first form: the failed landing rethrown): no 503 naming the accounts section not imported — red', rx);
 }
 
-console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开发 r4048) — a KILL between its save and its move, then a fresh start');
+console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开发 r4048) — a KILL between its save and its move, then a fresh start (H1\'s real kill: the heavy twin test-accounts-store-writer-kill)');
 {
   // the stand-ins are the VERDICT alone («ask»: the facts could not prove whose sign-in it is) and this press's helper success; the
   // mark, its save, the refusals and the resolve are the real code's
   const AI = require(path.join(REPO, 'src/account-identity.js'));
   const ASRC3 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  // H1: THE KILL IS REAL — a child process (scripts/fixtures/accounts-relogin-kill.cjs) runs the resolve over this suite's stand-in
-  // writer thread HELD and is SIGKILLed at the move into the hold; this process then starts FRESH over the same data, as the hub's
-  // next start would, and reads whether the row asks
-  const KILL = path.join(REPO, 'scripts/fixtures/accounts-relogin-kill.cjs');
-  const killRun = async (modPath) => {
-    const d = dirOf('h1'), W = mkW(), am = hush(() => new AccountManager({ dataDir: d, storeWriter: W }));
-    const sid = hush(() => am.createSubscription({ name: 'Member' })).id; await am.persisted();
-    SAND.hold('accounts.json', 300);   // the child's writer thread is this suite's stand-in: its write waits 300 ms
-    let r = null;
-    try { r = spawnSync(process.execPath, [KILL, modPath, d, SAND.path, sid], { encoding: 'utf8', timeout: 30000 }); } finally { SAND.unhold('accounts.json'); }
-    const fresh = hush(() => new AccountManager({ dataDir: d, storeWriter: mkW() })), row = fresh.get(sid) || {};
-    return { signal: r && r.signal, out: String((r && r.stdout) || '').trim().slice(0, 160), err: String((r && r.stderr) || '').trim().slice(-240), asks: !!row.reloginAsk, resolve: row.reloginAsk ? hush(() => fresh.reloginResolve(sid)).outcome : null };
-  };
-  const h1 = await killRun(path.join(REPO, 'src/accounts.js'));
-  ok(h1.signal === 'SIGKILL' && h1.asks === true && h1.resolve === 'ask', 'H1 a KILL between the question\'s save and the move into the hold: the fresh start reads a row that ASKS (its question can be answered)', h1);
-  const offLoop = MUT.write('src/accounts.js', anchored(ASRC3, "try { this._save({ now: true, why: 'the question about the new sign-in' }); }", 'try { this._save(); }', 'ask off the loop'), 'ask-off-loop');
-  const h1x = await killRun(offLoop);
-  ok(h1x.signal === 'SIGKILL' && h1x.asks === false, 'RED CONTROL (the question\'s save off the loop, line 832 as taken): the same kill leaves a fresh start whose row does NOT ask while the sign-in was going into the hold — red', h1x);
+  // H1 MOVED to the heavy twin scripts/test-accounts-store-writer-kill.mjs (主开发 r13940: its kill is a REAL child process, no
+  // in-process work); §T below pins that the twin holds it. ITS TEXT TWIN here: the order the real kill reads — the question's save
+  // on the writer's synchronous road (now) stands, once, before the move into the hold, in src/accounts.js as it is. RED: the save
+  // off the loop (line 832 as taken), the copy the twin's red control kills
+  const Q_SAVE = "try { this._save({ now: true, why: 'the question about the new sign-in' }); }", Q_MOVE = 'try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }';
+  const saveBeforeMove = (t) => t.split(Q_SAVE).length === 2 && t.split(Q_MOVE).length === 2 && t.indexOf(Q_SAVE) < t.indexOf(Q_MOVE);
+  ok(saveBeforeMove(ASRC3), 'H1\'s text twin (主开发 r13940): the question\'s save on the writer\'s synchronous road (now) stands once before the move into the hold in src/accounts.js — the order the real kill reads (the kill itself: the heavy twin)');
+  ok(!saveBeforeMove(ASRC3.replace(Q_SAVE, 'try { this._save(); }')), 'RED CONTROL (the question\'s save off the loop, line 832 as taken): H1\'s text twin goes red');
   // H2 / H3 in process: the resolve itself, the move watched (H3: the file at the refusal's return is what a kill then leaves)
   const askOf = async (Mod, { failMark = false, moveFails = false } = {}) => {
     const d = dirOf('h2'), W = mkW(), am = hush(() => new Mod.AccountManager({ dataDir: d, storeWriter: W })), F = path.join(d, 'accounts.json');
@@ -488,6 +477,22 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
   const AURx5 = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC5, "  } catch (e) { failAcct(res, e); }   // 主开发 r4168 (a): a failed landing answers 503 not-durable, as on every door", '  } catch (e) { res.status(400).json({ error: e.message }); }', 'answer door bare 400'), 'answer-door-400');
   const h5x = await doors(AURx5);
   ok(h5x.ans && h5x.ans.status === 400, 'RED CONTROL (the answer door\'s bare 400): the failed landing is not said as not-durable — red', h5x.ans);
+}
+
+console.log('§T the heavy twin holds H1 (主开发 r13940)');
+{
+  const twinRel = 'scripts/test-accounts-store-writer-kill.mjs';
+  const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf8') : '';
+  const here = fs.readFileSync(new URL(import.meta.url).pathname, 'utf8');
+  // H1 by three of its own lines: its law's words, its child's fixture, and the child ended by the handle the twin holds
+  const MOVED = ["'H1 a KILL between the question", "const KILL = path.join(REPO, 'scripts/fixtures/accounts-relogin-kill.cjs');", "endChild(ch, 'SIGKILL')"];
+  const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
+  ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds H1 — its real kill and its RED CONTROL — and this file runs neither',
+    MOVED.map((h) => `${twin.split(h).length - 1} in the twin, ${here.split(h).length - 1} here: ${h.slice(0, 50)}`).join(' | '));
+  ok(/\{ name: 'test-accounts-store-writer-kill', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8')), '§T the twin is a HEAVY row of the tier');
+  const planted = twin.replace(MOVED[0], '');   // RED CONTROL, judged on its witness: the plant is in force only if it took the line out
+  if (planted === twin) ok(false, '§T RED CONTROL: its plant took H1\'s law out of the twin', 'the plant was not in force — the twin holds no such line; nothing judged');
+  else ok(!holds(planted), 'RED CONTROL — a twin without H1\'s law is no longer the moved H1: §T goes red');
 }
 
 for (const W of lives) { try { W.stop(); } catch { } }

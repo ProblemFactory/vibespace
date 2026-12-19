@@ -81,6 +81,7 @@ const CLASSES = {
 const SELF_READERS = {
   'ci.mjs': ['hash'],
   'gen-gh-grammar.mjs': ['table'],
+  'test-accounts-store-writer.mjs': ['anchors'],   // §T: the lines its heavy twin test-accounts-store-writer-kill holds (主开发 r13940)
   'test-app-system-chain.mjs': ['anchors'],
   'test-browser-builds.mjs': ['anchors'],
   'test-browser-geo-hold.mjs': ['anchors'],
