@@ -1313,7 +1313,7 @@ function terminalAt(job) {
 // The census exempts exactly these from "nobody produces it", and refuses one a
 // producer emits again (it would leave this set).
 const RETIRED_ACK_LANES = new Set(['channel']);
-const ACK_LANES = new Set(['message', 'channel', 'rpc-queue', 'user-inbox', 'remote-message']);
+const ACK_LANES = new Set(['message', 'channel', 'rpc-queue', 'user-inbox', 'remote-message', 'chat-jump']);   // chat-jump: B-60a0 U3 — a peer's jump a chat wrapper took (conversation-deliver's chat-jump rung)
 const ACK_BY = new Set(['notified', 'agent-read', 'user-opened']);
 /** PURE. Has somebody SEEN this terminal one-shot? Acknowledged when (a) the
  *  engine stamped `job.ack` (a stash drained into a resume, an owner-lineage

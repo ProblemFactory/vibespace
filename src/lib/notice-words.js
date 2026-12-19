@@ -114,13 +114,21 @@ export function stepErrorWords(stepError, t) {
  *  a sub-agent ends with the stopped CLI). `sender` is another party's name: shown, never obeyed. Sentences join with a space, none after 。！？. PURE */
 export function jumpNoticeWords(jump, t) {
   const j = jump || {}, sender = String(j.sender || '').slice(0, 120);
-  const claude = j.cli === 'claude';   // B-60a0 U3: the Claude chat wrapper's notice names its own CLI
+  const cli = typeof j.cliName === 'string' && j.cliName ? j.cliName.slice(0, 40) : '';   // B-60a0 U3: a notice that names its CLI (data: its display name)
+  // B-60a0 U3 follow (主开发 r13973 J6): THE ONE MORE LINE — a jump the receiver was told about did not run (its code); the words ride the
+  // conversation's next turn (data/bin/chat-wrapper.js jumpLostText writes the same sentence in English)
+  if (j.lost) return j.lost === 'bound' ? t("The message from {sender} did not run: the running turn did not stop in time. It reaches this conversation on its next turn.", { sender })
+    : j.lost === 'stop' ? t("The message from {sender} did not run: a Stop dropped it. It reaches this conversation on its next turn.", { sender })
+    : j.lost === 'removed' ? t("The message from {sender} did not run: it was removed from the queue. It reaches this conversation on its next turn.", { sender })
+    : j.lost === 'ended' ? t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender })
+    : j.lost === 'goal' ? t("The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.", { sender })
+    : t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender });
   const parts = [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
     : j.level === 'now' ? t('Jumped — {sender} stopped the running turn: what it already did stays, and the message runs now.', { sender })
-      : claude ? t('Jumped — {sender} ended the Claude Code process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })
+      : cli ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender, cli })
         : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
   if (j.once) parts.push(t('Nothing was open, so it stopped at once — Antigravity\'s stream does not show thinking.'));
-  if (j.noList) parts.push(claude ? t('Its child processes could not be listed on this machine — only the Claude Code process was ended.') : t('Its child processes could not be listed on this machine — only the Antigravity process was ended.'));
+  if (j.noList) parts.push(cli ? t('Its child processes could not be listed on this machine — only the {cli} process was ended.', { cli }) : t('Its child processes could not be listed on this machine — only the Antigravity process was ended.'));
   const back = Array.isArray(j.back) ? j.back : [];   // B-60a0 U3 (r13950 (2)): what did not survive the stop, each by name
   if (back.includes('goal')) parts.push(t('The running goal was cleared — set it again to go on with it.'));
   if (back.includes('add-dir')) parts.push(t('Folders added with /add-dir were not carried to the new process.'));

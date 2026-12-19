@@ -88,7 +88,7 @@ ok((sshSrc.match(/spawnArgs\.map\(shq\)/g) || []).length >= 1 && (dialSrc.match(
 console.log('— ① ONE producer: no other src file spells the flag in code');
 const files = fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).filter(f => /\.(c?js|mjs)$/.test(f));
 const spellers = files.filter(f => /['"`]--fork-session\b/.test(codeOnly(fs.readFileSync(path.join(REPO, 'src', f), 'utf8'))));
-ok(spellers.length === 1 && spellers[0] === path.join('adapters', 'claude-code.js'), 'the --fork-session literal lives in src/adapters/claude-code.js only (the client copy removed)', JSON.stringify(spellers));
+ok(spellers.length === 1 && spellers[0] === path.join('harnesses', 'claude-transport.js'), 'the --fork-session literal lives in src/harnesses/claude-transport.js only (B-60a0 U3: the claude harness\'s one spelling of its arguments — the adapter\'s builder and the in-wrapper restart read it; the client copy removed)', JSON.stringify(spellers));
 const sl = codeOnly(read('src/lib/session-lifecycle.js'));
 const doFork = sl.slice(sl.indexOf('async _doForkSession('), sl.indexOf('viewSession(sessionId'));
 ok(gateOf(/fork: true,/.test(doFork)) && gateOf(/forkAtUuid: resumeAt \|\| undefined,/.test(doFork)) && !/extraArgs/.test(doFork), 'the client\'s fork create sends the fact (fork + forkAtUuid), no extraArgs');

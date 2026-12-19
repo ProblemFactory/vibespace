@@ -494,6 +494,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
     'src/server/stash-handover.js': { accept: 2, peek: 1, plainPeek: 1 },   // the refresh note (refreshLive): taken counted and SAID, the older note goes at the lift; the kept frame of a hand-over the held memory cannot see (restoreHandedOver, lines 835 + 886): its accept's throw is TOLD to its caller (it answers 0, the consumer stashes the frame as itself), its «taken» ignored rightly (the frame waits in memory as itself, judged at the lift); its twin check's plain peek decides nothing from a refusal (refused, the frame is kept again — the lift's «already restored» branch takes the copy out)
     'src/server/stdout/acp-events.js': { accept: 1 },     // a frame handed back, stashed as itself: memory holds it — ignores it rightly
     'src/server/stdout/codex-events.js': { accept: 1 },   // the same, codex
+    'src/server/stdout/claude-stream-json.js': { accept: 1 },   // B-60a0 U3: the same — a chat wrapper's jump handed back with no ladder entry of its own, stashed as itself
     'src/server/vault-paste-door.js': { accept: 2 },      // 143 says it (the journal), told; 504 told (it waits in memory)
     'src/server/window-request.js': { accept: 1 },        // says it: durable:false + why
     'src/server/window-live-wiring.js': { accept: 1 },    // B-47aa U1: the window fill's one sentence — «queued in memory only» said in the journal with its why

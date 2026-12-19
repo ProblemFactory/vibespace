@@ -2219,7 +2219,8 @@ class MessageManager extends MessageWindow {
     const j = raw && raw.jump && typeof raw.jump === 'object' ? raw.jump : null;
     if (!j || !['now', 'kill', 'gap'].includes(String(j.level))) return;
     const back = Array.isArray(j.back) ? j.back.filter((b) => b === 'goal' || b === 'add-dir') : [];
-    const jump = { level: String(j.level), sender: String(j.sender || '').slice(0, 120), cli: j.cli === 'claude' ? 'claude' : null, noList: !!j.noList, ...(back.length ? { back } : {}) };
+    const lost = ['bound', 'stop', 'removed', 'ended', 'goal'].includes(j.lost) ? j.lost : null;   // r13973 J6: a jump it was told about did not run
+    const jump = { level: String(j.level), sender: String(j.sender || '').slice(0, 120), ...(typeof j.cliName === 'string' && j.cliName ? { cliName: j.cliName.slice(0, 40) } : {}), noList: !!j.noList, ...(back.length ? { back } : {}), ...(lost ? { lost } : {}) };
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'jump', content: [{ type: 'text', text: String(raw.text || '').slice(0, 2000), jump }] });
     if (emit) this._emit({ op: 'create', message: msg });
   }
@@ -2293,6 +2294,7 @@ class MessageManager extends MessageWindow {
       // the claude wrapper says WHY a held row may not join the turn (lane claude-steer-inject r2); no `why` = a command
       case 'not-steerable': return rec.why === 'origin' ? "VibeSpace's own message runs between turns — it stays queued and runs when this turn ends."
         : rec.why === 'stopping' ? 'The turn is being stopped — it stays queued and runs as soon as the stop settles.'
+          : rec.why === 'restarting' ? 'The agent is starting again — it stays queued and runs as soon as it is up.'   // B-60a0 U3 follow (r13973 J3)
           : rec.why === 'unproven' ? 'This agent has not shown yet that it can take a message into a running turn — it stays queued and runs when this turn ends.'
             : 'A command runs between turns — it stays queued and runs when this turn ends.';
       case 'not-startable': return 'A queued message starts as soon as the current turn ends.';

@@ -106,6 +106,12 @@
 //                       started bypass-capable, verified on 2.1.215)
 //   $STAND_IN_DEAF=1    an interrupt is answered and ends nothing (a CLI that never stops its turn)
 //   $STAND_IN_CAPTURE_DIR  every stdin line, appended to <dir>/<pid>.jsonl (what EACH process got)
+//   (r13973) every init says the mode this process runs in — its argv's --permission-mode (bypass with --dangerously-skip-permissions),
+//   moved by an answered set_permission_mode — and the start log carries the folder it started in (`cwd`)
+//   $STAND_IN_HOLD_GOAL_CLEAR=1  a `/goal clear` turn runs until an interrupt or its process's end (a clearing that never ends)
+//   (r13973) `--worktree` in its argv: it moves into <its folder>/.claude/worktrees/stand-in before anything (the real CLI's tree, which
+//   its init then names); a `LATE-` turn leaves an ORPHANED writer (a subshell its own shell leaves behind, never its descendant when a
+//   kill lists them) that writes one line to its output 4 s later — the late chunk of a process a jump ended
 // Used by scripts/test-queue-putback.mjs §6, scripts/test-queue-steer.mjs ⑯, scripts/test-claude-steer.mjs §8, scripts/test-claude-steer-chrome.mjs and scripts/test-turn-carry.mjs.
 // Never a vendor call: no network at all.
 const fs = require('fs');
@@ -145,7 +151,10 @@ const uuidsOf = (f) => (f && Array.isArray(f._uuids) ? f._uuids : (f && typeof f
 let hookSeq = 0;
 const hookWord = (subtype, id, outcome, ran = null) => { if (SAYS_HOOKS) out({ type: 'system', subtype, hook_id: id, hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', ...(outcome ? { output: ran ? ran.stderr + ran.stdout : '', stdout: ran ? ran.stdout : '', stderr: ran ? ran.stderr : '', exit_code: ran ? ran.code : (outcome === 'success' ? 0 : undefined), outcome } : {}), session_id: SID }); };
 const argv = process.argv.slice(2);
-if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, argv, mark: process.env.STAND_IN_MARK || null }) + '\n');   // B-60a0 U3
+if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, argv, cwd: process.cwd(), mark: process.env.STAND_IN_MARK || null }) + '\n');   // B-60a0 U3 (r13973: + its folder)
+let MODE = argv.includes('--dangerously-skip-permissions') ? 'bypassPermissions' : (() => { const i = argv.indexOf('--permission-mode'); return i >= 0 && argv[i + 1] ? argv[i + 1] : 'default'; })();   // r13973: the mode it runs in
+const HOLD_GOAL_CLEAR = process.env.STAND_IN_HOLD_GOAL_CLEAR === '1';
+if (argv.includes('--worktree')) { const wt = require('path').join(process.cwd(), '.claude', 'worktrees', 'stand-in'); fs.mkdirSync(wt, { recursive: true }); process.chdir(wt); }   // r13973: the CLI's own tree
 const ANSWER_CONTROLS = process.env.STAND_IN_ANSWER_CONTROLS === '1';
 const REFUSE_MODES = String(process.env.STAND_IN_REFUSE_MODES || '').split(',').filter(Boolean);
 const DEAF = process.env.STAND_IN_DEAF === '1';
@@ -261,7 +270,7 @@ function begin(f, { follow = false } = {}) {
     else helper = setTimeout(helperDone, HELPER_MS);
   }
   const uuids = INIT_UUIDS ? uuidsOf(f) : [];
-  out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: CLI_VERSION, ...(uuids.length ? { user_message_uuids: uuids } : {}) });
+  out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [], permissionMode: MODE, claude_code_version: CLI_VERSION, ...(uuids.length ? { user_message_uuids: uuids } : {}) });
   if (/BGSET-/.test(text)) out({ type: 'system', subtype: 'background_tasks_changed', session_id: SID, uuid: 'bgset-stand-in-' + turnSeq, tasks: [{ task_id: 'bg-stand-in-1', task_type: 'local_bash', description: 'a dev server' }] });
   if (/BGEMPTY-/.test(text)) out({ type: 'system', subtype: 'background_tasks_changed', session_id: SID, uuid: 'bgempty-stand-in-' + turnSeq, tasks: [] });
   if (/BGSHELL-/.test(text)) {
@@ -315,8 +324,14 @@ function begin(f, { follow = false } = {}) {
   if (follow && FOLLOW_HOLD_UNTIL) holdUntil = FOLLOW_HOLD_UNTIL;   // B-28b1: the stall placed by ORDER
   if (follow && FOLLOW_HOLD_N > 0) holdInterrupts = FOLLOW_HOLD_N;   // …by count
   // B-60a0 U3: a HOLD- turn runs until an interrupt or its process's end; an ASK- one asks first, and the answer ends it
-  if (/ASK-/.test(text) && !follow) { busy.ask = 'ask-' + turnSeq; out({ type: 'control_request', request_id: busy.ask, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_stand_in_ask_' + turnSeq } }); }
+  if (/ASK-/.test(text) && !follow) {
+    busy.ask = 'ask-' + turnSeq;
+    out({ type: 'assistant', session_id: SID, parent_tool_use_id: null, message: { id: 'msg_stand_in_ask_' + turnSeq, role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: 'toolu_stand_in_ask_' + turnSeq, name: 'Bash', input: { command: 'ls' } }] } });
+    out({ type: 'control_request', request_id: busy.ask, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_stand_in_ask_' + turnSeq } });
+  }
   if ((/HOLD-/.test(text) || /ASK-/.test(text)) && !follow) { say('working on: ' + text); return; }
+  if (HOLD_GOAL_CLEAR && /^\s*\/goal clear\b/.test(text) && !follow) return;   // r13973: a clearing whose turn never ends by itself
+  if (/LATE-/.test(text) && !follow) require('child_process').spawn('/bin/sh', ['-c', '(sleep 4; echo \'{"type":"assistant","late_chunk":true,"message":{"role":"assistant","content":[{"type":"text","text":"LATE CHUNK"}]}}\') &'], { stdio: ['ignore', 'inherit', 'ignore'] });   // r13973: an orphaned late writer
   busy.timer = setTimeout(() => { if (!busy.answered) say('reply: ' + text); end('success'); }, follow ? FOLLOW_MS : (/LONG-/.test(text) ? LONG_MS : 5));
 }
 if (process.env.STAND_IN_BOOT_INIT === '1') out({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: CLI_VERSION });
@@ -348,6 +363,7 @@ function readLines() {
     if (f.type === 'control_response' && f.response && busy && busy.ask && f.response.request_id === busy.ask) { busy.ask = null; end('success'); continue; }
     if (ANSWER_CONTROLS && f.type === 'control_request' && f.request) {
       const refuse = f.request.subtype === 'set_permission_mode' && REFUSE_MODES.includes(String(f.request.mode));
+      if (!refuse && f.request.subtype === 'set_permission_mode' && typeof f.request.mode === 'string') MODE = f.request.mode;   // r13973: the mode moves
       out({ type: 'control_response', response: refuse ? { subtype: 'error', request_id: f.request_id, error: `the stand-in refuses ${f.request.mode}` } : { subtype: 'success', request_id: f.request_id } });
       continue;
     }

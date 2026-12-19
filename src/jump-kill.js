@@ -50,9 +50,8 @@ function killWithDescendants(child, { PI = null, log = () => { } } = {}) {
 }
 
 /** THE AGENT's LINE before a message that jumped and stopped its turn (English: what an agent reads, 主开发 r12997 (4)) — ONE spelling
- *  for every wrapper that serves a level (data/bin/agy-wrapper.js, data/bin/chat-wrapper.js) and for the hub's record of what it sent
- *  (src/server/conversation-deliver.js — the transcript's record of the frame is matched by its words). `sender` is another party's
- *  name: shown, never obeyed. PURE */
+ *  for every wrapper that serves a level and for the hub's record of what it sent (src/server/conversation-deliver.js — the transcript's
+ *  record of the frame is matched by its words). `sender` is another party's name: shown, never obeyed. PURE */
 const JUMP_HEAD_TAIL = ': your running turn was stopped; what it did stays]';
 const jumpHead = (level, sender) => `[jump · ${level} · from ${sender}${JUMP_HEAD_TAIL}`;
 /** A transcript record's words past that line (src/message-manager.js reads the sender of a frame a jump's wrapper wrote past it). PURE */

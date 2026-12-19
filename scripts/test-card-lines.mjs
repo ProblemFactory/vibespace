@@ -243,7 +243,7 @@ try {
     // decides: kindOf), or HUB-ONLY (no record ever: the wrapper's own records, a peer's card)
     const ROWS = { _processAssistant: 'key', _processUser: 'key', _processSystem: 'key', _processResult: 'key', _processAttachment: 'key', _processCodeChange: 'key',
       _processRewindCut: 'key', _noteUnknownRecord: 'key', _noteDrift: 'key', _autoAllowLine: 'key', _safetyStopCard: 'key',
-      _processQueuedInput: 'hub', _processQueueOpResult: 'hub', _processQueueSettle: 'hub', injectPeerCard: 'hub' };
+      _processQueuedInput: 'hub', _processQueueOpResult: 'hub', _processQueueSettle: 'hub', _processJumpNotice: 'hub', injectPeerCard: 'hub' };   // _processJumpNotice: B-60a0 U3 — the chat wrapper's own jump_notice
     const sites = {};
     let fn = null;
     for (const line of MS.split('\n')) {

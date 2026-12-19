@@ -64,6 +64,17 @@ function noteJumpRecords(session, id, msg, deliverRef, { refreshPids = () => req
     try { if (qcid) deliverRef?.settleRpcDelivery?.(qcid, { ok: msg.ok !== false, mode: msg.mode || null }); } catch (e) { console.warn(`[deliver] ${id}: spend settle failed: ${e.message}`); }
   }
   if (msg.type === 'jump_restart') { session._childPid = null; session._childIdentity = null; try { refreshPids(); } catch (e) { console.warn(`[claude] ${id}: the pid pass after a jump's restart failed: ${e.message}`); } }
+  // r13973 J2: A JUMP's STOP IS DELIBERATE ON EVERY READER — the turn's end a jump made (its «now»: the CLI's own interrupted result; its
+  // «kill»: the wrapper's made-up end, no money fact in it) is a Stop the hub asked for (`_stopAskedAt`, as a person's Stop stamps it),
+  // and the wall signals the turn gathered are not why it ended: they leave with it BEFORE the pool's turn end reads them (its walled-turn
+  // road arms a continue — fence 2: a jump's stop never causes one). Read here, early in the record's pass, before noteTurnEnd
+  if (main && msg.type === 'result' && msg.webui_jump && typeof msg.webui_jump === 'object') {
+    if (!session._stopAskedAt) session._stopAskedAt = Date.now();
+    session._turnWallSigs = []; session._turnWorkAfterSig = 0;
+  }
+  // r13973 J8: the running goal's clearing a jump put before its message rides VibeSpace's own sent record as the jump's (a rebuild never
+  // draws it as a line the person typed)
+  if (msg.type === 'jump_notice' && msg.jump && Array.isArray(msg.jump.back) && msg.jump.back.includes('goal')) { try { require('../sent-record.js').noteFor(session, { text: '/goal clear', kind: 'peer' }); } catch (e) { console.warn(`[claude] ${id}: the goal clearing's sent record failed: ${e.message}`); } }
 }
 const toldUuid = (u) => typeof u === 'string' && u !== '' && !/-0{11,}1?$/.test(u);
 const SUBAGENT_TAIL_BYTES = 64;   // r2874 (1): the bytes just before a watcher's offset, kept to know the file is still the one read

@@ -617,6 +617,8 @@ console.log('\n§9d the directory sweep (B-60d2)');
       'vs-bp-00000000': 'the same sample\'s namespace name (src/browser-attach.js)',
       'vs-stop-follow-': 'an interrupt\'s request id (data/bin/chat-wrapper.js), not a path',
       'vs-stop-hold-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-fcd6: the held Stop handed on), not a path — the twin of the entry above',
+      'vs-jump-': 'a jump\'s interrupt request id (data/bin/chat-wrapper.js, B-60a0 U3: a peer\'s «now»), not a path',
+      'vs-jump-flags-': 'the request id of the settings frame a jump\'s restart hands the new CLI (data/bin/chat-wrapper.js, B-60a0 U3), not a path',
       'vs-fastbin': 'the name src/mounts.js hands a shell script as its own name (fastBinCopyArgv, B-bcb8 slice 2): an argument word, never a path',
       'vs-wire-probe-': 'src/fixture-guard.js\'s table of a TEST tool\'s HOME prefix it guards by name — a folder the product never makes',
       'vs-vault-decrypt-': 'the vault decrypt\'s memory place under $XDG_RUNTIME_DIR (src/server/vault-files.js placeNameOf, B-0830 U3a (b)) — never a folder of the temp root; its start sweep removes that exact path (the file\'s temp token is the act\'s mkdtemp INSIDE that place)',

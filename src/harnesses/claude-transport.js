@@ -32,6 +32,7 @@ const CLAUDE_FORK_FLAG = '--fork-session';
 const CLAUDE_FORK_AT_FLAG = '--resume-session-at';
 const CLAUDE_SESSION_ID_FLAG = '--session-id';
 const CLAUDE_WORKTREE_FLAG = '--worktree';
+const CLAUDE_SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions';   // r13973 J4: a CLI started with it runs in bypass
 const RESTART_DROPS = new Map([[CLAUDE_RESUME_FLAG, 1], [CLAUDE_SESSION_ID_FLAG, 1], [CLAUDE_FORK_FLAG, 0], [CLAUDE_FORK_AT_FLAG, 1], [CLAUDE_WORKTREE_FLAG, 0]]);
 const CONV_ID_RE = /^[0-9a-f][0-9a-f-]{7,63}$/i;
 function claudeRestartArgs(startArgs, convId, now = {}) {
@@ -43,18 +44,37 @@ function claudeRestartArgs(startArgs, convId, now = {}) {
     if (RESTART_DROPS.has(flag)) { if (!a.includes('=')) i += RESTART_DROPS.get(flag); continue; }
     out.push(a);
   }
-  const at = (flag) => out.indexOf(flag);
+  const at = (flag) => out.findIndex((x) => x === flag || x.startsWith(flag + '='));
+  // r13973 J4: EVERY spelling of the flag goes (`--flag value`, `--flag=value`, a person's own beside the builder's), and ONE takes the
+  // place of the first — or, with none, the place the builder gives it; a falsy value leaves none
   const place = (flag, value, after) => {
-    const i = at(flag);
-    if (value == null || value === '') { if (i >= 0) out.splice(i, 2); return; }
-    if (i >= 0) { out[i + 1] = String(value); return; }
-    let j = 2;
-    for (const f of after) { const k = at(f); if (k >= 0) j = Math.max(j, k + 2); }
+    const first = at(flag);
+    for (let i = out.length - 1; i >= 2; i--) {
+      if (out[i] === flag) out.splice(i, i + 1 < out.length ? 2 : 1);
+      else if (out[i].startsWith(flag + '=')) out.splice(i, 1);
+    }
+    if (value == null || value === '') return;
+    let j = first >= 0 ? Math.min(first, out.length) : 2;
+    if (first < 0) for (const f of after) { const k = at(f); if (k >= 0) j = Math.max(j, k + 2); }
     out.splice(j, 0, flag, String(value));
   };
   const n = now && typeof now === 'object' ? now : {};
   if (Object.prototype.hasOwnProperty.call(n, 'model')) place('--model', n.model && n.model !== 'default' ? n.model : null, ['--name']);
-  if (Object.prototype.hasOwnProperty.call(n, 'permissionMode') && n.permissionMode) place('--permission-mode', n.permissionMode, ['--name', '--model']);
+  if (Object.prototype.hasOwnProperty.call(n, 'permissionMode') && n.permissionMode) {
+    place('--permission-mode', n.permissionMode, ['--name', '--model']);
+    // r13973 J4: THE MODE NEVER COMES BACK WIDER — the skip flag starts a CLI in bypass whatever its mode flag says: out, unless the
+    // mode the CLI last accepted IS bypass
+    if (n.permissionMode !== 'bypassPermissions') for (let i = out.length - 1; i >= 2; i--) if (out[i] === CLAUDE_SKIP_PERMISSIONS_FLAG) out.splice(i, 1);
+  }
   return out;
 }
-module.exports = { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, claudeRestartArgs };
+/** B-60a0 U3 follow (主开发 r13973 J1): THE RESTART's FOLDER — where the CLI SAID it runs (its init's `cwd`: a worktree start's tree,
+ *  where the hub's own resume of the conversation starts it — a stopped conversation is resumed in the folder its transcript names);
+ *  before the CLI said one, the folder the wrapper was started in — except a start that asked for a worktree, which lives in a tree no
+ *  word has named: null (the wrapper refuses «kill» by name). PURE */
+function claudeRestartCwd({ startArgs = [], announced = null, launch = null } = {}) {
+  if (typeof announced === 'string' && announced) return announced;
+  if (Array.isArray(startArgs) && startArgs.some((x) => String(x).split('=')[0] === CLAUDE_WORKTREE_FLAG)) return null;
+  return typeof launch === 'string' && launch ? launch : null;
+}
+module.exports = { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SESSION_ID_FLAG, CLAUDE_WORKTREE_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeRestartArgs, claudeRestartCwd };

@@ -325,7 +325,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     if (noteSpend && (e.reserved || how !== 'stash')) { try { noteSpend({ reason: e.reason || 'peer-message', identity: e.identity || null, hold: null, reservation: e.id, carried: true, drain: how === 'stash' }); } catch (err) { log('[queued] the conversion mark failed (the unit stays counted):', err.message); } }
     e.reserved = false;
     remove(e); persist();   // the unit was taken at the write (the reservation) — a carry charges nothing more
-    emit('carried', e, { how });
+    emit('carried', e, { how, ...(e.card ? { card: { fromName: e.fromName || null, text: e.card.cardText || e.text, recorded: e.text, kind: e.kind, ...(e.card.channel ? { channel: e.card.channel } : {}), ...(e.card.group ? { group: e.card.group } : {}) } } : {}) });   // r13973 J6: the card rides the carry
   }
   function handBack(e, reason) {
     returnUnit(e);
@@ -371,7 +371,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   /** A peer frame was just written to a wrapper whose conversation is in a turn. `charged` = the ladder's authorization
    *  ({reason, identity, hold, session}) — it becomes the RESERVATION here (its hold converted into a stamp named by this
    *  entry's id). `mark` = what a group wake must move when it is carried ({gid, upTo}) or null. */
-  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null } = {}) {
+  function noteWritten(cid, { charged = null, text = '', kind = 'peer', fromName = null, mark = null, since = null, peerName = null, holder = null, waitKey = null, card = null } = {}) {
     const m = mirrorOf(cid);
     const e = {
       id: `qw-${boot}-${++seq}`, cid, at: now(), kind, text: String(text || ''), fromName: fromName || null, digest: digestOf(text), state: 'pending', reserved: false,
@@ -379,6 +379,9 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       mark: mark && mark.gid ? { gid: mark.gid, upTo: Number(mark.upTo) } : null, since: Number.isFinite(since) ? since : null, peerName, holder: holder || null,
       idsAtWrite: m.ids ? [...m.ids] : null, bind: [], startsAt: m.starts, endsAt: m.ends,
       waitKey: waitKey || null,   // (r2, S3) the conversation it waits behind — the old-agent line names it even while the ledger cannot be read
+      // B-60a0 U3 follow (主开发 r13973 J6): a frame whose live card is drawn when a turn CARRIES it (Claude's chat-jump rung: its CLI echoes
+      // nothing) — the card's own fields beside the words the entry already keeps; a frame handed back draws none here (its drain does)
+      ...(card && typeof card === 'object' ? { card: { cardText: typeof card.cardText === 'string' && card.cardText ? card.cardText : null, channel: card.channel || null, group: card.group || null } } : {}),
     };
     if (charged && noteSpend) {
       try { noteSpend({ reason: charged.reason || 'peer-message', identity: charged.identity || null, hold: charged.hold || null, session: charged.session || null, reservation: e.id, behind: waitKey ? { key: waitKey, name: peerName || '' } : null }); e.reserved = true; }

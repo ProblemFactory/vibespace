@@ -210,9 +210,9 @@ try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-identity.js'));
 // fork flags: src/harnesses/claude-transport.js claudeRestartArgs) and the one kill road (src/jump-kill.js), required at the start.
 // The advert (caps.jumpLevels) names only what THIS process serves: «now» with the kill road's module (its agent line is spelled there),
 // «kill» with the restart's builder too; a REMOTE session's CLI runs on its device — no level here (U5 carries one over that road).
-let RA = null; try { RA = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).claudeRestartArgs; } catch { RA = null; }
+let RA = null, RCWD = null; try { ({ claudeRestartArgs: RA, claudeRestartCwd: RCWD } = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js'))); } catch { RA = null; RCWD = null; }   // r13973 J1: the restart's list AND its folder
 let JK = null; try { JK = require(path.join(__dirname, '..', '..', 'src', 'jump-kill.js')); } catch { JK = null; }
-const JUMP_SERVED = OFFSET_MODE || REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' ? [] : (typeof RA === 'function' && typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now']);
+const JUMP_SERVED = OFFSET_MODE || REMOTE_SID || !JK || typeof JK.jumpHead !== 'function' ? [] : (typeof RA === 'function' && typeof RCWD === 'function' && typeof JK.killWithDescendants === 'function' ? ['now', 'kill'] : ['now']);
 if (JUMP_SERVED.length) meta.caps.jumpLevels = JUMP_SERVED;
 let factsFlush = null;
 function noteFacts(msg) {
@@ -636,7 +636,7 @@ function sendChild(line) { // line WITHOUT trailing \n
       if (requeue) inputQueue.push(line);
     }); return; } catch {}
   }
-  if (OFFSET_MODE) { // queue while the pipe is down — flushed after reconnect
+  if (OFFSET_MODE || jumpRestart) { // queue while the pipe is down — flushed after reconnect (r13973 J3: and through a kill's restart — flushed into the NEW CLI)
     inputQueue.push(line);
     if (inputQueue.length > 200) inputQueue.shift();
     log(`queued input while disconnected (${inputQueue.length} pending)`);
@@ -1296,8 +1296,8 @@ function submitUser(line, o, { buffered = false } = {}) {
     if (recordPersonFrame(o, msgId, st.uuid)) buffered = false;
   }
   const stamped = isPersonFrame(o) && typeof o.uuid === 'string' ? o.uuid : null; // the stamp the block above put on it (B-437e)
-  if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping) sayStamp(msgId, stamped); // said as the next line hands it over
-  if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping) { handOver(line, { buffered, msgId, via: 'enter' }); return; }
+  if (stamped && o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart) sayStamp(msgId, stamped); // said as the next line hands it over
+  if (o.webui_steer === true && !origin && !isCommandFrame(o) && stateProven && !stopping && !jumpRestart) { handOver(line, { buffered, msgId, via: 'enter' }); return; }   // r13973 J3: never into a CLI a kill ended
   promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line, msgId, origin, text: frameText(o), preview: framePreview(o), attachments: frameAttachments(o), buffered });
   publishQueue();
   record('queued_input', { msg_id: msgId, turn_id: null });
@@ -1315,6 +1315,7 @@ function drainPromptQueue() {
   let o = null; try { o = JSON.parse(next.line); } catch {}
   forwardUser(next.line, o, next.buffered);
   if (next.jump) jumpWritten(next);   // B-60a0 U3: the jump's message is the CLI's now — its act ends
+  if (next.goalWas && next.forJump) armGoalBound(next.forJump);   // r13973 J8: the message waits behind the clearing — bounded
   if (next.stamp) sayStamp(next.msgId, next.stamp); // B-437e: it reached the CLI now
   log(`drained a held frame at the turn end (${promptQueue.length} still held)`);
 }
@@ -1346,7 +1347,7 @@ function dropHeldForStop({ keep = false } = {}) {   // B-60a0 U3: `keep` = a jum
   endTakenBack(dropped.map((q) => q.msgId), 'stop');   // unit 3's cure: a held Send again put back — its record ends here
   settleCopies(dropped.map((q) => q.msgId)); // put back (or VibeSpace's own): never run — its kept files go
   for (const q of dropped) record('queue_op_result', { op: 'remove', id: q.id, ok: true, msg_id: q.msgId, reason: 'stopped' });
-  for (const q of dropped) { if (q.jump) jumpBack(q, 'a Stop dropped it before it ran'); else if (q.goalWas) restoreGoal(q); }   // B-60a0 U3: a peer's waiting jump — its words back to the hub (the next turn), never the person's composer
+  for (const q of dropped) { if (q.jump) jumpBack(q, 'a Stop dropped it before it ran', 'stop'); else if (q.goalWas) restoreGoal(q); }   // B-60a0 U3: a peer's waiting jump — its words back to the hub (the next turn), never the person's composer
   const putBack = dropped.filter((q) => !q.origin);
   if (putBack.length || keptIds.length || landedIds.length) {
     record('queue_dropped', {
@@ -1407,10 +1408,14 @@ function settleStop(why) {
 // its mode settles the money (the hub's reservation: carried when the frame's turn starts, returned when it is handed back); a jump
 // that leaves unwritten (a person's Stop or remove, a stop that never came, the CLI's end) hands its words back — `peer_result` ok:false
 // + its text, no mode (the hub's hand-back: its slot returned, the words on the next turn) — with ONE `jump_result` {did:'lost', why}.
+const CLI_NAME = 'Claude Code';   // the notice names the CLI by its display name — data the page words, never an id it compares
 const JUMP_STOP_BOUND_MS = Math.max(50, Number(process.env.CLAUDE_WEBUI_JUMP_STOP_MS) || 10000);   // an interrupt the CLI never answers (it answers in ms, measured)
 let jumpSeq = 0;
 let jumpAct = null;       // a «now» acting: { entry, at, ended, bound } — until its message reaches the CLI (or goes back)
 let jumpList = null;      // the restart's list for the ONE startChild call that uses it (restartAfterJump)
+let jumpCwd = null;       // r13973 J1: …and its folder (claudeRestartCwd: where the CLI said it runs)
+let jumpFresh = null;     // r13973 J7: the restart's new handle until its spawn's own word (the 'spawn' event) — or its error
+let cliCwd = null;        // r13973 J1: the folder the CLI SAID it runs in (its main init's cwd — a worktree start's tree)
 let jumpRestart = null;   // a «kill»'s restart in flight: { old (the ended CLI's handle), entry, kill (the kill road's answer) }
 const jumpReplaced = new WeakSet();   // the handles a kill replaced: a late chunk of their output is never read as the new CLI's
 // r13950 (2): WHAT WAS RELAYED INTO THE CLI SINCE ITS START, AS THE CLI ACCEPTED IT — the hub's model / permission-mode / flag-settings
@@ -1476,6 +1481,7 @@ function takeJumpFrame(msg) {
     return;
   }
   if (level === 'kill' && !convId) { back('its conversation has no id yet (its CLI has not said its first word) — a new process could not resume it'); return; }
+  if (level === 'kill' && !RCWD({ startArgs: args, announced: cliCwd, launch: process.cwd() })) { back('its conversation runs in a git worktree whose folder its CLI has not named yet — a new process could not start where it lives'); return; }   // r13973 J1
   placeJump(entry, true);
   if (level === 'kill') { const k = actKill(entry); answer('queued', { did: 'killed', kill: { listed: k.listed, ended: k.ended, noList: k.noList, cut: k.cut } }); }
   else { actNow(entry); answer('queued', { did: 'stopped' }); }
@@ -1497,7 +1503,7 @@ function goalStopForJump(entry) {
   meta.goal = null; meta.goalStatus = null; meta.goalSetAt = null;
   scheduleMeta();
   const frame = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: '/goal clear' }] }, webui_origin: 'jump' };
-  const g = { id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(frame), msgId: '', origin: 'jump', text: '', preview: '/goal clear', attachments: [], buffered: false, goalWas: was };
+  const g = { id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(frame), msgId: '', origin: 'jump', text: '', preview: '/goal clear', attachments: [], buffered: false, goalWas: was, forJump: entry };   // r13973 J8: the message behind it
   promptQueue.splice(Math.max(0, promptQueue.indexOf(entry)), 0, g);
   log("jump: the running goal is cleared before the message (the CLI's goal loop would carry on after it)");
   return ['goal'];
@@ -1512,14 +1518,25 @@ function restoreGoal(q) {
 function jumpNoticeText(j) {
   const s = j.sender;
   const parts = [j.level === 'now' ? `Jumped — ${s} stopped the running turn: what it already did stays, and the message runs now.`
-    : `Jumped — ${s} ended the Claude Code process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
-  if (j.noList) parts.push('Its child processes could not be listed on this machine — only the Claude Code process was ended.');
+    : `Jumped — ${s} ended the ${j.cliName} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.`];
+  if (j.noList) parts.push(`Its child processes could not be listed on this machine — only the ${j.cliName} process was ended.`);
   if ((j.back || []).includes('goal')) parts.push('The running goal was cleared — set it again to go on with it.');
   if ((j.back || []).includes('add-dir')) parts.push('Folders added with /add-dir were not carried to the new process.');
   return parts.join(' ');
 }
+/** r13973 J6: THE ONE MORE LINE when a jump the receiver was told about did not run — by its code (the page words the same code in its
+ *  own language: src/lib/notice-words.js jumpNoticeWords `lost`); the words then ride the conversation's next turn (the hub's hand-back) */
+const JUMP_LOST = Object.freeze({
+  bound: 'the running turn did not stop in time',
+  stop: 'a Stop dropped it',
+  removed: 'it was removed from the queue',
+  ended: 'the agent ended before it could',
+  goal: 'clearing the running goal did not end in time',
+});
+const jumpLostText = (j) => `The message from ${j.sender} did not run: ${JUMP_LOST[j.lost] || JUMP_LOST.ended}. It reaches this conversation on its next turn.`;
 function sayJump(entry, { noList = false, back = [] } = {}) {
-  const j = { level: entry.jump.level, sender: entry.jump.sender, cli: 'claude', ...(noList ? { noList: true } : {}), ...(back.length ? { back } : {}) };
+  entry.told = true;   // r13973 J6: the receiver was told it runs now — if it then does not, the page says so too
+  const j = { level: entry.jump.level, sender: entry.jump.sender, cliName: CLI_NAME, ...(noList ? { noList: true } : {}), ...(back.length ? { back } : {}) };
   record('jump_notice', { jump: j, text: jumpNoticeText(j) });
   durable();   // the notice changes what the conversation is: in the file before it is said (as the queue's own records)
 }
@@ -1542,7 +1559,7 @@ function jumpStopBound(entry) {
   if (!jumpAct || jumpAct.entry !== entry || jumpAct.ended) return;
   log(`jump now: the running turn did not end within ${JUMP_STOP_BOUND_MS} ms of the interrupt — the message goes back (it rides the conversation's next turn)`);
   beginBatch();
-  try { jumpBack(entry, `the running turn did not stop within ${JUMP_STOP_BOUND_MS} ms of the interrupt`); } finally { endBatch(); }
+  try { jumpBack(entry, `the running turn did not stop within ${JUMP_STOP_BOUND_MS} ms of the interrupt`, 'bound'); } finally { endBatch(); }
 }
 /** KILL: the one kill road — what the CLI started listed first, the CLI ended by this process's handle, the listed ones by identity. */
 function actKill(entry) {
@@ -1563,9 +1580,18 @@ function actKill(entry) {
 /** The ended CLI's exit: its pipes are read to their end first (its last records are the killed turn's), never waited on for ever. */
 function jumpCloseThen(old, code, sig) {
   let went = false;
-  const go = () => { if (went) return; went = true; restartAfterJump(code, sig); };
+  const go = () => { if (went) return; went = true; restartHeldThen(() => restartAfterJump(code, sig)); };
   old.once('close', go);
   const t = setTimeout(go, 1000); if (t.unref) t.unref();   // a pipe a process the list missed holds open
+}
+/** A SUITE's HOLD (r13973 J3's legs, placed by fact, never a clock): with $CLAUDE_WEBUI_JUMP_RESTART_HOLD naming a file, the restart
+ *  waits until that file exists (polled every 20 ms, 60 s at most) — what arrives meanwhile meets the restart's window. Unset: at once. */
+function restartHeldThen(fn) {
+  const f = process.env.CLAUDE_WEBUI_JUMP_RESTART_HOLD || '';
+  if (!f) { fn(); return; }
+  const until = Date.now() + 60000;
+  const poll = () => { if (fs.existsSync(f) || Date.now() > until || shuttingDown) fn(); else { const t2 = setTimeout(poll, 20); if (t2.unref) t2.unref(); } };
+  poll();
 }
 /** fence 1 + 5 + r13950 (3): ONE new CLI, through the ordinary start, after the old one ended — its identity on disk at once, said. */
 function restartAfterJump(code, sig) {
@@ -1578,24 +1604,42 @@ function restartAfterJump(code, sig) {
       endKilledTurn();
       lineBufB = Buffer.alloc(0);   // the ended CLI's cut last line is never the new CLI's first
       const list = typeof RA === 'function' ? RA(args, convId, relayed.now) : null;
+      const cwd = typeof RCWD === 'function' ? RCWD({ startArgs: args, announced: cliCwd, launch: process.cwd() }) : null;   // r13973 J1: where the CLI said it runs
       let started = false;
-      if (list) { jumpList = list; try { started = startChild() === true; } finally { jumpList = null; } }   // the ordinary start, this list for this one call
-      jumpRestart = null;
-      if (!started) {
-        log(`jump kill: no new CLI could start on the conversation (${list ? 'its spawn failed' : 'no restart list'}) — this wrapper ends as at any end of its CLI`);
-        for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI could not start again after the kill');
-        endNow = true;
-      } else {
-        if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
-        persistMeta();   // r13950 (3): the new CLI's number and birth are what every reader of the side file reads from now on
-        record('jump_restart', { at: Date.now() });   // the hub moves its own record of the CLI's identity (src/server/stdout/claude-stream-json.js)
-        durable();
-        if (relayed.flags) sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-jump-flags-${process.pid}-${++handSeq}`, request: { subtype: 'apply_flag_settings', settings: relayed.flags } }));
-        drainPromptQueue();   // the message first (a goal's clear right before it)
+      if (list && cwd) { jumpList = list; jumpCwd = cwd; try { started = startChild() === true; } finally { jumpList = null; jumpCwd = null; } }   // the ordinary start, this list and folder for this one call
+      if (!started) { endNow = true; restartFailed(list && cwd ? 'its spawn failed' : 'no restart list or folder'); }
+      else {
+        // r13973 J7: THE SPAWN's OWN WORD FIRST — the record, the identity and the drain wait for it; its error ends as at any end
+        const fresh = child;
+        jumpFresh = fresh;
+        fresh.once('spawn', () => restartSpawned(fresh));
       }
     } finally { endBatch(); }
     if (endNow) finalize(code, sig);
   });
+}
+/** r13973 J7: the new CLI is up — its identity on disk at once and said, the gate opened, the relayed settings first, the message first. */
+function restartSpawned(fresh) {
+  if (jumpFresh !== fresh || shuttingDown) return;
+  jumpFresh = null;
+  beginBatch();
+  try {
+    openGateAfterKill();
+    if (metaTimer) { clearTimeout(metaTimer); metaTimer = null; }
+    persistMeta();   // r13950 (3): the new CLI's number and birth are what every reader of the side file reads from now on
+    record('jump_restart', { at: Date.now() });   // the hub moves its own record of the CLI's identity (src/server/stdout/claude-stream-json.js)
+    durable();
+    if (relayed.flags) sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-jump-flags-${process.pid}-${++handSeq}`, request: { subtype: 'apply_flag_settings', settings: relayed.flags } }));
+    jumpRestart = null;
+    drainPromptQueue();   // the message first (a goal's clear right before it), then what was held through the restart, in order
+  } finally { endBatch(); }
+}
+/** r13973 J7: no new CLI — the waiting jumps go back (said), and the wrapper ends as at any end of its CLI (the caller's finalize). */
+function restartFailed(why) {
+  log(`jump kill: no new CLI could start on the conversation (${why}) — this wrapper ends as at any end of its CLI`);
+  jumpFresh = null;
+  for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, `its CLI could not start again after the kill (${why})`, 'ended');
+  jumpRestart = null;
 }
 /** fence 3: THE KILLED TURN ENDS IN EVERY READER — its CLI can no longer say so. Each ask it left open is withdrawn on its behalf (the
  *  CLI's own control_cancel_request: the hub ends the card and its For-you item); each helper it ran ended with it (task_notification
@@ -1610,41 +1654,67 @@ function endKilledTurn() {
     record('system', { subtype: 'task_notification', task_id: task.id || null, tool_use_id: tuid, status: 'killed', summary: "ended with its CLI process (a jump's kill)", session_id: convId, webui_jump: mark });
     delete meta.tasks[tuid];
   }
-  if (turnBusy || cliOwesTurn || stopping || awaitingStart) record('result', { subtype: 'error_during_execution', is_error: true, session_id: convId, duration_ms: 0, num_turns: 0, total_cost_usd: 0, webui_jump: mark });
+  // r13973 J2: NO money fact (no cost, no turn count, no duration — the one cost fold reads a total, and a made-up nought would close a
+  // segment); a deliberate stop by its mark (webui_jump — the hub's reader reads it as one: src/server/stdout/claude-stream-json.js)
+  if (turnBusy || cliOwesTurn || stopping || awaitingStart) record('result', { subtype: 'error_during_execution', is_error: true, session_id: convId, webui_jump: mark });
   if (stateProven) record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_jump: mark });
-  if (stopping) { settleStopCopies("its CLI was ended by a jump's kill"); stopping = null; }
-  turnBusy = false; awaitingStart = false; cliOwesTurn = false; handed.length = 0; landedThisTurn = []; cliState = null;
-  clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
   meta.streaming = false; scheduleMeta();
   durable();
+}
+/** r13973 J3: THE TURN GATE STAYS SHUT THROUGH THE RESTART — a person's frame is held (the jump's message runs first), a hand-over is
+ *  refused (notSteerable: 'restarting'), a line for the CLI waits for the new one (sendChild) — and opens at the new CLI's spawn: nothing
+ *  runs, nothing owed (the frames handed to the ended CLI were settled by its exit) */
+function openGateAfterKill() {
+  if (stopping) settleStop("its CLI was ended by a jump's kill");   // the Stop window's own settle (its frames, its held interrupt)
+  turnBusy = false; awaitingStart = false; cliOwesTurn = false; handed.length = 0; landedThisTurn = []; cliState = null;
+  clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
 }
 /** The jump's message reached the CLI: its act ends. */
 function jumpWritten(entry) {
   if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; }
+  if (entry.goalBound) { clearTimeout(entry.goalBound); entry.goalBound = null; }
+}
+/** r13973 J8: THE GOAL's CLEARING HAS A BOUND — the message waits behind it no longer than the jump's own named bound, then goes back. */
+function armGoalBound(entry) {
+  if (!entry || !entry.jump || entry.goalBound) return;
+  entry.goalBound = setTimeout(() => {
+    entry.goalBound = null;
+    if (!promptQueue.includes(entry)) return;
+    log(`jump: the running goal's clearing did not end within ${JUMP_STOP_BOUND_MS} ms — the message goes back (it rides the conversation's next turn)`);
+    beginBatch();
+    try { jumpBack(entry, `the running goal's clearing did not end within ${JUMP_STOP_BOUND_MS} ms`, 'goal'); } finally { endBatch(); }
+  }, JUMP_STOP_BOUND_MS);
+  if (entry.goalBound.unref) entry.goalBound.unref();
 }
 /** A jump that leaves unwritten: its words back to the hub (no mode: about an earlier frame — the hub's hand-back returns its slot and
  *  the words ride the next turn), said once by `jump_result`. */
-function jumpBack(entry, why) {
+function jumpBack(entry, why, code = 'ended') {
   const i = promptQueue.indexOf(entry);
   if (i >= 0) { promptQueue.splice(i, 1); publishQueue(); }
   const j = entry.jump;
   if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; }
+  if (entry.goalBound) { clearTimeout(entry.goalBound); entry.goalBound = null; }
   if (entry.handedBack) return;
   entry.handedBack = true;
-  record('peer_result', { ok: false, reason: String(why), text: j.peerText, fromName: j.fromName, peerKind: j.peerKind });
+  const { peerText: text, fromName, peerKind } = j;
+  record('peer_result', { ok: false, reason: String(why), text, fromName, peerKind });
   record('jump_result', { jumpId: j.jumpId, level: j.level, did: 'lost', why: String(why), at: Date.now() });
+  // r13973 J6: the receiver was told the message runs now — ONE more line says it did not (by its code)
+  if (entry.told) { const n = { level: j.level, sender: j.sender, cliName: CLI_NAME, lost: Object.prototype.hasOwnProperty.call(JUMP_LOST, code) ? code : 'ended' }; record('jump_notice', { jump: n, text: jumpLostText(n) }); durable(); }
 }
 
 const NOT_STEERABLE = {
   command: 'a command runs between turns — it runs when this turn ends',
   origin: "VibeSpace's own message runs between turns — it runs when this turn ends",
   stopping: 'the turn is being stopped — it runs as soon as the stop settles',
+  restarting: 'the agent is starting again — it runs as soon as it is up',   // r13973 J3
   unproven: 'this agent has not shown it can take a message into a running turn — it runs when this turn ends',
 };
 function notSteerable(entry, o) {
   if (entry.origin) return 'origin';
   if (!opensTurn(o) || isCommandFrame(o)) return 'command';
   if (stopping) return 'stopping';
+  if (jumpRestart) return 'restarting';   // r13973 J3: a kill's restart in flight — nothing is handed to the CLI it ended
   if (!stateProven) return 'unproven';
   return null;
 }
@@ -1735,7 +1805,7 @@ function handleQueueOp(msg) {
     return;
   }
   const [dropped] = promptQueue.splice(idx, 1);
-  if (dropped.jump) jumpBack(dropped, 'the person removed it from the queue');   // B-60a0 U3: its words back to the hub (the next turn)
+  if (dropped.jump) jumpBack(dropped, 'the person removed it from the queue', 'removed');   // B-60a0 U3: its words back to the hub (the next turn)
   else if (dropped.goalWas) restoreGoal(dropped);
   endTakenBack([dropped.msgId], 'remove');   // unit 3's cure: a held Send again removed — its record ends here
   record('queue_op_result', { op, id, ok: true, msg_id: dropped.msgId });
@@ -1855,6 +1925,7 @@ function processLine(line) {
     const starts = msg.type === 'system' && msg.subtype === 'init' && busyWord;
     if (msg.type === 'system' && msg.subtype === 'init') noteInitNames(msg); // B-fcd6: the witness that this CLI names the frames a turn took
     if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') noteConvId(msg.session_id);   // B-5a4d's root: the record follows the CLI's id
+    if (msg.type === 'system' && msg.subtype === 'init') { if (typeof msg.cwd === 'string' && msg.cwd) cliCwd = msg.cwd; if (typeof msg.permissionMode === 'string' && msg.permissionMode) relayed.now.permissionMode = msg.permissionMode; }   // r13973 J1 / J4: where the CLI runs and the mode it runs in, by its own word
     if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg); // B-fcd6: a record carrying a rider's stamp keeps it
     if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg); // r5807: what the CLI SAYS it still holds
     const idle = msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle';
@@ -1910,6 +1981,8 @@ function processLine(line) {
     } else if (msg.type === 'result' || (idle && !awaitingStart)) {
       turnBusy = false; awaitingStart = false; turnEnded = true;
       if (jumpAct) jumpAct.ended = true;   // B-60a0 U3: the turn a «now» interrupted ended — the window settles what follows
+      // r13973 J2: …and its result is a DELIBERATE stop on every reader (the hub's: the turn's end, the walled-turn road, auto-resume)
+      if (jumpAct && msg.type === 'result' && !jumpAct.marked) { jumpAct.marked = true; msg.webui_jump = { level: 'now' }; line = JSON.stringify(msg); }
       if (msg.type === 'result') {
         // B-28b1 (TELL, DO NOT PRETEND): the follow-up the window interrupted on its init ended. If it still reached the model,
         // the fact rides ITS OWN result record (a second client and a reload read the same line) and the page says it once,
@@ -2026,7 +2099,7 @@ function startChild() {
   const spawnArgs = OFFSET_MODE ? args.map(a => a.split('__VS_OFFSET__').join(String(remoteOffset))) : (jumpList || args);   // B-60a0 U3: a jump's restart list — the same spawn, cwd, env and pipes
   try {
     child = spawn(cmd, spawnArgs, {
-      cwd: process.cwd(),
+      cwd: jumpCwd || process.cwd(),   // r13973 J1: a kill's restart starts where the CLI said it runs
       env: process.env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -2124,12 +2197,16 @@ function startChild() {
   });
 
   child.on('error', (err) => {
+    // r13973 J5: a handle a kill REPLACED never ends the wrapper over the CLI that replaced it
+    if (jumpReplaced.has(me)) { log(`the CLI a jump ended said an error (${(err && err.code) || 'error'}) — not this wrapper's end`); return; }
+    // r13973 J7: the restart's new CLI could not start — its jumps go back, said, and the wrapper ends as at any end of its CLI
+    if (me === jumpFresh) { lastChildError = String((err && err.message) || err).slice(0, 200); childDead = true; beginBatch(); try { restartFailed(`its spawn failed: ${(err && err.code) || 'error'}`); } finally { endBatch(); } finalize(null, null); return; }
     childDead = true;
     lastChildError = String(err.message || err).slice(0, 200);
     log(`Child error: ${err.message}`);
     if (OFFSET_MODE && remoteExited === null && remoteMayRun && !shuttingDown) { endMayRun(); return; }
     if (OFFSET_MODE && remoteExited === null && !shuttingDown) { scheduleReconnect(); return; }
-    for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI could not start');   // B-60a0 U3: a waiting jump's words go back first
+    for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI could not start', 'ended');   // B-60a0 U3: a waiting jump's words go back first
     process.exit(1);
   });
 
@@ -2165,7 +2242,7 @@ function scheduleReconnect() {
 
 let shuttingDown = false;
 function finalize(exitCode, signal) {
-  for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran');   // B-60a0 U3: a waiting jump's words go back
+  for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   shuttingDown = true;
   // Flush any remaining partial line
   const rest = lineBufB.toString('utf8').trim();
@@ -2385,6 +2462,8 @@ try {
           const hubGoal = typeof parsed.webui_origin === 'string' && !!parsed.webui_origin;
           if (stopHold && hubGoal) { log(`a goal ${meta.goal ? 'set' : 'clear'} of the hub's own (${parsed.webui_origin.slice(0, 40)}) while a Stop holds: the meta written, the CLI not asked, the hold stands`); continue; }
           if (stopHold) endStopHold('the person set a goal');   // B-fcd6: the page's goal door is the person's act
+          // r13973 J3: a kill's restart in flight — the goal waits for the new CLI, after the jump's message (never the ended CLI's input)
+          if (jumpRestart) { promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(goalFrame), msgId: '', origin: 'goal', text: '', preview: cmdText, attachments: [], buffered: false }); publishQueue(); log('a goal set while a jump restarts the CLI — held for the new one'); continue; }
           forwardUser(JSON.stringify(goalFrame), goalFrame, false);
           log(`Goal ${meta.goal ? 'set (native): ' + meta.goal.substring(0, 80) : 'cleared (native)'}`);
           continue;
