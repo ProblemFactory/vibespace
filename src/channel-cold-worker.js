@@ -162,7 +162,7 @@ const OPS = {
     const list = [];
     let failed = null;
     for (const name of names) {
-      let buf; try { buf = await readRange(path.join(m.dir, name, 'cold', MANIFEST)); } catch (e) { if (!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) failed = failed || (e && e.code) || 'manifest-unreadable'; continue; }
+      let buf; try { buf = await readRange(path.join(m.dir, name, 'cold', MANIFEST)); } catch (e) { if (!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'))) failed = failed || (e && e.code) || 'manifest-read-failed'; continue; }
       try { list.push({ name, json: JSON.parse(buf.toString('utf8')) }); } catch { list.push({ name, unparsed: true }); }
     }
     return failed ? { list, failed } : { list };
