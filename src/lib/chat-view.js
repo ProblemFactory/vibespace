@@ -416,6 +416,7 @@ const REKEY_PAGE = [
   ['_wfVerdicts', 'cannot', 'a workflow run\'s id → its verdict'],
   ['_inFlightTools', 'cannot', 'the tool calls\' ids the harness says run now'],
   ['_publishedUserFiles', 'cannot', 'the files a person published, by path'],
+  ['_lookPathCards', 'cannot', 'the look cards still drawn by their path (B-38ce, 主开发 r13978 / r14020): their elements, asked again at the turn\'s end — never a card id'],
 ];
 
 class ChatView {
