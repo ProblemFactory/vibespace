@@ -387,6 +387,7 @@ function startChild() {
   child.on('exit', (code, signal) => {
     // r11718 U1: the CLI's OWN exit and its moment, kept on EVERY end (its own, a restart's, this wrapper's signal)
     meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();
+    endBubbles('exit', mine); sayUnknownSteps(mine);   // B-f3d9 W3: THIS process's open bubbles end, and its unknown types are said ONCE a type (every end)
     if (mine !== child) return; // an old child after a restart
     child = null;
     if (restarting) return;   // the restart path starts the next one
@@ -413,6 +414,7 @@ function restartChild(why, now = false, { kill = null } = {}) {
   if (!child) { if (!childEnding) startChild(); return; }   // B-bba6: a process still saying its last words ends this wrapper
   restarting = true;
   const old = child;
+  endBubbles('restart', old);   // B-f3d9 W3: every bubble the old process left open ends at its restart (Stop, Steer, a switch)
   if (!turnOpenOn.has(old)) lateErrorOf.set(old, servedModel());   // B-bba6: replaced after its own turn ended — its late error is said once, under ITS model
   if (!turnOpenOn.has(old)) lateSkipOf.set(old, { said: new Set(), allApproved: !!allApprovedOf.get(old), turn: lastTurn });   // r11401: …and its late SKIP, once a line
   old.once('exit', () => { restarting = false; if (!shuttingDown) startChild(); });
@@ -474,8 +476,49 @@ const startedLine = (started) => !started.length ? 'Antigravity started a subage
 // B-2063 (r9724 (6)): THE STEP TYPES the handler draws nothing for, MEASURED (1.5.25, the fixture above): user_input (the person's
 // own line echoed, no text), system_message (a sub's completion reaching the parent: the card says it), error_message (it carried
 // no text) — silent. Any OTHER type the handler does not name is said ONCE a process in this log (its type, its step), never on the page
-const SILENT_STEPS = new Set(['user_input', 'system_message', 'error_message']);
+// B-f3d9 W3 (主开发 r9903 / r13999): THE CHECKPOINT IS SILENT BY NAME — a CLI bookkeeping step, NEVER MEASURED in a stream: its only
+// sources are this file's header (:13-14, the headless docs' list) and the store's own step types (src/agy-store.js «23 CHECKPOINT»,
+// whose transcript draws none). Nothing in the tree records 1.4.3's types as a closed set (scripts/fixtures/antigravity-cli-1.4.3.json
+// samples three types from three conversations, no whole turn)
+const SILENT_STEPS = new Set(['user_input', 'system_message', 'error_message', 'checkpoint']);
 const unseenSteps = new Set();
+// B-f3d9 W3 (r9903: «an unknown type is ONE record a type a process, WITH A COUNT, never a record a step» — the journal is bounded
+// (MAX_BUFFER) and a flood would push the written records out): each agy process's steps of a type this table does not name are
+// COUNTED here, and ONE `step_unknown` record a type is written when that process ends (its own exit, a restart's, this wrapper's
+// end) — {stepType, count, firstStep, pid}; the page draws none (journal-only). The log line at the first sight stays (once a wrapper)
+const unknownOf = new Map();   // an agy process → Map(step type → {count, firstStep})
+function countUnknownStep(from, s) {
+  const type = clip(String(s.step_type), 60);
+  if (!unknownOf.has(from)) unknownOf.set(from, new Map());
+  const m = unknownOf.get(from);
+  const row = m.get(type);
+  if (row) row.count++;
+  else m.set(type, { count: 1, firstStep: Number.isInteger(s.step_index) ? s.step_index : null });
+}
+/** The process's ONE record a type (W3) — `of` one process, or every one still counted (this wrapper's own end). */
+function sayUnknownSteps(of = undefined) {
+  for (const [proc, m] of [...unknownOf]) {
+    if (of !== undefined && proc !== of) continue;
+    unknownOf.delete(proc);
+    for (const [stepType, r] of m) record('step_unknown', { sessionId: meta.sessionId, stepType, count: r.count, firstStep: r.firstStep, pid: proc && proc.pid ? proc.pid : null });
+  }
+}
+// B-f3d9 W3 (r9903: «the reply text: its end said only for a bubble that was opened, after the done step's own last chunk; every open
+// bubble is ended at a stop or a restart»): each agy step's text is its OWN bubble (messageId `${conversation}:${step}`), and the page
+// closed a text stream only at a tool, a kind switch or the turn's end — so a reply that ended before a wait (the measured turn: step 4's
+// text, then the subagents' wait until step 5's system message) stood in its streaming frame (its pictures not drawn) for the whole
+// wait, and a stretch agy runs by itself (no prompt_end) kept it so until the person's next line. ONE `message_end` {messageId, how} a
+// bubble that DREW TEXT: after its DONE (or ERROR) step's own last chunk ('done' / 'error'); at a restart (Stop, Steer, a switch:
+// 'restart'), at its process's end ('exit') and at a turn's end ('turn-end') for one still open. A step with no text (the capture's
+// lone DONE steps 1 and 8) opened none and ends none. The page closes THAT bubble alone (src/acp-message-manager.js _processMessageEnd)
+const openBubbles = new Map();   // messageId → the agy process whose text opened it
+function endBubbles(how, of = undefined) {
+  for (const [messageId, proc] of [...openBubbles]) {
+    if (of !== undefined && proc !== of) continue;
+    openBubbles.delete(messageId);
+    record('message_end', { sessionId: meta.sessionId, messageId, how });
+  }
+}
 let subTimer = null;
 /** THE ONE GATE every store read passes (the token law): src/agy-store-fs.js — agy-store's verdict on the RELATIVE path,
  *  then no link anywhere past the store root and O_NOFOLLOW (the hub's reader of a sub that already ran opens files
@@ -730,7 +773,10 @@ function handleEvent(line, from = null) {
     const key = `${s.conversation_id || sid}:${s.step_index}`;
     const closes = !stoppedChild(from) && noteStep(s, key);   // B-60a0 U2: the open-step ledger (a stopped process's steps are no turn's)
     if (s.step_type === 'agent_response') {
-      if (typeof s.text_delta === 'string' && s.text_delta) record('update', { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text: s.text_delta } } });
+      if (typeof s.text_delta === 'string' && s.text_delta) { record('update', { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', messageId: key, content: { type: 'text', text: s.text_delta } } }); openBubbles.set(key, from); }
+      // W3: the bubble's END rides its DONE (or ERROR) step AFTER that step's own last chunk (the capture's steps 4, 6 and 12 carry
+      // their final text on the DONE line), and only for a bubble that drew text
+      if ((s.state === 'DONE' || s.state === 'ERROR') && openBubbles.has(key)) { openBubbles.delete(key); record('message_end', { sessionId: sid, messageId: key, how: s.state === 'DONE' ? 'done' : 'error' }); }
     } else if (s.step_type === 'tool') {
       const ti = s.tool_info || {};
       const name = s.tool_name || ti.name || 'tool';
@@ -790,9 +836,12 @@ function handleEvent(line, from = null) {
       noteEcho(s, from);   // W2 (r9903 / r10251): a witness «seen», tied by order — never «read»
     } else if (s.step_type === 'error_message') {
       noteErrorStep(s, key);   // W2 (r10251): ONE record per error step (the stream gives no words); the page words it, no notice here
-    } else if (!SILENT_STEPS.has(String(s.step_type)) && !unseenSteps.has(String(s.step_type))) {
-      unseenSteps.add(String(s.step_type));
-      log(`agy step type not drawn: ${clip(String(s.step_type), 60)} (step ${s.step_index}, state ${clip(String(s.state || ''), 20)}) — said once a process`);   // B-2063 (r9724 (6)): never silent, never on the page
+    } else if (!SILENT_STEPS.has(String(s.step_type))) {
+      countUnknownStep(from, s);   // W3: counted a process; its ONE record a type at that process's end (sayUnknownSteps)
+      if (!unseenSteps.has(String(s.step_type))) {
+        unseenSteps.add(String(s.step_type));
+        log(`agy step type not drawn: ${clip(String(s.step_type), 60)} (step ${s.step_index}, state ${clip(String(s.state || ''), 20)}) — said once a process`);   // B-2063 (r9724 (6)): never silent, never on the page
+      }
     }
     // B-f3d9 (主开发 r9903 / r13999): A NUMBER IS FILED UNDER WHAT IT COUNTS — a step's usage counts ONE model call (the 1.5.25 capture:
     // each agent_response step's own tokens), never the conversation's running total, which only a result writes into meta.usage (the
@@ -1367,6 +1416,7 @@ function stopRunningTurn(why, steeredBy = null, { now = false, kill = null } = {
   return true;
 }
 function endPrompt(mine, stopReason, error, opts) {
+  endBubbles('turn-end');   // B-f3d9 W3: a bubble still open when its turn ends (no DONE came) ends before the turn's own end record
   record('prompt_end', { promptId: mine.id, stopReason, error: error || null, ...(stopReason === 'error' ? servedField() : {}) });
   turnErrorEnd = null;   // B-882d: any end clears it — only agy's own ERROR result sets it again (the result road, after this)
   if (activePrompt === mine) activePrompt = null;
@@ -1691,6 +1741,7 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
   const theirs = dying.filter((q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue && typeof q.text === 'string');
   if (theirs.length) record('queue_dropped', { ...droppedRecordFor(theirs.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: q.text, attachments: [] })), { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: 'exit' });
   if (dying.length) publishQueue();   // r10015 (R4): the queue is said EMPTY at the exit (after its put-back, the order Stop keeps) — the last listing never names a line that is gone
+  endBubbles('exit'); sayUnknownSteps();   // B-f3d9 W3: this wrapper's own end — what no process end said yet (a CLI that never exited before it)
   meta.streaming = false; meta.activePromptId = null;
   // B-882d's wider gap (主开发 r9147 (3)): the pair the hub reads in the last record (src/exit-facts.js), as chat-wrapper writes it — the child's
   // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start,

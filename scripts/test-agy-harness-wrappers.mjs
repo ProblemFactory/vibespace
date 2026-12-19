@@ -1593,7 +1593,9 @@ console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subag
   // r9901 (4): what the stream itself names at each start (its initial_prompt), read from the measured lines
   const PROMPT = Object.fromEntries(fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
     .filter((o) => o.step_update?.state === 'DONE' && o.step_update.tool_name === 'invoke_subagent').map((o) => [o.step_update.subagent_info.subagents[0].conversation_id, o.step_update.subagent_info.subagents[0].initial_prompt]));
-  const onPage = (w) => w.records.filter((r) => r.type === 'acp' && /not drawn|checkpoint/i.test(JSON.stringify(r))).map((r) => r.kind);   // a record of the journal naming the unseen type
+  // B-f3d9 W3: the unseen type is the fake agy's INVENTED «stand_in_unknown_type» (its `unknowntype` road: the checkpoint is silent
+  // by name now); its own journal-only `step_unknown` record (㉛) is no page record
+  const onPage = (w) => w.records.filter((r) => r.type === 'acp' && r.kind !== 'step_unknown' && /not drawn|checkpoint|stand_in_unknown_type/i.test(JSON.stringify(r))).map((r) => r.kind);   // a record of the journal naming the unseen type
   const wlog = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
   const env = (home, more = {}) => ({ HOME: home, AGY_WEBUI_RESUME_ID: P0, AGY_WEBUI_SUB_TAIL_MS: '200', AGY_WEBUI_SUB_LOOK_MS: '3000', ...more });
   const lines = (w) => w.all('notice', (r) => r.noticeKind === 'subagents');
@@ -1611,16 +1613,16 @@ console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subag
   const ONCE = "      if (!toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents', { once: true });\n";
   const RELEASE = path.join(MUTBIN, 'agy-wrapper-b2063-release.js');   // the release's branch: no row from this step, the line at the first update AND at DONE
   fs.writeFileSync(RELEASE, anchored(anchored(src, OPEN, "      if (false) {\n", 'B-2063 release open'), ONCE, "      if (s.state === 'DONE' || !toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents');\n", 'B-2063 release line'));
-  const UNSEEN = "      log(`agy step type not drawn: ";
+  const UNSEEN = "        log(`agy step type not drawn: ";
   const QUIET = path.join(MUTBIN, 'agy-wrapper-b2063-quiet.js');   // the release: a step type it does not name says nothing anywhere
-  fs.writeFileSync(QUIET, anchored(src, UNSEEN, "      if (false) log(`agy step type not drawn: ", 'B-2063 quiet'));
+  fs.writeFileSync(QUIET, anchored(src, UNSEEN, "        if (false) log(`agy step type not drawn: ", 'B-2063 quiet'));
   // r9901 (6): the follow's reds — each a copy of THIS wrapper with one road taken out
   const mut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-b2063-${name}.js`); fs.writeFileSync(f, anchored(src, anchor, to, `B-2063 ${name}`)); return f; };
   const NO_PROMPT = mut('noprompt', "prompt: (sp && sp.prompt) || '', answer: null,", "prompt: '', answer: null,");   // af70317f7: a card's task from the store alone
   const NO_LATE = mut('nolate', '  for (const [key, s] of open) { if (!s.subId && s.named && !subs.has(s.named)) adoptSub(key, s.named); }', '  void 0;');   // the id DONE named is never tried again
   const EXIT_LINE_FIRST = mut('exitlinefirst', '  try { for (const [key, sp] of spawns) if (sp.said && !sp.subId && !sp.lineSaid) {', '  if (false) try { for (const [key, sp] of spawns) if (sp.said && !sp.subId && !sp.lineSaid) {');   // af70317f7: the owed line with no last link
   const EXIT_SILENT = mut('exitsilent', "  for (const sp of spawns.values()) if (sp.said && !sp.subId && !sp.lineSaid) { sp.lineSaid = true; notice('info', sp.said, 'subagents', { once: true }); }\n  if (!subs.size) return;\n", '  if (!subs.size) return;\n');   // the owed line lost at exit
-  const PAGE_NOTICE = mut('pagenotice', UNSEEN, "      notice('info', `agy step type not drawn: ");   // the unseen type said ON THE PAGE
+  const PAGE_NOTICE = mut('pagenotice', UNSEEN, "        notice('info', `agy step type not drawn: ");   // the unseen type said ON THE PAGE
   const lateRun = async (name, wrapper) => {   // the store's rows land AFTER the steps' DONE named their ids, inside the look (5 s)
     const home = plant(name, { rows: false }), w = startWrapper({ env: env(home, { AGY_WEBUI_SUB_LOOK_MS: '5000' }), wrapper });
     try {
@@ -1649,19 +1651,19 @@ console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subag
  lines: lines(w).map((r) => r.text), log: wlog(w), tasks: Object.fromEntries(w.all('subagent').map((r) => [r.subId, r.task])) }; } finally { await w.stop(); } })(),
     (async () => { const w = startWrapper({ env: env(plant('b2063-b', { rows: false }), { AGY_WEBUI_SUB_LOOK_MS: '1000' }) }); try { await run(w, { lineN: 2 }); await sleep(1200); return { rows: [rowOf(w, `${P0}:2`), rowOf(w, `${P0}:3`)], cards: w.all('subagent').length, lines: lines(w).map((r) => [r.text, r.once === true]) }; } finally { await w.stop(); } })(),
     (async () => { const w = startWrapper({ env: env(plant('b2063-r')), wrapper: RELEASE }); try { await run(w, { lineN: 4 }); return { rows: w.all('update', (r) => r.update?.sessionUpdate === 'tool_call' && r.update.title === 'invoke_subagent').length, cards: w.all('subagent').length, lines: lines(w).map((r) => r.text) }; } finally { await w.stop(); } })(),
-    (async () => { const w = startWrapper({ env: env(plant('b2063-d', { rows: false })) }); try { await w.until(() => w.find('session'), 8000, 'session'); for (const m of ['d1', 'd2']) { const n = w.all('prompt_end').length; w.send({ type: 'chat-input', text: 'hello there', msgId: m }); await w.until(() => w.all('prompt_end').length > n, 8000, 'a plain turn'); } return { log: wlog(w), page: onPage(w) }; } finally { await w.stop(); } })(),
-    (async () => { const w = startWrapper({ env: env(plant('b2063-dq', { rows: false })), wrapper: QUIET }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'hello there', msgId: 'q1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { log: wlog(w) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-d', { rows: false })) }); try { await w.until(() => w.find('session'), 8000, 'session'); for (const m of ['d1', 'd2']) { const n = w.all('prompt_end').length; w.send({ type: 'chat-input', text: 'unknowntype hello there', msgId: m }); await w.until(() => w.all('prompt_end').length > n, 8000, 'a plain turn'); } return { log: wlog(w), page: onPage(w) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-dq', { rows: false })), wrapper: QUIET }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'unknowntype hello there', msgId: 'q1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { log: wlog(w) }; } finally { await w.stop(); } })(),
     (async () => { const w = startWrapper({ env: env(plant('b2063-t')), wrapper: NO_PROMPT }); try { await run(w, { cards: 2 }); return { tasks: Object.fromEntries(w.all('subagent').map((r) => [r.subId, r.task])) }; } finally { await w.stop(); } })(),
-    (async () => { const w = startWrapper({ env: env(plant('b2063-dp', { rows: false })), wrapper: PAGE_NOTICE }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'hello there', msgId: 'p1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { page: onPage(w) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-dp', { rows: false })), wrapper: PAGE_NOTICE }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'unknowntype hello there', msgId: 'p1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { page: onPage(w) }; } finally { await w.stop(); } })(),
   ]);
   const [L, LR, X, XR, XB, XBR] = await Promise.all([lateRun('b2063-l', WRAPPER), lateRun('b2063-lr', NO_LATE), exitRun('b2063-x', WRAPPER, { land: true }), exitRun('b2063-xr', EXIT_LINE_FIRST, { land: true }), exitRun('b2063-xb', WRAPPER, { land: false }), exitRun('b2063-xbr', EXIT_SILENT, { land: false })]);
   ok('the measured 1.5.25 turn: each «subagent» step that names invoke_subagent IS a row — opened at its first update, closed at its DONE (two steps, two rows)', A.rows.every((r) => r.open && r.closed), A.rows);
   ok('…each row\'s CARD, linked to its sub by the id the stream itself names at DONE (the store holds the two rows): step 2 → part00\'s sub, step 3 → part01\'s', A.cards.length === 2 && A.cards.some(([k, id, role]) => k === `${P0}:2` && id === S1 && role === 'Probe part00') && A.cards.some(([k, id, role]) => k === `${P0}:3` && id === S2 && role === 'Probe part01'), A.cards);
   ok('…and NO «Antigravity started» line: both starts carry their card (the release said it twice a start)', A.lines.length === 0, A.lines);
-  ok('the three step types the handler draws nothing for, MEASURED (user_input, system_message, error_message), stay silent — not even this log names them', !/not drawn: (user_input|system_message|error_message)/.test(A.log), A.log.split('\n').filter((l) => /not drawn/.test(l)));
+  ok('the step types the handler draws nothing for — three MEASURED (user_input, system_message, error_message) and the checkpoint SILENT BY NAME (B-f3d9 W3: never measured in a stream; the fake agy\'s plain turn sends one, twice over D\'s two turns) — stay silent: not even this log names them', !/not drawn: (user_input|system_message|error_message|checkpoint)/.test(A.log) && !/not drawn: checkpoint/.test(D.log), [...A.log.split('\n'), ...D.log.split('\n')].filter((l) => /not drawn/.test(l)));
   ok('a start whose store holds NO row for its sub: no card can be made — the row still opens and closes, and its line is said ONCE, after the look, marked once', B.cards === 0 && B.rows.every((r) => r.open && r.closed) && B.lines.length === 2 && B.lines.every(([, once]) => once) && B.lines.some(([t]) => t === 'Antigravity started 1 subagent: self (Probe part00)') && B.lines.some(([t]) => t === 'Antigravity started 1 subagent: self (Probe part01)'), B);
   ok('RED CONTROL — the release\'s branch over the same lines and the same store: no row, no card, and the line TWICE a start (the owner\'s twenty grey lines)', R.rows === 0 && R.cards === 0 && R.lines.length === 4 && R.lines.filter((t) => /Probe part00/.test(t)).length === 2 && R.lines.filter((t) => /Probe part01/.test(t)).length === 2, R);
-  ok('a step type the handler does not name (the fake agy\'s «checkpoint», twice over two turns): ONE line in the wrapper\'s log a process, nothing on the page (no record of the journal names it)', (D.log.match(/agy step type not drawn: checkpoint /g) || []).length === 1 && D.page.length === 0, { lines: D.log.split('\n').filter((l) => /not drawn/.test(l)), page: D.page });
+  ok('a step type the handler does not name (the fake agy\'s INVENTED «stand_in_unknown_type», 10 000 steps a turn over two turns): ONE line in the wrapper\'s log a process, nothing on the page (no page record names it — its one journal-only record is ㉛\'s)', (D.log.match(/agy step type not drawn: stand_in_unknown_type /g) || []).length === 1 && D.page.length === 0, { lines: D.log.split('\n').filter((l) => /not drawn/.test(l)), page: D.page });
   ok('RED CONTROL — a copy that says nothing of it (the release): the same turn leaves no line anywhere', !/not drawn/.test(DQ.log), DQ.log.split('\n').filter((l) => /not drawn/.test(l)));
   ok('RED CONTROL — the page half: a copy that says the unseen type ON THE PAGE is seen in the journal', DP.page.length >= 1, DP.page);
   // r9901 (4): the card's task — 1.5.25's store holds no task for a sub (no messages folder); the stream named it at the start
@@ -2373,12 +2375,7 @@ console.log('— ㉙ r11718 U2 (L1): once the wrapper ends, NOTHING is written t
   ok('㉙ r11875 RED CONTROL (the at-once write scheduled as before): with the timer stretched neither shows', aoRed.turn === false && aoRed.queued === false, aoRed);
 }
 
-console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
-{
-  const OWN = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8');
-  for (const [n, c, e] of [...judge('heavy', LEG, OWN, OTHER), ...controls('heavy', LEG, OWN, OTHER)]) ok(n, verdictOf(c), e);
-}
-
+console.log('— ㉚ B-f3d9 THE USAGE FAULT (lane bl-accounts, 主开发 r9903 / r13999): a step\'s usage is filed under what it counts, never over the conversation\'s total');
 {
   // B-f3d9 (主开发 r9903 / r13999): THE USAGE FAULT — a step's usage counts ONE model call; only a result writes the conversation's running
   // total into the sidecar (meta.usage: the attach's odometer, src/acp-message-manager.js sidecarTotals). The measured 1.5.25 turn with its
@@ -2413,6 +2410,93 @@ console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its 
     !!U.mid && !!U.mid.stepUsage && U.mid.stepUsage.total_tokens === lastStep.usage.total_tokens && U.mid.stepUsage.step === lastStep.step_index && odometer(U.mid) !== lastStep.usage.total_tokens, { mid: U.mid && { usage: U.mid.usage, stepUsage: U.mid.stepUsage } });
   ok('B-f3d9 …and after the result the sidecar\'s usage IS the result\'s running total', odometer(U.after) === Number(resultU.total_tokens), { after: U.after && U.after.usage, want: resultU.total_tokens });
   ok('B-f3d9 RED (the release: a step\'s usage written over the total): mid-turn the sidecar\'s odometer reads ONE call\'s tokens — the figure a page attached then showed as the conversation\'s total', odometer(UR.mid) === Number(lastStep.usage.total_tokens), { mid: UR.mid && UR.mid.usage });
+}
+
+console.log('— ㉛ B-f3d9 W3 (lane bl-accounts, 主开发 r9903 / r13999): THE CLOSED TABLE — a reply bubble ends at its own DONE and at a stop; the checkpoint silent by name; an unknown type ONE record a type a process, with its count');
+{
+  // Every placement is an order the leg holds: the measured 1.5.25 turn whole (its prompt_end read); a Stop sent after the open bubble's
+  // chunk was read, the stand-in's gate never written (its DONE never comes); the wrapper's own end waited for to its close
+  const P0w = '00000001-0000-4000-8000-000000000001';
+  const capW = fs.readFileSync(path.join(REPO, 'scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.step_update).map((o) => o.step_update);
+  const drew = [...new Set(capW.filter((s) => s.step_type === 'agent_response' && s.text_delta).map((s) => s.step_index))];   // the steps whose text opened a bubble: 4, 6, 12
+  const lone = [...new Set(capW.filter((s) => s.step_type === 'agent_response').map((s) => s.step_index))].filter((i) => !drew.includes(i));   // the lone DONE steps: 1, 8
+  const text4 = capW.filter((s) => s.step_index === drew[0] && s.text_delta).map((s) => s.text_delta).join('');
+  const srcW = fs.readFileSync(WRAPPER, 'utf8');
+  const w3mut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-f3d9-w3-${name}.js`); fs.writeFileSync(f, anchored(srcW, anchor, to, `B-f3d9 W3 ${name}`)); return f; };
+  const NO_DONE_END = w3mut('nodoneend', "      if ((s.state === 'DONE' || s.state === 'ERROR') && openBubbles.has(key)) { openBubbles.delete(key); record('message_end', { sessionId: sid, messageId: key, how: s.state === 'DONE' ? 'done' : 'error' }); }\n", '');   // the release: a bubble ends only with its turn
+  const NO_RESTART_END = w3mut('norestartend', "  endBubbles('restart', old);", '  void 0;');   // the restart's own end taken out
+  const PER_STEP = w3mut('perstep', '      countUnknownStep(from, s);', "      record('step_unknown', { sessionId: meta.sessionId, stepType: String(s.step_type), count: 1 });");   // a record a step
+  const CKPT_LOUD = w3mut('ckptloud', "const SILENT_STEPS = new Set(['user_input', 'system_message', 'error_message', 'checkpoint']);", "const SILENT_STEPS = new Set(['user_input', 'system_message', 'error_message']);");   // the checkpoint an unknown type again
+  const amm = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
+  const PageNoEnd = mutantCopies('agy-harness-w3', REPO).load('src/acp-message-manager.js', editAnchor(amm, "      case 'message_end': return this._processMessageEnd(record, emit);", '      // (the release: no end of one bubble)', 'src/acp-message-manager.js'), 'no-message-end').AcpMessageManager;
+  const measured = async (name, wrapper) => {
+    const home = path.join(ROOT, name);
+    fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli', 'brain', P0w, '.system_generated', 'subagents'), { recursive: true });
+    const w = startWrapper({ env: { HOME: home, AGY_WEBUI_RESUME_ID: P0w, AGY_WEBUI_SUB_TAIL_MS: '200', AGY_WEBUI_SUB_LOOK_MS: '1000' }, wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'measured1525', msgId: 'mw3' });
+      await w.until(() => w.find('prompt_end'), 8000, 'the measured turn');
+      return w.records.filter((r) => r.type === 'acp');
+    } finally { await w.stop(); }
+  };
+  const stopRun = async (name, wrapper) => {
+    const home = path.join(ROOT, name); fs.mkdirSync(home, { recursive: true });
+    const w = startWrapper({ env: { HOME: home, AGY_STUB_STEP_GATE: path.join(ROOT, name + '.never') }, wrapper });   // the gate is never written: the open step's DONE never comes
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'gatetext please', msgId: 'sw3' });
+      const open = await w.until(() => w.find('update', (r) => r.update?.sessionUpdate === 'agent_message_chunk' && r.update.content?.text === 'Working it out'), 8000, 'the open bubble');
+      w.send({ type: 'interrupt' });
+      await w.until(() => w.find('prompt_end'), 8000, 'the Stop ends the turn');
+      const recs = w.records.filter((r) => r.type === 'acp');
+      const ends = recs.filter((r) => r.kind === 'message_end' && r.messageId === open.update.messageId);
+      return { ends: ends.map((r) => r.how), before: ends.length > 0 && recs.indexOf(ends[0]) < recs.findIndex((r) => r.kind === 'prompt_end') };
+    } finally { await w.stop(); }
+  };
+  const unknownRun = async (name, wrapper) => {
+    const home = path.join(ROOT, name); fs.mkdirSync(home, { recursive: true });
+    const w = startWrapper({ env: { HOME: home }, wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      for (const m of ['u1', 'u2']) { const n = w.all('prompt_end').length; w.send({ type: 'chat-input', text: 'unknowntype hello there', msgId: m }); await w.until(() => w.all('prompt_end').length > n, 15000, 'a turn of 10 000 steps of the invented type'); }
+      w.child.kill('SIGTERM');   // r11718 U1: the wrapper ends its CLI first, then itself — that process's end says its unknown types
+      await w.until(() => w.closed, 15000, 'the wrapper ended (its records whole)');
+      return w.all('step_unknown').map((r) => ({ stepType: r.stepType, count: r.count, firstStep: r.firstStep }));
+    } finally { await w.stop(); }
+  };
+  const [M, MR, S, SR, K, KR, KC] = await Promise.all([measured('f3d9-w3-m', WRAPPER), measured('f3d9-w3-mr', NO_DONE_END), stopRun('f3d9-w3-s', WRAPPER), stopRun('f3d9-w3-sr', NO_RESTART_END), unknownRun('f3d9-w3-k', WRAPPER), unknownRun('f3d9-w3-kr', PER_STEP), unknownRun('f3d9-w3-kc', CKPT_LOUD)]);
+  const endsOf = (recs) => recs.filter((r) => r.kind === 'message_end');
+  const lastChunkAt = (recs, id) => { let k = -1; recs.forEach((r, i) => { if (r.kind === 'update' && r.update?.sessionUpdate === 'agent_message_chunk' && r.update.messageId === id) k = i; }); return k; };
+  const pageAt = (recs, Mgr) => {   // the first reply bubble (step 4's) on a page fed the journal up to step 6's first chunk
+    const mm = new Mgr('w3');
+    const k6 = recs.findIndex((r) => r.kind === 'update' && r.update?.messageId === `${P0w}:${drew[1]}`);
+    for (const r of recs.slice(0, k6 < 0 ? recs.length : k6)) mm.processLive(r);
+    const b = mm.messages.find((m) => m.role === 'assistant' && m.content?.[0]?.type === 'text');
+    return { status: b ? b.status : null, own: !!b && b.content[0].text === text4, live: mm._turnLive === true, k6 };
+  };
+  const ME = endsOf(M);
+  ok('㉛ the measured 1.5.25 turn: ONE message_end a bubble that drew text — its steps ' + drew.join(', ') + ', each «done» — and none for the lone DONE steps ' + lone.join(', ') + ' (no bubble opened)',
+    JSON.stringify(ME.map((r) => r.messageId)) === JSON.stringify(drew.map((i) => `${P0w}:${i}`)) && ME.every((r) => r.how === 'done') && drew.length === 3 && lone.length === 2, ME.map((r) => [r.messageId, r.how]));
+  ok('㉛ …each end is the record RIGHT AFTER its DONE line\'s own last chunk (the capture\'s steps carry their final text on the DONE line)',
+    ME.length === 3 && ME.every((r) => M.indexOf(r) === lastChunkAt(M, r.messageId) + 1), ME.map((r) => [r.messageId, M.indexOf(r), lastChunkAt(M, r.messageId)]));
+  ok('㉛ RED (the release: no end at a DONE — a bubble ends only with its turn): the same turn writes no «done» end', endsOf(MR).every((r) => r.how !== 'done'), endsOf(MR).map((r) => [r.messageId, r.how]));
+  const pW = pageAt(M, AcpMessageManager), pR = pageAt(MR, AcpMessageManager), pP = pageAt(M, PageNoEnd);
+  ok('㉛ THE PAGE: step ' + drew[0] + '\'s reply, ended before the subagents\' wait, is COMPLETE while the turn still runs — read just before step ' + drew[1] + '\'s first chunk (its pictures draw; it no longer stands in its streaming frame)', pW.own && pW.live && pW.status === 'complete' && pW.k6 > 0, pW);
+  ok('㉛ RED (the release\'s journal, no end at a DONE, on this page): at the same point that reply is still «streaming»', pR.own && pR.live && pR.status === 'streaming', pR);
+  ok('㉛ RED (this journal on the release\'s page, no end of one bubble): at the same point that reply is still «streaming»', pP.own && pP.live && pP.status === 'streaming', pP);
+  ok('㉛ A STOP while a reply bubble is open (its DONE never comes): ONE end for it, «restart», before the turn\'s own end', JSON.stringify(S.ends) === '["restart"]' && S.before, S);
+  ok('㉛ RED (the restart\'s own end taken out): the same Stop never ends it «restart» (the turn\'s end does it)', !SR.ends.includes('restart'), SR);
+  ok('㉛ AN UNKNOWN TYPE: 10 000 steps of the invented type a turn, two turns, one process — ONE record at that process\'s end, its count 20 000 (never a record a step, nor a turn); the checkpoint each turn sends, silent BY NAME, has none',
+    K.length === 1 && K[0].stepType === 'stand_in_unknown_type' && K[0].count === 20000 && Number.isInteger(K[0].firstStep), K);
+  ok('㉛ RED (a record a step): the same two turns write 20 000 records', KR.filter((r) => r.stepType === 'stand_in_unknown_type').length === 20000, { records: KR.length });
+  ok('㉛ RED (the checkpoint an unknown type again): its own record comes, its count 2 (one a turn)', KC.some((r) => r.stepType === 'checkpoint' && r.count === 2), KC);
+}
+
+console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
+{
+  const OWN = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8');
+  for (const [n, c, e] of [...judge('heavy', LEG, OWN, OTHER), ...controls('heavy', LEG, OWN, OTHER)]) ok(n, verdictOf(c), e);
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

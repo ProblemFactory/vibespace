@@ -330,6 +330,22 @@ class AcpMessageManager extends MessageWindow {
     this.streams.clear();
     this._userEcho = null;
   }
+  /** B-f3d9 W3 (主开发 r9903 / r13999): A REPLY BUBBLE's OWN END — the agy wrapper writes ONE `message_end` {messageId, how} a bubble that
+   *  drew text (after its DONE step's own last chunk; at a restart, an exit or a turn's end for one still open). THAT bubble alone leaves
+   *  its streaming frame (its pictures draw: src/lib/chat-renderers.js addPictures) — before, it stood «streaming» until a tool, a kind
+   *  switch or the turn's end, so a reply that ended before a long subagent wait kept its frame for the whole wait, and a stretch agy ran
+   *  by itself (no prompt_end) kept it until the person's next line. Any other open bubble stays as it is; an end naming no open
+   *  bubble (one already closed by a tool or the turn's end) changes nothing. */
+  _processMessageEnd(rec, emit) {
+    const id = rec && typeof rec.messageId === 'string' ? rec.messageId : '';
+    if (!id) return;
+    for (const [key, msgId] of [...this.streams]) {
+      if (key.slice(key.indexOf(':') + 1) !== id) continue;
+      const m = this.messageIndex.get(msgId);
+      if (m && m.status === 'streaming') { m.status = 'complete'; if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } }); }
+      this.streams.delete(key);
+    }
+  }
   _closeStreams(kindPrefix, emit) {
     for (const [key, id] of [...this.streams]) {
       if (kindPrefix && !key.startsWith(kindPrefix)) continue;
@@ -378,12 +394,14 @@ class AcpMessageManager extends MessageWindow {
       case 'queue_dropped': return this._processQueueDropped(record, emit); // lane stop-refills-composer: Stop's put-back (the base's one method)
       case 'notice': return this._processNotice(record, emit);
       case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn
+      case 'message_end': return this._processMessageEnd(record, emit);   // B-f3d9 W3 (r9903): ONE reply bubble's end — that bubble alone completes
       case 'subagent': return this._processSubagent(record, emit);
       // `sub` = a SUBAGENT's own step (lane agy-subagent-cards): never the parent's card — its virtual session
       // sub-<subId> draws it (src/server/acp-subagents.js reads the same journal), so it falls to the default below
       case 'usage': return this._processUsage(record, emit);
       // client_request / notification / peer_result / permission_rules /
-      // jump_result (B-60a0 U2: a waiting jump's later word — its hub reader is U5's): journal-only. `permission_rules` is named here for the same reason
+      // jump_result (B-60a0 U2: a waiting jump's later word — its hub reader is U5's) /
+      // step_unknown (B-f3d9 W3: agy's step types the wrapper's table does not name, ONE record a type a process with its count): journal-only. `permission_rules` is named here for the same reason
       // codex's normalizer lists it in SKIPPED_EVENT_TYPES — it is the typed
       // answer to the read-only `read-permission-rules` verb, correlated by
       // requestId to one pending HTTP read, never a card and never a client

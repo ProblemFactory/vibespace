@@ -89,6 +89,9 @@
 //                                   «N lines, M bytes» — the measured live shape, never the file's text (lane ci-351-reds)
 //       text naming `bulk`        → 300 agent_response steps of 4 000 chars (1.2 MB, 300 bubbles): the wrapper's journal passes its
 //                                   800 KB ring, whose cut takes the `session` record first (lane agy-harness-fixes-2)
+//       text naming `unknowntype` → 10 000 DONE steps of a type NO table names, before the reply — its name INVENTED
+//                                   (stand_in_unknown_type: no capture holds an unknown type, by its nature) — B-f3d9 W3 (主开发
+//                                   r9903): the wrapper's ONE record a type a process, with its count, never a record a step
 //       text naming `quiet`       → a turn that only runs a tool and prints NO text (the stop-check nudge's shape): the
 //                                   run_command step ACTIVE then DONE (with `skipped` too: never DONE — a real skip), the
 //                                   result SUCCESS, then jetski's guess on stderr «jetski: no output produced — a tool
@@ -358,6 +361,7 @@ async function turn(text) {
     out({ event: 'step_update', step_update: { conversation_id: cid, step_index: k, state: 'DONE', step_type: 'agent_response', text_delta: ' — done.' } });
   }
   if (/\bbetween\b/.test(text)) { const k = step++; out({ event: 'step_update', step_update: { conversation_id: cid, step_index: k, state: 'DONE', step_type: 'agent_response', text_delta: 'First part.' } }); await gateOpen(); }
+  if (/\bunknowntype\b/.test(text)) for (let k = 0; k < 10000; k++) out({ event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'DONE', step_type: 'stand_in_unknown_type' } });   // B-f3d9 W3: the invented type (above)
   if (/\boverlap\b/.test(text)) { const a = step++, b = step++; toolStep(a, 'ACTIVE'); toolStep(b, 'ACTIVE'); await gateOpen(); toolStep(a, 'DONE'); await gateOpen('.2'); toolStep(b, 'DONE'); }
   modelCall(i);
   out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'agent_response', text_delta: reply.slice(0, 12) } });
