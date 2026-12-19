@@ -86,7 +86,10 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     if (st.error) { el.innerHTML = `<div class="ns-pv-via dim">${escHtml(t('Could not read what it may use: {why}', { why: st.error }))}</div>`; return; }
     const v = st.data; if (!v) return;
     const f = v.facts;
-    const kinds = Object.fromEntries(v.kinds.map((k) => [k.kind, k]));
+    // THE PAINT's OWN ROWS (主开发 r13965, test-may-use-chrome ㉔): a row's words are made here at EVERY paint and never written back
+    // into the reply — a fold pressed and pressed back, or the narrow line crossed, paints the SAME reply again; a sign-in row's
+    // sentence written into it was wrapped around itself at the second paint («Reads your Reads your AWS credentials … credentials …»)
+    const kinds = Object.fromEntries(v.kinds.map((k) => [k.kind, Array.isArray(k.rows) ? { ...k, rows: k.rows.map((r) => ({ ...r })) } : k]));
     const on = `<span class="ns-on">${escHtml(t('On'))}</span>`;
     const head = `<div class="ns-col-h"><span>${escHtml(t('VibeSpace’s own records — grants by resource; what its Task Groups grant is already ticked'))}</span></div>`
       + (f.live ? '' : `<div class="ns-pv-via dim mu-stored">${escHtml(t('Not running now — judged by what is stored for it'))}</div>`);

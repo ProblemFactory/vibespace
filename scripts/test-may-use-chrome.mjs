@@ -32,7 +32,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, withoutVendorKeys, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, withoutVendorKeys, CHROME_QUIET, anchored } from './scratch.mjs';
+import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r13965: ㉔'s RED — the release's paint, built as the product builds its own bundle
 import { mintRoot, startHub } from './hub-boot.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
@@ -302,6 +303,59 @@ console.log('— ㉔ B-1bdf U3b: another store\'s «Always» drawn by its store\
   check('㉔ zh: the same row in Chinese, «不经询问读取你的 AWS 凭据» (the store\'s name never translated), under 「登录凭据」', !!zh && zh.name === '不经询问读取你的 AWS 凭据' && zh.back && zh.card.includes('登录凭据'), zh);
   await clearView(); await sleep(300);
   await shot('may-use-signin-aws-zh.png');
+  // 主开发 r13965 — ONE REPLY PAINTED AGAIN (the hosted first try of 12-15: the zh row read «不经询问读取你的 不经询问读取你的 AWS 凭据 凭据» —
+  // the release's paint wrote the row's sentence INTO the reply it drew, and the narrow line crossed painted that reply again). The
+  // SAME reply is painted again by the product's own two roads, each a fact: the narrow line crossed (the section's shape turns), the
+  // sign-in kind's fold pressed and pressed back (its aria-expanded turns), the wide shape again — and the row reads its sentence ONCE.
+  // RED: the release's paint, a bundle built from this source with its one line back, served to the page for one load — on the same
+  // roads its row reads the sentence wrapped around itself.
+  const SENT = '不经询问读取你的 AWS 凭据', HEAD = '不经询问读取你的';
+  const repaint = async () => {
+    const narrow = await sizeTo(360);
+    const folds = [];
+    for (let k = 0; k < 2; k++) folds.push(await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(SEC + ' [data-res-tog="signin"]')}); if (!b) return null; b.click(); const n = document.querySelector(${JSON.stringify(SEC + ' [data-res-tog="signin"]')}); return n ? n.getAttribute('aria-expanded') : null; })()`));
+    const row = await rowOf();
+    return { narrow: !!narrow, folds, row, painted: !!narrow && folds.length === 2 && folds[0] != null && folds[1] != null && folds[0] !== folds[1] && !!row };
+  };
+  const again1 = await repaint();
+  check(`㉔ zh: ONE reply painted again by the product's own roads — the narrow line crossed both ways, the sign-in fold pressed and pressed back (${JSON.stringify(again1.folds)}) — the row still reads «${SENT}» once`, again1.painted && again1.row.name === SENT, again1);
+  let redBundle = null, redErr = '';
+  try {
+    const SECSRC = fs.readFileSync(path.join(repo, 'src/lib/may-use-section.js'), 'utf8');
+    const released = anchored(SECSRC, 'const kinds = Object.fromEntries(v.kinds.map((k) => [k.kind, Array.isArray(k.rows) ? { ...k, rows: k.rows.map((r) => ({ ...r })) } : k]));', 'const kinds = Object.fromEntries(v.kinds.map((k) => [k.kind, k]));', 'the release\'s paint: the reply\'s own rows drawn');
+    const MUT = path.join(root, 'mut-paint');
+    fs.cpSync(path.join(repo, 'src'), path.join(MUT, 'src'), { recursive: true });
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(MUT, 'node_modules'));
+    fs.writeFileSync(path.join(MUT, 'src/lib/may-use-section.js'), released);
+    redBundle = buildClientBundle({ repo, root: MUT, outFile: path.join(MUT, 'bundle-mut.js') }).buf;
+  } catch (e) { redErr = String((e && e.message) || e).split('\n')[0]; }
+  let served = 0;
+  const onBundle = async (d) => {
+    let m = null; try { m = JSON.parse(d); } catch { return; }
+    if (!m || m.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = m.params;
+    let mine = false; try { mine = !!redBundle && new URL(request.url).pathname === '/bundle.js'; } catch { mine = false; }
+    try {
+      if (mine) { served++; await cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }, { name: 'Cache-Control', value: 'no-store' }], body: redBundle.toString('base64') }); }
+      else await cdp('Fetch.continueRequest', { requestId });
+    } catch { }
+  };
+  let red = null;
+  if (redBundle) {
+    sock.on('message', onBundle);
+    await cdp('Network.enable'); await cdp('Network.setCacheDisabled', { cacheDisabled: true });
+    await cdp('Fetch.enable', { patterns: [{ urlPattern: '*bundle.js*', requestStage: 'Request' }] });
+    red = (await reopen('zh')) ? await rowOf() : null;
+    const redAgain = red ? await repaint() : null;
+    await cdp('Fetch.disable'); sock.off('message', onBundle);
+    red = { first: red, again: redAgain, served };
+  }
+  const wrapped = (n) => typeof n === 'string' && n.split(HEAD).length - 1 >= 2;
+  check(`㉔ RED CONTROL: the release's paint (its bundle served ${served} time(s)) on the same roads reads the sentence wrapped around itself — ${red && red.again && red.again.row ? `«${red.again.row.name}»` : redErr || 'no row read'}`, !!red && served >= 1 && !!red.again && red.again.painted && wrapped(red.again.row.name), red || redErr);
+  // the tree's own bundle again, before the Take back
+  const back = (await reopen('zh')) ? await rowOf() : null;
+  if (redBundle) { await cdp('Network.setCacheDisabled', { cacheDisabled: false }); await cdp('Network.disable'); }
+  check(`㉔ zh: the tree's own page again (the release's bundle was served for ${served} load(s), then no more) — the row reads «${SENT}» once`, !!back && back.name === SENT, back);
   // the Take back on the page (the person's press): the row leaves; the next call naming the file is asked again
   await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(AWSROW + ' [data-kind="aws"]')}); if (b) b.click(); return !!b; })()`);
   const gone = await until(`!document.querySelector(${JSON.stringify(AWSROW)})`, 10000);
