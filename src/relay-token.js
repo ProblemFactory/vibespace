@@ -240,8 +240,9 @@ function retiredAlertOf({ entry = 'frp:token', at = 0 } = {}) {
  *  item's words: what does not take effect, why in one sentence, the door. `since` the client's start (an ISO minute) or nothing. */
 const UNPROVEN_TEXT = 'Public addresses are not being updated: a relay client this instance cannot prove its own is running';
 const UNPROVEN_DETAIL = 'The relay client in this home (process {pid}, running since {since}) looks like this instance\'s, but its run record holds no start, so VibeSpace never changes, restarts or ends it, and new or changed public addresses do not take effect while it runs. Take it over in Plugins › Public URLs (frp) › Take it over, or end that process on this machine.';
-const UNPROVEN_DETAIL_NO_SINCE = 'The relay client in this home (process {pid}) looks like this instance\'s, but its run record holds no start, so VibeSpace never changes, restarts or ends it, and new or changed public addresses do not take effect while it runs. Take it over in Plugins › Public URLs (frp) › Take it over, or end that process on this machine.';
-/** → { text, detail, i18n, message } — never a forward, an address or a folder */
+const UNPROVEN_DETAIL_NO_SINCE = 'The relay client in this home (process {pid}) looks like this instance\'s, but its run record holds no start, so VibeSpace never changes, restarts or ends it, and new or changed public addresses do not take effect while it runs. Its start could not be read either, so Plugins › Public URLs (frp) offers no take-over for it: end that process on this machine.';
+/** → { text, detail, i18n, message } — never a forward, an address or a folder. r14027 V6: with no start read, the detail names only the
+ *  road that exists there (the page offers a take-over only with the start it sends) */
 function unprovenAlertOf({ pid = 0, since = 0 } = {}) {
   const p = Number.isInteger(Number(pid)) && Number(pid) > 0 ? String(Number(pid)) : '?';
   const at = Number(since) > 0 ? new Date(Number(since)).toISOString().slice(0, 16).replace('T', ' ') + 'Z' : null;

@@ -179,6 +179,7 @@ class PortForwardManager {
     rec.publicSub = r.subdomain || rec.publicSub || null;
     rec.publicPort = r.remotePort || rec.publicPort || null;
     this._published.add(rec.id);
+    this._saidLeaves(rec);   // r14027 V2: THE ONE LANDING of every publish (the sweep's, a person's press, a mode change): its refusal episodes are over
     this._dropSaid = false;   // lane frp-token-proof: the relay takes a login again — the next drop is a new episode
     // lane job-notice-dedupe (fb-666f37fd38): the relay's success is THE fact a service job's public-URL state follows — told
     // here, in the same tick, whoever published (the heal sweep, a restore, a machine link, the Ports panel, the job itself)
@@ -838,6 +839,7 @@ class PortForwardManager {
     rec.publicUrl = null; rec.publicName = null; delete rec.protoPending;
     if (!keepName) { rec.publicSub = null; rec.publicPort = null; rec.publicProto = null; if (this._state.names) delete this._state.names[id]; }
     this._published.delete(id);
+    this._saidLeaves(rec);   // r14027 V2: it no longer wants an address
     this._persist({ now });
     if (now) { await this._landing(now); meanwhile(); }   // S-ports (R2): asked again ON THE YES — a publish that came while the landing waited stands, said in the same words
     this._emit();
@@ -904,9 +906,12 @@ class PortForwardManager {
     const m = this[kind === 'cleanup' ? '_cleanupSaid' : '_pubSaid'];
     if (m) for (const [c, ids] of m) if (ids.delete(rec.id) && !ids.size) m.delete(c);
   }
+  /** r14027 V2: the forward leaves BOTH its marks — at a publish's landing and where it stops wanting an address (a person's Unpublish,
+   *  a confirmed removal): a mark it kept would hide every later episode of that code, for any forward, for the hub's life */
+  _saidLeaves(rec) { this._saidOver('publish', rec); this._saidOver('cleanup', rec); }
   _sayPublishRefusal(e, rec) {
-    const code = (e && e.code) || 'relay_publish_failed', reason = String((e && e.message) || code).slice(0, 300);
-    if (this._saidOnce('publish', rec, code)) this.log(`[ports] a forward's public address could not be published (${code}): ${reason} — said once while this cause stands`);
+    const code = (e && e.code) || 'relay_publish_failed';   // r14027 V4: the line by its CODE alone (a message can hold a chosen subdomain or the forward's name); the words stay on the row
+    if (this._saidOnce('publish', rec, code)) this.log(`[ports] a forward's public address could not be published (${code}) — said once while this cause stands; the forward's row says why`);
   }
   async _republish(rec) {
     if (!rec.publicUrl || !this.plugins) return true;
@@ -915,8 +920,7 @@ class PortForwardManager {
     if (!localPort) return false; // not active — nothing to bind the proxy to
     try {
       const r = await this._relayBounded(this.plugins.frpPublish(rec.id, localPort, { preferPort: rec.publicPort || 0, preferSub: rec.publicSub || '', proto: rec.protoOverride || rec.publicProto || '' }), rec, 'republish');   // r3287: bounded
-      this._adoptPublish(rec, r);
-      this._saidOver('publish', rec);   // r13964 / r13967 (3): this forward's cause is over (another forward's stands)
+      this._adoptPublish(rec, r);   // its marks leave there (r14027 V2: the one landing)
       return true;
     } catch (e) {
       // r3287: NO ANSWER in time — the row is left as it is (no unpublish: the relay may well serve it), said on the row, retried by the heal sweep
@@ -987,11 +991,12 @@ class PortForwardManager {
    *  a machine-link event still heals immediately via onMachineLinked. */
   async _healSweep() {
     let changed = false;
-    { const live = new Set(this._state.forwards.map((r) => r.id)); for (const k of ['_pubSaid', '_cleanupSaid']) if (this[k]) for (const [c, ids] of this[k]) { for (const id of [...ids]) if (!live.has(id)) ids.delete(id); if (!ids.size) this[k].delete(c); } }   // r13967 (3): a forward gone leaves the marks
     // r3660: a job's row whose job the engine KNOWS no longer asks for its address (ownerAsks false: a take-down the relay answered late
     // left the address on the row) is never published again here — the jobs engine's pass takes it down; unknown (null) keeps this road
     const jm = (() => { try { return this.getJobs && this.getJobs(); } catch { return null; } })();
     const asksNot = (rec) => { try { return !!(rec.ownerJob && jm && typeof jm.ownerAsks === 'function' && jm.ownerAsks(rec.ownerJob, rec.remotePort) === false); } catch { return false; } };
+    // r13967 (3) / r14027 V2: only a forward that still NEEDS a publish keeps its marks (one gone, published, owed a removal or no longer asked for leaves them)
+    { const want = new Set(this._state.forwards.filter((r) => !r.forwardGone && !r.orphan && r.publicUrl && !this._published.has(r.id) && !r.unpublishOwed && !asksNot(r)).map((r) => r.id)); for (const k of ['_pubSaid', '_cleanupSaid']) if (this[k]) for (const [c, ids] of this[k]) { for (const id of [...ids]) if (!want.has(id)) ids.delete(id); if (!ids.size) this[k].delete(c); } }
     for (const rec of this._state.forwards) {
       if (rec.forwardGone || rec.orphan) continue;   // B-73c4: a row that is only an owed removal — the owed pass's (below)
       const needStart = !this._live.has(rec.id);
@@ -1077,7 +1082,7 @@ class PortForwardManager {
       return true;
     } catch (e) {
       const code = (e && e.code) || 'relay_unpublish_failed', reason = String((e && e.message) || code).slice(0, 300), was = rec.unpublishOwed;
-      if (!owe) { rec.error = 'the old public address could not be taken down: ' + reason; if (this._saidOnce('cleanup', rec, code)) this.log(`[ports] an old public address could not be taken down (${code}): ${reason} — said once while this cause stands`); return false; }   // a cleanup: said (ONCE a cause, r13964), never owed
+      if (!owe) { rec.error = 'the old public address could not be taken down: ' + reason; if (this._saidOnce('cleanup', rec, code)) this.log(`[ports] an old public address could not be taken down (${code}) — said once while this cause stands; the forward's row says why`); return false; }   // a cleanup: said (ONCE a cause, r13964), never owed
       rec.unpublishOwed = { code, reason, since: (was && was.since) || Date.now(), ...(was && was.ownerSet ? { ownerJob: was.ownerJob || null, ownerSet: true } : {}) };   // r5421: a refused retry keeps whose old address it is
       if (!was || was.code !== code) this.log(`[ports] a forward's public address could not be taken down (${code}) — kept in Ports, owed: ${reason}`);
       return false;
@@ -1087,6 +1092,7 @@ class PortForwardManager {
   _settleConfirmed(rec) {
     if (rec.forwardGone || rec.orphan) { this._state.forwards = this._state.forwards.filter((r) => r !== rec); this._healRetryAt.delete(rec.id); return; }
     rec.publicUrl = null; rec.publicName = null; delete rec.protoPending; this._published.delete(rec.id);
+    this._saidLeaves(rec);   // r14027 V2: a confirmed removal — it no longer wants an address
     // r5486 (S6): a service waiting on this row (its publish refused while the old address was up) is published NOW — a reconcile of the
     // jobs engine is OWED; it is asked ONCE, after the caller's own save and broadcast, never in the middle of the owed pass and never
     // on a timer (two settles of one confirm — its late answer and the pass — ask once)

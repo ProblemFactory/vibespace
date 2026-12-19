@@ -46,7 +46,6 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
-import { endId, idOf } from './lib/ends-by-identity.mjs';   // ⑫: the stand-ins this suite started, ended by their identity
 
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -359,119 +358,82 @@ try {
     const rl = loginRun(anchored(SRC, NOW_LS, "        fs.readSync(fd, b, 0, b.length, from);\n", 'r7308 the release login read'));
     ok(rl && rl.ok === false, `⑨ RED CONTROL (the release's read): the older refusal is read as the newest login state (${JSON.stringify(rl)}) — the watch would stamp a trial and restart frpc`, rl);
   }
-  // ═══ ⑫ r13964 / r13967 (row B-81ac): THE RELAY CLIENT THIS INSTANCE CANNOT PROVE ITS OWN — the sweep's refusals said ONCE a cause (two
-  // forwards over many passes, one passing at every pass: one line; never a forward's id), ONE For-you notice (the alert door: openCap; memory
-  // only once filed; the held tray waited for; standing; gone at the client's end and at a take-over; the vault locked judges nothing), the
-  // row's and the confirm's words by code, the notice's bound pinned to the sweep's pace. REDS: the release's publish (no notice), the
-  // release's republish line (a line a forward a pass), a mark any pass clears (a line every pass), a sweep slower than the bound ═══
-  console.log('⑫ r13964: the relay client this instance cannot prove its own — said once, one notice, true words');
+  // ═══ ⑫ r13964 / r13967 / r14027 (row B-81ac): THE SWEEP's REFUSALS SAID ONCE A CAUSE — two forwards over many passes, one passing at
+  // every pass: one line, by its code alone, never a forward's id; a forward refused at the sweep and then published by a person's press
+  // leaves its mark (a later episode of that code is said again); the row's and the confirm's words by code; the notice's bound pinned to
+  // the sweep's pace. The notice's own scenes are scripts/test-frp-unproven-notice.mjs (r14027 V7). REDS: the release's republish line
+  // (a line a forward a pass), a mark any pass clears (a line every pass), the mark as it stood (never said again), a slower sweep ═══
+  console.log('⑫ r13964: the sweep\'s refusals said once a cause, a mark that never goes stale, the words, the pace');
   {
-    const FRP12 = require(path.join(REPO, 'src/plugins/frp.js'));
-    const SI12 = global.setInterval, held12 = [];
-    global.setInterval = (fn, ms, ...a) => { if (ms !== 60e3) return SI12(fn, ms, ...a); const t = SI12(fn, 40, ...a); held12.push(t); return t; };   // the plugin's minute look, quick
-    try {
-      // (1) THE JOURNAL — a real PortForwardManager over a stand-in relay: forward A passes at every pass, forward B is refused unproven at
-      // every pass (its publish and its cleanup)
-      const journal = async (PFmod, tag) => {
-        const d = path.join(T, 'pf12-' + tag); fs.mkdirSync(d, { recursive: true });
-        const row = (id, n) => ({ id, hostId: 'host-' + id, remotePort: 8000 + n, label: id, publicUrl: `tcp://relay.test:${22000 + n}`, error: null });
-        fs.writeFileSync(path.join(d, 'port-forwards.json'), JSON.stringify({ forwards: [row('pf-a', 1), row('pf-b', 2)] }, null, 2));
-        const unproven = () => Object.assign(new Error('This home\'s relay client frpc (pid 4242) is not proven this instance\'s own'), { code: 'relay_run_unproven' });
-        const plugins = { async frpPublish(name) { if (name === 'pf-b') throw unproven(); return { name, remotePort: 22001, proto: 'tcp', url: 'tcp://relay.test:22001' }; }, async frpUnpublish(name) { if (name === 'pf-b') throw unproven(); return { ok: true }; } };
-        const lines = [];
-        const pf = new PFmod.PortForwardManager({ hosts: { list: () => [] }, dataDir: d, plugins, broadcast: () => { }, log: (l) => lines.push(String(l)), getJobs: () => null });
-        try {
-          pf._start = async () => { }; pf._probeForward = () => { }; pf.reprobe = async () => { };
-          for (const id of ['pf-a', 'pf-b']) pf._live.set(id, { rec: { localPort: 47900 }, sockets: new Set(), server: { close() { } } });
-          for (let i = 0; i < 6; i++) { pf._healRetryAt.clear(); pf._published.delete('pf-a'); await pf._healSweep(); }   // six passes, each forward asked
-        } finally { clearInterval(pf._watch); }
-        const pub = lines.filter((l) => !/taken down/.test(l) && (/\(relay_run_unproven\)/.test(l) && /publish/.test(l) || /^re-publish /.test(l))).length;   // the tip's one line, or the release's line a forward a pass (its red)
-        const clean = lines.filter((l) => /could not be taken down \(relay_run_unproven\)/.test(l)).length;
-        return { pub, clean, ids: lines.some((l) => /pf-[ab]/.test(l)), lines: lines.slice(0, 10) };
-      };
-      const PFS = fs.readFileSync(path.join(REPO, 'src/port-forward.js'), 'utf8'), M12 = mutantCopies('frp-own-run-b81ac', REPO);
-      const J = await journal(require(path.join(REPO, 'src/port-forward.js')), 'tip');
-      ok(J.pub === 1 && J.clean === 1 && !J.ids, `⑫ r13967 (3): two forwards over six passes, one passing at every pass and one refused at every pass — the publish refusal said ${J.pub} time(s), the cleanup's ${J.clean}, no forward's id in any line (r5550)`, J);
-      const RelJ = M12.load('src/port-forward.js', anchored(PFS, "      if (!dropped) this._sayPublishRefusal(e, rec);\n", "      if (!dropped) this.log('re-publish ' + rec.id + ': ' + e.message);   /* RED: the release */\n", 'the republish line'), 'rel-line');
-      const Jr = await journal(RelJ, 'rel');
-      ok(Jr.pub === 6 && Jr.ids, `RED (the release's republish line) — a line a forward a pass (${Jr.pub}), naming the forward; the leg above is red on it`, Jr);
-      const AnyJ = M12.load('src/port-forward.js', anchored(PFS, "      this._saidOver('publish', rec);   // r13964 / r13967 (3): this forward's cause is over (another forward's stands)\n", "      this._pubSaid = null;   /* RED: any pass clears the mark */\n", 'the pass leaves its own mark'), 'any-pass');
-      const Ja = await journal(AnyJ, 'any');
-      ok(Ja.pub === 6, `RED (a mark that ANY pass clears, the first form) — the refused forward's line returns at every pass (${Ja.pub}); the leg above is red on it`, Ja);
+    // (1) THE JOURNAL — a real PortForwardManager over a stand-in relay: forward A passes at every pass, forward B is refused unproven at
+    // every pass (its publish and its cleanup)
+    const journal = async (PFmod, tag) => {
+      const d = path.join(T, 'pf12-' + tag); fs.mkdirSync(d, { recursive: true });
+      const row = (id, n) => ({ id, hostId: 'host-' + id, remotePort: 8000 + n, label: id, publicUrl: `tcp://relay.test:${22000 + n}`, error: null });
+      fs.writeFileSync(path.join(d, 'port-forwards.json'), JSON.stringify({ forwards: [row('pf-a', 1), row('pf-b', 2)] }, null, 2));
+      const unproven = () => Object.assign(new Error('This home\'s relay client frpc (pid 4242) is not proven this instance\'s own'), { code: 'relay_run_unproven' });
+      const plugins = { async frpPublish(name) { if (name === 'pf-b') throw unproven(); return { name, remotePort: 22001, proto: 'tcp', url: 'tcp://relay.test:22001' }; }, async frpUnpublish(name) { if (name === 'pf-b') throw unproven(); return { ok: true }; } };
+      const lines = [];
+      const pf = new PFmod.PortForwardManager({ hosts: { list: () => [] }, dataDir: d, plugins, broadcast: () => { }, log: (l) => lines.push(String(l)), getJobs: () => null });
+      try {
+        pf._start = async () => { }; pf._probeForward = () => { }; pf.reprobe = async () => { };
+        for (const id of ['pf-a', 'pf-b']) pf._live.set(id, { rec: { localPort: 47900 }, sockets: new Set(), server: { close() { } } });
+        for (let i = 0; i < 6; i++) { pf._healRetryAt.clear(); pf._published.delete('pf-a'); await pf._healSweep(); }   // six passes, each forward asked
+      } finally { clearInterval(pf._watch); }
+      const pub = lines.filter((l) => !/taken down/.test(l) && (/\(relay_run_unproven\)/.test(l) && /publish/.test(l) || /^re-publish /.test(l))).length;   // the tip's one line, or the release's line a forward a pass (its red)
+      const clean = lines.filter((l) => /could not be taken down \(relay_run_unproven\)/.test(l)).length;
+      return { pub, clean, ids: lines.some((l) => /pf-[ab]/.test(l)), lines: lines.slice(0, 10) };
+    };
+    const PFS = fs.readFileSync(path.join(REPO, 'src/port-forward.js'), 'utf8'), M12 = mutantCopies('frp-own-run-b81ac', REPO);
+    const LANDING = "    this._saidLeaves(rec);   // r14027 V2: THE ONE LANDING of every publish (the sweep's, a person's press, a mode change): its refusal episodes are over\n";
+    const J = await journal(require(path.join(REPO, 'src/port-forward.js')), 'tip');
+    ok(J.pub === 1 && J.clean === 1 && !J.ids, `⑫ r13967 (3): two forwards over six passes, one passing at every pass and one refused at every pass — the publish refusal said ${J.pub} time(s), the cleanup's ${J.clean}, no forward's id in any line (r5550)`, J);
+    const RelJ = M12.load('src/port-forward.js', anchored(PFS, "      if (!dropped) this._sayPublishRefusal(e, rec);\n", "      if (!dropped) this.log('re-publish ' + rec.id + ': ' + e.message);   /* RED: the release */\n", 'the republish line'), 'rel-line');
+    const Jr = await journal(RelJ, 'rel');
+    ok(Jr.pub === 6 && Jr.ids, `RED (the release's republish line) — a line a forward a pass (${Jr.pub}), naming the forward; the leg above is red on it`, Jr);
+    const AnyJ = M12.load('src/port-forward.js', anchored(PFS, LANDING, "    this._pubSaid = null;   /* RED: any pass clears the mark */\n", 'the pass leaves its own mark'), 'any-pass');
+    const Ja = await journal(AnyJ, 'any');
+    ok(Ja.pub === 6, `RED (a mark that ANY pass clears, the first form) — the refused forward's line returns at every pass (${Ja.pub}); the leg above is red on it`, Ja);
+    // (1b) r14027 V2: A MARK NEVER GOES STALE — forward A refused at the sweep (said once), then published by a PERSON's press that passes:
+    // A leaves its marks at the publish's one landing, so forward C refused later with the same code is said again (one more line).
+    // RED: the mark as it stood (the landing kept the mark and the prune kept every forward still listed)
+    const unprovenErr = () => Object.assign(new Error('This home\'s relay client frpc (pid 4242) is not proven this instance\'s own'), { code: 'relay_run_unproven' });
+    const pressed = async (PFmod, tag) => {
+      const d = path.join(T, 'pf12v2-' + tag); fs.mkdirSync(d, { recursive: true });
+      const row = (id, n) => ({ id, hostId: 'host-' + id, remotePort: 8100 + n, label: id, publicUrl: `tcp://relay.test:${22100 + n}`, error: null });
+      fs.writeFileSync(path.join(d, 'port-forwards.json'), JSON.stringify({ forwards: [row('pf-a', 1), row('pf-c', 3)] }, null, 2));
+      const refused = new Set(['pf-a']), lines = [];
+      const plugins = { async frpPublish(name) { if (refused.has(name)) throw unprovenErr(); return { name, remotePort: 22101, proto: 'tcp', url: 'tcp://relay.test:22101' }; }, async frpUnpublish(name) { if (refused.has(name)) throw unprovenErr(); return { ok: true }; } };
+      const pf = new PFmod.PortForwardManager({ hosts: { list: () => [] }, dataDir: d, plugins, broadcast: () => { }, log: (l) => lines.push(String(l)), getJobs: () => null });
+      try {
+        pf._start = async () => { }; pf._probeForward = () => { }; pf.reprobe = async () => { }; pf._decideProto = async () => ({ proto: 'tcp', why: 'kept' });
+        for (const id of ['pf-a', 'pf-c']) pf._live.set(id, { rec: { localPort: 47900 }, sockets: new Set(), server: { close() { } } });
+        pf._published.add('pf-c'); pf._healRetryAt.clear(); await pf._healSweep();   // the sweep: A refused (said), C published already
+        refused.delete('pf-a'); await pf.publish('pf-a');   // the person's press: A passes
+        refused.add('pf-c'); pf._published.delete('pf-c'); pf._healRetryAt.clear(); await pf._healSweep();   // the sweep: C refused, the same code
+      } finally { clearInterval(pf._watch); }
+      return { pub: lines.filter((l) => /could not be published \(relay_run_unproven\)/.test(l)).length, lines: lines.slice(0, 8) };
+    };
+    const V2 = await pressed(require(path.join(REPO, 'src/port-forward.js')), 'tip');
+    ok(V2.pub === 2, `⑫ r14027 V2: refused at the sweep, passed by a person's press, then another forward refused with the same code — said again (${V2.pub} lines): the press took the forward out of its mark`, V2);
+    const PRUNE = PFS.slice(PFS.indexOf("    // r13967 (3) / r14027 V2: only a forward that still NEEDS a publish keeps its marks"), PFS.indexOf('\n', PFS.indexOf("    { const want = new Set(this._state.forwards.filter((r) => !r.forwardGone")) + 1);
+    const STALE = anchored(anchored(PFS, LANDING, '', 'the landing leaves the marks'), PRUNE, "    { const live = new Set(this._state.forwards.map((r) => r.id)); for (const k of ['_pubSaid', '_cleanupSaid']) if (this[k]) for (const [c, ids] of this[k]) { for (const id of [...ids]) if (!live.has(id)) ids.delete(id); if (!ids.size) this[k].delete(c); } }   /* RED: the prune as it stood */\n", 'the prune keeps only forwards that need a publish');
+    const V2r = await pressed(M12.load('src/port-forward.js', STALE, 'stale-mark'), 'stale');
+    ok(V2r.pub === 1, `RED (the mark as it stood: the landing kept it, the prune kept every listed forward) — the later episode is never said (${V2r.pub} line); the leg above is red on it`, V2r);
 
-      // (2) THE NOTICE — frp over a client of this home whose run record names its pid with no birth
-      const KEY12 = ['k', 'x'.repeat(30)].join('');   // a relay token built at run time
-      const fyOf = ({ held = false } = {}) => {
-        const fy = { items: new Map(), adds: [], held, waiting: [], n: 0 };
-        Object.assign(fy, {
-          add: (sk, o) => { if (fy.held) throw Object.assign(new Error('the list is held'), { code: 'todos-unread' }); fy.adds.push({ sk, ...o }); const it = { id: 'fy-' + (++fy.n), status: 'open', ...o }; fy.items.set(it.id, it); return it; },
-          get: (id) => fy.items.get(id) || null,
-          setStatus: (id, st, by) => { const it = fy.items.get(id); if (it) { it.status = st; it.by = by; } },
-          isHeldUnread: () => fy.held,
-          whenRead: (fn) => { fy.waiting.push(fn); },
-          read: () => { fy.held = false; for (const fn of fy.waiting.splice(0)) fn(); },
-        });
-        return fy;
-      };
-      const scene = async (FRPm, tag, { held = false, vaultLocked = false, other = false } = {}) => {
-        const rec = { enabled: true, config: vaultLocked ? { tokenSealed: true } : { token: KEY12 } };
-        const h = hostOf(tag, rec), fy = fyOf({ held });
-        h.settings = () => ({ serverAddr: '127.0.0.1', serverPort: 9 }); h.opts = { forYou: () => fy };
-        if (vaultLocked) h.vault = () => ({ state: () => 'locked', secretGet: () => ({ ok: false, code: 'key-unreadable:vault_locked' }) });
-        const v = FRPm.create(h);
-        const pid = await client(path.join(h.dir, 'frpc.toml')), id = idOf(pid); fs.writeFileSync(path.join(h.dir, 'frpc.pid'), String(pid));
-        rec.frpcRun = other ? { pid: 999999, at: Date.now() - 3600e3, start: 1 } : { pid, at: Date.now() };   // unproven: its own pid with no birth
-        const codes = [];
-        for (const name of ['pf-a', 'pf-b', 'pf-a', 'pf-b', 'pf-a']) { try { await v.publish(name, 4100, { proto: 'tcp' }); codes.push('published'); } catch (e) { codes.push(e && e.code); } }
-        return { v, h, fy, rec, pid, id, codes };
-      };
-      const filedOnce = (o) => !!(o.codes.every((c) => c === 'relay_run_unproven') && o.fy.adds.length === 1 && o.fy.adds[0].itemKey === 'relay-run-unproven' && o.fy.adds[0].openCap === 500
-        && o.fy.adds[0].i18n && o.fy.adds[0].i18n.text && o.fy.adds[0].i18n.text.key === 'Public addresses are not being updated: a relay client this instance cannot prove its own is running' && o.rec.relayUnprovenSaid && o.rec.relayUnprovenSaid.pid === o.pid);   // a boolean (an unset mark is false, never undefined)
-      const A12 = await scene(FRP12, 'b81ac-end');
-      const filedA = filedOnce(A12), stA = A12.v.status();
-      endId(A12.id, 'SIGTERM');   // the client's end: this suite's own stand-in, by its identity
-      await until(() => !alive(A12.pid), 2000);
-      await until(() => { const it = A12.fy.items.get('fy-1'); return !!it && it.status === 'done'; }, 3000);
-      const endA = A12.fy.items.get('fy-1') || {};
-      ok(filedA && stA.unproven === true && stA.heldElsewhere === true && endA.status === 'done' && endA.by === 'frp' && !A12.rec.relayUnprovenSaid && A12.fy.adds.length === 1,
-        `⑫ r13964: five publishes of two forwards meet the unproven client (${A12.codes.join(' ')}) — ONE notice (its key, openCap 500, the words by code), standing; the status says unproven; the client's end resolves it by itself (${endA.status} by ${endA.by})`, { codes: A12.codes, adds: A12.fy.adds.length, status: { unproven: stA.unproven }, end: endA.status });
-      const B12 = await scene(FRP12, 'b81ac-take'), filedB = filedOnce(B12);   // filed once BEFORE the press
-      B12.v.canStart = () => null; B12.v.start = () => ({ starting: true });   // only the press decides here
-      let took = 'took'; try { await B12.v.takeOver({ pid: B12.pid, start: PI.starttimeOf(B12.pid), press: true }); } catch (e) { took = e && e.code; }
-      await until(() => !alive(B12.pid), 2000);
-      await until(() => { const it = B12.fy.items.get('fy-1'); return !!it && it.status === 'done'; }, 3000);
-      ok(filedB && B12.fy.adds.length === 1 && (B12.fy.items.get('fy-1') || {}).status === 'done' && !B12.rec.relayUnprovenSaid,
-        `⑫ r13964: a person's take-over (${took}) ends the cause — the notice filed once before it resolves by itself, nothing filed again`, { took, filedB, adds: B12.fy.adds.length, status: (B12.fy.items.get('fy-1') || {}).status, said: B12.rec.relayUnprovenSaid || null });
-      const H12 = await scene(FRP12, 'b81ac-held', { held: true });
-      const heldAdds = H12.fy.adds.length; H12.fy.read();
-      ok(heldAdds === 0 && H12.fy.adds.length === 1 && H12.rec.relayUnprovenSaid && H12.rec.relayUnprovenSaid.pid === H12.pid,
-        `⑫ r13964 (the alert door's third law): For you held unread — nothing filed and nothing marked told (${heldAdds}); at its read the notice is filed (${H12.fy.adds.length})`, { heldAdds, after: H12.fy.adds.length });
-      const V12 = await scene(FRP12, 'b81ac-vault', { vaultLocked: true });
-      ok(V12.codes.every((c) => c === 'vault_locked') && V12.fy.adds.length === 0 && !V12.rec.relayUnprovenSaid,
-        `⑫ r13964: the vault locked judges nothing — every publish is refused by the vault (${V12.codes[0]}), no notice filed (the vault's own speaks)`, { codes: V12.codes, adds: V12.fy.adds.length });
-      const O12 = await scene(FRP12, 'b81ac-other', { other: true });
-      const stO = O12.v.status();
-      ok(O12.codes.every((c) => c === 'relay_held_elsewhere') && O12.fy.adds.length === 0 && stO.unproven === false && stO.heldElsewhere === true,
-        `⑫ r13964: ANOTHER instance's client (its run record names another pid) is not this cause — no notice, the status says held elsewhere, not unproven`, { codes: O12.codes, unproven: stO.unproven });
-      const RelN = M12.load('src/plugins/frp.js', anchored(SRC, "        if (heldElsewhere()) { const refusal = heldRefusal(); if (refusal.code === 'relay_run_unproven') noteUnprovenAsk(); throw refusal; }", "        if (heldElsewhere()) throw heldRefusal();   /* RED: the release */", 'the publish says the unproven cause'), 'rel-notice');
-      const R12 = await scene(RelN, 'b81ac-red');
-      ok(R12.codes.every((c) => c === 'relay_run_unproven') && R12.fy.adds.length === 0, `RED (the release's publish) — the same five refusals and NO notice: nobody is told; the notice leg above is red on it`, { adds: R12.fy.adds.length });
-      for (const sc of [B12, H12, V12, O12, R12]) endId(sc.id, 'SIGTERM');   // by identity (a take-over's own end leaves nothing)
+    // (3) THE WORDS by code — the row and the confirm read the state; another instance's client keeps its own words
+    const PUI12 = fs.readFileSync(path.join(REPO, 'src/lib/plugins-ui.js'), 'utf8');
+    const wordsOk = (pui) => pui.includes(": isRelay && p.heldElsewhere && p.unproven ? t('a relay client this instance cannot prove its own runs in this home — this one leaves it alone, and its public addresses do not change while it runs')")
+      && pui.includes("message: p.unproven ? (p.held.since") && pui.includes("VibeSpace cannot tell who started that client") && pui.includes("that one\\'s public addresses stop until it starts its own; this instance\\'s come back by themselves once its own client runs.")
+      && pui.includes(": isRelay && p.heldElsewhere ? t('another VibeSpace instance in this home runs the relay — this one leaves it alone')");
+    ok(wordsOk(PUI12) && SRC.includes('unproven: !!(held && unprovenNow()),'), '⑫ r13964: the row and the confirm say what is known of an unproven client (a relay client this instance cannot prove its own; who started it never claimed; whose addresses stop and whose come back, apart); another instance\'s keeps its words');
+    ok(!wordsOk(PUI12.replace(": isRelay && p.heldElsewhere && p.unproven ? t(", ": false ? t(")), 'RED (a row that never reads unproven) — the leg above is red on it');
 
-      // (3) THE WORDS by code — the row and the confirm read the state; another instance's client keeps its own words
-      const PUI12 = fs.readFileSync(path.join(REPO, 'src/lib/plugins-ui.js'), 'utf8');
-      const wordsOk = (pui) => pui.includes(": isRelay && p.heldElsewhere && p.unproven ? t('a relay client this instance cannot prove its own runs in this home — this one leaves it alone, and its public addresses do not change while it runs')")
-        && pui.includes("message: p.unproven ? (p.held.since") && pui.includes("VibeSpace cannot tell who started that client") && pui.includes("that one\\'s public addresses stop until it starts its own; this instance\\'s come back by themselves once its own client runs.")
-        && pui.includes(": isRelay && p.heldElsewhere ? t('another VibeSpace instance in this home runs the relay — this one leaves it alone')");
-      ok(wordsOk(PUI12) && SRC.includes('unproven: !!(held && unprovenNow()),'), '⑫ r13964: the row and the confirm say what is known of an unproven client (a relay client this instance cannot prove its own; who started it never claimed; whose addresses stop and whose come back, apart); another instance\'s keeps its words');
-      ok(!wordsOk(PUI12.replace(": isRelay && p.heldElsewhere && p.unproven ? t(", ": false ? t(")), 'RED (a row that never reads unproven) — the leg above is red on it');
-
-      // (4) THE NOTICE's BOUND PINNED TO THE SWEEP's PACE — no flapping while a forward still wants its address
-      const numOf = (src, re) => { const m = re.exec(src); return m ? Function(`return (${m[1]});`)() : NaN; };
-      const paceOk = (pfSrc, frpSrc) => { const pace = numOf(pfSrc, /const HEAL_RETRY_MS = ([0-9* ]+);/), want = numOf(frpSrc, /WANT_MS = ([0-9e* .]+);/); return pace > 0 && want >= 3 * pace && pfSrc.includes('this._healRetryAt.set(rec.id, Date.now() + HEAL_RETRY_MS);'); };
-      ok(paceOk(PFS, SRC), '⑫ r13967 (4): the notice closes only after WANT_MS without a publish, three times the heal sweep\'s pace a forward (HEAL_RETRY_MS) — a standing cause is never closed and filed anew between two asks');
-      ok(!paceOk(PFS.replace('const HEAL_RETRY_MS = 5 * 60000;', 'const HEAL_RETRY_MS = 20 * 60000;'), SRC), 'RED (a sweep made slower than the bound allows) — the pace leg above is red on it');
-    } finally { global.setInterval = SI12; for (const t of held12) clearInterval(t); }
+    // (4) THE NOTICE's BOUND PINNED TO THE SWEEP's PACE — no flapping while a forward still wants its address
+    const numOf = (src, re) => { const m = re.exec(src); return m ? Function(`return (${m[1]});`)() : NaN; };
+    const paceOk = (pfSrc, frpSrc) => { const pace = numOf(pfSrc, /const HEAL_RETRY_MS = ([0-9* ]+);/), want = numOf(frpSrc, /WANT_MS = ([0-9e* .]+);/); return pace > 0 && want >= 3 * pace && pfSrc.includes('this._healRetryAt.set(rec.id, Date.now() + HEAL_RETRY_MS);'); };
+    ok(paceOk(PFS, SRC), '⑫ r13967 (4): the notice closes only after WANT_MS without a publish, three times the heal sweep\'s pace a forward (HEAL_RETRY_MS) — a standing cause is never closed and filed anew between two asks');
+    ok(!paceOk(PFS.replace('const HEAL_RETRY_MS = 5 * 60000;', 'const HEAL_RETRY_MS = 20 * 60000;'), SRC), 'RED (a sweep made slower than the bound allows) — the pace leg above is red on it');
   }
 } finally {
   global.setInterval = SI; console.log = log0; console.warn = warn0;

@@ -567,8 +567,8 @@ module.exports = {
     // sweep has nothing left to ask (no forward wants an address, or every one is published), no publish comes, and the notice closes
     // by itself WANT_MS after the last ask — the cause is over; a forward that wants an address later meets it anew (a new notice).
     const UNPROVEN_KEY = 'relay-run-unproven', UNPROVEN_OPEN_CAP = 500, WANT_MS = 15 * 60e3;
-    let unprovenAskAt = 0, unprovenTick = null;
-    const unprovenTicking = (on) => { if (on && !unprovenTick) { unprovenTick = setInterval(() => { try { judgeUnproven(); } catch { } }, 60e3); unprovenTick.unref?.(); } else if (!on && unprovenTick) { clearInterval(unprovenTick); unprovenTick = null; } };
+    let unprovenAskAt = 0, unprovenTick = null, unprovenWaiting = false;
+    const unprovenTicking = (on) => { if (on && !unprovenTick) { unprovenTick = setInterval(() => judgeAttended(), 60e3); unprovenTick.unref?.(); } else if (!on && unprovenTick) { clearInterval(unprovenTick); unprovenTick = null; } };
     const closeUnproven = () => {
       const said = h.peek().relayUnprovenSaid;
       if (!said) return;
@@ -580,14 +580,21 @@ module.exports = {
       console.log('[plugins] frp: the relay client this instance could not prove its own is no longer in the way — its notice is resolved');
     };
     const judgeUnproven = () => {
-      if (frpCfg().vaultLocked) return;   // judged when the vault is open (the vault's own notice speaks meanwhile)
+      // judged when the vault is open (the vault's own notice speaks meanwhile). r14022: a LOCKED minute is no minute a forward could ask
+      // (its publish is refused by the vault first), so a standing notice's bound counts from the open — never closed at the open to be
+      // filed again at the sweep's next ask (a flap across every start: the vault locks after each)
+      if (frpCfg().vaultLocked) { if (unprovenAskAt > 0 && h.peek().relayUnprovenSaid) unprovenAskAt = Date.now(); return; }
+      // r14027 V3: NOT READ IS NEVER «UNPROVEN» — the record's run whose birth is not read now (no process folder; its listing not back)
+      // judges nothing this minute: the hub's OWN client is never taken for one it cannot prove (a notice closed, one filed about itself)
+      { const r = ownRunNow(); if (r && verdictOf(r.pid, r.start, r.boot) === 'unknown') return; }
+      { const run = h.peek().frpcRun, p0 = frpDaemonPid(); if (p0 && run && run.pid === p0 && typeof run.start === 'number' && startOf(p0) == null) return; }   // an older build's start, not read now
       const pid = unprovenNow(), wants = unprovenAskAt > 0 && Date.now() - unprovenAskAt < WANT_MS, said = h.peek().relayUnprovenSaid || null;
       if (!pid || !wants) { closeUnproven(); if (!wants) unprovenTicking(false); return; }
       unprovenTicking(true);
       if (said && said.pid === pid) return;   // standing: said once for this client
       if (said) closeUnproven();   // another unproven client now: its own notice
       let ut = null; try { ut = forYou(); } catch { ut = null; }
-      if (ut && typeof ut.isHeldUnread === 'function' && ut.isHeldUnread() && typeof ut.whenRead === 'function') { ut.whenRead(() => { try { judgeUnproven(); } catch { } }, "the relay's unproven notice"); return; }
+      if (ut && typeof ut.isHeldUnread === 'function' && ut.isHeldUnread() && typeof ut.whenRead === 'function') { if (!unprovenWaiting) { unprovenWaiting = true; ut.whenRead(() => { unprovenWaiting = false; judgeAttended(); }, "the relay's unproven notice"); } return; }   // r14027 V5: ONE waiter while held
       const st = startOf(pid), since = (() => { try { return require('../proc-identity.js').wallStartOf(st); } catch { return null; } })();
       const a = RT.unprovenAlertOf({ pid, since });
       const item = fileItem(a, { itemKey: UNPROVEN_KEY, open: PUBLIC_URLS_DOOR, openCap: UNPROVEN_OPEN_CAP });
@@ -596,7 +603,10 @@ module.exports = {
       console.warn(`[plugins] frp: ${a.message} (one For-you item, while it stands)`);
     };
     /** a publish refused because this home's relay client is one this instance cannot prove its own: a forward wants an address */
-    const noteUnprovenAsk = () => { unprovenAskAt = Date.now(); try { judgeUnproven(); } catch (e) { console.warn('[plugins] frp: the unproven notice was not judged:', e && e.message); } };
+    const noteUnprovenAsk = () => { unprovenAskAt = Date.now(); judgeAttended(); };
+    /** r14027 V3: every judge (an ask, the minute look, the start, For you's read) attends the read of its own run FIRST — one off-loop
+     *  read, a fresh one serves at once — so the verdict it judges by is one read now, never «not read» */
+    function judgeAttended() { Promise.resolve().then(() => attendRead()).then(() => judgeUnproven(), () => judgeUnproven()).catch((e) => console.warn('[plugins] frp: the unproven notice was not judged:', e && e.message)); }
     /** a publish's ONE NewProxy went unanswered (neither started nor refused) — the episode's first try in this run is kept */
     const noteTry = (at) => {
       const p = h.peek(), run = runIdOf(p.frpcRun) || runScan().run;
@@ -809,6 +819,10 @@ module.exports = {
       // fresh pod has no state yet). It auto-installs frpc if missing.
       bootReplay() {
         booted = true;   // its reads: from now on a folder's answer that makes the run its own arms its watch (realSettled)
+        // r14022 (主开发's find, row B-81ac): a notice STANDING from the last life is judged again — the start counts as ONE ask and the
+        // minute look runs: no forward asking within WANT_MS (the addresses turned off, the forwards removed) closes it by itself; a cause
+        // that still stands is met by the sweep well inside the bound (no flap)
+        try { if (h.peek().relayUnprovenSaid) { unprovenAskAt = Date.now(); unprovenTicking(true); judgeAttended(); } } catch (e) { console.warn('[plugins] frp: the standing unproven notice was not judged at the start:', e && e.message); }
         if (restarting) return;   // a relay restart in flight starts it
         try { frpScrubConf(); } catch (e) { console.warn('[plugins] frp: the config scrub failed:', e.message); }
         try { if (relayAdopt()) return; } catch (e) { console.warn('[plugins] frp: the relay identity was not adopted:', e.message); }
@@ -982,7 +996,7 @@ module.exports = {
         if (cfg0.ident.kind === 'revoked') throw Object.assign(new Error(revokedWords), { code: 'relay_revoked' });
         if (!frpConfigured()) throw new Error('public URLs are not available — the frp relay is not configured on this instance');
         if (heldElsewhere()) { const refusal = heldRefusal(); if (refusal.code === 'relay_run_unproven') noteUnprovenAsk(); throw refusal; }   // B-1217: never another instance's client (its proxies folder, its reload); r13964: an unproven one is SAID (one notice)
-        if (h.peek().relayUnprovenSaid) { try { judgeUnproven(); } catch { } }   // r13964: a publish that passes ends a standing notice at once
+        if (h.peek().relayUnprovenSaid) judgeAttended();   // r13964: a publish that passes ends a standing notice at once (r14027 V3: attended)
         if (!frpDaemonPid()) { verbs.start(); await new Promise((r) => setTimeout(r, 1500)); }
         try { observe(); } catch { }   // r2: no refusal before a try — publish() always tries ONE NewProxy (a proxy that runs ends the episode)
         const cfg = frpCfg();
