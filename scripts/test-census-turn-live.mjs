@@ -71,7 +71,8 @@ const timers = [], bc = [];
 let held = null, release = null;
 const gate = new Promise((r) => { release = r; });
 const holdAt = cfg.scene === 'bound' ? 'census' : cfg.scene === 'patch' ? 'row-facts' : null;
-const walk = { digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { if (holdAt && what === holdAt && held === null) { held = i; await gate; } } };
+const seams = {};   // r14007 (1): each walk's seams — its first and last (row, instant): its rate on a quiet loop
+const walk = { digestTimer: (fn) => { const h = { fn, live: true }; timers.push(h); return { cancel: () => { h.live = false; } }; }, onSlice: async (i, what) => { const t = performance.now(); const s = seams[what] || (seams[what] = { i0: i, t0: t, i1: i, t1: t, n: 0 }); s.i1 = i; s.t1 = t; s.n++; if (holdAt && what === holdAt && held === null) { held = i; await gate; } } };
 const e = EM.create({ dataDir: cfg.data, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: (m) => bc.push(m), now: () => T, log: quiet, liveSessions: () => [], censusTimer: () => ({ cancel() {} }), walk });
 const until = async (cond, ms = 60000) => { const a = Date.now(); while (!cond()) { if (Date.now() - a > ms) throw new Error('waited ' + ms + ' ms'); await new Promise((r) => setTimeout(r, 5)); } };
 (async () => {
@@ -93,7 +94,8 @@ const until = async (cond, ms = 60000) => { const a = Date.now(); while (!cond()
   await new Promise((r) => setTimeout(r, 1500));   // the hold lines finished (their samples, the watchdog's words)
   const holds = W.holds().report().holds.filter((h) => !seen.has(h.at)).map((h) => ({ ms: h.ms, verdict: h.verdict, samples: h.samples, line: String(h.line || '').slice(0, 700) }));
   const cs = e.censusIndexStats(), ws = e.digestWarmStats();
-  process.stdout.write(JSON.stringify({ scene: cfg.scene, held, inTurn, sent, holds, census: { slicedBuilds: cs.slicedBuilds, slicedLanded: cs.slicedLanded, lastBuildMs: cs.lastBuildMs, maxSliceMs: (cs.slices && cs.slices.maxSliceMs) || 0 }, warm: { boundWaits: ws.boundWaits, finished: ws.finished, finishRows: ws.finishRows, finishMs: ws.finishMs, maxSliceMs: ws.maxSliceMs } }) + '\\n');
+  const rates = Object.fromEntries(Object.entries(seams).filter(([, x]) => x.t1 > x.t0).map(([w, x]) => [w, Math.round((x.i1 - x.i0) / ((x.t1 - x.t0) / 1000))]));
+  process.stdout.write(JSON.stringify({ scene: cfg.scene, held, inTurn, sent, holds, rates, census: { slicedBuilds: cs.slicedBuilds, slicedLanded: cs.slicedLanded, lastBuildMs: cs.lastBuildMs, maxSliceMs: (cs.slices && cs.slices.maxSliceMs) || 0, landMs: cs.lastLandMs, snapMs: cs.lastSnapMs }, warm: { boundWaits: ws.boundWaits, finished: ws.finished, finishRows: ws.finishRows, finishMs: ws.finishMs, maxSliceMs: ws.maxSliceMs, landMs: ws.landMs, snapMs: ws.snapMs, walkMs: ws.walkMs } }) + '\\n');
   try { e.stop(); } catch {}
   process.exit(0);
 })().catch((err) => { process.stdout.write(JSON.stringify({ error: String((err && err.stack) || err) }) + '\\n'); process.exit(1); });
@@ -119,6 +121,9 @@ const say = (tag, r) => {
   const census = r.holds.filter((h) => /rowClock|censusJudge|censusAdd|clockIndexed/.test(h.line));
   info(`${tag}: ${r.inTurn} census row(s) judged in the scene's turn; the watchdog kept ${r.holds.length} hold(s) ≥ 100 ms in the scene${r.holds.length ? ` — the longest ${Math.max(...r.holds.map((h) => h.ms))} ms` : ''}, ${census.length} naming the census; the walk's longest slice ${Math.max(r.census.maxSliceMs, r.warm.maxSliceMs)} ms`);
   for (const h of r.holds.slice(0, 4)) info(`  ${h.ms} ms · ${h.verdict} · ${h.samples} sample(s) · ${h.line}`);
+  // r14007 (1), PRINTED: each walk's rate (rows a second between its first and last seams — on this scene's quiet loop), the
+  // warm-up's whole walk and its landing turn (the sorts), its stated snapshot (the keys copied), the rebuild's landing and snapshot
+  if (r.rates && Object.keys(r.rates).length) info(`  rates (rows a second): ${Object.entries(r.rates).map(([w, n]) => `${w} ${n}`).join(' · ')}; the warm-up ${r.warm.walkMs} ms whole, its landing turn ${r.warm.landMs} ms, its snapshot ${r.warm.snapMs} ms; the rebuild's landing ${r.census.landMs} ms, its snapshot ${r.census.snapMs} ms`);
 };
 
 const SCENES = [

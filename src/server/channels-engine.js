@@ -5656,7 +5656,7 @@ function create(deps = {}) {
    *  settings; the lane — the due index's signature) / the clock went back / a mass write (as the due index). */
   // `rowsRead` = every row a census looked at, either path (the build counts too — the gates' work meter); since B-dfa4 cut 1 a
   // build reads its OWN account's rows (rowsOf), so it counts those, never another account's
-  const censusIxStats = { builds: 0, rejudged: 0, rowsRead: 0, lastBuildMs: 0, merges: 0, crossedMerges: 0, slicedBuilds: 0, slicedLanded: 0, slicedEnded: 0, stood: 0, lastLandMs: 0, slices: {} };   // r13997 (a): the sliced rebuilds (started, landed, ended unlanded), the reads answered as they stood, its slices (walkSliced's counters)
+  const censusIxStats = { builds: 0, rejudged: 0, rowsRead: 0, lastBuildMs: 0, merges: 0, crossedMerges: 0, slicedBuilds: 0, slicedLanded: 0, slicedEnded: 0, stood: 0, lastLandMs: 0, lastSnapMs: 0, slices: {} };   // r13997 (a): the sliced rebuilds (started, landed, ended unlanded), the reads answered as they stood, its slices (walkSliced's counters)
   function censusJudge(rec, lane, en, t, T) {
     if (!en || en.adapterId !== rec.id || en.unlistedAt) return null;
     const cad = caps.cadenceFor(registry.capsOf(rec.kind), lane, en, t, { tiers: T, watched: isWatched(en.key, t) });
@@ -5756,7 +5756,9 @@ function create(deps = {}) {
         if (!alive()) { restarted(); return; }
         let snap = null;
         for (let i = 0; i < 8 && !snap; i++) {   // the per-account keys being built in slices: waited for (a whole touch voids them: built again)
+          const s0 = Date.now();
           snap = censusSnapshot();
+          censusIxStats.lastSnapMs = Date.now() - s0;   // r14007 (1): the account's kept keys copied, in this turn
           if (!snap) { await store.index.keysReady(); await new Promise((z) => setImmediate(z)); if (!alive()) { restarted(); return; } }
         }
         if (!snap) { job.whole = true; restarted(); return; }   // never kept: counted as a restart (three ⇒ the read builds whole)
@@ -5842,7 +5844,7 @@ function create(deps = {}) {
   // /api/channels awaits digestReady() (bounded); a broadcast asked meanwhile is made ONCE at the landing (the changed keys
   // merged); a synchronous digest() before the landing builds whole — the release's road, never a partial answer.
   const DIGEST_WARM_RESTARTS = 3;
-  const digestWarmStats = { sliced: 0, slices: 0, maxSliceMs: 0, walkMs: 0, restarts: 0, gaveUp: 0, deferred: 0, reread: 0, landMs: 0, notifyMs: 0, boundPassed: 0, finished: 0, finishRows: 0, finishMs: 0, boundWaits: 0, boundLeft: 0 };   // landMs / notifyMs: the landing turn's own cost (its sorts; the deferred broadcast)
+  const digestWarmStats = { sliced: 0, slices: 0, maxSliceMs: 0, walkMs: 0, restarts: 0, gaveUp: 0, deferred: 0, reread: 0, landMs: 0, notifyMs: 0, boundPassed: 0, finished: 0, finishRows: 0, finishMs: 0, boundWaits: 0, boundLeft: 0, snapMs: 0 };   // landMs / notifyMs: the landing turn's own cost (its sorts; the deferred broadcast)
   /** r13997 (a): side patches asked during the warm-up, merged for its one broadcast — a list is joined, a map's entries merged
    *  one level down (the later wins: a conversation's reactions, a thread's count, a revised record, an author's alias). */
   function mergeExtra(into, extra) {
@@ -5853,6 +5855,19 @@ function create(deps = {}) {
       else out[k] = v;
     }
     return out;
+  }
+  /** r14007 (4): the keys a side ask carries a patch for — what a window applies in place and answers without a fetch. */
+  function sideKeysOf(extra) {
+    const out = new Set();
+    for (const f of ['patches', 'threads', 'revised']) if (extra[f] && typeof extra[f] === 'object') for (const k of Object.keys(extra[f])) out.add(k);
+    if (Array.isArray(extra.rereadReactions)) for (const k of extra.rereadReactions) out.add(String(k));
+    return out;
+  }
+  /** The broadcasts asked during the warm-up, at its landing (or its end): the ORDINARY one as before (when any ordinary key or
+   *  ask was deferred), then ONE carrying every side patch merged (r14007 (4): never beside a key that needs its fetch). */
+  function sendPending(p) {
+    if (p.ordinary) notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false) });
+    if (p.extra) notify([...p.sideKeys], { full: false, extra: p.extra });
   }
   let digestWarm = null;   // { touched: Set<key>, whole, promise, pending: {changed: Set, full} }
   store.index.onTouch((k) => { if (!digestWarm) return; if (k === null) digestWarm.whole = true; else digestWarm.touched.add(String(k)); });
@@ -5899,7 +5914,7 @@ function create(deps = {}) {
     digestWarmStats.finished++; digestWarmStats.finishRows += n; digestWarmStats.finishMs = Date.now() - f0;
     if (job.boundTimer) { job.boundTimer.cancel(); job.boundTimer = null; }
     const p = job.pending; job.pending = null;
-    if (p && !stopped) notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false), extra: p.extra || null });   // the broadcasts asked meanwhile: ONE, now
+    if (p && !stopped) sendPending(p);   // the broadcasts asked meanwhile: the ordinary one, then the side patches' one
     return true;
   }
   function digestWarmStart({ syncRows = WALK.syncRows, sliceMs = WALK.sliceMs, onSlice = WALK.onSlice } = {}) {
@@ -5920,7 +5935,9 @@ function create(deps = {}) {
           if (attempt >= DIGEST_WARM_RESTARTS) { digestWarmStats.gaveUp++; log.warn(`[channels] the first digest's warm-up was started again ${attempt} times by whole-map writes — the first read builds its indexes whole`); return false; }
           job.whole = false; job.touched = new Set(); job.dueOnly = new Set();   // each attempt walks a fresh snapshot
           const t0 = now(), ctx = viewCtx(t0), T = tiers();
+          const snap0 = Date.now();
           const rows = store.index.rows(), keys = Object.keys(rows);
+          digestWarmStats.snapMs = Date.now() - snap0;   // r14007 (1): the stated snapshot's own cost (its keys copied), in the attempt's first turn
           const alive = () => !stopped && digestWarm === job && !job.whole && !job.finished;
           const opts = (what) => ({ what, sliceMs, onSlice, stats: digestWarmStats, alive });
           // the three indexes' builds over this attempt's own snapshot; each account's census index (clockIndexed's build) set up
@@ -5978,7 +5995,7 @@ function create(deps = {}) {
         if (job.boundTimer) { job.boundTimer.cancel(); job.boundTimer = null; }
         if (digestWarm === job) digestWarm = null;
         const p = job.pending; job.pending = null;
-        if (p && !stopped) { const n0 = Date.now(); notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false), extra: p.extra || null }); digestWarmStats.notifyMs = Date.now() - n0; }   // the broadcasts asked meanwhile: ONE, now
+        if (p && !stopped) { const n0 = Date.now(); sendPending(p); digestWarmStats.notifyMs = Date.now() - n0; }   // the broadcasts asked meanwhile: ONE, now
       }
     })();
     return job.promise;
@@ -5992,9 +6009,13 @@ function create(deps = {}) {
         const job = digestWarm;
         job.boundTimer = digestTimer(() => { if (digestWarm !== job) return; digestWarmStats.boundPassed++; digestWarmFinish(job); }, Math.max(0, job.startedAt + DIGEST_WAIT_MS - Date.now()));
       }
-      const p = digestWarm.pending || (digestWarm.pending = { changed: new Set(), full: false, asked: false, extra: null });
-      if (extra) p.extra = mergeExtra(p.extra, extra);
-      for (const c of Array.isArray(changed) ? changed : []) if (c) p.changed.add(String(c));
+      const p = digestWarm.pending || (digestWarm.pending = { changed: new Set(), full: false, asked: false, ordinary: false, extra: null, sideKeys: new Set() });
+      // r14007 (4): a key a side ask carries a patch for joins the ONE side broadcast; every other key of it — and every key of an
+      // ordinary ask — joins the ordinary one: a window answers a side patch in place and fetches nothing (channel-window.js
+      // `sideOnly`), so a change that needs its fetch never rides beside one
+      const side = extra ? sideKeysOf(extra) : null;
+      if (extra) p.extra = mergeExtra(p.extra, extra); else p.ordinary = true;
+      for (const c of Array.isArray(changed) ? changed : []) if (c) { const k = String(c); if (side && side.has(k)) p.sideKeys.add(k); else { p.changed.add(k); p.ordinary = true; } }
       if (full === true || (full === null && !(Array.isArray(changed) && changed.length))) p.full = true;
       if (full === null) p.asked = true;   // an ask that left the choice to notify's own rule (keys that resolve to nothing ⇒ whole)
       digestWarmStats.deferred++;

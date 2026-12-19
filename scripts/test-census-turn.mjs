@@ -204,4 +204,85 @@ async function patchLeg(EM, n, tag) {
     `③ RED (the release's road: side patches go out at once): ${scale((n) => red[n].sentInTurn)} sent in their turn, the first building the account's census whole — ${scale((n) => red[n].inTurn)} rows judged — the leg above would go red`, red);
 }
 
+// ═══ ③b EVERY PRODUCER OF A SIDE PATCH, REMOVALS AMONG THEM (主开发 r14007 (4)) ═══
+// The page (src/lib/channel-window.js onBroadcast — its side branch, pinned below as text) applies a side patch IN PLACE by key and
+// FETCHES NOTHING for that broadcast (`sideOnly`); an ordinary change of a conversation fetches its tail. Eleven asks during a held
+// warm-up — eleven: the four producers (reactions, a thread's stats, a revised record, an author's alias) with a removal each (a reaction
+// taken back, a thread that shrank, a record recalled, an alias cleared), an ordinary change of the same conversation and a recheck
+// that names a conversation with no revised entry (its fetch) — reach the page model as the SAME asks sent one after the other on a
+// landed engine (the release's delivery, each broadcast at once). RED c714d12cb's landing (every ask merged into ONE broadcast: the
+// side patch of a conversation swallows its fetch); RED a merge that replaces a map whole (the first ask's record lost).
+console.log('③b eleven side and ordinary asks during the warm-up reach the page as the release delivered them one after the other — removals among them');
+const PAGE = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8');
+const PINS = ['    if (msg.patches && msg.patches[key]) { for (const [vid, p] of Object.entries(msg.patches[key])) applyReactions(vid, (p && p.reactions) || []); sideOnly = true; }',
+  '    if (msg.threads && msg.threads[key]) { applyThreads(msg.threads[key]); sideOnly = true; }', '    if (msg.revised && msg.revised[key]) { applyRevised(msg.revised[key]); sideOnly = true; }', '    if (sideOnly) return;'];
+ok(PINS.every((x) => PAGE.includes(x)), 'fixture: the page\'s side branch as the model below reads it (channel-window.js: a side patch applied in place, then no fetch)', PINS.filter((x) => !PAGE.includes(x)));
+/** the page's window of `key` (account A), as its onBroadcast decides: the side state applied in place, a fetch counted */
+function pageOf(keys) {
+  const w = Object.fromEntries(keys.map((k) => [k, { reactions: {}, threads: {}, revised: {}, rereads: 0, fetches: 0 }])), alias = {};
+  const apply = (msg) => {
+    if (!msg || msg.type !== 'channels-updated') return;
+    if (msg.authors && msg.authors[A]) for (const [id, ch] of Object.entries(msg.authors[A])) alias[id] = ch && ch.alias ? String(ch.alias) : '';
+    for (const key of keys) {
+      const st = w[key];
+      if (msg.authors && msg.authors[A] && !(msg.changedKeys && msg.changedKeys.includes(key))) continue;
+      let sideOnly = false;
+      if (msg.patches && msg.patches[key]) { for (const [vid, p] of Object.entries(msg.patches[key])) st.reactions[vid] = JSON.stringify((p && p.reactions) || []); sideOnly = true; }
+      if (Array.isArray(msg.rereadReactions) && msg.rereadReactions.includes(key)) { st.rereads++; sideOnly = true; }
+      if (msg.threads && msg.threads[key]) { for (const [tk, t] of Object.entries(msg.threads[key])) st.threads[tk] = JSON.stringify(t); sideOnly = true; }
+      if (msg.revised && msg.revised[key]) { for (const [vid, r] of Object.entries(msg.revised[key])) st.revised[vid] = JSON.stringify(r); sideOnly = true; }
+      if (sideOnly) continue;
+      if (msg.partial) { if (!Array.isArray(msg.changedKeys) || !msg.changedKeys.includes(key)) continue; }
+      st.fetches++;
+    }
+  };
+  // what a reader SEES: the side state, whether a reread and a fetch came (a fetch reads the conversation as it stands: one or two, the same)
+  const seen = () => JSON.stringify({ alias, w: Object.fromEntries(Object.entries(w).map(([k, st]) => [k, { ...st, rereads: st.rereads > 0, fetches: st.fetches > 0 }])) });
+  return { apply, seen };
+}
+const K1 = `${A}/m-1`, K2 = `${A}/m-2`, K3 = `${A}/m-3`;
+const th = (count) => ({ count, lastAt: T - count * 60e3, root: 'r1', walked: true, separate: false });
+const ASKS = [
+  [[K1], { full: false, extra: { patches: { [K1]: { v1: { reactions: [{ emoji: 'ok', count: 1 }, { emoji: 'up', count: 1 }] } } } } }],
+  [[K1], { full: false }],   // an ordinary change of the same conversation: a new message (its fetch)
+  [[K1], { full: false, extra: { patches: { [K1]: { v2: { reactions: [{ emoji: 'x', count: 1 }] } } } } }],   // another record of the same conversation
+  [[K1], { full: false, extra: { patches: { [K1]: { v1: { reactions: [{ emoji: 'ok', count: 1 }] } } } } }],   // «up» taken back from the first
+  [[K2], { full: false, extra: { threads: { [K2]: { t1: th(3), t2: th(1) } } } }],
+  [[K2], { full: false, extra: { threads: { [K2]: { t1: th(2) } } } }],   // a reply gone from t1 (t2 not named again)
+  [[K3, K1], { full: false, extra: { revised: { [K3]: { v9: { id: 'v9', text: 'edited' } } } } }],   // K1 named with no revised entry: its fetch
+  [[K3], { full: false, extra: { revised: { [K3]: { v9: { id: 'v9', recalled: true } } } } }],   // the record recalled
+  [[], { full: false, extra: { authors: { [A]: { u1: { alias: 'Ann' } } } } }],
+  [[], { full: false, extra: { authors: { [A]: { u1: { alias: null } } } } }],   // the alias cleared
+  [[K2], { full: false, extra: { patches: {}, rereadReactions: [K2] } }],
+];
+async function asksLeg(EM, tag, { warm }) {
+  const bc = [];
+  let release = null, held = false;
+  const gate = new Promise((r) => { release = r; });
+  const e = mkEng(EM, copyOf(TPL[SIZES[0]], `pa-${tag}`), { syncRows: LINE, sliceMs: 0, digestTimer: () => ({ cancel() {} }), onSlice: async (i, what) => { if (warm && what === 'row-facts' && !held) { held = true; await gate; } } }, null, (m) => bc.push(m));
+  const w = e.digestWarm();
+  if (warm) await until('the warm-up held in its first walk', () => held); else await w;   // the release's delivery: the warm-up landed first
+  const n0 = bc.length;
+  for (const [keys, o] of ASKS) e.notify(keys, o);
+  const inTurn = bc.length - n0;
+  release();
+  await w;
+  await turns();
+  const page = pageOf([K1, K2, K3]);
+  for (const m of bc.slice(n0)) page.apply(m);
+  e.stop();
+  return { seen: page.seen(), sentInTurn: inTurn, sent: bc.length - n0 };
+}
+{
+  const rel = await asksLeg(ENG, 'release', { warm: false });
+  const cure = await asksLeg(ENG, 'cure', { warm: true });
+  ok(rel.sent === ASKS.length && cure.sentInTurn === 0 && cure.sent === 2 && cure.seen === rel.seen, `③b THE ELEVEN ASKS during the warm-up: none sent in their turn, two at the landing (the ordinary one, then every side patch merged) — the page sees what the release's ${rel.sent} broadcasts one after the other gave it (each removal kept, the conversation fetched beside its side patch)`, { release: rel.seen, cure: cure.seen, sent: cure.sent });
+  const EMo = copy("    if (p.ordinary) notify([...p.changed], { full: p.full ? true : (p.asked || !p.changed.size ? null : false) });\n    if (p.extra) notify([...p.sideKeys], { full: false, extra: p.extra });\n", "    notify([...p.changed, ...p.sideKeys], { full: p.full ? true : (p.asked || !(p.changed.size + p.sideKeys.size) ? null : false), extra: p.extra || null });\n", 'c714d12cb\'s landing: every ask in ONE broadcast');
+  const ro = await asksLeg(EMo, 'red-one', { warm: true });
+  ok(ro.seen !== rel.seen, `③b RED (c714d12cb's landing: every ask merged into ONE broadcast): the page sees ${ro.seen === rel.seen ? 'the same' : 'otherwise'} — the side patch of a conversation swallowed its fetch — the leg above would go red`, { red: ro.seen, release: rel.seen });
+  const EMw = copy("      else if (v && typeof v === 'object') { const m = out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? out[k] : (out[k] = {}); for (const [a, va] of Object.entries(v)) m[a] = va && typeof va === 'object' && !Array.isArray(va) && m[a] && typeof m[a] === 'object' && !Array.isArray(m[a]) ? { ...m[a], ...va } : va; }\n", "      else if (v && typeof v === 'object') out[k] = { ...(out[k] || {}), ...v };\n", 'a merge that replaces a conversation\'s map whole');
+  const rw = await asksLeg(EMw, 'red-whole', { warm: true });
+  ok(rw.seen !== rel.seen, `③b RED (a merge that replaces a conversation's map whole): the page sees ${rw.seen === rel.seen ? 'the same' : 'otherwise'} — a record of the first ask lost — the leg above would go red`, { red: rw.seen, release: rel.seen });
+}
+
 report();
