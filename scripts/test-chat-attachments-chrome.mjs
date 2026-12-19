@@ -148,6 +148,7 @@ try {
   console.log('④ (主开发 r14036) the two browser facts the look card\'s roads stand on: a source set to the value it holds; a hidden picture');
   const facts = await evalJs(`(async () => {
     const OK = ${JSON.stringify(RECORD_URL)}, GONE = '/api/chat-picture/no-such-record/none/0';
+    const tryOf = (u, n) => u + (u.includes('?') ? '&' : '?') + 'try=' + n;   // the page's own join (_recordPictureFailed): the record's address may already hold a query
     const box = document.createElement('div'); box.className = 'chat-media'; box.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(box);
     const img = document.createElement('img'); img.className = 'chat-tool-img'; box.appendChild(img);
     const next = () => new Promise((z) => { let done = false; const f = (e) => { if (done) return; done = true; img.removeEventListener('load', f); img.removeEventListener('error', f); z(e.type); }; img.addEventListener('load', f); img.addEventListener('error', f); setTimeout(() => { if (!done) { done = true; img.removeEventListener('load', f); img.removeEventListener('error', f); z('nothing'); } }, 3000); });
@@ -157,8 +158,8 @@ try {
     w = next(); img.src = GONE; const sameErr = await w;          // the value it already holds, set again (a picture that failed)
     box.classList.add('chat-media-broken');                       // the broken card's own rule hides the picture (display: none)
     const display = getComputedStyle(img).display;
-    w = next(); img.src = OK + '?try=1'; const hiddenOk = await w;
-    w = next(); img.src = GONE + '?try=1'; const hiddenErr = await w;
+    w = next(); img.src = tryOf(OK, 1); const hiddenOk = await w;
+    w = next(); img.src = tryOf(GONE, 1); const hiddenErr = await w;
     box.remove();
     return { shown, sameOk, shownErr, sameErr, display, hiddenOk, hiddenErr };
   })()`);
