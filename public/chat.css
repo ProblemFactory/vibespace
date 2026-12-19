@@ -2173,6 +2173,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .chat-media-missing { display: none; font-size: 11px; color: var(--text-dim); }
 .chat-media.chat-media-broken .chat-tool-img { display: none; }
 .chat-media.chat-media-broken .chat-media-missing { display: inline; }
+.chat-media.chat-media-broken .chat-media-road { display: none; }   /* r14033 P1: never the road line on a broken card (B-38ce) */
 /* lane claude-steer-inject r5: a copy's picture whose kept file is gone — the placeholder says so */
 .chat-media-gone { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-dim); }
 .chat-media-gone svg { width: 14px; height: 14px; }

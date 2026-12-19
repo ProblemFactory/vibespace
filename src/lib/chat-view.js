@@ -8751,7 +8751,7 @@ class ChatView {
   _recordPictureFailed(img, rec) {
     this._sayRoad(img, null);   // r14020 H2: both roads failed — no «file as it is now» over nothing
     const box = img.closest('.chat-media');
-    const say = (words) => { const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); };
+    const say = (words) => { const miss = box?.querySelector('.chat-media-missing'); if (miss && words) miss.textContent = words; box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };   // r14033 P1: the failed road clears the road line as it marks the card broken
     const base = rec.replace(/[?&]try=\d+$/, '');
     const tries = Number(img.dataset.recordTries || 0);
     fetch(rec, { cache: 'no-store' }).then(async (r) => {

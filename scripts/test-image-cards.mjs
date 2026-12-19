@@ -497,6 +497,25 @@ console.log('— r14020 H8 (a) / r14029: THE PAGE BY ITS BEHAVIOUR — the real 
   };
   const r = await runOrders(methodsOf(CVS_TIP));
   ok(`the page by its behaviour: (1) «not yet» on the path; (2) the record later; (3) both fail — no line; L1 the record at the turn's end — drawn, not broken; (4) the turn's end asks again; one chain a card; a fetch that throws ends on the final words; the failed road bounded at eight (${JSON.stringify(r)})`, Object.values(r).every((x) => x === true));
+  // r14033 P1: THE CROSSING — the record errors (the path drawn, the chain's ask out), the path errors (the failed road's ask out), the
+  // chain's answer lands FIRST and is final (not on this machine): its line is written while the card is not broken yet; then the failed
+  // road answers and marks the card broken — the line must go with it
+  const crossing = async (M) => {
+    const defs = [], c = cardOf(), v = { timers: [] };
+    const fetchD = () => new Promise((z) => defs.push(z));
+    for (const [name, m] of Object.entries(M)) v[name] = new Function('fetch', 'setTimeout', 't', `return function (${m.args}) {${m.body}\n};`)(fetchD, (fn) => { v.timers.push(fn); return 1; }, (x) => x);
+    v._recordPictureNext(c.img);   // the record errors: the path drawn, the chain asks
+    v._recordPictureNext(c.img);   // the path errors: the failed road asks
+    defs[0]({ ok: false, status: 404, json: async () => ({}) }); await settle();   // the chain's final answer lands first
+    const lineBefore = !c.road.hidden;
+    defs[1]({ ok: false, status: 404, json: async () => ({}) }); await settle();   // the failed road answers: the card broken
+    return { lineBefore, broken: c.broken(), lineAfter: !c.road.hidden };
+  };
+  const cx = await crossing(methodsOf(CVS_TIP));
+  ok(`r14033 P1: the chain's final answer lands between the path's error and the failed road's answer — the card broken, NO road line over it (${JSON.stringify(cx)})`, cx.broken && !cx.lineAfter);
+  const cxr = await crossing(methodsOf(anchored(CVS_TIP, " box?.classList.add('chat-media-broken'); this._sayRoad(img, null); };", " box?.classList.add('chat-media-broken'); };", 'the tip without P1\'s clear')));
+  ok(`RED (the tip without the failed road's clear, a placed change): the line stands over the broken card (${JSON.stringify(cxr)})`, cxr.broken && cxr.lineAfter);
+  ok('r14033 P1\'s RULE: the stylesheet never shows the road line on a broken card', /\.chat-media\.chat-media-broken \.chat-media-road \{ display: none; \}/.test(fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8')));
   const RED = (from, to, tag) => methodsOf(anchored(CVS_TIP, from, to, tag));
   const rH1 = await runOrders(RED('img.dataset.recordSrc = img.dataset.recordSrc || rec; ', '', 'the tip without H1'));
   ok(`RED (the tip without H1, a placed change): the turn's end never asks (${JSON.stringify({ four: rH1.four, threeL1: rH1.threeL1 })})`, !rH1.four && !rH1.threeL1);
