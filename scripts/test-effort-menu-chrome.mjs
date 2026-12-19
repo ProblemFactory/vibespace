@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, scratchDir, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { ONBOARDED_SOURCE, scratchDir, CHROME_STORE, CHROME_QUIET, freePort } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
@@ -52,7 +52,7 @@ const http = await import('node:http');
 const net = await import('node:net');
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const WebSocket = require('ws');
-const freePort = () => new Promise((res, rej) => { const sv = net.createServer(); sv.on('error', rej); sv.listen(0, '127.0.0.1', () => { const pt = sv.address().port; sv.close(() => res(pt)); }); });
+// freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const tmp = scratchDir('effort-menu-chrome');
 const BAR = path.join(REPO, 'src/lib/chat-status-bar.js');
 const BAR_SRC = fs.readFileSync(BAR, 'utf8');

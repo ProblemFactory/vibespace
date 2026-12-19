@@ -20,7 +20,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, scratchDir, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';   // test-architecture: every chrome suite pre-sets 'vs-onboarded' before it navigates
+import { ONBOARDED_SOURCE, scratchDir, CHROME_STORE, CHROME_QUIET, freePort } from './scratch.mjs';   // test-architecture: every chrome suite pre-sets 'vs-onboarded' before it navigates
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
@@ -36,7 +36,7 @@ const esb = require('esbuild'); const WebSocket = require('ws');
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log('  ✓ ' + n); } else { failed++; console.error('  ✗ ' + n + (e ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+// freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const tmp = scratchDir('menu-bounds');   // the suite helper's scratch (test-ci-gate-tiers: no gated suite claims a fixed /tmp path)
 const entry = `import * as U from './src/lib/utils.js'; import { installExplorerOps } from './src/lib/file-explorer-ops.js';
 class FE {} installExplorerOps(FE); const fe = new FE();

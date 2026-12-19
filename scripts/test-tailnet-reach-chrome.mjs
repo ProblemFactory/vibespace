@@ -36,7 +36,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs, endRootedProcesses } from './scratch.mjs';
+import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs, endRootedProcesses, deadPort } from './scratch.mjs';
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
@@ -131,7 +131,7 @@ const page = (tag) => (req, res) => { hits.push({ tag, host: req.headers.host })
 const PEER_PORT = await listen(http.createServer(page('PEER')));
 const SELF_PORT = await listen(http.createServer(page('SELF')));
 const PUB_PORT = await listen(http.createServer(page('PUBLIC')));
-const CLOSED = await (async () => { const s = net.createServer(); const p = await new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port))); await new Promise((r) => s.close(r)); return p; })();
+const CLOSED = await deadPort();   // a closed port — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 let TLS_PORT = 0;
 try {
   const key = path.join(ROOT, 'k.pem'), crt = path.join(ROOT, 'c.pem');

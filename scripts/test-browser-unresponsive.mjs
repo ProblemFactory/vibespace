@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, deadPort } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -233,7 +233,7 @@ ok(gateOf(ungated) && admission(ungated).agentAnswering === false && admission(u
 console.log('— ⑥ a closed-again browser inside its relaunch loop (fake clock, 14 ticks)');
 const CHROME_SRC = "const fs=require('fs'),path=require('path'),os=require('os');const d=(process.argv.find((x)=>x.startsWith('--user-data-dir='))||'').slice(16);fs.mkdirSync(d,{recursive:true});const L=path.join(d,'SingletonLock');try{fs.unlinkSync(L)}catch{}fs.symlinkSync(os.hostname()+'-'+process.pid,L);fs.writeFileSync(path.join(d,'DevToolsActivePort'),'1\\n/devtools/browser/x\\n');setInterval(()=>{},1e9);";
 const DAEMON_SRC = "const {spawn}=require('child_process'),fs=require('fs'),path=require('path');let cur=null;const d=process.env.AGENT_BROWSER_PROFILE;const H=process.env.FAKE_LOG_HOLD||'';const go=()=>{cur=spawn(process.execPath,['-e',process.env.FAKE_CHROME_SRC,'--','--user-data-dir='+d],{stdio:'ignore',env:{}});const pid=cur.pid;const w=()=>{if(H&&fs.existsSync(H))return setTimeout(w,5);fs.appendFileSync(path.join(process.env.FAKE_AB_STATE,'chromes.log'),pid+'\\n');};w();};process.on('SIGUSR2',()=>{if(!cur||cur.exitCode!==null||cur.signalCode!==null)go();});go();setInterval(()=>{},1e9);";
-const deadSrv = net.createServer(); await new Promise((r) => deadSrv.listen(0, '127.0.0.1', r)); const DEAD_PORT = deadSrv.address().port; await new Promise((r) => deadSrv.close(r));
+const DEAD_PORT = await deadPort();   // 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
 const KEY_C = 'bk-0000000c';
 const goneSoon = async (pid) => { for (let i = 0; i < 100 && fs.existsSync('/proc/' + pid); i++) await sleep(10); }; // dead AND reaped by its daemon
 // B-1217: the chromes the daemon RUNS — its children from the process table (a zombie is not running): every thread's

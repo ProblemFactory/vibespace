@@ -110,7 +110,7 @@ import http from 'node:http';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, freePort } from './scratch.mjs';
+import { scratch, freePort, claimPort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -438,7 +438,9 @@ async function fixedPort({ tries = 24, random = Math.random, skipBlocked = true 
     const [a, b] = spans[i % spans.length], port = a + Math.floor(random() * (b - a + 1));
     if (skipBlocked && FETCH_BLOCKED.has(port)) { tried.push(`${port} blocked by fetch`); continue; }   // B-1217: a port node's fetch refuses («bad port»)
     const why = await tryBind(port);
-    if (!why) return port;
+    // 主开发 r14070 (lane bl-tests-a, the port claim's unit B find): the fixed port is CLAIMED for this process's life (scratch.mjs
+    // claimPort) — its spans are the helper's own bands, so an unclaimed pick could meet another suite's claimed one in its gap
+    if (!why) { if ((await claimPort(port)) !== false) return port; tried.push(`${port} claimed by another process`); continue; }
     tried.push(`${port} ${why}`);
   }
   throw new Error(`a world's fixed callback port: ${tries} ports outside the kernel's bind(0) range ${lo}-${hi} were all taken or blocked by fetch (${tried.join(', ')})`);

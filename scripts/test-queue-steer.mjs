@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, withoutVendorKeys, VENDOR_KEY_ENV, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV } from './scratch.mjs';
+import { ONBOARDED_SOURCE, withoutVendorKeys, VENDOR_KEY_ENV, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV, freePort } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 // B-1279 (主开发 r9490): a Chrome of this suite THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub): its own
 // folder the run's root and its TMPDIR, its HOME under it; the session names, the vendor keys and the runner's own names dropped
@@ -1184,7 +1184,7 @@ console.log('— ⑧ the Stop button is one-shot while an interrupt is in flight
     const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
     const WebSocket = require('ws');
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.on('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+    // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `vs-stopbtn-${process.pid}-`));
     const bundle = path.join(tmp, 'chat-input.iife.js');
     const stub = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'bv' })); b.onLoad({ filter: /.*/, namespace: 'bv' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
@@ -1306,7 +1306,7 @@ console.log('— ⑨e the chord in a REAL browser (trusted keystrokes) + the 375
     const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
     const WebSocket = require('ws');
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const freePort = () => new Promise((res, rej) => { const sv = net.createServer(); sv.on('error', rej); sv.listen(0, '127.0.0.1', () => { const pt = sv.address().port; sv.close(() => res(pt)); }); });
+    // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `vs-chord-${process.pid}-`));
     const bundle = path.join(tmp, 'chord.iife.js');
     const stub = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'bv' })); b.onLoad({ filter: /.*/, namespace: 'bv' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
@@ -1589,7 +1589,7 @@ console.log('— ⑪ drag-reorder / edit / run-all in a REAL browser (trusted po
     const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
     const WebSocket = require('ws');
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.on('error',  rej); s.listen(0, '127.0.0.1',  () => { const p = s.address().port; s.close(() => res(p)); }); });
+    // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `vs-qverbs-${process.pid}-`));
     const bundle = path.join(tmp, 'chat-input.iife.js');
     const stub = { name: 'stub-build-version',  setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version',  namespace: 'bv' })); b.onLoad({ filter: /.*/, namespace: 'bv' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
@@ -3955,7 +3955,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
       const WebSocket = require('ws');
       const sleep9 = (ms) => new Promise((r) => setTimeout(r, ms));
-      const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.on('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+      // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `vs-steerdom-${process.pid}-`));
       const bundle = path.join(tmp, 'renderers.iife.js');
       const bvStub = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'bv' })); b.onLoad({ filter: /.*/, namespace: 'bv' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };

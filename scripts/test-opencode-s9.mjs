@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
-import { ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, anchored, CSP_REPORTS_ENV } from './scratch.mjs';
+import { ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, anchored, CSP_REPORTS_ENV, freePort } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { mutantCopies } from './mutant-copy.mjs';
 import { startMockServe, createMockState, QUESTION_PART, emit } from './dev/mock-opencode-serve.mjs';
@@ -2174,7 +2174,7 @@ const { storeFailureReason: storeFailureReasonS9 } = require(path.join(REPO, 'sr
 console.log('\n— A REAL BOOT WITH THE SERVICE OFF (nothing of ours runs or watches) —');
 {
   const net = await import('node:net');
-  const freePort = () => new Promise((res) => { const s2 = net.createServer(); s2.listen(0, '127.0.0.1', () => { const p2 = s2.address().port; s2.close(() => res(p2)); }); });
+  // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
   let ocVersion = null;
   try { ocVersion = (process.env.VS_NO_REAL_CLI === '1' && !process.env.OPENCODE_CMD ? null : execFileSync(process.env.OPENCODE_CMD || 'opencode', ['--version'], { encoding: 'utf-8', timeout: 15000 }).trim())   /* B-ddb9: the real opencode is not started under the flag (a command the caller names is its own) */; } catch { ocVersion = null; }
   const wt = `/tmp/vs-oc-s9-boot-${process.pid}`;
@@ -2503,7 +2503,7 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
   else {
     const { spawn, execSync } = await import('node:child_process');
     const net = await import('node:net');
-    const freePort = () => new Promise((res) => { const s2 = net.createServer(); s2.listen(0, '127.0.0.1', () => { const p2 = s2.address().port; s2.close(() => res(p2)); }); });
+    // freePort is scratch.mjs's — 主开发 r14070: the helper's pick (scratch.mjs: the band, claimed for this process's life)
     const wt = `/tmp/vs-oc-s9-chrome-${process.pid}`;
     const udd = `/tmp/vs-oc-s9-udd-${process.pid}`;
     const ocHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-oc-s9-home-'));
