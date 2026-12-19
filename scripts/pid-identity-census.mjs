@@ -146,8 +146,8 @@ export const ROWS = [
   // B-318f (主开发 r8919 / r8920, lane bl-chat-c): the Terminate's SIGTERM by number to each dtach master the scan named LEFT — a local
   // conversation's end signals its holder first, then each master and its wrapper, through proc-identity's signalIdentity (identities
   // read in the scan's own pass); a remote conversation's local half the same, in one turn. No row: signalIdentity is the identity road
-  ['src/ws-handler.js', 'kill -9 $P 2>/dev/null; true;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'a remote session\'s CLI (the ssh kill\'s second step: its birth read again — B-0bd4 U1: a birth-less meta is never signalled)', 0],
-  ['src/ws-handler.js', '[ -n "$P" ] && kill $P 2>/dev/null;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'the ssh kill\'s TERM (dashless, B-0bd4 U1 (F)): only a P its recorded birth names — a birth-less one is UNPROVEN, never signalled', 0],
+  ['src/proc-identity.js', 'kill -9 $P 2>/dev/null; true;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'a remote session\'s CLI (the ssh kill\'s second step: its birth read again — B-0bd4 U1: a birth-less meta is never signalled)', 0],
+  ['src/proc-identity.js', '[ -n "$P" ] && kill $P 2>/dev/null;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'the ssh kill\'s TERM (dashless, B-0bd4 U1 (F)): only a P its recorded birth names — a birth-less one is UNPROVEN, never signalled', 0],
   ['src/mic-install.js', '( sleep "$VS_MIC_WAIT"; kill $pid 2>/dev/null ) & w=$!', 'handle', 'kill $pid', 'the shell\'s own background job ($! of its osascript, the line above) at the wait\'s end — never a recorded pid'],
   ['src/mic-install.js', 'wait $pid; rc=$?; kill $w 2>/dev/null', 'handle', 'kill $w', 'the shell\'s own timer job ($! the line above) once the wait ended'],
   // lane jobs-memory-bound, acceptance round 5 (the ruling: what a task LEAVES running is stopped at its end): on a rung without a
