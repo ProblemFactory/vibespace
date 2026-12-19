@@ -17,7 +17,8 @@
 //      pool); the status bar's billing pill is the PHONE's (the app feeds it there alone): ⑧ reads it in «⚙ Conversation settings»
 //   ④ the roster: Manage agents › Antigravity CLI — «+ Add pooled account…», the pool's row (what it does — never «no target» — and each
 //      member's reading in its cell)
-//   ⑤ «Members & placement…»: the members alone (no placement radio, no keys section, no per-member move), «All Google accounts» off
+//   ⑤ «Members & placement…»: the members alone (no placement radio, no keys section, no per-member move) but for the ONE row
+//      B-4373 step 2 adds («When a conversation reaches its limit», «Ask me first» chosen), «All Google accounts» off
 //      and «Team»'s pair ticked
 //   ⑥ the New Session form: the pool's option «Team — the account with the most room»
 //   then Chinese at 1280 (④ ⑤ ⑥ ② ③) and the phone in Chinese and English (② ③).
@@ -313,7 +314,10 @@ try {
     for (let i = 0; i < 80; i++) {
       const list = [...document.querySelectorAll('.pool-mem-list')].pop();   // the dialog's OWN list: its title's id («…-title») shares the dialog's prefix
       const d = list && (list.closest('[id^="pool-members-dialog"]') || list.parentElement);
-      if (d) return { radio: !!d.querySelector('.pool-place-row'), keys: !!d.querySelector('.pool-fb-section'), all: ((d.querySelector('.pool-mem-all b') || {}).textContent || '').trim(),
+      // B-4373 step 2 (r13915): the ONE row a member-bound pool's dialog adds (src/lib/manage-agents.js boundMoveRowHtml) is drawn in the
+      // house's section / radio row classes — it is read on its own, and the placement radio / keys section are the others
+      if (d) return { radio: !!d.querySelector('.pool-place-row:not(.pool-bound-switch)'), keys: !!d.querySelector('.pool-fb-section:not(.pool-bound-section)'),
+        bound: { n: d.querySelectorAll('.pool-bound-section').length, head: ((d.querySelector('.pool-bound-section .pool-fb-head') || {}).textContent || '').trim(), ask: !!(d.querySelector('.pool-bound-switch input[value="ask"]') || {}).checked }, all: ((d.querySelector('.pool-mem-all b') || {}).textContent || '').trim(),
         allOn: !!(d.querySelector('#pool-mem-all') || {}).checked, checked: [...d.querySelectorAll('.pool-mem-cb:checked')].map((x) => x.dataset.id),
         rows: [...d.querySelectorAll('.pool-prio-row')].map((r) => ({ id: r.dataset.id, text: r.textContent.replace(/\\s+/g, ' ').trim() })), menus: d.querySelectorAll('.pool-prio-menu').length, head: ((d.querySelector('.usage-note') || {}).textContent || '').trim() };
       await new Promise((x) => setTimeout(x, 150));
@@ -325,7 +329,7 @@ try {
     const asksMem = usageAsks();
     const m = await members(D);
     check('⑤ opening a pool\'s «Members & placement…» asked the stand-in for NO usage reading (R7, 主开发 r10091 (3))', usageAsks() === asksMem, { before: asksMem, after: usageAsks() });
-    check('no placement radio, no keys section, no per-member ⋯ (gather / pin) — the members alone', !!m && !m.radio && !m.keys && m.menus === 0, m);
+    check('no placement radio, no keys section, no per-member ⋯ (gather / pin) — the members alone, and the ONE row B-4373 step 2 adds: «When a conversation reaches its limit», «Ask me first» chosen (the default)', !!m && !m.radio && !m.keys && m.menus === 0 && m.bound.n === 1 && m.bound.head === 'When a conversation reaches its limit' && m.bound.ask, m);
     const two = [ids.P, ids.W];   // «Team» lists its own pair (the plant's PAIRS): «All Google accounts» off, its two ticked, each signed in
     check('«All Google accounts» (off: «Team» lists its pair) and both members ticked, each signed in («logged in»)', !!m && m.all === 'All Google accounts' && !m.allOn && m.checked.slice().sort().join() === two.slice().sort().join() && two.every((id) => m.rows.some((r) => r.id === id && /logged in/.test(r.text))), m);
     check('…its head says how the pool behaves (r7362 (a))', !!m && m.head === 'A new conversation starts on whichever of your Google accounts has the most room; each conversation stays on the account it started on until it reaches a limit there.', m && m.head);
@@ -366,7 +370,7 @@ try {
     check('zh: RED (r10031) — the same rows laid out as unit C\'s first cut lose a ⋯ or a reading past the roster\'s edge: the measure catches it', !!fitzh && fitzh.red.some((x) => !x.menuIn || !x.cellsIn), fitzh && fitzh.red);
     keep(await shot(Z, 'roster-zh-1280.png'));
     const m = await members(Z);
-    check('zh: «所有 Google 账号», the members alone', !!m && m.all === tZh('All {login} accounts', { login: tZh('Google') }) && !m.radio && !m.keys && m.menus === 0, m);
+    check('zh: «所有 Google 账号», the members alone and the one row at a limit in Chinese', !!m && m.all === tZh('All {login} accounts', { login: tZh('Google') }) && !m.radio && !m.keys && m.menus === 0 && m.bound.n === 1 && m.bound.head === tZh('When a conversation reaches its limit') && m.bound.head !== 'When a conversation reaches its limit' && m.bound.ask, m);
     keep(await shot(Z, 'members-zh-1280.png'));
     await closeMembers(Z);
     const f = await form(Z);
