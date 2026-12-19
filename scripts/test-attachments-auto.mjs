@@ -283,10 +283,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // a count of looks 5 ms apart (FACT_LOOKS, 5 s at the least — a fast suite holds no wall-clock bound); past it the leg is red with what it read
   const FACT_LOOKS = 1000;
   const untilFact = async (read, judge) => { let v; for (let i = 0; i < FACT_LOOKS; i++) { v = await read(); if (judge(v)) return { ok: true, v, looks: i + 1 }; await new Promise((r) => setTimeout(r, 5)); } return { ok: false, v, looks: FACT_LOOKS }; };
-  const settle = async (pred, ms = 4000) => { for (let i = 0; i < ms / 5; i++) { if (pred()) return true; await new Promise((r) => setTimeout(r, 5)); } return pred(); };
-  // 主开发 r13598 (lane bl-tests-a): FACT_LOOKS in settle's terms (its looks 5 ms apart, as untilFact's) — a positive read's wait in the
-  // fast row rides it. settle's own default (4000 ms) stays: the heavy twin's FORM legs share it
+  // 主开发 r13598 (lane bl-tests-a): FACT_LOOKS in settle's terms (its looks 5 ms apart, as untilFact's) — a positive read's wait rides it.
+  // 主开发 r13904: settle's own default IS that bound (it was 4000 ms): a wait that names no bound waits on its fact under it, in the fast
+  // row and in the heavy twin's FORM legs alike. A number handed to settle is a LOOK — a window in which something must NOT come, or a
+  // red copy waiting its window out by design — never a bound on a fact
   const FACT_MS = FACT_LOOKS * 5;
+  const settle = async (pred, ms = FACT_MS) => { for (let i = 0; i < ms / 5; i++) { if (pred()) return true; await new Promise((r) => setTimeout(r, 5)); } return pred(); };
   // a scripted vendor: one conversation, its messages each with ONE file; each file's bytes and stated size scripted. A file may HOLD its
   // body until the test releases it (`gate`: a promise), BREAK it part way (`breakAt`), or answer 429 (`say`); `said` = the length the
   // vendor states for a streamed body
@@ -453,7 +455,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const keepNow = (R) => R.eng.autoView('pics').keep;   // the keep state as the engine holds it NOW (the file is written after)
   const OPENW = { ...OPEN, openHold: async () => null };   // the open floor WIRED (the form's): a person's open unbounded, stopped only by it
   const CC0 = require(path.join(REPO, 'src/channel-caps.js'));
-  const recordOf0 = async (R, i = 0) => { let r0 = null; for (let k = 0; k < 200 && !(r0 && (r0.over || r0.kept)); k++) { r0 = await R.eng.store.files.recordOf(specOf(i)); if (!(r0 && (r0.over || r0.kept))) await sleep(10); } return r0; };
+  const recordOf0 = async (R, i = 0) => (await untilFact(() => R.eng.store.files.recordOf(specOf(i)), (r) => !!(r && (r.over || r.kept)))).v;   // r13904: the find's record, under the ONE named bound (it was 200 looks of 10 ms)
   // MUST 1 — A LOW DISK PAUSES, NEVER LOOPS: the floor 5 000 MB, a file of 190 MB; room when the worker asked, held at the door's first byte
   const FL = 5000 * MB;
   const diskScene = async (E0, tag, { stays = false } = {}) => {
@@ -607,11 +609,13 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const R = await rig(`fail-${tag}`, FAIL, { E0, streamed: true, seams: OPEN, pager: {}, autoKeep: DONE });
     const f1 = () => R.W.calls.filter((x) => x === 'f1').length;
     await settle(() => f1() >= 1 && R.eng.autoView('pics').queued === 0);
-    await sleep(60);
+    await sleep(60);   // a LOOK: no second ask before the timed sync
     const first = f1();
-    await R.eng.pass('pics', { force: true }); await sleep(120);   // a history page of the timed sync with NO fresh record
+    await R.eng.pass('pics', { force: true });   // a history page of the timed sync with NO fresh record
+    if (tag === 'red') await settle(() => f1() >= 2);   // r13904: the red's own fact (the file asked again with no arrival), waited on
+    else await sleep(120);   // a LOOK: nothing more is asked
     const sync = f1();
-    const arrive = async (i) => { R.W.recs.push({ vendorId: `m${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'later', attachments: [] }); const b0 = f1(); await R.eng.pass('pics', { force: true }); await settle(() => f1() >= Math.min(3, b0 + 1), 600); await sleep(60); };
+    const arrive = async (i) => { R.W.recs.push({ vendorId: `m${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 'later', attachments: [] }); const b0 = f1(); await R.eng.pass('pics', { force: true }); await settle(() => f1() >= Math.min(3, b0 + 1)); await sleep(60); };   // r13904: each arrival's ask under the named bound; the 60 ms after, a LOOK (no fourth ask)
     await arrive(9); const a1 = f1();
     await arrive(10); const a2 = f1();
     await arrive(11); const a3 = f1();
@@ -639,7 +643,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     globalThis.__autoTurns = 0; delete globalThis.__autoSpun;
     R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 5 }), { by: 'keep' });   // a kick
     let yielded = false; setTimeout(() => { yielded = true; }, 0);
-    await sleep(60);
+    await settle(() => yielded && (globalThis.__autoTurns || 0) >= 1);   // r13904: the kick's turn and the loop's yield, as facts
+    await sleep(60);   // a LOOK: no more turns come
     const out = { turns: globalThis.__autoTurns, spun: !!globalThis.__autoSpun, yielded, queued: R.eng.autoView('pics').queued, calls: R.W.calls.length };
     stop(R);
     return out;
@@ -653,12 +658,13 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const gate = new Promise(() => {});   // the first life's body never answers: it is IN FLIGHT when the hub stops
     const R1 = await rig(`flight-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32, gate }], { E0, seams: OPEN, autoKeep: DONE });
     await settle(() => R1.W.calls.length >= 1);
-    await sleep(40);
+    if (tag === 'red') await sleep(40);   // a LOOK: the red writes no shadow of the flight
+    else await settle(() => !!(R1.keepOf() || {}).queued);   // r13904: the shadow's record, waited on as the fact the leg judges
     const shadow = (R1.keepOf() || {}).queued || null;
     stop(R1);
     const R2 = await rig(`flight-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 32 }], { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: {} });
-    await settle(() => R2.W.calls.length >= 1 || (R2.eng.startedCount() >= 1 && !(keepNow(R2) || {}).owed && !(keepNow(R2) || {}).pass && R2.W.pages === 0), 800);
-    await sleep(60);
+    await settle(() => R2.W.calls.length >= 1 || (R2.eng.startedCount() >= 1 && !(keepNow(R2) || {}).owed && !(keepNow(R2) || {}).pass && R2.W.pages === 0));   // r13904: under the named bound (it was 800 ms)
+    await sleep(60);   // a LOOK: no second call
     const out = { shadow, calls: R2.W.calls.slice(), pages: R2.W.pages };
     stop(R2);
     return out;
@@ -683,8 +689,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const order = R.W.calls.slice(), mark = needs.length;
     await kick(30 * 60e3);
     const f1 = () => R.W.calls.filter((x) => x === 'f1').length;
-    await settle(() => (red ? needs.slice(mark).some((n) => n > 2 * MB) : f1() >= 2), 800);   // the second asked again — or (the red's own fact) the floor asked for the head's need
-    await sleep(60);
+    await settle(() => (red ? needs.slice(mark).some((n) => n > 2 * MB) : f1() >= 2));   // r13904: under the named bound (it was 800 ms) — the second asked again — or (the red's own fact) the floor asked for the head's need
+    await sleep(60);   // a LOOK: no third ask
     const out = { order, f1: f1(), f0: R.W.calls.filter((x) => x === 'f0').length, aside: R.eng.autoView('pics').aside };
     stop(R);
     return out;
@@ -702,7 +708,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     R.eng.store.files.get = async (...a) => { if (!thrown) { thrown++; throw Object.assign(new Error('EIO: a placed failed read (the leg)'), { code: 'EIO' }); } return g0(...a); };
     await R.eng.pass('pics', { force: true });
     await settle(() => thrown === 1 && (!!(keepNow(R) || {}).retry || warns.some((w) => /the fetch by itself stopped/.test(w))));   // folded — or (the red's own fact) the worker left by the throw
-    await sleep(60);
+    await sleep(60);   // a LOOK (the red: nothing folded)
+    if (tag !== 'red') await untilFact(() => R.eng.store.files.recordOf(SPEC0), (r) => !!(r && r.over));   // r13904: the failure's find, waited on as a fact
     R.eng.store.files.get = g0;
     const k = keepNow(R), r1 = await R.eng.store.files.recordOf(SPEC0);
     const out = { thrown, retry: k && k.retry, queued: R.eng.autoView('pics').queued, over: r1 && r1.over, calls: R.W.calls.length };
@@ -737,7 +744,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     await R.eng.setEnabled('pics', false);
     box.hold = false; clock.skew += 3600e3;
     await R.eng.setEnabled('pics', true);
-    await settle(() => R.W.calls.length >= 1, 400);
+    await settle(() => R.W.calls.length >= 1, tag === 'red' ? 400 : FACT_MS);   // r13904: the kick's fetch under the named bound; the red (no kick) waits its 400 ms out, a LOOK
     const out = { calls: R.W.calls.length, queued: R.eng.autoView('pics').queued };
     stop(R);
     return out;
@@ -757,9 +764,10 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     await settle(() => hit >= 1);
     await R.eng.setEnabled('pics', false);
     release();
-    await settle(() => R.eng.autoView('pics').queued === 1 || !!(keepNow(R) || {}).retry, 800);   // back in its queue — or (the red's own fact) a retry owed
-    await sleep(40);
+    await settle(() => R.eng.autoView('pics').queued === 1 || !!(keepNow(R) || {}).retry);   // r13904: under the named bound (it was 800 ms) — back in its queue — or (the red's own fact) a retry owed
+    await sleep(40);   // a LOOK: no find, no try, no call
     R.eng.store.files.recordOf = r0;
+    if (tag === 'red') await untilFact(() => r0(SPEC0), (r) => !!(r && r.over));   // r13904: the red's own fact (the «disabled» answer counted), waited on
     const r1 = await r0(SPEC0);
     const out = { queued: R.eng.autoView('pics').queued, over: r1 && r1.over, retry: (keepNow(R) || {}).retry || null, calls: R.W.calls.length };
     stop(R);
@@ -774,7 +782,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const warns = [];
     const R = await rig('foreign', TWO, { seams: OPEN, pager: {}, warns, autoKeep: { owed: true, from: null, done: false, mb: 200, by: 'update' } });
     await settle(() => { const k = R.keepOf(); return !!(k && k.v === 3 && k.pass === null && k.owed === null) && R.W.pages >= 1; });
-    await R.eng.pass('pics', { force: true }); await sleep(60);
+    await R.eng.pass('pics', { force: true }); await sleep(60);   // a LOOK: said ONCE
     const out = { said: warns.filter((w) => /of another version/.test(w)).length, keep: R.keepOf(), pages: R.W.pages };
     stop(R);
     return out;
@@ -821,7 +829,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const m2 = await memScene(copyOf([['    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: mem, round });\n', '    const v = AA.verdictOf({ stated: it.stated, record }, size, { memoryMax: null, round });\n']], 'no memory bound'), 'red');
   ok(m2.calls === 1, 'RED: a worker that does not know its road\'s memory bound asks the vendor for the 150 MB body (into the hub\'s memory)', m2);
   // (a) A PERSON's OPEN NEVER JOINS A FETCH BY ITSELF: its own vendor call while the background's body is held (it lands after it)
-  const beside = async (E0, tag, { window = 3000 } = {}) => {
+  const beside = async (E0, tag, { window = FACT_MS } = {}) => {   // r13904: the person's own call under the named bound; the red hands 300 ms, a LOOK
     let release = null; const gate = new Promise((r) => { release = r; });
     const R = await rig(`beside-${tag}`, [{ name: 'clip.bin', stated: null, real: 2 * MB, gate }], { E0, mb: 1, streamed: true, seams: OPEN });
     await settle(() => R.W.calls.length >= 1);
@@ -930,7 +938,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const low = { paused: R.eng.autoView('pics').paused, card: cardOf(R), calls: R.W.calls.length };
     box.disk = { free: 60 * GBf, total: 100 * GBf };
     await R.eng.setEnabled('pics', false); clock.skew += 3600e3; await R.eng.setEnabled('pics', true);   // the re-enable kicks the worker (r7503 (3))
-    await settle(() => R.W.calls.length >= 1, 600);   // a kick fetches at once when there is room; the red's never-read floor waits out this bound
+    await settle(() => R.W.calls.length >= 1, tag === 'red' ? 600 : FACT_MS);   // a kick fetches at once when there is room (r13904: under the named bound); the red's never-read floor waits its 600 ms out, a LOOK
     const r0 = R.W.calls.length ? await recordOf0(R, 0) : null;
     const out = { low, calls: R.W.calls.length, kept: !!(r0 && r0.kept) };
     stop(R);
@@ -947,7 +955,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const shareScene = async (E0, tag) => {
     const files = Array.from({ length: 14 }, (_, i) => ({ name: `s${i}.pdf`, stated: 1 * MB, real: 16 }));
     const R = await rig(`form-share-${tag}`, files, { E0, real: true, disk: { free: 600 * GBf, total: 1000 * GBf }, budget: 40 });
-    await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length >= 14 || !!(v.waiting && v.waiting.code === 'background-share'); }, 3000);
+    await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length >= 14 || !!(v.waiting && v.waiting.code === 'background-share'); });   // r13904: under the named bound (it was 3000 ms)
     await new Promise((r) => setTimeout(r, 60));   // nothing more is asked once it waits (a late fetch would show here)
     const b = R.eng.budgetOf('pics'), v = R.eng.autoView('pics');
     const fetched = R.W.calls.length;
@@ -983,7 +991,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // log not fetched): every pace scene runs under a bound, and writes where it stands (`STAGE.now`) at each of its waits — a scene past its
   // bound answers { timedOut, stage } (its legs then red, the stage printed), and the suite goes on
   const STAGE = { now: '' };
-  const bounded = async (name, p, ms = 20000) => {
+  const bounded = async (name, p, ms = 4 * FACT_MS) => {   // r13904: the scene's own bound, four of the named one (20 000 ms, as it was)
     let to = null;
     const r = await Promise.race([p, new Promise((res) => { to = setTimeout(() => res({ timedOut: true, stage: STAGE.now, at: [], order: [], personCalls: [], calls: [] }), ms); })]);
     clearTimeout(to);
@@ -997,17 +1005,17 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const R = await rig(`form-pace-${tag}`, pfiles, { E0, real: true, budget: 6000, disk: { free: 600 * GBf, total: 1000 * GBf }, pace: { unitsPerSec: 40, settingKey: null, cost: { fetch: 1, discover: 1 } }, paceClock });   // 40 a second, a burst of 40 (a minute of 6 000)
     const b0 = R.eng.budgetOf('pics');
     STAGE.now = `pace ${tag}: the hold`;
-    const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); }, 3000);
+    const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); });   // r13904: under the named bound (it was 3000 ms)
     await new Promise((r) => setTimeout(r, 120));   // nothing is asked while the clock stands (a late fetch would show here)
     // 主开发 r9918 (the hotfix candidate's hosted heavy 7 of 7, try one: «1 fetched by themselves»): a copy that fetches by itself goes one
     // file after another, each after the previous landing — its count is read once its THIRD call came (a fact, bounded), never after
     // a fixed 120 ms (a slow runner's landings counted 1 of 3); a scene that fetched nothing keeps the 120 ms above as its own check
-    if (R.W.calls.length > 0) await settle(() => R.W.calls.length >= 3, 3000);
+    if (R.W.calls.length > 0) await settle(() => R.W.calls.length >= 3);   // r13904: under the named bound (it was 3000 ms)
     const v1 = R.eng.autoView('pics');
     // its wait on the pace SEEN — a positive fact, never one instant's reading (at 40 a second each of its waits is a tenth of a second:
     // one instant can fall between a wait's end and the next — the heavy read of d346de805 read «waiting» null with every other fact
     // held); asked only while nothing was fetched (a red that fetched at once has no wait to see)
-    const waitSeen = R.W.calls.length === 0 && (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace', 2000));
+    const waitSeen = R.W.calls.length === 0 && (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace'));   // r13904: under the named bound (it was 2000 ms)
     const out = { held, passSpent: b0 && b0.spent, during: R.W.calls.length, waiting: waitSeen ? 'pace' : ((R.eng.autoView('pics').waiting || {}).code || null), queued: v1.queued, card: cardOf(R) };
     if (upTo === 'hold') { stop(R); return out; }
     // r8000 (2): A PERSON's OWN OPEN is not «by itself» — with the bucket below full (the clock still standing) it is fetched at once, taking
@@ -1019,18 +1027,18 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     out.personCalls = R.W.calls.slice();
     // the fetch by itself still holds: its wait on the pace SEEN again — a positive fact, never one instant's reading (at 40 a second each
     // of its waits is a tenth of a second: one instant can fall between a wait's end and the next; the box zone's run at e37f36f56 did)
-    out.heldAfter = (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace', 2000)) ? 'pace' : ((R.eng.autoView('pics').waiting || {}).code || null);
+    out.heldAfter = (await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'pace')) ? 'pace' : ((R.eng.autoView('pics').waiting || {}).code || null);
     if (upTo === 'person') { stop(R); return out; }
     pc.at = performance.now(); pc.run = true;   // the pace's clock runs: nobody else spends it
     STAGE.now = `pace ${tag}: the clock runs`;
-    await settle(() => R.W.calls.length >= 3, 5000);
+    await settle(() => R.W.calls.length >= 3);   // r13904: the named bound (5000 ms, as it was)
     out.after = R.W.calls.length;
     const recs = await Promise.all(pfiles.map((_, i) => R.eng.store.files.recordOf({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })));
     out.finds = recs.filter((x) => x && x.over).length;
     // KEPT once each file's write has LANDED (the third vendor call comes before its write: read at the call, the box zone's run at
     // e37f36f56 read 2 of 3) — read again until all three, bounded
     const keptNow = async () => (await Promise.all(pfiles.map((_, i) => R.eng.store.files.get({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` })))).filter((g) => g && g.file).length;
-    for (let i = 0; i < 250 && (await keptNow()) < 3; i++) await new Promise((r) => setTimeout(r, 20));
+    await untilFact(keptNow, (n) => n >= 3);   // r13904: under the ONE named bound (it was 250 looks of 20 ms)
     out.kept = await keptNow();
     stop(R);
     return out;
@@ -1074,7 +1082,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
       // 主开发 r10497 (r10439's cure): THE ENGINE's OWN DECISION, READ, and THE SCENE's CLOCK HELD while the file's road runs. A file counted
       // (seen) and not yet let go, and the engine TAKES it (below): it let the file go at THIS kick's pace clock. Until the file's ask
       // reaches the adapter's pace line (the stand-in's count rises), the scene neither steps nor spends — the hosted run of a389b3e3d
-      // stamped the road's REAL time as pace-ms (the first, cold file 1000 over eight refills); past ROAD_MS of real time, red by name
+      // stamped the road's REAL time as pace-ms (the first, cold file 1000 over eight refills); past the ONE named bound (FACT_LOOKS, r13904), red by name
       // Read POSITIVELY (the heavy reads of this commit's first two forms: the no-turn red copy timed out, at 2ab2da15b's first try and
       // at both of bdefa3a56's — a kick does not always wake the engine's worker, which sleeps on its own REAL timer between its asks, so
       // a wait read at a lapse of its wait mark, or for its answer to every kick, held the scene seconds a step): the engine's decision is
@@ -1083,7 +1091,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
       const qNow = R.eng.autoView('pics').queued, pNow = R.W.pacing || 0;
       if (qSeen !== null && dec.length === n && seen.length > n && (qNow < qSeen || pNow > pSeen)) {
         const t0 = performance.now(); let arrived = (R.W.pacing || 0) > pSeen;
-        while (!arrived && performance.now() - t0 < ROAD_MS) { await new Promise((r) => setTimeout(r, 4)); arrived = (R.W.pacing || 0) > pSeen; }
+        for (let k = 0; !arrived && k < FACT_LOOKS; k++) { await new Promise((r) => setTimeout(r, 5)); arrived = (R.W.pacing || 0) > pSeen; }   // r13904: looks, never a wall-clock window
         if (arrived) dec.push(pc.t);
         else roadStuck = { at: pc.t, file: n, ms: Math.round(performance.now() - t0) };   // taken and never at the line
       }
@@ -1099,7 +1107,6 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     return out;
   };
   const REFILL = 1000;   // the burst over the rate (8 / 8 a second)
-  const ROAD_MS = 5000;   // r10497: the real time a file's road (the engine's decision → its ask in the adapter's pace line) may take before the leg is red by name
   // 主开发 r9657: each TURN from the engine's own count start, SEEN (never from the previous call: the landing's tail between is the
   // engine's real time, which a slow runner stretches with the product right — the hosted run of 517a52bd7, tails of 8 and 13 steps);
   // at least 8 refills, at most 2 of the leg's steps late. The scene's step cap (200) only ends a run that would never finish
@@ -1202,14 +1209,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     // nothing — a paced ask of more than the halved refill would wait on a clock only this leg moves (the gate at c9b4abfb9: rc 124)
     const idleStep = async () => { pc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
     while (pc.t < 8400) await idleStep();   // the turn: the worker lets it go; the door refuses it for the vendor's wait
-    const waited = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff', 2000);
+    const waited = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff');   // r13904: under the named bound (it was 2000 ms)
     const heldAt = R.W.calls.length;
     clock.skew += 3600e3;   // the vendor's wait over (the account's clock only; the pace's clock as it was)
     const t0 = pc.t;
     // ONE step after the wait: the pace's clock moves a step (2.4 units refilled, the reader not spending them: the fetch's own paced ask
     // finds its unit — still far below idle) and the worker looks; then the pace's clock STANDS while the box's own time passes
     pc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });
-    await settle(() => R.W.calls.length > 0, 2000);
+    await settle(() => R.W.calls.length > 0, tag === 'red' ? 2000 : FACT_MS);   // r13904: under the named bound; the red waits its 2 s out, a LOOK
     const out = { waited, heldAt, at: (R.W.callsAt || []).slice(), after: R.W.calls.length, sinceWait: R.W.callsAt && R.W.callsAt.length ? R.W.callsAt[0] - t0 : null };
     stop(R);
     return out;
@@ -1235,14 +1242,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     D.v = { free: 3 * GBf, total: 100 * GBf };   // the disk LOW, before the turn
     const auto0 = R.eng.budgetOf('pics').spentBy.auto;
     await step();
-    const pausedAtOnce = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'low', 1500);   // the pace's clock standing: no turn comes meanwhile
+    const pausedAtOnce = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'low', tag === 'red' ? 1500 : FACT_MS);   // the pace's clock standing: no turn comes meanwhile (r13904: the red waits its 1500 ms out, a LOOK)
     STAGE.now = `floor-law ${tag}: past the turn, the floor holding`;
     while (pc.t < 12000) await step();   // past the turn (eight refills from the first look), the floor holding
     const out = { pausedAtOnce, calls: R.W.calls.length, pacing: R.W.pacing || 0, autoSpent: R.eng.budgetOf('pics').spentBy.auto - auto0 };
     D.v = { free: 600 * GBf, total: 1000 * GBf }; clock.skew += 3600e3;   // the floor lifts; its own wake past (the account's clock only)
     const t0 = pc.t;
     pc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // one step (its refill not spent) and the worker looks
-    await settle(() => R.W.calls.length > 0, 2000);
+    await settle(() => R.W.calls.length > 0, tag === 'red' ? 2000 : FACT_MS);   // r13904: under the named bound; the red waits its 2 s out, a LOOK
     out.after = R.W.calls.length; out.sinceLift = R.W.callsAt && R.W.callsAt.length ? R.W.callsAt[0] - t0 : null;
     stop(R);
     return out;
@@ -1275,13 +1282,15 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     // the 429 also HALVES the account's learned ceiling and the pace with it: from here the leg's reader spends nothing paced
     const idleStep = async () => { vc.t += 300; clock.skew += 300; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' }); await new Promise((r) => setTimeout(r, 6)); };
     while (vc.t < 8400) await idleStep();   // the turn comes: the door refuses the fetch for the vendor's wait (nothing spent)
-    const refused = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff', 2000);
+    const refused = await settle(() => (R.eng.autoView('pics').waiting || {}).code === 'backoff');   // r13904: under the named bound (it was 2000 ms)
     R.W.deps.meter(10);   // the account's own reads spend the bucket down (its own debt, never the fetch by itself's)
     const readP = R.W.deps.pace(1).then(() => { R.W.deps.meter(1); log.push('read'); });   // a READ waits in the adapter's pace line
     clock.skew += 3600e3; R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the vendor's wait over: the worker looks
-    const inLine = await settle(() => (R.W.pacing || 0) >= 1 || log.includes('auto'), 2000);   // the fetch by itself reached the pace line (or, unpaced, spent)
+    const inLine = await settle(() => (R.W.pacing || 0) >= 1 || log.includes('auto'));   // r13904: under the named bound (it was 2000 ms) — the fetch by itself reached the pace line (or, unpaced, spent)
     STAGE.now = `order ${tag}: the ticks (read and fetch in the line)`;
-    for (let i = 0; i < 24 && !(log.includes('read') && log.includes('auto')); i++) { tick(250); await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 2)); }
+    // r13904: the scene's clock moves 24 ticks at most (6 s of the pace's clock, as it was); the read and the fetch are then looked for
+    // under the ONE named bound of real looks, never a count of 24 a loaded runner can outrun
+    for (let i = 0; i < FACT_LOOKS && !(log.includes('read') && log.includes('auto')); i++) { if (i < 24) tick(250); await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, i < 24 ? 2 : 5)); }
     STAGE.now = `order ${tag}: the read's end`;
     await readP;
     const out = { refused, inLine, order: log.slice(), calls: R.W.calls.length };
@@ -1306,12 +1315,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const R = await rig(`form-ride-${tag}`, rfiles, { E0, pass: false, onWorld: (W) => { W.room2 = gate; W.roomEmpty = true; } });
     STAGE.now = `ride ${tag}: the pass held`;
     const p = R.eng.pass('pics', { force: true });
-    const reached = await settle(() => !!R.W.room2Reached, 3000);   // the pass runs, held at its second room
+    const reached = await settle(() => !!R.W.room2Reached);   // the pass runs, held at its second room (r13904: under the named bound; it was 3000 ms)
     const n0 = R.bc.length;
     const before = (R.eng.autoView('pics').paused || {}).why || null;   // the card BEFORE the hand: nothing paused yet (the turn is counted inside)
     const recs = R.W.recs.map((m) => REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: m.vendorId, at: m.at, author: m.author, text: m.text, attachments: m.attachments, threadKey: 'room', raw: {} }));
     R.eng.attachmentsAuto('pics', 'room', recs, { by: 'keep' });   // the files handed while the pass runs
-    const paused = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'unread', 2000);
+    const paused = await settle(() => (R.eng.autoView('pics').paused || {}).why === 'unread');   // r13904: under the named bound (it was 2000 ms)
     await new Promise((r) => setTimeout(r, 40));   // a push of its own would show here
     const during = R.bc.slice(n0).filter((m) => m && m.type === 'channels-updated');
     const ownPush = during.filter((m) => !(m.changedKeys || []).length).length;
@@ -1371,7 +1380,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const realDiskScene = async (E0, tag) => {
     const R = await rig(`form-realdisk-${tag}`, [{ name: 'a.pdf', stated: 1 * MB, real: 16 }, { name: 'b.pdf', stated: 2 * MB, real: 16 }], { E0, realDisk: true });
     await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length >= 1 || !!(v.paused && v.queued >= 1); });
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 40));   // a LOOK: nothing fetched by itself
     const out = { calls: R.W.calls.length, paused: R.eng.autoView('pics').paused };
     stop(R);
     return out;
@@ -1390,11 +1399,11 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const keepRealScene = async (E0, tag) => {
     const box = { mb: 0 };
     const R = await rig(`form-keep-${tag}`, [{ name: 'k0.pdf', stated: 1 * MB, real: 16 }, { name: 'k1.pdf', stated: 1 * MB, real: 16 }, { name: 'k2.pdf', stated: 1 * MB, real: 16 }], { E0, mb: () => box.mb, real: true, disk: { free: 600 * GBf, total: 1000 * GBf } });
-    await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 40));   // a LOOK: nothing fetched while Off
     const off = R.W.calls.length;
     box.mb = 200;
     await R.eng.pass('pics', { force: true });   // the live sync reads the size again: a RAISE (Off → 200 MB) owes the whole history
-    await settle(() => R.W.calls.length >= 3, 1500);
+    await settle(() => R.W.calls.length >= 3, tag === 'red' ? 1500 : FACT_MS);   // r13904: under the named bound; the red (no pager) waits its 1500 ms out, a LOOK
     const k = R.keepOf();
     const out = { off, calls: R.W.calls.slice().sort(), keep: k && { v: k.v, pass: k.pass, owed: k.owed, by: k.by } };
     stop(R);
@@ -1419,14 +1428,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const R1 = await rig(name, SIXY, { E0, pass: false, pager: { limit0: 4 } });
     await plantY(R1.eng);
     R1.eng.attachmentsAuto('pics', 'y5', R1.eng.store.readTail('pics', 'y5', { limit: 5 }), { by: 'live' });   // the first hand: the whole history owed once — its pass taken
-    await settle(() => Object.keys(R1.W.pagesBy || {}).length >= 2 && R1.eng.autoView('pics').queued >= 2, 3000);
-    const placed = await settle(() => { const k = R1.keepOf(); return !!(k && k.pass && k.pass.place && k.pass.place.main); }, 1500);   // the record's own file
+    await settle(() => Object.keys(R1.W.pagesBy || {}).length >= 2 && R1.eng.autoView('pics').queued >= 2);   // r13904: under the named bound (it was 3000 ms)
+    const placed = await settle(() => { const k = R1.keepOf(); return !!(k && k.pass && k.pass.place && k.pass.place.main); }, tag === 'red' ? 1500 : FACT_MS);   // the record's own file (r13904: the red writes none and waits its 1500 ms out, a LOOK)
     const k1 = R1.keepOf(), main1 = k1 && k1.pass && k1.pass.place ? k1.pass.place.main : null;
     const first = { ...(R1.W.pagesBy || {}) };
     stop(R1);
     STAGE.now = `yield ${tag}: the second life`;
     const R2 = await rig(name, SIXY, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: { limit0: 4 } });
-    const ended = await settle(() => { const k = R2.eng.autoView('pics').keep; return !!(k && k.pass === null); }, 4000);
+    const ended = await settle(() => { const k = R2.eng.autoView('pics').keep; return !!(k && k.pass === null); }, tag === 'red' ? 4000 : FACT_MS);   // r13904: under the named bound; the red keeps its 4000 ms
     const second = { ...(R2.W.pagesBy || {}) }, seq2 = [...(R2.W.pageSeq || [])];
     stop(R2);
     const most = Math.max(0, ...Object.keys(first).map((c) => (first[c] || 0) + (second[c] || 0)));
@@ -1460,7 +1469,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     // the queue empty AND its file's END FOLDED (r7437 (2): a file is in the shadow from its pick until its end is folded; the worker
     // writes the shadow and clears the turn's count in that same turn) — the queue reads empty at the PICK, while the file is in flight,
     // and a new file then would meet the old count (the heavy read of d346de805 did: «newFetched» 1)
-    const emptied = await settle(() => R.eng.autoView('pics').queued === 0 && !((R.keepOf() || {}).queued), 2000);
+    const emptied = await settle(() => R.eng.autoView('pics').queued === 0 && !((R.keepOf() || {}).queued), tag === 'red' ? 2000 : FACT_MS);   // r13904: under the named bound; the red keeps its 2000 ms
     STAGE.now = `stale ${tag}: a new file`;
     const calls0 = R.W.calls.length;
     R.W.recs.push({ vendorId: 'm1', at: Date.UTC(2026, 10, 30, 12, 0, 1), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 's1.pdf', attachments: [{ id: 'f1', name: 's1.pdf', mime: 'application/pdf', bytes: 1 * MB }] });
@@ -1469,7 +1478,8 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     R.eng.store.appendRecords('pics', 'room', [rec1]);
     R.eng.attachmentsAuto('pics', 'room', [rec1], { by: 'live' });
     for (let i = 0; i < 2; i++) await busy();   // two steps of the busy pace: far less than eight refills
-    await new Promise((r) => setTimeout(r, 120));
+    if (tag === 'red') await settle(() => R.W.calls.slice(calls0).includes('f1'));   // r13904: the red's own fact (the new file goes at once), waited on
+    else await new Promise((r) => setTimeout(r, 120));   // a LOOK: the new file must NOT go
     const out = { opened: !!(opened && opened.ok), emptied, newFetched: R.W.calls.slice(calls0).filter((x) => x === 'f1').length };
     stop(R);
     return out;
