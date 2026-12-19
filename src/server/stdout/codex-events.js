@@ -275,14 +275,15 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && !recordIsLate?.(session, msg)) {
             try { const r = refusalBy(codexRefusalOf, msg.payload); if (r) console.warn(refusalLine({ sessionId: id, hostId: session.host || null, codes: r.codes })); } catch { }
           }
-          // B-60a0 U4 (r14080 (ii), fence 2): A TURN A JUMP STOPPED (the wrapper's turn_aborted names it) ends its per-turn state HERE, as
-          // the claude reader's turn does at its result — its walls never ride into the message's own turn — under the mark the engine reads
-          // (`_turnJumpStop`: onWalledTurn keeps the wall and arms no continue); the mark dies at the next record. Any other aborted turn:
-          // as before (no turn end here — named, not this unit's)
+          // B-60a0 U4 (r14080 (ii), fence 2; r14085 (4), the find): AN ABORTED TURN ENDS ITS PER-TURN STATE HERE, as the claude reader's turn
+          // ends at its result (a person's Stop among them) — a wall signal of the stopped turn never rides into the next turn's end. A turn A
+          // JUMP stopped (the wrapper's turn_aborted names it) ends under the mark the engine reads (`_turnJumpStop`: onWalledTurn keeps the
+          // wall and arms no continue); the mark dies at the next record. A turn the person stopped ends unmarked: the engine judges its wall
+          // at ITS end, as the claude reader's (the engine holds no rule of a person's Stop — for either reader)
           if (session._turnJumpStop) session._turnJumpStop = false;
-          if (msg.type === 'event_msg' && msg.payload?.type === 'turn_aborted' && msg.payload.jump && typeof msg.payload.jump === 'object') {
-            session._turnJumpStop = true;
-            try { noteTurnEnd?.(session, msg); } catch { /* the jump's stop: the turn end as task_complete's */ }
+          if (msg.type === 'event_msg' && msg.payload?.type === 'turn_aborted') {
+            if (msg.payload.jump && typeof msg.payload.jump === 'object') session._turnJumpStop = true;
+            try { noteTurnEnd?.(session, msg); } catch { /* an aborted turn: the turn end as task_complete's */ }
           }
           // codex turn boundary (task_complete; task_failed classifies
           // inside recordCodexQuotaSignal) — same wall machine as claude

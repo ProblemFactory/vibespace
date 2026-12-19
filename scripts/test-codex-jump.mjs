@@ -395,6 +395,8 @@ section('DRAWN — a turn a jump stopped: its record names the jump; no «Interr
   w.send({ type: 'interrupt' });
   await until(() => w.events('turn_aborted').length >= 2, 6000);
   ok(w.events('turn_aborted').length === 2 && !w.events('turn_aborted')[1].jump, 'a person\'s own Stop\'s turn_aborted names none', w.events('turn_aborted'));
+  w.send(person('Y the person\'s next turn, after the Stop', 'm-y'));   // r14085 (4): one more real turn — the one a stopped turn's wall must never reach
+  await until(() => w.events('task_complete').length >= 2, 6000);
   await w.end();
   const CMR = 'src/codex-message-manager.js';
   const RECS = w.recs.slice();   // r14090 Q6: THIS RUN's OWN RECORDS — the real wrapper's, fed to the normalizer and the hub's reader
@@ -405,21 +407,29 @@ section('DRAWN — a turn a jump stopped: its record names the jump; no «Interr
   const CE = 'src/server/stdout/codex-events.js', CESRC = read(CE);
   const endsOf = async (CEm) => {
     const ends = [];
-    const engine = new Proxy({}, { get: (_, k) => (k === 'noteTurnEnd' ? (s, rec) => { ends.push({ mark: s._turnJumpStop === true, type: rec && rec.payload ? rec.payload.type : null }); } : () => { }) });
+    // the engine's turn-end CONTRACT kept by the spy: noteTurnEnd reads the turn's wall signals and clears them (usage-pool-engine.js
+    // noteTurnEnd: `session._turnWallSigs = []`) — so where a signal is SEEN is which turn's end judges it
+    const engine = new Proxy({}, { get: (_, k) => (k === 'noteTurnEnd' ? (s, rec) => { ends.push({ mark: s._turnJumpStop === true, type: rec && rec.payload ? rec.payload.type : null, sigs: (s._turnWallSigs || []).length }); s._turnWallSigs = []; } : () => { }) });
     const L = new Proxy({}, { get: (_, k) => (k === 'noteTurnEnded' ? () => { ends.push({ delivery: true }); } : () => undefined) });   // the delivery's turn end (the Claude reader's own)
     let feed = null; const pty = { onData: (cb) => { feed = cb; }, onExit() { }, write() { } };
     const S = { backend: 'codex', backendSessionId: 'th-drawn', mode: 'chat' };
     CEm.create({ engine, deliverRef: L, permissionRulesRef: null }).attach(S, 'w-drawn', pty, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
-    for (const r of RECS) if (feed) feed(JSON.stringify(r) + '\n');   // r14090 Q6: the run's own records, in their order
-    await until(() => ends.filter((x) => x.delivery).length >= 3, 2000);   // three turn ends reached the reader (an event, not a sleep)
+    let starts = 0;
+    for (const r of RECS) {   // r14090 Q6: the run's own records, in their order
+      if (feed) feed(JSON.stringify(r) + '\n');
+      if (r && r.type === 'event_msg' && r.payload && r.payload.type === 'task_started' && ++starts === 3) S._turnWallSigs = [{ at: Date.now(), key: 'slot-x', bucket: 'fiveHour' }];   // a wall signal filed in the turn the PERSON stops
+    }
+    await until(() => ends.filter((x) => x.delivery).length >= 4, 2000);   // four turn ends reached the reader (an event, not a sleep)
     const turnEnds = ends.filter((x) => !x.delivery);
     const firstEnd = ends.findIndex((x) => x.delivery);
     return { ends: turnEnds, all: ends, deliveryFirst: firstEnd >= 0 && ends[firstEnd + 1] && ends[firstEnd + 1].type === 'turn_aborted', markAfter: S._turnJumpStop === true };
   };
   const real = await endsOf(require(path.join(REPO, CE)));
-  ok(real.ends.length === 2 && real.ends[0].type === 'turn_aborted' && real.ends[0].mark === true && real.ends[1].type === 'task_complete' && real.ends[1].mark === false && !real.markAfter && real.all.filter((x) => x.delivery).length === 3 && real.deliveryFirst, 'the REAL Codex reader over this run\'s own records: at the jump-stopped turn\'s end, the delivery\'s turn end once, then the engine\'s turn end under the mark (r14090: the side effects the Claude reader\'s end has — the lane settled, the per-turn state cleared, the pool\'s evaluation, noteRecovered, the stopped-by cleared — are that one function\'s; a walled one keeps its wall and arms no continue, U3\'s onWalledTurn read); the mark dies at the next record, the message\'s own turn ends unmarked; a person\'s Stop: as before', real);
-  const cut = await endsOf(M.load(CE, editAnchor(CESRC, "            session._turnJumpStop = true;\n            try { noteTurnEnd?.(session, msg); } catch { /* the jump's stop: the turn end as task_complete's */ }\n", '', CE), 'no-jump-end'));
-  ok(cut.ends.length === 1 && cut.ends[0].type === 'task_complete', 'RED CONTROL (the reader without the branch, in a copy): the stopped turn never ends its own state — its walls ride into the message\'s turn, whose end is the one the engine reads', cut);
+  ok(real.ends.length === 4 && real.ends[0].type === 'turn_aborted' && real.ends[0].mark === true && real.ends[1].type === 'task_complete' && real.ends[1].mark === false && real.ends[2].type === 'turn_aborted' && real.ends[2].mark === false && real.ends[2].sigs === 1 && real.ends[3].type === 'task_complete' && real.ends[3].sigs === 0 && !real.markAfter && real.all.filter((x) => x.delivery).length === 4 && real.deliveryFirst, 'the REAL Codex reader over this run\'s own records: at the jump-stopped turn\'s end, the delivery\'s turn end once, then the engine\'s turn end under the mark (r14090: the side effects the Claude reader\'s end has — the lane settled, the per-turn state cleared, the pool\'s evaluation, noteRecovered, the stopped-by cleared — are that one function\'s; a walled one keeps its wall and arms no continue, U3\'s onWalledTurn read); the mark dies at the next record, the message\'s own turn ends unmarked; r14085 (4): the turn the PERSON stopped ends HERE too, unmarked — the wall signal filed in it is seen at ITS end, and the next turn\'s end sees none (a wall of a turn a person stopped never arms a continue of another turn; as the claude reader ends every turn at its result)', real);
+  const cut = await endsOf(M.load(CE, editAnchor(CESRC, "            try { noteTurnEnd?.(session, msg); } catch { /* an aborted turn: the turn end as task_complete's */ }\n", '', CE), 'no-jump-end'));
+  ok(cut.ends.length === 2 && cut.ends.every((x) => x.type === 'task_complete'), 'RED CONTROL (the reader without the branch, in a copy): neither stopped turn ends its own state — their walls ride into the next turn\'s end, the one the engine reads', cut);
+  const jumpOnly = await endsOf(M.load(CE, editAnchor(CESRC, "          if (msg.type === 'event_msg' && msg.payload?.type === 'turn_aborted') {\n", "          if (msg.type === 'event_msg' && msg.payload?.type === 'turn_aborted' && msg.payload.jump && typeof msg.payload.jump === 'object') {\n", CE), 'jump-only-end'));
+  ok(jumpOnly.ends.length === 3 && !jumpOnly.ends.some((x) => x.type === 'turn_aborted' && x.mark === false) && jumpOnly.ends[2].type === 'task_complete' && jumpOnly.ends[2].sigs === 1, 'RED CONTROL (only a jump\'s stop ends its turn — the line as it stood at f163ae76c, in a copy): the turn the person stopped ends nothing — the find: its wall signal is seen at the NEXT turn\'s end, which the engine judges walled', jumpOnly);
 });
 
 await runSections(SECTIONS, [[0, 1, 6], [2, 3, 4, 5, 7], [8, 9, 10, 11]], ok);
