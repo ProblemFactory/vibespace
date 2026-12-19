@@ -2938,13 +2938,28 @@ class JobManager {
    *  loop turn on the act's ONE read (r13812: _actRead's listing carries every process's parent and group — never a second listing), shared
    *  by that act's judge, its signal, its main door and its in-group test. On a process file system it is never asked (hubChain and
    *  pgidOf, as before). d.hubListing: a suite's stand-in, handed the act's rows and answering the rows the door reads */
-  _hubChainAct(st) {
+  _hubChainAct(st, { press = false } = {}) {
     // 主开发 r13946 M2: THE RETRY IS PACED FOR THE WHOLE HUB — after a listing that did not answer at a door, every door answers «not read»
-    // WITHOUT a read until the pace has passed (the identity retry's pace, ID_RETRY_MS): never one synchronous listing a tick a job
-    if (this._doorUnreadAt && now() - this._doorUnreadAt < (this.d.doorRetryMs || ID_RETRY_MS)) return { read: false, reached: false, pgid: null, paced: true };
-    const a = this._actRead(st), rows = a && a.rows ? (typeof this.d.hubListing === 'function' ? this.d.hubListing(a.rows) : a.rows) : null;   // r13812: THE act's one read, never a second listing
+    // WITHOUT a read until the pace has passed (the identity retry's pace, ID_RETRY_MS): never one synchronous listing a tick a job.
+    // 主开发 r13954 R3: (a) a door first uses THIS TURN's own listing when the memo holds rows; (b) a person's own press (the Stop, a forced
+    // stop, a removal with its stop, a vault value's revoke) takes its one bounded read THROUGH the pace; (c) the timers' doors stay paced
+    const unread = (why) => ({ read: false, reached: false, pgid: null, paced: why });
+    const held = this._turnReads && this._turnReads.get(st.lform === 'p' ? 'own' : 'birth'), heldRows = held && held.rows;
+    const pace = this.d.doorRetryMs || ID_RETRY_MS, key = `${Number(st.pid)} ${st.lstart || ''}`;
+    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');
+    // r13954 R4: a stamp that could not be judged on a GOOD listing is not read again each tick — its own mark, tried again at the pace
+    const marked = this._doorUnjudged && this._doorUnjudged.get(key);
+    if (!heldRows && !press && marked && now() - marked < pace) return unread('stamp');
+    const a = this._actRead(st);   // r13812: THE act's one read, never a second listing (undefined: none asked — no start text, or a procfs)
+    const rows = a && a.rows ? (typeof this.d.hubListing === 'function' ? this.d.hubListing(a.rows) : a.rows) : null;
     const c = PI.hubChainListed(process.pid, { rows, stop: Number(st.pid), stopStart: st.lstart });
-    if (!c.read && !rows) this._doorUnreadAt = now(); else if (rows) this._doorUnreadAt = 0;   // only a listing that did not answer starts the pace
+    // r13954 R4: THE PACE STARTS ONLY WHEN A LISTING WAS ASKED AND GAVE NO ROWS (a stamp with no start text asks none: it silences no other door)
+    if (a && !rows) this._doorUnreadAt = now();
+    else if (rows) {
+      this._doorUnreadAt = 0;
+      const m = this._doorUnjudged || (this._doorUnjudged = new Map());
+      if (!c.read) m.set(key, now()); else m.delete(key);
+    }
     return c;
   }
   /** B-2c5c: IS THIS HUB IN THE JOB's PROCESS GROUP (a hub started inside it: the wrapper alone is signalled, never the group)? 主开发
@@ -3319,7 +3334,7 @@ class JobManager {
   /** B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): this hub IS the run's main process — VibeSpace started AS the job (a restart run as a
    *  Background Work job: its command became this hub, its wrapper our parent). No stop of that job is the engine's to make: it would end
    *  the VibeSpace everyone uses. Proven, never guessed: our parent is the run's wrapper by its stamp (pid, start, boot — alive) */
-  _hubIsMain(job, run, { act = false } = {}) {   // act: a door right before a signal (主开发 r13809) — the only callers that may read a listing
+  _hubIsMain(job, run, { act = false, press = false } = {}) {   // press (主开发 r13954 R3): a person's own press — its own read through the pace   // act: a door right before a signal (主开发 r13809) — the only callers that may read a listing
     if (!run || run.endedAt) return false;
     const latch = this._hubMainRuns || (this._hubMainRuns = new WeakSet());
     if (latch.has(run)) return true;   // its read (SHOULD 3): proven once, true for this process's life — a wrapper killed later moves our parent, not the fact
@@ -3334,7 +3349,7 @@ class JobManager {
     if (seam) yes = seam === Number(st.pid) && this._verifyAlive(st);
     else if (this._listingRoad()) {   // 主开发 r13809 (round 309): NO PROCESS FILE SYSTEM — the hub's chain read on the act's own listing; a pass
       if (!act) return false;         // or the boot asks none (B1, B2): not proven, as before — none of them signals on it
-      const c = this._hubChainAct(st);
+      const c = this._hubChainAct(st, { press });
       if (!c.read) return 'unread';   // NEVER «not read» FOR «not the hub» (r11626 K2): the door refuses by name; never latched, never kept
       yes = c.reached;
     } else yes = PI.hubChain(process.pid, { stop: Number(st.pid), stopStart: Number(st.starttime) || -1 }).reached;   // r1263 (b): THE ONE RECOGNISER (the wrapper's too)
@@ -3556,7 +3571,7 @@ class JobManager {
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main IS this hub — no intent, no signal: refused by name (a stop asked before
     // its stamp existed is no longer asked: the job is not said stopping)
     const hm = this._hubIsMain(job, run, { act: true });
-    if (hm) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop', hm === 'unread'); delete job._stopRequested; return false; }
+    if (hm) { this._hubMainRefusal(job, run, job._timedOut ? 'its time limit' : job._untilHit ? 'its until-marker' : 'the stop', hm === 'unread'); if (hm !== 'unread') delete job._stopRequested; return false; }   // 主开发 r13954 R2: «not read» keeps a stop accepted before its stamp — the next paced pass asks again
     // 主开发 r12417 R8: ONE STOP IN FLIGHT A RUN — a second cause inside its window (a time limit, an until-marker; a second press is the
     // Stop's own «already stopping») JOINS the stop in flight: no second intent, no second signal; its kill step stands; said in its log
     if (run && !run.endedAt && run._stopIntent && (run._termPending || job._termAt) && this._runLive(job, run)) {
@@ -4429,6 +4444,13 @@ class JobManager {
     // read: stop() of a cron settles only its WAITING runs)
     if (job.kind === 'cron') for (const k of [...this.jobs.values()]) if (k.cronParent === job.id && ['up', 'starting', 'awaiting-user'].includes(k.state)) this.stop(k);
     const s = this.stop(job);
+    if (s && s.code === 'hub-is-main' && s.unread) {   // 主开发 r13954 R5: NOT READ — the stop STAYS OWED (the sweep asks its door again at the paced pass, R2's road); the owner told once
+      if (job.kind === 'service' || job.kind === 'cron') job.desiredUp = false;
+      job._stopRequested = true;
+      const w = `${String(words || 'its vault value was taken back')} — it still runs: this machine did not list its processes; it is stopped when it does`;
+      this._touch(job, { what: w, alarm: true }); this._notifyOwner(job, { what: w }); this._save();
+      return false;
+    }
     if (s && s.code === 'hub-is-main') return false;   // B-2c5c: the hub running as this job is never stopped from inside — never said «stopped» (its approval is taken back all the same)
     this._touch(job, { what: String(words || 'stopped: its vault value was taken back'), alarm: true });
     this._notifyOwner(job, { what: String(words || 'stopped: its vault value was taken back') });
@@ -6240,7 +6262,12 @@ class JobManager {
         if (now() - job._termAt >= this._killStepMs(scope)) this._escalate(job, scope, this._graceWords(), run);
       }
       // untilOutput: incremental literal scan, bounded per tick
-      if (job.kind === 'task' && job.untilOutput && run && !job._untilHit && !run._untilRefused) { if (run._untilOwed) this._untilHitDoor(job, run); else this._untilScan(job, run); }   // 主开发 r13946 M1: a marker seen at an unread door is tried again, never scanned for again   // B-2c5c: a refused marker stops the scan (its fresh read: 64 KB of the hub's own log a tick)
+      if (job.kind === 'task' && job.untilOutput && run && !job._untilHit && !run._untilRefused) { if (run._untilOwed) this._untilHitDoor(job, run); else this._untilScan(job, run); }
+      if (run && run._untilTermOwed && job._untilHit && this._runLive(job, run)) {   // r13954 (a should): the grace ENDED at an unread door — only its end is asked again, never a second «hit» nor a new grace
+        const hm = this._hubIsMain(job, run, { act: true });
+        if (hm === 'unread') this._hubMainRefusal(job, run, 'its until-marker', true);
+        else { delete run._untilTermOwed; if (hm) this._hubMainRefusal(job, run, 'its until-marker'); else { this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); } }
+      }   // 主开发 r13946 M1: a marker seen at an unread door is tried again, never scanned for again   // B-2c5c: a refused marker stops the scan (its fresh read: 64 KB of the hub's own log a tick)
       // panel timeout
       const p = job.interaction && job.interaction.pending;
       if (p && p.timeoutS && now() - p.postedAt > p.timeoutS * 1000) {
@@ -6350,7 +6377,7 @@ class JobManager {
         this._event(job, 'until-marker hit — completing after grace');
         const grace = Number(process.env.VIBESPACE_JOBS_GRACE_MS) || 30_000; // env knob: tests shrink the until-grace
         const steps = job._killSteps || (job._killSteps = new Set()); // round 6: bound to ITS run — a new run disarms it (_spawn)
-        const t = setTimeout(() => { steps.delete(t); if (!this._runLive(job, run)) return; const hm = this._hubIsMain(job, run, { act: true }); if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); job._untilHit = false; run._untilOwed = true; return; } if (hm) { this._hubMainRefusal(job, run, 'its until-marker'); return; } this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }, grace);   // 主开发 r13946 M1: «not read» leaves the completion owed (the next pass's door)
+        const t = setTimeout(() => { steps.delete(t); if (!this._runLive(job, run)) return; const hm = this._hubIsMain(job, run, { act: true }); if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); run._untilTermOwed = true; return; } if (hm) { this._hubMainRefusal(job, run, 'its until-marker'); return; } this._termRun(job, run); job._termAt = job._termAt || now(); this._armKillStep(job, run, this._runScope(job, run)); }, grace);   // 主开发 r13946 M1: «not read» leaves the completion owed (the next pass's door)
         t.unref?.(); steps.add(t);
       }
     } catch { }
@@ -7058,7 +7085,7 @@ class JobManager {
     { const r0 = job.runs && job.runs[job.runs.length - 1]; if (r0 && r0._stopIntent && r0._stopIntent.landed !== null) delete r0._stopIntent; }   // 主开发 r9488: a NEW press never carries an earlier stop's words
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main process IS this hub — refused by name before anything changes (the job is
     // not said stopping, its service not marked down); the press and the agent's stop are answered with the words
-    { const run0 = job.runs && job.runs[job.runs.length - 1]; const hm = this._runLive(job, run0) && this._hubIsMain(job, run0, { act: true }); if (hm) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop', hm === 'unread'); }
+    { const run0 = job.runs && job.runs[job.runs.length - 1]; const hm = this._runLive(job, run0) && this._hubIsMain(job, run0, { act: true, press: true }); if (hm) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop', hm === 'unread'); }   // 主开发 r13954 R3: a person's press takes its own read through the pace
     delete job._startAfterStop;   // B-cac2: a stop pressed after a remembered start (or a restart) means stopped — it starts no more
     delete job._press;   // B-b14a r931: a Stop ends the presses waiting on a start — the next press retakes the snapshot (its undo never restores over this Stop)
     if (job.kind === 'cron') delete job._budgetSkips;   // …and a schedule's stretch of skipped fires

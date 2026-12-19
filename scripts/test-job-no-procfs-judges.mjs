@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // test-job-no-procfs-judges — row B-8e39's short round, F-D (主开发 r12854 / r12858): the wrapper's refusal road, the monotonic order, no
 // read over a proven end, the words by case, the run's own folder. Section 8's second part (the first: test-job-no-procfs-round).
+// Section 12, 主开发 r13954 (round 312's cures of r13809's follow): R2 a stop accepted before its stamp, R3 the press and the pace, R4 the
+// pace's start and the unjudged stamp's mark, R5 a vault value's revoke, R6 another start text on the chain — each with its red.
 // Split out of test-job-no-procfs by its sections (主开发 r12879: each part under 10 s by a quiet reading); every leg moved word for word.
 // The same stand-ins as that suite: the judge's process root pointing nowhere, a stand-in `ps` first on the PATH answering only for the
 // numbers this suite started (and the hub's own), the whole listing a picture of its ask. FAST, in-process.
@@ -261,6 +263,73 @@ const [[eM, eMR, eF, eFR], [eO, eW, eWR, eP, ePR]] = await Promise.all([
   ]),
 ]);
 
+// ════════ 主开发 r13954 (round 312's cures): R2 a stop accepted before its stamp survives «not read»; R3 a person's press reads
+// through the pace, a door first uses this turn's listing; R4 the pace starts only when a listing was asked and gave nothing, a stamp
+// unread on a good listing is marked (no listing a tick); R5 a vault value's revoke over «not read» leaves its stop owed and tells
+// the owner once; R6 the wrapper's number with another start text is «not read» ════════
+// R2 (PLACED: a Stop accepted before its stamp existed — its pending mark): the door's listing «did not answer» once, then answers
+async function owedStopScene(JM, tag) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0);
+  job._stopRequested = true; job.desiredUp = false;
+  let n = 0; w.jm.d.hubListing = (rows) => (++n === 1 ? null : rows);
+  await w.jm._sweep().catch(() => { });
+  const kept = !!job._stopRequested;
+  await sleep(5); await w.jm._sweep().catch(() => { });
+  const out = { kept, signalled: await ended(w.ws[0].w, 4000) };
+  await w.end();
+  return out;
+}
+// R5: a vault value taken back while the door's listing does not answer — the stop owed, the owner told ONCE; the listing answers: it stops
+async function revokeScene(JM, tag) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0);
+  const told = []; const N0 = w.jm._notifyOwner.bind(w.jm); w.jm._notifyOwner = (j, ev) => { told.push(ev && ev.what); return N0(j, ev); };
+  let n = 0; w.jm.d.hubListing = (rows) => (++n === 1 ? null : rows);
+  const r = w.jm.vaultRevoked(job.id, 'its vault value was taken back');
+  const owed = !!job._stopRequested;
+  await sleep(5); await w.jm._sweep().catch(() => { });
+  const out = { r, owed, told: told.filter((t) => /it still runs/.test(String(t || ''))), signalled: await ended(w.ws[0].w, 4000) };
+  await w.end();
+  return out;
+}
+// R3 / R4 / R6, the engine alone (no world): one engine a scene; the reads counted in process, nothing else running beside them
+function doorEngine(JM, tag) { const dd = path.join(D, 'door-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]'); const e = fbEngine(JM, dd, { doorRetryMs: 60000 }); e.jm.init(); return e; }
+const readsOf = async (fn) => { let n = 0; const R0 = PI.readOnce; PI.readOnce = (...x) => { n++; return R0(...x); }; try { const v = await fn(); return [v, n]; } finally { PI.readOnce = R0; } };
+const turn = () => new Promise((r) => setImmediate(r));
+const ST = { pid: 2, lstart: 'Thu Jan  1 00:00:00 2026', lform: 'u' };   // a recorded wrapper not on this hub's chain
+async function pressScene(JM, tag) {
+  const e = doorEngine(JM, tag); e.jm._doorUnreadAt = Date.now();   // the pace stands (a listing did not answer a moment ago)
+  const [timer, nT] = await readsOf(() => e.jm._hubChainAct(ST));
+  await turn();
+  const [press, nP] = await readsOf(() => e.jm._hubChainAct(ST, { press: true }));
+  await turn();
+  e.jm._doorUnreadAt = Date.now();   // the pace stands again (the press's good read had ended it)
+  const [held, nH] = await readsOf(() => { e.jm._actRead(ST); return e.jm._hubChainAct(ST); });   // R3 (a): this turn's own listing, held
+  try { e.jm.shutdown(); } catch { }
+  return { timer: timer.read, nT, press: press.read, nP, held: held.read, nH };
+}
+async function paceStartScene(JM, tag) {
+  const e = doorEngine(JM, tag);
+  const none = e.jm._hubChainAct({ pid: 2 });   // a stamp with no start text: no listing asked
+  const paced = !!e.jm._doorUnreadAt;
+  const bad = { pid: 2, lstart: 'not a start text', lform: 'u' };   // a stamp that cannot be judged on a GOOD listing
+  let n = 0;
+  for (let k = 0; k < 4; k++) { n += (await readsOf(() => e.jm._hubChainAct(bad)))[1]; await turn(); }
+  try { e.jm.shutdown(); } catch { }
+  return { noneRead: none.read, paced, reads: n };
+}
+function r6Of(PIx) {
+  const L = 'Thu Jan  1 00:00:00 2026', rows = new Map([[process.pid, { ppid: 777777, pgid: 1, stat: 'S', lstart: L }], [777777, { ppid: 1, pgid: 777777, stat: 'S', lstart: L }]]);
+  return PIx.hubChainListed(process.pid, { rows, stop: 777777, stopStart: 'Fri Jan  2 00:00:00 2026' });
+}
+T('§12 r13954 round 312\'s cures');
+const [oS, oSR, rV, rVR] = await Promise.all([   // r13954: four worlds AT ONCE (each its own engine; no placed row)
+  owedStopScene(REAL, 'owed-stop'), owedStopScene(FBJ([["'the stop', hm === 'unread'); if (hm !== 'unread') delete job._stopRequested; return false; }", "'the stop', hm === 'unread'); delete job._stopRequested; return false; }   /* RED: 83fb55601's delete */", "r13954 R2 the delete"]], 'owed-stop-red'), 'owed-stop-red'),
+  revokeScene(REAL, 'revoke'), revokeScene(FBJ([["    if (s && s.code === 'hub-is-main' && s.unread) {", "    if (false) {   /* RED: 83fb55601's revoke (nothing owed, nothing told) */", "r13954 R5 the revoke"]], 'revoke-red'), 'revoke-red'),
+]);
+const pR = await pressScene(REAL, 'press'), pRR = await pressScene(FBJ([["    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');", "    if (this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');   /* RED: 83fb55601's pace binds every door */", "r13954 R3 the press paced"]], 'press-red'), 'press-red');   // one after another: each counts its own reads
+const qS = await paceStartScene(REAL, 'pace-start'), qSR = await paceStartScene(FBJ([["    if (a && !rows) this._doorUnreadAt = now();", "    if (!c.read && !rows) this._doorUnreadAt = now();   /* RED: 83fb55601's start of the pace */", "r13954 R4 no listing asked"]], 'pace-start-red'), 'pace-start-red'), qMR = await paceStartScene(FBJ([["      if (!c.read) m.set(key, now()); else m.delete(key);", "      m.delete(key);   /* RED: no mark — a listing every tick */", "r13954 R4 the stamp mark"]], 'stamp-mark-red'), 'stamp-mark-red');
+const PSRC12 = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8');
+const sixR = r6Of(PI), sixRR = r6Of(MJ.load('src/proc-identity.js', anchored(PSRC12, "text(r.lstart) === text(stopStart) ? { read: true, reached: true, pgid: me.pgid } : { read: false, reached: false, pgid: null };", "{ read: true, reached: text(r.lstart) === text(stopStart), pgid: me.pgid };   /* RED: 83fb55601's «read, not reached» */", 'r13954 R6'), 'r6-red'));
 console.log('§8 r12854 F-D — R2, R4, R5, R6, N5 and r12858 (3)');
 ok(!eO.ended && eO.prevStampThere && !eO.ownStamp, 'r12858 (3) THE RUN\'s OWN FOLDER: a new run of this life with no stamp yet, the previous run\'s stamp still in ITS folder, a listing without that number — the new run is KEPT (its stamp is read from its own folder only)', eO);
 ok(!!eW.exit && eW.exit.refused === 'vault_shape' && eW.pidAsks === 0 && eW.asks === 0, 'F-D R2 THE REFUSAL ROAD asks no own start: refused (vault_shape), no listing asked while the frame\'s descriptor was open', { exit: eW.exit, pidAsks: eW.pidAsks });
@@ -272,6 +341,18 @@ ok(ePR.spawns === 3 && ePR.reads === 3, 'RED (today\'s, in a copy): one synchron
 ok(eF.setAside && eF.first && eF.stopped && eF.adoptions <= 1, 'F-D R6 the boot\'s set-aside before its first listing says «not judged YET» (its first look still out); N5: a Stop before the lift SIGNALS the run; the lift run twice adopts at most once', eF);
 ok(eFR.setAside && !eFR.first, 'RED (the tip\'s one sentence, in a copy): «the list did not answer» said where no list was asked yet — the law above bites', eFR);
 
+console.log('§12 主开发 r13954 — round 312\'s cures (R2 to R6)');
+ok(oS.kept && oS.signalled, '主开发 r13954 R2 A STOP ACCEPTED BEFORE ITS STAMP (its pending mark, placed) over a listing that did not answer once: the mark is KEPT, and at the next paced pass the stop is signalled', oS);
+ok(!oSR.signalled, 'RED (83fb55601\'s delete, in a copy): one silent listing throws the stop away — the job runs on after a Stop the person was told is happening', oSR);
+ok(rV.r === false && rV.owed && rV.told.length === 1 && /it still runs: this machine did not list its processes; it is stopped when it does/.test(rV.told[0] || '') && rV.signalled, '主开发 r13954 R5 A VAULT VALUE TAKEN BACK over a listing that did not answer: the stop stays OWED, the owner told ONCE that the job still runs — and when the machine lists its processes it is stopped', rV);
+ok(!rVR.owed && rVR.told.length === 0 && !rVR.signalled, 'RED (83fb55601\'s revoke, in a copy): nothing owed, nobody told — the job keeps a value its owner took back', rVR);
+ok(pR.timer === false && pR.nT === 0 && pR.nP === 1 && pR.press === true && pR.held === true && pR.nH === 1, '主开发 r13954 R3 WHILE THE PACE STANDS: a timer\'s door answers «not read» with no read; a person\'s press takes its ONE read through it; a door that finds this turn\'s listing held uses it (no second read)', pR);
+ok(pRR.nP === 0 && pRR.press === false, 'RED (83fb55601\'s pace over every door, in a copy): the person\'s press is answered «not read» with nothing listed at that press', pRR);
+ok(qS.noneRead === false && !qS.paced && qS.reads === 1, '主开发 r13954 R4 A STAMP WITH NO START TEXT asks no listing and starts NO pace (it silences no other door); a stamp that cannot be judged on a GOOD listing is marked: one listing, then none for the pace (four turns)', qS);
+ok(qSR.paced, 'RED (83fb55601\'s start of the pace, in a copy): a stamp with no start text starts the pace for every door — the law above bites', qSR);
+ok(qMR.reads === 4, `RED (no mark, in a copy): the unjudged stamp costs a listing every turn (${qMR.reads})`, qMR);
+ok(sixR.read === false, '主开发 r13954 R6 THE WRAPPER\'s NUMBER ON THE HUB\'s CHAIN WITH ANOTHER START TEXT is «not read» — never «read, not reached»', sixR);
+ok(sixRR.read === true && sixRR.reached === false, 'RED (83fb55601\'s form, in a copy): the same answers «read, not reached» — a door would take it for «not the hub»', sixRR);
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'B-8e39 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 endHeld();
 PI.setProcRoot(null);

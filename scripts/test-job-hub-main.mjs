@@ -67,9 +67,9 @@ async function hubEndScene(wrapperText, tag, capMs, { launcher = false } = {}) {
   const hub = [
     "const fs = require('fs'), path = require('path');",
     `fs.writeFileSync(${JSON.stringify(path.join(dd, 'server.pid'))}, String(process.pid));`,
-    // 主开发 r13946 (the bundle readers' follow): the hub's helper never outlives this suite — it ends once the suite's own process is
-    // gone (read on /proc where there is one; its 300 s cap kept), and a SIGTERM ends it at once (node's own default, as a sleep's); the leg ends it by its identity after its check
-    `const k = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(`const fs = require('fs'), s = ${process.pid}; setInterval(() => { if (fs.existsSync('/proc/self') && !fs.existsSync('/proc/' + s)) process.exit(0); }, 500); setTimeout(() => process.exit(0), 300000);`)}], { stdio: 'ignore' }); k.unref();`,
+    // 主开发 r13946 (the bundle readers' follow): the hub's helper — a sleep (its shape is no hub's: the wrapper's shape test must not keep it)
+    // — is ended by the identity its leg holds, at once after the leg's one check (below), never left to its 300 s
+    "const k = require('child_process').spawn('sleep', ['300'], { stdio: 'ignore' }); k.unref();",
     `fs.writeFileSync(${JSON.stringify(kidFile)}, String(k.pid));`,
     `const logs = path.join(${JSON.stringify(path.join(dd, 'job-logs'))}, process.env.VIBESPACE_JOB_ID || '');`,
     `const latched = () => { try { return fs.readdirSync(logs).some((d) => { try { return fs.readFileSync(path.join(logs, d, 'current.log'), 'utf8').includes(${JSON.stringify(LATCH_LINE)}); } catch { return false; } }); } catch { return false; } };`,
@@ -419,9 +419,9 @@ async function besideScene(wrapperText, tag) {
   const stat = (pid, comm, ppid, start) => { fs.mkdirSync(path.join(FAKE, String(pid)), { recursive: true }); fs.writeFileSync(path.join(FAKE, String(pid), 'stat'), `${pid} (${comm}) S ${ppid} ${pid} 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 ${start}`); };
   const PIF = { hubChain: (h, o = {}) => PI.hubChain(h, { ...o, procRoot: FAKE }), keptByChain: (p, k, o = {}) => PI.keptByChain(p, k, { ...o, procRoot: FAKE }) };
   const engineOf = (src, hub, wrapper) => {
-    const methods = ['  _hubIsMain(job, run) {', '  _hubsOwn(pid, wrapper = 0) {', '  _hubTest(wrapper = 0, { unknownAs = true } = {}) {', '  _hubAncestors() {'].map((h) => fnOf4(src, h)).join(',\n');
+    const methods = ['  _hubIsMain(job, run, { act = false, press = false } = {}) {', '  _hubsOwn(pid, wrapper = 0) {', '  _hubTest(wrapper = 0, { unknownAs = true } = {}) {', '  _hubAncestors() {'].map((h) => fnOf4(src, h)).join(',\n');
     const self = new Function('PI', 'process', 'bootId', `return {\n${methods}\n};`)(PIF, { pid: hub.pid, ppid: hub.ppid }, () => 'b');   // eslint-disable-line no-new-func
-    Object.assign(self, { d: {}, _bootAt: 7, _readStamp: () => ({ pid: wrapper.pid, starttime: wrapper.start, bootId: 'b' }), _verifyAlive: () => true, _wrappersHeld: () => [] });
+    Object.assign(self, { d: {}, _bootAt: 7, _listingRoad: () => false, _readStamp: () => ({ pid: wrapper.pid, starttime: wrapper.start, bootId: 'b' }), _verifyAlive: () => true, _wrappersHeld: () => [] });   // 主开发 r13809: a /proc stand-in — the listing road never asked
     return { main: () => self._hubIsMain({}, { startedAt: 1 }), kept: (p) => self._hubTest(wrapper.pid)(p) };
   };
   const wrapperOf = (src, hub, wrapper) => {

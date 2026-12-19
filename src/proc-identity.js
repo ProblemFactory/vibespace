@@ -473,35 +473,6 @@ function hubChain(hub, { procRoot = '/proc', maxHops = 64, stop = 0, stopStart =
   }
   return { pids, reached: false };
 }
-/** 主开发 r13809 / r13812 (round 309's required follow): THE ACT's ONE READ where there is no process file system — ONE listing of every
- *  process's number, parent, group, state and start (`ps -A`: no command line, no environment), synchronous, its bound, SIGKILL at it.
- *  An answer ran to its end with exit nought and holds this process's own row with a start (the positive control, r12779 C1); anything
- *  else is none (null). The act's judge, its signal, the main door and the in-group test all read THIS listing: never a second one */
-function actListing(own, opts) {
-  const r = psSync(['-A', '-o', 'pid=,ppid=,pgid=,stat=,lstart='], { own, opts });   // 主开发 r13946: the shared site (its bound, SIGKILL at it)
-  if (!r || r.error || r.status !== 0 || r.signal) return null;
-  const m = new Map();
-  for (const line of String(r.stdout || '').split('\n')) { const x = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (x) m.set(Number(x[1]), { ppid: Number(x[2]), pgid: Number(x[3]), stat: x[4], lstart: x[5] }); }
-  const me = m.get(process.pid);
-  return me && lstartOk(me.lstart) ? m : null;
-}
-/** 主开发 r13809: THE HUB's OWN CHAIN AND GROUP WHERE THERE IS NO PROCESS FILE SYSTEM — hubChain's twin, walked on the act's one listing
- *  (`rows`, actListing's Map) from the hub to `stop`, by number and by the start text the wrapper recorded; the hub's own group read on
- *  it. NEVER «not read» FOR «not the hub»: no listing, no row of the hub's own, or no start text to match → { read: false }. A listing
- *  that ran to its end is whole: a parent it does not hold is gone, and the chain ends there (not reached) */
-function hubChainListed(hub, { rows, stop = 0, stopStart = '', maxHops = 64 } = {}) {
-  const me = rows && rows.get(Number(hub));
-  const text = (t) => String(t || '').trim().replace(/\s+/g, ' ');
-  if (!me || !lstartOk(me.lstart) || !lstartOk(stopStart)) return { read: false, reached: false, pgid: null };
-  let p = Number(hub);
-  for (let hop = 0; hop <= maxHops && p > 1; hop++) {
-    const r = rows.get(p);
-    if (!r) break;   // gone (the listing ran to its end): the chain ends here
-    if (Number(stop) > 1 && p === Number(stop)) return { read: true, reached: text(r.lstart) === text(stopStart), pgid: me.pgid };
-    p = Number(r.ppid);
-  }
-  return { read: true, reached: false, pgid: me.pgid };
-}
 /** B-d8f4 (主开发 r2215): ONE ANSWER to «what environment does this process carry?» — proc-identity's membersOf (the engine's walks)
  *  and the job wrapper's escapee scan read THIS text. `rest` = its /proc/<pid>/stat after the comm (the state first, the flags 7th).
  *  → {env: [...]} | {none: why} | {unread: why, final?}. A zombie or a kernel thread (its flags: PF_KTHREAD) carries none. A process in
@@ -580,6 +551,35 @@ function sparedOf(rows, { parentOf, heard }) {
   return spared;
 }
 // ── SHIPPED TWIN (B-c134) END ──
+/** 主开发 r13809 / r13812 (round 309's required follow): THE ACT's ONE READ where there is no process file system — ONE listing of every
+ *  process's number, parent, group, state and start (`ps -A`: no command line, no environment), synchronous, its bound, SIGKILL at it.
+ *  An answer ran to its end with exit nought and holds this process's own row with a start (the positive control, r12779 C1); anything
+ *  else is none (null). The act's judge, its signal, the main door and the in-group test all read THIS listing: never a second one */
+function actListing(own, opts) {
+  const r = psSync(['-A', '-o', 'pid=,ppid=,pgid=,stat=,lstart='], { own, opts });   // 主开发 r13946: the shared site (its bound, SIGKILL at it)
+  if (!r || r.error || r.status !== 0 || r.signal) return null;
+  const m = new Map();
+  for (const line of String(r.stdout || '').split('\n')) { const x = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line); if (x) m.set(Number(x[1]), { ppid: Number(x[2]), pgid: Number(x[3]), stat: x[4], lstart: x[5] }); }
+  const me = m.get(process.pid);
+  return me && lstartOk(me.lstart) ? m : null;
+}
+/** 主开发 r13809: THE HUB's OWN CHAIN AND GROUP WHERE THERE IS NO PROCESS FILE SYSTEM — hubChain's twin, walked on the act's one listing
+ *  (`rows`, actListing's Map) from the hub to `stop`, by number and by the start text the wrapper recorded; the hub's own group read on
+ *  it. NEVER «not read» FOR «not the hub»: no listing, no row of the hub's own, or no start text to match → { read: false }. A listing
+ *  that ran to its end is whole: a parent it does not hold is gone, and the chain ends there (not reached) */
+function hubChainListed(hub, { rows, stop = 0, stopStart = '', maxHops = 64 } = {}) {
+  const me = rows && rows.get(Number(hub));
+  const text = (t) => String(t || '').trim().replace(/\s+/g, ' ');
+  if (!me || !lstartOk(me.lstart) || !lstartOk(stopStart)) return { read: false, reached: false, pgid: null };
+  let p = Number(hub);
+  for (let hop = 0; hop <= maxHops && p > 1; hop++) {
+    const r = rows.get(p);
+    if (!r) break;   // gone (the listing ran to its end): the chain ends here
+    if (Number(stop) > 1 && p === Number(stop)) return text(r.lstart) === text(stopStart) ? { read: true, reached: true, pgid: me.pgid } : { read: false, reached: false, pgid: null };   // 主开发 r13954 R6: its number with another start text — not read
+    p = Number(r.ppid);
+  }
+  return { read: true, reached: false, pgid: me.pgid };
+}
 /** WHAT NO STOP OWNS (B-c134 cure, MUST A — the kill law: a stop never reaches the hub's own subtree). Each road that HOLDS a
  *  process names it here by the identity it already holds — the conversations' holders (ws-handler), the jobs' wrappers (the jobs
  *  engine) — `fn` → [[pid, starttime]] (starttime 0: the road holds the pid alone; a recycled pid only makes a stop end LESS).

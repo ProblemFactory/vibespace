@@ -216,6 +216,27 @@ ok(f8.live.status === 400 && f8.live.body.code === 'ports_unread' && f8.live.bod
 const f8red = await F8(MUT.load('src/server/jobs-wiring.js', anchored(WSRC, ', ...(r.stopped ? { stopped: true } : {})', '', 'route-stopped', { count: 2 }), 'route-stopped'));
 ok(f8red.arch.body.code === 'ports_unread' && f8red.arch.body.stopped !== true && f8red.live.body.code === 'ports_unread' && f8red.live.body.stopped !== true, 'RED CONTROL F8: both routes\' hand-on cut (in a copy, the cure\'s form) — the page reads no stopped and tells the person «Stop it now»', f8red);
 
+console.log('主开发 r13954 R1 the route\'s refusal carries «not read» (the page words it as itself)');
+const FR1 = async (JW) => {
+  const w = world({});
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-job-unread-')); roots.push(d);
+  const fa = fakeApp();
+  const todos = { filerKey: () => null, snapshot: () => ({ open: [], resolved: [] }), idsWhere: () => [], add: () => null, get: () => null, setStatus() { }, isHeldUnread: () => false };
+  const J = JW.create({ app: fa.app, dataDir: d, broadcastAll: () => { }, userTodos: todos, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(), deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'none' }) } });
+  J.initAfterListen();
+  const S = svc('jb-unread13954', 47461, {}); J.jm.jobs.set(S.id, { ...S });
+  const U = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';
+  J.jm.stop = () => ({ error: U, code: 'hub-is-main', unread: true });   // the engine's «not read» refusal (r13809), stood in at the route
+  const r = await fa.call('POST', '/api/jobs/:id/:act', { params: { id: S.id, act: 'stop' }, body: {} });
+  try { for (const t of J.jm._timers || []) clearInterval(t); J.shutdown(); } catch { }
+  w.end();
+  return r;
+};
+const fr1 = await FR1(require('../src/server/jobs-wiring.js'));
+ok(fr1.status === 400 && fr1.body.code === 'hub-is-main' && fr1.body.unread === true && /could not tell/.test(fr1.body.error), '主开发 r13954 R1 THE ROUTE\'s REFUSAL CARRIES «not read»: the panel and the batch stop read it and say their own sentence, never «This job is the running VibeSpace» for a job that is not', fr1);
+const fr1red = await FR1(MUT.load('src/server/jobs-wiring.js', anchored(WSRC, ', ...(r.unread ? { unread: true } : {})', '', 'route-unread'), 'route-unread'));
+ok(fr1red.body.code === 'hub-is-main' && fr1red.body.unread !== true, 'RED CONTROL R1 (the route\'s hand-on cut, in a copy — 83fb55601\'s form): the page reads no «not read» and tells the person the job IS the running VibeSpace — the law above bites', fr1red);
+
 console.log('F9 a take-down the relay answers LATE: the heal sweep never publishes the row again; the pass is asked again once it answers');
 const F9 = async ({ JM, PFM } = {}) => {
   const Y = svc('jb-fwdlate09', 47452, { state: 'down', desiredUp: false }), id = 'pf-__local__-47452';

@@ -227,6 +227,18 @@ const eH = await ticksScene(REAL, 'held', { hold: true });
 const eHR = await ticksScene(FBJ([["      if (this._cronHeld) { const L1 = this._onDisk(this.file, 'a held schedule\\'s slot'); if (!L1.ok) { this._heldDue(L1.why); return; } this._cronHeld = null; }\n", '', 'R3 the hold read again']], 'fd-held-red'), 'held-red', { hold: true });
 T('§8 never two children');
 const eC = await childScene(REAL, 'child'), eCR = await childScene(FBJ([["    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow(), stuck: true });\n", '', 'r12858 (1) the child\'s mark']], 'fd-child-red'), 'child-red');   // after both chains: it stands in for the one listing call
+T('§10 r13809 the main door');
+const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR] = await Promise.all([   // r13809 + r13946: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
+  doorScene(REAL, 'mdoor-held', true, 500),
+  doorScene(FBJ([["    else if (this._listingRoad()) {   // 主开发 r13809", "    else if (false) {   // RED (the tip's door: the process file system alone) — 主开发 r13809", 'r13809 the tip\'s door']], 'mdoor-held-red'), 'mdoor-held-red', true, 4000),
+  doorScene(REAL, 'mdoor-free', false, 4000),
+  doorScene(FBJ([["      yes = c.reached;", "      yes = true;   /* RED: every job held for the hub */", 'r13809 every job held']], 'mdoor-free-red'), 'mdoor-free-red', false, 500),
+  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit'),
+  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker'),
+  onceScene(REAL, 'once-look', 'look'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }", "        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); this._lateStarts.delete(ctl); continue; }   /* RED: the entry dropped */", "r13946 M1 the look dropped"]], 'once-look-red'), 'once-look-red', 'look'),
+  paceScene(REAL, 'pace'), paceScene(FBJ([["    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return", "    if (false) return   /* RED: the pace cut */", "r13946 M2 the pace"]], 'pace-red'), 'pace-red'),
+]);
+const tN = turnScene(REAL, 'turn'), tNR = turnScene(FBJ([["    const k = stamp.lform === 'p' ? 'own' : 'birth';", "    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;   /* RED: one a stamp */", "r13946 M3 one a stamp"]], 'turn-red'), 'turn-red');   // synchronous: each counts its own reads alone
 console.log('§8 r12854 F-D — R3 and r12858 (1)');
 ok(eC.first && eC.during.asks === 1 && eC.during.b && eC.during.c && eC.after === 2, 'r12858 (1) ONE LISTING, NEVER TWO AT ONCE: a child not yet ended holds the next two passes (no ask, unknown at once); after its end the next pass asks one', eC);
 ok(eCR.during.asks >= 2, 'RED (today\'s, in a copy): the pass after the settle asks a SECOND listing while the first child still runs — the law above bites', eCR);
@@ -243,7 +255,7 @@ ok(mAR.code !== 'hub-is-main' && mAR.signalled, 'RED (the tip\'s door, the proce
 ok(mC.code !== 'hub-is-main' && mC.signalled, '主开发 r13809 (c) A JOB THAT DOES NOT HOLD THE HUB (the hub\'s chain on the act\'s listing never meets its wrapper): its Stop signals as today — it ends', mC);
 ok(mCR.code === 'hub-is-main' && !mCR.signalled, 'RED (a door that holds every job for the hub, in a copy): the same Stop refused, nothing signalled — the leg tells the two apart', mCR);
 console.log('§11 主开发 r13946 — not read never closes a door (M1), its retry paced for the whole hub (M2), one listing a loop turn (M3)');
-ok(oL.reads === 2 && !oL.first.timedOut && oL.timedOut && oL.signalled, '主开发 r13946 M1 THE TIME LIMIT over a listing that did not answer once: refused by name, NOT latched — at the next paced pass the limit acts and the run is stopped', oL);
+ok(oL.reads >= 2 && !oL.first.timedOut && oL.timedOut && oL.signalled, '主开发 r13946 M1 THE TIME LIMIT over a listing that did not answer once: refused by name, NOT latched — at the next paced pass the limit acts and the run is stopped', oL);
 ok(!oLR.timedOut, 'RED (the latch, in a copy): the limit refused once is never enforced again — the law above bites', oLR);
 ok(!oM.first.hit && oM.hit, '主开发 r13946 M1 THE UNTIL-MARKER seen at an unread door stays OWED — at the next paced pass it completes (its grace begins)', oM);
 ok(!oMR.hit, 'RED (the latch, in a copy): the marker refused once never completes the run — the law above bites', oMR);
@@ -271,9 +283,10 @@ async function onceScene(JM, tag, road) {
   if (road === 'look') { w.jm._lateLook(job, run); for (const l of w.jm._lateStarts.values()) l.until = Date.now() + 60000; }
   let reads = 0; w.jm.d.hubListing = (rows) => { reads++; return reads === 1 ? null : rows; };   // the door's listing «did not answer» once, then answers
   await w.jm._sweep().catch(() => { });
-  const first = { timedOut: !!job._timedOut, hit: !!job._untilHit, looks: w.jm._lateStarts.size };
+  const looksOf = () => (w.jm._lateStarts ? w.jm._lateStarts.size : 0);   // made at its first late look
+  const first = { timedOut: !!job._timedOut, hit: !!job._untilHit, looks: looksOf() };
   await sleep(5); await w.jm._sweep().catch(() => { });
-  const out = { road, reads, first, timedOut: !!job._timedOut, hit: !!job._untilHit, looks: w.jm._lateStarts.size };
+  const out = { road, reads, first, timedOut: !!job._timedOut, hit: !!job._untilHit, looks: looksOf() };
   out.signalled = road === 'marker' ? null : await ended(w.ws[0].w, 4000);
   await w.end();
   return out;
@@ -283,7 +296,8 @@ async function onceScene(JM, tag, road) {
 async function paceScene(JM, tag) {
   const w = await fbWorld(JM, tag, { n: 2 });
   for (let i = 0; i < 2; i++) { w.job(i).kind = 'task'; w.job(i).timeoutMs = 1; }
-  let reads = 0; w.jm.d.hubListing = () => { reads++; return null; };
+  // the act's listing NEVER answers, at the act's own read (so no turn holds its rows — r13954 R3 (a) reads held rows only): its reads counted
+  let reads = 0; w.jm._actRead = () => { reads++; return { ps: () => ({ ran: false, state: null, lstart: null }), rows: null }; };
   for (let k = 0; k < 4; k++) await w.jm._sweep().catch(() => { });
   const out = { reads, limited: [0, 1].filter((i) => w.job(i)._timedOut).length, latched: [0, 1].filter((i) => w.run(i)._limitRefused).length };
   await w.end();
@@ -306,17 +320,5 @@ async function doorScene(JM, tag, held, waitMs) {   // waitMs: how long «nothin
   await w.end();
   return out;
 }
-T('§10 r13809 the main door');
-const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR] = await Promise.all([   // r13809 + r13946: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
-  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit'),
-  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker'),
-  onceScene(REAL, 'once-look', 'look'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }", "        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); this._lateStarts.delete(ctl); continue; }   /* RED: the entry dropped */", "r13946 M1 the look dropped"]], 'once-look-red'), 'once-look-red', 'look'),
-  paceScene(REAL, 'pace'), paceScene(FBJ([["    if (this._doorUnreadAt && now() - this._doorUnreadAt < (this.d.doorRetryMs || ID_RETRY_MS)) return", "    if (false) return   /* RED: the pace cut */", "r13946 M2 the pace"]], 'pace-red'), 'pace-red'),
-  doorScene(REAL, 'mdoor-held', true, 500),
-  doorScene(FBJ([["    else if (this._listingRoad()) {   // 主开发 r13809", "    else if (false) {   // RED (the tip's door: the process file system alone) — 主开发 r13809", 'r13809 the tip\'s door']], 'mdoor-held-red'), 'mdoor-held-red', true, 4000),
-  doorScene(REAL, 'mdoor-free', false, 4000),
-  doorScene(FBJ([["      yes = c.reached;", "      yes = true;   /* RED: every job held for the hub */", 'r13809 every job held']], 'mdoor-free-red'), 'mdoor-free-red', false, 500),
-]);
-const tN = turnScene(REAL, 'turn'), tNR = turnScene(FBJ([["    const k = stamp.lform === 'p' ? 'own' : 'birth';", "    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;   /* RED: one a stamp */", "r13946 M3 one a stamp"]], 'turn-red'), 'turn-red');   // synchronous: each counts its own reads alone
 T('end'); console.log('§T where the seconds go (ms, each section\'s own): ' + SEC.map(([n, ms]) => `${n} ${ms}`).join(' · '));
 report();
