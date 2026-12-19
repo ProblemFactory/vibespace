@@ -18809,6 +18809,21 @@ export default {
   "Agents may use it directly: {n}": "Agent 可直接使用：{n}",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "Agents: through the folder only": "Agent：只能通过挂载的文件夹",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "Who may use \"{name}\" directly…": "谁可以直接使用「{name}」…",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "rclone move · moveto (to a place not plainly on the storage)": "rclone move · moveto（目标位置并未明确在这个存储上时）",   // row B-1e09 (主开发 r14130 M6, lane lg-providers): the server's word move-not-plainly-in
+  "run: rclone {command}": "运行 rclone {command}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "run: rclone {command}… (cut; the whole command is in Technical details)": "运行 rclone {command}…（已截断，完整命令见「技术细节」）",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Sensitive · rclone {command} · always asks": "敏感 · rclone {command} · 总是询问",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Sensitive · a move not plainly into the storage · always asks": "敏感 · 未明确移入该存储的移动 · 总是询问",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · exit {exit}": "已执行 · 退出码 {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: {why}": "已执行 · 已结束：{why}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended at its time bound": "已执行 · 到达时间上限后结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended by the vault's lock": "已执行 · 因保险库上锁而结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended at its output bound": "已执行 · 输出到达上限后结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended by a restart of VibeSpace — what it had done by then stays done": "已执行 · 因 VibeSpace 重启而结束 —— 此前已完成的部分保持不变",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: the access was taken away": "已执行 · 已结束：访问权限已被收回",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: the storage was removed": "已执行 · 已结束：该存储已被移除",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: the asking call ended": "已执行 · 已结束：发起的调用已结束",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Output: {size}": "输出：{size}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "This credential is not available here any more — there is nothing to grant": "这个凭据在这里已不可用 —— 没有可授权的内容",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.": "你在这里添加的 agent 可以直接对这个存储运行 rclone，不经过挂载的文件夹；VibeSpace 会代为提供保存的登录凭据。它能访问该登录凭据能访问的一切。",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
 };

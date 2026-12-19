@@ -326,4 +326,8 @@ const SESSION_CONFIG_ONLY = {
   groupManager: { reader: 'src/agent-routes.js', example: true, why: "the Session Properties 'group manager' toggle — read server-side straight from user-state sessionConfigs (agent-routes), never copied onto the live session" },
 };
 
-module.exports = { SESSION_FIELDS, SESSION_CONFIG_ONLY };
+// r14130 (B-1e09): THE ONE READING of «this conversation runs on another machine» — a dial device's, or a named host that is not this
+// one. The vault run door's caller and the API's direct storage road read it here; never re-spelled at a door.
+const onAnotherMachine = (s) => !!(s && (s._dialDeviceId || (s.host && s.host !== 'local')));
+
+module.exports = { SESSION_FIELDS, SESSION_CONFIG_ONLY, onAnotherMachine };

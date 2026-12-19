@@ -21,6 +21,25 @@ const WHO_MAX = 24;
 /** THE POLICY'S WORD as a chip (card grammar ③) — why it always asks, never a sentence. */
 const SENSITIVE_CHIP = Object.freeze({ delete: 'Delete · always asks', path: 'Sensitive path · always asks', 'large-body': 'Large body · always asks', upload: 'Upload · always asks' });
 const FATES = Object.freeze(['pending', 'running', 'ran', 'failed', 'rejected', 'expired', 'withdrawn']);
+// r14146 R1 / R4 (B-1e09): A STORAGE'S DIRECT COMMAND (method RCLONE) — its chip says why it asks, its technical line is the command and
+// the folder it runs in (never a URL), and a command that STARTED has its own fate: «Ran · exit N» or «Ran · ended: why» (never «Not run»,
+// never an HTTP word). The ended words by the hub's code (src/mounts.js runDirect / src/server/channel-api.js).
+const isRclone = (p) => String((p && p.method) || '').toUpperCase() === 'RCLONE';
+const RCLONE_CHIP = Object.freeze({ command: 'Sensitive · rclone {command} · always asks', leaves: 'Sensitive · a move not plainly into the storage · always asks' });
+const RCLONE_ENDED = Object.freeze({
+  bound: 'Ran · ended at its time bound', 'vault-locked': 'Ran · ended by the vault\'s lock', 'output-bound': 'Ran · ended at its output bound',
+  restart: 'Ran · ended by a restart of VibeSpace — what it had done by then stays done', 'hub-exit': 'Ran · ended by a restart of VibeSpace — what it had done by then stays done',
+  'access-ended': 'Ran · ended: the access was taken away', 'storage-removed': 'Ran · ended: the storage was removed', 'caller-gone': 'Ran · ended: the asking call ended',
+});
+const rcloneFirst = (p) => String((p && p.path) || '').split(' ')[0] || 'rclone';
+const rcloneChip = (p) => (p && p.sensitive ? { key: RCLONE_CHIP[p.sensitive] || RCLONE_CHIP.command, params: { command: rcloneFirst(p) } } : null);
+function rcloneOutcome(p) {
+  const r = (p && p.result) || {};
+  if (r.ended) return { key: RCLONE_ENDED[r.ended] || 'Ran · ended: {why}', params: { why: String(r.ended) } };
+  return { key: 'Ran · exit {exit}', params: { exit: r.exitCode == null ? '?' : r.exitCode } };
+}
+const rcloneCwd = (p) => (p && p.headers && typeof p.headers['x-rclone-cwd'] === 'string' ? p.headers['x-rclone-cwd'] : null);
+const rcloneTech = (p) => [`rclone ${String((p && p.path) || '')}`.slice(0, 2000), ...(rcloneCwd(p) ? [`in ${rcloneCwd(p)}`.slice(0, 2000)] : [])];
 /** WHY A VENDOR REDIRECT WAS NOT FOLLOWED (src/channel-api.js REDIRECT_WHY + `loop`) — the card's 技术细节 words (B-fc37). */
 const REDIRECT_WHY_WORDS = Object.freeze({
   approval: 'it would need your approval',
@@ -84,6 +103,7 @@ function outcomeOf(p, { now = Date.now() } = {}) {
   const r = (p && p.result) || {};
   if (f === 'pending') return { key: 'Waiting for you · expires in {h} h', params: { h: Math.max(1, Math.ceil(((p.at || 0) + TTL_MS - now) / 3600000)) } };
   if (f === 'running') return { key: 'Running…', params: {} };
+  if (f === 'ran' && isRclone(p)) return rcloneOutcome(p);
   if (f === 'ran') return { key: 'Ran · {status} · {size}', params: { status: r.status || 0, size: sizeText(r.bytes) } };
   if (f === 'rejected') return p.decidedBy === 'user' || !p.decidedBy ? { key: 'Rejected by you', params: {} } : { key: 'Rejected by {who}', params: { who: String(p.decidedBy) } };
   if (f === 'expired') return { key: 'Expired — unanswered for 24 h, nothing ran', params: {} };
@@ -103,6 +123,7 @@ function outcomeOf(p, { now = Date.now() } = {}) {
 function statusOf(p, { now = Date.now() } = {}) {
   const f = fateOf(p);
   if (f === 'pending' || f === 'running') return outcomeOf(p, { now });
+  if (f === 'ran' && isRclone(p)) return rcloneOutcome(p);   // r14146 R4: a command's exit (or why it was ended) IS its short status
   if (f === 'ran') return { key: 'Ran', params: {} };
   if (f === 'rejected') return p.decidedBy === 'user' || !p.decidedBy ? { key: 'Rejected', params: {} } : { key: 'Rejected by {who}', params: { who: String(p.decidedBy) } };
   if (f === 'expired') return { key: 'Expired', params: {} };
@@ -116,6 +137,7 @@ function statusOf(p, { now = Date.now() } = {}) {
 function answerOf(p) {
   if (fateOf(p) !== 'ran') return null;
   const r = (p && p.result) || {};
+  if (isRclone(p)) return { key: 'Output: {size}', params: { size: sizeText(r.bytes) } };   // r14146 R4: no HTTP word on a command
   return { key: 'Answer: HTTP {status} · {size}', params: { status: r.status || 0, size: sizeText(r.bytes) } };
 }
 function outcomeMore(p, { now = Date.now() } = {}) {
@@ -139,7 +161,7 @@ function rowModel(p, { now = Date.now() } = {}) {
       : { ...W.bareWords(w), object: null };
   const who = String(whoOf(p)); const name = who.length > WHO_MAX ? `${who.slice(0, WHO_MAX - 1)}…` : who;
   const status = statusOf(p, { now });
-  const chip = p.sensitive ? { key: SENSITIVE_CHIP[p.sensitive] || 'Sensitive · always asks', params: {} } : null;
+  const chip = isRclone(p) ? rcloneChip(p) : p.sensitive ? { key: SENSITIVE_CHIP[p.sensitive] || 'Sensitive · always asks', params: {} } : null;
   const objectId = w.object && w.object.id ? String(w.object.id) : null;
   return { id: p.id, fate, actionable: fate === 'pending', who: name, what, status, chip, objectId,
     runKey: fate === 'pending' ? `pending:${p.id}` : JSON.stringify([name, what, fate === 'running' ? 'running' : status.key, status.params, chip]) };
@@ -173,12 +195,13 @@ function cardModel(p, { now = Date.now() } = {}) {
     id: p.id, fate, actionable: fate === 'pending', conv: p.conv || null,
     head: titleOf(p), note: noteOf(p), cred: p.credLabel || p.cred || null,
     request: { method: p.method, host: p.host, path: p.path, query: q },
-    headers: Object.entries(p.headers || {}).map(([k, v]) => `${k}: ${v}`),
+    headers: isRclone(p) ? [] : Object.entries(p.headers || {}).map(([k, v]) => `${k}: ${v}`),
+    tech: isRclone(p) ? rcloneTech(p) : null,   // r14146 R1: a command's technical line is «rclone <command line>» and the folder it runs in
     body, bodyMore: p.body != null && String(prettyBody(p.body)).length > BODY_SHOWN, bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
     bodyKind: p.bodyKind ? String(p.bodyKind).slice(0, 100) : null,   // r5729: a body that is not text — drawn as its kind and size, never as text
     parts: partsOf(p), partsMore: Number(p.bodyPartsMore) || 0,   // r5789 must 1: a form drawn by its parts
     tier: p.tier || null,
-    sensitive: p.sensitive ? { key: SENSITIVE_CHIP[p.sensitive] || 'Sensitive · always asks', params: {} } : null,
+    sensitive: isRclone(p) ? rcloneChip(p) : p.sensitive ? { key: SENSITIVE_CHIP[p.sensitive] || 'Sensitive · always asks', params: {} } : null,
     // D2: "always allow" only for a non-sensitive write. Its BUTTON says the plain phrase (the words table's, or "call the
     // <vendor> API" for an unknown call); the exact shape it will allow is drawn in the 技术细节 fold (card grammar ④)
     always: p.offersAlways && !p.sensitive && p.shape ? { key: 'Run and never ask again ({what})', params: { shape: p.shape }, what: alwaysWhat(p) } : null,
@@ -189,7 +212,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     redirect: redirectOf(p) ? { status: Number(p.result.status) || null, to: String(p.result.to), why: { key: REDIRECT_WHY_WORDS[p.result.why] || REDIRECT_WHY_WORDS['bad-path'], params: {} } } : null,
     resubmit: fate === 'failed' && !!redirectOf(p) && p.result.resubmit === true && !p.resubmittedAs,
   };
-  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.body, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
+  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.tech, m.body, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
   return m;
 }
 
@@ -199,9 +222,9 @@ function cardModel(p, { now = Date.now() } = {}) {
  *  the body's size + sha256) rides `card.tech`, drawn under ONE collapsed 技术细节 fold. `text` / `detail` are the
  *  agent's English (the store's dedupe key); `i18n.text` the fallback of a device that cannot word the card. */
 function forYouOf(p) {
-  const call = `${p.method} ${p.host}${p.path}`, cred = p.credLabel || p.cred;
+  const call = isRclone(p) ? `rclone ${p.path}` : `${p.method} ${p.host}${p.path}`, cred = p.credLabel || p.cred;
   const head = titleOf(p), m = cardModel(p);
-  const url = `${p.method} https://${p.host}${p.path}${m.request.query ? `?${m.request.query}` : ''}`;
+  const url = isRclone(p) ? m.tech.join(' · ') : `${p.method} https://${p.host}${p.path}${m.request.query ? `?${m.request.query}` : ''}`;
   return {
     origin: 'channels', urgency: 'normal', by: 'agent', sessionName: 'Channels',
     text: titleWords(head),
@@ -211,7 +234,7 @@ function forYouOf(p) {
       detail: [{ key: '{cred} · expires 24 h after it was asked', params: { cred } }],
       source: { key: 'Channels' },
     },
-    card: { kind: 'api-call', head, chip: m.sensitive, tech: [url.slice(0, 2000), ...(m.bodyBytes || m.bodySha ? [`body ${sizeText(m.bodyBytes)}${m.bodySha ? ` · sha256 ${m.bodySha}` : ''}`] : [])] },
+    card: { kind: 'api-call', head, chip: m.sensitive, tech: isRclone(p) ? m.tech : [url.slice(0, 2000), ...(m.bodyBytes || m.bodySha ? [`body ${sizeText(m.bodyBytes)}${m.bodySha ? ` · sha256 ${m.bodySha}` : ''}`] : [])] },
     action: { type: 'channel-api-proposal', id: String(p.id), shown: p.digest || null },
   };
 }
@@ -235,8 +258,10 @@ function receiptText(p, { inline = false, owed = false } = {}) {
 }
 function receiptWords(p, { inline = false } = {}) {
   const f = fateOf(p), r = p.result || {};
-  const what = `API proposal ${p.id} (${p.method} ${p.host}${p.path} on ${p.credLabel || p.cred})`;
+  const what = isRclone(p) ? `API proposal ${p.id} (rclone ${p.path} on ${p.credLabel || p.cred})` : `API proposal ${p.id} (${p.method} ${p.host}${p.path} on ${p.credLabel || p.cred})`;
   const tail = `\`vibespace-channels api wait ${p.id}\` prints the full answer`;
+  // r14146 R4: a command that STARTED says it ran, with its exit or why it was ended — never «NOT run», never an HTTP word
+  if (f === 'ran' && isRclone(p)) return `${what}: the user approved it and it RAN — ${r.ended ? `it was ended (${r.ended}); what it did before that stands` : `exit ${r.exitCode == null ? '?' : r.exitCode}`}${r.bytes ? `, ${sizeText(r.bytes)} of output` : ''}.${inline ? '' : ` ${tail}.`}`;
   if (f === 'ran') return `${what}: the user approved it and it RAN — HTTP ${r.status || 0}, ${sizeText(r.bytes)}.${inline ? '' : ` ${tail}.`}`;
   if (f === 'rejected') return `${what}: REJECTED by ${p.decidedBy && p.decidedBy !== 'user' ? p.decidedBy : 'the user'}${p.reason ? ` — "${String(p.reason).slice(0, REASON_READ_MAX)}"` : ''}. Nothing ran.`;
   if (f === 'expired') return `${what}: EXPIRED — unanswered for 24 h. Nothing ran; ask again if it is still needed.`;
@@ -266,4 +291,4 @@ function sweepVerdicts(list, { now = Date.now(), live = () => null } = {}) {
   return out;
 }
 
-module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };
+module.exports = { TTL_MS, BODY_SHOWN, NOTE_MAX, REASON_READ_MAX, SENSITIVE_CHIP, RCLONE_CHIP, RCLONE_ENDED, FATES, SWEEP_BY, REDIRECT_WHY_WORDS, fateOf, sizeText, outcomeOf, statusOf, answerOf, outcomeMore, titleOf, titleWords, rowModel, rowWords, cardModel, forYouOf, resolvedFactOf, receiptText, chainIds, sweepVerdicts };

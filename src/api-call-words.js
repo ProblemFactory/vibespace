@@ -121,9 +121,18 @@ const capName = (s) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); 
 
 /** THE WORDS of one proposal record: {row, key, params, object, text?} — a hand row, else `gen:<id>` (its `text` =
  *  {en, zh, ja}), else `row` null = unknown (the vendor + last segment). */
+/** r14146 R1 (B-1e09): A STORAGE'S DIRECT COMMAND says what runs — «run: rclone <the frozen command line>», cut at the title's bound
+ *  with the cut said (the whole line rides the technical line); never the unknown row's «(RCLONE <last path word>)» */
+const RCLONE_LINE_SHOWN = 160;
+function rcloneWords(path) {
+  const line = String(path || '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  return line.length > RCLONE_LINE_SHOWN ? { row: 'rclone', key: 'run: rclone {command}… (cut; the whole command is in Technical details)', params: { command: line.slice(0, RCLONE_LINE_SHOWN) }, object: null }
+    : { row: 'rclone', key: 'run: rclone {command}', params: { command: line }, object: null };
+}
 function wordsOf(p, { rows = ROWS, generated = GENERATED } = {}) {
   const v = vendorOf(p && p.host);
   const method = String((p && p.method) || '').toUpperCase(), path = String((p && p.path) || '');
+  if (method === 'RCLONE') return rcloneWords(path);
   const b = fieldsOf(p && p.body);
   for (const r of rows) {
     if (!v || r.vendor !== v.id || !r.methods.includes(method)) continue;
@@ -212,4 +221,4 @@ function describeCall(api, call) {
   return wordsOf(call);
 }
 
-module.exports = { VENDORS, ROWS, GENERATED, OBJECT_NAME_MAX, SHORT_ID, BARE, DESCRIBED_ROW, fillWords, vendorOf, fieldsOf, lastSegment, shortId, wordsOf, bareWords, objectView, describedOk, describeCall };
+module.exports = { VENDORS, ROWS, GENERATED, OBJECT_NAME_MAX, SHORT_ID, BARE, RCLONE_LINE_SHOWN, rcloneWords, DESCRIBED_ROW, fillWords, vendorOf, fieldsOf, lastSegment, shortId, wordsOf, bareWords, objectView, describedOk, describeCall };

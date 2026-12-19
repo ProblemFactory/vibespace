@@ -194,7 +194,7 @@ const TIER_SAYS = Object.freeze({
 const readsSay = (method) => `a ${method} reads only at the paths this credential's API notes list as reads (\`vibespace-channels api docs <cred>\` prints them under fence.readByPost); any other ${method} is a write`;   // r11624 V1: a GET on a row whose paths name methods says the same
 const POST_READS_SAY = readsSay('POST');
 /** May a card offer "Run and always allow this call shape"? Never for a sensitive call, never for a read. */
-const offersAlways = ({ cls, sensitive }) => cls === 'write' && !sensitive;
+const offersAlways = ({ cls, sensitive, method = null }) => method !== 'RCLONE' && cls === 'write' && !sensitive;   // r14130 M2: never for an rclone command in this unit (a shape over a command line swallows words; a person who wants no asking sets «auto»)
 
 /** THE FROZEN REQUEST a proposal carries: what the user approves is what runs (the digest is re-checked at Approve). */
 function freeze(req) {
@@ -525,7 +525,15 @@ const RCLONE_FLAG_REFUSED = Object.freeze({
   '--password-command': 'it would run a program to unlock a config; there is none here',
   '--dump': 'it can print the sign-in', '--rc': 'it starts a server beside the command',
   '-i': 'it asks on a terminal; this run has none (no input is handed)', '--interactive': 'it asks on a terminal; this run has none (no input is handed)',
+  // r14146 R6 (MEASURED by the coordinator on v1.69.3: at -vv rclone logs every value of the environment's remote): the stderr road
+  // keeps -v and -vv, filtered; a log written anywhere else is read by no filter
+  '--log-file': 'the log of a run comes back as its stderr, filtered: a log file would hold the saved sign-in in plain text at the debug level',
+  '--syslog': 'the log of a run comes back as its stderr, filtered: the system log would hold the saved sign-in in plain text at the debug level',
+  '--log-systemd': 'the log of a run comes back as its stderr, filtered: the system journal would hold the saved sign-in in plain text at the debug level',
 });
+/** r14146 R2 (b): the commands whose stdout IS their result — a run of one is ENDED at the output's cut (the answer says what to do);
+ *  every other command goes on past it (a long copy that prints its progress is never ended for its output) */
+const RCLONE_RESULT_ON_STDOUT = Object.freeze(['cat', 'ls', 'lsd', 'lsf', 'lsjson', 'lsl', 'tree', 'hashsum', 'md5sum', 'sha1sum']);
 /** rclone's single-letter switches that take no value: a cluster of only these that holds `i` asks on a terminal (`-vi`) */
 const RCLONE_BOOL_SHORT = 'PvqniIcuLlxMR';
 const RCLONE_ARGS_MAX = 256, RCLONE_ARG_MAX = 4096, RCLONE_LINE_MAX = 64 * 1024;
@@ -545,21 +553,22 @@ function rcloneFlagRefusal(a, paced = []) {
   if (paced.includes(name)) return { flag: name, why: 'this storage\'s own pace is set by VibeSpace (the folder shares the provider\'s allowance) — run without it' };
   return null;
 }
-/** Is this path on the storage (its remote's name, then a colon)? */
+/** Is this path PLAINLY on the storage — its remote's exact name, then a colon (r14130 M1: the remote also answers to its name in any
+ *  case, with settings written in the command, or through a wrapper written in the command; none of those is «plainly») */
 const onStorage = (p, remoteName) => typeof p === 'string' && !!remoteName && p.startsWith(`${remoteName}:`);
 /** THE CLASS of a command: { cls: 'read'|'write', sensitive: null|'command'|'leaves' }. The two-ended commands are read from their
- *  first two words after the command, «paths first, flags after»: what cannot be read so FAILS CLOSED (a copy is a change, a move
- *  is sensitive). A copy from the storage to elsewhere is a download (a read); a move whose storage copy leaves it is sensitive. */
+ *  first two words after the command, «paths first, flags after», and judged BY CONSTRUCTION (r14130 M1), failing closed:
+ *  - a copy or copyto is a DOWNLOAD (a read) only when its source is plainly on the storage AND its destination holds NO COLON AT
+ *    ALL (a local path: rclone reads a local name that holds a colon as a remote unless it starts «./» — that one is a change);
+ *  - a move or moveto is a PLAIN change only when its destination is plainly on the storage; every other move is sensitive
+ *    (whatever its source is spelled as: the storage's copy may leave it). */
 function rcloneClassOf(cmd, args, remoteName) {
   if (RCLONE_READ.includes(cmd)) return { cls: 'read', sensitive: null };
   if (RCLONE_SENSITIVE.includes(cmd)) return { cls: 'write', sensitive: 'command' };
   const src = args[1], dst = args[2];
   const readable = typeof src === 'string' && typeof dst === 'string' && src[0] !== '-' && dst[0] !== '-';
-  if (cmd === 'copy' || cmd === 'copyto') return readable && onStorage(src, remoteName) && !onStorage(dst, remoteName) ? { cls: 'read', sensitive: null } : { cls: 'write', sensitive: null };
-  if (cmd === 'move' || cmd === 'moveto') {
-    if (!readable) return { cls: 'write', sensitive: 'leaves' };
-    return onStorage(src, remoteName) && !onStorage(dst, remoteName) ? { cls: 'write', sensitive: 'leaves' } : { cls: 'write', sensitive: null };
-  }
+  if (cmd === 'copy' || cmd === 'copyto') return readable && onStorage(src, remoteName) && !dst.includes(':') ? { cls: 'read', sensitive: null } : { cls: 'write', sensitive: null };
+  if (cmd === 'move' || cmd === 'moveto') return readable && onStorage(dst, remoteName) ? { cls: 'write', sensitive: null } : { cls: 'write', sensitive: 'leaves' };
   return { cls: 'write', sensitive: null };
 }
 /** ONE word as the command line writes it: bare when it is plain, else in single quotes (a quote inside as '\''). Reversible
@@ -586,7 +595,7 @@ function parseCommandLine(s) {
  */
 function validateRclone(cred, args, { paced = [] } = {}) {
   const rc = cred && cred.rclone && typeof cred.rclone === 'object' ? cred.rclone : null;
-  if (!rc || !rc.remote) return refuse('api_rclone_refused', 'this credential has no rclone road (only a connected storage run by rclone has one) — `vibespace-channels api creds` lists each storage\'s roads');
+  if (!rc || !(rc.name || rc.remote)) return refuse('api_rclone_refused', 'this credential has no rclone road (only a connected storage run by rclone has one) — `vibespace-channels api creds` lists each storage\'s roads');
   if (!Array.isArray(args) || !args.length) return refuse('api_rclone_refused', 'name an rclone command after the word rclone (for example: rclone lsf <remote>)');
   if (args.length > RCLONE_ARGS_MAX || args.some((a) => typeof a !== 'string' || a.length > RCLONE_ARG_MAX || a.includes('\0'))) return refuse('api_rclone_refused', `the command is too long (at most ${RCLONE_ARGS_MAX} words of ${RCLONE_ARG_MAX} characters, none holding a NUL)`);
   const cmd = args[0];
@@ -605,20 +614,26 @@ function validateRclone(cred, args, { paced = [] } = {}) {
 function rcloneArgv(args, { pace = [], depthAdded = false } = {}) {
   return [args[0], ...pace, ...(depthAdded ? ['--max-depth=1'] : []), ...args.slice(1)];
 }
+/** a remote and a name joined as rclone reads them: a slash between unless the remote ends with its colon or a slash (r14130 M9) */
+const joinRemote = (remote, name) => (/[:/]$/.test(String(remote)) ? `${remote}${name}` : `${remote}/${name}`);
 /** What `api docs` prints for a storage's rclone road (the lists with their reasons, the bounds, two examples, the said limits). */
 function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outMax: RESPONSE_MAX }, oneAtATime = false } = {}) {
   const rc = (cred && cred.rclone) || {};
   return {
     road: 'rclone', version: RCLONE_VERSION, remote: rc.remote || null,
     usage: `vibespace-channels api ${cred && cred.id} rclone <command> [paths first, then flags] — the remote as rclone names it: ${rc.remote || '(none)'}`,
-    examples: [`vibespace-channels api ${cred && cred.id} rclone lsf ${rc.remote || 'VS:'} --max-depth 2`, `vibespace-channels api ${cred && cred.id} rclone copy ${rc.remote || 'VS:'}report.pdf ./report.pdf`],
+    examples: [`vibespace-channels api ${cred && cred.id} rclone lsf ${rc.remote || 'VS:'} --max-depth 2`, `vibespace-channels api ${cred && cred.id} rclone copy ${joinRemote(rc.remote || 'VS:', 'report.pdf')} ./report.pdf`],   // r14130 M9
     read: RCLONE_READ, change: RCLONE_CHANGE, sensitive: RCLONE_SENSITIVE, refused: RCLONE_REFUSED,
-    readNote: 'a copy or copyto whose source is on this storage and whose destination is not is a download (a read) — written paths first, flags after; anything else is a change',
-    sensitiveNote: 'always asks unless Full trust: these commands, and a move or moveto whose storage copy leaves the storage',
+    readNote: 'a copy or copyto is a download (a read) only when its source starts with this storage\'s remote exactly and its destination holds no colon (a local path; write ./name for one that holds a colon) — paths first, flags after; anything else is a change',
+    sensitiveNote: 'always asks unless Full trust: these commands, and every move or moveto whose destination is not plainly on this storage (its remote\'s exact name)',
+    alwaysNote: 'no «always allow» is offered for a command: a person who wants no asking sets «Read + write, auto»',
+    stdoutNote: 'stdout is read as TEXT; a file\'s bytes come by a copy or copyto to a local path',
+    cutNote: `${RCLONE_RESULT_ON_STDOUT.join(', ')} print their result on stdout: such a run is ENDED at the output's cut (a file's bytes come by a copy to a local path; a listing by a narrower path or depth); every other command goes on past it`,   // r14146 R2 (b)
+    logNote: 'the log of a run comes back as its stderr, filtered (-v and -vv are fine); --log-file, --syslog and --log-systemd are refused',   // r14146 R6
     flagsRefused: { ...RCLONE_FLAG_REFUSED, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--dump…': RCLONE_FLAG_REFUSED['--dump'] },
     pacedFlags: paced.length ? { flags: paced.map(flagNameOf), why: 'this storage\'s own pace is set by VibeSpace: your copy of these flags is refused' } : null,
     listings: 'ls, lsl and tree recurse by default: with no depth given (--max-depth, --level for tree, -R) they get a depth of one, and the answer says so',
-    bounds: { runMs: bound.totalMs, stdoutBytes: bound.outMax, runsAtOnce: oneAtATime ? 1 : 3, out: '--out <file> keeps stdout as a file (the streamed read\'s fence)' },
+    bounds: { runMs: bound.totalMs, stdoutBytes: bound.outMax, runsAtOnce: oneAtATime ? 1 : 3, out: 'no --out on this road: stdout comes back as text; a file\'s bytes come by a copy to a local path' },
     limits: [
       'A granted agent can do on this storage whatever its saved sign-in can do; the tier decides what runs without asking, it does not narrow the sign-in. A command can also name another remote written in the command itself: that is the agent\'s own reach, not the storage\'s.',
       'Agents run as the same user as VibeSpace: one set on it can read the saved sign-in from a running rclone, as it already can from the mounted folder\'s own rclone. VibeSpace keeps the sign-in out of answers, cards and logs: that stops mistakes.',
@@ -631,8 +646,8 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
 }
 
 module.exports = {
-  RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
-  rcloneFlagRefusal, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord,   // B-1e09
+  RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_RESULT_ON_STDOUT, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
+  rcloneFlagRefusal, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,

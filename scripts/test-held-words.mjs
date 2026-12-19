@@ -184,6 +184,7 @@ ok(TABLE.rows.every((c) => LIVE_CODES.has(c)), 'every row of the table names a c
 
 // ①b THE ENDING (r3123): every code of the tree ending in unread / unreadable, whatever its status — classed by groups, each with its why
 const LEFT_ALONE = [
+  ['own', 'B-1e09 (主开发 r14146, lane lg-providers): a storage\'s saved sign-in that could not be decrypted for a direct rclone run (a damaged record, not a list VibeSpace holds) — src/mounts.js runDirect / directReadyOf refuse that one run by this code in their own sentence (nothing ran; 409 on the agent\'s route), never a held list', ['mount-unreadable']],
   ['own', 'row B-456e (主开发 r11074 T4): the doubt\'s answer pressed during «away» — the keeper\'s door words it by its own words (this data folder\'s mark, or its old place, could not be read; read again at the next start; the question stays open), never a held list', ['question_unread']],
   ['own', 'r13289 THE ONE-WAY LAW (主开发 r13383, words r13384): a start refused because a profile once started with sign-in off has its sign-in state unread — the keeper\'s own sentence, the page words it by its code (src/lib/browser-build-model.js buildRefusalWords); no list is held', ['browser_signin_unread']],
   ['own', 'row B-f37d C1b / C3: an account\'s cold archive whose read failed — a keyed door refuses it 503 by its own words (C3\'s code table), an agent the same through chanAnswer; no list is held', ['archive-unreadable']],

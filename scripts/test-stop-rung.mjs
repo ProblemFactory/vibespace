@@ -744,6 +744,7 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
     ['src/server/cli-models-door.js', PK + "-held, 'SIGKILL')", 'own', 1, 'its own CLI group after the leader\'s exit (proven)'],
     ['src/server/provider-test.js', PK + "-held, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group after the leader\'s exit (proven)'],
     ['src/server/provider-test.js', PK + "-child.pid, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group'],
+    ['src/mounts.js', PK + '-child.pid, sig)', 'own', 1, 'its own direct rclone run\'s group (B-1e09: spawned detached; its bound, a lock, the caller gone, an access ended, a removal, the hub\'s exit — only while its leader is unreaped)'],
     ['src/server/vault-run-door.js', PK + '-child.pid, sig)', 'own', 1, 'its own vault run child\'s group'],
   ];
   const tracked = spawnSync('git', ['-C', ROOT, 'ls-files', '-z', '--', 'src', 'data/bin', 'server.js'], { encoding: 'utf8', env: gitEnvFrom(process.env), maxBuffer: 1 << 24 }).stdout.split('\0').filter(Boolean);

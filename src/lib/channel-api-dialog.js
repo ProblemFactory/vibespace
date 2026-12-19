@@ -19,6 +19,9 @@ const TIER_WORDS = () => [['read', t('Read')], ['write-ask', t('Read + write, as
 const clock = (at) => when(Number(at) || 0);
 // the vendor's sensitive list as a person reads it (lane channel-api-chrome: the dialog printed the regex sources) —
 // `^\/api\/admin\.` ⇒ "/api/admin.…", `\.(delete|remove)$` ⇒ "….(delete|remove)"
+// B-1e09 (主开发 r14130 M6 (c)): the server sends WORDS for a storage's «always asks» commands — «rclone <command>» as it is typed, and
+// the one rule that is a phrase by its word `move-not-plainly-in`, which the page says in the person's language
+export const rcloneSensitiveWords = (w) => (w === 'move-not-plainly-in' ? t('rclone move · moveto (to a place not plainly on the storage)') : String(w || ''));
 export const sensitiveWords = (src) => { const s = String(src || ''); return `${s.startsWith('^') ? '' : '…'}${s.replace(/^\^/, '').replace(/\$$/, '').replace(/\\(.)/g, '$1')}${s.endsWith('$') ? '' : '…'}`; };
 // the API log's verdict as a word (the audit line keeps its id)
 const VERDICT_WORD = { ok: 'ran', proposed: 'asked you', approved: 'approved by you', rejected: 'rejected', refused: 'refused', withheld: 'withheld' };
@@ -192,7 +195,7 @@ export async function showApiAccessDialog(app, cred) {
     const sensFold = techFold(['DELETE', ...(cur.sensitive || []).map(sensitiveWords)], { mono: true });
     if (sensFold) sens.appendChild(sensFold);
     // B-1e09: a storage's direct road — its sentence, and its rclone commands that always ask (a Google storage with its own client: both lists)
-    if (Array.isArray(cur.rcloneSensitive)) { const rf = techFold(cur.rcloneSensitive.map((x) => `rclone ${x}`), { mono: true }); if (rf) sens.appendChild(rf); }
+    if (Array.isArray(cur.rcloneSensitive)) { const rf = techFold(cur.rcloneSensitive.map(rcloneSensitiveWords), { mono: true }); if (rf) sens.appendChild(rf); }
     body.appendChild(sens);
     // ALWAYS ALLOWED (per conversation, revocable)
     body.appendChild(el('div', 'dialog-label', t('Always allowed')));

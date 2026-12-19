@@ -24,6 +24,7 @@ const G = require('../channel-api-group.js');
 const WIN = require('../channel-api-window.js');
 const W = require('../api-call-words.js');   // r5809: the hour's notice says the call in its own words   // r5809: the hour window's one writer and reader   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
 const { toAgentText } = require('../peer-text.js');
+const HC = require('../hidden-chars.js');   // B-1e09 (r14130 M8): a card shows what runs — the vault run door's own helper
 const { redactSecrets, REDACTED } = require('../secret-shapes.js');
 
 const AUDIT_RING_BYTES = 16 * 1024 * 1024;
@@ -63,6 +64,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   })();
   const heldRefusal = () => ({ ok: false, code: 'api_unread', error: hold.words() });
   const stamps = new Map();        // `${cred}|${principal id}` -> call instants (the grant's budget)
+  // r14146 (the smaller points, B-1e09): THE DIRECT RUNS GOING ON NOW, each by its own stop — an access ended (by any writer) ends that
+  // conversation's runs as a lock does (directAccessChanged); `card` = the Approve whose run it is (its outcome lands on that card)
+  const directRuns = new Set();    // { ctx, cred, ac, card }
   const mountTokens = new Map();   // mountId -> { token, until } (a refreshed access token, memory only)
   const refreshing = new Map();    // mountId -> the ONE refresh in flight (single-flight) | { failedUntil } after a refusal (paced)
   // B-574d slice «channels-small-stores» (lane nl-journals, 主开发 r4939): THE STORE WRITER (src/store-writer.js — its thread does the temp,
@@ -280,7 +284,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  row), or `mount:<id>` (a storage mount's lent client — D3; its row is the mounts' declaration). */
   /** B-1e09 (主开发 r14128): the storages an agent may use DIRECTLY (rclone over the storage's own remote) — every top-level record
    *  rclone runs, key-less: {mountId, name, type, paced, oneAtATime} */
-  const directStorages = () => { const m = getMounts(); try { return m && typeof m.directStorages === 'function' ? m.directStorages() : []; } catch { return []; } };
+  const directStorages = () => { const m = getMounts(); try { const l = m && typeof m.directStorages === 'function' ? m.directStorages() : null; return Array.isArray(l) ? l : []; } catch { return []; } };   // no mounts here (a world without them): none, never a throw
+  // a storage credential's source word — its own line (test-mount-argv ⑫ reads a 'mount' cell beside a word spelling rclone as a hand-built argv)
+  const MOUNT_SOURCE = 'mount';
   const directOf = (id) => directStorages().find((s) => `mount:${s.mountId}` === id) || null;
   /** the rclone road a storage credential carries (the remote's name every child knows it by; the flags of its pace) */
   const rcloneRoad = (d) => (d ? { rclone: { name: 'VS' }, paced: d.paced || [], oneAtATime: !!d.oneAtATime } : {});
@@ -292,10 +298,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (!lent && !direct) return null;
       if (lent) {
         const { x, vendor, row } = lent;
-        return { id, kind: `mount-${vendor}`, api: row, label: x.name || x.mountId, source: 'mount', bearer: () => mountBearer(x.mountId, vendor, row), gate: () => null, charge: () => {}, rateLimited: () => {}, ...rcloneRoad(direct) };
+        return { id, kind: `mount-${vendor}`, api: row, label: x.name || x.mountId, source: MOUNT_SOURCE, bearer: () => mountBearer(x.mountId, vendor, row), gate: () => null, charge: () => {}, rateLimited: () => {}, ...rcloneRoad(direct) };
       }
       // B-1e09: a storage with no declared API row — its ONE road is rclone (no bearer, no vendor row: an http call is refused as for any)
-      return { id, kind: 'mount-rclone', api: null, label: direct.name, source: 'mount', mountId: direct.mountId, bearer: () => null, gate: () => null, charge: () => {}, rateLimited: () => {}, ...rcloneRoad(direct) };
+      return { id, kind: 'mount-rclone', api: null, label: direct.name, source: MOUNT_SOURCE, mountId: direct.mountId, bearer: () => null, gate: () => null, charge: () => {}, rateLimited: () => {}, ...rcloneRoad(direct) };
     }
     const e = eng();
     return e && typeof e.apiCredential === 'function' ? e.apiCredential(id) : null;
@@ -304,8 +310,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const e = eng();
     const out = (e && typeof e.apiAccounts === 'function' ? e.apiAccounts() : []).map((a) => ({ id: a.id, kind: a.kind, label: a.label, source: 'channels' }));
     const direct = new Map(directStorages().map((d) => [`mount:${d.mountId}`, d]));
-    for (const { x, vendor } of mountLent()) out.push({ id: `mount:${x.mountId}`, kind: `mount-${vendor}`, label: x.name || x.mountId, source: 'mount', roads: direct.has(`mount:${x.mountId}`) ? ['http', 'rclone'] : ['http'] });
-    for (const [id, d] of direct) if (!out.some((c) => c.id === id)) out.push({ id, kind: 'mount-rclone', label: d.name, source: 'mount', roads: ['rclone'] });   // B-1e09
+    for (const { x, vendor } of mountLent()) out.push({ id: `mount:${x.mountId}`, kind: `mount-${vendor}`, label: x.name || x.mountId, source: MOUNT_SOURCE, roads: direct.has(`mount:${x.mountId}`) ? ['http', 'rclone'] : ['http'] });
+    for (const [id, d] of direct) if (!out.some((c) => c.id === id)) out.push({ id, kind: 'mount-rclone', label: d.name, source: MOUNT_SOURCE, roads: ['rclone'] });   // B-1e09
     return out;
   }
   /** B-1e09: a storage's remote AS RCLONE NAMES IT (decrypted at the ask: null while the vault is locked) — the agent writes its paths with it */
@@ -437,6 +443,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  the PURE lists now (a pace newly declared, a class moved), the hub's own flags written FIRST (rcloneArgv), ONE child through the
    *  mounts (runDirect: the storage's remote in its environment, the config sealed, the mark, the bounds, the masker); the tier asked
    *  again after the await (§65c). Every string of the answer through the door's belt. `opts.signal` = the asking call's stop. */
+  // r14146 R4: why a run that STARTED was ended, in the agent's words (the card words the same codes itself: src/channel-api-card.js)
+  const RCLONE_ENDED_SAYS = Object.freeze({
+    bound: `it ran past its bound (${Math.round(F.STREAM_TOTAL_MS / 60e3)} minutes) and was ended`, 'vault-locked': require('../vault-blocked.js').agentWords('the run was ended at the lock (it had started; what it did before stands)'),
+    'output-bound': `its stdout passed ${F.RESPONSE_MAX} bytes, and this command prints its result there, so it was ended at the cut — a file's bytes come by a copy to a local path; a listing by a narrower path or depth`,
+    'hub-exit': 'VibeSpace stopped while it ran — it was ended (what it did by then stays done)', 'access-ended': 'the access to this storage was taken away while it ran — it was ended',
+    'storage-removed': 'the storage was removed while it ran — it was ended', 'caller-gone': 'the asking call ended — it was ended',
+  });
   async function runRclone(ctx, cred, c, req, opts = {}) {
     const M = getMounts();
     if (!M || typeof M.runDirect !== 'function' || !c || !c.rclone) return { ok: false, code: 'api_rclone_refused', error: 'this credential has no rclone road here' };
@@ -444,20 +457,40 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!args || !args.length) return { ok: false, code: 'api_rclone_refused', error: 'the command on record could not be read — nothing ran' };
     const v = F.validateRclone(c, args, { paced: c.paced || [] });
     if (!v.ok) return v;
-    const pace = (() => { try { const p = M._directPace(M._state.mounts.find((x) => `mount:${x.id}` === cred)); return p.flags; } catch { return []; } })();
-    const argv = F.rcloneArgv(args, { pace, depthAdded: v.depthAdded });
     const mountId = String(cred).replace(/^mount:/, '');
-    const r = await M.runDirect(mountId, argv, { cwd: opts.cwd || (req.headers && req.headers['x-rclone-cwd']) || null, signal: opts.signal || null, outMax: F.RESPONSE_MAX, totalMs: F.STREAM_TOTAL_MS });
-    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: r && r.exit != null }) };   // the access taken away during the run: «it ran»
-    if (!r || (r.ok === false && r.exit == null && r.code)) return { ok: false, code: (r && r.code) || 'api_rclone_failed', error: (r && r.error) || 'the run did not start' };
+    const pace = (() => { try { return M.directPaceOf(mountId).flags; } catch { return []; } })();   // r14130: one public method by the storage's id
+    const argv = F.rcloneArgv(args, { pace, depthAdded: v.depthAdded });
+    // the run's OWN stop: the asking call's (caller-gone) and this door's (an access ended) — runDirect ends the group by the reason's code
+    const ac = new AbortController(), entry = { ctx, cred, ac, card: opts.card || null };
+    const outer = opts.signal && typeof opts.signal.addEventListener === 'function' ? opts.signal : null;
+    const onOuter = () => { try { ac.abort(Object.assign(new Error('the asking call ended'), { code: 'caller-gone' })); } catch { } };
+    if (outer) { if (outer.aborted) onOuter(); else outer.addEventListener('abort', onOuter, { once: true }); }
+    directRuns.add(entry);
+    let r;
+    try { r = await M.runDirect(mountId, argv, { cwd: opts.cwd || (req.headers && req.headers['x-rclone-cwd']) || null, signal: ac.signal, outMax: F.RESPONSE_MAX, totalMs: F.STREAM_TOTAL_MS, onStart: opts.onStart || null }); }
+    finally { directRuns.delete(entry); if (outer) { try { outer.removeEventListener('abort', onOuter); } catch { } } }
+    const started = !!(r && (r.started === true || r.exitCode != null));
+    const ended = r && r.ended ? String(r.ended) : null;
+    if (!started) return { ok: false, started: false, code: (r && r.code) || 'api_rclone_failed', error: (r && r.error) || 'the run did not start' };
+    const fate = { road: 'rclone', command: args[0], started: true, exitCode: r.exitCode, ...(r.signal ? { signal: r.signal } : {}), ...(ended ? { ended, endedSays: RCLONE_ENDED_SAYS[ended] || `it was ended (${ended})` } : {}), bytes: r.bytes || 0, ms: r.ms || 0 };
+    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), ...fate, withheld: true };   // the access taken away during the run: «it ran», its output withheld
+    // r14130 M7: A LOCK THAT ENDED THE RUN answers vault_locked BY NAME (and that it had started) — its audit line carries the same code
+    if (ended === 'vault-locked') return { ok: false, code: 'vault_locked', error: RCLONE_ENDED_SAYS['vault-locked'], ...fate };
     const belt = (s) => toAgentText(String(s || '').split('\n').map((l) => redactSecrets(l).text).join('\n'), { max: F.RESPONSE_MAX });
     return {
-      ok: r.exit === 0 && !r.ended, road: 'rclone', command: args[0], exit: r.exit, ...(r.signal ? { signal: r.signal } : {}), ...(r.ended ? { ended: r.ended === 'bound' ? `it ran past its bound (${Math.round(F.STREAM_TOTAL_MS / 60e3)} minutes) and was ended` : r.ended } : {}),
-      stdout: belt(r.stdout), stderr: belt(r.stderr), bytes: r.bytes || 0, truncated: !!r.truncated, ...(r.truncated ? { truncatedSays: `stdout past ${F.RESPONSE_MAX} bytes was cut here — write the output to a file (a copy or copyto to a local path) for the whole of it` } : {}),
-      ms: r.ms || 0, ...(v.depthAdded ? { depthAdded: 1, depthSays: `${args[0]} recurses by default: a depth of one was added (give --max-depth${args[0] === 'tree' ? ' or --level' : ''} for more)` } : {}),
-      status: r.exit,
+      ok: r.exitCode === 0 && !ended, ...fate,
+      stdout: belt(r.stdout), stderr: belt(r.stderr), truncated: !!r.truncated, ...(r.truncated && ended !== 'output-bound' ? { truncatedSays: `stdout past ${F.RESPONSE_MAX} bytes was cut here (the command went on) — write the output to a file (a copy or copyto to a local path) for the whole of it` } : {}),
+      ...(v.depthAdded ? { depthAdded: 1, depthSays: `${args[0]} recurses by default: a depth of one was added (give --max-depth${args[0] === 'tree' ? ' or --level' : ''} for more)` } : {}),
+      status: r.exitCode,
     };
   }
+  /** r14146: an access changed (a tier save, a revoke, a removal, a Task Group's change — any writer): every direct run whose
+   *  conversation no longer holds the storage is ended as a lock ends one (its own stop, code access-ended) */
+  function directAccessChanged() {
+    for (const e of [...directRuns]) { let none = false; try { none = tierNow(e.ctx, e.cred).tier === 'none'; } catch { none = false; } if (none) { try { e.ac.abort(Object.assign(new Error('the access ended'), { code: 'access-ended' })); } catch { } } }
+  }
+  /** the fate code a direct run's log line carries (r14146 R4: it RAN — exit-N, or ended:<why>; never «refused») */
+  const rcloneFateCode = (r) => (r && r.started ? (r.ended ? `ended:${r.ended}` : `exit-${r.exitCode}`) : ((r && r.code) || null));
   async function run(ctx, cred, c, req, kept = null, stream = null) {
     if (req && req.method === 'RCLONE') return runRclone(ctx, cred, c, req, stream && typeof stream === 'object' && !stream.bound ? stream : {});   // B-1e09: an approved card's command runs by the same road
     const t0 = now();
@@ -721,6 +754,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
       ...(p.words ? { words: p.words } : {}),   // r5730 / r5731: the describer's words the hub filed (the card draws them)
+      ...(f.method === 'RCLONE' && f.headers && typeof f.headers['x-rclone-cwd'] === 'string' ? { headers: { 'x-rclone-cwd': f.headers['x-rclone-cwd'] } } : {}),   // r14146 R1: a command's card shows the folder it runs in
     };
   }
   /** r5789 must 1 (lane bl-proposals; the design's line 3): A PICTURE PART's BYTES, for the owner's page only (its route) — read from the
@@ -771,7 +805,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!v) return tr.tier === 'none' ? noTier(ctx) : NOT_GRANTED();   // r9318 (4): a tier that passed with no vendor row is no unread store
     // B-4e97: the hosts the HELD token reaches; the rest named with the scopes they need (the consent is the owner's)
     const r = F.reachOf(v, c && typeof c.scopes === 'function' ? c.scopes() : null);
-    return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), ...(v.methodsInPath ? { methodsInPath: true, methodsInPathSays: 'this API names its method in the path: a GET or a HEAD reads only at the paths listed under readByPost too; any other is a write' } : {}), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX }, ...(rc ? { rclone: rc } : {}) };   // B-1e09: a Google storage with its own client carries both roads (both lists)
+    return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), ...(v.methodsInPath ? { methodsInPath: true, methodsInPathSays: 'this API names its method in the path: a GET or a HEAD reads only at the paths listed under readByPost too; any other is a write' } : {}), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX }, ...(rc ? { rclone: rc } : {}) };   // B-1e09: a storage whose vendor lends its own client carries both roads (both lists)
   }
   /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest decided
    *  ones beyond PROPOSALS_KEEP are dropped. The caller saves + tells the owner. */
@@ -782,7 +816,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // `describe`), asked HERE by the hub alone (never copied from the agent), handed at most 64 KiB of the body; kept only when it is the
     // describer's own answer (the table's words are the view's, at every draw). A view of the frozen request, outside its digest.
     const said = c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
-    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive }), note, why, ...extra };
+    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
     const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending');
     for (const p of keep) delete state.proposals[p.id];
     dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal
@@ -876,18 +910,23 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (input.remote === true) { line(asked, { verdict: 'refused', code: 'device_road_later' }); return { ok: false, code: 'device_road_later', error: 'a direct run for a conversation on another machine is not here yet — a run starts for conversations on this machine only' }; }
     const v = F.validateRclone(c, input.rclone, { paced: c.paced || [] });
     if (!v.ok) { line(asked, { verdict: 'refused', code: v.code }); return v; }
-    const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) ? input.cwd.slice(0, 4096) : null;
-    const req = { ...v.req, headers: cwd ? { 'x-rclone-cwd': cwd } : {} };
-    const shape = F.shapeOf(req), shapes = shapesOf(ctx, cred);
-    const vd = F.verdict({ tier: tr.tier, cls: v.cls, sensitive: v.sensitive, shape, shapes });
+    // r14130 M4 (a): a run with NO absolute folder is refused by name — never the hub's own folder (the CLI always hands one; a card carries its own)
+    const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) && input.cwd.length <= 4096 ? input.cwd : null;
+    if (!cwd) { line(asked, { verdict: 'refused', code: 'cwd_refused' }); return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path here — run the command from your own folder (the CLI hands it); nothing ran' }; }
+    const req = { ...v.req, headers: { 'x-rclone-cwd': cwd } };
+    // r14130 M2: NO SHAPE for a command in this unit (a shape over a command line swallows words: one approved command would stand for another)
+    const vd = F.verdict({ tier: tr.tier, cls: v.cls, sensitive: v.sensitive });
     const touch = { op: 'api', adapterId: cred, title: `rclone ${req.path}`.slice(0, 200), kind: c.kind };
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
     if (!bs.ok) { line(req, { verdict: 'refused', code: bs.code }); return { ...bs, touch }; }
     if (vd.action === 'propose') {
+      // r14130 M8: A CARD SHOWS WHAT RUNS — where a card is to be drawn, a word that holds hidden or direction-changing characters is refused
+      // by name (the vault run door's own helper and words); only on this road: such a name still lists and reads
+      if ([...input.rclone, cwd].some((x) => HC.hiddenCharsOf(String(x), { max: 1 }).length)) { line(asked, { verdict: 'refused', code: 'hidden_chars' }); return { ok: false, code: 'hidden_chars', error: 'the command holds characters that show differently than they run (control or direction marks) — refused: a card must show what runs', touch }; }
       if (hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }
       const waiting = pending().filter((p) => p.cred === cred && p.conv === ctx.id).length;
-      if (waiting >= F.PENDING_MAX) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api proposals\` lists them`, touch }; }
+      if (F.PENDING_MAX <= waiting) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api proposals\` lists them`, touch }; }
       stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
       const id = fileProposal(ctx, cred, c, req, { cls: v.cls, sensitive: v.sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: newId(), bodyFile: null }).id;
       save(); notifyOwner([id]);
@@ -896,11 +935,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const callAt = Date.now();
-    const r = await runRclone(ctx, cred, c, req, { cwd, signal: input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null });
+    const askStop = input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null;   // the asking call's own stop
+    const r = await runRclone(ctx, cred, c, req, { cwd, signal: askStop });
     const trusted = vd.why === 'write-all' && v.sensitive ? { trust: 'write-all', sensitive: v.sensitive } : {};
-    const ranFile = line(req, { verdict: r.ok ? 'ok' : 'refused', code: r.ok ? null : (r.code || (r.exit != null ? `exit-${r.exit}` : null)), status: r.exit != null ? r.exit : null, bytes: r.bytes || 0, ms: r.ms || 0, ...trusted });
-    const ran = r.exit != null;
-    const owed = v.cls === 'write' && ran && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;
+    const ran = r.started === true;
+    // r14146 R4: a command that STARTED is a line that says it ran (exit-N, or ended:<why> — its bound, the caller leaving, a lock); a
+    // change's or a delete's line is KEPT as the http road keeps a write's (below: owed until it is on disk)
+    const ranFile = line(req, { verdict: ran ? 'ok' : 'refused', code: rcloneFateCode(r), status: r.exitCode != null ? r.exitCode : null, bytes: r.bytes || 0, ms: r.ms || 0, ...trusted }, v.cls === 'write' && ran ? { keep: true } : undefined);
+    const owed = v.cls === 'write' && ran && !(await lineLanded(ranFile, { until: F.TIMEOUT_MS + callAt })) ? LOG_OWED : null;
     if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(owed || {}) };
     return { ...r, ...(owed || {}), touch: { ...touch, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
@@ -918,6 +960,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const c = tr.tier !== 'none' ? credentialOf(cred) : null;
     if (!c) { const no = noTier(ctx); if (tr.tier === 'none' && allCreds().some((x) => x.id === cred)) line(asked(), { verdict: 'refused', code: no.code }); return no; }
     if (Array.isArray(input.rclone)) return callRclone(ctx, input, cred, c, tr, line);   // B-1e09: the storage's direct road
+    // r14146: an http call on a storage whose ONE road is rclone — the refusal names that road
+    if (!c.api && c.rclone) { line(asked(), { verdict: 'refused', code: 'api_cred_unsupported' }); return { ok: false, code: 'api_cred_unsupported', error: `this storage has no http API here — its one road is rclone: vibespace-channels api ${cred} rclone <command> (vibespace-channels api docs ${cred} lists the commands)` }; }
     const v = F.validateRequest(c, input);
     if (!v.ok) { line(asked(), { verdict: 'refused', code: v.code }); return v; }
     const req = v.req;
@@ -1022,7 +1066,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
     const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const h = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: (h && h.n) || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
-    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE, 'move · moveto (out of the storage)'] } : {}) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
+    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
     const e = eng();
@@ -1058,6 +1102,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     // B-574d family 2: the OWNER's change of a tier is a person's decision — its lines on disk before the answer (the grant landed by
     // the engine's own road first), awaited off the loop, bounded; not landed ⇒ said by name, the journal keeps them
+    if (r.ok) { try { directAccessChanged(); } catch { } try { const m = getMounts(); if (m && typeof m.directGrantsChanged === 'function' && String(cred).startsWith('mount:')) m.directGrantsChanged(); } catch { } }   // r14146 / r14130 M6
     if (r.ok && tierLines && by === 'user' && !(await lineLanded(credDir(cred)))) return { ...r, ...owedOf('the access was changed') };   // G9: nothing ran — its own sentence
     return r;
   }
@@ -1121,6 +1166,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     return moving;
   }
   { const t = setTimeout(() => { if (startRead) moveBodies({ sweep: true }); }, 0); if (t.unref) t.unref(); }
+  { const t = setTimeout(() => { if (startRead) { try { endRunningCommandsAtStart(); } catch (e) { log.warn(`[channel-api] a running command card was not ended at the start: ${(e && e.message) || e}`); } } }, 0); if (t.unref) t.unref(); }   // r14146 R3
   function lifted(v) {
     state.proposals = (v && v.proposals) || {}; state.shapes = v && Array.isArray(v.shapes) ? v.shapes : []; state.kept = v && v.kept && typeof v.kept === 'object' && !Array.isArray(v.kept) ? v.kept : {};
     { const t = setTimeout(() => moveBodies(), 0); if (t.unref) t.unref(); }
@@ -1169,6 +1215,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // stays pending (never used up on «no longer holds API access», a false end)
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);
     if (tierNow(ctx, p.cred).tier === 'none') { p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason); }
+    // r14146 R3: A STORAGE'S COMMAND that would not start now (a locked vault, a busy or limited storage) is refused BEFORE the mark: the
+    // card stays pending and can be approved again
+    const isRc = !!(req && req.method === 'RCLONE');
+    if (isRc) { const no = directNotReady(p.cred); if (no) return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; }
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
     if (always && p.offersAlways) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
@@ -1205,11 +1255,19 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!c) { dropShape(); p.status = 'failed'; p.reason = 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason, atRefusal); }
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) { back(); return unknownRefusal(p.principal); }   // the card stays pending
     if (tierNow(ctx, p.cred).tier === 'none') { dropShape(); p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason, atRefusal); }
+    if (isRc) {
+      { const no = directNotReady(p.cred); if (no) { back(); return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; } }
+      // r14146 R3: ONE PRESS, ONE RUN (the mark above); once the mark LANDED the owner's clients are told and the press is ANSWERED; the run
+      // ends in the background and then writes the card's outcome, its log line and the owner's notice (rcloneCardEnded)
+      const runCtx = ctx, runC = c;
+      runRclone(runCtx, p.cred, runC, req, { card: p.id }).then((r) => rcloneCardEnded(p, r, runCtx, by, req, back), (e) => rcloneCardEnded(p, { ok: false, started: false, code: 'api_rclone_failed', error: String((e && e.message) || e).slice(0, 200) }, runCtx, by, req, back)).catch(() => { });
+      notifyOwner([p.id]);
+      return { ok: true, running: true, says: 'it runs; its outcome lands on the card', proposal: proposalView(p) };
+    }
     const kept = {};
     const r = await run(ctx, p.cred, c, req, kept);
     p.status = r.ok ? 'ran' : 'failed';
-    p.result = r.road === 'rclone' ? { road: 'rclone', command: r.command, exit: r.exit, ...(r.ended ? { ended: r.ended } : {}), stdout: r.stdout, stderr: r.stderr, bytes: r.bytes, truncated: !!r.truncated, ...(r.depthSays ? { depthSays: r.depthSays } : {}), ...(r.code ? { code: r.code, error: r.error } : {}) }   // B-1e09: an approved command's own answer
-      : r.ok ? { status: r.status, headers: r.headers, json: r.json, text: r.text, binary: r.binary || false, bytes: r.bytes, truncated: r.truncated, ...(r.scopeSays ? { scopeSays: r.scopeSays } : {}) } : { code: r.code, error: r.error, ...(r.to ? { status: r.status || null, from: r.from, to: r.to, why: r.why, resubmit: r.resubmit === true } : {}) };
+    p.result = r.ok ? { status: r.status, headers: r.headers, json: r.json, text: r.text, binary: r.binary || false, bytes: r.bytes, truncated: r.truncated, ...(r.scopeSays ? { scopeSays: r.scopeSays } : {}) } : { code: r.code, error: r.error, ...(r.to ? { status: r.status || null, from: r.from, to: r.to, why: r.why, resubmit: r.resubmit === true } : {}) };
     // 重新提交 (B-fc37): the target the vendor pointed at, kept SERVER-side (its query may be signed) for resubmit()
     if (!r.ok && r.resubmit === true && kept.target) p.redirect = { status: r.status, ...kept.target };
     const lid = crypto.randomBytes(6).toString('hex');
@@ -1221,6 +1279,41 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // B-574d: the call RAN — its outcome kept in memory and written again when not on disk; G9: `notOnDisk` = THE RECORD left, the owed
     // word = the LOG line left (each said as what it is)
     return { ok: true, proposal: proposalView(p), ...(landed ? {} : { notOnDisk: true }), ...(owedLine ? LOG_OWED : {}) };
+  }
+  /** r14146 R3 / R4: AN APPROVED COMMAND's END, in the background — a command that STARTED is «ran» with its exit or why it was ended
+   *  (never «Not run», never «refused»); one that met a locked vault, a busy, limited or blocked storage before its start goes back to
+   *  PENDING (approve it again); any other that did not start failed «Not run — why». The card's outcome, its log line, the notice. */
+  async function rcloneCardEnded(p, r, ctx, by, req, back) {
+    if (state.proposals[p.id] !== p || p.status !== 'running') return;
+    const started = !!(r && r.started);
+    if (!started && ['vault_locked', 'storage_busy', 'storage_limited', 'storage_blocked'].includes(r && r.code)) { back(); return; }
+    p.status = started ? 'ran' : 'failed';
+    p.result = started ? { road: 'rclone', command: r.command, started: true, exitCode: r.exitCode, ...(r.ended ? { ended: r.ended, endedSays: r.endedSays } : {}), ...(r.withheld ? { withheld: true } : { stdout: r.stdout, stderr: r.stderr }), bytes: r.bytes || 0, truncated: !!r.truncated, ...(r.depthSays ? { depthSays: r.depthSays } : {}) }
+      : { code: (r && r.code) || 'api_rclone_failed', error: (r && r.error) || 'the run did not start' };
+    if (!started) p.reason = p.result.error;
+    const lid = crypto.randomBytes(6).toString('hex');
+    audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req, status: r && r.exitCode != null ? r.exitCode : null, bytes: (r && r.bytes) || 0, ms: (r && r.ms) || 0, verdict: started ? 'approved' : 'refused', code: rcloneFateCode(r), proposal: p.id, by }), { keep: true, id: lid });
+    const { left } = await land({ lines: [p.cred] }); notifyOwner([p.id]);
+    if (linesLeft(left, [p.cred])) owedRuns.set(p.id, { f: credDir(p.cred), lid });
+  }
+  /** r14146 R3: would a direct run of this storage start now? null, or the refusal by name (the mounts' own pre-spawn facts) */
+  function directNotReady(cred) {
+    const M = getMounts(), id = String(cred || '').replace(/^mount:/, '');
+    if (!M || typeof M.directReadyOf !== 'function') return null;
+    try { return M.directReadyOf(id); } catch { return null; }
+  }
+  /** r14146 R3: A RUNNING COMMAND CARD MET AT A START — its hub stopped while it ran (the exit's flush ends the child and allows no store
+   *  write at its start): ended in true words, never «Not run», never left running */
+  function endRunningCommandsAtStart() {
+    let n = 0;
+    for (const p of Object.values(state.proposals || {})) {
+      if (!p || p.status !== 'running' || String((p.frozen && p.frozen.method) || p.method || '').toUpperCase() !== 'RCLONE') continue;
+      p.status = 'ran'; p.result = { road: 'rclone', started: true, exitCode: null, ended: 'restart', endedSays: 'ended by a restart of VibeSpace — what it had done by then stays done' };
+      audit(p.cred, F.auditLine({ at: now(), principal: p.principal || null, conv: p.conv, cred: p.cred, req: p.frozen || null, verdict: 'approved', code: 'ended:restart', proposal: p.id, by: p.decidedBy || null }), { keep: true });
+      n++;
+    }
+    if (n) { save(); try { notifyOwner(Object.keys(state.proposals)); } catch { } }
+    return n;
   }
   /** 重新提交 (B-fc37) — the user's door on an approved card whose run the vendor redirected to a target the fence did not
    *  clear (it would need the user, or is heavier than the call): that target becomes a NEW proposal — its own card,
@@ -1417,7 +1510,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

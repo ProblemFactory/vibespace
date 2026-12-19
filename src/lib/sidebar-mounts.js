@@ -959,24 +959,23 @@ export function installSidebarMounts(Sidebar) {
         }
         row.appendChild(err);
       }
-      // B-1e09 (主开发 r14128 §2): A STORAGE USED DIRECTLY — ONE line on a top-level storage rclone runs (not Gmail, not CephFS, not a
-      // submount), built as the machine row's «who may use it» line; its press opens the EXISTING API access dialog on THIS storage
-      if (!m.parentId && m.type !== 'gmail' && m.type !== 'cephfs') {
+      // B-1e09 (主开发 r14128 §2 / r14130 M6): A STORAGE USED DIRECTLY — ONE line on a row THE SERVER calls a direct storage (`direct`:
+      // the provider's fact, never a type name here), built as the machine row's «who may use it» line; its count rides the same row
+      // (`directGrants`, repainted by the list's own broadcast — nothing asked at a render); its press opens the EXISTING API access dialog
+      if (m.direct === true) {
         const dl = document.createElement('button');
         dl.type = 'button';
         dl.className = 'mounts-exit-line mounts-exit-door mounts-direct-line';
         dl.dataset.cred = `mount:${m.id}`;
         dl.dataset.name = m.name || m.id;
-        this._paintDirectLine(dl);
+        this._paintDirectLine(dl, Number(m.directGrants) || 0);
         dl.onclick = (e) => { e.stopPropagation(); import('./channel-api-dialog.js').then(({ showApiAccessDialog }) => showApiAccessDialog(this.app, dl.dataset.cred)).catch((err) => showToast(String((err && err.message) || err))); };   // never also a row's own press
         row.appendChild(dl);
-        this._askDirectGrants();
       }
       return row;
     },
-    /** B-1e09: the line's words — how many agents may use the storage directly (the API access grants on `mount:<id>`, the owner view) */
-    _paintDirectLine(dl) {
-      const n = (this._directGrants && this._directGrants.get(dl.dataset.cred)) || 0;
+    /** B-1e09: the line's words — how many principals may use the storage directly (`n`: the row's own count of the API access grants) */
+    _paintDirectLine(dl, n) {
       const words = n ? tr('Agents may use it directly: {n}', { n }) : tr('Agents: through the folder only');
       dl.classList.toggle('mounts-exit-door-open', n > 0);
       dl.title = tr('Who may use "{name}" directly…', { name: dl.dataset.name || '' });
@@ -985,17 +984,6 @@ export function installSidebarMounts(Sidebar) {
       const tx = document.createElement('span'); tx.className = 'mounts-exit-door-text'; tx.textContent = words;
       const ch = document.createElement('span'); ch.className = 'mounts-exit-door-chev'; ch.setAttribute('aria-hidden', 'true'); ch.innerHTML = UI_ICONS.chevronRight;
       dl.append(tx, ch);
-    },
-    /** B-1e09: the grants on every storage credential, asked once a render (the owner view) — the lines repainted in place */
-    _askDirectGrants() {
-      if (this._directAsk) return;
-      this._directAsk = setTimeout(async () => {
-        this._directAsk = null;
-        let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; }
-        if (!v || v.error || !Array.isArray(v.creds)) return;
-        this._directGrants = new Map(v.creds.filter((c) => c.source === 'mount').map((c) => [c.id, (c.grants || []).filter((g) => g && g.tier && g.tier !== 'none').length]));
-        for (const el of document.querySelectorAll('.mounts-direct-line')) this._paintDirectLine(el);
-      }, 50);
     },
 
     // lane dc-mount-client: the storage providers' CLIENT cells — src/mount-providers/<id>.js `client`, published once

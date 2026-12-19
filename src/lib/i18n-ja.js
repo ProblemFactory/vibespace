@@ -18808,6 +18808,21 @@ export default {
   "Agents may use it directly: {n}": "エージェントが直接使用可能：{n}",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "Agents: through the folder only": "エージェント：マウントしたフォルダー経由のみ",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "Who may use \"{name}\" directly…": "「{name}」を直接使用できるユーザー…",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
+  "rclone move · moveto (to a place not plainly on the storage)": "rclone move · moveto（移動先がこのストレージ上と明示されていない場合）",   // row B-1e09 (主开发 r14130 M6, lane lg-providers): the server's word move-not-plainly-in
+  "run: rclone {command}": "rclone {command} の実行",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "run: rclone {command}… (cut; the whole command is in Technical details)": "rclone {command}… の実行（省略あり。コマンド全体は「技術的な詳細」にあります）",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Sensitive · rclone {command} · always asks": "機密 · rclone {command} · 常に確認",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Sensitive · a move not plainly into the storage · always asks": "機密 · このストレージ内と明示されていない移動 · 常に確認",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · exit {exit}": "実行済み · 終了コード {exit}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: {why}": "実行済み · 終了：{why}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended at its time bound": "実行済み · 時間の上限で終了",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended by the vault's lock": "実行済み · 保管庫の施錠で終了",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended at its output bound": "実行済み · 出力の上限で終了",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended by a restart of VibeSpace — what it had done by then stays done": "実行済み · VibeSpace の再起動で終了 — それまでに行われた処理はそのまま残ります",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: the access was taken away": "実行済み · 終了：アクセス権が取り消されました",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: the storage was removed": "実行済み · 終了：ストレージが削除されました",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Ran · ended: the asking call ended": "実行済み · 終了：呼び出し元が終了しました",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
+  "Output: {size}": "出力：{size}",   // row B-1e09 (主开发 r14146 R1 / R4, lane lg-providers): a storage's direct command on a card
   "This credential is not available here any more — there is nothing to grant": "この認証情報はここでは利用できなくなりました — 許可できるものはありません",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
   "An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach.": "ここに追加したエージェントは、マウントしたフォルダーを経由せずにこのストレージで直接 rclone を実行できます。保存済みのサインイン情報は VibeSpace が提供します。そのサインイン情報で届く範囲すべてにアクセスできます。",   // row B-1e09 (主开发 r14128, lane lg-providers): a storage used directly
 };

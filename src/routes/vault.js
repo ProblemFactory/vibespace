@@ -692,7 +692,7 @@ function registerRunRoutes(app, { run, activeSessions, getJobs, contents, who, p
       if (!s || !sameToken(token, s.agentToken)) continue;
       const cid = s.backendSessionId || s.claudeSessionId || null;
       return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, cwd: typeof s.cwd === 'string' ? s.cwd : null,
-        remote: !!(s._dialDeviceId || (s.host && s.host !== 'local')), live: !s.isTmuxView,
+        remote: require('../session-schema.js').onAnotherMachine(s), live: !s.isTmuxView,   // r14130: the tree's one reading of «another machine»
         scope: String(s._webuiId || k),   // lane vault-manual-and-lock: THIS conversation as the use law and a mint spell it (its vault-use `conv`, an agent entry's scope)
         conv: require('../claude-lock-capture.js').addressableId(s) };   // lane vault-agent-own: its DURABLE id, fork-safe (a pending fork's is null) — what a new agent entry is named by
     }

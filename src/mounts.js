@@ -1049,6 +1049,9 @@ class MountManager {
         parked: m.parked ? { at: m.parked.at, verdict: m.parked.verdict, n: m.parked.n || 1, nextAt: m.parked.nextAt || 0, trying: !!m.parked.trying, stopped: m.parked.stopped || null } : null,   // B-5ce7 + B-edbe: parked, tried again by itself at nextAt
         ...(BOX_CIPHERTEXT_RE.test(JSON.stringify(conn)) && keyOf() ? { keyFile: keyOf() } : {}),   // { code, file } only on a refusal: a row with a secret says restore the key file
         ...((lv) => lv ? { probe: { verdict: lv.verdict, strikes: lv.strikes, lastMs: lv.lastMs } } : {})(this._liveness?.get(m.id)),   // the sweep's last verdict (lane mount-liveness)
+        // B-1e09 (r14130 M6): the server states the row's direct facts — may an agent use it directly (a provider's fact, _directOk), and how
+        // many principals the API access grants name on its credential (the grants store, read here: the line never asks the hub itself)
+        ...(this._directOk(m) ? { direct: true, directGrants: this._directGrantCount(m.id) } : {}),
         // A connect legitimately spends 10-25s in mount()'s window (mountpoint
         // wait + IO probe + auth probes). Without this flag EVERY client showed
         // a plain grey "Not mounted" dot the whole time, and the initiating
@@ -1099,6 +1102,9 @@ class MountManager {
    *  lists a vendor's mounts as credentials only when its row is declared, and names no vendor itself. */
   /** B-1e09: THIS door's mark in a direct run's environment (the hub's identity and the run) — the next start's sweep reads it */
   static DIRECT_MARK = 'VS_DIRECT_RUN';
+  /** r14130 M3: the sealed config — under a folder the hub's user CANNOT create (/ is root-owned on every hub), the vault run door's own kind
+   *  (src/server/vault-run-door.js SEAL_NOWHERE; a pin holds the two under the same root): a renewed sign-in can never be written there */
+  static DIRECT_SEAL = '/nonexistent/vibespace-rclone-direct/rclone.conf';
   static OAUTH_API = Object.freeze({
     google: Object.freeze({
       label: 'Google APIs',
@@ -1176,10 +1182,24 @@ class MountManager {
   _directPace(m) {
     const MA = require('./mount-argv.js');
     const row = rowFor(this, m), r = MA.rateOf(row), flags = [], names = [];
-    if (r && r.ok) { flags.push(`--tpslimit=${r.tps}`, `--tpslimit-burst=${r.burst}`); names.push('--tpslimit', '--tpslimit-burst'); }
+    // the cap's cells from the ONE builder (src/mount-argv.js rateArgs: no mount flag is spelled here), each pair joined `--flag=value`
+    const cap = MA.rateArgs(row);
+    for (let i = 0; i + 1 < cap.length; i += 2) { flags.push(`${cap[i]}=${cap[i + 1]}`); names.push(cap[i]); }
     for (const f of MA.httpArgs(row, { http1: this._getSetting('mounts.onedriveHttp1') !== false, hasFlag: (f) => this._rcloneHasFlag(f) })) { flags.push(f); names.push(String(f).split('=')[0]); }
     return { flags, names, oneAtATime: !!(r && r.ok) };
   }
+  /** B-1e09 (r14130 M6): how many principals the API access rows name on `mount:<id>` (the grants store's channel-api door, in memory) */
+  _directGrantCount(id) {
+    try {
+      const st = this._grantsStore || require('./server/grants-store.js').forDir(this.dataDir);   // (a suite's stand-in store: _grantsStore)
+      const rows = st && typeof st.rowsFor === 'function' ? st.rowsFor('channel-api', `mount:${id}`) : [];
+      return (rows || []).reduce((n, r) => n + (Array.isArray(r && r.to) ? r.to.filter((e) => e && e.tier && e.tier !== 'none').length : 0), 0);
+    } catch { return 0; }
+  }
+  /** a grant changed on a storage's credential: every client's list repaints through the list's own broadcast (the multi-client law) */
+  directGrantsChanged() { try { this._notify(); } catch { } }
+  /** the storage's own pace by its id (one public door: src/server/channel-api.js never reaches into this object's fields) */
+  directPaceOf(id) { const m = this._state.mounts.find((x) => x.id === id); return this._directOk(m) ? this._directPace(m) : { flags: [], names: [], oneAtATime: false }; }
   /** The storages an agent may be granted directly — key-less (nothing decrypted): their ids, names, kinds and pace. */
   directStorages() {
     return this._state.mounts.filter((m) => this._directOk(m)).map((m) => { const p = this._directPace(m); return { mountId: m.id, name: m.name || m.id, type: m.type || 's3', paced: p.names, oneAtATime: p.oneAtATime }; });
@@ -1191,44 +1211,74 @@ class MountManager {
     if (!this._directOk(m)) return null;
     try { return this._rcloneFor(m).remote || null; } catch { return null; }
   }
+  /** the refusals before anything is read (a storage gone, one its provider limits now) — runDirect's and directReadyOf's one list */
+  _directRefusal(m) {
+    if (!this._directOk(m)) return { ok: false, code: 'mount-gone', error: 'that storage is not connected here any more (or is not one rclone runs)' };
+    const lv = this._liveness && this._liveness.get(m.id);
+    if (lv && lv.verdict === 'limited') return { ok: false, code: 'storage_limited', error: 'the storage\'s provider is limiting its requests now (its folder reads «limited») — try again in a few minutes; nothing was run' };
+    return null;
+  }
+  /** r14146 R3: would a direct run of this storage START now? null, or its refusal by name — gone, limited, busy (its cap), the vault
+   *  locked (the sign-in cannot be read). An Approve asks it BEFORE its mark (the card stays pending) and again after it. */
+  directReadyOf(id) {
+    const m = this._state.mounts.find((x) => x.id === id);
+    const no = this._directRefusal(m); if (no) return no;
+    const pace = this._directPace(m), set = this._directLive().get(m.id);
+    if (set && set.size >= (pace.oneAtATime ? 1 : 3)) return { ok: false, code: 'storage_busy', error: `this storage already runs ${set.size} direct command${set.size === 1 ? '' : 's'} (at most ${pace.oneAtATime ? 'one at a time: its provider sets a pace' : 'three at once'})` };
+    try { this._rcloneFor(m); } catch (e) {
+      if (e && e.code === 'vault_locked') return { ok: false, code: 'vault_locked', error: 'the storage\'s saved sign-in stays sealed until the vault opens — Unlock… in For you' };   // the person's press (an Approve): where to open it
+      return { ok: false, code: 'mount-unreadable', error: 'the storage\'s saved sign-in could not be read' };
+    }
+    return null;
+  }
+  /** r14146: a storage REMOVED ends its own direct runs as a lock does (their group: SIGTERM, then SIGKILL after the grace) */
+  endDirectRunsOf(id, why = 'storage-removed') { const set = this._directLive().get(id); for (const rec of [...(set || [])]) { try { rec.stop(why); } catch { } } }
   /** The runs going on now, by storage (their handles: an orderly exit and a lock end them by these) */
   _directLive() { if (!this._directRuns) this._directRuns = new Map(); return this._directRuns; }
   directBusy(id) { const s = this._directLive().get(id); return s ? s.size : 0; }
   /**
    * ONE DIRECT RUN of a storage (src/server/channel-api.js's run branch): the HUB spawns, never the CLI. The child's environment is
    * _rcloneFor's (serviceEnv with the rclone keep list and the egress door, plus the remote) with the call-site cell the other callers
-   * add (V2_AUTH), RCLONE_CONFIG SEALED TO A PATH THAT DOES NOT EXIST (measured: the environment's remote works, nothing is created)
-   * and THIS door's mark (VS_DIRECT_RUN = the hub's identity and the run: the next start's sweep ends a child of a hub that is gone).
-   * `argv` = the command with the hub's own flags already first (rcloneArgv); no stored value on argv; stdin closed. Held as the vault
-   * run door holds its own: its own process group; SIGTERM, then SIGKILL after the grace; a lock or an orderly exit ends it by its
-   * handle. `out` (a writable) takes stdout whole (--out); else stdout is kept up to `outMax`, the cut SAID. Every text passes the
-   * run masker seeded with every value the remote holds (and the token's access and refresh parts, and an obscured password's plain
-   * form). → { ok, exit, signal, stdout, stderr (a tail), bytes, truncated, ms, ended } | { ok: false, code, error } before a start.
+   * add (V2_AUTH), RCLONE_CONFIG SEALED TO A PATH THE HUB'S USER CANNOT CREATE (DIRECT_SEAL; measured: the environment's remote works,
+   * nothing is created) and THIS door's mark (VS_DIRECT_RUN = the hub's identity and the run: the next start's sweep ends a child of a
+   * hub that is gone). `cwd` = the run's folder, ABSOLUTE (else cwd_refused) and judged before the spawn as the vault run door judges
+   * one (storage_blocked). `argv` = the command with the hub's own flags already first (rcloneArgv); no stored value on argv; stdin
+   * closed. Held as the vault run door holds its own: its own process group; SIGTERM, then SIGKILL after the grace; a lock or an
+   * orderly exit ends it by its handle. Stdout is read as TEXT up to `outMax`, the cut SAID (a file's bytes come by a copy to a local
+   * path). Every text passes the run masker seeded with what the vault sealed (_directSecrets).
+   * → { ok, exit, signal, stdout, stderr (a tail), bytes, truncated, ms, ended } | { ok: false, code, error } before a start.
    */
-  runDirect(id, argv, { cwd = null, out = null, outMax = 4 * 1024 * 1024, errTail = 16 * 1024, totalMs = 50 * 60e3, graceMs = 5000, signal = null, spawnImpl = spawn } = {}) {
+  async runDirect(id, argv, { cwd = null, outMax = 4 * 1024 * 1024, errTail = 16 * 1024, totalMs = 50 * 60e3, graceMs = 5000, pipeGraceMs = 2000, signal = null, spawnImpl = spawn, onStart = null } = {}) {
+    // r14130 M4: THE RUN's FOLDER — absolute, or refused by name (never the hub's own folder); judged BEFORE the spawn exactly as the vault
+    // run door judges a run's folder: the sweep's block, then the ONE verdict of src/server/cwd-wait.js (a child whose folder is on a
+    // wedged storage would hold the hub's loop inside the spawn)
+    if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path — nothing ran' };
+    { const DOOR = require('./mount-door.js'); if (DOOR.blocked(cwd)) return { ok: false, code: 'storage_blocked', error: `${DOOR.sentenceFor(cwd)} (the run's folder is on it) — nothing ran` }; }
+    { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await CW.ask(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
     const m = this._state.mounts.find((x) => x.id === id);
-    if (!this._directOk(m)) return Promise.resolve({ ok: false, code: 'mount-gone', error: 'that storage is not connected here any more (or is not one rclone runs)' });
-    const lv = this._liveness && this._liveness.get(m.id);
-    if (lv && lv.verdict === 'limited') return Promise.resolve({ ok: false, code: 'storage_limited', error: 'the storage\'s provider is limiting its requests now (its folder reads «limited») — try again in a few minutes; nothing was run' });
+    { const no = this._directRefusal(m); if (no) return no; }
     const pace = this._directPace(m), live = this._directLive(), set = live.get(m.id) || new Set();
-    if (set.size >= (pace.oneAtATime ? 1 : 3)) return Promise.resolve({ ok: false, code: 'storage_busy', error: `this storage already runs ${set.size} direct command${set.size === 1 ? '' : 's'} (at most ${pace.oneAtATime ? 'one at a time: its provider sets a pace' : 'three at once'}) — wait for one to end; nothing was run` });
+    if (set.size >= (pace.oneAtATime ? 1 : 3)) return ({ ok: false, code: 'storage_busy', error: `this storage already runs ${set.size} direct command${set.size === 1 ? '' : 's'} (at most ${pace.oneAtATime ? 'one at a time: its provider sets a pace' : 'three at once'}) — wait for one to end; nothing was run` });
     let env, secrets;
     try {
       ({ env } = this._rcloneFor(m));
       secrets = this._directSecrets(m, env);
     } catch (e) {
-      if (e && e.code === 'vault_locked') return Promise.resolve({ ok: false, code: 'vault_locked', error: 'the vault is locked — the storage\'s sign-in cannot be read until the user unlocks it; nothing was run' });
-      return Promise.resolve({ ok: false, code: (e && e.code) || 'mount-unreadable', error: `the storage's saved sign-in could not be read (${(e && e.code) || 'unreadable'}) — nothing was run` });
+      if (e && e.code === 'vault_locked') return { ok: false, code: 'vault_locked', error: require('./vault-blocked.js').agentWords('the storage\'s sign-in cannot be read until then; nothing was run') };   // the agent's words: the owner told, where to unlock
+      return { ok: false, code: 'mount-unreadable', error: `the storage's saved sign-in could not be read (${String((e && e.code) || 'unreadable').slice(0, 60)}) — nothing was run` };   // r14146: by name, never a 500
     }
     if (m.v2Auth) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';
     const ident = (() => { try { return require('./proc-identity.js').identityOf(process.pid); } catch { return null; } })();
     const runId = crypto.randomBytes(6).toString('hex');
-    env.RCLONE_CONFIG = path.join(this.dataDir || os.tmpdir(), '.rclone-direct-config-never-made', 'rclone.conf');   // sealed: a path that does not exist
+    env.RCLONE_CONFIG = MountManager.DIRECT_SEAL;   // sealed: a path the hub's user cannot create (r14130 M3)
     env[MountManager.DIRECT_MARK] = `${ident ? `${ident.pid}.${ident.starttime}.${ident.bootId}` : `${process.pid}..`}:${runId}`;
     const t0 = Date.now(), masker = require('./vault-scrubber.js').createRunMasker(secrets, ['out', 'err']);
     let child;
-    try { child = spawnImpl(this.rcloneBin(), argv, { env, cwd: cwd && path.isAbsolute(cwd) ? cwd : undefined, stdio: ['ignore', 'pipe', 'pipe'], detached: true, windowsHide: true }); }
-    catch (e) { return Promise.resolve({ ok: false, code: 'spawn-failed', error: `rclone could not be started (${String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80)})` }); }
+    try { child = spawnImpl(this.rcloneBin(), argv, { env, cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, windowsHide: true }); }
+    catch (e) { return { ok: false, code: 'spawn-failed', error: `rclone could not be started (${String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80)})` }; }
+    // the start's error listener BEFORE any pipe is touched (test-hub-start-failures): a spawn that fails is said, never thrown on the loop
+    let spawnErr = null, onSpawnErr = null;
+    child.on('error', (e) => { spawnErr = String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80); if (onSpawnErr) onSpawnErr(); });
     const rec = { child, ended: null, hard: null };
     set.add(rec); live.set(m.id, set);
     const killGroup = (sig) => { if (!child || !child.pid) return; try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { } } };
@@ -1237,68 +1287,116 @@ class MountManager {
     const bound = setTimeout(() => rec.stop('bound'), totalMs); bound.unref?.();
     const onAbort = () => rec.stop((signal && signal.reason && signal.reason.code) || 'caller-gone');
     if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }
-    let stdout = '', bytes = 0, truncated = false, errBuf = '';
+    // r14146 R2 — THE BYTES THE LOOP SCANS A RUN ARE BOUNDED: (a) stdout is decoded and masked only up to the cut; past it every chunk
+    // is DISCARDED UNREAD (counted only); (b) a command whose stdout IS its result (PURE RCLONE_RESULT_ON_STDOUT) is ENDED at the cut;
+    // (c) stderr is kept RAW in a ring bounded by twice the tail, cut at a line start, and masked ONCE at the end (the tail alone)
+    const endAtCut = require('./channel-api.js').RCLONE_RESULT_ON_STDOUT.includes(String(argv[0] || ''));
+    let stdout = '', bytes = 0, outRaw = 0, truncated = false;
+    const errRing = [], errMax = errTail * 2; let errLen = 0, errDropped = false;
     const NOTICE = /^.*NOTICE: Config file "[^"]*" not found - using defaults\s*$/gm;   // the sealed config's one line (r14128 §8)
-    const takeOut = (t) => { if (!t) return; bytes += Buffer.byteLength(t); if (out) { try { out.write(t); } catch { } return; } if (stdout.length < outMax) { const room = outMax - stdout.length; if (t.length > room) { stdout += t.slice(0, room); truncated = true; } else stdout += t; } else truncated = true; };
-    const takeErr = (t) => { if (!t) return; errBuf += t; if (errBuf.length > errTail * 4) errBuf = errBuf.slice(-errTail * 2); };
-    const feed = (r) => { takeOut(r.out); takeErr(r.err); };
     const { StringDecoder } = require('string_decoder');
-    const dOut = new StringDecoder('utf8'), dErr = new StringDecoder('utf8');
-    child.stdout.on('data', (b) => { try { feed(masker.push('out', dOut.write(b))); } catch { } });
-    child.stderr.on('data', (b) => { try { feed(masker.push('err', dErr.write(b))); } catch { } });
+    const dOut = new StringDecoder('utf8');
+    child.stdout.on('data', (b) => {
+      bytes += b.length;
+      if (truncated) return;   // (a) past the cut: unread
+      let chunk = b;
+      if (outRaw + b.length > outMax) { chunk = b.subarray(0, Math.max(0, outMax - outRaw)); truncated = true; }
+      outRaw += chunk.length;
+      try { stdout += masker.push('out', dOut.write(chunk)).out || ''; } catch { }
+      if (truncated && endAtCut) rec.stop('output-bound');   // (b)
+    });
+    child.stderr.on('data', (b) => {
+      errRing.push(b); errLen += b.length;
+      while (errLen > errMax && errRing.length > 1) { errLen -= errRing.shift().length; errDropped = true; }
+      if (errLen > errMax) { errRing[0] = errRing[0].subarray(errLen - errMax); errLen = errMax; errDropped = true; }
+    });
+    if (child.pid && typeof onStart === 'function') { try { onStart({ pid: child.pid }); } catch { } }   // r14146 R3 / R4: the card's road hears «rclone STARTED» (a spawn that fails has no pid)
     return new Promise((resolve) => {
-      let done = false;
+      let done = false, exitGrace = null;
       const finish = (exit, sig, spawnErr = null) => {
         if (done) return; done = true;
-        clearTimeout(bound); if (rec.hard) clearTimeout(rec.hard);
+        clearTimeout(bound); if (rec.hard) clearTimeout(rec.hard); if (exitGrace) clearTimeout(exitGrace);
         if (signal) { try { signal.removeEventListener('abort', onAbort); } catch { } }
         // no group kill AFTER the leader's exit: its number may already be another's (rclone starts no child of its own; a bound, a lock
         // and an exit end the group while its leader is unreaped — the pid census's handle row)
         set.delete(rec); if (!set.size) live.delete(m.id);
-        try { feed(masker.push('out', dOut.end())); feed(masker.push('err', dErr.end())); feed(masker.end(!!rec.ended)); } catch { }
-        const stderr = errBuf.replace(NOTICE, '').replace(/^\s*\n/gm, '').slice(-errTail);
-        if (spawnErr) return resolve({ ok: false, code: 'spawn-failed', error: `rclone could not be started (${spawnErr})`, ms: Date.now() - t0 });
-        resolve({ ok: exit === 0 && !rec.ended, exit, signal: sig || null, stdout, stderr, bytes, truncated, ms: Date.now() - t0, ended: rec.ended });
+        let rawErr = Buffer.concat(errRing).toString('utf8');
+        if (errDropped) { const nl = rawErr.indexOf('\n'); rawErr = nl >= 0 ? rawErr.slice(nl + 1) : '[a stderr line longer than the kept tail was dropped]\n'; }   // (c) cut at a line start: never half a value
+        let errOut = '';
+        try { stdout += masker.push('out', dOut.end()).out || ''; const a = masker.push('err', rawErr); const z = masker.end(!!rec.ended); stdout += (a.out || '') + (z.out || ''); errOut = (a.err || '') + (z.err || ''); } catch { errOut = ''; }
+        const stderr = errOut.replace(NOTICE, '').replace(/^\s*\n/gm, '').slice(-errTail);
+        if (spawnErr) return resolve({ ok: false, code: 'spawn-failed', started: false, error: `rclone could not be started (${spawnErr})`, ms: Date.now() - t0 });
+        resolve({ ok: exit === 0 && !rec.ended, started: true, exitCode: exit, signal: sig || null, stdout, stderr, bytes, truncated, ms: Date.now() - t0, ended: rec.ended, scanned: masker.scanned });
       };
-      child.on('error', (e) => finish(null, null, String((e && e.code) || (e && e.message) || 'spawn').slice(0, 80)));
+      onSpawnErr = () => finish(null, null, spawnErr); if (spawnErr) onSpawnErr();
+      // the smaller point of r14146: a helper that holds the pipes after rclone exits (an sftp remote's own ssh) holds neither the answer
+      // nor the slot past a short grace — the answer at the exit plus the grace; the pipes let go (no signal: the leader is gone)
+      child.on('exit', (code, sig) => { if (done || exitGrace) return; exitGrace = setTimeout(() => { try { child.stdout.destroy(); child.stderr.destroy(); } catch { } finish(code, sig); }, pipeGraceMs); exitGrace.unref?.(); });
       child.on('close', (code, sig) => finish(code, sig));
     });
   }
-  /** The run masker's seed: every value of the remote's environment the masker can hold (8 bytes and more: a shorter one cannot be
-   *  masked without masking ordinary text — a said limit), the token's access and refresh parts, and an obscured password's plain
-   *  form (WebDAV and SFTP ride the environment obscured). */
+  /** The run masker's seed (8 bytes and more: a shorter one cannot be masked without masking ordinary text — a said limit): the record's
+   *  sealed cells, a token's access and refresh parts, and a password's obscured form (WebDAV and SFTP ride the environment obscured). */
   _directSecrets(m, env) {
+    // r14130 M5: THE SEEDS ARE WHAT THE VAULT SEALED, NOTHING ELSE — the record's sealed cells as _connOf hands them (every `…Enc` cell,
+    // decrypted; a sealed map's values each), the two parts inside a token's JSON, and a password's obscured form as it rides the
+    // environment; never a plain field (a drive's id, a root folder's id, an access key's id: a listing prints those)
     const vals = new Set();
     const add = (v) => { if (typeof v === 'string' && Buffer.byteLength(v) >= 8) vals.add(v); };
-    for (const [k, v] of Object.entries(env || {})) {
-      if (!/^RCLONE_CONFIG_VS_/.test(k) || /_(TYPE|PROVIDER|ENDPOINT|REGION|SCOPE|URL|VENDOR|HOST|PORT|USER|DRIVE_TYPE|FORCE_PATH_STYLE|NO_CHECK_BUCKET)$/.test(k)) continue;
-      add(v);
-      if (/_TOKEN$/.test(k)) { try { const j = JSON.parse(v); add(j && j.access_token); add(j && j.refresh_token); } catch { } }
+    const conn = this._connOf(m) || {};
+    const take = (blob) => {
+      let plain = null; try { plain = this._dec(blob); } catch { plain = null; }
+      if (typeof plain !== 'string') return;
+      add(plain);
+      let j = null; try { j = JSON.parse(plain); } catch { j = null; }
+      if (j && typeof j === 'object' && !Array.isArray(j)) { add(j.access_token); add(j.refresh_token); }
+    };
+    for (const [f, cell] of Object.entries(conn)) {
+      if (!/Enc$/.test(f) || !cell) continue;
+      if (typeof cell === 'string') take(cell);   // a sealed cell (a blob is the string iv.tag.data)
+      else if (typeof cell === 'object' && !Array.isArray(cell)) { for (const b of Object.values(cell)) if (typeof b === 'string') take(b); }   // a sealed map (paramsEnc, extraParamsEnc): each value
     }
-    const conn = this._connOf(m);
-    for (const f of ['passEnc', 'secretKeyEnc', 'sessionTokenEnc', 'bearerTokenEnc', 'clientSecretEnc', 'cephSecretEnc']) { if (conn && conn[f]) { try { add(this._dec(conn[f])); } catch { } } }
+    for (const [k, v] of Object.entries(env || {})) if (/^RCLONE_CONFIG_VS_PASS$/.test(k)) add(v);   // the obscured form a WebDAV / SFTP password rides in
     return [...vals].map((value, i) => ({ value, label: `storage-secret-${i + 1}` }));
   }
   /** An orderly exit, or a lock: every direct run ends by its handle (its group: SIGTERM, then SIGKILL after the grace). */
   endDirectRuns(why = 'hub-exit') { for (const set of this._directLive().values()) for (const rec of [...set]) { try { if (why === 'hub-exit') rec.killNow(why); else rec.stop(why); } catch { } } }
   /** THE NEXT START's SWEEP (r14129 (3)): a process that carries THIS door's mark of a hub that is GONE (provably: the identity the mark
-   *  names answers false) is SIGKILLed; nothing wider — another hub's runs and an unprovable mark are left alone. Off the loop. */
-  async sweepDirectOrphans() {
-    const PI = require('./proc-identity.js');
+   *  names answers false) is SIGKILLed; nothing wider — another hub's runs and an unprovable mark are left alone. Off the loop.
+   *  r14130 M10 / r14146: per process, its IDENTITY first (proc-identity), then its PROGRAM's name (only rclone's own are opened further),
+   *  then its environment — each read BOUNDED (`readMs`; a process stuck on a wedged mount holds such a read: the sweep gives up on it,
+   *  and after one such read it stops, so a start spends at most one pool thread) — the mark matched at a NUL boundary only (never
+   *  inside another variable's value), and the signal sent to the identity taken first, only while it still answers alive.
+   *  The seams (`procRoot`, `readdir`, `readFile`, `PI`) are the suites' stand-in process table. → how many were ended. */
+  async sweepDirectOrphans({ procRoot = '/proc', readdir = (d) => fs.promises.readdir(d), readFile = (f) => fs.promises.readFile(f, 'latin1'), PI = require('./proc-identity.js'), readMs = 2000, self = process.pid } = {}) {
     const needle = `${MountManager.DIRECT_MARK}=`;
+    const programs = new Set(['rclone', (() => { try { return path.basename(String(this.rcloneBin())).slice(0, 15); } catch { return 'rclone'; } })()]);
+    let stuck = false;
+    const bounded = (f) => new Promise((resolve) => {
+      let done = false; const t = setTimeout(() => { if (!done) { done = true; stuck = true; resolve(null); } }, readMs); t.unref?.();
+      Promise.resolve().then(() => readFile(f)).then((v) => { if (!done) { done = true; clearTimeout(t); resolve(typeof v === 'string' ? v : Buffer.isBuffer(v) ? v.toString('latin1') : null); } }, () => { if (!done) { done = true; clearTimeout(t); resolve(null); } });
+    });
     let names = [];
-    try { names = await fs.promises.readdir('/proc'); } catch { return 0; }
+    try { names = await readdir(procRoot); } catch { return 0; }
     let n = 0;
     for (const d of names) {
-      if (!/^\d+$/.test(d) || Number(d) === process.pid) continue;
-      let environ = null;
-      try { environ = await fs.promises.readFile(`/proc/${d}/environ`, 'latin1'); } catch { continue; }
-      const at = environ.indexOf(needle); if (at < 0) continue;
-      const val = environ.slice(at + needle.length, environ.indexOf('\0', at) < 0 ? undefined : environ.indexOf('\0', at));
+      if (stuck) break;
+      if (!/^\d+$/.test(String(d)) || Number(d) === self) continue;
+      let target = null; try { target = PI.identityOf(Number(d)); } catch { target = null; }
+      if (!target) continue;   // an identity that cannot be read: left alone
+      const comm = await bounded(`${procRoot}/${d}/comm`);
+      if (comm == null || !programs.has(comm.replace(/\n$/, ''))) continue;
+      const environ = await bounded(`${procRoot}/${d}/environ`);
+      if (environ == null) continue;
+      const at = environ.startsWith(needle) ? 0 : (() => { const i = environ.indexOf(`\0${needle}`); return i < 0 ? -1 : i + 1; })();
+      if (at < 0) continue;
+      const end = environ.indexOf('\0', at);
+      const val = environ.slice(at + needle.length, end < 0 ? undefined : end);
       const [hub] = val.split(':'); const [pid, starttime, bootId] = String(hub || '').split('.');
       if (!pid || !starttime) continue;
       let alive = null; try { alive = PI.aliveIdentity({ pid: Number(pid), starttime, bootId }); } catch { alive = null; }
-      if (alive === false) { try { process.kill(Number(d), 'SIGKILL'); n++; } catch { } }
+      if (alive !== false) continue;   // only a hub PROVABLY gone (unprovable: left alone)
+      try { const r = PI.signalIdentity(target, 'SIGKILL'); if (r && r.ok) n++; } catch { }
     }
     return n;
   }
@@ -1455,6 +1553,7 @@ class MountManager {
     if (this._kindOf(m) === 'credential' && this._childrenOf(id).length) {
       throw new Error('This credential still has mount points under it — remove those first.');
     }
+    try { this.endDirectRunsOf(id, 'storage-removed'); } catch { }   // r14146 (B-1e09): after the two refusals — a person who removes a storage expects its direct runs to stop
     this._freshAfresh(id);   // r10551: a removed storage's two clocks and its episode are forgotten — r10601 (1): after the two refusals (a refused removal keeps them)
     const mpRemoved = this.pathOf(m);
     if (this.isMounted(m)) await this.unmount(id);

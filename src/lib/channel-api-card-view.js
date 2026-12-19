@@ -105,7 +105,9 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   if (m.parts.length) card.appendChild(partsEl(m));   // r5789 must 1: a form drawn by its parts, on the card's face
   const tech = el('details', 'chan-api-tech'); tech.dataset.fold = 'tech';
   tech.appendChild(el('summary', '', t('Technical details')));
-  tech.appendChild(el('code', 'chan-api-url', `${m.request.method} https://${m.request.host}${m.request.path}${m.request.query ? `?${m.request.query}` : ''}`));
+  // r14146 R1 (B-1e09): a storage's direct command draws «rclone <command line>» and the folder it runs in — never a false address
+  if (Array.isArray(m.tech) && m.tech.length) for (const line of m.tech) tech.appendChild(el('code', 'chan-api-url', line));
+  else tech.appendChild(el('code', 'chan-api-url', `${m.request.method} https://${m.request.host}${m.request.path}${m.request.query ? `?${m.request.query}` : ''}`));
   for (const h of m.headers) tech.appendChild(el('div', 'chat-status-dim chan-api-hdr', h));
   // lane outbox-window-scroll-filter: the Outbox row never carries an id, an HTTP status or a size — they are here
   if (!head && m.head.object && m.head.object.id) tech.appendChild(el('div', 'chat-status-dim chan-api-objline', t('Object id: {id}', { id: m.head.object.id })));

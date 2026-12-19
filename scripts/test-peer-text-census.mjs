@@ -830,6 +830,9 @@ const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
   agentPrepared: ['src/server/channels-outbound.js', /const agentPrepared = \(pr\) => \{ const names = \(v\) => \(Array\.isArray\(v\) \? v : \[\]\)\.slice\(0, 50\)\.map\(\(n\) => agentText\(String\(n == null \? '' : n\), \{ kind: 'line', max: 100 \}\)\); return \{ notifies: names\(pr\.notifies\), plain: names\(pr\.plain\), open: names\(pr\.open\), over: names\(pr\.over\)/],
   // B-2198 the raw API: every string of a vendor's answer (body, header values, a proposal's result) through redaction + the belt
   apiAnswer: ['src/server/channel-api.js', /if \(typeof v === 'string'\) return toAgentText\(redactSecrets\(v\)\.text, \{ max: Math\.max\(1, v\.length\) \}\);/],
+  // B-1e09 (主开发 r14128 / r14146): a storage's direct run — rclone's stdout and stderr tail, through the run masker (src/mounts.js runDirect)
+  // and then this belt, line by line (redactSecrets, then toAgentText)
+  rcloneAnswer: ['src/server/channel-api.js', /const belt = \(s\) => toAgentText\(String\(s \|\| ''\)\.split\('\\n'\)\.map\(\(l\) => redactSecrets\(l\)\.text\)\.join\('\\n'\), \{ max: F\.RESPONSE_MAX \}\);/],
   agentId: ['src/server/channels-engine.js', /const agentId = \(v, max = 512\) => \(v == null \? v : agentText\(v, \{ kind: 'line', max \}\)\)/],
   // verify r4 F1: the task answers' doors (src/agent-routes.js) and the nudge's two cuts (src/backlog-select.js — a cut, then the rule)
   taskShowAnswer: ['src/agent-routes.js', /const taskShowAnswer = \(t, openSorted\) => \(\{ id: t\.id, title: taskLine\(t\.title\), archived: !!t\.archived, objective: t\.objective == null \? t\.objective : taskBlock\(t\.objective\), backlog: \(openSorted \|\| \[\]\)\.map\(taskItemAnswer\), progress: \(t\.progress \|\| \[\]\)\.slice\(-10\)\.map\(taskEntryAnswer\)/],
@@ -1048,6 +1051,10 @@ const PRINTS = {
     'JSON.stringify(r.lines, null, 2)': `${O}:the caller's own audit lines (its method, path, query keys, status)`, 'r.lines': `${O}:the caller's own audit lines`,
     'JSON.stringify(r, null, 2)': `${V}:the docs answer (the vendor table: reference URLs, hosts, the fence)`, 'r': `${V}:the docs answer`,
     'r.code': `${V}:the refusal code`, 'r.bytes': `${V}:a byte count`, 'r.status': `${V}:the vendor's HTTP status`, 'r.truncated': `${V}:a flag`, 'r.notUtf8': `${V}:a flag (B-4f7e's follow, lane lg-providers: the type said text over bytes that are not UTF-8)`,
+    // B-1e09 (主开发 r14128 / r14146): a storage's DIRECT RUN — rclone's own output belted at its door; the rest our words and our codes
+    'r.stdout': 'judged:rcloneAnswer — a direct run\'s stdout (rclone\'s text through the run masker seeded with what the vault sealed, then the door\'s belt)', 'r.stderr': 'judged:rcloneAnswer — the tail of a direct run\'s stderr (the same masker and belt)',
+    'r.depthSays': `${V}:our sentence (a depth of one was added to a listing)`, 'r.truncatedSays': `${V}:our sentence (stdout was cut at the door's bound)`, 'r.endedSays': `${V}:our sentence (why the run was ended)`, 'r.ended': `${V}:the run's end code (bound, output-bound, a lock, the caller gone, an access ended, a removal, the hub's exit)`,
+    'pid': `${V}:an API proposal id (the door's own)`,
     'r.headers': 'judged:apiAnswer — the allow-listed response headers, belted', 'r.json': 'judged:apiAnswer — the vendor\'s JSON answer, belted',
     // B-3774 (b), lane lg-providers: the streamed read's saved line — the kept file's name and type are the vendor's words, belted at the door (streamOut: beltValue), the id ours
     'r.kept.id': `${V}:the kept api file's id (the door's own hex)`, 'r.kept.name': 'judged:apiAnswer — the kept file\'s name (the vendor\'s, sanitized), belted at the door', 'r.kept.mime': 'judged:apiAnswer — the vendor\'s type of the kept file, belted at the door',
