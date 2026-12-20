@@ -2279,9 +2279,10 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
  *  records come from the serve API on prepare() (transcript-service awaits
  *  it; a consumer that does not is simply empty, never wrong). */
 class OpencodeServeSessionMessages extends AcpSessionMessages {
-  constructor(session, sessionId, { buffersDir = null, live = false, facts = null } = {}) {
-    super(session, sessionId, { buffersDir });
-    this._live = !!live || !!(session && typeof session.buffer === 'string' && session.buffer.length);
+  constructor(session, sessionId, { buffersDir = null, live = false, facts = null, ringOnly = false } = {}) {
+    super(session, sessionId, { buffersDir, ringOnly });
+    // B-54e3 (主开发 r14465): a ring-only reader reads the journal ring, never the serve
+    this._live = this._ringOnly || !!live || !!(session && typeof session.buffer === 'string' && session.buffer.length);
     this._facts = facts;
     this._serveLoaded = false;
     this.source = this._live ? 'journal' : 'serve';

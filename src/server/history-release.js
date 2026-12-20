@@ -62,6 +62,8 @@ function wire(d) { deps = d && typeof d === 'object' ? d : null; }
 const ringOk = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.ringReader === true; } catch { return false; } };
 /** B-54e3 (主开发 r14394 M2): its store declares that its output ring carries the owed queue record through every cut (claude's chat-ring) */
 const queueKept = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.ringKeepsQueue === true; } catch { return false; } };
+/** B-54e3 (主开发 r14465 (c)): its store says the older cards of a conversation in the live map are only in the hub's memory (opencode, every ACP store) */
+const onlyHere = (s) => { try { return !!deps && deps.harnessOf(s.backend || 'claude').store?.cardsOnlyHere === true; } catch { return false; } };
 /** r8975 (4): its history can be read back NOW — a conversation on this machine, or on a paired machine whose link is online this
  *  moment (hosts.linkState: never probes); offline or unknown ⇒ held (a copy here is not judged: held either way, the safe side) */
 const readable = (s) => { if (!s || !s.host) return true; try { return !!deps && !!deps.hosts && typeof deps.hosts.linkState === 'function' && deps.hosts.linkState(s.host) === 'online'; } catch { return false; } };
@@ -71,7 +73,7 @@ const residentNow = (sessions) => { try { return Number(HW.historyCensus(session
 const yieldTurn = () => new Promise((r) => setImmediate(r));
 const idOf = (sessions, s) => { for (const [id, x] of sessions) if (x === s) return id; return null; };
 const loadBusy = () => { try { const q = LL.stats(); return (q.waiting || 0) > 0 || (q.inMaking || 0) > 0; } catch { return false; } };
-const barOf = (s) => SHOWN.letGoBar(s, now(), { floorMs, ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s) });
+const barOf = (s) => SHOWN.letGoBar(s, now(), { floorMs, ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) });
 
 /** r8975 (5) + 主开发 r9049 (2): THE FRAME ONLY WHERE IT IS NEWS — judged by THE ATTACH's OWN STAMP, never by the entry being the same
  *  object: a page socket's newest attach number of this conversation (ws-handler keeps it at the attach's arrival, ws.__attachLatest;
@@ -133,7 +135,7 @@ async function pass() {
     // B-54e3 unit 1 (主开发 r13917): a chat conversation never shown nor drawn since the hub started — its moment, the first pass that sees it
     SHOWN.noteUnseen(s, now());
   }
-  const plan = SHOWN.releaseOrder(sessions.values(), now(), { budget, floorMs, weightOf, ringOk, readable, ringKeepsQueue: queueKept });
+  const plan = SHOWN.releaseOrder(sessions.values(), now(), { budget, floorMs, weightOf, ringOk, readable, ringKeepsQueue: queueKept, cardsOnlyHere: onlyHere });
   let resident = plan.loadedChars, stop = plan.stop, n = 0;
   if (!stop) {
     for (const s of plan.order) {
@@ -160,7 +162,7 @@ async function pass() {
 
 /** 主开发 r9049 (1): what may NOT be let go now, of what is in memory (the plan's held part: shown, running, asking, attaching, recent,
  *  an older page, unreadable, a harness without a ring, a ring-drawn history within one ring) → characters | null */
-const heldNow = (sessions, budget) => { try { return SHOWN.releaseOrder(typeof sessions.values === 'function' ? sessions.values() : sessions, now(), { budget: budget > 0 ? budget : 1, floorMs, weightOf, ringOk, readable, ringKeepsQueue: queueKept }).heldChars; } catch { return null; } };
+const heldNow = (sessions, budget) => { try { return SHOWN.releaseOrder(typeof sessions.values === 'function' ? sessions.values() : sessions, now(), { budget: budget > 0 ? budget : 1, floorMs, weightOf, ringOk, readable, ringKeepsQueue: queueKept, cardsOnlyHere: onlyHere }).heldChars; } catch { return null; } };
 // A PASS THAT ENDS STILL OVER THE BUDGET SAYS SO (r9049 (1)): the journal, by figures only (never an id), and not again until the
 // figure moved by a ring (shown-clock RING_MARGIN) or an hour passed; a pass that ends within the budget makes the next over news
 let overSaid = null;   // { resident, at } of the last over line
@@ -212,10 +214,10 @@ const envHolds = () => ENV_SET && !(envBudget > 0);
 /** 主开发 r12379 (1): is a conversation held by NOTHING BUT A PAGE — the SAME judge read once more with the page set aside (no page shows it,
  *  none attaches, no older page, its showing ended long ago): «may be let go» then, or a reason no window changes (running, asking, a
  *  harness with no ring, …). letGoBar answers its FIRST reason, a page before running or asking: this reading is what «close» may count. */
-function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0, ringKeepsQueue: kq = false } = {}) {
+function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0, ringKeepsQueue: kq = false, cardsOnlyHere: oh = false } = {}) {
   if (!s || typeof s !== 'object') return false;
   const v = Object.create(s, { _shown: { value: { by: new Set(), endAt: 1 } }, clients: { value: new Map() } });   // a VIEW over the conversation (its own fields untouched)
-  return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight, ringKeepsQueue: kq }) === null;
+  return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight, ringKeepsQueue: kq, cardsOnlyHere: oh }) === null;
 }
-const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s) }); } catch { return false; } };
+const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) }); } catch { return false; } };
 module.exports = { wire, tick, pass, stop, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf };

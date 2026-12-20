@@ -62,6 +62,11 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
       // continuation. A harness whose agent DOES name it adds the hook to its
       // own store: src/harnesses/opencode.js reads it off `opencode serve`.
       SessionMessages: AcpSessionMessages,
+      // B-54e3 (主开发 r14465): its reader with { ringOnly: true } reads the journal ring alone (stage B's hidden attach: the same ring a
+      // shown one reads) — and the OLDER CARDS of a conversation in the live map exist ONLY in the hub's memory (the journal is a ring;
+      // opencode's serve answers only a stopped one, which is never in the live map): C3 never lets one go, said «cards-only-here»
+      ringReader: true,
+      cardsOnlyHere: true,
     },
     quota: NULL_QUOTA,            // no quota concept over ACP (usage_update is context size, not a subscription window)
     // AUTO-RESUME'S RESUME VERB (owner ruling 2026-09-08) — see the claude

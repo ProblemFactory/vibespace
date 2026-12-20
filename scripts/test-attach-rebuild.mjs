@@ -887,9 +887,17 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const old = await scene(WSH, 'old-page', { caps: ['op-seq'] });
       ok(old.all && old.hidden.full === 3 && old.hidden.reads === 3 && old.hidden.ring === 0 && old.hidden.warms >= 3 && old.hidden.line.admitted === 3 && old.hidden.causes.every((x) => x === null),
         'STAGE B CONTROL (an older page — no caps word, even with shown:false): every window loads as today (3 reads, 3 slots, the warm)', JSON.stringify(old.hidden));
-      const oc = await scene(WSH, 'no-ring-reader', { backend: 'opencode' });
-      ok(oc.all && oc.hidden.full === 3 && oc.hidden.reads === 3 && oc.hidden.ring === 0 && oc.hidden.line.admitted === 3 && oc.hidden.causes.every((x) => x === null) && H.store.ringReader === true && require(path.join(REPO, 'src/harnesses')).get('opencode').store?.ringReader !== true,
-        'STAGE B CONTROL (a harness whose store does not declare ringReader — opencode): the hidden attach loads as today (3 reads, 3 slots)', JSON.stringify(oc.hidden));
+      // B-54e3 (主开发 r14465): every chat store declares the ring reader now — the control plants a store WITHOUT it (opencode's, its
+      // declaration taken out for the one scene)
+      const OCST0 = require(path.join(REPO, 'src/harnesses')).get('opencode').store, ocKept0 = OCST0.ringReader;
+      let oc = null; try { OCST0.ringReader = undefined; oc = await scene(WSH, 'no-ring-reader', { backend: 'opencode' }); } finally { OCST0.ringReader = ocKept0; }
+      ok(oc.all && oc.hidden.full === 3 && oc.hidden.reads === 3 && oc.hidden.ring === 0 && oc.hidden.line.admitted === 3 && oc.hidden.causes.every((x) => x === null) && H.store.ringReader === true && ocKept0 === true,
+        'STAGE B CONTROL (a harness whose store does not declare ringReader — opencode\'s store with its declaration taken out for the scene): the hidden attach loads as today (3 reads, 3 slots)', JSON.stringify(oc.hidden));
+      // B-54e3 (主开发 r14465): OPENCODE's and ANTIGRAVITY's windows not on screen are answered from the ring like claude's and codex's
+      const ocR = await scene(WSH, 'opencode-ring', { backend: 'opencode' }), agR = await scene(WSH, 'agy-ring', { backend: 'antigravity' });
+      const ringScene = (x) => x.all && x.hidden.full === 0 && x.hidden.reads === 0 && x.hidden.ring === 3 && x.hidden.line.admitted === 0 && x.hidden.causes.every((c) => c === 'not_shown') && x.shownOk && x.shown.full === 1 && x.shown.cause === null;
+      ok(ringScene(ocR) && ringScene(agR),
+        'B-54e3 (主开发 r14465): 3 OPENCODE and 3 ANTIGRAVITY windows not on screen are answered from the ring alone (no transcript read, no slot; not_shown), the first shown one of each loads whole as today', JSON.stringify({ opencode: ocR.hidden, antigravity: agR.hidden }));
       // B-54e3 (主开发 r14378): CODEX's store declares the ring reader too — its windows not on screen are answered from the ring like
       // claude's, its first shown one loads whole as today. RED (the release's store: codex without the declaration): they load whole
       const cx = await scene(WSH, 'codex-ring', { backend: 'codex' });
@@ -1036,14 +1044,16 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         asking: { prep: ({ s }) => { s._normalizer._askIds = new Set(['ask-1']); s._normalizer.pendingAsks = () => [{ id: 'ask-1' }]; } },
         'old-page': { caps: SHOW_CAPS },
         rebuild: { prep: ({ s }) => { s._rebuildPromise = new Promise(() => { }); } },
-        harness: { prep: ({ s }) => { s.backend = 'opencode'; } },   // B-54e3 (r14378): codex reads its ring now — opencode still does not
+        harness: { prep: ({ s }) => { s.backend = 'opencode'; require(path.join(REPO, 'src/harnesses')).get('opencode').store.ringReader = undefined; } },   // B-54e3 (r14465): every chat store reads its ring now — the bar planted (put back after the bars)
+        'cards-only-here': { prep: ({ s }) => { s.backend = 'opencode'; require(path.join(REPO, 'src/harnesses')).get('opencode').store.ringReader = true; } },   // B-54e3 (r14465 (c)): a live opencode / ACP conversation, its older cards only here
         queued: { prep: ({ s }) => { s.backend = 'codex'; s.pty = { write() { } }; s._normalizer.queueState = () => [{ id: 'q-1', text: 'the next message' }]; } },   // B-54e3 (r14394 M2): a CODEX queue item, its process live
         attaching: { prep: ({ s }) => { for (const e of s.clients.values()) e.pending = true; } },   // r8975 (1): an entry still in its attach's waits
         unreadable: { prep: ({ s }) => { s.host = 'machine-away'; } },   // r8975 (4): on a paired machine whose link is not online
       })) { const b = await letGo('c3-bar-' + k, { ...o, act: 'one' }); await turns(3); bars[k] = { why: b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }
+      require(path.join(REPO, 'src/harnesses')).get('opencode').store.ringReader = true;   // the planted bar put back
       { const b = await letGo('c3-bar-asking-codex', { act: 'one', prep: ({ s }) => { s.backend = 'codex'; s.pty = { write() { } }; s._normalizer.pendingApprovals = new Map([['req-1', { method: 'item/commandExecution/requestApproval' }]]); } }); await turns(3); bars['asking (codex\'s own list)'] = { why: b.res.why === 'asking' ? 'asking (codex\'s own list)' : b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }   // B-54e3 (r14378 (4)): a codex question waiting
       ok(Object.entries(bars).every(([k, b]) => b.why === k && b.loaded === true && b.frames === 0 && b.w),
-        'C3 (memo 2 + r8894 (4) + r8975 (1) (4) + B-54e3 r14378 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting (and a codex question in its manager\'s own list, its process live); a CODEX queue item, its process live; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring (opencode); an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
+        'C3 (memo 2 + r8894 (4) + r8975 (1) (4) + B-54e3 r14378 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting (and a codex question in its manager\'s own list, its process live); a CODEX queue item, its process live; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring (a store planted without it); an opencode or ACP conversation whose older cards are only here («cards-only-here»); an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
       // B-54e3 (主开发 r14394 M1 / M2 / M3): THE HOLDS AS RULED, by the clock's own verdict (letGoBar) on a conversation free in every other
       // fact. M1: a goal's «active» status holds nothing (a stored word). M2: a queue item holds only where the store does not declare that
       // its ring carries the owed queue record (claude's does) and only while the process lives. M3: codex's own list of questions waiting
@@ -1192,6 +1202,60 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           ok(recs1 > 0 && OK.all.every((r) => r.length === recs1) && OR.all.every((r) => r.length === recs1) && recsSync === recs1 && O1.hold < 50 && OK.hold < 50 && OR.hold > 50,
             `B-54e3 S3 (主开发 r14394) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached); RED: the reads on their own slice clocks hold the loop past it`, JSON.stringify({ one: O1.hold, many: OK.hold, red: OR.hold, syncMs, recs1 }));
         }
+      }
+      // B-54e3 (主开发 r14465): THE ACP-FAMILY RING READERS, the real ones. (1) the generic ACP reader asked for the ring alone reads it in
+      // slices — the same records as the whole read — and ONLY a ring-only reader has the off-loop read (a whole one keeps today's road);
+      // (2) opencode's ring-only reader reads the journal ring, never the serve (a stand-in serve counts its asks; the whole reader of a
+      // conversation not in the live map asks it); (3) antigravity's ring-only reader reads the journal ring alone — no kept steps (planted
+      // in its cache), while its whole reader splices them before the ring. (4) the clock: a store that says the older cards of a live
+      // conversation are only here is never let go, said «cards-only-here». REDS: opencode's reader without the ring-only word (asks the
+      // serve), antigravity's without its ring-only line (splices the kept steps), the clock without its line (lets it go)
+      {
+        const { mutantCopies: mcA } = await import('./mutant-copy.mjs');
+        const { anchored: anchA } = await import('./scratch.mjs');
+        const ACPM = require(path.join(REPO, 'src/acp-message-manager.js')), OCS = require(path.join(REPO, 'src/opencode-serve.js')), AGYB = require(path.join(REPO, 'src/agy-backfill.js'));
+        const AID = 'a1b2c3d4-e5f6-4a7b-8c9d-0123456789ab', aline = (o) => JSON.stringify(o) + '\n';
+        const ringTxt = [1, 2, 3].map((k) => aline({ type: 'acp', kind: 'update', sessionId: AID, update: { sessionUpdate: 'agent_message_chunk', messageId: 'ring-' + k, content: { type: 'text', text: 'ring answer ' + k } } })).join('');
+        const acpS = (buf = ringTxt) => ({ backend: 'antigravity', mode: 'chat', backendSessionId: AID, buffer: buf, clients: new Map() });
+        const said = (recs, w) => JSON.stringify(recs || []).includes(w);
+        // (1) the generic ACP reader
+        const g1 = new ACPM.AcpSessionMessages(acpS(), 'acp-ring', { ringOnly: true }); const g1recs = await g1.rawAsync();
+        const g0 = new ACPM.AcpSessionMessages(acpS(), 'acp-whole', {});
+        const gen = { same: JSON.stringify(g1recs) === JSON.stringify(ACPM.parseAcpBufferRecords(ringTxt)) && g1recs.length === 3, wholeHasNoAsync: typeof g0.rawAsync === 'undefined', ringHasAsync: typeof g1.rawAsync === 'function' };
+        // (2) opencode's reader against a stand-in serve
+        const facts = () => { const f = { asked: 0, async readConversation() { f.asked++; return { records: [{ type: 'acp', kind: 'user', content: [{ type: 'text', text: 'served whole' }] }], session: null }; } }; return f; };
+        const fR = facts(), fW = facts();
+        const ocRing = new OCS.OpencodeServeSessionMessages(acpS(''), 'oc-ring', { live: false, ringOnly: true, facts: fR }); await ocRing.prepare(); await ocRing.rawAsync();
+        const ocWhole = new OCS.OpencodeServeSessionMessages(acpS(''), 'oc-whole', { live: false, facts: fW }); await ocWhole.prepare();
+        const ocSrc = fs.readFileSync(path.join(REPO, 'src/opencode-serve.js'), 'utf8');
+        const OCSR = require(mcA('b54e3-oc-ring', REPO).write('src/opencode-serve.js', anchA(ocSrc, '    this._live = this._ringOnly || !!live ||', '    this._live = !!live ||', 'b54e3-oc-ring'), 'b54e3-oc-ring'));
+        const fRed = facts(); const ocRed = new OCSR.OpencodeServeSessionMessages(acpS(''), 'oc-red', { live: false, ringOnly: true, facts: fRed }); await ocRed.prepare();
+        const oc = { ringAsked: fR.asked, ringSource: ocRing.source, wholeAsked: fW.asked, wholeServed: said(ocWhole.raw(), 'served whole'), redAsked: fRed.asked };
+        // (3) antigravity's reader, its kept steps planted in its cache
+        const plant = (M) => M._historyCache.set(AID, { account: null, steps: [{ idx: 0, type: 'PLANNER_RESPONSE', content: 'kept older answer', at: Date.now() - 60000 }], at: Date.now() });
+        plant(AGYB);
+        let ag = null;
+        try {
+          const agRing = new AGYB.AgySessionMessages(acpS(), 'ag-ring', { ringOnly: true }); await agRing.rawAsync();
+          const agWhole = new AGYB.AgySessionMessages(acpS(), 'ag-whole', {});
+          const agSrc = fs.readFileSync(path.join(REPO, 'src/agy-backfill.js'), 'utf8');
+          const AGR = require(mcA('b54e3-agy-ring', REPO).write('src/agy-backfill.js', anchA(agSrc, "    if (this._ringOnly) return;   // B-54e3 (主开发 r14465): the ring alone", '    // B-54e3 RED: the ring-only line out', 'b54e3-agy-ring'), 'b54e3-agy-ring'));
+          plant(AGR);
+          const agRed = new AGR.AgySessionMessages(acpS(), 'ag-red', { ringOnly: true }); agRed.raw();
+          ag = { ringKept: said(agRing.raw(), 'kept older answer'), ringRing: said(agRing.raw(), 'ring answer 3'), wholeKept: said(agWhole.raw(), 'kept older answer'), redKept: said(agRed.raw(), 'kept older answer') };
+          AGR._historyCache.delete(AID);
+        } finally { AGYB._historyCache.delete(AID); }
+        // (4) the clock's own word
+        const SCa = require(path.join(REPO, 'src/shown-clock.js')), scSrcA = fs.readFileSync(path.join(REPO, 'src/shown-clock.js'), 'utf8');
+        const SCaR = require(mcA('b54e3-only-here', REPO).write('src/shown-clock.js', anchA(scSrcA, "  if (cardsOnlyHere) return 'cards-only-here';", '  // B-54e3 RED: no word of its own', 'b54e3-only-here'), 'b54e3-only-here'));
+        const freeConv = () => ({ mode: 'chat', _historyLoaded: true, _loadedAt: 1, _shown: { by: new Set(), endAt: 1, startAt: 0 }, clients: new Map(), _normalizer: { queueState: () => [] }, pty: { write() { } } });
+        const AT2 = 11 * 60 * 1000 + 10;
+        const clk = { word: SCa.letGoBar(freeConv(), AT2, { ringOk: true, cardsOnlyHere: true }), free: SCa.letGoBar(freeConv(), AT2, { ringOk: true }), red: SCaR.letGoBar(freeConv(), AT2, { ringOk: true, cardsOnlyHere: true }) };
+        const stores = { acp: HREG.get('opencode').store.cardsOnlyHere === true && HREG.get('opencode').store.ringReader === true, agy: HREG.get('antigravity').store.ringReader === true && HREG.get('antigravity').store.cardsOnlyHere !== true };
+        ok(gen.same && gen.wholeHasNoAsync && gen.ringHasAsync && oc.ringAsked === 0 && oc.ringSource === 'journal' && oc.wholeAsked === 1 && oc.wholeServed && oc.redAsked === 1
+          && ag && !ag.ringKept && ag.ringRing && ag.wholeKept && ag.redKept && clk.word === 'cards-only-here' && clk.free === null && clk.red === null && stores.acp && stores.agy,
+          `B-54e3 (主开发 r14465): THE ACP-FAMILY RING READERS — the generic ACP reader reads the ring alone in slices (${JSON.stringify(gen)}); opencode's ring-only reader reads the journal and never asks the serve (${JSON.stringify(oc)}); antigravity's ring-only reader holds no kept step while its whole reader splices them (${JSON.stringify(ag)}); a store whose older cards are only here is held by its own word (${JSON.stringify(clk)}); the stores declare it (${JSON.stringify(stores)}) — REDS: the opencode reader without the word asks the serve, the antigravity reader without its line splices the kept steps, the clock without its line lets it go`,
+          JSON.stringify({ gen, oc, ag, clk, stores }));
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go
       const OFF = await letGo('c3-off', { budget: 0 }), UNDER = await letGo('c3-under', { budget: 1e12 });

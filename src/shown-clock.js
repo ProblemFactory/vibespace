@@ -208,12 +208,13 @@ function noteUnseen(session, now) {
 
 /** WHY a loaded history may NOT be let go at `now` — or null when it may (memo 2's C3 candidate, 主开发 r8894 (4)). The facts in the
  *  order of their cost: not loaded; its harness reads no output ring (`ringOk` — the caller's word off the harness's store: since B-54e3
- *  (主开发 r14378) claude and codex read their ring; opencode and the ACP harnesses are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
+ *  (主开发 r14378, r14465) every chat store reads its ring; opencode and the ACP stores declare that a live conversation's older cards
+ *  are only here — «cards-only-here», never let go); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
  *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting (codex's own list too); a QUEUED message — only for a harness whose store does NOT declare
  *  that its ring carries the owed queue record (`ringKeepsQueue`, the caller's word off the store: claude's does, src/chat-ring.js), and
  *  only while the conversation's process lives (B-54e3, 主开发 r14394 M2; a goal's status is no hold, M1: a stored word nothing moves
  *  off «active» at a Stop or an exit, and the goal bar reads the session's own fields); a PAGE attached that did
- *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'queued' | 'old-page' | null */
+ *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'queued' | 'old-page' | 'cards-only-here' | null */
 /** Is it RESIDENT past what C3 may keep — a history LOADED whole, or one drawn from its ring that has GROWN more than `margin` past
  *  the weight stamped at its draw (`weight` handed in: lane lg-rewind's count of that conversation) → 'loaded' | 'grown' | null */
 function residentKind(session, weight, margin = RING_MARGIN) {
@@ -226,11 +227,14 @@ function residentKind(session, weight, margin = RING_MARGIN) {
   if (drawn && (Number(weight) || 0) - (Number(s._ringChars) || 0) > margin) return 'grown';
   return null;
 }
-function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false, readable = true, weight = 0, margin = RING_MARGIN, ringKeepsQueue = false } = {}) {
+function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false, readable = true, weight = 0, margin = RING_MARGIN, ringKeepsQueue = false, cardsOnlyHere = false } = {}) {
   const s = session;
   if (!s || typeof s !== 'object') return 'none';
   if (!residentKind(s, weight, margin)) return s._historyNotLoaded === 'not_shown' ? 'ring-within' : 'not-loaded';
   if (!ringOk) return 'harness';
+  // B-54e3 (主开发 r14465 (c)): its store says the older cards of a conversation in the live map exist ONLY in the hub's memory (an ACP
+  // journal is a ring; nothing reads them back while it lives) — never let go, and said by its own word, never the bare harness word
+  if (cardsOnlyHere) return 'cards-only-here';
   if (!readable) return 'unreadable';   // r8975 (4): its history cannot be read back now (a paired machine away and no copy here)
   if (s._rebuildPromise) return 'rebuild';
   // r8975 (1): AN ATTACH IN ITS WAITS IS A PAGE THAT SHOWS IT — its entry is down (pending) before its awaits, its showing noted after
@@ -259,14 +263,14 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
  *  → { order: [session…], loadedChars, heldChars, budget, stop } — `loadedChars` the resident total, `heldChars` what may not be let
  *  go now (the System row and the over line say it); stop: 'off' (budget 0: nothing, today's hub) · 'under' (the resident total is
  *  within the budget) · null (go: `order` is the list — EMPTY when nothing may be let go: the pass ends over and says so) */
-function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false, readable = () => true, margin = RING_MARGIN, ringKeepsQueue = () => false } = {}) {
+function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false, readable = () => true, margin = RING_MARGIN, ringKeepsQueue = () => false, cardsOnlyHere = () => false } = {}) {
   const cands = [];
   let loadedChars = 0, heldChars = 0;   // r8979 (a): RESIDENT characters — every conversation's weight, loaded whole or drawn from its ring
   for (const s of sessions || []) {
     if (!s || typeof s !== 'object') continue;
     const w = Number(weightOf(s)) || 0;
     loadedChars += w;
-    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s), readable: readable(s) !== false, weight: w, margin, ringKeepsQueue: !!ringKeepsQueue(s) }) === null) cands.push({ s, w, since: offSince(s), kind: residentKind(s, w, margin) });
+    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s), readable: readable(s) !== false, weight: w, margin, ringKeepsQueue: !!ringKeepsQueue(s), cardsOnlyHere: !!cardsOnlyHere(s) }) === null) cands.push({ s, w, since: offSince(s), kind: residentKind(s, w, margin) });
     else heldChars += w;
   }
   const out = (stop, order = []) => ({ order, loadedChars, heldChars, budget, stop });

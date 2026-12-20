@@ -126,6 +126,19 @@ function parseAcpBufferRecords(buffer) {
   }
   return out;
 }
+/** …the same parse IN SLICES (B-54e3, 主开发 r14465): a ring-only reader's read where it is asked (stage B's hidden attach, C3's act) —
+ *  no turn parses more than `sliceMs` of the ring; the ring as it stood at the ask, each line as parseAcpBufferRecords reads it */
+async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
+  const text = String(buffer || ''), out = [];
+  let at = 0, t0 = performance.now();
+  while (at < text.length) {
+    let nl = text.indexOf('\n', at); if (nl < 0) nl = text.length;
+    const t = text.slice(at, nl).trim(); at = nl + 1;
+    if (t) { try { const r = JSON.parse(t); if (r && typeof r === 'object') out.push(r); } catch {} }
+    if (performance.now() - t0 >= sliceMs) { await new Promise((res) => setImmediate(res)); t0 = performance.now(); }
+  }
+  return out;
+}
 
 /** ACP ToolKind → the chat view's semantic fold kinds (chat.collapseKinds vocabulary). */
 function collapseKindOf(kind) {
@@ -1166,12 +1179,17 @@ function statusOf(records, id = 'status') {
 }
 
 class AcpSessionMessages {
-  constructor(session, sessionId, { buffersDir } = {}) {
+  constructor(session, sessionId, { buffersDir, ringOnly = false } = {}) {
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
     this._all = null;
     this._wrapperMeta = undefined;
+    // B-54e3 (主开发 r14465), THE RING READER: a reader asked for the OUTPUT RING ALONE (the store declares `ringReader`) reads the ring
+    // and nothing else of a subclass's (opencode's serve, antigravity's kept steps and helper cards), and ONLY it has an off-loop read,
+    // in slices: a whole reader keeps today's road (its parse where it is asked)
+    this._ringOnly = ringOnly === true;
+    if (this._ringOnly) this.rawAsync = () => (this._rawAsync = this._rawAsync || parseAcpBufferRecordsAsync(this._session?.buffer || '').then((all) => (this._all = this._all || all)));
   }
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }
@@ -1234,4 +1252,4 @@ class AcpSessionMessages {
 AcpMessageManager._seenUnknownUpdates = new Set();
 AcpMessageManager._seenUnknownWhys = new Set();   // B-f3d9 U2's follow (r10403 (7)): the unknown «not_written» whys this process has said once
 
-module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)
+module.exports = { AcpMessageManager, AcpSessionMessages, parseAcpBufferRecords, parseAcpBufferRecordsAsync, collapseKindOf, toolNameOf, statusOf, NOT_WRITTEN_FATE };   // U3: the fate map, for its pin (its keys = NOT_WRITTEN_READ)

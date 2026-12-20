@@ -329,6 +329,7 @@ module.exports = {
     resumeIdOf: (meta) => (meta && AS.isId(meta.backendSessionId) ? meta.backendSessionId : null), // THE RESUMABLE ID (boot-restore): agy's conversation uuid (`--conversation <id>`)
     accountBound: true, // a conversation lives in ITS account root's store (routes/sessions heldAccountOf): a resume goes to that account or is refused — never the default
     SessionMessages: AGY_BACKFILL.AgySessionMessages,
+    ringReader: true,   // B-54e3 (主开发 r14465): its reader with { ringOnly: true } reads the journal ring alone; a shown attach reads the kept steps and the helper cards again by the warm, off the loop
     // the pre-read hook (S3): the conversation's transcript read ONCE, async, kept bounded — the reader splices the steps
     // before the ring from it (never a synchronous read on the attach path); opts.session names the account's root. B-299b
     // A1: + the cards of its subs that already ran, read off the loop — for a reader with no live session (View History,

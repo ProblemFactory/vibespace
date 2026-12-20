@@ -387,6 +387,7 @@ class AgySessionMessages extends AcpSessionMessages {
   _ensureParsed() {
     if (this._all) return;
     super._ensureParsed();
+    if (this._ringOnly) return;   // B-54e3 (主开发 r14465): the ring alone — no kept steps, no helper cards (a shown attach reads those again by the warm)
     try { this._all = withHistory(this._session, this._all); } catch { /* the ring alone */ }
     try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
   }

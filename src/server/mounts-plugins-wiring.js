@@ -1445,9 +1445,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       if (typeof h?.store?.createReader === 'function') {
         let live = false;
         for (const s of activeSessions.values()) if (s === session) { live = true; break; }
-        return h.store.createReader(session, sessionId, { buffersDir: BUFFERS_DIR, live });
+        return h.store.createReader(session, sessionId, { buffersDir: BUFFERS_DIR, live, ringOnly });   // B-54e3 (r14465): the word passed to every ring reader
       }
-      if (h?.store?.SessionMessages) return new h.store.SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR });
+      if (h?.store?.SessionMessages) return new h.store.SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly });
     } catch (e) { console.error(`[session-messages] ${e.message}`); }
   }
   return session?.backend === 'codex'
