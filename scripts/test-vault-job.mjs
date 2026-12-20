@@ -318,12 +318,27 @@ async function legBoot(jobs = null) {
   A.end(); A.vault.lock('door');
   const B = await world('boot2', { jobs, dataDir: A.dd, vault: A.vault });
   const job = B.jm.jobs.get(id);
-  await nap(60); try { await B.jm._sweep(); } catch { }
-  const waited = job.state === 'waiting' && job.waitFor === 'vault' && job.runs.length === 1 && A.got().length === 1;
+  // 主开发 r14509 / r14512 (train 2.369.452's hosted red): THE REPLAY's OWN DECISION, NOT A CLOCK — since row B-1ec1 slice A the boot's replay of
+  // this ended service waits for its last run's records before its vault gate (its bound record not answered at the boot: _runScope's unread
+  // form, so _pending and its clear, off the loop); the leg awaits that pending start (job._starting, set by init's _startAfter) and reads the
+  // fact it left — never sixty milliseconds and one pass (a slow runner's clear outlasted them: «down», one run). Nothing pending: it went at once
+  if (job._starting) await job._starting;
+  const factsNow = () => ({ state: job.state, waitFor: job.waitFor || null, runs: job.runs.length, valuesRead: A.got().length, stillPending: !!job._starting });
+  const isWaiting = (f) => f.state === 'waiting' && f.waitFor === 'vault' && f.runs === 1 && f.valuesRead === 1;
+  const startedOf = (f) => f.runs > 1 || f.valuesRead > 1 || ['starting', 'up'].includes(f.state);   // a POSITIVE fact of a start (round 355 (1))
+  // round 355 (2): ONE PASS of the sweep while the vault is still locked — it starts nothing: the fact read before AND after it
+  const atReplay = factsNow();
+  try { await B.jm._sweep(); } catch { }
+  const afterPass = factsNow();
+  const waited = isWaiting(atReplay) && isWaiting(afterPass), startedAtBoot = startedOf(atReplay) || startedOf(afterPass);
+  const waitedFacts = { atReplay, afterPass };   // what waited is made of — printed on the third argument of ok
   await B.vault.unlock(PW);
-  await B.until(() => A.got().length === 2);
+  // round 355 (3): the unlock half by the suite's own timed wait (as the locked leg's), its facts printed when it gives up
+  const UNLOCK_WAIT_MS = 20000;
+  const uw = startedAtBoot ? { ok: false, ms: 0 } : await B.untilMs(() => A.got().length === 2, UNLOCK_WAIT_MS);   // a boot that already started it (the red copy) has no unlock half to wait for
+  const afterFacts = { runs: job.runs.length, valuesRead: A.got().length, valuesMatch: A.got().every((g) => g.v === S), wait: startedAtBoot ? 'not waited: the boot had started it' : uw.ok ? `reached in ${uw.ms} ms` : `GAVE UP after ${uw.ms} ms (bound ${UNLOCK_WAIT_MS} ms)` };
   B.jm.stop(job); B.end();
-  return { rows, waited, after: job.runs.length === 2 && A.got().every((g) => g.v === S) };
+  return { rows, waited, waitedFacts, startedAtBoot, after: uw.ok && job.runs.length === 2 && A.got().every((g) => g.v === S), afterFacts };
 }
 async function legApproval() {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
@@ -1465,7 +1480,7 @@ async function legStopDrain(wrap = WRAP_SRC, { frameFirst = false } = {}) {
   // int378 seam 6 (B-7fda, diagnostic only — no behaviour change): the facts say how long the arm took and when the stop was
   // read against the 600 ms hold (attempt 2 of ci/int378-r2: armed, got 0, ONE refused:not_started — the stop before the drain)
   const tArm = Date.now();
-  for (let i = 0; i < 100 && !sigCaught(wpid, 15); i++) await nap(10);
+  for (let i = 0; i < 500 && !sigCaught(wpid, 15); i++) await nap(10);   // round 355 (4): the handler's arming is a FORMATION wait — five seconds, as its neighbours (a cold start of the wrapper's node)
   const armed = sigCaught(wpid, 15), armMs = Date.now() - tArm;
   const tDrain = Date.now();
   for (let i = 0; i < 500 && !inDrainNow(); i++) await nap(10);   // THE GATE: the wrapper IN its drain (bounded 5 s — never armed alone)
@@ -1478,7 +1493,8 @@ async function legStopDrain(wrap = WRAP_SRC, { frameFirst = false } = {}) {
   await W.until(() => W.uses(job.id).length > 0 && !['up', 'starting'].includes(job.state));
   const u = W.uses(job.id), stopMs = Date.now() - tStop;
   rows.okLines = u.filter((x) => x.outcome === 'ok').length; rows.got = W.got().length;
-  row(armed && inDrain && stopRead && released && W.got().length === 0 && u.length === 1 && u[0].outcome === 'refused:stopped' && rows.okLines === 0, 'round 2 (the review): a stop that lands while the wrapper drains ⇒ the job never ran, ONE `refused:stopped`, no `ok` (the ACK only after the stop is read — the frame ends on the leg\'s word, once the wrapper\'s own record says it read the stop)', { armed, armMs, inDrain, drainMs, stopRead, released, stopMs, u, got: W.got().length });
+  if (!armed) row(false, 'NOT FORMED — round 2 (the review): the wrapper\'s SIGTERM handler was not armed within 5 s (a cold start of its node): nothing of the drain-stop law is judged', { armed, armMs, inDrain, drainMs });
+  else row(armed && inDrain && stopRead && released && W.got().length === 0 && u.length === 1 && u[0].outcome === 'refused:stopped' && rows.okLines === 0, 'round 2 (the review): a stop that lands while the wrapper drains ⇒ the job never ran, ONE `refused:stopped`, no `ok` (the ACK only after the stop is read — the frame ends on the leg\'s word, once the wrapper\'s own record says it read the stop)', { armed, armMs, inDrain, drainMs, stopRead, released, stopMs, u, got: W.got().length });
   W.end();
   return rows;
 }
@@ -1494,7 +1510,7 @@ async function legStopDrainLate() {
   const wpid = job.proc && job.proc.pid;
   const ctlOf = () => { const d = path.join(W.dd, 'job-logs', job.id); try { const r = fs.readdirSync(d).sort(); return r.length ? path.join(d, r[r.length - 1]) : null; } catch { return null; } };
   const inDrainNow = () => { const c = ctlOf(); return !!c && fs.existsSync(path.join(c, 'draining.mark')); };
-  for (let i = 0; i < 100 && !sigCaught(wpid, 15); i++) await nap(10);
+  for (let i = 0; i < 500 && !sigCaught(wpid, 15); i++) await nap(10);   // round 355 (4): the handler's arming is a FORMATION wait — five seconds, as its neighbours (a cold start of the wrapper's node)
   const armed = sigCaught(wpid, 15), inDrainAtArm = inDrainNow();   // what the OLD gate stopped on
   const ctl = ctlOf(); let go = false;
   if (ctl) { try { fs.writeFileSync(path.join(ctl, 'drain.go'), '1'); go = true; } catch { } }   // the leg's word, AFTER its read: the drain may begin now
@@ -1506,6 +1522,7 @@ async function legStopDrainLate() {
   await W.until(() => W.uses(job.id).length > 0 && !['up', 'starting'].includes(job.state));
   const u = W.uses(job.id), ran = W.got().length;
   W.end();
+  if (!armed) { try { W.end(); } catch { } return [false, 'NOT FORMED — CONTROL (B-7fda): the wrapper\'s SIGTERM handler was not armed within 5 s (a cold start of its node): nothing of the late drain is judged', { armed, inDrainAtArm, go, inDrain }]; }
   return [armed && !inDrainAtArm && go && inDrain && stopRead && released && ran === 0 && u.length === 1 && u[0].outcome === 'refused:stopped',
     'CONTROL (B-7fda) — a drain held until the leg\'s word (after it read the handler armed): the OLD precondition (armed) holds while the wrapper is NOT in its drain (red by name); the drain marker waits for it, and the stop then lands inside: ONE refused:stopped, nothing ran',
     { armed, inDrainAtArm, go, inDrain, stopRead, released, ran, u: u.map((x) => x.outcome) }];
@@ -1735,8 +1752,8 @@ print('r3942 — THE OWN LINES\' ROAD, IN-PROCESS (the wrapper\'s own definition
 print('② LOCKED = WAIT', locked);
 print('③ THE CRASH LOOP', crash);
 console.log('④ A LOCKED BOOT WAITS (the frp class)');
-ok(verdictOf(boot.waited), 'a service whose run ended, a new engine over its data dir, the vault locked: the boot replay starts NOTHING (waiting for the vault)');
-ok(verdictOf(boot.after), 'the unlock starts it — with its value');
+ok(verdictOf(boot.waited), 'a service whose run ended, a new engine over its data dir, the vault locked: the boot replay starts NOTHING (waiting for the vault) — read at the replay\'s own decision (its pending start awaited), never a clock\'s moment', boot.waitedFacts);
+ok(verdictOf(boot.after), 'the unlock starts it — with its value', boot.afterFacts);
 print('⑤ AN APPROVAL', approval);
 print('⑥ NO MASKER, NO START', noMasker);
 print('⑥b A STOPPED SCHEDULE STARTS NOTHING', cronStopped);
@@ -1798,7 +1815,7 @@ ok(!!MUT_VALUEPROG && !!wrapMut && ((wrapMut.got || []).find((g) => g.pre === 't
 print('⑪ WHAT THE OWNER SEES (L2) — the Vault row\'s jobs, a job\'s uses, the starts counted, the chips', [...surfaces, ...chips]);
 ok(!!MUT_STARTS && surfacesMut.starts === 0, 'CONTROL — the Vault row\'s starts never counted (the door\'s tally removed): «started 0×» for a job that started — RED on the copy', MUT_STARTS ? surfacesMut.starts : 'the copy could not be built (its anchor is missing)');
 console.log('⑦ MUTANTS');
-ok(!bootMut.waited, 'CONTROL — a locked boot starts it (the gate skipped at the replay): RED on the copy');
+ok(bootMut.startedAtBoot === true && !bootMut.waited, 'CONTROL — a locked boot starts it (the gate skipped at the replay): RED on the copy — judged by the copy\'s START (a second run or value, or the state starting or up), never by «not waiting» alone (round 355 (1))', bootMut.waitedFacts);
 ok(verdictOf(mutLock[0]), mutLock[1]);
 ok(!!cronMut.started, 'CONTROL — a stopped schedule\'s waiting run is still started at the unlock (its two guards removed): RED on the copy');
 for (const [c, n, e] of muts) ok(verdictOf(c), n, e);
