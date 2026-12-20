@@ -212,6 +212,7 @@ const CARRIED = [
  *  src/codex-message-manager.js), each with why it is not a merge — with CARRIED, WIRING, LET_GO and GLOBAL above, the census
  *  test-range-identity §10b reads the converter's source against: a map in none of them is red */
 const NOT_A_MERGE = [
+  { name: '_cmdOpen', why: 'the running turn\'s command calls with no output yet (B-60a0 U4 words, r14303): call ids for the Stop row\'s one fact, cleared at each turn start — never a key a later record folds by' },
   { name: 'messageIndex', why: 'the cards themselves, by id: the window\'s own index, never a key a later record folds by' },
   { name: '_peerMsgIds', why: 'the peer notes already drawn: the seed\'s own field (peers), carried by the seed as such' },
   { name: '_acts', why: 'a count of the acts on a person\'s own message (its chip): a number on a card, never a second card' },

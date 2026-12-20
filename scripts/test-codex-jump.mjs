@@ -492,11 +492,11 @@ section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still
   // the renderer's one line under the row (src/lib/chat-renderers.js appendCommandRunning, the branch that already adds lines there)
   const bv = path.join(REPO, 'src/lib/build-version.js');
   if (!fs.existsSync(bv)) fs.writeFileSync(bv, "// GENERATED at build (gitignored) — stand-in written by test-codex-jump\nexport const BUILD_VERSION = 'test';\n");
+  const CRN = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-renderers.js')).href);   // imported BEFORE the stub document (its module listens on the real one at load)
   const hadDoc = 'document' in globalThis, doc0 = globalThis.document;
   globalThis.document = { createElement: () => ({ className: '', textContent: '' }) };
   try {
-    const CR = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-renderers.js')).href);
-    const lines = (c) => { const el = { kids: [], appendChild(x) { this.kids.push(x); return x; } }; CR.appendCommandRunning(el, c); return el.kids; };
+    const lines = (c) => { const el = { kids: [], appendChild(x) { this.kids.push(x); return x; } }; CRN.appendCommandRunning(el, c); return el.kids; };
     const l1 = lines(R1[0].content[0]), l2 = lines(R2[0].content[0]), l3 = lines(cRows[0].content[0]);
     ok(l1.length === 1 && l1[0].textContent === RUNNING_EN && /chat-command-running/.test(l1[0].className) && l2.length === 0 && l3.length === 0, 'THE PAGE: ONE line under the Codex row that carries the fact (its words the sentence); none under a row without it, nor under the Claude reader\'s', { l1, l2, l3 });
   } finally { if (hadDoc) globalThis.document = doc0; else delete globalThis.document; }
