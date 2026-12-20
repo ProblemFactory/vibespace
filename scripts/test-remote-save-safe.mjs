@@ -520,7 +520,7 @@ try {
       const go = (o, cmd) => { const r1 = run(cmd ? cmd(o.h) : cmdOf(o.h, 'abc144', IS.SYNC_FILE, null, NB), o.q, BIG); fs.chmodSync(o.dir, 0o755); return { r1, body: fs.readFileSync(o.h, 'utf8') }; };
       const full = go(noTemp({ DF_AVAIL: '0' }));
       const neg = go(noTemp({ DF_AVAIL: '-50' }));
-      const NO_SIGN = (h) => cut(cmdOf(h, 'abc144', IS.SYNC_FILE, null, NB), 'case "${a#-}:$h" in', 'case "$a:$h" in');
+      const NO_SIGN = (h) => cut(cut(cmdOf(h, 'abc144', IS.SYNC_FILE, null, NB), 'case "${a#-}:$h" in', 'case "$a:$h" in'), 'dg="${a#-}:$h"', 'dg="$a:$h"');   // the digits loop strips the sign too
       const negRed = go(noTemp({ DF_AVAIL: '-50' }), NO_SIGN);
       const root = go(noTemp({ DF_AVAIL: '0', DF_USED: '100', ID_U: '0' }));
       const NO_RESERVE = (h) => cut(cmdOf(h, 'abc144', IS.SYNC_FILE, null, NB), 'if [ "$(id -u)" = 0 ] && [ -n "${2-}" ]; then a=$(( $1 - $2 )); fi; ', '');
@@ -682,7 +682,8 @@ try {
       'for a in 1 2 0 "" "!" "(" ")" "-n" "=" "-f"; do for b in 1 0 "" "=" "!"; do o=$( { [ "$a" != "$b" ] || printf y; }; printf ":%s" "$?" ); n=$( { vs_nt [ "$a" = "$b" ] || printf y; }; printf ":%s" "$?" ); echo "B|$a|$b|$o|$n"; done; done',
       'for v in 1 5 x "" "1 2"; do o=$( [ ! "$v" -gt 1 ]; printf "s%s" "$?"; { [ ! "$v" -gt 1 ] || printf y; } ); n=$( vs_nt [ "$v" -gt 1 ]; printf "s%s" "$?"; { vs_nt [ "$v" -gt 1 ] || printf y; } ); echo "X|$v|$o|$n"; done 2>/dev/null',
       'for st in 0 1 2 3 127; do k=0; if ! r "$st"; then o="T$k"; else o="F$k"; fi; k=0; if vs_no r "$st"; then n="T$k"; else n="F$k"; fi; echo "C|$st|$o|$n"; done',
-      'for st in 0 1 4; do for t in "$W/out" "$W/no/out"; do o=$(if ! { k=0; r "$st"; } > "$t"; then printf "T$k"; fi; printf ":%s" "$?"); n=$(if { k=0; r "$st"; } > "$t"; then :; else printf "T$k"; fi; printf ":%s" "$?"); echo "D|$st|$t|$o|$n"; done; done 2>/dev/null',
+      'for st in 0 1 4; do for t in "$W/out" "$W/no/out"; do L=D; [ "$t" = "$W/out" ] || L=R; o=$(if ! { k=0; r "$st"; } > "$t"; then printf "T$k"; fi; printf ":%s" "$?"); n=$(if { k=0; r "$st"; } > "$t"; then :; else printf "T$k"; fi; printf ":%s" "$?"); echo "$L|$st|$t|$o|$n"; done; done 2>/dev/null',
+      'for t in "$W/out" "$W/no/out"; do o=$(if ! cat < /dev/null > "$t"; then printf T; fi; printf ":%s" "$?"); n=$(if cat < /dev/null > "$t"; then :; else printf T; fi; printf ":%s" "$?"); echo "S|$t|$o|$n"; done 2>/dev/null',
       'oe() { case "${a#-}:$h" in *[!0-9:]*|:*|*:) return 0 ;; esac; return 1; }; ne() { case "${a#-}:$h" in :*|*:) return 0 ;; esac; dg="${a#-}:$h"; while [ -n "$dg" ]; do case $dg in [0-9:]*) dg=${dg#?} ;; *) return 0 ;; esac; done; return 1; }',
       'for a in 0 123 -50 "" 1.5 12a - --5 " 5" "1 2" "4:4" "+3" "0x1"; do for h in 0 4 "" x "7:"; do oe; o=$?; ne; n=$?; echo "E|$a|$h|$o|$n"; done; done; a=$(printf \'1\\n2\'); for h in 0 4; do oe; o=$?; ne; n=$?; echo "E|newline|$h|$o|$n"; done',
     ].join('\n');
@@ -691,11 +692,14 @@ try {
       if (!real(bin)) continue;
       const W = path.join(ROOT, `forms-${bin}`); fs.mkdirSync(W, { recursive: true });
       const r = cp.spawnSync(bin, [...pre, '-c', FORMS], { encoding: 'utf8', env: { ...process.env, W } });
-      const rows = String(r.stdout || '').split('\n').filter(Boolean).map((l) => l.split('|')), unequal = rows.filter((x) => x[x.length - 2] !== x[x.length - 1]);
-      formsRun.push({ shell: [bin, ...pre].join(' '), n: rows.length, unequal: unequal.slice(0, 5).map((x) => x.join('|')), both: [...'ABCDEX'].every((L) => new Set(rows.filter((x) => x[0] === L).map((x) => x[x.length - 2])).size >= 2) });
+      const rows = String(r.stdout || '').split('\n').filter(Boolean).map((l) => l.split('|')), unequal = rows.filter((x) => x[0] !== 'R' && x[x.length - 2] !== x[x.length - 1]);
+      // R: a compound whose REDIRECTION the shell refuses — the new form takes the else branch everywhere (POSIX: the redirection's failure is
+      // the compound's, and «!» turns it); the release's form answers the same EXCEPT under bash, which returns 1 there without its «!»
+      const R = rows.filter((x) => x[0] === 'R'), rNew = R.length === 3 && R.every((x) => /^T/.test(x[x.length - 1])), rOld = R.filter((x) => x[x.length - 2] !== x[x.length - 1]).length;
+      formsRun.push({ shell: [bin, ...pre].join(' '), n: rows.length, unequal: unequal.slice(0, 5).map((x) => x.join('|')), rNew, rOld, both: [...'ABCDEX'].every((L) => new Set(rows.filter((x) => x[0] === L).map((x) => x[x.length - 2])).size >= 2) });
     }
-    ok(formsRun.length > 0 && formsRun[0].shell === 'sh' && formsRun.every((x) => x.n === 223 && !x.unequal.length && x.both),
-      `(a) the five forms, every branch, under ${formsRun.map((x) => x.shell).join(', ')}: 223 cases each, the old form and the new answer alike — A «[ ! X ]» → «vs_nt [ X ]» (a || list and an && list; X: a test that FAILS, its status 2 kept), B «[ a != b ]» → «vs_nt [ a = b ]», C «if ! cmd» → «if vs_no cmd» (the command run once, every status), D «if ! { … } > f; then X» → «if { … } > f; then :; else X» (its redirection refused too), E the digits case → its two edge cases and a loop of the shell's own trims (no outside program)`, formsRun);
+    ok(formsRun.length > 0 && formsRun[0].shell === 'sh' && formsRun.every((x) => x.n === 225 && !x.unequal.length && x.both && x.rNew && (x.rOld === 0 || /^bash\b/.test(x.shell))),
+      `(a) the five forms, every branch, under ${formsRun.map((x) => x.shell).join(', ')}: 225 cases each, the old form and the new answer alike — A «[ ! X ]» → «vs_nt [ X ]» (a || list and an && list; X: a test that FAILS, its status 2 kept), B «[ a != b ]» → «vs_nt [ a = b ]», C «if ! cmd» → «if vs_no cmd» (the command run once, every status), D «if ! { … } > f; then X» → «if { … } > f; then :; else X» — and a SIMPLE command whose redirection is refused, alike everywhere; ONE NAMED DIFFERENCE: a COMPOUND whose redirection is refused — the new form takes its else branch under every shell (POSIX), the release's form too except under bash, which returns 1 there and drops its «!» (${formsRun.filter((x) => x.rOld).map((x) => x.shell).join(', ') || 'no bash here'}) — the scene below shows what that made of a save, E the digits case → its two edge cases and a loop of the shell's own trims (no outside program)`, formsRun);
     // (b) THE TEXT: the release's script, its sixteen «!» rewritten by THE TABLE (each old form found as often as the table says)
     // and its three values moved from the text to arguments, IS today's script byte for byte (its lines joined by «; »)
     const T16 = [   // [form, the release's text, today's, how often, where (the rows of the unit's line, in the release's order)]
@@ -775,6 +779,20 @@ try {
     console.log(`  the scenes (the road, the rows of the line's table walked, its word said where this machine forms that road): ${table.map((x) => `${x.scene} [${x.road}: ${x.rows}] ${x.equal ? '=' : '≠'}${x.said === null ? ' (its word not asked here)' : ''}`).join(' · ')}`);
     ok(table.every((x) => x.equal && x.said !== false) && ['safe', 'copy', 'direct'].every((road) => table.some((x) => x.road === road && /CUT/.test(x.scene))),
       `(c) ${table.length} scenes, each under the release's command and today's built one: the same words, the same file, the same temps left, the same steps — the safe road, the copy road and the direct road, each with a cut`, table.filter((x) => !x.equal || x.said === false));
+    // THE NAMED DIFFERENCE, ITS SCENE (the gate at c42ef3322): bash as the far machine's sh, the direct road into a file the machine
+    // refuses to open (read-only, its old bytes as many as the new): the release's form took NEITHER branch there — its refusal skipped,
+    // its count read the OLD file: «VS-SAVE-DIRECT» — a FALSE «saved»; today's: the machine's own refusal, «not saved», the file as it was
+    if (!real('bash') || isRoot) console.log(`  ⊘ SKIP the scene under bash as the far sh: ${isRoot ? 'this run is root (it opens a read-only file)' : 'no bash on this machine'}`);
+    else {
+      const BSH = path.join(ROOT, 'bash-as-sh'); fs.mkdirSync(BSH, { recursive: true }); fs.writeFileSync(path.join(BSH, 'sh'), `#!/bin/sh\nexec ${real('bash')} --posix "$@"\n`); fs.chmodSync(path.join(BSH, 'sh'), 0o755);
+      const OLDN = 'o'.repeat(N + 10);
+      const roOf = (underBash) => { const q = scene({ TMPDIR: '/nonexistent-folder-of-this-suite' }), dir = path.join(q.d, 'ro'); fs.mkdirSync(dir); const f = path.join(dir, 'notes.txt'); fs.writeFileSync(f, OLDN); fs.chmodSync(f, 0o444); fs.chmodSync(dir, 0o555); if (underBash) q.e.PATH = `${BSH}:${q.e.PATH}`; return { q, dir, f }; };
+      const playRo = (underBash, form) => { const o = roOf(underBash), c = form === 'release' ? REL.buildRemoteSave({ file: o.f, bytes: N, rnd: 'abc181', syncFile: IS.SYNC_FILE, direct: null }) : cmdOf(o.f, 'abc181', IS.SYNC_FILE, null, N); const r = run(c, o.q, NEW, underBash ? path.join(BSH, 'sh') : 'sh'); fs.chmodSync(o.dir, 0o755); fs.chmodSync(o.f, 0o644); return { r, body: fs.readFileSync(o.f, 'utf8') }; };
+      const relB = playRo(true, 'release'), newB = playRo(true, 'built'), relD = playRo(false, 'release'), newD = playRo(false, 'built');
+      const refused = (x) => x.r.rc !== 0 && !/VS-SAVE-/.test(x.r.out) && x.body === OLDN;
+      ok(refused(newB) && refused(newD) && refused(relD) && relB.r.rc === 0 && /VS-SAVE-DIRECT no-temp/.test(relB.r.out) && relB.body === OLDN,
+        'THE NAMED DIFFERENCE, its scene: bash as the far sh, a direct write into a file the machine refuses to open (its old bytes as many as the new): today\'s command — the machine\'s own refusal, «not saved», the file as it was (as under sh, and as the release under sh); the RELEASE\'s under bash — «VS-SAVE-DIRECT» with the file untouched: a FALSE «saved» (its «!» dropped by bash, its refusal skipped)', { relB, newB, relD, newD });
+    }
     // THE TABLE's OWN REDS: a deliberately WRONG rewrite of each form (its branch turned, in a copy) answers otherwise on the scene that walks it
     const REDS = [   // [form, the scene, today's text, the wrong one, what the wrong one does there, what it needs]
       ['A', 'a plain file', 'vs_nt [ -r "$t" ] || sync_file', '[ -r "$t" ] || sync_file', (p) => !p.s.log().some((l) => l === 'sync -d -- D/.vs-save-R'), 'the temp never synced', ['safe']],
