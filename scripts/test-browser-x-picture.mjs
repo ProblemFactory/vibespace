@@ -888,11 +888,33 @@ console.log('— ⑨ r7593: a person watches a tab hidden in its window on the X
     await P2.ev(`window.app.openBrowserLive({ sessionId: ${JSON.stringify(S1.sessionId)}, profileId: ${JSON.stringify(PID)} })`);
     await until(() => P2.l('app.wm.focusWindow(w.id); w.element.style.left = "20px"; w.element.style.top = "10px"; w.element.style.width = "1300px"; w.element.style.height = "920px"; if (w.onResize) w.onResize(); return true;'), 15000, 200);
     x2 = await until(async () => { const x = await P2.l('return L.x();'); return x && x.mounted && x.status === 'connected' ? x : null; }, 45000, 200);
+    // 主开发 r14367 (the box row 3520 at 2.369.451's candidate: red, its twin 3535 green at the same tip): the FIRST page was read ONCE
+    // right after the second page's hold and stood in «background-settle» — the view's own settle (src/browser-picture.js BG_SETTLE_MS),
+    // which a watch enters only when the hub's record of that watch flips from «polling» to «screencast» for the same tab
+    // (src/lib/browser-live-window.js watchSettleStep, r7593). THE MOVER, NAMED: the first page's watch record and its picture are
+    // sampled through the second page's whole hold; a settle found after it is WAITED OUT ON ITS OWN CLOCK (at most two settles and a
+    // second), never by a margin — and the first page must be back on the tab's OWN picture with the X window never mounted meanwhile.
+    // A watch the hub keeps on «screencast» for a tab still hidden ends red, the flips said
+    const firstLog = [], f0 = Date.now(); let sampling = true;
+    const watchMode = (V) => V.l('const s = L.state(); return s.tabRow && s.tabRow.watch ? s.tabRow.watch.mode : null;');
+    const firstSampler = (async () => { while (sampling) { const q = await view(P); firstLog.push({ ms: Date.now() - f0, mode: await watchMode(P), why: q.why, mounted: !!q.mounted }); await sleep(100); } })();
     zh = await watchAndHold(P2, 6000);
+    sampling = false; await firstSampler;
     firstBeside = await ownNow(P);
+    let settleWait = null;
+    if (firstBeside && !firstBeside.own && firstBeside.why === 'background-settle') {
+      const s0 = Date.now(); let back = null;
+      while (!back && Date.now() - s0 < 2 * PIC.BG_SETTLE_MS + 1000) { const q = await view(P); firstLog.push({ ms: Date.now() - f0, mode: await watchMode(P), why: q.why, mounted: !!q.mounted }); const o = await ownNow(P); if (o.own) back = o; else await sleep(100); }
+      settleWait = { ms: Date.now() - s0, boundMs: 2 * PIC.BG_SETTLE_MS + 1000, back: !!back };
+      if (back) firstBeside = { ...back, settled: settleWait };
+    }
+    const flips = firstLog.filter((e, i) => i > 0 && e.mode !== firstLog[i - 1].mode).map((e) => ({ ms: e.ms, to: e.mode }));
+    const firstMounts = firstLog.filter((e) => e.mounted).length;
+    if (flips.length || settleWait) console.log(`  · ⑨ zh — THE FIRST PAGE's watch beside the second: ${firstLog.length} samples, its watch record's flips ${JSON.stringify(flips)} (a flip to «screencast» starts the view's settle, ${PIC.BG_SETTLE_MS} ms), whys ${JSON.stringify([...new Set(firstLog.map((e) => e.why))])}, X mounted in ${firstMounts} samples; the settle waited out: ${JSON.stringify(settleWait)}`);
+    firstBeside = { ...firstBeside, firstMounts, flips };
     if (zh.own) await shot9(P2, 'zh-x9-watched-hidden-tab');
   }
-  ok(!!P2.ready && !!x2 && !!zh && !!zh.own && zh.mounts === 0 && zh.off === zh.samples && !!zhRow && gateOf(zh.own.tip.includes(zhRow)) && !!firstBeside && firstBeside.own === true,
+  ok(!!P2.ready && !!x2 && !!zh && !!zh.own && zh.mounts === 0 && zh.off === zh.samples && !!zhRow && gateOf(zh.own.tip.includes(zhRow)) && !!firstBeside && firstBeside.own === true && firstBeside.firstMounts === 0,
     `⑨ zh — the same watch in Chinese, in a SECOND page BESIDE the first page's own watch of that tab (B-4de8): the tab's own picture held (${zh ? zh.mounts : '–'} X mounts in ${zh ? zh.samples : '–'} samples), its words the zh row («${zhRow}»); the first page meanwhile still draws its own picture of the tab (${JSON.stringify(firstBeside && firstBeside.px)})`,
     JSON.stringify({ x2: !!x2, clicked: zh && zh.clicked, mounts: zh && zh.mounts, samples: zh && zh.samples, tip: zh && zh.own && zh.own.tip, seen: zh && zh.seen, firstBeside }));
   // back on the agent's tab — the FIRST page (its chip): the X picture returns to ITS window; the second page's watch stands alone and
