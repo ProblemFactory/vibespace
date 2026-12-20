@@ -11433,18 +11433,21 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   }
   _boundMoving.add(key);
   boundKeeper();
+  const hold = av.hold != null ? String(av.hold) : null;
+  if (hold) _boundHolds.add(hold);
   // r14190 (B) 2: A FIELD STILL UN-NOTED — an earlier pool move of this conversation that LANDED and whose note threw — is noted NOW,
   // before this move's row is written over it (law 2: a restart the pool made is never counted less); a note that throws again keeps
-  // that field as it stands, and this move waits: the owner is asked instead
-  if (!(await notePriorField(backend, conv, now))) {
-    _boundMoving.delete(key);
+  // that field as it stands, and this move waits: the owner is asked instead. Judged in the call's own turn, AFTER the hold is kept
+  // (the keeper renews only what _boundHolds names): nothing owed ⇒ nothing awaited; owed ⇒ its mark on disk before the mover writes
+  const prior = notePriorField(backend, conv, now);
+  if (!prior.ok) {
+    _boundMoving.delete(key); if (hold) _boundHolds.delete(hold);
     try { spendGuard.release({ hold: av.hold }); } catch { }
     console.log(`[pool] bound-move ${b.pid}/${sid}: an earlier move's note still owed threw again (guard-threw) — this move waits; the owner is asked instead`);
     fileBoundMoveAsk(b, session, conv, to, w, now, basis);
     return null;
   }
-  const hold = av.hold != null ? String(av.hold) : null;
-  if (hold) _boundHolds.add(hold);
+  if (prior.mark) { try { await prior.mark; } catch { } }
   markBoundEnded(sid, now);   // R4: from here a wall on this session decides nothing
   console.log(`[pool] bound-move ${b.pid}/${sid}: the pool moves it to ${journalWordOf(to)} by itself (${basis || 'basis unknown'})`);   // R7 (r13970): its basis by its code word
   // the page that holds it NOW (read before the mover's end: an ended session may keep no client to name)
@@ -11490,17 +11493,18 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
 const holdersStore = () => { try { return conversationHolders() || null; } catch { return null; } };
 const _cutNoteSaid = new Set();   // r14152 (1): a row whose start note threw, said ONCE by its code (guard-threw)
 /** r14190 (B) 2: the conversation's row still carrying a field its move never got noted (the move LANDED on the field's account, the note
- *  threw) is noted here, once, and marked → true (nothing owed, or noted now) | false (the note threw again: the field stands as it was) */
-async function notePriorField(backend, conv, now = Date.now()) {
+ *  threw) is noted here, once, and its mark asked — in the caller's own turn (nothing awaited here) → { ok: true, mark: null } (nothing
+ *  owed) | { ok: true, mark: <the mark's write> } (noted now) | { ok: false } (the note threw again: the field stands as it was) */
+function notePriorField(backend, conv, now = Date.now()) {
   const CH = holdersStore();
-  if (!CH || typeof CH.rowOf !== 'function') return true;
-  let row = null; try { row = CH.rowOf(backend, conv); } catch { return true; }
+  if (!CH || typeof CH.rowOf !== 'function') return { ok: true, mark: null };
+  let row = null; try { row = CH.rowOf(backend, conv); } catch { return { ok: true, mark: null }; }
   const p = row && !row.memberOf ? row.pool : null;
-  if (!p || p.noted || row.state === 'moving' || row.holder !== p.restartOn) return true;
+  if (!p || p.noted || row.state === 'moving' || row.holder !== p.restartOn) return { ok: true, mark: null };
   const identity = { key: wallKeyFor({ _accountId: p.restartOn, backend, _webuiId: p.sid || null }), name: nameOf(p.restartOn) };
-  try { spendGuard.note({ reason: 'pool-restart', identity, hold: null, now }); } catch { return false; }   // hold: null — that move's hold was converted or released long ago
-  try { await CH.markPoolNoted(backend, conv); } catch { }
-  return true;
+  try { spendGuard.note({ reason: 'pool-restart', identity, hold: null, now }); } catch { return { ok: false }; }   // hold: null — that move's hold was converted or released long ago
+  let mark = null; try { mark = CH.markPoolNoted(backend, conv); } catch { }
+  return { ok: true, mark };
 }
 /** the account a conversation LEFT at a wall, remembered until that reset (never offered again before it) — the uncut move's landing
  *  and the start's cut move that landed (r14190 (B) 1) */
