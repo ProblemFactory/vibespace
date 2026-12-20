@@ -184,11 +184,28 @@ function attach(sock, { paused = false } = {}) {
   let buf = '', bytes = 0, maxN = 0, minN = Infinity;
   const seen = new Set();
   p.onData((d) => { bytes += Buffer.byteLength(d); buf = (buf + d).slice(-400000); for (const m of d.matchAll(/"n":(\d+)/g)) { const v = Number(m[1]); if (seen.size < 20000) seen.add(v); if (v > maxN) maxN = v; if (v < minN) minN = v; } });
+  let exited = false; p.onExit(() => { exited = true; });   // r14522 (1): its end is a FACT (node-pty reaped it), never a typed settle
   if (paused) { try { p.pause(); } catch { } }
   /** the numbers missing between minN and maxN (a torn line at a cut may hide one number — the parse needs the whole `"n":N`) */
   const gaps = () => { const g = []; for (let v = (minN === Infinity ? 0 : minN); v <= maxN && g.length < 50; v++) if (!seen.has(v)) g.push(v); return g; };
-  return { p, pid: p.pid, bytes: () => bytes, maxN: () => maxN, minN: () => (minN === Infinity ? 0 : minN), gaps, text: () => buf, kill: () => { try { p.kill(); } catch { } } };
+  return { p, pid: p.pid, bytes: () => bytes, maxN: () => maxN, minN: () => (minN === Infinity ? 0 : minN), gaps, text: () => buf, gone: () => exited, kill: () => { try { p.kill(); } catch { } } };
 }
+
+// 主开发 r14522 (1): THE PRODUCT'S CLOCKS, read from its modules (never typed here) — a window that stands where the product states
+// nothing (§1's raw dtach runs no detector; §5's no-heal decision says nothing) is built from them, its margin named where it stands
+const UI_SRC = fs.readFileSync(path.join(REPO, 'src/server/user-input.js'), 'utf8');
+const SS_SRC = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
+const DETECT_MS = Number((/\}, STDIN_CONFIRM_MS\); \}, (\d+)\);/.exec(UI_SRC) || [])[1]);
+const CONFIRM_MS = Number((/const STDIN_CONFIRM_MS = (\d+);/.exec(UI_SRC) || [])[1]);
+const REPLAY_MS = Number((/function replayHeldInputs\([\s\S]*?\}, (\d+)\);/.exec(SS_SRC) || [])[1]);
+const ATTACH_PROBE_MS = Number((/const ATTACH_PROBE_MS = (\d+);/.exec(SS_SRC) || [])[1]);
+// A SECOND MESSAGE TYPED INSIDE THE FIRST ONE'S WINDOW (⑥ and ⑧) — the one clock no fact can place: the event it must follow (the
+// first heal, then its replay) comes AFTER it is sent. The first heal comes CONFIRM_MS after the first stage and its replay REPLAY_MS
+// after that; SPACING_MARGIN_MS past the replay the second detector asks, so by then the heal's new attach has spoken and the replay
+// has landed; and the whole stays inside DETECT_MS, so the second message is typed while the first one's detector has not judged
+// (the bridge still swallows it). At today's clocks: the release's 2 s
+const SPACING_MARGIN_MS = 900, SPACING = CONFIRM_MS + REPLAY_MS + SPACING_MARGIN_MS;
+ok(DETECT_MS > 0 && CONFIRM_MS > 0 && REPLAY_MS > 0 && ATTACH_PROBE_MS > 0 && SPACING < DETECT_MS, `the product's clocks, read from its modules: the detector's first stage ${DETECT_MS} ms, its confirm ${CONFIRM_MS} ms (src/server/user-input.js), the heal's replay ${REPLAY_MS} ms, the attach probe's window ${ATTACH_PROBE_MS} ms (src/server/session-stdout.js); the second message's spacing ${SPACING} ms (confirm + replay + a margin of ${SPACING_MARGIN_MS} ms) inside the first stage`);
 
 // ═══ §1 THE PREMISE on raw dtach + node-pty ═══════════════════════════════════
 console.log('\n§1 the premise — the leak, the orphan, the dead attach, the cure\'s order (raw dtach 0.9 + node-pty, no server)');
@@ -196,9 +213,20 @@ console.log('\n§1 the premise — the leak, the orphan, the dead attach, the cu
   const sock = path.join(ROOT, 'cw-raw');
   const prog = path.join(ROOT, 'raw.prog');
   const INLOG = path.join(ROOT, 'raw.in'), RAWBLOCK = path.join(ROOT, 'raw.block');   // r4456: ⑥'s program can be HELD (its block flag)
-  execFileSync(DTACH, ['-n', sock, '-E', '-r', 'none', process.execPath, WRITER, prog, '5', INLOG, RAWBLOCK]);
+  // r14522 (1)/(3): a §1 wait waits on a FACT — a record, a preamble, a client's reaped end, the writer's stall — bounded at 15 s, its
+  // expiry a named line printing what it waited for and what it read
+  const seen1 = async (what, pred, read = () => '') => { if (!(await until(pred, 15000, 20))) ok(false, `§1 harness: ${what} — not seen within 15 s (read: ${read()})`); };
+  // THE WRITER'S STALL, read off its own progress stamp (its count and the time of its last record): it writes one every RAW_TICK_MS,
+  // so a stamp STALL_SEEN_MS old is a hundred ticks missed — a blocked tty write, never a late timer (a loaded box's timer lateness
+  // stays far under it: the margin, named). A stall is an absence — no event states it — so this window is the writer's own tick × 100
+  const RAW_TICK_MS = 5, STALL_SEEN_MS = RAW_TICK_MS * 100;
+  const stalled = (what) => seen1(`${what}: the writer stalled (its stamp ${STALL_SEEN_MS} ms old)`, () => { const q = progressOf(prog); return q.t > 0 && Date.now() - q.t >= STALL_SEEN_MS; }, () => { const q = progressOf(prog); return `its last record ${q.n}, ${q.t ? Date.now() - q.t : '—'} ms ago`; });
+  execFileSync(DTACH, ['-n', sock, '-E', '-r', 'none', process.execPath, WRITER, prog, String(RAW_TICK_MS), INLOG, RAWBLOCK]);
   await until(() => fs.existsSync(sock), 3000);
-  const healthy = attach(sock); await sleep(600); healthy.kill(); await sleep(200);
+  const healthy = attach(sock);
+  await seen1('a healthy attach streams more than 20 records', () => healthy.maxN() > 20, () => `${healthy.maxN()} seen`);
+  healthy.kill();
+  await seen1('the healthy attach\'s client ended', () => healthy.gone(), () => `client ${healthy.pid}`);
   ok(healthy.maxN() > 20, `precondition: a healthy attach streams the writer's records (${healthy.maxN()} seen)`);
 
   // THE OLD SERVER: a node process that attaches through node-pty, then spawns a
@@ -218,7 +246,7 @@ setTimeout(() => {
 `);
   spawnSync(process.execPath, [OLD], { stdio: 'ignore', timeout: 10000 });
   const old = JSON.parse(fs.readFileSync(path.join(ROOT, 'old.json'), 'utf8'));
-  await sleep(2500);
+  await stalled('the orphan formed');   // was a typed 2.5 s settle
   const clientPts = ptsIndexOfStdout(old.client);
   ok(clientPts != null && verdictOf(ptmxIndexes(old.holder).includes(clientPts)),
     `① THE LEAK: a child spawned AFTER the attach holds the attach's pty master (holder ${old.holder} holds ptmx tty-index ${clientPts}) — node-pty's forkpty master has no FD_CLOEXEC`,
@@ -232,9 +260,11 @@ setTimeout(() => {
   ok(p2.n === p1.n, `③ THE STALL: the writer inside the session is BLOCKED (record ${p1.n} → ${p2.n} in 1.2 s) — the master waits for the stuck orphan`);
 
   const fresh = attach(sock);
-  await sleep(4000);
+  // the window IS the product's: the attach probe's own ATTACH_PROBE_MS (read above, from its module) — what an attach shows inside
+  // it is what the probe judges; no margin (the reading is the probe's window, not a guess at it)
+  await sleep(ATTACH_PROBE_MS);
   ok(fresh.bytes() <= 6 && fresh.maxN() === 0,
-    `④ THE DEAD BRIDGE: a fresh attach gets only its own ${fresh.bytes()}-byte clear-screen preamble in 4 s and no record — what the 09-09 attach probe reads as alive`,
+    `④ THE DEAD BRIDGE: a fresh attach gets only its own ${fresh.bytes()}-byte clear-screen preamble in the attach probe's ${ATTACH_PROBE_MS} ms and no record — what the 09-09 attach probe reads as alive`,
     JSON.stringify(fresh.text().slice(0, 80)));
   const frozenAt = progressOf(prog).n;
   // THE CURE'S ORDER: the attach is already connected — end the orphan now.
@@ -254,12 +284,12 @@ setTimeout(() => {
     `THE HOLE a dead client swallows is bounded by its buffers: ${hole} record(s) (~${Math.round(hole * 430 / 1024)} KB) between the old server's last record ${oldMax} and the new client's first ${fresh.minN()} — in the transcript and the .buf, never live, never counted by the card`);
   fresh.kill();
   // CONTROL of the order: end the orphan FIRST, attach after — dtach discards every read while no client is attached.
-  await sleep(300);
+  await seen1('the freed attach\'s client ended', () => fresh.gone(), () => `client ${fresh.pid}`);   // was a typed 300 ms
   const OLD2 = OLD.replace('.js', '2.js');
   fs.writeFileSync(OLD2, fs.readFileSync(OLD, 'utf8').replace(path.join(ROOT, 'old.json'), path.join(ROOT, 'old2.json')));
   spawnSync(process.execPath, [OLD2], { stdio: 'ignore', timeout: 10000 });
   const old2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'old2.json'), 'utf8'));
-  await sleep(2500);
+  await stalled('the second orphan formed');   // was a typed 2.5 s settle
   const frozen2 = progressOf(prog).n;
   process.kill(old2.client, 'SIGKILL');
   await sleep(400);                               // the gap a kill-then-attach order leaves (a spawn takes about this long under load)
@@ -267,22 +297,26 @@ setTimeout(() => {
   await until(() => late.maxN() > 0, 4000);
   ok(late.minN() - frozen2 > 12, `CONTROL (the other order): end the orphan first, attach 400 ms later — ${late.minN() - frozen2 - 1} record(s) the unblocked writer poured out meanwhile are DISCARDED by the master (no client attached)`);
   late.kill();
+  await seen1('the late attach\'s client ended', () => late.gone(), () => `client ${late.pid}`);   // was a typed 300 ms (below)
   // ⑥ THE DETECTOR'S RE-SEND (verify r1): a client that CONNECTED (it spoke its preamble) but was never attached
   // forwards the input into the master's socket queue, and the master reads that queue — attach, then the pushes —
   // AFTER the client dies: the input lands ONCE. The broken-stdin detector used to re-send it through the new
   // attach: TWICE (the 15:05 shape, reproduced). It re-sends only through a bridge that never spoke now.
-  await sleep(300);
   const OLD3 = OLD.replace('.js', '3.js');
   fs.writeFileSync(OLD3, fs.readFileSync(OLD, 'utf8').replace(path.join(ROOT, 'old.json'), path.join(ROOT, 'old3.json')));
   spawnSync(process.execPath, [OLD3], { stdio: 'ignore', timeout: 10000 });
   const old3 = JSON.parse(fs.readFileSync(path.join(ROOT, 'old3.json'), 'utf8'));
-  await sleep(2500);
+  await stalled('the third orphan formed');   // was a typed 2.5 s settle
   const typed = (mark) => { try { return (fs.readFileSync(INLOG, 'utf8').match(new RegExp(mark, 'g')) || []).length; } catch { return 0; } };
-  const c1 = attach(sock); await sleep(1000);
+  const c1 = attach(sock);
+  await seen1('the fresh attach\'s client spoke its preamble (connected)', () => c1.bytes() > 0, () => `${c1.bytes()} bytes`);   // was a typed 1 s
   ok(c1.bytes() <= 6 && verdictOf(alive(old3.client)), `⑥ setup: a fresh attach is connected but not attached (${c1.bytes()} bytes) while the orphan ${old3.client} holds the master — the stuck-master shape`);
-  c1.p.write('VSTYPED-once\r'); await sleep(2000);           // the detector's 5 s: no ack, no byte…
-  c1.p.write('VSTYPED-two\r'); c1.p.write('{"type":"_frame_file","path":"/x/VSPTR.json"}\r'); await sleep(3000);   // verify r2: a second message and an image paste's pointer line typed INSIDE the window
-  ok(typed('VSTYPED-once') === 0 && typed('VSTYPED-two') === 0 && typed('VSPTR') === 0, '⑥ setup: 5 s later none of the three inputs has reached the program (the master never read the unattached client)');
+  // the detector's window, modelled on raw dtach (no detector runs here, so nothing states it): the product's own first stage
+  // DETECT_MS (read above, from its module), no margin — the reading is what the detector sees inside it; the second message and the
+  // pointer line typed INSIDE it at SPACING (verify r2's placement; its words where SPACING is built)
+  const t6 = Date.now(); c1.p.write('VSTYPED-once\r'); await sleep(SPACING);           // no ack, no byte…
+  c1.p.write('VSTYPED-two\r'); c1.p.write('{"type":"_frame_file","path":"/x/VSPTR.json"}\r'); await sleep(Math.max(0, DETECT_MS - (Date.now() - t6)));   // verify r2: a second message and an image paste's pointer line typed INSIDE the window
+  ok(typed('VSTYPED-once') === 0 && typed('VSTYPED-two') === 0 && typed('VSPTR') === 0 && c1.maxN() === 0, `⑥ setup: the detector's ${DETECT_MS} ms later none of the three inputs has reached the program and no record reached the client (the master never read the unattached client)`);
   c1.kill(); const c2 = attach(sock);                        // the heal's order: kill the old client, spawn the new one
   await until(() => c2.maxN() > 0, 4000);
   // r4456 (the flake census, round 2): each landing below is judged once it HAS landed (a 15 s bound, its expiry a named line), never at
@@ -314,15 +348,18 @@ setTimeout(() => {
   for (const resend of [false, true]) {
     const tag = resend ? 'B-ctl' : 'B';
     const sockB = path.join(ROOT, 'cw-raw-' + tag), progB = path.join(ROOT, tag + '.prog'), inB = path.join(ROOT, tag + '.in'), flag = path.join(ROOT, tag + '.block');
-    execFileSync(DTACH, ['-n', sockB, '-E', '-r', 'none', process.execPath, WRITER, progB, '5', inB, flag]);
+    execFileSync(DTACH, ['-n', sockB, '-E', '-r', 'none', process.execPath, WRITER, progB, String(RAW_TICK_MS), inB, flag]);
     await until(() => fs.existsSync(sockB), 3000);
     const b1 = attach(sockB); await until(() => b1.maxN() > 5, 4000);
     fs.writeFileSync(flag, '1');   // the wrapper is blocked from its next tick, HELD until the flag is lifted (r4456)
     if (!(await until(() => fs.existsSync(flag + '.blocked'), 5000))) ok(false, `⑦ harness (${tag}): the writer never took its hold within 5 s`);
-    const f1 = progressOf(progB).n; await sleep(500); const f2 = progressOf(progB).n;
+    // the hold is a FACT (its «.blocked» mark): the writer's count read at it, and read again at the window's end — never a typed
+    // 500 ms of its own
+    const f1 = progressOf(progB).n;
     const typedB = () => { try { return (fs.readFileSync(inB, 'utf8').match(/VSTYPED-B/g) || []).length; } catch { return 0; } };
     const sentB = () => { try { return /VSSENT-B/.test(fs.readFileSync(inB, 'utf8')); } catch { return false; } };
-    b1.p.write('VSTYPED-B\r'); await sleep(5000);               // the detector's 5 s
+    b1.p.write('VSTYPED-B\r'); await sleep(DETECT_MS);               // the detector's first stage, read from its module (no detector runs here: nothing states it), no margin
+    const f2 = progressOf(progB).n;
     const quietSetup = f1 === f2 && typedB() === 0 && b1.maxN() > 5;
     b1.kill(); const b2 = attach(sockB);
     if (resend) { await sleep(500); try { b2.p.write('VSTYPED-B\r'); } catch { } }   // what the detector did before verify r1
@@ -337,7 +374,7 @@ setTimeout(() => {
     try { b2.p.write('VSSENT-B\r'); } catch { }   // an ORDER FACT: everything typed before it lands before it
     if (!(await until(() => sentB(), 15000))) ok(false, `⑦ harness (${tag}): the order mark typed after the hold never reached the program within 15 s`);
     const streams = await until(() => b2.maxN() > 0, 15000);
-    if (!resend) ok(gateOf(quietSetup) && typedB() === 1 && verdictOf(streams), `⑦ a HEALTHY master, the wrapper blocked (writer ${f1}→${f2}, nothing typed reached it in 5 s): the fix's sequence lands the input ONCE (${typedB()}×) and the new attach streams`);
+    if (!resend) ok(gateOf(quietSetup) && typedB() === 1 && verdictOf(streams), `⑦ a HEALTHY master, the wrapper blocked (writer ${f1}→${f2}, nothing typed reached it in the detector's ${DETECT_MS} ms): the fix's sequence lands the input ONCE (${typedB()}×) and the new attach streams`);
     else ok(gateOf(quietSetup) && typedB() === 2, `⑦ CONTROL: the old re-send through the new attach lands it TWICE here too (${typedB()}×) — the rule is right in both shapes`);
     b2.kill(); for (const p of attachClientsOf(sockB)) { try { process.kill(p, 'SIGKILL'); } catch { } }
     try { execFileSync('pkill', ['-9', '-f', sockB]); } catch { }
@@ -353,8 +390,6 @@ setTimeout(() => {
 console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the heal (in order); the terminal heal repaints the .buf tail');
 {
   const MUT = mutantCopies('dbridge', REPO);
-  const SS_SRC = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
-  const UI_SRC = fs.readFileSync(path.join(REPO, 'src/server/user-input.js'), 'utf8');
   const preSS = editAnchor(editAnchor(SS_SRC, "function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {", "function reattachLocalPty(id, session, why, { kind = 'reattach', resend = null } = {}) {", "src/server/session-stdout.js"),
     'const replay = takeHeldInputs(session);', 'const replay = resend != null ? [resend] : [];', "src/server/session-stdout.js");
   const preUI = editAnchor(UI_SRC, /(Broken pty stdin detected \(\$\{neverSpoke[^\n]*?\}\))`\);/, '$1`, { resend: neverSpoke ? payloadLine : null });', "src/server/user-input.js");
@@ -370,9 +405,20 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
       getTelemetry: () => null, getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null });
     return { eng, activeSessions, frames };
   };
-  // r4456 (the flake census, round 2 — the same shape as ⑥/⑦): each scene below waits for the landing its verdict counts (a 15 s
-  // bound, its expiry a named line), never a guessed span; the old span stays only as the FLOOR of its absence / «once» reading
-  const landed = async (what, done, t0, floorMs) => { if (done && !(await until(done, 15000))) ok(false, `§5 harness: ${what} — not landed within 15 s`); const rest = floorMs - (Date.now() - t0); if (rest > 0) await sleep(rest); };
+  // r4456 (the flake census, round 2 — the same shape as ⑥/⑦): each scene below waits for the landing its verdict counts, never a
+  // guessed span; r14522: its absence / «once» reading no longer stands on the old span as a floor — on the decision below
+  // 主开发 r14522 (1): THE DETECTOR'S OWN DECISION, read off what it ASKS — it states nothing when it decides «not silent», but its
+  // first stage (DETECT_MS) and its confirm (CONFIRM_MS) each ask the sender's injected liveness question ptyQuietSince(session,
+  // sentAt) for the send they judge: «quiet» at the first ask is followed by the confirm's ask, «spoke» ends it there; a heal is the
+  // reattach the confirm then calls, in that same turn. A send's detector has DECIDED when its first ask answered «spoke» or its
+  // second ask came (its silent() asks only while no _stdin_ack came: the WRITER of these scenes never sends one, so every judgement
+  // asks — and a judgement missed is a wait that expires by name, never a pass). The bound of every wait is the product's clocks
+  // (read above, from its modules) plus 15 s, its expiry a named line
+  const BOUND = DETECT_MS + CONFIRM_MS + REPLAY_MS + 15000;
+  const asksOf = () => { const asks = []; return { asks, wrap: (fn) => (s, since) => { const quiet = fn(s, since); asks.push({ since, quiet, at: Date.now() }); return quiet; } }; };
+  const decided = (asks, t) => { const mine = asks.filter((a) => a.since >= t && a.since - t < 250); return mine.length >= 2 || (mine.length === 1 && mine[0].quiet === false); };
+  const asksSaid = (asks, t0) => asks.map((a) => `${a.since - t0}:${a.quiet ? 'quiet' : 'spoke'}@${a.at - t0}`).join(' ');
+  const waited = async (what, pred) => { const okd = await until(pred, BOUND, 50); if (!okd) ok(false, `§5 harness: ${what} — not reached within ${BOUND} ms (the product's clocks + 15 s)`); return okd; };
   const deadDuck = () => { const d = { _daemon: true, pid: -1, wrote: [], onData: () => ({ dispose() { } }), onExit: () => ({ dispose() { } }), write: (x) => d.wrote.push(x), resize() { }, kill() { } }; return d; };
   const adapterRegistry = { get: () => ({ formatChatInput: (t) => ({ stdinPayload: JSON.stringify({ type: 'user', text: t }), userMsg: null }) }) };
   const twoMessages = async (SSmod, UImod, tag) => {
@@ -385,15 +431,20 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     activeSessions.set(id, session);
     const dead = deadDuck();
     eng.setupSessionPty(session, id, dead);
+    const Q = asksOf();
     const send = UImod.createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR: BUFS, broadcastToSession() { }, feedLive() { }, autoResume: null,
-      reattachLocalPty: eng.reattachLocalPty, ptyQuietSince: eng.ptyQuietSince, writeSessionInput: eng.writeSessionInput, log() { } }).send;
-    const r1 = send(id, 'VSC20D-one'); await sleep(2000);
-    const r2 = send(id, 'VSC20D-two');                       // INSIDE the first message's 5 s
-    const t8 = Date.now(), seen8 = (m) => { try { return (fs.readFileSync(inlog, 'utf8').match(new RegExp(m, 'g')) || []).length; } catch { return 0; } };
-    await landed(`⑧ (${tag}) the replay`, () => seen8('VSC20D-one') >= 1 && (tag !== 'fix' || seen8('VSC20D-two') >= 1), t8, 8500);   // detector 1 heals at 5 s (+0.5 s replay), detector 2 judges at 7 s: the floor
+      reattachLocalPty: eng.reattachLocalPty, ptyQuietSince: Q.wrap(eng.ptyQuietSince), writeSessionInput: eng.writeSessionInput, log() { } }).send;
+    // THE SPACING IS PLACED, NOT A WAIT (r14522 (1); its words where SPACING is built): typed before the first one's detector judges,
+    // judged after the first one's heal and replay — the event it must follow comes after it is sent, so no fact can place it
+    const t1 = Date.now(); const r1 = send(id, 'VSC20D-one'); await sleep(SPACING);
+    const t2 = Date.now(); const r2 = send(id, 'VSC20D-two');                       // INSIDE the first message's DETECT_MS
+    const seen8 = (m) => { try { return (fs.readFileSync(inlog, 'utf8').match(new RegExp(m, 'g')) || []).length; } catch { return 0; } };
+    // the fact: BOTH detectors have decided (and the replay it asks for has landed) — then the verdict; nothing can send either
+    // message again after both decided (the heal's replay is the only other sender, and it ran)
+    await waited(`⑧ (${tag}) both detectors decided and the replay landed`, () => decided(Q.asks, t1) && decided(Q.asks, t2) && seen8('VSC20D-one') >= 1 && (tag !== 'fix' || seen8('VSC20D-two') >= 1));
     const text = (() => { try { return fs.readFileSync(inlog, 'utf8'); } catch { return ''; } })();
     const n = (m) => (text.match(new RegExp(m, 'g')) || []).length;
-    const out = { sent: !!(r1.ok && r2.ok), deadGot: dead.wrote.length, healed: session.pty !== dead, one: n('VSC20D-one'), two: n('VSC20D-two'), inOrder: text.indexOf('VSC20D-one') >= 0 && text.indexOf('VSC20D-one') < text.indexOf('VSC20D-two') };
+    const out = { sent: !!(r1.ok && r2.ok), deadGot: dead.wrote.length, healed: session.pty !== dead, one: n('VSC20D-one'), two: n('VSC20D-two'), inOrder: text.indexOf('VSC20D-one') >= 0 && text.indexOf('VSC20D-one') < text.indexOf('VSC20D-two'), asks: asksSaid(Q.asks, t1), second: t2 - t1 };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
     try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
     return out;
@@ -415,7 +466,11 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     eng.setupSessionPty(session, id, deadDuck());
     const healed = eng.reattachLocalPty(id, session, 'test: the watch heals a terminal');
     const painted = () => frames.some((f) => f.type === 'output' && /^\x1b\[2J\x1b\[3J\x1b\[H/.test(f.data || '') && /VSHOLE-swallowed-by-the-dead-client/.test(f.data || ''));
-    await landed(`⑨ (${tag}) the repaint`, tag === 'fix' ? () => painted() && /VSHOLE-swallowed/.test(session.buffer) : null, Date.now(), 1000);
+    // NO FLOOR (r14522 (1)): the heal repaints SYNCHRONOUSLY (repaintFromBuf runs inside reattachLocalPty, before it returns) —
+    // when it returned the fact is there or it never comes: the .buf's text reaches a frame or session.buffer only through that
+    // repaint (the new attach's program prints nothing of it). The fix's read still waits, bounded, should the repaint move off
+    // the call; the control reads at once
+    if (tag === 'fix') await waited(`⑨ (${tag}) the repaint`, () => painted() && /VSHOLE-swallowed/.test(session.buffer));
     const out = { healed, painted: painted(), buffer: /VSHOLE-swallowed/.test(session.buffer) };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
     try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
@@ -440,27 +495,39 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     const exits = new Set();
     const dead = { ...deadDuck(), onExit: (cb) => { exits.add(cb); return { dispose() { exits.delete(cb); } }; } };
     eng.setupSessionPty(session, id, dead);
+    const Q = asksOf();
     const send = require(path.join(REPO, 'src/server/user-input.js')).createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR: BUFS, broadcastToSession() { }, feedLive() { }, autoResume: null,
-      reattachLocalPty: eng.reattachLocalPty, ptyQuietSince: eng.ptyQuietSince, writeSessionInput: eng.writeSessionInput, log() { } }).send;
-    const r = send(id, 'VSC20DX-one'); await sleep(1500);
+      reattachLocalPty: eng.reattachLocalPty, ptyQuietSince: Q.wrap(eng.ptyQuietSince), writeSessionInput: eng.writeSessionInput, log() { } }).send;
+    // the bridge exits once it HOLDS the input (the fact: it was handed the write), never after a typed 1.5 s — the ladder's step
+    // reads whether that attach ever connected and how it ended, never how long it lived
+    const t10 = Date.now(); const r = send(id, 'VSC20DX-one');
+    await waited(`⑩ (${tag}) the bridge was handed the input`, () => dead.wrote.length >= 1);
     for (const cb of [...exits]) cb({ exitCode: 0 });   // the bridge exits having forwarded nothing
     const seen10 = () => { try { return (fs.readFileSync(inlog, 'utf8').match(/VSC20DX-one/g) || []).length; } catch { return 0; } };
-    await landed(`⑩ (${tag}) the carried input`, tag === 'fix' ? () => seen10() >= 1 : null, Date.now(), 8000);
+    // the facts: the ladder re-attached and the detector DECIDED (the re-attach's program speaks, so its first ask reads «spoke»
+    // and nothing is healed — gated below: a heal would replay the input on a road this scene does not judge); with the carry
+    // (fix) the input landed. After those nothing can send it again: the carry rode the one re-attach, no heal was made
+    await waited(`⑩ (${tag}) the ladder re-attached and the detector decided${tag === 'fix' ? ', the carried input landed' : ''}`, () => !!session.pty && session.pty !== dead && decided(Q.asks, t10) && (tag !== 'fix' || seen10() >= 1));
     const text = (() => { try { return fs.readFileSync(inlog, 'utf8'); } catch { return ''; } })();
-    const out = { sent: r.ok, reattached: !!session.pty && session.pty !== dead, one: (text.match(/VSC20DX-one/g) || []).length };
+    const mine10 = Q.asks.filter((a) => a.since >= t10 && a.since - t10 < 250);
+    const out = { sent: r.ok, reattached: !!session.pty && session.pty !== dead, noHeal: mine10.length === 1 && mine10[0].quiet === false, one: (text.match(/VSC20DX-one/g) || []).length, asks: asksSaid(Q.asks, t10) };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
     try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
     return out;
   };
   const xf = await exitLadder(require(path.join(REPO, 'src/server/session-stdout.js')), 'fix');
-  ok(gateOf(xf.sent) && gateOf(xf.reattached) && xf.one === 1, `⑩ verify r1: a never-spoke bridge that EXITS hands its held input to the onExit ladder's re-attach — it lands once (one=${xf.one}×)`, JSON.stringify(xf));
+  ok(gateOf(xf.sent) && gateOf(xf.reattached) && gateOf(xf.noHeal) && xf.one === 1, `⑩ verify r1: a never-spoke bridge that EXITS hands its held input to the onExit ladder's re-attach — it lands once (one=${xf.one}×)`, JSON.stringify(xf));
   const xc = await exitLadder(MUT.load('src/server/session-stdout.js', noCarry, 'nocarry'), 'ctl');
-  ok(SS_SRC.length - noCarry.length > 200 && gateOf(xc.sent) && gateOf(xc.reattached) && xc.one === 0, `⑩ CONTROL (no carry — the lane's first cut): the ladder re-attaches and the held message is LOST (one=${xc.one}×)`, JSON.stringify(xc));
+  ok(SS_SRC.length - noCarry.length > 200 && gateOf(xc.sent) && gateOf(xc.reattached) && gateOf(xc.noHeal) && xc.one === 0, `⑩ CONTROL (no carry — the lane's first cut): the ladder re-attaches and the held message is LOST (one=${xc.one}×)`, JSON.stringify(xc));
   // ⑪ verify r1: a heal racing the bridge's first byte — a real attach connects and forwards the input during a 6 s
   // event-loop stall, and the loop's next turn runs the TIMERS phase before the poll phase that reads its preamble.
   // The detector's confirm stage judges after that poll phase. CONTROL: a copy that judges at once replays the input
   // the bridge already forwarded — the CLI gets it twice (a second billed turn; b924041f's detector did the same).
   const noConfirm = editAnchor(editAnchor(UI_SRC, 'setTimeout(() => { if (silent()) setTimeout(() => {', 'setTimeout(() => { if (silent()) (() => {', "src/server/user-input.js"), '}, STDIN_CONFIRM_MS); }, 5000);', '})(); }, 5000);', "src/server/user-input.js");
+  // the stall must outlast the detector's first stage so its timer is DUE when the loop wakes (the timers phase runs before the
+  // poll phase that reads the preamble): the product's DETECT_MS plus STALL_MARGIN_MS for a timer's lateness — a busy loop, so no
+  // fact can end it (6 s at today's clock, as before)
+  const STALL_MARGIN_MS = 1000, STALL_MS = DETECT_MS + STALL_MARGIN_MS;
   const stall = async (UImod, tag) => {
     const sock = path.join(ROOT, 'cw-c20ds-' + tag), inlog = path.join(ROOT, 'c20ds-' + tag + '.in');
     execFileSync(DTACH, ['-n', sock, '-E', '-r', 'none', process.execPath, WRITER, path.join(ROOT, 'c20ds-' + tag + '.prog'), '600000', inlog]);   // an idle CLI: prints nothing
@@ -469,20 +536,24 @@ console.log('\n§5 B-c20d — a never-spoke bridge holds every input for the hea
     const id = 'sess-c20ds-' + tag;
     const session = { mode: 'chat', backend: 'vs-c20d', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT };
     activeSessions.set(id, session);
+    const Q = asksOf();
     const send = UImod.createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR: BUFS, broadcastToSession() { }, feedLive() { }, autoResume: null,
-      reattachLocalPty: eng.reattachLocalPty, ptyQuietSince: eng.ptyQuietSince, writeSessionInput: eng.writeSessionInput, log() { } }).send;
-    let r = null, first = null;
-    await new Promise((res) => setImmediate(() => { eng.attachToDtach(id, sock, session); first = session.pty; r = send(id, 'VSC20DS-one'); const t0 = Date.now(); while (Date.now() - t0 < 6000) { } res(); }));
+      reattachLocalPty: eng.reattachLocalPty, ptyQuietSince: Q.wrap(eng.ptyQuietSince), writeSessionInput: eng.writeSessionInput, log() { } }).send;
+    let r = null, first = null, t11 = 0;
+    await new Promise((res) => setImmediate(() => { eng.attachToDtach(id, sock, session); first = session.pty; t11 = Date.now(); r = send(id, 'VSC20DS-one'); const t0 = Date.now(); while (Date.now() - t0 < STALL_MS) { } res(); }));
     const seen11 = () => { try { return (fs.readFileSync(inlog, 'utf8').match(/VSC20DS-one/g) || []).length; } catch { return 0; } };
-    await landed(`⑪ (${tag}) the input`, () => seen11() >= (tag === 'fix' ? 1 : 2), Date.now(), 7000);
+    // the facts: the detector DECIDED (fix: its confirm asked after the poll phase read the preamble — «spoke», no heal; the
+    // control: both asks at once, «quiet», the heal) and the input landed (once — or, the control, twice: the heal's replay). After
+    // the decision nothing can send it again: the only re-sender is a heal, and the decision made it or not
+    await waited(`⑪ (${tag}) the detector decided and the input landed ${tag === 'fix' ? 'once' : 'twice'}`, () => decided(Q.asks, t11) && seen11() >= (tag === 'fix' ? 1 : 2));
     const text = (() => { try { return fs.readFileSync(inlog, 'utf8'); } catch { return ''; } })();
-    const out = { sent: !!(r && r.ok), healed: session.pty !== first, one: (text.match(/VSC20DS-one/g) || []).length };
+    const out = { sent: !!(r && r.ok), healed: session.pty !== first, one: (text.match(/VSC20DS-one/g) || []).length, asks: asksSaid(Q.asks, t11), stall: STALL_MS };
     activeSessions.delete(id); try { session.pty?.kill?.(); } catch { }
     try { execFileSync('pkill', ['-9', '-f', sock]); } catch { }
     return out;
   };
   const sf = await stall(require(path.join(REPO, 'src/server/user-input.js')), 'fix');
-  ok(gateOf(sf.sent) && !sf.healed && sf.one === 1, `⑪ verify r1: after a 6 s stall the detector judges once the bridge's preamble is read — no heal, the input reaches the CLI once (one=${sf.one}×)`, JSON.stringify(sf));
+  ok(gateOf(sf.sent) && !sf.healed && sf.one === 1, `⑪ verify r1: after a ${STALL_MS} ms stall the detector judges once the bridge's preamble is read — no heal, the input reaches the CLI once (one=${sf.one}×)`, JSON.stringify(sf));
   const sc = await stall(MUT.load('src/server/user-input.js', noConfirm, 'noconfirm'), 'ctl');
   ok(noConfirm !== UI_SRC && gateOf(/\}\)\(\); \}, 5000\);/.test(noConfirm)) && gateOf(sc.sent) && gateOf(sc.healed) && sc.one === 2, `⑪ CONTROL (judged in the timers phase, no confirm): the heal replays an input the bridge already forwarded — the CLI got it TWICE (one=${sc.one}×)`, JSON.stringify(sc));
 }
@@ -844,6 +915,10 @@ console.log('\n§6 r6510 THE RE-ATTACH LADDER ENDS — a real dtach master ended
   const REFUSER = path.join(ROOT, 'lad-dtach-refuser.sh');
   fs.writeFileSync(REFUSER, `#!/bin/sh\necho "$2" >> '${LOG6}'\necho "dtach: the attach was refused for another reason"\nexit 1\n`, { mode: 0o755 });
   const attachesOf = (sock) => { try { return fs.readFileSync(LOG6, 'utf8').split('\n').filter((l) => l === sock).length; } catch { return 0; } };
+  // r14522 (1): the ladder's own count, read from its module (never typed here) — the red below waits until the attaches pass it
+  const LADDER_GONE_MAX = Number((/const LADDER_GONE_MAX = (\d+);/.exec(SS6) || [])[1]);
+  ok(LADDER_GONE_MAX > 0, `§6 the ladder's end, read from its module: ${LADDER_GONE_MAX} gone attaches in a row (${SSF})`);
+  const stoppedOf = (sockName) => { try { return JSON.parse(fs.readFileSync(path.join(META, sockName + '.json.stopped'), 'utf8')); } catch { return null; } };
   const masterIds = (sock) => EBI.procIds((pid) => { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /dtach$/.test(a[0] || '') && a[1] === '-n' && a[2] === sock; });
   const BRm6 = require(path.join(REPO, 'src/server/boot-restore.js'));
   const UIm = require(path.join(REPO, 'src/server/user-input.js'));
@@ -885,11 +960,13 @@ console.log('\n§6 r6510 THE RE-ATTACH LADDER ENDS — a real dtach master ended
     const r = S.send(S.id, 'typed while it reconnects');
     if (want) {
       const ended = await until(() => S.exited().length > 0, 40000, 200);
+      // NO ABSENCE WINDOW (r14522 (1)): the ladder's end states itself — «exited», the session out of the live list in the same
+      // call, then its stopped record (the store may write it a moment later: waited on, bounded, its expiry a named line). After
+      // that NO attach can start: every step of the ladder (its timer and its next decision) first asks that the session is still
+      // the live list's — so the count read now is the last one, and the «no sixth» reading needs no typed 1.5 s
+      const k = (await until(() => !!stoppedOf(S.sockName), 15000, 50)) ? stoppedOf(S.sockName) : null;
+      if (!k) ok(false, `(e) harness: the ladder ended (${S.exited().length} «exited») but its stopped record ${S.sockName}.json.stopped did not appear within 15 s`);
       const n = attachesOf(S.sock);
-      await sleep(1500);
-      const kept = (() => { try { return JSON.parse(fs.readFileSync(path.join(META, S.sockName + '.json.stopped'), 'utf8')); } catch { return null; } })();
-      for (let i = 0; i < 50 && !kept; i++) await sleep(50);
-      const k = kept || (() => { try { return JSON.parse(fs.readFileSync(path.join(META, S.sockName + '.json.stopped'), 'utf8')); } catch { return null; } })();
       ok(gateOf(live) && ids.length === 1 && hit.length === 1 && verdictOf(dropped), `(a) a LIVE attach, then its master ended from outside — found by this run's own socket and signalled by its pid and start time (${ids.length} master, ${hit.length} signalled)`, JSON.stringify({ live, ids: ids.length, hit: hit.length, dropped }));
       ok(r.ok === false && r.code === 'reconnecting', `(h) a message typed while the ladder runs is REFUSED BY NAME («${r.error}») — never typed into an attach a gone master refuses`, JSON.stringify(r));
       ok(gateOf(ended) && S.exited().length === 1 && S.exited()[0].reason === 'process_gone' && n === 6 && attachesOf(S.sock) === n,
@@ -899,9 +976,14 @@ console.log('\n§6 r6510 THE RE-ATTACH LADDER ENDS — a real dtach master ended
       ok(gateOf(fs.existsSync(S.sock)) && fs.statSync(S.sock).ino === ino0 && fs.readFileSync(path.join(META, S.sockName + '.json'), 'utf8') === meta0 && S.started.length === 0 && !S.activeSessions.has(S.id),
         '(e) …and NOTHING started or removed: the socket file is the one that stood (inode for inode), the live record as it was, no attach / pty / meta write asked of the restore, the session out of the live list', JSON.stringify({ sock: fs.existsSync(S.sock), started: S.started }));
     } else {
-      await sleep(16000);
+      // the red's FACT, never a typed 16 s: the attaches pass the ladder's end by two (LADDER_GONE_MAX + 2: the live one, the gone
+      // run that should have ended it, and two more) — the ladder as built can never get there: it ends at its LADDER_GONE_MAX-th
+      // gone attach and makes five tries at most. Bounded at 40 s (the fix's own wait), its expiry a named line that prints the count
+      const past = LADDER_GONE_MAX + 2, t6 = Date.now();
+      const went = await until(() => attachesOf(S.sock) > past || S.exited().length > 0, 40000, 100);
       const n = attachesOf(S.sock);
-      ok(S.exited().length === 0 && n > 7 && verdictOf(S.activeSessions.has(S.id)), `${name}: after 16 s the dead master's session is STILL re-attached (${n} attaches — one a second, for good) and never told «exited» (${S.exited().length})`, JSON.stringify({ attaches: n, exited: S.exited().length }));
+      if (!went) ok(false, `${name} harness: ${n} attaches in 40 s (waited for more than ${past}, or an «exited») — the red never formed`);
+      ok(S.exited().length === 0 && n > past && verdictOf(S.activeSessions.has(S.id)), `${name}: the dead master's session is STILL re-attached past the ladder's end (${n} attaches in ${Date.now() - t6} ms, more than ${past} — one a second, for good) and never told «exited» (${S.exited().length})`, JSON.stringify({ attaches: n, past, exited: S.exited().length }));
     }
     S.activeSessions.delete(S.id); try { S.session.pty?.kill?.(); } catch { }
   }
