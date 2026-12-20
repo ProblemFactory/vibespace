@@ -5758,8 +5758,13 @@ await section(async () => {
     else {
       const run = await deadSeenWhile(() => S.deadPorts(8));
       ok(run.reads > 0 && run.seen.length === 0, `§81b A DEAD PICK NEVER LISTENS (主开发 r14415): during eight dead picks no listener of this process stood in the dead band ${band.dead.join('–')} (read ${run.reads} times from its own fds) — a refused connect proves each, the product's port watch has nothing to toast`, run);
-      const red = await deadSeenWhile(() => S.picksWith(4, 'dead', { prove: 'bind' }));
-      ok(red.seen.length > 0, `RED FORMED AT WILL (主开发 r14415): the dead pick as it stood — a bind in the dead band, held until all are chosen, closed — IS a listener of this process there (${red.seen.length} seen in ${red.reads} reads): what the port watch would toast`, red);
+      // the red at will reads the bind WHILE it is held: a listen's own callback comes without a turn of the loop (the old pick runs
+      // through without one — a sampler beside it read once, gate 28c59222f-20261220200304-both), so its listener is read right there
+      const [rp] = await S.deadPorts(1), held = net81.createServer();
+      await new Promise((res, rej) => { held.once('error', rej); held.listen(rp, '127.0.0.1', res); });
+      const during = (ownListeners() || []).filter((q) => inBand(q, band.dead));
+      await new Promise((r) => held.close(r));
+      ok(during.includes(rp), `RED FORMED AT WILL (主开发 r14415): the dead pick as it stood — a bind on ${rp} in the dead band, held, then closed — IS a listener of this process there while held (read from its own fds): what the port watch would toast`, { rp, during });
     }
     const was = await new Promise((res, rej) => { const srv = net81.createServer(); srv.once('error', rej); srv.listen(0, '127.0.0.1', () => { const port = srv.address().port; srv.close(() => res(port)); }); });
     ok(band.range !== null && inBand(was, band.range), `RED FORMED AT WILL (主开发 r13736, the 3268ca630 stray): the pick as it was — a listen on port 0, read, closed — lies INSIDE the range the kernel hands to every listen on port 0 (${was} in ${band.range && band.range.join('–')}): a number let go there could be handed to another suite's stand-in (the collision itself is not replayed)`);
