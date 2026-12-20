@@ -256,8 +256,11 @@ console.log('§6 the archive cap');
   const rows = [];
   for (let i = 0; i < N; i++) {
     const endedAt = T0 - 30 * H - i * 60e3; // i=0 newest … i=N-1 oldest, all past the 24 h clock
-    rows.push({ id: `jb-cap${i.toString(16).padStart(4, '0')}`, kind: 'task', name: `cap-${i}`, state: 'done', desiredUp: true, owner: {}, access: { view: 'all', control: 'session' }, interaction: { pending: null, answers: [] }, runs: [{ startedAt: endedAt - 1e3, endedAt, exit: 0, cause: 'ok', trigger: 'manual' }], createdAt: endedAt - 2e3 });
+    rows.push({ id: `jb-cap${i.toString(16).padStart(4, '0')}`, kind: 'task', name: `cap-${i}`, state: 'done', desiredUp: true, owner: {}, access: { view: 'all', control: 'session' }, interaction: { pending: null, answers: [] }, runs: [{ startedAt: endedAt - 1e3, endedAt, exit: 0, cause: 'ok', trigger: 'manual', lastLine: 'ok' }], createdAt: endedAt - 2e3 });
   }
+  // row B-1ec1 slice A (r14283): the archive runs at the FIRST PASS, and the same pass's owed-last-line look asks the last line of a
+  // record that has none — one changed while its archive is in flight stays the store's and moves at the next sweep (the designed
+  // road, B-0248 step 3). These records carry their last line, as §3's fixture does: the cap is judged on the whole store at once
   fs.writeFileSync(path.join(dir2, 'jobs.json'), JSON.stringify(rows));
   for (const r of rows.slice(-5)) { fs.mkdirSync(path.join(dir2, 'job-logs', r.id), { recursive: true }); fs.writeFileSync(path.join(dir2, 'job-logs', r.id, 'current.log'), 'x'); }
   fs.mkdirSync(path.join(dir2, 'job-logs', rows[0].id), { recursive: true }); fs.writeFileSync(path.join(dir2, 'job-logs', rows[0].id, 'current.log'), 'keep');
@@ -2009,7 +2012,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       let out;
       if (act === 'stop') { J.stop(cron); landAll(rec); const c = child ? await childOf(J, child) : { spawned: 0 }; out = { waited, spawned: c.spawned, ended: !!(child && child.runs[0] && child.runs[0].endedAt), words: child ? wordsOf(J, child) : '' }; }
       else if (act === 'rm') { J.rm(cron); landAll(rec); const c = child ? await childOf(J, child) : { spawned: 0 }; out = { waited, spawned: c.spawned, ended: !!(child && child.runs[0] && child.runs[0].endedAt) }; }
-      else { let threw = null; try { J._fireCron(cron, 'cron'); } catch (e) { threw = e.message; } const r0 = (child && child.runs[child.runs.length - 2]) || {}; out = { waited, threw, runs: child ? child.runs.length : 0, first: { ended: !!r0.endedAt, cause: r0.cause || null, diskWait: !!r0.diskWait } }; }
+      else { let threw = null; if (child) await (J._recAwait([[child, child.runs[child.runs.length - 1], 'pid.json']]) || null);   /* row B-1ec1 slice A (主开发 r14210 should 3): the fire as the tick makes it — its previous run's record awaited first */ try { J._fireCron(cron, 'cron'); } catch (e) { threw = e.message; } const r0 = (child && child.runs[child.runs.length - 2]) || {}; out = { waited, threw, runs: child ? child.runs.length : 0, first: { ended: !!r0.endedAt, cause: r0.cause || null, diskWait: !!r0.diskWait } }; }
       killKid(child); J.shutdown();
       return out;
     };
@@ -3020,19 +3023,20 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   // .then chain has run: what a wait on «the read again has answered» ends on
   const readsOf = (file) => { const prf = fs.promises.readFile, c = { n: 0, started: 0, stop: () => { fs.promises.readFile = prf; } }; fs.promises.readFile = function (f, ...a) { const p = prf.call(this, f, ...a); if (String(f) === file) { c.n++; c.started++; const done = () => setImmediate(() => { c.n--; }); p.then(done, done); } return p; }; return c; };
   const seedDone = () => fx.jobs.filter((j) => j.state === 'done' && !j.cron && !j.cronParent).map(strip);
-  const scene = (Mod, tag, g = gatedJobsWriter()) => {
+  const scene = async (Mod, tag, g = gatedJobsWriter()) => {
     const d = mkDir('jobs-archive-writer-' + tag);
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(seedDone())); fs.writeFileSync(path.join(d, 'job-notifications.json'), '{}');
     const logs = [], bcs = [];
-    const J = new Mod.JobManager({ dataDir: d, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => ({ ok: true }), log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 } });
+    const J = new Mod.JobManager({ dataDir: d, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => ({ ok: true }), log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); g.landAll();
+    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered
     return { d, g, J, AF: path.join(d, 'jobs-archive.json'), logs, bcs };
   };
   const MJb = mutantCopies('jobs-archive-b0248', ROOT);
   const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
   // (1) THE RECORDS LEAVE AT THE LANDING; the readers see what landed: in flight, every record listed ONCE (live), none archived
-  const releaseScene = (Mod, tag, { refuse = false } = {}) => {
-    const { g, J, AF } = scene(Mod, tag); const n0 = J.jobs.size; let ans = null;
+  const releaseScene = async (Mod, tag, { refuse = false } = {}) => {
+    const { g, J, AF } = await scene(Mod, tag); const n0 = J.jobs.size; let ans = null;
     const h = J.archiveSweep({ now: T0 + 25 * H, answer: (x) => { ans = x; } });
     const inFlight = { handed: (h.handed || []).length, live: J.jobs.size, archived: J.archivedCount(), answered: !!ans };
     g.land(AF, !refuse);
@@ -3040,18 +3044,18 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { n0, inFlight, after };
   };
-  const RL = releaseScene({ JobManager }, 'real');
+  const RL = await releaseScene({ JobManager }, 'real');
   ok(RL.inFlight.handed > 0 && RL.inFlight.live === RL.n0 && RL.inFlight.archived === 0 && RL.inFlight.answered === false
     && RL.after.released === RL.inFlight.handed && RL.after.live === RL.n0 - RL.inFlight.handed && RL.after.archived === RL.inFlight.handed,
     `the sweep HANDS the archive (${RL.inFlight.handed} records): in flight every one is still listed once, as a live job (none archived yet); at its LANDING they leave the store and the archive lists them`, RL);
   const NOW_A = "    this._ride(this.archiveFile, 'the archive', step, { timeoutMs: replyMs, answer: reply });\n";
   ok(JSRC.split(NOW_A).length === 2, 'control setup: the archive\'s step and reply at its landing are found once');
   const atOnce = MJb.load('src/jobs.js', anchored(JSRC, NOW_A, "    step(); reply(true);   // MUTANT: landed at the hand-off\n", 'archive-at-once'), 'archive-at-once');
-  const RLX = releaseScene(atOnce, 'atonce');
+  const RLX = await releaseScene(atOnce, 'atonce');
   ok(RLX.inFlight.live < RLX.n0 && RLX.inFlight.archived === 0, 'CONTROL (answered at the hand-off, in a copy): the records leave the store before the archive holding them landed — listed in NEITHER (red)', RLX.inFlight);
   // (2) A REFUSED ARCHIVE KEEPS EVERY RECORD (the 2026-09-16 law), said FAILED once; the writer's write AGAIN lands them (never at a bound)
-  const refusedScene = (Mod, tag) => {
-    const { g, J, AF, logs } = scene(Mod, tag); const n0 = J.jobs.size;
+  const refusedScene = async (Mod, tag) => {
+    const { g, J, AF, logs } = await scene(Mod, tag); const n0 = J.jobs.size;
     const h = J.archiveSweep({ now: T0 + 25 * H });
     g.land(AF, false);                                            // the storage refuses it
     const refused = { live: J.jobs.size, archived: J.archivedCount(), said: logs.filter((l) => /archive write FAILED/.test(l)).length };
@@ -3060,14 +3064,14 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { n0, handed: (h.handed || []).length, refused, after };
   };
-  const RF = refusedScene({ JobManager }, 'refused');
+  const RF = await refusedScene({ JobManager }, 'refused');
   ok(RF.handed > 0 && RF.refused.live === RF.n0 && RF.refused.archived === 0 && RF.refused.said === 1 && RF.after.live === RF.n0 - RF.handed && RF.after.archived === RF.handed,
     'an archive the storage refuses keeps every record in the store and is said FAILED once; the store writer\'s write again lands it — only then do the records leave (a retry, never a loss, never at a bound)', RF);
-  const RFX = refusedScene(atOnce, 'refusedx');
+  const RFX = await refusedScene(atOnce, 'refusedx');
   ok(RFX.refused.live < RFX.n0, 'CONTROL (released at the hand-off, in a copy): the records leave the store under an archive the storage refused — gone for good (red)', RFX.refused);
   // (3) A PERSON's ✕ IS ANSWERED AT THE LANDING: in flight no answer, the row still listed; landed, answered and gone
-  const rmScene = (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+  const rmScene = async (Mod, tag) => {
+    const { g, J, AF } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll();
     const id = J.archivedList()[0].id; let ans = null;
     const r = J.rmArchived(id, (x) => { ans = x; });
@@ -3077,14 +3081,14 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return out;
   };
-  const RM = rmScene({ JobManager }, 'real');
+  const RM = await rmScene({ JobManager }, 'real');
   ok(gateOf(RM.inFlight.sync) && !RM.inFlight.answered && gateOf(RM.inFlight.listed) && gateOf(RM.answered) && RM.answered.ok === true && !RM.listed, 'a person\'s ✕ on an archived row: no answer while its removal is in flight (the row still listed); at the landing it is answered and the row is gone', RM);
-  const RMX = rmScene(atOnce, 'atonce');
+  const RMX = await rmScene(atOnce, 'atonce');
   ok(RMX.inFlight.answered === true && RMX.inFlight.listed === true, 'CONTROL (answered at the hand-off, in a copy): the ✕ is answered «gone» while the row is still on disk and listed (red)', RMX.inFlight);
   // (4) AN ARCHIVE WRITE THIS PROCESS STILL OWES IS NEVER READ PAST — AND NEVER FLUSHED ON THE LOOP (r1908 (5)): a second engine on the
   // same folder (and writer) holds the archive UNREAD (EOWED) while the write is owed, then its read again (off the loop) reads what landed
   const owedScene = async (Mod2, tag) => {
-    const g = gatedJobsWriter(); const { d, J, AF } = scene({ JobManager }, tag, g);
+    const g = gatedJobsWriter(); const { d, J, AF } = await scene({ JobManager }, tag, g);
     J.archiveSweep({ now: T0 + 25 * H });   // handed, not landed
     let flushes = 0; const fs0 = g.W.flushSync; g.W.flushSync = (files) => { if (!files || files.includes(AF)) flushes++; return fs0(files); };
     const logs2 = [];   // the unread backoff set past the leg (60 s): the read again must come from the LANDING itself
@@ -3126,7 +3130,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   // (4b) r2255 (2): the read again looks at the writer ONCE MORE before it loads — a write this process handed while it read (the first
   // engine's next archive) is waited for at ITS landing; the older file is never loaded. RED: the second look cut
   const owedRace = async (Mod2, tag) => {
-    const g = gatedJobsWriter(); const { d, J, AF } = scene({ JobManager }, tag, g);
+    const g = gatedJobsWriter(); const { d, J, AF } = await scene({ JobManager }, tag, g);
     J.archiveSweep({ now: T0 + 25 * H });   // write 1, handed
     const J2 = new Mod2.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 }, unreadRetry: { firstMs: 60e3, maxMs: 60e3 } });
     J2.archivedCount();                      // held (EOWED)
@@ -3154,8 +3158,8 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   ok(ORX.midway.held === false && ORX.midway.n === ORX.n1, 'CONTROL (the second look cut, in a copy): the second engine loads the older file while a newer write is owed (red)', ORX);
   // (6) A RECORD CHANGED IN THE WINDOW STAYS THE STORE's (the read's MUST): ran again, removed or edited between the hand-off and the
   // landing — kept live, its handed copy taken out of the archive again by a follow-up write; never listed twice. RED: the as-handed check cut
-  const changedScene = (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+  const changedScene = async (Mod, tag) => {
+    const { g, J, AF } = await scene(Mod, tag);
     const h = J.archiveSweep({ now: T0 + 25 * H }); const id = (h.handed || [])[0];
     J.jobs.get(id).note = 'edited while its archive was in flight';
     g.land(AF);                                                   // the archive lands: the changed record is not released
@@ -3165,52 +3169,53 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { atLanding, inFile, note: J.jobs.get(id) && J.jobs.get(id).note };
   };
-  const CH = changedScene({ JobManager }, 'real');
+  const CH = await changedScene({ JobManager }, 'real');
   ok(gateOf(CH.atLanding.live) && !CH.atLanding.listedArchived && !CH.atLanding.inList && CH.inFile === false && verdictOf(/edited/.test(CH.note || '')), 'a record changed while its archive was in flight stays the store\'s (its change kept), is listed once — live — and its handed copy is taken out of the archive by a follow-up write', CH);
   const ASH_A = "if (j && storeBytes(j) === handedSigs.get(m.id)) out.push(m); else back.push(m.id);";
   ok(JSRC.split(ASH_A).length === 2, 'control setup: the as-handed check is found once');
-  const CHX = changedScene(MJb.load('src/jobs.js', anchored(JSRC, ASH_A, "if (j) out.push(m); else back.push(m.id);   /* MUTANT: the as-handed check cut */", 'archive-as-handed-cut'), 'archive-as-handed-cut'), 'ashandedx');
+  const CHX = await changedScene(MJb.load('src/jobs.js', anchored(JSRC, ASH_A, "if (j) out.push(m); else back.push(m.id);   /* MUTANT: the as-handed check cut */", 'archive-as-handed-cut'), 'archive-as-handed-cut'), 'ashandedx');
   ok(CHX.atLanding.live === false, 'CONTROL (the as-handed check cut, in a copy): the record edited in the window is released — the person\'s change is lost under the older copy (red)', CHX.atLanding);
   // (7) A ✕ REPEATED WHILE ITS REMOVAL IS IN FLIGHT says «being removed» (409), never «no such archived job» for a row still listed
-  const rmTwice = (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+  const rmTwice = async (Mod, tag) => {
+    const { g, J, AF } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll();
     const id = J.archivedList()[0].id;
     J.rmArchived(id, () => { }); const again = J.rmArchived(id, () => { });
     g.land(AF); try { J.shutdown(); } catch { }
     return { code: again && again.code, error: again && again.error };
   };
-  const RT = rmTwice({ JobManager }, 'real');
+  const RT = await rmTwice({ JobManager }, 'real');
   ok(RT.code === 'being-removed', 'a ✕ repeated while its removal is in flight says «being removed» (409) — the row is still listed, never «no such archived job»', RT);
   const BR_A = "? { error: 'its removal is not on disk yet — it finishes by itself', code: 'being-removed' } : ";
   ok(JSRC.split(BR_A).length === 2, 'control setup: the «being removed» answer is found once');
-  const RTX = rmTwice(MJb.load('src/jobs.js', anchored(JSRC, BR_A, "? { error: 'no such archived job' } : /* MUTANT: «being removed» cut */ ", 'archive-being-removed-cut'), 'archive-being-removed-cut'), 'beingx');
+  const RTX = await rmTwice(MJb.load('src/jobs.js', anchored(JSRC, BR_A, "? { error: 'no such archived job' } : /* MUTANT: «being removed» cut */ ", 'archive-being-removed-cut'), 'archive-being-removed-cut'), 'beingx');
   ok(RTX.code !== 'being-removed' && verdictOf(/no such archived job/.test(RTX.error || '')), 'CONTROL («being removed» cut, in a copy): the repeat says «no such archived job» for a row still listed (red)', RTX);
   // (8) A CREATE's OR A STOP's ANSWER NEVER WAITS ON THE ARCHIVE (the read's should): persisted() waits for it only while a clear owes it
-  const persScene = (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+  const persScene = async (Mod, tag) => {
+    const { g, J, AF } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H });                         // an archive in flight (a sweep's — no person waits on it)
     let p1 = null; J.persisted((ok) => { p1 = ok; });
     const out = { p1 }; g.land(AF); try { J.shutdown(); } catch { }
     return out;
   };
-  const PS = persScene({ JobManager }, 'real');
+  const PS = await persScene({ JobManager }, 'real');
   ok(PS.p1 === true, 'a door\'s persisted() answers once jobs.json and the notices are on disk — a sweep\'s archive in flight is not its to wait for', PS);
   const PER_A = "...(archiveSeq > this._archiveLandedSeq ? [this.archiveFile] : [])";
   ok(JSRC.split(PER_A).length === 2, 'control setup: the archive in persisted() only for a clear is found once');
-  const PSX = persScene(MJb.load('src/jobs.js', anchored(JSRC, PER_A, "this.archiveFile /* MUTANT: always */", 'archive-persisted-always'), 'archive-persisted-always'), 'persx');
+  const PSX = await persScene(MJb.load('src/jobs.js', anchored(JSRC, PER_A, "this.archiveFile /* MUTANT: always */", 'archive-persisted-always'), 'archive-persisted-always'), 'persx');
   ok(PSX.p1 === null, 'CONTROL (the archive always waited for, in a copy): a create\'s or a stop\'s answer waits on a sweep\'s archive (red)', PSX);
   // (9) TWO SWEEPS IN FLIGHT NEVER HAND ONE RECORD TWICE (its second read's MUST): a record live AND in the landed archive (a crash
   // between an archive's landing and jobs.json's release) handed by sweep A; sweep B while A's write is in flight skips it — whatever the
   // landed archive holds. The real writer's order (each write made when it starts). RED: the handed set cut — A releases it, B's landing
   // finds it gone and its follow-up takes the archived copy out: the record in NEITHER file
-  const twoSweeps = (Mod, tag) => {
+  const twoSweeps = async (Mod, tag) => {
     const g = gatedJobsWriter({ fifo: true });
     const d = mkDir('jobs-archive-twice-' + tag); const recs = seedDone();
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(recs)); fs.writeFileSync(path.join(d, 'job-notifications.json'), '{}');
     fs.writeFileSync(path.join(d, 'jobs-archive.json'), JSON.stringify(recs.map((r) => ({ ...r, archivedAt: 1, archivedWhy: 'done' }))));   // the crash's state: in both files
-    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 } });
+    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); g.landAll();
+    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered
     const AF = path.join(d, 'jobs-archive.json'), id = recs[0].id;
     const A = J.archiveSweep({ now: T0 + 25 * H }), B = J.archiveSweep({ now: T0 + 25 * H + 1 });
     for (let i = 0; i < 6; i++) g.land(AF);
@@ -3218,16 +3223,16 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { aHanded: (A.handed || []).length, bHanded: (B.handed || []).length, live: J.jobs.has(id), inFile };
   };
-  const TW = twoSweeps({ JobManager }, 'real');
+  const TW = await twoSweeps({ JobManager }, 'real');
   ok(TW.aHanded > 0 && TW.bHanded === 0 && TW.live === false && TW.inFile === true, 'two sweeps in flight never hand one record twice: the second skips what the first handed (whatever the landed archive holds) — released once, archived once', TW);
   const HS_A = "      else if (this._archiveHandedIds.has(id)) moved.splice(i, 1);";
   ok(JSRC.split(HS_A).length === 2, 'control setup: the handed set\'s skip is found once');
-  const TWX = twoSweeps(MJb.load('src/jobs.js', anchored(JSRC, HS_A, "      /* MUTANT: the handed set's skip cut */", 'archive-handed-twice'), 'archive-handed-twice'), 'twicex');
+  const TWX = await twoSweeps(MJb.load('src/jobs.js', anchored(JSRC, HS_A, "      /* MUTANT: the handed set's skip cut */", 'archive-handed-twice'), 'archive-handed-twice'), 'twicex');
   ok(TWX.live === false && TWX.inFile === false, 'CONTROL (the handed set cut, in a copy): the record is handed twice — released by the first landing, its copy taken out by the second\'s follow-up: in NEITHER file (red)', TWX);
   // (10) A RECORD REMOVED IN THE WINDOW: its landed copy is hidden from every reader until the follow-up takes it out, and the pages are
   // told at that landing (its second read's should). RED: the hiding cut — the removed job shows as an archived row meanwhile
-  const removedScene = (Mod, tag) => {
-    const { g, J, AF, bcs } = scene(Mod, tag);
+  const removedScene = async (Mod, tag) => {
+    const { g, J, AF, bcs } = await scene(Mod, tag);
     const h = J.archiveSweep({ now: T0 + 25 * H }); const id = (h.handed || [])[0];
     J.rm(J.jobs.get(id));                                         // the person removes it while its archive is in flight
     g.land(AF);                                                   // the archive lands (holding it)
@@ -3239,17 +3244,17 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { atLanding, inFile, told };
   };
-  const RV = removedScene({ JobManager }, 'real');
+  const RV = await removedScene({ JobManager }, 'real');
   ok(!RV.atLanding.listed && !RV.atLanding.inList && RV.inFile === false && RV.told >= 1, 'a record removed while its archive was in flight is never listed as archived: hidden until the follow-up takes its copy out, the pages told at that landing', RV);
   const TO_A = "  archivedById(id) { if (this.jobs.has(id) || this._archiveTakingOut.has(id)) return null;";
   ok(JSRC.split(TO_A).length === 2, 'control setup: the hiding of a copy being taken out is found once');
-  const RVX = removedScene(MJb.load('src/jobs.js', anchored(JSRC, TO_A, "  archivedById(id) { if (this.jobs.has(id)) return null;   /* MUTANT: the hiding cut */", 'archive-hiding-cut'), 'archive-hiding-cut'), 'hidingx');
+  const RVX = await removedScene(MJb.load('src/jobs.js', anchored(JSRC, TO_A, "  archivedById(id) { if (this.jobs.has(id)) return null;   /* MUTANT: the hiding cut */", 'archive-hiding-cut'), 'archive-hiding-cut'), 'hidingx');
   ok(RVX.atLanding.listed === true, 'CONTROL (the hiding cut, in a copy): the job the person removed shows as an archived row until the follow-up lands (red)', RVX.atLanding);
   // (11) r1917: logsGone() ASKED BETWEEN A ✕'s HAND-OFF AND ITS LANDING WAITS FOR THE LANDING — never «gone» for a folder the remover
   // was not handed yet (the heavy suite's eight asked it right after the ✕; the routes wait for the landing's answer). RED: not armed at
   // the hand-off — «gone» at once while the row is still on disk
   const goneScene = async (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+    const { g, J, AF } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id;
     J._logsWhole = (ids) => Promise.resolve({ gone: [], keptWhy: Object.fromEntries(ids.map((x) => [x, 'running'])) });   // the remover's answer: a run still running
@@ -3278,7 +3283,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   // (11b) r2001: a ✕ whose removal the STORAGE HELD is OWED — logsGone() says «still being deleted» whenever it is asked, never the map's
   // default «gone» once the held answer settled (the heavy suite's three held legs asked late). RED: the owed answer cut
   const heldScene = async (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+    const { g, J, AF } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id;
     J._logsRm = { whole: async () => ({ error: 'held', held: true, gone: [] }), sweep: async () => ({}), settled: () => Promise.resolve(), busy: () => false, held: () => true, state: async () => ({}), forget: () => { }, stop() { } };   // the storage holds the removal
@@ -3294,7 +3299,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   // remover's stand-in): the OLD wait (20 turns) reads the ✕ NOT owed yet — a leg judged then read the map's default; the wait on the
   // fact reads it owed
   {
-    const { g, J, AF } = scene({ JobManager }, 'held-placed');
+    const { g, J, AF } = await scene({ JobManager }, 'held-placed');
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id;
     J._logsRm = { whole: async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); return { error: 'held', held: true, gone: [] }; }, sweep: async () => ({}), settled: () => Promise.resolve(), busy: () => false, held: () => true, state: async () => ({}), forget: () => { }, stop() { } };
@@ -3320,8 +3325,9 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     const d = mkDir('jobs-archive-loop-' + tag);
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(seedDone())); fs.writeFileSync(path.join(d, 'job-notifications.json'), '{}');
     const w = SWr.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000 });
-    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 } });
+    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init();
+    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered — before the stall is placed
     const AF = path.join(d, 'jobs-archive.json');
     const oRen = fs.renameSync, oFsync = fs.fsyncSync;
     fs.renameSync = function (a, ...r) { if (String(a).startsWith(d)) Atomics.wait(SAB, 0, 0, STALL); return oRen.call(this, a, ...r); };
@@ -3351,8 +3357,8 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   // the sweep's answer on every return; the two holds, the clear door and the ✕'s bound; an ended engine's landing said ──
   // (12) EVERY CLIENT SEES THE LANDING: a clear of an ARCHIVED record is told when the archive holding it lands — never at the hand-off
   // (a page that refetched then read the landed archive, the old words, and nothing told it again). RED: told at the hand-off
-  const clearScene = (Mod, tag) => {
-    const { g, J, bcs } = scene(Mod, tag);
+  const clearScene = async (Mod, tag) => {
+    const { g, J, bcs } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id, b0 = bcs.length;
     const told = () => bcs.slice(b0).filter((b) => b.t === 'jobs-updated' && b.p && (b.p.cleared || []).includes(id)).length;
@@ -3363,11 +3369,11 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { cleared: (out.cleared || []).includes(id), atHandOff, atLanding };
   };
-  const CL = clearScene({ JobManager }, 'clear-told');
+  const CL = await clearScene({ JobManager }, 'clear-told');
   ok(gateOf(CL.cleared) && CL.atHandOff.told === 0 && !CL.atHandOff.clearedOnDisk && CL.atLanding.told === 1 && verdictOf(CL.atLanding.clearedOnDisk), 'a clear of an ARCHIVED record is told to every page when the archive holding it lands (once) — never at the hand-off, while the landed archive still reads the old words', CL);
   const CLT_A = "    clearMade = true; if (!archChanged || clearLanded) tellCleared();";
   ok(JSRC.split(CLT_A).length === 2, 'control setup: the clear\'s one broadcast, at the archive\'s landing, is found once');
-  const CLX = clearScene(MJb.load('src/jobs.js', anchored(JSRC, CLT_A, "    clearMade = true; tellCleared();   /* MUTANT: told at the hand-off */", 'archive-clear-told-early'), 'archive-clear-told-early'), 'cleartoldx');
+  const CLX = await clearScene(MJb.load('src/jobs.js', anchored(JSRC, CLT_A, "    clearMade = true; tellCleared();   /* MUTANT: told at the hand-off */", 'archive-clear-told-early'), 'archive-clear-told-early'), 'cleartoldx');
   ok(CLX.atHandOff.told >= 1 && !CLX.atHandOff.clearedOnDisk, 'CONTROL (told at the hand-off, in a copy): the pages are told «cleared» while the archive on disk still holds the old words (red)', CLX.atHandOff);
   // (13) A LIVE JOB REMOVED WHOSE STALE ARCHIVED COPY A CRASH LEFT: the copy is hidden while it is taken out — never an archived row for
   // the job just removed. RED: not hidden
@@ -3421,8 +3427,8 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   }
   // (15) THE SWEEP's ANSWER ON ITS EARLY RETURNS TOO: nothing due, every due record already handed — answered at once, never left to a
   // caller's bound. RED: the early answer cut
-  const earlyScene = (Mod, tag) => {
-    const { g, J } = scene(Mod, tag);
+  const earlyScene = async (Mod, tag) => {
+    const { g, J } = await scene(Mod, tag);
     let a1 = null; J.archiveSweep({ now: T0, answer: (x) => { a1 = x; } });                     // nothing due yet
     J._unread.archive = { code: 'EIO', why: 'a stand-in', at: Date.now() };
     let a3 = null; J.archiveSweep({ now: T0 + 25 * H, answer: (x) => { a3 = x; } });             // a refusal: the archive unread
@@ -3432,38 +3438,39 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     g.landAll(); try { J.shutdown(); } catch { }
     return { a1, a2, a3 };
   };
-  const EA = earlyScene({ JobManager }, 'early');
+  const EA = await earlyScene({ JobManager }, 'early');
   ok(gateOf(EA.a1) && gateOf(Array.isArray(EA.a1.archived)) && EA.a1.archived.length === 0 && gateOf(EA.a2) && gateOf(Array.isArray(EA.a2.archived)) && EA.a2.archived.length === 0 && gateOf(EA.a3) && EA.a3.failed === 'archive-unread', 'the sweep answers its early returns at once (nothing due; every due record already handed; a refusal) — never left to a caller\'s bound', EA);
   const EA_A = "    const early = (x) => { if (answer) {";
   ok(JSRC.split(EA_A).length === 2, 'control setup: the sweep\'s early answer is found once');
-  const EAX = earlyScene(MJb.load('src/jobs.js', anchored(JSRC, EA_A, "    const early = (x) => { if (false) {   /* MUTANT: the early answer cut */", 'archive-early-unanswered'), 'archive-early-unanswered'), 'earlyx');
+  const EAX = await earlyScene(MJb.load('src/jobs.js', anchored(JSRC, EA_A, "    const early = (x) => { if (false) {   /* MUTANT: the early answer cut */", 'archive-early-unanswered'), 'archive-early-unanswered'), 'earlyx');
   ok(EAX.a1 === null && EAX.a2 === null && EAX.a3 === null, 'CONTROL (the early answer cut, in a copy): a sweep that moves nothing never answers — its caller waits out its own bound (red)', EAX);
   // (15b) …and at the stop: a sweep whose archive lands after the engine ended answers «ended» (its records stay the store's). RED: cut
-  const sweepEnded = (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag);
+  const sweepEnded = async (Mod, tag) => {
+    const { g, J, AF } = await scene(Mod, tag);
     let a = null; J.archiveSweep({ now: T0 + 25 * H, answer: (x) => { a = x; } });
     J.shutdown(); g.land(AF);
     return { a };
   };
-  const SE = sweepEnded({ JobManager }, 'sweep-ended');
+  const SE = await sweepEnded({ JobManager }, 'sweep-ended');
   ok(gateOf(SE.a) && SE.a.ended === true && SE.a.archived.length === 0, 'a sweep whose archive lands after the engine ended still answers — «ended», nothing released', SE);
   const SE_A = "ended: () => early({ archived: [], ended: true }), ";
   ok(JSRC.split(SE_A).length === 2, 'control setup: the sweep\'s ended answer is found once');
-  const SEX = sweepEnded(MJb.load('src/jobs.js', anchored(JSRC, SE_A, "/* MUTANT: the ended answer cut */ ", 'archive-sweep-ended-unanswered'), 'archive-sweep-ended-unanswered'), 'sweependedx');
+  const SEX = await sweepEnded(MJb.load('src/jobs.js', anchored(JSRC, SE_A, "/* MUTANT: the ended answer cut */ ", 'archive-sweep-ended-unanswered'), 'archive-sweep-ended-unanswered'), 'sweependedx');
   ok(SEX.a === null, 'CONTROL (the ended answer cut, in a copy): the sweep\'s caller is never answered (red)', SEX);
   // (16) HOLD ONE, ITS ORDER: the cap's dropped records' log folders go only once the archive that no longer names them landed AND
   // jobs.json's save after it — the remover is asked at THAT landing, never at the archive's. RED: asked at the archive's landing
   const CAP = Number((JSRC.match(/const ARCHIVE_CAP = (\d+)/) || [])[1]) || 2000;
-  const capScene = (Mod, tag) => {
+  const capScene = async (Mod, tag) => {
     const g = gatedJobsWriter();
     const d = mkDir('jobs-archive-cap-' + tag);
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(seedDone())); fs.writeFileSync(path.join(d, 'job-notifications.json'), '{}');
     const own = fx.jobs[0];
     fs.writeFileSync(path.join(d, 'jobs-archive.json'), JSON.stringify(Array.from({ length: CAP }, (_, i) => ({ id: 'jb-c' + String(i).padStart(7, '0'), kind: 'task', name: 'old-' + i, state: 'done', owner: own.owner, access: own.access, runs: [{ startedAt: 1000 + i, endedAt: 2000 + i }], archivedAt: 3000 + i, archivedWhy: 'done' }))));   // full: the next sweep's records push the oldest out
-    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 } });
+    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); g.landAll();
     const asked = []; J._logsWhole = (ids) => { asked.push(ids.slice()); return Promise.resolve({ gone: ids }); };   // the remover, asked
     const AF = path.join(d, 'jobs-archive.json'), JF = path.join(d, 'jobs.json');
+    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
     let ans = null; J.archiveSweep({ now: T0 + 25 * H, answer: (x) => { ans = x; } });
     g.land(AF);                                                   // the archive lands — jobs.json's save not yet
     const atArchive = { asked: asked.length, dropped: ans ? ans.dropped : null };
@@ -3472,21 +3479,22 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { J.shutdown(); } catch { }
     return { atArchive, atStore };
   };
-  const CP = capScene({ JobManager }, 'cap');
+  const CP = await capScene({ JobManager }, 'cap');
   ok(CP.atArchive.dropped > 0 && CP.atArchive.asked === 0 && CP.atStore.asked === CP.atArchive.dropped, `the cap's ${CP.atArchive.dropped} dropped records' log folders are handed to the remover only once jobs.json's save landed after the archive — none at the archive's landing`, CP);
   const CAP_A = "this._ride(this.file, 'the archive cap\\'s dropped records', () => this._logsWhole(ids));";
   ok(JSRC.split(CAP_A).length === 2, 'control setup: the dropped folders riding jobs.json\'s landing are found once');
-  const CPX = capScene(MJb.load('src/jobs.js', anchored(JSRC, CAP_A, "this._logsWhole(ids);   /* MUTANT: at the archive's landing */", 'archive-cap-early'), 'archive-cap-early'), 'capx');
+  const CPX = await capScene(MJb.load('src/jobs.js', anchored(JSRC, CAP_A, "this._logsWhole(ids);   /* MUTANT: at the archive's landing */", 'archive-cap-early'), 'archive-cap-early'), 'capx');
   ok(CPX.atArchive.asked === 1, 'CONTROL (asked at the archive\'s landing, in a copy): the folders go while jobs.json still lists their records — a crash then leaves records without their logs (red)', CPX.atArchive);
   // (17) HOLD TWO: the hub's stop with an archive HANDED and not landed (the REAL store writer, the stop's own order) — the exit's rank-0
   // pass lands it whole with its step inside (the records' release), jobs.json's save goes in the last pass: after the stop each record is
   // in ONE file. RED: the release on a later turn — after the stop the records are in both
-  const stopScene = (Mod, tag) => {
+  const stopScene = async (Mod, tag) => {
     const d = mkDir('jobs-archive-stop-' + tag);
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify(seedDone())); fs.writeFileSync(path.join(d, 'job-notifications.json'), '{}');
     const w = SWr.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000 });
-    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 } });
+    const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); w.flushSync();
+    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
     const h = J.archiveSweep({ now: T0 + 25 * H }); const ids = h.handed || [];
     // server.js's stop, in one synchronous run: beginExit, the rank-0 flush, the engines' shutdown, the last exit flush
     w.beginExit(); w.exitFlush({ only: 'rank0' }); try { J.shutdown(); } catch { } w.exitFlush();
@@ -3495,16 +3503,16 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     try { w.stop(); } catch { }
     return { handed: ids.length, inArch: A ? ids.filter((id) => A.some((r) => r.id === id)).length : null, inStore: S ? ids.filter((id) => S.some((r) => r.id === id)).length : null };
   };
-  const SP = stopScene({ JobManager }, 'stop');
+  const SP = await stopScene({ JobManager }, 'stop');
   ok(SP.handed > 0 && SP.inArch === SP.handed && SP.inStore === 0, `the hub's stop with an archive handed and not landed: the exit lands it whole, its records released inside it and jobs.json saved after — each of the ${SP.handed} in ONE file`, SP);
-  const SPX = stopScene(MJb.load('src/jobs.js', anchored(JSRC, NOW_A, "    this._ride(this.archiveFile, 'the archive', () => { setImmediate(step); }, { timeoutMs: replyMs, answer: reply });   // MUTANT: the release on a later turn\n", 'archive-release-later'), 'archive-release-later'), 'stopx');
+  const SPX = await stopScene(MJb.load('src/jobs.js', anchored(JSRC, NOW_A, "    this._ride(this.archiveFile, 'the archive', () => { setImmediate(step); }, { timeoutMs: replyMs, answer: reply });   // MUTANT: the release on a later turn\n", 'archive-release-later'), 'archive-release-later'), 'stopx');
   ok(SPX.inArch === SPX.handed && SPX.inStore === SPX.handed, 'CONTROL (the release on a later turn, in a copy): the stop lands the archive but its records are never released — in BOTH files after it (red)', SPX);
   // (18) THE CLEAR DOOR WAITS FOR ITS OWN ARCHIVE WRITE: «Clear content…» of an archived job through record-clear — no answer while the
   // archive holding the clear is not on disk (jobs.json and the notices landed), answered at its landing. RED: the archive's sequence not
   // passed (record-clear, in a copy) — answered «cleared» before the words left the disk
   const RCSRC = fs.readFileSync(path.join(ROOT, 'src/server/record-clear.js'), 'utf8');
   const doorScene = async (RCmod, tag) => {
-    const { g, J, d, AF } = scene({ JobManager }, tag);
+    const { g, J, d, AF } = await scene({ JobManager }, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id;
     const RCs = RCmod.create({ getJobs: () => J, log: () => { } });
@@ -3552,7 +3560,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   const ROX = await routeScene(MJb.load('src/server/jobs-wiring.js', anchored(WSRC19, RO_A, "const r = jm.rmArchived(rec.id, (x) => { if (x.error) return res.status(400).json({ error: x.error });   /* MUTANT: the route's not-durable cut */", 'wiring-not-durable-cut'), 'wiring-not-durable-cut'), 'routex');
   ok(ROX.r1.status === 400 && !ROX.r1.code, 'CONTROL (the route\'s «not durable» cut, in a copy of the wiring): the person reads a plain failure for a removal that still lands (red)', ROX.r1);
   const boundScene = async (Mod, tag) => {
-    const { g, J, AF } = scene(Mod, tag); J.d.rmReplyMs = 60;
+    const { g, J, AF } = await scene(Mod, tag); J.d.rmReplyMs = 60;
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id; let ans = null;
     const bounds0 = g.boundsOf(AF);   // r4362: the reply bounds armed before this ✕ (the scene's own sweeps)
@@ -3582,7 +3590,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   // (20) A ✕ WHOSE REMOVAL LANDS AFTER THE ENGINE ENDED (the round's lens 1): its log folder is left to the clean-up's own pass — SAID,
   // and logsGone answers «still being deleted». RED: unsaid
   const endedScene = async (Mod, tag) => {
-    const { g, J, AF, logs } = scene(Mod, tag);
+    const { g, J, AF, logs } = await scene(Mod, tag);
     J.archiveSweep({ now: T0 + 25 * H }); g.landAll(); g.landAll();
     const id = J.archivedList()[0].id;
     J.rmArchived(id, () => { }); J.shutdown(); g.land(AF);

@@ -449,7 +449,8 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
     }
     case 'restart': {   // B-cac2: stop, wait, start — ONE answer (the hub starts it again when the stop ends)
       const r = await call('POST', `/api/agent/jobs/${encodeURIComponent(pos[1] || JOBID)}/restart`, {});
-      console.log(r.waits === 'record' ? r.words : r.code === 'waiting-disk' ? `not started yet: ${r.words}` : r.pending ? `restarting: ${r.words || 'it starts again when the stop ends'}` : r.state === 'waiting' ? `waiting: NOT started — ${r.after || 'poll it for what it waits on'}` : 'restarted');
+      if (r.waits === 'record') { console.log(r.words); break; }   // row B-1ec1 slice A (主开发 r14118 S1): a restart whose stop waits for its run's process record is said as itself
+      console.log(r.code === 'waiting-disk' ? `not started yet: ${r.words}` : r.pending ? `restarting: ${r.words || 'it starts again when the stop ends'}` : r.state === 'waiting' ? `waiting: NOT started — ${r.after || 'poll it for what it waits on'}` : 'restarted');
       break;
     }
     case 'rm': {

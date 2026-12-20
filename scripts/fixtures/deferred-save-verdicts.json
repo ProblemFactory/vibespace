@@ -311,7 +311,7 @@
  {
   "key": "jobs · src/jobs.js · JobManager._collapseOld · _dirty = true",
   "verdict": "none",
-  "why": "collapse re-decided identically at the next life's first pass (row B-1ec1 slice A: moved off the boot)"
+  "why": "collapse re-decided identically at first pass"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._finalizeRun · _save()",
