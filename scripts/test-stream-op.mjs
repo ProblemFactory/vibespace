@@ -923,7 +923,15 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
     ok(m.relay.via === 'link' && m.relay.leg === null && Number.isFinite(m.fps) && Number.isFinite(m.kbps) && gateOf(d.rows) && m.gaps <= d.machine, `THE MEASURE at a placed RTT of ${rtt} ms: read whole (the stand-in's and the agent's numbers, the hub relay's, the machine's drops) and every RTP gap the stand-in saw (${m.gaps}) is a datagram the road counted (${d.machine})`, { fps: m.fps, whole: m.whole, kbps: m.kbps, gaps: m.gaps, lag: m.lag, agent: m.agent && { fps: m.agent.fps, kbps: m.agent.kbps, relay: m.agent.relay }, relay: m.relay });
   }
   const M4 = MEASURE[400], d4 = counted(M4);
-  ok(M4.relay.via === 'link' && gateOf(d4.rows) && M4.kbps < 0.8 * 8000 && M4.kbps <= WIN_KBPS(400) * 1.1 && d4.full > 0 && M4.gaps > 0 && M4.gaps <= d4.machine, `THE CONTROL at a placed RTT of 400 ms: the window's ceiling shows — the stand-in got ${M4.kbps} kbps of the 8000 sent (the window allows ${WIN_KBPS(400)}), ${M4.gaps} RTP gaps, every one a datagram the machine counted (${d4.machine}, ${d4.full} at its full backlog)`, { kbps: M4.kbps, fps: M4.fps, whole: M4.whole, gaps: M4.gaps, lag: M4.lag, counted: d4, agent: M4.agent && M4.agent.relay, relay: M4.relay });
+  // 主开发 r14367 (3) (the 2.369.451 release run's first try, green on its retry): THE CONTROL judged «RTP gaps > 0» — the stand-in's gaps
+  // are counted in its 20 s WINDOW, the machine's drops over the whole SESSION («a loose bound», this file's head), and on that run the
+  // 6021 drops all fell outside the window (the lag grew +4641 ms through it: the backlog still filling). The rate held its bound. THE
+  // CONTROL now judges the facts the window states: the agent SENT more than the window allows (the runner's own measure — so the
+  // ceiling, not a slow source, is what the stand-in got), the stand-in got no more than the ceiling, and the machine COUNTED its drops
+  // at its full backlog (the release agent has no drops row: the red stands); every gap seen is a counted datagram; a gap count of 0 is
+  // said, never judged
+  const sent4 = Number(M4.agent && M4.agent.kbps);
+  ok(M4.relay.via === 'link' && gateOf(d4.rows) && gateOf(sent4 > WIN_KBPS(400)) && M4.kbps < 0.8 * 8000 && M4.kbps <= WIN_KBPS(400) * 1.1 && d4.full > 0 && M4.gaps <= d4.machine, `THE CONTROL at a placed RTT of 400 ms: the window's ceiling holds — the agent sent ${sent4} kbps, over what the window allows (${WIN_KBPS(400)}); the stand-in got ${M4.kbps} kbps of the 8000 the source sends; the machine counted its drops at its full backlog (${d4.full} of ${d4.machine}); the stand-in's ${M4.gaps} RTP gaps in its window are every one a counted datagram (the gaps in the window, the drops over the session)`, { kbps: M4.kbps, sent: sent4, fps: M4.fps, whole: M4.whole, gaps: M4.gaps, lag: M4.lag, counted: d4, agent: M4.agent && M4.agent.relay, relay: M4.relay });
   // RUN C: a hub that never answers the leg ⇒ the device link from the first picture; answered ⇒ UP; silenced mid-run ⇒ the link again
   let mute = true;
   const C = await relayedRun({ legMute: () => mute }, { src: FIXTURE, secs: 0 });
