@@ -373,6 +373,12 @@ console.log('④ the jobs doors say the lock\'s hold by name');
   ok(doors.every((d) => headOf(d).includes('if (!jm.ready) return res.status(503).json({ error: ' + HELD)),
     '④ r4994: a job\'s DETAIL, SEEN and its ACTS (Stop, Start, Restart…) ask the hold FIRST — never «no such job» or a success with nothing done for a job it could not look for', doors.filter((d) => !headOf(d).includes(HELD)));
   ok(A.split('if (!jm.ready) { res.status(503).json({ error: ' + HELD).length === 2, '④ src/agent-routes.js: the agent\'s jobs door says it too');
+  // row B-1ec1 slice A (主开发 r14250): THE PRESS DOOR's WAIT IS ANSWERED WHATEVER ITS ACT DOES — the act runs after pressReady inside a then; a throw
+  // of it (outside its own try) is a rejected promise: each door's chain catches it and answers 500 by the error's name. RED: the pin over a
+  // copy of the page door's text with that catch cut
+  const doorCaught = (src) => { const l = src.split('\n').find((x) => x.includes('pressReady(') && x.includes('return void p.then(')) || ''; return /\.then\((pressAct|go), \1\)\.catch\(\(e\) => \{ if \(!res\.headersSent\) res\.status\(500\)\.json\(\{ error: `the act failed: \$\{String\(\(e && e\.message\) \|\| e\)\.slice\(0, 240\)\}` \}\); \}\)/.test(l); };   // r14280: its words the error's message, bounded
+  ok(doorCaught(W) && doorCaught(A), '④ 主开发 r14250: both press doors (the page\'s, the agent command\'s) catch their act\'s throw after the wait and answer 500 by the error\'s message, bounded at 240 characters — no request left open');
+  ok(!doorCaught(W.replace(/\.catch\(\(e\) => \{ if \(!res\.headersSent\) res\.status\(500\)[^;]*;/, ';')), 'RED (the page door\'s catch cut, a copy of its text): the pin names it — the law above bites');
   const B = realRead.call(fs, path.join(ROOT, 'src/routes/browser.js'), 'utf8'), TOKEN = "(jm && jm.lockHeldWords && jm.lockHeldWords()) || 'the jobs engine is not ready — retry shortly'";
   ok(A.split(TOKEN).length === 2 && B.split(TOKEN).length === 2 && !A.includes("{ error: 'the jobs engine is not ready — retry shortly'") && !B.includes("error: 'the jobs engine is not ready — retry shortly'"),   // stale-pins: kept — a deliberate absence check (the old «not ready» words gone from both gates)
     '④ r4994: the two job-token gates that said «not ready» (src/agent-routes.js, src/routes/browser.js) say the lock\'s hold first');

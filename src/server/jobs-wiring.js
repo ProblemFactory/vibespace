@@ -479,7 +479,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       reply();
     } catch (e) { res.status(400).json({ error: e.message }); }   // 主开发 r12779 s4: no act of the engine throws «not on disk» any more — a start refused because its run could not be saved first is its ANSWER's not-on-disk code (the start's branch above): the old 503 branch for a throw went
     };
-    { const j0 = ['stop', 'start', 'restart', 'rm'].includes(req.params.act) && typeof jm.pressReady === 'function' ? jm.jobs.get(req.params.id) : null, p = j0 ? jm.pressReady(j0) : null; if (p) return void p.then(pressAct, pressAct); }
+    { const j0 = ['stop', 'start', 'restart', 'rm'].includes(req.params.act) && typeof jm.pressReady === 'function' ? jm.jobs.get(req.params.id) : null, p = j0 ? jm.pressReady(j0) : null; if (p) return void p.then(pressAct, pressAct).catch((e) => { if (!res.headersSent) res.status(500).json({ error: `the act failed: ${String((e && e.message) || e).slice(0, 240)}` }); }); }   // 主开发 r14250: the act after the wait runs in a then — its throw (outside the act's own try) answered 500 by the error's own words (its message, bounded at 240 characters; a name read would be a record's carrier), as the web layer answered it when the act was synchronous; never a request left open
     return pressAct();
   });
   // B-e3fe follow-up (主开发 04:02Z: THE HOLD IS NOT SILENT): an unreadable data/msg-queued.json is said in For you, with the person's
