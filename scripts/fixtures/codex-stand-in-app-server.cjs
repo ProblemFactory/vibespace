@@ -50,6 +50,16 @@ const LATE_MS = Number(process.env.STAND_IN_LATE_INTERRUPT_MS) || 0;
 const REPLY_AT_END = process.env.STAND_IN_INTERRUPT_REPLY_AT_END === '1';
 const START_SILENT = process.env.STAND_IN_START_SILENT === '1';
 let interrupted = false;    // the last turn ended by an interrupt and nothing has started since
+// B-60a0 U5 (主开发 r14361 / r14363): THE KILL's ROW PROOF, its faults ON PURPOSE (the fault this stand-in once had by accident, r14324):
+// $STAND_IN_LOSE_AT_RESUME=row|pause|both — at a RESUME the thread lost what the ended process held: the jump's queued row (its
+// clientUserMessageId starts «jump-»), the goal's pause (a paused goal reads Active again), or both. $STAND_IN_LIST_FAIL_AFTER_RESUME=1 —
+// after a resume every thread/queue/list is refused. $STAND_IN_DRAIN_LATE_MS=<n> — THE DRAIN IN FLIGHT: at a resume the queue's head
+// leaves the queue at once and its turn starts n ms later (a list answered meanwhile lacks it); the order is written to
+// $STAND_IN_ARGV_LOG ({ev:'took'}, each {ev:'list'}, then the begin).
+const LOSE_AT_RESUME = process.env.STAND_IN_LOSE_AT_RESUME || '';
+const LIST_FAIL_AFTER_RESUME = process.env.STAND_IN_LIST_FAIL_AFTER_RESUME === '1';
+const DRAIN_LATE_MS = Number(process.env.STAND_IN_DRAIN_LATE_MS) || 0;
+let resumedHere = false;
 const STATE_DIR = process.env.STAND_IN_STATE_DIR || '';
 const STATE = STATE_DIR ? path.join(STATE_DIR, 'state.json') : '';
 const ROLLOUT = STATE_DIR && process.env.STAND_IN_ROLLOUT === '1' ? path.join(STATE_DIR, 'rollout.jsonl') : '';
@@ -110,10 +120,14 @@ function resumed() {
   let torn = 0;
   if (ROLLOUT) try { const raw = fs.readFileSync(ROLLOUT, 'utf8'); for (const l of raw.split('\n')) { if (!l) continue; try { JSON.parse(l); } catch { torn++; } } if (raw && !raw.endsWith('\n')) fs.appendFileSync(ROLLOUT, '\n'); } catch { }
   if (process.env.STAND_IN_GOAL_CHANGE_AT_RESUME) { goal = { objective: process.env.STAND_IN_GOAL_CHANGE_AT_RESUME, status: 'paused' }; save(); }
+  resumedHere = true;
+  if (LOSE_AT_RESUME === 'row' || LOSE_AT_RESUME === 'both') { const n = queue.length; queue = queue.filter((q) => !String(q.clientUserMessageId || '').startsWith('jump-')); evLog({ ev: 'lost', what: 'row', rows: n - queue.length }); }
+  if ((LOSE_AT_RESUME === 'pause' || LOSE_AT_RESUME === 'both') && goal && goal.status === 'paused') { goal = { ...goal, status: 'active' }; evLog({ ev: 'lost', what: 'pause' }); }
+  if (LOSE_AT_RESUME) save();
   evLog({ ev: 'resume', torn });
   setImmediate(() => {
     if (!turn && goal && goal.status === 'active') begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]);
-    if (!turn && !interrupted && process.env.STAND_IN_RESUME_NO_DRAIN !== '1') drain();   // $STAND_IN_RESUME_NO_DRAIN=1: the resume starts nothing of the queue (the wrapper's own start of its row then runs: r14198 F4.4)
+    if (!turn && !interrupted && process.env.STAND_IN_RESUME_NO_DRAIN !== '1') { if (DRAIN_LATE_MS && queue.length) { const q = queue.shift(); save(); evLog({ ev: 'took', cid: q.clientUserMessageId || null }); setTimeout(() => { if (!turn) begin(q.input, q.clientUserMessageId); }, DRAIN_LATE_MS); } else drain(); }   // $STAND_IN_RESUME_NO_DRAIN=1: the resume starts nothing of the queue (the wrapper's own start of its row then runs: r14198 F4.4)
   });
 }
 let buf = '';
@@ -135,6 +149,7 @@ process.stdin.on('data', (d) => {
     }
     if (REFUSE.has(m.method)) { out({ id: m.id, error: { code: -32603, message: `${m.method} refused by the stand-in` } }); continue; }
     if (REFUSE_ONCE.has(m.method)) { REFUSE_ONCE.delete(m.method); out({ id: m.id, error: { code: -32603, message: `${m.method} refused once by the stand-in` } }); continue; }
+    if (LIST_FAIL_AFTER_RESUME && resumedHere && m.method === 'thread/queue/list') { out({ id: m.id, error: { code: -32603, message: 'thread/queue/list refused after the resume by the stand-in' } }); continue; }
     switch (m.method) {
       case 'initialize': reply({ userAgent: 'codex_cli_rs/0.177.3 (stand-in)' }); break;
       case 'thread/start': threadId = 'th-stand-in'; reply({ thread: { id: threadId } }); break;
@@ -169,7 +184,7 @@ process.stdin.on('data', (d) => {
         reply({ queuedSubmission: q });
         break;
       }
-      case 'thread/queue/list': reply({ data: queue.slice(), nextCursor: null }); break;
+      case 'thread/queue/list': if (DRAIN_LATE_MS) evLog({ ev: 'list', rows: queue.length }); reply({ data: queue.slice(), nextCursor: null }); break;
       case 'thread/queue/delete': { const n = queue.length; queue = queue.filter((q) => q.id !== p.queuedSubmissionId); reply({ deleted: queue.length < n }); break; }
       case 'thread/queue/update': { const q = queue.find((x) => x.id === p.queuedSubmissionId); if (!q) { out({ id: m.id, error: { code: -32600, message: 'no such queued submission' } }); break; } q.input = p.input || q.input; reply({ queuedSubmission: q }); break; }
       case 'thread/queue/reorder': { const ids = Array.isArray(p.queuedSubmissionIds) ? p.queuedSubmissionIds : []; queue = ids.map((id) => queue.find((q) => q.id === id)).filter(Boolean); reply({}); break; }

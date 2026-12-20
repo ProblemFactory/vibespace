@@ -123,11 +123,13 @@ export function jumpNoticeWords(jump, t) {
     : j.lost === 'ended' ? t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'goal' ? t("The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.", { sender })
     : j.lost === 'unstarted' ? t("The message from {sender} did not run: its turn did not start after the stop. It reaches this conversation on its next turn.", { sender })
+    : j.lost === 'restart' ? t("The message from {sender} did not run: the new process did not hold it in its queue. It reaches this conversation on its next turn.", { sender })   // B-60a0 U5 (r14363 (a))
     : t("The message from {sender} did not run: the agent ended before it could. It reaches this conversation on its next turn.", { sender });
   const parts = j.held ? [] : [j.level === 'gap' ? t('Jumped — {sender} asked for the next gap: the running turn was stopped as its step closed (what it already did stays), and the message runs now.', { sender })
     : j.level === 'now' ? t('Jumped — {sender} stopped the running turn: what it already did stays, and the message runs now.', { sender })
       : cli && j.stayed === 'no-exit' ? t("Jumped — {sender} asked the {cli} process to end (the last resort), and it did not exit: the message stays queued and runs at the conversation's next start.", { sender, cli })   // r14198 F2
       : cli && j.stayed === 'no-resume' ? t('Jumped — {sender} ended the {cli} process (the last resort), and the new process could not take the conversation.', { sender, cli })
+      : cli && j.stayed === 'queued' ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message waits in the queue of the new process.', { sender, cli })   // B-60a0 U5 (r14363 (c))
       : cli && j.stayed === 'unrun' ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays.', { sender, cli })   // r14243
       : cli ? t('Jumped — {sender} ended the {cli} process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender, cli })
         : t('Jumped — {sender} ended the Antigravity process (the last resort): what it already did stays, and the message runs now on a new process of the same conversation.', { sender })];
@@ -140,6 +142,7 @@ export function jumpNoticeWords(jump, t) {
   if (back.includes('mode')) parts.push(t('The permission mode was not carried as it was to the new process.'));   // r13983 N7
   if (back.includes('goal-kept')) parts.push(t('The running goal was paused for the message and stays paused — resume it to go on with it.'));   // r14241 M-B
   if (back.includes('goal-paused')) parts.push(t('The running goal was paused for the message and could not be set going again — resume it to go on with it.'));   // B-60a0 U4 (r14081 R5 (b))
+  if (back.includes('goal-resumed')) parts.push(t('The running goal was paused for the message, but the new process holds it active again.'));   // B-60a0 U5 (r14363 (d))
   return parts.reduce((a, b) => (a === null ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), null);
 }
 
