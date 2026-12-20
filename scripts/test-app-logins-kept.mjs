@@ -165,10 +165,12 @@ try {
   console.log('⑤ A LOCK MID-READ — the read ends, nothing kept, the listing answers locked (its scene read first: a store decrypted, none landed)');
   {
     // the read held at its SECOND store's file (a gate), so the lock (and the unlock) fall between two of its turns, every time.
-    // 主开发 r14370 (the hosted first-try red of 2.369.451): the gate counts the reads of THIS scene's own data folder alone — an earlier
-    // leg's read still out (③'s by-name red starts one it never waits for) was counted on a slow runner, held in this one's place, and
-    // this scene's own read landed unheld (formed false, nothing after the unlock). Formed BY CONSTRUCTION: its own second store held,
-    // its first decrypted, nothing kept — awaited as one fact; a control not formed says NOT FORMED by name, never red by a race
+    // 主开发 r14370 (the hosted first-try red of 2.369.451): the scene before (an unlock) ended on the window's list, and an unlocked
+    // list asks the listing — a read of ITS folder that nobody waited for; on a slow runner it was still out, the gate counted its
+    // stores, held it in this one's place, and this scene's own read landed unheld (formed false, nothing after the unlock). Formed BY
+    // CONSTRUCTION: the gate counts this scene's own folder alone, every scene waits out its own world's read before it answers (no read
+    // left for the next one's counts), its own second store held with its first decrypted and nothing kept is awaited as one fact; a
+    // control not formed says NOT FORMED by name, never red by a race
     const scene = async (tag, src, unlock) => {
       const AS = freshAS(tag, src);
       const w = await world(tag, { apps: 4, items: 2, AS });
@@ -184,7 +186,9 @@ try {
         if (unlock) await w.eng.unlock(PW);
         release();
         const ended = await until(() => !w.AS._kept.reading, 30000);
-        return { formed, ended: ended === true, after: COUNT.n - before, kept: w.AS._kept.stores !== null, state: w.vc.list().state };
+        const out = { formed, ended: ended === true, after: COUNT.n - before, kept: w.AS._kept.stores !== null, state: w.vc.list().state };
+        await until(() => !w.AS._kept.reading, 30000);   // the window's list (unlocked) asked a read of its own: waited out here, never the next scene's
+        return out;
       } finally { COUNT.on = false; release(); fs.promises.readFile = rf0; }
     };
     const s = await scene('mid', AS_SRC, false);
