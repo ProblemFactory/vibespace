@@ -74,7 +74,19 @@ const TURN_AT_RESUME = process.env.STAND_IN_TURN_AT_RESUME || '';
 const START_DROPS = process.env.STAND_IN_START_DROPS === '1';
 // r14382 M1: $STAND_IN_DRAIN_AT_LIST=<n> — the n-th list after a resume finds the head taken: its turn begins BEFORE that list is answered
 // (the list then lacks the row) and shows its items only once the NEXT list is answered ({ev:'drain-at-list'}, {ev:'item-late'})
-const DRAIN_AT_LIST = Number(process.env.STAND_IN_DRAIN_AT_LIST) || 0;
+const [DAL_N, DAL_AT] = String(process.env.STAND_IN_DRAIN_AT_LIST || '').split('@').map(Number);   // «n» or «n@k»: k the process's own start ordinal
+let START_ORDINAL = 0;   // this process's place among the starts $STAND_IN_ARGV_LOG holds (1 the first)
+try { START_ORDINAL = fs.readFileSync(process.env.STAND_IN_ARGV_LOG || '', 'utf8').split('\n').filter((l) => { try { const o = JSON.parse(l); return !!(o && o.argv); } catch { return false; } }).length; } catch { }
+const DRAIN_AT_LIST = (DAL_N || 0) && (!DAL_AT || DAL_AT === START_ORDINAL) ? DAL_N : 0;
+// r14389 (the watch's own leg): $STAND_IN_DELETE_HOLD_AT=<k> — on the k-th process thread/queue/delete takes the row out and is NEVER answered
+// (a request the next kill's end of that process rejects); $STAND_IN_ITEM_LATE_MS=<n> (r14406 (4)) — a row's turn begun by $STAND_IN_DRAIN_ON_LIST
+// shows its items n ms after its start; $STAND_IN_TURN_MS=<n> (r14408) — a turn that does not hold ends after n ms, not 5
+const DELETE_HOLD_AT = Number(process.env.STAND_IN_DELETE_HOLD_AT) || 0;
+const ITEM_LATE_MS = Number(process.env.STAND_IN_ITEM_LATE_MS) || 0;
+const TURN_MS = Number(process.env.STAND_IN_TURN_MS) || 5;
+// $STAND_IN_DRAIN_AFTER_DELETE=1 (r14389's leg) — the list that follows a REFUSED thread/queue/delete finds the head taken, as $STAND_IN_DRAIN_AT_LIST does
+const DRAIN_AFTER_DELETE = process.env.STAND_IN_DRAIN_AFTER_DELETE === '1';
+let drainNextList = false;
 const LIST_WITNESS = !!(DRAIN_LATE_MS || DRAIN_ON_LIST || GOAL_TURN_TO_LIST || DRAIN_AT_LIST);
 let listsAfterResume = 0, pendingDrain = null;
 /** a turn of the program's own with no queued row: silent (turn/started only), agentfirst (an agent item first), goal-late (the goal's,
@@ -89,6 +101,23 @@ function beginBare(kind) {
   evLog({ ev: 'begin', text });
   save();
 }
+/** r14406 (4): the row's turn starts now; its user item (naming the row) and its end come ITEM_LATE_MS later */
+function beginItemsLate(q) {
+  const id = 'turn-' + (++turnSeq);
+  turn = { id, text: textOf(q.input), timer: null };
+  interrupted = false;
+  note('thread/queue/changed', { threadId });
+  note('turn/started', { threadId, turn: { id, status: 'inProgress' } });
+  evLog({ ev: 'begin', text: turn.text });
+  save();
+  setTimeout(() => {
+    if (!turn || turn.id !== id) return;
+    note('item/started', { threadId, turnId: id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: q.input, ...(q.clientUserMessageId ? { clientId: q.clientUserMessageId } : {}) } });
+    note('item/completed', { threadId, turnId: id, item: { type: 'agentMessage', id: 'item-' + (++itemSeq), text: 'working on: ' + turn.text } });
+    evLog({ ev: 'item-late-ms' });
+    end('completed');
+  }, ITEM_LATE_MS);
+}
 function onListAfterResume(n) {
   if (turn && turn.heldItems && n > turn.heldFrom) {   // r14382 M1: the drained turn shows its items after the list that missed its row
     const q = turn.heldItems; turn.heldItems = null;
@@ -102,7 +131,7 @@ function onListAfterResume(n) {
     if (turn.late) { note('item/started', { threadId, turnId: turn.id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: [{ type: 'text', text: turn.text }] } }); evLog({ ev: 'goal-item', n }); }
     end('completed');
   }
-  if (pendingDrain && DRAIN_ON_LIST === n) { if (!turn) { const q = pendingDrain; pendingDrain = null; begin(q.input, q.clientUserMessageId); } else pendingDrain.atEnd = true; }
+  if (pendingDrain && DRAIN_ON_LIST === n) { if (!turn) { const q = pendingDrain; pendingDrain = null; if (ITEM_LATE_MS) beginItemsLate(q); else begin(q.input, q.clientUserMessageId); } else pendingDrain.atEnd = true; }
 }
 const STATE_DIR = process.env.STAND_IN_STATE_DIR || '';
 const STATE = STATE_DIR ? path.join(STATE_DIR, 'state.json') : '';
@@ -138,7 +167,7 @@ function begin(input, cid = null) {
   save();
   const holdMs = /HOLDMS-(\d+)-/.exec(text);
   if (holdMs) turn.timer = setTimeout(() => end('completed'), Number(holdMs[1]));
-  else if (!/HOLD-/.test(text)) turn.timer = setTimeout(() => end('completed'), 5);
+  else if (!/HOLD-/.test(text)) turn.timer = setTimeout(() => end('completed'), TURN_MS);
   return id;
 }
 function end(status) {
@@ -193,6 +222,8 @@ process.stdin.on('data', (d) => {
       out({ id: m.id, error: door === 'disabled' ? { code: -32600, message: 'goals feature is disabled' } : door === 'variant' ? { code: -32600, message: `Invalid request: unknown variant \`${m.method}\`` } : door === 'named' ? { code: -32600, message: `Invalid request: no method ${m.method}` } : { code: -32601, message: 'Method not found' } });
       continue;
     }
+    if (DELETE_HOLD_AT && DELETE_HOLD_AT === START_ORDINAL && m.method === 'thread/queue/delete') { const p0 = m.params || {}; queue = queue.filter((x) => x.id !== p0.queuedSubmissionId); save(); evLog({ ev: 'delete-held' }); continue; }   // r14389: taken out, never answered
+    if (DRAIN_AFTER_DELETE && m.method === 'thread/queue/delete' && REFUSE.has(m.method)) drainNextList = true;
     if (REFUSE.has(m.method)) { out({ id: m.id, error: { code: -32603, message: `${m.method} refused by the stand-in` } }); continue; }
     if (REFUSE_ONCE.has(m.method)) { REFUSE_ONCE.delete(m.method); out({ id: m.id, error: { code: -32603, message: `${m.method} refused once by the stand-in` } }); continue; }
     if (LIST_FAIL_AFTER_RESUME && resumedHere && m.method === 'thread/queue/list') { out({ id: m.id, error: { code: -32603, message: 'thread/queue/list refused after the resume by the stand-in' } }); continue; }
@@ -231,7 +262,7 @@ process.stdin.on('data', (d) => {
         break;
       }
       case 'thread/queue/list': { const n = resumedHere ? ++listsAfterResume : 0;
-        if (n && DRAIN_AT_LIST === n && queue.length && !turn) { const q = queue.shift(); save(); const id = 'turn-' + (++turnSeq); turn = { id, text: textOf(q.input), timer: null, heldItems: q, heldFrom: n }; interrupted = false; note('thread/queue/changed', { threadId }); note('turn/started', { threadId, turn: { id, status: 'inProgress' } }); evLog({ ev: 'drain-at-list', n }); evLog({ ev: 'begin', text: turn.text }); }
+        if (n && (DRAIN_AT_LIST === n || (DRAIN_AFTER_DELETE && drainNextList)) && queue.length && !turn) { drainNextList = false; const q = queue.shift(); save(); const id = 'turn-' + (++turnSeq); turn = { id, text: textOf(q.input), timer: null, heldItems: q, heldFrom: n }; interrupted = false; note('thread/queue/changed', { threadId }); note('turn/started', { threadId, turn: { id, status: 'inProgress' } }); evLog({ ev: 'drain-at-list', n }); evLog({ ev: 'begin', text: turn.text }); }
         if (LIST_WITNESS && n) evLog({ ev: 'list', n, rows: queue.length }); reply({ data: queue.slice(), nextCursor: null }); if (n) setImmediate(() => onListAfterResume(n)); break; }
       case 'thread/queue/delete': { const n = queue.length; queue = queue.filter((q) => q.id !== p.queuedSubmissionId); reply({ deleted: queue.length < n }); break; }
       case 'thread/queue/update': { const q = queue.find((x) => x.id === p.queuedSubmissionId); if (!q) { out({ id: m.id, error: { code: -32600, message: 'no such queued submission' } }); break; } q.input = p.input || q.input; reply({ queuedSubmission: q }); break; }

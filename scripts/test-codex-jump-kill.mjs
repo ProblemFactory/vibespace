@@ -15,6 +15,7 @@
 //           drain in flight (the stand-in's own switches); each red by construction
 //   PROOF 2 r14364 (round 343): a turn that showed nothing is no proof; the frames held through the drain's chance; the roads after a
 //           restart that had no leg (the not-read kept road, «left, it ran» only where the proof held the row, the live notice)
+//   PROOF 3 r14389: the restart watch is its act's own (a first kill's end, still waiting when a second kill restarts)
 import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';
@@ -139,6 +140,8 @@ section('KILL — the window: what arrives while the process is replaced waits f
     const ro = path.join(state, 'rollout.jsonl');
     try { const b = fs.readFileSync(ro); fs.writeFileSync(ro, b.subarray(0, Math.max(0, b.length - 6))); } catch { }   // R4: the last line torn
   };
+  const BEHIND = "  const meant = jumpAct || (heldFor && meta.activeTurnId && cidTurns.get(heldFor.cid) === meta.activeTurnId) ? null : meta.activeTurnId;";
+  const WB = killScene('window-behind-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' }, script: mut(BEHIND, '  const meant = jumpAct ? null : meta.activeTurnId;', 'behind-cut') });   // r14408: its turns last 3 s, so the held «now» meets the kill's message running
   const [W0, WR] = await Promise.all([killScene('window', { person: false, during, env: { STAND_IN_ROLLOUT: '1' } }), killScene('window-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1' }, script: mut('    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump\'s kill owns this exit — one new process follows\n', '', 'exit-unowned') })]);
   const { w } = W0;
   await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') >= 0 && answers(w).filter((x) => x.jump).length >= 2, HUNG_MS);   // r14323 (2): the message's own turn and the person's after it, by FACT
@@ -149,6 +152,10 @@ section('KILL — the window: what arrives while the process is replaced waits f
   await until(() => WR.w.gone(), HUNG_MS);
   okw(ok, WR.w, WR.w.starts().length === 1 && WR.w.gone(), 'RED CONTROL (the kill\'s exit taken as the wrapper\'s end, in a copy): no new process — the conversation ends with the process the jump ended');
   await WR.w.end();
+  { const B = await WB, wb = B.w; await until(() => answers(wb).filter((x) => x.jump).length >= 2, HUNG_MS); const pb = answers(wb).filter((x) => x.jump);
+    if (!wb.log().includes('the message is NOT there') || !pb[1] || pb[1].jump.did === 'ran') okw(ok, wb, false, 'RED CONTROL FENCE 1 — NOT FORMED: the drain was not in flight, or the kill\'s message turn had ended when the held «now» was taken (the scene\'s order)', pb.map((x) => x.jump));
+    else okw(ok, wb, pb[1].jump.did === 'stopped', 'RED CONTROL FENCE 1 (r14408; the frame judged without the kill it waited for, in a copy): the held «now» STOPS the turn of the kill\'s own message', pb.map((x) => x.jump));
+    await wb.end(); }
 });
 
 section('DOOR — r14144 K1 / r14150: no goal door lets the kill go on (the goals switch off: quoted; an older CLI\'s unknown method: inferred); any other refusal of the read refuses; the exit waited on within a bound', async (ok) => {
@@ -336,9 +343,9 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
 section('PROOF — r14361 / r14363: the kill proves its row on the new process (a goal read, ONE list read to its end); known gone only once the drain\'s chance is over; not known claims nothing', async (ok) => {
   const PROOF = "  await jumpRowProof(entry);   // B-60a0 U5 (r14361 / r14363): BEFORE the held frames open and before the run bound\n";
   const GOAL_READ = "      if (got && got.goal && got.goal.status === 'active') { entry.paused.back = true; entry.goalResumed = true;";
-  const AFTER_PROOF = "      if (pr && !afterProof()) { log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — no turn began on the new process after its proof list: where it went cannot be told`); return 'kept'; }\n";
+  const AFTER_PROOF = "      if (pr && !afterProof() && !cidTurns.has(entry.cid)) { pr.lostTrack = true; log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — ${!own() ? 'its watch passed to another kill' : pr.state === 'held' ? 'no turn began on the new process after its proof list' : pr.state === 'unread' ? 'its proof list was not read' : 'its proof list did not hold it'}: where it went cannot be told`); return 'kept'; }\n";   // r14408: the line as it stands at the tip
   const CHANCE1 = "    const began = await awaitJumpFact(() => cidTurns.has(cid) || restartTurnCount > entry.proof.turnsAt, entry.proof.at + JUMP_RUN_BOUND_MS);\n";
-  const CHANCE2 = "  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_RUN_BOUND_MS);\n";
+  const CHANCE2 = "  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_PROOF_BOUND_MS);   // r14406 (4): the real program showed the user item 1.4 s after its turn's start — the proof bound, not the run bound\n";
   const muts = (pairs, tag) => M.write(WREL, pairs.reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), tag);
   const GONE = /the new process did not hold it in its queue — it did not run/;
   const LINE = `The message from ${FROM} did not run: the new process did not hold it in its queue. It reaches this conversation on its next turn.`;
@@ -402,7 +409,7 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
   const UNTOLD_CUT = '  const untold = turns.filter((t) => !notIt(t));\n';
   const HOLD_CUT = '  if (!holdAbsent) openAfterRestart();   // the held and the not-read roads open them at once, as built\n';
   const UNREAD_ROAD = "    if (entry.proof && entry.proof.state !== 'held') {   // B-60a0 U5 (r14363): its proof list was not read — nothing is claimed of where it is\n";
-  const C1_DELETE = "      if (pr && !afterProof() && !cidTurns.has(entry.cid)) { log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — ${pr.state === 'held' ? 'no turn began on the new process after its proof list' : 'its proof list did not hold it'}: where it went cannot be told`); return 'kept'; }\n";
+  const C1_DELETE = "      if (pr && !afterProof() && !cidTurns.has(entry.cid)) { pr.lostTrack = true; log(`jump: thread/queue/delete said deleted:false for ${entry.qid} — ${!own() ? 'its watch passed to another kill' : pr.state === 'held' ? 'no turn began on the new process after its proof list' : pr.state === 'unread' ? 'its proof list was not read' : 'its proof list did not hold it'}: where it went cannot be told`); return 'kept'; }\n";   // r14408: the line as it stands at the tip
   const LIVE = "  if (ke && ke.level === 'kill' && ke.goalResumed && !ke.told && !ke.left && !ke.ending && ke.proof && ke.proof.state === 'held' && restartTurnIds.includes(t) && c !== ke.cid) { ke.stayed = 'queued'; sayJump(ke); }\n";
   const GONE = /the new process did not hold it in its queue — it did not run/;
   const UNTOLD = /the new process's queue, read to its end, did not hold it, and a turn that began on it could not be told apart from its own within the bound — where the message is cannot be told/;
@@ -420,7 +427,9 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
   const P_HELD = 'P-HELD a person\'s message typed while the process was replaced';
   const ACTOFF = "function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; } }";
   const WATCH_ENV = { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_REFUSE: 'thread/queue/start,thread/queue/delete', STAND_IN_DRAIN_AT_LIST: '3' };
-  const [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR] = await Promise.all([
+  const SECOND_WAIT = '  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_PROOF_BOUND_MS);';
+  const LATE_ENV = { STAND_IN_DRAIN_ON_LIST: '2', STAND_IN_ITEM_LATE_MS: '3000' };
+  const [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR, IL, ILR] = await Promise.all([
     killScene('p2-untold', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' } }),
     killScene('p2-untold-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' }, script: mut(UNTOLD_CUT, '  const untold = [];\n', 'untold-cut') }),
     killScene('p2-agentfirst', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'agentfirst' } }),
@@ -434,6 +443,8 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     killScene('p2-live', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' } }),
     killScene('p2-live-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' }, script: mut(LIVE, '', 'live-cut') }),
     killScene('p2-watch', { person: false, settle: false, env: WATCH_ENV }),
+    killScene('p2-itemlate', { person: false, settle: false, env: LATE_ENV }),
+    killScene('p2-itemlate-red', { person: false, settle: false, env: LATE_ENV, script: mut(SECOND_WAIT, '  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_RUN_BOUND_MS);', 'second-wait-run-bound') }),
     killScene('p2-watch-red', { person: false, settle: false, env: WATCH_ENV, script: mut(ACTOFF, "function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; if (entry.level === 'kill') restartWatch = false; } }", 'watch-off-at-actoff') })]);
   await Promise.all([
     until(() => kept(A1.w).length >= 1 || backs(A1.w).length >= 1, HUNG_MS),
@@ -449,7 +460,9 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     until(() => heads(P1.w).length >= 1 && notices(P1.w).length >= 1 && P1.w.events('task_complete').length >= 2, HUNG_MS),
     until(() => heads(P1R.w).length >= 1 && notices(P1R.w).length >= 1, HUNG_MS),
     until(() => (MW.w.log().includes(RAN) || backs(MW.w).length >= 1) && MW.w.events('task_complete').length >= 1, HUNG_MS),
-    until(() => (backs(MWR.w).length >= 1 || MWR.w.log().includes(RAN)) && MWR.w.events('task_complete').length >= 1, HUNG_MS)]);
+    until(() => (backs(MWR.w).length >= 1 || MWR.w.log().includes(RAN)) && MWR.w.events('task_complete').length >= 1, HUNG_MS),
+    until(() => (heads(IL.w).length >= 1 && IL.w.events('task_complete').length >= 1) || kept(IL.w).length >= 1 || backs(IL.w).length >= 1, HUNG_MS),
+    until(() => (kept(ILR.w).length >= 1 || backs(ILR.w).length >= 1) && ILR.w.events('task_complete').length >= 1, HUNG_MS)]);
   // A — a turn that showed NOTHING is no proof: not known, kept, nothing handed back
   okw(ok, A1.w, kept(A1.w).length === 1 && UNTOLD.test(String(kept(A1.w)[0].why || '')) && backs(A1.w).length === 0 && lostLines(A1.w).length === 0 && notices(A1.w).every((x) => !x.text.includes('runs now')) && A1.w.log().includes('NOT KNOWN: kept, nothing handed back'), 'A: the list read to its end without the row, a turn that began showed NOTHING within the bound — NOT KNOWN: kept with its own words (the list WAS read), no hand-back, no «did not run» line, the notice claims no run', { kept: kept(A1.w), backs: backs(A1.w).length });
   okw(ok, A1R.w, backs(A1R.w).length === 1 && handBack(A1R.w).length === 1, 'RED CONTROL A (the check cut, in a copy): the turn that showed nothing is read as another message\'s — the message is handed back', { backs: backs(A1R.w).length });
@@ -481,10 +494,45 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     if (!(iD >= 0 && iL > iD && iI > iL)) okw(ok, w, false, 'M1 — NOT FORMED: the fresh list did not answer between the drained turn\'s start and its user item (the scene\'s order)', { iD, iL, iI });
     else okw(ok, w, backs(w).length === 0 && lostLines(w).length === 0 && w.log().includes(RAN) && heads(w).length === 1, 'M1: a turn that began on the new process while the fresh list was read is COUNTED (the watch ends after the verdict) — «left, it ran», nothing goes back; the message ran once', { backs: backs(w).length, heads: heads(w).length }); }
   okw(ok, MWR.w, backs(MWR.w).length === 1 && heads(MWR.w).length === 1, 'RED CONTROL M1 (the watch off at actOff, in a copy): the turn is not counted, the held proof reads «gone» — handed back AND run', { backs: backs(MWR.w).length, heads: heads(MWR.w).length });
-  for (const s of [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR]) await s.w.end();
+  // r14406 (4) — the user item 3 s after its turn's start: later than the run bound, inside the proof bound
+  okw(ok, IL.w, heads(IL.w).length === 1 && backs(IL.w).length === 0 && kept(IL.w).length === 0 && lostLines(IL.w).length === 0 && notices(IL.w).length === 1 && /runs now on a new process/.test(notices(IL.w)[0].text), '(4) r14406: the message\'s user item 3 s after its turn\'s start (the real program showed 1.4 s) — the wait takes the proof bound: nothing handed back, nothing kept, the ONE notice at its witness', { kept: kept(IL.w), backs: backs(IL.w).length });
+  if (!kept(ILR.w).length) okw(ok, ILR.w, false, 'RED CONTROL (4) — NOT FORMED: the late item came inside the run bound (the scene\'s order)', { heads: heads(ILR.w).length });
+  else okw(ok, ILR.w, kept(ILR.w).length === 1 && heads(ILR.w).length === 1, 'RED CONTROL (4) (the run bound on the second wait, in a copy): NOT KNOWN said, kept — then the message runs', { kept: kept(ILR.w) });
+  for (const s of [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR, IL, ILR]) await s.w.end();
 });
 
-await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8], [9]], ok);
+// ── THE WATCH IS ITS ACT's OWN STATE (r14389): a second kill restarts while the end of the first still waits — the first's end never turns
+// off the second's watch, and a watch passed to another is NOT KNOWN to the first ──
+section('PROOF 3 — r14389: the restart watch is its act\'s own — a first kill\'s end, still waiting when a second kill restarts, never ends the second\'s watch', async (ok) => {
+  const OWN_END = "function restartWatchEnd(entry) { if (entry && entry.level === 'kill' && restartCid === entry.cid) { restartWatch = false; restartCid = ''; } }";
+  const OWN_COUNT = "  const own = () => !!pr && restartCid === entry.cid;";
+  const OWN_ENV = { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_REFUSE: 'thread/queue/start,thread/queue/delete', STAND_IN_DELETE_HOLD_AT: '2', STAND_IN_DRAIN_AFTER_DELETE: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' };   // the bound lengthened to FORM the order: the first's list (to the ended process) times out at 15 s, before the second's count is read
+  const TEXT2 = TEXT + ' (the second kill)';
+  const p = (w, k) => (w.starts()[k - 1] ? w.starts()[k - 1].pid : null);
+  const backs2 = (w) => w.events('peer_message_result').filter((x) => x.ok === false && x.text === TEXT2);
+  const runs2 = (w) => w.evs().filter((e) => e.ev === 'begin' && e.text.includes('(the second kill)'));
+  const RAN2 = 'the queued message already left the queue (it ran)';
+  const scene = async (tag, script) => {
+    const S = await killScene(tag, { person: false, settle: false, env: OWN_ENV, ...(script ? { script } : {}) });
+    const w = S.w;
+    await until(() => !!p(w, 2) && w.rpc(p(w, 2)).some((r) => r.method === 'thread/queue/delete'), HUNG_MS);   // the first kill's delete taken by the new process, never answered
+    w.send({ type: 'chat-input', text: 'HOLD-P2 a person\'s turn the second kill ends', msgId: 'm-own' });
+    await until(() => !!p(w, 2) && w.rpc(p(w, 2)).some((r) => r.method === 'turn/start'), HUNG_MS);
+    await until(() => w.events('task_started').length >= 2, HUNG_MS);
+    w.send(frame('kill', TEXT2, { jumpId: 'agent-groups:g-00000001:gm-2' }));
+    await until(() => answers(w).filter((x) => x.jump && x.jump.did === 'killed').length >= 2, HUNG_MS);
+    await until(() => (w.log().includes(RAN2) || backs2(w).length >= 1) && runs2(w).length >= 1, HUNG_MS);
+    return w;
+  };
+  const [O0, OR] = await Promise.all([scene('own-watch'), scene('own-watch-red', M.write(WREL, [[OWN_END, "function restartWatchEnd(entry) { if (entry && entry.level === 'kill') { restartWatch = false; restartCid = ''; } }"], [OWN_COUNT, '  const own = () => !!pr;']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'watch-shared'))]);
+  { const w = O0, lg = w.log(), iT = lg.indexOf('jump: thread/queue/list failed'), iS = lg.lastIndexOf("the wrapper starts the message's row");
+    if (!(iT >= 0 && iS > iT)) okw(ok, w, false, 'PROOF 3 — NOT FORMED: the first kill\'s end did not end (its list to the ended process timing out) before the second\'s count was read (the scene\'s order)', { iT, iS });
+    else okw(ok, w, w.log().includes(RAN2) && backs2(w).length === 0 && runs2(w).length === 1, 'PROOF 3 (r14389): the first kill\'s end, waiting when the second kill restarted, ended after it — it did NOT end the second\'s watch: the second\'s drained turn is counted, «left, it ran», nothing goes back, it ran once', { backs: backs2(w).length, runs: runs2(w).length }); }
+  okw(ok, OR, backs2(OR).length === 1 && runs2(OR).length === 1, 'RED CONTROL PROOF 3 (the watch shared, in a copy): the first kill\'s end turns off the second\'s watch — the second\'s held proof reads «gone»: handed back AND run', { backs: backs2(OR).length, runs: runs2(OR).length });
+  await O0.end(); await OR.end();
+});
+
+await runSections(SECTIONS, [[0, 2, 4], [1, 3], [5], [6, 7, 8], [9], [10]], ok);
 if (WAITED_OUT.length) console.log(`\nWAITED OUT — ${WAITED_OUT.length} wait(s) reached the ceiling of ${HUNG_MS} ms (r14323: each a hung scene's end, to be cured): ${[...new Set(WAITED_OUT)].map((a) => `${a} ×${WAITED_OUT.filter((x) => x === a).length}`).join(' · ')}`);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
