@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { commandsOfHelp, commandsOfHelpOld } from './lib/rclone-help.mjs';   // B-1e09: the ONE parse of the pinned rclone's help (its box row: test-channel-api-rclone ⑪c)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const F = require(path.join(REPO, 'src/channel-api.js'));
@@ -2219,8 +2220,109 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
 }
 
 // ═══ B-1e09 (主开发 r14128 / r14129): A STORAGE USED DIRECTLY — rclone over the storage's own remote ═══
-// ⑪ (B-1e09, a storage used directly — rclone over the storage's own remote) is its OWN fast suite since 主开发 r14146's ten-second rule:
-// scripts/test-channel-api-rclone.mjs
+// ⑪ / ⑪a (B-1e09) — the storage's direct road: its PURE lists and its card's words (in-process, quick: they stay FAST, 主开发 r14213);
+// the door over stand-in children, the CLI and the real binary are the HEAVY suite scripts/test-channel-api-rclone.mjs
+console.log('⑪ B-1e09: the PURE lists — every command of the pinned rclone in ONE class; the flags refused by name; the download and the move judged fail-closed (r14130 M1); no shape for a command (M2); the docs\' join (M9)');
+{
+  const RC = { id: 'mount:s1', rclone: { name: 'VS', remote: 'VS:bucket' } };
+  const judge = (Mod, args, paced = []) => Mod.validateRclone(RC, args, { paced });
+  const pure = (Mod) => {
+    const r = {};
+    const all = [...Mod.RCLONE_READ, ...Mod.RCLONE_CHANGE, ...Mod.RCLONE_SENSITIVE, ...Object.keys(Mod.RCLONE_REFUSED)];
+    r.oneClass = all.length === 53 && new Set(all).size === 53 && Mod.RCLONE_COMMANDS.length === 53;
+    const cs = (a) => { const v = judge(Mod, a); return v.ok ? `${v.cls}${v.sensitive ? `:${v.sensitive}` : ''}` : v.code; };
+    r.classes = { lsf: cs(['lsf', 'VS:bucket']), download: cs(['copy', 'VS:bucket/a', './a']), upload: cs(['copy', './a', 'VS:bucket/a']), flagFirst: cs(['copy', '--transfers=2', 'VS:bucket/a', './a']), within: cs(['moveto', 'VS:bucket/a', 'VS:bucket/b']), leaves: cs(['move', 'VS:bucket/a', './a']), moveFlagFirst: cs(['move', '-v', 'VS:bucket/a', 'VS:bucket/b']), settier: cs(['settier', 'STANDARD_IA', 'VS:bucket']), del: cs(['delete', 'VS:bucket/a']), mount: cs(['mount', 'VS:bucket', '/mnt/x']), other: cs(['frobnicate']) };
+    // r14130 M1 (MEASURED by the coordinator): the storage answers to its name in ANY case, as a named remote with settings, and through a
+    // wrapper written in the command — a copy to each of those is a CHANGE (its destination holds a colon), a move to each is SENSITIVE
+    r.spellings = { lower: cs(['copy', 'VS:bucket/a', 'vs:bucket/b']), mixed: cs(['copy', 'VS:bucket/a', 'Vs:bucket/b']), settings: cs(['copy', 'VS:bucket/a', 'VS,x=1:bucket/b']), alias: cs(['copy', 'VS:bucket/a', "':alias,remote=VS:bucket:'"]), moveLower: cs(['moveto', 'VS:bucket/a', 'vs:bucket/b']), moveAlias: cs(['move', 'VS:bucket/a', "':alias,remote=VS:bucket:'"]), dotSlash: cs(['copy', 'VS:bucket/a', './a:b']) };
+    const flag = (a, p) => { const v = judge(Mod, ['lsf', 'VS:bucket', ...a], p); return v.ok ? 'ok' : (v.flag || v.code); };
+    r.flags = { config: flag(['--config=/tmp/x']), configSpaced: flag(['--config', '/tmp/x']), rc: flag(['--rc-addr=:5572']), dump: flag(['--dump-bodies']), i: flag(['-i']), vi: flag(['-vi']), v: flag(['-v']), vv: flag(['-vv']), F: flag(['-Ftsp']), tps: flag(['--tpslimit=9']), tpsPaced: flag(['--tpslimit=9'], ['--tpslimit', '--tpslimit-burst']), logFile: flag(['--log-file=/tmp/x.log']), logFileSpaced: flag(['--log-file', 'x.log']), syslog: flag(['--syslog']), systemd: flag(['--log-systemd']) };
+    r.depth = { ls: !!judge(Mod, ['ls', 'VS:bucket']).depthAdded, lsDeep: !!judge(Mod, ['ls', 'VS:bucket', '--max-depth', '3']).depthAdded, treeLevel: !!judge(Mod, ['tree', 'VS:bucket', '--level=2']).depthAdded, lsf: !!judge(Mod, ['lsf', 'VS:bucket']).depthAdded };
+    const words = ['copy', 'my file.txt', "it's", '', 'x\'y"z', '--exclude=a b', 'VS:bucket/中文'];
+    r.roundTrip = JSON.stringify(Mod.parseCommandLine(Mod.commandLine(words))) === JSON.stringify(words);
+    r.argv = JSON.stringify(Mod.rcloneArgv(['ls', 'VS:bucket', '-v'], { pace: ['--tpslimit=2', '--tpslimit-burst=4'], depthAdded: true }));
+    // r14130 M2: a command is offered no «always allow» (its shape would swallow words); the verdict is handed no shape
+    r.always = { rclone: Mod.offersAlways({ cls: 'write', sensitive: null, method: 'RCLONE' }), http: Mod.offersAlways({ cls: 'write', sensitive: null, method: 'POST' }) };
+    r.result = [...(Mod.RCLONE_RESULT_ON_STDOUT || [])].sort().join(' ');
+    return r;
+  };
+  const p = pure(F);
+  ok(p.oneClass, 'every one of rclone v1.69.3\'s 53 commands is in exactly ONE class (read, change, sensitive, refused by name)', p);
+  ok(JSON.stringify(p.classes) === JSON.stringify({ lsf: 'read', download: 'read', upload: 'write', flagFirst: 'write', within: 'write', leaves: 'write:leaves', moveFlagFirst: 'write:leaves', settier: 'write:command', del: 'write:command', mount: 'api_rclone_refused', other: 'api_rclone_refused' }),
+    'a copy from the storage to a local path is a download (read), into it a change; what cannot be read paths-first fails closed (a copy a change, a move sensitive); a move out of the storage and settier are sensitive; mount and an unknown command are refused by name', p.classes);
+  ok(JSON.stringify(p.spellings) === JSON.stringify({ lower: 'write', mixed: 'write', settings: 'write', alias: 'write', moveLower: 'write:leaves', moveAlias: 'write:leaves', dotSlash: 'write' }),
+    'r14130 M1: a copy from the storage to another spelling of it (any case, settings in the command, an alias wrapper) is a CHANGE, never a read; a move to one is SENSITIVE; a local name holding a colon is a change (said in the docs)', p.spellings);
+  ok(JSON.stringify(p.flags) === JSON.stringify({ config: '--config', configSpaced: '--config', rc: '--rc-addr', dump: '--dump-bodies', i: '-i', vi: '-vi', v: 'ok', vv: 'ok', F: 'ok', tps: 'ok', tpsPaced: '--tpslimit', logFile: '--log-file', logFileSpaced: '--log-file', syslog: '--syslog', systemd: '--log-systemd' }),
+    'every flag passes but --config (both forms), --rc…, --dump…, -i (also inside a cluster of switches), the three log flags (r14146 R6: at -vv rclone logs the sign-in; -v and -vv stay on the filtered stderr) — and on a paced row the agent\'s own copy of the pace flags', p.flags);
+  ok(p.depth.ls && !p.depth.lsDeep && !p.depth.treeLevel && !p.depth.lsf, 'a listing that recurses by default gets a depth of one only when none is given (tree\'s own word --level counts)', p.depth);
+  ok(p.roundTrip, 'the command line is reversible: spaces, quotes, an empty word and unicode come back word for word (the digest covers every word)');
+  ok(p.argv === JSON.stringify(['ls', '--tpslimit=2', '--tpslimit-burst=4', '--max-depth=1', 'VS:bucket', '-v']), 'the hub\'s own flags are written FIRST, right after the command word, in the joined form (r14129 (2))', p.argv);
+  ok(p.always.rclone === false && p.always.http === true, 'r14130 M2: a command is never offered «always allow» (a plain http change still is)', p.always);
+  {
+    const FIX = 'Usage:\n  rclone [flags]\n  rclone [command]\n\nAvailable commands:\n  about       Get quota information from the remote.\n  copy        Copy files from source to dest.\n  lsf         List directories and objects in remote:path formatted for parsing.\n\nUse "rclone [command] --help" for more information about a command.\n';
+    const got = commandsOfHelp(FIX), old = commandsOfHelpOld(FIX);
+    ok(JSON.stringify(got) === JSON.stringify(['about', 'copy', 'lsf']) && commandsOfHelp('Usage:\n  rclone [flags]\n') === null && commandsOfHelp('Available commands:\n\n  about  x\n') === null,
+      'r14189: the census parse reads the «Available commands:» block ALONE (the usage block\'s two «rclone» lines are no commands); no head, or an empty block, answers null — a RED of the census, never a skip', { got });
+    ok(old.filter((x) => x === 'rclone').length === 2, 'RED (the old pattern over the same fixture): it answers the doubled word «rclone» beside the commands', old);
+  }
+  ok(p.result === 'cat hashsum ls lsd lsf lsjson lsl md5sum sha1sum tree', 'r14146 R2 (b): the commands whose stdout IS their result — ended at the cut — are the PURE list', p.result);
+  // r14130 M9: the docs' example joins the remote and a name as rclone reads them
+  const dj = [F.joinRemote('VS:bucket/prefix', 'report.pdf'), F.joinRemote('VS:', 'report.pdf'), F.joinRemote('VS:bucket/', 'report.pdf')];
+  const ex = F.rcloneDocs({ id: 'mount:s1', rclone: { remote: 'VS:bucket/prefix' } }).examples[1];
+  ok(JSON.stringify(dj) === JSON.stringify(['VS:bucket/prefix/report.pdf', 'VS:report.pdf', 'VS:bucket/report.pdf']) && / VS:bucket\/prefix\/report\.pdf /.test(ex), 'r14130 M9: a remote with a root joins a name with a slash; one ending in its colon or a slash takes it as it is (the docs\' second example)', { dj, ex });
+  // THE REDS, each a placed change of the tip's own fence
+  const red = (a, b, tag) => pure(MUT.load('src/channel-api.js', mutate(SRC, a, b), tag));
+  const r1 = red("'rmdir', 'rmdirs', 'settier', 'sync']", "'rmdir', 'rmdirs', 'sync']", 'rclone-settier-plain');
+  ok(r1.classes.settier !== 'write:command', 'RED (settier taken out of the sensitive list, in a copy): settier no longer asks', r1.classes);
+  const r2 = red("readable && onStorage(src, remoteName) && !dst.includes(':') ? { cls: 'read'", "readable && onStorage(src, remoteName) && !onStorage(dst, remoteName) ? { cls: 'read'", 'rclone-download-colon');
+  ok(r2.spellings.lower === 'read' && r2.spellings.alias === 'read', 'RED (the download rule back to «not on the storage», in a copy): a copy to vs: or an alias of the storage reads as a download — a write at the Read tier', r2.spellings);
+  const r2b = red("if (cmd === 'move' || cmd === 'moveto') return readable && onStorage(dst, remoteName) ? { cls: 'write', sensitive: null }", "if (cmd === 'move' || cmd === 'moveto') return readable && (onStorage(dst, remoteName) || dst.includes(':')) ? { cls: 'write', sensitive: null }", 'rclone-move-colon');
+  ok(r2b.spellings.moveLower === 'write', 'RED (a move to any remote taken as plain, in a copy): a move to vs: leaves the storage without asking', r2b.spellings);
+  const r3 = red("  if (/^-[A-Za-z]{2,}$/.test(a) && a.includes('i')", "  if (false && /^-[A-Za-z]{2,}$/.test(a) && a.includes('i')", 'rclone-cluster-i');
+  ok(r3.flags.vi === 'ok', 'RED (the cluster rule removed, in a copy): -vi asks on a terminal that is not there', r3.flags);
+  const r4 = red('  if (paced.includes(name)) return', '  if (false && paced.includes(name)) return', 'rclone-paced-copy');
+  ok(r4.flags.tpsPaced === 'ok', 'RED (the paced copy let through, in a copy): the agent\'s --tpslimit would undo the storage\'s own pace (the last wins)', r4.flags);
+  const r5 = red("  return [args[0], ...pace, ...(depthAdded ? ['--max-depth=1'] : []), ...args.slice(1)];", "  return [...args, ...pace, ...(depthAdded ? ['--max-depth=1'] : [])];", 'rclone-pace-last');
+  ok(r5.argv !== p.argv, 'RED (the hub\'s flags written last, in a copy): a dangling flag of the agent\'s or a bare -- would take them', r5.argv);
+  const r6 = red("  '--log-file': 'the log of a run comes back as its stderr", "  '--log-file-x': 'the log of a run comes back as its stderr", 'rclone-log-file');
+  ok(r6.flags.logFile === 'ok', 'RED (--log-file let through, in a copy): the debug log would hold the sign-in in a file no filter reads', r6.flags);
+  const r7 = red("const offersAlways = ({ cls, sensitive, method = null }) => method !== 'RCLONE' && cls === 'write' && !sensitive;", "const offersAlways = ({ cls, sensitive, method = null }) => cls === 'write' && !sensitive;", 'rclone-always');
+  ok(r7.always.rclone === true, 'RED (always offered for a command, in a copy): one approved command line would stand for another', r7.always);
+}
+
+console.log('⑪a B-1e09: the card SHOWS the command (r14146 R1) and a command that started has its OWN fate (R4) — PURE words and card model');
+{
+  const W = require(path.join(REPO, 'src/api-call-words.js'));
+  const rec = (pathLine, extra = {}) => ({ id: 'pp1', method: 'RCLONE', host: 'mount:s1', path: pathLine, query: [], headers: { 'x-rclone-cwd': '/work/here' }, principal: { kind: 'agent', id: 'conv-A', name: 'Agent A' }, status: 'pending', at: Date.now(), cred: 'mount:s1', credLabel: 'Bucket', ...extra });
+  const title = (C, p) => C.titleWords(C.titleOf(p));
+  const cases = { sync: rec('sync ./site VS:bucket/site', { sensitive: 'command' }), deletefile: rec('deletefile VS:docs/2024/report.pdf', { sensitive: 'command' }), purge: rec('purge VS:bucket/projects/2024', { sensitive: 'command' }) };
+  const t = Object.fromEntries(Object.entries(cases).map(([k, p]) => [k, title(CARD, p)]));
+  ok(t.sync === 'Agent A wants to run: rclone sync ./site VS:bucket/site' && t.deletefile === 'Agent A wants to run: rclone deletefile VS:docs/2024/report.pdf' && t.purge === 'Agent A wants to run: rclone purge VS:bucket/projects/2024',
+    'r14146 R1: the card\'s title says the command whole — «… wants to run: rclone <the frozen command line>» (sync, deletefile, purge)', t);
+  const cm = CARD.cardModel(cases.purge), fy = CARD.forYouOf(cases.purge), rm = CARD.rowModel(cases.purge);
+  ok(JSON.stringify(cm.tech) === JSON.stringify(['rclone purge VS:bucket/projects/2024', 'in /work/here']) && JSON.stringify(fy.card.tech) === JSON.stringify(cm.tech) && !/https:\/\//.test(JSON.stringify(fy)) && cm.headers.length === 0,
+    'the technical line is «rclone <command line>» and the folder it runs in — never an address (the card and the For-you item)', { tech: cm.tech, fy: fy.card.tech });
+  ok(CARD.rowWords(rm) === 'Agent A · run: rclone purge VS:bucket/projects/2024' && cm.sensitive && cm.sensitive.key === 'Sensitive · rclone {command} · always asks' && cm.sensitive.params.command === 'purge' && CARD.cardModel(rec('move VS:bucket/a ./a', { sensitive: 'leaves' })).sensitive.key === 'Sensitive · a move not plainly into the storage · always asks',
+    'the Outbox row says the command too, and the sensitive chip says why (the command, or a move not plainly into the storage)', { row: CARD.rowWords(rm), chip: cm.sensitive });
+  const long = title(CARD, rec(`copy ./a VS:bucket/${'x'.repeat(300)}`));
+  ok(/… \(cut; the whole command is in Technical details\)$/.test(long) && long.length < 300, 'a command line past the title\'s bound is cut, and the cut said', long.slice(-80));
+  const ran = (result) => rec('copy ./x VS:bucket/x', { status: 'ran', result: { road: 'rclone', started: true, bytes: 12, ...result } });
+  const fates = { exit1: CARD.outcomeOf(ran({ exitCode: 1 })), exit0: CARD.statusOf(ran({ exitCode: 0 })), bound: CARD.outcomeOf(ran({ exitCode: null, ended: 'bound' })), lock: CARD.outcomeOf(ran({ exitCode: null, ended: 'vault-locked' })), restart: CARD.outcomeOf(ran({ exitCode: null, ended: 'restart' })), access: CARD.outcomeOf(ran({ exitCode: 0, ended: 'access-ended' })), answer: CARD.answerOf(ran({ exitCode: 0 })) };
+  const receipt = CARD.receiptText(ran({ exitCode: 1 }));
+  ok(fates.exit1.key === 'Ran · exit {exit}' && fates.exit1.params.exit === 1 && fates.exit0.key === 'Ran · exit {exit}' && fates.exit0.params.exit === 0 && fates.bound.key === 'Ran · ended at its time bound' && fates.lock.key === 'Ran · ended by the vault\'s lock' && /restart of VibeSpace/.test(fates.restart.key) && fates.access.key === 'Ran · ended: the access was taken away' && fates.answer.key === 'Output: {size}',
+    'r14146 R4: a command that started reads «Ran · exit N» (exit 0 too) or «Ran · ended: why» (its bound, a lock, a restart, the access taken away) — never «Not run», never an HTTP word', fates);
+  ok(/RAN — exit 1/.test(receipt) && !/NOT run|HTTP/.test(receipt), 'the agent\'s receipt says it ran with its exit', receipt);
+  const back = CARD.outcomeOf(rec('copy ./x VS:bucket/x', { status: 'pending', result: { notStarted: true, code: 'storage_busy', error: 'this storage already runs 1 direct command' } }));
+  const described = title(CARD, rec('purge VS:bucket/projects/2024', { words: { row: W.DESCRIBED_ROW, key: 'do something else', params: {} } }));
+  ok(back.key === 'Not started — {reason} · approve it again' && /already runs/.test(back.params.reason) && described === 'Agent A wants to run: rclone purge VS:bucket/projects/2024', 'r14162: a card back to pending after «it runs» says why; a credential\'s describer never replaces a command\'s own words', { back, described });
+  // THE REDS: the words' branch, the fate's branch — each removed in a copy
+  const W2 = MUT.load('src/api-call-words.js', mutate(textOf('src/api-call-words.js'), "  if (method === 'RCLONE') return rcloneWords(path);", '  // (no RCLONE branch)'), 'rclone-words-branch');
+  const w2 = W2.wordsOf(cases.purge);
+  ok(w2.key !== 'run: rclone {command}' && String(w2.params && w2.params.call) === 'RCLONE projects', 'RED (the RCLONE branch removed from the words, in a copy): a purge of VS:bucket/projects/2024 is titled «(RCLONE projects)» — no verb, a wider folder', w2);
+  ok(W.wordsOf(cases.purge).key === 'run: rclone {command}', 'the tip\'s words take the branch (the red\'s control)');
+  const C2 = MUT.load('src/channel-api-card.js', mutate(textOf('src/channel-api-card.js'), "  if (f === 'ran' && isRclone(p)) return rcloneOutcome(p);\n  if (f === 'ran') return { key: 'Ran · {status} · {size}'", "  if (f === 'ran') return { key: 'Ran · {status} · {size}'"), 'rclone-fate-branch');
+  ok(C2.outcomeOf(ran({ exitCode: 1 })).key === 'Ran · {status} · {size}', 'RED (the command\'s fate removed, in a copy): an approved command that exited 1 reads as an HTTP answer');
+}
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 20, label: '' })) ok(verdictOf(c.pass), c.name, c.detail);
 vendor.close();
