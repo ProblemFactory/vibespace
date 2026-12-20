@@ -22,7 +22,7 @@
 // calls. Heavy (a worktree server + real daemons). Run: node scripts/test-dial-token-sinks.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { bootWorld, REPO, sleep } from './pairing-ui-harness.mjs';
 import { scratch, endRootedProcesses } from './scratch.mjs';
@@ -41,20 +41,40 @@ fs.mkdirSync(FAKE, { recursive: true });
 process.on('exit', () => { try { endRootedProcesses(FAKE); } catch { } try { fs.rmSync(FAKE, { recursive: true, force: true }); } catch { } });
 const FAKE_SSH = path.join(FAKE, 'bin', 'ssh');
 fs.mkdirSync(path.dirname(FAKE_SSH), { recursive: true });
-fs.writeFileSync(FAKE_SSH, `#!${process.execPath}
-// records every invocation (its OWN argv — what /proc/<pid>/cmdline shows every local user — and its stdin), then
-// plays the machine: the reachability probe answers 200; the installer run executes the installer's ARGUMENT
-// PARSING on exactly what arrived (the remote command through a shell, the script on stdin), then the installer's
-// persistence tail (state/token + state/dial.json, 0600, printf builtins) and an ARGLESS daemon from the bundle
-const fs = require('fs'), { spawnSync } = require('child_process');
-const argv = process.argv.slice(2), cmd = argv[argv.length - 1] || '';
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); // live long enough for the /proc sampler to see this argv (its own control)
-let input = ''; try { if (/^bash -s\\b/.test(cmd)) input = fs.readFileSync(0, 'utf8'); } catch {}
-fs.appendFileSync(${JSON.stringify(path.join(FAKE, 'calls.ndjson'))}, JSON.stringify({ pid: process.pid, argv, cmd, input, env: process.env }) + '\\n');
-if (/curl -s -o \\/dev\\/null/.test(cmd)) { process.stdout.write('200'); process.exit(0); }
-if (/^bash -s\\b/.test(cmd)) {
-  const cut = input.indexOf('\\n# THE DIAL ADDRESS IS CHECKED BEFORE ANYTHING IS WRITTEN');
-  const head = cut > 0 ? input.slice(0, cut) : input;
+// 主开发 r14523 (the hosted proof of the train 2.369.452's candidate C): THE FAKE PLAYS THE MACHINE, never matches a command's text.
+// B-3972 S0 sends the reach probe and the install through the one builder (sh -c, its argv script, each value one encoded argument),
+// and a fake that told the two apart by their old words answered neither. Now the remote command runs through the machine's shell as
+// sshd runs it, its stdin the channel's; what must not really run is a STAND-IN on the machine's own PATH, recording what it was
+// handed: curl (the reach probe: answers 200) and bash (the installer run: its ARGUMENT PARSING on exactly what arrived, its argv and
+// its stdin, then the installer's persistence tail and an ARGLESS daemon from the bundle). The legs judge what ARRIVED, decoded.
+// 主开发 r14534 (round 356): A CLOSED WORLD — a far script of the product is written for a far machine (it removes files; some signal a
+// process by a number read from a far record): played on the machine the suite runs on, it would act on THAT machine. So the fake plays
+// ONLY the builder's argv form (the command begins with what the tree's own src/remote-command.js makes for its argv script with no
+// arguments, and the whole is the builder's form); anything else is recorded and answered nothing. The played command's PATH holds ONLY
+// the stand-ins and a sh, so the decoded program can be nothing but curl or bash; its HOME and its working folder are the suite's own.
+const MBIN = path.join(FAKE, 'machine-bin'), MCALLS = path.join(FAKE, 'machine-calls.ndjson'), BUNDLE_AT = path.join(FAKE, 'bundle-path'), MHOME = path.join(FAKE, 'machine-home');
+fs.mkdirSync(MBIN, { recursive: true }); fs.mkdirSync(MHOME, { recursive: true });
+const whereIs = (p) => String(spawnSync('sh', ['-c', `command -v ${p}`], { encoding: 'utf8' }).stdout || '').trim();
+const REAL_BASH = whereIs('bash') || '/bin/bash', REAL_SH = whereIs('sh') || '/bin/sh', ORDINARY_PATH = process.env.PATH || '/usr/bin:/bin';
+try { fs.rmSync(path.join(MBIN, 'sh'), { force: true }); } catch { } fs.symlinkSync(REAL_SH, path.join(MBIN, 'sh'));   // a run cut short may have left it
+const RCB = require(path.join(REPO, 'src/remote-command.js')), PLAYED = RCB.remoteCommand(RCB.ARGV_SCRIPT, []);   // moves with the product, never a typed text
+fs.writeFileSync(path.join(MBIN, 'curl'), `#!${process.execPath}
+// the reach probe's program on the fake machine: records the argv it was handed (decoded by the builder's script), answers 200
+require('fs').appendFileSync(${JSON.stringify(MCALLS)}, JSON.stringify({ prog: 'curl', pid: process.pid, argv: process.argv.slice(2) }) + '\\n');
+process.stdout.write('200');
+`, { mode: 0o755 });
+fs.writeFileSync(path.join(MBIN, 'bash'), `#!${process.execPath}
+// bash on the fake machine plays ONLY the installer run (invoked -s): it records its argv and its stdin, then runs the REAL bash -s with
+// that argv on the installer's own head (its argument parsing) and the persistence tail — on the suite's ordinary path (the daemon the
+// tail starts gets it, never the stand-ins'). Any other call is recorded and REFUSED (r14534 (2)); an installer without its marker line
+// is refused BY NAME, never run whole on this machine (r14534 (3))
+const fs = require('fs'), { spawnSync } = require('child_process'), args = process.argv.slice(2);
+if (args[0] !== '-s') { fs.appendFileSync(${JSON.stringify(MCALLS)}, JSON.stringify({ prog: 'bash', pid: process.pid, argv: args, refused: true }) + '\\n'); process.stderr.write('the fake machine plays only the installer run (bash -s): this bash is refused\\n'); process.exit(126); }
+const input = fs.readFileSync(0, 'utf8');
+fs.appendFileSync(${JSON.stringify(MCALLS)}, JSON.stringify({ prog: 'bash', pid: process.pid, argv: args, input }) + '\\n');
+const cut = input.indexOf('\\n# THE DIAL ADDRESS IS CHECKED BEFORE ANYTHING IS WRITTEN');
+if (cut < 0) { process.stderr.write('the fake machine: the installer\\'s marker line («# THE DIAL ADDRESS IS CHECKED BEFORE ANYTHING IS WRITTEN») is not in what arrived — refused: the whole installer would run on this machine\\n'); process.exit(3); }
+const head = input.slice(0, cut);
   const tail = [
     '',
     'D="$VS_FAKE_ROOT"; mkdir -p "$D/state"; chmod 700 "$D" "$D/state"',
@@ -63,14 +83,25 @@ if (/^bash -s\\b/.test(cmd)) {
     'VIBESPACE_DEVICE_ROOT="$D" VIBESPACE_AGENTD_ROOT="$D" nohup "$VS_FAKE_NODE" "$VS_FAKE_BUNDLE" </dev/null >>"$D/state/agentd.out" 2>&1 &',
     'exit 0', '',
   ].join('\\n');
-  // the MACHINE's own world is baked in here (lane mirror-331-reds-security), never read from the env the hub hands ssh:
-  // .331 gives every ssh road hosts.sshEnv() (an allowlist), and a fake that took its root from the hub's env failed the
-  // graduation it plays («VS_FAKE_ROOT: unbound variable», the .331 mirror) — a real machine never reads the hub's env
-  const machine = { ...process.env, VS_FAKE_ROOT: ${JSON.stringify(DEV2)}, VS_FAKE_NODE: ${JSON.stringify(process.execPath)} };
-  const r = spawnSync('bash', ['-c', cmd], { input: head + tail, stdio: ['pipe', 'inherit', 'inherit'], env: machine });
-  process.exit(r.status == null ? 1 : r.status);
-}
-process.exit(0);
+const env = { ...process.env, PATH: ${JSON.stringify(ORDINARY_PATH)}, VS_FAKE_BUNDLE: fs.readFileSync(${JSON.stringify(BUNDLE_AT)}, 'utf8') };
+const r = spawnSync(${JSON.stringify(REAL_BASH)}, args, { input: head + tail, stdio: ['pipe', 'inherit', 'inherit'], env });
+process.exit(r.status == null ? 1 : r.status);
+`, { mode: 0o755 });
+fs.writeFileSync(FAKE_SSH, `#!${process.execPath}
+// the fake ssh: records its OWN argv (what /proc/<pid>/cmdline shows every local user), its remote command and the env the hub handed
+// it, then PLAYS THE MACHINE: the remote command through the machine's shell, the channel's stdin passed through
+const fs = require('fs'), { spawnSync } = require('child_process');
+const argv = process.argv.slice(2), cmd = argv[argv.length - 1] || '';
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); // live long enough for the /proc sampler to see this argv (its own control)
+fs.appendFileSync(${JSON.stringify(path.join(FAKE, 'calls.ndjson'))}, JSON.stringify({ pid: process.pid, argv, cmd, env: process.env }) + '\\n');
+// r14534 (1) THE CLOSED WORLD: only the builder's argv form is played; anything else is recorded (above) and answered nothing
+if (!(cmd.startsWith(${JSON.stringify(PLAYED)} + ' ') && require(${JSON.stringify(path.join(REPO, 'src/remote-command.js'))}).isBuilt(cmd))) process.exit(0);
+// the MACHINE's own world is baked in here (lane mirror-331-reds-security), never read from the env the hub hands ssh: .331 gives every
+// ssh road hosts.sshEnv() (an allowlist), and a fake that took its root from the hub's env failed the graduation it plays; its PATH is
+// the stand-ins and a sh ONLY, its HOME and working folder the suite's own
+const machine = { ...process.env, PATH: ${JSON.stringify(MBIN)}, HOME: ${JSON.stringify(MHOME)}, VS_FAKE_ROOT: ${JSON.stringify(DEV2)}, VS_FAKE_NODE: ${JSON.stringify(process.execPath)} };
+const r = spawnSync('/bin/sh', ['-c', cmd], { stdio: 'inherit', env: machine, cwd: ${JSON.stringify(MHOME)} });
+process.exit(r.status == null ? 1 : r.status);
 `, { mode: 0o755 });
 
 // ── the /proc sampler: every token-shaped argument any process on this machine shows, with its pid ──
@@ -94,7 +125,7 @@ const HUB_CANARY = 'hub-env-' + process.pid + '-' + Date.now().toString(36);
 const W = await bootWorld('sinks', { chrome: false, env: { PATH: `${path.dirname(FAKE_SSH)}:${process.env.PATH}`, VIBESPACE_SINKS_CANARY: HUB_CANARY } });
 // the bundle path is only known after the boot built it — the fake reads it from a file the suite writes now
 const { BASE, api, bundle, devDir, serverLog, wt } = W;
-fs.writeFileSync(FAKE_SSH, fs.readFileSync(FAKE_SSH, 'utf8').replace('if (/^bash -s\\b/.test(cmd)) {', `if (/^bash -s\\b/.test(cmd)) { process.env.VS_FAKE_BUNDLE = ${JSON.stringify(bundle)};`));
+fs.writeFileSync(BUNDLE_AT, bundle);   // the machine's bash reads it (r14523: the fake plays the machine)
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
 const frames = [];
 const ws = new WebSocket(`${BASE.replace('http', 'ws')}/ws`);
@@ -143,13 +174,24 @@ try {
   const gr = await api('POST', `/api/hosts/${add.j.id}/graduate-dial`, { base: BASE });
   ok(gr.status === 200 && gr.j.success === true && gr.j.dialedIn === true, 'the graduation installed the device (the fake machine) and it dialed in', gr);
   const calls = fs.readFileSync(path.join(FAKE, 'calls.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  const inst = calls.find((c) => /^bash -s\b/.test(c.cmd));
+  // r14523: what ARRIVED on the machine — its stand-ins' own records (the reach probe's program, the installer's bash)
+  const mcalls = fs.existsSync(MCALLS) ? fs.readFileSync(MCALLS, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const probe = mcalls.find((c) => c.prog === 'curl'), inst = mcalls.find((c) => c.prog === 'bash' && !c.refused);
+  // r14534 (5): the dial address the hub MUST send — the scheme and authority from BASE, the device id of the graduated row
+  const gRow = ((await api('GET', '/api/hosts')).j.hosts || []).find((x) => x.id === add.j.id), B0 = BASE.replace(/\/$/, '');
+  const wantDial = gRow && gRow.deviceId ? `${B0.replace(/^http/, 'ws')}/api/device-dial?device=${gRow.deviceId}` : null;
   const parsed = fs.existsSync(path.join(DEV2, 'parsed')) ? fs.readFileSync(path.join(DEV2, 'parsed'), 'utf8').split('\n') : [];
   note(parsed[1], parsed[2]);
   ok(gateOf(/^vsdt_/.test(parsed[1] || '')) && gateOf(/^vsht_/.test(parsed[2] || '')) && verdictOf(/\/api\/device-dial\?device=grad-/.test(parsed[0] || '')), 'the installer\'s own argument parsing received the dial url + both tokens', parsed);
-  const leakedArgv = calls.filter((c) => TOKEN_RE.test(c.argv.join(' '))).map((c) => c.cmd.slice(0, 200));
+  ok(gateOf(probe) && JSON.stringify(probe.argv) === JSON.stringify(['-s', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '10', `${BASE.replace(/\/$/, '')}/api/home`]), 'r14523: the reach probe ran ON THE MACHINE, its base the last argument as the hub sent it (decoded by the builder\'s argv script, never text)', probe);
+  ok(gateOf(inst) && gateOf(wantDial) && JSON.stringify(inst.argv) === JSON.stringify(['-s', '--', '--bundle-url', `${B0}/vibespace-device.js`, '--dial', wantDial]) && parsed[0] === wantDial, 'r14523 / r14534 (5): the installer ran ON THE MACHINE as bash -s, the bundle address and the dial address its arguments (decoded) — the dial address the one the hub must send (the scheme and authority of BASE, the graduated row\'s device id), and the one its own parsing read', { argv: inst && inst.argv, wantDial, parsed0: parsed[0] });
+  // r14534 (4): the filter's pattern WITHOUT its global flag (a /g pattern's position carried from one record to the next), and its CONTROL
+  const TOKEN_ONE = new RegExp(TOKEN_RE.source), argvLeaks = (recs) => recs.filter((c) => TOKEN_ONE.test(c.argv.join(' ')));
+  const planted = { argv: ['-s', '--', '--dial-token', `vsdt_${require('crypto').randomBytes(12).toString('hex')}`], cmd: 'the machine\'s bash (a planted record)' };
+  ok(argvLeaks([planted, planted]).length === 2, 'CONTROL (r14534 (4)): a record in the stand-ins\' shape holding a value in the shape of a hub-made token (built at runtime), twice — the same filter catches both');
+  const leakedArgv = argvLeaks([...calls, ...mcalls.map((c) => ({ argv: c.argv, cmd: `the machine's ${c.prog}` }))]).map((c) => c.cmd.slice(0, 200));
   TOKEN_RE.lastIndex = 0;
-  ok(gateOf(inst) && leakedArgv.length === 0, 'verify-r3 B-grad: NO ssh invocation the hub made carries a token in its argv (the local ssh\'s argv and the remote shell\'s command line are readable by every user of each machine)', leakedArgv);
+  ok(gateOf(inst) && leakedArgv.length === 0, 'verify-r3 B-grad: NO ssh invocation the hub made carries a token in its argv (the local ssh\'s argv and the remote shell\'s command line are readable by every user of each machine) — nor the machine\'s probe or installer (r14523)', leakedArgv);
   ok(gateOf(inst) && gateOf(/^set -- /.test(inst.input)) && gateOf(inst.input.includes(parsed[1])) && verdictOf(inst.input.includes(parsed[2])), 'verify-r3 B-grad: the tokens rode the ssh STDIN (a `set --` line bash reads before the installer)', inst && inst.input.slice(0, 200));
   // lane mirror-331-reds-security: THE SSH ROAD'S ENV, at runtime — every ssh the hub spawned through these flows got
   // hosts.sshEnv() (src/agent-env.js serviceEnv + SSH_ENV_KEEP: judged by that helper itself) and nothing of the hub's
