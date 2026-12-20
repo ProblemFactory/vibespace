@@ -164,16 +164,21 @@ try {
   }
   console.log('⑤ A LOCK MID-READ — the read ends, nothing kept, the listing answers locked (its scene read first: a store decrypted, none landed)');
   {
-    // the read held at its SECOND store's file (a gate), so the lock (and the unlock) fall between two of its turns, every time
+    // the read held at its SECOND store's file (a gate), so the lock (and the unlock) fall between two of its turns, every time.
+    // 主开发 r14370 (the hosted first-try red of 2.369.451): the gate counts the reads of THIS scene's own data folder alone — an earlier
+    // leg's read still out (③'s by-name red starts one it never waits for) was counted on a slow runner, held in this one's place, and
+    // this scene's own read landed unheld (formed false, nothing after the unlock). Formed BY CONSTRUCTION: its own second store held,
+    // its first decrypted, nothing kept — awaited as one fact; a control not formed says NOT FORMED by name, never red by a race
     const scene = async (tag, src, unlock) => {
       const AS = freshAS(tag, src);
       const w = await world(tag, { apps: 4, items: 2, AS });
       const rf0 = fs.promises.readFile; let n = 0, release = () => {}, waited = false; const gate = new Promise((r) => { release = r; });
-      fs.promises.readFile = async function (p, ...a) { if (typeof p === 'string' && p.endsWith(path.join('portal', DA.SECRETS_STORE_FILE)) && ++n === 2) { waited = true; await gate; } return rf0.call(this, p, ...a); };
+      const own = w.d + path.sep;
+      fs.promises.readFile = async function (p, ...a) { if (typeof p === 'string' && p.startsWith(own) && p.endsWith(path.join('portal', DA.SECRETS_STORE_FILE)) && ++n === 2) { waited = true; await gate; } return rf0.call(this, p, ...a); };
       COUNT.n = 0; COUNT.per = new Map(); COUNT.on = true;
       try {
         w.AS.appSecretListing({ dataDir: w.d });
-        const formed = await until(() => waited, 30000) === true && COUNT.n >= 1 && w.AS._kept.stores === null;   // a store decrypted, nothing landed
+        const formed = await until(() => waited && COUNT.n >= 1, 30000) === true && w.AS._kept.stores === null;   // its own second store held, its first decrypted, nothing landed
         const before = COUNT.n;
         w.eng.lock('door');
         if (unlock) await w.eng.unlock(PW);
@@ -187,7 +192,8 @@ try {
     const u = await scene('mid-unlock', AS_SRC, true);
     ok(u.formed && u.ended && !u.kept && u.after === 0, `a lock AND an unlock between two turns: the read ends at its next turn — no store decrypted under the new unlock (${u.after}), nothing kept`, u);
     const r = await scene('mid-red', editAnchor(AS_SRC, "    if (epochOf(v) !== ep0) return 'moved';   // a lock (or an unlock) between two turns: the read ends, nothing kept\n", '', 'src/app-secrets.js'), true);
-    ok(r.formed && r.after >= 1, `RED (no check at the turn): the read begun before the lock decrypts on under the new unlock (${r.after} stores)`, r);
+    if (!r.formed) console.log(`  ⊘ SKIP RED (no check at the turn): NOT FORMED — its own read was not held at its second store with one decrypted and nothing kept ${JSON.stringify(r)}`);
+    else ok(r.after >= 1, `RED (no check at the turn): the read begun before the lock decrypts on under the new unlock (${r.after} stores)`, r);
   }
   console.log('⑥ RED — the door without its one condition notes the listing as a use');
   {
