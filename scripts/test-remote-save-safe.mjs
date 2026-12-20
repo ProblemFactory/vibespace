@@ -25,6 +25,7 @@ const RS = require(path.join(REPO, 'src/remote-shell.js')), RF = require(path.jo
 const RC = require(path.join(REPO, 'src/remote-command.js')), REL = require(path.join(REPO, 'scripts/fixtures/remote-save-release.cjs'));   // B-3972 unit 2: the one builder; the release's save, frozen (the oracle of ㊱)
 const ROOT = scratch('remote-save-safe');
 const MC = mutantCopies('remote-save-safe', REPO);
+// ── THE SAVE's STAND-IN RIG — ONE TEXT in two suites (B-3972 unit 2, 主开发 r14503): scripts/test-remote-save-equal.mjs holds it byte for byte and says so ──
 const real = (c) => cp.spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
 const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
 const stub = (name, body) => { fs.writeFileSync(path.join(BIN, name), `#!/bin/sh\n${body}\n`); fs.chmodSync(path.join(BIN, name), 0o755); };
@@ -75,17 +76,18 @@ const cmdOf = (file, rnd = 'abc123', syncFile = IS.SYNC_FILE, direct = null, byt
   made.set(c, { script, args }); return c; };
 const cut = (c, from, to) => { const m = made.get(c); if (!m) throw new Error('cut: a command this suite did not build'); if (!m.script.includes(from)) throw new Error(`RED's anchor gone: ${from.slice(0, 60)}`);
   const script = m.script.split(from).join(to), c2 = formOf(script, m.args); made.set(c2, { script, args: m.args }); return c2; };
-const RELEASE = (p) => `mkdir -p "$(dirname '${p}')" && cat > '${p}'`;   // the release's ssh write (stale-pins: kept — the RED)
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 // a machine that marks every file (an SELinux label: ls shows «.»; or any xattr getfattr lists) never forms the safe road — by design,
 // so the legs that need it are skipped BY NAME there; and the full-disk stand-in needs Linux's /proc descriptors
 const safeHere = (() => { const f = path.join(ROOT, 'probe-mark'); fs.writeFileSync(f, 'x'); const w = (String(cp.spawnSync(real('ls'), ['-lnd', '--', f], { encoding: 'utf8' }).stdout || '').split(/\s+/)[0] || '').length === 10;
   const gr = real('getfattr') ? cp.spawnSync(real('getfattr'), ['-m', '-', '--', f], { encoding: 'utf8' }) : null, x = gr ? (gr.status === 0 ? String(gr.stdout || '').trim() : 'its getfattr fails') : ''; fs.rmSync(f); return w && !x; })();   // a getfattr that fails is no answer (the script's own rule on Linux)
 const procHere = fs.existsSync('/proc/self/fd/1');
+const SKIP_SAFE = (what) => console.log(`  ⊘ SKIP ${what}: this machine marks every file (ls -lnd shows a mark, or getfattr lists one) or its getfattr fails — its saves go in place, by design`);
+// ── END OF THE RIG ──
+const RELEASE = (p) => `mkdir -p "$(dirname '${p}')" && cat > '${p}'`;   // the release's ssh write (stale-pins: kept — the RED)
 const fsrOf = (s, tell = true) => Object.assign(new RF.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => s.e }), { _tellDirect: tell });   // as the write route's view for a page that shows the words
 const sends = (s) => s.log().filter((l) => l === 'ssh').length;
 const readAs = (p) => { try { fs.chmodSync(p, 0o600); } catch { } return fs.readFileSync(p, 'utf8'); };
-const SKIP_SAFE = (what) => console.log(`  ⊘ SKIP ${what}: this machine marks every file (ls -lnd shows a mark, or getfattr lists one) or its getfattr fails — its saves go in place, by design`);
 try {
   console.log('① the safe road: a closed temp, counted, its data synced, the mode and group put back, renamed');
   if (!safeHere) SKIP_SAFE('the safe road');
@@ -671,35 +673,8 @@ try {
     else { const B = one((h) => cut(cmdOf(h, 'abc160'), 'case $c in [rwxst]) o=$((o+w)) ;; esac', 'case $c in [rwx]) o=$((o+w)) ;; [st]) o=$((o+w+2048)) ;; esac'));
       ok(A.r.rc === 0 && /VS-SAVE-SAFE/.test(A.r.out) && A.m === 0o755 && B.m === 0o4755, `a set-uid tool of ours saved by the safe road: ${A.m.toString(8)} (the bit not re-armed); RED (a mode word read with its s, in a copy): ${B.m.toString(8)}`, { A, B }); }
   }
-  console.log('㊱ B-3972 unit 2 (主开发 r14388 (1)): the release\'s sixteen «!», rewritten in five forms, PROVED EQUAL — every form branch by branch, the text byte by byte, every scene under both commands');
+  console.log('㊱ B-3972 unit 2 (主开发 r14388 (1)): the release\'s sixteen «!» rewritten — the oracle pinned, the text byte by byte (its forms branch by branch and its scenes under both commands: the heavy twin test-remote-save-equal, 主开发 r14503)');
   {
-    // (a) THE FIVE FORMS, EVERY BRANCH: each old form beside its new one in one script, under every POSIX shell here; a line a case,
-    // its two answers (the status, and whether what follows in the list ran — or, for a command, how often it ran)
-    const FORMS = [
-      'vs_no() { if "$@"; then return 1; fi; return 0; }; vs_nt() { "$@"; case $? in 0) return 1 ;; 1) return 0 ;; esac; return 2; }; r() { k=$((k+1)); return "$1"; }',
-      'mkdir -p "$W/d"; : > "$W/e"; echo x > "$W/s"; ln -s "$W/none" "$W/dl"; ln -s "$W/s" "$W/l"',
-      'for x in -e -f -L -r -s; do for p in "$W/e" "$W/s" "$W/d" "$W/dl" "$W/l" "$W/none" "" "-f" "!"; do o=$( { [ ! $x "$p" ] || printf y; }; printf ":%s" "$?" ); n=$( { vs_nt [ $x "$p" ] || printf y; }; printf ":%s" "$?" ); echo "A|$x|$p|$o|$n"; o=$( { [ ! $x "$p" ] && printf y; }; printf ":%s" "$?" ); n=$( { vs_nt [ $x "$p" ] && printf y; }; printf ":%s" "$?" ); echo "A|$x&|$p|$o|$n"; done; done',
-      'for a in 1 2 0 "" "!" "(" ")" "-n" "=" "-f"; do for b in 1 0 "" "=" "!"; do o=$( { [ "$a" != "$b" ] || printf y; }; printf ":%s" "$?" ); n=$( { vs_nt [ "$a" = "$b" ] || printf y; }; printf ":%s" "$?" ); echo "B|$a|$b|$o|$n"; done; done',
-      'for v in 1 5 x "" "1 2"; do o=$( [ ! "$v" -gt 1 ]; printf "s%s" "$?"; { [ ! "$v" -gt 1 ] || printf y; } ); n=$( vs_nt [ "$v" -gt 1 ]; printf "s%s" "$?"; { vs_nt [ "$v" -gt 1 ] || printf y; } ); echo "X|$v|$o|$n"; done 2>/dev/null',
-      'for st in 0 1 2 3 127; do k=0; if ! r "$st"; then o="T$k"; else o="F$k"; fi; k=0; if vs_no r "$st"; then n="T$k"; else n="F$k"; fi; echo "C|$st|$o|$n"; done',
-      'for st in 0 1 4; do for t in "$W/out" "$W/no/out"; do L=D; [ "$t" = "$W/out" ] || L=R; o=$(if ! { k=0; r "$st"; } > "$t"; then printf "T$k"; fi; printf ":%s" "$?"); n=$(if { k=0; r "$st"; } > "$t"; then :; else printf "T$k"; fi; printf ":%s" "$?"); echo "$L|$st|$t|$o|$n"; done; done 2>/dev/null',
-      'for t in "$W/out" "$W/no/out"; do o=$(if ! cat < /dev/null > "$t"; then printf T; fi; printf ":%s" "$?"); n=$(if cat < /dev/null > "$t"; then :; else printf T; fi; printf ":%s" "$?"); echo "S|$t|$o|$n"; done 2>/dev/null',
-      'oe() { case "${a#-}:$h" in *[!0-9:]*|:*|*:) return 0 ;; esac; return 1; }; ne() { case "${a#-}:$h" in :*|*:) return 0 ;; esac; dg="${a#-}:$h"; while [ -n "$dg" ]; do case $dg in [0-9:]*) dg=${dg#?} ;; *) return 0 ;; esac; done; return 1; }',
-      'for a in 0 123 -50 "" 1.5 12a - --5 " 5" "1 2" "4:4" "+3" "0x1"; do for h in 0 4 "" x "7:"; do oe; o=$?; ne; n=$?; echo "E|$a|$h|$o|$n"; done; done; a=$(printf \'1\\n2\'); for h in 0 4; do oe; o=$?; ne; n=$?; echo "E|newline|$h|$o|$n"; done',
-    ].join('\n');
-    const formsRun = [];
-    for (const [bin, ...pre] of [['sh'], ['dash'], ['bash', '--posix'], ['busybox', 'sh'], ['zsh', '--emulate', 'sh'], ['mksh'], ['ksh']]) {
-      if (!real(bin)) continue;
-      const W = path.join(ROOT, `forms-${bin}`); fs.mkdirSync(W, { recursive: true });
-      const r = cp.spawnSync(bin, [...pre, '-c', FORMS], { encoding: 'utf8', env: { ...process.env, W } });
-      const rows = String(r.stdout || '').split('\n').filter(Boolean).map((l) => l.split('|')), unequal = rows.filter((x) => x[0] !== 'R' && x[x.length - 2] !== x[x.length - 1]);
-      // R: a compound whose REDIRECTION the shell refuses — the new form takes the else branch everywhere (POSIX: the redirection's failure is
-      // the compound's, and «!» turns it); the release's form answers the same EXCEPT under bash, which returns 1 there without its «!»
-      const R = rows.filter((x) => x[0] === 'R'), rNew = R.length === 3 && R.every((x) => /^T/.test(x[x.length - 1])), rOld = R.filter((x) => x[x.length - 2] !== x[x.length - 1]).length;
-      formsRun.push({ shell: [bin, ...pre].join(' '), n: rows.length, unequal: unequal.slice(0, 5).map((x) => x.join('|')), rNew, rOld, both: [...'ABCDEX'].every((L) => new Set(rows.filter((x) => x[0] === L).map((x) => x[x.length - 2])).size >= 2) });
-    }
-    ok(formsRun.length > 0 && formsRun[0].shell === 'sh' && formsRun.every((x) => x.n === 225 && !x.unequal.length && x.both && x.rNew && (x.rOld === 0 || /^bash\b/.test(x.shell))),
-      `(a) the five forms, every branch, under ${formsRun.map((x) => x.shell).join(', ')}: 225 cases each, the old form and the new answer alike — A «[ ! X ]» → «vs_nt [ X ]» (a || list and an && list; X: a test that FAILS, its status 2 kept), B «[ a != b ]» → «vs_nt [ a = b ]», C «if ! cmd» → «if vs_no cmd» (the command run once, every status), D «if ! { … } > f; then X» → «if { … } > f; then :; else X» — and a SIMPLE command whose redirection is refused, alike everywhere; ONE NAMED DIFFERENCE: a COMPOUND whose redirection is refused — the new form takes its else branch under every shell (POSIX), the release's form too except under bash, which returns 1 there and drops its «!» (${formsRun.filter((x) => x.rOld).map((x) => x.shell).join(', ') || 'no bash here'}) — the scene below shows what that made of a save, E the digits case → its two edge cases and a loop of the shell's own trims (no outside program)`, formsRun);
     // (b) THE TEXT: the release's script, its sixteen «!» rewritten by THE TABLE (each old form found as often as the table says)
     // and its three values moved from the text to arguments, IS today's script byte for byte (its lines joined by «; »)
     const T16 = [   // [form, the release's text, today's, how often, where (the rows of the unit's line, in the release's order)]
@@ -729,84 +704,6 @@ try {
     const proved = (text) => { const a = rewrite(relText, T16), b = rewrite(a.x, VALUES); return a.counts.every(Boolean) && b.counts.every(Boolean) && b.x.split('\n').join('; ') === text; };
     ok(T16.reduce((a, x) => a + x[3], 0) === 16 && (relText.match(/!/g) || []).length === 16 && !newText.includes('!') && newText.split('$?').length === 2 && newText.includes('vs_nt() { "$@"; case $? in') && RC.scriptFault(newText) === null && proved(newText) && !proved(newText.split('vs_nt [ -r "$t" ]').join('[ -r "$t" ]')),
       '(b) the text: the release\'s script with its sixteen «!» rewritten by the table (each old form found as often as it says) and its values moved to arguments IS today\'s, byte for byte — no «!», no «$?» read in a rewritten branch (its one read is vs_nt\'s own), inside the builder\'s alphabet; RED (one rewrite turned back, in a copy): not equal', { counts: rewrite(relText, T16).counts });
-    // (c) EVERY SCENE UNDER BOTH COMMANDS: the release's (the oracle, frozen) and today's built one, each in a fresh scene made alike —
-    // the same words, the same file (bytes, mode, inode kept or new, links), the same temps left, the same steps (the stand-ins' log)
-    const BIG2 = 'b'.repeat(200 * 1024), HALF = NEW.slice(0, 200);
-    const plainF = (s) => { const f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o640); return { f }; };
-    const newF = (s) => ({ f: path.join(s.d, 'fresh.txt') });
-    const linkF = (s) => { const f = path.join(s.d, 'shared.txt'); fs.writeFileSync(f, OLD); fs.linkSync(f, path.join(s.d, 'other-name.txt')); return { f }; };
-    const noTempF = (s) => { s.e.TMPDIR = path.join(s.d, 'no-such-temp-folder'); const dir = path.join(s.d, 'ro'); fs.mkdirSync(dir); const f = path.join(dir, 'notes.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(dir, 0o555); return { f, after: () => fs.chmodSync(dir, 0o755) }; };
-    const SCENES = [   // [its name, its road, the rows it walks, env, setup, the bytes sent, { bytes, direct }, the word its road says, what it needs to say it]
-      ['a plain file', 'safe', '1-6 8 10 12 13', {}, plainF, NEW, {}, /VS-SAVE-SAFE/, ['safe']],
-      ['a plain file, CUT (200 bytes of all)', 'safe', '1-6 8 10', {}, plainF, HALF, {}, /did not arrive whole/, []],
-      ['a new file', 'safe', '1-3 5-7 10 12', {}, newF, NEW, {}, /VS-SAVE-SAFE/, ['safe']],
-      ['a temp that fills up', 'safe', '1-6 8 10 11', { CAT_FULL: 'temp' }, plainF, NEW, {}, /VS-SAVE-AGAIN no-room/, ['proc']],
-      ['a new file whose temp fills up', 'safe', '1-3 5-7 10 11', { CAT_FULL: 'temp' }, newF, NEW, {}, /could not hold the new bytes/, ['proc']],
-      ['a rename said failed that happened', 'safe', '1-6 8 10 12-14', { MV_LIES: '1' }, plainF, NEW, {}, /VS-SAVE-SAFE/, ['safe']],
-      ['the file replaced during the sync', 'safe', '1-6 8 10 12 13', {}, (s) => { const o = plainF(s); s.e.SWAP_DURING_SYNC = o.f; return o; }, NEW, {}, /changed on that machine/, ['safe']],
-      ['a second link', 'copy', '1-6 8 10 15 16', {}, linkF, NEW, {}, /VS-SAVE-LOCAL/, []],
-      ['a second link, CUT', 'copy', '1-6 8 10', {}, linkF, HALF, {}, /did not arrive whole/, []],
-      ['a copy that runs out', 'copy', '1-6 8 10 12-16', { MV_FAIL: '1', CAT_FULL: 'copy' }, plainF, NEW, {}, /VS-SAVE-AGAIN torn/, ['proc']],
-      ['no room for the copy', 'copy', '1-6 8 10 12-15', { MV_FAIL: '1', DF_AVAIL: '0' }, plainF, BIG2, { bytes: BIG2.length }, /VS-SAVE-AGAIN no-room/, []],
-      ['no room for the copy, NO expr on that machine', 'copy', '1-6 8 10 12-15', { MV_FAIL: '1', DF_AVAIL: '0', EXPR_GONE: '1' }, plainF, BIG2, { bytes: BIG2.length }, /VS-SAVE-AGAIN no-room/, []],
-      ['a file of bytes but no blocks', 'copy', '1-4 6 8 10 12-16', { MV_FAIL: '1', DF_AVAIL: '0', DU_ZERO: '1' }, plainF, BIG2, { bytes: BIG2.length }, /VS-SAVE-LOCAL/, []],
-      ['a file system of no blocks', 'copy', '1 6 8 10 12-16', { MV_FAIL: '1', DF_NOBLOCKS: '1' }, plainF, NEW, {}, /VS-SAVE-LOCAL/, []],
-      ['a free count that is no number', 'copy', '1-6 8 10 12-16', { MV_FAIL: '1', DF_AVAIL: '1.5' }, plainF, NEW, {}, /VS-SAVE-LOCAL/, []],
-      ['no temp possible', 'direct', '1-5 9', {}, noTempF, NEW, {}, /VS-SAVE-DIRECT no-temp/, ['user']],
-      ['no temp possible, CUT', 'direct', '1-5 9', {}, noTempF, HALF, {}, /stopped short/, ['user']],
-      ['a direct write that fails', 'direct', '1-5 9', { CAT_DIRECT_FAIL: '1' }, noTempF, NEW, {}, /VS-SAVE-CUT/, ['user', 'proc']],
-      ['the second send (after «no room»)', 'direct', '9', {}, plainF, NEW, { direct: 'no-room' }, /VS-SAVE-DIRECT no-room/, []],
-    ];
-    const can = (needs) => needs.every((x) => (x === 'safe' ? safeHere : x === 'proc' ? procHere : !isRoot));
-    const digestOf = (s, r, f, i0) => {
-      const norm = (x) => String(x || '').split(s.d).join('D').replace(/\.vs-save-[0-9a-f]+/g, '.vs-save-R').replace(/^([^:\n]*): (?:line )?\d+: /gm, '$1: N: ');   // a shell's own message names its line: one line today, many at the release
-      let file = 'absent', mode = null, same = null, links = null;
-      if (fs.existsSync(f)) { const st = fs.lstatSync(f); try { file = fs.readFileSync(f, 'utf8'); } catch { file = 'unreadable'; } mode = st.mode & 0o7777; same = i0 === null ? 'new' : st.ino === i0; links = st.nlink; }
-      return JSON.stringify({ rc: r.rc, out: norm(r.out), err: norm(r.err), file, mode, same, links, left: [path.dirname(f), s.e.TMPDIR].map((x) => temps(x).length), log: s.log() });
-    };
-    const play = (sc, form, mutate = null) => {
-      const [, , , env, setup, input, o] = sc, s = scene({ ...env }), st = setup(s), f = st.f, i0 = fs.existsSync(f) ? ino(f) : null, bytes = o.bytes ?? N, direct = o.direct ?? null;
-      const c = form === 'release' ? REL.buildRemoteSave({ file: f, bytes, rnd: 'abc180', syncFile: IS.SYNC_FILE, direct }) : (mutate || ((x) => x))(cmdOf(f, 'abc180', IS.SYNC_FILE, direct, bytes));
-      const r = run(c, s, input); if (st.after) st.after();
-      return { r, s, d: digestOf(s, r, f, i0) };
-    };
-    const rel = new Map(), table = [];
-    for (const sc of SCENES) {
-      const a = play(sc, 'release'), b = play(sc, 'built'); rel.set(sc[0], a.d);
-      const said = can(sc[8]) ? sc[7].test(b.r.out + b.r.err) : null;
-      table.push({ scene: sc[0], road: sc[1], rows: sc[2], equal: a.d === b.d, said, ...(a.d === b.d ? {} : { release: a.d.slice(0, 400), built: b.d.slice(0, 400) }) });
-    }
-    console.log(`  the scenes (the road, the rows of the line's table walked, its word said where this machine forms that road): ${table.map((x) => `${x.scene} [${x.road}: ${x.rows}] ${x.equal ? '=' : '≠'}${x.said === null ? ' (its word not asked here)' : ''}`).join(' · ')}`);
-    ok(table.every((x) => x.equal && x.said !== false) && ['safe', 'copy', 'direct'].every((road) => table.some((x) => x.road === road && /CUT/.test(x.scene))),
-      `(c) ${table.length} scenes, each under the release's command and today's built one: the same words, the same file, the same temps left, the same steps — the safe road, the copy road and the direct road, each with a cut`, table.filter((x) => !x.equal || x.said === false));
-    // THE NAMED DIFFERENCE, ITS SCENE (the gate at c42ef3322): bash as the far machine's sh, the direct road into a file the machine
-    // refuses to open (read-only, its old bytes as many as the new): the release's form took NEITHER branch there — its refusal skipped,
-    // its count read the OLD file: «VS-SAVE-DIRECT» — a FALSE «saved»; today's: the machine's own refusal, «not saved», the file as it was
-    if (!real('bash') || isRoot) console.log(`  ⊘ SKIP the scene under bash as the far sh: ${isRoot ? 'this run is root (it opens a read-only file)' : 'no bash on this machine'}`);
-    else {
-      const BSH = path.join(ROOT, 'bash-as-sh'); fs.mkdirSync(BSH, { recursive: true }); fs.writeFileSync(path.join(BSH, 'sh'), `#!/bin/sh\nexec ${real('bash')} --posix "$@"\n`); fs.chmodSync(path.join(BSH, 'sh'), 0o755);
-      const OLDN = 'o'.repeat(N + 10);
-      const roOf = (underBash) => { const q = scene({ TMPDIR: '/nonexistent-folder-of-this-suite' }), dir = path.join(q.d, 'ro'); fs.mkdirSync(dir); const f = path.join(dir, 'notes.txt'); fs.writeFileSync(f, OLDN); fs.chmodSync(f, 0o444); fs.chmodSync(dir, 0o555); if (underBash) q.e.PATH = `${BSH}:${q.e.PATH}`; return { q, dir, f }; };
-      const playRo = (underBash, form) => { const o = roOf(underBash), c = form === 'release' ? REL.buildRemoteSave({ file: o.f, bytes: N, rnd: 'abc181', syncFile: IS.SYNC_FILE, direct: null }) : cmdOf(o.f, 'abc181', IS.SYNC_FILE, null, N); const r = run(c, o.q, NEW, underBash ? path.join(BSH, 'sh') : 'sh'); fs.chmodSync(o.dir, 0o755); fs.chmodSync(o.f, 0o644); return { r, body: fs.readFileSync(o.f, 'utf8') }; };
-      const relB = playRo(true, 'release'), newB = playRo(true, 'built'), relD = playRo(false, 'release'), newD = playRo(false, 'built');
-      const refused = (x) => x.r.rc !== 0 && !/VS-SAVE-/.test(x.r.out) && x.body === OLDN;
-      ok(refused(newB) && refused(newD) && refused(relD) && relB.r.rc === 0 && /VS-SAVE-DIRECT no-temp/.test(relB.r.out) && relB.body === OLDN,
-        'THE NAMED DIFFERENCE, its scene: bash as the far sh, a direct write into a file the machine refuses to open (its old bytes as many as the new): today\'s command — the machine\'s own refusal, «not saved», the file as it was (as under sh, and as the release under sh); the RELEASE\'s under bash — «VS-SAVE-DIRECT» with the file untouched: a FALSE «saved» (its «!» dropped by bash, its refusal skipped)', { relB, newB, relD, newD });
-    }
-    // THE TABLE's OWN REDS: a deliberately WRONG rewrite of each form (its branch turned, in a copy) answers otherwise on the scene that walks it
-    const REDS = [   // [form, the scene, today's text, the wrong one, what the wrong one does there, what it needs]
-      ['A', 'a plain file', 'vs_nt [ -r "$t" ] || sync_file', '[ -r "$t" ] || sync_file', (p) => !p.s.log().some((l) => l === 'sync -d -- D/.vs-save-R'), 'the temp never synced', ['safe']],
-      ['B', 'a plain file', 'vs_nt [ "$(ino "$f")" = "$i0" ] || still=1', '[ "$(ino "$f")" = "$i0" ] || still=1', (p) => /changed on that machine/.test(p.r.err), 'a file that did not change refused as changed', ['safe']],
-      ['C', 'a second link', 'if vs_no room; then', 'if room; then', (p) => /VS-SAVE-AGAIN no-room/.test(p.r.out), '«no room» said where there was room', []],
-      ['D', 'a second link', '} > "$f"; then :; else copying=;', '} > "$f"; then :; fi; if :; then copying=;', (p) => /VS-SAVE-AGAIN torn/.test(p.r.out), 'a whole copy said torn', []],
-      ['E (the unit\'s first text)', 'no room for the copy, NO expr on that machine', 'dg="${a#-}:$h"; while [ -n "$dg" ]; do case $dg in [0-9:]*) dg=${dg#?} ;; *) return 0 ;; esac; done', 'expr "X${a#-}:$h" : \'X[0-9:]*$\' >/dev/null || return 0', (p) => /VS-SAVE-LOCAL/.test(p.r.out), 'its expr missing there: room said, a copy that cannot fit begun (r14473 (1))', []],
-      ['E', 'no room for the copy', '[0-9:]*) dg=${dg#?} ;; *) return 0 ;;', '[0-9:]*) return 0 ;; *) dg=${dg#?} ;;', (p) => /VS-SAVE-LOCAL/.test(p.r.out), 'a copy that cannot fit begun', []],
-    ];
-    for (const [form, name, from, to, wrong, what, needs] of REDS) {
-      if (!can(needs)) { SKIP_SAFE(`the table's red for form ${form} (${what})`); continue; }
-      const p = play(SCENES.find((x) => x[0] === name), 'built', (c) => cut(c, from, to));
-      ok(p.d !== rel.get(name) && wrong(p), `RED of the table, form ${form} (a wrong rewrite, its branch turned, in a copy) on «${name}»: ${what} — never the release's answer`, { r: p.r, log: p.s.log() });
-    }
   }
   console.log('㊲ B-3972 unit 2 (主开发 r14388 (2)): a path the one builder refuses (a NUL, past its bound) — refused BY NAME before any byte, no ssh started; the page says it in en / zh / ja');
   {

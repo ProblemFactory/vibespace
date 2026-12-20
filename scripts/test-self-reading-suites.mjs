@@ -111,6 +111,7 @@ const SELF_READERS = {
   'test-peer-text-census.mjs': ['anchors'],
   'test-progress-archive.mjs': ['anchors'],   // §T: the lines its heavy twin test-progress-archive-imports holds (主开发 r13943)
   'test-record-shape.mjs': ['counts'],
+  'test-remote-save-equal.mjs': ['slices'],   // B-3972 unit 2 (主开发 r14503): ⓪ slices its stand-in rig between two comment markers and finds it the fast suite's, byte for byte
   'test-store-write-census-scenes.mjs': ['counts'],
   'test-store-write-census.mjs': ['anchors'],
   'test-stream-mac.mjs': ['anchors'],
