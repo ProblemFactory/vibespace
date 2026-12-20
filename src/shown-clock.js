@@ -91,6 +91,7 @@ function factsOf(session) {
 function askingNow(session) {
   const mm = session && session._normalizer;
   if (!mm) return false;
+  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0) return true;   // B-54e3 (主开发 r14378): codex's questions waiting — its manager's own list (an approval, an elicitation), never pendingAsks
   if (mm._askIds instanceof Set && mm._askIds.size === 0) return false;
   try { return typeof mm.pendingAsks === 'function' && (mm.pendingAsks() || []).length > 0; } catch { return false; }
 }
@@ -197,10 +198,11 @@ function noteUnseen(session, now) {
 }
 
 /** WHY a loaded history may NOT be let go at `now` — or null when it may (memo 2's C3 candidate, 主开发 r8894 (4)). The facts in the
- *  order of their cost: not loaded; its harness reads no output ring (`ringOk` — the caller's word off the harness's store: codex and
- *  ACP histories are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
- *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting; a PAGE attached that did
- *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'old-page' | null */
+ *  order of their cost: not loaded; its harness reads no output ring (`ringOk` — the caller's word off the harness's store: since B-54e3
+ *  (主开发 r14378) claude and codex read their ring; opencode and the ACP harnesses are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
+ *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting (codex's own list too); a QUEUED message (the manager's queue, B-54e3); a GOAL that runs
+ *  (its status «active», B-54e3 — 主开发 r14378 (4): a turn in flight, a question waiting, a queued message, a goal that runs are never let go); a PAGE attached that did
+ *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'queued' | 'goal' | 'old-page' | null */
 /** Is it RESIDENT past what C3 may keep — a history LOADED whole, or one drawn from its ring that has GROWN more than `margin` past
  *  the weight stamped at its draw (`weight` handed in: lane lg-rewind's count of that conversation) → 'loaded' | 'grown' | null */
 function residentKind(session, weight, margin = RING_MARGIN) {
@@ -227,6 +229,8 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
   if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';
   if (s._isStreaming === true || s._turnState === 'running') return 'running';
   if (askingNow(s)) return 'asking';
+  { const mm = s._normalizer, q = mm && typeof mm.queueState === 'function' ? mm.queueState() : null; if (Array.isArray(q) && q.length > 0) return 'queued'; }   // B-54e3 (r14378 (4)): a queued message is never let go
+  if (s._goalStatus === 'active') return 'goal';   // B-54e3 (r14378 (4)): a goal that runs (between its turns too) is never let go
   if (s.clients && typeof s.clients.entries === 'function') for (const [k, c] of s.clients.entries()) if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';   // a headless creator's sink (an agent's or a job's open) is no page: it hears no frame and holds nothing
   return null;
 }

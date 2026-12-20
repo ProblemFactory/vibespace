@@ -1451,7 +1451,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     } catch (e) { console.error(`[session-messages] ${e.message}`); }
   }
   return session?.backend === 'codex'
-    ? new CodexSessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR })
+    ? new CodexSessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly })   // B-54e3 (r14378): codex's store declares the ring reader too
     : new SessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, permissionModes: PERMISSION_MODES, ringOnly: ringOnly === true });
 }
 

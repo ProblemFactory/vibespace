@@ -889,6 +889,15 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const oc = await scene(WSH, 'no-ring-reader', { backend: 'opencode' });
       ok(oc.all && oc.hidden.full === 3 && oc.hidden.reads === 3 && oc.hidden.ring === 0 && oc.hidden.line.admitted === 3 && oc.hidden.causes.every((x) => x === null) && H.store.ringReader === true && require(path.join(REPO, 'src/harnesses')).get('opencode').store?.ringReader !== true,
         'STAGE B CONTROL (a harness whose store does not declare ringReader — opencode): the hidden attach loads as today (3 reads, 3 slots)', JSON.stringify(oc.hidden));
+      // B-54e3 (主开发 r14378): CODEX's store declares the ring reader too — its windows not on screen are answered from the ring like
+      // claude's, its first shown one loads whole as today. RED (the release's store: codex without the declaration): they load whole
+      const cx = await scene(WSH, 'codex-ring', { backend: 'codex' });
+      const CXST = require(path.join(REPO, 'src/harnesses')).get('codex').store, cxKept = CXST.ringReader;
+      let cxR = null; try { CXST.ringReader = undefined; cxR = await scene(WSH, 'codex-ring-red', { backend: 'codex' }); } finally { CXST.ringReader = cxKept; }
+      ok(cx.all && cx.hidden.full === 0 && cx.hidden.reads === 0 && cx.hidden.ring === 3 && cx.hidden.ringRaws === 3 && cx.hidden.line.admitted === 0 && cx.hidden.causes.every((x) => x === 'not_shown') && cx.hidden.loaded.every((x) => x === false)
+        && cx.shownOk && cx.shown.full === 1 && cx.shown.reads === 1 && cx.shown.cause === null && cx.shown.loaded === true && cxKept === true
+        && !!cxR && cxR.all && cxR.hidden.full === 3 && cxR.hidden.reads === 3 && cxR.hidden.ring === 0 && cxR.hidden.causes.every((x) => x === null),
+        `B-54e3 (主开发 r14378): 3 CODEX windows not on screen are answered from the ring alone (3 ring-only readers, no transcript read, no slot of the line; not_shown) and the first shown one loads whole as today; RED (codex's store without the declaration — the release's): the hidden windows load whole (${cxR && cxR.hidden.reads} reads)`, JSON.stringify({ cx: cx.hidden, shown: cx.shown, red: cxR && cxR.hidden }));
       const rem = await scene(WSH, 'remote', { host: 'stand-in-host', n: 1 });
       ok(rem.all && rem.hidden.fetches === 0 && rem.hidden.full === 0 && rem.hidden.causes[0] === 'not_shown',
         'STAGE B (a conversation on another machine): the hidden attach fetches NOTHING from that machine and answers not_shown', JSON.stringify(rem.hidden));
@@ -1026,12 +1035,70 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         asking: { prep: ({ s }) => { s._normalizer._askIds = new Set(['ask-1']); s._normalizer.pendingAsks = () => [{ id: 'ask-1' }]; } },
         'old-page': { caps: SHOW_CAPS },
         rebuild: { prep: ({ s }) => { s._rebuildPromise = new Promise(() => { }); } },
-        harness: { prep: ({ s }) => { s.backend = 'codex'; } },
+        harness: { prep: ({ s }) => { s.backend = 'opencode'; } },   // B-54e3 (r14378): codex reads its ring now — opencode still does not
+        queued: { prep: ({ s }) => { s._normalizer.queueState = () => [{ id: 'q-1', text: 'the next message' }]; } },   // B-54e3 (r14378 (4)): a queued message
+        goal: { prep: ({ s }) => { s._goalStatus = 'active'; } },   // B-54e3 (r14378 (4)): a goal that runs
         attaching: { prep: ({ s }) => { for (const e of s.clients.values()) e.pending = true; } },   // r8975 (1): an entry still in its attach's waits
         unreadable: { prep: ({ s }) => { s.host = 'machine-away'; } },   // r8975 (4): on a paired machine whose link is not online
       })) { const b = await letGo('c3-bar-' + k, { ...o, act: 'one' }); await turns(3); bars[k] = { why: b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }
+      { const b = await letGo('c3-bar-asking-codex', { act: 'one', prep: ({ s }) => { s._normalizer.pendingApprovals = new Map([['req-1', { method: 'item/commandExecution/requestApproval' }]]); } }); await turns(3); bars['asking (codex\'s own list)'] = { why: b.res.why === 'asking' ? 'asking (codex\'s own list)' : b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }   // B-54e3 (r14378 (4)): a codex question waiting
       ok(Object.entries(bars).every(([k, b]) => b.why === k && b.loaded === true && b.frames === 0 && b.w),
-        'C3 (memo 2 + r8894 (4) + r8975 (1) (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring; an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
+        'C3 (memo 2 + r8894 (4) + r8975 (1) (4) + B-54e3 r14378 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting (and a codex question in its manager\'s own list); a QUEUED message; a GOAL that runs; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring (opencode); an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
+      // B-54e3 (主开发 r14378 (4)): THE THREE HOLDS THE UNIT ADDS, judged by the clock's own verdict (letGoBar) on a conversation free in every
+      // other fact; RED: a copy of the clock with the three lines out (the release's verdict) lets each one go
+      {
+        const SCm = require(path.join(REPO, 'src/shown-clock.js'));
+        const { mutantCopies: mcH } = await import('./mutant-copy.mjs');
+        const { anchored: anchH } = await import('./scratch.mjs');
+        const AT = 11 * 60 * 1000 + 10;
+        const free = () => ({ mode: 'chat', _historyLoaded: true, _loadedAt: 1, _shown: { by: new Set(), endAt: 1, startAt: 0 }, clients: new Map(), _normalizer: { queueState: () => [] } });
+        const PLANT = { asking: (x) => { x._normalizer.pendingApprovals = new Map([['req-1', {}]]); }, queued: (x) => { x._normalizer.queueState = () => [{ id: 'q-1' }]; }, goal: (x) => { x._goalStatus = 'active'; } };
+        const verdicts = (SCx) => Object.fromEntries(Object.entries(PLANT).map(([k, f]) => { const x = free(); f(x); return [k, SCx.letGoBar(x, AT, { ringOk: true })]; }));
+        const scSrc = fs.readFileSync(path.join(REPO, 'src/shown-clock.js'), 'utf8');
+        let redSrc = anchH(scSrc, "  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0) return true;", '  // B-54e3 RED: codex\'s own list not read', 'b54e3-holds-asking');
+        redSrc = anchH(redSrc, "  { const mm = s._normalizer, q = mm && typeof mm.queueState === 'function' ? mm.queueState() : null; if (Array.isArray(q) && q.length > 0) return 'queued'; }", '  // B-54e3 RED: no queued hold', 'b54e3-holds-queued');
+        redSrc = anchH(redSrc, "  if (s._goalStatus === 'active') return 'goal';", '  // B-54e3 RED: no goal hold', 'b54e3-holds-goal');
+        const SCred = require(mcH('b54e3-holds', REPO).write('src/shown-clock.js', redSrc, 'b54e3-holds'));
+        const V = verdicts(SCm), VR = verdicts(SCred), F = SCm.letGoBar(free(), AT, { ringOk: true });
+        ok(F === null && V.asking === 'asking' && V.queued === 'queued' && V.goal === 'goal' && VR.asking === null && VR.queued === null && VR.goal === null,
+          `B-54e3 (主开发 r14378 (4)): the clock holds a codex question waiting (its manager's own list), a queued message and a goal that runs (${JSON.stringify(V)}; the same conversation free otherwise: ${F}); RED (the clock without the three lines — the release's): each one may be let go (${JSON.stringify(VR)})`, JSON.stringify({ V, VR, F }));
+      }
+      // B-54e3 (主开发 r14378): THE CODEX RING READER, the real one — a stand-in rollout of three turns in this run's scratch HOME and an
+      // output ring holding the third: asked for the ring alone (both roads, rawAsync and the sync raw) it reads NO rollout — the ring's
+      // turn only, no «not found» word; read whole it reads all three; the codex manager draws the ring alone as not loaded (not_shown).
+      // RED: a copy of the reader without its two ring-only lines (the release's reader, which knows no such word) reads the rollout
+      {
+        const CXS = require(path.join(REPO, 'src/codex-session-store.js'));
+        const TID = '019b0000-0000-7000-8000-00000000b54e', cxDir = path.join(CXS.CODEX_SESSIONS_DIR, '2026', '12', '20');
+        fs.mkdirSync(cxDir, { recursive: true });
+        const ts = (i) => new Date(Date.UTC(2026, 11, 20) + i * 1000).toISOString(), line = (o) => JSON.stringify(o) + '\n';
+        const turnOf = (i, text) => [{ timestamp: ts(i), type: 'turn_context', payload: { turn_id: 't' + i, cwd: '/srv/stand-in', model: 'gpt-5-codex' } },
+          { timestamp: ts(i), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } },
+          { timestamp: ts(i), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'done: ' + text }] } }];
+        fs.writeFileSync(path.join(cxDir, `rollout-2026-12-20T10-00-00-${TID}.jsonl`), [{ timestamp: ts(0), type: 'session_meta', payload: { id: TID, timestamp: ts(0), cwd: '/srv/stand-in', originator: 'codex_cli_rs', cli_version: '0.153.0' } },
+          ...turnOf(1, 'old turn one'), ...turnOf(2, 'old turn two'), ...turnOf(3, 'ring turn three')].map(line).join(''));
+        const sess = () => ({ backend: 'codex', mode: 'chat', backendSessionId: TID, cwd: '/srv/stand-in', buffer: turnOf(3, 'ring turn three').map(line).join(''), clients: new Map() });
+        const asked = (recs) => (recs || []).filter((r) => r && r.type === 'response_item' && r.payload && r.payload.role === 'user').map((r) => r.payload.content[0].text);
+        const ringR = new CXS.CodexSessionMessages(sess(), 'cx-ring', { ringOnly: true }); await ringR.rawAsync();
+        const syncR = new CXS.CodexSessionMessages(sess(), 'cx-sync', { ringOnly: true });
+        const fullR = new CXS.CodexSessionMessages(sess(), 'cx-full', {}); await fullR.rawAsync();
+        const ring = asked(ringR.raw()), sync = asked(syncR.raw()), whole = asked(fullR.raw());
+        const sN = { ...sess(), _normalizer: NZ.createMessageManager('codex', 'cx-nz') };
+        await NZ.rebuildHistory(sN, 'cx-nz', ringR.raw(), { notLoaded: 'not_shown' });
+        const drawn = { cards: sN._normalizer.messages.length, loaded: sN._historyLoaded === true, cause: sN._historyNotLoaded || null, said: JSON.stringify(sN._normalizer.messages.map((m) => m.content)).includes('ring turn three'), old: JSON.stringify(sN._normalizer.messages.map((m) => m.content)).includes('old turn one') };
+        const { mutantCopies: mcR } = await import('./mutant-copy.mjs');
+        const { anchored: anchR } = await import('./scratch.mjs');
+        const cxSrc = fs.readFileSync(path.join(REPO, 'src/codex-session-store.js'), 'utf8');
+        let cxRed = anchR(cxSrc, "    if (this._ringOnly) { this._all = mergeCodexRecords([], this._ringRecords()); return; }   // B-54e3 (r14378): the ring alone, no rollout byte\n", '', 'b54e3-ring-sync');
+        cxRed = anchR(cxRed, /    if \(this\._ringOnly\) return \(this\._rawAsync = [^\n]*\n/, '', 'b54e3-ring-async');
+        const CXR = require(mcR('b54e3-codex-ring', REPO).write('src/codex-session-store.js', cxRed, 'b54e3-codex-ring'));
+        const redR = new CXR.CodexSessionMessages(sess(), 'cx-red', { ringOnly: true }); await redR.rawAsync();
+        const red = asked(redR.raw());
+        ok(ring.join('|') === 'ring turn three' && sync.join('|') === 'ring turn three' && !ringR.notFound && Object.keys(CXS.finalWordFor(ringR, sess())).length === 0
+          && whole.includes('old turn one') && whole.includes('ring turn three') && drawn.cards > 0 && drawn.said && !drawn.old && drawn.loaded === false && drawn.cause === 'not_shown'
+          && red.includes('old turn one'),
+          `B-54e3 (主开发 r14378): THE CODEX RING READER reads no rollout — asked for the ring alone it holds the ring's turn only (${JSON.stringify(ring)}, the sync road the same), never «not found»; read whole it holds all three (${JSON.stringify(whole)}); the codex manager draws the ring alone, not loaded (${JSON.stringify(drawn)}); RED (the reader without its two ring-only lines — the release's): it reads the rollout (${JSON.stringify(red)})`, JSON.stringify({ ring, sync, whole, drawn, red }));
+      }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go
       const OFF = await letGo('c3-off', { budget: 0 }), UNDER = await letGo('c3-under', { budget: 1e12 });
       ok(OFF.res.stop === 'off' && OFF.loaded === true && UNDER.res.stop === 'under' && UNDER.loaded === true && OFF.frames + UNDER.frames === 0,

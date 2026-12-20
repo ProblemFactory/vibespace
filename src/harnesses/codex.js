@@ -214,6 +214,7 @@ module.exports = {
     },
     resumeIdOf: (meta) => (meta && typeof meta.backendSessionId === 'string' && meta.backendSessionId) || null, // THE RESUMABLE ID (boot-restore): the thread id
     createReader: (session, sessionId, opts) => new codexStore.CodexSessionMessages(session, sessionId, opts || {}),
+    ringReader: true,                              // B-54e3 (主开发 r14378): its reader with { ringOnly: true } reads NO rollout — the output ring alone answers a window not on screen (stage B) and C3's release act lets a codex history go by it
     forkChain: (id) => { const p = findCodexSessionJsonlPath(id); return p ? (extractCodexThreadMeta(p).forkedFrom || []) : []; },
     forkChainAsync: async (id) => { const p = await findCodexSessionJsonlPathAsync(id); return p ? (extractCodexThreadMeta(p).forkedFrom || []) : []; },   // B-a60e remainder: the resume's road
     forkChainEnv: 'CODEX_WEBUI_FORKED_FROM',       // where codex-chat-wrapper reads the chain (src/resume-store.js forkChainEnv)

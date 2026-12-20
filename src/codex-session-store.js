@@ -1006,13 +1006,19 @@ function readsWaiting() { return { person: _readLine.person.length, bulk: _readL
 const SYNC_ROAD = 'a reader was read before its off-loop read (raw / chatStatus / slice on a fresh reader)';
 
 class CodexSessionMessages {
-  constructor(session, sessionId, { buffersDir } = {}) {
+  constructor(session, sessionId, { buffersDir, ringOnly = false } = {}) {
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
     this._all = null;
     this._wrapperMeta = undefined;
+    // B-54e3 (主开发 r14378), THE RING READER (the codex store declares `ringReader`): a reader asked for the OUTPUT RING ALONE reads NO
+    // rollout, no fork parent and asks no lookup — its records are the ring's (the live part every codex read already merges), merged
+    // by the same merge; it sets no mark (its caller says «not loaded», not_shown: stage B's hidden attach, C3's release act)
+    this._ringOnly = ringOnly === true;
   }
+  /** the ring's records alone, merged as every read merges its live part (B-54e3, r14378) */
+  _ringRecords() { return parseBufferRecords(this._session?.buffer || ''); }
 
   _ensureParsed() {
     // B-a60e remainder: this road never walks — a rollout the index does not know YET gives what is known (the live buffer at
@@ -1020,6 +1026,7 @@ class CodexSessionMessages {
     // alone (rawAsync, once the index has MOVED: rolloutIndexEpoch), never a tail of a file and a merge on the hub's loop; a caller
     // asking in a loop meanwhile does no work and asks no walk
     if (this._all) return;
+    if (this._ringOnly) { this._all = mergeCodexRecords([], this._ringRecords()); return; }   // B-54e3 (r14378): the ring alone, no rollout byte
     const threadId0 = getCodexHistorySessionId(this._session), partial = { unknown: false, absent: false, notRead: null };
     const fpOf = (id) => { const got = codexRolloutLookup(id); if (!got.known) partial.unknown = true; else if (id === threadId && !got.fp) partial.absent = true; return got.fp; };
     const threadId = threadId0;
@@ -1075,6 +1082,7 @@ class CodexSessionMessages {
     // view and status, await it before they read raw(). NOT named prepare(): a reader with prepare() is «serve-backed» to the search
     // index (src/search-index-worker.js), which then skips it — codex conversations must stay searchable.
     if (this._all && !this._partial) return Promise.resolve(this._all);
+    if (this._ringOnly) return (this._rawAsync = this._rawAsync || mergeCodexRecordsAsync([], this._ringRecords()).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378): the ring alone, its merge in slices — no line, no lookup, no worker read
     if (this._rawAsync) return this._rawAsync;
     const job = oneReadAtATime(async () => {
       if (this._all && !this._partial) return this._all;   // the sync road filled it while this one waited its turn
