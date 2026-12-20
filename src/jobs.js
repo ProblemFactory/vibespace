@@ -1297,22 +1297,24 @@ class JobManager {
    *  broadcast per sweep, never per record — IN THAT ORDER: the store is
    *  flushed only after the archive copy is durable. `now` is injectable. */
   /** row B-1ec1 slice A (主开发 r14247, the root): THE ARCHIVE's RECORDS before its sweep — the last run's process record of each record
-   *  the clock releases (archiveVerdict) is asked and awaited (the promise form, the line's own bound) unless it already answered (any
-   *  answer: the sweep's stamp check reads it); null when there is none to ask. The pass awaits it when the archive is due; a sweep
-   *  whose records are not read yet KEEPS those records (unknown), never archives them */
+   *  the clock releases (archiveVerdict) is asked afresh and awaited (the promise form, the line's own bound) unless it is KEPT (a whole
+   *  record), as a press's door asks (pressReady); null when there is none to ask. The pass awaits it when the archive is due; the sweep
+   *  reads these answers and asks NOTHING more (its stamp check once asked every record it judged again: after a sweep that archived 200,
+   *  200 reads more, the line full for the next road); a sweep whose records are not read yet KEEPS those records (unknown), never
+   *  archives them; a chunk that met the read's bound or a full line ends the asks (the rest: the next pass) */
   archiveReady({ now: at = now() } = {}) {
     const pol = this._archivePolicy(), rows = [];
     for (const job of this.jobs.values()) {
       const v = M.archiveVerdict(job, { now: at, doneAfterMs: pol.doneAfterMs, failedAfterMs: pol.failedAfterMs, alive: false, cronParentActive: this._cronParentActive(job) });
       const run = v.archive && job.runs && job.runs[job.runs.length - 1], k = run && run._rec && run._rec['pid.json'];
-      if (run && !(k && !recWaits(k))) rows.push([job, run]);
+      if (run && !recHeld(k)) rows.push([job, run]);
     }
     if (!rows.length) return null;
     const most = this.d.recLineMax || REC_LINE_MAX;   // never more asked at once than the line holds (an ELINE answer keeps a record «not read»)
     return (async () => {
       for (let i = 0; i < rows.length; i += most) {
         const ans = await Promise.all(rows.slice(i, i + most).map(([j, r]) => this._recWait(j, r, 'pid.json')));
-        if (ans.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'))) return;   // a folder that met the read's bound: the rest wait for the next pass
+        if (ans.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED' || x.code === 'ELINE'))) return;   // a folder that met the read's bound, or a line already full: the rest wait for the next pass
       }
     })();
   }
@@ -1329,7 +1331,7 @@ class JobManager {
       if (!v.archive) continue;
       // the pid stamp is read only for a record the clock already released —
       // never a per-record /proc read for the whole store every tick
-      { const sa = this._stampAnswer(job); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too)
+      { const sa = this._stampAnswer(job, why === 'boot' ? 'boot-read' : 'archive'); if (sa.state === 'unknown' || this._liveOf(sa.stamp, listing, job.runs && job.runs[job.runs.length - 1]) !== false) continue; }   // B-f276, the stamp unit (f): unknown ⇒ KEPT (r12779: an unjudged process too); row B-1ec1 slice A: the boot's sweep reads as the boot reads, the pass's reads what archiveReady answered
       const rec = JSON.parse(JSON.stringify(job, (k, val) => (k.startsWith('_') ? undefined : val))); // runtime-only keys never persist
       rec.archivedAt = at; rec.archivedWhy = v.why;
       { const lr = Array.isArray(rec.runs) ? rec.runs[rec.runs.length - 1] : null; if (lr && lr.endedAt && lr.lastLine == null && !lr.lastLineNot && !coveredByClear(rec, lr)) lr.lastLineNot = 'its last line was not read before the job was archived'; }   // 主开发 r11096 R3: a line never read is said, never an empty line for good
@@ -2898,7 +2900,7 @@ class JobManager {
     const f = path.join(this._ctlDir(job, run.startedAt), 'pid.json'), holds = this._stampHolds || (this._stampHolds = new Map());
     const h = holds.get(f);
     if (h) return { state: 'unknown', code: h.code, held: true };   // no read while held: the hold reads, off the loop
-    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot' });   // row B-1ec1 slice A: the boot's read before the first turn; every other road the kept record
+    const a = this._ctlAnswer(job, run, 'pid.json', { sync: road === 'boot' || road === 'boot-read', ask: road !== 'archive' });   // row B-1ec1 slice A: the boot's read before the first turn ('boot-read': the boot's archive sweep and its collapse of old cron children — read, never held); every other road the kept record ('archive': the answer archiveReady asked, nothing asked again)
     if (a.state === 'data') return { state: 'data', stamp: a.value };
     if (a.state === 'missing') return { state: 'missing', stamp: null };
     const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
@@ -5623,7 +5625,7 @@ class JobManager {
       kids.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
       for (const old of kids.slice(1)) {
         if (!['done', 'interrupted', 'failed', 'missed'].includes(old.state)) continue;
-        { const sa = this._stampAnswer(old); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT (r12779: a process not judged at the boot too)
+        { const sa = this._stampAnswer(old, 'boot-read'); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT (r12779: a process not judged at the boot too); row B-1ec1 slice A: read as the boot reads
         this.jobs.delete(old.id); this._dirty = true;
         (this._collapsed = this._collapsed || new Map()).set(old.id, kids[0].id); // poll of a stale id names the survivor
         collapsed.push(old.id);
@@ -5759,10 +5761,11 @@ class JobManager {
   /** B-f276 (lane bl-proposals s1126): THE STORE READ of a run's own record → { state: 'data', value } | { state: 'missing' } |
    *  { state: 'unreadable' | 'corrupt', code } — only ENOENT is «absent» (the release answered null for a read that failed and for torn
    *  bytes alike: «no exit record», saved into the job's record) */
-  _ctlAnswer(job, run, name, { sync = false } = {}) {   // sync (row B-1ec1 slice A): the boot's own read, before the first turn
+  _ctlAnswer(job, run, name, { sync = false, ask = true } = {}) {   // sync (row B-1ec1 slice A): the boot's own read, before the first turn; ask false: the last answer only, no read asked
     if (!run) return { state: 'missing' };
     const f = path.join(this._ctlDir(job, run.startedAt), name);
     const kept = REC_NAMES.has(name);   // slice A: a run's process record and its bound — read off the loop ONCE, kept with the run
+    if (kept && !sync && !ask && !(this._ctlPre && this._ctlPre.has(f))) return (run._rec && run._rec[name]) || { state: 'unreadable', code: 'not read yet', waiting: true };   // the archive's road: what its pre-read (archiveReady) answered — no second ask
     if (kept && recHeld(run._rec && run._rec[name])) return run._rec[name];   // 主开发 r14210 should 2: a KEPT record answers first, whatever the caller (no read on the loop)
     if (kept && !sync && !(this._ctlPre && this._ctlPre.has(f))) return this._recKept(job, run, name);
     let read;

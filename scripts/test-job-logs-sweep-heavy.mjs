@@ -457,7 +457,7 @@ try {
       JR.archive = null;   // the boot did not load it: the child reads the file
       const passP = JR.sweepLogs({ why: 'tick' });
       await until(() => has(fl, 'at-read'), 8000, 5);
-      if (scene === 'race') JR.archivedList(); else { doneH = 24; JR.archiveSweep({ now: Date.now(), why: 'tick' }); }   // the set-aside (+ a fresh write) while the child reads
+      if (scene === 'race') JR.archivedList(); else { doneH = 24; await (JR.archiveReady({ now: Date.now() }) || null); JR.archiveSweep({ now: Date.now(), why: 'tick' }); }   // the set-aside (+ a fresh write) while the child reads (row B-1ec1 slice A: the due record's process record read first, as the pass reads it)
       fs.writeFileSync(path.join(fl, 'go'), '1');
       await passP; await settle(JR);
       if (scene === 'race-write') await W8w().storeWriter().durable(AF2);   // B-0248 step 3: the fresh archive write lands on the store writer (later than the call)

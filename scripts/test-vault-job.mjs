@@ -1339,6 +1339,7 @@ async function legArchivePrune() {
   // gate of the move: {archived: []} at the landing) — so the leg sweeps again while it stays, bounded, and says how many sweeps
   const tries = []; let sw = { archived: [] };
   for (const t0 = Date.now(); !(sw.archived || []).includes(job.id) && Date.now() - t0 < 20000;) {
+    await (W.jm.archiveReady({ now: at }) || null);   // row B-1ec1 slice A: the archive's records read as the pass reads them (its sweep asks nothing itself)
     let got = null; const handed = W.jm.archiveSweep({ now: at, why: 'test', answer: (x) => { got = x; } });
     await W.untilMs(() => got !== null, 20000); sw = got || handed; tries.push(sw);
   }
