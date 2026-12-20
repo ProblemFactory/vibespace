@@ -115,6 +115,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [8, 59],   // 2026-12-18, lane bl-ci (B-ae8c, 主开发 r13797): boot-restore.js's journal lines say the conversation by its id and the machine by its registry id (five names, the folder and a machine name out), and the walk's socket file names are a code-name call row: the file's row leaves the block, MEASURED at the slice by the python twin, rule for rule (15 / 60 → 8 / 59)
     [6, 59],   // 2026-12-19, lane lg-vault-file (B-ae8c's rest, 主开发 r14112 / r14114, on record 4430's tip): auto-resume says a wall's cap by its scope word (the stop fact's scopedName, a code word of the named list), the hand-over's end line names the lease by its own handle (desktop-handover-engine)
     [5, 57],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the browser keeper's three, 主开发 r14381 / r14436, on record 4477's tip): finishOwed's owed list on the census's kept list (its egress mark a boolean printed as fixed words — read as an address by the file's egress name), the two display members (the fresh daemon's display key, the display session's X display) on the code-name member table — no product byte; the file's row leaves the block
+    [5, 50],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the second family nobody holds, 主开发 r14540, on usage-hold-road's tip): channel-store's seven are NO journal line of the hub — six calls of its own stamps-file appender named journal, one call of pauseDoorsOf's say callback whose two callers print only their own words — the NOT A SEAM list (two rows, each proved: the appender's body and file, the callers pinned); no product byte; the file's row leaves the block
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -256,6 +257,59 @@ const CODE_NAME_MEMBERS = Object.freeze({
   }),
 });
 const codeMemberMet = new Map();   // «file member» → how many times the census met it (filled by judgeText)
+/** 主开发 r14540 (B-ae8c, lane lg-vault-file): NOT A SEAM — a call the seam rule reads as a journal line BY ITS NAME ALONE (a bare
+ *  say( / journal( / log() whose function writes NO line of the hub's journal. A ROW IS EXACT AND READ BY 主开发: the file, the call's
+ *  own name, the EXACT number of calls, and why; A NEW ROW IN ANY LATER UNIT NEEDS 主开发's WORD. Counted and pinned as the call table
+ *  (met exactly as many times as it admits; one call more is a seam as before; one fewer is RED). Each row PROVES its kind:
+ *  - 'data-file': the file's own local function of that name APPENDS the named data file (an open / append of it, and a write) and
+ *    holds exactly `logs` log calls of the hub, none carrying the function's parameters or the bytes it builds (`bytes`) — a body
+ *    that gains a log call, or hands its keys to one, is RED;
+ *  - 'callback': the call's function is the PARAMETER of `of`, and the row PINS `of`'s callers by file and callback name — every
+ *    call of `of` in the hub's files, counted; a third caller, another callback, or a callback that hands its argument to any call
+ *    (a journal line among them) is RED. */
+const NOT_A_SEAM = Object.freeze({
+  'src/channel-store.js': Object.freeze({
+    journal: Object.freeze({ calls: 6, kind: 'data-file', appends: 'stampsLog', logs: 1, bytes: Object.freeze(['b', 'lineOf']), why: "the store's own stamps file (stampsLog, poll-stamps.log): one JSON line a key, the key and its stamps, appended by fs.writeSync — a data file of the store, never the hub's journal; its one log call is its own write failure (the file's name and the error's code)" }),
+    say: Object.freeze({ calls: 1, kind: 'callback', of: 'pauseDoorsOf', callers: Object.freeze({ 'src/server/channels-engine.js': 'sayPaused', 'src/server/groups-engine.js': 'sayPausedDoor' }), why: "pauseDoorsOf's own parameter, the caller's callback, handed a held door's method name (a key of the api: a code name); its two callers print only their own words — channels-engine's sayPaused takes no argument, groups-engine's sayPausedDoor compares the door's code name" }),
+  }),
+});
+const notSeamMet = new Map();   // «file name» → how many times the census met it (filled by judgeText)
+const reNm = (nm) => new RegExp(`(?<![\\w$.])${nm.replace(/\$/g, '\\$')}(?![\\w$])`);
+const logCallsIn = (body) => [...body.matchAll(SEAM_G), ...body.matchAll(MAYBE_G)].map((m) => callFrom(body, m.index + m[0].length - 1)[0]);
+const bodyOfFn = (text, open) => { let k = open; while (k < text.length && ' \t\r\n'.includes(text[k])) k++; return text[k] === '{' ? text.slice(k, codeEnd(text, k + 1) || k) : null; };
+/** a 'data-file' row's proof over its file's text → { ok, why } */
+function dataFileHolds(text, name, row) {
+  const m = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(String(text || ''));
+  if (!m) return { ok: false, why: `no local function ${name}` };
+  const [params] = callFrom(text, m.index + m[0].length - 1), ps = splitTop(params.slice(1, -1)).map((x) => x.trim().split('=')[0].trim()).filter(Boolean);
+  const body = bodyOfFn(text, m.index + m[0].length - 1 + params.length);
+  if (!body) return { ok: false, why: `${name}: no body read` };
+  if (!new RegExp(`\\bfs\\.(?:openSync|appendFileSync|writeFileSync)\\(\\s*${row.appends}\\b`).test(body) || !/\bfs\.(?:writeSync|appendFileSync|writeFileSync)\(/.test(body)) return { ok: false, why: `${name} appends no ${row.appends}` };
+  const logs = logCallsIn(body), carried = logs.filter((c) => ps.concat(row.bytes || []).some((nm) => reNm(nm).test(c)));
+  if (logs.length !== row.logs || carried.length) return { ok: false, why: `${name}: ${logs.length} log call(s) of the hub in its body (the row admits ${row.logs}), ${carried.length} carrying its keys or its bytes` };
+  return { ok: true, why: `${name} appends ${row.appends}; its ${logs.length} log call(s) carry none of ${ps.concat(row.bytes || []).join(', ')}` };
+}
+/** a 'callback' row's proof over the hub's files ({ file: text }) → { ok, why } */
+function callbackHolds(texts, row) {
+  const seen = {}, bad = [];
+  for (const [f, t] of Object.entries(texts)) for (const m of String(t || '').matchAll(new RegExp(`(?<![\\w$.])${row.of}\\s*\\(`, 'g'))) {
+    if (/\bfunction\s*$/.test(t.slice(Math.max(0, m.index - 12), m.index))) continue;   // its own definition
+    const [call] = callFrom(t, m.index + m[0].length - 1), cb = (/\bsay\s*:\s*([A-Za-z_$][\w$]*)/.exec(call) || [])[1] || null;
+    (seen[f] = seen[f] || []).push(cb);
+  }
+  for (const f of new Set([...Object.keys(seen), ...Object.keys(row.callers)])) {
+    const want = row.callers[f], got = seen[f] || [];
+    if (!want) { bad.push(`${f}: a caller the row does not pin (${got.join(', ')})`); continue; }
+    if (got.length !== 1 || got[0] !== want) { bad.push(`${f}: callers ${JSON.stringify(got)}, the row pins one, ${want}`); continue; }
+    const t = texts[f], d = new RegExp(`(?:\\b(?:const|let)\\s+${want}\\s*=\\s*(?:async\\s*)?(?:\\(([^()]*)\\)|([A-Za-z_$][\\w$]*))\\s*=>|\\bfunction\\s+${want}\\s*\\(([^()]*)\\))\\s*`).exec(t);
+    if (!d) { bad.push(`${f}: no definition of ${want}`); continue; }
+    const ps = String(d[1] !== undefined ? d[1] : d[2] !== undefined ? d[2] : d[3] || '').split(',').map((x) => x.trim().split('=')[0].trim()).filter(Boolean);
+    const at = d.index + d[0].length, body = t[at] === '{' ? t.slice(at, codeEnd(t, at + 1) || at) : stmtRhs(t, at);
+    const handed = ps.filter((p) => new RegExp(`[(,]\\s*${p}\\s*(?=[,)])`).test(body) || logCallsIn(body).some((c) => reNm(p).test(c)));
+    if (handed.length) bad.push(`${f}: ${want} hands ${handed.join(', ')} on`);
+  }
+  return { ok: bad.length === 0, why: bad.length ? bad.join('; ') : `${row.of}'s callers ${Object.entries(row.callers).map(([f, c]) => `${f} ${c}`).join(', ')}, each one call, none handing its argument on` };
+}
 /** 主开发 r12938: AN ADDRESS KEPT — file · a part's own text (blanks dropped when matched) · how many lines it admits · why. A line's
  *  address hit goes when every part carrying it is an entry of its file (this table, a kind's part, a code-name call). Counted and
  *  pinned as the call table: met exactly as many times as it admits; a line more of the same text reads as a hit, a line fewer is RED. */
@@ -578,7 +632,7 @@ function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for 
   const before = READ; READ = opts.read || READ_ALL;
   try { return judgeWith(text, opts); } finally { READ = before; }
 }
-function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -720,6 +774,15 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
     const inSeam = (x) => seams.some(([y]) => x.index >= y.index && x.index < y.index + y[0].length);
     if (WRAP_G) for (const x of line.matchAll(WRAP_G)) if (!inSeam(x)) seams.push([x, 'wrap']);
     seams.sort((a, b) => a[0].index - b[0].index);
+    if (file && notSeams[file] && seams.length) {   // r14540: a bare say( / journal( / log( the NOT A SEAM list names for this file, within what it admits
+      const kept0 = seams.splice(0);
+      for (const sm of kept0) {
+        const nm = sm[1] === 'seam' ? (/^(say|journal|log)\($/.exec(sm[0][0]) || [])[1] : undefined, row = nm ? notSeams[file][nm] : undefined;
+        const at = `${file} ${nm}`, n = notSeamMet.get(at) || 0;
+        if (row && n < (row.calls || 0)) { notSeamMet.set(at, n + 1); continue; }
+        seams.push(sm);
+      }
+    }
     if (!seams.length) for (const x of line.matchAll(MAYBE_G)) seams.push([x, 'maybe']);
     if (!each) { const s0 = seams.find(([, k]) => k === 'seam') || seams[0]; seams.length = 0; if (s0) seams.push(s0); }   // RED's reader: the first seam alone
     for (const [m, kind] of seams) {
@@ -835,16 +898,18 @@ function censusOf(repo) {
   const read = (f) => { try { return fs.readFileSync(path.join(repo, f), 'utf8'); } catch { return null; } };
   const exists = (f) => { try { return fs.statSync(path.join(repo, f)).isFile(); } catch { return false; } };
   const server = closureOf('server.js', { read, exists });
-  const files = {};
+  const files = {}, texts = {};   // texts: the files holding a callback row's `of` (r14540), read once here
+  const ofNames = Object.values(NOT_A_SEAM).flatMap((rs) => Object.values(rs)).filter((r) => r.kind === 'callback').map((r) => r.of);
   let lines = 0;
   for (const f of server) {
     const s = read(f);
     if (s == null) continue;
+    if (ofNames.some((o) => s.includes(o))) texts[f] = s;
     lines += s.split('\n').filter((l) => !l.trimStart().startsWith('//') && SEAM.test(l)).length;
     const j = judgeText(s, { file: f });
     if (Object.keys(j.hits).length || Object.keys(j.unseen).length) files[f] = j;
   }
-  return { files, lines, server: server.length, list: server };
+  return { files, lines, server: server.length, list: server, texts };
 }
 /** 主开发 r12933 / r12938: A KIND'S PROOF over the tree → { found: [words], bad: [why] } — the literals assigned to an origin in its files
  *  (comment lines out: `origin: 'x'`, `origin = 'x'`), and for a parameter the literal each call of its function hands (a call
@@ -927,6 +992,11 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const codeMemberEntries = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.keys(ms).map((m) => `${f} ${m}`));
   const codeMemberOff = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.entries(ms).filter(([m, e]) => (codeMemberMet.get(`${f} ${m}`) || 0) !== e.members).map(([m, e]) => `${f} ${m}: admits ${e.members}, met ${codeMemberMet.get(`${f} ${m}`) || 0}`));
   ok(codeMemberEntries.length === 2 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4)), ${codeMemberEntries.length} counted (two rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
+  const notSeamEntries = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.keys(rs).map((n) => `${f} ${n}`));
+  const notSeamOff = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).filter(([n, e]) => (notSeamMet.get(`${f} ${n}`) || 0) !== e.calls).map(([n, e]) => `${f} ${n}: admits ${e.calls}, met ${notSeamMet.get(`${f} ${n}`) || 0}`));
+  ok(notSeamEntries.length === 2 && notSeamOff.length === 0, `NOT A SEAM (r14540), ${notSeamEntries.length} rows (each read by 主开发; a new row needs 主开发's word), each met by the census exactly as many times as it admits: ${Object.entries(NOT_A_SEAM).map(([f, rs]) => Object.entries(rs).map(([n, e]) => `${f} ${n} (${e.calls}, ${e.kind}) — ${e.why}`).join('; ')).join('; ')}`, notSeamOff);
+  const notSeamProofs = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, ...(e.kind === 'data-file' ? dataFileHolds(census.texts[f] || fs.readFileSync(path.join(REPO, f), 'utf8'), n, e) : e.kind === 'callback' ? callbackHolds(census.texts, e) : { ok: false, why: `no kind ${e.kind}` }) })));
+  ok(notSeamProofs.every((x) => x.ok), `NOT A SEAM, each row PROVED (r14540): ${notSeamProofs.map((x) => `${x.at} — ${x.why}`).join('; ')}`, notSeamProofs.filter((x) => !x.ok));
   ok(codeNameIdle.length === 0, `THE CODE-NAME HELPERS (r12027 (1)), ${codeNameEntries.length} counted, each met by the census as a helper returning a field: ${Object.entries(CODE_NAME_HELPERS).map(([f, hs]) => Object.entries(hs).map(([h, why]) => `${f} ${h} — ${why}`).join('; ')).join('; ')}`, codeNameIdle);
   // 主开发 r12938: THE ADDRESS CLASS'S TABLES, each entry met exactly as many times as it admits; each kind proved by its code's literals
   const keptOff = Object.entries(ADDRESS_KEPT).flatMap(([f, ps]) => Object.entries(ps).filter(([k, e]) => (addressMet.get(`${f} ${k}`) || 0) !== e.lines).map(([k, e]) => `${f} ${k}: admits ${e.lines}, met ${addressMet.get(`${f} ${k}`) || 0}`));
@@ -1050,6 +1120,26 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'CONTROL (RED): an entry whose member the file does not hold meets nothing (the pin reads it idle)': codeMemberMet.get('x.js nrec.display') >= 1 && !codeMemberMet.get('z.js nrec.display'),
   };
   const r14436Bad = Object.entries(r14436).filter(([, v]) => !v).map(([k]) => k);
+  // 主开发 r14540: NOT A SEAM, planted — its own file clean, its three controls, and each kind's proof RED on a planted change
+  const NS = `function f(ks) { for (const k of ks) journal(k); }\n`, nsT = { 'x.js': { journal: { calls: 1, kind: 'data-file', why: 'a data file' } } };
+  judgeText(`function f(k) { const a = k; }\n`, { file: 'z.js', notSeams: { 'z.js': { journal: { calls: 1, kind: 'data-file', why: 'not here' } } } });
+  const NS2 = `function g(ks) { for (const k of ks) { journal(k); journal(k); } }\n`;
+  const DF = (extra) => `function journal(keys) {\n  const b = String(keys);\n  if (fd === null) fd = fs.openSync(stampsLog, 'a');\n  fs.writeSync(fd, b);\n  ${extra}\n}\n`, dfRow = { appends: 'stampsLog', logs: 1, bytes: ['b'] };
+  const CB = (cb2) => ({ 'a.js': 'function pauseDoorsOf(api, t, { say }) { say(1); }\n', 'b.js': `const sayP = () => { log.warn('[x] paused'); };\npauseDoorsOf(api, T, { say: sayP });\n`, 'c.js': `const sayD = (door) => { ${cb2} };\nreturn pauseDoorsOf({}, T, { say: sayD });\n` });
+  const cbRow = { of: 'pauseDoorsOf', callers: { 'b.js': 'sayP', 'c.js': 'sayD' } };
+  const r14540 = {
+    'a call on the NOT A SEAM list reads clean in its file': same(judgeText(NS, { file: 'x.js', notSeams: nsT }), EMPTY),
+    'CONTROL: the same call in a file the list does not name stays a seam (a variable not followed)': U(judgeText(NS, { file: 'y.js', notSeams: nsT }), 'a variable not followed') === 1,
+    'CONTROL: one call more in that file stays a seam, the row admitting one': U(judgeText(NS2, { file: 'w.js', notSeams: { 'w.js': { journal: { calls: 1, kind: 'data-file', why: 'one' } } } }), 'a variable not followed') === 1,
+    'CONTROL (RED): a row whose call the file does not hold meets nothing (the pin reads it idle)': notSeamMet.get('x.js journal') >= 1 && !notSeamMet.get('z.js journal'),
+    'the data-file proof holds over a body that appends its file and logs its own failure alone': dataFileHolds(DF("if (e) warn(`[x] the file not written (${e.code})`);"), 'journal', dfRow).ok,
+    'RED: a data-file body that GAINS a log call is no proof': !dataFileHolds(DF("warn(`[x] not written`); log.warn('[x] more');"), 'journal', dfRow).ok,
+    'RED: a data-file body whose log call carries its keys is no proof': !dataFileHolds(DF('warn(`[x] not written: ${keys}`);'), 'journal', dfRow).ok,
+    'the callback proof holds over its two pinned callers, the second comparing the door alone': callbackHolds(CB("if (door === 'x') end();"), cbRow).ok,
+    'RED: a THIRD caller of the function is no proof': !callbackHolds({ ...CB("if (door === 'x') end();"), 'd.js': 'pauseDoorsOf(api, T, { say: other });\n' }, cbRow).ok,
+    'RED: a caller whose callback hands the door to a journal line is no proof': !callbackHolds(CB('log.warn(`[x] paused at ${door}`);'), cbRow).ok,
+  };
+  const r14540Bad = Object.entries(r14540).filter(([, v]) => !v).map(([k]) => k);
   // 主开发 r12103 (3): THE FALSE READS LEARNED — each planted, each with its RED (the reader with that one read off)
   const off = (k) => ({ read: { ...READ_ALL, [k]: false } });
   const FR = {
@@ -1164,6 +1254,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r13221Bad.length === 0, `PLANTED (r13217 / r13221): ${Object.keys(r13221).join('; ')}`, r13221Bad);
   ok(r12113Bad.length === 0, `PLANTED (r12113): ${Object.keys(r12113).join('; ')}`, r12113Bad);
   ok(r14436Bad.length === 0, `PLANTED (r14436 (4)): ${Object.keys(r14436).join('; ')}`, r14436Bad);
+  ok(r14540Bad.length === 0, `PLANTED (r14540): ${Object.keys(r14540).join('; ')}`, r14540Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
   ok(fourBad.length === 0, `PLANTED (r11949 / r11951 / r11960): ${Object.keys(four).join('; ')}`, fourBad);
