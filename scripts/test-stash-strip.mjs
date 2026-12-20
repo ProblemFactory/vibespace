@@ -879,8 +879,10 @@ console.log('②e verify r4: the cap under claim (both stores), the memory on di
   // ── THE WRAPPER'S ECHO IS THE FRAME, BY SOURCE: every ok:false emitter carries the text it was handed, unsliced, and the reader is raw-mode ──
   const cw = read('data/bin/codex-chat-wrapper.js');
   const falses = [...cw.matchAll(/emitTaskEvent\('peer_message_result', \{ ok: false,[^\n]*/g)].map((m) => m[0]);
-  ok(falses.length === 3 && gateOf(falses.every((l) => /\{ ok: false, reason: [^,]+, text(: known\.text)?,/.test(l) && !/slice|substr|trim\(\)/.test(l))) && gateOf(/if \(process\.stdin\.isTTY\) process\.stdin\.setRawMode\(true\);/.test(cw)) && verdictOf(/const text = String\(msg\.text \|\| ''\);\n\s+if \(!text\.trim\(\)\) return;/.test(cw)),
-    'the codex wrapper: all three ok:false echoes carry the frame text unsliced (noteQueued keeps it whole), stdin is raw-mode (no canonical-line truncation), the text is stored as handed (measured byte-equal over a real pty for CRLF / trailing newlines / bidi / 12 KiB / a 72 KiB JSON line / lone surrogates)', falses);
+  // B-60a0 U4: six emitters — the Stop sweep's, the remove's, the peer road's, and the jump's three (jumpEnd's hand-back of the row known
+  // gone, the frame's own refusal with its mode, the frame's catch): each carries the text it was handed, unsliced
+  ok(falses.length === 6 && gateOf(falses.every((l) => /\{ ok: false, (?:mode: 'undelivered', )?reason(?:: [^,]+)?, text(?:: (?:known|entry|c)\.text)?,/.test(l) && !/slice|substr|trim\(\)/.test(l))) && gateOf(/if \(process\.stdin\.isTTY\) process\.stdin\.setRawMode\(true\);/.test(cw)) && verdictOf(/const text = String\(msg\.text \|\| ''\);\n\s+if \(!text\.trim\(\)\) return;/.test(cw)),
+    'the codex wrapper: all six ok:false echoes carry the frame text unsliced (noteQueued keeps it whole), stdin is raw-mode (no canonical-line truncation), the text is stored as handed (measured byte-equal over a real pty for CRLF / trailing newlines / bidi / 12 KiB / a 72 KiB JSON line / lone surrogates)', falses);
 }
 
 // ═══ ②f VERIFY r5 — the drains fit the inline cap or wait; the memory's bound, loader and unknown echoes speak ═══
