@@ -247,7 +247,8 @@ section('F2 + F3 — the failure roads say what is true; a held frame refuses by
   ok(!!oldPid && !alive(oldPid), 'F4.6 (law 3): after the no-exit road the old stand-in is read GONE (the wrapper\'s end road ended it)', { oldPid });
   const nxr = notices(XR.w)[0];
   ok(!!nxr && /runs now on a new process/.test(nxr.text), 'RED CONTROL F2 (no road word, in a copy): the notice says the message runs now on a new process — while none holds it', nxr);
-  ok(idxOf(F3R.w, 'working on: P-dead') >= 0, 'RED CONTROL F3 (no dead mark, in a copy): the held message is released to the old process the act gave up on — it runs behind the person\'s back as if nothing failed');
+  await until(() => F3R.w.gone(), 6000);
+  ok(!F3R.w.events('task_failed').some((x) => /^not delivered: /.test(String(x.error || ''))), 'RED CONTROL F3 (no dead mark, in a copy): the held message is released to the child the act gave up on — it shows as sent, and no line of its own ever says it was not delivered');
   const ny = notices(Y0.w)[0], tfy = Y0.w.events('task_failed').map((x) => String(x.error || ''));
   ok(!!ny && ny.jump.stayed === 'no-resume' && /and the new process could not take the conversation\./.test(ny.text) && tfy.some((e) => /and the new process could not take the conversation — it ends here/.test(e)), 'F2: the failed resume — the notice and the card say the new process could not take the conversation', { ny, tfy });
   for (const s of [X0, XR, Y0, F3R]) await s.w.end();

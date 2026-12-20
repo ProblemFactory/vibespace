@@ -402,7 +402,7 @@ console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wa
         let feed = null; const S5 = { backend: 'codex', backendSessionId: 'th-f5', mode: 'chat' };
         CEm.create({ engine, deliverRef: new Proxy({}, { get: () => () => undefined }), permissionRulesRef: null }).attach(S5, 'w-f5', { onData: (cb) => { feed = cb; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
         const rec = (p) => { if (feed) feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: p }) + '\n'); };
-        rec({ type: 'task_started' }); S5._turnPersonStop = true; rec({ type: 'turn_aborted', turn_id: 't-f5' }); rec({ type: 'task_started' }); rec({ type: 'task_complete' });
+        rec({ type: 'task_started', turn_id: 't-f5' }); S5._turnPersonStop = true; rec({ type: 'turn_aborted', turn_id: 't-f5' }); rec({ type: 'task_started', turn_id: 't-f5b' }); rec({ type: 'task_complete', turn_id: 't-f5b' });   // the wrapper's records name their turn (the reader's turn start reads one)
         return seen;
       };
       const cm = await codexMark(require(path.join(REPO, CEP)));
