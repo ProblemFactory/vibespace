@@ -411,9 +411,9 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', buildRemoteSave({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), syncFile:",
+   "at": "try { child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(saveScriptOf({ syncFile: SYNC_FILE }), saveArgsOf({ file: filePath, bytes: bytes.length, rnd: require(",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/remote-fs.js",

@@ -12,7 +12,7 @@
 
 const { spawn, execFile } = require('child_process');
 const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8's save unit: THE ONE helper (a file's data by file argument, Linux only)
-const { buildRemoteSave } = require('./remote-shell.js');   // B-bcb8's save unit (主开发 r5900): the save's ONE command, its quoting and its shell, beside the prelude
+const { saveScriptOf, saveArgsOf } = require('./remote-shell.js');   // B-bcb8's save unit (主开发 r5900): the save's ONE command, its quoting and its shell, beside the prelude
 const path = require('path');
 const fs = require('fs');
 const { contentDisposition, fileNameOf } = require('./file-disposition');
@@ -58,7 +58,9 @@ function daemonInfoOf(dm) { try { const st = typeof dm.status === 'function' ? d
 const named = (code, message, status, params) => Object.assign(new Error(message), { code, status, params });
 // verify-r2: the Files view's refusals travel as a CODE (+ its params) beside the English `error` — the client words them
 // in the reader's language (src/lib/file-explorer-ops.js fsErrorText); every other error: `{ error }` as before
-const FS_REFUSALS = Object.freeze(['device_agent_outdated', 'windows_unsupported', 'windows_no_shell', 'host-unreachable', 'answer-too-large', 'control-line-too-large']); // host-unreachable: a paired ssh machine refused BY NAME (lane hub-dies-dead-ssh-host); answer-too-large: a reply over its op's cap (B-7f0b D8)
+const FS_REFUSALS = Object.freeze(['device_agent_outdated', 'windows_unsupported', 'windows_no_shell', 'host-unreachable', 'answer-too-large', 'control-line-too-large', 'save_path_refused']); // host-unreachable: a paired ssh machine refused BY NAME (lane hub-dies-dead-ssh-host); answer-too-large: a reply over its op's cap (B-7f0b D8)
+// B-3972 unit 2 (主开发 r14388 (2)): the one builder's refusals of a save's values (src/remote-command.js), each said by the page by its why
+const BUILDER_REFUSED = new Map([['remote_name_has_nul', 'nul'], ['remote_command_too_long', 'too-long'], ['remote_script_refused', 'script']]);
 const fsErrorBody = (e) => ({ error: String((e && e.message) || e), ...(e && FS_REFUSALS.includes(e.code) ? { code: e.code, params: e.params || {} } : {}) });
 
 // ONE archive-listing parser for local AND remote (B-b87b: RemoteFs used to
@@ -561,9 +563,14 @@ class RemoteFs {
       const resolve = (out) => (LAST.test(String(out || '')) ? resolveRaw(out) : rejectRaw(Object.assign(new Error('the save on that machine ended without its last word: it may have been saved'), { writeUnknown: true }, openSaid ? { saveIncomplete: true } : {})));
       const reject = (e) => { if (LAST.test(outText)) return resolveRaw(outText); rejectRaw(e && typeof e === 'object' ? Object.assign(e, cutSaid ? { saveCut: true } : {}, openSaid && !cutSaid ? { writeUnknown: true, saveIncomplete: true } : {}) : e); };
       const leftMs = Math.max(atLeastMs, deadline - Date.now());   // the first send: the one bound; a second: SSH_WRITE_MS of its own (r6174)
-      // B-bcb8's save unit (主开发 r5816 / r5824 / r5900): THE ONE save command (src/remote-shell.js buildRemoteSave) — a closed temp on
+      // B-3972 unit 2 (主开发 r14384 / r14388): THE ONE BUILDER's command — the save's FIXED script (src/remote-shell.js saveScriptOf), its
+      // five values each one encoded argument (saveArgsOf), the bytes alone on its input through the one feed; a path the builder refuses
+      // (a NUL, past its bound) is refused BY NAME before any byte — no child started, the person's file as it was
+      // B-bcb8's save unit (主开发 r5816 / r5824 / r5900): THE ONE save command — a closed temp on
       // that machine first, the bytes counted there; renamed where the safe road keeps the file the person's own, else copied into it there
-      const child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', buildRemoteSave({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), syncFile: SYNC_FILE, direct })], { env: this.hosts.sshEnv() });
+      let child;
+      try { child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(saveScriptOf({ syncFile: SYNC_FILE }), saveArgsOf({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), direct }))], { env: this.hosts.sshEnv() }); }
+      catch (e) { return rejectRaw(BUILDER_REFUSED.has(e && e.code) ? Object.assign(new Error(`not saved: its path cannot be sent to that machine — ${String(e.message)}; nothing was sent, the file there is as it was`), { code: 'save_path_refused', params: { why: BUILDER_REFUSED.get(e.code) } }) : e); }   // any other throw: as at the release (the executor's throw)
       let err = '', outText = '', ended = false;
       child.stdout?.on('data', (d) => { outText = (outText + d).slice(-4096); });   // its TAIL: a login banner before it never hides the answer
       const bound = setTimeout(() => { ended = true; try { child.kill('SIGTERM'); } catch { } }, SSH_WRITE_MS);   // r2411 (3): no write holds its file's queue without end

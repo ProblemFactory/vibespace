@@ -1106,6 +1106,8 @@ export default {
   "the write did not reply — it may have been saved": "写入没有回应——可能已经保存",
   "the write did not reply — it may have been saved, or the file there may be incomplete": "写入没有回应——可能已经保存，也可能那边的文件不完整",
   "it never started": "它没有开始",
+  "not saved: the path holds a NUL character, which cannot be sent to that machine — nothing was sent, the file there is as it was": "未保存：路径中含有 NUL 字符，无法发送到那台机器——什么都没有发送，那边的文件保持原样",   // B-3972 unit 2 (主开发 r14388 (2)): a save whose path the one builder refuses
+  "not saved: the path is too long to send to that machine — nothing was sent, the file there is as it was": "未保存：路径太长，无法发送到那台机器——什么都没有发送，那边的文件保持原样",
   "there is no such file yet": "这个文件还不存在",
   "An earlier save of this file never replied — if it lands late it can replace newer text: reload to check": "这个文件之前的一次保存没有回应——如果它迟到落盘，可能覆盖较新的文字：请重新载入核对",
   "An earlier save of this file never replied — if it lands late it can replace newer text": "这个文件之前的一次保存没有回应——如果它迟到落盘，可能覆盖较新的文字",

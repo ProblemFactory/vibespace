@@ -317,15 +317,17 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
     'B-99b9 WIRING: the host rung writes both asks with the one script builder and reads both with the one reader; the ssh rung runs it under plain sh (no login prelude) — 主开发 r14049: the one builder\'s `sh -s`, the fixed text on its input, the paths its encoded arguments; the device road `sh -c` with them after the text');
 }
 
-// B-bcb8's save unit (主开发 r5900): A PERSON's SAVE OVER SSH IS BUILT ONLY HERE (buildRemoteSave: its POSIX `sh -c`, whatever the login
-// shell is, its ONE quoting level — the file an argument, `~/` as `home <rest>` — and no `\'` or `\\` a fish login would read inside single
-// quotes); remote-fs.js holds no save script of its own (the drift that made each road its own)
+// B-bcb8's save unit (主开发 r5900) · B-3972 unit 2 (主开发 r14384 / r14388): A PERSON's SAVE OVER SSH IS THE ONE BUILDER's COMMAND —
+// its FIXED script here (saveScriptOf: the tree's text only, one line, no «!»), its five values each one encoded argument (saveArgsOf:
+// the road word, `~/` as `home <rest>`, the count, the tag, the direct word), built in remote-fs.js through src/remote-command.js;
+// remote-fs.js holds no save script of its own (the drift that made each road its own)
 {
-  const { buildRemoteSave, saveFileArgs } = require('../src/remote-shell.js');
+  const RC = require('../src/remote-command.js');
+  const { saveScriptOf, saveArgsOf } = require('../src/remote-shell.js');
   const rf = fs.readFileSync(new URL('../src/remote-fs.js', import.meta.url), 'utf8');
-  const cmd = buildRemoteSave({ file: "~/a b'c\\d.txt", bytes: 3, rnd: 'abc123', syncFile: 'sync_file() { :; }' });
-  ok(gateOf(/^sh -c '/.test(cmd)) && gateOf(cmd.endsWith(` sh home 'a b'"'"'c'"\\\\"'d.txt'`)) && saveFileArgs('/p') === "path '/p'" && !cmd.split('"\\\\"').join('').includes('\\') && gateOf(cmd.includes('.vs-save-abc123')) && !/modeoct|VS-SAVE-SAFE|mkc\(\) \{/.test(rf) && verdictOf(/buildRemoteSave\(\{ file: filePath/.test(rf)),
-    'drift guard: a save over ssh is built ONLY by buildRemoteSave (its POSIX sh -c, the file one quoted argument, every backslash as "\\\\" outside single quotes); remote-fs.js holds no save script of its own');
+  const file = "a b'c\\d.txt", script = saveScriptOf({ syncFile: 'sync_file() { :; }' }), args = saveArgsOf({ file: `~/${file}`, bytes: 3, rnd: 'abc123' }), cmd = RC.remoteCommand(script, args);
+  ok(gateOf(RC.isBuilt(cmd)) && gateOf(JSON.stringify(args) === JSON.stringify(['home', file, '3', 'abc123', ''])) && gateOf(cmd.endsWith(` sh 'home' '${RC.encodeArg(file)}' '3' 'abc123' ''`)) && saveArgsOf({ file: '/p', bytes: 0, rnd: '' })[0] === 'path' && !script.includes('abc123') && !/modeoct|VS-SAVE-SAFE|mkc\(\) \{/.test(rf) && verdictOf(/RC\.remoteCommand\(saveScriptOf\(\{ syncFile: SYNC_FILE \}\), saveArgsOf\(\{ file: filePath/.test(rf)),
+    'drift guard: a save over ssh is ONLY the one builder\'s command (its fixed script from saveScriptOf, the file and every value one encoded argument from saveArgsOf — no value in the script\'s text); remote-fs.js holds no save script of its own');
 }
 
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

@@ -22,6 +22,7 @@
  */
 
 const { HANDED_MARK, markOf } = require('./conversation-env.js');   // PURE: the computed mark (B-ba47's follow-up)
+const RC = require('./remote-command.js');   // B-3972 unit 2 (主开发 r14384 / r14388): the save script's decode lines, the one builder's own
 
 /** PATH + nvm — the base every remote command needs. */
 const REMOTE_PRELUDE = 'export PATH="$HOME/.local/bin:$PATH"; [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; ';
@@ -228,15 +229,26 @@ function agentNodeOf(info) {
  *  - A SIGNAL ends the save where it stands (its traps, set before the temp is made, remove it and exit: a trap's action is an eval),
  *    and a closed channel never kills it before its EXIT trap (SIGPIPE ignored: a write to it fails, the script goes on to its exit). */
 const shqSh = (s) => `'${String(s).replace(/[\\']/g, (c) => (c === '\\' ? `'"\\\\"'` : `'"'"'`))}'`;
-function saveFileArgs(file) { const s = String(file); if (s === '~') return `home ${shqSh('')}`; if (s.startsWith('~/')) return `home ${shqSh(s.slice(2))}`; return `path ${shqSh(s)}`; }
-function saveScriptOf({ bytes, rnd, syncFile, direct = null }) {
-  const R = String(rnd || '').replace(/[^0-9a-f]/g, '').slice(0, 24) || '0', n = Math.max(0, Math.trunc(Number(bytes) || 0));
-  const D = String(direct || '').replace(/[^a-z-]/g, '').slice(0, 24);
+/** B-3972 unit 2 (主开发 r14384 / r14388): THE SAVE's FIVE VALUES, each ONE encoded argument of the one builder (src/remote-command.js) —
+ *  the road word (home | path), the file (its part after «~/» on the home road), the byte count, the temp's random tag, the direct-road
+ *  word; the count, the tag and the word bounded here as at the release (they rode the script's text then) */
+function saveArgsOf({ file, bytes, rnd, direct = null }) {
+  const s = String(file), n = Math.max(0, Math.trunc(Number(bytes) || 0));
+  const R = String(rnd || '').replace(/[^0-9a-f]/g, '').slice(0, 24) || '0', D = String(direct || '').replace(/[^a-z-]/g, '').slice(0, 24);
+  const [road, part] = s === '~' ? ['home', ''] : s.startsWith('~/') ? ['home', s.slice(2)] : ['path', s];
+  return [road, part, String(n), R, D];
+}
+/** THE SAVE's FIXED SCRIPT (B-3972 unit 2): the tree's text only — ONE line (its parts joined by «; »), no «!» (each of the release's
+ *  sixteen is rewritten EQUAL: a test's or a command's negation by vs_no, a compound's by if/then :/else, the digits case by its edge
+ *  cases and an expr — the table in the unit's line), its five values its ARGUMENTS (saveArgsOf), the bytes alone on its input */
+function saveScriptOf({ syncFile } = {}) {
   const script = [
     "trap '' PIPE",
     String(syncFile || 'sync_file() { :; }'),
-    'case $1 in home) f=$HOME${2:+/$2} ;; *) f=$2 ;; esac; case $f in -*) f=./$f ;; esac',
-    `n=${n}; D=${D}; d=$(dirname -- "$f"); mkdir -p -- "$d" || exit 1`,
+    'vs_no() { if "$@"; then return 1; fi; return 0; }',
+    `${RC.decodeArg('m', 1)}; ${RC.decodeArg('fp', 2)}; ${RC.decodeArg('n', 3)}; ${RC.decodeArg('R', 4)}; ${RC.decodeArg('D', 5)}`,
+    'case $m in home) f=$HOME${fp:+/$fp} ;; *) f=$fp ;; esac; case $f in -*) f=./$f ;; esac',
+    'd=$(dirname -- "$f"); mkdir -p -- "$d" || exit 1',
     'cnt() { wc -c < "$1" | tr -d " "; }',
     'mkc() { ( umask 077; set -C; : > "$1" ) 2>/dev/null; }',
     'mko() { ( set -C; : > "$1" ) 2>/dev/null; }',
@@ -244,25 +256,24 @@ function saveScriptOf({ bytes, rnd, syncFile, direct = null }) {
     'ino() { set -f; set -- $(ls -id -- "$1" 2>/dev/null); set +f; printf "%s" "${1-}"; }',
     'mw() { set -f; set -- $(ls -lnd -- "$1" 2>/dev/null); set +f; printf "%s" "${1-}"; }',
     'fkb() { du -k -- "$f" 2>/dev/null | awk \'{print $1; exit}\'; }',
-    "room() { set -f; set -- $(df -Pk -- \"$d\" 2>/dev/null | awk 'NR==2{for(i=2;i<=NF;i++) if ($i ~ /^[0-9]+%$/) {print $(i-3), $(i-2), $(i-1); exit}}'); set +f; [ \"${1-}\" != 0 ] || return 0; a=${3-}; if [ \"$(id -u)\" = 0 ] && [ -n \"${2-}\" ]; then a=$(( $1 - $2 )); fi; h=0; [ ! -f \"$f\" ] || h=$(fkb); [ ! -s \"$f\" ] || [ \"${h:-0}\" != 0 ] || return 0; case \"${a#-}:$h\" in *[!0-9:]*|:*|*:) return 0 ;; esac; mz=1; [ $(( (n + 1023) / 1024 )) -le $(( a + h )) ]; }",
+    "room() { set -f; set -- $(df -Pk -- \"$d\" 2>/dev/null | awk 'NR==2{for(i=2;i<=NF;i++) if ($i ~ /^[0-9]+%$/) {print $(i-3), $(i-2), $(i-1); exit}}'); set +f; vs_no [ \"${1-}\" = 0 ] || return 0; a=${3-}; if [ \"$(id -u)\" = 0 ] && [ -n \"${2-}\" ]; then a=$(( $1 - $2 )); fi; h=0; vs_no [ -f \"$f\" ] || h=$(fkb); vs_no [ -s \"$f\" ] || vs_no [ \"${h:-0}\" = 0 ] || return 0; case \"${a#-}:$h\" in :*|*:) return 0 ;; esac; expr \"X${a#-}:$h\" : 'X[0-9:]*$' >/dev/null || return 0; mz=1; [ $(( (n + 1023) / 1024 )) -le $(( a + h )) ]; }",
     'noroom() { [ -z "${nf-}" ] || rm -f -- "$f"; echo "that machine could not hold the new bytes beside the file: the file is as it was" >&2; exit 1; }',
     'lnk=; if [ -L "$f" ]; then r=$( { realpath "$f" || readlink -f "$f"; } 2>/dev/null | head -n 1); if [ -n "$r" ] && [ -e "$r" ]; then f=$r; d=$(dirname -- "$f"); else lnk=1; fi; fi',
     'os=$(uname -s 2>/dev/null); bb=; gf=; case $(ls --help 2>&1) in *BusyBox*) bb=1 ;; esac; case $os in MINGW*|MSYS*|CYGWIN*) bb=1 ;; Linux) if command -v getfattr >/dev/null 2>&1; then gf=1; else bb=1; fi ;; esac; dm=$(mw "$d")',
-    'safe=; o=; g=; i0=; if [ -z "$D" ] && [ -z "$lnk" ] && [ -w "$d" ]; then if [ ! -e "$f" ] && [ ! -L "$f" ]; then safe=new; elif [ -z "$bb" ] && [ "${#dm}" -eq 10 ] && [ -f "$f" ] && [ ! -L "$f" ] && [ -w "$f" ]; then set -f; set -- $(ls -lnid -- "$f"); set +f; if [ "${#2}" -eq 10 ] && [ "$3" = 1 ] && [ "$4" = "$(id -u)" ] && { if [ -n "$gf" ]; then gx=$(getfattr -m - -- "$f" 2>/dev/null) && [ -z "$gx" ]; else [ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]; fi; }; then safe=plain; i0=$1; o=$(modeoct "$2"); g=$5; fi; fi; fi',
+    'safe=; o=; g=; i0=; if [ -z "$D" ] && [ -z "$lnk" ] && [ -w "$d" ]; then if vs_no [ -e "$f" ] && vs_no [ -L "$f" ]; then safe=new; elif [ -z "$bb" ] && [ "${#dm}" -eq 10 ] && [ -f "$f" ] && vs_no [ -L "$f" ] && [ -w "$f" ]; then set -f; set -- $(ls -lnid -- "$f"); set +f; if [ "${#2}" -eq 10 ] && [ "$3" = 1 ] && [ "$4" = "$(id -u)" ] && { if [ -n "$gf" ]; then gx=$(getfattr -m - -- "$f" 2>/dev/null) && [ -z "$gx" ]; else [ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]; fi; }; then safe=plain; i0=$1; o=$(modeoct "$2"); g=$5; fi; fi; fi',
     `t=; own=; bs=; copying=; trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"' EXIT; trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`,
-    `if [ -z "$D" ]; then t="$d/.vs-save-${R}"; { if [ "$safe" = new ]; then mko "$t"; else mkc "$t"; fi; } && own=1 && bs=1 || { safe=; t="\${TMPDIR:-/tmp}/.vs-save-${R}"; mkc "$t" && own=1 || t=; }; fi`,
+    `if [ -z "$D" ]; then t="$d/.vs-save-$R"; { if [ "$safe" = new ]; then mko "$t"; else mkc "$t"; fi; } && own=1 && bs=1 || { safe=; t="\${TMPDIR:-/tmp}/.vs-save-$R"; mkc "$t" && own=1 || t=; }; fi`,
     'if [ -n "$bs" ]; then mz=; if room && [ -n "$mz" ] && [ $(( (n + 1023) / 1024 )) -gt "$a" ]; then rm -f -- "$t"; own=; t=; bs=; D=no-room; fi; fi',
-    'if [ -z "$t" ]; then [ -n "$D" ] || room || noroom; opened=; if ! { opened=1; echo VS-SAVE-OPEN >&2; cat; } > "$f"; then [ -z "$opened" ] || echo VS-SAVE-CUT >&2; exit 1; fi; if [ -f "$f" ] && [ -r "$f" ]; then [ "$(cnt "$f")" -ge "$n" ] || { echo "the direct write stopped short" >&2; echo VS-SAVE-CUT >&2; exit 1; }; sync_file "$f" || true; fi; echo "VS-SAVE-DIRECT ${D:-no-temp}"; exit 0; fi',
-    'if ! cat > "$t"; then p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; [ ! -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then if [ -s "$f" ] && [ "${h:-0}" = 0 ]; then :; else [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; fi; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi',
+    'if [ -z "$t" ]; then [ -n "$D" ] || room || noroom; opened=; if { opened=1; echo VS-SAVE-OPEN >&2; cat; } > "$f"; then :; else [ -z "$opened" ] || echo VS-SAVE-CUT >&2; exit 1; fi; if [ -f "$f" ] && [ -r "$f" ]; then [ "$(cnt "$f")" -ge "$n" ] || { echo "the direct write stopped short" >&2; echo VS-SAVE-CUT >&2; exit 1; }; sync_file "$f" || true; fi; echo "VS-SAVE-DIRECT ${D:-no-temp}"; exit 0; fi',
+    'if cat > "$t"; then :; else p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; vs_no [ -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then if [ -s "$f" ] && [ "${h:-0}" = 0 ]; then :; else [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; fi; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi',
     '[ "$(cnt "$t")" -eq "$n" ] || { echo "the save did not arrive whole: the file is as it was" >&2; exit 1; }',
     'exec 3< "$t" || exit 1; ti=$(ino "$t")',
-    'if [ -n "$safe" ]; then sok=1; [ ! -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; }; then still=; if [ "$safe" = new ]; then [ -e "$f" ] || [ -L "$f" ] || still=1; else [ "$(ino "$f")" != "$i0" ] || still=1; fi; [ -n "$still" ] || { echo "the file changed on that machine while this save was on its way: not saved, save again" >&2; exit 1; }; if mv -f -- "$t" "$f"; then echo VS-SAVE-SAFE; exit 0; fi; [ "$(ino "$f")" != "$ti" ] || { own=; echo VS-SAVE-SAFE; exit 0; }; fi; fi',
+    'if [ -n "$safe" ]; then sok=1; vs_no [ -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; }; then still=; if [ "$safe" = new ]; then [ -e "$f" ] || [ -L "$f" ] || still=1; else vs_no [ "$(ino "$f")" = "$i0" ] || still=1; fi; [ -n "$still" ] || { echo "the file changed on that machine while this save was on its way: not saved, save again" >&2; exit 1; }; if mv -f -- "$t" "$f"; then echo VS-SAVE-SAFE; exit 0; fi; vs_no [ "$(ino "$f")" = "$ti" ] || { own=; echo VS-SAVE-SAFE; exit 0; }; fi; fi',
     'nf=; [ -e "$f" ] || [ -L "$f" ] || nf=1; true >> "$f" || exit 1',
-    'if ! room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || room || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi',
-    'opened=; copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi; copying=; if [ -f "$f" ] && [ -r "$f" ]; then sync_file "$f" || true; fi; echo VS-SAVE-LOCAL; exit 0',
-  ].join('\n');
+    'if vs_no room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || room || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi',
+    'opened=; copying=1; if { opened=1; cat <&3; } > "$f"; then :; else copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi; copying=; if [ -f "$f" ] && [ -r "$f" ]; then sync_file "$f" || true; fi; echo VS-SAVE-LOCAL; exit 0',
+  ].join('; ');
   return script;
 }
-function buildRemoteSave(o) { return `sh -c ${shqSh(saveScriptOf(o))} sh ${saveFileArgs(o.file)}`; }
 
-module.exports = { REMOTE_PRELUDE, shqSh, saveScriptOf, saveFileArgs, buildRemoteSave, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };
+module.exports = { REMOTE_PRELUDE, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };

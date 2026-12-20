@@ -2,7 +2,7 @@
 // test-remote-save-safe — B-bcb8's save unit (lane bl-scratch, 主开发 r5816 / r5824 / r5900): A DROPPED LINK NEVER TOUCHES A PERSON's FILE.
 // A save over ssh takes the SAFE ROAD (a closed temp, counted, the mode and group put back, synced, renamed) for a new or plain file;
 // every other case copies the COUNTED temp INTO the file on that machine (its inode, links, label and owner stand); only a machine
-// with no temp at all writes directly, said once a machine in a hub's run. FAST: the ONE command (src/remote-shell.js buildRemoteSave)
+// with no temp at all writes directly, said once a machine in a hub's run. FAST: the ONE command (B-3972 unit 2: the one builder's — src/remote-shell.js saveScriptOf / saveArgsOf through src/remote-command.js)
 // run under sh with stand-in sync / mv / ls / chgrp / uname on a sandbox PATH; the real RemoteFs._sshWrite through a stand-in ssh; the
 // device's fs-op write (src/agentd/agentd.js FS_ACTIONS.write, read from its own text). Each leg has its RED (the release's in-place
 // write, or the command with one guard cut). Run: node scripts/test-remote-save-safe.mjs
@@ -22,6 +22,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const RS = require(path.join(REPO, 'src/remote-shell.js')), RF = require(path.join(REPO, 'src/remote-fs.js')), IS = require(path.join(REPO, 'src/install-slot.js'));
+const RC = require(path.join(REPO, 'src/remote-command.js')), REL = require(path.join(REPO, 'scripts/fixtures/remote-save-release.cjs'));   // B-3972 unit 2: the one builder; the release's save, frozen (the oracle of ㊱)
 const ROOT = scratch('remote-save-safe');
 const MC = mutantCopies('remote-save-safe', REPO);
 const real = (c) => cp.spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
@@ -46,6 +47,8 @@ stub('cat', `if [ -n "$TERM_COPY" ]; then i=$(readlink /proc/$$/fd/0 2>/dev/null
 stub('ssh', 'echo "ssh" >> "$LOG"; n=$(grep -c . "$LOG"); while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; if [ -n "$SSH_ALL_255" ]; then exit 255; fi; if [ -n "$SSH_TERM_CUTS" ]; then c=; trap \'echo "term c=$c" >> "$LOG.d"; : > "$LOG.cut"; [ -z "$c" ] || kill -KILL "$c" 2>/dev/null; exit 143\' TERM; exec 3<&0; /bin/sh -c "$1" <&3 3<&- & c=$!; wait "$c"; exit $?; fi; if [ -n "$SSH_NOWORD" ]; then exit 0; fi; if [ -n "$SSH_SECOND_255" ] && [ "$n" -ge 2 ]; then /bin/sh -c "$1"; exit 255; fi; exec /bin/sh -c "$1"');   // SSH_SECOND_255: the second send runs, then ssh ends 255 (a link that dropped); SSH_ALL_255: ssh refuses before any session (255, nothing ran); SSH_NOWORD: a session that ends 0 and runs nothing (a forced command); SSH_TERM_CUTS: the hub's TERM closes «the channel»: a mark ($LOG.cut) the direct write's stand-in reads — it ends there, its bytes cut (no signal to any group)
 // df: DF_AVAIL answers that many 1K blocks free (its file system's name holds a space, as a Mac's «map auto_home»); else the machine's own
 stub('df', `if [ -n "$DF_NOBLOCKS" ]; then echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "fuse 0 0 0 0% /"; exit 0; fi; if [ -n "$DF_BASE" ]; then k=0; for x in "$TMPDIR"/.vs-save-*; do [ -f "$x" ] && k=$(( k + ($(${real('wc')} -c < "$x") + 1023) / 1024 )); done; echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "map stand-in 100000 100 $((DF_BASE - k)) 50% /"; exit 0; fi; if [ -n "$DF_AVAIL" ]; then echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "map stand-in 1000 \${DF_USED:-1000} $DF_AVAIL 100% /"; exit 0; fi; exec ${real('df')} "$@"`);
+// du: DU_ZERO answers 0 blocks for any file (a compressed or deduplicating file system: bytes but no blocks); else the machine's own
+stub('du', `if [ -n "$DU_ZERO" ]; then echo "0 $3"; exit 0; fi; exec ${real('du')} "$@"`);
 // id: ID_U answers `id -u` (a root login on paper); else the machine's own
 stub('id', `if [ "$1" = -u ] && [ -n "$ID_U" ]; then echo "$ID_U"; else exec ${real('id')} "$@"; fi`);
 let seq = 0;
@@ -56,15 +59,20 @@ const run = (cmd, s, input, shell = 'sh') => { const r = cp.spawnSync(shell, ['-
 const temps = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.startsWith('.vs-save-')) : []);
 const ino = (p) => fs.statSync(p).ino, modeOf = (p) => fs.statSync(p).mode & 0o7777;
 const OLD = 'the old content of the person\'s file\n', NEW = 'the new content, typed in the editor\n'.repeat(50), N = Buffer.byteLength(NEW);
-// every command this suite builds, by its text: its script and the file's arguments (a RED copy edits the script itself, then wraps it
-// as buildRemoteSave does — one quoting, the file an argument)
+// every command this suite builds, by its text: the save's FIXED script and its five values (B-3972 unit 2: the one builder's command —
+// src/remote-shell.js saveScriptOf / saveArgsOf through src/remote-command.js). A RED copy edits the script itself, then builds it in the
+// builder's own shape (formOf: one quoting, every value an encoded argument; a copy may hold what the builder refuses, a «!», as it
+// runs only under this suite's sh). A scene's folder rides verbatim in its encoded argument (a red moves its command to its own scene by
+// its text), so the scratch root must stay in the builder's kept alphabet — said by name, never a red that silently ran in another scene
+if (!/^[A-Za-z0-9._/-]+$/.test(ROOT)) throw new Error(`the scratch root ${JSON.stringify(ROOT)} holds a character the builder encodes: a red could not move its command to its own scene`);
 const made = new Map();
+const formOf = (script, args) => `sh -c ${RC.quoteScript(script)} sh${args.map((a) => ` '${RC.encodeArg(a)}'`).join('')}`;
 const cmdOf = (file, rnd = 'abc123', syncFile = IS.SYNC_FILE, direct = null, bytes = N) => {
-  const c = RS.buildRemoteSave({ file, bytes, rnd, syncFile, direct }), script = RS.saveScriptOf({ bytes, rnd, syncFile, direct }), args = RS.saveFileArgs(file);
-  if (c !== `sh -c ${RS.shqSh(script)} sh ${args}`) throw new Error('buildRemoteSave is no longer sh -c <script> sh <args>');
+  const script = RS.saveScriptOf({ syncFile }), args = RS.saveArgsOf({ file, bytes, rnd, direct }), c = RC.remoteCommand(script, args);
+  if (c !== formOf(script, args) || !RC.isBuilt(c)) throw new Error('the save is no longer the one builder\'s sh -c <script> sh <encoded values>');
   made.set(c, { script, args }); return c; };
 const cut = (c, from, to) => { const m = made.get(c); if (!m) throw new Error('cut: a command this suite did not build'); if (!m.script.includes(from)) throw new Error(`RED's anchor gone: ${from.slice(0, 60)}`);
-  const script = m.script.split(from).join(to), c2 = `sh -c ${RS.shqSh(script)} sh ${m.args}`; made.set(c2, { script, args: m.args }); return c2; };
+  const script = m.script.split(from).join(to), c2 = formOf(script, m.args); made.set(c2, { script, args: m.args }); return c2; };
 const RELEASE = (p) => `mkdir -p "$(dirname '${p}')" && cat > '${p}'`;   // the release's ssh write (stale-pins: kept — the RED)
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 // a machine that marks every file (an SELinux label: ls shows «.»; or any xattr getfattr lists) never forms the safe road — by design,
@@ -122,7 +130,7 @@ try {
   {
     const s = scene({ MV_FAIL: '1' }), f = path.join(s.d, 'hosts'); fs.writeFileSync(f, OLD); const i0 = ino(f);
     const c = cmdOf(f, 'abc125'), r = run(c, s, NEW);
-    const REFUSES = cut(c, 'copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
+    const REFUSES = cut(c, 'copying=1; if { opened=1; cat <&3; } > "$f"; then :; else copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
     const s0 = scene({ MV_FAIL: '1' }), f0 = path.join(s0.d, 'hosts'); fs.writeFileSync(f0, OLD); const r0 = run(REFUSES.split(s.d).join(s0.d), s0, NEW);
     ok(r.rc === 0 && /VS-SAVE-LOCAL/.test(r.out) && fs.readFileSync(f, 'utf8') === NEW && ino(f) === i0 && !temps(s.d).length && r0.rc !== 0 && fs.readFileSync(f0, 'utf8') === OLD,
       'a refused rename: the bytes, counted in the temp, copied into the file there (the same inode), no temp left; RED (no local copy, in a copy): the save the release made is REFUSED', { r, r0 });
@@ -133,7 +141,7 @@ try {
     const s = scene(), tdir = path.join(s.d, 'real'); fs.mkdirSync(tdir); const target = path.join(tdir, 'notes.txt'), link = path.join(s.d, 'notes.txt'); fs.writeFileSync(target, OLD); fs.symlinkSync(target, link);
     const c = cmdOf(link, 'abc126'), r = run(c, s, NEW);
     // RED one: no link handling at all (the resolution AND the safe road's two «not a link» guards cut, in a copy)
-    const NO_RESOLVE = cut(c, 'if [ -L "$f" ]; then', 'if false; then'), NO_LINK = cut(NO_RESOLVE, ' && [ ! -L "$f" ]', '');
+    const NO_RESOLVE = cut(c, 'if [ -L "$f" ]; then', 'if false; then'), NO_LINK = cut(NO_RESOLVE, ' && vs_no [ -L "$f" ]', '');
     const linked = () => { const s0 = scene(), t0 = path.join(s0.d, 'real'); fs.mkdirSync(t0); fs.writeFileSync(path.join(t0, 'notes.txt'), OLD); fs.symlinkSync(path.join(t0, 'notes.txt'), path.join(s0.d, 'notes.txt')); return { s0, l0: path.join(s0.d, 'notes.txt'), t0: path.join(t0, 'notes.txt') }; };
     const a = linked(), ra = run(NO_LINK.split(s.d).join(a.s0.d), a.s0, NEW);
     // RED two: the resolution cut, the guards kept: the belt holds (the local road, through the link, the link kept)
@@ -148,7 +156,7 @@ try {
   else {
     const s = scene(); mkTmp(s); const dir = path.join(s.d, 'ro'); fs.mkdirSync(dir); const f = path.join(dir, 'notes.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o664); const i0 = ino(f); fs.chmodSync(dir, 0o555);
     const c = cmdOf(f, 'abc127'), r = run(c, s, NEW), landed = fs.readFileSync(f, 'utf8') === NEW;
-    const REFUSES = cut(c, 'copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
+    const REFUSES = cut(c, 'copying=1; if { opened=1; cat <&3; } > "$f"; then :; else copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
     fs.writeFileSync(f, OLD); const r0 = run(REFUSES, s, NEW); fs.chmodSync(dir, 0o755);
     ok(r.rc === 0 && landed && /VS-SAVE-LOCAL/.test(r.out) && ino(f) === i0 && modeOf(f) === 0o664 && !temps(s.e.TMPDIR).length && r0.rc !== 0 && fs.readFileSync(f, 'utf8') === OLD,
       'a read-only folder: the bytes counted in $TMPDIR, copied into the file (its inode, owner and mode 0664 stand), no temp left; RED (no local copy): REFUSED', { r, r0 });
@@ -293,7 +301,7 @@ try {
     // (a) a TERM to the save's shell while the safe road's chgrp runs (the stand-in chgrp signals its parent): the save ENDS there
     const s = scene({ TERM_PARENT: '1' }), f = plain(s), c = cmdOf(f, 'abc131'), r = run(c, s, NEW);
     const GOES_ON = cut(c, `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`, `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"' HUP INT TERM`);
-    const FIRST = cut(GOES_ON, 'if ! { opened=1; cat <&3; } > "$f"; then', 'if ! { opened=1; cat -- "$t"; } > "$f"; then');   // the unit's first text: both (stale-pins: kept — the RED)
+    const FIRST = cut(GOES_ON, 'if { opened=1; cat <&3; } > "$f"; then :; else', 'if { opened=1; cat -- "$t"; } > "$f"; then :; else');   // the unit's first text: both (stale-pins: kept — the RED)
     const s1 = scene({ TERM_PARENT: '1' }), f1 = plain(s1), r1 = run(GOES_ON.split(s.d).join(s1.d), s1, NEW);
     const s2 = scene({ TERM_PARENT: '1' }), f2 = plain(s2), r2 = run(FIRST.split(s.d).join(s2.d), s2, NEW);
     ok(r.rc !== 0 && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && !s.log().some((l) => /^mv /.test(l))
@@ -302,7 +310,7 @@ try {
       'a TERM while the safe road runs: the save ends there (no rename after it), the old file whole, no temp; RED (a trap that only removes the temp, in a copy): the save goes on after the signal (on to the copy road; the held bytes still land whole); RED (that trap with the copy that opens the file before its bytes, the unit\'s first text): the file EMPTIED (only a second send could mend it)', { r, r1, r2, log: s.log(), log1: s1.log() });
     // (b) the temp's name gone before the copy (a stand-in mv takes it, then refuses): the counted bytes, held open, copied in whole
     const sb = scene({ MV_EATS: '1' }), fb = plain(sb), ib = ino(fb), cb = cmdOf(fb, 'abc132'), rb = run(cb, sb, NEW);
-    const OPENS_FILE_FIRST = cut(cb, 'if ! { opened=1; cat <&3; } > "$f"; then', 'if ! { opened=1; cat -- "$t"; } > "$f"; then');
+    const OPENS_FILE_FIRST = cut(cb, 'if { opened=1; cat <&3; } > "$f"; then :; else', 'if { opened=1; cat -- "$t"; } > "$f"; then :; else');
     const sc = scene({ MV_EATS: '1' }), fc = plain(sc), rc0 = run(OPENS_FILE_FIRST.split(sb.d).join(sc.d), sc, NEW);
     ok(rb.rc === 0 && /VS-SAVE-LOCAL/.test(rb.out) && fs.readFileSync(fb, 'utf8') === NEW && ino(fb) === ib && !temps(sb.d).length
       && fs.readFileSync(fc, 'utf8') === '' && /VS-SAVE-AGAIN/.test(rc0.out),
@@ -311,10 +319,10 @@ try {
   console.log('⑰ one quoting level, fish-safe: a quote, a backslash, a space, a double quote, a leading dash and ~/ in the file\'s name');
   {
     const odd = 'it\'s a \\x "file".txt', c = cmdOf('/x/' + odd), m = made.get(c);
-    const fishSafe = !c.split('"\\\\"').join('').includes('\\') && m.args === `path '/x/it'"'"'s a '"\\\\"'x "file".txt'`;   // a backslash rides only as "\\"
+    const fishSafe = RC.isBuilt(c) && c.endsWith(` 'path' '${RC.encodeArg('/x/' + odd)}' '${N}' 'abc123' ''`) && !c.includes(odd);   // B-3972 unit 2: the name ONE ENCODED argument — its quote, space, backslash and double quote ride as \\0ooo
     // RED (the unit's earlier form, rebuilt): the file quoted INSIDE the script and the script quoted again — `\'` inside single quotes
     const q1 = (x) => `'${String(x).replace(/'/g, "'\\''")}'`;
-    const asFirst = (cmd, file) => { const mm = made.get(cmd), sc = mm.script.replace('case $1 in home) f=$HOME${2:+/$2} ;; *) f=$2 ;; esac;', `f=${q1(file)};`); if (sc === mm.script) throw new Error('RED\'s anchor gone: the file\'s case line'); return `sh -c ${q1(sc)}`; };
+    const asFirst = (cmd, file) => { const mm = made.get(cmd), sc = mm.script.replace('case $m in home) f=$HOME${fp:+/$fp} ;; *) f=$fp ;; esac;', `f=${q1(file)};`); if (sc === mm.script) throw new Error('RED\'s anchor gone: the file\'s case line'); return formOf(sc, mm.args); };   // its other values still the builder's arguments
     const shells = ['sh', 'bash', 'zsh', 'fish'], tried = [];
     let all = true;
     for (const shell of shells) {
@@ -333,14 +341,14 @@ try {
         ok(!(r0.status === 0 && fs.existsSync(w0) && fs.readFileSync(w0, 'utf8') === NEW), 'RED (fish, the earlier form): the name with a quote and a backslash is NOT saved under its name', r0);
       }
     }
-    ok(fishSafe && all && tried.includes('sh'), `the file rides as ONE argument, quoted once, every backslash as "\\\\" outside single quotes (fish reads \\' and \\\\ inside them); saved under its own name by ${tried.join(', ')} — an absolute name with a quote / a backslash / a space / a double quote, a ~/ name, a leading dash; RED (fish, where present): the earlier form not saved under its name`, { args: m.args });
+    ok(fishSafe && all && tried.includes('sh'), `the file rides as ONE encoded argument of the one builder (its quote, space, backslash and double quote as \\0ooo: no login shell reads them); saved under its own name by ${tried.join(', ')} — an absolute name with a quote / a backslash / a space / a double quote, a ~/ name, a leading dash; RED (fish, where present): the earlier form not saved under its name`, { args: m.args });
   }
   console.log('⑱ no room on that machine: a temp that cannot take the bytes, a copy into the file that runs out — the bytes go ONCE more by the direct write');
   if (!procHere) console.log('  ⊘ SKIP no room: this machine has no /proc descriptors for the full-disk stand-in');
   else {
     // (a) the temp full: the file never touched, the temp gone, the second send lands it
     const s = scene({ CAT_FULL: 'temp' }), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const c = cmdOf(f, 'abc133'), r = run(c, s, NEW);
-    const NO_AGAIN = cut(c, 'if ! cat > "$t"; then p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; [ ! -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then if [ -s "$f" ] && [ "${h:-0}" = 0 ]; then :; else [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; fi; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi', 'cat > "$t"');
+    const NO_AGAIN = cut(c, 'if cat > "$t"; then :; else p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; vs_no [ -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then if [ -s "$f" ] && [ "${h:-0}" = 0 ]; then :; else [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; fi; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi', 'cat > "$t"');
     const s0 = scene({ CAT_FULL: 'temp' }), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); const r0 = run(NO_AGAIN.split(s.d).join(s0.d), s0, NEW);
     const sa = scene({ CAT_FULL: 'temp' }), fa = path.join(sa.d, 'notes.txt'); fs.writeFileSync(fa, OLD); const aa = await fsrOf(sa)._sshWrite('m9', fa, Buffer.from(NEW));
     ok(r.rc === 0 && /VS-SAVE-AGAIN no-room/.test(r.out) && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && r0.rc !== 0 && fs.readFileSync(f0, 'utf8') === OLD
@@ -348,7 +356,7 @@ try {
       `a temp that cannot take the bytes: the file untouched, the temp removed, «again»; the real road sends them once more by the direct write (${JSON.stringify(aa)}), said once; RED (no second send, in a copy): REFUSED — a save the release made`, { r, r0, aa });
     // (b) the copy into the file runs out (a rename refused sends it the copy road): the temp gone, the second send mends the file
     const t = scene({ CAT_FULL: 'copy', MV_FAIL: '1' }), g = path.join(t.d, 'notes.txt'); fs.writeFileSync(g, OLD); const cg = cmdOf(g, 'abc134'), rg = run(cg, t, NEW);
-    const COPY_EXIT = cut(cg, 'if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'cat <&3 > "$f" || exit 1;');
+    const COPY_EXIT = cut(cg, 'if { opened=1; cat <&3; } > "$f"; then :; else copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'cat <&3 > "$f" || exit 1;');
     const t0 = scene({ CAT_FULL: 'copy', MV_FAIL: '1' }), g0 = path.join(t0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const rg0 = run(COPY_EXIT.split(t.d).join(t0.d), t0, NEW);
     const tb = scene({ CAT_FULL: 'copy', MV_FAIL: '1' }), gb = path.join(tb.d, 'notes.txt'); fs.writeFileSync(gb, OLD); const ab = await fsrOf(tb)._sshWrite('m9', gb, Buffer.from(NEW));
     ok(rg.rc === 0 && /VS-SAVE-AGAIN torn/.test(rg.out) && !temps(t.d).length && rg0.rc !== 0 && fs.readFileSync(g0, 'utf8').length === 100
@@ -434,7 +442,7 @@ try {
   else {
     const wo = (s) => { const f = path.join(s.d, 'drop.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o200); return f; };
     const s = scene({ SYNC_RDONLY: '1' }), f = wo(s), c = cmdOf(f, 'abc135'), r = run(c, s, NEW); const mode = modeOf(f);
-    const CHMOD_FIRST = cut(c, '[ ! -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; }; then', 'if { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; } && sync_file "$t"; then');
+    const CHMOD_FIRST = cut(c, 'vs_no [ -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; }; then', 'if { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; } && sync_file "$t"; then');
     const s0 = scene({ SYNC_RDONLY: '1' }), f0 = wo(s0), r0 = run(CHMOD_FIRST.split(s.d).join(s0.d), s0, NEW);
     const s1 = scene({ SYNC_RDONLY: '1', MV_FAIL: '1' }), f1 = wo(s1), c1 = cmdOf(f1, 'abc136'), r1 = run(c1, s1, NEW);
     const SYNC_ANY = cut(c1, 'if [ -f "$f" ] && [ -r "$f" ]; then sync_file "$f" || true; fi; echo VS-SAVE-LOCAL', 'if [ -f "$f" ]; then sync_file "$f" || exit 1; fi; echo VS-SAVE-LOCAL');
@@ -448,7 +456,7 @@ try {
   {
     const closed = (cmd, s, input) => new Promise((resolve) => { const ch = cp.spawn('sh', ['-c', cmd], { env: s.e, stdio: ['pipe', 'pipe', 'pipe'] }); ch.stdout.destroy(); ch.stderr.destroy(); ch.on('close', (code, sig) => resolve({ code, sig })); ch.stdin.end(input); });
     const s = scene(), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const c = cmdOf(f, 'abc137'), r = await closed(c, s, NEW.slice(0, 200));
-    const NO_PIPE = cut(c, "trap '' PIPE\n", '');
+    const NO_PIPE = cut(c, "trap '' PIPE; ", '');
     const s0 = scene(), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); const r0 = await closed(NO_PIPE.split(s.d).join(s0.d), s0, NEW.slice(0, 200));
     ok(fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && r.code === 1 && fs.readFileSync(f0, 'utf8') === OLD && temps(s0.d).length === 1 && (r0.sig === 'SIGPIPE' || r0.code === 128 + os.constants.signals.SIGPIPE),
       `200 bytes, then the channel closed: refused, the old file whole, NO temp left (rc ${r.code}); RED (SIGPIPE not ignored, in a copy): its words to the closed channel kill it by SIGPIPE (${r0.sig || 'its shell says ' + r0.code}) before its EXIT trap — a temp left in the person's folder`, { r, r0 });
@@ -495,7 +503,7 @@ try {
       `the temp took 100 of ${NB} bytes, df says room: the release's own write could not fit either (100 + the file's own block < ${NB}) — refused, the file as it was; RED (df's word instead of the measure, in a copy): a second send asked that would tear the file at the quota`, { r, r0 });
     // (b) the copy road (a rename refused) where the copy would not fit: the temp beside it removed proves the direct write fits — again, untouched
     const t = scene({ MV_FAIL: '1', DF_AVAIL: '0', CAT_FULL: 'copy' }), g = path.join(t.d, 'notes.txt'); fs.writeFileSync(g, OLD); const cg = cmdOf(g, 'abc143', IS.SYNC_FILE, null, NB), rg = run(cg, t, BIG);
-    const NO_CHECK_B = cut(cg, 'if ! room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || room || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi', ':');
+    const NO_CHECK_B = cut(cg, 'if vs_no room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || room || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi', ':');
     const t0 = scene({ MV_FAIL: '1', DF_AVAIL: '0', CAT_FULL: 'copy' }), g0 = path.join(t0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const rg0 = run(NO_CHECK_B.split(t.d).join(t0.d), t0, BIG);
     ok(rg.rc === 0 && /VS-SAVE-AGAIN no-room/.test(rg.out) && fs.readFileSync(g, 'utf8') === OLD && !temps(t.d).length && fs.readFileSync(g0, 'utf8').length === 100 && /VS-SAVE-AGAIN torn/.test(rg0.out),
       'the copy would not fit beside its temp: the temp removed, «again» — the file untouched, the direct write sure to fit; RED (that check cut, in a copy): the copy run, the file TORN at 100 bytes', { rg, rg0 });
@@ -530,7 +538,7 @@ try {
     if (!safeHere) SKIP_SAFE('a failed sync on the safe road');
     else {
       const t = scene({ SYNC_FAIL_ON: '.vs-save-' }), g = path.join(t.d, 'notes.txt'); fs.writeFileSync(g, OLD); const i0 = ino(g), cg = cmdOf(g, 'abc147'), rg = run(cg, t, NEW);
-      const REFUSES2 = cut(cg, '[ ! -r "$t" ] || sync_file "$t" || sok=;', '[ ! -r "$t" ] || sync_file "$t" || exit 1;');
+      const REFUSES2 = cut(cg, 'vs_no [ -r "$t" ] || sync_file "$t" || sok=;', 'vs_no [ -r "$t" ] || sync_file "$t" || exit 1;');
       const t0 = scene({ SYNC_FAIL_ON: '.vs-save-' }), g0 = path.join(t0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const rg0 = run(REFUSES2.split(t.d).join(t0.d), t0, NEW);
       ok(rg.rc === 0 && /VS-SAVE-LOCAL/.test(rg.out) && readAs(g) === NEW && ino(g) === i0 && !temps(t.d).length && rg0.rc !== 0 && readAs(g0) === OLD,
         'the safe road: the temp\'s sync failed — never renamed (an unsynced temp over the file), copied in place (the same inode), saved; RED (the failed sync a refusal, in a copy): a save the release made REFUSED', { rg, rg0 });
@@ -540,7 +548,7 @@ try {
   if (!safeHere) SKIP_SAFE('a rename that lies');
   else {
     const s = scene({ MV_LIES: '1' }), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const c = cmdOf(f, 'abc148'), r = run(c, s, NEW);
-    const NO_LOOK = cut(c, '[ "$(ino "$f")" != "$ti" ] || { own=; echo VS-SAVE-SAFE; exit 0; }; ', '');
+    const NO_LOOK = cut(c, 'vs_no [ "$(ino "$f")" = "$ti" ] || { own=; echo VS-SAVE-SAFE; exit 0; }; ', '');
     const s0 = scene({ MV_LIES: '1' }), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); const r0 = run(NO_LOOK.split(s.d).join(s0.d), s0, NEW);
     ok(r.rc === 0 && /VS-SAVE-SAFE/.test(r.out) && readAs(f) === NEW && !temps(s.d).length && r0.rc === 0 && readAs(f0) === '',
       'mv renamed and said it failed: the file\'s inode is the counted temp\'s — SAFE, the new bytes in; RED (that look cut, in a copy): the copy road copies the file onto itself — EMPTIED', { r, r0 });
@@ -571,7 +579,7 @@ try {
     const NB = 20000, BYTES = 'z'.repeat(NB);
     const make = () => { const q = scene({ TMPDIR: '/nonexistent-folder-of-this-suite', DF_NOBLOCKS: '1' }), dir = path.join(q.d, 'ro'); fs.mkdirSync(dir); const h = path.join(dir, 'notes.txt'); fs.writeFileSync(h, OLD); fs.chmodSync(dir, 0o555); return { q, dir, h }; };
     const A = make(), ra = run(cmdOf(A.h, 'abc154', IS.SYNC_FILE, null, NB), A.q, BYTES); fs.chmodSync(A.dir, 0o755);
-    const B = make(), rb = run(cut(cmdOf(B.h, 'abc154', IS.SYNC_FILE, null, NB), '[ "${1-}" != 0 ] || return 0; ', ''), B.q, BYTES); fs.chmodSync(B.dir, 0o755);
+    const B = make(), rb = run(cut(cmdOf(B.h, 'abc154', IS.SYNC_FILE, null, NB), 'vs_no [ "${1-}" = 0 ] || return 0; ', ''), B.q, BYTES); fs.chmodSync(B.dir, 0o755);
     ok(ra.rc === 0 && /VS-SAVE-DIRECT no-temp/.test(ra.out) && fs.readFileSync(A.h, 'utf8') === BYTES && rb.rc !== 0 && fs.readFileSync(B.h, 'utf8') === OLD,
       'df states 0 blocks: «cannot measure» — the direct write made as the release made it; RED (the zero trusted, in a copy): REFUSED «no room»', { ra, rb });
   }
@@ -598,7 +606,7 @@ try {
     const ob = scene({ MV_FAIL: '1' }), fb = path.join(ob.d, 'notes.txt'); fs.writeFileSync(fb, OLD); const cb = cmdOf(fb, 'abc171');
     const rb = run(cut(cb, OPENS, 'set -C; ' + OPENS), ob, NEW);
     const on = scene({ MV_FAIL: '1' }), fn = path.join(on.d, 'new.txt'); const cn = cmdOf(fn, 'abc172'), rn = run(cut(cn, OPENS, 'set -C; ' + OPENS), on, NEW);
-    const GUESS_FROM_B = 'opened=; copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f";', GUESS_TO_B = 's0=$(cnt "$f" 2>/dev/null); set -C; copying=1; if ! cat <&3 > "$f"; then copying=; touch -r "$t" "$f"; if [ "$(cnt "$f" 2>/dev/null)" = "$s0" ] && [ -z "$(find "$f" -newer "$t" 2>/dev/null)" ]; then';
+    const GUESS_FROM_B = 'opened=; copying=1; if { opened=1; cat <&3; } > "$f"; then :; else copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f";', GUESS_TO_B = 's0=$(cnt "$f" 2>/dev/null); set -C; copying=1; if ! cat <&3 > "$f"; then copying=; touch -r "$t" "$f"; if [ "$(cnt "$f" 2>/dev/null)" = "$s0" ] && [ -z "$(find "$f" -newer "$t" 2>/dev/null)" ]; then';
     const on0 = scene({ MV_FAIL: '1' }), fn0 = path.join(on0.d, 'new.txt'); const rn0 = run(cut(cmdOf(fn0, 'abc174'), GUESS_FROM_B, GUESS_TO_B), on0, NEW);
     ok(rb.rc === 1 && /could not be opened for the copy: it is as it was/.test(rb.err) && fs.readFileSync(fb, 'utf8') === OLD && !temps(ob.d).length
       && rn.rc === 1 && !fs.existsSync(fn) && !temps(on.d).length && rn0.rc === 1 && fs.existsSync(fn0) && fs.statSync(fn0).size === 0,
@@ -608,7 +616,7 @@ try {
     // removed, the file holding the first bytes of the new — neither the old nor the new
     if (!procHere) console.log('  ⊘ SKIP ㉛c a refill of the old size: the stand-in needs /proc descriptors');
     else {
-      const L = Buffer.byteLength(OLD), GUESS_FROM = 'opened=; copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f";';
+      const L = Buffer.byteLength(OLD), GUESS_FROM = 'opened=; copying=1; if { opened=1; cat <&3; } > "$f"; then :; else copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f";';
       const GUESS_TO = 's0=$(cnt "$f" 2>/dev/null); copying=1; if ! cat <&3 > "$f"; then copying=; if [ "$(cnt "$f" 2>/dev/null)" = "$s0" ] && [ -z "$(find "$f" -newer "$t" 2>/dev/null)" ]; then';
       const sa = scene({ CAT_FULL: 'same', SAME_N: String(L), MV_FAIL: '1' }), ga = path.join(sa.d, 'notes.txt'); fs.writeFileSync(ga, OLD); const aa = await fsrOf(sa)._sshWrite('m9', ga, Buffer.from(NEW));
       const sc0 = scene({ CAT_FULL: 'same', SAME_N: String(L), MV_FAIL: '1' }), g0 = path.join(sc0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const c0 = cmdOf(g0, 'abc173'), r0 = run(cut(c0, GUESS_FROM, GUESS_TO), sc0, NEW);
@@ -660,6 +668,141 @@ try {
     if (A.m0 !== 0o4755) console.log('  ⊘ SKIP set-uid: this file system will not keep a set-uid bit');
     else { const B = one((h) => cut(cmdOf(h, 'abc160'), 'case $c in [rwxst]) o=$((o+w)) ;; esac', 'case $c in [rwx]) o=$((o+w)) ;; [st]) o=$((o+w+2048)) ;; esac'));
       ok(A.r.rc === 0 && /VS-SAVE-SAFE/.test(A.r.out) && A.m === 0o755 && B.m === 0o4755, `a set-uid tool of ours saved by the safe road: ${A.m.toString(8)} (the bit not re-armed); RED (a mode word read with its s, in a copy): ${B.m.toString(8)}`, { A, B }); }
+  }
+  console.log('㊱ B-3972 unit 2 (主开发 r14388 (1)): the release\'s sixteen «!», rewritten in five forms, PROVED EQUAL — every form branch by branch, the text byte by byte, every scene under both commands');
+  {
+    // (a) THE FIVE FORMS, EVERY BRANCH: each old form beside its new one in one script, under every POSIX shell here; a line a case,
+    // its two answers (the status, and whether what follows in the list ran — or, for a command, how often it ran)
+    const FORMS = [
+      'vs_no() { if "$@"; then return 1; fi; return 0; }; r() { k=$((k+1)); return "$1"; }',
+      'mkdir -p "$W/d"; : > "$W/e"; echo x > "$W/s"; ln -s "$W/none" "$W/dl"; ln -s "$W/s" "$W/l"',
+      'for x in -e -f -L -r -s; do for p in "$W/e" "$W/s" "$W/d" "$W/dl" "$W/l" "$W/none" "" "-f" "!"; do o=$( { [ ! $x "$p" ] || printf y; }; printf ":%s" "$?" ); n=$( { vs_no [ $x "$p" ] || printf y; }; printf ":%s" "$?" ); echo "A|$x|$p|$o|$n"; o=$( { [ ! $x "$p" ] && printf y; }; printf ":%s" "$?" ); n=$( { vs_no [ $x "$p" ] && printf y; }; printf ":%s" "$?" ); echo "A|$x&|$p|$o|$n"; done; done',
+      'for a in 1 2 0 "" "!" "(" ")" "-n" "=" "-f"; do for b in 1 0 "" "=" "!"; do o=$( { [ "$a" != "$b" ] || printf y; }; printf ":%s" "$?" ); n=$( { vs_no [ "$a" = "$b" ] || printf y; }; printf ":%s" "$?" ); echo "B|$a|$b|$o|$n"; done; done',
+      'for st in 0 1 2 3 127; do k=0; if ! r "$st"; then o="T$k"; else o="F$k"; fi; k=0; if vs_no r "$st"; then n="T$k"; else n="F$k"; fi; echo "C|$st|$o|$n"; done',
+      'for st in 0 1 4; do for t in "$W/out" "$W/no/out"; do o=$(if ! { k=0; r "$st"; } > "$t"; then printf "T$k"; fi; printf ":%s" "$?"); n=$(if { k=0; r "$st"; } > "$t"; then :; else printf "T$k"; fi; printf ":%s" "$?"); echo "D|$st|$t|$o|$n"; done; done 2>/dev/null',
+      'oe() { case "${a#-}:$h" in *[!0-9:]*|:*|*:) return 0 ;; esac; return 1; }; ne() { case "${a#-}:$h" in :*|*:) return 0 ;; esac; expr "X${a#-}:$h" : \'X[0-9:]*$\' >/dev/null || return 0; return 1; }',
+      'for a in 0 123 -50 "" 1.5 12a - --5 " 5" "1 2" "4:4" "+3" "0x1"; do for h in 0 4 "" x "7:"; do oe; o=$?; ne; n=$?; echo "E|$a|$h|$o|$n"; done; done; a=$(printf \'1\\n2\'); for h in 0 4; do oe; o=$?; ne; n=$?; echo "E|newline|$h|$o|$n"; done',
+    ].join('\n');
+    const formsRun = [];
+    for (const [bin, ...pre] of [['sh'], ['dash'], ['bash', '--posix'], ['busybox', 'sh'], ['zsh', '--emulate', 'sh'], ['mksh'], ['ksh']]) {
+      if (!real(bin)) continue;
+      const W = path.join(ROOT, `forms-${bin}`); fs.mkdirSync(W, { recursive: true });
+      const r = cp.spawnSync(bin, [...pre, '-c', FORMS], { encoding: 'utf8', env: { ...process.env, W } });
+      const rows = String(r.stdout || '').split('\n').filter(Boolean).map((l) => l.split('|')), unequal = rows.filter((x) => x[x.length - 2] !== x[x.length - 1]);
+      formsRun.push({ shell: [bin, ...pre].join(' '), n: rows.length, unequal: unequal.slice(0, 5).map((x) => x.join('|')), both: [...'ABCDE'].every((L) => new Set(rows.filter((x) => x[0] === L).map((x) => x[x.length - 2])).size >= 2) });
+    }
+    ok(formsRun.length > 0 && formsRun[0].shell === 'sh' && formsRun.every((x) => x.n === 218 && !x.unequal.length && x.both),
+      `(a) the five forms, every branch, under ${formsRun.map((x) => x.shell).join(', ')}: 218 cases each, the old form and the new answer alike — A «[ ! X ]» → «vs_no [ X ]» (a || list and an && list), B «[ a != b ]» → «vs_no [ a = b ]», C «if ! cmd» → «if vs_no cmd» (the command run once), D «if ! { … } > f; then X» → «if { … } > f; then :; else X» (its redirection refused too), E the digits case → its two edge cases and an expr`, formsRun);
+    // (b) THE TEXT: the release's script, its sixteen «!» rewritten by THE TABLE (each old form found as often as the table says)
+    // and its three values moved from the text to arguments, IS today's script byte for byte (its lines joined by «; »)
+    const T16 = [   // [form, the release's text, today's, how often, where (the rows of the unit's line, in the release's order)]
+      ['B', '[ "${1-}" != 0 ]', 'vs_no [ "${1-}" = 0 ]', 1, 'row 1 · room(): a file system that states no blocks'],
+      ['A', '[ ! -f "$f" ]', 'vs_no [ -f "$f" ]', 2, 'rows 2 and 11 · room() and the temp\'s fill: the file\'s own blocks counted only where it is a file'],
+      ['A', '[ ! -s "$f" ]', 'vs_no [ -s "$f" ]', 1, 'row 3 · room(): a file of bytes but no blocks'],
+      ['B', '[ "${h:-0}" != 0 ]', 'vs_no [ "${h:-0}" = 0 ]', 1, 'row 4 · room(): the same'],
+      ['E', 'case "${a#-}:$h" in *[!0-9:]*|:*|*:) return 0 ;; esac', 'case "${a#-}:$h" in :*|*:) return 0 ;; esac; expr "X${a#-}:$h" : \'X[0-9:]*$\' >/dev/null || return 0', 1, 'row 5 · room(): a free count or a size that is no number'],
+      ['A', '[ ! -e "$f" ]', 'vs_no [ -e "$f" ]', 1, 'row 6 · the safe test: a new file'],
+      ['A', '[ ! -L "$f" ]', 'vs_no [ -L "$f" ]', 2, 'rows 7 and 8 · the safe test: never a link'],
+      ['D', 'if ! { opened=1; echo VS-SAVE-OPEN >&2; cat; } > "$f"; then ', 'if { opened=1; echo VS-SAVE-OPEN >&2; cat; } > "$f"; then :; else ', 1, 'row 9 · the direct write'],
+      ['D', 'if ! cat > "$t"; then ', 'if cat > "$t"; then :; else ', 1, 'row 10 · the temp\'s fill'],
+      ['A', '[ ! -r "$t" ]', 'vs_no [ -r "$t" ]', 1, 'row 12 · the safe road\'s sync of its temp'],
+      ['B', '[ "$(ino "$f")" != "$i0" ]', 'vs_no [ "$(ino "$f")" = "$i0" ]', 1, 'row 13 · the file still the one the save saw'],
+      ['B', '[ "$(ino "$f")" != "$ti" ]', 'vs_no [ "$(ino "$f")" = "$ti" ]', 1, 'row 14 · a rename said failed that did happen'],
+      ['C', 'if ! room; then ', 'if vs_no room; then ', 1, 'row 15 · the copy\'s room'],
+      ['D', 'if ! { opened=1; cat <&3; } > "$f"; then ', 'if { opened=1; cat <&3; } > "$f"; then :; else ', 1, 'row 16 · the copy into the file'],
+    ];
+    const relText = REL.saveScriptOf({ bytes: N, rnd: 'abc123', syncFile: IS.SYNC_FILE, direct: null }), newText = RS.saveScriptOf({ syncFile: IS.SYNC_FILE });
+    const rewrite = (text, rows) => { let x = text; const counts = rows.map(([, from, to, k]) => { const got = x.split(from).length - 1; x = x.split(from).join(to); return got === k; }); return { x, counts }; };
+    const VALUES = [['', 'case $1 in home) f=$HOME${2:+/$2} ;; *) f=$2 ;; esac;', `vs_no() { if "$@"; then return 1; fi; return 0; }\n${['m', 'fp', 'n', 'R', 'D'].map((v, i) => RC.decodeArg(v, i + 1)).join('; ')}\ncase $m in home) f=$HOME\${fp:+/$fp} ;; *) f=$fp ;; esac;`, 1],
+      ['', `n=${N}; D=; d=$(dirname`, 'd=$(dirname', 1], ['', '.vs-save-abc123"', '.vs-save-$R"', 2]];
+    const proved = (text) => { const a = rewrite(relText, T16), b = rewrite(a.x, VALUES); return a.counts.every(Boolean) && b.counts.every(Boolean) && b.x.split('\n').join('; ') === text; };
+    ok(T16.reduce((a, x) => a + x[3], 0) === 16 && (relText.match(/!/g) || []).length === 16 && !newText.includes('!') && !newText.includes('$?') && RC.scriptFault(newText) === null && proved(newText) && !proved(newText.split('vs_no [ -r "$t" ]').join('[ -r "$t" ]')),
+      '(b) the text: the release\'s script with its sixteen «!» rewritten by the table (each old form found as often as it says) and its values moved to arguments IS today\'s, byte for byte — no «!», no «$?» read in a rewritten branch, inside the builder\'s alphabet; RED (one rewrite turned back, in a copy): not equal', { counts: rewrite(relText, T16).counts });
+    // (c) EVERY SCENE UNDER BOTH COMMANDS: the release's (the oracle, frozen) and today's built one, each in a fresh scene made alike —
+    // the same words, the same file (bytes, mode, inode kept or new, links), the same temps left, the same steps (the stand-ins' log)
+    const BIG2 = 'b'.repeat(200 * 1024), HALF = NEW.slice(0, 200);
+    const plainF = (s) => { const f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o640); return { f }; };
+    const newF = (s) => ({ f: path.join(s.d, 'fresh.txt') });
+    const linkF = (s) => { const f = path.join(s.d, 'shared.txt'); fs.writeFileSync(f, OLD); fs.linkSync(f, path.join(s.d, 'other-name.txt')); return { f }; };
+    const noTempF = (s) => { s.e.TMPDIR = path.join(s.d, 'no-such-temp-folder'); const dir = path.join(s.d, 'ro'); fs.mkdirSync(dir); const f = path.join(dir, 'notes.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(dir, 0o555); return { f, after: () => fs.chmodSync(dir, 0o755) }; };
+    const SCENES = [   // [its name, its road, the rows it walks, env, setup, the bytes sent, { bytes, direct }, the word its road says, what it needs to say it]
+      ['a plain file', 'safe', '1-6 8 10 12 13', {}, plainF, NEW, {}, /VS-SAVE-SAFE/, ['safe']],
+      ['a plain file, CUT (200 bytes of all)', 'safe', '1-6 8 10', {}, plainF, HALF, {}, /did not arrive whole/, []],
+      ['a new file', 'safe', '1-3 5-7 10 12', {}, newF, NEW, {}, /VS-SAVE-SAFE/, ['safe']],
+      ['a temp that fills up', 'safe', '1-6 8 10 11', { CAT_FULL: 'temp' }, plainF, NEW, {}, /VS-SAVE-AGAIN no-room/, ['proc']],
+      ['a new file whose temp fills up', 'safe', '1-3 5-7 10 11', { CAT_FULL: 'temp' }, newF, NEW, {}, /could not hold the new bytes/, ['proc']],
+      ['a rename said failed that happened', 'safe', '1-6 8 10 12-14', { MV_LIES: '1' }, plainF, NEW, {}, /VS-SAVE-SAFE/, ['safe']],
+      ['the file replaced during the sync', 'safe', '1-6 8 10 12 13', {}, (s) => { const o = plainF(s); s.e.SWAP_DURING_SYNC = o.f; return o; }, NEW, {}, /changed on that machine/, ['safe']],
+      ['a second link', 'copy', '1-6 8 10 15 16', {}, linkF, NEW, {}, /VS-SAVE-LOCAL/, []],
+      ['a second link, CUT', 'copy', '1-6 8 10', {}, linkF, HALF, {}, /did not arrive whole/, []],
+      ['a copy that runs out', 'copy', '1-6 8 10 12-16', { MV_FAIL: '1', CAT_FULL: 'copy' }, plainF, NEW, {}, /VS-SAVE-AGAIN torn/, ['proc']],
+      ['no room for the copy', 'copy', '1-6 8 10 12-15', { MV_FAIL: '1', DF_AVAIL: '0' }, plainF, BIG2, { bytes: BIG2.length }, /VS-SAVE-AGAIN no-room/, []],
+      ['a file of bytes but no blocks', 'copy', '1-4 6 8 10 12-16', { MV_FAIL: '1', DF_AVAIL: '0', DU_ZERO: '1' }, plainF, BIG2, { bytes: BIG2.length }, /VS-SAVE-LOCAL/, []],
+      ['a file system of no blocks', 'copy', '1 6 8 10 12-16', { MV_FAIL: '1', DF_NOBLOCKS: '1' }, plainF, NEW, {}, /VS-SAVE-LOCAL/, []],
+      ['a free count that is no number', 'copy', '1-6 8 10 12-16', { MV_FAIL: '1', DF_AVAIL: '1.5' }, plainF, NEW, {}, /VS-SAVE-LOCAL/, []],
+      ['no temp possible', 'direct', '1-5 9', {}, noTempF, NEW, {}, /VS-SAVE-DIRECT no-temp/, ['user']],
+      ['no temp possible, CUT', 'direct', '1-5 9', {}, noTempF, HALF, {}, /stopped short/, ['user']],
+      ['a direct write that fails', 'direct', '1-5 9', { CAT_DIRECT_FAIL: '1' }, noTempF, NEW, {}, /VS-SAVE-CUT/, ['user', 'proc']],
+      ['the second send (after «no room»)', 'direct', '9', {}, plainF, NEW, { direct: 'no-room' }, /VS-SAVE-DIRECT no-room/, []],
+    ];
+    const can = (needs) => needs.every((x) => (x === 'safe' ? safeHere : x === 'proc' ? procHere : !isRoot));
+    const digestOf = (s, r, f, i0) => {
+      const norm = (x) => String(x || '').split(s.d).join('D').replace(/\.vs-save-[0-9a-f]+/g, '.vs-save-R').replace(/^([^:\n]*): (?:line )?\d+: /gm, '$1: N: ');   // a shell's own message names its line: one line today, many at the release
+      let file = 'absent', mode = null, same = null, links = null;
+      if (fs.existsSync(f)) { const st = fs.lstatSync(f); try { file = fs.readFileSync(f, 'utf8'); } catch { file = 'unreadable'; } mode = st.mode & 0o7777; same = i0 === null ? 'new' : st.ino === i0; links = st.nlink; }
+      return JSON.stringify({ rc: r.rc, out: norm(r.out), err: norm(r.err), file, mode, same, links, left: [path.dirname(f), s.e.TMPDIR].map((x) => temps(x).length), log: s.log() });
+    };
+    const play = (sc, form, mutate = null) => {
+      const [, , , env, setup, input, o] = sc, s = scene({ ...env }), st = setup(s), f = st.f, i0 = fs.existsSync(f) ? ino(f) : null, bytes = o.bytes ?? N, direct = o.direct ?? null;
+      const c = form === 'release' ? REL.buildRemoteSave({ file: f, bytes, rnd: 'abc180', syncFile: IS.SYNC_FILE, direct }) : (mutate || ((x) => x))(cmdOf(f, 'abc180', IS.SYNC_FILE, direct, bytes));
+      const r = run(c, s, input); if (st.after) st.after();
+      return { r, s, d: digestOf(s, r, f, i0) };
+    };
+    const rel = new Map(), table = [];
+    for (const sc of SCENES) {
+      const a = play(sc, 'release'), b = play(sc, 'built'); rel.set(sc[0], a.d);
+      const said = can(sc[8]) ? sc[7].test(b.r.out + b.r.err) : null;
+      table.push({ scene: sc[0], road: sc[1], rows: sc[2], equal: a.d === b.d, said, ...(a.d === b.d ? {} : { release: a.d.slice(0, 400), built: b.d.slice(0, 400) }) });
+    }
+    console.log(`  the scenes (the road, the rows of the line's table walked, its word said where this machine forms that road): ${table.map((x) => `${x.scene} [${x.road}: ${x.rows}] ${x.equal ? '=' : '≠'}${x.said === null ? ' (its word not asked here)' : ''}`).join(' · ')}`);
+    ok(table.every((x) => x.equal && x.said !== false) && ['safe', 'copy', 'direct'].every((road) => table.some((x) => x.road === road && /CUT/.test(x.scene))),
+      `(c) ${table.length} scenes, each under the release's command and today's built one: the same words, the same file, the same temps left, the same steps — the safe road, the copy road and the direct road, each with a cut`, table.filter((x) => !x.equal || x.said === false));
+    // THE TABLE's OWN REDS: a deliberately WRONG rewrite of each form (its branch turned, in a copy) answers otherwise on the scene that walks it
+    const REDS = [   // [form, the scene, today's text, the wrong one, what the wrong one does there, what it needs]
+      ['A', 'a plain file', 'vs_no [ -r "$t" ] || sync_file', '[ -r "$t" ] || sync_file', (p) => !p.s.log().some((l) => l === 'sync -d -- D/.vs-save-R'), 'the temp never synced', ['safe']],
+      ['B', 'a plain file', 'vs_no [ "$(ino "$f")" = "$i0" ] || still=1', '[ "$(ino "$f")" = "$i0" ] || still=1', (p) => /changed on that machine/.test(p.r.err), 'a file that did not change refused as changed', ['safe']],
+      ['C', 'a second link', 'if vs_no room; then', 'if room; then', (p) => /VS-SAVE-AGAIN no-room/.test(p.r.out), '«no room» said where there was room', []],
+      ['D', 'a second link', '} > "$f"; then :; else copying=;', '} > "$f"; then :; fi; if :; then copying=;', (p) => /VS-SAVE-AGAIN torn/.test(p.r.out), 'a whole copy said torn', []],
+      ['E', 'no room for the copy', 'expr "X${a#-}:$h" : \'X[0-9:]*$\' >/dev/null || return 0', 'expr "X${a#-}:$h" : \'X[0-9:]*$\' >/dev/null && return 0', (p) => /VS-SAVE-LOCAL/.test(p.r.out), 'a copy that cannot fit begun', []],
+    ];
+    for (const [form, name, from, to, wrong, what, needs] of REDS) {
+      if (!can(needs)) { SKIP_SAFE(`the table's red for form ${form} (${what})`); continue; }
+      const p = play(SCENES.find((x) => x[0] === name), 'built', (c) => cut(c, from, to));
+      ok(p.d !== rel.get(name) && wrong(p), `RED of the table, form ${form} (a wrong rewrite, its branch turned, in a copy) on «${name}»: ${what} — never the release's answer`, { r: p.r, log: p.s.log() });
+    }
+  }
+  console.log('㊲ B-3972 unit 2 (主开发 r14388 (2)): a path the one builder refuses (a NUL, past its bound) — refused BY NAME before any byte, no ssh started; the page says it in en / zh / ja');
+  {
+    const W1 = 'not saved: the path holds a NUL character, which cannot be sent to that machine — nothing was sent, the file there is as it was', W2 = 'not saved: the path is too long to send to that machine — nothing was sent, the file there is as it was';
+    const FW = require(path.join(REPO, 'src/server/file-writes.js')), FX = fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8');
+    const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+    const keyed = (d, w) => { const i = d.indexOf(`  "${w}": "`); return i >= 0 && d[i + w.length + 7] !== '"'; };
+    const tryWrite = async (o, p) => { try { await o._sshWrite('m9', p, Buffer.from(NEW)); return null; } catch (e) { return e; } };
+    const named = (e, why) => !!e && e.code === 'save_path_refused' && !!e.params && e.params.why === why && /^not saved: its path cannot be sent to that machine — /.test(e.message) && FW.answerOf(e, 'm9') === null && JSON.stringify(RF.fsErrorBody(e)) === JSON.stringify({ error: e.message, code: 'save_path_refused', params: { why } });
+    const s = scene(), fsr = fsrOf(s), nul = await tryWrite(fsr, path.join(s.d, 'a\u0000b.txt')), long = await tryWrite(fsr, path.join(s.d, 'l'.repeat(70000)));
+    // RED: the release's road (its save command from the oracle, no refusal by name, in a copy of src/remote-fs.js): the NUL is node's
+    // own error, unnamed; the long path IS SENT (an ssh started with it)
+    const RFSRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), at = RFSRC.indexOf('      let child;\n      try { child = '), end = at < 0 ? -1 : RFSRC.indexOf('\n', RFSRC.indexOf('// any other throw: as at the release', at));
+    if (at < 0 || end < 0) throw new Error('RED\'s anchor gone: the save\'s spawn and its refusal (src/remote-fs.js)');
+    const RELEASE_SPAWN = `      const child = ${['spawn(', "'ssh'"].join('')}, [...this.hosts.sshArgs(h, { multiplex: true }), '--', require(${JSON.stringify(path.join(REPO, 'scripts/fixtures/remote-save-release.cjs'))}).buildRemoteSave({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), syncFile: SYNC_FILE, direct })], { env: this.hosts.sshEnv() });`;
+    const RF_REL = require(MC.write('src/remote-fs.js', RFSRC.slice(0, at) + RELEASE_SPAWN + RFSRC.slice(end), 'release-save'));
+    const s0 = scene(), rel0 = Object.assign(new RF_REL.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => s0.e }), { _tellDirect: true });
+    const nul0 = await tryWrite(rel0, path.join(s0.d, 'a\u0000b.txt')), sentNul = sends(s0), long0 = await tryWrite(rel0, path.join(s0.d, 'l'.repeat(70000))), sentLong = sends(s0) - sentNul;
+    ok(named(nul, 'nul') && named(long, 'too-long') && sends(s) === 0
+      && FX.includes(`if (d && d.code === 'save_path_refused' && p.why !== 'script') return p.why === 'nul' ? t('${W1}') : t('${W2}');`) && [zh, ja].every((d) => keyed(d, W1) && keyed(d, W2))
+      && !(nul0 && nul0.code === 'save_path_refused') && !(long0 && long0.code === 'save_path_refused') && sentLong === 1,
+      'a NUL in the path, and a path past the builder\'s bound: each refused by name (save_path_refused, its why), FAILED (never «may have been saved»), the code and why carried to the page, no ssh started, no byte sent; the page words each in the reader\'s language (zh, ja); RED (the release\'s road, in a copy): the NUL is node\'s own unnamed error, the long path is SENT',
+      { nul: nul && { code: nul.code, params: nul.params, message: nul.message }, long: long && { code: long.code, params: long.params, message: String(long.message).slice(0, 300) }, sends: sends(s), nul0: String(nul0 && nul0.message).slice(0, 200), long0: String(long0 && long0.message).slice(0, 200), sentLong });
   }
 } finally { try { fs.chmodSync(path.join(ROOT, 'dev'), 0o755); } catch { } fs.rmSync(ROOT, { recursive: true, force: true }); }
 // ⑮ r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): THE DEVICE's READS, each read from the

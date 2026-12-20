@@ -211,6 +211,17 @@ try {
       `MODELS, not real shells: the built command for ${names.length} names reads as ONE command, its words the intended ones, under the fish model and the csh model — RED (the release's sh-only quoting): «cat» of a name holding \\' reads as ${release.cmds ? release.cmds.length : '?'} commands under the fish model; a name with a newline: «${releaseCsh.error}» under the csh model; a «!» let into the kept alphabet (a copy): ${bangCsh.hist} history mark(s) under the csh model`);
     // the two sites' own commands under both models
     Object.assign(globalThis, { __vsB3972Models: { fishModel, cshModel, oneCommand } });
+    // B-3972 unit 2 (主开发 r14384 / r14388): THE SAVE's command — today's built one reads as ONE command, its words the intended ones,
+    // under the fish and the csh model; the release's (scripts/fixtures/remote-save-release.cjs, frozen: line breaks and sixteen «!»
+    // in one quoted script) fails the csh model whole — a machine whose login is csh or tcsh could not save over ssh
+    {
+      const RS2 = require(path.join(REPO, 'src/remote-shell.js')), REL2 = require(path.join(REPO, 'scripts/fixtures/remote-save-release.cjs'));
+      const file = "/w/it's a \\x \"file\".txt", script = RS2.saveScriptOf({ syncFile: 'sync_file() { :; }' }), args = RS2.saveArgsOf({ file, bytes: 3, rnd: 'abc123' });
+      const builtSave = RC.remoteCommand(script, args), wantSave = ['sh', '-c', script, 'sh', ...args.map((a) => RC.encodeArg(a))];
+      const relCsh = cshModel(REL2.buildRemoteSave({ file, bytes: 3, rnd: 'abc123', syncFile: 'sync_file() { :; }' }));
+      ok(oneCommand(fishModel, builtSave, wantSave) && oneCommand(cshModel, builtSave, wantSave) && !!relCsh.error,
+        `MODELS: the save's built command (its fixed script; the file and its four other values encoded) reads as ONE command, its words the intended ones, under the fish and the csh model — RED (the release's save command, the oracle): «${relCsh.error || 'no fault'}» under the csh model`);
+    }
   }
 
   console.log('⑤ THE TWO SITES that broke under sh itself (r11648 line 1), driven for real');
@@ -317,7 +328,7 @@ try {
     //   src/spawn/ssh.js 9 → 10: the hook register's ask in a call of its own (78ad2dc21, B-1bdf unit 2a's follow: the sign-in notice's
     //   bounded register), a SECOND ssh process after the tools' ship, a fixed command
     const FOUNDING = {
-      'src/hosts.js': 28, 'src/remote-fs.js': 4,   // B-3972 slice 1 of the order by harm (主开发 r14161): hosts 29 → 28 (findKeeperFor built); B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
+      'src/hosts.js': 28, 'src/remote-fs.js': 3,   // B-3972 unit 2 (主开发 r14384 / r14388): remote-fs 4 → 3 (the save built); B-3972 slice 1 of the order by harm (主开发 r14161): hosts 29 → 28 (findKeeperFor built); B-3972 S1 (主开发 r14049): hosts 31 → 29 (the folder field: dirComplete and dirSlice built); (ii-a): hosts 34 → 31 (the transcript fetch), remote-fs 27 → 4; (ii-b): src/routes/files.js 15 → none (its fifteen sites built); the train form's three staged sites (r12427 (2)) → none: built by their own unit (r12439 (1))
       'src/spawn/ssh.js': 6, 'src/server/mounts-plugins-wiring.js': 3,   // B-3972 slice 3, THE CENSUS WORDS (主开发 r14161 / r14163): ssh.js 8 → 6 (the terminal's and the keeper road's program word, S14), mounts-plugins-wiring 5 → 3 (the graduation's precheck and installer, built by record 4445); (ii-c): ssh.js 9 → 7 (the terminal, the chat's keeper road); THE CHAIN's TRAIN FORM (a rise at the pick's
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 0, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 0, 'src/server/boot-restore.js': 1,   // B-3972 slice 2 of the order by harm (主开发 r14161): design-engine 3 → 0 (the sh rung's read, meta and user.json write built); (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built); B-3972 S3 (主开发 r14049, built on S2 by r14124): 1 → 0 (the worktree preflight built)
@@ -508,10 +519,10 @@ try {
           ...(hasTar ? { archive: got.makeArchive === true && !!got.archiveList && [0, 2, 3, 10].every((i) => got.archiveList.entries.some((e) => e.name === HOSTILE[i])) && got.archiveEntry === 'content of 2\n' && got.archiveExtract === 'content of 0\n' && got.fetchToLocal === 'content of 1\n' } : {}),
           ...(hasZip ? { zip: !!got.zip && got.zip.code === 0 && got.zip.bytes.subarray(0, 2).toString() === 'PK' } : {}),
         };
-        // r11917 W2: the save's own line (src/remote-shell.js buildRemoteSave — a DEBT row of the census, not the builder's form) is counted
-        // apart, never as built: every OTHER command is the builder's
-        const saveLine = (c) => / sh (?:path|home) '/.test(c) && !RC.isBuilt(c);
-        return { shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c) && !saveLine(c)).length, saves: sent.filter(saveLine).length, sent: sent.length };
+        // r11917 W2 · B-3972 unit 2 (主开发 r14384 / r14388): the save's own command is the builder's now (its fixed script, its five
+        // values encoded arguments): EVERY command is the builder's; the saves are counted by their script's own word
+        const saveLine = (c) => RC.isBuilt(c) && c.includes('VS-SAVE-SAFE');
+        return { shell: sname, failed: Object.keys(want).filter((k) => !want[k]), bad, marked: marked(d) || marked(home) || marked(dir), unbuilt: sent.filter((c) => !RC.isBuilt(c)).length, saves: sent.filter(saveLine).length, sent: sent.length };
       };
       for (const row of await Promise.all(SHELLS.map(shell9))) rows.push(row);   // the rows in SHELLS' order
       if (!hasTar) notFormed('⑨ the archive roads', 'no tar on this machine');
@@ -525,7 +536,7 @@ try {
       const builtLine = LINKS ? RC.remoteCommand(LINKS, ['/w', LN]) : '';
       const fishRelease = M ? M.fishModel(releaseLine) : null;
       ok(rows.every((x) => !x.failed.length && !x.bad.length && !x.marked && x.unbuilt === 0 && x.saves >= 2 && x.sent > 10) && !!M && !!LINKS && fishRelease && fishRelease.cmds && fishRelease.cmds.some((c) => c[0] === 'touch' && c[1] === MARK) && M.oneCommand(M.fishModel, builtLine, ['sh', '-c', LINKS, 'sh', RC.encodeArg('/w'), RC.encodeArg(LN)]),
-        `the roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's but the ${x.saves} saves' own line, a debt row)`).join(', ')}: a folder of ${HOSTILE.length} hostile names and a link named «${LINK}» — listed (the link a folder), read, previewed, a range read, stated, stood (a «~/» path as shqp read it), made, copied, renamed, moved, removed, written (a new file and a save over one), its folder sized (du), downloaded${hasTar ? ', archived, listed, an entry previewed, extracted, fetched' : ''}${hasZip ? ', zipped' : ''}; no marker made — the listing's link test under the fish MODEL: the release's line ${fishRelease && fishRelease.cmds ? fishRelease.cmds.length : '?'} commands, a «touch» among them; the built one ONE (said as a model)`, JSON.stringify(rows));
+        `the roads under ${rows.map((x) => `${x.shell} (${x.sent} commands, every one the builder's — the ${x.saves} saves' among them)`).join(', ')}: a folder of ${HOSTILE.length} hostile names and a link named «${LINK}» — listed (the link a folder), read, previewed, a range read, stated, stood (a «~/» path as shqp read it), made, copied, renamed, moved, removed, written (a new file and a save over one), its folder sized (du), downloaded${hasTar ? ', archived, listed, an entry previewed, extracted, fetched' : ''}${hasZip ? ', zipped' : ''}; no marker made — the listing's link test under the fish MODEL: the release's line ${fishRelease && fishRelease.cmds ? fishRelease.cmds.length : '?'} commands, a «touch» among them; the built one ONE (said as a model)`, JSON.stringify(rows));
       // r11898 (B-3972): the listing under busybox, its RED — busybox's sh and ash run busybox's OWN find (no -printf) and stat (its «stat -f»
       // is the FILE SYSTEM's status): the release's lines (scripts/fixtures/b3972-release-listing.txt, in a copy of this tree's
       // remote-fs.js) list NOTHING of the folder under the same shell; the tip's list every name (and the rows above hold it to every road)

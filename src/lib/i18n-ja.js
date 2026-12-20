@@ -1105,6 +1105,8 @@ export default {
   "the write did not reply — it may have been saved": "書き込みの応答がありません — 保存されている可能性があります",
   "the write did not reply — it may have been saved, or the file there may be incomplete": "書き込みに応答がありません — 保存されている可能性も、あちらのファイルが不完全な可能性もあります",
   "it never started": "開始されませんでした",
+  "not saved: the path holds a NUL character, which cannot be sent to that machine — nothing was sent, the file there is as it was": "保存されていません：パスに NUL 文字が含まれていて、そのマシンに送れません——何も送られておらず、向こうのファイルは元のままです",   // B-3972 unit 2 (主开发 r14388 (2)): a save whose path the one builder refuses
+  "not saved: the path is too long to send to that machine — nothing was sent, the file there is as it was": "保存されていません：パスが長すぎて、そのマシンに送れません——何も送られておらず、向こうのファイルは元のままです",
   "there is no such file yet": "このファイルはまだありません",
   "An earlier save of this file never replied — if it lands late it can replace newer text: reload to check": "このファイルの前回の保存は応答がありませんでした — 遅れて書き込まれると新しい内容を上書きする恐れがあります。再読み込みして確認してください",
   "An earlier save of this file never replied — if it lands late it can replace newer text": "このファイルの前回の保存は応答がありませんでした — 遅れて書き込まれると新しい内容を上書きする恐れがあります",
