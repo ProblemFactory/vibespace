@@ -38,6 +38,16 @@
 import { REPO, LIB, read, J, tick, made, mkEl, toasts, toastText, S, T, CID, GB, chat, files, DESKS, TRIPLE, SINGLE, DOC, ids, sessionEntries, MODEL, loadHandler, hub, refusals, acks, RealDM, RealLM, world, switchTo, loadLifecycle, pageOn, press, sessionIds } from './layout-dup-world.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { scratchDir } from './scratch.mjs';
+// 主开发 r14404 (3), lane bl-tests-a: A SAVE'S ANSWER IS WAITED ON, NOT A CLOCK. A page is SETTLED when the page itself says so —
+// no switch or apply gate (dm._restoring, lm._restoring), no deferred save (lm._deferT), no relayed record waiting (lm._pendingRemote),
+// every layout-sync it sent answered by an ack or a refusal (lm._unacked: noteLayoutSent adds, _settleSave takes away), no re-sync
+// after a reconnect, and no save DUE (asked after the last save left while the page is dirty or owes a desktop). A wait after an act
+// whose checks read only that save and its answer waits for every page of its leg to be settled, the old tick its CEILING: reached,
+// the leg goes on exactly as it did. A wait whose claim is an ABSENCE keeps its time (only time shows an absence).
+const settledOf = (P) => { const lm = P.lm, dm = P.dm;
+  return !dm._restoring && !lm._restoring && !lm._deferT && !(lm._pendingRemote && lm._pendingRemote.size) && !(lm._unacked && lm._unacked.length) && !lm._resyncing
+    && (!(lm._saveAskedAt > (lm._savedAt || 0)) || !(lm._userDirty || (typeof lm._owedDesks === 'function' && lm._owedDesks().size))); };
+const answered = async (ceilingMs, ...pages) => { const t0 = Date.now(); await tick(0); while (Date.now() - t0 < ceilingMs) { if (pages.every(settledOf)) return true; await tick(20); } return false; };
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -113,7 +123,7 @@ async function breakerLegs({ WSH, DM = RealDM, LM = RealLM, quiet = false, legs 
     leg(quietSends === 1, `§3 B THE BREAKER: a refused record the page cannot change is NEVER re-sent unchanged — 1 write in 5 s, never a cadence (the rearm after the refusal cancelled: the capture equals the refused one) — here ${quietSends}`, W.syncs('desk-x').map((m) => m.sentAt));
     W.act(); await tick(1200);
     leg(W.syncs('desk-x').length === 1, '§3 B …a person\'s act that changes nothing is still held (the same record)', W.syncs('desk-x').length);
-    W.wins.get('x-1').gridBounds = { left: 0.5, top: 0.5, width: 0.25, height: 0.25 }; W.act(); await tick(1200);
+    W.wins.get('x-1').gridBounds = { left: 0.5, top: 0.5, width: 0.25, height: 0.25 }; W.act(); await answered(1200, W);
     W.wins.get('x-1').gridBounds = { left: 0.6, top: 0.5, width: 0.25, height: 0.25 }; W.act(); await tick(1200);
     const said = toasts(t0).filter((e) => /disagree/.test(toastText(e)));
     leg(W.syncs('desk-x').length === 3 && said.length === 1, '§3 B …each act that changes the record is sent (and refused); the 2nd refusal of one key is said ONCE — «This page and the server disagree about desktop “Desk X” — reload…»', { writes: W.syncs('desk-x').length, said: said.map(toastText) });
@@ -133,7 +143,7 @@ async function censusLegs(install, { quiet = false } = {}) {
   const failed = [];
   const leg = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`leg: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (!quiet) ok(verdictOf(c), n, extra); if (!c) failed.push(n); return !!c; };
   const rows = [];
-  const settle = async (W) => { W.act(); await tick(1300); };
+  const settle = async (W, ...others) => { W.act(); await answered(1300, W, ...others); };   // 主开发 r14404: the answer, the old 1300 ms its ceiling
   // THE PERSON'S OPEN (a sidebar row, the palette, a For-you link — attachSession, not a replay) — page 1 on X, then page 2 on Y
   {
     const H = hub(loadHandler(), DOC(SINGLE()));
@@ -143,7 +153,7 @@ async function censusLegs(install, { quiet = false } = {}) {
     const one = H.peak();
     const P2 = pageOn(H, install, 'desk-y');
     P2.app.attachSession(S, 'Atlas notes', '/srv/u/atlas', { mode: 'chat', backend: 'claude', backendSessionId: CID });
-    await tick(1200); await settle(P2);
+    await tick(1200); await settle(P2, P1);
     const two = H.peak();
     rows.push(['attachSession — a person opens the conversation on a page that has not built its desktop', one, two]);
     leg(one === 1 && two === 1 && P1.dm.activeDesktopId === 'desk-v' && P2.dm.activeDesktopId === 'desk-v', `§5 E THE WRITER: a person opening S (the REAL attachSession) on a page that has not built V goes TO V — its switch builds V's window; on two pages no write ever lists S twice (2.369.374: 2, then 3 — the triple) — peak here ${one}, then ${two}`, { one, two, now: sessionEntries(H.layouts()), p1: P1.dm.activeDesktopId, p2: P2.dm.activeDesktopId });
@@ -190,9 +200,9 @@ async function r2Legs({ WSH = loadHandler(), DM = RealDM, LM = RealLM, install =
     const H = hub(WSH, DOC(TWO()));
     const A = world({ records: TWO(), active: 'desk-x', DM, LM, H }), B = world({ records: TWO(), active: 'desk-v', DM, LM, H });
     const t0 = made.length, v0 = J(H.layouts().desktops['desk-v'].autoSave.windows);
-    A.act(); await tick(2500);
+    A.act(); await answered(2500, A, B);
     const vAfter = J(H.layouts().desktops['desk-v'].autoSave.windows); // after A's refusal and its reconciled re-send — before B's own act writes V
-    B.act(); await tick(2500);
+    B.act(); await answered(2500, B, A);
     const aSock = A.sock(), vRefused = refusals(aSock).filter((f) => f.desktopId === 'desk-v');
     leg(gateOf(vRefused.some((f) => (f.unexplained || []).includes('win-v-s'))) && !H.logs.some((l) => /duplicate window\(s\) left/.test(l)), `§7 r2 A: the HUB refuses A's dedup of V's copy — another client has S attached (no write lets the copy go) — refusals of V ${J(vRefused.map((f) => f.unexplained))}`, H.logs.filter((l) => /layout-sync/.test(l)).slice(0, 4));
     leg(vAfter === v0, '§7 r2 A + r3 G: …and after the refusal the hub\'s record of V is JSON-equal to the record before the proposal (every row, every field)', JSON.parse(vAfter));
@@ -200,14 +210,14 @@ async function r2Legs({ WSH = loadHandler(), DM = RealDM, LM = RealLM, install =
     leg(J(sessionEntries(H.layouts()).sort()) === J(['desk-v:win-v-s', 'desk-x:win-x-s']), '§7 r2 A: …both entries stay on the hub while both are shown (the verdict is the hub\'s: another client has S attached)', sessionEntries(H.layouts()));
     leg(toasts(t0).length === 0, `§7 r2 A: …and nothing is said on either page (here ${toasts(t0).length})`, toasts(t0).map(toastText));
     // the refused dedup is KEPT: A visits V and the person closes v-1 — the close lands beside the kept copy (claim 1's probe d)
-    await switchTo(A, 'desk-v'); A.app.wm.closeWindow('v-1'); A.act(); await tick(1500);
+    await switchTo(A, 'desk-v'); A.app.wm.closeWindow('v-1'); A.act(); await answered(1500, A, B);
     const v = ids(H.layouts().desktops['desk-v'].autoSave.windows);
     leg(J(v) === J(['win-v-s']), `§7 r2 A: …the refused copy is KEPT on A, so A's person's close of v-1 lands (V = [win-v-s]); nothing re-proposes it (with the kept row gone the copy is dropped again, the hub swallows the repeat and the close is lost) — V ${J(v)}`, H.logs.filter((l) => /REFUSED|STORM/.test(l)).slice(0, 3));
   }
   if (want('H')) {
     // THE BREAKER for a desktop NOT on show (claim 1's probe h): V refused, then four acts on X re-send nothing of V
     const W = world({ records: { 'desk-x': [files('x-1', 1), files('x-2', 2)], 'desk-v': [files('v-1', 0)] }, active: 'desk-x', DM, LM, refuseAll: (c) => (c.desktopId === 'desk-v' ? c.state : null) });
-    W.dm.moveWindowToDesktop('x-2', 'desk-v'); W.act(); await tick(1200);
+    W.dm.moveWindowToDesktop('x-2', 'desk-v'); W.act(); await answered(1200, W);
     for (let i = 0; i < 4; i++) { W.act(); await tick(800); }
     leg(W.syncs('desk-v').length === 1, `§7 r2 THE BREAKER on a desktop NOT on show: its refused record is never re-sent by four acts elsewhere — V written ${W.syncs('desk-v').length}× (holdsBack off: once per act)`, W.syncs('desk-v').map((m) => ids(m.state.windows)));
   }
@@ -215,7 +225,7 @@ async function r2Legs({ WSH = loadHandler(), DM = RealDM, LM = RealLM, install =
     const recs = { 'desk-x': [files('x-1', 1), chat('win-x-s', S, 0)], 'desk-y': [files('y-1', 0)], 'desk-v': [member(files('v-h', 0), ['v-h', 'win-v-s', 'v-g']), member(chat('win-v-s', S, 1), ['v-h', 'win-v-s', 'v-g']), member(files('v-g', 2), ['v-h', 'win-v-s', 'v-g'])] };
     const H = hub(WSH, DOC(recs));
     const W = world({ records: recs, active: 'desk-x', DM, LM, H });
-    W.act(); await tick(1500);
+    W.act(); await answered(1500, W);
     const v = H.layouts().desktops['desk-v'].autoSave.windows;
     const host = v.find((w) => w.winId === 'v-h') || {}, guest = v.find((w) => w.winId === 'v-g') || {};
     leg(J(ids(v)) === J(['v-h', 'v-g']) && J(host.tabChain && host.tabChain.tabs) === J(['v-h', 'v-g']) && !host.isTabGuest && J(guest.tabChain && guest.tabChain.tabs) === J(['v-h', 'v-g']) && guest.isTabGuest === true, '§7 r2 B: A DEDUPED COPY LEAVES ITS TAB GROUP TOO — V = [v-h, v-g] and the members\' recorded chain no longer names win-v-s (b3a058eb2: the host kept [v-h, win-v-s, v-g] — a member no record lists)', v.map((w) => [w.winId, w.tabChain && w.tabChain.tabs, !!w.isTabGuest]));
@@ -257,9 +267,9 @@ async function r3Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const H = hub(handler(), DOC(TWO()));
     const { A, B } = pair(H);
     const t0 = made.length;
-    B.act(); await tick(1800);
+    B.act(); await answered(1800, B, A);
     B.hangUp();
-    A.act(); await tick(2500);
+    A.act(); await answered(2500, A, B);
     const tr = traceOf(H);
     leg(entries(H) === J(['desk-x:win-x-s']) && verdictOf(tr.some((e) => e.id === 'win-v-s' && e.by === 'win-x-s')), `§8 r3 F1: B's socket closed — the hub hears no page there and accepts A's dedup, TRACING it beside V's record (desktops[V].dupsLeft names win-v-s by win-x-s) — trace ${J(tr)}`, H.logs.filter((l) => /layout-sync/.test(l)).slice(0, 4));
     B.reconnect(); await tick(2800);
@@ -274,9 +284,9 @@ async function r3Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
       const { A, B } = pair(H);
       const t0 = made.length, how = hidden ? 'V hidden on B (B moved on to Y)' : 'V on show on B';
       if (hidden) await switchTo(B, 'desk-y');
-      B.act(); await tick(1800);
+      B.act(); await answered(1800, B, A);
       B.hangUp(); await tick(120);
-      A.act(); await tick(2500);
+      A.act(); await answered(2500, A, B);
       const tr = traceOf(H);
       leg(entries(H) === J(['desk-x:win-x-s']) && verdictOf(tr.some((e) => e.id === 'win-v-s' && e.by === 'win-x-s')), `§8 r3 F2 (${how}): B's socket down — A's dedup is accepted and TRACED beside V's record — trace ${J(tr)}`, H.logs.filter((l) => /layout-sync/.test(l)).slice(0, 4));
       B.reconnect(); await tick(2800);
@@ -291,11 +301,11 @@ async function r3Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const H1 = hub(handler(), DOC(TWO()), { file });
     const { A, B } = pair(H1);
     const t0 = made.length;
-    B.act(); await tick(1800);
+    B.act(); await answered(1800, B, A);
     B.hangUp(); A.hangUp();
     const H2 = hub(handler(), null, { file });
     A.reconnect(H2); await tick(1200);
-    A.act(); await tick(2500);
+    A.act(); await answered(2500, A, B);
     leg(entries(H2) === J(['desk-x:win-x-s']) && verdictOf(traceOf(H2).some((e) => e.id === 'win-v-s')), `§8 r3 F3 (a NEW hub process over the same data/): A is back first and dedups — the new process knows no page: accepted, and traced on disk — entries ${entries(H2)}`, H2.logs.filter((l) => /layout-sync/.test(l)).slice(0, 4));
     B.reconnect(H2); await tick(2800);
     leg(!A.closed.length && !B.closed.length && gateOf(B.wins.has('win-v-s')) && entries(H2) === BOTH, `§8 r3 F3: …B is back on the new process: its re-read keeps the window it shows and its next save lists it again — closed [] on both, both entries on the hub (ab1226ff2: B closed win-v-s) — closed A ${J(A.closed)} B ${J(B.closed)}, entries ${entries(H2)}`);
@@ -309,9 +319,9 @@ async function r3Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const H1 = hub(handler(), DOC(TWO()), { file });
     const { A, B } = pair(H1);
     const t0 = made.length;
-    B.act(); await tick(1800);
+    B.act(); await answered(1800, B, A);
     B.hangUp(); await tick(120);
-    A.act(); await tick(2500);
+    A.act(); await answered(2500, A, B);
     A.hangUp();
     const H2 = hub(handler(), null, { file });
     leg(entries(H2) === J(['desk-x:win-x-s']) && verdictOf(traceOf(H2).some((e) => e.id === 'win-v-s' && e.by === 'win-x-s')), `§8 r3 F4: the old process accepted A's dedup while B was away — the NEW process reads the trace from data/ (${J(traceOf(H2))})`);
@@ -330,7 +340,7 @@ async function r3Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     B.lm._userDirty = false; B.lm._lastUserInputAt = 0;
     const before = J(H.layouts().desktops['desk-v'].autoSave.windows), bOps = B.ops.length, t0 = made.length;
     const bChain = () => { const w = B.wins.get('win-v-s'); return w && w._tabChain ? w._tabChain.tabs.join(',') : null; };
-    await switchTo(A, 'desk-v'); A.act(); await tick(3000);
+    await switchTo(A, 'desk-v'); A.act(); await answered(3000, A, B);
     const fr = refusals(A.sock()).filter((f) => f.desktopId === 'desk-v');
     leg(fr.length >= 1 && fr[0].reason === 'shrink-without-close' && J(fr[0].unexplained) === J(['win-v-s']) && !fr.some((f) => f.reason === 'chain-disagrees'), `§8 r3 G: A's dedup of the copy in V's group is refused (B shows S) — and nothing A sends after it is a record whose rows disagree (ab1226ff2: the shrunk host chain beside the restored guest row) — refusals ${J(fr.map((f) => [f.reason, f.unexplained || f.windows]))}`);
     leg(J(H.layouts().desktops['desk-v'].autoSave.windows) === before, '§8 r3 G: …the hub\'s record of V after the refusal is JSON-equal to the record before the proposal (every row, its chain, its active tab)', H.layouts().desktops['desk-v'].autoSave.windows.map((w) => [w.winId, w.tabChain && w.tabChain.tabs, w.tabChain && w.tabChain.active, !!w.isTabGuest]));
@@ -419,7 +429,7 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     await switchTo(B, 'desk-v'); await tick(1500);
     B.lm._userDirty = false; B.lm._lastUserInputAt = 0;
     const before = J(H.layouts().desktops['desk-v'].autoSave.windows), bOps = B.ops.length;
-    await switchTo(A, 'desk-v'); A.act(); await tick(3000);
+    await switchTo(A, 'desk-v'); A.act(); await answered(3000, A, B);
     const rA = () => refusals(A.sock()).filter((f) => f.desktopId === 'desk-v'), kA = () => acks(A.sock()).filter((f) => f.desktopId === 'desk-v');
     leg(rA().length === 1 && rA()[0].reason === 'shrink-without-close' && grpOf(A, 'v-h') === 'v-h,v-g@0' && grpOf(A, 'v-g') === 'v-h,v-g@0' && !A.lm.pendingChainOf('v-h'), `§9 r4 I: A's dedup of the grouped copy is refused (B shows S) — and A SHOWS the record's group around the members it builds: v-h + v-g grouped within the apply, nothing pending (36bd0c866: both loose for the page's life, the group pending on the copy) — v-h ${grpOf(A, 'v-h')}, v-g ${grpOf(A, 'v-g')}, pending ${J(A.lm.pendingChainOf('v-h')?.tabs || null)}, refusals ${J(rA().map((f) => f.reason))}`);
     leg(J(H.layouts().desktops['desk-v'].autoSave.windows) === before, '§9 r4 I: …and what A writes beside its kept copy agrees with it — the hub\'s V is still JSON-equal to the record before the proposal (G holds)', hubRows(H));
@@ -427,12 +437,12 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const n0 = rA().length, a0 = kA().length;
     const ch = { tabs: ['v-h', 'v-g'], active: 1, layout: 'tabs', order: ['v-h', 'v-g'] };
     for (const id of ch.tabs) { const w = A.wins.get(id); w._tabChain = ch; w._chainAt = Date.now(); }
-    A.act(); await tick(2500);
+    A.act(); await answered(2500, A, B);
     const vh = H.layouts().desktops['desk-v'].autoSave.windows.find((w) => w.winId === 'v-h');
     leg(rA().length === n0 && kA().length > a0 && J(hubRows(H).filter(([id]) => id !== 'v-z').map(([, c]) => c)) === J(['v-h,win-v-s,v-g', 'v-h,win-v-s,v-g', 'v-h,win-v-s,v-g']) && vh.tabChain.tabs[vh.tabChain.active] === 'v-g', `§9 r4 I: …A's regroup LANDS — acked, and the hub's group names the kept member (it rides every chain A sends for that group: [v-h, win-v-s, v-g] on all three rows, the person's shown tab v-g) (36bd0c866: 'chain-disagrees', 0 acks) — new refusals ${rA().length - n0}, new acks ${kA().length - a0}, hub ${J(hubRows(H))}`);
     // a later act on V: the person moves v-z (an unrelated window)
     const a1 = kA().length;
-    A.wins.get('v-z').gridBounds = { left: 0.5, top: 0.5, width: 0.2, height: 0.2 }; A.act(); await tick(2500);
+    A.wins.get('v-z').gridBounds = { left: 0.5, top: 0.5, width: 0.2, height: 0.2 }; A.act(); await answered(2500, A, B);
     const vz = H.layouts().desktops['desk-v'].autoSave.windows.find((w) => w.winId === 'v-z');
     leg(rA().length === n0 && kA().length > a1 && J(vz.gridBounds) === J({ left: 0.5, top: 0.5, width: 0.2, height: 0.2 }), `§9 r4 I: …and A's later move of v-z lands (36bd0c866: refused 'chain-disagrees', the hub's box unchanged) — hub v-z ${J(vz.gridBounds)}`);
     leg(!B.ops.slice(bOps).some((o) => o[0] === 'ungroup') && toasts(t0).length === 0, `§9 r4 I: …B's group was never taken apart, and nothing was said — B ops ${J(B.ops.slice(bOps))}, toasts ${toasts(t0).length}`, toasts(t0).map(toastText));
@@ -446,7 +456,7 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const told = toasts(t2).map(toastText);
     leg(gateOf(rA().slice(n2).some((f) => f.reason === 'chain-disagrees')) && gateOf(grpOf(A, 'v-h')) && gateOf(grpOf(A, 'v-h').startsWith('v-h,v-g')) && !A.wins.get('v-z')._tabChain && told.length === 1 && verdictOf(/did not match the server's — this page now shows the server's/.test(told[0])), `§9 r4 I: an injected disagreement is REPAIRED on the page — refused 'chain-disagrees', the page takes the hub's groups (v-h + v-g again, v-z alone) and says so ONCE — v-h ${grpOf(A, 'v-h')}, v-z ${grpOf(A, 'v-z')}, toasts ${J(told)}`);
     const a3 = kA().length, n3 = rA().length;
-    A.wins.get('v-z').gridBounds = { left: 0.1, top: 0.6, width: 0.2, height: 0.2 }; A.act(); await tick(2500);
+    A.wins.get('v-z').gridBounds = { left: 0.1, top: 0.6, width: 0.2, height: 0.2 }; A.act(); await answered(2500, A, B);
     const vz2 = H.layouts().desktops['desk-v'].autoSave.windows.find((w) => w.winId === 'v-z');
     leg(kA().length > a3 && rA().length === n3 && J(vz2.gridBounds) === J({ left: 0.1, top: 0.6, width: 0.2, height: 0.2 }) && toasts(t2).length === 1, `§9 r4 I: …and the page's next write is ACKED — the desktop stays writable (v-z's move lands) — new acks ${kA().length - a3}, new refusals ${rA().length - n3}, hub v-z ${J(vz2.gridBounds)}`);
   }
@@ -460,13 +470,13 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const A = world({ records: recs(), active: 'desk-x', DM, LM, H }), B = world({ records: recs(), active: 'desk-v', DM, LM, H });
     for (const P of [A, B]) stubChains(P);
     B.app.wm.restoreTabChain(G3, 1);
-    B.act(); await tick(2600);
+    B.act(); await answered(2600, B, A);
     if (hidden) { await switchTo(B, 'desk-y'); await tick(600); }
     B.lm._userDirty = false; B.lm._lastUserInputAt = 0;
     const pre = J(H.layouts().desktops['desk-v'].autoSave.windows), bOps = B.ops.length, aOps = A.ops.length, t0 = made.length;
     const how = hidden ? 'V hidden on B' : 'V on show on B';
     B.hangUp();
-    A.act(); await tick(3000);
+    A.act(); await answered(3000, A, B);
     leg(!hubRows(H).some(([id]) => id === 'win-v-s') && verdictOf(traceOf(H).some((e) => e.id === 'win-v-s')), `§9 r4 ${k} (${how}): B's socket down — A's dedup of the copy in V's group is accepted and traced — hub ${J(hubRows(H))}`);
     B.reconnect(); await tick(4500);
     leg(!B.closed.length && grpOf(B, 'win-v-s') === 'v-h,win-v-s,v-g@1' && !B.ops.slice(bOps).length, `§9 r4 ${k} (${how}): A KEPT WINDOW KEEPS ITS GROUP — B back: win-v-s still in [v-h, win-v-s, v-g], its tab in front, no ungroup / rebuild (36bd0c866 on show: win-v-s torn out, «ungroup v-h, chain v-h,v-g») — win-v-s ${grpOf(B, 'win-v-s')}, B ops ${J(B.ops.slice(bOps))}, closed ${J(B.closed)}`);
@@ -481,8 +491,8 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const H = hub(handler(), DOC(recs()));
     const t0 = made.length;
     const A = world({ records: recs(), active: 'desk-x', DM, LM, H });
-    A.act(); await tick(3000);
-    A.app.wm.closeWindow('win-x-s'); A.act(); await tick(3000);
+    A.act(); await answered(3000, A);
+    A.app.wm.closeWindow('win-x-s'); A.act(); await answered(3000, A);
     A.hangUp();
     const L0 = H.layouts(); L0.desktops['desk-v'] = { ...L0.desktops['desk-v'], autoSave: { windows: [files('v-1', 0), chat('win-v-s', S, 1)], grid: null, updatedAt: Date.now() + 5 } };
     const spread = (L0.desktops['desk-v'].dupsLeft || []).some((e) => e.id === 'win-v-s');
@@ -490,7 +500,7 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const B = world({ records: now(), active: 'desk-v', DM, LM, H }), C = world({ records: now(), active: 'desk-v', DM, LM, H });
     for (const P of [B, C]) { const st = H.layouts().desktops; for (const d of Object.keys(st)) P.dm.noteStamp(d, st[d].autoSave.updatedAt); P.lm._userDirty = false; P.lm._lastUserInputAt = 0; }
     await tick(500);
-    C.app.wm.closeWindow('win-v-s'); C.act(); await tick(4000);
+    C.app.wm.closeWindow('win-v-s'); C.act(); await answered(4000, C, A, B);
     leg(gateOf(spread) && J(ids(H.layouts().desktops['desk-v'].autoSave.windows)) === J(['v-1']) && gateOf(B.closed.includes('win-v-s')) && !B.wins.has('win-v-s') && !C.wins.has('win-v-s'), `§9 r4 K: A PERSON'S CLOSE IS NEVER UNDONE BY A KEEP — the restored V lists win-v-s while the trace (spread) still names it; C's person closes it: it leaves the hub's record and every page (36bd0c866: B kept it and re-listed it — the close undone on the hub and on C's own screen) — hub V ${J(ids(H.layouts().desktops['desk-v'].autoSave.windows))}, B closed ${J(B.closed)}, C windows ${J([...C.wins.keys()])}`);
     leg(!traceOf(H).some((e) => e.id === 'win-v-s') && toasts(t0).length === 0, `§9 r4 K: …the close's own write took win-v-s out of the trace (only a 'dup' drop enters it; a person's act leaves it) — trace ${J(traceOf(H))}, toasts ${toasts(t0).length}`);
   }
@@ -526,7 +536,7 @@ async function r4Legs({ over = {}, DM = RealDM, LM = RealLM, install = null, qui
     const H = hub(handler(), DOC(recs()), { alive: sids });
     const B = world({ records: recs(), active: 'desk-v', DM, LM, H });
     const A = H.connect(); for (const s of sids) H.attach(A, s);
-    B.act(); await tick(1800);
+    B.act(); await answered(1800, B);
     B.hangUp();
     const vNow = () => H.layouts().desktops['desk-v'].autoSave;
     await A.send({ type: 'layout-sync', desktopId: 'desk-v', state: { ...vNow(), windows: [files('v-0', 0)] }, evidence: sids.map((s, i) => ({ id: `win-v-${i + 1}`, why: 'dup', by: `win-x-${i + 1}` })), sentAt: Date.now(), viewport: 'desktop', base: vNow().updatedAt });
@@ -574,12 +584,12 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     const A = world({ records: recs(), active: 'desk-x', DM, LM, H }), B = world({ records: recs(), active: 'desk-v', DM, LM, H });
     for (const P of [A, B]) inPlace(P);
     B.app.wm.restoreTabChain(G3, 1);
-    B.act(); await tick(2600);
+    B.act(); await answered(2600, B, A);
     B.lm._userDirty = false; B.lm._lastUserInputAt = 0;
     B.hangUp();
-    A.act(); await tick(3000);
+    A.act(); await answered(3000, A, B);
     await switchTo(A, 'desk-v'); await tick(1500);
-    if (change) { merge(A, 'v-h', 'v-n'); await tick(2500); }
+    if (change) { merge(A, 'v-h', 'v-n'); await answered(2500, A, B); }
     const want0 = change ? 'v-h,v-g,v-n' : 'v-h,v-g', grp = (id) => (A.wins.get(id)?._tabChain?.tabs || []).join(',');
     const aOps = A.ops.length, aS = A.syncs('desk-v').length, rA = () => refusals(A.sock()).filter((f) => f.desktopId === 'desk-v'), r0 = rA().length, t0 = made.length;
     const stood = grp('v-h') === want0;
@@ -590,7 +600,7 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     const riding = change ? J(['v-h,win-v-s,v-g,v-n', 'v-h,win-v-s,v-g,v-n', 'v-h,win-v-s,v-g,v-n', 'v-h,win-v-s,v-g,v-n']) : J(['v-h,win-v-s,v-g', 'v-h,win-v-s,v-g', 'v-h,win-v-s,v-g']);
     leg(gateOf(stood) && gateOf(seen.every((x) => x === want0)) && !chainOps(A, aOps).length && !A.lm.pendingChainOf('v-h') && hubV === riding && toasts(t0).length === 0, `§10 r5 ${k}: A COPY THIS PAGE CANNOT BUILD IS A GHOST — B's keep re-send lists win-v-s in its group again; A (it shows S on X) keeps its own group [${want0}] standing for 5 s, no ungroup / rebuild, nothing pending; the hub holds it with the copy riding${change ? ' (A\'s change kept)' : ''} (4ad07d751: A ungrouped v-h, both loose until its next act) — A v-h ${J(seen)}, A ops ${J(chainOps(A, aOps))}, hub ${hubV}`);
     const kn = acks(A.sock()).filter((f) => f.desktopId === 'desk-v').length;
-    A.wins.get('v-g').gridBounds = { left: 0.6, top: 0.1, width: 0.3, height: 0.3 }; A.wins.get('v-g')._boundsAt = Date.now(); A.act(); await tick(2500);
+    A.wins.get('v-g').gridBounds = { left: 0.6, top: 0.1, width: 0.3, height: 0.3 }; A.wins.get('v-g')._boundsAt = Date.now(); A.act(); await answered(2500, A, B);
     leg(rA().length === r0 && acks(A.sock()).filter((f) => f.desktopId === 'desk-v').length > kn && grp('v-h') === want0 && A.syncs('desk-v').length > aS, `§10 r5 ${k}: …A's next act lands at once — acked, NO refusal (a copy the hub let go is asked for once: the re-list is B's keep, carried — 4ad07d751: one silent 'shrink-without-close' first) — new refusals ${J(rA().slice(r0).map((f) => f.reason))}`);
   }
   if (want('O3') || want('O3a')) {
@@ -603,7 +613,7 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
       const t0 = made.length;
       await switchTo(A, 'desk-v'); if (gap) await tick(gap);
       const formed = (A.wins.get('v-h')?._tabChain?.tabs || []).join(',');
-      merge(A, 'v-h', 'v-z'); await tick(4000);
+      merge(A, 'v-h', 'v-z'); await answered(4000, A);
       const rows = J(hubRows(H).map(([, c]) => c));
       leg(formed === 'v-h,v-g' && refusals(A.sock()).length === 0 && toasts(t0).length === 0 && rows === J(['v-h,v-g,v-z', 'v-h,v-g,v-z', 'v-h,v-g,v-z']) && (A.wins.get('v-z')?._tabChain?.tabs || []).join(',') === 'v-h,v-g,v-z', `§10 r5 O3 (merge at ${gap} ms): …the group stands the moment the page arrives (v-h + v-g, the copy a ghost) and the person's merge onto it LANDS — 0 refusals, 0 toasts, the hub's V = the merge (A's dedup of the copy accepted with it: nobody else shows S) (4ad07d751: 'chain-disagrees', then the repair undid the merge and said so) — formed ${formed}, refusals ${J(refusals(A.sock()).map((f) => f.reason))}, hub ${rows}, toasts ${J(toasts(t0).map(toastText))}`);
     }
@@ -617,7 +627,7 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     const A = world({ records: recs(), active: 'desk-x', DM, LM, H }); inPlace(A); stamps(A, H);
     const t0 = made.length;
     await switchTo(A, 'desk-v'); await tick(2500);
-    merge(A, 'v-h', 'v-z'); await tick(4000);
+    merge(A, 'v-h', 'v-z'); await answered(4000, A, B);
     const rows = J(hubRows(H).map(([id, c]) => id + ':' + c)), r = refusals(A.sock()).map((f) => f.reason + ':' + J(f.unexplained || f.windows || []));
     leg(J(r) === J(['shrink-without-close:["win-v-s"]']) && rows === J(['v-h:v-h,win-v-s,v-g,v-z', 'win-v-s:v-h,win-v-s,v-g,v-z', 'v-g:v-h,win-v-s,v-g,v-z', 'v-z:v-h,win-v-s,v-g,v-z']) && (B.wins.get('win-v-s')?._tabChain?.tabs || []).join(',') === 'v-h,win-v-s,v-g,v-z' && !B.closed.length && toasts(t0).length === 0, `§10 r5 O4: …and with the copy KEPT (B shows S — the dedup's one refusal is the hub's r2 verdict, silent) the merge lands WITH THE GHOST RIDING it: every row of the hub's group names win-v-s, B keeps its window inside the merged group — refusals ${J(r)}, hub ${rows}, B ${(B.wins.get('win-v-s')?._tabChain?.tabs || []).join(',')}, toasts ${toasts(t0).length}`);
   }
@@ -658,9 +668,9 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     const H = hub(handler(), DOC(TWO()));
     const A = world({ records: TWO(), active: 'desk-x', DM, LM, H }), B = world({ records: TWO(), active: 'desk-v', DM, LM, H });
     const t0 = made.length;
-    B.act(); await tick(1800);
+    B.act(); await answered(1800, B, A);
     if (k === 'N2') H.stop(S); else B.hangUp();
-    A.act(); await tick(2500);
+    A.act(); await answered(2500, A, B);
     const traced = traceOf(H).some((e) => e.id === 'win-v-s' && e.sid === S);
     if (k === 'N2') {
       await tick(1500);
@@ -674,7 +684,7 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     { const st = H.layouts().desktops; for (const d of Object.keys(st)) C.dm.noteStamp(d, st[d].autoSave.updatedAt); }
     await tick(300);
     const w1 = C.wins.get('v-1'); w1.gridBounds = { left: 0.5, top: 0.5, width: 0.2, height: 0.2 }; w1._movedAt = Date.now();
-    C.act(); await tick(3000);
+    C.act(); await answered(3000, C, A, B);
     const afterC = traceOf(H).some((e) => e.id === 'win-v-s');
     B.reconnect(); await tick(3000);
     const hubV = ids(H.layouts().desktops['desk-v'].autoSave.windows);
@@ -697,7 +707,7 @@ async function r5Legs({ over = {}, WSH = null, DM = RealDM, LM = RealLM, install
     A.act(); await tick(3500);
     A.app.ws.send = send;
     const told = toasts(t0).map(toastText), vh = (A.wins.get('v-h')?._tabChain?.tabs || []).join(','), a1 = kA().length;
-    A.wins.get('v-q').gridBounds = { left: 0.1, top: 0.6, width: 0.2, height: 0.2 }; A.wins.get('v-q')._boundsAt = Date.now(); A.act(); await tick(2500);
+    A.wins.get('v-q').gridBounds = { left: 0.1, top: 0.6, width: 0.2, height: 0.2 }; A.wins.get('v-q')._boundsAt = Date.now(); A.act(); await answered(2500, A);
     const hv = (H.layouts().desktops['desk-v'].autoSave.windows.find((w) => w.winId === 'v-q') || {}).tabChain;
     leg(gateOf(rA().slice(r0).some((f) => f.reason === 'chain-disagrees')) && vh === 'v-h,v-z,v-q' && !A.wins.get('v-g')._tabChain && told.length === 1 && kA().length > a1 && gateOf(hv) && gateOf(hv.tabs.includes('v-q')) && gateOf(hv.tabs.includes('v-z')) && verdictOf(hv.tabs.includes('v-h')), `§10 r5 P1: AN ACT MADE AFTER THE REFUSED WRITE LEFT SURVIVES THE REPAIR — the injected write is refused 'chain-disagrees' and repaired ONCE (v-g off the stale group), while the person's merge of v-q made since stands on the page and lands on the hub at the next write (4ad07d751's repair: every touched group taken — v-h + v-g again, v-z and v-q loose) — v-h ${vh}, v-g ${(A.wins.get('v-g')?._tabChain?.tabs || []).join(',') || 'alone'}, toasts ${J(told)}, hub v-q ${J(hv && hv.tabs)}`);
   }
