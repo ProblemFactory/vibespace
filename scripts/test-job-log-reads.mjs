@@ -686,7 +686,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   const MOD = { JobManager };
   const ON_LOG_LINE = copy([["this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8')", "this._logAsk(job, () => (this.d.recFs || fs.promises).readFile(f, 'utf-8')"]]);   // MUTANT: the records on the log line
   const WIDE = copy([['const REC_READS_OUT_MAX = 1,', 'const REC_READS_OUT_MAX = 8,']]);   // MUTANT: no cap of one
-  const ANY_WHOLE = copy([["const recWhole = (name, v) => name !== 'pid.json' || (", "const recWhole = (name, v) => true || ("]]);   // MUTANT: a stamp with no start kept
+  const ANY_WHOLE = copy([["const recWhole = (name, v) => name === 'bound.json' || (name === 'pid.json' && ", "const recWhole = (name, v) => name === 'bound.json' || name === 'pid.json' || ("]]);   // MUTANT: a stamp with no start kept
   const NO_WAIT = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa);", "if (false) return this._stopWaitsForRecord(job, r0, force, pa);"]]);   // MUTANT: the Stop does not wait
   const OLD_NOPID = copy([["  _noPidFile(job, run) { const a = this._recKept(job, run, 'pid.json'); return a.state === 'missing' && a.askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS); }", "  _noPidFile(job, run) { try { fs.statSync(path.join(this._ctlDir(job, run.startedAt), 'pid.json')); return false; } catch (e) { return !!(e && e.code === 'ENOENT'); } }"]]);   // MUTANT: the tip's stat
   const OLD_BESIDE = copy([["      if (a && a.state === 'unreadable') { const what = recWaits(a) ?", "      if (false) { const what = recWaits(a) ?"]]);   // MUTANT: not read taken for «nothing beside»
@@ -869,7 +869,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   };
   // (j) 主开发 r14210 M3: «WHOLE» IS A RULE OF WHAT IS KEPT — a stamp that parses with no start (a refused wrapper's where there is no
   // procfs) is ANSWERED as data to its reader, as the base did, and not kept (asked again)
-  const WHOLE_ANSWER = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, ...(recWhole(name, a.value) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' && recWhole(name, a.value) ? { state: 'data', value: a.value } : a.state === 'data' ? { state: 'unreadable', code: 'not whole yet', askedAt }"]]);   // MUTANT: the tip — such a stamp answered «not whole yet»
+  const WHOLE_ANSWER = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' && (name === 'exit.json' ? gone : recWhole(name, a.value)) ? { state: 'data', value: a.value, askedAt } : a.state === 'data' ? { state: 'unreadable', code: 'not whole yet', askedAt }"]]);   // MUTANT: the tip — such a stamp answered «not whole yet»
   const sceneJ = async (Mod, tag) => {
     const dir = mkDir('slicea-m3-' + tag), J = started(engineOf(Mod, dir, undefined, {}));
     const j = mkJob('jb-1ec1j001', { runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j); const run = j.runs[0];
@@ -905,7 +905,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   // (l) 主开发 r14247: A PRESS's OWN DOOR CAN WAIT — a Stop right after its run's record appears, pressed AS ITS DOOR PRESSES IT (pressReady
   // first): on a healthy file layer it stops AT ONCE (the base's verdict, its signal counted, never delivered); with the file layer held it
   // waits past the line's bound and says so (nothing signalled). RED: the door without its helper — the healthy press waits on «not read yet»
-  const NO_HELPER = copy([["    return run ? this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json']], { fresh: true }) : null;", "    return null;"]]);   // MUTANT: no helper at the door
+  const NO_HELPER = copy([["    return run ? this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json'], [job, run, 'stopping.json'], [job, run, 'exit.json']], { fresh: true }) : null;", "    return null;"]]);   // MUTANT: no helper at the door
   const sceneL = async (Mod, tag) => {
     const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
     const sig0 = PI.signalIdentity, sigs = []; PI.signalIdentity = (id, s) => { sigs.push(s); return { ok: true }; };   // counted, never delivered
@@ -923,6 +923,95 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       await (J.pressReady(B) || null); const sB = J.stop(B) || {};
       return { healthy, held: { waits: sB.waits || null, words: sB.words || '', stopping: !!B._stopRequested } };
     } finally { PI.signalIdentity = sig0; if (J) { for (const j of J.jobs.values()) for (const x of j._killSteps || []) clearTimeout(x); try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (m) row B-1ec1 slice B (主开发 r14412 (b) 1): AN EXIT RECORD IS KEPT ONLY ONCE WHOLE AND ITS WRAPPER PROVEN GONE — read while its wrapper
+  // still lives (its late wait) the record is that read's answer, not kept; rewritten (the leg changes its code to tell the two apart) and the
+  // wrapper proven gone, the pass asks it again and ends the run on the REWRITE. RED: a copy that keeps an exit record at its first whole read
+  const KEEP_FIRST = copy([["      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }", "      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? true : recWhole(name, a.value)) ? {} : { notWhole: true }) }"]]);   // MUTANT: kept at its first whole read
+  const deadKid = async (kid) => { try { kid.kill('SIGKILL'); } catch { } await waitFact(() => !PI.identityOf(kid.pid), 3000); };
+  const sceneM = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('sliceb-keep-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, {}));
+      const j = mkJob('jb-1ec1m001', { kind: 'task', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1), ef = path.join(ctl, 'exit.json'); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      fs.writeFileSync(ef, JSON.stringify({ code: 0, endedAt: Date.now() }));   // the wrapper's end record, written FIRST (its late wait follows)
+      await (J.pressReady(j) || null);   // a reader while the wrapper still lives
+      const first = run._rec && run._rec['exit.json'], keptAlive = !!(first && first.state === 'data' && !first.notWhole);
+      fs.writeFileSync(ef, JSON.stringify({ code: 7, endedAt: Date.now() }));   // its late wait's rewrite (here its code: the two told apart)
+      await deadKid(kid);
+      await J._sweep();   // the pass: the wrapper proven gone, its exit record asked after the proof, the end judged on it
+      const k = run._rec && run._rec['exit.json'];
+      return { keptAlive, ended: !!run.endedAt, exit: run.exit, keptAfter: !!(k && k.state === 'data' && !k.notWhole) };
+    } finally { if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (n) row B-1ec1 slice B (主开发 r14412 (b) 2): A STOPPING RECORD IS NEVER KEPT — each stop of the wrapper writes its own (its drain's, then its
+  // own stop's): each press reads it afresh, as its door makes it. RED: a copy that keeps it — the second press reads the first stop's record
+  const KEEP_STOPPING = copy([["const recWhole = (name, v) => name === 'bound.json' || (", "const recWhole = (name, v) => name === 'bound.json' || name === 'stopping.json' || ("]]);   // MUTANT: the stopping record kept
+  const sceneN = async (Mod, tag) => {
+    const dir = mkDir('sliceb-stopping-' + tag), J = started(engineOf(Mod, dir, undefined, {}));
+    try {
+      const j = mkJob('jb-1ec1n001', { kind: 'task', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1), sf = path.join(ctl, 'stopping.json'); fs.mkdirSync(ctl, { recursive: true });
+      const byNow = () => { const k = run._rec && run._rec['stopping.json']; return (k && k.value && k.value.by) || null; };
+      fs.writeFileSync(sf, JSON.stringify({ by: 'drain', at: Date.now() }));
+      await (J.pressReady(j) || null); const firstBy = byNow();
+      fs.writeFileSync(sf, JSON.stringify({ by: 'signal', at: Date.now() }));   // the wrapper's own stop, after its drain
+      await (J.pressReady(j) || null);
+      return { firstBy, secondBy: byNow() };
+    } finally { try { J.shutdown(); } catch { } }
+  };
+  // (o) row B-1ec1 slice B (主开发 r14412 (b) 3): NOT READ IS NEVER «NO EXIT RECORD» — its wrapper proven gone and its exit record's read held (a
+  // data folder that does not answer within the line's bound): the pass does not end the run «with no code»; the folder answers — the next pass
+  // ends it on its record. RED: a copy that reads «not answered» as absent — the run ended with no code while its record stood on disk
+  const AS_ABSENT = copy([["    if (recWaits(a)) return { state: 'waiting' };", "    if (recWaits(a)) return { state: 'missing', value: null };"], ["  _exitOwed(run, exA) { return !!exA && (", "  _exitOwed(run, exA) { return false && ("]]);   // MUTANT: not read taken for absent
+  const sceneO = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const gate = { open: false, waiters: [] }, R = { readFile: async (f, enc) => { if (/exit\.json$/.test(String(f)) && !gate.open) await new Promise((r) => gate.waiters.push(r)); return fs.promises.readFile(f, enc || 'utf-8'); } };
+    const open = () => { gate.open = true; for (const w of gate.waiters.splice(0)) w(); };
+    const dir = mkDir('sliceb-unread-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 300 }));
+      const j = mkJob('jb-1ec1o001', { kind: 'task', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ code: 5, endedAt: Date.now() }));
+      await deadKid(kid);
+      await J._sweep();   // the wrapper proven gone, its exit record's read held past the bound
+      const held = { ended: !!run.endedAt, exit: run.exit === undefined ? 'unset' : run.exit };
+      open();   // the folder answers
+      await J._sweep();
+      return { held, after: { ended: !!run.endedAt, exit: run.exit } };
+    } finally { open(); if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (p) row B-1ec1 slice B (主开发 r14412 (c)): NO SYNCHRONOUS READ AFTER THE BOOT — a press, and the pass's judge of a gone wrapper's
+  // update_window end, read the exit and stopping records and the wrapper file's time OFF the loop (counted at the fs: nought). RED: a copy whose
+  // update window stats the wrapper file on the loop (the base's form)
+  const STAT_ON_LOOP = copy([["    const k = this._wrapperAt;   // row B-1ec1 slice B:", "    try { fs.statSync(path.join(this.d.dataDir, 'bin', 'job-wrapper.js')); } catch { }   /* MUTANT: the base's stat on the loop */\n    const k = this._wrapperAt;   // row B-1ec1 slice B:"]]);
+  const sceneP = async (Mod, tag) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
+    const dir = mkDir('sliceb-noloop-' + tag); let J = null;
+    const rf = fs.readFileSync, sf = fs.statSync, hits = [], watch = (f) => /(?:exit|stopping)\.json$|job-wrapper\.js$/.test(String(f));
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, {}));
+      fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), '// made-up wrapper\n');   // written after the boot: inside the update window
+      fs.readFileSync = function (f, ...a) { if (watch(f)) hits.push('read ' + path.basename(String(f))); return rf.call(this, f, ...a); };
+      fs.statSync = function (f, ...a) { if (watch(f)) hits.push('stat ' + path.basename(String(f))); return sf.call(this, f, ...a); };
+      const at = Date.now(), j = mkJob('jb-1ec1p001', { kind: 'service', runs: [{ startedAt: at, trigger: 'manual', spawnedAt: at }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, at); fs.mkdirSync(ctl, { recursive: true });
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      fs.writeFileSync(path.join(ctl, 'stopping.json'), JSON.stringify({ by: 'drain', at }));
+      await (J.pressReady(j) || null);   // a press's records
+      fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ code: null, endedAt: Date.now(), reason: 'update_window' }));
+      await deadKid(kid);
+      await J._sweep();   // the pass: the gone wrapper's update_window end — its exit record and the wrapper file's time awaited off the loop
+      return { hits, ended: !!run.endedAt };
+    } finally { fs.readFileSync = rf; fs.statSync = sf; if (J) { try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
   };
   const a = await sceneA(MOD, 'real'), aL = await sceneA(ON_LOG_LINE, 'red-line'), aW = await sceneA(WIDE, 'red-wide');
   ok(a.served && a.most === 1, `(a) r14113: five runs' first record reads HELD (a data folder that does not answer) — a person's log read asked meanwhile is SERVED at once, and ONE record read is out in all (${a.most})`, a);
@@ -968,6 +1057,18 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   const l = await sceneL(MOD, 'real'), lR = await sceneL(NO_HELPER, 'red');
   ok(!l.healthy.waits && l.healthy.stopping && l.healthy.sigs >= 1 && l.held.waits === 'record' && /has not been read yet/.test(l.held.words) && !l.held.stopping, '(l) 主开发 r14247: A PRESS\'s OWN DOOR CAN WAIT — a Stop right after its run\'s record appears, pressed through pressReady, stops AT ONCE on a healthy file layer (the base\'s verdict); with the file layer held it waits past the line\'s bound and says so, nothing signalled', l);
   ok(lR.healthy.waits === 'record', 'RED (the door without its helper, a copy): a Stop pressed right after its run\'s record appears says «the stop waits» on a healthy disk — the law above bites', lR);
+  const mB = await sceneM(MOD, 'real'), mR = await sceneM(KEEP_FIRST, 'red');
+  ok(!mB.keptAlive && mB.ended && mB.exit === 7 && mB.keptAfter, '(m) row B-1ec1 slice B (主开发 r14412 (b) 1): AN EXIT RECORD IS KEPT ONLY ONCE WHOLE AND ITS WRAPPER PROVEN GONE — read while its wrapper lived it was that read\'s answer (not kept); rewritten, the wrapper proven gone, the pass asked it again, kept it and ended the run on the rewrite (code 7)', mB);
+  ok(mR.keptAlive && mR.exit === 0, 'RED (a copy keeping an exit record at its first whole read): the end names the first record — its rewrite never read — the law above bites', mR);
+  const nB = await sceneN(MOD, 'real'), nR = await sceneN(KEEP_STOPPING, 'red');
+  ok(nB.firstBy === 'drain' && nB.secondBy === 'signal', '(n) row B-1ec1 slice B (主开发 r14412 (b) 2): A STOPPING RECORD IS NEVER KEPT — each press reads it afresh: the drain\'s, then the wrapper\'s own stop\'s', nB);
+  ok(nR.firstBy === 'drain' && nR.secondBy === 'drain', 'RED (a copy keeping the stopping record): the second press reads the first stop\'s record — the law above bites', nR);
+  const oB = await sceneO(MOD, 'real'), oR = await sceneO(AS_ABSENT, 'red');
+  ok(!oB.held.ended && oB.held.exit === 'unset' && oB.after.ended && oB.after.exit === 5, '(o) row B-1ec1 slice B (主开发 r14412 (b) 3): NOT READ IS NEVER «NO EXIT RECORD» — its wrapper gone and its exit record not answered within the bound: the run NOT ended; the folder answered: the run ended on its record (code 5)', oB);
+  ok(oR.held.ended && oR.held.exit === null, 'RED (a copy reading «not answered» as absent): the run ended with no code while its record stood on disk — its real end lost — the law above bites', oR);
+  const pB = await sceneP(MOD, 'real'), pR = await sceneP(STAT_ON_LOOP, 'red');
+  ok(pB.hits.length === 0 && pB.ended, '(p) row B-1ec1 slice B (主开发 r14412 (c)): NO SYNCHRONOUS READ AFTER THE BOOT — a press and the pass\'s judge of a gone wrapper\'s update_window end read the exit and stopping records and the wrapper file\'s time off the loop (nought at the fs)', pB);
+  ok(pR.hits.some((h) => h === 'stat job-wrapper.js'), 'RED (a copy stating the wrapper file on the loop, the base\'s form): the fs counts it — the law above bites', pR);
 }
 
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'r11096 / r11226 / r11345 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));

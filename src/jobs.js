@@ -290,8 +290,8 @@ const KILL_ACT_SETTLE_MS = 100;   // B-6eab (c): an act's shape asks end this mu
 const SHAPES_KEPT = 4096;   // B-6eab: shapes kept by number and start (live only, never saved; the oldest go first)
 const SHAPE_CUT_MS = 50;   // B-6eab's follow (主开发 r11626 K5): a shape ask's child is cut this much before its caller's bound — what it handed before the cut arrives inside it
 // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the words of a stop refused because the job's main process IS this hub
-const REC_NAMES = new Set(['pid.json', 'bound.json']);   // row B-1ec1 slice A: the run's records kept in memory
-const recWhole = (name, v) => name !== 'pid.json' || (Number(v && v.pid) > 1 && (Number(v.starttime) > 0 || !!(v && v.lstart)));
+const REC_NAMES = new Set(['pid.json', 'bound.json', 'exit.json', 'stopping.json']);   // row B-1ec1 slice A: the run's records kept in memory; slice B (主开发 r14412): its exit and stopping records read on the same line
+const recWhole = (name, v) => name === 'bound.json' || (name === 'pid.json' && Number(v && v.pid) > 1 && (Number(v.starttime) > 0 || !!(v && v.lstart)));   // slice B: an exit record is kept only by the gone rule (_recRead), a stopping record never
 const recHeld = (k) => !!k && ((k.state === 'data' && !k.notWhole) || !!k.final);   // 主开发 r14210 M3: KEPT is a whole record (or S3's final absent); a stamp that parses is still answered as data
 const REC_UNANSWERED = new Set(['not read yet', 'ETIMEDOUT', 'EWAITED', 'ELINE']);   // r14210 M2: NOT ANSWERED — not read yet, the read's bound, the wait's bound, the line full
 const recWaits = (a) => !!a && a.state === 'unreadable' && !!a.waiting;
@@ -1415,6 +1415,33 @@ class JobManager {
     this.d.log(`[jobs] archived ${out.length} one-shot(s) (${why}; ${out.map((m) => m.archivedWhy).filter((x, i, a) => a.indexOf(x) === i).join(', ')})${dropped.length ? `, cap dropped ${dropped.length}` : ''}${back.length ? `, ${back.length} kept (changed since its hand-off)` : ''}`);
     try { this.d.broadcast('jobs-updated', { archived: out.map((m) => m.id) }); } catch { }
     return tell({ archived: out.map((m) => m.id), dropped: dropped.length });
+  }
+  /** the pass's judge of a run whose wrapper is gone (B-f276 / round 4-6), from its exit record's answer — the loop's, or (row B-1ec1
+   *  slice B) the second phase's after the pass awaited the records owed */
+  _judgeGone(job, run, stamp, exA) {
+    if (!(exA && exA.value) && this._hubIsMain(job, run)) {
+      if (!run._wrapperGoneSaid) { run._wrapperGoneSaid = true; const what = 'its wrapper is gone, but its main process is this VibeSpace hub, which runs — the run is not ended (nothing restarted beside it)'; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); }
+      return;
+    }
+    {
+      const exit = (exA && exA.value) || { code: null, endedAt: now() };
+      // round 4: a wrapper gone, its scope not — never an ended run still running (a service's KEPT processes excepted —
+      // round 5, the ruling). Round 6: the run is judged from its exit record NOW and its reap goes on beside it (bounded; one
+      // that does not finish enqueues itself — _reapScope); a restart waits for it (_startAfter)
+      if (!(exit.scopeEmpty === true || (exit.left && exit.left.kept) || this._hubMainOf(run, exit))) this._reapScope(job, run).catch(() => { }); // measured empty: nothing to reap · B-2c5c unit 1: the hub's, never reaped
+      if (exA && exA.road === 'boot') { this._bootJudgeLate(job, run, stamp, exA.value); return; }   // B-f276 (s1126): held at the boot — the boot's judge
+      this._finalizeRun(job, run, exit, 'sweep');
+      return;
+    }
+  }
+  /** row B-1ec1 slice B (主开发 r14412 (b)): A GONE WRAPPER's END IS JUDGED ONLY ON AN EXIT RECORD ASKED AFTER ITS PROOF — not answered, or an
+   *  answer asked before the proof (the wrapper may have rewritten it since: stopBy intent-late), is OWED; a hold's lifted answer (its own
+   *  read, its road) is no owed one */
+  _exitOwed(run, exA) { return !!exA && (exA.state === 'waiting' || ((exA.state === 'data' || exA.state === 'missing') && !exA.road && !recHeld(run._rec && run._rec['exit.json']))); }
+  /** row B-1ec1 slice B: an update_window end of a run of this life needs the wrapper file's time — not answered yet: the end waits */
+  _endWaitsWrapperAt(job, run, exA) {
+    if (!(exA && exA.state === 'data' && exA.value && exA.value.reason === 'update_window') || job._stopRequested || (Number(run.startedAt) || 0) < (this._bootAt || 0)) return false;
+    return !!this._wrapperAtAsk();
   }
   /** a cron child whose parent still schedules fires is that cron's run ring */
   _cronParentActive(job) {
@@ -3661,7 +3688,7 @@ class JobManager {
       // and carries an id of its own: the wrapper takes it once, by that identity, never by the age of a file
       const intent = { sig: 'SIGTERM', at: now(), id: `${run.startedAt}-${now()}-${(this._stopSeq = (this._stopSeq || 0) + 1)}`, run: String(run.startedAt), ...(st ? { wrapper: [Number(st.pid) || 0, Number(st.starttime) || 0] } : {}), sender: this._senderIdentity(), ...(alone ? { alone: true } : {}), ...(ownStopping || sjUnread ? { during: true } : {}), ...(hubInGroup ? { hub: true } : {}), ...(rows.length ? { tree: rows } : {}), ...(treeCut ? { treeCut: true } : {}), ...(tree.keptOut && tree.keptOut.length ? { keepOut: tree.keptOut.slice(0, 512) } : {}) };   // 主开发 r9287 (B-574d unit 1 (d)): handed below — the signal rides its landing
       // cure r2 (its own read F6): said only of a wrapper PROVEN gone — a stamp of this boot whose process is not there, no end record — once a run
-      if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st, this._actRead(st)) === false && !this._ctlJson(job, run, 'exit.json') && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
+      if (st && !live && st.bootId === bootId() && PI.aliveIdentity(st, this._actRead(st)) === false && this._ctlAnswer(job, run, 'exit.json').state === 'missing' && !(this._goneSaid || (this._goneSaid = new Set())).has(ctl)) { this._goneSaid.add(ctl); this._runLogLine(this._runLogFile(job), '[jobs] stop: its wrapper had already ended — what the job started could not be read, and may still be running'); }
       if (tree.pruned) this._runLogLine(this._runLogFile(job), `[jobs] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another conversation's or another job's)`);
       // 主开发 r11165 (unit A): THE DELIVERY IS THE BASE's — the group at the intent's landing AND at its bound (the wrapper alone only where
       // it already stops itself, or the hub stands in its group): the kernel tells the job at the engine's signal, whatever the wrapper does
@@ -3887,6 +3914,7 @@ class JobManager {
       return false;
     }
     if (!scope || !scope.dir) return true;
+    { const w = this._recAwait([[job, run, 'exit.json']]); if (w) await w; if (recWaits(run._rec && run._rec['exit.json'])) return false; }   // row B-1ec1 slice B: the reap CAN wait — its exit record answered first; not answered within its bound: the reap defers (the next tick asks again), never «no exit record»
     // B-2c5c unit 1: its MAIN WAS THE HUB (the wrapper's record) — what its scope holds is the hub's (its conversations, its helpers): never
     // reaped, whatever road asked (said once)
     { const ex = this._readExit(job, run); if (this._hubMainOf(run, ex)) { if (!run._hubMainSaid) { run._hubMainSaid = true; this.d.log(`[jobs] ${job.id}: its main process was the VibeSpace hub — what is left in its scope is the hub's: not reaped`); } return true; } }
@@ -4386,7 +4414,7 @@ class JobManager {
     // clock: the grace runs from the start asked, the clear's inside it
     const until = now() + this._graceMs();
     await this._clearKept(job, run).catch(() => { });
-    { const w = this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json']]); if (w) await w; }   // 主开发 r14210 / r14247: the wait CAN wait — the last run's two records answered before its doubt and its scope are read (a start whose records are not answered is PENDING: _runDoubt, _runScope's unread form)
+    { const w = this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json'], [job, run, 'exit.json']]); if (w) await w; }   // 主开发 r14210 / r14247 (row B-1ec1 slice B: its exit record too): the wait CAN wait — the last run's two records answered before its doubt and its scope are read (a start whose records are not answered is PENDING: _runDoubt, _runScope's unread form)
     for (;;) {
       const l = run.left, kept = !!(l && l.kept && !l.cleared && !l.gone && !(l.cut && run.doubtOver)); // a cut the person's stop ended: not held
       if (kept && l.cut) { this._doubtBlocks(job, run, trigger); return false; } // a cut walk's answer — refused at once, by the doubt's door
@@ -4645,7 +4673,10 @@ class JobManager {
     if (!s) { zero(); note(VJ.refusedOutcome(null)); return; }
     s.on('data', (b) => { if (Buffer.isBuffer(b) && b.includes(VJ.ACK)) note('ok'); });
     s.on('error', zero); // a wrapper gone before it read: its exit.json says the run never started
-    s.on('close', () => { zero(); note(VJ.refusedOutcome(this._readExit(job, run))); });
+    // row B-1ec1 slice B: the close CAN wait — its exit record awaited and asked again while not answered (ends with the engine), never
+    // «not started» read from a record that did not answer
+    const told = () => this._recWait(job, run, 'exit.json').then((a) => { if (recWaits(a)) { if (!this._unreadStopped) setTimeout(told, this.d.recReadBoundMs || REC_READ_BOUND_MS).unref(); return; } note(VJ.refusedOutcome(a && a.state === 'data' ? a.value : null)); }, () => { });
+    s.on('close', () => { zero(); told(); });
     s.end(frame, zero);
   }
   /** round 2 — A WAIT IS ANSWERED AS ONE: a start that ended `waiting` says what it waits for (the hub's words: the door that
@@ -5712,7 +5743,7 @@ class JobManager {
     const run = job.runs && job.runs[job.runs.length - 1];
     const exA = stamp && run ? this._exitAnswer(job, run, 'boot') : null;   // B-f276 (s1126): a wrapper that stamped and is gone — its record HELD judges nothing
     if (exA && exA.state === 'held') return;
-    const exit = exA ? exA.value : this._readExit(job, run);
+    const exit = exA ? exA.value : this._readExit(job, run, { sync: true });   // slice B: the boot's own read before its first turn
     // round 4: its wrapper is gone — what is left in its scope is an ended run's (a service's KEPT processes excepted —
     // round 5, the ruling: its replay stops them first); round 5: a service's replay AWAITS this reap (_startAfter); round
     // 6: a reap past its read's bound is never dropped — it enqueues itself and every tick retries it (_reapScope)
@@ -5747,7 +5778,7 @@ class JobManager {
     // runs it once; a cron child waits for its next fire (its schedule owns when it runs)
     else if (job.kind === 'task' && !job.cronParent && job.state === 'interrupted' && (job.runs || []).length && job.runs[job.runs.length - 1].cause === 'update_window') this._spawn(job, 'update-rerun');
   }
-  _readExit(job, run) { return this._ctlJson(job, run, 'exit.json'); }
+  _readExit(job, run, o) { return this._ctlJson(job, run, 'exit.json', o); }
   /** THE ONE ROAD of the park law (lane jobs-memory-bound, acceptance round 2): every end of a run — the sweep's and the boot's
    *  adopt of an exit record (_finalizeRun), the boot's judge of a run that died with the instance (_bootNoExit), `oom` or
    *  env-restart alike — is counted HERE and nowhere else: a memory end counts, any other resets (OOM / restart / OOM is not
@@ -5804,7 +5835,7 @@ class JobManager {
     else { job.state = 'interrupted'; this._touch(job, { what: 'interrupted (env-restart: the host/pod restarted)' }); this._notifyOwner(job, { what: 'interrupted (the machine restarted while it ran) — start it again if it still matters', wake: 'interrupted' }); }   // the manager design's piece 7: a task a restart interrupted is a RESULT to its owner (until now nobody was told)
   }
   /** a run's own record in its ctl dir — exit.json, and (lane jobs-memory-bound) bound.json / pressure.json the wrapper writes */
-  _ctlJson(job, run, name) { const a = this._ctlAnswer(job, run, name); return a.state === 'data' ? a.value : null; }   // its askers save nothing from a null; the roads that SAVE a run's end ask _exitAnswer
+  _ctlJson(job, run, name, o) { const a = this._ctlAnswer(job, run, name, o); return a.state === 'data' ? a.value : null; }   // its askers save nothing from a null; the roads that SAVE a run's end ask _exitAnswer
   /** B-f276 (lane bl-proposals s1126): THE STORE READ of a run's own record → { state: 'data', value } | { state: 'missing' } |
    *  { state: 'unreadable' | 'corrupt', code } — only ENOENT is «absent» (the release answered null for a read that failed and for torn
    *  bytes alike: «no exit record», saved into the job's record) */
@@ -5842,7 +5873,7 @@ class JobManager {
    *  press then means the data folder did not answer within its bound. The synchronous verbs stay as they are for callers that cannot wait */
   pressReady(job) {
     const run = job && job.runs && job.runs[job.runs.length - 1];
-    return run ? this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json']], { fresh: true }) : null;
+    return run ? this._recAwait([[job, run, 'pid.json'], [job, run, 'bound.json'], [job, run, 'stopping.json'], [job, run, 'exit.json']], { fresh: true }) : null;   // slice B: its stopping and exit records too (a Stop reads them)
   }
   _recWait(job, run, name) {
     const k = run._rec && run._rec[name];
@@ -5869,8 +5900,13 @@ class JobManager {
       if (recHeld(r[name])) return r[name];   // kept meanwhile (the boot's read)
       const a = SR.storeAnswer(read, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v) });
       const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
-      r[name] = a.state === 'data' ? { state: 'data', value: a.value, ...(recWhole(name, a.value) ? {} : { notWhole: true }) }
-        : a.state === 'missing' ? { state: 'missing', askedAt, ...(name === 'bound.json' && askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS) + (this.d.recBoundLookMs || REC_BOUND_LOOK_MS) ? { final: true } : {}) }
+      // row B-1ec1 slice B (主开发 r14412 (b), line 3): AN EXIT RECORD IS KEPT ONLY ONCE WHOLE AND ITS WRAPPER PROVEN GONE — asked after the pass
+      // judged the stamp's process gone (run._goneAt): the wrapper rewrites it once inside its late wait (stopBy intent-late), so a read
+      // before that proof is that read's answer and is asked again; a missing one asked after the proof is FINAL («no exit record»,
+      // answered). A STOPPING RECORD IS NEVER KEPT (each stop of the wrapper writes its own): every press reads it afresh
+      const gone = name === 'exit.json' && !!run._goneAt && askedAt >= run._goneAt;
+      r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }
+        : a.state === 'missing' ? { state: 'missing', askedAt, ...(gone || (name === 'bound.json' && askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS) + (this.d.recBoundLookMs || REC_BOUND_LOOK_MS)) ? { final: true } : {}) }
           : { state: 'unreadable', code, askedAt, ...(REC_UNANSWERED.has(code) ? { waiting: true } : {}) };
       try { this._recAnswered(job, run, name, r[name]); } catch (e) { this.d.log(`[jobs] ${job.id}: the answer of its ${name} could not be taken: ${(e && e.message) || e}`); }   // 主开发 r14222 b: the stored answer still resolves every awaiter
       return r[name];
@@ -5929,7 +5965,8 @@ class JobManager {
     const f = path.join(this._ctlDir(job, run.startedAt), 'exit.json'), holds = this._exitHolds || (this._exitHolds = new Map());
     const h = holds.get(f);
     if (h) { if (!h.lifted) return { state: 'held' }; holds.delete(f); h.hold.stop(); return h.lifted; }   // no read while held: the hold reads, off the loop
-    const a = this._ctlAnswer(job, run, 'exit.json');
+    const a = this._ctlAnswer(job, run, 'exit.json', { sync: road === 'boot' });   // slice B: the boot's own read before its first turn; every other road the kept or last answer
+    if (recWaits(a)) return { state: 'waiting' };   // row B-1ec1 slice B (主开发 r14412 (b)): NOT READ IS NEVER «NO EXIT RECORD» — not answered: no hold, nothing judged (its road awaits it)
     if (a.state === 'data') return { state: 'data', value: a.value };
     if (a.state === 'missing') return { state: 'missing', value: null };
     const entry = { lifted: null, hold: null };
@@ -6242,9 +6279,26 @@ class JobManager {
    *  restart is on its way). Otherwise the mismatch is this install's own — a fault. */
   _inUpdateWindow(run) {
     if ((Number(run.startedAt) || 0) < (this._bootAt || 0)) return true;
-    let at = 0;
-    try { at = fs.statSync(path.join(this.d.dataDir, 'bin', 'job-wrapper.js')).mtimeMs; } catch { }
+    const k = this._wrapperAt;   // row B-1ec1 slice B: the wrapper file's time, read OFF the loop (_wrapperAtAsk); the pass awaits it first
+    const at = k && k.at > 0 ? k.at : 0;
     return at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS;
+  }
+  /** row B-1ec1 slice B (主开发 r14412): the wrapper file's time (data/bin/job-wrapper.js), asked on the records' line — answered (its time,
+   *  or nought for a stat that failed: no update window); KEPT for the hub's life once it stands past the window (it cannot move back),
+   *  else asked again at the next end that needs it. → null when answered and fresh, or the ask's promise */
+  _wrapperAtAsk() {
+    const k = this._wrapperAt;
+    if (k && (k.kept || now() - k.askedAt < UPDATE_WINDOW_MS / 4)) return null;
+    if (this._wrapperAtP) return this._wrapperAtP;
+    const askedAt = now(), f = path.join(this.d.dataDir, 'bin', 'job-wrapper.js');
+    const p = this._wrapperAtP = this._recAsk(() => (this.d.recFs || fs.promises).stat(f).then((s) => ({ at: Number(s.mtimeMs) || 0 }), (error) => ({ error }))).then((x) => {
+      this._wrapperAtP = null;
+      if (x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED' || x.code === 'ELINE' || (x.error && REC_UNANSWERED.has(String(x.error.code))))) return null;   // not answered: asked again by the next end
+      const at = x && x.at > 0 ? x.at : 0;
+      this._wrapperAt = { at, askedAt, kept: !(at > (this._bootAt || 0) && now() - at < UPDATE_WINDOW_MS) };
+      return this._wrapperAt;
+    });
+    return p;
   }
   _finalizeRun(job, run, exit, why) {
     if (run.endedAt) return; // ONE JUDGE PER RUN END (round 5): a run is judged once — a second caller (an overlapping pass) returns
@@ -6405,7 +6459,12 @@ class JobManager {
     { const live = [...this.jobs.values()].filter((j) => ['up', 'starting', 'awaiting-user'].includes(j.state) && !(this._setAside && this._setAside.has(j))).map((j) => [j, j.runs && j.runs[j.runs.length - 1]]).filter(([j, r]) => r && !r.endedAt && !(this._stampHolds && this._stampHolds.has(path.join(this._ctlDir(j, r.startedAt), 'pid.json'))));
       const w1 = this._recAwait(live.map(([j, r]) => [j, r, 'pid.json'])), a1 = w1 ? await w1 : []; if (this.readOnly || this._unreadStopped) return;   // 主开发 r14222 c: a pass resumed after the engine stopped judges nothing
       const met = a1.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'));   // r14222 (smaller): a folder that met the read's bound is not awaited a second time this pass
-      const w2 = met ? null : this._recAwait(live.filter(([, r]) => r._rec && r._rec['pid.json'] && r._rec['pid.json'].state === 'data').map(([j, r]) => [j, r, 'bound.json'])); if (w2) { await w2; if (this.readOnly || this._unreadStopped) return; } }
+      const w2 = met ? null : this._recAwait(live.filter(([, r]) => r._rec && r._rec['pid.json'] && r._rec['pid.json'].state === 'data').map(([j, r]) => [j, r, 'bound.json'])); if (w2) { await w2; if (this.readOnly || this._unreadStopped) return; }
+      // row B-1ec1 slice B (主开发 r14412): the STOPPING record of each live run this pass may signal (a stop to honour, a time limit due,
+      // an until-marker) asked afresh and awaited before its judges — never kept, so never «not read yet» at its signal
+      const signals = (j, r) => (j._stopRequested && !j._termAt) || (j.kind === 'task' && j.timeoutMs && !j._timedOut && spawnOf(r) > 0 && now() - spawnOf(r) > j.timeoutMs) || (j.kind === 'task' && j.untilOutput && !r._untilRefused) || !!r._untilTermOwed;
+      const w3 = met ? null : this._recAwait(live.filter(([j, r]) => signals(j, r)).map(([j, r]) => [j, r, 'stopping.json']), { fresh: true }); if (w3) { await w3; if (this.readOnly || this._unreadStopped) return; } }
+    let goneOwed = null;   // row B-1ec1 slice B: the runs this pass found gone whose exit record is not answered after the proof (judged after the loop)
       if (this._collapseOwed) { try { const wc = this._collapseReady(); if (wc) { await wc; if (this.readOnly || this._unreadStopped) return; } this._collapseOwed = this._collapseOld(); } catch (e) { this._collapseOwed = false; this.d.log('[jobs] the collapse of old cron children failed (not tried again in this life):', (e && e.message) || e); } }   // 主开发 r14283: the collapse of old cron children, at the first pass on its awaited read; r14284 B, D: a throw is said and the pass goes on; owed while a record is not answered
       if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS || this._archiveLeft) { this._archiveAsked = true; try { const wa = this.archiveReady({ now: now() }); this._archiveLeft = false; if (wa) { const r = await wa; if (this.readOnly || this._unreadStopped) return; this._archiveLeft = !!(r && r.left); } } catch (e) { this._archiveLeft = false; this.d.log('[jobs] the archive\'s pre-read failed:', (e && e.message) || e); } }   // r14247: the archive's records answered before its sweep; 主开发 r14284 A, B: one chunk a pass — the archive stays due while records are left to ask; a throw is said, the pass goes on
     // 主开发 r12779 B1: WHERE THERE IS NO PROCESS FILE SYSTEM, ONE LISTING THIS PASS, asked as a child and awaited, FIRST — the archive
@@ -6458,23 +6517,12 @@ class JobManager {
       const live = stamp ? this._liveOf(stamp, L, run) : false;   // r12779 B1: from this pass's listing where there is no procfs (null: UNKNOWN)
       if (live === null) this._keptUnknown(job, run);   // KEPT: never finalized, never started again beside itself — said once a run
       const gone = !!stamp && live === false;   // B-f276 (s1126): asked ONCE a tick (the release asked it twice, below)
+      if (gone && run && !run._goneAt) run._goneAt = now();   // row B-1ec1 slice B: ITS WRAPPER PROVEN GONE — an exit record asked from now is kept (_recRead)
       if (gone && L && L.rows && run) run._endProven = true;   // r12854 R5: an end a listing judged is PROVEN (the restart ladder reads nothing again)
       const exA = gone && run ? this._exitAnswer(job, run, 'sweep') : null;   // a gone wrapper's record — HELD judges nothing
       if (exA && exA.state === 'held') continue;
-      if (gone && !(exA && exA.value) && this._hubIsMain(job, run)) {
-        if (!run._wrapperGoneSaid) { run._wrapperGoneSaid = true; const what = 'its wrapper is gone, but its main process is this VibeSpace hub, which runs — the run is not ended (nothing restarted beside it)'; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); }
-        continue;
-      }
-      if (gone) {
-        const exit = (exA && exA.value) || { code: null, endedAt: now() };
-        // round 4: a wrapper gone, its scope not — never an ended run still running (a service's KEPT processes excepted —
-        // round 5, the ruling). Round 6: the run is judged from its exit record NOW and its reap goes on beside it (bounded; one
-        // that does not finish enqueues itself — _reapScope); a restart waits for it (_startAfter)
-        if (!(exit.scopeEmpty === true || (exit.left && exit.left.kept) || this._hubMainOf(run, exit))) this._reapScope(job, run).catch(() => { }); // measured empty: nothing to reap · B-2c5c unit 1: the hub's, never reaped
-        if (exA && exA.road === 'boot') { this._bootJudgeLate(job, run, stamp, exA.value); continue; }   // B-f276 (s1126): held at the boot — the boot's judge
-        this._finalizeRun(job, run, exit, 'sweep');
-        continue;
-      }
+      if (gone && run && exA && (this._exitOwed(run, exA) || this._endWaitsWrapperAt(job, run, exA))) { (goneOwed || (goneOwed = [])).push([job, run, stamp]); continue; }   // row B-1ec1 slice B: its exit record not answered AFTER its wrapper's proof (or the wrapper file's time not answered) — judged after the loop, on that answer
+      if (gone) { this._judgeGone(job, run, stamp, exA); continue; }
       if (stamp) this._listenRead(job, stamp); // lane artifacts-services: the port it serves (async, ≤ 1 read / job / 30 s)
       // timeout — its SIGTERM and its words once per run (round 6: the kill step bound to it)
       if (job.kind === 'task' && job.timeoutMs && run && !run.endedAt && !job._timedOut && !run._limitRefused && spawnOf(run) > 0 && now() - spawnOf(run) > job.timeoutMs) {   // 主开发 r9665 (line 5): from its SPAWN
@@ -6509,6 +6557,19 @@ class JobManager {
         this._resolveAns(job);
         try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { } // expired ask is moot — clear its inbox entry too
         this._touch(job, { what: 'interaction panel expired unanswered', verb: 'answers' });
+      }
+    }
+    // row B-1ec1 slice B (主开发 r14412): THE PASS CAN WAIT — the exit records owed (asked after each wrapper's proof, afresh) and the wrapper
+    // file's time awaited, then each end judged on its answer; still not answered: judged by a later pass, never «no exit record»
+    if (goneOwed) {
+      const wx = this._recAwait(goneOwed.map(([j, r]) => [j, r, 'exit.json']), { fresh: true }); if (wx) await wx;
+      const wt = goneOwed.some(([j, r]) => { const a = this._exitAnswer(j, r, 'sweep'); return this._endWaitsWrapperAt(j, r, a); }) ? this._wrapperAtAsk() : null; if (wt) await wt;
+      if (this.readOnly || this._unreadStopped) return;
+      for (const [j, r, st] of goneOwed) {
+        if (this.jobs.get(j.id) !== j || r.endedAt) continue;
+        const exA = this._exitAnswer(j, r, 'sweep');
+        if (!exA || exA.state === 'held' || this._exitOwed(r, exA) || this._endWaitsWrapperAt(j, r, exA)) continue;
+        this._judgeGone(j, r, st, exA);
       }
     }
     // the reaps that did not finish (round 6: the boot's, the sweep's, a start's): their runs were judged; what their scopes still
@@ -7342,6 +7403,12 @@ class JobManager {
       return;
     }
     { const last = job.runs && job.runs[job.runs.length - 1]; if (w.verb === 'restart' && last !== run && this._runLive(job, last)) { const what = 'the restart that waited for its process record: its run ended and another run stands — nothing more is started'; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); return; } }   // 主开发 r14210 should 4
+    const pr = this.pressReady(job);   // row B-1ec1 slice B: the press as its door makes it — its stopping and exit records answered first
+    if (pr) { pr.then(() => this._stopWaitGo(job, w), () => this._stopWaitGo(job, w)); return; }
+    this._stopWaitGo(job, w);
+  }
+  _stopWaitGo(job, w) {
+    if (this.jobs.get(job.id) !== job || this._unreadStopped || this.readOnly) return;
     const r = w.verb === 'restart' ? this.restart(job, { caller: w.caller }) : this.stop(job, { force: w.force });   // its own road from its top: the main door first
     if (r && r.error && r.code !== 'hub-is-main') { const what = `the ${w.verb} that waited for its process record: ${r.error}`; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); }   // the main door says its own refusal
   }

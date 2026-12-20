@@ -123,7 +123,7 @@ async function hubEndScene(wrapperText, tag, capMs, { launcher = false } = {}) {
   const reaped = await JM.prototype._reapOnce.call(reapSelf, { id: 'jb-hm' }, { endedAt: 1 });
   ok(reaped === true && logs.some((l) => /its main process was the VibeSpace hub — what is left in its scope is the hub's: not reaped/.test(l)), 'the reap itself refuses a hub-main run\'s scope (said in the journal), whatever road asked', { reaped, logs });
   const BOOT = "    if (!((exit && (exit.scopeEmpty === true || (exit.left && exit.left.kept))) || this._hubMainOf(run, exit))) this._reapScope(job, run).catch(() => { });";
-  const SWEEP = "        if (!(exit.scopeEmpty === true || (exit.left && exit.left.kept) || this._hubMainOf(run, exit))) this._reapScope(job, run).catch(() => { });";
+  const SWEEP = "      if (!(exit.scopeEmpty === true || (exit.left && exit.left.kept) || this._hubMainOf(run, exit))) this._reapScope(job, run).catch(() => { });";
   ok(JSRC.includes(BOOT) && JSRC.includes(SWEEP), 'WIRING: the boot\'s adopt and the sweep\'s judged end never start a reap of a hub-main run\'s scope');
   const PEND = "    return !((exit && exit.scopeEmpty === true) || this._hubMainOf(run, exit));";
   const JX = MJ.load('src/jobs.js', anchored(JSRC, PEND, '    return !(exit && exit.scopeEmpty === true);   /* MUTANT: the release */', 'b2c5c-u1-pending'), 'b2c5c-u1-pending');
@@ -178,8 +178,8 @@ async function wrapperKilledScene(JM2, tag) {
   return out;
 }
 {
-  const SWEEP = "      if (gone && !(exA && exA.value) && this._hubIsMain(job, run)) {";   // B-f276 (s1126): the sweep asks its wrapper's life once and its exit record's answer once
-  const JX = MJ.load('src/jobs.js', anchored(JSRC, SWEEP, '      if (false) {   /* MUTANT: the sweep judges it as any run */', 'b2c5c-u2-sweep-cut'), 'b2c5c-u2-sweep-cut');
+  const SWEEP = "    if (!(exA && exA.value) && this._hubIsMain(job, run)) {";   // row B-1ec1 slice B: the sweep's judge of a gone wrapper is _judgeGone (the loop's and its second phase's)   // B-f276 (s1126): the sweep asks its wrapper's life once and its exit record's answer once
+  const JX = MJ.load('src/jobs.js', anchored(JSRC, SWEEP, '    if (false) {   /* MUTANT: the sweep judges it as any run */', 'b2c5c-u2-sweep-cut'), 'b2c5c-u2-sweep-cut');
   const [real, red] = await Promise.all([wrapperKilledScene(require(path.join(ROOT, 'src/jobs.js')).JobManager, 'wk'), wrapperKilledScene(JX.JobManager, 'wk-mut')]);
   ok(!real.readOnly && real.latched === true && /its main process is this VibeSpace hub \(started as this job\)/.test(real.said),
     'the hub\'s boot asks, for each run it adopts, whether IT is that run\'s main (its parent is the run\'s wrapper) — proven, kept on the run (run.hubMain) and said', real);
