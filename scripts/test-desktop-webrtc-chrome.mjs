@@ -1137,19 +1137,24 @@ console.log('⑬ THE ESTIMATE: the agent reads its own transport-cc — werift 0
    *  there) is WAITED FOR, never dropped — three stats samples IN A ROW at ≥ FLOOR kbps with an estimate tracking what was sent, inside the
    *  same 60 s bound; its expiry is the named red line */
   const FLOOR = 2000;
-  const estimateRun = async (kbps) => {
+  // 主开发 r14403 (3a), a speed unit of the heavy tier: a PLANTED slow sender is judged by what its samples say — `below` stats
+  // samples in a row SENT at most 0.75 × FLOOR end its run (the floor is judged on the sent rate, which a sender at that rate cannot
+  // leave: the hosted and machine-1 runs read 1201–1274 kbps for 60 s); a sample nearer the floor waits the whole bound, as before
+  const estimateRun = async (kbps, { below = 0 } = {}) => {
     const hub = DW.create({ access: ACC.create({ hosts, install: false, log: quiet, vncPort: vnc.port, probeMs: 3000, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: padded(kbps) }) }), log: quiet });
     R.setup({ ...BASE, webrtc: hub });
     const pg = await page(1280, 800, DESK);
     await pg.ev(`window.__open(${JSON.stringify(M)})`);
     const playingNow = await playing(pg);
-    const seen = [], until60 = Date.now() + 60000; let last = null, run = 0, reached = null;
+    const seen = [], until60 = Date.now() + 60000; let last = null, run = 0, reached = null, held = null;
     const tracking = ([k, b]) => b >= 0.7 * k && b <= 2.5 * k;
-    while (!reached && Date.now() < until60) {
+    while (!reached && !held && Date.now() < until60) {
       await sleep(1000); const st = (hub.facts('win-a')[0] || {}).stats || {};
       if (st.bweKbps != null && st.kbps > 0 && st !== last) { last = st; seen.push([st.kbps, st.bweKbps]); run = st.kbps >= FLOOR && tracking([st.kbps, st.bweKbps]) ? run + 1 : 0; if (run >= 3) reached = seen.slice(-3); }
+      if (below && !reached && seen.length >= below && seen.slice(-below).every(([k]) => k <= 0.75 * FLOOR)) held = seen.slice(-below);
     }
-    if (!reached) markTimedOut(seen, 60000, `⑬ at ${kbps} kbps: never three stats samples in a row at ≥ ${FLOOR} kbps with an estimate tracking what was sent`);
+    if (held) console.log(`    (⑬ at ${kbps} kbps: ${below} stats samples in a row SENT at most ${Math.max(...held.map(([k]) => k))} kbps — under 0.75 × the ${FLOOR} kbps floor, the rate a sender at ${kbps} kbps cannot leave (the floor is judged on what was sent): never three at the floor, ended at its ${seen.length}th sample, never by a margin; its samples ${JSON.stringify(seen.slice(-below))})`);
+    else if (!reached) markTimedOut(seen, 60000, `⑬ at ${kbps} kbps: never three stats samples in a row at ≥ ${FLOOR} kbps with an estimate tracking what was sent`);
     const tail = reached || seen.slice(-3);
     await pg.close(); hub.shutdown(); R.setup({ ...BASE });
     return { up: playingNow, seen, tail, reached: !!reached, ratioOnly: tail.length === 3 && tail.every(tracking) };
@@ -1160,8 +1165,8 @@ console.log('⑬ THE ESTIMATE: the agent reads its own transport-cc — werift 0
   // it), planted as a 1.2 Mbps fixture: the wait for the floor runs out (its named line above), so the leg is RED on it — while 6b9eddd32's
   // ratio-only judge (the floor dropped) would have passed it
   // (its run is EXPECTED to run out: the «…did not come in 60 s…» line it prints is the placement's own, judged by the ok below)
-  const e1 = await estimateRun(1200);
-  ok(gateOf(e1.up) && !e1.reached && verdictOf(e1.ratioOnly), `PLACED ⑬: the sender at 1.2 Mbps is waited out — never three samples at ≥ ${FLOOR} kbps in the 60 s bound (${e1.tail.map((x) => x.join('/')).join(', ')}): the leg is RED on it, while the ratio alone (6b9eddd32) would pass it`, e1.seen);
+  const e1 = await estimateRun(1200, { below: 10 });
+  ok(gateOf(e1.up) && !e1.reached && verdictOf(e1.ratioOnly), `PLACED ⑬: the sender at 1.2 Mbps is waited out — never three samples at ≥ ${FLOOR} kbps (its run ended on ten samples sent under 0.75 × the floor, else its 60 s bound) (${e1.tail.map((x) => x.join('/')).join(', ')}): the leg is RED on it, while the ratio alone (6b9eddd32) would pass it`, e1.seen);
 }
 console.log('⑭ THE HAND-OVER (lane desktop-handover): the strip gives the stream to ONE conversation; its records reach THE resident script; the owner\'s input pauses it; 「收回」');
 {
