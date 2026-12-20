@@ -392,7 +392,7 @@ console.log('N — r13983 N3 / r13987: a walled turn a jump stopped keeps its wa
     const Pr = poolWorld({ ENG: M.load(ENGP, editAnchor(ESRC, PERSON_LINE, '', ENGP), 'person-arms') });
     Pr.turn(false, { person: true, init: true });
     ok(Pr.arms() === 1, 'RED CONTROL (the engine without the person mark\'s read, in a copy): a walled turn the person stopped ARMS a continue — a billed turn after a Stop');
-    const Pk = poolWorld({ NJx: M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark\n", '', CSJ), 'person-kept') });
+    const Pk = poolWorld({ NJx: M.load(CSJ, editAnchor(CSRC, "  if (main && msg.type === 'system' && msg.subtype === 'init' && session._turnPersonStop) session._turnPersonStop = false;   // B-60a0 U4 follow (r14198 F5): the next turn's start ends a person's Stop mark\n", '', CSJ), 'person-kept').noteJumpRecords });
     Pk.turn(false, { person: true, init: true }); Pk.turn(false, { init: true });
     ok(Pk.arms() === 0, 'RED CONTROL (the reader without the clear at its init, in a copy): the mark outlives its turn — the next walled turn, no Stop in it, arms nothing');
     { const CEP = 'src/server/stdout/codex-events.js', CESRC5 = read(CEP);

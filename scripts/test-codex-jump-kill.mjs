@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, read, until, sleep, FROM, TEXT, HEAD, frame, answers, answer, notices, makeStart, anchorOf, runSections, recOf, alive, hold } from './lib/codex-jump-legs.mjs';
+import { REPO, read, until, sleep, FROM, TEXT, HEAD, frame, answers, answer, notices, makeStart, anchorOf, runSections, recOf, alive, hold as holdPids } from './lib/codex-jump-legs.mjs';
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok() was handed a ${typeof c} as its condition (arguments swapped, or not a verdict): ${n}`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 900) : '')); } };
 const editAnchor = anchorOf(ok);
@@ -47,7 +47,7 @@ async function killScene(tag, { script = undefined, env = {}, person = true, dur
   w.send(frame('kill'));
   await until(() => !!answer(w) || w.events('peer_message_result').some((x) => x.mode === 'undelivered'), 8000);
   if (during) { await during(w, state); fs.writeFileSync(hold, 'go'); }
-  if (answer(w) && answer(w).jump.did === 'killed') await until(() => { const m2 = recOf(w.meta) || {}; return w.starts().length < 2 || (m2.childPid > 1 && m2.childPid === w.starts()[1].pid); }, 3000).then(() => { const m2 = recOf(w.meta) || {}; if (m2.childPid > 1) hold(w.k.pid, m2.childPid); });   // r14198 F4.6: the replacement held too
+  if (answer(w) && answer(w).jump.did === 'killed') await until(() => { const m2 = recOf(w.meta) || {}; return w.starts().length < 2 || (m2.childPid > 1 && m2.childPid === w.starts()[1].pid); }, 3000).then(() => { const m2 = recOf(w.meta) || {}; if (m2.childPid > 1) holdPids(w.k.pid, m2.childPid); });   // r14198 F4.6: the replacement held too
   if (settle && answer(w) && answer(w).jump.did === 'killed') await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && notices(w).length >= 1 && (!person || idxOf(w, 'working on: HOLD-P2') >= 0), 10000);
   return { w, ran, state };
 }
