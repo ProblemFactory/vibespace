@@ -94,9 +94,10 @@ const NOT_SENT_WHILE_HELD = 'not sent: VibeSpace cannot read its webhook callers
 // that synchronously). callers.json is RANK 0 (the credentials and their revokes — nothing can make them again); pair-pending.json keeps
 // the writer's own rank (a lost code is made again by one press; a code a person waits on rides rank 0 until it lands — r13213). An
 // ANSWER that tells the person a change is kept — a credential shown once, a pairing code, «revoked» — waits for ITS landing (durable():
-// its own version on disk). A miss answers as a failed write did (500, the store not written); the change stays OWED in memory and the
-// writer writes it when the storage answers — nothing is rolled back (the writer's law). At a stop the exit's rank-0 pass writes an owed
-// callers change, its second pass the pending codes.
+// its own version on disk). A MISS SAYS WHAT HOLDS HERE (主开发 r14486 / r14494): a change that stays in memory is OWED and written when
+// the storage answers, said by its own code (a rotate, a revoke, the joiner's own re-pair); a registration or a new peer takes its row back
+// (no ghost) and a re-pair on the completing side puts the previous row back — each then the plain «not stored». At a stop the exit's
+// rank-0 pass writes an owed callers change, its second pass the pending codes.
 const writerOf = (S) => (S && S.writer) || require('../store-writer.js').storeWriter();
 const DIR_MODE = 0o700, FILE_MODE = 0o600;
 // 主开发 r14486 (round 351) M1 / R2: A MISS THAT ALREADY CHANGED WHAT HOLDS HERE SAYS THE TRUE STATE — by a code and words of its own (the
@@ -105,8 +106,8 @@ const DIR_MODE = 0o700, FILE_MODE = 0o600;
 const ROTATE_NOT_SAVED = 'rotate-not-saved', REVOKE_NOT_SAVED = 'revoke-not-saved', REPAIR_NOT_SAVED = 'repair-not-saved';
 const NOT_SAVED_WORDS = {
   [ROTATE_NOT_SAVED]: 'the old token of this caller no longer works here; the new one is not saved yet and was not shown — rotate again when the storage answers',
-  [REVOKE_NOT_SAVED]: 'this caller is refused here from now, but the revoke is not saved yet — press revoke again: it answers revoked once it is saved',
-  [REPAIR_NOT_SAVED]: 'the old pairing with this peer no longer works here; the new one is kept here but not saved yet — it is written when the storage answers',
+  [REVOKE_NOT_SAVED]: 'this caller is refused here from now, but the revoke is not saved yet — it is written when the storage answers; if VibeSpace restarts first, revoke it again',   // r14494 (3)
+  [REPAIR_NOT_SAVED]: 'the old pairing with this peer no longer works here; the new one is kept here but not saved yet — it is written when the storage answers',   // the JOINER's own re-pair after the other side landed (r14494: true there)
 };
 const notSaved = (code, e) => Object.assign(new Error(NOT_SAVED_WORDS[code]), { code, notOnDisk: true, why: (e && e.message) || null });
 /** the state owed at this call, ON DISK — resolves at its landing; a miss throws a failed write's answer (500 `failed`; the change owed) */
@@ -203,6 +204,11 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
    *  owes a write without it (what lands later holds none), and the miss's words are true as they stand (not registered, nothing stored) */
   function takeBack(slug, id) {
     try { const n2 = clone(); const p2 = n2.paths[slug]; if (!p2 || !(p2.callers || []).some((x) => x.id === id)) return; p2.callers = p2.callers.filter((x) => x.id !== id); save(n2); bus.emit('change', { slug, id }); } catch { /* held since: nothing is written over it */ }
+  }
+  /** 主开发 r14494 (1): a re-pair IN PLACE on the COMPLETING side whose landing missed puts the peer's PREVIOUS row back — the joiner never
+   *  stored the new pairing, so the old one goes on in both directions (as at the release); the store then owes a write of that row */
+  function putBack(slug, row) {
+    try { const n2 = clone(); const p2 = n2.paths[slug]; const i = p2 ? (p2.callers || []).findIndex((x) => x.id === row.id) : -1; if (i < 0) return; p2.callers[i] = row; save(n2); bus.emit('change', { slug, id: row.id }); } catch { /* held since: nothing is written over it */ }
   }
   const S = {
     secrets: secrets || null, bus, file, dir, writer: writer || null,   // writer: the reply queues' store writer (B-574d) — the process's unless a suite hands one
@@ -310,7 +316,7 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
      *  minted by the route through pairing-token) and the token the OTHER side issued (`outToken` — what this side signs its
      *  sends to the peer's hook with, as `outCaller` there), both sealed in the secret box; delivery reply-url = the peer's
      *  hook. An existing peer row of that id is ROTATED IN PLACE (generation + 1) — its old tokens stop working at once. */
-    async pair(slug, { id, name, token, outToken, outCaller, replyUrl } = {}) {
+    async pair(slug, { id, name, token, outToken, outCaller, replyUrl, restoreOnMiss = false } = {}) {   // restoreOnMiss: the completing side's (r14494)
       if (!load().paths[slug]) throw Object.assign(new Error(`no path ${slug}`), { code: 'not-found' });
       if (!S.secrets) throw Object.assign(new Error('the secret box is not available'), { code: 'unavailable' });
       if (!WP.CALLER_RE.test(String(id)) || !WP.CALLER_RE.test(String(outCaller)) || !WP.TOKEN_RE.test(String(token)) || !WP.TOKEN_RE.test(String(outToken))) throw Object.assign(new Error('a pairing names caller ids and tokens of the expected shape'), { code: 'bad-request' });
@@ -321,14 +327,14 @@ function callersStore(dir, { secrets, now = Date.now, writer = null } = {}) {
       const t = now();
       let c = p.callers.find((x) => x.id === id);
       if (c && (c.revokedAt || c.kind !== 'peer')) throw Object.assign(new Error(`${id} is ${c.revokedAt ? 'revoked' : 'not a peer'} on ${slug} — mint a new code`), { code: 'bad-request' });
-      const fresh = !c;   // r14486: a NEW peer's row leaves memory on a miss (R1); a re-pair in place keeps memory and says so (M1)
+      const fresh = !c, before = c ? JSON.parse(JSON.stringify(c)) : null;   // r14486 R1: a NEW peer's row leaves memory on a miss; r14494: a re-pair in place puts its previous row back (restoreOnMiss) or keeps the new and says so
       if (!c) { c = { id, name: cleanName(name) || 'VibeSpace', kind: 'peer', auth: 'hmac', generation: 0, registeredAt: t, rotatedAt: null, revokedAt: null, lastCallAt: null }; p.callers.push(c); }
       else c.rotatedAt = t;
       c.name = cleanName(name) || c.name; c.tokenEnc = S.secrets.seal(token); delete c.tokenHash; c.outEnc = S.secrets.seal(outToken); c.outCaller = outCaller;
       c.delivery = dv.delivery; c.generation = (Number(c.generation) || 0) + 1;
       save(next);
       bus.emit('change', { slug, id });
-      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
+      try { await landed(); } catch (e) { if (fresh) { takeBack(slug, id); throw e; } if (restoreOnMiss) { putBack(slug, before); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }
       return callerView(c);
     },
     /** The token a PEER issued to this side (what a send to its hook is signed with) — null for any other caller. */

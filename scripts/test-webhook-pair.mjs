@@ -372,8 +372,9 @@ finally {
 // answer can never come while its write is held, so it is read at any moment of the hold; a RED copy's early answer is waited for, the hold
 // still on. R4: the pairing code shown only after its pending row landed; the completion's 200 only after the peer's row landed; the
 // join's answer only after its own rows landed — each await cut in a copy turns its leg red. R3: one code, one pairing, through the
-// landing (a second completion of the same code while the first one's row is out hears «already used»; a miss gives the code back).
-// M1: a re-pair IN PLACE that misses says so by its own code, and the joiner words it.
+// landing (a second completion of the same code while the first one's row is out hears «already used»; a miss gives back ONLY the code
+// it was spent for). r14494: a re-pair IN PLACE that misses on the COMPLETING side puts the previous row back — both sides still talk by
+// the old pairing, the joiner hears «nothing written there, the code not spent»; the join's path await alone, cut, rejects unheard.
 console.log('§4 B-574d «webhook»: the routes answer at their stores\' landings — one code, one pairing, through the landing');
 {
   const WH = require('../src/channels/webhook.js');
@@ -456,25 +457,66 @@ console.log('§4 B-574d «webhook»: the routes answer at their stores\' landing
     ok(j1.held >= 1 && j1.fly && !j1.answeredWhileHeld && j1.status === 200 && j1.bRows === 1, 'R4 the join answers only after its own path and peer row LANDED — no answer while that write is held; 200 after it, the row on disk', j1);
     const jx = await joinScene('red', () => mutant(ROUTES, '    const [, caller] = await Promise.all([', '    const [, caller] = ((a) => { for (const x of a) if (x && x.catch) x.catch(() => { }); return [null, null]; })(['), true);
     ok(jx.held >= 1 && jx.answeredWhileHeld, 'RED R4 (a join copy that answers before its rows landed — the hold applied): the join is answered while its peer row is not on disk', jx);
-    // M1 + R3: A RE-PAIR IN PLACE WHOSE LANDING MISSES — said by its own code (the joiner words it); the code given back
+    // R4 (5), 主开发 r14494: THE PATH's OWN AWAIT IN THE JOIN — a join that makes a NEW path, its writes failing: the path's landing is
+    // awaited with the peer's (its miss handled), never left to reject unheard (an unhandled rejection takes the hub down)
+    const pathScene = async (tag, routesB) => {
+      const a = await side('path-a-' + tag), b = await side('path-b-' + tag, routesB);
+      await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
+      const code = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j.code;
+      const seen = []; const onUR = (e) => { seen.push(String((e && e.message) || e)); };
+      process.on('unhandledRejection', onUR);
+      b.S.clearApplied('callers.json'); b.S.failOn('callers.json', true);
+      let j = null;
+      try { j = await b.I.call('POST', '/api/channels/webhook/join', joinBody(code, 'made-new')); await new Promise((r) => setImmediate(r)); } finally { b.S.failOn('callers.json', false); process.off('unhandledRejection', onUR); }
+      return { failed: b.S.applied('callers.json').filter((x) => x === 'fail').length, status: j && j.status, unhandled: seen.length };
+    };
+    const pa = await pathScene('law', null);
+    ok(pa.failed >= 1 && pa.status === 500 && pa.unhandled === 0, 'R4 the join awaits its NEW path\'s landing beside the peer\'s — both writes failing, the join answers 500 and no rejection goes unheard', pa);
+    const px = await pathScene('red', () => mutant(ROUTES, '    const [, caller] = await Promise.all([ov ? st.putPath(', '    const [, caller] = await Promise.all([ov ? void st.putPath('));
+    ok(px.failed >= 1 && px.unhandled >= 1, 'RED R4 (a join copy that cuts only the path\'s await — the placed failure applied): the path\'s miss rejects unheard', px);
+    // R3 / r14494 (2): giveBack gives back ONLY the code it was spent for (by the row the completion holds) — PURE, over the memo
+    const backOf = (WPm) => {
+      const pm = WPm.createPending(), T = Date.now(), at = { slug: 'ci', callerId: 'c-0000abcd' };
+      const r1 = pm.put({ ...at, token: PT.mintToken('webhook'), nonce: 'a'.repeat(32) }, T); pm.spend('ci', at.callerId, T);
+      const r2 = pm.put({ ...at, token: PT.mintToken('webhook'), nonce: 'b'.repeat(32) }, T + 1); pm.spend('ci', at.callerId, T + 1);
+      const older = pm.giveBack('ci', at.callerId, r1), still = (pm.get('ci', at.callerId, T + 2) || {}).spent === true;
+      const own = pm.giveBack('ci', at.callerId, r2), back = (pm.get('ci', at.callerId, T + 2) || {}).spent === false;
+      return { older, still, own, back };
+    };
+    const gb = backOf(WP);
+    ok(gb.older === false && gb.still && gb.own === true && gb.back, 'R3 (r14494 (2)) giveBack gives back ONLY the code it was spent for — an older completion never un-spends a newer code of the same peer; its own is given back', gb);
+    const gbx = backOf(mutant('src/webhook-pair.js', 'if (!r || !row || r.nonce !== row.nonce || !r.spent) return false;', 'if (!r || !r.spent) return false;'));
+    ok(gbx.older !== false && !gbx.still, 'RED R3 (a giveBack by the peer alone): an older completion un-spends the NEWER code', gbx);
+    // r14494 (1) + (4) + R3: A RE-PAIR IN PLACE WHOSE LANDING MISSES ON THE COMPLETING SIDE — its previous row put back: both sides still talk
+    // by the OLD pairing; the joiner hears «nothing written there, the code not spent»; once the storage answers the SAME code pairs
     const repairScene = async (tag, routesA) => {
       const a = await side('rep-a-' + tag, routesA), b = await side('rep-b-' + tag);
       await a.I.call('POST', '/api/channels/webhook/paths', { body: { slug: 'ci', title: 'CI' } });
       const k1 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'Hub A' } })).j;
       await b.I.call('POST', '/api/channels/webhook/join', joinBody(k1.code));
+      const aRow = a.I.callers('ci')[0] || {}, bRow = b.I.callers('side-a')[0] || {};
+      const b2a = b.I.eng.secrets.open(bRow.outEnc), a2b = a.I.eng.secrets.open(aRow.outEnc);   // the OLD pairing: each side's credential out
+      let n = 0;
+      const talk = async () => {
+        const pb = WP.peerBody({ text: `still paired ${++n}`, name: 'x' });
+        const intoA = await a.I.call('POST', '/hook/ci', { headers: { ...signedHook('ci', pb, b2a, aRow.id), 'X-VibeSpace-Peer-Version': '1', 'Idempotency-Key': `ra-${tag}-${n}` }, body: pb });
+        const intoB = await b.I.call('POST', '/hook/side-a', { headers: { ...signedHook('side-a', pb, a2b, bRow.id), 'X-VibeSpace-Peer-Version': '1', 'Idempotency-Key': `rb-${tag}-${n}` }, body: pb });
+        return { intoA: intoA.status, intoB: intoB.status };
+      };
       const k2 = (await a.I.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { callerId: k1.callerId } })).j;   // a re-pair code
       a.S.clearApplied('callers.json'); a.S.failOn('callers.json', true);
       let rj = null; try { rj = await b.I.call('POST', '/api/channels/webhook/join', joinBody(k2.code)); } finally { a.S.failOn('callers.json', false); }
-      a.W.flushSync([CALLERS(a.I)]);   // the storage answers (what A owes lands now; the writer's 1 s backoff set aside)
+      const after = await talk();   // right after the miss: the old pairing, both directions
+      a.W.flushSync([CALLERS(a.I)]);   // the storage answers (what A owes lands; the writer's 1 s backoff set aside)
       const again = await b.I.call('POST', '/api/channels/webhook/join', joinBody(k2.code));
-      return { failed: a.S.applied('callers.json').filter((x) => x === 'fail').length, status: rj.status, code: rj.j && rj.j.code, words: rj.j && rj.j.error, again: again.status, againCode: again.j && again.j.code };
+      return { failed: a.S.applied('callers.json').filter((x) => x === 'fail').length, status: rj.status, code: rj.j && rj.j.code, words: rj.j && rj.j.error, after, again: again.status, againCode: again.j && again.j.code };
     };
     const r1 = await repairScene('law', null);
-    ok(r1.failed >= 1 && r1.status === 502 && r1.code === 'peer-repair-not-saved' && /no longer works there/.test(r1.words || '') && /code is not spent/.test(r1.words || ''), 'M1 a re-pair IN PLACE whose write misses on the code\'s side is said by its own code (repair-not-saved) — the joiner words it (peer-repair-not-saved): the old pairing stopped there, the code not spent (主开发 r14486)', r1);
+    ok(r1.failed >= 1 && r1.status === 502 && r1.code === 'peer-not-stored' && /nothing was written there/.test(r1.words || '') && /code is not spent/.test(r1.words || '') && r1.after.intoA === 200 && r1.after.intoB === 200, 'r14494 (1) a re-pair in place whose write misses on the COMPLETING side puts its previous row back — both sides still talk by the OLD pairing (each way 200), and the joiner hears it plainly (peer-not-stored: nothing written there, the code not spent)', r1);
     ok(r1.again === 200, 'R3 …the miss gave the code back: once the storage answers the SAME code pairs', r1);
-    const rx = await repairScene('red-words', () => mutant(ROUTES, "        if (e && e.code === WH.REPAIR_NOT_SAVED) return res.status(500).set('Cache-Control', 'no-store').json({ ok: false, code: WH.REPAIR_NOT_SAVED, error: e.message });\n", ''));
-    ok(rx.failed >= 1 && rx.status === 502 && rx.code !== 'peer-repair-not-saved', 'RED M1 (the release\'s words — «could not be stored, mint a new code» — over a re-pair that already stopped the old pairing; the placed failure applied): the joiner is told nothing of what changed', rx);
-    const rb = await repairScene('red-back', () => mutant(ROUTES, '        try { pending.giveBack(slug, callerId); } catch { }\n', ''));
+    const rx = await repairScene('red-keep', () => mutant(ROUTES, ', replyUrl: f.hookUrl, restoreOnMiss: true });', ', replyUrl: f.hookUrl });'));
+    ok(rx.failed >= 1 && rx.after.intoA !== 200 && rx.after.intoB !== 200, 'RED r14494 (1) (12fb92244\'s form: the completing side keeps the new row — the placed failure applied): down BOTH ways — the joiner\'s old credential refused there, the new one it never kept refused here', rx);
+    const rb = await repairScene('red-back', () => mutant(ROUTES, '        try { pending.giveBack(slug, callerId, p); } catch { }   // r14494 (2): only the code THIS completion spent\n', ''));
     ok(rb.failed >= 1 && rb.again === 502 && rb.againCode === 'code-used', 'RED R3 (a copy that keeps the code spent after the miss — the placed failure applied): the same code is «already used» though nothing was stored', rb);
   } catch (e) { fail++; console.error('  ✗ §4 threw:', e.stack || e.message); }
   finally { for (const I of insts) { try { I.stop(); } catch { } } for (const W of writers) { try { W.stop(); } catch { } } }

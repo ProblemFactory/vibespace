@@ -147,8 +147,9 @@ function createPending({ max = PENDING_MAX, ttl = CODE_TTL_MS } = {}) {
     /** the code is used: its row stays (spent) until its deadline, then the sweep takes it */
     spend(slug, id, t = Date.now()) { const r = m.get(k(slug, id)); if (r && !r.spent) { r.spent = true; r.spentAt = t; changed(); } },
     /** 主开发 r14486 R3 (B-574d «webhook»): a completion spends its code in the turn of its one write (IN FLIGHT until the peer's row
-     *  lands: a second completion meanwhile hears «already used»); a landing that MISSES gives the code back here */
-    giveBack(slug, id) { const r = m.get(k(slug, id)); if (r && r.spent) { r.spent = false; r.spentAt = null; changed(); } },
+     *  lands: a second completion meanwhile hears «already used»); a landing that MISSES gives the code back here — r14494 (2): ONLY the
+     *  code it was spent for (`row`, the one the completion holds, by its nonce): a newer code of the same peer is never un-spent */
+    giveBack(slug, id, row) { const r = m.get(k(slug, id)); if (!r || !row || r.nonce !== row.nonce || !r.spent) return false; r.spent = false; r.spentAt = null; changed(); return true; },
     /** the deadline passed → swept (and written); → how many went */
     sweep(t) { const n = prune(t); if (n) swept(); return n; },
     /** the earliest deadline still held (the routes time their sweep by it), or null */

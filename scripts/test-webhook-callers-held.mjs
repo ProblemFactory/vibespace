@@ -23,10 +23,13 @@
 //      torn) reaches the account's digest row and the section's words; the engine names the accounts a hold kept out of the Vault
 //      listing (vaultHeld → the inventory's `held`); a joiner words a held peer's true cause; the stranger gate's slots counted; the
 //      engine's own journal and the pending codes' sealed fields in the secret lens.
-//   ⑤ B-574d «webhook» (lane lg-store-writes, 主开发 r14464): both files ride THE STORE WRITER (off the loop) — W1 each writing verb, and
-//      the pending codes' door, answers only once its change LANDED; W2 a revoke refused in memory at once, «revoked» answered only
-//      with it on disk; W3 a mint whose write fails hands out no credential, its row owed (nothing rolled back); W4 a dropped-poll count
-//      writes nothing at once; W5 the exit's rank-0 pass writes an owed callers change — each with its RED.
+//   ⑤ B-574d «webhook» (lane lg-store-writes, 主开发 r14464 / r14486 / r14494): both files ride THE STORE WRITER (off the loop) — W1 each
+//      writing verb, and the pending codes' door, answers only once its change LANDED; W2 a revoke refused in memory at once, «revoked»
+//      answered only with it on disk; W3 a registration whose write fails shows no credential and leaves no ghost; W4 a dropped-poll count
+//      writes nothing at once (never urgent, never a landing asked); W5 the exit's rank-0 pass writes an owed callers change; W6 a rotate's
+//      miss says the true state; W7 a re-pair's miss — the completing side puts the previous row back, the joiner keeps the new and says
+//      so; W8 a new peer's miss leaves no ghost; W9 a revoke's miss says what is; W10 the file 0600 and its folder 0700; W11 reset() keeps
+//      memory while a write is owed — each with its RED.
 // At the release (the base of this row) the law's legs are RED: that is the harm, as the release has it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -381,10 +384,9 @@ console.log('④ RED CONTROLS');
 // Each writer here is the real store writer over the STAND-IN thread (scripts/fixtures/store-stand-writer.cjs): a placed hold («until»,
 // lifted by the leg — a fact, never a clock), a placed failure, its witness `applied`. W1 each writing verb answers only once its change
 // LANDED (no answer while the write is held; the file holds the change at the answer) — and the pending codes' door the same. W2 a revoke
-// is refused IN MEMORY during that hold, and the person who saw «revoked» has it ON DISK (the file read at the answer). W3 a mint whose
-// write FAILS hands out no credential (a failed write's answer, 500 `failed`) — its row stays OWED in memory and lands when the storage
-// answers, nothing rolled back. W4 a dropped-poll count writes nothing at once (owed, the writer's pace). W5 an owed callers change is
-// written by the exit's rank-0 pass. Each with its RED (an in-memory copy of the module).
+// is refused IN MEMORY during that hold, and the person who saw «revoked» has it ON DISK (the file read at the answer). W3–W11: see the
+// head of this file (r14486 / r14494: each miss says what holds here; no ghost; the modes; the reset guard). Each with its RED (an
+// in-memory copy of the module).
 console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the store writer — each answer at its landing');
 {
   const SW = require('../src/store-writer.js');
@@ -510,18 +512,26 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   ok(w6.failed >= 1 && !w6.token && w6.code === WH.ROTATE_NOT_SAVED && /no longer works here/.test(w6.words || '') && /not saved yet and was not shown/.test(w6.words || '') && w6.oldRefused && w6.sameDisk, 'W6 a rotate whose write FAILS: the old token is refused here at once (memory first — a rotate revokes the old one), the new one is not shown, and the answer says EXACTLY that by its own code (rotate-not-saved) — never «nothing changed» (主开发 r14486 M1)', w6);
   { const c = redOf('RED W6', [['try { await landed(); } catch (e) { throw notSaved(ROTATE_NOT_SAVED, e); }', 'await landed();']]);
     if (c) { const x = await rotMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.oldRefused, 'RED W6 (the release\'s words over the changed state — the placed failure applied): «could not be written» while the old token is already refused here', x); } }
-  // W7 — r14486 M1: a RE-PAIR in place whose write fails: the peer's old credentials stop at once and the answer says so (repair-not-saved)
-  const repairMiss = async (Mod, tag) => {
-    let oldEnc = null;
-    const m = await missScene(Mod, 'w7-' + tag, async (S) => { await S.pair('ci', pairArgs()); oldEnc = (S.caller('ci', PEER.id) || {}).tokenEnc; }, (S) => S.pair('ci', pairArgs()));
-    const c = m.S.caller('ci', PEER.id);
-    const r = { failed: m.failed, code: m.code, words: m.words, oldRefused: !!c && !!oldEnc && c.tokenEnc !== oldEnc && c.generation === 2, sameDisk: m.sameDisk };
-    m.W.flushSync([m.file]); stopAll(m.S); return r;
+  // W7 — 主开发 r14494 (1): a RE-PAIR in place whose write fails. The COMPLETING side (restoreOnMiss) puts the peer's PREVIOUS row back —
+  // the joiner never stored the new pairing, so the old one goes on both ways; the JOINER's own re-pair (after the other side landed) keeps
+  // the new row (both sides hold it) and says so by its code
+  const repairMiss = async (Mod, tag, restore) => {
+    let oldEnc = null, oldOut = null;
+    const m = await missScene(Mod, 'w7-' + tag, async (S) => { await S.pair('ci', pairArgs()); const c0 = S.caller('ci', PEER.id) || {}; oldEnc = c0.tokenEnc; oldOut = c0.outEnc; }, (S) => S.pair('ci', { ...pairArgs(), ...(restore ? { restoreOnMiss: true } : {}) }));
+    const c = m.S.caller('ci', PEER.id) || {};
+    const r = { failed: m.failed, code: m.code, words: m.words, oldBack: !!oldEnc && c.tokenEnc === oldEnc && c.outEnc === oldOut && c.generation === 1, newKept: !!oldEnc && c.tokenEnc !== oldEnc && c.generation === 2, sameDisk: m.sameDisk };
+    m.W.flushSync([m.file]);   // what is owed lands now (no retry left to meet a later scene's placed hold)
+    const d = rowOf(m.file, PEER.id) || {}; r.landedOld = d.tokenEnc === oldEnc && d.generation === 1;
+    stopAll(m.S); return r;
   };
-  const w7 = await repairMiss(WH, 'law');
-  ok(w7.failed >= 1 && w7.code === WH.REPAIR_NOT_SAVED && /no longer works here/.test(w7.words || '') && /not saved yet/.test(w7.words || '') && w7.oldRefused && w7.sameDisk, 'W7 a re-pair IN PLACE whose write FAILS: the peer\'s old credentials stop at once (generation 2 in memory) and the answer says so by its own code (repair-not-saved) — the file as it was (主开发 r14486 M1)', w7);
-  { const c = redOf('RED W7', [['if (fresh) { takeBack(slug, id); throw e; } throw notSaved(REPAIR_NOT_SAVED, e); }', 'if (fresh) { takeBack(slug, id); throw e; } throw e; }']]);
-    if (c) { const x = await repairMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.oldRefused, 'RED W7 (the release\'s words over the changed state — the placed failure applied): «could not be stored» while the peer\'s old credentials are already refused here', x); } }
+  const w7a = await repairMiss(WH, 'law-restore', true);
+  ok(w7a.failed >= 1 && w7a.code === 'failed' && w7a.oldBack && w7a.sameDisk && w7a.landedOld, 'W7 the COMPLETING side\'s re-pair in place whose write FAILS puts the peer\'s PREVIOUS row back (restoreOnMiss) — the old pairing goes on in both directions (the joiner never stored the new one), the plain not-stored answer is true, and what lands later is the old row (主开发 r14494)', w7a);
+  { const c = redOf('RED W7 (the restore)', [['if (restoreOnMiss) { putBack(slug, before); throw e; } ', '']]);
+    if (c) { const x = await repairMiss(c, 'red-restore', true); ok(x.failed >= 1 && x.newKept && !x.oldBack, 'RED W7 (12fb92244\'s form: the new row kept on the completing side — the placed failure applied): the old pairing is gone here while the joiner keeps it — down both ways', x); } }
+  const w7b = await repairMiss(WH, 'law-keep', false);
+  ok(w7b.failed >= 1 && w7b.code === WH.REPAIR_NOT_SAVED && /no longer works here/.test(w7b.words || '') && /not saved yet/.test(w7b.words || '') && w7b.newKept && w7b.sameDisk, 'W7 …the JOINER\'s own re-pair (after the other side landed) whose write FAILS keeps the new row — both sides hold the new pairing — and says so by its code (repair-not-saved)', w7b);
+  { const c = redOf('RED W7 (the keep)', [['throw notSaved(REPAIR_NOT_SAVED, e); }', 'throw e; }']]);
+    if (c) { const x = await repairMiss(c, 'red-keep', false); ok(x.failed >= 1 && x.code === 'failed' && x.newKept, 'RED W7 (the release\'s words over the kept state — the placed failure applied): «could not be stored» while the new pairing is already in force here', x); } }
   // W8 — r14486 R1: a pairing with a NEW peer whose write fails leaves NO GHOST (the row this side never kept is out of memory)
   const newPeerMiss = async (Mod, tag) => {
     const m = await missScene(Mod, 'w8-' + tag, null, (S) => S.pair('ci', pairArgs()));
@@ -544,7 +554,7 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     stopAll(m.S); return r;
   };
   const w9 = await revMiss(WH, 'law');
-  ok(w9.failed >= 1 && w9.code === WH.REVOKE_NOT_SAVED && /refused here from now/.test(w9.words || '') && /not saved yet/.test(w9.words || '') && w9.refused && w9.sameDisk && w9.secondSaysRevoked && w9.onDisk, 'W9 a revoke whose write FAILS says what is — refused here from now, not saved yet (revoke-not-saved) — and once the storage answers a second press answers «revoked» with it on disk (主开发 r14486 R2)', w9);
+  ok(w9.failed >= 1 && w9.code === WH.REVOKE_NOT_SAVED && /refused here from now/.test(w9.words || '') && /not saved yet/.test(w9.words || '') && /written when the storage answers/.test(w9.words || '') && /revoke it again/.test(w9.words || '') && !/press/.test(w9.words || '') && w9.refused && w9.sameDisk && w9.secondSaysRevoked && w9.onDisk, 'W9 a revoke whose write FAILS says what is — refused here from now, not saved yet, written when the storage answers, revoke it again if VibeSpace restarts first (revoke-not-saved: no door the page does not draw, r14494 (3)) — and once the storage answers a second press answers «revoked» with it on disk (主开发 r14486 R2)', w9);
   { const c = redOf('RED W9', [['throw notSaved(REVOKE_NOT_SAVED, e); }   // r14486 R2', 'throw e; }   // r14486 R2']]);
     if (c) { const x = await revMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.refused, 'RED W9 (the release\'s words over the changed state — the placed failure applied): «could not be written» while the caller is already refused here', x); } }
   // W10 — r14486 R4: callers.json 0600 and its folder 0700 under the writer (the folder's mode set at the write: a 0755 folder made 0700)

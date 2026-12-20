@@ -240,6 +240,7 @@ function heldRefused(res, { pairing = false } = {}) {
   return true;
 }
 const PAIR_HELD = 'this side cannot read its webhook callers or pairing codes right now — nothing was written and the code is not spent; try the same code again in a few minutes';
+const PAIR_NOT_STORED = 'the pairing could not be stored — nothing was written and the code is not spent; try the same code again in a few minutes';   // r14494 (4)
 const pairParser = express.raw({ type: () => true, limit: `${WP.FRAME_MAX}b` });
 const allowPrivate = () => D.serverSetting('webhook.allowPrivateReplyUrl') === true;
 /** This instance's own URL (instanceUrl — the frp mapping layered over agentd.publicUrl), no trailing slash, or null. */
@@ -274,17 +275,17 @@ router.post('/api/channels/webhook/:slug/pair', async (req, res) => {
     // with its synchronous write): a second completion proving it while the peer's row is out hears «already used»; a miss gives it back
     const spendNow = () => { try { pending.spend(slug, callerId, D.now()); } catch (e) { console.warn('[webhook] pair-pending spend:', e && e.message); } };
     const v = WP.complete({ slug, headers: req.headers, body: rb.body, now: D.now(), pending: p, allowPrivate: allowPrivate() },
-      { hmacHex: WH.hmacHex, safeEqual, write: (f) => { paused = pausedNow(); if (paused) return; held = heldAtCompletion(p, slug); if (!held) { pairing = st.pair(slug, { id: callerId, name: f.name, token: p.token, outToken: f.token, outCaller: f.caller, replyUrl: f.hookUrl }); pairing.catch(() => { }); spendNow(); } } });   // its miss is answered below, by the await
+      { hmacHex: WH.hmacHex, safeEqual, write: (f) => { paused = pausedNow(); if (paused) return; held = heldAtCompletion(p, slug); if (!held) { pairing = st.pair(slug, { id: callerId, name: f.name, token: p.token, outToken: f.token, outCaller: f.caller, replyUrl: f.hookUrl, restoreOnMiss: true }); pairing.catch(() => { }); spendNow(); } } });   // its miss is answered below, by the await
     if (v.ok && paused) return res.status(503).set('Cache-Control', 'no-store').json({ ok: false, code: 'store-blocked', error: paused.error });   // refused BY NAME, the path not half-made
     if (v.ok && held) return res.status(403).set('Cache-Control', 'no-store').json({ ok: false, code: 'pair-wake-held', error: held });
     if (!v.ok && v.answer === 'spent') return res.status(409).set('Cache-Control', 'no-store').json({ ok: false, code: 'code-used', error: 'this pairing code was already used — ask for a new one' });
     if (!v.ok) return v.answer === 'unauthorized' ? answer(res, 'unauthorized') : res.status(400).set('Cache-Control', 'no-store').json({ ok: false, code: v.why, error: v.error });
     if (pairing) {   // the peer's row ON DISK before the 200 — a miss gives the code back (R3) and says what holds here
       try { await pairing; } catch (e) {
-        try { pending.giveBack(slug, callerId); } catch { }
-        // r14486 M1: a re-pair IN PLACE whose landing missed — the peer's old credentials stopped here at once, the new ones are kept but
-        // not saved: said by its own code (the joiner words it); a NEW peer's miss took its row back (R1): «could not be stored», below
-        if (e && e.code === WH.REPAIR_NOT_SAVED) return res.status(500).set('Cache-Control', 'no-store').json({ ok: false, code: WH.REPAIR_NOT_SAVED, error: e.message });
+        try { pending.giveBack(slug, callerId, p); } catch { }   // r14494 (2): only the code THIS completion spent
+        // r14494 (1)/(4): a landing that MISSED stored nothing — a new peer's row taken back (R1), a re-pair's previous row put back
+        // (restoreOnMiss: the old pairing goes on both ways) — and the code is not spent: said by its code, the joiner words it
+        if (e && e.notOnDisk) return res.status(500).set('Cache-Control', 'no-store').json({ ok: false, code: 'pair-not-stored', error: PAIR_NOT_STORED });
         throw e;
       }
     }
@@ -477,8 +478,8 @@ function joinRefusal(r, from) {
   if (r.status === 401) return { code: 'code-unknown', error: `${from} does not know this code (expired there, replaced by a newer code, or altered) — nothing was written; ask for a new code` };
   // r3223 (5): the other side's callers list or pairing codes are held — its true cause, never «its channels are paused»
   if (r.status === 503 && named === 'store-blocked' && whyNamed === 'callers-held') return { code: 'peer-paused', error: `${from} cannot read its webhook callers or pairing codes right now — nothing was written and the code is not spent: try the same code again in a few minutes` };
-  // 主开发 r14486 M1: the other side re-paired IN PLACE and could not save it — its old pairing with this side stopped there, the code is given back
-  if (r.status === 500 && named === 'repair-not-saved') return { code: 'peer-repair-not-saved', error: `${from} could not save the new pairing — its old pairing with this side no longer works there, and the code is not spent: try the same code again once its storage answers` };
+  // 主开发 r14494 (4): the other side could not store the pairing — nothing written there (its old pairing, if any, goes on) and the code not spent
+  if (r.status === 500 && named === 'pair-not-stored') return { code: 'peer-not-stored', error: `${from} could not store the pairing — nothing was written there and the code is not spent: try the same code again in a few minutes` };
   if (r.status === 503 && named === 'store-blocked') return { code: 'peer-paused', error: `${from}'s channels are paused (a file of theirs could not be read) — nothing was written and the code is not spent: try the same code again once it reads` };   // B-f276 1c follow (r1588 (6))
   if (r.status === 429) return { code: 'rate-limited', error: `${from} is refusing calls from this address for now — try again in a few minutes` };
   if (r.status === 403 && named === 'pair-wake-held') return { code: 'pair-wake-held', error: `${from}'s path now holds a wake — a code not minted on its owner's page is refused there; nothing was written — ask its owner for a new code from their page` };   // r6
