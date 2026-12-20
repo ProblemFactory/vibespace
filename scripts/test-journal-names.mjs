@@ -132,6 +132,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [2, 23],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4083 (bl-windows-bae8c-u3-identity-files), the block after it at its point of the pick
     [2, 25, { move: 'r12447', from: 'bl-ci' }],   // 2026-12-15, the pick-4 end state (lane bl-ci, 主开发 r12469 (4)): record 4114's files' rows moved in from lane bl-ci, every count as it stood
     [2, 18],   // 2026-12-19, lane lg-vault-file (B-ae8c's rest, 主开发 r14112 / r14114): claude-oat-probe names a measurement variant by its binding variant (seven lines: a variant's code word, never a name-shaped value); its folder line (the version run's) stays
+    [2, 7],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the families nobody holds, 主开发 r14381 / r14436: usage-hold-road, on the keeper three's tip): its eleven name-shaped calls are path.basename of the road's OWN files — the ledger's month shards, a hold's disk files, its segments, folders and a machine's cursor by its registry id — three rows of the code-name call table (6 / 2 / 3), as usage-history.js's; no product byte; the file's row leaves the block
   ]),
   'card-door-in-chat': Object.freeze([
     [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
@@ -235,6 +236,11 @@ const CODE_NAME_CALLS = Object.freeze({
   'src/usage-history.js': Object.freeze({ 'path.basename(file)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the read handle's close line; lane bl-windows' survey, 主开发 r12314 (3))" }), 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's MONTH, its file name events-YYYY-MM.ndjson cut to YYYY-MM (.slice(7, 14)): a month the ledger made, a code name (the append's size line, record 4181 of lane lg-providers; the pick-4 end state, lane bl-ci, 主开发 r12951)" }) }),
   'src/module-guard.js': Object.freeze({ 'path.basename(String(request))': Object.freeze({ calls: 1, why: "the base name of the module being loaded — its own require request (a file of the install, a package's name): a code name; never the path of an open made inside its body, which can carry a name a person gave (主开发 r13692 (3), lane hub-loop-stalls: the loader guard's rescue line)" }) }),
   'src/server/browser-keeper.js': Object.freeze({ 'path.basename(String(dir))': Object.freeze({ calls: 1, why: "the lock line's folder: the last part of the profile's OWN folder, a code name the keeper made (主开发 r12113: the product is not bent to please the census)" }) }),
+  'src/usage-hold-road.js': Object.freeze({
+    'path.basename(shard)': Object.freeze({ calls: 6, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (its index read, its remedy, its shape wait: B-ae8c, lane lg-vault-file, 主开发 r14381)" }),
+    'path.basename(df)': Object.freeze({ calls: 2, why: "a hold's own disk file, events-YYYY-MM~<the machine's registry id>.<generation>.ndjson (HOLD_NAME_RE) — a name the hold road made (its mark's removal, an older generation's set)" }),
+    'path.basename(file)': Object.freeze({ calls: 3, why: "a file or folder the road made itself — a hold's segment or its folder (_holdIO's wait), a shard (dedupShard's), a machine's usage cursor named by its registry id (_writeHostCursor's)" }),
+  }),
 });
 const codeCallMet = new Map();   // «file call» → how many times the census met it (filled by judgeText)
 /** 主开发 r14121 / r14436 (4), lane lg-vault-file: A CODE NAME BY A NAME-SHAPED MEMBER — the twin of the call table for a MEMBER the
