@@ -81,8 +81,16 @@ async function killScene(tag, { script = undefined, env = {}, person = true, dur
   if (settle && answer(w) && answer(w).jump.did === 'killed') await until(() => w.gone() || (idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && notices(w).length >= 1 && (!person || idxOf(w, 'working on: HOLD-P2') >= 0)), HUNG_MS);   // r14323 (2): the message's own turn after the restart, by FACT (or the wrapper gone: nothing more comes)
   return { w, ran, state };
 }
+// r14480 (a): THE SCENES ARE BOUND TO THEIR NAMES BY KEY — one table, a name and its scene, never the position in two lists; a leg that
+// asks a name the table does not hold fails BY THAT NAME (the slip of r14479 cannot repeat)
+async function scenes(table) {
+  const names = Object.keys(table);
+  const got = await Promise.all(names.map((n) => table[n]));
+  const byName = Object.fromEntries(names.map((n, i) => [n, got[i]]));
+  return new Proxy(byName, { get: (o, k) => { if (typeof k === 'string' && k !== 'then' && !Object.prototype.hasOwnProperty.call(o, k)) throw new Error(`NO SCENE NAMED «${k}» in this table (its names: ${names.join(', ')})`); return o[k]; } });
+}
 section('KILL — the process ended, ONE new one through the ordinary start, the thread resumed with the current settings, the message first; an Active goal paused before the end and given back once the message ran', async (ok) => {
-  const [K0, KR] = await Promise.all([killScene('kill', { env: { STAND_IN_GOAL_ACTIVE: OBJ } }), killScene('kill-red', { env: { STAND_IN_GOAL_ACTIVE: OBJ }, script: mut("  if (!goal || goal.status !== 'active') return null;\n  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000);", "  if (true) return null;\n  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000);", 'no-pause') })]);
+  const { K0, KR } = await scenes({K0: killScene('kill', { env: { STAND_IN_GOAL_ACTIVE: OBJ } }), KR: killScene('kill-red', { env: { STAND_IN_GOAL_ACTIVE: OBJ }, script: mut("  if (!goal || goal.status !== 'active') return null;\n  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000);", "  if (true) return null;\n  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000);", 'no-pause') })});
   const { w, ran } = K0;
   const p = answer(w), st = w.starts();
   okw(ok, w, ran && !!p && p.ok === true && p.mode === 'queued' && p.jump.level === 'kill' && p.jump.did === 'killed' && !!p.jump.kill && typeof p.jump.kill.listed === 'number' && ['ended', 'stale', 'unknown', 'refused'].every((k) => typeof p.jump.kill[k] === 'number') && /it started listed, \d+ ended by identity, \d+ gone or another process at the act, \d+ not judged, \d+ not ours to signal/.test(w.log()), 'the answer: did «killed», mode queued, what the one kill road listed and ended — and (r14301 (3)) its stale, unknown and refused, in the answer and the log line', { kill: p.jump.kill });
@@ -106,13 +114,13 @@ section('KILL — the process ended, ONE new one through the ordinary start, the
   await KR.w.end();
 });
 section('KILL — the goal\'s roads: a pause refused ends nothing; a give-back refused is the notice\'s goal fact; a goal changed meanwhile is never set again; no Active goal is not touched', async (ok) => {
-  const [GA, GAR, GB, GC, GCR, GD] = await Promise.all([
-    killScene('goal-pause-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' } }),
-    killScene('goal-pause-refused-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' }, script: mut("    catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }", '    catch (e) { }', 'pause-unread') }),
-    killScene('goal-back-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'active' } }),
-    killScene('goal-changed', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' } }),
-    killScene('goal-changed-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' }, script: mut("    if (!goal || goal.status !== 'paused' || String(goal.objective || '') !== p.objective) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return; }", '', 'restore-unread') }),
-    killScene('goal-none', { person: false })]);
+  const { GA, GAR, GB, GC, GCR, GD } = await scenes({
+    GA: killScene('goal-pause-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' } }),
+    GAR: killScene('goal-pause-refused-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' }, script: mut("    catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }", '    catch (e) { }', 'pause-unread') }),
+    GB: killScene('goal-back-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'active' } }),
+    GC: killScene('goal-changed', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' } }),
+    GCR: killScene('goal-changed-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' }, script: mut("    if (!goal || goal.status !== 'paused' || String(goal.objective || '') !== p.objective) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return; }", '', 'restore-unread') }),
+    GD: killScene('goal-none', { person: false })});
   const ra = GA.w.events('peer_message_result').find((x) => x.mode === 'undelivered');
   okw(ok, GA.w, !!ra && /could not be paused/.test(ra.reason) && /nothing was ended/.test(ra.reason) && ra.text === TEXT && GA.w.starts().length === 1 && !methods(GA.w, 'thread/queue/add').some((r) => String(r.params.clientUserMessageId).startsWith('jump-')), 'a pause REFUSED: the kill does not go on — refused by name, its words back, nothing queued, nothing ended (one process)', ra);
   await GA.w.end();
@@ -142,7 +150,7 @@ section('KILL — the window: what arrives while the process is replaced waits f
   };
   const BEHIND = "  const meant = jumpAct || (heldFor && meta.activeTurnId && cidTurns.get(heldFor.cid) === meta.activeTurnId) ? null : meta.activeTurnId;";
   const WB = killScene('window-behind-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1', STAND_IN_TURN_MS: '3000' }, script: mut(BEHIND, '  const meant = jumpAct ? null : meta.activeTurnId;', 'behind-cut') });   // r14408: its turns last 3 s, so the held «now» meets the kill's message running
-  const [W0, WR] = await Promise.all([killScene('window', { person: false, during, env: { STAND_IN_ROLLOUT: '1' } }), killScene('window-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1' }, script: mut('    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump\'s kill owns this exit — one new process follows\n', '', 'exit-unowned') })]);
+  const { W0, WR } = await scenes({W0: killScene('window', { person: false, during, env: { STAND_IN_ROLLOUT: '1' } }), WR: killScene('window-red', { person: false, during, env: { STAND_IN_ROLLOUT: '1' }, script: mut('    if (jumpRestart && jumpRestart.old === me) { jumpRestartExited(me); return; }   // B-60a0 U4: a jump\'s kill owns this exit — one new process follows\n', '', 'exit-unowned') })});
   const { w } = W0;
   await until(() => idxOf(w, 'working on: ' + HEAD('kill')) >= 0 && idxOf(w, 'working on: P-window') >= 0 && answers(w).filter((x) => x.jump).length >= 2, HUNG_MS);   // r14323 (2): the message's own turn and the person's after it, by FACT
   const ps = answers(w).filter((x) => x.jump), rsm = w.evs().find((e) => e.ev === 'resume');
@@ -160,16 +168,16 @@ section('KILL — the window: what arrives while the process is replaced waits f
 
 section('DOOR — r14144 K1 / r14150: no goal door lets the kill go on (the goals switch off: quoted; an older CLI\'s unknown method: inferred); any other refusal of the read refuses; the exit waited on within a bound', async (ok) => {
   const noKill = "  const k = { killed: false, listed: 0, ended: 0, stale: 0, unknown: 0, refused: 0, noList: true, cut: false };";
-  const [D1, D2, D3, D4, D4R, DR, DG, DX, DXR] = await Promise.all([
-    killScene('door-none', { person: false, env: { STAND_IN_GOAL_DOOR: 'none' } }),
-    killScene('door-variant', { person: false, env: { STAND_IN_GOAL_DOOR: 'variant' } }),
-    killScene('door-named', { person: false, env: { STAND_IN_GOAL_DOOR: 'named' } }),
-    killScene('door-disabled', { person: false, env: { STAND_IN_GOAL_DOOR: 'disabled' } }),
-    killScene('door-disabled-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'disabled' }, script: mut("(/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w)", "((/^Invalid request: /.test(w)", 'switch-unread') }),
-    killScene('door-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'variant' }, script: mut("const noGoalDoor = (e) => { if (!e) return false; const w = String(e.message || ''); return e.rpcCode === -32601 || (e.rpcCode === -32600 && (/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w) && (/unknown variant/i.test(w) || w.includes('thread/goal/get'))))); };", 'const noGoalDoor = (e) => false;', 'door-unread') }),
-    killScene('door-get-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/goal/get' } }),
-    killScene('no-exit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, [['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  ']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'no-kill') }),   // its input left open: it lives on
-    killScene('no-exit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, [['  rr.exitBound = setTimeout(() => { jumpRestartNoExit(rr); }, JUMP_EXIT_BOUND_MS);   // r14144: an exit that never comes ends the act by its failure road', '  rr.exitBound = setTimeout(() => { }, JUMP_EXIT_BOUND_MS);'], ['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  ']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'no-exit-unbound') })]);
+  const { D1, D2, D3, D4, D4R, DR, DG, DX, DXR } = await scenes({
+    D1: killScene('door-none', { person: false, env: { STAND_IN_GOAL_DOOR: 'none' } }),
+    D2: killScene('door-variant', { person: false, env: { STAND_IN_GOAL_DOOR: 'variant' } }),
+    D3: killScene('door-named', { person: false, env: { STAND_IN_GOAL_DOOR: 'named' } }),
+    D4: killScene('door-disabled', { person: false, env: { STAND_IN_GOAL_DOOR: 'disabled' } }),
+    D4R: killScene('door-disabled-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'disabled' }, script: mut("(/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w)", "((/^Invalid request: /.test(w)", 'switch-unread') }),
+    DR: killScene('door-red', { person: false, env: { STAND_IN_GOAL_DOOR: 'variant' }, script: mut("const noGoalDoor = (e) => { if (!e) return false; const w = String(e.message || ''); return e.rpcCode === -32601 || (e.rpcCode === -32600 && (/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w) && (/unknown variant/i.test(w) || w.includes('thread/goal/get'))))); };", 'const noGoalDoor = (e) => false;', 'door-unread') }),
+    DG: killScene('door-get-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/goal/get' } }),
+    DX: killScene('no-exit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, [['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  ']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'no-kill') }),   // its input left open: it lives on
+    DXR: killScene('no-exit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '400' }, script: M.write(WREL, [['  rr.exitBound = setTimeout(() => { jumpRestartNoExit(rr); }, JUMP_EXIT_BOUND_MS);   // r14144: an exit that never comes ends the act by its failure road', '  rr.exitBound = setTimeout(() => { }, JUMP_EXIT_BOUND_MS);'], ['  const k = JK.killWithDescendants(old, { PI, log });', noKill], ['  try { old.stdin.destroy(); } catch { }', '  ']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'no-exit-unbound') })});
   for (const [D, what] of [[D1, '-32601 «Method not found» (kept, never the ground)'], [D2, 'the -32600 «unknown variant» (inferred)'], [D3, 'a -32600 «Invalid request» naming the method (inferred)'], [D4, 'the -32600 «goals feature is disabled» (QUOTED at rust-v0.177.3)']]) {
     const p = answer(D.w), r1 = D.w.rpc(D.w.starts()[0] && D.w.starts()[0].pid);
     okw(ok, D.w, !!p && p.jump.did === 'killed' && D.w.starts().length === 2 && !r1.some((r) => r.method === 'thread/goal/set'), `no goal door (${what}): nothing to pause — the kill goes on, one new process, no goal set`, p);
@@ -209,7 +217,7 @@ section('TWICE — r14151: a turn the kill ended ends ONCE at the reader: the en
     return { w, ran };
   };
   const GUARD_LINE = "    { const kd = params?.turn?.id || params?.turnId || null; if (kd && jumpKilledTurns.has(kd)) { log(`turn/completed for ${kd} read after the kill's made-up end — no second end record (r14151)`); return; } }   // B-60a0 U4: a turn the kill ended ends ONCE";
-  const [T0, TR] = await Promise.all([scene('twice', []), scene('twice-red', [[GUARD_LINE + '\n', '']])]);
+  const { T0, TR } = await scenes({T0: scene('twice', []), TR: scene('twice-red', [[GUARD_LINE + '\n', '']])});
   // the KILLED turn's ends only: in the copy the old process lives on, and its queue starts the jump's message by itself — that turn's own
   // end (its own id) is another turn's; the killed turn's made-up end names it, a second end of it carries its id or none (the made-up end
   // cleared the running turn)
@@ -231,18 +239,18 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
   // never behind another scene's wait (r14324); the order is read from its witness: the wrapper's own start said before the Stop is red by name NOT FORMED
   const OWN_START = (w) => w.log().includes("the wrapper starts the message's row");
   const stopAtRestart = (D) => until(() => D.w.starts().length === 2 && D.w.events('jump_restart').length >= 1, HUNG_MS).then(() => { D.formed = !OWN_START(D.w); D.w.send({ type: 'interrupt' }); return D; });
-  const [A0, AR, B0, BR, C0, CR, D0, DR, DW, E0, ER] = await Promise.all([
-    killScene('f1-noexit', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit') }),
-    killScene('f1-noexit-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit-red', [[SAY_A, '    if (!entry.told && !entry.left) sayJump(entry);']]) }),
-    killScene('f1-add', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_ADD_FAIL: 'jump-', STAND_IN_GOAL_REFUSE: 'active' } }),
-    killScene('f1-add-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_ADD_FAIL: 'jump-', STAND_IN_GOAL_REFUSE: 'active' }, script: mut('if (entry.paused) await jumpKillSettle(entry, { ended: false }); throw e; }', 'if (entry.paused) await jumpGoalBack(entry); throw e; }', 'add-unsaid') }),
-    killScene('f1-unplaced', { person: true, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/queue/reorder', STAND_IN_GOAL_REFUSE: 'active' } }),
-    killScene('f1-unplaced-red', { person: true, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/queue/reorder', STAND_IN_GOAL_REFUSE: 'active' }, script: mut('  if (entry.paused) await jumpKillSettle(entry, { ended: false });   // nothing was ended: the pause this act made goes back at once, or is said (r14198 F1)', '  if (entry.paused) await jumpGoalBack(entry);', 'unplaced-unsaid') }),
-    killScene('f1-stop', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { } }).then(stopAtRestart),
-    killScene('f1-stop-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut("keepPause: code === 'stop' || code === 'removed' })", 'keepPause: false })', 'stop-gives-back') }).then(stopAtRestart),
-    killScene('f1-stop-whole-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut('unrun: true, ', '', 'stop-whole-sentence') }).then(stopAtRestart),   // r14243 red
-    killScene('f1-kept', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
-    killScene('f1-kept-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); }, script: mut("did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });", "did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() }); if (entry.level === 'kill') await jumpKillSettle(entry);", 'kept-settles') })]);
+  const { A0, AR, B0, BR, C0, CR, D0, DR, DW, E0, ER } = await scenes({
+    A0: killScene('f1-noexit', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit') }),
+    AR: killScene('f1-noexit-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit-red', [[SAY_A, '    if (!entry.told && !entry.left) sayJump(entry);']]) }),
+    B0: killScene('f1-add', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_ADD_FAIL: 'jump-', STAND_IN_GOAL_REFUSE: 'active' } }),
+    BR: killScene('f1-add-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_ADD_FAIL: 'jump-', STAND_IN_GOAL_REFUSE: 'active' }, script: mut('if (entry.paused) await jumpKillSettle(entry, { ended: false }); throw e; }', 'if (entry.paused) await jumpGoalBack(entry); throw e; }', 'add-unsaid') }),
+    C0: killScene('f1-unplaced', { person: true, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/queue/reorder', STAND_IN_GOAL_REFUSE: 'active' } }),
+    CR: killScene('f1-unplaced-red', { person: true, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_REFUSE: 'thread/queue/reorder', STAND_IN_GOAL_REFUSE: 'active' }, script: mut('  if (entry.paused) await jumpKillSettle(entry, { ended: false });   // nothing was ended: the pause this act made goes back at once, or is said (r14198 F1)', '  if (entry.paused) await jumpGoalBack(entry);', 'unplaced-unsaid') }),
+    D0: killScene('f1-stop', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { } }).then(stopAtRestart),
+    DR: killScene('f1-stop-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut("keepPause: code === 'stop' || code === 'removed' })", 'keepPause: false })', 'stop-gives-back') }).then(stopAtRestart),
+    DW: killScene('f1-stop-whole-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut('unrun: true, ', '', 'stop-whole-sentence') }).then(stopAtRestart),   // r14243 red
+    E0: killScene('f1-kept', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
+    ER: killScene('f1-kept-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); }, script: mut("did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });", "did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() }); if (entry.level === 'kill') await jumpKillSettle(entry);", 'kept-settles') })});
   await until(() => A0.w.gone() && AR.w.gone(), HUNG_MS);
   const na = notices(A0.w)[0], nar = notices(AR.w)[0];
   okw(ok, A0.w, !!na && JSON.stringify(na.jump.back) === JSON.stringify(['goal-paused']) && na.text.includes(GOAL_LINE), 'a: the no-exit road — none to ask, the pause stays, SAID as the notice\'s goal fact', na);
@@ -299,11 +307,11 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
 });
 section('F2 + F3 — the failure roads say what is true; a held frame refuses by name, never reaches a child that cannot take it; the old process read gone (law 3)', async (ok) => {
   const NOEXIT = /asked the Codex process to end \(the last resort\), and it did not exit: the message stays queued and runs at the conversation's next start\./;
-  const [X0, XR, Y0, F3R] = await Promise.all([
-    killScene('f2-noexit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f2-noexit'), during: async (w) => { w.send({ type: 'chat-input', text: 'P-dead a person\'s message typed in the window', msgId: 'm-dead' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
-    killScene('f2-noexit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f2-noexit-red', [["  r.entry.stayed = noProcess ? 'no-exit' : 'no-resume';   // r14198 F2: the notice says what holds the message (none)\n", '']]) }),
-    killScene('f2-noresume', { person: false, settle: false, env: { STAND_IN_REFUSE: 'thread/resume' } }),
-    killScene('f3-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f3-red', [["  if (jumpNoProcess && msg.type === 'chat-input') jumpDeadCheck();   // r14198 F3: a person's message refused by name (its own failure line), never sent to a child that cannot take it\n", '']]), during: async (w) => { w.send({ type: 'chat-input', text: 'P-dead a person\'s message typed in the window', msgId: 'm-dead' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } })]);
+  const { X0, XR, Y0, F3R } = await scenes({
+    X0: killScene('f2-noexit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f2-noexit'), during: async (w) => { w.send({ type: 'chat-input', text: 'P-dead a person\'s message typed in the window', msgId: 'm-dead' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
+    XR: killScene('f2-noexit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f2-noexit-red', [["  r.entry.stayed = noProcess ? 'no-exit' : 'no-resume';   // r14198 F2: the notice says what holds the message (none)\n", '']]) }),
+    Y0: killScene('f2-noresume', { person: false, settle: false, env: { STAND_IN_REFUSE: 'thread/resume' } }),
+    F3R: killScene('f3-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f3-red', [["  if (jumpNoProcess && msg.type === 'chat-input') jumpDeadCheck();   // r14198 F3: a person's message refused by name (its own failure line), never sent to a child that cannot take it\n", '']]), during: async (w) => { w.send({ type: 'chat-input', text: 'P-dead a person\'s message typed in the window', msgId: 'm-dead' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } })});
   await until(() => X0.w.gone() && XR.w.gone() && Y0.w.gone(), HUNG_MS);
   const oldPid = X0.w.starts()[0] && X0.w.starts()[0].pid;
   const nx = notices(X0.w)[0], tfx = X0.w.events('task_failed').map((x) => String(x.error || ''));
@@ -320,10 +328,10 @@ section('F2 + F3 — the failure roads say what is true; a held frame refuses by
 });
 section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the message across both processes, by the wrapper\'s own start too; the made-up end holds no money', async (ok) => {
   const lawFive = async (w) => { w.send({ type: 'set-permission-mode', mode: 'read-only' }); w.send({ type: 'set-model', model: 'gpt-law-five' }); w.send({ type: 'set-response-style', style: 'friendly' }); await sleep(200); };
-  const [L0, LR, O0] = await Promise.all([
-    killScene('f4-law5', { person: false, before: lawFive }),
-    killScene('f4-law5-red', { person: false, before: lawFive, script: mut("  { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }", "  { if (model) params.model = model; }", 'boot-model') }),
-    killScene('f4-onerun', { person: false, env: { STAND_IN_RESUME_NO_DRAIN: '1' } })]);
+  const { L0, LR, O0 } = await scenes({
+    L0: killScene('f4-law5', { person: false, before: lawFive }),
+    LR: killScene('f4-law5-red', { person: false, before: lawFive, script: mut("  { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }", "  { if (model) params.model = model; }", 'boot-model') }),
+    O0: killScene('f4-onerun', { person: false, env: { STAND_IN_RESUME_NO_DRAIN: '1' } })});
   const rs = L0.w.starts()[1] ? L0.w.rpc(L0.w.starts()[1].pid).find((r) => r.method === 'thread/resume') : null;
   okw(ok, L0.w, !!rs && rs.params.approvalPolicy === 'never' && rs.params.sandbox === 'read-only' && rs.params.model === 'gpt-law-five' && rs.params.personality === 'friendly', 'F4.3 (law 5): the permission, the model and the style changed mid-session — the resume carries the CURRENT ones, never the boot\'s', rs && rs.params);
   const rsr = LR.w.starts()[1] ? LR.w.rpc(LR.w.starts()[1].pid).find((r) => r.method === 'thread/resume') : null;
@@ -359,17 +367,17 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
   const p2evs = (w) => w.evs().filter((e) => e.pid === p2(w));
   const at2 = (w, pred) => p2evs(w).findIndex(pred);
   const asked = (w, m) => (p2(w) ? w.rpc(p2(w)).filter((r) => r.method === m) : []);
-  const [R0, RR, P0, PR, B0, BR, U0, UR, G0, GR] = await Promise.all([
-    killScene('proof-row', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' } }),
-    killScene('proof-row-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' }, script: mut(PROOF, '', 'no-proof') }),
-    killScene('proof-pause', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
-    killScene('proof-pause-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(GOAL_READ, "      if (false) { entry.paused.back = true; entry.goalResumed = true;", 'no-goal-read') }),
-    killScene('proof-both', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
-    killScene('proof-both-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(PROOF, '', 'no-proof-both') }),
-    killScene('proof-unread', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' } }),
-    killScene('proof-unread-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' }, script: mut(AFTER_PROOF, '', 'old-inference') }),
-    killScene('proof-drain', { person: false, settle: false, env: { STAND_IN_DRAIN_ON_LIST: '2' } }),
-    killScene('proof-drain-red', { person: false, settle: false, env: { STAND_IN_DRAIN_ON_LIST: '2' }, script: muts([[CHANCE1, '    const began = true;\n'], [CHANCE2, '']], 'verdict-at-list') })]);
+  const { R0, RR, P0, PR, B0, BR, U0, UR, G0, GR } = await scenes({
+    R0: killScene('proof-row', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' } }),
+    RR: killScene('proof-row-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' }, script: mut(PROOF, '', 'no-proof') }),
+    P0: killScene('proof-pause', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
+    PR: killScene('proof-pause-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(GOAL_READ, "      if (false) { entry.paused.back = true; entry.goalResumed = true;", 'no-goal-read') }),
+    B0: killScene('proof-both', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
+    BR: killScene('proof-both-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(PROOF, '', 'no-proof-both') }),
+    U0: killScene('proof-unread', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' } }),
+    UR: killScene('proof-unread-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' }, script: mut(AFTER_PROOF, '', 'old-inference') }),
+    G0: killScene('proof-drain', { person: false, settle: false, env: { STAND_IN_DRAIN_ON_LIST: '2' } }),
+    GR: killScene('proof-drain-red', { person: false, settle: false, env: { STAND_IN_DRAIN_ON_LIST: '2' }, script: muts([[CHANCE1, '    const began = true;\n'], [CHANCE2, '']], 'verdict-at-list') })});
   // each scene's facts, by FACT under the ceiling (r14323)
   await Promise.all([
     until(() => handBack(R0.w).length >= 1 && lostLines(R0.w).length >= 1, HUNG_MS),
@@ -377,7 +385,7 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
     until(() => heads(P0.w).length >= 1 && notices(P0.w).length >= 1 && P0.w.events('task_complete').length >= 2, HUNG_MS),
     until(() => heads(PR.w).length >= 1 && notices(PR.w).length >= 1, HUNG_MS),
     until(() => handBack(B0.w).length >= 1 && lostLines(B0.w).length >= 1, HUNG_MS),
-    until(() => BR.w.log().includes(RAN) || backs(BR.w).length >= 1, HUNG_MS),
+    until(() => BR.w.log().includes(RAN) || BR.w.log().includes("it waits at the queue's head") || backs(BR.w).length >= 1, HUNG_MS),   // r14479: the goal turn holds the queue to the second list (C2) — the kept road
     until(() => U0.w.events('jump_result').some((x) => x.did === 'kept') || backs(U0.w).length >= 1, HUNG_MS),
     until(() => UR.w.log().includes(RAN) || UR.w.events('jump_result').some((x) => x.did === 'kept'), HUNG_MS),
     until(() => heads(G0.w).length >= 1 && G0.w.events('task_complete').length >= 1, HUNG_MS),
@@ -392,7 +400,7 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
   okw(ok, PR.w, notices(PR.w).some((x) => /runs now on a new process/.test(x.text)) && !notices(PR.w).some((x) => (x.jump.back || []).includes('goal-resumed')), 'RED CONTROL (the goal read removed, in a copy): «runs now» said though the goal\'s turn went first, and the lost pause unsaid', notices(PR.w).map((x) => x.text));
   { const w = B0.w, n = notices(w);
     okw(ok, w, handBack(w).length === 1 && backs(w).length === 1 && lostLines(w).length === 1 && n.length === 2 && n[0].jump.stayed === 'unrun' && JSON.stringify(n[0].jump.back) === JSON.stringify(['goal-resumed']) && asked(w, 'thread/queue/add').length === 0 && asked(w, 'thread/goal/set').length === 0 && heads(w).length === 0, 'BOTH LOST: known gone once the turn that began (the goal\'s) carried another message — the notice ends at what stays with the goal fact, then the ONE more line; ONE hand-back, no add, the goal never set again', { n: n.map((x) => x.text), backs: backs(w).length }); }
-  okw(ok, BR.w, backs(BR.w).length === 0 && BR.w.log().includes(RAN), 'RED CONTROL (both lost, the proof list removed, in a copy): «it ran» — nothing goes back', { backs: backs(BR.w).length });
+  okw(ok, BR.w, backs(BR.w).length === 0 && BR.w.log().includes("it waits at the queue's head") && !BR.w.log().includes(RAN), 'RED CONTROL (both lost, the proof list removed, in a copy): the goal\'s turn holds the queue to the second list (C2), so the run bound meets it — the lost row is said to wait at the queue\'s head, nothing goes back (r14480 (b): the one road its scene forms)', { backs: backs(BR.w).length });
   { const w = U0.w, kept = w.events('jump_result').filter((x) => x.did === 'kept');
     okw(ok, w, kept.length === 1 && UNREAD.test(String(kept[0].why || '')) && backs(w).length === 0 && !w.log().includes(RAN) && w.log().includes("the new process's queue could not be read") && notices(w).every((x) => !x.text.includes('runs now')), 'LIST REFUSED: NOT KNOWN — said kept with its own words, nothing handed back, never «it ran», and the notice claims no run', { kept, backs: backs(w).length, n: notices(w).map((x) => x.text) }); }
   okw(ok, UR.w, UR.w.log().includes(RAN) && !UR.w.events('jump_result').some((x) => x.did === 'kept'), 'RED CONTROL (the old inference, in a copy): the row the unread list could not place is read «it ran»');
@@ -429,23 +437,23 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
   const WATCH_ENV = { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_REFUSE: 'thread/queue/start,thread/queue/delete', STAND_IN_DRAIN_AT_LIST: '3' };
   const SECOND_WAIT = '  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_PROOF_BOUND_MS);';
   const LATE_ENV = { STAND_IN_DRAIN_ON_LIST: '2', STAND_IN_ITEM_LATE_MS: '3000' };
-  const [A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR, IL, ILR] = await Promise.all([
-    killScene('p2-untold', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' } }),
-    killScene('p2-untold-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' }, script: mut(UNTOLD_CUT, '  const untold = [];\n', 'untold-cut') }),
-    killScene('p2-agentfirst', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'agentfirst' } }),
-    killScene('p2-hold', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '300' }, during: held(P_HELD) }),
-    killScene('p2-hold-red', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '300' }, during: held(P_HELD), script: mut(HOLD_CUT, '  openAfterRestart();\n', 'frames-first') }),
-    killScene('p2-unread-turn', { person: false, settle: false, env: { STAND_IN_LIST_FAIL_AFTER_RESUME: '1', STAND_IN_RESUME_NO_DRAIN: '1' }, during: held('HOLD-U3 a person\'s message that runs on') }),
-    killScene('p2-unread-turn-red', { person: false, settle: false, env: { STAND_IN_LIST_FAIL_AFTER_RESUME: '1', STAND_IN_RESUME_NO_DRAIN: '1' }, during: held('HOLD-U3 a person\'s message that runs on'), script: mut(UNREAD_ROAD, '    if (false) {\n', 'unread-road-cut') }),
-    killScene('p2-drops', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' } }),
-    killScene('p2-drops-red', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' }, script: mut(C1_DELETE, '', 'c1-cut') }),
-    killScene('p2-drops-list', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1', STAND_IN_REFUSE: 'thread/queue/delete' } }),
-    killScene('p2-live', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' } }),
-    killScene('p2-live-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' }, script: mut(LIVE, '', 'live-cut') }),
-    killScene('p2-watch', { person: false, settle: false, env: WATCH_ENV }),
-    killScene('p2-itemlate', { person: false, settle: false, env: LATE_ENV }),
-    killScene('p2-itemlate-red', { person: false, settle: false, env: LATE_ENV, script: mut(SECOND_WAIT, '  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_RUN_BOUND_MS);', 'second-wait-run-bound') }),
-    killScene('p2-watch-red', { person: false, settle: false, env: WATCH_ENV, script: mut(ACTOFF, "function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; if (entry.level === 'kill') restartWatch = false; } }", 'watch-off-at-actoff') })]);
+  const { A1, A1R, A2, HB, HBR, UB, UBR, SD, SDR, SL, P1, P1R, MW, MWR, IL, ILR } = await scenes({
+    A1: killScene('p2-untold', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' } }),
+    A1R: killScene('p2-untold-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'silent' }, script: mut(UNTOLD_CUT, '  const untold = [];\n', 'untold-cut') }),
+    A2: killScene('p2-agentfirst', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_TURN_AT_RESUME: 'agentfirst' } }),
+    HB: killScene('p2-hold', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '300' }, during: held(P_HELD) }),
+    HBR: killScene('p2-hold-red', { person: false, settle: false, env: { STAND_IN_DRAIN_LATE_MS: '300' }, during: held(P_HELD), script: mut(HOLD_CUT, '  openAfterRestart();\n', 'frames-first') }),
+    UB: killScene('p2-unread-turn', { person: false, settle: false, env: { STAND_IN_LIST_FAIL_AFTER_RESUME: '1', STAND_IN_RESUME_NO_DRAIN: '1' }, during: held('HOLD-U3 a person\'s message that runs on') }),
+    UBR: killScene('p2-unread-turn-red', { person: false, settle: false, env: { STAND_IN_LIST_FAIL_AFTER_RESUME: '1', STAND_IN_RESUME_NO_DRAIN: '1' }, during: held('HOLD-U3 a person\'s message that runs on'), script: mut(UNREAD_ROAD, '    if (false) {\n', 'unread-road-cut') }),
+    SD: killScene('p2-drops', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' } }),
+    SDR: killScene('p2-drops-red', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1' }, script: mut(C1_DELETE, '', 'c1-cut') }),
+    SL: killScene('p2-drops-list', { person: false, settle: false, env: { STAND_IN_RESUME_NO_DRAIN: '1', STAND_IN_START_DROPS: '1', STAND_IN_REFUSE: 'thread/queue/delete' } }),
+    P1: killScene('p2-live', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' } }),
+    P1R: killScene('p2-live-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2', STAND_IN_GOAL_ITEM_LATE: '1' }, script: mut(LIVE, '', 'live-cut') }),
+    MW: killScene('p2-watch', { person: false, settle: false, env: WATCH_ENV }),
+    MWR: killScene('p2-watch-red', { person: false, settle: false, env: WATCH_ENV, script: mut(ACTOFF, "function actOff(entry) { if (jumpAct && jumpAct.entry === entry) { clearTimeout(jumpAct.bound); jumpAct = null; if (entry.level === 'kill') restartWatch = false; } }", 'watch-off-at-actoff') }),
+    IL: killScene('p2-itemlate', { person: false, settle: false, env: LATE_ENV }),
+    ILR: killScene('p2-itemlate-red', { person: false, settle: false, env: LATE_ENV, script: mut(SECOND_WAIT, '  if (!cidTurns.has(cid) && turns.length) await awaitJumpFact(() => cidTurns.has(cid) || turns.every(notIt), Date.now() + JUMP_RUN_BOUND_MS);', 'second-wait-run-bound') })});
   await Promise.all([
     until(() => kept(A1.w).length >= 1 || backs(A1.w).length >= 1, HUNG_MS),
     until(() => backs(A1R.w).length >= 1 || kept(A1R.w).length >= 1, HUNG_MS),
@@ -459,8 +467,8 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
     until(() => backs(SL.w).length >= 1 || kept(SL.w).length >= 1, HUNG_MS),
     until(() => heads(P1.w).length >= 1 && notices(P1.w).length >= 1 && P1.w.events('task_complete').length >= 2, HUNG_MS),
     until(() => heads(P1R.w).length >= 1 && notices(P1R.w).length >= 1, HUNG_MS),
-    until(() => (MW.w.log().includes(RAN) || backs(MW.w).length >= 1) && MW.w.events('task_complete').length >= 1, HUNG_MS),
-    until(() => (backs(MWR.w).length >= 1 || MWR.w.log().includes(RAN)) && MWR.w.events('task_complete').length >= 1, HUNG_MS),
+    until(() => (MW.w.log().includes('already left the queue (it ran)') || backs(MW.w).length >= 1) && MW.w.events('task_complete').length >= 1, HUNG_MS),   // r14480 (b): the scene refuses the delete — the LIST road's words
+    until(() => (backs(MWR.w).length >= 1 || MWR.w.log().includes('already left the queue (it ran)')) && MWR.w.events('task_complete').length >= 1, HUNG_MS),
     until(() => (heads(IL.w).length >= 1 && IL.w.events('task_complete').length >= 1) || kept(IL.w).length >= 1 || backs(IL.w).length >= 1, HUNG_MS),
     until(() => (kept(ILR.w).length >= 1 || backs(ILR.w).length >= 1) && ILR.w.events('task_complete').length >= 1, HUNG_MS)]);
   // A — a turn that showed NOTHING is no proof: not known, kept, nothing handed back
@@ -492,7 +500,7 @@ section('PROOF 2 — r14364: a turn that showed nothing is no proof (not known, 
   // the row and begins its turn while the fresh list is read, the list answers without it before that turn shows its user item
   { const w = MW.w, iD = at(w, (e) => e.ev === 'drain-at-list'), iL = at(w, (e) => e.ev === 'list' && e.n === 3), iI = at(w, (e) => e.ev === 'item-late');
     if (!(iD >= 0 && iL > iD && iI > iL)) okw(ok, w, false, 'M1 — NOT FORMED: the fresh list did not answer between the drained turn\'s start and its user item (the scene\'s order)', { iD, iL, iI });
-    else okw(ok, w, backs(w).length === 0 && lostLines(w).length === 0 && w.log().includes(RAN) && heads(w).length === 1, 'M1: a turn that began on the new process while the fresh list was read is COUNTED (the watch ends after the verdict) — «left, it ran», nothing goes back; the message ran once', { backs: backs(w).length, heads: heads(w).length }); }
+    else okw(ok, w, backs(w).length === 0 && lostLines(w).length === 0 && w.log().includes('already left the queue (it ran)') && heads(w).length === 1, 'M1: a turn that began on the new process while the fresh list was read is COUNTED (the watch ends after the verdict) — «left, it ran», nothing goes back; the message ran once', { backs: backs(w).length, heads: heads(w).length }); }
   okw(ok, MWR.w, backs(MWR.w).length === 1 && heads(MWR.w).length === 1, 'RED CONTROL M1 (the watch off at actOff, in a copy): the turn is not counted, the held proof reads «gone» — handed back AND run', { backs: backs(MWR.w).length, heads: heads(MWR.w).length });
   // r14406 (4) — the user item 3 s after its turn's start: later than the run bound, inside the proof bound
   okw(ok, IL.w, heads(IL.w).length === 1 && backs(IL.w).length === 0 && kept(IL.w).length === 0 && lostLines(IL.w).length === 0 && notices(IL.w).length === 1 && /runs now on a new process/.test(notices(IL.w)[0].text), '(4) r14406: the message\'s user item 3 s after its turn\'s start (the real program showed 1.4 s) — the wait takes the proof bound: nothing handed back, nothing kept, the ONE notice at its witness', { kept: kept(IL.w), backs: backs(IL.w).length });
@@ -524,7 +532,7 @@ section('PROOF 3 — r14389: the restart watch is its act\'s own — a first kil
     await until(() => (w.log().includes(RAN2) || backs2(w).length >= 1) && runs2(w).length >= 1, HUNG_MS);
     return w;
   };
-  const [O0, OR] = await Promise.all([scene('own-watch'), scene('own-watch-red', M.write(WREL, [[OWN_END, "function restartWatchEnd(entry) { if (entry && entry.level === 'kill') { restartWatch = false; restartCid = ''; } }"], [OWN_COUNT, '  const own = () => !!pr;']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'watch-shared'))]);
+  const { O0, OR } = await scenes({O0: scene('own-watch'), OR: scene('own-watch-red', M.write(WREL, [[OWN_END, "function restartWatchEnd(entry) { if (entry && entry.level === 'kill') { restartWatch = false; restartCid = ''; } }"], [OWN_COUNT, '  const own = () => !!pr;']].reduce((t, [a, b]) => editAnchor(t, a, b, WREL), WSRC), 'watch-shared'))});
   { const w = O0, lg = w.log(), iT = lg.indexOf('jump: thread/queue/list failed'), iS = lg.lastIndexOf("the wrapper starts the message's row");
     if (!(iT >= 0 && iS > iT)) okw(ok, w, false, 'PROOF 3 — NOT FORMED: the first kill\'s end did not end (its list to the ended process timing out) before the second\'s count was read (the scene\'s order)', { iT, iS });
     else okw(ok, w, w.log().includes(RAN2) && backs2(w).length === 0 && runs2(w).length === 1, 'PROOF 3 (r14389): the first kill\'s end, waiting when the second kill restarted, ended after it — it did NOT end the second\'s watch: the second\'s drained turn is counted, «left, it ran», nothing goes back, it ran once', { backs: backs2(w).length, runs: runs2(w).length }); }
