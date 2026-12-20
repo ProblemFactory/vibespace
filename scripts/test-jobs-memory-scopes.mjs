@@ -114,6 +114,9 @@ const SS = stopScenes({ D: scratch(), mine: [], ROOT: REPO }), PI = require(path
 const settled = async (pids, what) => { for (const p of pids) { const id = Number(p) > 1 ? PI.identityOf(Number(p)) : null; if (id) await SS.settleOn(id, `${what} (pid ${p})`); } };
 const goneAll = async (pids, what) => { await settled(pids, what); return pids.every((p) => !alive(p)); };
 const fact = async (fn, what, ms = 20000) => { if (await until(fn, ms, 10)) return true; SS.expired.push(`${what}: not met in ${ms / 1000} s`); return false; };
+// row B-1ec1 slice A (主开发 r14247): a boot's replay of a job whose last run's records are not answered is PENDING (the deferred road awaits
+// them): what the boot DECIDED for each job — started or refused — awaited before a leg reads it (job._starting: the pending start)
+const booted = async (E) => { for (const j of E.jobs.values()) while (j._starting) await j._starting; return E; };
 // a FAKE tool in a leg's <dataDir>/bin — first on the job's PATH (the engine puts it there), so the wrapper meets it
 const fake = (dir, name, body) => fs.writeFileSync(path.join(dir, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 const realOf = (cmd) => String(spawnSync('sh', ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout || '').trim();
@@ -383,7 +386,7 @@ leg('§3 REAL ① the cgroup rung — proven before the job runs, the bound enfo
   ok(await fact(() => { const b = readJson(path.join(ctlOf(j2), 'bound.json')); return b && b.confirmed; }, 'cgroup: bound.json confirmed while it runs'), 'cgroup: a running job\'s rung is confirmed while it runs (bound.json)');
   await A._sweep();
   ok(lastRun(j2).memoryBound && lastRun(j2).memoryBound.by === 'cgroup' && LF('memoryChip')(A.snapshot(j2), (k) => k) === '256 MB · cgroup', 'cgroup: the card says «256 MB · cgroup» WHILE it runs');
-  A.stop(j2);
+  (await A.pressReady(j2), A.stop(j2));
   await settle(A, j2);
   ok(lastRun(j2).cause === 'interrupted', 'cgroup: the owner\'s stop reaches the scoped job and stays a stop (never named a memory end)', lastRun(j2).cause);
   stopEngine(A);
@@ -415,7 +418,7 @@ leg('§3 REAL ①b B-f494 — a LOWERED job\'s REAL scope carries CPUWeight=33 w
     `B-f494: the lowered job's REAL scope carries CPUWeight=${got.lowered.prop} (the manager) and cpu.weight ${got.lowered.kernel} (the kernel) — nice +5's share of 100`, got);
   ok(upU && got.unlowered.prop !== '33' && got.unlowered.kernel !== '33',
     `B-f494 CONTROL: an unlowered job's scope beside it asks none (CPUWeight «${got.unlowered.prop}», cpu.weight ${got.unlowered.kernel}) — the weight is the lowered start's alone`, got);
-  L.stop(jl); U.stop(ju);
+  (await L.pressReady(jl), L.stop(jl)); (await U.pressReady(ju), U.stop(ju));
   await settle(L, jl); await settle(U, ju);
   stopEngine(L); stopEngine(U);
 });
@@ -528,7 +531,7 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     const j = E.jobs.get((E.create({ kind: 'task', name: 'deaf', cmd: { argv: DEAF }, memoryMb: 256, owner }, caller).job || {}).id);
     const up = await running(E, j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     const before = scopeProcs(b.unit);
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     await fact(() => !E._verifyAlive(E._readStamp(j)), '(deaf) its wrapper\'s end after the stop');
     const atEnd = scopeProcs(b.unit);
     await E._sweep(); // the engine's own tick: a requested stop's kill step (222f7f5d: gated on the wrapper's life — it is gone)
@@ -542,10 +545,10 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     const E = engineIn(scratch())();
     const k = E.jobs.get((E.create({ kind: 'task', name: 'orphan', cmd: { argv: DEAF }, memoryMb: 256, owner }, caller).job || {}).id);
     const up = await running(E, k), b = readJson(path.join(ctlOf(k), 'bound.json')) || {};
-    try { process.kill(E._readStamp(k).pid, 'SIGKILL'); } catch { } // the wrapper alone — not its group
+    try { process.kill((await E.pressReady(k), E._readStamp(k)).pid, 'SIGKILL'); } catch { } // the wrapper alone — not its group
     await fact(() => !E._verifyAlive(E._readStamp(k)), '(orphan) its wrapper killed alone');
     const orphaned = scopeProcs(b.unit);
-    E.stop(k);
+    (await E.pressReady(k), E.stop(k));
     await E._sweep();
     await fact(() => !scopeProcs(b.unit).length && !!lastRun(k).forced, '(orphan) its scope empty and the force said'); // (round 6: the reap goes on beside the judgment)
     return { E, k, up, b, orphaned, left: scopeProcs(b.unit) };
@@ -623,6 +626,7 @@ leg('§4 REAL — the park law through the engine\'s doors (a boot replay counts
   ok(C1.events.some((e) => e.jobId === id && /stopped: used more than 1 GB — 1 more out-of-memory end parks it/.test(e.what || '')), 'service: the journal names the end and what the next one does');
   dieEngine(C1);
   const C2 = engine({ memoryRungs: ['rlimit-data'] }); // THE BOOT: the replay starts the desiredUp service (base: forever)
+  await booted(C2);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   j = C2.jobs.get(id);
   ok(lastRun(j).trigger === 'boot', 'boot: the replay starts it again (trigger boot)', lastRun(j).trigger);
   await settle(C2, j);
@@ -633,9 +637,10 @@ leg('§4 REAL — the park law through the engine\'s doors (a boot replay counts
   const runs = j.runs.length;
   dieEngine(C2);
   const C3 = engine({ memoryRungs: ['rlimit-data'] }); // the next boot leaves a parked job alone
+  await booted(C3);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   j = C3.jobs.get(id);
   ok(j.runs.length === runs && j.state === 'failed', 'park: the next boot does NOT replay it (not restarted until the owner acts)', { runs: j.runs.length, was: runs, state: j.state });
-  ok(C3.start(j).ok && lastRun(j).trigger === 'manual' && !j.supervise.oomEnds, 'park: the owner\'s start runs it again, counting afresh');
+  ok((await C3.pressReady(j), C3.start(j)).ok && lastRun(j).trigger === 'manual' && !j.supervise.oomEnds, 'park: the owner\'s start runs it again, counting afresh');
   await settle(C3, j);
   ok(lastRun(j).cause === 'oom-bound' && j.supervise.oomEnds === 1 && !j.supervise.parkedAt, 'park: after the owner acted, one more end is 1 of 2 — not parked yet', j.supervise);
   stopEngine(C3);
@@ -651,10 +656,12 @@ leg('§4 REAL ⓑ a non-memory end resets — oom → a restart → oom is NOT t
   ok(lastRun(j).cause === 'oom-bound' && (j.supervise || {}).oomEnds === 1, 'reset (service): run 1 ends oom-bound — 1 of 2', { cause: lastRun(j).cause, sup: j.supervise });
   fs.writeFileSync(flag, ''); dieEngine(E1);
   const E2 = engine(deps); // the boot replays it — this run sleeps, and the instance restarts under it
+  await booted(E2);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   j = E2.jobs.get(id);
   ok(await running(E2, j) && await killGroup(E2, j), 'reset (service): run 2 runs, and the instance restarts under it (its group killed, no exit record)');
   dieEngine(E2); fs.rmSync(flag, { force: true });
   const E3 = engine(deps); // the boot judges run 2 env-restart — then replays run 3 (an oom again)
+  await booted(E3);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   j = E3.jobs.get(id);
   const cut = j.runs[j.runs.length - 2] || {};
   ok(cut.cause === 'env-restart' && !(j.supervise || {}).oomEnds, 'reset (service): the boot ends run 2 env-restart and the count RESETS (0259f1ea: the run left open, still 1)', { cause: cut.cause, sup: j.supervise });
@@ -680,6 +687,7 @@ leg('§4 REAL ⓒ the same for a cron — fire 1 oom, fire 2 cut by a restart, f
   ok(await running(E1, kid) && await killGroup(E1, kid), 'reset (cron): fire 2 runs, and the instance restarts under it');
   dieEngine(E1); fs.rmSync(flag, { force: true });
   const E2 = engine(deps);
+  await booted(E2);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   cron = E2.jobs.get(cid); kid = kidOf(E2);
   ok(lastRun(kid).cause === 'env-restart' && !(kid.supervise || {}).oomEnds, 'reset (cron): the boot ends fire 2 env-restart — the count RESETS (0259f1ea: still 1)', { cause: lastRun(kid).cause, sup: kid.supervise });
   E2._fireCron(cron, 'schedule');
@@ -705,18 +713,21 @@ leg('§5 REAL ⓐ the boot\'s judge: the instance\'s OOM count ROSE and the job 
   };
   await cycle(D1, 1);
   const D2 = engine(deps);
+  await booted(D2);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   let j = D2.jobs.get(id);
   const prev = j.runs[j.runs.length - 2] || {}, mj = prev.memoryJudge || {};
   ok(prev.cause === 'oom' && mj.jobAnonMb >= 90 && mj.anonMb === 150 && mj.limitMb === 200 && mj.oomKills === 1 && /OOM-killed/.test(mj.why || ''), 'boot 1: the run that died with the instance is judged `oom` — its count rose, the job held most of the anon; the numbers and the reason ride the run', { cause: prev.cause, mj });
   ok(j.supervise.oomEnds === 1 && lastRun(j).trigger === 'boot', 'boot 1: counted 1 of 2 — the replay runs it once more', { sup: j.supervise, trigger: lastRun(j).trigger });
   await cycle(D2, 2);
   const D3 = engine(deps);
+  await booted(D3);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   j = D3.jobs.get(id);
   ok(lastRun(j).cause === 'oom' && j.supervise.parkedFor === 'memory' && j.state === 'failed', 'boot 2: the second death with the instance ⇒ parked by name (base: replayed every boot — 638 times in 74 h)', { cause: lastRun(j).cause, sup: j.supervise, state: j.state });
   const n = j.runs.length;
   stopEngine(D3);
   const D4 = engine(deps);
-  ok(D4.jobs.get(id).runs.length === n && D4.jobs.get(id).state === 'failed' && !D4._verifyAlive(D4._readStamp(D4.jobs.get(id))), 'boot 3: a parked job is not replayed (failed, nothing alive)', { runs: D4.jobs.get(id).runs.length, was: n, state: D4.jobs.get(id).state });
+  await booted(D4);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
+  ok(D4.jobs.get(id).runs.length === n && D4.jobs.get(id).state === 'failed' && !D4._verifyAlive((await D4.pressReady(D4.jobs.get(id)), D4._readStamp(D4.jobs.get(id)))), 'boot 3: a parked job is not replayed (failed, nothing alive)', { runs: D4.jobs.get(id).runs.length, was: n, state: D4.jobs.get(id).state });
   stopEngine(D4);
 });
 
@@ -730,6 +741,7 @@ leg('§5 REAL ⓑ a rolling update of a pod full of cache — no OOM kill ⇒ en
   await killGroup(R1, j); // the update's restart: no OOM kill in the instance's count
   dieEngine(R1);
   const R2 = engine(deps);
+  await booted(R2);   // row B-1ec1 slice A (主开发 r14247): a start whose last run's records are not answered is PENDING — what this boot decided, awaited before it is read
   j = R2.jobs.get(id);
   const prev = j.runs[j.runs.length - 2] || {};
   ok(prev.cause === 'env-restart' && !(j.supervise || {}).oomEnds && /no OOM kill/.test((prev.memoryJudge || {}).why || '') && lastRun(j).trigger === 'boot', 'rolling: the boot judges it env-restart — not counted, its reason in the record, the replay runs it (0259f1ea: oom, counted 1)', { cause: prev.cause, sup: j.supervise, judge: prev.memoryJudge });
@@ -742,7 +754,7 @@ leg('§5 REAL ⓒ a SIGKILL from outside is never named an OOM off the hub\'s wh
   const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { sampleDir: cg, sampleMs: 50 } });
   const j = E.jobs.get((E.create({ kind: 'task', name: 'killed-outside', cmd: { argv: [NODE, '-e', 'setInterval(() => {}, 60000)'] }, memoryMb: 1024, owner }, caller).job || {}).id);
   ok(await running(E, j), 'outside: the job runs');
-  const st = E._readStamp(j), kid = Number((fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/))[0]);
+  const st = (await E.pressReady(j), E._readStamp(j)), kid = Number((fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/))[0]);
   fs.writeFileSync(path.join(cg, 'memory.events'), 'low 0\nhigh 0\nmax 0\noom 1\noom_kill 3\noom_group_kill 0\n'); // something ELSE of the hub's was OOM-killed meanwhile
   try { process.kill(kid, 'SIGKILL'); } catch { }
   await settle(E, j);
@@ -806,10 +818,10 @@ leg('§3 REAL ⑪ a stop\'s GRACE is the stop\'s own — a tick never cuts it sh
   const d = E.jobs.get(E.create({ kind: 'task', name: 'deaf-pod', cmd: { argv: ['sh', '-c', 'trap "" TERM; echo ready; exec sleep 9'] }, memoryMb: 1024, owner }, caller).job.id);
   const ready = (j) => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } };
   await fact(() => ready(g) && ready(d), 'the job\'s «ready» before the leg acts (wait 1 of 10)');
-  const stamps = [E._readStamp(g), E._readStamp(d)], t0 = Date.now(), goneAt = [0, 0], esc = [];
+  const stamps = [(await E.pressReady(g), E._readStamp(g)), (await E.pressReady(d), E._readStamp(d))], t0 = Date.now(), goneAt = [0, 0], esc = [];
   const e0 = E._escalate.bind(E);
   E._escalate = (...a) => { esc.push(Date.now() - t0); return e0(...a); }; // every kill step the engine takes, and when
-  E.stop(g); E.stop(d);
+  (await E.pressReady(g), E.stop(g)); (await E.pressReady(d), E.stop(d));
   // r13197 (b): WHEN THE STOP's INTENT REACHES THE DISK — its stop.json beside pid.json, read every 5 ms from the press (the bound it is
   // judged against is the engine's own, 2 s by default): the figure printed, never judged
   const intentFile = path.join(ctlOf(g), 'stop.json'); let landAt = 0;
@@ -853,9 +865,9 @@ leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent p
     E._writer = () => late;
     const j = E.jobs.get(E.create({ kind: 'task', name: `placed-${tag}`, cmd: { argv: [NODE, '-e', GRACE(f)] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } }, `(${tag}) the job's «ready» before the leg acts`);
-    const st = E._readStamp(j), stopFile = path.join(ctlOf(j), 'stop.json');
+    const st = (await E.pressReady(j), E._readStamp(j)), stopFile = path.join(ctlOf(j), 'stop.json');
     const stopLine = () => { try { return /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(fs.readFileSync(lastRun(j).log, 'utf8')); } catch { return false; } };
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     if (road === 'inside') land();
     else if (road === 'past') { await until(() => { const si = lastRun(j)._stopIntent; return !!si && si.landed === false && stopLine(); }, 30000, 5); land(); }
     else { await until(() => madeAt > 0 && Date.now() - madeAt >= 2500, 30000, 20); land(); }
@@ -978,9 +990,9 @@ leg('§3 REAL 主开发 r11165 THE TABLE ON THE SCOPE RUNG — one cell: the eng
   const E = engineIn(dir)({ memoryRungs: ['cgroup'], memorySample: { stopMs: 10000 } });
   const j = E.jobs.get(E.create({ kind: 'task', name: 'scope-cell', cmd: { argv: [NODE, prog] }, memoryMb: 1024, owner }, caller).job.id);
   await until(() => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } }, 30000, 10);
-  const st = E._readStamp(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+  const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
   const stopLine = () => { try { return /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(fs.readFileSync(lastRun(j).log, 'utf8')); } catch { return false; } };
-  E.stop(j);
+  (await E.pressReady(j), E.stop(j));
   await until(() => { const si = lastRun(j)._stopIntent; return !!si && si.landed !== null && stopLine(); }, 30000, 5);   // the engine's signal left, the wrapper read it
   fs.writeFileSync(f + '.release', '');
   await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10);   // hang guards, never a verdict
@@ -1006,8 +1018,8 @@ leg('§3 REAL 主开发 r11140 S1 / r11165 THE END RECORD IS NEVER LOST TO ITS O
     E._writer = () => late;
     const j = E.jobs.get(E.create({ kind: 'task', name: `deaf-${tag}`, cmd: { argv: ['sh', '-c', 'trap "" TERM; echo ready; exec sleep 30'] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } }, `(S1 ${tag}) the job's «ready» before the leg acts`);
-    const st = E._readStamp(j);
-    E.stop(j);
+    const st = (await E.pressReady(j), E._readStamp(j));
+    (await E.pressReady(j), E.stop(j));
     await until(() => !alive(st.pid), 30000, 10); await E._sweep(); await until(() => !E._verifyAlive(st), 30000, 10);   // hang guards
     const ex = readJson(exitOf(j));
     stopEngine(E);
@@ -1046,7 +1058,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0], b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     await settled([pid], '(b) the service\'s sleeper at its run\'s end'); // r4341: the drain has answered (its exit record) — read on the fact: a task's would be gone, a service's is quiet
     const kept = alive(pid);
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     const answered = await fact(() => journal(E, j, /stopped what its last run left running \(1 process\)/), '(b) its stop\'s journal line'); // r4341: the stop's answer first
     await settled([pid], '(b) the kept sleeper after its stop');
     const stopped = answered && !alive(pid);
@@ -1063,13 +1075,13 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     let atSpawn = null;
     const sp = E._spawn.bind(E);
     E._spawn = (job, trig) => { if (atSpawn === null) atSpawn = procsOfCg(b.cgroup); return sp(job, trig); };
-    const st = E.start(j);
+    const st = (await E.pressReady(j), E.start(j));
     await until(() => lastRun(j).startedAt !== first, 3000, 10);
     E._spawn = sp;
     const firstGone = !alive(pid1);
     await settle(E, j);
     const pid2 = leftPids(j)[0], b2 = readJson(path.join(ctlOf(j), 'bound.json')) || {};
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     await gone([pid2], 1500);
     for (const p of [pid1, pid2]) { try { process.kill(p, 'SIGKILL'); } catch { } }
     killScopeOf(b.unit); killScopeOf(b2.unit);
@@ -1080,7 +1092,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'task', name: 'two-left-pod', cmd: { argv: TWO }, memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
-    const st = E._readStamp(j);
+    const st = (await E.pressReady(j), E._readStamp(j));
     const ex = readJson(exitOf(j)) || {}, pids = leftPids(j);
     await lineLanded(j);
     const out = { E, j, ex, pids, gone: await goneAll(pids, '(c) the pod task\'s leftovers at its run\'s end'), run: lastRun(j) };
@@ -1092,10 +1104,10 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'service', name: 'nohup-svc-pod', cmd: { argv: NOHUP }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j); // (it ends at once: no `running` to wait for)
-    const st = E._readStamp(j), ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0];
+    const st = (await E.pressReady(j), E._readStamp(j)), ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0];
     await settled([pid], '(d) the pod service\'s sleeper at its run\'s end'); // r4341: the drain has answered — read on the fact, never after 250 ms
     const kept = alive(pid);
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     const answered = await fact(() => journal(E, j, /stopped what its last run left running/), '(d) its stop\'s journal line'); // r4341 (THE MIRROR's RED): the stop's answer first
     await settled([pid], '(d) the kept sleeper after its stop');
     const stopped = answered && !alive(pid);
@@ -1112,9 +1124,9 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 }, markWalk: { runImpl: () => held.then(() => ANSWER) } });
     const j = E.jobs.get(E.create({ kind: 'service', name: 'nohup-svc-pod-held', cmd: { argv: NOHUP }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
-    const st = E._readStamp(j), pid = leftPids(j)[0];
+    const st = (await E.pressReady(j), E._readStamp(j)), pid = leftPids(j)[0];
     await settled([pid], '(d, held) the pod service\'s sleeper at its run\'s end');
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     const oldRead = await gone([pid], 1500) && await until(() => journal(E, j, /stopped what its last run left running/), 500, 10); // the release's wait, taken while the walk is held
     release();
     const answered = await fact(() => journal(E, j, /stopped what its last run left running/), '(d, held) its stop\'s journal line after the release');
@@ -1179,7 +1191,7 @@ leg('§3 REAL ⑬ a service\'s REPLAY awaits the reap of its predecessor\'s scop
   ok(Array.isArray(atSpawn) && !atSpawn.length && lastRun(j).trigger === 'boot' && journal(E, j, /stopped by force: its wrapper was gone and its scope still held 1 process — its scope was killed/),
     `the boot replays the service once its predecessor's scope is EMPTY — oldScopeProcsAtSpawn ${atSpawn ? atSpawn.length : '?'} (b8d2a3a0: 1 — the new run started while the old job held its port)`, { atSpawn, trigger: lastRun(j).trigger });
   await running(E, j);
-  E.stop(j);
+  (await E.pressReady(j), E.stop(j));
   await until(() => !E._verifyAlive(E._readStamp(j)), 2000, 10);
   killScopeOf(`${unit}.scope`);
   stopEngine(E);
@@ -1194,11 +1206,11 @@ leg('§3 REAL ⑭ one flag, one meaning — a job SIGKILLed ALONE mid-stop kille
     E._graceMs = () => 60000; // this leg reads the WRAPPER's drain: the engine's own kill step stays out of its window
     const j = E.jobs.get(E.create({ kind: 'task', name: 'killed-alone', cmd: { argv }, memoryMb: 256, owner }, caller).job.id);
     await running(E, j);
-    const b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, st = E._readStamp(j);
+    const b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, st = (await E.pressReady(j), E._readStamp(j));
     await until(() => procsOfCg(b.cgroup).length >= procs, 30000, 5); // the job and what it started, in its scope
     const main = Number(fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]);
     const t0 = Date.now();
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     const heard = await until(() => fs.readFileSync(lastRun(j).log, 'utf8').includes('[job-wrapper] stop: SIGTERM'), 30000, 5); // the wrapper HOLDS the stop — its own line
     const gap = Date.now() - t0;
     try { process.kill(main, 'SIGKILL'); } catch { } // an agent's kill -9 of the job alone, mid-stop
@@ -1228,17 +1240,17 @@ leg('§3 REAL ㉑ A KILL TIMER BELONGS TO ITS RUN — a service stopped, ended o
   const j = E.jobs.get(E.create({ kind: 'service', name: 'web', cmd: { argv: ['sh', '-c', 'echo ready; exec sleep 30'] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
   await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 2 of 10)');
   const t0 = Date.now();
-  E.stop(j);
+  (await E.pressReady(j), E.stop(j));
   await ended(E, j);
   await E._sweep(); // judged: down
-  const st = E.start(j), second = lastRun(j);
+  const st = (await E.pressReady(j), E.start(j)), second = lastRun(j);
   await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 3 of 10)');
-  const stamp2 = E._readStamp(j), startedIn = Date.now() - t0;
+  const stamp2 = (await E.pressReady(j), E._readStamp(j)), startedIn = Date.now() - t0;
   await sleep(Math.max(0, 1600 - (Date.now() - t0))); // past the first stop's grace AND the engine's backstop a second later
   await E._sweep();
   ok(st.ok && E._verifyAlive(stamp2) && lastRun(j) === second && !second.endedAt && !second.forced && !logs.some((l) => l.includes(j.id) && /stopped by force/.test(l)),
     `the new run (started ${startedIn} ms after the stop) still runs past the first stop's grace — no SIGKILL, no «stopped by force» on a run nobody stopped (ef0012b5: killed at 0.3 s, cause error, «it did not end on SIGTERM in 0.3 s — its process group was killed»; b8d2a3a0: killed at 10 s, unsaid)`, { alive: E._verifyAlive(stamp2), cause: second.cause, forced: second.forced });
-  E.stop(j); await ended(E, j); await E._sweep();
+  (await E.pressReady(j), E.stop(j)); await ended(E, j); await E._sweep();
   stopEngine(E);
 });
 
@@ -1262,8 +1274,8 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     E._killStepMs = () => backstopMs;
     const j = E.jobs.get(E.create({ kind, name: `deaf-left-${kind}`, cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 4 of 10)');
-    const pid = leftPids(j)[0], st = E._readStamp(j);
-    E.stop(j);
+    const pid = leftPids(j)[0], st = (await E.pressReady(j), E._readStamp(j));
+    (await E.pressReady(j), E.stop(j));
     // r13197 (2): the wrapper's END as a named fact (the r4341 harness says an expiry), never a silent 3 s wait — on the loaded runner the
     // intent's 2 s bound, the grace and three cut scans ran past it; the red (backstop 0) ends its wrapper before any record: as before
     if (backstopMs) await fact(() => fs.existsSync(exitOf(j)) && !E._verifyAlive(E._readStamp(j)), `㉒ the pod ${kind}: its wrapper's end (its exit record written, its process gone)`); else await ended(E, j);
@@ -1311,7 +1323,7 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
     const pid = leftPids(j)[0], sid = sidOf(j), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), run = lastRun(j);
     const aliveAtEnd = alive(pid);
     let stopped = null;
-    if (kind === 'service') { E.stop(j); await (E._clearing && E._clearing.get(lastRun(j))); stopped = !alive(pid) && journal(E, j, /stopped what its last run left running \(1 process\)/); } // round 11: the stop's clear, awaited — never a 1.5 s window
+    if (kind === 'service') { (await E.pressReady(j), E.stop(j)); await (E._clearing && E._clearing.get(lastRun(j))); stopped = !alive(pid) && journal(E, j, /stopped what its last run left running \(1 process\)/); } // round 11: the stop's clear, awaited — never a 1.5 s window
     try { process.kill(pid, 'SIGKILL'); } catch { } // (the suite's own: never outlives it)
     return { E, j, pid, sid, ex, snap, run, aliveAtEnd, stopped };
   };
@@ -1367,7 +1379,7 @@ leg('§3 REAL ㉔ THE CLEAR SCANS THE GROUP AT CLEAR TIME — a kept process tha
   await until(() => fs.existsSync(late) && Number(fs.readFileSync(late, 'utf8')) > 1, 30000, 10); // a hang guard, never a verdict
   const child = Number(fs.readFileSync(late, 'utf8'));
   const recordedChild = ((ex.left && ex.left.pids) || []).some((p) => p[0] === child);
-  E.stop(j);
+  (await E.pressReady(j), E.stop(j));
   await (E._clearing && E._clearing.get(lastRun(j))); // round 11: the stop's clear, awaited — never a 1.5 s window
   const gone = !alive(parent) && !alive(child) && journal(E, j, /stopped what its last run left running/);
   for (const p of [parent, child]) { try { process.kill(p, 'SIGKILL'); } catch { } }
@@ -1399,10 +1411,10 @@ leg('§3 REAL ㉖ A RECORD PAST ITS BOUND SAYS SO — a service that leaves 70 p
   const MANY = ['sh', '-c', 'i=0; while [ $i -lt 70 ]; do sleep 30 >/dev/null 2>&1 </dev/null & i=$((i+1)); done; echo ready'];
   const j = E.jobs.get(E.create({ kind: 'service', name: 'seventy', cmd: { argv: MANY }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
   await settle(E, j);
-  const ex = readJson(exitOf(j)) || {}, pg = E._readStamp(j).pid, snap = E.snapshot(j);
+  const ex = readJson(exitOf(j)) || {}, pg = (await E.pressReady(j), E._readStamp(j)).pid, snap = E.snapshot(j);
   const inGroup = () => fs.readdirSync('/proc').filter((e) => /^\d+$/.test(e)).filter((e) => { try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'); const r = s.slice(s.lastIndexOf(')') + 2).split(' '); return Number(r[2]) === pg && r[0] !== 'Z'; } catch { return false; } });
   const before = inGroup().length;
-  E.stop(j);
+  (await E.pressReady(j), E.stop(j));
   await (E._clearing && E._clearing.get(lastRun(j))); // round 11: the stop's clear, awaited — never a 2 s window
   const n = inGroup().length, gone = !n && journal(E, j, /stopped what its last run left running/), walkCut = cutIn(jobWords(E, j), runLogOf(j));   // r13501 (2)
   for (const p of inGroup()) { try { process.kill(Number(p), 'SIGKILL'); } catch { } }
@@ -1468,7 +1480,7 @@ leg('§3 REAL ㉘ A KEPT SCOPE\'S STOP UNDER A READ PAST ITS BOUND — SIGTERM b
     const ex = readJson(exitOf(j)) || {}, b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b.cgroup || '/nowhere'), pid = leftPids(j)[0];
     const real = E._scopeProcs.bind(E);
     E._scopeProcs = (sc) => (sc.dir === oldDir ? Promise.resolve(null) : real(sc)); // this scope's read: past its bound, every time
-    E.stop(j);
+    (await E.pressReady(j), E.stop(j));
     // the clear's own line first (its force wrote no kill); then the tick's reap passes, each the sweep's own, until the bound is past
     const t0 = Date.now(), wordsOf = (re) => (E.events.filter((e) => e.jobId === j.id && re.test(e.what || ''))[0] || {}).what || '';
     let owed = '', blindWords = '';
@@ -1503,19 +1515,19 @@ leg('§3 REAL ㉙ EVERY START OF A SERVICE WAITS FOR WHAT IS PENDING — the own
     const b1 = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b1.cgroup || '/nowhere');
     const real = E._scopeProcs.bind(E);
     E._scopeProcs = (sc) => (sc.dir === oldDir ? Promise.resolve(null) : real(sc)); // the old scope's read: past its bound
-    const st = E._readStamp(j); try { process.kill(st.pid, 'SIGKILL'); } catch { } // the wrapper alone dies; its job stays in its scope
+    const st = (await E.pressReady(j), E._readStamp(j)); try { process.kill(st.pid, 'SIGKILL'); } catch { } // the wrapper alone dies; its job stays in its scope
     await fact(() => !E._verifyAlive(st), '(the old scope\'s read past its bound) the wrapper killed alone');
     await E._sweep();
     let atSpawn = null;
     const sp = E._spawn.bind(E);
     E._spawn = (job, trig) => { if (atSpawn === null) atSpawn = procsOfCg(b1.cgroup); return sp(job, trig); };
-    const r = E.start(j);
+    const r = (await E.pressReady(j), E.start(j));
     const sync = atSpawn !== null;
     await fact(() => atSpawn !== null, '(the old scope\'s read past its bound) the new spawn');
     E._spawn = sp; E._scopeProcs = real;
     const b2 = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     await running(E, j);
-    E.stop(j); await ended(E, j); await E._sweep();
+    (await E.pressReady(j), E.stop(j)); await ended(E, j); await E._sweep();
     for (const u of [b1.unit, b2.unit]) killScopeOf(u);
     stopEngine(E);
     return { answer: r, sync, atSpawn };
@@ -1533,13 +1545,13 @@ leg('§3 REAL ㉟ A STOP\'S INTENT IS WRITTEN BEFORE ITS SIGNAL — a pod\'s ser
   const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 300 } });
   const j = E.jobs.get(E.create({ kind: 'service', name: 'intent', cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
   await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 5 of 10)');
-  const pid = leftPids(j)[0], st = E._readStamp(j);
+  const pid = leftPids(j)[0], st = (await E.pressReady(j), E._readStamp(j));
   const main = Number(fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]);
   // THE RACE, made certain: the engine's SIGTERM reaches the job first, the wrapper's group 0.1 s later — the wrapper handles its
   // child's end before its own handler runs (the order a busy box gives at random)
   const kg = E._killGroup.bind(E);
   E._killGroup = (jj, sig, ...args) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig, ...args); try { process.kill(main, 'SIGTERM'); } catch { } setTimeout(() => kg(jj, sig, ...args), 100); return true; };   // B-6eab: every argument passed on (the train's word, the act's options with its onDone)
-  E.stop(j);
+  (await E.pressReady(j), E.stop(j));
   await ended(E, j);
   const survived = alive(pid), ex = readJson(exitOf(j)) || {};
   await E._sweep();
