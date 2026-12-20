@@ -1225,8 +1225,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const t0 = performance.now(); const recsSync = new CXS.CodexSessionMessages(ringSess(), 'cx-pace-sync', { ringOnly: true }).raw().length; const syncMs = performance.now() - t0;
           if (SCHED != null) fs.closeSync(SCHED);
           CX_PACE = `the codex ring at its largest (${big.length} characters, ${recs1} records): one ring-only read's longest hold ${O1.hold.toFixed(1)} ms, ${KN} at once ${OK.hold.toFixed(1)} ms (one read at a time, each in a turn of its own); RED the reads without that line, ${KN} at once ${OR.hold.toFixed(1)} ms; the same ring on the sync road in one turn ${syncMs.toFixed(1)} ms`;
-          ok(recs1 > 0 && OK.all.every((r) => r.length === recs1) && OR.all.every((r) => r.length === recs1) && recsSync === recs1 && O1.hold < 50 && OK.hold < 50 && OR.hold > 50,
-            `B-54e3 S3 (主开发 r14394) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached); RED: the reads on their own slice clocks hold the loop past it`, JSON.stringify({ one: O1.hold, many: OK.hold, red: OR.hold, syncMs, recs1 }));
+          // 主开发 r14493 (A): THE RED's BOUND is set against the measured single read (the sync road above): the reads on their own slice
+          // clocks stack about KN of them in one turn — the red must stand past a quarter of that and past twice the cure's, on any runner
+          const redBound = Math.max(2 * OK.hold, (KN / 4) * syncMs);
+          ok(recs1 > 0 && OK.all.every((r) => r.length === recs1) && OR.all.every((r) => r.length === recs1) && recsSync === recs1 && O1.hold < 50 && OK.hold < 50 && OR.hold > redBound,
+            `B-54e3 S3 (主开发 r14394, r14493 (A)) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached); RED: the reads on their own slice clocks stack in one turn, past its bound ${redBound.toFixed(1)} ms (a quarter of ${KN} single reads, twice the cure's)`, JSON.stringify({ one: O1.hold, many: OK.hold, red: OR.hold, syncMs, recs1, redBound }));
         }
         // (3) ROUND 350 (主开发 r14483): THE CODEX READER OF THE CHAIN ALIKE — a record written while the ring-only read's sliced parse and
         // merge yield is merged in after them (the stand-in buffer grows by one turn between the reader's two reads of it), also when the ring
@@ -1236,7 +1239,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const growing = (first, then) => { let n = 0; return { backend: 'codex', mode: 'chat', backendSessionId: TID, cwd: '/srv/stand-in', clients: new Map(), get buffer() { n++; return n === 1 ? first : then; } }; };
           const tailOf = async (M, s, tag) => asked(await new M.CodexSessionMessages(s, tag, { ringOnly: true }).rawAsync());
           const cxSrcT = fs.readFileSync(path.join(REPO, 'src/codex-session-store.js'), 'utf8');
-          const CXT = require(mcR('b54e3-cx-tail', REPO).write('src/codex-session-store.js', anchR(cxSrcT, "    const now = String(this._session?.buffer || ''), tail = ringTailSince(whole, now);", '    const now = whole, tail = ringTailSince(whole, now);   // B-54e3 RED: the snapshot alone', 'b54e3-cx-tail'), 'b54e3-cx-tail'));
+          const CXT = require(mcR('b54e3-cx-tail', REPO).write('src/codex-session-store.js', anchR(cxSrcT, '    return RING.readWithTail(() => String(this._session?.buffer || \'\'), read, join);', '    return RING.readWithTail(() => String(this._session?.buffer || \'\'), read, (merged) => merged);   // B-54e3 RED: the snapshot alone', 'b54e3-cx-tail'), 'b54e3-cx-tail'));
           const TC = {
             grown: (await tailOf(CXS, growing(ringA, ringA + moreA), 'cx-tail')).join('|'),
             cutAtHead: (await tailOf(CXS, growing(ringA, ringA.slice(ringA.indexOf('\n') + 1) + moreA), 'cx-tail-cut')).join('|'),
@@ -1246,6 +1249,20 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           ok(TC.grown === 'ring turn three|arrived while parsing' && TC.cutAtHead === 'ring turn three|arrived while parsing' && TC.cutPast === 'arrived while parsing' && TC.red === 'ring turn three',
             `B-54e3 ROUND 350 (3) (主开发 r14483): the CODEX ring-only reader merges a turn written while its sliced read yields (${JSON.stringify(TC.grown)}; the ring cut at its head meanwhile ${JSON.stringify(TC.cutAtHead)}; cut past the snapshot, read again whole ${JSON.stringify(TC.cutPast)}); RED (the snapshot alone): the turn is lost (${JSON.stringify(TC.red)})`,
             JSON.stringify(TC));
+          // ROUND 352 (主开发 r14493 (1), (5)): A BUFFER THAT GROWS DURING THE YIELDS OF THE MERGE — a large codex ring, one turn appended at
+          // each of the loop's first turns while the read runs (its parse and its merges yield): every turn written before the read answers is
+          // in it (the tail is merged in slices and asked again until nothing more came). Its red is the ring module's own leg below (a join
+          // that yields, by construction, and the tail asked once)
+          let bigT = ''; for (let k = 0; bigT.length < 900000; k++) bigT += turnOf(1000 + k, `grow base ${k} ` + 'z'.repeat(300)).map(line).join('');
+          const GR = await (async () => {
+            const s = { backend: 'codex', mode: 'chat', backendSessionId: TID, cwd: '/srv/stand-in', clients: new Map(), buffer: bigT };
+            let n = 0, on = true; const tick = () => { if (!on || n >= 4) return; n++; s.buffer += turnOf(5000 + n, `grown turn ${n}`).map(line).join(''); setImmediate(tick); }; setImmediate(tick);
+            const got = await new CXS.CodexSessionMessages(s, 'cx-grow', { ringOnly: true }).rawAsync(); const written = n; on = false;
+            const saidT = new Set(asked(got));
+            return { written, kept: Array.from({ length: written }, (_, i) => saidT.has(`grown turn ${i + 1}`)).filter(Boolean).length, base: saidT.has('grow base 0') };
+          })();
+          ok(GR.written >= 1 && GR.kept === GR.written && GR.base,
+            `B-54e3 ROUND 352 (主开发 r14493 (1), (5)): a codex ring that grows during the read's yields — ${GR.kept} of the ${GR.written} turns written before the read answered are in it, the ring's own turns with them`, JSON.stringify(GR));
         }
       }
       // B-54e3 (主开发 r14465, ROUND 350 r14483): THE ACP-FAMILY READERS, the real ones. (1) the generic ACP reader asked for the ring alone
@@ -1319,7 +1336,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const recsOf = async (Cls, s, tag) => { const r = new Cls(s, tag, { ringOnly: true }); await r.rawAsync(); return r.raw(); };
           const both = (recs) => said(recs, 'ring answer 1') && said(recs, 'ring answer 3') && said(recs, 'arrived while parsing');
           const acSrc = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
-          const ACPT = require(mcA('b54e3-acp-tail', REPO).write('src/acp-message-manager.js', anchA(acSrc, "  const now = String((session && session.buffer) || ''), tail = ringTailSince(whole, now);", '  const now = whole, tail = ringTailSince(whole, now);   // B-54e3 RED: the snapshot alone', 'b54e3-acp-tail'), 'b54e3-acp-tail'));
+          const ACPT = require(mcA('b54e3-acp-tail', REPO).write('src/acp-message-manager.js', anchA(acSrc, 'async (recs, text) => recs.concat(await parseAcpBufferRecordsAsync(text)));', 'async (recs) => recs);   // B-54e3 RED: the snapshot alone', 'b54e3-acp-tail'), 'b54e3-acp-tail'));
           const T = {
             agy: both(await recsOf(AGYB.AgySessionMessages, growing(ringTxt, ringTxt + more), 'agy-tail')),
             generic: both(await recsOf(ACPM.AcpSessionMessages, growing(ringTxt, ringTxt + more), 'acp-tail')),
@@ -1331,6 +1348,96 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           ok(T.agy && T.generic && T.cutAtHead && past.tail && !past.old && !red.tail && red.ring,
             `B-54e3 ROUND 350 (3) (主开发 r14483): a record written while the ring-only read's sliced parse yields is fed after the parse — antigravity's reader ${T.agy}, the generic one ${T.generic}, the ring cut at its head meanwhile ${T.cutAtHead}; the cut past the snapshot reads the ring again whole (${JSON.stringify(past)}); RED (the snapshot alone): the record is lost (${JSON.stringify(red)})`,
             JSON.stringify({ agy: T.agy, generic: T.generic, cutAtHead: T.cutAtHead, past, red }));
+        }
+
+        // ROUND 352 (主开发 r14491 (1), r14493 (3)-(5)): THE RING MODULE's OWN RULE (src/ring-read.js tailSince, PURE) — no cut; nothing came; a
+        // cut at a whole line (an ACP ring); a cut inside a line (codex's ring: slice(-800000)); A TWIN LINE (the snapshot's last line written
+        // again, byte for byte, after a cut — fb1555529's rule took the LAST place of it and skipped what lay between); a cut past the snapshot
+        // (null: read again whole). And readWithTail with a join that yields, by construction, while the ring grows at each turn: every line
+        // written before the read answers is in it. REDS: fb1555529's rule (the twin skips records); the tail asked once (a line written while
+        // the join yielded is lost)
+        {
+          const RR = require(path.join(REPO, 'src/ring-read.js'));
+          const rrSrc = fs.readFileSync(path.join(REPO, 'src/ring-read.js'), 'utf8');
+          const oldRule = anchA(rrSrc, '  if (b.startsWith(a)) return b.slice(a.length);\n', "  if (b.startsWith(a)) return b.slice(a.length);\n  { const prev = a.lastIndexOf('\\n', a.length - 2), last = a.slice(prev + 1); if (!last) return null; const at = b.lastIndexOf(last); return at < 0 ? null : b.slice(at + last.length); }   // B-54e3 RED: fb1555529's rule\n", 'b54e3-ring-old');
+          const RRold = mcA('b54e3-ring-old', REPO).write('src/ring-read.js', oldRule, 'b54e3-ring-old'), RRO = require(RRold);
+          const Ln = (id) => `{"ts":"2026-12-20T22:00:00.000Z","type":"acp","kind":"update","n":"${id}"}\n`;
+          const [A, B, C, D, X, Z, Y] = ['a', 'b', 'c', 'd', 'x', 'z', 'y'].map(Ln);
+          const rule = (M) => ({ noCut: M.tailSince(A + B, A + B + C) === C, nothing: M.tailSince(A + B, A + B) === '', fromNone: M.tailSince('', A) === A,
+            cutLine: M.tailSince(A + B + C, B + C + D) === D, cutMid: M.tailSince(A + B + C, A.slice(5) + B + C + D) === D,
+            twin: M.tailSince(A + B + X, B + X + Z + X + Y) === Z + X + Y, past: M.tailSince(A + B, C + D) === null });
+          const R0 = rule(RR), RO = rule(RRO);
+          const growScene = async (rounds) => {
+            let ring = A + B + C, n = 0, on = true;
+            const tick = () => { if (!on || n >= 5) return; n++; ring += Ln('g' + n); setImmediate(tick); }; setImmediate(tick);
+            const parse = (t) => t.split('\n').filter(Boolean);
+            const out = await RR.readWithTail(() => ring, async (t) => { await RR.turn(); return parse(t); }, async (o, t) => { await RR.turn(); return o.concat(parse(t)); }, rounds ? { rounds } : undefined);
+            const written = n; on = false;
+            const got = out.join('|');
+            return { written, kept: Array.from({ length: written }, (_, i) => got.includes(`"g${i + 1}"`)).filter(Boolean).length, base: got.includes('"a"') && got.includes('"c"') };
+          };
+          const G8 = await growScene(0), G1 = await growScene(1);
+          ok(Object.values(R0).every(Boolean) && RO.twin === false && G8.written === 5 && G8.kept === 5 && G8.base && G1.written > G1.kept,
+            `B-54e3 ROUND 352 (主开发 r14493 (3), (5)): THE TAIL's ONE RULE — ${JSON.stringify(R0)}; RED (fb1555529's rule, the last place of the snapshot's last line): the twin skips what lay between (${JSON.stringify(RO)}); a ring that grows while the join yields: ${G8.kept} of ${G8.written} lines kept; RED (the tail asked once): ${G1.kept} of ${G1.written}`,
+            JSON.stringify({ R0, RO, G8, G1 }));
+
+          // THE TWIN THROUGH THE REAL READER (the generic ACP reader, antigravity's base): the snapshot ends on a line written again byte for
+          // byte after the ring was cut at its head; every record stands. RED: the same reader on fb1555529's rule
+          const tw1 = chunk('t1', 'first answer'), tw2 = chunk('t2', 'second answer'), twX = chunk('tx', 'twin line'), twZ = chunk('tz', 'between the twins'), twY = chunk('ty', 'after the twin');
+          const twS = () => { let n = 0; return { backend: 'antigravity', mode: 'chat', backendSessionId: AID, clients: new Map(), get buffer() { n++; return n === 1 ? tw1 + tw2 + twX : tw2 + twX + twZ + twX + twY; } }; };
+          const acSrcR = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
+          const ACPO = require(mcA('b54e3-acp-oldrule', REPO).write('src/acp-message-manager.js', anchA(acSrcR, "const RING = require('./ring-read.js');", `const RING = require(${JSON.stringify(RRold)});   // B-54e3 RED: fb1555529's rule`, 'b54e3-acp-oldrule'), 'b54e3-acp-oldrule'));
+          const twinOf = async (M, tag) => { const r = new M.AcpSessionMessages(twS(), tag, { ringOnly: true }); await r.rawAsync(); const t = JSON.stringify(r.raw()); return { between: t.includes('between the twins'), twins: t.split('twin line').length - 1, after: t.includes('after the twin'), first: t.includes('first answer') }; };
+          const TW = await twinOf(ACPM, 'acp-twin'), TWR = await twinOf(ACPO, 'acp-twin-red');
+          ok(TW.between && TW.twins === 2 && TW.after && TW.first && !TWR.between,
+            `B-54e3 ROUND 352 (主开发 r14491 (1)): a twin line through the real ACP reader — every record stands (${JSON.stringify(TW)}); RED (fb1555529's rule): the record between the twins is skipped (${JSON.stringify(TWR)})`, JSON.stringify({ TW, TWR }));
+        }
+
+        // ROUND 352 (主开发 r14493 (5), (A)): THE ACP RING READS' PACE — the largest ACP hub ring (acp-events keeps up to 1 200 000
+        // characters): the loop's longest HOLD (the wall gap less the main thread's own wait for a CPU) while ONE ring-only read runs and while
+        // SIXTEEN run at once; the law 50 ms. RED: the reads outside the line (each on its own slice clock), past a bound set against the
+        // measured single parse (a quarter of sixteen of them, and twice the cure's)
+        {
+          let bigA = ''; for (let k = 0; bigA.length < 1200000; k++) bigA += chunk('pace-' + k, `pace answer ${k} ` + 'x'.repeat(300));
+          const SCH = (() => { try { return fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { return null; } })(), sb = Buffer.alloc(128);
+          const waitA = () => { if (SCH == null) return 0; try { const n = fs.readSync(SCH, sb, 0, 128, 0); return Number(sb.toString('utf8', 0, n).trim().split(/\s+/)[1]) / 1e6 || 0; } catch { return 0; } };
+          const watchA = () => { let last = performance.now(), lastW = waitA(), max = 0, on = true; const tick = () => { const t = performance.now(), w = waitA(); const hold = (t - last) - (w - lastW); if (hold > max) max = hold; last = t; lastW = w; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; return max; }; };
+          const KA = 16;
+          const holdOfA = async (M, n, tag) => { const stop = watchA(); await turns(2); const all = await Promise.all(Array.from({ length: n }, (_, i) => new M.AcpSessionMessages(acpS(bigA), `acp-pace-${tag}-${i}`, { ringOnly: true }).rawAsync())); await turns(2); return { hold: stop(), all }; };
+          const A1 = await holdOfA(ACPM, 1, 'one'), AK = await holdOfA(ACPM, KA, 'many');
+          const acSrcP = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
+          const ACPP = require(mcA('b54e3-acp-pace-red', REPO).write('src/acp-message-manager.js', anchA(acSrcP, 'RING.inLine(() => readRingWithTail(this._session))', 'readRingWithTail(this._session) /* B-54e3 RED: no line */', 'b54e3-acp-pace-red'), 'b54e3-acp-pace-red'));
+          const AR = await holdOfA(ACPP, KA, 'red');
+          const recsA = A1.all[0].length;
+          const tA = performance.now(); const recsSyncA = ACPM.parseAcpBufferRecords(bigA).length; const syncMsA = performance.now() - tA;
+          if (SCH != null) fs.closeSync(SCH);
+          const redBoundA = Math.max(2 * AK.hold, (KA / 4) * syncMsA);
+          const ACP_PACE = `the ACP ring at its largest (${bigA.length} characters, ${recsA} records): one ring-only read's longest hold ${A1.hold.toFixed(1)} ms, ${KA} at once ${AK.hold.toFixed(1)} ms (the hub's one ring line); RED the reads outside the line, ${KA} at once ${AR.hold.toFixed(1)} ms (its bound ${redBoundA.toFixed(1)} ms); the same ring parsed in one turn ${syncMsA.toFixed(1)} ms`;
+          CX_PACE = CX_PACE ? `${CX_PACE}; ${ACP_PACE}` : ACP_PACE;
+          ok(recsA > 0 && AK.all.every((r) => r.length === recsA) && AR.all.every((r) => r.length === recsA) && recsSyncA === recsA && A1.hold < 50 && AK.hold < 50 && AR.hold > redBoundA,
+            `B-54e3 ROUND 352 (主开发 r14493 (5), (A)) THE ACP PACE: ${ACP_PACE} — no hold past 50 ms; RED: the reads outside the line stack in one turn past the bound`, JSON.stringify({ one: A1.hold, many: AK.hold, red: AR.hold, syncMsA, recsA, redBoundA }));
+        }
+
+        // ROUND 352 (主开发 r14493 (4)): ONE RING LINE FOR THE WHOLE HUB — a codex ring-only read and an ACP one asked in the same turn: the
+        // ACP reader reads its ring only after the codex read has read its ring for the last time (one ring read at a time, literally). RED:
+        // the ACP reader in a line of its own (two lines run their reads' slices in the same turns)
+        {
+          const CXSl = require(path.join(REPO, 'src/codex-session-store.js'));
+          const cxLine = (i, text) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 20) + i * 1000).toISOString(), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }) + '\n';
+          let cxRing = ''; for (let k = 0; cxRing.length < 400000; k++) cxRing += cxLine(k, `line turn ${k} ` + 'w'.repeat(200));
+          const acRing = ringTxt.repeat(200);
+          const acSrcL = fs.readFileSync(path.join(REPO, 'src/acp-message-manager.js'), 'utf8');
+          const ACPL = require(mcA('b54e3-acp-own-line', REPO).write('src/acp-message-manager.js', anchA(acSrcL, "const RING = require('./ring-read.js');", "const RING0 = require('./ring-read.js'); let lineB = Promise.resolve(); const RING = { ...RING0, inLine: (job) => { const p = lineB.then(RING0.turn).then(job); lineB = p.catch(() => { }); return p; } };   // B-54e3 RED: a line of its own", 'b54e3-acp-own-line'), 'b54e3-acp-own-line'));
+          const orderOf = async (M, tag) => {
+            const order = [];
+            const cxS = { backend: 'codex', mode: 'chat', backendSessionId: 'cx-line-' + tag, cwd: '/srv/stand-in', clients: new Map(), get buffer() { order.push('cx'); return cxRing; } };
+            const acS = { backend: 'antigravity', mode: 'chat', backendSessionId: AID, clients: new Map(), get buffer() { order.push('acp'); return acRing; } };
+            await Promise.all([new CXSl.CodexSessionMessages(cxS, 'cx-line-' + tag, { ringOnly: true }).rawAsync(), new M.AcpSessionMessages(acS, 'acp-line-' + tag, { ringOnly: true }).rawAsync()]);
+            return { order: order.join(','), apart: order.indexOf('acp') > order.lastIndexOf('cx') };
+          };
+          const OL = await orderOf(ACPM, 'one'), OLR = await orderOf(ACPL, 'red');
+          ok(OL.apart && !OLR.apart,
+            `B-54e3 ROUND 352 (主开发 r14493 (4)): one ring line for the hub — a codex and an ACP ring-only read asked together read their rings one after the other (${OL.order}); RED (the ACP reader in a line of its own): interleaved (${OLR.order})`, JSON.stringify({ OL, OLR }));
         }
 
         // (2) ROUND 350 (主开发 r14483): AN ANTIGRAVITY CONVERSATION LET GO END TO END through the real attach, the real factory and the real

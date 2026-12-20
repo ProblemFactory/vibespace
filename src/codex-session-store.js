@@ -1005,23 +1005,12 @@ function readsWaiting() { return { person: _readLine.person.length, bulk: _readL
 // before its off-loop read (src/attach-read.js readOffLoop) — a caller that does is named by this line in the hub's log
 const SYNC_ROAD = 'a reader was read before its off-loop read (raw / chatStatus / slice on a fresh reader)';
 
-// B-54e3 (主开发 r14394 S3, its gate's red): ONE RING READ AT A TIME, EACH STARTING IN A TURN OF ITS OWN. A start's hidden attaches can
-// arrive in ONE turn (several frames in one socket read), and each reader's own slice clock let a whole parse (a 1.2 M-character ring in
-// about 16 ms, under its 20 ms slice) run back to back with the others in that turn: ten at once held the loop 210 ms. In this line the
-// next read begins only after the previous one ended AND a turn of the loop passed; inside a read the parse and the merge keep their slices
-let ringLine = Promise.resolve();
-const ringTurn = () => new Promise((res) => setImmediate(res));
-function ringReadInLine(job) { const p = ringLine.then(ringTurn).then(job); ringLine = p.catch(() => { }); return p; }
-/** (主开发 r14483, round 350 (3)) the ring's text written after `whole` (a snapshot's whole lines) — '' when nothing came, null when the
- *  ring was cut past the snapshot's last line meanwhile (then the ring is read once more as it stands). PURE */
-function ringTailSince(whole, now) {
-  if (now === whole) return '';
-  if (now.startsWith(whole)) return now.slice(whole.length);
-  const prev = whole.lastIndexOf('\n', whole.length - 2), last = whole.slice(prev + 1);
-  if (!last) return null;
-  const at = now.lastIndexOf(last);
-  return at < 0 ? null : now.slice(at + last.length);
-}
+// B-54e3 (主开发 r14394 S3, its gate's red; r14493 round 352): ONE RING READ AT A TIME FOR THE WHOLE HUB, EACH STARTING IN A TURN OF ITS
+// OWN. A start's hidden attaches can arrive in ONE turn (several frames in one socket read), and each reader's own slice clock let a whole
+// parse (a 1.2 M-character ring in about 16 ms, under its 20 ms slice) run back to back with the others in that turn: ten at once held the
+// loop 210 ms. THE LINE is src/ring-read.js's, shared with the ACP reader (two lines could run two slices in one turn): the next read
+// begins only after the previous one ended AND a turn passed; inside a read the parse and the merge keep their slices
+const RING = require('./ring-read.js');
 
 class CodexSessionMessages {
   constructor(session, sessionId, { buffersDir, ringOnly = false } = {}) {
@@ -1037,17 +1026,13 @@ class CodexSessionMessages {
   }
   /** the ring's records alone, merged as every read merges its live part (B-54e3, r14378) */
   _ringRecords() { return parseBufferRecords(this._session?.buffer || ''); }
-  /** a ring-only read (主开发 r14483, round 350 (3)): the snapshot's whole lines parsed in slices, a turn, the merge in slices — then the
-   *  tail the stream wrote meanwhile (an approval waiting, its chip) merged in; the ring read once more when it was cut past the snapshot */
-  async _ringReadWithTail() {
-    const snap = String(this._session?.buffer || ''), whole = snap.slice(0, snap.lastIndexOf('\n') + 1);
-    const recs = await this._ringRecordsAsync(20, whole);
-    await ringTurn();
-    let merged = await mergeCodexRecordsAsync([], recs);
-    const now = String(this._session?.buffer || ''), tail = ringTailSince(whole, now);
-    if (tail === null) return mergeCodexRecords([], parseBufferRecords(now));
-    if (tail) { const more = parseBufferRecords(tail); if (more.length) merged = mergeCodexRecords(merged, more); }
-    return merged;
+  /** a ring-only read (主开发 r14483 round 350 (3), r14493 round 352): the snapshot's whole lines parsed in slices, a turn, the merge in
+   *  slices; then the tail the stream wrote meanwhile (an approval waiting, its chip) — found by src/ring-read.js's exact rule — parsed and
+   *  MERGED IN SLICES too, asked again until nothing more came; a ring cut past what was read is read and merged again, in slices */
+  _ringReadWithTail() {
+    const read = async (text) => { const recs = await this._ringRecordsAsync(20, text); await RING.turn(); return mergeCodexRecordsAsync([], recs); };   // a turn between the parse and the merge
+    const join = async (merged, text) => { const more = await this._ringRecordsAsync(20, text); return more.length ? mergeCodexRecordsAsync(merged, more) : merged; };   // a tail: no turn of its own
+    return RING.readWithTail(() => String(this._session?.buffer || ''), read, join);
   }
   /** …the same parse IN SLICES (主开发 r14394 S3): a hidden attach and C3's act ask the ring where the read is asked (no read line, no
    *  worker), so no turn parses more than `sliceMs` of it — the ring as it stood at the ask, each line as parseBufferRecords reads it */
@@ -1125,7 +1110,7 @@ class CodexSessionMessages {
     // view and status, await it before they read raw(). NOT named prepare(): a reader with prepare() is «serve-backed» to the search
     // index (src/search-index-worker.js), which then skips it — codex conversations must stay searchable.
     if (this._all && !this._partial) return Promise.resolve(this._all);
-    if (this._ringOnly) return (this._rawAsync = this._rawAsync || ringReadInLine(() => this._ringReadWithTail()).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, one read at a time in a turn of its own, its parse and its merge in slices — no read line, no lookup, no worker read
+    if (this._ringOnly) return (this._rawAsync = this._rawAsync || RING.inLine(() => this._ringReadWithTail()).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, one read at a time in a turn of its own, its parse and its merge in slices — no read line, no lookup, no worker read
     if (this._rawAsync) return this._rawAsync;
     const job = oneReadAtATime(async () => {
       if (this._all && !this._partial) return this._all;   // the sync road filled it while this one waited its turn
