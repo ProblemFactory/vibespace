@@ -290,7 +290,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const l of String(text).split('\n')) { const m = /^\[shots\] \+(\d+(?:\.\d+)?)s (.*)$/.exec(l); if (m) rows.push({ t: Number(m[1]), l: m[2] }); }
     if (!rows.length) { console.log(`  · ⏱ ${what}: the driver printed no time`); return; }
     const passes = [];
-    for (const r of rows) { if (/^=== (IM )?PASS /.test(r.l)) passes.push({ name: r.l.replace(/^=== |\s*===$/g, ''), t: r.t }); }
+    for (const r of rows) { if (/^=== (IM |AUTO )?PASS /.test(r.l)) passes.push({ name: r.l.replace(/^=== |\s*===$/g, ''), t: r.t }); }
     const end = rows[rows.length - 1].t;
     console.log(`  · ⏱ ${what}: ${end.toFixed(1)} s of lines — ${passes.map((p, k) => `${p.name} ${((k + 1 < passes.length ? passes[k + 1].t : end) - p.t).toFixed(1)} s`).join(' · ')}${passes.length ? ` (before the first pass ${passes[0].t.toFixed(1)} s)` : ''}`);
     const gaps = rows.slice(1).map((r, k) => ({ ms: Math.round((r.t - rows[k].t) * 1000), l: r.l })).sort((a, b) => b.ms - a.ms).slice(0, 15);

@@ -1136,7 +1136,7 @@ async function imPass({ lang, viewport, theme }) {
   // B-f467: a second draft whose first line is long (the Outbox row clips it with an ellipsis, never its time / pill / button)
   { const r = await page.evaljs(`fetch('/api/channels/fake-poll/fake-poll-ops/propose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Status for everyone following the launch: the staging box was rebuilt overnight, the checklist is green except the smoke test, and the release notes are drafted.\\nDetails below.' }) }).then((x) => x.status)`);
     if (r !== 200) log('IM propose 2', 'HTTP', r); }
-  await sleep(1500);
+  // 主开发 r14468: no fixed 1.5 s here — the first screen's own fact wait follows (its tags on the panel, desktop and phone)
   if (!mobile) {
     await openPanel(page);
     { const rel = await openRelated(page, '.rail-panel-channels');
@@ -1342,7 +1342,10 @@ async function autoPass({ lang, viewport }) {
   await closeAllWindows(page);
   if (SLACK) {   // the Slack #general's picture drawn on its open — kept by unit 1 (the Slack card's kept line follows its tally)
     await openWin(page, SLACK, 'C0GENERAL');
-    await waitFor(page, `(() => { const w = ${WIN('C0GENERAL')}; return !!(w && [...w.content.querySelectorAll('img')].some((i) => i.complete && i.naturalWidth > 0)); })()`, 60);
+    // 主开发 r14468 (lane bl-tests-a): the open's picture is waited on by its KEPT state (the open lands it — unit 1 keeps each), never by
+    // its draw: the stand-in answers files.slack.com with a PDF, so a draw never came, the old wait ran its whole 60 × 250 ms and was never judged
+    const generalKept = async () => { const m = (await api('GET', `/api/channels/${encodeURIComponent(SLACK)}/C0GENERAL/messages?limit=200`)).json; const recs = (m && (m.records || m.messages)) || (Array.isArray(m) ? m : []); return recs.some((r) => ((r && r.attachments) || []).some((a) => !!(a && a.keptState && a.keptState.kept))); };
+    for (let i = 0; i < 60 && !(await generalKept()); i++) await sleep(250);
     await sleep(800);
     await closeAllWindows(page);
     // …and its plan.pdf OPENED by a person through the tile's own route (read to its end, no cached answer): a kept file whatever the picture
