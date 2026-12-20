@@ -89,6 +89,14 @@ const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`o
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (pred, ms, every = 100) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await pred()) return true; await sleep(every); } return !!(await pred()); };
+// 主开发 r14404 (lane bl-tests-a): A BOOT ENDS ON THE FACT THE PAGE STATES — its restore over. src/lib/layout.js clears
+// layoutManager._restoring and _booting 5 s after the boot restore (the autosave's hold); the fixed 6.5 s after app.ready this
+// replaces outwaited that clock. A restore not over within 10 s is said by name, and the boot reads false (its leg's own check reds).
+const restoreOver = async (ev, who) => {
+  const over = await until(async () => { try { return await ev('!!(window.app && app.layoutManager && !app.layoutManager._restoring && !app.layoutManager._booting)'); } catch { return false; } }, 10000, 100);
+  if (!over) console.log(`  [boot] ${who}: the restore not over within 10 s — ${await ev('JSON.stringify({ restoring: !!(app.layoutManager && app.layoutManager._restoring), booting: !!(app.layoutManager && app.layoutManager._booting) })').catch(() => '?')}`);
+  return over;
+};
 const J = JSON.stringify;
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ONLY = (process.env.PDSYNC_ONLY || '').split(',').filter(Boolean);
@@ -226,7 +234,7 @@ else await (async () => {
     const boot = async (port) => {
       await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/` });
       const up = await until(async () => { try { return await ev('!!(window.app && window.app.desktopManager && window.app.desktopManager.activeDesktopId)'); } catch { return false; } }, 30000, 200);
-      if (up) { await ev('window.app.ready'); await sleep(6500); } // LayoutManager._restoring holds 5 s after boot
+      if (up) { await ev('window.app.ready'); return await restoreOver(ev, name); } // 主开发 r14404: the page's own «restore over», never a fixed 6.5 s
       return up;
     };
     return { name, cdp, ev, tap, touch, ptOf, click, drag, boot, sent, got, close: () => { try { cdpWs.close(); } catch { } try { chrome.kill('SIGKILL'); } catch { } } };
@@ -274,7 +282,8 @@ else await (async () => {
     const titlePt = (Pg, id, dx = 60) => Pg.ev(`(() => { const w = app.wm.windows.get(${J(id)}); const r = w.element.querySelector('.window-titlebar').getBoundingClientRect(); return { x: r.left + ${dx}, y: r.top + r.height / 2 }; })()`);
     const gbOf = (Pg, id) => Pg.ev(`(() => { const w = app.wm.windows.get(${J(id)}); return w ? w.gridBounds : null; })()`);
     const pz = (id) => P.ev(`parseInt(app.wm.windows.get(${J(id)})?.element.style.zIndex) || 0`);
-    ok(gateOf(await D.boot(S.PORT)) && gateOf(await P.boot(S.PORT)) && (!D2 || verdictOf(await D2.boot(S.PORT))), `${tag}⑩–⑬: D, P${D2 ? ', D2' : ''} booted on a fresh two-desktop record`);
+    { const [bD, bP, bD2] = await Promise.all([D.boot(S.PORT), P.boot(S.PORT), D2 ? D2.boot(S.PORT) : true]);   // 主开发 r14404: the pages boot at once
+      ok(gateOf(bD) && gateOf(bP) && (!D2 || verdictOf(bD2)), `${tag}⑩–⑬: D, P${D2 ? ', D2' : ''} booted on a fresh two-desktop record`); }
 
     if (want(10) && D2) {
       console.log(`— ${tag}⑩ F1: D drags while D2 misses it (an outage), the phone saves, D2 re-reads on reconnect, then saves`);
@@ -372,7 +381,8 @@ else await (async () => {
   const f5Legs = async (S, D, P, DW, mode, legsWanted) => {
     const red = mode !== 'fixed', tag = red ? `${mode.toUpperCase()} ` : '';
     const judge = (c, n, extra) => (red ? ok(!c, `RED CONTROL ${n} — FAILS on the ${mode} copy`, extra) : ok(verdictOf(c), n, extra));
-    ok(gateOf(await D.boot(S.PORT)) && gateOf(await P.boot(S.PORT)) && verdictOf(await DW.boot(S.PORT)), `${tag}⑮: D, P and a second desktop DW booted on a fresh record`);
+    { const [bD, bP, bDW] = await Promise.all([D.boot(S.PORT), P.boot(S.PORT), DW.boot(S.PORT)]);   // 主开发 r14404: the pages boot at once
+      ok(gateOf(bD) && gateOf(bP) && verdictOf(bDW), `${tag}⑮: D, P and a second desktop DW booted on a fresh record`); }
     await D.ev(ARRIVALS);
     const idsOf = (Pg) => Pg.ev(`[...app.wm.windows.values()].filter((w) => w._desktopId === app.desktopManager.activeDesktopId).map((w) => w.id).sort()`);
     const gbOf = (Pg, id) => Pg.ev(`(() => { const w = app.wm.windows.get(${J(id)}); return w && w.gridBounds ? { ...w.gridBounds } : null; })()`);
@@ -502,7 +512,8 @@ else await (async () => {
     const pSave = async (title) => { const n = P.sent.length; await switchTo(P, title); const sent = await until(() => P.sent.length > n && S.disk().viewport === 'phone', 6000); await sleep(800); return sent ? P.sent.slice(n) : []; };
     const carried = (sends, want) => sends.length > 0 && sends.every((m) => m.state && m.state.sidebarOpen === want && J(m.state.grid) === J({ rows: 1, cols: 3 }));
 
-    ok(gateOf(await D.boot(S.PORT)) && verdictOf(await P.boot(S.PORT)), `${tag}⑯: D and P booted on a record whose desk chrome holds the sidebar OPEN and a 1×3 grid`);
+    { const [bD, bP] = await Promise.all([D.boot(S.PORT), P.boot(S.PORT)]);   // 主开发 r14404: the pages boot at once
+      ok(gateOf(bD) && verdictOf(bP), `${tag}⑯: D and P booted on a record whose desk chrome holds the sidebar OPEN and a 1×3 grid`); }
     const d0 = await D.ev(SBSTATE), p0 = await P.ev(SBSTATE);
     console.log(`    ${tag}⑯a: disk ${chromeOf(S.disk())}; D ${J(d0)}; P ${J(p0)}`);
     ok(gateOf(sbOpen(d0)) && J(d0.grid) === '[1,3]', `${tag}⑯ the setup is real — D (a desk) follows the record at boot: its sidebar open, a 1×3 grid`, J(d0));
@@ -610,7 +621,8 @@ else await (async () => {
   const gateLegs = async (S, D, P, red) => {
     const tag = red ? 'NO-GATE ' : '';
     const judge = (c, n, extra) => (red ? ok(!c, `RED CONTROL ${n} — FAILS with the gate removed`, extra) : ok(verdictOf(c), n, extra));
-    ok(gateOf(await D.boot(S.PORT)) && verdictOf(await P.boot(S.PORT)), `${tag}⑰: D and P booted on a fresh record`);
+    { const [bD, bP] = await Promise.all([D.boot(S.PORT), P.boot(S.PORT)]);   // 主开发 r14404: the pages boot at once
+      ok(gateOf(bD) && verdictOf(bP), `${tag}⑰: D and P booted on a fresh record`); }
     await tapThrough(P, ['pd-alpha', 'pd-bravo', 'pd-charlie'], 1); await sleep(1500); // P restacks ITS windows (its own z) — none of it reaches the record
     const arr0 = S.diskArr(), d0 = await D.ev(ARR), pS = P.sent.length, pG = P.got.length, j0 = S.journal.length;
     console.log(`    ${tag}⑰: D before ${zOrder(d0)}`);
@@ -648,7 +660,8 @@ else await (async () => {
   const staleLegs = async (S, D, P, red) => {
     const tag = red ? 'NO-STALE-GATE ' : '';
     const judge = (c, n, extra) => (red ? ok(!c, `RED CONTROL ${n} — FAILS with the staleness gate removed`, extra) : ok(verdictOf(c), n, extra));
-    ok(gateOf(await D.boot(S.PORT)) && verdictOf(await P.boot(S.PORT)), `${tag}⑱: D and P booted on a fresh record`);
+    { const [bD, bP] = await Promise.all([D.boot(S.PORT), P.boot(S.PORT)]);   // 主开发 r14404: the pages boot at once
+      ok(gateOf(bD) && verdictOf(bP), `${tag}⑱: D and P booted on a fresh record`); }
     await closeOnP(P, 'pd-bravo'); // the shape change: a rollback point holds the five
     const bravoGone = await until(() => !onDisk(S, 'win-pd-bravo'), 10000); await sleep(1500);
     const points = await (await fetch(`http://127.0.0.1:${S.PORT}/api/layout-history`)).json();
@@ -679,7 +692,8 @@ else await (async () => {
     const fixedTree = mkTree('fixed', 'HEAD', true);
     const S = await startServer(fixedTree, 'fixed');
     if (!ok(verdictOf(S.up), 'the fixed-tree server booted (own data/ under ' + ROOT + ')', S.journal.slice(-600))) return;
-    ok(gateOf(await D.boot(S.PORT)) && verdictOf(await P.boot(S.PORT)), 'D and P booted on the same desktop record');
+    { const [bD, bP] = await Promise.all([D.boot(S.PORT), P.boot(S.PORT)]);   // 主开发 r14404: the pages boot at once
+      ok(gateOf(bD) && verdictOf(bP), 'D and P booted on the same desktop record'); }
     // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): this page reading, an unrelated second `const env`, is named pageEnv (the census reads every declaration of a name)
     const pageEnv = await P.ev(`({ mobile: app.isMobile, touch: app.isTouch, nav: !!app._mobileNav })`);
     ok(gateOf(pageEnv.mobile) && gateOf(pageEnv.touch) && gateOf(pageEnv.nav) && !(await D.ev('app.isMobile')), 'P is a phone (app.isMobile AND app.isTouch, MobileNav), D is not', J(pageEnv));
@@ -845,7 +859,7 @@ else await (async () => {
         const baseTree = mkTree('base', baseRef, false);
         const B = await startServer(baseTree, 'base');
         if (ok(verdictOf(B.up), `⑧: the BASE-tree server booted (${execFileSync('git', ['-C', repo, 'rev-parse', '--short', baseRef], { encoding: 'utf8' }).trim()})`, B.journal.slice(-600))) {
-          await D.boot(B.PORT); await P.boot(B.PORT);
+          await Promise.all([D.boot(B.PORT), P.boot(B.PORT)]);   // 主开发 r14404: the pages boot at once
           const b0 = await D.ev(ARR);
           await tapThrough(P, ['pd-alpha', 'pd-bravo', 'pd-charlie', 'pd-delta'], 1);
           await sleep(2500);
