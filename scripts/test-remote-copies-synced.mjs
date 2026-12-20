@@ -27,6 +27,8 @@ const STANDING_POOL = { call: async (op, x) => { if (op !== 'standing') throw ne
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
+// 主开发 r14369 (a fast row under ten seconds): each leg's own time, said in ONE «NOTE legs» line at the end (the gate's TAILS keep it)
+const LEGS = [], legLog = (s) => { LEGS.push([s[0], Date.now()]); console.log(s); };
 const IS = require(path.join(REPO, 'src/install-slot.js')), DE = require(path.join(REPO, 'src/server/design-engine.js'));
 const AS = require(path.join(REPO, 'src/app-system.js'));
 const MC = mutantCopies('remote-copies-synced', REPO);
@@ -74,7 +76,7 @@ const sh = (script, s, shell = 'sh') => { const r = cp.spawnSync(shell, ['-c', s
 
 try {
   // ① THE ONE HELPER's PROBE: Linux only — elsewhere no sync is asked at all, said
-  console.log('① the helpers ask the sync only where uname says Linux (a BSD sync ignores its arguments: any call syncs the machine)');
+  legLog('① the helpers ask the sync only where uname says Linux (a BSD sync ignores its arguments: any call syncs the machine)');
   {
     const SF = IS.SYNC_FILE, ST = IS.SYNC_TREE;
     ok(typeof SF === 'string' && typeof ST === 'string' && /^sync_form\(\) \{ case \$\(uname -s 2>\/dev\/null\) in Linux\)/.test(SF) && /\|\| case \$\(uname -s 2>\/dev\/null\) in Linux\)/.test(ST), 'the two helpers are exported, and each reads uname before it asks the sync anything', { SF: SF.slice(0, 80), ST: ST.slice(0, 80) });
@@ -134,7 +136,7 @@ try {
     return res;
   };
   const left = (dir, re) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => re.test(x)) : []);
-  console.log('② a file copied to another machine: its DATA synced there, then its name');
+  legLog('② a file copied to another machine: its DATA synced there, then its name');
   {
     const BYTES = 'a made-up file of the person\'s\n'.repeat(512), OLD = 'the file that stood there\n';
     const one = async (cht, env = {}, stand = null) => {
@@ -161,7 +163,7 @@ try {
     const f0 = await one(load(REL, 'release-file'));
     ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f -- D/to/b.txt.vs-partial-T D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
   }
-  console.log('③ a folder copied to another machine (staged): the tree\'s file system synced there, then its name');
+  legLog('③ a folder copied to another machine (staged): the tree\'s file system synced there, then its name');
   {
     const tree = (base) => { fs.mkdirSync(path.join(base, 'sub'), { recursive: true }); fs.writeFileSync(path.join(base, 'x.txt'), 'x\n'); fs.writeFileSync(path.join(base, 'sub', 'y.txt'), 'y\n'); };
     const fold = async (cht, env = {}) => {
@@ -182,7 +184,7 @@ try {
     const t0 = await fold(load(REL, 'release-stage'));
     ok(t0.res.code === 200 && t0.log.join(' · ') === 'mv -- D/to/.vs-partial-N/tree D/to/copied', `RED (the release's staged extract, in a copy): moved with NO sync (${t0.log.join(' · ')})`, t0.log);
   }
-  console.log('④ a folder copied with overwrite (B-e0df: ONE merge through a fresh stage): the stage synced before any name, the file system it landed in synced before the copy is said done');
+  legLog('④ a folder copied with overwrite (B-e0df: ONE merge through a fresh stage): the stage synced before any name, the file system it landed in synced before the copy is said done');
   {
     const over = async (cht, env = {}, { name = 'tree', stand = true, mounted = false } = {}) => {
       const s = scene(env), src = path.join(s.d, 'from', 'tree'), parent = path.join(s.d, 'into-here'), dest = path.join(parent, name);
@@ -210,7 +212,7 @@ try {
   }
 
   // ⑤ A DESIGN's user.json WRITTEN ON ANOTHER MACHINE (the real remoteUserWriteScript, run under sh in the design's folder)
-  console.log('⑤ a design\'s user.json on another machine: its data synced there, then its name');
+  legLog('⑤ a design\'s user.json on another machine: its data synced there, then its name');
   {
     const write = (script, env = {}) => {
       const s = scene(env), dir = path.join(s.d, 'design'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'user.json'), '{"old":true}');
@@ -230,13 +232,14 @@ try {
     const u0 = write(rel);
     ok(/@@OK/.test(u0.out) && u0.log.join(' · ') === 'mv -f -- ./.user.json.T user.json', `RED (the release's script, in a copy): renamed with NO sync (${u0.log.join(' · ')})`, u0.log);
   }
-  console.log('⑥ B-e0df unit X (主开发 r6497): THE FILE ROAD READS ITS SOURCE — a file no longer there, a link to nothing, or one that may not be read there is refused by its name before anything is written; a reader that fails or never starts fails the copy in its own words: nothing takes the name, a standing file stays, a move keeps its source; a readable file still lands (on THIS machine and on another)');
+  legLog('⑥ B-e0df unit X (主开发 r6497): THE FILE ROAD READS ITS SOURCE — a file no longer there, a link to nothing, or one that may not be read there is refused by its name before anything is written; a reader that fails or never starts fails the copy in its own words: nothing takes the name, a standing file stays, a move keeps its source; a readable file still lands (on THIS machine and on another)');
   {
     const RFS = require(path.join(REPO, 'src/remote-fs.js')).RemoteFs;
     const BYTES = 'the person\'s file\n', OLD = 'the file that stood there\n', BIG = 'x'.repeat(2 * 1024 * 1024);   // BIG: over a pipe's buffer (a reader still running when the other machine refuses)
     // RED: the release's road, in a copy — no refusal before any byte, the reader's end never heard
     const RELEASE = anchored(anchored(anchored(FILES, /  if \(move && srcSize == null\)[^\n]*\n/, '', 'the race cure\'s move refusal (主开发 r6493 (2))'), /  if \(srcSaid === 'VS-SRC-GONE'\)[^\n]*\n  if \(srcSaid === 'VS-SRC-DANGLING'\)[^\n]*\n  if \(srcSaid === 'VS-SRC-DENIED'\)[^\n]*\n(?:  if \(srcSaid === 'VS-SRC-ZERO-BYTES'\)[^\n]*\n)?(?:  \/\/[^\n]*\n)*  if \(destHost && srcSize == null\)[^\n]*\n/, '', 'the refusals before any byte'),
       /    readerFailed = new Promise\(\(resolve\) => rc\.on\('close'[^\n]*\n/, '', 'the reader\'s end heard');   // stale-pins: kept — the RED restores the release's road
+    const RED_CEILING_MS = 150;   // a red's stuck child ended by the suite this soon after the Cancel (above: the verdict never rests on it)
     const go = async (cht, here, o = {}) => {
       const s = scene(o.env || {}), src = o.srcPath || (o.folderGone ? path.join(s.d, 'from', 'gone-folder', 'a.txt') : path.join(s.d, 'from', 'a.txt')), dest = path.join(s.d, 'to', 'b.txt'); fs.mkdirSync(path.join(s.d, 'from')); fs.mkdirSync(path.dirname(dest));
       if (o.dangling) fs.symlinkSync(path.join(s.d, 'from', 'nothing-there'), src);
@@ -245,11 +248,15 @@ try {
       // end); the suite's own end of a reader still running 1 s after the Cancel is a CEILING, said as a fact of its own
       // o.afterWrite (the laws unit's should, r6759): …and once the far write's channel has CLOSED (its listener registered before the road's,
       // so the road's own continuation has run by the next check)
+      // o.ceilingMs (主开发 r14369, the suite under ten seconds by waits on facts): a RED scene's own ceiling, RED_CEILING_MS — in each
+      // red the child is stuck by construction (CAT_STUCK sleeps 30 s, SYNC_HANG 3 s, CAT_ENDS_HANGS waits for a mark only its answer
+      // sets), so its verdict (the answer only after the suite ended that child) is the same at any length; a LIVE scene keeps the full
+      // second as its margin (its road's own end may wait on THIS machine's stream close, PARTIAL_CLOSE_MS, before the kill)
       // o.cancelOn: the Cancel once the far side marks itself stuck at that path (a fact awaited — or every child this scene started has
       // ended without it: then the Cancel goes, said «far-never-stuck»; never a wall clock)
       const facts = [], op = o.cancel || o.cancelOn ? { done: 0, total: 0, cancelAsked: false, cancel: null } : null;
       let ceiling = null;
-      const doCancel = () => { facts.push('cancel'); if (o.afterWrite) facts.push(op.holdsCancel ? 'held' : 'not-held'); op.cancelAsked = true; try { if (op.cancel) op.cancel(); } catch { } ceiling = setTimeout(() => { for (const [name, k] of [['reader', kids.reader], ['writer', kids.writer]]) if (k && k.exitCode === null && k.signalCode === null) { facts.push(`ceiling-${name}`); k.kill('SIGKILL'); } }, 1000); };
+      const doCancel = () => { facts.push('cancel'); if (o.afterWrite) facts.push(op.holdsCancel ? 'held' : 'not-held'); op.cancelAsked = true; try { if (op.cancel) op.cancel(); } catch { } ceiling = setTimeout(() => { for (const [name, k] of [['reader', kids.reader], ['writer', kids.writer]]) if (k && k.exitCode === null && k.signalCode === null) { facts.push(`ceiling-${name}`); k.kill('SIGKILL'); } }, o.ceilingMs || 1000); };
       if (o.standDir) fs.mkdirSync(dest);
       let planted = true;   // the plant witnessed: a file this runner cannot read (never assumed from the user id)
       if (o.unreadable) { fs.chmodSync(src, 0o000); try { fs.accessSync(src, fs.constants.R_OK); planted = false; } catch { } }
@@ -320,7 +327,7 @@ try {
     // r6513 (a): the size by the file system's own reply first — a wc that never returns on the source (a small system's wc reads the whole
     // file) still sends the file to ANOTHER machine; RED: the probe by wc only (stat cut, in a copy), under the machine's own probe bound
     const WC_ONLY = anchored(FILES, 'n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || {', '{', 'the size by stat first');   // stale-pins: kept — the RED restores the wc-only probe
-    const Wh = await go(LIVE, false, { env: { WC_HANG: '1' }, bound: 1000 }), rWh = await go(load(WC_ONLY, 'ux-wc-hang'), false, { env: { WC_HANG: '1' }, bound: 1000 });
+    const Wh = await go(LIVE, false, { env: { WC_HANG: '1' }, bound: 1000 }), rWh = await go(load(WC_ONLY, 'ux-wc-hang'), false, { env: { WC_HANG: '1' }, bound: RED_CEILING_MS * 2 });   // r14369: the red's wc holds 2 s, past any bound here
     ok(Wh.code === 200 && Wh.dest === BYTES && rWh.code === 400 && /^the size of \S+ could not be read/.test(rWh.error) && none(rWh),
       `another machine: a wc that never returns on the source — the size read by stat, the file lands whole; RED (the probe by wc only): «${rWh.error}»`, { Wh, rWh });
     // r6513 (b): BOTH children end with a failed transfer, by their handles — the other machine refuses (a folder stands there) while the reader
@@ -354,7 +361,7 @@ try {
     // Cancel after the reader started: answered at once and the reader ended by its handle — the ORDER of the two facts judges (the suite's own
     // end of the stuck child 1 s after the Cancel is a ceiling); RED (THIS machine, the race cure's line): no answer until that ceiling
     const CANCEL_WAITS = anchored(FILES, '(reader.readableEnded || reader.destroyed) && !(op && op.cancelAsked) ? readerFailed', 'reader.readableEnded || reader.destroyed ? readerFailed', 'the Cancel never awaited');   // stale-pins: kept — the RED restores the race cure's line
-    const Cx = await go(LIVE, true, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } }), rCx = await go(load(CANCEL_WAITS, 'laws-cancel-stuck'), true, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } }), Co = await go(LIVE, false, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } });
+    const Cx = await go(LIVE, true, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } }), rCx = await go(load(CANCEL_WAITS, 'laws-cancel-stuck'), true, { stuck: true, cancel: true, ceilingMs: RED_CEILING_MS, env: { CAT_STUCK: '1' } }), Co = await go(LIVE, false, { stuck: true, cancel: true, env: { CAT_STUCK: '1' } });
     // the laws unit's should (r6759): the answer now awaits THIS machine's partial's removal AFTER the far reader is ended by its handle, so the
     // reader's end and the answer may come in either order — the law (never a wait on the far side) is judged by the ceiling: none needed
     const answeredFirst = (r) => r.facts.includes('cancel') && r.facts.indexOf('answer') > r.facts.indexOf('cancel') && r.facts.includes('reader-end') && !r.facts.some((f) => f.startsWith('ceiling'));
@@ -363,14 +370,14 @@ try {
     // r6632 (1), the far reader's END: its output over but its link hanging (the stand-in closes its output, marks it, then waits) — THIS
     // machine's road awaits the reader's end before the name: the Cancel ends that wait too; RED (that wait as taken): no answer until the ceiling
     const END_WAITS = anchored(FILES, '{ const why = await farEnd(); if (why) throw new Error(why); }   // unit X', '{ const why = await readerFailed; if (why) throw new Error(why); }   // unit X', 'the reader\'s end raced with the Cancel');   // stale-pins: kept — the RED restores the taken wait
-    const Ce = await go(LIVE, true, { stuck: true, cancelOn: path.join(ROOT, 'cat-ends-live'), env: { CAT_ENDS_HANGS: path.join(ROOT, 'cat-ends-live') } }), rCe = await go(load(END_WAITS, 'laws-cancel-end'), true, { stuck: true, cancelOn: path.join(ROOT, 'cat-ends-red'), env: { CAT_ENDS_HANGS: path.join(ROOT, 'cat-ends-red') } });
+    const Ce = await go(LIVE, true, { stuck: true, cancelOn: path.join(ROOT, 'cat-ends-live'), env: { CAT_ENDS_HANGS: path.join(ROOT, 'cat-ends-live') } }), rCe = await go(load(END_WAITS, 'laws-cancel-end'), true, { stuck: true, cancelOn: path.join(ROOT, 'cat-ends-red'), ceilingMs: RED_CEILING_MS, env: { CAT_ENDS_HANGS: path.join(ROOT, 'cat-ends-red') } });
     ok(Ce.facts.includes('far-stuck') && answeredFirst(Ce) && Ce.code === 400 && Ce.kids.reader === true && none(Ce) && rCe.facts.includes('far-stuck') && rCe.facts.includes('ceiling-reader') && rCe.facts.indexOf('ceiling-reader') < rCe.facts.indexOf('answer'),
       `a Cancel while the far reader's output is over but its link hangs — THIS machine: «${Ce.error}» answered before the reader's end (${Ce.facts.join(' → ')}); RED (the wait as taken): ${rCe.facts.join(' → ')}`, { Ce, rCe });
     // r6632 (1), the far WRITE: every byte sent, the other machine's sync stuck (the stand-in marks it), the page's Cancel once that mark
     // stands: answered at once and the writer ended by its handle, nothing under the name; RED (the Cancel of the write cut): no answer
     // until the suite's own end of the writer (1 s)
     const WRITE_WAITS = anchored(FILES, /cancelAsked\.then\(\(\) => reject\(new Error\(`cancelled while the other machine was still landing the file[^`]*`\)\)\); /, '', 'the Cancel of the far write');   // stale-pins: kept — the RED cuts it
-    const Cw = await go(LIVE, false, { cancelOn: path.join(ROOT, 'sync-hang-live'), env: { SYNC_HANG: path.join(ROOT, 'sync-hang-live') } }), rCw = await go(load(WRITE_WAITS, 'laws-cancel-write'), false, { cancelOn: path.join(ROOT, 'sync-hang-red'), env: { SYNC_HANG: path.join(ROOT, 'sync-hang-red') } });
+    const Cw = await go(LIVE, false, { cancelOn: path.join(ROOT, 'sync-hang-live'), env: { SYNC_HANG: path.join(ROOT, 'sync-hang-live') } }), rCw = await go(load(WRITE_WAITS, 'laws-cancel-write'), false, { cancelOn: path.join(ROOT, 'sync-hang-red'), ceilingMs: RED_CEILING_MS, env: { SYNC_HANG: path.join(ROOT, 'sync-hang-red') } });
     const writeFirst = (r) => r.facts.includes('far-stuck') && r.facts.indexOf('answer') > r.facts.indexOf('cancel') && r.facts.indexOf('answer') < r.facts.indexOf('writer-end') && !r.facts.some((f) => f.startsWith('ceiling'));
     ok(writeFirst(Cw) && Cw.code === 400 && /^cancelled while the other machine was still landing the file: it stands whole at \S+ or not at all \(its size is tested there before its name\)$/.test(Cw.error) && Cw.kids.writer === true && Cw.dest === null
       && rCw.facts.includes('far-stuck') && rCw.facts.includes('ceiling-writer') && rCw.facts.indexOf('ceiling-writer') < rCw.facts.indexOf('answer'),
@@ -379,7 +386,7 @@ try {
     // the far reader is ended by its handle while the removal still waits, then the answer; RED (the laws unit's order: the removal awaited in
     // the landing's catch, before the kill): the reader runs on until the suite's own ceiling
     const RM_FIRST = anchored(FILES, '        if (made) partGone = fs.promises.rm(part, { force: true }).catch(() => { });\n', '        if (made) await fs.promises.rm(part, { force: true }).catch(() => { });\n', 'the removal awaited before the kill');   // stale-pins: kept — the RED restores the laws unit's order
-    const Hr = await go(LIVE, true, { stuck: true, cancel: true, holdRm: true, env: { CAT_STUCK: '1' } }), rHr = await go(load(RM_FIRST, 'shoulds-rm-first'), true, { stuck: true, cancel: true, holdRm: true, env: { CAT_STUCK: '1' } });
+    const Hr = await go(LIVE, true, { stuck: true, cancel: true, holdRm: true, env: { CAT_STUCK: '1' } }), rHr = await go(load(RM_FIRST, 'shoulds-rm-first'), true, { stuck: true, cancel: true, holdRm: true, ceilingMs: RED_CEILING_MS, env: { CAT_STUCK: '1' } });
     const at = (r, f) => r.facts.indexOf(f);
     ok(at(Hr, 'rm-start') > at(Hr, 'cancel') && at(Hr, 'reader-end') > at(Hr, 'rm-start') && at(Hr, 'answer') > at(Hr, 'reader-end') && !Hr.facts.some((f) => f.startsWith('ceiling')) && Hr.kids.reader === true && none(Hr)
       && rHr.facts.includes('rm-start') && rHr.facts.includes('ceiling-reader') && at(rHr, 'ceiling-reader') < at(rHr, 'answer'),
@@ -455,7 +462,7 @@ try {
     ok(said.every((x) => x.got === x.code && x.en === x.error && x.zh !== x.en && x.ja !== x.en && x.zh.includes(x.error.includes(' — the file now stands whole') ? 'cat: made up' : x.code === 'path_not_rooted' ? 'not-rooted' : '/') && x.ja.includes(x.code === 'path_not_rooted' ? 'not-rooted' : '/')) && rNc.code === 400 && !rNc.body.code && rNcZh === rNc.error,
       `each refusal of the file road by its code, the page's English equal to the route's own, zh and ja its own words (${said.length}: ${[...new Set(said.map((x) => x.code))].join(', ')}) — e.g. «${said[0].zh}» / «${said[0].ja}»; RED (no code, in a copy): the zh page shows «${rNcZh}»`, said.filter((x) => !(x.got === x.code && x.en === x.error && x.zh !== x.en && x.ja !== x.en)));
   }
-  console.log('⑦ 主开发 r6846 (the follow of the 2.369.427 cure): ON THE OTHER MACHINE the partial is the call\'s own (`<name>.vs-partial-<tag>`, the tag made here and handed quoted) — a person\'s own `<name>.vs-partial` is never written nor removed; two copies of one name at once never take each other\'s');
+  legLog('⑦ 主开发 r6846 (the follow of the 2.369.427 cure): ON THE OTHER MACHINE the partial is the call\'s own (`<name>.vs-partial-<tag>`, the tag made here and handed quoted) — a person\'s own `<name>.vs-partial` is never written nor removed; two copies of one name at once never take each other\'s');
   {
     const BYTES = 'the copy\'s bytes\n'.repeat(64), MINE = 'the person\'s own file, named so\n';
     const BARE = load(anchored(FILES, 'const part = `${destPath}${PARTIAL_SUFFIX}-${partTag()}`;', 'const part = destPath + PARTIAL_SUFFIX;', 'the far partial bare (2.369.427)'), 'ptag-bare');   // stale-pins: kept — the RED restores 2.369.427's bare partial
@@ -493,4 +500,5 @@ try {
       `two copies of one name at once there: the failed one («${t1.a.error}») removed only its own partial — the other's stood through it and LANDED whole, nothing left; RED (2.369.427's bare partial, in a copy): the failed one's «rm» took the other's partial — it FAILED («${t0.error}»)`, { t1, t0 });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
+{ const end = Date.now(); console.log(`  NOTE legs (ms): ${LEGS.map(([n, at], i) => `${n} ${(LEGS[i + 1] ? LEGS[i + 1][1] : end) - at}`).join(' · ')}`); }
 report();
