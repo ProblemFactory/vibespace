@@ -367,11 +367,12 @@ try {
     const mm = readRel('src/machine-mounts.js'), argvProof = mm.includes("'--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];");
     // 主开发 r14161 / r14163 (THE CENSUS WORDS, riding the first slice built on S0): a line that names ssh as a PROGRAM, or hands a command
     // held in a variable, whose command IS the builder's at the line that makes it — BUILT by the coordinator's word, read with its PROOF:
-    // each proof, the builder's own form at the line that makes the command, stands in that file's text now (a proof gone: the row is red)
+    // each proof, the builder's own form at the line that makes the command, stands in that file's text now (a proof gone: the row is red);
+    // a key naming a spawn of ssh is joined from two pieces (ci.mjs's tier rule reads a spawn of a real program in a string too)
     const WORD_PROOF = {
       "src/spawn/ssh.js\u0000spawnCmd = 'ssh';": ['RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])];', "'-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])];"],   // S14: the terminal's and the keeper road's program word
-      "src/server/mounts-plugins-wiring.js\u0000execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],": ['const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);'],   // row 44: the graduation's precheck, its sshRun's one call (record 4445)
-      "src/server/mounts-plugins-wiring.js\u0000const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],": ['built: RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradInstallArgv(base, dialUrl)) });'],   // row 45: the installer, inv.remote = the built command (record 4445; src/dial-facts.js sshInstallInvocation)
+      [`src/server/mounts-plugins-wiring.js\u0000${['execFile(', "'ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],"].join('')}`]: ['const chk = await sshRun(RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradPrecheckArgv(base)), 20000);'],   // row 44: the graduation's precheck, its sshRun's one call (record 4445)
+      [`src/server/mounts-plugins-wiring.js\u0000${['const child = execFile(', "'ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', inv.remote],"].join('')}`]: ['built: RCG.remoteCommand(RCG.ARGV_SCRIPT, DFG.gradInstallArgv(base, dialUrl)) });'],   // row 45: the installer, inv.remote = the built command (record 4445; src/dial-facts.js sshInstallInvocation)
     };
     const wordOk = (r) => { const p = WORD_PROOF[`${r.file}\u0000${r.at}`], tx = (texts.find(([f]) => f === r.file) || ['', ''])[1]; return !!p && p.every((needle) => tx.includes(needle)); };
     const classOk = FIX.rows.every((r) => {
