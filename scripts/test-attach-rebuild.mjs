@@ -1259,7 +1259,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             let n = 0, on = true; const tick = () => { if (!on || n >= 4) return; n++; s.buffer += turnOf(5000 + n, `grown turn ${n}`).map(line).join(''); setImmediate(tick); }; setImmediate(tick);
             const got = await new CXS.CodexSessionMessages(s, 'cx-grow', { ringOnly: true }).rawAsync(); const written = n; on = false;
             const saidT = new Set(asked(got));
-            return { written, kept: Array.from({ length: written }, (_, i) => saidT.has(`grown turn ${i + 1}`)).filter(Boolean).length, base: saidT.has('grow base 0') };
+            return { written, kept: Array.from({ length: written }, (_, i) => saidT.has(`grown turn ${i + 1}`)).filter(Boolean).length, base: [...saidT].some((t) => t.startsWith('grow base 0 ')) };   // the base turn's text carries its padding
           })();
           ok(GR.written >= 1 && GR.kept === GR.written && GR.base,
             `B-54e3 ROUND 352 (主开发 r14493 (1), (5)): a codex ring that grows during the read's yields — ${GR.kept} of the ${GR.written} turns written before the read answered are in it, the ring's own turns with them`, JSON.stringify(GR));
@@ -1293,7 +1293,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const ocAsk = new OCS.OpencodeServeSessionMessages(acpS(), 'oc-asked', { live: true, ringOnly: true, facts: facts() });   // the word handed anyway: no ring-only road is made
         const oc = { liveAsked: fL.asked, liveRing: said(ocLive.raw(), 'ring answer 3'), wholeAsked: fW.asked, wholeServed: said(ocWhole.raw(), 'served whole'), noRingOnly: ocAsk._ringOnly !== true && typeof ocAsk.rawAsync !== 'function' };
         // (3) antigravity's reader, its kept steps planted in its cache
-        const plant = (M) => M._historyCache.set(AID, { account: null, steps: [{ idx: 0, type: 'PLANNER_RESPONSE', content: 'kept older answer', at: Date.now() - 60000 }], at: Date.now() });
+        const plant = (M) => M._historyCache.set(AID, { account: null, steps: [{ idx: 0, type: 'PLANNER_RESPONSE', content: 'kept older answer', toolCalls: [], at: Date.now() - 60000 }], at: Date.now() });   // a planner step as the store reads it (src/agy-store.js conversationRecords walks its toolCalls)
         plant(AGYB);
         let ag = null;
         try {
