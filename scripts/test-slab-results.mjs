@@ -632,11 +632,13 @@ await leg('§13', () => {
   const s0 = firstSize(FOLDS), s1 = firstSize(loadAt(FOLDS_PATH, anchored(FOLDS_SRC, 'account(s); }   // its first size counted when made', '}   // its first size counted when made', 'the first size counted only at the ask\'s end')));
   ok(s0.more && s0.grew === 2 * 1024 * 4 + 64, `the column's first size is counted when it is made: a page spent mid-scan leaves ${s0.grew} bytes counted (its two arrays and their frame)`, s0);
   ok(s1.more && s1.grew === 0, `RED CONTROL — the first size counted only at the ask's end: the column a page left in flight is uncounted (${s1.grew})`, s1);
-  // (c) R1: A SKIP IS NEVER A GREEN — test-ax-budget ④f's NOT FORMED enters the tally and its closing line names it
+  // (c) R1: A SKIP IS NEVER A GREEN — test-ax-budget ④f's NOT FORMED is a RED BY NAME since 主开发 r14340 (3) (its scene formed by
+  // construction, r14346: the preload holds the seed's wait open), never a skip; the suite's closing line still names any skip
   const AX = read('scripts/test-ax-budget.mjs');
-  ok(AX.includes('else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} answered «range»: ${JSON.stringify(firstRoads)})`);')   /* 主开发 r13932: the skip names each open's road */ && AX.includes("const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';")
+  ok(AX.includes('const notFormed = (why, detail) => check(`④f NOT FORMED — ${why}; ④c and ④d at the second landing place are not judged on a scene that did not form`, false, JSON.stringify(detail));')
+    && !AX.includes('skipped.push(`④f') && AX.includes("const skipTail = skipped.length ? `, ${skipped.length} skipped: ${skipped.join('; ')}` : '';")
     && AX.includes('console.log(failed ? `\\n${failed} FAILED (${passed} passed${skipTail})` : `\\nALL PASS (${passed}${skipTail})`);'),
-    'test-ax-budget ④f NOT FORMED is counted and named in the suite\'s closing line («ALL PASS (N, 1 skipped: ④f NOT FORMED …)»), never a silent green');
+    'test-ax-budget ④f NOT FORMED is a red by name (r14340 (3)), never a skip; the suite\'s closing line names any skip («ALL PASS (N, k skipped: …)»), never a silent green');
   const HS = read('scripts/test-history-seam-heavy.mjs');
   ok(HS.includes("if (!formed) { skipped.push('③ NOT FORMED (this runner reads every mode)');") && HS.includes('console.log(counts.fail ? `\\n${counts.fail} FAILED (${counts.pass} passed${skipTail})` : `\\nALL PASS (${counts.pass}${skipTail})`);') && !/\nreport\(\);/.test(HS),
     'the same for this chain\'s other NOT FORMED: test-history-seam-heavy ③ (a runner that reads every mode) is counted and named in its closing line');

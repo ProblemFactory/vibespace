@@ -116,7 +116,7 @@ const PROJ = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
 let failed = 0, passed = 0;
-const skipped = [];   // 主开发 r10682 R1: a leg not formed is COUNTED and named in the closing line, never a silent green
+const skipped = [];   // 主开发 r10682 R1: a leg skipped is COUNTED and named in the closing line, never a silent green (r14340 (3): ④f's scene not formed is a RED by name, no skip)
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pct = (d, of) => (of > 0 ? `${(100 * d / of).toFixed(1)} %` : 'n/a');
@@ -146,8 +146,50 @@ fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), "export const BUILD_
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css',
   { cwd: wt, stdio: 'ignore' });
 
+// ④f's PRELOAD (主开发 r14340 / r14343 / r14346, form (a)): THE SECOND LANDING PLACE FORMED BY CONSTRUCTION, never by opens hoped
+// for. Written here and loaded into THIS suite's scratch hub alone (--require; it acts only on the hub's main thread — a worker or a
+// child that inherits the flag finds itself no hub and does nothing). For the FIXTURE's conversation alone, and only while the switch
+// the scene turns on (the range cards) is on — every other scene's attach is asked no seed: (1) THE WALK's LANDING — the convert
+// lane's answer at the walk's end (a pass at its end, or a seed, whose op walks the whole lines first) is a line of AX_LANDING; (2)
+// THE SEED's WAIT HELD OPEN — the transcript service's attach seed (its export, as the attach asks it) is asked with a bound of
+// AX_SEED_HELD_MS in place of the product's 250 ms, so the one open's seed waits for the walk and for its own feed of the resident
+// whatever the runner's speed; (3) THE SEED's ANSWER — its word (seeded, or its why) and its time, a line beside the landing. ④f
+// judges the band at the second landing place, NOT the 250 ms road: no leg of this suite judges that road (r14346), and the scene's
+// output says the bound was held open. The product finding it stands beside (the reach judged by a constant rate; the judgement
+// leaving out the seed's own feed of the resident) is named in row B-54e3's unbuilt units, not judged here
+const AX_SEED_HELD_MS = 60000;
+const AX_LANDING = path.join(SCRUB_TMP, 'ax-walk-landing.jsonl');
+const AX_PRELOAD = path.join(SCRUB_TMP, 'ax-walk-landing.cjs');
+fs.writeFileSync(AX_PRELOAD, `'use strict';
+// test-ax-budget ④f's preload: written by the suite into its own temp folder, loaded into its scratch hub alone — never a product file
+const fs = require('fs'), path = require('path');
+const WT = ${JSON.stringify(wt)}, OUT = ${JSON.stringify(AX_LANDING)}, CONV = ${JSON.stringify(SID)}, HELD_MS = ${AX_SEED_HELD_MS};
+const isHub = (() => { try { return require('worker_threads').isMainThread && fs.realpathSync(path.resolve(process.argv[1] || '')) === fs.realpathSync(path.join(WT, 'server.js')); } catch { return false; } })();
+const line = (o) => { try { fs.appendFileSync(OUT, JSON.stringify({ t: Date.now(), ...o }) + '\\n'); } catch {} };
+if (isHub) setImmediate(() => {   // after server.js's own first turn: the hub's own module instances, wrapped at their exports
+  try {
+    const C = require(path.join(WT, 'src/adapters/codex.js')), ask = C.transcriptConvertAsync;
+    C.transcriptConvertAsync = function (fp, backend, q, opts) {
+      const t0 = Date.now(), p = ask.call(this, fp, backend, q, opts);
+      if (q && q.threadId === CONV && (q.kind === 'pass' || q.kind === 'seed')) p.then((r) => { if (q.kind === 'pass' ? !!(r && r.done === true) : !!(r && r.seed)) line({ landed: q.kind, lines: q.kind === 'pass' ? r.lines : null, ms: Date.now() - t0 }); }, (e) => line({ walkFailed: q.kind, why: String((e && (e.code || e.message)) || e) }));
+      return p;
+    };
+    const T = require(path.join(WT, 'src/transcript-service.js')), seed = T.attachSeed;
+    T.attachSeed = async function (args) {
+      if (!args || args.conv !== CONV || args.rangeOn !== true) return seed.call(this, args);
+      const t0 = Date.now(); let r = null;
+      try { r = await seed.call(this, { ...args, boundMs: HELD_MS }); }
+      finally { line({ seed: r && r.seed ? 'seeded' : (r && r.why) || 'threw', ms: Date.now() - t0, heldMs: HELD_MS, productMs: T.SEED_BOUND_MS }); }
+      return r;
+    };
+    line({ ready: true, heldMs: HELD_MS, productMs: T.SEED_BOUND_MS });
+  } catch (e) { line({ failed: String((e && e.message) || e) }); }
+});
+`);
+const axLines = () => { try { return fs.readFileSync(AX_LANDING, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { unread: l.slice(0, 120) }; } }); } catch { return []; } };
+
 // ── 3. server + headless chrome at the design's 1400×1000 ──
-const srv = spawn(process.execPath, ['server.js'], {
+const srv = spawn(process.execPath, ['--require', AX_PRELOAD, 'server.js'], {
   cwd: wt, stdio: 'ignore',
   env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' },
 });
@@ -738,55 +780,61 @@ else {
 // .436). The range's older pages answer FEWER lines than E1's 2,000-line slab (its 4 MiB byte bound moves the start up), so the view
 // lands elsewhere — read 405 cards against E1's 576 on the second page, beside a tool card whose error result is drawn open (121
 // non-ignored nodes, its neighbours 11). ④c's promise and ④d's pin hold at that landing too; the landing place is not budgeted
-const GAP_ROADS = `(() => { if (window.__gapRoads) return; window.__gapRoads = []; const f0 = window.fetch; window.fetch = function (...a) { const p = f0.apply(this, a); try { const u = String((a[0] && a[0].url) || a[0]); if (u.includes('/api/session-history-gap')) p.then((r) => r.clone().json()).then((j) => { window.__gapRoads.push(j && typeof j.cards === 'string' ? j.cards : 'slab'); }).catch(() => {}); } catch (e) {} return p; }; })();`;
+// THE PAGE's ASKS, RECORDED (主开发 r14343 (2)): every ask of the history route the page makes, by ITS KIND read from its own query —
+// the page's first-turn walk ask (walk=1), the turn map, a search, an older page (before / endLine), a jump (startLine) — with the
+// route's own word for it (an older page's or a jump's road: «range», «unseeded», «late», «lane», …; a refusal by its name; a walk
+// ask's own answer) and its WALL TIME from the ask to its answer. The release's recorder read ANY answer of the route that carried no
+// road word as «slab» — an ask that is no older page (the page's walk ask, the turn map) read as an older page drawn by E1: try 1's
+// «seeded at open 4» on the hosted run of 2.369.451 was that misreading (the same open's next page-up answered «unseeded»)
+const GAP_ROADS = `(() => { if (window.__gapAsks) return; window.__gapAsks = []; const f0 = window.fetch; window.fetch = function (...a) { const t0 = performance.now(), p = f0.apply(this, a); try { const u = String((a[0] && a[0].url) || a[0]); if (u.includes('/api/session-history-gap')) { const q = new URL(u, location.href).searchParams, k = q.get('walk') ? 'walk' : q.get('fullturnmap') ? 'turn map' : q.get('search') ? 'search' : (q.has('before') || q.has('endLine')) ? 'older page' : q.has('startLine') ? 'jump' : 'other', e = { k, w: 'pending', ms: null }; window.__gapAsks.push(e); p.then((r) => r.clone().json().then((j) => { e.s = r.status; e.w = !j ? 'no answer' : typeof j.cards === 'string' ? j.cards : j.refused ? 'refused ' + j.refused + (j.why ? ' (' + j.why + ')' : '') : j.error ? 'error ' + (j.code || j.error) : k === 'walk' ? (j.walk ? 'walk started' : j.joined ? 'walk joined' : 'no walk') : 'no word'; })).catch(() => { e.w = 'unread'; }).finally(() => { e.ms = Math.round(performance.now() - t0); }); } } catch (x) {} return p; }; })();`;
 const RANGE_SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
-// THE SEEDED OPEN (the attach unit's pick form, 主开发 r10056; E4 line 8, NO MIXING): a resident not seeded at its stamp draws EVERY
-// older page by E1, said «unseeded». At the train's default (the switch OFF) this scene's first open with the switch ON is the
-// fixture's first walk, and its seed cannot be won inside the attach's 250 ms then; the walk goes on after the window closes. So the
-// scene opens AGAIN until its attach IS seeded — judged by the route's own word on that open's first page-up: «range», and only
-// «range» (主开发 r13932: «slab» — the range's pass later than its own wait — draws no range card either, so it opens again as
-// «unseeded» does; the release's hosted first try, a four-core runner, read five «unseeded» and a «slab» and was judged as seeded)
-// — at most SEED_OPENS opens; a run where no open ever answered «range» is not formed, said below with each open's road
-const SEED_OPENS = 6;
+const asksAt = () => evaljs('(window.__gapAsks || []).length').catch(() => 0);
+const asksOf = (from) => evaljs(`JSON.stringify((window.__gapAsks || []).slice(${from}))`).then((x) => JSON.parse(x)).catch(() => []);
+const asksSaid = (xs) => (xs.length ? xs.map((x) => `${x.k} «${x.w}» ${x.ms == null ? 'unanswered' : `${x.ms} ms`}`).join(', ') : 'none');
+// THE SEEDED OPEN, BY CONSTRUCTION (主开发 r14340 (2), r14346 form (a); E4 line 8, NO MIXING: a resident not seeded at its stamp draws
+// EVERY older page by E1, said «unseeded»): ONE open with the switch ON. Its attach starts the fixture's walk and asks the seed, whose
+// wait the suite's preload holds open (above) — the seed waits for the walk's landing and for its own feed of the resident, whatever
+// the runner's speed. The open's seed is read from the HUB's own answer (the preload's line), never from a page's road word. A scene
+// that does not form is a RED BY NAME («NOT FORMED», with the seed's own word and time), never a skip, and ④c and ④d are judged ONLY on
+// a formed scene (r14340 (3)): on a scene that did not form they are not judged, said in its red
 if (T2 && census) {
   let said = false, rec = null;
   try {
     said = (await evaljs(RANGE_SETTING(true))) === true;
     rec = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: GAP_ROADS });   // r9641: its identifier kept, removed at the scene's end
-    let o = null, tp = null, q1 = null, opens = 0;
-    const firstRoads = [];
-    while (opens < SEED_OPENS) {
-      opens++;
-      o = said ? await openFixtureWindow(`range cards ON, open ${opens}`) : { ok: false, why: 'the setting was not taken' };
-      if (!o?.ok) break;
-      tp = await teleport();
-      const n0 = await evaljs('(window.__gapRoads || []).length').catch(() => 0);
-      q1 = await gapPageUp();
-      const mine = await evaljs(`JSON.stringify((window.__gapRoads || []).slice(${n0}))`).then((x) => JSON.parse(x)).catch(() => []);
-      const road = mine.length ? mine[mine.length - 1] : null;
-      firstRoads.push(road);
-      if (road === 'range') break;   // r13932: seeded only by the range's own word
-    }
-    console.log(`  range cards ON: ${opens} open(s); seeded (its first page-up by the range): ${firstRoads.includes('range') ? `open ${opens}` : 'none'} — each open's first page-up road ${JSON.stringify(firstRoads)}`);
-    // THE SLAB's RESULTS (主开发 r10436 / r10571): a runner on which NO open is seeded (the attach's seed past its 250 ms: the measure
-    // of r10436) cannot form the range's landing place — a counted NOT FORMED skip, said by name, never three crosses; ④c and ④d at
-    // E1's landing are ④'s own, and E1's older pages draw every call with its result (test-slab-results)
-    const seededNever = !!o?.ok && opens >= SEED_OPENS && firstRoads.length === opens && !firstRoads.includes('range');   // r13932: no open answered «range»
-    if (!o?.ok) check('④f the second landing place: history.rangeCards said ON and the fixture window opened', false, JSON.stringify({ said, o }));
-    else if (seededNever) { skipped.push(`④f NOT FORMED (no open of ${opens} answered «range»: ${JSON.stringify(firstRoads)})`); console.log(`  ⊘ SKIP ④f: NOT FORMED — no open of ${opens} answered «range» (each open's first page-up road ${JSON.stringify(firstRoads)}: the attach's seed past its bound on this runner, 主开发 r10436 / r13932), so the range's landing place cannot form; ④f's three legs are not judged — ④c and ④d at E1's landing are ④'s own`); }
+    const l0 = axLines().length;
+    const o = said ? await openFixtureWindow('range cards ON, the one open') : { ok: false, why: 'the setting was not taken' };
+    const all = axLines(), mine = all.slice(l0);
+    const ready = all.find((x) => x.ready) || null, broke = all.find((x) => x.failed) || null;
+    const seeds = mine.filter((x) => typeof x.seed === 'string'), landing = mine.find((x) => x.landed) || null;
+    console.log(`  ④f THE SEED BOUND WAS HELD OPEN IN THIS SCENE (主开发 r14346): the suite's own preload asks the fixture conversation's attach seed with a bound of ${AX_SEED_HELD_MS} ms in place of the product's ${ready ? ready.productMs : '(unread)'} ms, so the one open is seeded by construction — ④f judges the band at the second landing place and is NO proof of the 250 ms road (no leg of this suite judges that road)`);
+    console.log(`  ④f the walk's landing: ${landing ? `the ${landing.landed} answer at the walk's end${landing.lines != null ? ` (${landing.lines} lines)` : ''}, ${landing.ms} ms after its ask` : 'none written'} · the open's seed${seeds.length === 1 ? '' : 's'}: ${seeds.length ? seeds.map((x) => `«${x.seed}» in ${x.ms} ms`).join(', ') : 'none written'}${broke ? ` · the preload failed: ${broke.failed}` : ''}`);
+    const notFormed = (why, detail) => check(`④f NOT FORMED — ${why}; ④c and ④d at the second landing place are not judged on a scene that did not form`, false, JSON.stringify(detail));
+    if (!o?.ok) notFormed(`the fixture window did not open with the range cards ON (${said ? (o && o.why) || 'no answer' : 'the setting was not taken'})`, { said, o });
+    else if (!ready) notFormed(`the suite's preload never loaded in the scratch hub (${broke ? broke.failed : 'no line written'})`, { lines: all });
+    else if (!(seeds.length >= 1 && seeds.every((x) => x.seed === 'seeded'))) notFormed(`the one open's seed said ${seeds.length ? seeds.map((x) => `«${x.seed}» after ${x.ms} ms`).join(', ') : 'nothing'}, its wait held open at ${AX_SEED_HELD_MS} ms`, { seeds, landing });
     else {
+      const a0 = await asksAt(); const aOpen = await asksOf(0); const tp = await teleport(); const aTp = await asksOf(a0);
+      const a1 = await asksAt(); const q1 = await gapPageUp(); const aQ1 = await asksOf(a1);
       const R1 = await measure('range cards ON, teleport + 1 slab', { band: true });
-      const q2 = await gapPageUp();
+      const a2 = await asksAt(); const q2 = await gapPageUp(); const aQ2 = await asksOf(a2);
       const R2 = await measure('range cards ON, teleport + 2 slabs', { band: true });
-      const roads = await evaljs('JSON.stringify(window.__gapRoads || [])').then((x) => JSON.parse(x)).catch(() => []);
+      // r14343 (2): EACH PAGE-UP's WALL TIME AND ITS ROAD WORD — the gesture to its settled landing (2.5 s of it the settle) and each
+      // ask it made with the route's word and the ask's own time (an older page's wait on a walk in flight is up to 10 s a page)
+      console.log(`  ④f the open's own asks: ${asksSaid(aOpen)}`);
+      console.log(`  ④f the teleport: ${tp.ms} ms to its settled landing (3 s of it the settle) — its asks ${asksSaid(aTp)}`);
+      console.log(`  ④f page-up 1: ${q1.ms} ms to its settled landing (2.5 s of it the settle), ${q1.g0} → ${q1.gap} gap cards — its asks ${asksSaid(aQ1)}`);
+      console.log(`  ④f page-up 2: ${q2.ms} ms to its settled landing (2.5 s of it the settle), ${q2.g0} → ${q2.gap} gap cards — its asks ${asksSaid(aQ2)}`);
+      const roads = [...aQ1, ...aQ2].filter((x) => x.k === 'older page').map((x) => x.w);
       const ranged = roads.filter((x) => x === 'range').length;
-      console.log(`  range cards ON: teleport ${JSON.stringify(tp)} · page-ups ${JSON.stringify([q1, q2])} · the older pages' roads ${JSON.stringify(roads)}`);
-      const formed = gateOf(tp.ok) && gateOf(q1.ok) && gateOf(q2.ok) && gateOf(ranged >= 2);
-      check(`④f the second landing place formed: history.rangeCards ON, the attach seeded at open ${opens} of at most ${SEED_OPENS} (first page-up roads ${JSON.stringify(firstRoads)}), the teleport and both page-ups loaded (${q1.g0} → ${q1.gap} → ${q2.gap} gap cards, against ${census.cards} rendered with it off), ${ranged} older pages drawn by the range (roads ${JSON.stringify(roads)})`, formed, JSON.stringify({ tp, q1, q2, roads, opens, firstRoads }));
-      check(`④f ④c at the second landing place: the NON-IGNORED nodes OUTSIDE the band's own cards never GROW by > 10 % (${R1.band?.outside} → ${R2.band?.outside}); the whole tree ${R1.live} → ${R2.live}, the band's own cards ${R1.band?.live} → ${R2.band?.live}`,
-        formed && gateOf(bandOk(R1, R2)) && verdictOf(noGrowth(R1.band.outside, R2.band.outside)), JSON.stringify({ b1: R1.band, b2: R2.band }));
-      check(`④f ④d at the second landing place: window subtree ${R2.scopes.window.total} TOTAL ≤ 5,700 and ${R2.scopes.window.live} NON-IGNORED ≤ 650`,
-        formed && R2.scopes.window.total <= 5700 && R2.scopes.window.live <= 650);
+      if (!(tp.ok && q1.ok && q2.ok && ranged >= 2)) notFormed(`the seeded open's older pages did not land by the range: the teleport ${tp.ok ? 'loaded' : 'did not load'}, page-ups ${q1.ok ? 'loaded' : 'not loaded'} / ${q2.ok ? 'loaded' : 'not loaded'} (${q1.g0} → ${q1.gap} → ${q2.gap} gap cards), ${ranged} older pages drawn by the range (words ${JSON.stringify(roads)})`, { tp, q1, q2, aQ1, aQ2 });
+      else {
+        check(`④f the second landing place formed: history.rangeCards ON, the one open seeded (its seed's wait held open, «${seeds.map((x) => x.seed).join(', ')}» in ${seeds.map((x) => x.ms).join(', ')} ms), the teleport and both page-ups loaded (${q1.g0} → ${q1.gap} → ${q2.gap} gap cards, against ${census.cards} rendered with it off), ${ranged} older pages drawn by the range (words ${JSON.stringify(roads)})`, true);
+        check(`④f ④c at the second landing place: the NON-IGNORED nodes OUTSIDE the band's own cards never GROW by > 10 % (${R1.band?.outside} → ${R2.band?.outside}); the whole tree ${R1.live} → ${R2.live}, the band's own cards ${R1.band?.live} → ${R2.band?.live}`,
+          gateOf(bandOk(R1, R2)) && verdictOf(noGrowth(R1.band.outside, R2.band.outside)), JSON.stringify({ b1: R1.band, b2: R2.band }));
+        check(`④f ④d at the second landing place: window subtree ${R2.scopes.window.total} TOTAL ≤ 5,700 and ${R2.scopes.window.live} NON-IGNORED ≤ 650`,
+          R2.scopes.window.total <= 5700 && R2.scopes.window.live <= 650);
+      }
     }
   } finally {
     const id = rec && rec.result && rec.result.identifier;
