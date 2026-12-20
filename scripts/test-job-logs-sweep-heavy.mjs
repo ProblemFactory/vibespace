@@ -145,7 +145,7 @@ try {
       await until(() => !!(run._spawned || run.endedAt), 5000, 5);
     }
     await until(() => these.every((ts) => has(d1, 'job-logs', child.id, String(ts), 'exit.json')), 15000, 5);
-    await until(() => !J1._verifyAlive(J1._readStamp(child)), 5000, 5);
+    await until(() => { const r = child.runs[child.runs.length - 1], k = J1._recKept(child, r, 'pid.json'); return !(k && k.state === 'unreadable' && k.waiting) && !J1._verifyAlive(J1._readStamp(child)); }, 5000, 5);   // row B-1ec1 slice A: a record not answered yet is no «gone»
     await J1._sweep();
   }
   const listed1 = child.runs.map((r) => String(r.startedAt)), dropped1 = fired.slice(0, 10).map(String);

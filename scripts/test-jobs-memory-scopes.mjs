@@ -171,7 +171,11 @@ const dieEngine = (E) => {
 const ctlOf = (j) => path.dirname(j.runs[j.runs.length - 1].log);
 // the run is over when its exit record exists AND its wrapper is gone (it writes exit.json, then exits — a sweep between the
 // two sees it alive and judges nothing; the engine's own 5 s tick would judge it next)
-const settle = async (E, j, ms = 8000) => { const done = await until(() => fs.existsSync(path.join(ctlOf(j), 'exit.json')) && !E._verifyAlive(E._readStamp(j)), ms, 10); await E._sweep(); await lineLanded(j); return done; };   // 主开发 r11096 MUST B: the end's last line lands off the loop — waited on as a fact
+// row B-1ec1 slice A (主开发 r14247): «its wrapper gone» read as the doors read a record — a record NOT ANSWERED yet is no answer (each
+// look asks it again), never «not alive»: the waits below returned while a wrapper still drained, before the pass could end its run.
+// An answered absent (no stamp) reads gone, as the base read it
+const goneOf = (E, j) => { const run = j && j.runs && j.runs[j.runs.length - 1], a = run ? E._recKept(j, run, 'pid.json') : null; if (a && a.state === 'unreadable' && a.waiting) return false; return !E._verifyAlive(E._readStamp(j)); };
+const settle = async (E, j, ms = 8000) => { const done = await until(() => fs.existsSync(path.join(ctlOf(j), 'exit.json')) && goneOf(E, j), ms, 10); await E._sweep(); await lineLanded(j); return done; };   // 主开发 r11096 MUST B: the end's last line lands off the loop — waited on as a fact
 // a run is RUNNING its job once the wrapper proved the bound (bound.json confirmed — the go was said) and is alive
 const running = (E, j, ms = 4000) => until(() => { const b = readJson(path.join(ctlOf(j), 'bound.json')); return b && b.confirmed && E._verifyAlive(E._readStamp(j)); }, ms, 10);
 // the instance restarts under a run: its whole group SIGKILLed at once — no exit record (as under memory.oom.group)
@@ -532,7 +536,7 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     const up = await running(E, j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     const before = scopeProcs(b.unit);
     (await E.pressReady(j), E.stop(j));
-    await fact(() => !E._verifyAlive(E._readStamp(j)), '(deaf) its wrapper\'s end after the stop');
+    await fact(() => goneOf(E, j), '(deaf) its wrapper\'s end after the stop');
     const atEnd = scopeProcs(b.unit);
     await E._sweep(); // the engine's own tick: a requested stop's kill step (222f7f5d: gated on the wrapper's life — it is gone)
     await fact(() => !scopeProcs(b.unit).length, '(deaf) its scope empty after the engine\'s step');
@@ -546,7 +550,7 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     const k = E.jobs.get((E.create({ kind: 'task', name: 'orphan', cmd: { argv: DEAF }, memoryMb: 256, owner }, caller).job || {}).id);
     const up = await running(E, k), b = readJson(path.join(ctlOf(k), 'bound.json')) || {};
     try { process.kill((await E.pressReady(k), E._readStamp(k)).pid, 'SIGKILL'); } catch { } // the wrapper alone — not its group
-    await fact(() => !E._verifyAlive(E._readStamp(k)), '(orphan) its wrapper killed alone');
+    await fact(() => goneOf(E, k), '(orphan) its wrapper killed alone');
     const orphaned = scopeProcs(b.unit);
     (await E.pressReady(k), E.stop(k));
     await E._sweep();
@@ -1192,7 +1196,7 @@ leg('§3 REAL ⑬ a service\'s REPLAY awaits the reap of its predecessor\'s scop
     `the boot replays the service once its predecessor's scope is EMPTY — oldScopeProcsAtSpawn ${atSpawn ? atSpawn.length : '?'} (b8d2a3a0: 1 — the new run started while the old job held its port)`, { atSpawn, trigger: lastRun(j).trigger });
   await running(E, j);
   (await E.pressReady(j), E.stop(j));
-  await until(() => !E._verifyAlive(E._readStamp(j)), 2000, 10);
+  await until(() => goneOf(E, j), 2000, 10);
   killScopeOf(`${unit}.scope`);
   stopEngine(E);
 });
@@ -1232,7 +1236,7 @@ leg('§3 REAL ⑭ one flag, one meaning — a job SIGKILLed ALONE mid-stop kille
 // ── ROUND 6 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const GATE_KEEP_SRC = ((/^const GATE_KEEP = '(.*)';$/m.exec(WRAPPER_SRC) || [])[1] || '').replace(/\\'/g, "'"); // the tree's own keeper text
 const ready = (j) => { try { return fs.readFileSync(lastRun(j).log, 'utf8').includes('ready'); } catch { return false; } };
-const ended = (E, j, ms = 3000) => until(() => fs.existsSync(exitOf(j)) && !E._verifyAlive(E._readStamp(j)), ms, 10);
+const ended = (E, j, ms = 3000) => until(() => fs.existsSync(exitOf(j)) && goneOf(E, j), ms, 10);
 
 leg('§3 REAL ㉑ A KILL TIMER BELONGS TO ITS RUN — a service stopped, ended on its SIGTERM and started again at once: the first stop\'s kill step never reaches the new run (a pod\'s rung)', async (ok) => {
   if (!realOf('prlimit')) { skip++; ok.say('  - SKIP the stale-timer leg: no prlimit here'); return; }
@@ -1278,7 +1282,7 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     (await E.pressReady(j), E.stop(j));
     // r13197 (2): the wrapper's END as a named fact (the r4341 harness says an expiry), never a silent 3 s wait — on the loaded runner the
     // intent's 2 s bound, the grace and three cut scans ran past it; the red (backstop 0) ends its wrapper before any record: as before
-    if (backstopMs) await fact(() => fs.existsSync(exitOf(j)) && !E._verifyAlive(E._readStamp(j)), `㉒ the pod ${kind}: its wrapper's end (its exit record written, its process gone)`); else await ended(E, j);
+    if (backstopMs) await fact(() => fs.existsSync(exitOf(j)) && goneOf(E, j), `㉒ the pod ${kind}: its wrapper's end (its exit record written, its process gone)`); else await ended(E, j);
     const survived = alive(pid); // the moment the wrapper is gone — nothing else will reach it after this
     await E._sweep();
     await lineLanded(j);
