@@ -312,7 +312,8 @@ async function archiveScene(JM, tag) {
   // 7 d failed) — with none, src/jobs.js _archivePolicy reads `null` as an explicit 0 (archiving off): said in F-G's line
   const e = fbEngine(JM, dd, { listingMs: 1500, archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }) }); const out = { trace: [] };
   // one archive sweep, its OWN answer awaited (a moved record leaves the store only at its archive's landing; nothing moved answers at once)
-  const sweep = (L) => new Promise((res) => { let done = false; const t = setTimeout(() => { if (!done) { done = true; res({ timeout: true }); } }, 3000); e.jm.archiveSweep({ now: later, listing: L, answer: (x) => { if (!done) { done = true; clearTimeout(t); res(x || {}); } } }); });
+  // row B-1ec1 slice A (主开发 r14284 C): its pre-read first, as the pass makes it — the sweep judges only a record kept or asked by THIS pass
+  const sweep = async (L) => { await (e.jm.archiveReady({ now: later }) || null); return new Promise((res) => { let done = false; const t = setTimeout(() => { if (!done) { done = true; res({ timeout: true }); } }, 3000); e.jm.archiveSweep({ now: later, listing: L, answer: (x) => { if (!done) { done = true; clearTimeout(t); res(x || {}); } } }); }); };
   const said = (a) => ({ archived: ((a && a.archived) || []).length, ...(a && a.skipped ? { skipped: a.skipped } : {}), ...(a && a.timeout ? { timeout: true } : {}) });
   try {
     e.jm.init();

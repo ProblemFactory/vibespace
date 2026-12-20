@@ -248,8 +248,8 @@ const LOSS_SAY_MS = 24 * 3600e3;
  *  it gives ONE fire, never a catch-up and then the regular fire beside its run */
 const CATCH_UP_NEAR_MS = 15 * 60e3;
 const rid = () => 'jb-' + crypto.randomBytes(4).toString('hex');
-// triage archive (design §13): newest ARCHIVE_CAP records kept; the sweep
-// runs at boot and every ARCHIVE_SWEEP_MS on the engine's existing 5 s tick
+// triage archive (design §13): newest ARCHIVE_CAP records kept; the sweep runs at the first pass (row B-1ec1 slice A, 主开发 r14283:
+// none at the boot) and every ARCHIVE_SWEEP_MS on the engine's existing 5 s tick
 const ARCHIVE_CAP = 2000;
 const LOGS_REST_FACTOR = 10; // lane job-logs-sweep r2: a pass rests ≥ 10× its own time (the storage's duty ≤ ~9 %)
 const LOGS_RETRY_MS = 300_000; // lane job-logs-sweep: a failed pass inside an open catch-up is retried after 5 min (a held remover, a storage that did not answer)
@@ -454,7 +454,8 @@ class JobManager {
       this._goneSaid = new Set(); this._keepOutOff = PI.keepOut('jobs', () => this._wrappersHeld());   // B-c134 cure (MUST A): no stop's walk enters another job's wrapper
       // boot sweep (triage §13 rule 5): housekeeping happens as soon as the store is trustworthy again — row B-1ec1 slice A (主开发
       // r14283): AT THE FIRST PASS, on its awaited read. The boot asks no sweep (it would judge on records not read yet; no record is
-      // read on the boot for housekeeping): _lastArchiveSweep stays 0, so the first pass's archive is due (an archive can wait 5 s)
+      // read on the boot for housekeeping). At a boot _lastArchiveSweep is nought, so the first pass's archive is due; at the late
+      // adoption after an unread store the passes have stamped it, so the archive comes at the next cadence, as at the base
       const t1 = setInterval(() => this._sweep().catch((e) => this.d.log('[jobs] sweep failed:', e.message)), 5000);
       const t2 = setInterval(() => this._cronTick().catch((e) => this.d.log('[jobs] cron tick failed:', e.message)), 30_000);
       const t3 = setInterval(() => this._gc().catch((e) => this.d.log('[jobs] gc failed:', e.message)), 3600_000);
@@ -1309,19 +1310,30 @@ class JobManager {
       const run = v.archive && job.runs && job.runs[job.runs.length - 1], k = run && run._rec && run._rec['pid.json'];
       if (run && !recHeld(k)) rows.push([job, run]);
     }
-    return rows.length ? this._recAskChunks(rows) : null;
+    if (!rows.length) { this._recFresh = new WeakSet(); return null; }
+    return this._recAskChunks(rows, 'archive');
   }
-  /** row B-1ec1 slice A: the process records of a road that can wait ([job, run] rows), asked and awaited in chunks the line holds —
-   *  never more asked at once than its places (an ELINE answer keeps a record «not read»); a chunk that met the read's bound or a full
-   *  line ends the asks (the rest: the next pass) */
-  _recAskChunks(rows) {
-    const most = this.d.recLineMax || REC_LINE_MAX;
-    return (async () => {
-      for (let i = 0; i < rows.length; i += most) {
-        const ans = await Promise.all(rows.slice(i, i + most).map(([j, r]) => this._recWait(j, r, 'pid.json')));
-        if (ans.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED' || x.code === 'ELINE'))) return;   // a folder that met the read's bound, or a line already full: the rest wait for the next pass
-      }
-    })();
+  /** row B-1ec1 slice A (主开发 r14284 A): the process records of a road that can wait ([job, run] rows) — ONE CHUNK A PASS, of at most
+   *  HALF the line (a person's press always finds its place), from a start that MOVES ON at each pass (the rows in id order, after the
+   *  last one asked: the back is reached); the rows that ANSWERED are this pass's (_recFresh: the road judges those and the kept, never
+   *  an earlier answer — C). ONE journal line when a pre-read ended early (a record not answered within its bound, or a full line): the
+   *  count asked and the count left, said again only after a pre-read that ended whole. → { asked, answered, left } */
+  _recAskChunks(rows, road) {
+    const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));
+    const at = this._recChunkAt || (this._recChunkAt = new Map()), after = at.get(road);
+    const byId = rows.slice().sort((x, y) => (x[0].id < y[0].id ? -1 : x[0].id > y[0].id ? 1 : 0));
+    let from = after == null ? 0 : byId.findIndex(([j]) => j.id > after); if (from < 0) from = 0;
+    const chunk = byId.slice(from, from + half); if (chunk.length < half && from > 0) chunk.push(...byId.slice(0, Math.min(from, half - chunk.length)));
+    at.set(road, chunk[chunk.length - 1][0].id);
+    const fresh = this._recFresh = new WeakSet();
+    return Promise.all(chunk.map(([j, r]) => this._recWait(j, r, 'pid.json'))).then((ans) => {
+      let answered = 0;
+      ans.forEach((a, i) => { if (a && !recWaits(a)) { fresh.add(chunk[i][1]); answered++; } });
+      const out = { asked: chunk.length, answered, left: rows.length - answered }, said = this._recEarlySaid || (this._recEarlySaid = new Set());
+      if (answered < chunk.length && !said.has(road)) { said.add(road); this.d.log(`[jobs] the ${road} pre-read ended early: ${chunk.length} record(s) asked, ${out.left} left for the next pass (the data folder did not answer within its bound, or the records' line was full) — said once until one ends whole`); }
+      else if (answered === chunk.length) said.delete(road);
+      return out;
+    });
   }
   archiveSweep({ now: at = now(), why = 'tick', answer = null, listing } = {}) {   // listing: the sweep pass's ONE (r12779 B1; none: unknown where there is no procfs)
     // r1908 (4): `answer` hears EVERY end — at the landing when records were handed, at once on each early return (nothing moved, all
@@ -4296,7 +4308,11 @@ class JobManager {
   /** 主开发 r14222 (e): a start's decision met a record NOT ANSWERED — said by name (once a run and a cause), no saved doubt and no
    *  For-you notice (a record never read is no doubt): the next decision asks again */
   _recWaitSaid(job, run, trigger, subject) {
-    const what = `not started (${trigger}): ${subject} not been read yet — asked again at the next start (nothing is decided from it meanwhile)`;
+    // 主开发 r14284 E: the tail by trigger — a parked service is not being started (it stays parked; a Start reads it first), a person's
+    // press is asked again only by a press; every other start is the engine's own, asked again at its next start
+    const what = trigger === 'parked' ? `not judged (parked): ${subject} not been read yet — it stays parked; a Start reads it first (nothing is decided from it meanwhile)`
+      : trigger === 'manual' ? `not started (manual): ${subject} not been read yet — a Start pressed again reads it first (nothing is decided from it meanwhile)`
+        : `not started (${trigger}): ${subject} not been read yet — asked again at the next start (nothing is decided from it meanwhile)`;
     if (run._recWaitSaid !== what) { run._recWaitSaid = what; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); }
     return true;
   }
@@ -5642,24 +5658,32 @@ class JobManager {
     }
     return out;
   }
-  /** row B-1ec1 slice A (主开发 r14283): THE COLLAPSE's RECORDS, at the first pass — each old child's last run's process record asked
-   *  afresh unless KEPT, awaited in the line's chunks; null when there is none to ask */
+  /** row B-1ec1 slice A (主开发 r14283 / r14284 D): THE COLLAPSE's RECORDS, at the passes it is owed — each old child's last run's process
+   *  record asked afresh unless KEPT or already judged, one chunk a pass; null when there is none to ask */
   _collapseReady() {
-    const rows = this._oldCronChildren().map(([old]) => [old, old.runs && old.runs[old.runs.length - 1]]).filter(([, run]) => run && !recHeld(run._rec && run._rec['pid.json']));
-    return rows.length ? this._recAskChunks(rows) : null;
+    const judged = this._collapseJudged || (this._collapseJudged = new WeakSet());
+    const rows = this._oldCronChildren().map(([old]) => [old, old.runs && old.runs[old.runs.length - 1]]).filter(([, run]) => run && !recHeld(run._rec && run._rec['pid.json']) && !judged.has(run));
+    if (!rows.length) { this._recFresh = new WeakSet(); return null; }
+    return this._recAskChunks(rows, 'collapse');
   }
   /** the one-shot collapse of pre-2.343.3 per-fire child records: keep the newest child per cron, drop older TERMINAL ones (stamp-verified
-   *  not alive) — ONCE a life, at its first pass, on the answers _collapseReady awaited (主开发 r14283: never a read on the boot); a child
-   *  whose record did not answer stays (unknown ⇒ KEPT) to the next life's first pass, as an unknown one stayed at the boot */
+   *  not alive) — at the first pass on the answers _collapseReady awaited (主开发 r14283: never a read on the boot), and at the passes after
+   *  it while a child's record is not answered yet (r14284 D: one chunk a pass; a record that answered, whatever it answered, is judged
+   *  once). → true while it stays owed */
   _collapseOld() {
-    const collapsed = [];
+    const collapsed = [], judged = this._collapseJudged || (this._collapseJudged = new WeakSet());
+    let owed = false;
     for (const [old, survivor] of this._oldCronChildren()) {
+      const run = old.runs && old.runs[old.runs.length - 1];
+      if (run && !recHeld(run._rec && run._rec['pid.json']) && !(this._recFresh && this._recFresh.has(run))) { if (!judged.has(run)) owed = true; continue; }   // 主开发 r14284 C, D: not answered in this pass — it stays, the collapse stays owed (a record that answered once is judged)
+      if (run) judged.add(run);
       { const sa = this._stampAnswer(old, 'awaited'); if (sa.state === 'unknown' || this._liveOf(sa.stamp) !== false) continue; }   // B-f276, the stamp unit (e): unknown ⇒ KEPT (r12779: a process not judged at the boot too)
       this.jobs.delete(old.id); this._dirty = true;
       (this._collapsed = this._collapsed || new Map()).set(old.id, survivor); // poll of a stale id names the survivor
       collapsed.push(old.id);
     }
     if (collapsed.length) { this._logsWhole(collapsed); try { this.d.broadcast('jobs-updated', { collapsed }); } catch { } }   // lane job-logs-sweep: off the main thread (the remover's worker); an open page repaints without them
+    return owed;   // 主开发 r14284 D: owed while a record is not answered
   }
   /** THE BOOT'S ADOPTION of ONE job — the boot's loop, and (B-f276, the stamp unit) a run whose process record was held at the boot, at
    *  its lift (_stampLift): the same door, once. `stampA` = the lift's answer (no second read) */
@@ -5788,7 +5812,7 @@ class JobManager {
     if (!run) return { state: 'missing' };
     const f = path.join(this._ctlDir(job, run.startedAt), name);
     const kept = REC_NAMES.has(name);   // slice A: a run's process record and its bound — read off the loop ONCE, kept with the run
-    if (kept && !sync && !ask && !(this._ctlPre && this._ctlPre.has(f))) return (run._rec && run._rec[name]) || { state: 'unreadable', code: 'not read yet', waiting: true };   // a road that awaited its records (the archive's, the collapse's): what its pre-read answered — no second ask
+    if (kept && !sync && !ask && !(this._ctlPre && this._ctlPre.has(f))) { const k = run._rec && run._rec[name]; return k && (recHeld(k) || (this._recFresh && this._recFresh.has(run))) ? k : { state: 'unreadable', code: 'not read yet', waiting: true }; }   // a road that awaited its records (the archive's, the collapse's): a KEPT record or what THIS pass's pre-read answered (主开发 r14284 C: not read is never absent — an earlier answer is not read) — no second ask
     if (kept && recHeld(run._rec && run._rec[name])) return run._rec[name];   // 主开发 r14210 should 2: a KEPT record answers first, whatever the caller (no read on the loop)
     if (kept && !sync && !(this._ctlPre && this._ctlPre.has(f))) return this._recKept(job, run, name);
     let read;
@@ -6382,12 +6406,12 @@ class JobManager {
       const w1 = this._recAwait(live.map(([j, r]) => [j, r, 'pid.json'])), a1 = w1 ? await w1 : []; if (this.readOnly || this._unreadStopped) return;   // 主开发 r14222 c: a pass resumed after the engine stopped judges nothing
       const met = a1.some((x) => x && (x.code === 'ETIMEDOUT' || x.code === 'EWAITED'));   // r14222 (smaller): a folder that met the read's bound is not awaited a second time this pass
       const w2 = met ? null : this._recAwait(live.filter(([, r]) => r._rec && r._rec['pid.json'] && r._rec['pid.json'].state === 'data').map(([j, r]) => [j, r, 'bound.json'])); if (w2) { await w2; if (this.readOnly || this._unreadStopped) return; } }
-      if (this._collapseOwed) { const wc = this._collapseReady(); if (wc) { await wc; if (this.readOnly || this._unreadStopped) return; } this._collapseOwed = false; this._collapseOld(); }   // 主开发 r14283: the collapse of old cron children, at the first pass on its awaited read
-      if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS) { const wa = this.archiveReady({ now: now() }); if (wa) { await wa; if (this.readOnly || this._unreadStopped) return; } }   // r14247: the archive's records answered before its sweep
+      if (this._collapseOwed) { try { const wc = this._collapseReady(); if (wc) { await wc; if (this.readOnly || this._unreadStopped) return; } this._collapseOwed = this._collapseOld(); } catch (e) { this._collapseOwed = false; this.d.log('[jobs] the collapse of old cron children failed (not tried again in this life):', (e && e.message) || e); } }   // 主开发 r14283: the collapse of old cron children, at the first pass on its awaited read; r14284 B, D: a throw is said and the pass goes on; owed while a record is not answered
+      if (now() - (this._lastArchiveSweep || 0) >= ARCHIVE_SWEEP_MS || this._archiveLeft) { this._archiveAsked = true; try { const wa = this.archiveReady({ now: now() }); this._archiveLeft = false; if (wa) { const r = await wa; if (this.readOnly || this._unreadStopped) return; this._archiveLeft = !!(r && r.left); } } catch (e) { this._archiveLeft = false; this.d.log('[jobs] the archive\'s pre-read failed:', (e && e.message) || e); } }   // r14247: the archive's records answered before its sweep; 主开发 r14284 A, B: one chunk a pass — the archive stays due while records are left to ask; a throw is said, the pass goes on
     // 主开发 r12779 B1: WHERE THERE IS NO PROCESS FILE SYSTEM, ONE LISTING THIS PASS, asked as a child and awaited, FIRST — the archive
     // sweep, the late look and every run's judge below read it alone (no child a record); on a procfs nothing is asked, nothing awaited
     // (asked only when the pass has a process to judge: a run in a live state, a record set aside, a late look, the archive's turn)
-    const archiveDue = now() - this._lastArchiveSweep >= ARCHIVE_SWEEP_MS;
+    const archiveDue = now() - this._lastArchiveSweep >= ARCHIVE_SWEEP_MS || !!this._archiveAsked; this._archiveAsked = false;   // 主开发 r14284 A: a pass whose pre-read asked sweeps what it answered
     const L = this._listingRoad() && (archiveDue || (this._setAside && this._setAside.size) || (this._lateStarts && this._lateStarts.size) || [...this.jobs.values()].some((j) => ['up', 'starting', 'awaiting-user'].includes(j.state))) ? await this._passListing() : undefined;
     if (L) {
       if (this.readOnly || this._unreadStopped) return;

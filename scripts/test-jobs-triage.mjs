@@ -76,6 +76,7 @@ function boot(dir, { broadcasts = [], mod = wiring } = {}) {   // mod: a wiring 
     taskGroups: null, activeSessions: null, deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) },
   });
   W.initAfterListen();
+  W.jm.d.recLineMax = 8192; W.jm.d.recReadBoundMs = 60e3;   // row B-1ec1 slice A (主开发 r14284 A): the line and its bound sized for this scene's records in ONE pass (a pass asks one chunk of half the line; the chunk's own law: §6c)
   return { W, jm: W.jm, call, broadcasts };
 }
 
@@ -260,7 +261,7 @@ console.log('§6 the archive cap');
   fs.writeFileSync(path.join(dir2, 'jobs.json'), JSON.stringify(rows));
   for (const r of rows.slice(-5)) { fs.mkdirSync(path.join(dir2, 'job-logs', r.id), { recursive: true }); fs.writeFileSync(path.join(dir2, 'job-logs', r.id, 'current.log'), 'x'); }
   fs.mkdirSync(path.join(dir2, 'job-logs', rows[0].id), { recursive: true }); fs.writeFileSync(path.join(dir2, 'job-logs', rows[0].id, 'current.log'), 'keep');
-  const C = new JobManager({ dataDir: dir2, broadcast: () => { }, notifyUser: () => { }, log: () => { }, archivePolicy: () => policy });
+  const C = new JobManager({ dataDir: dir2, broadcast: () => { }, notifyUser: () => { }, log: () => { }, archivePolicy: () => policy, recLineMax: 8192, recReadBoundMs: 60e3 });   // row B-1ec1 slice A (主开发 r14284 A): the line and its bound sized for this scene's records in ONE pass (a pass asks one chunk of half the line; the chunk's own law: §6c)
   C.init(); // every row is ≥ 30 h old at the real clock
   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself — no record is read on the boot for housekeeping; THE FIRST PASS
   // archives, on its awaited read (here the pass itself, as its 5 s tick runs it)
@@ -297,7 +298,7 @@ console.log('§6b an archive write that fails releases nothing');
   const tmp = path.join(dir3, 'jobs-archive.json.tmp-' + process.pid);
   fs.mkdirSync(tmp); fs.mkdirSync(tmp + '-w'); // B-0248 step 3: both temp names (this thread's, the store writer thread's) are directories ⇒ the write fails EISDIR
   const logs = [], bcs = [];
-  const E = new JobManager({ dataDir: dir3, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy });
+  const E = new JobManager({ dataDir: dir3, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy, recLineMax: 8192, recReadBoundMs: 60e3 });   // row B-1ec1 slice A (主开发 r14284 A): the line and its bound sized for this scene's records in ONE pass (a pass asks one chunk of half the line; the chunk's own law: §6c)
   E.init();
   await sweepNow(E);   // row B-1ec1 slice A (主开发 r14283): the boot archives nothing by itself: the first pass's archive, as the pass makes it, hands the archive at the real clock — the storage refuses it: it must fail LOUDLY, releasing nothing (the writer tries it, refused — B-0248 step 3: the records leave only at a LANDING)
   const onDisk3 = () => JSON.parse(fs.readFileSync(path.join(dir3, 'jobs.json'), 'utf-8'));
@@ -320,6 +321,68 @@ console.log('§6b an archive write that fails releases nothing');
   const arch = readArchive(dir3);
   ok(E2.jobs.size === 0 && arch.length === N && arch.filter((a) => a.id === rows[0].id).length === 1, `a record re-archived after a failed store flush replaces its archive copy (${arch.length} = ${N}, one copy of ${rows[0].id})`);
   E2.shutdown();
+}
+
+// ── §6c row B-1ec1 slice A (主开发 r14284 A, C, D): THE HOUSEKEEPING CHUNK ──
+// A pass asks ONE chunk of the archive's (and the collapse's) records, at most HALF the line (a press always finds its place), from a
+// start that MOVES ON (the back is reached while the front keeps answering a failure); the sweep judges only a KEPT record or one THIS
+// pass asked and got answered (an earlier «missing» is not read: not read is never absent); ONE journal line when a pre-read ended early;
+// the collapse stays owed while a record is not answered. Each law with its red (a copy)
+console.log('§6c the housekeeping chunk (row B-1ec1 slice A, 主开发 r14284 A, C, D)');
+{
+  const ACC6 = { view: 'all', control: 'session' }, KIDS = ['jb-c6k1', 'jb-c6k2', 'jb-c6k3'];
+  const chunkScene = async (JM, tag) => {
+    const d = mkDir('jobs-triage-chunk-' + tag), N = 70, rows = [];
+    for (let i = 0; i < N; i++) { const endedAt = T0 - 30 * H - i * 60e3; rows.push({ id: `jb-c6${i.toString(16).padStart(4, '0')}`, kind: 'task', name: `c6-${i}`, state: 'done', desiredUp: true, owner: {}, access: ACC6, interaction: { pending: null, answers: [] }, runs: [{ startedAt: endedAt - 1e3, endedAt, exit: 0, cause: 'ok', trigger: 'manual' }], createdAt: endedAt - 1e3 }); }
+    // three children of one schedule, ended within hours (never the archive's): the newest stays, the two old ones collapse
+    const kid = (n, ago) => ({ id: `jb-c6k${n}`, kind: 'task', name: `c6 kid ${n}`, state: 'done', desiredUp: true, cronParent: 'jb-c6cron', owner: {}, access: ACC6, interaction: { pending: null, answers: [] }, runs: [{ startedAt: T0 - ago - 1e3, endedAt: T0 - ago, exit: 0, cause: 'ok', trigger: 'cron' }], createdAt: T0 - ago - 1e3 });
+    fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify([...rows, kid(1, 3 * H), kid(2, 2 * H), kid(3, H)]));
+    const front = new Set(rows.slice(0, 32).map((r) => r.id));   // the front's records answer a FAILURE (EIO): judged (kept, unknown), asked again whenever a pass reaches them
+    let slowOnce = true;   // the oldest child's first read answers after its bound: its collapse is owed to the next pass
+    const recFs = { readFile: (f, enc) => {
+      const id = path.basename(path.dirname(path.dirname(f)));
+      if (front.has(id)) return Promise.reject(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }));
+      if (id === 'jb-c6k1' && slowOnce) { slowOnce = false; return new Promise((res, rej) => setTimeout(() => rej(Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })), 600)); }
+      return fs.promises.readFile(f, enc);
+    } };
+    const logs = [], K = new JM({ dataDir: d, broadcast: () => { }, notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }), recFs, recReadBoundMs: 300 });
+    K.init();
+    const out = { qAt: [], archived: [], backLive: [] };
+    { const r = K.jobs.get(rows[N - 1].id).runs[0]; (r._rec || (r._rec = {}))['pid.json'] = { state: 'missing', askedAt: T0 - D }; }   // C: an EARLIER answer of a record at the back
+    try {
+      // THE COLLAPSE (D): its first pass, then the next one after the slow read returned
+      const c1 = await (K._collapseReady() || null); out.c1 = { asked: c1 && c1.asked, owed: K._collapseOld(), left: KIDS.filter((id) => K.jobs.has(id)) };
+      await new Promise((r) => setTimeout(r, 700));
+      const c2 = await (K._collapseReady() || null); out.c2 = { asked: c2 && c2.asked, owed: K._collapseOld(), left: KIDS.filter((id) => K.jobs.has(id)) };
+      // THE ARCHIVE (A, C): three passes as the pass makes them — its pre-read (one chunk), then its sweep
+      for (let p = 0; p < 3; p++) {
+        const pre = K.archiveReady(); out.qAt.push(((K._recQ && K._recQ.length) || 0) + (K._recOut || 0));
+        if (pre) await pre;
+        let got = null; const h = K.archiveSweep({ answer: (x) => { got = x; } }); flushU4(); flushU4();
+        out.archived.push(((got || h).archived || []).length); out.backLive.push(K.jobs.has(rows[N - 1].id));
+      }
+      out.frontLive = [...front].every((id) => K.jobs.has(id)); out.restGone = rows.slice(32).every((r) => !K.jobs.has(r.id));
+      out.early = logs.filter((l) => /pre-read ended early/.test(l));
+    } finally { if (K._logsNoteP) await K._logsNoteP; K.shutdown(); }
+    return out;
+  };
+  const real = await chunkScene(JobManager, 'real');
+  ok(gateOf(real.qAt.length === 3) && verdictOf(real.qAt.every((n) => n >= 1 && n <= 32)), 'r14284 A: a pass asks ONE chunk of at most HALF the line (32 of 64) — a person\'s press always finds its place beside the housekeeping', real.qAt);
+  ok(verdictOf(real.frontLive && real.restGone && real.archived.reduce((a, b) => a + b, 0) === 38), 'r14284 A: the start MOVES ON — while the front 32 keep answering a failure (kept, unknown), the next passes reach the back and archive all 38 others', real);
+  ok(verdictOf(real.backLive[0] === true && real.backLive[1] === true && real.backLive[2] === false), 'r14284 C: a record whose EARLIER answer was «missing» is NOT archived by a pass that did not ask it (not read is never absent) — archived at the pass that asked it', real.backLive);
+  ok(verdictOf(real.c1.owed === true && real.c1.left.length === 3 && real.c2.owed === false && real.c2.left.join() === 'jb-c6k3'), 'r14284 D: the collapse STAYS OWED while an old child\'s record is not answered (its pass judged none of the two: the chunk met its bound) — the next pass collapses both, the newest stays, nothing owed', { c1: real.c1, c2: real.c2 });
+  ok(verdictOf(real.early.length === 1 && /the collapse pre-read ended early: 2 record\(s\) asked, 2 left for the next pass/.test(real.early[0])), 'r14284 A: ONE journal line when a pre-read ended early — the count asked and the count left, no job named; not again after one that ended whole', real.early);
+  const MC6 = mutantCopies('jobs-chunk-b1ec1', ROOT), jsrc6 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
+  const copy6 = (from, to, name) => MC6.load('src/jobs.js', editAnchor(jsrc6, from, to, 'src/jobs.js'), name).JobManager;
+  const rHalf = await chunkScene(copy6("    const half = Math.max(1, Math.floor((this.d.recLineMax || REC_LINE_MAX) / 2));\n", "    const half = this.d.recLineMax || REC_LINE_MAX;   /* RED: the whole line */\n", 'chunk-whole-line'), 'red-half');
+  ok(verdictOf(rHalf.qAt[0] > 32), 'RED (a chunk of the whole line, a copy): its first pass holds every place of the line — the law above bites', rHalf.qAt);
+  const rMove = await chunkScene(copy6("    at.set(road, chunk[chunk.length - 1][0].id);\n", "    /* RED: the start never moves */\n", 'chunk-fixed-start'), 'red-move');
+  ok(verdictOf(!rMove.restGone), 'RED (a start that never moves, a copy): every pass asks the front again — the back is never archived', { archived: rMove.archived });
+  const rOld = await chunkScene(copy6("{ const k = run._rec && run._rec[name]; return k && (recHeld(k) || (this._recFresh && this._recFresh.has(run))) ? k : { state: 'unreadable', code: 'not read yet', waiting: true }; }", "return (run._rec && run._rec[name]) || { state: 'unreadable', code: 'not read yet', waiting: true };   /* RED: the earlier answer as it is */", 'chunk-earlier-answer'), 'red-old');
+  ok(verdictOf(rOld.backLive[0] === false), 'RED (the earlier answer judged as it is, a copy): the first pass archives a record it never asked, on a «missing» a day old', rOld.backLive);
+  const rOnce = await chunkScene(copy6("    return owed;   // 主开发 r14284 D: owed while a record is not answered\n", "    return false;   /* RED: once a life */\n", 'collapse-once'), 'red-once');
+  ok(verdictOf(rOnce.c1.owed === false), 'RED (the collapse once a life, a copy): a child whose record did not answer in its pass is never collapsed in this life', rOnce.c1);
+  for (const r of copiesCensus(MC6.files, MC6.dir, ROOT, { minCopies: 4, label: 'r14284 §6c ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 
 // ── §7 the sweep cadence rides the existing tick ──
