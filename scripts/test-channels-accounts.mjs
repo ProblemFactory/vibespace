@@ -1369,12 +1369,15 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     // the removal refuses an account still referenced (account-referenced, by design): the person releases the agent's access first;
     // what a removal does NOT count — the raw-API tier row — is what K1 (a) proves gone with it
     await e.setAccess(first, { kind: 'account' }, []);
+    // B-c756 (主开发 r14451): the people memo of member.d's earlier link — the take-back of the SAME mailbox keeps it (its own)
+    e.store.peopleWrite(first, { self: 'u-d-self', people: { 'u-d-friend': { name: 'A person member.d knows', at: 1 } } });
     const log0 = logLines.length;
     await e.remove(first);
     const tierAfterRemoval = apiRowsOf(e, first);   // K1 (a): none — a removed account keeps no grant of any kind
     // K1 (b): a tier row an OLDER removal left on the id (the release kept the tiers), planted now as a store written before this update holds it
     const stale = !!((await plantTier(e, first)) || {}).ok && apiRowsOf(e, first) === 1;
     const again = await linkAs(e, 'c-d');   // the SAME address, added back
+    const againMemo = e.store.peopleRead(again);   // B-c756: the take-back's people — its own memo, kept
     const grantNow = (((e.adapterView(recOf(e, again)) || {}).accountGrain || {}).access || []).some((a) => a && a.principal && a.principal.id === WORKER.id);
     const tierNow = apiRowsOf(e, again);
     // r13976 (3) THE READ STATE: a watcher of the new link waits on its conversation BEFORE the archive is re-bound and served; the take-back
@@ -1420,10 +1423,15 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     const otherId = await linkAs(e, 'c-e');
     const o = recOf(e, otherId);
     // K1 (b) THE BARE ID REUSED BY ANOTHER MAILBOX: member.a's account removed, a tier row an older removal left on «gmail», member.b links
+    // B-c756: member.a's people memo stands at its removal (a Gmail removal with no archive there keeps its folder)
+    e.store.peopleWrite(holder, { self: 'u-a-self', people: { 'u-a-friend': { name: 'A person member.a knows', at: 1 } } });
     await e.remove(holder);
     const staleBare = !!((await plantTier(e, holder)) || {}).ok && apiRowsOf(e, holder) === 1;
     const bId = await linkAs(e, 'c-b');
-    return { holder, first, again, LT, keptBack, takenFrom: r && r.archive ? r.archive.takenFrom : null, served: !!(v && v.verdict === null), line: !!(row.walk && row.walk.takenBack), hadGrant, grantNow,
+    const bMemo = e.store.peopleRead(bId);   // B-c756: what the agent of member.b's mailbox is shown as its people
+    const peopleOf = (m) => ({ self: m.self, people: Object.keys(m.people || {}) });
+    const people = { again: peopleOf(againMemo), bare: peopleOf(bMemo) };
+    return { people, holder, first, again, LT, keptBack, takenFrom: r && r.archive ? r.archive.takenFrom : null, served: !!(v && v.verdict === null), line: !!(row.walk && row.walk.takenBack), hadGrant, grantNow,
       tierSet, tierAfterRemoval, stale, tierNow, read: { watched: !!(ga && ga.ok && gw && gw.ok), u0, u1, u2, w0, w1, w2 }, journal,
       other: { id: otherId, archive: !!(o && o.archive), line: !!(((e.digest().adapters || []).find((a) => a.id === otherId) || {}).walk || {}).takenBack },
       bare: { staleBare, id: bId, tier: apiRowsOf(e, bId) } };
@@ -1458,6 +1466,18 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const NOCLEAR = patchedEngine([['    clearIdGrants(rec, mod, avoid0, !tb0.unread);', '   '], ['    clearIdGrants(rec, mod, avoid, !tb.unread);', '   ']]);
   const an = await scene(mkEng(NOCLEAR, 'b5ab4-noclear'));
   ok(an.stale && an.tierNow === 1 && an.bare.staleBare && an.bare.tier === 1, 'RED K1 (b) (the tip without the clear at a link, in a copy): the taken-back id and the reused bare id each carry the tier row an older removal left', { tierNow: an.tierNow, bare: an.bare });
+
+  // B-c756 (主开发 r14451): THE PEOPLE MEMO — a new mailbox on a reused id is shown none of a removed mailbox's people (a leak across
+  // accounts: an agent asking whom that mailbox knows); the same mailbox taken back keeps its own
+  ok(a.bare.id === a.holder && a.people.bare.self === null && a.people.bare.people.length === 0,
+    `B-c756: ANOTHER mailbox (member.b) linked on the bare id «${a.holder}» a removed mailbox (member.a) held is shown NONE of its people — neither its own id nor a person it knew`, a.people);
+  ok(a.people.again.self === 'u-d-self' && a.people.again.people.includes('u-d-friend'),
+    'B-c756 POSITIVE CONTROL: the SAME mailbox taken back keeps its people memo — its own id and the people it knew', a.people);
+  // RED B-c756 (by construction): the tip WITHOUT the drop at a link (both roads, placed changes in a copy) — the reused id shows member.a's people
+  const NODROP = patchedEngine([['    freshPeople(rec);   // B-c756: …and no people memo an earlier account left (dropped BEFORE the live adapter below reads it)', '   '], ['    freshPeople(rec);   // B-c756: …and no people memo an earlier account left — unless this is the same mailbox\'s take-back (kept)', '   ']]);
+  const ad = await scene(mkEng(NODROP, 'c756-nodrop'));
+  ok(ad.bare.id === ad.holder && ad.people.bare.self === 'u-a-self' && ad.people.bare.people.includes('u-a-friend'),
+    'RED B-c756 (the tip without the drop at a link, in a copy): the reused bare id shows member.a\'s own id and the people member.a knew to member.b\'s mailbox', ad.people);
 
   // K7 HELD OTHERS, end to end: two earlier archives of the same mailbox — the fuller is taken back, the other stays held and the card says so
   const heldScene = async ({ e }) => {

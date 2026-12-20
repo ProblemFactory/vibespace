@@ -266,6 +266,13 @@ function create(engineCtx) {
     if (h && h.readable === false) return httpErr(503, 'store_unreadable', `${h.why} — nothing was connected; the sign-in is kept: try again once it reads`);
     return null;
   }
+  /** B-c756 (主开发 r14451): A FRESH ID CARRIES NO EARLIER ACCOUNT's PEOPLE — the people memo an earlier account of that id left (a
+   *  kind that keeps its folder at a removal; Gmail where no archive stands) is DROPPED before the record is made, by the store's own
+   *  door (its hold, its cache, its lift hooks, its file). A take-back of the same mailbox (`coldTakenBack`) KEEPS its memo: its own */
+  function freshPeople(rec) {
+    if (rec.coldTakenBack || typeof store.peopleDrop !== 'function') return;
+    store.peopleDrop(rec.id).catch(() => { });
+  }
   /** B-5ab4 (主开发 r13975): THE ARCHIVE A NEW LINK TAKES BACK, or null — only for a kind whose row says so, only with the identity the
    *  vendor stated at THIS consent; the cold store judges every orphan (src/channel-cold-store.js orphansOf). Never throws */
   async function takeBackOf(mod, p) {
@@ -943,6 +950,7 @@ function create(engineCtx) {
     const avoid0 = { adapters: [...adapterRecords().adapters, ...tb0.avoid.map((id) => ({ id }))] };
     const rec = newRecord(mod, { id: mintAdapterId(kind, avoid0, { bare: !tb0.unread }), credentialKey: choice.credentialKey });   // r14065 V1: an unread listing never hands out the bare kind
     clearIdGrants(rec, mod, avoid0, !tb0.unread);   // r13977 K1 (b): the id carries no grant an earlier account left
+    freshPeople(rec);   // B-c756: …and no people memo an earlier account left (dropped BEFORE the live adapter below reads it)
     if (choice.credential) rec.credential = choice.credential;
     rec.options = normalizeOptions(mod, b.options, rec.options);
     if (b.name) rec.label = cleanLabel(b.name) || rec.label;
@@ -1008,6 +1016,8 @@ function create(engineCtx) {
     if (tb.unread) rec.coldTakeBackUnread = { at: now() };   // r13977 K5: an earlier archive may stand and was not read now — said on the card
     if (backOk) { rec.linkedAt = now(); rec.archive = { next: back.next, bytes: back.bytes, takenFrom: back.linkedAt }; rec.coldTakenBack = { at: rec.linkedAt, bytes: back.bytes, threads: back.threads, heldOthers: back.others.map((o) => ({ bytes: o.bytes, threads: o.threads })) }; }
     clearIdGrants(rec, mod, avoid, !tb.unread);   // r13977 K1 (b): the id carries no grant an earlier account left (a refusal: a fresh id, nothing taken back)
+    freshPeople(rec);   // B-c756: …and no people memo an earlier account left — unless this is the same mailbox's take-back (kept)
+    const peopleAt = rec.id;   // B-c756: an id re-minted at the save below drops its memo too
     if (p.choice.credential) rec.credential = p.choice.credential;
     rec.options = options;
     if (b.name) rec.label = cleanLabel(b.name) || rec.label;
@@ -1018,6 +1028,7 @@ function create(engineCtx) {
     // pending's newest token and becomes where the later pages write (memTokens forwards to the account's own door)
     const chained = [...chainPending.values()].includes(p);
     await store.adapters.update((a) => { if (a.adapters.some((r) => r.id === rec.id)) { rec.id = mintAdapterId(mod.kind, { adapters: [...a.adapters, ...tb.avoid.map((id) => ({ id }))] }, { bare: !tb.unread }); delete rec.archive; delete rec.coldTakenBack; const c2 = CG.removeAccount(rec.id, { by: 'link' }); if (!(c2 && c2.ok)) throw httpErr(500, 'grants-not-cleared', 'the grants store could not be written — nothing was connected'); } if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    if (rec.id !== peopleAt) freshPeople(rec);   // B-c756: the id re-minted at the save (another record took it meanwhile) — its memo dropped too
     if (rec.coldTakeBackUnread) log.warn(`[channels] ${rec.id}: the earlier archives were not read in time at its link (take-back-unread) — nothing taken back, any stays held`);   // r13977 K5: the id and a code word
     if (rec.coldTakenBack) log.log(`[channels] ${rec.id}: an earlier link's archive is taken back (take-back${rec.coldTakenBack.heldOthers.length ? `; ${rec.coldTakenBack.heldOthers.length} more held` : ''})`);   // r13975 (C): the account by its id, the verdict by a code word
     // 主开发 r14065 V2: THE READER THIS LINK's LISTING STARTED ENDED WITH THE LISTING (no account needed it then: the doors' release). The
@@ -1337,6 +1348,11 @@ function create(engineCtx) {
     try { await store.adapters.update((a) => { const i = a.adapters.indexOf(rec); if (i >= 0) a.adapters.splice(i, 1); }); }
     catch (e) { try { if (store.purgeNotBegun) store.purgeNotBegun(rec.id); } catch { } throw e; }
     const purged = await purgeIfDeclared(rec);   // r1542 (1): its answer reaches the person (remove())
+    // B-c756 (主开发 r14451): A KIND THAT KEEPS ITS FOLDER AT A REMOVAL AND NEVER TAKES ITS ARCHIVE BACK — its people memo goes now (a later
+    // account of that id is never shown these people). A purging kind's memo went with its purge; a take-back kind keeps it for the same
+    // mailbox's take-back (a fresh mint of another mailbox drops it then: freshPeople)
+    { let back = false; try { back = !!((registry.capsOf(rec.kind) || {}).archiveTakeBack); } catch { back = false; }
+      if (!purgesOnRemove(rec) && !back && typeof store.peopleDrop === 'function') store.peopleDrop(rec.id).catch(() => { }); }
     // B-3774 (b), lane lg-providers (主开发 r8076 (1)): the files AGENTS fetched through this account's api door go WITH it — whatever its
     // retention (a person who removes an account expects what came through its sign-in to go with it; the removal's words counted them)
     let apiLeft = false;

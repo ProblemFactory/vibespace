@@ -4291,6 +4291,21 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     owe(file, { name: 'channels-people.write', produce: () => (peopleCache.has(adapterId) ? JSON.stringify(peopleCache.get(adapterId), RUNTIME_KEYS, 1) : null), mode: 0o600, makeDir: true });
     return out;
   }
+  /** B-c756 (主开发 r14451): THE PEOPLE MEMO DROPPED, under the store-read law — its hold stopped and forgotten (a held read never
+   *  lifts an earlier memo back in), its waiting read-modify-writes and its lift hooks dropped (no merged copy of an earlier adapter
+   *  lands), the cache an EMPTY memo at once (a first read after this sees nobody — never the file), its owed write forgotten and the
+   *  file removed off the loop. Called at the removal of a kind that does not take its archive back and at a fresh mint over an id
+   *  whose folder may still hold one; NEVER at a take-back of the same mailbox (its memo is its own). → a promise of 'removed' | 'left' */
+  function peopleDrop(adapterId) {
+    const H = peopleHolds.get(adapterId);
+    if (H) { try { H.stop(); } catch { } peopleHolds.delete(adapterId); }
+    peopleQueued.delete(adapterId);
+    peopleLiftHooks.delete(adapterId);
+    peopleCache.set(adapterId, { self: null, people: {} });
+    const file = peopleFile(adapterId);
+    try { W().forget(file); } catch { }
+    return fs.promises.rm(file, { force: true }).then(() => 'removed', (e) => { warn(`[channels] ${adapterId}: an earlier people memo could not be removed (${(e && e.code) || 'error'}) — it is read as empty in this life`); return 'left'; });
+  }
   /** lane search-card-open (.233): THE ACCOUNT'S VENDOR-SEARCH MEMO (`<account>/search-memo.json`, beside people.json) —
    *  what the vendor's own search answered (SR.memoToDisk's shape, bounded there: 64 entries / 2 MiB), so a restart
    *  does not forget it. Written whole (0600, atomic) by the engine on each remembered answer; read once at its first
@@ -5568,7 +5583,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, oldestRecordAsync, search: notReadingAsync('a search of the conversations', search), searchSlice: notReadingAsync('a search of the conversations', searchSlice), arrivalsState,   // r12339: the search reads the index (logFilesOf) — refused by name while it is READING
-    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
+    attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift, peopleDrop,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
