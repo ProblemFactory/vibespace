@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,7 +68,7 @@ const CURE_READ = "    const k = threadKidsOf(p, { procRoot, maxTasks, deadline:
 const RELEASE_READ = "    let kids = '';\n    try { kids = fs.readFileSync(`${procRoot}/${p}/task/${p}/children`, 'utf8'); } catch { continue; }\n    for (const w of kids.split(/\\s+/)) {\n      const c = Number(w);\n      if (!(c > 1) || seen.has(c)) continue;";
 const SRC_TWIN = twinOf(PISRC);
 ok(!!SRC_TWIN && SRC_TWIN.split(CURE_READ).length === 2, 'ANCHOR: the cure\'s read stands once in the walk (the red copy restores the release\'s read in its place)');
-const RED = load(SRC_TWIN.replace(CURE_READ, RELEASE_READ));
+const RED = load(anchored(SRC_TWIN, CURE_READ, RELEASE_READ, 'b3380-walk-release'));
 
 console.log('§1 a real parent whose worker thread started a child in a session of its own');
 const S1 = await parentScene('walk');
@@ -86,7 +86,7 @@ ok(sc.some((m) => m.pid === S1.kid), 'the marked member scan, its first candidat
 const SCAN_CURE = "    { const k = threadKidsOf(p, { procRoot: root, deadline: tc + maxMs }); if (k.cut) cut = true; for (const c of k.kids) if (c !== process.pid) queue.push(c); }   // B-3380 (主开发 r14263 (1a)): every thread's children file";
 const SCAN_RELEASE = "    try { for (const c of fs.readFileSync(`${root}/${p}/task/${p}/children`, 'utf8').split(/\\s+/)) if (/^\\d+$/.test(c) && Number(c) !== process.pid) queue.push(Number(c)); } catch { }";
 ok(PISRC.split(SCAN_CURE).length === 2, 'ANCHOR: the scan\'s candidate read stands once (the red copy below restores the release\'s)');
-const RED_SCAN = MJ.load('src/proc-identity.js', PISRC.replace(SCAN_CURE, SCAN_RELEASE), 'b3380-scan-release');
+const RED_SCAN = MJ.load('src/proc-identity.js', anchored(PISRC, SCAN_CURE, SCAN_RELEASE, 'b3380-scan-release'), 'b3380-scan-release');
 const rs = RED_SCAN.membersOf({ mark: `VS_B3380_MARK=${S1.token}`, first: [S1.k.pid], firstOnly: true });
 ok(!rs.some((m) => m.pid === S1.kid), 'RED CONTROL (r14269 (2), a copy of the module whose scan reads the release\'s one file): the worker thread\'s child is no member — a stop with firstOnly would leave it running', rs.map((m) => m.pid));
 
