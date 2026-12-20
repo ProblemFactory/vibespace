@@ -1399,12 +1399,16 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
     if (C) {
       // POSITIVE CONTROL (r14194's cure): one LIVE mail the vendor serves on the same mailbox, ingested by the real pass — the store's count
       // and the watcher's wake both see it (a record handed to onFresh alone is wakes only: it is never stored, so it counts no unread)
+      // the adapter answers its mailbox's history from a memo for 20 s of the engine's clock (src/channels/gmail.js MAILBOX_MEMO_MS): the
+      // scene's own pass above set it and this suite's clock has not moved since — the control's pass steps past it, else no /history is read
+      clock += 25e3;
       VENDOR.accounts['c-d'].more = [...(VENDOR.accounts['c-d'].more || []), { id: 'live-1', threadId: 'thr_d', labelIds: ['INBOX', 'UNREAD'], internalDate: String(now() + 60e3), payload: { headers: [{ name: 'Subject', value: 'a live line' }, { name: 'From', value: 'Peer <peer@example.com>' }, { name: 'Date', value: 'x' }] } }];
       {
         await e.pass(again, { force: true });
         await e.settleWakes();
         u2 = await until(() => { const x = unread(); return typeof x === 'number' && x > u1 ? x : null; }, 3000, '⑳ the live message counted');
         w2 = woke();
+        VENDOR.accounts['c-d'].more = [];   // the live mail taken off the mailbox again once the control has counted (主开发 r14275): later scenes link c-d afresh
       }
     }
     const journal = logLines.slice(log0).filter((l) => /take-back/.test(l));   // K7: the journal's take-back lines — the id and a code word
