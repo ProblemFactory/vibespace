@@ -9,10 +9,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync, spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +19,12 @@ const repo = path.join(dir, '..');
 const RCLONE = path.join(repo, 'data/bin/rclone');
 if (!fs.existsSync(RCLONE) || !fs.existsSync('/dev/fuse')) { console.log('SKIP: rclone or /dev/fuse missing'); process.exit(0); }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dmr-'));
+// B-a2fc slice A1 (主开发 r14380 / r14385, record 4084's form): the root is minted by scratchDir under /tmp and STAMPED with this
+// run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
+// that root by its own birth record (endDaemonsAndWait), then the root; the suite's own end at its last lines still ends its agents first
+const tmp = scratchDir('dmr');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir, { recursive: true });
 

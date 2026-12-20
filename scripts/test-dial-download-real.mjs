@@ -11,10 +11,9 @@ import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { anchored, endDaemonsAndWait } from './scratch.mjs';   // FIRST after node's own (§113)
+import { anchored, endDaemonsAndWait, scratchDir } from './scratch.mjs';   // FIRST after node's own (§113)
 import { agentdBundle } from './agentd-bundle.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -22,7 +21,12 @@ import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dialdl-'));
+// B-a2fc slice A1 (主开发 r14380 / r14385, record 4084's form): the root is minted by scratchDir under /tmp and STAMPED with this
+// run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
+// that root by its own birth record (endDaemonsAndWait), then the root; the suite's own end at its last lines still ends its agents first
+const tmp = scratchDir('dialdl');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_NODE_MODULES = path.join(REPO, 'node_modules');
 process.env.HOME = path.join(tmp, 'home');

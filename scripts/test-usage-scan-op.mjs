@@ -9,9 +9,8 @@
 // fully landed (the loss-window fix: a link death mid-transfer leaves the
 // cursor put, re-emit + rid-dedup absorb); (3) the committed cursor makes the
 // next op incremental; (4) an append is picked up.
-import './scratch.mjs';
+import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -23,7 +22,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-uscan-'));
+const home = scratchDir('uscan');   // B-a2fc slice A1: stamped; removed by the end armed below
 process.env.HOME = home; // the daemon child inherits this
 const proj = path.join(home, '.claude', 'projects', '-home-u-work');
 const SID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -51,8 +50,13 @@ const refOut = execFileSync(process.execPath, [path.join(REPO, 'data/bin/vibespa
 const refLines = refOut.split('\n').filter(Boolean);
 
 // real daemon
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-uscan-data-'));
+// B-a2fc slice A1 (主开发 r14380 / r14385, record 4084's form): the root is minted by scratchDir under /tmp and STAMPED with this
+// run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
+// that root by its own birth record (endAgent), then the root; the suite's own end at its last lines still ends its agents first
+const dataDir = scratchDir('uscan-data');
 process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
+process.on('exit', () => { try { endAgent(path.join(home, 'agentd-root', 'state'), 'SIGTERM'); } catch { } for (const d of [home, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
 await dm.connect();

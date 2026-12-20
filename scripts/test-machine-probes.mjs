@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -21,7 +21,7 @@ let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 
 // fixture home: expired machine login + console key + helper + one held sub
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-probes-'));
+const home = scratchDir('probes');   // B-a2fc slice A1: stamped; removed by the end armed below
 const w = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o)); };
 w(path.join(home, '.claude', '.credentials.json'), { claudeAiOauth: { subscriptionType: 'max' } }); // token-LESS = expired, not never-set-up
 // fixture key is CONCATENATED so no key-shaped literal exists in this file
@@ -53,8 +53,13 @@ os.homedir = origHome;
 
 // ── the same facts served by a REAL daemon over the op ──
 const { spawn } = await import('node:child_process');
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-probes-root-'));
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-probes-data-'));
+// B-a2fc slice A1 (主开发 r14380 / r14385, record 4084's form): the root is minted by scratchDir under /tmp and STAMPED with this
+// run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
+// that root by its own birth record (endDaemonsAndWait), then the root; the suite's own end at its last lines still ends its agents first
+const root = scratchDir('probes-root');
+const dataDir = scratchDir('probes-data');
+process.on('exit', () => { try { endDaemonsAndWait(root); } catch { } for (const d of [home, root, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(root, 'agentd');
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 // daemon child runs with HOME pointed at the fixture → its probe ops must
