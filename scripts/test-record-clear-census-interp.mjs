@@ -413,6 +413,7 @@ const I_RECV = {
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
+  'src/server/vault-job-door.js|e': ['error', 'row B-1ec1 slice B (主开发 r14484 (3)): the take-back after its records\' wait — its «failed» journal line names the error by its code, else its name, never its message'],
   'src/server/usage-pool-engine.js|e': ['error', 'r13008\'s law beside its lines: the take-back write, the lane write and the banner mark catches — the writer\'s storage error by its code'],
   'src/weekly-lanes-unfold.js|e': ['error', 'r13010: the archive failure in the report (lane bl-ci\'s line from 7aecc350c, byte for byte)'],
   'src/server/stdout/codex-events.js|e': ['error', 'r13025 (2), lane lg-providers: a thrown landing note\'s Error (the Codex resume that landed, conversation-deliver noteLoadLanded) — its CODE, else its class NAME, said once in the journal; never its message'], 'src/codex-session-store.js|e': ['error', 'B-7e2d F6 (主开发 r11503): a thrown adoption\'s Error — its CODE, else its class NAME (Error, TypeError …), said once in the journal; never its message (a message can carry a path: H9)'],

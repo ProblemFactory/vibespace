@@ -198,6 +198,7 @@ console.log('③ a stop signals the job\'s own pid by its stamp — never the pi
     await until(() => !!PI.identityOf(decoy.pid), 2000);
     const did = PI.identityOf(decoy.pid); mine.push({ ...did, group: true });
     job.proc = { pid: decoy.pid }; lastRun(job).startPid = decoy.pid;   // PLACED: an answer that named a pid the job did not start
+    await jm.pressReady(job);   // row B-1ec1 slice B (its gate at 3d3067921): the stop as its door makes it — the run's records answered first (unasked, the stopping record reads «not read yet» and the wrapper is signalled alone: the red's group road never reached)
     jm.stop(job);
     await until(() => !st || PI.aliveIdentity(st) !== true || PI.aliveIdentity(did) !== true, 5000);   // the FACT either way: the wrapper's end or the decoy's
     await sleep(100);

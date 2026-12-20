@@ -991,6 +991,7 @@ async function legPasteDelete(pasteSrc = null) {
   W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
   const up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 4000);
   const del = paste.dropEntry(String(add.entry || '').replace(/^secret:/, ''), { by: 'user' });
+  await W.untilMs(() => job.desiredUp === false || !['up', 'starting'].includes(job.state), 3000);   // row B-1ec1 slice B (主开发 r14455 / r14484): the delete's stop is taken at its records' answer — the paste door does not wait for it
   await stopLanded(W, job);
   rows.desired = job.desiredUp; rows.acted = !!(add.ok && up.ok && del.ok);   // a control reads its intent only over a delete that HAPPENED on a running job
   row(add.ok && up.ok && (W.got()[0] || {}).v === S && del.ok && W.grants.rowsFor('vault-job', a.entry).length === 0 && job.desiredUp === false && !['up', 'starting'].includes(job.state) && W.told.some((x) => /deleted its vault entry «Bot token»/.test(x.text)),
@@ -1009,6 +1010,7 @@ async function legAgentDelete(pasteSrc = null) {
   const paste = pasteOf(pasteSrc).create({ vault: W.vault, userTodos: W.todos, vaultJob: W.door, log: () => { } });
   const t0 = W.told.length;
   const del = paste.dropAgentEntry('agent:conv-a/tok', { by: 'user', who: 'the test' });
+  await W.untilMs(() => job.desiredUp === false || !['up', 'starting'].includes(job.state), 3000);   // row B-1ec1 slice B (主开发 r14455 / r14484): the delete's stop is taken at its records' answer — the paste door does not wait for it
   const stopped = await stopLanded(W, job);
   rows.desired = job.desiredUp; rows.acted = !!(up && del.ok);   // a control reads its intent only over a delete that HAPPENED on a running job
   if (pasteSrc) { W.release(); W.end(); return rows; }
@@ -1206,7 +1208,7 @@ async function legSmalls() {
   const { job, a, ok: up } = await approvedService(W, 'small');
   const bad = { rowsFor: () => [{ door: 'vault-job', resource: a.entry, to: null }], onChange() { } };
   const D = doorOf(null).create({ vault: W.vault, grants: () => bad, userTodos: W.todos }); D.bindJobs(W.jm);
-  const r = D.revoke(a.entry, job.id, { by: 'user' });
+  const r = await D.revoke(a.entry, job.id, { by: 'user' });   // row B-1ec1 slice B (主开发 r14455): the door answers after its records' wait
   const stopped = await W.untilMs(() => !['up', 'starting'].includes(job.state), 6000);
   row(up && r.ok === false && r.code === 'store_unreadable' && r.stopped === true && /nothing was written/.test(String(r.error)) && stopped.ok && job.desiredUp === false && W.grants.rowsFor('vault-job', a.entry).length === 1,
     'A ✕ OVER AN UNREADABLE APPROVALS STORE: the job is STOPPED all the same, the answer says store_unreadable with «nothing was written» (the page words it — vault-job-row.js)', { up, r, stopped, desiredUp: job.desiredUp });

@@ -1690,6 +1690,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9287s${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
     E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+    await E.pressReady(j);   // row B-1ec1 slice B (its gate at 3d3067921): the stop as its door makes it — the run's records answered first (the stopping record is never kept)
     const pressAt = Date.now();
     const t = E._termRun(j, run), early = sent.length, onDisk = fs.existsSync(sf), d = W.dur.find((x) => x.file === sf);
     E._armKillStep(j, run, null);   // as the Stop's road arms it after its _termRun
@@ -1724,6 +1725,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9404n${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
     E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+    await E.pressReady(j);   // row B-1ec1 slice B (its gate at 3d3067921): the stop as its door makes it — the run's records answered first (the stopping record is never kept)
     E._termRun(j, run);
     const r = { ok: true }; E.stopIntentAnswer(j, r, () => { });   // the Stop's reply, waiting on the intent
     run.endedAt = Date.now();   // it ended by itself while its intent waited…
@@ -1757,6 +1759,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
     if (how === 'failed') W.whyNotDurable = (f) => (f === sf ? { why: 'failed', code: 'EFOLDER' } : null);
     if (how === 'thrown') { const d0 = W.dirty; W.dirty = (f, o) => { if (f === sf) throw new Error('the writer is gone'); return d0.call(W, f, o); }; }
+    await E.pressReady(j);   // row B-1ec1 slice B (its gate at 3d3067921): the stop as its door makes it — the run's records answered first (the stopping record is never kept)
     E._termRun(j, run);
     const r = { ok: true }; let replied = false; E.stopIntentAnswer(j, r, () => { replied = true; });
     const rb = { ok: true }; E.stopIntentAnswer(j, rb, () => { });   // a SECOND reply waiting on the same stop (the page and the CLI together)
@@ -1811,6 +1814,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
       const j = deadJob(dir, `jb-r9287t${tag}${k}`, {}), run = j.runs[0], ctl = path.dirname(run.log), sent = [];
       E.jobs.set(j.id, j); fs.writeFileSync(path.join(ctl, 'stopping.json'), body);   // an older wrapper writes it plainly — whole, or torn
       E._readStamp = () => ({ pid: DEAD + 9, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig, word, o = {}) => { sent.push(`group:${sig}`); if (o.onDone) o.onDone({ ok: true, leaderAlone: false, unjudged: 0 }); return true; };   // B-6eab: the act's words when it is done
+      await E.pressReady(j);   // row B-1ec1 slice B: the stop as its door makes it — its stopping record answered (whole, or torn: an ANSWERED failure)
       E._termRun(j, run);
       const b = E._writer().land(path.join(ctl, 'stop.json'));
       out[k] = { alone: !!(b && JSON.parse(b).alone), group: sent.length };
