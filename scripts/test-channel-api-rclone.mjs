@@ -8,6 +8,9 @@
 //  ⑪c the real-binary section: only on the box's own row (VS_RCLONE_REAL_ROW=1), at the pinned path; a named skip elsewhere.
 //  ⑪d B-e23d (the same row, the same skip): the storage sign-in's client rides the authorize child's ENVIRONMENT — the pinned binary's
 //      authorize, offline against a local consent and token server, is handed that client while its words hold neither value.
+//      A request to a cloud is made IMPOSSIBLE, not only unexpected (主开发 r14386): the code is returned only on the local consent
+//      address (a redirect elsewhere = the premise false: the child ended, a red by name), and the child's proxy names all point at a
+//      dead loopback address (the loopback itself is never proxied by its runtime).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +19,7 @@ import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
 import { commandsOfHelp } from './lib/rclone-help.mjs';   // the ONE parse (its fast proof: test-channel-api ⑪)
+import { deadUrl } from './scratch.mjs';   // ⑪d (主开发 r14386 (ii)): the child's proxies name a dead loopback address
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const F = require(path.join(REPO, 'src/channel-api.js'));
@@ -484,7 +488,15 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
       const home = fs.mkdtempSync(path.join(tmpRoot, 'authorize-'));
       const ID = 'e23d-measure.apps.googleusercontent.com', SEC = 'GOC' + 'SPX-e23d-measure-SSSSSSSSSSSSSSSSSS';
       const mask = (s) => String(s).split(SEC).join('«the secret»').split(ID).join('«the id»').split(base).join('«the local server»');
-      const env = { PATH: '/usr/bin:/bin', HOME: home, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...MountManager.authorizeClientEnv('drive', ID, SEC), RCLONE_DRIVE_AUTH_URL: base + '/auth', RCLONE_DRIVE_TOKEN_URL: base + '/token' };
+      // 主开发 r14386 (ii) NO ROAD OUT for the child, whatever it honours: the proxy names its runtime reads (Go's
+      // golang.org/x/net/http/httpproxy FromEnvironment: http_proxy / HTTP_PROXY, https_proxy / HTTPS_PROXY, the lower case first)
+      // all name a DEAD loopback address, so a request to any host but the loopback fails on the loopback before anything leaves the
+      // machine; the loopback itself is never proxied (that package's ProxyFunc doc and useProxy: «localhost or a loopback address»
+      // ⇒ no proxy) — and the leg proves it by reaching the local token server. No no_proxy is set
+      const deadProxy = await deadUrl('http');
+      const env = { PATH: '/usr/bin:/bin', HOME: home, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...MountManager.authorizeClientEnv('drive', ID, SEC), RCLONE_DRIVE_AUTH_URL: base + '/auth', RCLONE_DRIVE_TOKEN_URL: base + '/token', http_proxy: deadProxy, HTTP_PROXY: deadProxy, https_proxy: deadProxy, HTTPS_PROXY: deadProxy };
+      let goVersion = ''; try { goVersion = (String(require('child_process').execFileSync(bin, ['version'], { env, cwd: home, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] })).match(/go version:?\s*(go[\w.]+)/i) || [])[1] || ''; } catch { }
+      console.log(`  · the pinned binary's runtime: ${goVersion || 'its go version not read'} (the proxy rule above is that runtime's)`);
       const child = spawn(bin, ['authorize', 'drive', '--auth-no-open-browser'], { env, cwd: home, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
       let ended = false; const closed = new Promise((r) => child.on('close', (code) => { ended = true; r(code); }));
@@ -492,17 +504,21 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
       if (!local) local = (out.match(/http:\/\/127\.0\.0\.1:\d+\/auth\?state=[\w-]+/) || [])[0] || null;   // printed as it ended
       const held = !local && /address already in use/i.test(out);
       let words = []; try { words = fs.readFileSync(`/proc/${child.pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { }   // the leg's OWN child: its words as any process listing shows them
-      let consentOk = false, state = null;
+      let consentOk = false, state = null, premiseFalse = false, elsewhere = '';
       if (local) {
         const loc = await new Promise((r) => http.get(local, (res) => { res.resume(); r(String(res.headers.location || '')); }).on('error', () => r('')));
         try { const u = new URL(loc); consentOk = loc.startsWith(base + '/auth') && u.searchParams.get('client_id') === ID; state = u.searchParams.get('state'); } catch { }
-        if (state) { const back = new URL('/', local); back.search = `?state=${encodeURIComponent(state)}&code=e23d-code`; await new Promise((r) => http.get(back.href, (res) => { res.resume(); res.on('end', r); }).on('error', r)); }   // the browser's return, at the address rclone printed
+        // 主开发 r14386 (i): THE CODE IS RETURNED ONLY ON THE LOCAL CONSENT ADDRESS — a redirect anywhere else means the binary did not
+        // read the consent address from its environment (the premise false): the child is ended by its handle, no code is returned
+        if (state && loc.startsWith(base + '/auth')) { const back = new URL('/', local); back.search = `?state=${encodeURIComponent(state)}&code=e23d-code`; await new Promise((r) => http.get(back.href, (res) => { res.resume(); res.on('end', r); }).on('error', r)); }   // the browser's return, at the address rclone printed
+        else { premiseFalse = true; try { elsewhere = loc ? new URL(loc).host : '(no redirect)'; } catch { elsewhere = '(not an address)'; } child.kill('SIGKILL'); }
       }
       const code = await Promise.race([closed, nap(20000).then(() => 'still running')]);
       if (code === 'still running') child.kill('SIGKILL');
       await new Promise((r) => srv.close(r));
       const handed = seen.find((s) => s.grant === 'authorization_code' && s.code === 'e23d-code') || null;
       const tok = (out.match(/--->\s*(\{[\s\S]*?\})\s*<---/) || [])[1] || '';
+      if (premiseFalse) ok(false, 'THE PREMISE IS FALSE: the consent address rclone redirected to is not the local server\'s — the binary did not read RCLONE_DRIVE_AUTH_URL from its environment; NO code was returned, the child was ended by its handle, nothing was asked of a cloud', { elsewhere });
       if (held) ok(false, 'NOT MEASURED: rclone could not bind its sign-in port — another program holds it (a person\'s own sign-in?); the leg touched nothing of it: run the row again', mask(out).slice(-300));
       else {
         ok(words.length === 4 && words[0] === bin && JSON.stringify(words.slice(1)) === JSON.stringify(['authorize', 'drive', '--auth-no-open-browser']) && !words.some((w) => w.includes(SEC) || w.includes(ID)),
