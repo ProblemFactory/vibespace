@@ -175,7 +175,7 @@ const settle = async (E, j, ms = 8000) => { const done = await until(() => fs.ex
 // a run is RUNNING its job once the wrapper proved the bound (bound.json confirmed — the go was said) and is alive
 const running = (E, j, ms = 4000) => until(() => { const b = readJson(path.join(ctlOf(j), 'bound.json')); return b && b.confirmed && E._verifyAlive(E._readStamp(j)); }, ms, 10);
 // the instance restarts under a run: its whole group SIGKILLed at once — no exit record (as under memory.oom.group)
-const killGroup = async (E, j) => { const st = E._readStamp(j); if (st && st.pid) PI.signalIdentity(st, 'SIGKILL', { group: true }); return until(() => !E._verifyAlive(st), 3000, 10); };   // B-a2fc (r12477 / r12633): by the engine's stamp, the choke point's group form — a leader gone gets nothing
+const killGroup = async (E, j) => { const st = (await E.pressReady(j), E._readStamp(j)); /* row B-1ec1 slice A (主开发 r14247): the stamp read as the doors read it — a record not read yet killed nothing */ if (st && st.pid) PI.signalIdentity(st, 'SIGKILL', { group: true }); return until(() => !E._verifyAlive(st), 3000, 10); };   // B-a2fc (r12477 / r12633): by the engine's stamp, the choke point's group form — a leader gone gets nothing
 const lastRun = (j) => j.runs[j.runs.length - 1] || {};
 // 主开发 r11096 MUST B: a run's end keeps its last line when its read LANDS (off the loop, never awaited by the sweep) — every leg that
 // reads it waits on THAT FACT, bounded (the line kept, or its «not read» words; a run that does not end terminal keeps none)
