@@ -1047,7 +1047,12 @@ try {
         const genv = { ...ENV, HOME: home, GIT_CEILING_DIRECTORIES: path.dirname(home) };
         cp.spawnSync('git', ['init', '-q'], { cwd: main, env: genv });
         cp.spawnSync('git', [...G, 'commit', '-q', '--allow-empty', '-m', 'b3972'], { cwd: main, env: genv });
-        cp.spawnSync('git', ['worktree', 'add', linked], { cwd: main, env: genv });
+        // a LINKED worktree laid out by hand in git's own layout (its .git file naming main/.git/worktrees/<id>, that folder's gitdir,
+        // commondir and a detached HEAD): a fast row adds no checkout by command (ci.mjs's tier rule), and git's own add would name a branch
+        // after the folder («wt it's» is no branch name)
+        const admin = path.join(main, '.git', 'worktrees', 'wt17'); fs.mkdirSync(admin, { recursive: true }); fs.mkdirSync(linked, { recursive: true });
+        fs.writeFileSync(path.join(linked, '.git'), `gitdir: ${admin}\n`); fs.writeFileSync(path.join(admin, 'gitdir'), `${path.join(linked, '.git')}\n`);
+        fs.writeFileSync(path.join(admin, 'commondir'), '../..\n'); fs.writeFileSync(path.join(admin, 'HEAD'), `${(cp.spawnSync('git', ['rev-parse', 'HEAD'], { cwd: main, env: genv, encoding: 'utf8' }).stdout || '').trim()}\n`);
         const ask = (dir) => { const out = cp.spawnSync(argv[0], [...argv.slice(1), '-c', RC.remoteCommand(WTP, [dir])], { cwd: home, env: genv, encoding: 'utf8', timeout: 8000 }).stdout || ''; return out.includes('__VS_WT_YES__') ? 'YES' : out.includes('__VS_WT_NO__') ? 'NO' : 'UNKNOWN'; };
         rows.push({ sname, linked: ask(linked), sub: ask(sub), odd: ask(ODD), gone: ask(path.join(home, 'not-there')), marked: marked(home) || marked(main) });
       }
