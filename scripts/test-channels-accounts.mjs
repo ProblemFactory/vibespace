@@ -1508,32 +1508,73 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   ok(t2r.met === 2 && !once(t2r), 'RED (the re-mint only for a take-back, the release\'s condition, in a copy): the two links at one step share one id', t2r);
 
   // 主开发 r14065 V1: AN UNREAD LISTING NEVER HANDS OUT THE BARE ID — member.d's earlier archive stands in the bare kind's folder; the link's
-  // listing is held past its bound (the engine's suite bound, 50 ms): the new record takes a random id, the orphan stays an orphan, and the
-  // next link (the reader idle, the listing read) takes it back
+  // listing FAILS (主开发 r14521: formed by construction — orphanFor reads a rejected listing as not read, r14105 W1 — never a held listing
+  // against a short bound: the hosted runner's third link lost that race to a cold reader's start): the new record takes a random id, the
+  // orphan stays an orphan, and the next link (the listing read, under the product's OWN take-back bound — a ceiling, its answer ends the
+  // wait) takes it back
+  // 主开发 r14524 / r14530 (round 355): SCENE ONE — THE BOUND EXPIRES, judged at the unread link: ONLY that link runs under the small
+  // bound, by construction — THE SETUP (the bare kind's first link, its archive, its removal) on an engine with the product's OWN bound
+  // over the same data folder, then the small-bound engine (50 ms) over that folder with its listing HELD until after the link returned
+  // (the hold outlasts the bound whatever the machine's speed); once that late listing has ENDED, a third engine with the product's own
+  // bound over the same folder gives the third link — it takes the archive back. A setup that did not take the bare id is NOT FORMED
+  const boundScene = async (E, tag) => {
+    const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
+    const mk = (extra = {}) => E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...extra, ...FAST_PACE });
+    const halt = (x) => { try { x.oauth && x.oauth.stopAll(); x.stop(); } catch { } };
+    const a = mk(); engines.push(a); let b = null, c = null;
+    try {
+      const first = await linkAs(a, 'c-d');   // alone on the hub, the product's own bound: the bare kind
+      if (first !== 'gmail') return { formed: false, first };
+      await archiveFor(a, first);
+      await a.remove(first);
+      halt(a);
+      b = mk({ takeBackWaitMs: 50 }); engines.push(b);
+      const cold = b.store.cold, archivesOf0 = cold.archivesOf;
+      let letGo = null, endedNow = null; const held = new Promise((z) => { letGo = z; }), ended = new Promise((z) => { endedNow = z; });
+      cold.archivesOf = async (...args) => { await held; try { return await archivesOf0(...args); } finally { endedNow(); } };
+      const unreadId = await linkAs(b, 'c-d');   // returns once the bound expired — the listing is let go only below, after it
+      const unreadRec = recOf(b, unreadId) || {};
+      letGo(); await ended; cold.archivesOf = archivesOf0;   // the late listing has ENDED (its own answer, never a nap)
+      await b.remove(unreadId);
+      halt(b); b = null;
+      c = mk(); engines.push(c);   // the product's own bound for the third link
+      const backId = await linkAs(c, 'c-d');
+      const back = recOf(c, backId) || {};
+      return { formed: true, first, unreadId, said: !!unreadRec.coldTakeBackUnread, tookNothing: !unreadRec.coldTakenBack && !unreadRec.archive, backId, takenBack: !!back.coldTakenBack };
+    } finally { for (const x of [a, b, c]) if (x) halt(x); }
+  };
+  // SCENE TWO — a REJECTED listing, then the removal, then the third link under the product's own bound takes the archive back
   const unreadScene = async (E, tag) => {
     const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
-    const e = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, takeBackWaitMs: 50, ...FAST_PACE });
+    const e = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, ...FAST_PACE });
     engines.push(e);
     const first = await linkAs(e, 'c-d');   // alone on the hub: the bare kind
     await archiveFor(e, first);
     await e.remove(first);
     const cold = e.store.cold, archivesOf0 = cold.archivesOf;
-    let letGo = null; const held = new Promise((z) => { letGo = z; });
-    cold.archivesOf = async (...args) => { await held; return archivesOf0(...args); };
+    cold.archivesOf = async () => { throw Object.assign(new Error('the scene: the listing of earlier archives failed'), { code: 'EIO' }); };
     const unreadId = await linkAs(e, 'c-d');
     const unreadRec = recOf(e, unreadId) || {};
-    letGo(); cold.archivesOf = archivesOf0;
+    cold.archivesOf = archivesOf0;
     await e.remove(unreadId);
     const backId = await linkAs(e, 'c-d');
     const back = recOf(e, backId) || {};
     return { first, unreadId, said: !!unreadRec.coldTakeBackUnread, backId, takenBack: !!back.coldTakenBack };
   };
+  const u0 = await boundScene(ENG, 'b5ab4-unread-bound');
+  if (!u0.formed) ok(false, `V1 (the bound expires) NOT FORMED: the setup link (the product's own bound) did not take the bare id — nothing judged`, JSON.stringify(u0));
+  else {
+    ok(u0.said && u0.unreadId !== 'gmail' && u0.tookNothing,
+      `V1 (the bound expires): a link whose listing does not answer inside its bound takes a random id (${u0.unreadId}), says the listing was not read, and takes nothing — the orphan stays an orphan`, JSON.stringify(u0));
+    ok(u0.backId === 'gmail' && u0.takenBack,
+      `V1 (after the late listing ENDED): the next link, under the product's own bound, takes that archive back (${u0.backId})`, JSON.stringify(u0));
+  }
   const u1 = await unreadScene(ENG, 'b5ab4-unread');
   ok(u1.first === 'gmail' && u1.said && u1.unreadId !== 'gmail' && u1.backId === 'gmail' && u1.takenBack,
-    `V1: a link whose listing was not read in time takes a random id (${u1.unreadId}), never the bare kind where the earlier archive stands; the next link takes that archive back (${u1.backId})`, u1);
+    `V1: a link whose listing could not be read takes a random id (${u1.unreadId}), never the bare kind where the earlier archive stands; the next link takes that archive back (${u1.backId})`, JSON.stringify(u1));   // r14521: the facts printed (an object read «[object Object]»)
   const BARE = patchedEngine([['mintAdapterId(mod.kind, avoid, { bare: !tb.unread })', 'mintAdapterId(mod.kind, avoid)']]);
-  const u1r = await unreadScene(BARE, 'b5ab4-unread-red');
-  ok(u1r.unreadId === 'gmail', `RED V1 (the tip's mint on the unread road, in a copy): the new record is born over the earlier archive's bare id (${u1r.unreadId}) — that archive is held under a live id`, u1r);
+  const u1r = await boundScene(BARE, 'b5ab4-unread-red');   // r14524: the red in the scene that carries the bound's expiry, by construction
+  ok(u1r.formed === true && u1r.said && u1r.unreadId === 'gmail', `RED V1 (the tip's mint on the unread road, in a copy): on the UNREAD road (its word said) the new record is born over the earlier archive's bare id (${u1r.unreadId}) — that archive is held under a live id`, JSON.stringify(u1r));
 
   // 主开发 r14065 V2: A LINK THAT TAKES AN ARCHIVE BACK SERVES IT AT ONCE — one mailbox alone on the hub, its reader idle (as after a start
   // where no record holds an archive): removed with its archive and linked again, its earlier rows are read and paged with no walk press
