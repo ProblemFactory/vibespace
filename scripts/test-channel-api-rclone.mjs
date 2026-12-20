@@ -460,13 +460,12 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
   if (!optIn) console.log('  · SKIPPED (named): the measure runs only on the box\'s own row (VS_RCLONE_REAL_ROW=1 — 主开发\'s host-binary row), its fast twin is test-mounts-oauth §5 (a stand-in)');
   else if (!there) ok(false, 'the box\'s row opted in but the pinned rclone is not at data/bin/rclone', bin);
   else {
-    const http = require('http'), net = require('net');
+    // THE PORT: rclone's authorize binds its own fixed sign-in port (lib/oauthutil bindPort, v1.69.3) — the leg claims none of its own: it
+    // reads the address rclone prints and answers there. Held by another program (a person's own sign-in?) ⇒ rclone cannot bind: NOT
+    // MEASURED, red by name; the leg touches nothing of that program
+    const http = require('http');
     const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-    const PORT = 53682;   // rclone's own sign-in port (lib/oauthutil bindPort, v1.69.3): the leg LISTENS on it to learn it is free, and touches no other program
-    const free = () => new Promise((r) => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(PORT, '127.0.0.1', () => s.close(() => r(true))); });
-    let isFree = await free(); for (let i = 0; !isFree && i < 60; i++) { await nap(1000); isFree = await free(); }
-    if (!isFree) ok(false, 'NOT MEASURED: rclone\'s sign-in port stayed held by another program for a minute (a person\'s own sign-in?) — the leg touched nothing of it; run the row again');
-    else {
+    {
       const seen = [];
       const srv = http.createServer((req, res) => {
         let body = ''; req.on('data', (d) => { body += d; });
@@ -488,25 +487,30 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
       const env = { PATH: '/usr/bin:/bin', HOME: home, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...MountManager.authorizeClientEnv('drive', ID, SEC), RCLONE_DRIVE_AUTH_URL: base + '/auth', RCLONE_DRIVE_TOKEN_URL: base + '/token' };
       const child = spawn(bin, ['authorize', 'drive', '--auth-no-open-browser'], { env, cwd: home, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
-      const closed = new Promise((r) => child.on('close', (code) => r(code)));
-      let local = null; for (let i = 0; !local && i < 200; i++) { local = (out.match(/http:\/\/127\.0\.0\.1:53682\/auth\?state=[\w-]+/) || [])[0] || null; if (!local) await nap(100); }
+      let ended = false; const closed = new Promise((r) => child.on('close', (code) => { ended = true; r(code); }));
+      let local = null; for (let i = 0; !local && !ended && i < 200; i++) { local = (out.match(/http:\/\/127\.0\.0\.1:\d+\/auth\?state=[\w-]+/) || [])[0] || null; if (!local) await nap(100); }
+      if (!local) local = (out.match(/http:\/\/127\.0\.0\.1:\d+\/auth\?state=[\w-]+/) || [])[0] || null;   // printed as it ended
+      const held = !local && /address already in use/i.test(out);
       let words = []; try { words = fs.readFileSync(`/proc/${child.pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch { }   // the leg's OWN child: its words as any process listing shows them
       let consentOk = false, state = null;
       if (local) {
         const loc = await new Promise((r) => http.get(local, (res) => { res.resume(); r(String(res.headers.location || '')); }).on('error', () => r('')));
         try { const u = new URL(loc); consentOk = loc.startsWith(base + '/auth') && u.searchParams.get('client_id') === ID; state = u.searchParams.get('state'); } catch { }
-        if (state) await new Promise((r) => http.get(`http://127.0.0.1:${PORT}/?state=${encodeURIComponent(state)}&code=e23d-code`, (res) => { res.resume(); res.on('end', r); }).on('error', r));
+        if (state) { const back = new URL('/', local); back.search = `?state=${encodeURIComponent(state)}&code=e23d-code`; await new Promise((r) => http.get(back.href, (res) => { res.resume(); res.on('end', r); }).on('error', r)); }   // the browser's return, at the address rclone printed
       }
       const code = await Promise.race([closed, nap(20000).then(() => 'still running')]);
       if (code === 'still running') child.kill('SIGKILL');
       await new Promise((r) => srv.close(r));
       const handed = seen.find((s) => s.grant === 'authorization_code' && s.code === 'e23d-code') || null;
       const tok = (out.match(/--->\s*(\{[\s\S]*?\})\s*<---/) || [])[1] || '';
-      ok(words.length === 4 && words[0] === bin && JSON.stringify(words.slice(1)) === JSON.stringify(['authorize', 'drive', '--auth-no-open-browser']) && !words.some((w) => w.includes(SEC) || w.includes(ID)),
-        'the authorize child\'s words (its /proc cmdline, what any process listing shows) hold neither the client id nor the secret', mask(words.join(' ')));
-      ok(!!local && consentOk, 'THE MEASURE (1): the consent address rclone builds names the client id it read from its ENVIRONMENT (no client word given)', { local: !!local, consentOk, out: mask(out).slice(-400) });
-      ok(!!handed && handed.id === ID && handed.secret === SEC && /"access_token":"e23d-access"/.test(tok) && code === 0,
-        'THE MEASURE (2): the token exchange is handed the client id AND the secret from the environment (the local token server reads both), and rclone prints the token between its marks and exits 0', { handed: !!handed, id: !!handed && handed.id === ID, secret: !!handed && handed.secret === SEC, token: !!tok, code, out: mask(out).slice(-400) });
+      if (held) ok(false, 'NOT MEASURED: rclone could not bind its sign-in port — another program holds it (a person\'s own sign-in?); the leg touched nothing of it: run the row again', mask(out).slice(-300));
+      else {
+        ok(words.length === 4 && words[0] === bin && JSON.stringify(words.slice(1)) === JSON.stringify(['authorize', 'drive', '--auth-no-open-browser']) && !words.some((w) => w.includes(SEC) || w.includes(ID)),
+          'the authorize child\'s words (its /proc cmdline, what any process listing shows) hold neither the client id nor the secret', mask(words.join(' ')));
+        ok(!!local && consentOk, 'THE MEASURE (1): the consent address rclone builds names the client id it read from its ENVIRONMENT (no client word given)', { local: !!local, consentOk, out: mask(out).slice(-400) });
+        ok(!!handed && handed.id === ID && handed.secret === SEC && /"access_token":"e23d-access"/.test(tok) && code === 0,
+          'THE MEASURE (2): the token exchange is handed the client id AND the secret from the environment (the local token server reads both), and rclone prints the token between its marks and exits 0', { handed: !!handed, id: !!handed && handed.id === ID, secret: !!handed && handed.secret === SEC, token: !!tok, code, out: mask(out).slice(-400) });
+      }
     }
   }
 }

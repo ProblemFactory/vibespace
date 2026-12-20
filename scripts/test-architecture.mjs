@@ -5668,7 +5668,6 @@ await section(async () => {
     'test-browser-stuck.mjs': [[8080], 'a verdict sentence\'s text'],
     'test-browser-switch.mjs': [[1234], 'navFacts parses CLI output text'],
     'test-browser-verbs.mjs': [[3000, 3128, 4444], 'the verb classifier table, a proxy config VALUE, a stub answer\'s env compared as text'],
-    'test-channel-api-rclone.mjs': [[53682], 'CONTRACT: rclone\'s own sign-in port (v1.69.3 lib/oauthutil bindPort) — ⑪d, the box\'s own row alone, plays the browser against the pinned authorize; the leg learns the port is free by listening on it, never dials another program'],
     'test-channels-egress.mjs': [[3456], 'an egress-census input file\'s text'],
     'test-channels-slack-shape.mjs': [[3000], 'the redirect-URL classifier table — ' + PURE],
     'test-desktop-apps.mjs': [[3456, 8080], 'the browser argv builder / URL validator — ' + PURE],
