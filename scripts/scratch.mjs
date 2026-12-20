@@ -1454,7 +1454,7 @@ export function portBand() {
   try { text = fs.readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf-8'); } catch { text = null; }
   PORT_BAND = portBandOf(text);
   const fb = PORT_BAND.fallback, said = [fb.live && `live picks: ${fb.live}`, fb.dead && `dead picks: ${fb.dead}`].filter(Boolean);
-  if (said.length) process.stderr.write(`[scratch] PORTS FALL BACK — ${said.join('; ')} — picked by the old road (a listen on port 0: a number let go can be handed to another listen in its gap)\n`);
+  if (said.length) process.stderr.write(`[scratch] PORTS FALL BACK — ${said.join('; ')} — ${fb.live ? 'live picks by the old road (a listen on port 0: a number let go can be handed to another listen in its gap)' : ''}${fb.live && fb.dead ? '; ' : ''}${fb.dead ? `dead picks still by a refused connect in ${DEAD_BAND.join('–')}, never a listen (inside the range a number can be handed out in its gap)` : ''}\n`);
   return PORT_BAND;
 }
 // THE CLAIM (主开发 r13904 / r13926, lane bl-tests-a, 2026-12-19). The band keeps the kernel off a pick; it did not keep another
@@ -1518,7 +1518,29 @@ const listenOn = (port) => new Promise((res, rej) => {
   s.listen(port, '127.0.0.1', () => res(s));
 });
 const listen0 = () => listenOn(0);
+// 主开发 r14415 (lane bl-tests-a): A DEAD PICK NEVER LISTENS. The product's port watch (src/port-forward.js: a pass every 30 s over the
+// machine a hub runs on) toasts every NEW listener at or under 32767 to every page of that hub, once a port — so a dead pick proved by
+// a bind in 10000–19999, however short, could show a person «a new port» a test made. A dead pick is CLAIMED by its abstract name as
+// every pick is, and proved dead by a REFUSED CONNECT to it on the loopback: a connect that is answered, or that says anything but
+// refused within its bound, is no dead port (its claim is given back, another number is tried). Nothing of ours listens there.
+const REFUSE_MS = 1000;
+const refusedAt = (port, ms = REFUSE_MS) => new Promise((res) => {
+  const c = net.connect({ port, host: '127.0.0.1' }); let done = false;
+  const end = (v) => { if (done) return; done = true; clearTimeout(t); c.destroy(); res(v); };
+  const t = setTimeout(() => end(false), ms);
+  c.once('connect', () => end(false)); c.once('error', (e) => end(!!e && e.code === 'ECONNREFUSED'));
+});
 const PICK_TRIES = 64;
+async function pickDeadIn([a, b], { random = Math.random, claim = true } = {}, taken = new Set()) {
+  for (let i = 0; i < PICK_TRIES; i++) {
+    const port = a + Math.floor(random() * (b - a + 1));
+    if (taken.has(port)) continue;   // one call's picks are distinct whether or not the claims are on
+    if (claim && (await claimPort(port)) === false) continue;   // another live process claims it — or this one picked it already
+    if (await refusedAt(port)) return port;
+    if (claim) await releasePort(port);   // something answered there (or no refusal came): not a dead port
+  }
+  throw new Error(`scratch ports: ${PICK_TRIES} random ports in ${a}–${b} were all claimed or answered — no dead port found`);
+}
 async function pickIn([a, b], { random = Math.random, claim = true } = {}) {
   for (let i = 0; i < PICK_TRIES; i++) {
     const port = a + Math.floor(random() * (b - a + 1));   // random over the whole band, each try
@@ -1531,6 +1553,12 @@ async function pickIn([a, b], { random = Math.random, claim = true } = {}) {
  *  stood, unclaimed — the red at will's copy. Every caller in this file hands neither. */
 export async function picksWith(n, kind, opts = {}) {
   const band = portBand(), servers = [];
+  if (kind === 'dead' && opts.prove !== 'bind') {   // 主开发 r14415: a dead pick never listens — claimed, then a refused connect
+    const ports = [];
+    try { for (let i = 0; i < n; i++) ports.push(await pickDeadIn(band.dead || DEAD_BAND, opts, new Set(ports))); }
+    catch (e) { if (opts.claim !== false) await Promise.all(ports.map((q) => releasePort(q))); throw e; }
+    return ports;
+  }
   try { for (let i = 0; i < n; i++) servers.push(band[kind] ? await pickIn(band[kind], opts) : await listen0()); }
   catch (e) {
     if (band[kind] && opts.claim !== false) await Promise.all(servers.map((s) => releasePort(s.address().port)));
@@ -1548,7 +1576,7 @@ export async function freePorts(n) { return picks(n, 'live'); }
 
 export async function freePort() { return (await freePorts(1))[0]; }
 
-/** A DEAD loopback port: bound, read, closed — a port nothing on this box holds, from the DEAD band (10000–19999: under
+/** A DEAD loopback port: claimed and proved dead by a REFUSED CONNECT — never a listen (主开发 r14415) — a port nothing on this box holds, from the DEAD band (10000–19999: under
  *  every product band, outside the kernel's local port range, so no listen on port 0 is ever handed it): a connect is refused. Dead for the NEXT SECONDS only: use it at once, never write it down. NEVER a
  *  fixed "nobody listens on 19888" literal (2026-10-06, mirror-green-220: test-browser-ephemeral's fake answered
  *  `get cdp-url` with ws://127.0.0.1:19888 — another project's workbench listened there on the dev box and answered

@@ -5738,6 +5738,29 @@ await section(async () => {
     console.log(`  · §81b THE CENSUS LINE: this box's local port range ${band.range.join('–')} (read at run time); live picks from ${band.live.join('–')} (above it: the port watch ignores a listener above 32767), dead picks from ${band.dead.join('–')} (under the agent door's 20000–32767), random over each band`);
     ok(live.every((p) => inBand(p, band.live)) && dead.every((p) => inBand(p, band.dead)) && new Set(live).size === 8 && new Set(dead).size === 8,
       '§81b eight live picks in the live band and eight dead picks in the dead band, none inside the range — none can be handed to another listen on port 0', { live, dead, band });
+    // 主开发 r14415: A DEAD PICK NEVER LISTENS — the product's port watch toasts a new listener at or under 32767 to every page of a
+    // hub. Read from this process's OWN fds (/proc/self/fd → the socket inodes; /proc/self/net/tcp → which of them LISTEN, on what
+    // port — an unref'd server too), sampled at every turn while the picks run. RED FORMED AT WILL: the pick as it stood (a bind).
+    const ownListeners = () => {
+      let fds = []; try { fds = fs.readdirSync('/proc/self/fd'); } catch { return null; }
+      const mine = new Set(); for (const fd of fds) { try { const m = /^socket:\[(\d+)\]$/.exec(fs.readlinkSync(`/proc/self/fd/${fd}`)); if (m) mine.add(m[1]); } catch { } }
+      const out = []; for (const f of ['/proc/self/net/tcp', '/proc/self/net/tcp6']) { let t = ''; try { t = fs.readFileSync(f, 'utf-8'); } catch { continue; }
+        for (const l of t.split('\n').slice(1)) { const c = l.trim().split(/\s+/); if (c.length > 9 && c[3] === '0A' && mine.has(c[9])) out.push(parseInt(c[1].split(':').pop(), 16)); } }
+      return out;
+    };
+    const deadSeenWhile = async (fn) => {
+      const seen = new Set(); let on = true, reads = 0;
+      const loop = (async () => { while (on) { const l = ownListeners(); if (l) { reads++; for (const q of l) if (inBand(q, band.dead)) seen.add(q); } await new Promise((r) => setImmediate(r)); } })();
+      try { await fn(); } finally { on = false; await loop; }
+      return { seen: [...seen], reads };
+    };
+    if (ownListeners() === null) console.log('  ⊘ §81b NOT FORMED — this process\'s own fds cannot be read here (/proc/self/fd): the dead pick\'s listen is not read');
+    else {
+      const run = await deadSeenWhile(() => S.deadPorts(8));
+      ok(run.reads > 0 && run.seen.length === 0, `§81b A DEAD PICK NEVER LISTENS (主开发 r14415): during eight dead picks no listener of this process stood in the dead band ${band.dead.join('–')} (read ${run.reads} times from its own fds) — a refused connect proves each, the product's port watch has nothing to toast`, run);
+      const red = await deadSeenWhile(() => S.picksWith(4, 'dead', { prove: 'bind' }));
+      ok(red.seen.length > 0, `RED FORMED AT WILL (主开发 r14415): the dead pick as it stood — a bind in the dead band, held until all are chosen, closed — IS a listener of this process there (${red.seen.length} seen in ${red.reads} reads): what the port watch would toast`, red);
+    }
     const was = await new Promise((res, rej) => { const srv = net81.createServer(); srv.once('error', rej); srv.listen(0, '127.0.0.1', () => { const port = srv.address().port; srv.close(() => res(port)); }); });
     ok(band.range !== null && inBand(was, band.range), `RED FORMED AT WILL (主开发 r13736, the 3268ca630 stray): the pick as it was — a listen on port 0, read, closed — lies INSIDE the range the kernel hands to every listen on port 0 (${was} in ${band.range && band.range.join('–')}): a number let go there could be handed to another suite's stand-in (the collision itself is not replayed)`);
   }
