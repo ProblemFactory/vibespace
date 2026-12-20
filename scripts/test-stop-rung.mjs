@@ -608,13 +608,16 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // the main forks on it (outside its group, carrying the run's mark — in no listing of the act) before it answers (the shapes read here, by
   // the walk's own answer). What catches it: the run's mark walk the act starts AFTER its kills (it reads after the child was born), judged
   // by the shapes that walk read. RED: a copy with no mark walk after the act — the child born in the gap is left
-  const LATE = (dd, ids) => { let first = true; return { shapeWalk: { runImpl: (c, a, o) => {
-    if (!first) return inProcessWalker(PI)(c, a, o);
+  // train 2.369.452's hosted try (主开发 r14530): THE SCENE FORMS BY CONSTRUCTION — the trigger drops only at a shape ask made while the act is
+  // in flight (its record on the job, not done): the child is then born after the act read its tree, never before it
+  const LATE = (dd, ids, at = {}) => { let first = true; return { shapeWalk: { runImpl: (c, a, o) => {
+    const inAct = !!at.jm && [...at.jm.jobs.values()].some((j) => j._killAct && !j._killAct.done);
+    if (!first || !inAct) return inProcessWalker(PI)(c, a, o);
     first = false; fs.writeFileSync(path.join(dd, 'trig'), '');
     return until(() => pidIn(path.join(dd, 'late.pid')) > 1 && PI.aliveIdentity(PI.identityOf(pidIn(path.join(dd, 'late.pid')))) === true, 5000).then(() => { ids.late = PI.identityOf(pidIn(path.join(dd, 'late.pid'))); mine.push(ids.late); return inProcessWalker(PI)(c, a, o); });
   } } }; };
   const R_NOMARK = MJ.load('src/jobs.js', anchored(JS6, '    const marks = !!(run0 && run0.startedAt) && !(sc && sc.dir), ko = marks ? ', '    const marks = false, ko = marks ? ', 'B-6eab: no mark walk after the act'), 'b6eab-nomark');
-  const aScene = (Mod, tag, expect) => { const dd = path.join(D, tag), ids0 = {}; fs.mkdirSync(dd, { recursive: true }); return scene6(Mod, tag, { late: true, expect, deps: { ...LATE(dd, ids0), killActMs: 5000 }, hook: ({ ids }) => { Object.defineProperty(ids, 'late', { get: () => ids0.late, set: (v) => { ids0.late = v; }, enumerable: true }); } }); };
+  const aScene = (Mod, tag, expect) => { const dd = path.join(D, tag), ids0 = {}, at = {}; fs.mkdirSync(dd, { recursive: true }); return scene6(Mod, tag, { late: true, expect, deps: { ...LATE(dd, ids0, at), killActMs: 5000 }, hook: ({ ids, jm }) => { at.jm = jm; Object.defineProperty(ids, 'late', { get: () => ids0.late, set: (v) => { ids0.late = v; }, enumerable: true }); } }); };
   MW.setRunImpl(null);   // the walk's own child (the product's road) — a scene's stand-in rides its own engine's seam
   PI.hubShapedIn = (p, ...rest) => { const k = Number(p); calls.push(k); if (lawPids.has(k) || lawRPids.has(k)) { const t = Date.now(); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); heldMs += Date.now() - t; } return sh0(p, ...rest); };
   let law, lawR, b, bR, c, cR, a, aR;
@@ -636,9 +639,27 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // the reply's own words are the act's (done: what it held, if any; at its bound: «still being judged») — judged in §12, not here
   ok(cw.priorHeld === true && cw.doneAtRelease === true && cw.askInAtRelease != null, `(c) THE BOUND FROM THE ACT's START: with an earlier shape ask HELD — still held when the act ended — the act ENDED ON ITS OWN, its asks ending ${cw.askInAtRelease} ms into its ${C_ACT_MS} ms bound (its own record; its wait for that ask counted in it); the press answered while the earlier ask was still held (${cw.actDone ? 'the act done' : cw.kill && cw.kill.pending ? '«still being judged» at its bound' : 'its reply in'} at ${cw.answeredIn} ms)`, cw);
   ok(cR.cap.priorHeldAtAnswer === true && cR.cap.doneAtRelease === false, 'RED (the wait for an earlier ask not bounded, in a copy): one act bound past the press\'s answer the act was still waiting on the earlier ask — it never ends on its own (the law above bites)', { actDone: cR.cap.actDone, doneAtRelease: cR.cap.doneAtRelease });
-  const aw = { lateAlive: a.after && a.after.lateAlive, outAlive: a.after && a.after.outAlive, said: /carrying its run's mark outside its group \(re-parented\)/.test(logOf(a)) };
-  ok(aw.lateAlive === false && aw.outAlive === false && aw.said, '(a) A CHILD BORN BETWEEN THE LISTING AND THE WALK\'s ANSWER (outside its group, in no listing of the act) is caught by the run\'s mark walk the act starts after its kills — judged by the shapes that walk read, and killed', aw);
-  ok(aR.after && aR.after.lateAlive === true, 'RED (no mark walk after the act, in a copy): the child born in the gap is left running (the law above bites)', { lateAlive: aR.after && aR.after.lateAlive });
+  // 主开发 r14530 / r14539: THE LAW JUDGED BY THE ROAD THE PRODUCT TOOK, AND SAID — the forced end's own line and the job's [jobs] lines
+  // printed beside the facts. NOT FORMED by name only where the scene did not form: no child born, or the act's FIRST listing already counted
+  // it («2 processes it started outside its group»: born before the act read its tree). ROAD ONE: the act's own mark walk signalled the child
+  // (its sentence «… carrying its run's mark outside its group (re-parented)»). ROAD TWO (a loaded machine's lawful road): the forced line says
+  // the mark could not be read whole, and a later line of the job's log names what carried its mark (the next road's own words). Red only
+  // for a child left alive or an end that no road said
+  const logLines = (r) => logOf(r).split('\n');
+  const formOf = (r) => {
+    const L = logLines(r), fi = L.map((l) => l.includes('its forced end')).lastIndexOf(true), l = fi >= 0 ? L[fi] : '';
+    const m = /killed (\d+) process(?:es)? it started outside its group/.exec(l), listed = m ? Number(m[1]) : 0;
+    const born = !!(r.after && r.after.lateAlive !== null && r.after.lateAlive !== undefined);
+    const roadOne = /carrying its run's mark outside its group \(re-parented\)/.test(l), partial = /its mark could not be read|its mark's scan read/.test(l);
+    const later = fi >= 0 ? L.slice(fi + 1).filter((x) => x.includes('[jobs]') && /mark/.test(x)) : [];
+    return { born, listed, formed: born && listed === 1, road: roadOne ? 'one' : partial && later.length ? 'two' : partial ? 'two (no later line)' : 'none', line: l.slice(-400), later: later.map((x) => x.slice(0, 300)), jobsLines: L.filter((x) => x.includes('[jobs]')).slice(-6).map((x) => x.slice(0, 300)) };
+  };
+  const aForm = formOf(a), aRForm = formOf(aR);
+  const aw = { lateAlive: a.after && a.after.lateAlive, outAlive: a.after && a.after.outAlive, ...aForm };
+  if (!aForm.formed) ok(false, `NOT FORMED — (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: ${!aForm.born ? 'the child was never born (no shape ask while the act ran)' : `the act's FIRST listing already counted it (${aForm.listed} processes it started outside its group: born before the act read its tree)`} — nothing of it is judged`, aw);
+  else ok(aw.lateAlive === false && aw.outAlive === false && (aForm.road === 'one' || aForm.road === 'two'), `(a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER (outside its group, in no listing of the act) does not escape — judged by the road the product took: ${aForm.road === 'one' ? 'ROAD ONE, the run\'s mark walk the act starts after its kills signalled it (its sentence said)' : aForm.road === 'two' ? 'ROAD TWO, the act\'s walk could not read the mark whole (said) and the next road ended it (its own words)' : `NO ROAD SAID its end (road: ${aForm.road})`}`, aw);
+  if (!(aRForm.born && aRForm.listed === 1)) ok(false, `NOT FORMED — RED (no mark walk after the act, in a copy): ${!aRForm.born ? 'the child was never born (no shape ask while the act ran)' : `the act's FIRST listing already counted it (${aRForm.listed})`} — nothing of it is judged`, { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
+  else ok(aR.after && aR.after.lateAlive === true, 'RED (no mark walk after the act, in a copy): the child born in the gap is left running (the law above bites) — red by a child ALIVE, whatever the road', { lateAlive: aR.after && aR.after.lateAlive, ...aRForm });
 }
 console.log('§15 主开发 r12408 / r12417 / r12425 — THE STOP AT ITS INTENT\'s BOUND: one telling a process, by construction (the word in memory before the group\'s signal)');
 {
