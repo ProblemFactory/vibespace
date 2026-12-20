@@ -19,6 +19,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
+let CX_PACE = '';   // B-54e3 S3 (主开发 r14394): the codex ring's parse at its largest, one read and ten at once — carried in the closing line too
 let C3_PACE = '';   // 主开发 r9049 (1): the loop's longest turn in one act at the ring's bound and in a first pass over hundreds of candidates — carried in the closing line too
 let C2_COST = '';   // r8512 (a): the cost of the off-screen part over a thousand stand-in conversations — carried in the closing line (a green run keeps only that line)
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
@@ -1036,32 +1037,45 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         'old-page': { caps: SHOW_CAPS },
         rebuild: { prep: ({ s }) => { s._rebuildPromise = new Promise(() => { }); } },
         harness: { prep: ({ s }) => { s.backend = 'opencode'; } },   // B-54e3 (r14378): codex reads its ring now — opencode still does not
-        queued: { prep: ({ s }) => { s._normalizer.queueState = () => [{ id: 'q-1', text: 'the next message' }]; } },   // B-54e3 (r14378 (4)): a queued message
-        goal: { prep: ({ s }) => { s._goalStatus = 'active'; } },   // B-54e3 (r14378 (4)): a goal that runs
+        queued: { prep: ({ s }) => { s.backend = 'codex'; s.pty = { write() { } }; s._normalizer.queueState = () => [{ id: 'q-1', text: 'the next message' }]; } },   // B-54e3 (r14394 M2): a CODEX queue item, its process live
         attaching: { prep: ({ s }) => { for (const e of s.clients.values()) e.pending = true; } },   // r8975 (1): an entry still in its attach's waits
         unreadable: { prep: ({ s }) => { s.host = 'machine-away'; } },   // r8975 (4): on a paired machine whose link is not online
       })) { const b = await letGo('c3-bar-' + k, { ...o, act: 'one' }); await turns(3); bars[k] = { why: b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }
-      { const b = await letGo('c3-bar-asking-codex', { act: 'one', prep: ({ s }) => { s._normalizer.pendingApprovals = new Map([['req-1', { method: 'item/commandExecution/requestApproval' }]]); } }); await turns(3); bars['asking (codex\'s own list)'] = { why: b.res.why === 'asking' ? 'asking (codex\'s own list)' : b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }   // B-54e3 (r14378 (4)): a codex question waiting
+      { const b = await letGo('c3-bar-asking-codex', { act: 'one', prep: ({ s }) => { s.backend = 'codex'; s.pty = { write() { } }; s._normalizer.pendingApprovals = new Map([['req-1', { method: 'item/commandExecution/requestApproval' }]]); } }); await turns(3); bars['asking (codex\'s own list)'] = { why: b.res.why === 'asking' ? 'asking (codex\'s own list)' : b.res.why, loaded: b.loaded, frames: b.frames, w: b.w1 === b.w0 }; }   // B-54e3 (r14378 (4)): a codex question waiting
       ok(Object.entries(bars).every(([k, b]) => b.why === k && b.loaded === true && b.frames === 0 && b.w),
-        'C3 (memo 2 + r8894 (4) + r8975 (1) (4) + B-54e3 r14378 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting (and a codex question in its manager\'s own list); a QUEUED message; a GOAL that runs; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring (opencode); an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
-      // B-54e3 (主开发 r14378 (4)): THE THREE HOLDS THE UNIT ADDS, judged by the clock's own verdict (letGoBar) on a conversation free in every
-      // other fact; RED: a copy of the clock with the three lines out (the release's verdict) lets each one go
+        'C3 (memo 2 + r8894 (4) + r8975 (1) (4) + B-54e3 r14378 (4)): NOT let go — off screen for less than the whole floor; shown on a page; a turn running; a question waiting (and a codex question in its manager\'s own list, its process live); a CODEX queue item, its process live; a page attached that never said «history-let-go» (an older page); a rebuild in flight; a harness that reads no output ring (opencode); an attach still in its waits; a paired machine whose link is not online — each said by name, the history kept whole, no frame', JSON.stringify(bars));
+      // B-54e3 (主开发 r14394 M1 / M2 / M3): THE HOLDS AS RULED, by the clock's own verdict (letGoBar) on a conversation free in every other
+      // fact. M1: a goal's «active» status holds nothing (a stored word). M2: a queue item holds only where the store does not declare that
+      // its ring carries the owed queue record (claude's does) and only while the process lives. M3: codex's own list of questions waiting
+      // holds only while the process lives. REDS: the clock as ab616c0d9 had it (the goal line, the queue line and the questions' line
+      // unbounded) — each scene the cure lets go is held there
       {
         const SCm = require(path.join(REPO, 'src/shown-clock.js'));
         const { mutantCopies: mcH } = await import('./mutant-copy.mjs');
         const { anchored: anchH } = await import('./scratch.mjs');
         const AT = 11 * 60 * 1000 + 10;
-        const free = () => ({ mode: 'chat', _historyLoaded: true, _loadedAt: 1, _shown: { by: new Set(), endAt: 1, startAt: 0 }, clients: new Map(), _normalizer: { queueState: () => [] } });
-        const PLANT = { asking: (x) => { x._normalizer.pendingApprovals = new Map([['req-1', {}]]); }, queued: (x) => { x._normalizer.queueState = () => [{ id: 'q-1' }]; }, goal: (x) => { x._goalStatus = 'active'; } };
-        const verdicts = (SCx) => Object.fromEntries(Object.entries(PLANT).map(([k, f]) => { const x = free(); f(x); return [k, SCx.letGoBar(x, AT, { ringOk: true })]; }));
+        const conv = ({ live = true, ended = false } = {}) => ({ mode: 'chat', _historyLoaded: true, _loadedAt: 1, _shown: { by: new Set(), endAt: 1, startAt: 0 }, clients: new Map(), _normalizer: { queueState: () => [] }, ...(live ? { pty: { write() { } } } : {}), ...(ended ? { _endState: 'not-proven-gone' } : {}) });
+        const withQ = (x) => { x._normalizer.queueState = () => [{ id: 'q-1' }]; return x; }, withAsk = (x) => { x._normalizer.pendingApprovals = new Map([['req-1', {}]]); return x; };
+        const SCENES = {
+          goal: [conv(), { ringKeepsQueue: false }, (x) => { x._goalStatus = 'active'; }],
+          'claude queue, live': [withQ(conv()), { ringKeepsQueue: true }],
+          'codex queue, live': [withQ(conv()), { ringKeepsQueue: false }],
+          'codex queue, process gone': [withQ(conv({ live: false })), { ringKeepsQueue: false }],
+          'codex queue, row ended': [withQ(conv({ ended: true })), { ringKeepsQueue: false }],
+          'codex question, live': [withAsk(conv()), { ringKeepsQueue: false }],
+          'codex question, process gone': [withAsk(conv({ live: false })), { ringKeepsQueue: false }],
+        };
+        const verdicts = (SCx) => Object.fromEntries(Object.entries(SCENES).map(([k, [x, o, f]]) => { const y = { ...x, _normalizer: { ...x._normalizer } }; if (f) f(y); return [k, SCx.letGoBar(y, AT, { ringOk: true, ...o })]; }));
         const scSrc = fs.readFileSync(path.join(REPO, 'src/shown-clock.js'), 'utf8');
-        let redSrc = anchH(scSrc, "  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0) return true;", '  // B-54e3 RED: codex\'s own list not read', 'b54e3-holds-asking');
-        redSrc = anchH(redSrc, "  { const mm = s._normalizer, q = mm && typeof mm.queueState === 'function' ? mm.queueState() : null; if (Array.isArray(q) && q.length > 0) return 'queued'; }", '  // B-54e3 RED: no queued hold', 'b54e3-holds-queued');
-        redSrc = anchH(redSrc, "  if (s._goalStatus === 'active') return 'goal';", '  // B-54e3 RED: no goal hold', 'b54e3-holds-goal');
-        const SCred = require(mcH('b54e3-holds', REPO).write('src/shown-clock.js', redSrc, 'b54e3-holds'));
-        const V = verdicts(SCm), VR = verdicts(SCred), F = SCm.letGoBar(free(), AT, { ringOk: true });
-        ok(F === null && V.asking === 'asking' && V.queued === 'queued' && V.goal === 'goal' && VR.asking === null && VR.queued === null && VR.goal === null,
-          `B-54e3 (主开发 r14378 (4)): the clock holds a codex question waiting (its manager's own list), a queued message and a goal that runs (${JSON.stringify(V)}; the same conversation free otherwise: ${F}); RED (the clock without the three lines — the release's): each one may be let go (${JSON.stringify(VR)})`, JSON.stringify({ V, VR, F }));
+        let redSrc = anchH(scSrc, "  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0 && processLives(session)) return true;", "  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0) return true;", 'b54e3-ab616-asking');
+        redSrc = anchH(redSrc, "  if (!ringKeepsQueue && processLives(s)) { const mm = s._normalizer,", "  { const mm = s._normalizer,", 'b54e3-ab616-queued');
+        redSrc = anchH(redSrc, "  if (s.clients && typeof s.clients.entries === 'function') for (const [k, c] of s.clients.entries()) if (!(k && k._headless === true)", "  if (s._goalStatus === 'active') return 'goal';\n  if (s.clients && typeof s.clients.entries === 'function') for (const [k, c] of s.clients.entries()) if (!(k && k._headless === true)", 'b54e3-ab616-goal');
+        const SCred = require(mcH('b54e3-holds-ab616', REPO).write('src/shown-clock.js', redSrc, 'b54e3-holds-ab616'));
+        const V = verdicts(SCm), VR = verdicts(SCred);
+        ok(V.goal === null && V['claude queue, live'] === null && V['codex queue, live'] === 'queued' && V['codex queue, process gone'] === null && V['codex queue, row ended'] === null
+          && V['codex question, live'] === 'asking' && V['codex question, process gone'] === null
+          && VR.goal === 'goal' && VR['claude queue, live'] === 'queued' && VR['codex queue, process gone'] === 'queued' && VR['codex question, process gone'] === 'asking',
+          `B-54e3 (主开发 r14394 M1–M3): a goal's «active» status holds nothing; a queue item holds a CODEX conversation whose process lives and nothing else (a claude ring carries it; an ended process's list is no queue); codex's questions waiting hold only while its process lives — ${JSON.stringify(V)}; RED (the clock as ab616c0d9 had it): ${JSON.stringify(VR)}`, JSON.stringify({ V, VR }));
       }
       // B-54e3 (主开发 r14378): THE CODEX RING READER, the real one — a stand-in rollout of three turns in this run's scratch HOME and an
       // output ring holding the third: asked for the ring alone (both roads, rawAsync and the sync raw) it reads NO rollout — the ring's
@@ -1098,6 +1112,79 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           && whole.includes('old turn one') && whole.includes('ring turn three') && drawn.cards > 0 && drawn.said && !drawn.old && drawn.loaded === false && drawn.cause === 'not_shown'
           && red.includes('old turn one'),
           `B-54e3 (主开发 r14378): THE CODEX RING READER reads no rollout — asked for the ring alone it holds the ring's turn only (${JSON.stringify(ring)}, the sync road the same), never «not found»; read whole it holds all three (${JSON.stringify(whole)}); the codex manager draws the ring alone, not loaded (${JSON.stringify(drawn)}); RED (the reader without its two ring-only lines — the release's): it reads the rollout (${JSON.stringify(red)})`, JSON.stringify({ ring, sync, whole, drawn, red }));
+
+        // S1 (主开发 r14394): THE REAL FACTORY — src/server/mounts-plugins-wiring.js createSessionMessages, its own text compiled with the real
+        // reader classes (it is a function of the wiring's create(): no hub is composed for it), asked for the ring alone for a codex
+        // conversation: the reader it makes is ring-only. RED: the same text with the word dropped from its codex line (the release's)
+        const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+        const factoryOf = (text) => {
+          const at = text.indexOf('function createSessionMessages(session, sessionId, { ringOnly = false } = {}) {'), end = text.indexOf('\n}\n', at);
+          if (at < 0 || end < 0) return null;
+          const SSx = require(path.join(REPO, 'src/session-store.js'));
+          return new Function('activeSessions', 'BUFFERS_DIR', 'PERMISSION_MODES', 'CodexSessionMessages', 'SessionMessages', 'require', text.slice(at, end + 2) + '\nreturn createSessionMessages;')(
+            new Map(), scratchDir, ['default'], CXS.CodexSessionMessages, SSx.SessionMessages, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')));
+        };
+        const realFactory = factoryOf(WIRE);
+        const redFactory = factoryOf(anchR(WIRE, "    ? new CodexSessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR, ringOnly })", "    ? new CodexSessionMessages(session, sessionId, { buffersDir: BUFFERS_DIR })", 'b54e3-s1-word'));
+        const fx = { ring: realFactory && realFactory(sess(), 'cx-f1', { ringOnly: true }), whole: realFactory && realFactory(sess(), 'cx-f2', {}), red: redFactory && redFactory(sess(), 'cx-f3', { ringOnly: true }) };
+        const fxSaid = { ring: !!(fx.ring && fx.ring._ringOnly === true && fx.ring instanceof CXS.CodexSessionMessages), whole: !!(fx.whole && fx.whole._ringOnly === false), red: !!(fx.red && fx.red._ringOnly === false) };
+        ok(fxSaid.ring && fxSaid.whole && fxSaid.red,
+          `B-54e3 S1 (主开发 r14394): the REAL factory's text, compiled with the real readers, makes a ring-only codex reader when asked for the ring alone and a whole one otherwise; RED (the word dropped from its codex line — the release's): the reader is whole (${JSON.stringify(fxSaid)})`, JSON.stringify(fxSaid));
+
+        // S2 (主开发 r14394): A CODEX CONVERSATION LET GO END TO END through the real attach, the real factory and the real reader: shown, its
+        // history loaded whole (the stand-in rollout); hidden past the floor; the act — done, «not loaded» (not_shown), ONE let-go frame;
+        // then a shown attach loads it whole again, every turn drawn ONCE (no record doubled)
+        {
+          const cxSessions = new Map(), sid = 'sb-cx-e2e-0';
+          const ctx = new Proxy({ activeSessions: cxSessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+            broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: realFactory }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+          const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+          WSH.registerWsHandler(wss, ctx);
+          const s = { ...sess(), name: sid, _normalizer: createMessageManager('codex', sid), _historyLoaded: false, _normEpoch: 1 };
+          cxSessions.set(sid, s);
+          const h = {}, frames = []; const sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wss.clients.add(sock); on.connection(sock);
+          const attachedN = () => frames.filter((f) => f.type === 'attached' && f.sessionId === sid).length;
+          const LETC = [...SHOW_CAPS, HWm.LET_GO_CAP];
+          const turnsDrawn = () => { const t = JSON.stringify(s._normalizer.messages.map((m) => m.content)); return ['old turn one', 'old turn two', 'ring turn three'].map((w) => t.split(w).length - 1); };
+          LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+          h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: LETC }));
+          const first = await untilMs(() => attachedN() === 1 && s._historyLoaded === true, 2000);
+          const drawn1 = turnsDrawn();
+          h.message(JSON.stringify({ type: 'view-shown', sessionId: sid, shown: false })); await turns(5);
+          const clk = Date.now() + 10 * 60 * 1000 + 1000;
+          HR.setNow(() => clk); HR.setFloor(10 * 60 * 1000); HR.setBudget(1); HR.setJournal(() => { });
+          const act = await HR.releaseHistory(s, sid);
+          await turns(5);
+          const after = { done: act.done, why: act.why || null, loaded: s._historyLoaded, cause: s._historyNotLoaded || null, frames: frames.filter((f) => f.type === 'history-let-go' && f.sessionId === sid).length, drawn: turnsDrawn() };
+          HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null);
+          h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 3, caps: LETC }));
+          const again = await untilMs(() => attachedN() === 2 && s._historyLoaded === true, 2000);
+          const drawn2 = turnsDrawn();
+          ok(first && drawn1.every((n) => n >= 1) && after.done === true && after.loaded === false && after.cause === 'not_shown' && after.frames === 1 && after.drawn[0] === 0 && after.drawn[2] >= 1
+            && again && drawn2.join() === drawn1.join(),
+            `B-54e3 S2 (主开发 r14394): a CODEX conversation let go end to end — loaded whole by the real reader (each turn drawn ${JSON.stringify(drawn1)}), hidden past the floor, the act done, «not loaded» (not_shown), one let-go frame, drawn from its ring (${JSON.stringify(after.drawn)}); a shown attach then loads it whole again with every turn drawn as before (${JSON.stringify(drawn2)}: no record doubled)`, JSON.stringify({ first, drawn1, after, again, drawn2 }));
+        }
+
+        // S3 (主开发 r14394): THE PACE — the ring's parse now runs where the ring-only read is asked (before this unit a hidden codex attach
+        // went through the read line and a worker). At the LARGEST codex ring (codex-events cuts past 1 200 000 characters), the loop's
+        // longest HOLD (the wall gap less the main thread's own wait for a CPU: schedstat's second field) while ONE ring-only read runs,
+        // and while TEN run at once (the hidden attaches a start can bring together); the law here 50 ms. Printed beside: the same ring
+        // read on the sync road in one turn (what the unsliced parse and merge would hold)
+        {
+          let big = '';
+          for (let k = 0; big.length < 1200000; k++) big += turnOf(100 + k, `pace turn ${k} ` + 'x'.repeat(300)).map(line).join('');
+          const SCHED = (() => { try { return fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { return null; } })(), sbuf = Buffer.alloc(128);
+          const waitMs = () => { if (SCHED == null) return 0; try { const n = fs.readSync(SCHED, sbuf, 0, 128, 0); return Number(sbuf.toString('utf8', 0, n).trim().split(/\s+/)[1]) / 1e6 || 0; } catch { return 0; } };
+          const holdWatch = () => { let last = performance.now(), lastW = waitMs(), max = 0, on = true; const tick = () => { const t = performance.now(), w = waitMs(); const hold = (t - last) - (w - lastW); if (hold > max) max = hold; last = t; lastW = w; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; return max; }; };
+          const ringSess = () => ({ ...sess(), buffer: big });
+          const stop1 = holdWatch(); const r1 = new CXS.CodexSessionMessages(ringSess(), 'cx-pace-1', { ringOnly: true }); const recs1 = (await r1.rawAsync()).length; const one = stop1();
+          const stop10 = holdWatch(); const all10 = await Promise.all(Array.from({ length: 10 }, (_, i) => new CXS.CodexSessionMessages(ringSess(), 'cx-pace-x' + i, { ringOnly: true }).rawAsync())); const ten = stop10();
+          const t0 = performance.now(); const recsSync = new CXS.CodexSessionMessages(ringSess(), 'cx-pace-sync', { ringOnly: true }).raw().length; const syncMs = performance.now() - t0;
+          if (SCHED != null) fs.closeSync(SCHED);
+          CX_PACE = `the codex ring at its largest (${big.length} characters, ${recs1} records): one ring-only read's longest hold ${one.toFixed(1)} ms, ten at once ${ten.toFixed(1)} ms; the same ring on the sync road in one turn ${syncMs.toFixed(1)} ms`;
+          ok(recs1 > 0 && all10.every((r) => r.length === recs1) && recsSync === recs1 && one < 50 && ten < 50,
+            `B-54e3 S3 (主开发 r14394) THE PACE: ${CX_PACE} — no hold past 50 ms (the start's 250 ms law not approached)`, JSON.stringify({ one, ten, syncMs, recs1 }));
+        }
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go
       const OFF = await letGo('c3-off', { budget: 0 }), UNDER = await letGo('c3-under', { budget: 1e12 });
@@ -2276,5 +2363,5 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word on its attach AND its create (the creating page\'s client entry keeps it) and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
 }
 
-console.log(fail ? `\n${fail} FAILED (${pass} passed${C2_COST ? '; ' + C2_COST : ''}${C3_PACE ? '; ' + C3_PACE : ''})` : `\nALL PASS (${pass}${C2_COST ? '; ' + C2_COST : ''}${C3_PACE ? '; ' + C3_PACE : ''})`);
+console.log(fail ? `\n${fail} FAILED (${pass} passed${C2_COST ? '; ' + C2_COST : ''}${C3_PACE ? '; ' + C3_PACE : ''}${CX_PACE ? '; ' + CX_PACE : ''})` : `\nALL PASS (${pass}${C2_COST ? '; ' + C2_COST : ''}${C3_PACE ? '; ' + C3_PACE : ''}${CX_PACE ? '; ' + CX_PACE : ''})`);
 process.exit(fail ? 1 : 0);

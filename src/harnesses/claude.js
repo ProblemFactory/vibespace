@@ -339,6 +339,7 @@ module.exports = {
     hostUnanswered: store.hostUnansweredOf,        // …and the gap family reads it when its own fetch was throttled
     forgetUnanswered: store.forgetHostUnanswered,  // r8097 (3): a removed machine's notes go with it (src/hosts.js remove)
     warmTaskState: store.warmSessionJsonlAsync,    // B-299b A2: before EVERY taskState answer (the attach's payload) — the task-tool scan rides this warm
+    ringKeepsQueue: true,                          // B-54e3 (主开发 r14394 M2): its output ring carries the last OWED queue record through every trim (src/chat-ring.js) — a rebuild from it redraws the queue's rows, so C3 needs no «queued» hold for it
     ringReader: true,                              // STAGE B (r7043): its reader with { ringOnly: true } reads NO transcript — the output ring alone answers a window not on screen (status, asks, the queue, the live tasks)
     taskStateFromTranscript: true,                 // its task state is READ FROM ITS TRANSCRIPT: a conversation on another machine is asked of that machine (transcript-service taskState) — a harness whose state lives elsewhere (codex's wrapper side file) leaves it unset
     createReader: (session, sessionId, opts) => new store.SessionMessages(session, sessionId, opts || {}), // SessionMessages-shaped reader

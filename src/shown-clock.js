@@ -88,10 +88,19 @@ function factsOf(session) {
 
 /** A question or a permission waits for the person — THE CHEAP COUNT FIRST (r8512 (a)): a manager no card of which ever asked (its
  *  `_askIds` empty) waits for nothing, with no walk; else its pendingAsks (a walk of every card that asked). */
+/** B-54e3 (主开发 r14394 M2 / M3): THE CONVERSATION's PROCESS LIVES — a row not being ended (a person's end under way or not proven gone)
+ *  whose process handle stands or is being attached again (the re-attach ladder, its dtach socket alive). An exit SEEN removes the row
+ *  from the live list (src/server/session-stdout.js), so a row here with neither is one whose process is not known to run. PURE. */
+function processLives(session) {
+  const s = session;
+  return !!(s && typeof s === 'object' && !s._ending && !s._endState && (s.pty || s._ladder));
+}
 function askingNow(session) {
   const mm = session && session._normalizer;
   if (!mm) return false;
-  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0) return true;   // B-54e3 (主开发 r14378): codex's questions waiting — its manager's own list (an approval, an elicitation), never pendingAsks
+  // B-54e3 (主开发 r14378 / r14394 M3): codex's questions waiting — its manager's own list (an approval, an elicitation), never pendingAsks;
+  // an entry leaves that list only by its resolution record, so it counts only while the conversation's process lives
+  if (mm.pendingApprovals instanceof Map && mm.pendingApprovals.size > 0 && processLives(session)) return true;
   if (mm._askIds instanceof Set && mm._askIds.size === 0) return false;
   try { return typeof mm.pendingAsks === 'function' && (mm.pendingAsks() || []).length > 0; } catch { return false; }
 }
@@ -200,9 +209,11 @@ function noteUnseen(session, now) {
 /** WHY a loaded history may NOT be let go at `now` — or null when it may (memo 2's C3 candidate, 主开发 r8894 (4)). The facts in the
  *  order of their cost: not loaded; its harness reads no output ring (`ringOk` — the caller's word off the harness's store: since B-54e3
  *  (主开发 r14378) claude and codex read their ring; opencode and the ACP harnesses are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
- *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting (codex's own list too); a QUEUED message (the manager's queue, B-54e3); a GOAL that runs
- *  (its status «active», B-54e3 — 主开发 r14378 (4): a turn in flight, a question waiting, a queued message, a goal that runs are never let go); a PAGE attached that did
- *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'queued' | 'goal' | 'old-page' | null */
+ *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting (codex's own list too); a QUEUED message — only for a harness whose store does NOT declare
+ *  that its ring carries the owed queue record (`ringKeepsQueue`, the caller's word off the store: claude's does, src/chat-ring.js), and
+ *  only while the conversation's process lives (B-54e3, 主开发 r14394 M2; a goal's status is no hold, M1: a stored word nothing moves
+ *  off «active» at a Stop or an exit, and the goal bar reads the session's own fields); a PAGE attached that did
+ *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'queued' | 'old-page' | null */
 /** Is it RESIDENT past what C3 may keep — a history LOADED whole, or one drawn from its ring that has GROWN more than `margin` past
  *  the weight stamped at its draw (`weight` handed in: lane lg-rewind's count of that conversation) → 'loaded' | 'grown' | null */
 function residentKind(session, weight, margin = RING_MARGIN) {
@@ -215,7 +226,7 @@ function residentKind(session, weight, margin = RING_MARGIN) {
   if (drawn && (Number(weight) || 0) - (Number(s._ringChars) || 0) > margin) return 'grown';
   return null;
 }
-function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false, readable = true, weight = 0, margin = RING_MARGIN } = {}) {
+function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false, readable = true, weight = 0, margin = RING_MARGIN, ringKeepsQueue = false } = {}) {
   const s = session;
   if (!s || typeof s !== 'object') return 'none';
   if (!residentKind(s, weight, margin)) return s._historyNotLoaded === 'not_shown' ? 'ring-within' : 'not-loaded';
@@ -229,8 +240,9 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
   if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';
   if (s._isStreaming === true || s._turnState === 'running') return 'running';
   if (askingNow(s)) return 'asking';
-  { const mm = s._normalizer, q = mm && typeof mm.queueState === 'function' ? mm.queueState() : null; if (Array.isArray(q) && q.length > 0) return 'queued'; }   // B-54e3 (r14378 (4)): a queued message is never let go
-  if (s._goalStatus === 'active') return 'goal';   // B-54e3 (r14378 (4)): a goal that runs (between its turns too) is never let go
+  // B-54e3 (主开发 r14394 M2): a QUEUED message — where the ring does not carry the owed queue record through its cut (a rebuild from it
+  // could lose the rows of a queue that still holds a message), and only while the process lives (the exit hands the queue back)
+  if (!ringKeepsQueue && processLives(s)) { const mm = s._normalizer, q = mm && typeof mm.queueState === 'function' ? mm.queueState() : null; if (Array.isArray(q) && q.length > 0) return 'queued'; }
   if (s.clients && typeof s.clients.entries === 'function') for (const [k, c] of s.clients.entries()) if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';   // a headless creator's sink (an agent's or a job's open) is no page: it hears no frame and holds nothing
   return null;
 }
@@ -247,14 +259,14 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
  *  → { order: [session…], loadedChars, heldChars, budget, stop } — `loadedChars` the resident total, `heldChars` what may not be let
  *  go now (the System row and the over line say it); stop: 'off' (budget 0: nothing, today's hub) · 'under' (the resident total is
  *  within the budget) · null (go: `order` is the list — EMPTY when nothing may be let go: the pass ends over and says so) */
-function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false, readable = () => true, margin = RING_MARGIN } = {}) {
+function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false, readable = () => true, margin = RING_MARGIN, ringKeepsQueue = () => false } = {}) {
   const cands = [];
   let loadedChars = 0, heldChars = 0;   // r8979 (a): RESIDENT characters — every conversation's weight, loaded whole or drawn from its ring
   for (const s of sessions || []) {
     if (!s || typeof s !== 'object') continue;
     const w = Number(weightOf(s)) || 0;
     loadedChars += w;
-    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s), readable: readable(s) !== false, weight: w, margin }) === null) cands.push({ s, w, since: offSince(s), kind: residentKind(s, w, margin) });
+    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s), readable: readable(s) !== false, weight: w, margin, ringKeepsQueue: !!ringKeepsQueue(s) }) === null) cands.push({ s, w, since: offSince(s), kind: residentKind(s, w, margin) });
     else heldChars += w;
   }
   const out = (stop, order = []) => ({ order, loadedChars, heldChars, budget, stop });
@@ -265,4 +277,4 @@ function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs 
 }
 
 module.exports = { OFF_SCREEN_FLOOR_MS, shownClock, noteShown, noteCreator, noteGone, shownNow, offScreenFor, heldVerdict, factsOf, askingNow, offScreenPart,
-  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, RING_MARGIN, budgetOf, budgetWords, floorOf, offSince, noteUnseen, residentKind, letGoBar, releaseOrder };
+  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, RING_MARGIN, budgetOf, budgetWords, floorOf, offSince, noteUnseen, residentKind, letGoBar, releaseOrder, processLives };

@@ -1019,6 +1019,19 @@ class CodexSessionMessages {
   }
   /** the ring's records alone, merged as every read merges its live part (B-54e3, r14378) */
   _ringRecords() { return parseBufferRecords(this._session?.buffer || ''); }
+  /** …the same parse IN SLICES (主开发 r14394 S3): a hidden attach and C3's act ask the ring where the read is asked (no read line, no
+   *  worker), so no turn parses more than `sliceMs` of it — the ring as it stood at the ask, each line as parseBufferRecords reads it */
+  async _ringRecordsAsync(sliceMs = 20) {
+    const text = String(this._session?.buffer || ''), out = [];
+    let at = 0, t0 = performance.now();
+    while (at < text.length) {
+      let nl = text.indexOf('\n', at); if (nl < 0) nl = text.length;
+      const line = text.slice(at, nl).trim(); at = nl + 1;
+      if (line) { try { out.push(JSON.parse(line)); } catch {} }
+      if (performance.now() - t0 >= sliceMs) { await new Promise((res) => setImmediate(res)); t0 = performance.now(); }
+    }
+    return out;
+  }
 
   _ensureParsed() {
     // B-a60e remainder: this road never walks — a rollout the index does not know YET gives what is known (the live buffer at
@@ -1082,7 +1095,7 @@ class CodexSessionMessages {
     // view and status, await it before they read raw(). NOT named prepare(): a reader with prepare() is «serve-backed» to the search
     // index (src/search-index-worker.js), which then skips it — codex conversations must stay searchable.
     if (this._all && !this._partial) return Promise.resolve(this._all);
-    if (this._ringOnly) return (this._rawAsync = this._rawAsync || mergeCodexRecordsAsync([], this._ringRecords()).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378): the ring alone, its merge in slices — no line, no lookup, no worker read
+    if (this._ringOnly) return (this._rawAsync = this._rawAsync || this._ringRecordsAsync().then((recs) => mergeCodexRecordsAsync([], recs)).then((all) => (this._all = this._all || all)));   // B-54e3 (r14378, r14394 S3): the ring alone, its parse and its merge in slices — no line, no lookup, no worker read
     if (this._rawAsync) return this._rawAsync;
     const job = oneReadAtATime(async () => {
       if (this._all && !this._partial) return this._all;   // the sync road filled it while this one waited its turn
