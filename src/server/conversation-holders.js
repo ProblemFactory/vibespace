@@ -208,6 +208,7 @@ function create({ dataDir, writer, log = console, durable = null } = {}) {   // 
       // written for it (false) — the one answer rowOf's readers give it too (moveAtOf, the feed: a row marked memberOf is none)
       const k = keyOf(harness, conv); const e = k && doc().rows[k];
       if (!e || e.state === 'moving' || !OWED_LINES.has(String(line || '')) || !(Number(e.at) > 0)) return false;
+      if (Number(e.fed) === Number(e.at)) return false;   // round 345 (c): THIS move's line was said already — said once is the record's own law
       put(k, { ...e, owed: { line: String(line), pid: pid ? clip(pid, 80) : null, move: Number(e.at), fromSid: fromSid ? clip(fromSid, 80) : null } });
       const ok = await onDisk(); if (!ok) restore(k, e); return ok;
     },

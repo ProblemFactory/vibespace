@@ -11710,8 +11710,12 @@ function feedOwedLine(session) {
   const backend = session.backend || 'claude';
   // r14373: the memory map first; else the conversation's holder row (after a hub stop the map is empty — the row keeps the line)
   let row = null;
-  if (!_boundLinesOwed.has(bsid)) { const CH = holdersStore(); try { row = CH && typeof CH.rowOf === 'function' ? CH.rowOf(backend, bsid) : null; } catch { row = null; } }
-  const owed = _boundLinesOwed.get(bsid) || (row && !row.memberOf ? owedLineOf(row) : null);
+  { const CH = holdersStore(); try { row = CH && typeof CH.rowOf === 'function' ? CH.rowOf(backend, bsid) : null; } catch { row = null; } }
+  if (row && row.memberOf) row = null;
+  // round 345's must (r14400): AN OLDER LINE AFTER A NEWER MOVE, with no stop of the hub — a map entry of a move the row no longer
+  // stands for (a person's press built a new row meanwhile, its own instant) is dropped UNSAID, and the feed goes on to the row's own line
+  { const m = _boundLinesOwed.get(bsid); if (m && m.move && row && Number(row.at) > 0 && Number(row.at) !== Number(m.move)) _boundLinesOwed.delete(bsid); }
+  const owed = _boundLinesOwed.get(bsid) || (row ? owedLineOf(row) : null);
   if (!owed) return;
   if (session._webuiId === owed.fromSid) return;   // still the process the move ended — the line belongs to the restarted one
   _boundLinesOwed.delete(bsid);
@@ -11719,7 +11723,18 @@ function feedOwedLine(session) {
   // r14373 THE ORDER, CHOSEN (allowed by r14379): the line is said FIRST and its row marked after — a stop between says it again at the
   // next start, never none. The mark carries the instant of the move it fed: a row a newer move built meanwhile is not marked (its own
   // line stays owed)
-  if (owed.move) { const CH = holdersStore(); try { if (CH && typeof CH.lineFed === 'function') Promise.resolve(CH.lineFed(backend, bsid, owed.move)).catch(() => { }); } catch { } }
+  if (owed.move) { const CH = holdersStore(); try { if (CH && typeof CH.lineFed === 'function') Promise.resolve(CH.lineFed(backend, bsid, owed.move)).then((ok) => { if (!ok) lineMarkUnlanded(CH, backend, bsid, owed.move); }, () => lineMarkUnlanded(CH, backend, bsid, owed.move)); } catch { } }
+}
+/** round 345 (b): a line SAID whose row mark did not land (the row still stands for that move, unmarked) is said ONCE in the journal by
+ *  its code word — a line said again at a later start then has a trace */
+const _lineMarkSaid = new Set();
+function lineMarkUnlanded(CH, backend, conv, move) {
+  let r = null; try { r = CH && typeof CH.rowOf === 'function' ? CH.rowOf(backend, conv) : null; } catch { r = null; }
+  if (!r || r.memberOf || Number(r.at) !== Number(move) || r.fed === Number(move)) return;   // a newer move's row, or marked after all
+  const k = `${backend}:${conv}:${move}`;
+  if (_lineMarkSaid.has(k)) return;
+  _lineMarkSaid.add(k); while (_lineMarkSaid.size > BOUND_LINES_MAX) _lineMarkSaid.delete(_lineMarkSaid.values().next().value);
+  console.log(`[pool] the move line of ${conv} was said; its row mark did not land (line-mark-unlanded) — a later start may say it again`);
 }
 // ── UNPLACED BY A DELETION (lane pool-provider-latents, design q-055 M2) ─────────────────────────────────────────────
 // A conversation whose account was DELETED with nobody of its provider left to take it is UNPLACED by the store (its

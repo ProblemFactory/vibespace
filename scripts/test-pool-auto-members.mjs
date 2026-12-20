@@ -2475,6 +2475,98 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           E.feedOwedLine({ _webuiId: 'sb-m2', backend: MBID, backendSessionId: mId, _historyLoaded: true, _normalizer: { injectPeerCard(card) { cardsM.push(card); return {}; } } });
           ck('cut-move (18) A MEMBER OF ANOTHER CONVERSATION, ONE ANSWER (r14387): oweLine writes nothing for an id that has no row of its own (false), rowOf answers its parent\'s row marked memberOf with no owed line, and the feed says nothing to it',
             owedM === false && !!viaM && viaM.memberOf === pId && viaM.owed === null && CH.rowOf(MBID, pId).owed === null && cardsM.length === 0, JSON.stringify({ owedM, viaM }));
+          // (19) ROUND 345's MUST (r14400): AN OLDER LINE AFTER A NEWER MOVE, with no stop of the hub — the pool's move leaves its line in the
+          // memory map (its move) and on the row; the person then moves the conversation by their own press (a new row, its own instant, no
+          // line; that road never touches the map); the next start says NOTHING: the map's entry of a move the row no longer stands for
+          // is dropped unsaid and the row owes none
+          const c21 = R.conv(uidC());
+          await settle(atEnd(R, c21.s, R.wall));
+          const m21 = E._boundLinesOwed.get(idOf(c21)), at21 = rowOf(c21).at;
+          await CH.beginMove(MBID, idOf(c21), { from: R.bHm, to: R.bSp, now: at21 + 1000 }); await CH.land(MBID, idOf(c21), {});
+          const cards21 = []; E.feedOwedLine(restarted(c21, 'sb-r21', cards21));
+          ck('cut-move (19) AN OLDER LINE AFTER A NEWER MOVE, no stop (round 345\'s must): the pool\'s line stood in the memory map with its move; a person\'s press built a new row; the next start says NOTHING (the map\'s entry dropped unsaid, the row owes none)',
+            !!m21 && m21.move === at21 && cards21.length === 0 && !E._boundLinesOwed.has(idOf(c21)) && rowOf(c21).owed === null, JSON.stringify({ m21: m21 && m21.move, at21, said: cards21.map((x) => x.text) }));
+          // (20) round 345 (b): A MARK THAT DID NOT LAND is said ONCE in the journal by its code word (a line said again later has a trace)
+          const c23 = R.conv(uidC());
+          await settle(atEnd(R, c23.s, R.wall));
+          const lfWas3 = CH.lineFed, said23 = [], logWas = console.log, cards23 = [];
+          CH.lineFed = async () => false;   // the mark never lands
+          console.log = (...a) => said23.push(a.join(' '));
+          try {
+            stop(c23); E.feedOwedLine(restarted(c23, 'sb-r23a', cards23));
+            for (let i = 0; i < 20; i++) await new Promise((res) => setImmediate(res));
+            stop(c23); E.feedOwedLine(restarted(c23, 'sb-r23b', cards23));
+            for (let i = 0; i < 20; i++) await new Promise((res) => setImmediate(res));
+          } finally { console.log = logWas; CH.lineFed = lfWas3; }
+          const unl = said23.filter((l) => /\(line-mark-unlanded\)/.test(l) && l.includes(idOf(c23)));
+          ck('cut-move (20) A MARK THAT DID NOT LAND IS SAID ONCE (round 345 (b)): the line said twice (the chosen side), the journal says «line-mark-unlanded» for that move ONCE',
+            cards23.length === 2 && unl.length === 1, JSON.stringify({ said: cards23.length, journal: unl }));
+          // (21) round 345 (c): THE RECORD's OWN LAW — oweLine refuses a row whose fed mark is already that move's
+          const c24 = R.conv(uidC());
+          await settle(atEnd(R, c24.s, R.wall));
+          stop(c24); E.feedOwedLine(restarted(c24, 'sb-r24', []));
+          await rowWhen(c24, (r) => !!(r && r.fed));
+          const again24 = await CH.oweLine(MBID, idOf(c24), { line: 'moved', pid: R.PB, fromSid: c24.s._webuiId });
+          ck('cut-move (21) SAID ONCE IS THE RECORD\'s LAW (round 345 (c)): oweLine refuses a row whose fed mark is already that move\'s — nothing owed again',
+            again24 === false && rowOf(c24).owed === null && rowOf(c24).fed === rowOf(c24).at, JSON.stringify({ again24, row: rowOf(c24) }));
+          // ── round 345 (a): THE REDS of (14), (16), (18) — each a copy of one law, run over its own scene
+          // RED (16): a record copy whose lineFed marks whatever row stands (no instant check) — a NEWER move's row is marked by an older
+          // line's saying
+          const HSRC = fsx.readFileSync(path.resolve('src/server/conversation-holders.js'), 'utf8'), MUh = mcB('owed-line-red', path.resolve('.'));
+          {
+            const CHx = MUh.load('src/server/conversation-holders.js', anB(HSRC, '      if (!e || !(Number(move) > 0) || Number(e.at) !== Number(move)) return false;\n', '      if (!e || !(Number(move) > 0)) return false;\n', 'lineFed-no-instant'), 'lineFed-no-instant').configure({ dataDir: fsx.mkdtempSync(path.join(R.wb.root, 'holders-red16-')), writer: null });
+            const xId = uidC().backendSessionId;
+            await CHx.beginMove(MBID, xId, { from: R.bWk, to: R.bHm, now: T0 }); await CHx.land(MBID, xId, {}); await CHx.oweLine(MBID, xId, { line: 'moved' });
+            await CHx.beginMove(MBID, xId, { from: R.bHm, to: R.bWk, now: T0 + 1000 }); await CHx.land(MBID, xId, {}); await CHx.oweLine(MBID, xId, { line: 'moved' });
+            await CHx.lineFed(MBID, xId, T0);   // the OLDER move's line said
+            const rx = CHx.rowOf(MBID, xId);
+            ck('cut-move RED (16) a record copy whose lineFed marks whatever row stands: the NEWER move\'s row is marked by the older line\'s saying (its fed names a move it never said)',
+              !!rx && rx.at === T0 + 1000 && rx.fed === T0, JSON.stringify(rx));
+          }
+          // RED (18): a record copy whose oweLine falls back to the parent row of a member — a member gets a row of its own (its parent's,
+          // with a line), and stops being answered as a member
+          {
+            const CHy = MUh.load('src/server/conversation-holders.js', anB(HSRC, "rowOf's readers give it too (moveAtOf, the feed: a row marked memberOf is none)\n      const k = keyOf(harness, conv); const e = k && doc().rows[k];", "rowOf's readers give it too (moveAtOf, the feed: a row marked memberOf is none)\n      const k = keyOf(harness, conv); const e = k && (doc().rows[k] || doc().rows[memberKeyOf(doc(), k)]);", 'owe-member-parent'), 'owe-member-parent').configure({ dataDir: fsx.mkdtempSync(path.join(R.wb.root, 'holders-red18-')), writer: null });
+            const pY = uidC().backendSessionId, mY = uidC().backendSessionId;
+            await CHy.beginMove(MBID, pY, { from: R.bWk, to: R.bHm, now: T0 }); await CHy.land(MBID, pY, { set: [mY] });
+            const wroteY = await CHy.oweLine(MBID, mY, { line: 'moved' }), viaY = CHy.rowOf(MBID, mY);
+            ck('cut-move RED (18) a record copy whose oweLine falls back to a member\'s parent row: it WRITES a line for the member (a row of its own), which is then no longer answered as a member',
+              wroteY === true && !!viaY && !viaY.memberOf && !!viaY.owed, JSON.stringify({ wroteY, viaY }));
+          }
+          // RED (14): an engine copy that MARKS FIRST and says after — a stop between the mark and the saying (the saying never comes)
+          // leaves the line NEVER said: the next start finds the row marked
+          {
+            const RR14 = allowWorld(redEng([
+              ["  try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: owed.text, i18n: owed.i18n }); } catch { }\n  // r14373 THE ORDER, CHOSEN", "  if (owed.move) { const CH0 = holdersStore(); try { if (CH0 && typeof CH0.lineFed === 'function') CH0.lineFed(backend, bsid, owed.move).catch(() => { }); } catch { } }\n  try { feedPeerCard(session, { fromName: 'VibeSpace', kind: 'notification', text: owed.text, i18n: owed.i18n }); } catch { }\n  // r14373 THE ORDER, CHOSEN"],
+              ['  if (owed.move) { const CH = holdersStore(); try {', '  if (false) { const CH = holdersStore(); try {'],
+            ], 'owed-mark-first'));
+            const G14 = guardOf(RR14.wb.eng, { ok: true, hold: 'h-r14' }), cards14 = [];
+            try {
+              const c14r = RR14.conv(uidC());
+              await settle(atEnd(RR14, c14r.s, RR14.wall));
+              let stopNow = 1;
+              const rs14 = (wid) => ({ _webuiId: wid, backend: MBID, backendSessionId: c14r.s.backendSessionId, _historyLoaded: true, _normalizer: { injectPeerCard(card) { if (stopNow-- > 0) throw new Error('the hub stopped before the saying'); cards14.push(card); return {}; } } });
+              RR14.wb.eng._boundLinesOwed.delete(c14r.s.backendSessionId);
+              RR14.wb.eng.feedOwedLine(rs14('sb-r14a'));   // the mark lands, the saying never comes (the stop)
+              for (let i = 0; i < 400 && !((CH.rowOf(MBID, c14r.s.backendSessionId) || {}).fed); i++) await new Promise((res) => setImmediate(res));
+              RR14.wb.eng._boundLinesOwed.delete(c14r.s.backendSessionId);
+              RR14.wb.eng.feedOwedLine(rs14('sb-r14b'));   // the next start
+              ck('cut-move RED (14) an engine copy that marks FIRST and says after: a stop between the mark and the saying leaves the line NEVER said (the next start finds the row marked)', cards14.length === 0, JSON.stringify({ said: cards14.length }));
+            } finally { G14.restore(); try { fsx.rmSync(RR14.wb.root, { recursive: true, force: true }); } catch { } }
+          }
+          // RED (19): an engine copy without round 345's compare — the same scene says the OLDER line into a conversation on a third account
+          {
+            const RR19 = allowWorld(redEng([['  { const m = _boundLinesOwed.get(bsid); if (m && m.move && row && Number(row.at) > 0 && Number(row.at) !== Number(m.move)) _boundLinesOwed.delete(bsid); }\n', '']], 'owed-older-line'));
+            const G19 = guardOf(RR19.wb.eng, { ok: true, hold: 'h-r19' }), cards19r = [];
+            try {
+              const c19r = RR19.conv(uidC());
+              await settle(atEnd(RR19, c19r.s, RR19.wall));
+              const at19r = CH.rowOf(MBID, c19r.s.backendSessionId).at;
+              await CH.beginMove(MBID, c19r.s.backendSessionId, { from: R.bHm, to: R.bSp, now: at19r + 1000 }); await CH.land(MBID, c19r.s.backendSessionId, {});
+              RR19.wb.eng.feedOwedLine({ _webuiId: 'sb-r19r', backend: MBID, backendSessionId: c19r.s.backendSessionId, _historyLoaded: true, _normalizer: { injectPeerCard(card) { cards19r.push(card); return {}; } } });
+              ck('cut-move RED (19) an engine copy without the compare: the same scene says the OLDER move\'s line into a conversation a person moved since', cards19r.length === 1, JSON.stringify({ said: cards19r.length }));
+            } finally { G19.restore(); try { fsx.rmSync(RR19.wb.root, { recursive: true, force: true }); } catch { } }
+          }
           // RED (15), run last (its start reads every row still carrying a field): a copy whose start owes the line again whatever the row
           // says (today's re-owing) — the same scene says it TWICE
           {
