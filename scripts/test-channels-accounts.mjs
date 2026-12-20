@@ -1005,6 +1005,34 @@ console.log('⑫ verify r5: refresh races + the identity door');
     const ldr = await larkDrop(NORMDROP, 'c756-lark-removal-red');
     ok(ldr.landed && !ldr.fileAbsent && ldr.next.file === true && (ldr.next.self !== null || ldr.next.people.length > 0),
       'RED B-c756 (the removal\'s drop cut, in a copy): the removed Lark account\'s people memo stays on disk and the next hub life reads it under the id', { fileAbsent: ldr.fileAbsent, next: ldr.next });
+    // B-c756's SIBLING (主开发 r14470): A RECORD SIGNED IN AGAIN AS ANOTHER PERSON — person a's Lark account, its people memo (self = a's
+    // open_id); the record of an older release (no identity, a token naming no one: nothing to compare, the re-sign-in passes) signed in
+    // again — as person x the memo goes; as person a (the positive control) it stays
+    const larkSwap = async (E, tag, code) => {
+      const d3 = path.join(ROOT, tag), v3 = larkV(), b = await bootL(d3, v3, E);
+      const r3 = await b.e.connect('lark', { credentialKey: 'cluster:tA' }); await landL(r3.flow, 'c-a', b.e);
+      const pf = path.join(d3, 'channels', 'lark', 'people.json');
+      b.e.store.peopleWrite('lark', { self: 'ou_appa_a', people: { 'u-a-friend': { name: 'A person member a knew', at: 1 } } });
+      const landed = await untilC(() => (textOrNull(pf) || '').includes('u-a-friend'));
+      b.stop();
+      const f3 = path.join(d3, 'channels', 'adapters.json'), j3 = JSON.parse(fs.readFileSync(f3, 'utf-8')), l3 = j3.adapters.find((x) => x.id === 'lark'), box3 = SB.secretBox(path.join(d3, '.channels-key'));
+      delete l3.identity; const t3 = JSON.parse(box3.dec(l3.auth.tokenEnc)); delete t3.openId; delete t3.unionId; delete t3.userId; l3.auth.tokenEnc = box3.enc(JSON.stringify(t3)); fs.writeFileSync(f3, JSON.stringify(j3));
+      const b2 = await bootL(d3, v3, E);
+      const rr = await b2.e.reauthorize('lark', {}); await landL(rr.flow, code, b2.e);
+      if (code !== 'c-a') await untilC(() => !(b2.e.store.peopleRead('lark').people || {})['u-a-friend'], 3000);
+      const m = b2.e.store.peopleRead('lark'), lastErr = ((b2.e.digest().adapters || []).find((x) => x.id === 'lark') || {}).lastAuthError || null;
+      b2.stop();
+      return { landed, self: m.self, people: Object.keys(m.people || {}), lastErr };
+    };
+    const sx = await larkSwap(ENG, 'c756-swap-x', 'c-x'), sa = await larkSwap(ENG, 'c756-swap-a', 'c-a');
+    ok(sx.landed && sx.self !== 'ou_appa_a' && !sx.people.includes('u-a-friend'),
+      'B-c756 SIBLING: a record signed in again as ANOTHER person (x) is shown none of the earlier person\'s people — its memo (self a\'s open_id) dropped at the re-sign-in', sx);
+    ok(sa.landed && sa.self === 'ou_appa_a' && sa.people.includes('u-a-friend'),
+      'B-c756 SIBLING POSITIVE CONTROL: the SAME person (a) signing in again keeps the people memo', sa);
+    const NOSWAP = patchedEngine([['    otherPerson(rec, p);   // B-c756\'s sibling (主开发 r14470): ANOTHER person signed in — the earlier person\'s people memo dropped before the new adapter reads it', '   ']]);
+    const sr = await larkSwap(NOSWAP, 'c756-swap-red', 'c-x');
+    ok(sr.landed && sr.people.includes('u-a-friend'),
+      'RED B-c756 SIBLING (the re-sign-in\'s drop cut, in a copy): the record signed in as another person (x) keeps the earlier person\'s people', sr);
   }
   // (i) THE DOOR'S COMPARE-AND-SWAP IS LOAD-BEARING: an adapter copy with a 150 ms await between its re-read and its persist (the shape one edit reopens — r5 relied on there being none) still cannot revert a re-authorize on the real engine; an engine copy without the CAS does
   {

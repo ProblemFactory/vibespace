@@ -833,6 +833,9 @@ function chatAvatarUrlOf(data) {
 }
 /** How many people ONE account's memo keeps (the oldest answer goes first). */
 const PEOPLE_MEMO_MAX = 2000;
+/** B-c756's sibling (主开发 r14470): the field of this kind's consent identity that names the account's OWN id — the same id the people
+ *  memo keeps as its `self` (user_info's open_id): a re-sign-in whose consent states another one drops the memo (channels-auth.js) */
+const PEOPLE_SELF_KEY = 'openId';
 /** The picture's bytes, bounded at 256 KiB WHILE reading (a chunked answer says no length; a wrong one says less). */
 async function readAvatarBytes(r, what) {
   const MAX = 256 * 1024;
@@ -3090,6 +3093,7 @@ module.exports = {
   // lane lark-threads (A4): the by-id answer's verdict
   readByIdAnswer, BYID_KINDS, BYID_ITEMS_MAX,
   // lane lark-threads (B): reading people — the measured scope, the field scopes, the grant, the profile reader, the cache
+  PEOPLE_SELF_KEY,   // B-c756's sibling: the consent identity's field the people memo keeps as its self
   PEOPLE_SCOPE, JOB_SCOPE, DEPT_SCOPE, PEOPLE_READ_SCOPES, PEOPLE_GRANT, readPersonAnswer, PEOPLE, DEPTS, personAltOf, PEOPLE_LOOKUPS_PER_CALL, PEOPLE_PER_MIN, chatAvatarUrlOf, PEOPLE_MEMO_MAX,
 };
 // lane dc-channels-manifest (rv F2): the module IS the registered thing — register() validates every field the engine

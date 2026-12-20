@@ -269,6 +269,20 @@ function create(engineCtx) {
   /** B-c756 (主开发 r14451): A FRESH ID CARRIES NO EARLIER ACCOUNT's PEOPLE — the people memo an earlier account of that id left (a
    *  kind that keeps its folder at a removal; Gmail where no archive stands) is DROPPED before the record is made, by the store's own
    *  door (its hold, its cache, its lift hooks, its file). A take-back of the same mailbox (`coldTakenBack`) KEEPS its memo: its own */
+  /** B-c756's sibling (主开发 r14470): A RE-SIGN-IN AS ANOTHER PERSON — the people memo is dropped when the consent states an own id (the
+   *  kind's PEOPLE_SELF_KEY in its identity) that DIFFERS from the memo's self, BOTH KNOWN; an unknown on either side keeps it (a held
+   *  memo, no self, a kind with no key, a consent naming none) — never a memo of the same person dropped on a doubt. → true when dropped */
+  function otherPerson(rec, p) {
+    let mod = null; try { mod = registry.vendor(rec.kind); } catch { mod = null; }
+    const key = mod && typeof mod.PEOPLE_SELF_KEY === 'string' ? mod.PEOPLE_SELF_KEY : null;
+    const own = key && p && p.identity && typeof p.identity[key] === 'string' && p.identity[key] ? p.identity[key] : null;
+    if (!own || typeof store.peopleDrop !== 'function') return false;
+    if (typeof store.peopleHeld === 'function' && store.peopleHeld(rec.id)) return false;   // held: its self is unknown — kept
+    let self = null; try { self = store.peopleRead(rec.id).self; } catch { self = null; }
+    if (!self || self === own) return false;
+    store.peopleDrop(rec.id).catch(() => { });
+    return true;
+  }
   function freshPeople(rec) {
     if (rec.coldTakenBack || typeof store.peopleDrop !== 'function') return;
     store.peopleDrop(rec.id).catch(() => { });
@@ -809,6 +823,7 @@ function create(engineCtx) {
     });
     if (learned) log.log(`[channels] ${rec.id}: the sign-in names the organisation ${learned} the account's identity did not — the same account; its identity learned it`);
     dropLive(rec.id, 'client switched');
+    otherPerson(rec, p);   // B-c756's sibling (主开发 r14470): ANOTHER person signed in — the earlier person's people memo dropped before the new adapter reads it
     log.log(`[channels] ${rec.id}: re-authorized under ${rec.credentialKey}`);   // B-ae8c (r11934): the account by its row id, never the person's address
     const e = adapterFor(rec);
     await refreshAuth(e);
