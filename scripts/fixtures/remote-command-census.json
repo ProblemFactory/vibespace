@@ -723,9 +723,9 @@
   },
   {
    "file": "src/server/stdout/claude-stream-json.js",
-   "at": "hosts._hostShell(h, script, { timeoutMs: 8000 }),",
+   "at": "Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 })),",
    "n": 1,
-   "cls": "debt"
+   "cls": "built"
   },
   {
    "file": "src/server/sysinfo-wiring.js",

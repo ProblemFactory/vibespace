@@ -294,7 +294,6 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       let h = null;
       try { h = hosts.get(session.host); } catch { h = null; }
       if (!h) return Promise.resolve(null);
-      const q = dir.replace(/'/g, `'\\''`);
       // Markers, never exit codes: "not a repo" and "git is missing" are two
       // different answers and only one of them retires a fact.
       // ASK FOR THE SHAPE YOU ARE GOING TO COMPARE. The local rung resolves both
@@ -316,14 +315,20 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       // which is evidence that the directory is not a worktree, and a probe
       // that cannot answer must retire nothing. "Not a repository" still
       // reaches NO through the `cd`/exit-status path below.
-      const script = `command -v git >/dev/null 2>&1 || { echo __VS_WT_UNKNOWN__; exit 0; }; `
-        + `cd '${q}' 2>/dev/null || { echo __VS_WT_NO__; exit 0; }; `
+      // 主开发 r14384 (B-3972, unit 1 of the next order): THE FOLDER IS THE ONE BUILDER's ENCODED ARGUMENT, never text — the chat's launched
+      // folder (a cloned repository's name: another party's) was single-quoted inline, and a START walks this probe (every remote chat's
+      // init): under fish's rule a name with a backslash before a quote ended the span and its tail ran; under csh a line break failed it,
+      // and csh read «2>» as a word. Now the script runs under sh on every login; cd ends its options; a refusal of the builder (a NUL, a
+      // length) answers UNKNOWN (null), as a probe that cannot answer, never a throw into the chat's init
+      const RCP = require('../../remote-command.js');
+      const script = `${RCP.decodeArg('d', 1)}; command -v git >/dev/null 2>&1 || { echo __VS_WT_UNKNOWN__; exit 0; }; `
+        + `cd -- "$d" 2>/dev/null || { echo __VS_WT_NO__; exit 0; }; `
         + `git rev-parse --git-dir >/dev/null 2>&1 || { echo __VS_WT_NO__; exit 0; }; `
         + `a=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null); `
         + `b=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); `
         + `if [ -z "$a" ] || [ -z "$b" ]; then echo __VS_WT_UNKNOWN__; elif [ "$a" = "$b" ]; then echo __VS_WT_NO__; else echo __VS_WT_YES__; fi`;
       return Promise.race([
-        hosts._hostShell(h, script, { timeoutMs: 8000 }),
+        Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 })),
         new Promise((r) => setTimeout(() => r(''), 8500)),
       ]).then((out) => {
         const txt = String(out || '');

@@ -322,7 +322,7 @@ try {
       // meeting, 主开发's word r12439): ssh.js 7 → 8 — the train's own bounded register call, entering the census for the first time (record 3285, B-1bdf unit 2a's follow: the train's 78ad2dc21)
       'src/ws-create.js': 0, 'src/server/sysinfo-wiring.js': 3, 'src/server/design-engine.js': 0, 'src/server/boot-restore.js': 1,   // B-3972 slice 2 of the order by harm (主开发 r14161): design-engine 3 → 0 (the sh rung's read, meta and user.json write built); (ii-c): boot-restore 3 → 1 (the restore, its probe); B-3972 S2 (主开发 r14049): ws-create 3 → 1 (the create preflight's probe and recreate built); B-3972 S3 (主开发 r14049, built on S2 by r14124): 1 → 0 (the worktree preflight built)
       'src/server/account-usage-routes.js': 2, 'src/ctx-sync.js': 2, 'src/server/remote-cli.js': 2, 'src/ws-handler.js': 0, 'src/writer-sweep.js': 0,   /* B-3972 slice 3 (主开发 r14161): writer-sweep 1 → 0 (the sweep's ssh road built) */   // r13927 S0 (b): ws-handler 1 → 0 (the ssh Terminate built: its id an argument)
-      'src/server/stdout/claude-stream-json.js': 1, 'src/incident.js': 1, 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
+      'src/server/stdout/claude-stream-json.js': 0, 'src/incident.js': 1,   /* B-3972 unit 1 of the next order (主开发 r14384): the worktree probe built (1 → 0) */ 'src/agentd/client.js': 1, 'src/agentd/attach-cli.js': 1,
     };
     const FIX = JSON.parse(readRel('scripts/fixtures/remote-command-census.json'));
     const RUNNER = [/\._ssh\(/, /\._hostShell\(/, /\._run\(/, /\.runScript\(/], SPAWN_RUNNER = /\._spawn\(/, BUILDER = /\bsshArgs\(/;
@@ -1021,6 +1021,42 @@ try {
       ok(z0.code === 0 && z0.zip && !z0.marked && roots.every((x) => x.status === 400 && x.code === 'zip_root_refused' && !x.spawned),
         `a folder named «${ZDIR}» zipped: an archive (exit ${z0.code}), no marker; «/», «..» and «.» as a folder: refused by name (zip_root_refused), nothing spawned${zipRed ? ` — RED (the name with no «./», a copy): ${zipRed}` : ''}`, JSON.stringify({ z0, z1, roots }));
       if (!zipRed) notFormed('⑪ the folder zip\'s red', `this zip archived a folder named «${ZDIR}» even with no «./» (${JSON.stringify(z1)}): its harm NOT MEASURED here`);
+    }
+  }
+  console.log('⑰ B-3972, unit 1 of the next order (主开发 r14384): the chat\'s worktree probe on another machine — the folder the builder\'s encoded argument, run under each login shell');
+  {
+    // the probe's script LIFTED from src/server/stdout/claude-stream-json.js (its six parts, its decode line the builder's own), built with the
+    // chat's folder as the one argument and run by each login shell this machine holds in a scratch home that is no repository: a LINKED
+    // WORKTREE named with a quote answers YES; a plain checkout's subfolder answers NO; a folder named with a quote, a dollar-paren and a
+    // backquote that is no repository answers NO with no marker; a folder that is not there answers NO. The built command reads as ONE under
+    // the fish and csh MODELS. RED (the release's text, a copy: the folder single-quoted inline): a name with a backslash before a quote
+    // makes the fish model run a «touch» of its own; a name with a line break fails the csh model (主开发 r14384: the harm by the row's title)
+    const CSJ = readRel('src/server/stdout/claude-stream-json.js');
+    const m17 = /const script = `(\$\{RCP\.decodeArg\('d', 1\)\}; command -v git[^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`\s*\+\s*`([^`]*)`;/.exec(CSJ);
+    const WTP = m17 ? m17.slice(1).join('').replace("${RCP.decodeArg('d', 1)}", RC.decodeArg('d', 1)) : null;
+    const releaseOf = (name) => WTP.replace(`${RC.decodeArg('d', 1)}; `, '').replace('cd -- "$d"', `cd '${name.replace(/'/g, "'\\''")}'`);
+    if (!SHELLS.length) notFormed('⑰ the worktree probe', 'no shell found on this machine');
+    else if (!WTP || !has('git')) (WTP ? notFormed('⑰ the worktree probe', 'git is not on this machine') : ok(false, '⑰ the worktree probe is found in src/server/stdout/claude-stream-json.js in the builder\'s form'));
+    else {
+      const G = ['-c', 'user.email=b3972@example.invalid', '-c', 'user.name=b3972'];
+      const rows = [];
+      for (const [sname, argv] of SHELLS) {
+        const home = path.join(freshDir('wtp17'), 'home'), main = path.join(home, 'main'), sub = path.join(main, 'sub'), linked = path.join(home, "wt it's"), ODD = path.join(home, `it's $(touch ${MARK}) \`touch ${MARK}\``);
+        fs.mkdirSync(sub, { recursive: true }); fs.mkdirSync(ODD, { recursive: true });
+        const genv = { ...ENV, HOME: home, GIT_CEILING_DIRECTORIES: path.dirname(home) };
+        cp.spawnSync('git', ['init', '-q'], { cwd: main, env: genv });
+        cp.spawnSync('git', [...G, 'commit', '-q', '--allow-empty', '-m', 'b3972'], { cwd: main, env: genv });
+        cp.spawnSync('git', ['worktree', 'add', linked], { cwd: main, env: genv });
+        const ask = (dir) => { const out = cp.spawnSync(argv[0], [...argv.slice(1), '-c', RC.remoteCommand(WTP, [dir])], { cwd: home, env: genv, encoding: 'utf8', timeout: 8000 }).stdout || ''; return out.includes('__VS_WT_YES__') ? 'YES' : out.includes('__VS_WT_NO__') ? 'NO' : 'UNKNOWN'; };
+        rows.push({ sname, linked: ask(linked), sub: ask(sub), odd: ask(ODD), gone: ask(path.join(home, 'not-there')), marked: marked(home) || marked(main) });
+      }
+      const M = globalThis.__vsB3972Models, HOSTILE = `w\\'; touch ${MARK}; #`, NL = 'a\nb';
+      const one = (c) => !!M && !M.fishModel(c).error && M.fishModel(c).cmds?.length === 1 && !M.cshModel(c).error && M.cshModel(c).cmds?.length === 1;
+      const builtOne = one(RC.remoteCommand(WTP, [HOSTILE])) && one(RC.remoteCommand(WTP, [NL]));
+      const relFish = !!M && (M.fishModel(releaseOf(HOSTILE)).cmds || []).some((c) => c[0] === 'touch'), relCsh = !!M && !!M.cshModel(releaseOf(NL)).error;
+      ok(rows.every((x) => x.linked === 'YES' && x.sub === 'NO' && x.odd === 'NO' && x.gone === 'NO' && !x.marked) && builtOne && relFish && relCsh,
+        `under ${rows.map((x) => x.sname).join(', ')}: a linked worktree named with a quote answers YES, a plain checkout's subfolder NO, a folder named with a quote, a dollar-paren and a backquote NO with no marker, a folder not there NO; the built command reads as one under the fish and csh MODELS (a backslash-quote name, a line-break name) — RED (the release's text, a copy): the fish model runs a «touch» of its own (${relFish}), the csh model fails a line-break name (${relCsh})`,
+        rows);
     }
   }
   console.log('⑫ (r11787) WHAT FIT AT THE RELEASE STILL FITS — the archive in parts; the half-done law; an archive the release made is still made (r11812 M2), and on this machine (r11815); a name never an option here too (r11841), nor a pattern (r11844); the links test\'s last link; odd names; the build before the out file; a dash member by a real unzip');
