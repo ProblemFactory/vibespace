@@ -93,13 +93,16 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 
 // THE STAND-IN CLAUDE: init with the id it resumes, then idles (exec keeps its pid)
+// 主开发 r14403 (1), a speed unit of the heavy tier: its init comes AT ONCE — the 1 s sleep it carried (from this file's first commit,
+// as the stand-ins of other suites carry it) was no fact any leg waits on: every open waits on the create's and the attach's answers,
+// the view taking them, stillness and the drawn window; the adoption scenes wait on their own files (adopt.trigger, the .go files)
 const FAKE_BIN = path.join(fakeHome, 'fake-bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
 const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
 fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh
 sid=""; prev=""
 for a in "$@"; do [ "$prev" = "--resume" ] && sid="$a"; prev="$a"; done
 out="$sid"; if [ "$sid" = "${SIDS.jo}" ]; then while [ ! -f ${JSON.stringify(ADOPT_TRIGGER)} ]; do sleep 0.2; done; out="${J_NEW}"; elif [ -f "${ADOPT_DIR}/$sid.to" ]; then while [ ! -f "${ADOPT_DIR}/$sid.go" ]; do sleep 0.2; done; out=$(cat "${ADOPT_DIR}/$sid.to"); fi
-case " $* " in *" --output-format "*) sleep 1; printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$out" "$PWD";; esac
+case " $* " in *" --output-format "*) printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$out" "$PWD";; esac
 n=0
 while IFS= read -r line; do
   n=$((n+1)); ts=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
